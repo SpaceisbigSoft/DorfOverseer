@@ -16,12 +16,22 @@
 #   Q  close this window; the keepers keep running
 # A keeper still running in an old console window is left alone (its lock).
 # The old start-keepers.bat (six windows) still works.
+#
+# -StartOnly (28 Nov, for Claude Helper's Control Room button): start the
+# keepers that aren't running, 3 s apart, as the window does on opening, then
+# wait up to 60 s for each to take its lock, say which run, and exit (0 = all
+# six running, 1 = not all). No window loop, no hourly status, no title (the
+# button's find text is the window's title). The presets are keepers-common's.
+#   powershell -NoLogo -NoProfile -ExecutionPolicy Bypass -File start-keepers.ps1 -StartOnly
+#   (or "Start missing keepers.bat" beside it)
+
+param([switch]$StartOnly)
 
 $ErrorActionPreference = 'Continue'
 # the forts, the paths, Test-Running, the start command and the markers (F5a:
 # shared with keeper-watchdog.ps1)
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'keepers-common.ps1')
-$Host.UI.RawUI.WindowTitle = 'DF AI Overseer: keepers'
+if (-not $StartOnly) { $Host.UI.RawUI.WindowTitle = 'DF AI Overseer: keepers' }
 $NextStatus = (Get-Date).AddMinutes(5)      # the first a few minutes in, once the keepers run
 $Refresh = 30
 function Start-Keeper($f) {
@@ -110,6 +120,25 @@ function Show-View {
     Write-Host "Keepers:  $run" -ForegroundColor Cyan
     Write-Host ("Hourly status (alerts, Claude Helper's status): next " + $NextStatus.ToString('HH:mm')) -ForegroundColor DarkGray
     Write-Host '[S] stop all (asks)  [R] start stopped  [1-6] live log A-F  [K] force-stop stuck  [Q] close (keepers run on)' -ForegroundColor DarkGray
+}
+
+if ($StartOnly) {
+    Write-Host 'DF AI Overseer: starting the keepers that aren''t running (3 s apart; -StartOnly)...'
+    Start-Missing
+    # a keeper takes its lock a few seconds after its start
+    $until = (Get-Date).AddSeconds(60)
+    while ((Get-Date) -lt $until) {
+        $off = @($Forts | Where-Object { -not (Test-Running $_) })
+        if ($off.Count -eq 0) { break }
+        Start-Sleep -Seconds 2
+    }
+    $off = @($Forts | Where-Object { -not (Test-Running $_) })
+    $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } else { "$($_.L) off" } }) -join '   '
+    Write-Host "Keepers:  $run"
+    if ($off.Count -eq 0) { Write-Host 'All six keepers are running.'; exit 0 }
+    Write-Host ('Not running after 60 s: ' + (($off | ForEach-Object { $_.L }) -join ' ') +
+                ' (see that fort''s logs\keeper-console.txt and logs\unattended.log)')
+    exit 1
 }
 
 Clear-Host
