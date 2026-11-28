@@ -6,7 +6,7 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-threats-actions is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-actions'] = '0.105.135'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-actions'] = '0.105.136'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, unkey, is, citizens, fire_points, each_job, changed, okey, watcher_held, lure_open_ids = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.unkey, PART_LOCALS.is, PART_LOCALS.citizens, PART_LOCALS.fire_points, PART_LOCALS.each_job, PART_LOCALS.changed, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids   -- (r8) the hub's and earlier parts' locals
 
@@ -454,6 +454,7 @@ end
 -- whatever they belong to, so the move below (CELL_MOVE_TICKS) is what
 -- gets them in at last.
 CELL_MOVE_TICKS = 1200        -- a day placed and still outside: moved in
+CELL_SWAP_AFTER = 3           -- (0.105.136) moves refused for another dwarf inside: another room
 local function confine(u, c)
     local own = CELL_PREFIX .. tostring(u.id)
     c.burrows_left = type(c.burrows_left) == 'table' and c.burrows_left or {}
@@ -733,13 +734,76 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
             out.moved = out.moved or {}
             table.insert(out.moved, name_of(u, txt))
         else
+            -- (0.105.136) who stands in it, said (A, 28 Nov: "someone else" 8 times, never who)
+            local who = ''
+            if why == 'someone else in the cell' then
+                local okw, names = pcall(cell_others, {zone = z.id}, u.id, txt)
+                if okw and type(names) == 'table' and #names > 0 then who = ' (' .. table.concat(names, ', ') .. ')' end
+            end
             out.not_moved = out.not_moved or {}
-            table.insert(out.not_moved, name_of(u, txt) .. ': ' .. tostring(why))
+            table.insert(out.not_moved, name_of(u, txt) .. ': ' .. tostring(why) .. who)
         end
+        return why
     end
     if not release then
         local taken = {}
         for _, c in pairs(d.cells) do if type(c) == 'table' and c.zone then taken[c.zone] = true end end
+        -- the cell's burrow on room z, the dwarf its only member: the new record, or nil and why
+        -- (0.105.0 review) made inside pcall: a failure is said, and the cells already done
+        -- this call are still saved below
+        local function make_cell(u, uid, z, kind)
+            local okb, eb = pcall(function()
+                local b = burrow_named(CELL_PREFIX .. uid, true)
+                dfhack.burrows.clearTiles(b)
+                for y = z.y1, z.y2 do
+                    for x = z.x1, z.x2 do
+                        if in_zone(z, x, y, z.z) then dfhack.burrows.setAssignedTile(b, xyz2pos(x, y, z.z), true) end
+                    end
+                end
+                dfhack.burrows.setAssignedUnit(b, u, true)
+            end)
+            if not okb then return nil, eb end
+            local c = {zone = z.id, kind = kind, tick = t, doors = {}}
+            d.cells[uid] = c
+            taken[z.id] = true
+            local n = confine(u, c)
+            if n > 0 then out.unburrowed = (out.unburrowed or 0) + n end
+            return c
+        end
+        -- (0.105.136) A, 28 Nov 16:46-16:54: Sibrek's cell had another dwarf in it; the move
+        -- was refused 8 times ("someone else in the cell") as the moon came, no other room
+        -- was tried, and he changed outside and killed. Refused for that with the change
+        -- close (move_in), or CELL_SWAP_AFTER times: another free room (cell_room, this one
+        -- left out), the cell's burrow moved there, and the move tried again. No other room:
+        -- as before (the next call tries again). Returns the cell (z, c) to go on with.
+        local function move_or_swap(u, uid, z, c)
+            local why = try_move(u, z)
+            if why ~= 'someone else in the cell' or dry_run or not c or c.locked then return z, c end
+            c.crowded = (tonumber(c.crowded) or 0) + 1
+            if not opts.move_in and c.crowded < CELL_SWAP_AFTER then return z, c end
+            local skip = {}
+            for k, v in pairs(taken) do skip[k] = v end
+            skip[z.id] = true
+            local z2, kind2 = cell_room(u.pos, skip, u.id, d)
+            for _ = 1, 8 do                    -- a room nobody stands in (a jail or bedroom may hold one)
+                if not z2 or not other_in_zone(z2, u.id) then break end
+                skip[z2.id] = true
+                z2, kind2 = cell_room(u.pos, skip, u.id, d)
+            end
+            if not z2 or other_in_zone(z2, u.id) then return z, c end
+            local left = c.burrows_left
+            local c2 = make_cell(u, uid, z2, kind2)
+            if not c2 then return z, c end
+            if type(left) == 'table' then
+                c2.burrows_left = c2.burrows_left or {}
+                for _, bid in ipairs(left) do table.insert(c2.burrows_left, bid) end
+            end
+            out.swapped = out.swapped or {}
+            table.insert(out.swapped, ('%s: another dwarf in the cell, another room taken (%s)'):format(
+                name_of(u, txt), tostring(kind2)))
+            try_move(u, z2)
+            return z2, c2
+        end
         -- (0.105.119 item31) the side cells being dug: their door placed once dug, ready once built
         for key, rec in pairs(d.digs) do
             if type(rec) == 'table' and rec.door and not rec.ready then
@@ -860,24 +924,9 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                         table.insert(out.reserved, name_of(u, txt) .. ' (' .. tostring(kind) .. ')')
                         z = nil
                     elseif not dry_run then
-                        -- (0.105.0 review) the burrow made inside pcall: a failure is said,
-                        -- and the cells already done this call are still saved below
-                        local okb, eb = pcall(function()
-                            local b = burrow_named(CELL_PREFIX .. uid, true)
-                            dfhack.burrows.clearTiles(b)
-                            for y = z.y1, z.y2 do
-                                for x = z.x1, z.x2 do
-                                    if in_zone(z, x, y, z.z) then dfhack.burrows.setAssignedTile(b, xyz2pos(x, y, z.z), true) end
-                                end
-                            end
-                            dfhack.burrows.setAssignedUnit(b, u, true)
-                        end)
-                        if okb then
-                            c = {zone = z.id, kind = kind, tick = t, doors = {}}
-                            d.cells[uid] = c
-                            taken[z.id] = true
-                            local n = confine(u, c)
-                            if n > 0 then out.unburrowed = (out.unburrowed or 0) + n end
+                        local c2, eb = make_cell(u, uid, z, kind)
+                        if c2 then
+                            c = c2
                         else
                             out.error = 'the cell\'s burrow could not be made: ' .. tostring(eb)
                             out.ok = #out.placed + #out.locked > 0
@@ -887,7 +936,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                     if z then table.insert(out.placed, name_of(u, txt)) end
                     -- (0.105.115 item18) the change close: the new cell's dwarf moved in at once
                     -- (locked by the next call, once they are seen inside and alone)
-                    if z and c and opts.move_in and not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then try_move(u, z) end
+                    if z and c and opts.move_in and not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then z, c = move_or_swap(u, uid, z, c) end
                 elseif not c.locked then
                     -- (0.105.115 item18) outside their cell: out of every other burrow
                     -- (one given since), and moved in once they've waited CELL_MOVE_TICKS
@@ -897,7 +946,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                             local n = confine(u, c)
                             if n > 0 then out.unburrowed = (out.unburrowed or 0) + n end
                         end
-                        if t - (tonumber(c.tick) or t) >= CELL_MOVE_TICKS or opts.move_in then try_move(u, z) end
+                        if t - (tonumber(c.tick) or t) >= CELL_MOVE_TICKS or opts.move_in then z, c = move_or_swap(u, uid, z, c) end
                     end
                     if in_zone(z, u.pos.x, u.pos.y, u.pos.z) and other_in_zone(z, u.id) then
                         table.insert(out.waiting, name_of(u, txt))       -- (0.105.0 review) someone else inside
@@ -982,7 +1031,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
         hold_cell_doors(d)       -- (0.105.115 item18) the locked cells' doors: no other rule unlocks them
     end
     if #out.placed + #out.locked + #out.released + #out.waiting + #(out.unsquad or {}) + #(out.relock or {}) + (out.dead or 0) + #(out.moved or {})
-            + #(out.reserved or {}) + #(out.digging or {}) + #(out.escaped or {}) + #(out.side or {}) + #(out.rekind or {}) == 0 and not out.error and not out.errors then   -- (item31)   -- (0.105.96, verifier) a squad left counts
+            + #(out.reserved or {}) + #(out.digging or {}) + #(out.escaped or {}) + #(out.side or {}) + #(out.rekind or {}) + #(out.swapped or {}) == 0 and not out.error and not out.errors then   -- (item31)   -- (0.105.96, verifier) a squad left counts
         return {ok = false, rejected = true, nothing_to_do = true, error = 'every cell is as it should be'}
     end
     return out
