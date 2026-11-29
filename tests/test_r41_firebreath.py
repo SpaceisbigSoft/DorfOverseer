@@ -244,11 +244,10 @@ def _():
     assert not h2 and t2 == [5000], (h2, t2)
 
 
-@test("Rules: attack everything is obeyed (the squads go), with the note")
+@test("Rules: attack everything keeps the fire cut (0.105.137): no melee squad at the dragon")
 def _():
     props, notes = plan(fort(policy="all"), Memory())
-    assert at_dragon(props), [(p.rule, p.action) for p in kills(props)]
-    assert any("attack everything" in n and "fire" in n for n in notes), notes
+    assert not at_dragon(props), [(p.rule, p.action) for p in kills(props)]
 
 
 @test("the filter: a lone-intruder style order at a fire breather from another rule is stripped or dropped; "

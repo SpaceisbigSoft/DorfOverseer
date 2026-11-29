@@ -268,18 +268,23 @@ def titan_fort(policy: str) -> dict:
     return s
 
 
-@test("attack everything: the fight is booked, and a third of the soldiers lost calls it off (recall, no new order)")
+@test("attack everything: squads too weak for the titan stay in (0.105.137); strong ones go, the fight is booked, "
+      "and a third of the soldiers lost calls it off (recall, no new order)")
 def _():
     s = titan_fort("all")
+    assert not by_rule(plan(s, Memory())[0], "squad_attack"), "too weak: held (F, 28 Nov: 29 dead in 2 minutes)"
+    strong = {"power": 100, "armored": 10, "skill": 10}
+    for q in s["military"]["squads"]:
+        q["power"] = dict(strong)
     m = Memory()
     props, _ = plan(s, m)
-    assert by_rule(props, "squad_attack"), "attack everything sends the squads"
-    assert isinstance(m.fight, dict) and m.fight.get("soldiers") == 20, m.fight     # before: never booked
+    assert by_rule(props, "squad_attack"), "strong enough: attack everything sends the squads"
+    assert isinstance(m.fight, dict) and m.fight.get("soldiers") == 20, m.fight
     # the squads went at it; 8 of the 20 are dead
     s2 = titan_fort("all")
     s2["military"]["soldiers"] = 12
     for q in s2["military"]["squads"]:
-        q.update(ai_orders=1, orders=1, kill_ids=[900])
+        q.update(ai_orders=1, orders=1, kill_ids=[900], power=dict(strong))
     props, notes = plan(s2, m)
     att = [p for p in by_rule(props, "squad_attack") if 900 in (p.action.get("kill") or [])]
     rec = [p for p in by_rule(props, "squad_recall") if "called off" in p.reason]

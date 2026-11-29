@@ -603,10 +603,9 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
 def no_melee_great(threats: dict, reach: list, policy: str) -> set:
     """(0.105.54) The great dangers in reach no melee squad goes at: their
     breath (fire, poison gas, a deadly cloud, dust) or webs make closing in
-    suicidal (planner_matchup.melee_bar). Under "attack everything": none
-    (the player's)."""
-    if policy == "all":
-        return set()
+    suicidal (planner_matchup.melee_bar). (0.105.137, the player 28 Nov) under
+    "attack everything" too (it was none: F's War-hold lost 8 to a giant cave
+    spider's webs)."""
     from planner_matchup import melee_bar
     return {i for i in reach if _d(threats.get(i)).get("great_danger") and melee_bar(_d(threats.get(i)))}
 

@@ -55,7 +55,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     policy = rules_["attack_policy"]
     # (0.105.40b) a fire breather is no melee squad's target, great or not
     # (planner_firebreath: crossbows from inside only, and the note why)
-    fire = {i for i in reach if threats[i].get("fire_breather") is True and policy != "all"}
+    # (0.105.137, the player 28 Nov) under "attack everything" too: F's War-hold
+    # sent all five squads at a forgotten beast (29 dead in 2 minutes) and melee
+    # at a giant cave spider's webs (8 more). The policy lowers no safety cut now:
+    # no melee at fire, breath, dust or webs, a great danger only at winning odds
+    fire = {i for i in reach if threats[i].get("fire_breather") is True}
     # (0.105.54, "fight back") nor a great beast whose breath, dust or webs make
     # closing in suicidal: crossbows from a safe spot only (_no_melee_beasts)
     cloud = no_melee_great(threats, reach, policy) - fire
@@ -88,7 +92,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # the alarm keeps the civilians in, no sortie at it (under `ordinary`)
     wp = wild_pack(s, cfg)
     no_sortie = set(wp["ids"]) if wp["danger"] and not wp["fight"] else set()
-    targets = [i for i in reach if (policy == "all" and i not in off)
+    targets = [i for i in reach if (policy == "all" and i not in off and i not in fire
+                                    and i not in cloud and (not threats[i].get("great_danger") or fight))
                or (policy == "ordinary" and i not in off and i not in fire and i not in no_sortie
                    and i not in cloud and (not threats[i].get("great_danger") or fight))
                or (policy == "never" and i in inside_ids and i not in off and i not in fire
@@ -157,7 +162,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             why = ("the fight with the great danger was called off" if off else
                    f"the squads are too weak now for the great danger(s) they were sent at ({verdict})")
             proposals.extend(fall_back(s, cfg, back, why, proposals))
-    if great and ((fight and policy in ("ordinary", "never")) or (policy == "all" and set(great) - off)):
+    if great and fight and (policy != "all" or set(great) - off):
         # (0.104.139) recorded even when the squads were already out at others;
         # (0.105.48 K1b) under `all` too, so its losses are counted and the
         # fight is called off (fight_or_hide) as under `ordinary`

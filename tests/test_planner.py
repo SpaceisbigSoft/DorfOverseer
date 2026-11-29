@@ -3141,13 +3141,14 @@ def _():
     assert len([x for x in allowed if x.rule == "squad_attack"]) == 2       # both, same cycle
 
 
-@test("military: great beasts aren't attacked by default; 'all' does; 'never' sends nobody")
+@test("military: great beasts aren't attacked by squads too weak for them, 'all' too (0.105.137); 'never' sends nobody")
 def _():
     s = under_attack(great=True)
     p, notes = plan(s, Memory())
     assert not by_rule(p, "squad_attack") and any("great danger" in n for n in notes), notes
     s["settings"]["attack_policy"] = "all"
-    assert by_rule(plan(s, Memory())[0], "squad_attack")
+    p, notes = plan(s, Memory())
+    assert not by_rule(p, "squad_attack") and any("great danger" in n for n in notes), notes
     s = under_attack()
     s["settings"]["attack_policy"] = "never"
     assert not by_rule(plan(s, Memory())[0], "squad_attack")

@@ -97,11 +97,8 @@ def _fire_breather_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     about = [t for i, t in fb.items() if i in reach or any(
         i in _l(p.action.get("kill")) for p in proposals if p.action.get("type") == "squad_orders")
         or any(i in _l(q.get("kill_ids")) for q in squads.values() if q.get("ai_orders"))]
-    if policy == "all":
-        if about:
-            notes.append(f"{', '.join(_who(t) for t in about[:3])}: the squads go at it all the same (Rules tab: "
-                         "attack everything); soldiers in melee rarely live through fire")
-        return
+    # (0.105.137, the player 28 Nov) "attack everything" keeps the fire cut too:
+    # crossbows from inside, no melee (it was "the squads go at it all the same")
     from planner_military import called_off_ids
     off = called_off_ids(s, memory)
     try:
