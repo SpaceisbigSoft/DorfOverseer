@@ -9,7 +9,7 @@
 -- reach.
 
 if not PART_LOCALS then qerror('ai-threats-seal is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.139'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.140'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held, citizens = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held, PART_LOCALS.citizens   -- (0.105.119) the hub's and earlier parts' locals
 
@@ -96,6 +96,61 @@ local function own_lever(bid)
     return ok and lid or nil
 end
 
+-- (r140 G7) The seal's locked doors handed to ai-util's door guard: no other
+-- rule unlocks them while the seal is in place (lock_door refuses an unlock
+-- whose `why` isn't 'seal'). d: the state, as it stands.
+function hold_seal_doors(d)
+    local ids = {}
+    pcall(function() for id in pairs(seal_holds(d or load_state()).locked) do ids[id] = true end end)
+    pcall(function() U.hold_seal_doors(ids) end)
+    return ids
+end
+
+-- (r140 G7) A building destroyer breaks doors and hatches (B, 29 Nov: door
+-- 609 found unlocked before each of three seals, the beast came up it): a
+-- drawbridge it can't break is raised too where the way down has one. The
+-- cavern entrances (ai-gates) holding one of these doors: their bridges on
+-- a lever, not raised, nobody of the fort's on or beside them (bridge_hold),
+-- raised at once. {[bridge id] = lever}, and how many could not be.
+local function raise_way_bridges(ids, rec, dry_run)
+    local raised, failed = {}, 0
+    pcall(function()
+        local G = reqscript('ai-gates')
+        for _, e in ipairs(type(G.GATES) == 'table' and G.GATES.entrances or {}) do
+            local ours = false
+            for _, g in ipairs(e.kind == 'cavern' and e.equipment or {}) do
+                if ids[g.id] then ours = true end
+            end
+            if ours then
+                for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+                    for _, g in ipairs(list) do
+                        if g.kind == 'bridge' and g.lever_id and not raised[g.id]
+                                and not (type(rec.raised) == 'table' and rec.raised[tostring(g.id)]) then
+                            local b = df.building.find(g.id)
+                            local okr, up = pcall(function()
+                                local f = b.gate_flags
+                                return f.raised or f.raising
+                            end)
+                            if b and okr and not up then
+                                local okh, held = pcall(G.bridge_hold, b, true)
+                                if okh and held then
+                                    failed = failed + 1
+                                elseif dry_run then
+                                    raised[g.id] = g.lever_id
+                                else
+                                    local okp, done = pcall(G.pull_instant, g.lever_id)
+                                    if okp and done then raised[g.id] = g.lever_id else failed = failed + 1 end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return raised, failed
+end
+
 -- (r138 G2) opts: {shut_out (the far-side refusal skipped: whoever is below
 -- is let back in by their gate once no great danger is in the caverns),
 -- beast_zs = {{z1, z2}, ...} and beast_ids (the far side per layer:
@@ -114,6 +169,12 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         -- ordinary danger at it) is left shut: the watcher opens it later
         local watched = watcher_held()
         local n, kept = 0, 0
+        if not dry_run then
+            -- (r140 G7) the guard let go of this layer's doors first (the others' kept)
+            d.sealed[layer] = nil
+            hold_seal_doors(d)
+            d.sealed[layer] = rec
+        end
         for _, bid in ipairs(rec.ids or {}) do
             pcall(function()
                 local b = df.building.find(bid)
@@ -136,15 +197,41 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 end
             end)
         end
+        -- (r140 G7) a drawbridge the seal raised against a building destroyer: lowered again;
+        -- (r140 verifier) not onto a dwarf: bridge_hold asked first, as every other lowering
+        -- does; one held (or a pull that failed) stays on record, tried at the next open
+        local still = {}
+        for sid, lever in pairs(type(rec.raised) == 'table' and rec.raised or {}) do
+            pcall(function()
+                local G = reqscript('ai-gates')
+                local b = df.building.find(tonumber(sid))
+                if b and watched[b.id] then
+                    kept = kept + 1
+                elseif b and b.gate_flags.raised then
+                    local okh, held = pcall(G.bridge_hold, b, false)
+                    if not okh or held then
+                        kept = kept + 1
+                        still[sid] = lever
+                    else
+                        local okp, done = true, true
+                        if not dry_run then okp, done = pcall(G.pull_instant, lever) end
+                        if okp and done ~= false then n = n + 1 else still[sid] = lever end
+                    end
+                end
+            end)
+        end
+        local left = next(still) ~= nil
         if not dry_run then
             d.sealed[layer] = nil
+            if left then d.sealed[layer] = {ids = {}, raised = still, tick = rec.tick, opening = true} end
             d.seal_plan, d.seal_wait = nil, nil        -- (r138 G2) nothing for the watcher to hold
             seal_watch_stop('opened')
             save_state(d)
             announce(('the ways into the caverns opened again (%s): no great beast left'):format(tostring(layer)),
                      COLOR_GREEN)
         end
-        return {ok = true, unlocked = n, layer = layer, watcher_kept = kept > 0 and kept or nil, dry_run = dry_run or nil}
+        return {ok = true, unlocked = n, layer = layer, watcher_kept = kept > 0 and kept or nil, dry_run = dry_run or nil,
+                bridges_held = left and true or nil}
     end
     if not dry_run and not opts.watcher then
         -- (r138 G2) the planner's call, for the watcher to repeat between its cycles
@@ -153,7 +240,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         d.seal_plan = {layer = layer, tiles = keep, z1 = z1, z2 = z2, openings = openings and true or nil,
                        beast_zs = type(opts.beast_zs) == 'table' and opts.beast_zs or nil,
                        beast_ids = type(opts.beast_ids) == 'table' and opts.beast_ids or nil,
-                       shut_out = opts.shut_out and true or nil, tick = t}
+                       shut_out = opts.shut_out and true or nil, tick = t,
+                       destroyer = opts.destroyer and tostring(opts.destroyer) or nil}   -- (r140 G7)
     end
     local far = far_side_of(opts)
     local inside = citizen_in_cavern(z1, z2, far)
@@ -220,6 +308,37 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     end
     rec = rec or {ids = {}, tick = t}
     rec.pulled = type(rec.pulled) == 'table' and rec.pulled or {}
+    -- (r140 G7) the doors on the seal's own record looked at first: one gone
+    -- (broken, deconstructed) or found unlocked again (B, 29 Nov 15:46: door
+    -- 609 "1 open" before each of three seals) is said, "open or lost", and
+    -- one that stands is locked again even when no tile or opening names it
+    local open_or_lost = {}
+    local function where(b, id)
+        local ok, w = pcall(function() return ('x%d y%d z%d'):format(b.centerx, b.centery, b.z) end)
+        return ok and w or ('building ' .. tostring(id))
+    end
+    for _, id in ipairs(rec.ids) do
+        local okb, b = pcall(df.building.find, tonumber(id) or id)
+        b = okb and b or nil
+        if not b then
+            table.insert(open_or_lost, {id = id, why = 'lost'})
+        else
+            local okf, f = pcall(function() return b.door_flags.forbidden end)
+            if okf and not f then
+                table.insert(open_or_lost, {id = id, why = 'found open', at = where(b, id)})
+                found[b.id] = found[b.id] or b
+            end
+        end
+    end
+    if not dry_run then
+        -- a door gone is said once, then off the record (the doors rule builds the way's door again)
+        local keep = {}
+        for _, id in ipairs(rec.ids) do
+            local okb, b = pcall(df.building.find, tonumber(id) or id)
+            if okb and b then table.insert(keep, id) end
+        end
+        rec.ids = keep
+    end
     local have, n, already, adopted, pull_failed = {}, 0, 0, 0, 0
     for _, id in ipairs(rec.ids) do have[id] = true end
     -- (0.105.26 seal fix) one the gate watcher already holds shut goes on
@@ -228,6 +347,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     local insane = insane_held()      -- (0.105.40b fix) ai-insane's locks: the seal's now
     local lure = lure_open_ids()      -- (0.105.45) a lure's open door is left to the lure
     for id in pairs(lure) do found[id] = nil end
+    local locked_now = {}
     for id, b in pairs(found) do
         local lever = own_lever(id)
         if lever then
@@ -259,6 +379,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 if not dry_run then
                     U.lock_door(b, true, 'seal') -- (0.105.47) ai-util: the walk map redone
                     if not have[id] then table.insert(rec.ids, id); have[id] = true end
+                    locked_now[id] = b
                 end
                 n = n + 1
             elseif okf then
@@ -274,42 +395,110 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             note_opening(d, p.x, p.y, p.z, 'way_down', tostring(layer), t)
         end
     end
+    -- (r140 G7) each lock read back: one that still reads unlocked is locked
+    -- once more, and said "open or lost" if it won't hold
+    for id, b in pairs(locked_now) do
+        local okf, f = pcall(function() return b.door_flags.forbidden end)
+        if not (okf and f) then
+            pcall(U.lock_door, b, true, 'seal')
+            okf, f = pcall(function() return b.door_flags.forbidden end)
+            if not (okf and f) then
+                n = n - 1
+                table.insert(open_or_lost, {id = id, why = 'would not lock', at = where(b, id)})
+            end
+        end
+    end
+    -- (r140 G7) a building destroyer: the doors may not hold. A drawbridge on
+    -- the way is raised too, and the seal on record says it may not hold
+    local destroyer = opts.destroyer and tostring(opts.destroyer) or nil
+    local raised_n, raise_failed = 0, 0
+    if destroyer then
+        local ids = {}
+        for id in pairs(found) do ids[id] = true end
+        for _, id in ipairs(rec.ids) do ids[tonumber(id) or id] = true end
+        local raised, failed = raise_way_bridges(ids, rec, dry_run)
+        raise_failed = failed
+        for bid, lever in pairs(raised) do
+            raised_n = raised_n + 1
+            if not dry_run then
+                rec.raised = type(rec.raised) == 'table' and rec.raised or {}
+                rec.raised[tostring(bid)] = lever
+            end
+        end
+        n = n + raised_n
+        if not dry_run then rec.holds, rec.destroyer = false, destroyer:sub(1, 80) end
+    elseif not dry_run then
+        rec.holds, rec.destroyer = nil, nil
+    end
+    local lost_n = #open_or_lost
+    local lost_text = nil
+    if lost_n > 0 then
+        local words = {}
+        for i, r in ipairs(open_or_lost) do
+            if i > 3 then break end
+            table.insert(words, (r.at or ('building ' .. tostring(r.id))) .. ' ' .. r.why)
+        end
+        lost_text = ('%d open or lost (%s)'):format(lost_n, table.concat(words, '; '))
+    end
+    local holds_text = destroyer and (destroyer .. ' breaks buildings: the doors may not hold'
+        .. (raised_n > 0 and (', ' .. raised_n .. ' drawbridge(s) raised') or '')) or nil
+    local function finish(r)
+        r.open_or_lost = lost_n > 0 and open_or_lost or nil
+        r.open_or_lost_text = lost_text
+        if destroyer then r.seal_holds = false end
+        r.destroyer = destroyer
+        r.holds_note = holds_text
+        r.raised = raised_n > 0 and raised_n or nil
+        r.raise_failed = raise_failed > 0 and raise_failed or nil
+        if not dry_run then hold_seal_doors(d) end
+        return r
+    end
     if n == 0 and adopted > 0 then
         -- everything locked already, some by the gate watcher: on the seal's record now
         if not dry_run then
             d.sealed[layer] = rec
             save_state(d)
         end
-        return {ok = true, locked = 0, adopted = adopted, layer = layer, dry_run = dry_run or nil}
+        return finish({ok = true, locked = 0, adopted = adopted, layer = layer, dry_run = dry_run or nil})
     end
-    if n == 0 and well_kept > 0 and already == 0 and pull_failed == 0 then
+    if n == 0 and well_kept > 0 and already == 0 and pull_failed == 0 and lost_n == 0 then
         -- (0.105.51) the only ways down on record are cavern wells' doors, left
         -- open (their shaft gate keeps the cavern out, or a dwarf is beyond):
         -- said as such, not "no door or hatch" (the planner leaves them out too)
         if not dry_run then save_state(d) end
-        return {ok = false, rejected = true, well_kept = well_kept, nothing_lockable = true,   -- (r2h7)
+        return finish({ok = false, rejected = true, well_kept = well_kept, nothing_lockable = true,   -- (r2h7)
                 nothing_to_do = well_dwarf == 0 or nil, waiting = well_dwarf > 0 or nil,
-                error = 'only cavern well doors on the way down, left open: ' .. tostring(well_why):sub(1, 100)}
+                error = 'only cavern well doors on the way down, left open: ' .. tostring(well_why):sub(1, 100)})
     end
     if n == 0 then
-        if not dry_run then save_state(d) end          -- (the openings found are kept)
-        return {ok = false, rejected = true, nothing_to_do = already > 0 and pull_failed == 0,
+        if not dry_run then
+            if destroyer and already > 0 then d.sealed[layer] = rec end
+            save_state(d)          -- (the openings found are kept)
+        end
+        -- (r140 G7) never a silent "locked already" when a door on record is gone or won't lock
+        return finish({ok = false, rejected = true,
+                nothing_to_do = (already > 0 and pull_failed == 0 and lost_n == 0) or nil,
                 pull_failed = pull_failed > 0 and pull_failed or nil,
-                nothing_lockable = (already == 0 and pull_failed == 0) or nil,   -- (r2h7) the brain stops asking
-                error = pull_failed > 0 and (pull_failed .. ' lever(s) on the way down would not pull: the doors stay open')
+                nothing_lockable = (already == 0 and pull_failed == 0 and lost_n == 0) or nil,   -- (r2h7) the brain stops asking
+                error = (lost_text and ('the way down is ' .. lost_text
+                            .. (already > 0 and ('; ' .. already .. ' other door(s) locked') or '')))
+                    or pull_failed > 0 and (pull_failed .. ' lever(s) on the way down would not pull: the doors stay open')
                     or already > 0 and 'every door and hatch on the way down is locked already'
-                    or 'no door or hatch on the way down to lock'}
+                    or 'no door or hatch on the way down to lock'})
     end
     if not dry_run then
         d.sealed[layer] = rec
         save_state(d)
         announce(('%d way(s) into the caverns locked against a great beast (%s)'):format(n, tostring(layer))
-                 .. (shut_out_who and ('; ' .. shut_out_who .. ' is below: let back in by their gate once the caverns hold no great danger') or ''))
+                 .. (lost_text and ('; ' .. lost_text) or '')
+                 .. (holds_text and ('; ' .. holds_text) or '')
+                 .. (shut_out_who and ('; ' .. shut_out_who .. ' is below: let back in by their gate once the caverns hold no great danger') or ''),
+                 (destroyer or lost_text) and COLOR_LIGHTRED or nil)
     end
-    return {ok = true, locked = n, adopted = adopted > 0 and adopted or nil, layer = layer, dry_run = dry_run or nil,
+    return finish({ok = true, locked = n, adopted = adopted > 0 and adopted or nil, layer = layer, dry_run = dry_run or nil,
             shut_out = shut_out_who and true or nil, shut_out_who = shut_out_who,
             pull_failed = pull_failed > 0 and pull_failed or nil,
-            well_kept = well_kept > 0 and well_kept or nil}   -- (0.105.47) a well's door left: a dwarf beyond it
+            well_kept = well_kept > 0 and well_kept or nil})   -- (0.105.47) a well's door left: a dwarf beyond it
 end
 
 -- (r138 G2) The seal watcher. The planner proposes the seal at its own pace
@@ -398,6 +587,10 @@ function seal_watch_danger(plan)
                 local b = {great = true, flier = (okfl and fl) and true or false, id = u.id}
                 local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
                 b.reach = (okg and g and g ~= 0 and groups[g] == true) and true or false
+                -- (r140 G7) the plan's own beast counts whatever its walk group says:
+                -- the seal's lock is what parts it from the dwarves (D, 29 Nov: door
+                -- 919 read unlocked with the watcher on, the beast "out of reach")
+                if ids[u.id] then b.reach = true; b.planned = true end
                 if seal_watch_wants(b) then
                     b.name = name_of(u)
                     return b
@@ -435,6 +628,9 @@ function seal_watch_beat()
     SEAL_WATCH.halted = nil
     local d = load_state()
     local plan = d.seal_plan
+    -- (r140 G7) the guard's list kept (a reload empties it); (r140 verifier) before
+    -- the no-plan return too: a save with no seal on record holds no door
+    hold_seal_doors(d)
     if type(plan) ~= 'table' or not plan.layer then SEAL_WATCH.on = false; return {skipped = 'no seal on record'} end
     local t = now_tick()
     local rec = d.sealed[plan.layer]
@@ -447,7 +643,8 @@ function seal_watch_beat()
         return {skipped = why}
     end
     if t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then return drop('the seal plan is stale') end
-    if seal_in_place(rec) and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
+    local in_place = seal_in_place(rec)
+    if in_place and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
     local hit = seal_watch_danger(plan)
     if not hit then
         if not rec then return drop('no danger and nothing sealed') end
@@ -461,8 +658,16 @@ function seal_watch_beat()
     end
     SEAL_WATCH.full = t
     local ok, r = pcall(seal_cavern, plan.layer, tiles, false, false, plan.z1, plan.z2, plan.openings == true,
-                        {shut_out = shut, beast_zs = plan.beast_zs, beast_ids = plan.beast_ids, watcher = true})
+                        {shut_out = shut, beast_zs = plan.beast_zs, beast_ids = plan.beast_ids, watcher = true,
+                         destroyer = plan.destroyer})
     r = ok and r or {ok = false, error = tostring(r):sub(1, 160)}
+    if rec and not in_place then
+        -- (r140 G7) a door the seal locked found open between beats: counted, with who
+        -- asked ai-util for an unlock it refused (none: DF, or the beast, opened it)
+        SEAL_WATCH.found_open = (SEAL_WATCH.found_open or 0) + 1
+        local okg, g = pcall(function() return U.seal_door_guard() end)
+        SEAL_WATCH.refused = okg and type(g) == 'table' and g.refused or nil
+    end
     if r.ok and (r.locked or 0) > 0 then
         SEAL_WATCH.last = {tick = t, unit = hit.id, locked = r.locked, shut_out = r.shut_out}
     end

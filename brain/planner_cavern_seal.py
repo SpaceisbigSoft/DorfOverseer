@@ -18,6 +18,14 @@ sealed while a dwarf is on the far side", most just before a lethal burst:
     (no 2-day back-off): the bridge's seal watcher repeats it every 50 ticks;
   * no early reopen: the seal stays while any great danger or forgotten beast
     is on the map (any layer, seen or not), and a quiet hold after the last.
+
+(r140 G7) B, 29 Nov 15:46: the forgotten beast Crawledace (a building
+destroyer) came up B's one cavern way, door 609, locked by the seal three
+times and found unlocked before each, and killed 21; the alarm came only once
+it was inside. A building destroyer near a way down: the seal says its doors
+may not hold (`destroyer` in the seal call: a drawbridge on the way raised
+too, `holds: false` on the seal's record) and the alarm sounds at once with
+the seal (beast_destroyer, seal_may_not_hold).
 """
 
 from __future__ import annotations
@@ -26,12 +34,14 @@ from digest import _d, _l
 from util import is_num as _num
 
 __all__ = ["SEAL_WAIT_TICKS", "SEAL_QUIET_TICKS", "seal_book", "beast_far_side", "beast_breaks_out",
-           "great_on_map", "far_side_refused", "wait_since", "quiet_left", "note_seen", "unseen_flier_walks"]
+           "great_on_map", "far_side_refused", "wait_since", "quiet_left", "note_seen", "unseen_flier_walks",
+           "DESTROYER_ALARM_TILES", "beast_destroyer", "seal_may_not_hold"]
 
 SEAL_WAIT_TICKS = 200       # a far-side refusal this old: sealed with shut_out (lua SEAL_WAIT_TICKS)
 SEAL_QUIET_TICKS = 400      # the seal opens no sooner after the last great danger was on the map
 FAR_SIDE = "on the far side"
 GREAT_KINDS = ("forgotten beast", "titan", "megabeast", "demon")
+DESTROYER_ALARM_TILES = 40  # (r140 G7) a building destroyer this near a dwarf: the alarm with the seal
 
 
 def seal_book(memory) -> dict:
@@ -178,3 +188,38 @@ def unseen_flier_walks(x: dict, caverns: list, open_way: bool) -> bool:
     if x.get("can_reach_dwarves") is True:
         return True
     return bool(x.get("flier") or x.get("flies")) and open_way and any(_d(c).get("open") for c in caverns)
+
+
+def beast_destroyer(s: dict, great: list, caverns: list, cfg=None) -> str:
+    """(r140 G7) The name of the first great beast below that breaks buildings
+    and is near enough to come up a way down ("" if none): its threats row's
+    distance to the nearest dwarf within `seal_destroyer_alarm_tiles`, or (no
+    distance read) its layer one with a way down on record (`open`), or a
+    layer that can't be told (a forgotten beast in the fort's own levels)."""
+    near = _d(cfg).get("seal_destroyer_alarm_tiles", DESTROYER_ALARM_TILES)
+    ways = {_d(c).get("name") for c in caverns if _d(c).get("open")}
+    known = {_d(c).get("name") for c in caverns}
+    for b in great:
+        b = _d(b)
+        r = _row(s, b.get("id"))
+        if not any(x.get("destroyer") for x in (b, r)):
+            continue
+        name = str(b.get("name") or r.get("name") or "a great beast")
+        dist = r.get("distance_to_nearest_dwarf")
+        if _num(dist) and not isinstance(dist, bool):
+            if dist <= near:
+                return name
+            continue
+        layer = b.get("layer") or r.get("layer")
+        if layer in ways or layer not in known:
+            return name
+    return ""
+
+
+def seal_may_not_hold(t: dict) -> str:
+    """(r140 G7) The building destroyer a seal on record may not hold against
+    ("" if every seal holds): the threats report's sealed rows (`holds` false)."""
+    for row in _d(_d(t).get("sealed")).values():
+        if isinstance(row, dict) and row.get("holds") is False:
+            return str(row.get("destroyer") or "a building destroyer")
+    return ""

@@ -118,7 +118,8 @@ def unbeatable(s: dict, memory, cfg: dict, dangers: list) -> tuple[bool, str]:
     if not dangers:
         return False, ""
     from planner_matchup import judge
-    from planner_military import called_off_ids, fight_key
+    from planner_military import called_off_ids
+    from planner_beast_factor import learned_factor
     if called_off_ids(s, memory) & {t.get("id") for t in dangers}:
         return True, "a fight with it was called off"
     if player_rules(s).get("attack_policy") == "never":
@@ -127,7 +128,7 @@ def unbeatable(s: dict, memory, cfg: dict, dangers: list) -> tuple[bool, str]:
     if not able:
         return True, "no squad able to fight"
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
-    j = judge(dangers, able, lambda t: float(ff.get(fight_key(t)) or 1.0))
+    j = judge(dangers, able, lambda t: learned_factor(ff, t))   # (0.105.140 G6)
     bar = float(cfg.get("fight_ratio", 2.0))
     # (r138, the player 29 Nov) a beast inside the fort, among the dwarves: about even
     from planner_inside_beast import beast_inside

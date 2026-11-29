@@ -149,7 +149,8 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     # older bridge, total power against threat_power as before
     ff_ = _d(getattr(memory, "fight_factor", None))
     from planner_inside_beast import _lifted
-    fk = (lambda t: float(ff_.get(fight_key(t)) or 1.0))
+    from planner_beast_factor import learned_factor
+    fk = (lambda t: learned_factor(ff_, t))   # (0.105.140 G6) kind x traits
     j = judge(great, able, fk)
     if inside and any(_lifted(t) is not t for t in great):
         # (r138) inside the cuts are lifted, in the odds too: the melee squads
@@ -264,8 +265,11 @@ def _note_fight(s: dict, memory, great: list) -> None:
     """A fight against great dangers begins: what it was and how many soldiers went."""
     if isinstance(getattr(memory, "fight", None), dict) and memory.fight:
         return
+    from planner_beast_factor import fight_traits
     memory.fight = {"tick": abs_tick(s), "keys": sorted({fight_key(t) for t in great}),
-                    "soldiers": int(_d(s.get("military")).get("soldiers") or 0)}
+                    "soldiers": int(_d(s.get("military")).get("soldiers") or 0),
+                    # (0.105.140 G6) each beast's kind and traits: the lesson goes to them
+                    "beasts": [[fight_key(t), fight_traits(t)] for t in great][:6]}
 
 
 def _fight_outcome(s: dict, memory, cfg: dict) -> None:
@@ -279,11 +283,11 @@ def _fight_outcome(s: dict, memory, cfg: dict) -> None:
     lost = max(0, int(f.get("soldiers") or 0) - now)
     bad = f.get("soldiers") and lost * 3 >= int(f["soldiers"])
     ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
-    for k in _l(f.get("keys")):
-        if f.get("learned"):            # (0.105.22) already counted mid-fight
-            continue
-        old = float(ff.get(k) or 1.0)
-        ff[k] = round(min(max(4.0, old), max(0.5, old * (1.5 if bad else 0.9))), 2)
+    if not f.get("learned"):            # (0.105.22) already counted mid-fight
+        # (0.105.140 G6) each beast's traits (or its kind, with none) learn from
+        # this fight, and only they (planner_beast_factor); an old record: its keys
+        from planner_beast_factor import learn_fight
+        learn_fight(ff, f, bool(bad))
     memory.fight_factor = ff
     memory.fights = (list(getattr(memory, "fights", None) or []) +
                      [{"tick": abs_tick(s), "keys": f.get("keys"), "lost": lost, "of": f.get("soldiers")}])[-20:]
@@ -669,7 +673,8 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
         return
     rows = [threats[i] for i in sorted(cloud, key=str)]
     ff = _d(getattr(memory, "fight_factor", None))
-    factor = (lambda t: float(ff.get(fight_key(t)) or 1.0))
+    from planner_beast_factor import learned_factor
+    factor = (lambda t: learned_factor(ff, t))
     policy = player_rules(s)["attack_policy"]
     off = called_off_ids(s, memory)
     ordered = {p.action.get("squad_id") for p in proposals if p.action.get("type") in ("squad_orders", "squad_station")}

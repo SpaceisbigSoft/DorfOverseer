@@ -129,9 +129,9 @@ def _dist(a: dict, b: dict):
 
 def _ratio(rows: list, squads: list, memory=None) -> float:
     from planner_matchup import matchup
-    from planner_military import fight_key
+    from planner_beast_factor import learned_factor
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
-    return matchup(rows, squads, lambda t: float(ff.get(fight_key(t)) or 1.0))[0] if squads else 0.0
+    return matchup(rows, squads, lambda t: learned_factor(ff, t))[0] if squads else 0.0   # (0.105.140 G6)
 
 
 def _inside_ids(s: dict) -> set:

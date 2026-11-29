@@ -254,6 +254,12 @@ def _():
     assert j.get("gate") is None and "past the cavern" in j["why"], j
     # (0.105.139, the verifier) not on the openings record either: the seal would lock the fort's own stair
     assert not any(o["kind"] == "stair" for o in py(w.env.openings()))
+    # (0.105.140 G5) its cavern side gated instead: a wall on each cavern floor tile beside the stair
+    spots = {(g["x"], g["y"], g["z"], g["build"]) for g in j["gates"]}
+    # (r140 verifier) one of them a door (every level keeps an orthogonal door)
+    assert spots == {(x, y, 135, "wall") for x in (123, 125) for y in (151, 152, 153)} - {(123, 152, 135, "wall")} \
+        | {(123, 152, 135, "door")}, spots
+    assert j["through"] is True and j["uncovered"] == 0, j
 
 
 @test("a dug tunnel's narrow floor meeting the cavern: a floor junction, a door on it")

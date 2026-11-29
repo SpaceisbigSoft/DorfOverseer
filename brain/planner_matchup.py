@@ -64,30 +64,100 @@ def _breath(t: dict) -> list:
     return [str(b) for b in _l(t.get("breath"))]
 
 
-def facts_mult(t: dict) -> tuple[float, list]:
-    """What the bridge's facts add to a threat's strength: (multiplier,
-    reasons). Flight counts here too (as GREAT_FLIER did)."""
+# (0.105.140 G6) The weights for a row from the newer bridge (`facts_v` 2:
+# strength, main/edged/latching attacks, the venom's and the breath's class).
+# The old weighting was breath-led (Deathlobster's "deadly" vapour that only
+# lays dwarves out: x6) and missed what the live killers had: B's Crawledace
+# (17 dead in 12 s: a latching bite that impairs, two edged horns, webs) was
+# judged 2.6x and every squad went.
+STR_REF = 1000.0                    # strength x sqrt(strength / this) (a dwarf ~1000; beasts 773-1775)
+STR_LO, STR_HI = 300.0, 3000.0      # strength read within these
+MAIN_STEP = 0.2                     # per main attack past the first
+EDGE_STEP, EDGE_MAX = 0.15, 2       # per edged attack, the first two
+MAIN_MAX = 6                        # (r140 verifier) main attacks counted, at most (an endless number read: not a crash)
+VENOM_LATCHED = {"kill": 2.5, "disable": 2.0, "mild": 1.3}   # a venom in a latching attack (it holds on)
+VENOM_LOOSE = {"kill": 2.0, "disable": 1.6, "mild": 1.2}     # in one that doesn't latch
+WEBS_V2 = 1.5                       # spins or sprays webs
+WEBS_VENOM = 1.5                    # ...and more with a latching venom (held, then bitten)
+BREATH_V2 = {"dragonfire": 6.0, "fire": 4.0}                 # fire is fire
+CLOUD_V2 = {"kill": 4.0, "disable": 2.0, "mild": 1.3}        # gas, vapour or dust by what it does (Deathlobster: 2, was 6)
+CLOUD_UNKNOWN = 1.5                 # a cloud whose effects can't be read
+SPIT_V2 = 1.3                       # spit, rocks, something else
+FLIER_V2 = 1.2
+
+
+def facts_v2(t: dict) -> bool:
+    """(0.105.140 G6) A row with the newer bridge's facts."""
+    return bool(t.get("facts")) and (_num(t.get("facts_v")) or 0) >= 2
+
+
+def _facts_mult_v2(t: dict) -> tuple[float, list]:
     mult, why = 1.0, []
-    br = _breath(t)
-    if br:
-        w = max(BREATH_WEIGHT.get(b, 1.5) for b in br)
-        mult *= w
-        kinds = [BREATH_WORDS.get(b, b) for b in br if b != "deadly"]
-        why.append(f"it breathes {' and '.join(kinds) or 'a cloud'}"
-                   + (" that kills" if "deadly" in br else "") + f" (x{w:g})")
-    elif t.get("abilities") and not t.get("undead_raiser"):
+    st = _num(t.get("strength"))
+    st = st if st is not None and abs(st) < 1e12 else None      # (r140 verifier) nan or an endless number: unknown
+    if st and st > 0:
+        f = (max(STR_LO, min(STR_HI, st)) / STR_REF) ** 0.5
+        mult *= f
+        if f >= 1.1 or f <= 0.9:
+            why.append(f"it is {'strong' if f > 1 else 'weak'} (strength {int(st)}, x{f:.2g})")
+    att = _d(t.get("attacks"))
+    main = _num(att.get("main")) or 0
+    main = int(min(main, MAIN_MAX)) if main == main else 0
+    edge = _num(att.get("edge")) or 0
+    edge = int(min(edge, 99)) if edge == edge else 0
+    fa = 1 + MAIN_STEP * max(0, main - 1) + EDGE_STEP * min(edge, EDGE_MAX)
+    if fa > 1:
+        mult *= fa
+        why.append(f"it strikes {max(main, 1)} way(s) at once, {edge} edged (x{fa:.2g})")
+    venom = str(att.get("venom") or "")
+    latch = bool(att.get("venom_latch"))
+    if venom in VENOM_LATCHED:
+        f = (VENOM_LATCHED if latch else VENOM_LOOSE)[venom]
+        mult *= f
+        why.append({"kill": "its venom kills", "disable": "its venom lays out", "mild": "its venom hurts"}[venom]
+                   + (" and it holds on" if latch else "") + f" (x{f:g})")
+    elif att.get("deadly") or att.get("syndrome") or t.get("syndrome_attack"):
+        f = VENOM_LOOSE["kill" if att.get("deadly") else "mild"]
+        mult *= f
+        why.append(f"its attacks carry a venom (x{f:g})")
+    br = set(_breath(t))
+    if t.get("webs") or "web" in br:
+        f = WEBS_V2 * (WEBS_VENOM if venom in VENOM_LATCHED and latch else 1.0)
+        mult *= f
+        why.append(f"its webs hold soldiers (x{f:g})")
+    fire = [BREATH_V2[b] for b in br if b in BREATH_V2]
+    fx = str(t.get("breath_fx") or "")
+    if fire:
+        f = max(fire)
+        mult *= f
+        why.append(f"it breathes {'dragonfire' if 'dragonfire' in br else 'fire'} (x{f:g})")
+    elif br & {"poison_gas", "dust"}:
+        f = CLOUD_V2.get(fx, CLOUD_V2["kill"] if "deadly" in br and not fx else CLOUD_UNKNOWN)
+        mult *= f
+        what = "poison gas" if "poison_gas" in br else "dust"
+        why.append(f"it breathes {what}" + {"kill": " that kills", "disable": " that lays dwarves out",
+                                             "mild": " that hurts"}.get(fx, "") + f" (x{f:g})")
+    elif br & {"spit", "rock", "other"}:
+        mult *= SPIT_V2
+        why.append(f"it spits or throws something (x{SPIT_V2:g})")
+    elif t.get("abilities") and not t.get("undead_raiser") and not t.get("webs"):
         mult *= OTHER_ABILITY
         why.append(f"it has abilities the AI can't name (x{OTHER_ABILITY:g})")
-    att = _d(t.get("attacks"))
-    if att.get("deadly"):
-        mult *= DEADLY_ATTACK
-        why.append(f"its attacks carry a deadly venom (x{DEADLY_ATTACK:g})")
-    elif t.get("syndrome_attack") or att.get("syndrome"):
-        mult *= SYNDROME_ATTACK
-        why.append(f"its attacks carry a venom (x{SYNDROME_ATTACK:g})")
-    if t.get("webs") and "web" not in br:
-        mult *= WEBS
-        why.append("it spins webs")
+    mult, why = _facts_common(t, mult, why)
+    if t.get("flier"):
+        mult *= FLIER_V2
+        why.append("it flies")
+    if t.get("body_mat"):
+        why.append(f"its body is {str(t['body_mat']).split(':')[-1].lower()}")
+    k = _num(t.get("kills"))
+    if k and k >= 5:
+        why.append(f"it has killed {int(k)}")
+    return mult, why
+
+
+def _facts_common(t: dict, mult: float, why: list) -> tuple[float, list]:
+    """The weights both formulas share: toughness, healing, armour, raising
+    the dead, speed (reasons appended)."""
     tough = [w for k, w in (("no_pain", "feels no pain"), ("no_exert", "never tires"), ("no_stun", "can't be stunned"))
              if t.get(k)]
     for k, f in (("no_pain", NO_PAIN), ("no_exert", NO_EXERT), ("no_stun", NO_STUN)):
@@ -114,9 +184,10 @@ def facts_mult(t: dict) -> tuple[float, list]:
             why.append(f"it is fast ({sp:.1f}x a dwarf)")
         elif sp <= 0.6:
             why.append("it is slow")
-    if t.get("flier"):
-        mult *= FLIER
-        why.append("it flies")
+    return mult, why
+
+
+def _facts_wounds(t: dict, mult: float, why: list) -> tuple[float, list]:
     lost = _num(t.get("blood_lost"))
     if lost and lost > 0:
         mult *= 1 - 0.6 * min(lost, 0.8)
@@ -126,6 +197,40 @@ def facts_mult(t: dict) -> tuple[float, list]:
         mult *= 0.85
         why.append(f"it carries {int(wounds)} wounds")
     return mult, why
+
+
+def facts_mult(t: dict) -> tuple[float, list]:
+    """What the bridge's facts add to a threat's strength: (multiplier,
+    reasons). Flight counts here too (as GREAT_FLIER did). (0.105.140 G6) A
+    row from the newer bridge (facts_v 2) is weighed by _facts_mult_v2."""
+    if facts_v2(t):
+        return _facts_wounds(t, *_facts_mult_v2(t))
+    mult, why = 1.0, []
+    br = _breath(t)
+    if br:
+        w = max(BREATH_WEIGHT.get(b, 1.5) for b in br)
+        mult *= w
+        kinds = [BREATH_WORDS.get(b, b) for b in br if b != "deadly"]
+        why.append(f"it breathes {' and '.join(kinds) or 'a cloud'}"
+                   + (" that kills" if "deadly" in br else "") + f" (x{w:g})")
+    elif t.get("abilities") and not t.get("undead_raiser"):
+        mult *= OTHER_ABILITY
+        why.append(f"it has abilities the AI can't name (x{OTHER_ABILITY:g})")
+    att = _d(t.get("attacks"))
+    if att.get("deadly"):
+        mult *= DEADLY_ATTACK
+        why.append(f"its attacks carry a deadly venom (x{DEADLY_ATTACK:g})")
+    elif t.get("syndrome_attack") or att.get("syndrome"):
+        mult *= SYNDROME_ATTACK
+        why.append(f"its attacks carry a venom (x{SYNDROME_ATTACK:g})")
+    if t.get("webs") and "web" not in br:
+        mult *= WEBS
+        why.append("it spins webs")
+    mult, why = _facts_common(t, mult, why)
+    if t.get("flier"):
+        mult *= FLIER
+        why.append("it flies")
+    return _facts_wounds(t, mult, why)
 
 
 def squad_weights(t: dict, inside: bool = False) -> tuple[float, float, list]:
@@ -604,14 +709,15 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
         from planner_military import fight_or_hide as _foh
         return _foh(s, memory, cfg, great, able, info=info)
     from planner_core import TICKS_PER_DAY, abs_tick
-    from planner_military import called_off_ids, fight_key
+    from planner_military import called_off_ids
+    from planner_beast_factor import learned_factor
     from planner_holdfast import retreating_ids
     great = _rows(great)
     able = [q for q in able or [] if isinstance(q, dict)]
     if not sum(float(_num(_d(q.get("power")).get("power")) or 0) for q in able):
         return False, "the squads' strength isn't known (older bridge)" if able else "no squad to send"
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
-    j = judge(great, able, lambda t: float(ff.get(fight_key(t)) or 1.0), inside=True)
+    j = judge(great, able, lambda t: learned_factor(ff, t), inside=True)
     army, need, ratio = j["army"], j["need"], j["ratio"]
     full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg) if memory is not None else (),
                                    inside=True)

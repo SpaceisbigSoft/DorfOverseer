@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-world is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.139'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.140'   -- bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
@@ -1006,6 +1006,26 @@ function invasion_details(ev, id)
     end
 end
 
+-- (0.105.140 G6) A great danger's arrival or death event carries its kinds and
+-- what it brings to a fight (ai-threat-facts add_facts), so the brain can
+-- learn from how the fight with it went (planner_military_threats: a beast
+-- killed by one citizen teaches its traits "weaker").
+local function beast_facts(ev, id)
+    if not (ev.great or ev.hostile) then return end
+    local u = df.unit.find(id)
+    if not u then return end
+    local kinds = {}
+    for _, f in ipairs({'ForgottenBeast', 'Undead', 'Megabeast', 'SemiMegabeast', 'NightCreature', 'Titan', 'Demon'}) do
+        local okk, yes = pcall(function() return dfhack.units['is' .. f](u) end)
+        if okk and yes then kinds[#kinds + 1] = f end
+    end
+    if #kinds > 0 then ev.kinds = kinds end
+    if not ev.great then return end
+    pcall(function() ev.size = u.body.size_info.size_cur end)
+    local okt, TF = pcall(reqscript, 'ai-threat-facts')
+    if okt and TF then pcall(TF.add_facts, ev, u) end
+end
+
 function start_watching()
     local ok, eventful = pcall(require, 'plugins.eventful')
     if not ok then return false end
@@ -1016,6 +1036,7 @@ function start_watching()
         local ev = describe_unit(id)
         ev.kind = 'death'
         pcall(death_details, ev, id)
+        pcall(beast_facts, ev, id)           -- (0.105.140 G6)
         -- (r1 g7) a visitor who killed one of the fort's own: a target (ai-threats TURNED)
         pcall(function() reqscript('ai-threats').note_death(ev) end)
         push_event(ev)
@@ -1031,6 +1052,7 @@ function start_watching()
                 or dfhack.units.isInvader(u)) then return end
         local ev = describe_unit(id)
         ev.kind = 'arrival'
+        pcall(beast_facts, ev, id)           -- (0.105.140 G6)
         push_event(ev)
     end
     eventful.onInvasion[WATCH_KEY] = function(id)

@@ -26,6 +26,10 @@
 -- record. ai-threats' openings record takes them all (openings()), so the
 -- seal locks them; build_gate places the hatch or door the brain asks for
 -- (build_gate_doors with x, y, z, build).
+-- (0.105.140 G5) A cavern stair straight over the fort's step (the fort's
+-- hall right under the cavern floor) takes the hatch on the cave tile; a
+-- through stair's CAVERN side is gated (walls, a door a level: `gates`);
+-- wet tiles are passed over; the scan box trims stray citizens.
 --   find(row, groups, cits, key, now, opts)   the deep row's junctions, openings
 --   openings()                                every junction's tile on record, every cavern
 --   build_gate(a)                             the bridge action
@@ -72,7 +76,8 @@ local function api_read(x, y, z)
     if not tt then return nil end
     local des = dfhack.maps.getTileFlags(x, y, z)
     local g = dfhack.maps.getWalkableGroup({x = x, y = y, z = z})
-    return {cave = des and (des.feature_global or des.feature_local) and true or false, g = g or 0, tt = tt}
+    return {cave = des and (des.feature_global or des.feature_local) and true or false, g = g or 0, tt = tt,
+            flow = des and des.flow_size or 0}
 end
 
 function tile_reader()
@@ -93,7 +98,7 @@ function tile_reader()
         end
         local des = b.designation[lx][ly]
         return {cave = (des.feature_global or des.feature_local) and true or false, g = b.walkable[lx][ly],
-                tt = b.tiletype[lx][ly]}
+                tt = b.tiletype[lx][ly], flow = des.flow_size}
     end
 end
 
@@ -248,6 +253,11 @@ local function touches_cave(read, x, y, z)
 end
 
 local function fort_tile(t) return t and not t.cave and t.g ~= 0 end
+local function dry(t) return t ~= nil and (tonumber(t.flow) or 0) == 0 end
+local function refused_at(rf, now, x, y, z)
+    local r = rf and rf[okey(x, y, z)]
+    return r ~= nil and now ~= nil and now - r < REFUSED_TICKS
+end
 
 -- (0.105.139, the verifier) a fort level opening off the stair at x, y, z: a
 -- walkable non-cavern tile beside the stair that touches no cavern itself (a
@@ -264,12 +274,195 @@ local function side_fort(read, x, y, z)
     return false
 end
 
+-- (0.105.140 G5) A through stair (it goes on past the cavern to fort levels,
+-- or fort levels open off it on the cavern's side) gets no hatch: its
+-- CAVERN side is gated instead. At each level where cavern floor touches
+-- the stair column, a constructed wall on each open cavern floor tile beside
+-- it (one door a level where a wall or door stands orthogonally beside that
+-- tile, so the way stays usable and the seal locks it). Nothing goes on the
+-- stair column: every fort level keeps its stair. A tile with a building,
+-- liquid, or not a plain floor (a ramp, a shrub, a tree) takes none: counted
+-- open. Gives the gate list {x, y, z, build = 'wall'|'door'|'hatch'}, the
+-- tiles left open and why.
+GATES_MAX = 24
+local function holds_door(read, bldg, x, y, z)
+    local t = read(x, y, z)
+    if t and shape_of(t.tt) == 'WALL' then return true end
+    local b = bldg(x, y, z)
+    return (b and b.type == 'Door') and true or false
+end
+
+-- (r140 verifier) Does a fort tile reach the rest of the fort without the
+-- cavern: a bounded walk (WALK_MAX tiles) over walkable non-cavern tiles
+-- (same level, stairs, ramps) from the start tiles to one above the cavern
+-- (z > zr[2]: the surface and the fort's way to it are above every cavern)?
+-- true: reached; false: walked out without; nil: the walk was cut (can't tell).
+WALK_MAX = 3000
+function reaches_fort(read, starts, zr)
+    local seen, q, qi, n = {}, {}, 1, 0
+    local memo = {}
+    local function rd(x, y, z)
+        local k = x + y * 4096 + z * 16777216
+        local v = memo[k]
+        if v == nil then v = read(x, y, z) or false; memo[k] = v end
+        return v or nil
+    end
+    for _, p in ipairs(starts) do
+        local k = p[1] + p[2] * 4096 + p[3] * 16777216
+        if not seen[k] then seen[k] = true; q[#q + 1] = p end
+    end
+    while qi <= #q do
+        local p = q[qi]; qi = qi + 1
+        local x, y, z = p[1], p[2], p[3]
+        if z > zr[2] then return true end
+        n = n + 1
+        if n > WALK_MAX then return nil end
+        local t = rd(x, y, z)
+        local ts = t and shape_of(t.tt) or nil
+        for dz = -1, 1 do
+            for dy = -1, 1 do
+                for dx = -1, 1 do
+                    if dx ~= 0 or dy ~= 0 or dz ~= 0 then
+                        local k = (x + dx) + (y + dy) * 4096 + (z + dz) * 16777216
+                        if not seen[k] then
+                            local u = rd(x + dx, y + dy, z + dz)
+                            if fort_tile(u) and (dz == 0 or joins(ts, shape_of(u.tt), dx, dy, dz)) then
+                                seen[k] = true
+                                q[#q + 1] = {x + dx, y + dy, z + dz}
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+function cavern_side(read, bldg, j, zr)
+    local x, y = j.x, j.y
+    local function col(z) local t = read(x, y, z); return fort_tile(t) and STAIR[shape_of(t.tt) or ''] end
+    local lo, hi = j.z, j.z
+    while lo > j.z - 200 and col(lo - 1) do lo = lo - 1 end
+    while hi < j.z + 200 and col(hi + 1) do hi = hi + 1 end
+    local gates, open, why = {}, 0, nil
+    -- (r140 verifier) the column's levels reach the rest of the fort only through the cavern
+    -- (a workshop level dug off a stair from the cavern floor): no wall, door or hatch on it
+    local starts = {}
+    for z = lo, hi do starts[#starts + 1] = {x, y, z} end
+    local reach = reaches_fort(read, starts, zr)
+    if reach ~= true then
+        return gates, 1, reach == false and 'the fort levels off the stair reach the rest of the fort only through '
+            .. 'the cavern: left an open way (walls or a hatch would shut them in)'
+            or 'the fort levels off the stair could not be followed to the rest of the fort: left an open way'
+    end
+    local function add(g) if #gates < GATES_MAX then gates[#gates + 1] = g else open = open + 1 end end
+    for lv = math.max(lo, zr[1] - 1), math.min(hi, zr[2] + 3) do
+        -- (r140 verifier) every level keeps one orthogonal door at least (with a wall or door
+        -- beside it, or one of this level's walls, built first: `needs`); a level that can't
+        -- have one takes no walls at all
+        local walls, door, cands, lv_open = {}, nil, {}, 0
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                if dx ~= 0 or dy ~= 0 then
+                    local nx, ny = x + dx, y + dy
+                    local n = read(nx, ny, lv)
+                    if n and n.cave and n.g ~= 0 then
+                        local b = bldg(nx, ny, lv)
+                        local s = shape_of(n.tt) or '?'
+                        if b and (b.type == 'Door' or b.type == 'Hatch') then
+                            if door then walls[#walls + 1] = {x = nx, y = ny, z = lv, build = 'door'}
+                            else door = {x = nx, y = ny, z = lv, build = 'door'} end
+                        elseif b and b.type == 'Construction' then
+                            walls[#walls + 1] = {x = nx, y = ny, z = lv, build = 'wall'}
+                        elseif b then
+                            lv_open, why = lv_open + 1, 'a ' .. tostring(b.type) .. ' stands on the cavern tile beside the stair'
+                        elseif not dry(n) then
+                            lv_open, why = lv_open + 1, 'liquid on the cavern tile beside the stair'
+                        elseif s ~= 'FLOOR' then
+                            lv_open, why = lv_open + 1, 'a ' .. s .. ' beside the stair takes no wall'
+                        else
+                            local w = {x = nx, y = ny, z = lv, build = 'wall'}
+                            walls[#walls + 1] = w
+                            if dx == 0 or dy == 0 then cands[#cands + 1] = {w = w, dx = dx, dy = dy} end
+                        end
+                    end
+                end
+            end
+        end
+        if not door and #walls > 0 then
+            local function wall_at(ox, oy)
+                for _, w in ipairs(walls) do if w.x == ox and w.y == oy and w.build == 'wall' then return w end end
+            end
+            local pick, needs
+            for _, c in ipairs(cands) do         -- a wall or door already beside it
+                for _, o in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+                    local ox, oy = c.w.x + o[1], c.w.y + o[2]
+                    if not (ox == x and oy == y) and not wall_at(ox, oy) and holds_door(read, bldg, ox, oy, lv) then
+                        pick = c
+                        break
+                    end
+                end
+                if pick then break end
+            end
+            if not pick then
+                for _, c in ipairs(cands) do     -- else its side tiles walled first
+                    local sides = c.dx == 0 and {{c.w.x - 1, c.w.y}, {c.w.x + 1, c.w.y}} or {{c.w.x, c.w.y - 1}, {c.w.x, c.w.y + 1}}
+                    local nd = {}
+                    for _, sd in ipairs(sides) do
+                        local w = wall_at(sd[1], sd[2])
+                        if w and w ~= c.w then nd[#nd + 1] = {x = w.x, y = w.y, z = w.z} end
+                    end
+                    if #nd > 0 then pick, needs = c, nd; break end
+                end
+            end
+            if pick then
+                pick.w.build, pick.w.needs = 'door', needs
+                door = pick.w
+                if needs then        -- the walls it stands on first, the door after them
+                    for i, w in ipairs(walls) do if w == pick.w then table.remove(walls, i) break end end
+                    walls[#walls + 1] = door
+                end
+            end
+        elseif door then
+            table.insert(walls, 1, door)
+        end
+        if door or #walls == 0 then
+            for _, w in ipairs(walls) do add(w) end
+            open = open + lv_open
+        else
+            open = open + lv_open + #walls
+            why = 'no tile beside the stair at elevation ' .. lv .. ' takes a door: that level left open'
+        end
+    end
+    -- the column's top under the cavern's own stair: a hatch on that cave tile
+    local over = read(x, y, hi + 1)
+    if over and over.cave and over.g ~= 0 then
+        local s = shape_of(over.tt) or ''
+        local above = read(x, y, hi + 2)
+        if DOWNISH[s] and dry(over) and not (UPISH[s] and above and above.g ~= 0 and STAIR[shape_of(above.tt) or '']) then
+            add({x = x, y = y, z = hi + 1, build = 'hatch'})
+        else
+            open, why = open + 1, 'the cavern\'s own stair over the column takes no hatch'
+        end
+    end
+    local under = read(x, y, lo - 1)
+    if under and under.cave and under.g ~= 0 then
+        open, why = open + 1, 'the stair ends on the cavern\'s own tile under it'
+    end
+    return gates, open, why
+end
+
 -- The fort-side end of a junction j: {x, y, z, build = 'hatch'|'door'} or
 -- nil and why; and the doors, hatches or bridges already on its way (the
--- first one found). up: the fort is above (else below). zr: the cavern's
--- {z1, z2} (a stair that goes on past the cavern on the far side would
--- shut fort levels in with the cavern: no hatch on it).
-function gate_spot(read, bldg, j, up, zr)
+-- first one found). up: the fort is above (else below; (0.105.140 G5) a
+-- cavern tile straight over or under the junction decides it, not the
+-- citizens' z). zr: the cavern's {z1, z2} (a stair that goes on past the
+-- cavern on the far side would shut fort levels in with the cavern: no
+-- hatch on it, its cavern side gated: j.gates). ctx: {refused, now} (a
+-- refused door's spot passed over for another).
+function gate_spot(read, bldg, j, up, zr, ctx)
+    ctx = ctx or {}
     local x, y = j.x, j.y
     local function standing(z)
         local b = bldg(x, y, z)
@@ -277,6 +470,34 @@ function gate_spot(read, bldg, j, up, zr)
     end
     local have = standing(j.z)
     if j.kind == 'stair' then
+        local c = type(j.cave) == 'table' and j.cave or {}
+        local straight = c.x == x and c.y == y and c.z ~= nil and c.z ~= j.z
+        if straight then up = c.z < j.z end
+        -- (0.105.140 G5) A, C, E, F: the fort's hall right under the cavern
+        -- floor, its up stair (z136) under the cavern's down stair (z137): the
+        -- hatch on the cavern's stair cuts the fort level from the cavern
+        -- above; nothing is shut in (unless that stair goes on up)
+        if straight and c.z == j.z + 1 and DOWNISH[c.shape or ''] then
+            local ct, over = read(x, y, c.z), read(x, y, c.z + 1)
+            if UPISH[c.shape] and over and over.g ~= 0 and STAIR[shape_of(over.tt) or ''] then
+                return nil, 'the cavern\'s stair over the fort\'s goes on up: no hatch on it', have
+            end
+            if not dry(ct) then return nil, 'liquid on the cavern\'s stair over the fort\'s: no hatch', have end
+            -- (r140 verifier) a fort hall under the cavern that reaches the rest of the fort only
+            -- through the cavern: a hatch would shut it in
+            if reaches_fort(read, {{x, y, j.z}}, zr) ~= true then
+                return nil, 'the fort level under the cavern\'s stair reaches the rest of the fort only through the '
+                    .. 'cavern (or could not be followed): no hatch, left an open way', have
+            end
+            return {x = x, y = y, z = c.z, build = 'hatch'}, nil, have or standing(c.z)
+        end
+        local function through(why)
+            j.through = true
+            j.gates, j.uncovered, j.side_why = cavern_side(read, bldg, j, zr)
+            if #j.gates == 0 and j.side_why then return nil, why .. '; ' .. j.side_why, nil end
+            return nil, why .. '; its cavern side gated instead (' .. #j.gates .. ' spot(s), ' .. j.uncovered .. ' left open'
+                .. (j.side_why and (': ' .. j.side_why) or '') .. ')', nil
+        end
         -- the far side: does the stair go on, the fort's ground, past the cavern?
         local dir = up and -1 or 1
         local z = j.z + dir
@@ -285,9 +506,7 @@ function gate_spot(read, bldg, j, up, zr)
             if not (fort_tile(t) and STAIR[shape_of(t.tt) or '']) then break end
             -- (0.105.139) a fort level off the stair on the cavern's side (inside the cavern's height too)
             if (up and z < zr[1]) or (not up and z > zr[2]) or side_fort(read, x, y, z) then
-                -- (0.105.139) nothing on it recorded either: the seal would lock the fort's own stair
-                j.through = true
-                return nil, 'the stair goes on past the cavern: a hatch on it would shut levels in with the cavern', nil
+                return through('the stair goes on past the cavern: a hatch on it would shut levels in with the cavern')
             end
             z = z + dir
         end
@@ -303,11 +522,10 @@ function gate_spot(read, bldg, j, up, zr)
                     local below = read(x, y, h - 1)
                     if not (UPISH[shape_of(below and below.tt) or ''] and DOWNISH[s or '']) then break end
                 end
-                if DOWNISH[s or ''] and not touches_cave(read, x, y, h) and (h > j.z or j.cave.z < j.z) then
+                if DOWNISH[s or ''] and dry(t) and not touches_cave(read, x, y, h) and (h > j.z or (c.z or j.z) < j.z) then
                     for lv = j.z, h - 1 do
                         if side_fort(read, x, y, lv) then
-                            j.through = true
-                            return nil, 'a fort level opens off the stair below the hatch: it would be shut in with the cavern', nil
+                            return through('a fort level opens off the stair below the hatch: it would be shut in with the cavern')
                         end
                     end
                     return {x = x, y = y, z = h, build = 'hatch'}, nil, have
@@ -321,11 +539,10 @@ function gate_spot(read, bldg, j, up, zr)
                 if h < j.z then have = have or standing(h) end
                 local s, sb = shape_of(t.tt), shape_of(below.tt)
                 if not (DOWNISH[s or ''] and UPISH[sb or '']) then break end
-                if not touches_cave(read, x, y, h - 1) then
+                if dry(t) and not touches_cave(read, x, y, h - 1) then
                     for lv = h, j.z do
                         if side_fort(read, x, y, lv) then
-                            j.through = true
-                            return nil, 'a fort level opens off the stair above the hatch: it would be shut in with the cavern', nil
+                            return through('a fort level opens off the stair above the hatch: it would be shut in with the cavern')
                         end
                     end
                     have = have or standing(h - 1)
@@ -336,12 +553,37 @@ function gate_spot(read, bldg, j, up, zr)
         return nil, 'no stair step clear of the cavern to take a hatch', have
     end
     if j.kind == 'floor' then
-        local function walk(dx, dy)
-            local t = read(x + dx, y + dy, j.z)
+        local function walk(xx, yy)
+            local t = read(xx, yy, j.z)
             return t and t.g ~= 0
         end
-        if j.shape == 'FLOOR' and ((not walk(-1, 0) and not walk(1, 0)) or (not walk(0, -1) and not walk(0, 1))) then
-            return {x = x, y = y, z = j.z, build = 'door'}, nil, have
+        local across_x = not walk(x - 1, y) and not walk(x + 1, y)    -- rock east and west: the tunnel runs north-south
+        local across_y = not walk(x, y - 1) and not walk(x, y + 1)
+        if j.shape == 'FLOOR' and (across_x or across_y) then
+            local function usable(xx, yy) return dry(read(xx, yy, j.z)) and not refused_at(ctx.refused, ctx.now, xx, yy, j.z) end
+            if usable(x, y) then return {x = x, y = y, z = j.z, build = 'door'}, nil, have end
+            -- (0.105.140 G5) a wet (or refused) spot: the next dry narrow tile
+            -- along the tunnel, away from the cavern
+            local c = type(j.cave) == 'table' and j.cave or {x = x, y = y}
+            local function sign(v) return v > 0 and 1 or v < 0 and -1 or 0 end
+            local sx, sy = 0, 0
+            if across_x then sy = sign(y - (c.y or y)) else sx = sign(x - (c.x or x)) end
+            if sx ~= 0 or sy ~= 0 then
+                for k = 1, 3 do
+                    local tx, ty = x + sx * k, y + sy * k
+                    local t = read(tx, ty, j.z)
+                    if not (fort_tile(t) and shape_of(t.tt) == 'FLOOR') then break end
+                    local narrow = across_x and (not walk(tx - 1, ty) and not walk(tx + 1, ty))
+                        or (not across_x and not walk(tx, ty - 1) and not walk(tx, ty + 1))
+                    if not narrow then break end
+                    if usable(tx, ty) then
+                        local b = bldg(tx, ty, j.z)
+                        if b and GATE_TYPES[b.type] then b.x, b.y, b.z = tx, ty, j.z; have = have or b end
+                        return {x = tx, y = ty, z = j.z, build = 'door'}, nil, have
+                    end
+                end
+            end
+            return nil, 'the tunnel\'s floor by the cavern is wet (or its door refused): no dry narrow spot for a door', have
         end
         return nil, 'a wide opening: the gates\' scan walls or doors it', have
     end
@@ -349,9 +591,9 @@ function gate_spot(read, bldg, j, up, zr)
 end
 
 -- The junctions finished: each one's gate spot and what stands there.
-local function finish(found, read, bldg, fz, zr)
+local function finish(found, read, bldg, fz, zr, ctx)
     for _, j in ipairs(found) do
-        local spot, why, have = gate_spot(read, bldg, j, (fz or zr[2]) >= j.z, zr)
+        local spot, why, have = gate_spot(read, bldg, j, (fz or zr[2]) >= j.z, zr, ctx)
         j.gate, j.why = spot, why
         j.at = have and {x = have.x, y = have.y, z = have.z} or spot and {x = spot.x, y = spot.y, z = spot.z}
             or {x = j.x, y = j.y, z = j.z}
@@ -360,7 +602,7 @@ local function finish(found, read, bldg, fz, zr)
 end
 
 -- What stands there now (each report: cheap, a tile or two a junction).
-local function refresh(found, bldg, st, now)
+local function refresh(found, bldg, st, now, read)
     for _, j in ipairs(found) do
         local b = bldg(j.at.x, j.at.y, j.at.z)
         if b and GATE_TYPES[b.type] then
@@ -368,30 +610,71 @@ local function refresh(found, bldg, st, now)
         else
             j.closed, j.building, j.built, j.locked = false, nil, nil, nil
         end
-        local r = st.refused and st.refused[okey(j.at.x, j.at.y, j.at.z)]
-        j.refused = (r and now - r < REFUSED_TICKS) or nil
+        j.refused = refused_at(st.refused, now, j.at.x, j.at.y, j.at.z) or nil
+        if j.gates then
+            -- (0.105.140 G5) a through stair: closed once every cavern-side spot holds its wall or door
+            local all = #j.gates > 0 and (j.uncovered or 0) == 0
+            for _, g in ipairs(j.gates) do
+                local gb = bldg(g.x, g.y, g.z)
+                if g.build == 'wall' then
+                    local t = read and read(g.x, g.y, g.z)
+                    g.done = (t and shape_of(t.tt) == 'WALL') and true or false
+                    g.planned = (gb and gb.type == 'Construction') and true or nil
+                else
+                    g.done = (gb and GATE_TYPES[gb.type]) and true or false
+                    g.planned = nil
+                    -- (r140 verifier) a door whose support is one of the walls: it waits for it
+                    g.waits = nil
+                    for _, nd in ipairs(not g.done and g.needs or {}) do
+                        local t = read and read(nd.x, nd.y, nd.z)
+                        if not (t and shape_of(t.tt) == 'WALL') then g.waits = true end
+                    end
+                end
+                g.blocked = (gb and not g.done and not g.planned) and tostring(gb.type) or nil
+                g.refused = refused_at(st.refused, now, g.x, g.y, g.z) or nil
+                if not g.done then all = false end
+            end
+            j.closed = all
+        end
     end
 end
 
-local function box_of(row, cits)
-    local x1, x2, y1, y2 = math.huge, -math.huge, math.huge, -math.huge
-    local zs = {}
+-- (0.105.140 G5) the citizens' inner 90% on each axis: D's fishers far out
+-- (x20-181 y52-230, ~783k reads, over PASS_MAX) cut every pass short
+local function inner(vals)
+    table.sort(vals)
+    local n = #vals
+    local cut = n >= 10 and math.ceil(n * 0.05) or 0
+    return vals[1 + cut], vals[n - cut]
+end
+
+local function box_of(row, cits, st)
+    local xs, ys, zs = {}, {}, {}
     for _, p in ipairs(cits or {}) do
-        x1, x2 = math.min(x1, p.x), math.max(x2, p.x)
-        y1, y2 = math.min(y1, p.y), math.max(y2, p.y)
-        zs[#zs + 1] = p.z
+        if tonumber(p.x) and tonumber(p.y) then
+            xs[#xs + 1], ys[#ys + 1], zs[#zs + 1] = p.x, p.y, p.z
+        end
     end
-    if x1 == math.huge then return nil end
+    if #xs == 0 then return nil end
+    local x1, x2 = inner(xs)
+    local y1, y2 = inner(ys)
+    local function take(x, y)
+        x1, x2 = math.min(x1, x), math.max(x2, x)
+        y1, y2 = math.min(y1, y), math.max(y2, y)
+    end
     -- where the cavern's tile in the fort's walk is (open_at), too: a tunnel off past the dwarves' span
     local oa = row.open_at
-    if type(oa) == 'table' and tonumber(oa.x) and tonumber(oa.y) then
-        x1, x2 = math.min(x1, oa.x), math.max(x2, oa.x)
-        y1, y2 = math.min(y1, oa.y), math.max(y2, oa.y)
+    if type(oa) == 'table' and tonumber(oa.x) and tonumber(oa.y) then take(oa.x, oa.y) end
+    -- (0.105.140 G5) and the fort's stairs into the cavern the last pass found
+    for _, j in ipairs(st and st.found or {}) do
+        if j.kind == 'stair' then take(j.x, j.y) end
     end
-    table.sort(zs)
+    local zv = {}
+    for _, z in ipairs(zs) do if tonumber(z) then zv[#zv + 1] = z end end
+    table.sort(zv)
     local lo, hi = math.min(row.z_bottom, row.z_top), math.max(row.z_bottom, row.z_top)
     return {x1 = math.max(1, x1 - SPAN_PAD), x2 = x2 + SPAN_PAD, y1 = math.max(1, y1 - SPAN_PAD), y2 = y2 + SPAN_PAD,
-            z1 = lo, z2 = hi + 3}, zs[(#zs + 1) // 2]
+            z1 = lo, z2 = hi + 3}, zv[(#zv + 1) // 2]
 end
 
 -- The deep row's junctions and openings (nil, nil until a first pass ends).
@@ -410,8 +693,8 @@ function find(row, groups, cits, key, now, opts)
     end
     local due = not st.tick or now - st.tick >= REFRESH_TICKS or st.at ~= at
     if due and not st.pass then
-        local box, fz = box_of(row, cits)
-        if box then st.pass, st.fz, st.pass_at = new_pass(box), fz, at end
+        local box, fz = box_of(row, cits, st)
+        if box then st.pass, st.fz, st.pass_at, st.box = new_pass(box), fz, at, box end
     end
     st.last_reads = 0
     if st.pass then
@@ -419,19 +702,28 @@ function find(row, groups, cits, key, now, opts)
         local r0 = p.reads
         if step(p, read, groups or {}, opts.budget) then
             local lo, hi = math.min(row.z_bottom, row.z_top), math.max(row.z_bottom, row.z_top)
-            st.found = finish(group(p.raw), read, bldg, st.fz, {lo, hi})
+            st.found = finish(group(p.raw), read, bldg, st.fz, {lo, hi}, {refused = st.refused, now = now})
             st.tick, st.at, st.cut, st.pass = now, st.pass_at, p.cut, nil
         end
         st.last_reads = p.reads - r0
     end
     if not st.found then return nil, nil end
-    refresh(st.found, bldg, st, now)
+    refresh(st.found, bldg, st, now, read)
     st.layer = name
     local js, ops = {}, {}
     for _, j in ipairs(st.found) do
+        local gl
+        if j.gates then
+            gl = {}
+            for _, g in ipairs(j.gates) do
+                gl[#gl + 1] = {x = g.x, y = g.y, z = g.z, build = g.build, done = g.done, planned = g.planned,
+                               blocked = g.blocked, refused = g.refused, waits = g.waits}
+            end
+        end
         js[#js + 1] = {x = j.x, y = j.y, z = j.z, kind = j.kind, shape = j.shape, closed = j.closed,
                        building = j.building, built = j.built, cave = j.cave, gate = j.gate, why = j.why,
-                       refused = j.refused}
+                       refused = j.refused, gates = gl, uncovered = j.gates and j.uncovered or nil,
+                       through = j.through or nil}
         ops[#ops + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, building = j.building,
                          build = (not j.closed and j.gate) and j.gate.build or nil}
     end
@@ -447,6 +739,15 @@ function openings()
             -- (0.105.139) a through stair, or one with fort levels off it, is never a way the seal locks
             if not j.through then
                 out[#out + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, layer = name}
+            else
+                -- (0.105.140 G5) its cavern side's doors (and a hatch on the cavern's own stair) are:
+                -- the seal locks them; walls need no locking
+                for _, g in ipairs(j.gates or {}) do
+                    if g.build ~= 'wall' then
+                        out[#out + 1] = {x = g.x, y = g.y, z = g.z, kind = 'stair_side', closed = g.done == true,
+                                         layer = name}
+                    end
+                end
             end
         end
     end
@@ -459,31 +760,62 @@ function openings()
     return out
 end
 
--- The bridge action (build_gate_doors with x, y, z and build): the hatch or
--- door on a junction's gate spot, only where the last pass put one and
--- nothing stands. place(key, pos) (tests): else ai-gates' place (buildingplan,
--- recorded as the AI's).
+-- (0.105.140 G5) What could keep a build off the tile now: {liquid, unit,
+-- tree} (tests replace this).
+function spot_state(x, y, z)
+    local out = {}
+    pcall(function()
+        local des, occ = dfhack.maps.getTileFlags(x, y, z)
+        if des and des.flow_size > 0 then out.liquid = des.flow_size end
+        if occ and (occ.unit or occ.unit_grounded) then out.unit = true end
+        local tt = dfhack.maps.getTileType(x, y, z)
+        local s = shape_of(tt) or ''
+        if s:find('TREE') or s == 'TRUNK_BRANCH' or s == 'BRANCH' or s == 'TWIG' or s == 'SAPLING' then out.tree = s end
+    end)
+    return out
+end
+
+local KEYS = {hatch = 'H', door = 'd', wall = 'Cw'}
+
+-- The bridge action (build_gate_doors with x, y, z and build): the hatch,
+-- door or (0.105.140 G5) wall on a junction's gate spot (or a through
+-- stair's cavern-side spot), only where the last pass put one and nothing
+-- stands. place(key, pos) (tests): else ai-gates' place (buildingplan,
+-- recorded as the AI's). A refusal is booked: that spot waits a day.
 function build_gate(a, place, now)
     local x, y, z = tonumber(a.x), tonumber(a.y), tonumber(a.z)
     if not (x and y and z) then return {ok = false, rejected = true, error = 'build_gate_doors needs entrance_id, or x, y, z'} end
-    local st, j
+    local st, g
     for _, s in pairs(JSTATE) do
         for _, f in ipairs(s.found or {}) do
-            if f.gate and f.gate.x == x and f.gate.y == y and f.gate.z == z then st, j = s, f end
+            if f.gate and f.gate.x == x and f.gate.y == y and f.gate.z == z then st, g = s, f.gate end
+            for _, c in ipairs(f.gates or {}) do
+                if c.x == x and c.y == y and c.z == z then st, g = s, c end
+            end
         end
     end
-    if not j then return {ok = false, rejected = true, error = 'no cavern junction gate on record there (the deep report finds them)'} end
+    if not g then return {ok = false, rejected = true, error = 'no cavern junction gate on record there (the deep report finds them)'} end
     local b = building_at(x, y, z)
     if b then return {ok = false, rejected = true, nothing_to_do = true, error = 'a ' .. tostring(b.type) .. ' stands there already'} end
-    if a.build and a.build ~= j.gate.build then
-        return {ok = false, rejected = true, error = 'that spot takes a ' .. j.gate.build}
+    if a.build and a.build ~= g.build then
+        return {ok = false, rejected = true, error = 'that spot takes a ' .. g.build}
     end
-    place = place or function(k, pos) return reqscript('ai-gates').place(k, pos) end
-    local okp, placed, why = pcall(place, j.gate.build == 'hatch' and 'H' or 'd', {x = x, y = y, z = z})
-    if not (okp and placed) then
+    local function book()
         st.refused = st.refused or {}
         st.refused[okey(x, y, z)] = now or (df.global.cur_year * 403200 + df.global.cur_year_tick)
-        return {ok = false, error = 'the ' .. j.gate.build .. ' would not go there: ' .. tostring(okp and why or placed):sub(1, 120)}
     end
-    return {ok = true, built = j.gate.build, x = x, y = y, z = z, layer = st.layer}
+    local ss = spot_state(x, y, z) or {}
+    if ss.liquid or ss.unit or ss.tree then
+        book()
+        return {ok = false, refused = true, error = 'the ' .. g.build .. ' waits: ' ..
+            (ss.liquid and ('liquid ' .. tostring(ss.liquid) .. '/7') or ss.unit and 'a creature stands there'
+             or ('a tree (' .. tostring(ss.tree) .. ')')) .. ' on the tile'}
+    end
+    place = place or function(k, pos) return reqscript('ai-gates').place(k, pos) end
+    local okp, placed, why = pcall(place, KEYS[g.build] or 'd', {x = x, y = y, z = z})
+    if not (okp and placed) then
+        book()
+        return {ok = false, error = 'the ' .. g.build .. ' would not go there: ' .. tostring(okp and why or placed):sub(1, 120)}
+    end
+    return {ok = true, built = g.build, x = x, y = y, z = z, layer = st.layer}
 end

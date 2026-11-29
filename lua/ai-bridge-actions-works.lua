@@ -11,7 +11,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-works is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.139'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.140'   -- bumped with BRIDGE_VERSION
 
 -- (0.99.7) Soldiers who don't pick up their uniforms: DFHack's
 -- uniform-unstick frees items assigned to one soldier but held by another
@@ -234,10 +234,16 @@ function act_seal_cavern(a)
             table.insert(ids, whole_number(id))
         end
     end
+    -- (r140 G7) destroyer: the name of a building destroyer the seal is against (its door may not hold)
+    if a.destroyer ~= nil and type(a.destroyer) ~= 'string' and type(a.destroyer) ~= 'boolean' then
+        return reject('seal_cavern: destroyer is a name or true')
+    end
     return reqscript('ai-threats').seal_cavern(a.layer, tiles, a.open == true, a.dry_run == true,
                                                a.z1 and whole_number(a.z1), a.z2 and whole_number(a.z2),
                                                a.openings == true,
-                                               {shut_out = a.shut_out == true, beast_zs = zs, beast_ids = ids})
+                                               {shut_out = a.shut_out == true, beast_zs = zs, beast_ids = ids,
+                                                destroyer = (a.destroyer ~= false and a.destroyer ~= nil)
+                                                    and tostring(a.destroyer):sub(1, 80) or nil})
 end
 
 -- (0.104.168) Infected dwarves DF asks no treatment for, put to rest in a

@@ -8,7 +8,7 @@
 -- the helpers defined there and in the parts before it are in reach.
 
 if not PARTS then qerror('ai-util-doors is a part of ai-util; run ai-util') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-doors'] = '0.105.139'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-doors'] = '0.105.140'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- doors, hatches and the walk map (0.105.47, J16) ------------------------------
 --
@@ -95,9 +95,56 @@ function cell_door_guard()
             last = CELL_HELD.last}
 end
 
+-- (r140 G7) The cavern seal's locked doors and hatches while the seal is
+-- in place: no other rule unlocks one. B, 29 Nov 15:46: the seal locked door
+-- 609 (the one way up from the cavern) three times, each time read "1 open"
+-- again a minute later; a forgotten beast came up it and killed 21. ai-threats
+-- sets the list (hold_seal_doors) at each seal call and watcher beat, and
+-- clears it before the seal opens; an unlock by any other `why` than 'seal'
+-- (or 'lure': a lure pocket opens its own cavern door on purpose, the beast
+-- shut in behind it) is refused (changed false, ok false) and counted by who
+-- asked (seal_door_guard()).
+SEAL_HELD = SEAL_HELD or {ids = {}, refused = {}, n = 0}
+-- (r140 verifier) a map unloaded (an earlier save loaded next): the seal's
+-- list goes with it (ai-threats sets it again from the save's own record)
+if dfhack and dfhack.onStateChange then   -- (in the game a userdata-wrapped event, not a table)
+    pcall(function()
+        dfhack.onStateChange['ai-util-seal-held'] = function(sc)
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SEAL_HELD.ids = {} end
+        end
+    end)
+end
+
+function hold_seal_doors(ids)
+    local set = {}
+    for id in pairs(type(ids) == 'table' and ids or {}) do
+        local n = tonumber(id)
+        if n then set[n] = true end
+    end
+    SEAL_HELD.ids = set
+end
+
+function seal_door_held(b)
+    local ok, id = pcall(function() return b.id end)
+    return ok and id ~= nil and SEAL_HELD.ids[id] == true or false
+end
+
+function seal_door_guard()
+    local n = 0
+    for _ in pairs(SEAL_HELD.ids or {}) do n = n + 1 end
+    return {held = n, refused = next(SEAL_HELD.refused or {}) and SEAL_HELD.refused or nil, last = SEAL_HELD.last}
+end
+
 -- Lock (true) or unlock (false) a door or hatch: (changed, ok). ok false:
 -- the building or its flags couldn't be read or written (nothing changed).
 function lock_door(b, locked, why)
+    if not locked and why ~= 'seal' and why ~= 'lure' and b and seal_door_held(b) then
+        local w = tostring(why or '?'):sub(1, 20)
+        SEAL_HELD.refused[w] = (SEAL_HELD.refused[w] or 0) + 1
+        local okt, t = pcall(abs_tick)
+        SEAL_HELD.last = {why = w, id = b.id, tick = okt and t or nil}
+        return false, false
+    end
     if not locked and why ~= 'cell' and b and cell_door_held(b) then
         local w = tostring(why or '?'):sub(1, 20)
         CELL_HELD.refused[w] = (CELL_HELD.refused[w] or 0) + 1

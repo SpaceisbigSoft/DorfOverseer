@@ -105,10 +105,16 @@ def _():
     tiles[(5, 5, 2)] = ("STAIR_UP", False, 1)
     tiles[(6, 5, 2)] = ("FLOOR", False, 1)
     tiles[(6, 5, 18)] = ("FLOOR", True, 1)
+    for p in ((6, 4, 18), (6, 6, 18), (7, 5, 18)):      # (r140 verifier) rock round it: the door stands by it
+        tiles[p] = ("WALL", False, 0)
     hatch = lambda x, y, z: L.table_from({"type": "Hatch", "id": 7}) if (x, y, z) == (5, 5, 18) else None
     js, op = run(L, E, tiles, [(5, 5, 30), (5, 5, 29), (6, 5, 2)], hatch)
     assert js and js[0].gate is None and "goes on past" in str(js[0].why)
     assert not any(o.kind == "stair" for o in op), [(o.x, o.y, o.z, o.kind) for o in op]
+    # (0.105.140 G5) the cavern side gated instead: a wall on the cavern floor beside the stair (no lock needed)
+    g = js[0].gates
+    # (r140 verifier) one orthogonal door a level at least (was a wall: the level shut off from the stair)
+    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "door")]
 
 
 @test("lua: a fort workshop level off the stair inside the cavern's height: no hatch (it would shut it in)")
@@ -123,9 +129,26 @@ def _():
     for x in range(6, 10):
         tiles[(x, 5, 12)] = ("FLOOR", False, 1)
     tiles[(6, 5, 18)] = ("FLOOR", True, 1)
+    for p in ((6, 4, 18), (6, 6, 18), (7, 5, 18)):      # (r140 verifier) rock round it: the door stands by it
+        tiles[p] = ("WALL", False, 0)
     js, op = run(L, E, tiles, [(5, 5, 30), (5, 5, 29), (8, 5, 12)])
     assert js and js[0].gate is None, (js[0].gate and dict(js[0].gate))
     assert not any(o.kind == "stair" for o in op)
+    g = js[0].gates      # (0.105.140 G5) the cavern side gated; the workshop level keeps its stair
+    # (r140 verifier) one orthogonal door a level at least (was a wall: the level shut off from the stair)
+    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "door")]
+
+
+
+@test("(0.105.140) seal_tiles never lists a through stair's own tiles, only its cavern-side doors and hatches")
+def _():
+    c = {"open_at": {"x": 1, "y": 1, "z": 9},
+         "junctions": [{"x": 5, "y": 5, "z": 18, "through": True, "cave": {"x": 6, "y": 5, "z": 18},
+                        "gates": [{"x": 6, "y": 5, "z": 18, "build": "door"}, {"x": 4, "y": 5, "z": 18, "build": "wall"}]},
+                       {"x": 7, "y": 7, "z": 18, "cave": {"x": 7, "y": 7, "z": 19}}]}
+    tiles = [(t["x"], t["y"], t["z"]) for t in PT.seal_tiles(c)]
+    assert (5, 5, 18) not in tiles and (6, 5, 18) in tiles and (4, 5, 18) not in tiles, tiles
+    assert (7, 7, 18) in tiles and (7, 7, 19) in tiles, tiles
 
 
 finish()

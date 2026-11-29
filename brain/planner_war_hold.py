@@ -142,7 +142,7 @@ def _can_go(q: dict, t: dict) -> bool:
 
 def _ratio(s: dict, memory, rows: list, squads: list) -> float:
     from planner_matchup import judge
-    from planner_military import fight_key
+    from planner_beast_factor import learned_factor
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
     if not rows or not squads:
         return 0.0
@@ -150,7 +150,7 @@ def _ratio(s: dict, memory, rows: list, squads: list) -> float:
     for t in rows:
         if not any(_can_go(q, t) for q in squads):
             return 0.0
-    return float(judge(rows, squads, lambda t: float(ff.get(fight_key(t)) or 1.0))["ratio"])
+    return float(judge(rows, squads, lambda t: learned_factor(ff, t))["ratio"])   # (0.105.140 G6)
 
 
 def _inside_near(s: dict, cfg: dict, t: dict) -> bool:

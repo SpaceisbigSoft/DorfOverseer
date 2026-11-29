@@ -31,6 +31,25 @@
 --                  dfhack.units.computeMovementSpeed; move: the raw number
 --   wounds, blood_lost   its wound count and the share of blood it has lost
 --
+-- (0.105.140 G6) More of what the raws say, for planner_matchup's new weights
+-- (`facts_v = 2` on the row):
+--   attacks.main, .edge, .latch   how many of its attacks are main ones (the
+--                  caste_attack flag main), edged, latching
+--   attacks.venom  the worst class of its attacks' venom: 'kill' (NECROSIS,
+--                  BLEEDING, COUGH_BLOOD, VOMIT_BLOOD, IMPAIR_FUNCTION),
+--                  'disable' (PARALYSIS, UNCONSCIOUSNESS) or 'mild' (any
+--                  other effect); attacks.venom_latch when that attack latches
+--   breath_fx      the same class for what it breathes
+--   body_mat       the one material its whole body is made of (a bronze
+--                  colossus INORGANIC:BRONZE, a beast of water or flame)
+--   not_living     the caste's NOT_LIVING flag
+--   strength       its STRENGTH attribute (forgotten beasts 773-1775, a dwarf ~1000)
+--   kills          its historical kills (the historical figure's kill record)
+-- The breath fix: interaction type 6 (material emission) is shared by every
+-- breath and its template target says TRAILING_DUST_FLOW of INORGANIC:IRON:
+-- a web or gas breather got a false 'dust'. The target's breath is read only
+-- when the ability's own material_breath is NONE.
+--
 -- The raw half is kept per race and caste for the session (one world: a
 -- generated beast's race number means another beast in another save); the
 -- body half is read each report. Pure helpers (breath_kinds, attack_kind,
@@ -66,6 +85,10 @@ BREATH_KIND = {
 -- the syndrome effects that kill or cripple (as lua/ai-syndromes.lua DEADLY)
 DEADLY = {NECROSIS = true, BLEEDING = true, PARALYSIS = true, UNCONSCIOUSNESS = true, COUGH_BLOOD = true,
           VOMIT_BLOOD = true, IMPAIR_FUNCTION = true}
+-- (0.105.140 G6) a venom's class by its effects (the worst one counts)
+KILL_FX = {NECROSIS = true, BLEEDING = true, COUGH_BLOOD = true, VOMIT_BLOOD = true, IMPAIR_FUNCTION = true}
+DISABLE_FX = {PARALYSIS = true, UNCONSCIOUSNESS = true}
+CLASS_RANK = {mild = 1, disable = 2, kill = 3}
 REGEN = {REGROW_PARTS = true, HEAL_TISSUES = true, CLOSE_OPEN_WOUNDS = true, HEAL_NERVES = true}
 -- attack kinds, the most dangerous to an armoured dwarf first
 ATTACK_RANK = {edged = 4, bite = 3, blunt = 2, grab = 1}
@@ -89,6 +112,23 @@ function breath_kinds(name, deadly)
     return out
 end
 
+-- (0.105.140 G6) The class of a syndrome's effects (a list of effect names):
+-- 'kill', 'disable', 'mild', or nil for none.
+function effect_class(names)
+    local out = nil
+    for _, n in ipairs(names or {}) do
+        local c = KILL_FX[n] and 'kill' or DISABLE_FX[n] and 'disable' or 'mild'
+        out = worse_class(out, c)
+    end
+    return out
+end
+
+function worse_class(a, b)
+    if a == nil then return b end
+    if b == nil then return a end
+    return (CLASS_RANK[b] or 0) > (CLASS_RANK[a] or 0) and b or a
+end
+
 -- One attack's kind from {name, verb, edge, latch, skill (job_skill name)}.
 function attack_kind(a)
     local name = tostring(a.name or ''):upper()
@@ -101,13 +141,23 @@ function attack_kind(a)
     return 'blunt'
 end
 
--- A caste's attacks summed up: {count, best, syndrome, deadly} from a list
--- of {name, edge, latch, skill, special = {'INJECT_EXTRACT', ...}, deadly}.
+-- A caste's attacks summed up: {count, best, syndrome, deadly, main, edge,
+-- latch, venom, venom_latch} from a list of {name, edge, latch, main, skill,
+-- special = {'INJECT_EXTRACT', ...}, deadly, venom = class}.
 function attack_summary(list)
-    local out = {count = 0}
+    local out = {count = 0, main = 0, edge = 0, latch = 0}
     local best = 0
     for _, a in ipairs(list or {}) do
         out.count = out.count + 1
+        if a.main then out.main = out.main + 1 end
+        if a.edge then out.edge = out.edge + 1 end
+        if a.latch then out.latch = out.latch + 1 end
+        if a.venom then
+            local was = out.venom
+            out.venom = worse_class(out.venom, a.venom)
+            if out.venom ~= was then out.venom_latch = a.latch and true or nil
+            elseif a.venom == out.venom and a.latch then out.venom_latch = true end
+        end
         local k = attack_kind(a)
         if (ATTACK_RANK[k] or 0) > best then best, out.best = ATTACK_RANK[k], k end
         for _, sp in ipairs(a.special or {}) do
@@ -176,34 +226,33 @@ local function vec(v)
     return out
 end
 
--- Does a material (type, index) carry a deadly syndrome? (and any at all)
-local function mat_deadly(mt, mi)
-    if mt == nil or mt < 0 then return false, false end
-    local any, deadly = false, false
-    pcall(function()
-        local info = dfhack.matinfo.decode(mt, mi)
-        for _, sd in ipairs(info.material.syndrome.syndrome) do
-            any = true
-            for _, ce in ipairs(sd.ce) do
-                local n = enum_name(df.creature_interaction_effect_type, ce:getType())
-                if n and DEADLY[n] then deadly = true end
-            end
-        end
-    end)
-    return deadly, any
-end
-
+-- A material's syndromes: deadly (DEADLY), and their class (effect_class)
 local function material_deadly(mat)
-    local deadly = false
+    local deadly, names = false, {}
     pcall(function()
         for _, sd in ipairs(mat.syndrome.syndrome) do
             for _, ce in ipairs(sd.ce) do
                 local n = enum_name(df.creature_interaction_effect_type, ce:getType())
-                if n and DEADLY[n] then deadly = true end
+                if n then
+                    names[#names + 1] = n
+                    if DEADLY[n] then deadly = true end
+                end
             end
         end
     end)
-    return deadly
+    return deadly, effect_class(names)
+end
+
+-- Does a material (type, index) carry a deadly syndrome? (and any at all, its class)
+local function mat_deadly(mt, mi)
+    if mt == nil or mt < 0 then return false, false, nil end
+    local any, deadly, cls = false, false, nil
+    pcall(function()
+        local info = dfhack.matinfo.decode(mt, mi)
+        any = #info.material.syndrome.syndrome > 0
+        deadly, cls = material_deadly(info.material)
+    end)
+    return deadly, any, cls
 end
 
 -- The material a creature ability names (CDI:MATERIAL tokens), deadly?
@@ -211,23 +260,23 @@ local function info_deadly(cr, info)
     local s0, s1, s2 = '', '', ''
     pcall(function() s0, s1, s2 = info.material_str0 or '', info.material_str1 or '', info.material_str2 or '' end)
     if s0 == 'LOCAL_CREATURE_MAT' then
-        local d = false
+        local d, cls = false, nil
         pcall(function()
             for _, m in ipairs(cr.material) do
-                if m.id == s1 then d = material_deadly(m) end
+                if m.id == s1 then d, cls = material_deadly(m) end
             end
         end)
-        return d
+        return d, cls
     end
     local token = (s0 == 'CREATURE_MAT' and ('CREATURE:' .. s1 .. ':' .. s2))
                   or (s0 == 'INORGANIC' and ('INORGANIC:' .. s1)) or nil
-    if not token then return false end
-    local d = false
+    if not token then return false, nil end
+    local d, cls = false, nil
     pcall(function()
         local mi = dfhack.matinfo.find(token)
-        if mi then d = material_deadly(mi.material) end
+        if mi then d, cls = material_deadly(mi.material) end
     end)
-    return d
+    return d, cls
 end
 
 local function add_kinds(set, list)
@@ -263,13 +312,18 @@ function raw_facts(race, caste)
         pcall(function() row.name = a.name end)
         pcall(function() row.edge = a.flags.edge and true or false end)
         pcall(function() row.latch = a.flags.latch and true or false end)
+        pcall(function() row.main = a.flags.main and true or false end)       -- (0.105.140 G6)
         pcall(function() row.skill = enum_name(df.job_skill, a.skill) end)
         pcall(function()
             local mts, mis = vec(a.specialattack_mat_type), vec(a.specialattack_mat_index)
             for j, sp in ipairs(vec(a.specialattack_type)) do
                 local n = enum_name(df.specialattack_type, sp) or tostring(sp)
                 table.insert(row.special, n)
-                if n == 'INJECT_EXTRACT' and mat_deadly(mts[j], mis[j]) then row.deadly = true end
+                if n == 'INJECT_EXTRACT' then
+                    local d, _, cls = mat_deadly(mts[j], mis[j])
+                    if d then row.deadly = true end
+                    row.venom = worse_class(row.venom, cls)
+                end
             end
         end)
         list[#list + 1] = row
@@ -279,22 +333,31 @@ function raw_facts(race, caste)
         if v.attacks.syndrome then v.syndrome_attack = true end
     end
     -- abilities: breaths, webs, raising the dead
-    local kinds = {}
+    local kinds, fx = {}, nil
     for _, act in ipairs(vec(c.body_info.interactions)) do
         pcall(function()
             local info = act.interaction
-            local deadly = info_deadly(cr, info)
+            local deadly, icls = info_deadly(cr, info)
             local b = enum_name(df.breath_attack_type, info.material_breath)
-            if b and b ~= 'NONE' and b ~= 'MAXNUM' then add_kinds(kinds, breath_kinds(b, deadly)) end
+            -- (0.105.140 G6) the ability's own breath; its interaction's
+            -- template target only when it names none (type 6, shared by every
+            -- breath, says TRAILING_DUST_FLOW of iron: a false 'dust')
+            local own = b ~= nil and b ~= 'NONE' and b ~= 'MAXNUM'
+            if own then
+                add_kinds(kinds, breath_kinds(b, deadly))
+                fx = worse_class(fx, icls)
+            end
             local it = df.interaction.find(info.type_id)
             if it then
-                for _, t in ipairs(vec(it.targets)) do
+                for _, t in ipairs(own and {} or vec(it.targets)) do
                     local okb, bt = pcall(function() return t.breath_attack_type end)
                     local n = okb and enum_name(df.breath_attack_type, bt) or nil
                     if n and n ~= 'NONE' and n ~= 'MAXNUM' then
                         local okm, mt, mi = pcall(function() return t.mat_type, t.mat_index end)
-                        local d2 = okm and mat_deadly(mt, mi) or false
+                        local d2, any2, cls2 = false, false, nil
+                        if okm then d2, any2, cls2 = mat_deadly(mt, mi) end
                         add_kinds(kinds, breath_kinds(n, deadly or d2))
+                        fx = worse_class(fx, worse_class(icls, cls2))
                     end
                 end
                 for _, e in ipairs(vec(it.effects)) do
@@ -309,20 +372,27 @@ function raw_facts(race, caste)
         if kinds[k] then blist[#blist + 1] = k end
     end
     if #blist > 0 then v.breath = blist end
+    if fx and #blist > 0 then v.breath_fx = fx end
     -- flags
     local fl = {}
     for _, n in ipairs({'NOPAIN', 'NOEXERT', 'NOSTUN', 'TRAPAVOID', 'FIREIMMUNE', 'FIREIMMUNE_SUPER',
-                        'WEBBER', 'THICKWEB', 'FLIER'}) do
+                        'WEBBER', 'THICKWEB', 'FLIER', 'NOT_LIVING'}) do
         local okf, on = pcall(function() return c.flags[n] end)
         if okf and on then fl[n] = true end
     end
     for k, x in pairs(flag_facts(fl)) do v[k] = x end
+    if fl.NOT_LIVING then v.not_living = true end
     if kinds.web then v.webs = true end
     -- natural armour from the tissues
     local tissues = {}
+    local mats, nmat = {}, 0
     for _, t in ipairs(vec(cr.tissue)) do
         local row = {}
         pcall(function() row.id = t.id end)
+        pcall(function()
+            local mk = tostring(t.mat_type) .. ':' .. tostring(t.mat_index)
+            if not mats[mk] then mats[mk], nmat = {t.mat_type, t.mat_index}, nmat + 1 end
+        end)
         pcall(function()
             local mi = dfhack.matinfo.decode(t.mat_type, t.mat_index)
             if mi then
@@ -334,6 +404,14 @@ function raw_facts(race, caste)
             end
         end)
         tissues[#tissues + 1] = row
+    end
+    -- (0.105.140 G6) one material for the whole body (UNIFORM_TIS): its token
+    if nmat == 1 and #tissues > 1 then
+        pcall(function()
+            local _, m = next(mats)
+            local mi = dfhack.matinfo.decode(m[1], m[2])
+            if mi then v.body_mat = mi:getToken() end
+        end)
     end
     local lvl, kind = armor_of(tissues)
     if lvl > 0 then v.armor, v.armor_kind = lvl, kind end
@@ -364,7 +442,24 @@ function body_facts(u)
             end
         end
     end)
+    -- (0.105.140 G6) its strength, and the kills on its historical record
     pcall(function()
+        local st = u.body.physical_attrs.STRENGTH.value
+        if type(st) == 'number' and st > 0 then out.strength = st end
+    end)
+    pcall(function()
+        local hf = df.historical_figure.find(u.hist_figure_id)
+        if not hf then return end
+        local k = hf.info.kills
+        if not k then return end
+        local n = 0
+        pcall(function() n = n + #k.events end)
+        pcall(function() for _, c in ipairs(k.killed_count) do n = n + (tonumber(c) or 0) end end)
+        if n > 0 then out.kills = n end
+    end)
+    -- (0.105.140 G6) computeMovementSpeed fails in this DFHack: guarded (no speed then)
+    pcall(function()
+        if type(dfhack.units.computeMovementSpeed) ~= 'function' then return end
         local m = dfhack.units.computeMovementSpeed(u)
         if type(m) == 'number' and m > 0 then
             out.move = m
@@ -394,7 +489,7 @@ function add_facts(t, u)
     if okb and type(body) == 'table' then
         for k, x in pairs(body) do if t[k] == nil then t[k] = x end end
     end
-    if read then t.facts = 1 else t.facts_unread = true end
+    if read then t.facts, t.facts_v = 1, 2 else t.facts_unread = true end
     return t
 end
 

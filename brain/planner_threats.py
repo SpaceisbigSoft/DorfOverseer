@@ -70,6 +70,7 @@ THREAT_CONFIG = {
     "threat_alarm_max_days": 7,              # (0.105.0 review) the threats round holds the alarm this long at most
     "cavern_alarm_max_days": 3,              # (v35 fix) the alarm held for citizens in the caverns this long at most
     "cavern_realarm_days": 7,                # (0.105.51) after that, no new alarm for the caverns this long
+    "seal_destroyer_alarm_days": 3,          # (r140 verifier) a building destroyer near a way down holds the alarm this long at most
     "rescue_labor_cooldown_ticks": 14 * 1200,
     "beast_open_days": 3,                    # (0.105.54) the seal open this long for a fight that never came: shut
     "beast_retry_days": 7,                   # ...and not opened again for this long
@@ -807,7 +808,25 @@ def alarm_held(s: dict, memory, cfg: dict) -> str:
                 and (now - since) // TICKS_PER_DAY >= _c(cfg, "cavern_alarm_max_days")) \
                 and not cavern_realarm_wait(memory, now, cfg):
             return f"{len(down)} citizen(s) are in the caverns with a great beast loose"
+    if great:
+        # (r140 verifier) a building destroyer near a way down holds the alarm
+        # (_destroyer_alarm) within its cap: the strategist's alarm-off isn't
+        # let past it (it flapped)
+        import planner_cavern_seal as pcs
+        wrecker = pcs.beast_destroyer(s, great, caverns, cfg)
+        if wrecker and not destroyer_alarm_over(memory, now, cfg):
+            return f"{wrecker} breaks buildings and is near a way up from the caverns"
     return ""
+
+
+def destroyer_alarm_over(memory, now, cfg) -> bool:
+    """(r140 verifier) The alarm held for a building destroyer near a way down
+    (memory.cavern_alarm["wrecker"]: since when) has had its
+    `seal_destroyer_alarm_days`: the usual let-down rules apply again."""
+    w = _d(getattr(memory, "cavern_alarm", None)).get("wrecker")
+    if not isinstance(w, int) or isinstance(w, bool) or not isinstance(now, int) or w > now:
+        return False
+    return (now - w) // TICKS_PER_DAY >= _c(cfg, "seal_destroyer_alarm_days")
 
 
 def cavern_down(t: dict, caverns: list) -> list:
@@ -917,6 +936,51 @@ def _cavern_doors(s, memory, proposals, notes, cfg=None) -> None:
         return
 
 
+def _wrecker_clear(memory) -> None:
+    """(r140 verifier) No building destroyer near a way down: its alarm count goes."""
+    ca = getattr(memory, "cavern_alarm", None)
+    if isinstance(ca, dict) and "wrecker" in ca:
+        memory.cavern_alarm = {k: v for k, v in ca.items() if k != "wrecker"}
+
+
+def _destroyer_alarm(s, memory, name, proposals, notes, cfg=None) -> None:
+    """(r140 G7) A building destroyer near a way down (B, 29 Nov: Crawledace
+    came up the sealed door and killed 21 before the alarm): the civilians
+    shelter at once, with the seal, away from the ways in (the shelter leaves
+    out the tiles near an entrance a destroyer breaks: lua/ai-shelter-plan
+    door_only); kept up while it is about, `seal_destroyer_alarm_days` at
+    most (r140 verifier: counted from memory.cavern_alarm["wrecker"]; then
+    the usual let-down rules apply, as the caverns' and the threats' caps)."""
+    cfg = cfg if isinstance(cfg, dict) else {}
+    off = {"type": "civ_alert", "on": False}
+    on = {"type": "civ_alert", "on": True}
+    now = abs_tick(s)
+    if memory is not None and isinstance(now, int):
+        ca = memory.cavern_alarm if isinstance(getattr(memory, "cavern_alarm", None), dict) else {}
+        w = ca.get("wrecker")
+        if not isinstance(w, int) or isinstance(w, bool) or w > now:
+            memory.cavern_alarm = dict(ca, wrecker=now)
+        if destroyer_alarm_over(memory, now, cfg):
+            days = (now - memory.cavern_alarm["wrecker"]) // TICKS_PER_DAY
+            notes.append(f"{name} breaks buildings and is near a way into the fort, {days} day(s) now: the AI no "
+                         "longer holds the alarm for it alone (the fort can't stay indoors for ever); the ways "
+                         "down stay locked and the shelter keeps away from them")
+            return
+    proposals[:] = [p for p in proposals if p.action != off]
+    notes.append(f"{name} breaks buildings and is near a way into the fort: the doors on the way down may not "
+                 "hold, so the civilians shelter away from the cavern ways while it is about")
+    if s.get("civ_alert") or any(p.action == on for p in proposals):
+        return
+    if s.get("civ_alert_ready") is True:
+        proposals.append(Proposal("threat_alert", on,
+                                  f"{name} breaks buildings and is near a way up from the caverns: the seal's "
+                                  "doors may not hold it; sound the alarm now (the civilians shelter away from "
+                                  "the cavern ways)", 0))
+    else:
+        from planner_military import no_shelter
+        no_shelter(s, memory, f"{name} breaks buildings and is near a way up from the caverns", proposals, notes)
+
+
 def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
     """(0.105.26) F lost 54 and C 12 to forgotten beasts that came in through
     caverns the AI opened. While a forgotten beast or other great danger is
@@ -991,6 +1055,8 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         # once (the watcher meanwhile), and the wait it began kept
         refused_at = pcs.far_side_refused(memory, now)
         breaks = pcs.beast_breaks_out(s, great)
+        # (r140 G7) a building destroyer near a way down: the doors may not hold
+        wrecker = pcs.beast_destroyer(s, great, caverns, cfg)
         shut_why = ""
         # (v35 fix) the alarm is held for them `cavern_alarm_max_days` at most:
         # then let down and the ways locked (whoever can't climb out is the
@@ -1001,19 +1067,21 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             now = abs_tick(s)
             # (0.105.51) the last let-down is kept (cavern_realarm_wait)
             lifted = {"lifted": ca["lifted"]} if cavern_realarm_wait(memory, now, cfg) else {}
+            # (r140 verifier) the destroyer's alarm count is kept through these
+            wk = {"wrecker": ca["wrecker"]} if isinstance(ca.get("wrecker"), int) else {}
             if down and (ALL_CAVERNS not in sealed or unlocked):
                 since = ca.get("since")
                 if not isinstance(since, int) or isinstance(since, bool) or since > now:
                     since = now
-                    memory.cavern_alarm = dict(lifted, since=now)
+                    memory.cavern_alarm = dict(lifted, since=now, **wk)
                 held_days = (now - since) // TICKS_PER_DAY
                 over = held_days >= _c(cfg, "cavern_alarm_max_days")
                 if over and not lifted:
                     memory.cavern_alarm = dict(memory.cavern_alarm, lifted=now)
                 elif not over and lifted:
                     over = rewait = True
-            elif ca != lifted:
-                memory.cavern_alarm = lifted
+            elif ca != dict(lifted, **wk):
+                memory.cavern_alarm = dict(lifted, **wk)
         if rewait:
             n = int(_d(t.get("cavern_citizens")).get("n") or len(down))
             notes.append(f"{who} is about and {n} citizen(s) went down into the caverns again: the alarm was let "
@@ -1061,7 +1129,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             notes.append(f"the beast plan failed ({type(e).__name__}: {str(e)[:80]})")
         if hunting:
             pass
-        elif ALL_CAVERNS not in sealed or unlocked:
+        elif ALL_CAVERNS not in sealed or unlocked or (wrecker and not pcs.seal_may_not_hold(t)):
             def seal_proposal(shut: str) -> None:
                 # (r138 G2) the far side per layer (the beasts' layers' levels and
                 # ids) and shut_out: the bridge's watcher repeats this call
@@ -1078,6 +1146,8 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     act["beast_ids"] = ids[:10]
                 if shut:
                     act["shut_out"] = True
+                if wrecker:
+                    act["destroyer"] = wrecker[:80]       # (r140 G7) a drawbridge raised too; `holds` false
                 from planner_switch import Switch
                 sw = Switch(memory, "cavern_seal", cfg=cfg)
                 sw.decide(True, s, observed=False, emergency=True)     # (a seal is never held)
@@ -1088,7 +1158,9 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                                           + (f", {len(unlocked)} open" if unlocked else "")
                                           + "), whatever the squads could do"
                                           + (f"; {shut}: whoever is below is let back in by their gate once "
-                                             "the caverns hold no great danger" if shut else ""), 1))
+                                             "the caverns hold no great danger" if shut else "")
+                                          + (f"; {wrecker} breaks buildings: the doors may not hold, so the "
+                                             "alarm sounds with the seal" if wrecker else ""), 1))
             can_seal = bool(tiles or lockable) and not _seal_refused_none(memory, s)
             if down:
                 risk = cavern_at_risk(down, great, caverns)
@@ -1177,6 +1249,10 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                                           "sound the alarm to call them up, then lock the ways down", 0))
         else:
             pcs.seal_book(memory).pop("wait", None)         # (r138 G2) sealed: no far-side wait runs
+        if wrecker:
+            _destroyer_alarm(s, memory, wrecker, proposals, notes, cfg)
+        else:
+            _wrecker_clear(memory)
         shafts =[x for x in _l(_d(s.get("projects")).get("well_lids")) if isinstance(x, dict)
                   and x.get("gate") in ("open", "closed", "pulling")]
         # (group 2) a bridge that judges the shaft itself shuts it only for a
@@ -1198,6 +1274,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                              "source meanwhile, and another well is placed when it can be")
     else:
         _hunt_over(s, memory, notes)
+        _wrecker_clear(memory)
         if unseen:
             # (item7) below and not yet seen, none able to walk to the dwarves
             # (B: three forgotten beasts): the ways down stay locked; said
@@ -1309,7 +1386,8 @@ def beast_tactic(s: dict, memory, cfg: dict, beast: dict) -> dict:
     door on the way down; a fight called off before isn't tried again while
     it is here. Adds `squads` (ids), `door` or `post`, `name`, `destroyer`."""
     from planner_matchup import beast_plan, fight_bar_of
-    from planner_military import _players, called_off_ids, fight_key
+    from planner_military import _players, called_off_ids
+    from planner_beast_factor import learned_factor
     row = dict(_d(beast))
     row.update({k: v for k, v in _threat_row(s, row.get("id")).items() if v is not None})
     lure_b = next((b for b in _l(_d(s.get("lures")).get("beasts")) if isinstance(b, dict)
@@ -1321,7 +1399,7 @@ def beast_tactic(s: dict, memory, cfg: dict, beast: dict) -> dict:
               and can_fight(q, cfg) and not _players(q)]
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
     plan = beast_plan(row, squads, fight_bar_of(s, memory, cfg),
-                      lambda x: float(ff.get(fight_key(x)) or 1.0), trap_avoid=avoid)
+                      lambda x: learned_factor(ff, x), trap_avoid=avoid)
     plan["name"] = str(row.get("name") or row.get("kind") or "a great beast")
     plan["destroyer"] = bool(row.get("destroyer"))
     avoid = row.get("trap_avoid") if avoid is None else avoid
@@ -1667,6 +1745,14 @@ def seal_tiles(c: dict) -> list:
     out = [oa]
     for j in _l(c.get("junctions")):
         if isinstance(j, dict):
+            if j.get("through"):
+                # (0.105.140) a stair that goes on to fort levels: never its own tiles (a hatch
+                # standing on its column would shut fort levels in); its cavern-side doors and
+                # hatches instead (walls need no lock)
+                for g in _l(j.get("gates")):
+                    if isinstance(g, dict) and g.get("build") in ("door", "hatch"):
+                        out.append({k: g.get(k) for k in ("x", "y", "z")})
+                continue
             out.append({k: j.get(k) for k in ("x", "y", "z")})
             if isinstance(j.get("cave"), dict):
                 out.append({k: j["cave"].get(k) for k in ("x", "y", "z")})
