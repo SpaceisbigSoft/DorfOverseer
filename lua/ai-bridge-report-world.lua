@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-world is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.137'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.138'   -- bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
@@ -193,7 +193,6 @@ end
 -- werebeasts) living among the dwarves.
 ---------------------------------------------------------------------------
 
-JUNCTIONS = JUNCTIONS or {}      -- (0.104.103) cavern name -> {tick, found}: looked for once a week
 -- (0.105.40 E3) Which blocks lie in each cavern never changes while the map
 -- is loaded (a block's global_feature is set when the map is made), yet
 -- get_deep walked every block of the map (~25,000 on a 4x4 embark) each
@@ -337,65 +336,15 @@ function get_deep()
                     if row.open then break end
                 end
             end
-            -- (0.104.103) where the dwarves' dug ground actually meets the cavern:
-            -- a walkable tile outside the cavern beside (or over, or under) a
-            -- walkable cavern tile of the same walk group, searched over the
-            -- dwarves' x/y span near the cavern's ceiling. Up to 4, with shapes.
-            local now_j = abs_tick()
-            local cj = JUNCTIONS[row.name]
-            if row.open and cj and now_j - cj.tick < 7 * 1200 then
-                row.junctions = cj.found
-            elseif row.open then
+            -- (0.104.103) where the dwarves' dug ground meets the cavern; (0.105.138 G3)
+            -- over the cavern's whole height, stairs and ramps first, each with its
+            -- fort-side end for a hatch or door (lua/ai-cavern-junctions.lua: cached
+            -- per cavern, a pass a game day, read in slices). Fort A's main stair
+            -- met Cavern1's floor 10 levels under the old search's band: `junctions: []`
+            if row.open then
                 pcall(function()
-                    local ps = cit_list
-                    local x1, x2, y1, y2 = math.huge, -math.huge, math.huge, -math.huge
-                    for _, p in ipairs(ps) do
-                        x1, x2 = math.min(x1, p.x), math.max(x2, p.x)
-                        y1, y2 = math.min(y1, p.y), math.max(y2, p.y)
-                    end
-                    -- (r5 p4) each tile read once: a tile was read again as the
-                    -- neighbour of each of its 26 neighbours (up to 27 reads)
-                    local seen_info = {}
-                    local function info(x, y, z)
-                        local k = x + y * 1024 + z * 1048576
-                        local v = seen_info[k]
-                        if v ~= nil then return v or nil end
-                        local tt = dfhack.maps.getTileType(x, y, z)
-                        if not tt then seen_info[k] = false; return nil end
-                        local des = dfhack.maps.getTileFlags(x, y, z)
-                        local g = dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))
-                        v = {cave = des and (des.feature_global or des.feature_local), g = g,
-                             shape = df.tiletype_shape[df.tiletype.attrs[tt].shape]}
-                        seen_info[k] = v
-                        return v
-                    end
-                    local found = {}
-                    for z = row.z_top - 1, row.z_top + 3 do
-                        for y = math.max(1, y1 - 5), y2 + 5 do
-                            for x = math.max(1, x1 - 5), x2 + 5 do
-                                local t = info(x, y, z)
-                                if t and not t.cave and t.g ~= 0 and groups[t.g] then
-                                    for dz = -1, 1 do
-                                        for dy = -1, 1 do
-                                            for dx = -1, 1 do
-                                                local n = (dx ~= 0 or dy ~= 0 or dz ~= 0) and info(x + dx, y + dy, z + dz)
-                                                if n and n.cave and n.g == t.g and #found < 4 then
-                                                    table.insert(found, {x = x, y = y, z = z, shape = t.shape,
-                                                                         cave = {x = x + dx, y = y + dy, z = z + dz,
-                                                                                 shape = n.shape}})
-                                                end
-                                            end
-                                        end
-                                    end
-                                end
-                                if #found >= 4 then break end
-                            end
-                            if #found >= 4 then break end
-                        end
-                        if #found >= 4 then break end
-                    end
-                    row.junctions = found
-                    JUNCTIONS[row.name] = {tick = now_j, found = found}
+                    row.junctions, row.openings = reqscript('ai-cavern-junctions').find(row, groups, cit_list,
+                        tostring(deep_key(layers) or '?'), abs_tick())
                 end)
             end
             -- (0.104.102) the way up from where it meets the fort: each level's tile
@@ -1100,7 +1049,7 @@ function start_watching()
             LAST_REPORT_ID = nil
             WATER_PLAN = nil           -- (0.104.81, 13c) a half-done cistern plan belongs to the fort unloaded
             DEATHS_TOLD = {}
-            JUNCTIONS = {}
+            pcall(function() reqscript('ai-cavern-junctions').JSTATE = {} end)   -- (0.105.138 G3)
             -- (0.105.33) the fort's cached sections and its "has stairs" go with it
             SECTION_CACHE = {}
             FOUNDED_SITE, FOUNDED_NEAR = nil, nil

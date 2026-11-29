@@ -55,6 +55,7 @@
     "y": 0,
     "z": 35
    },
+   "openings": {},
    "seen": 11,
    "z_bottom": 35,
    "z_top": 39
@@ -106,6 +107,7 @@
     "y": 5,
     "z": 30
    },
+   "openings": {},
    "seen": 10,
    "z_bottom": 30,
    "z_top": 34

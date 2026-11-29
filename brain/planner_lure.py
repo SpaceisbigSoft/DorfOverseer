@@ -83,6 +83,19 @@ def _where(r: dict) -> str:
     return f"the cavern door at x{o.get('x')} y{o.get('y')}"
 
 
+def _inside(s: dict, b) -> bool:
+    """(r138, the player 29 Nov) A great beast inside the fort, among the
+    dwarves, or above the first cavern (planner_inside_beast.beast_not_below,
+    on the lure's row and the beast's own threat row): no lure or hold stage
+    for it, the squads' rule has it."""
+    from planner_inside_beast import beast_not_below as beast_inside
+    b = _d(b)
+    i = b.get("id")
+    row = next((t for t in _l(_d(s.get("others_on_map")).get("threats"))
+                if isinstance(t, dict) and i is not None and t.get("id") == i), None)
+    return beast_inside(s, b) or (row is not None and beast_inside(s, row))
+
+
 def _loose_beasts(s: dict) -> list:
     """The great dangers the lure is for: loose (not caged), not shut in a
     pocket, in the caverns (on a cavern tile; a forgotten beast anywhere)."""
@@ -96,6 +109,8 @@ def _loose_beasts(s: dict) -> list:
     for b in _l(L.get("beasts")):
         if not isinstance(b, dict) or b.get("caged") or b.get("id") in held or b.get("id") in deep:
             continue
+        if _inside(s, b):
+            continue                # (r138) inside the fort: the squads' rule's, no lure
         if b.get("cavern") or b.get("kind") == "forgotten beast":
             out.append(b)
     out.sort(key=lambda b: 0 if b.get("kind") == "forgotten beast" else 1)     # stable: the bridge's order next
@@ -240,6 +255,10 @@ def _lure_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             if r.get("beast_gone") or r.get("beast_id") is None:
                 continue
             active = True
+            if _inside(s, {"id": r.get("beast_id")}):
+                notes.append(f"{who} is not down in the caverns (inside the fort or above it): the lure behind "
+                             f"{where} stays shut (the squads' rule has it)")
+                continue
             if not on:
                 continue
             nt = m.get("next_try")

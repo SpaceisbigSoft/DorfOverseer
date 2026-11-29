@@ -108,9 +108,16 @@ def _fire_breather_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
         wx = set()
     why_not = {i: fire_ranged_ok(s, memory, t, wx) for i, t in fb.items()}
     may_shoot = {i for i in fb if policy != "never" and not why_not[i] and i not in off}
+    # (r138, the player 29 Nov) a great fire breather inside the fort that the
+    # shelter can't separate the civilians from: every squad may go at it
+    # (the military rules judge it at the inside bar); with a refuge, as before
+    from planner_inside_beast import beast_inside, no_refuge
+    melee_ok = {i for i, t in fb.items() if t.get("great_danger") and i not in off and beast_inside(s, t)}
+    if melee_ok and not no_refuge(s, cfg, memory):
+        melee_ok = set()
 
     def allowed(q, i):
-        return q is not None and is_ranged(q) and i in may_shoot
+        return q is not None and (i in melee_ok or (is_ranged(q) and i in may_shoot))
 
     kept, dropped = [], []
     gate_inv = {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)
@@ -190,6 +197,10 @@ def _fire_breather_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
         return
     for t in (about or [fb[i] for p in dropped for i in _l(p.action.get("kill")) if i in fb][:1])[:3]:
         i = t.get("id")
+        if i in melee_ok:
+            notes.append(f"{_who(t)} is inside the fort and the shelter can't keep the civilians from it: the "
+                         "squads, melee too, may go at it (judged at the inside bar)")
+            continue
         if policy == "never":
             ranged = "no squad goes out (Rules tab: never)"
         elif i in off:

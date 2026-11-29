@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["BREATH_WEIGHT", "facts_mult", "squad_weights", "squad_split", "judge", "matchup", "fight_bar", "strike_bar", "weakened", "clusters", "groups_apart", "all_out", "siege_days", "losses_turned", "fire_breather", "melee_bar", "shoots", "ranged_only", "fight_bar_of", "beast_plan", "TACTICS", "fight_judged"]
+__all__ = ["BREATH_WEIGHT", "facts_mult", "squad_weights", "squad_split", "judge", "matchup", "fight_bar", "strike_bar", "weakened", "clusters", "groups_apart", "all_out", "siege_days", "losses_turned", "fire_breather", "melee_bar", "shoots", "ranged_only", "fight_bar_of", "beast_plan", "TACTICS", "fight_judged", "INSIDE_FLOOR", "inside_floor", "fight_or_hide"]
 
 # (0.105.45) a breath's weight against squads that close in (the highest of
 # its kinds counts): fire and dragonfire burn a squad in its armour, deadly
@@ -128,9 +128,16 @@ def facts_mult(t: dict) -> tuple[float, list]:
     return mult, why
 
 
-def squad_weights(t: dict) -> tuple[float, float, list]:
+def squad_weights(t: dict, inside: bool = False) -> tuple[float, float, list]:
     """(melee weight, ranged weight, reasons) against one threat. A row with
-    no facts: (1, 1, []), the old judgement."""
+    no facts: (1, 1, []), the old judgement.
+
+    (0.105.138) `inside`: the beast is inside the fort, among the dwarves.
+    Its breath (fire, a cloud, dust, webs) already weighs in its strength
+    (facts_mult's x2-6); outside the melee share is cut again for it (the
+    soldiers who close in walk into it, and they need not). Inside it falls
+    on soldiers and civilians alike whether the squads close in or not, and
+    hiding is no way out: the breath counts once (no melee cut for it)."""
     if not t.get("facts"):
         return 1.0, 1.0, []
     br = set(_breath(t))
@@ -140,6 +147,11 @@ def squad_weights(t: dict) -> tuple[float, float, list]:
         nonlocal wm, wr
         wm, wr = wm * w[0], max(wr, w[1])
         why.append(words)
+    if inside:
+        if br - {"spit", "rock", "other"} or t.get("webs") or t.get("fire_breather") is True:
+            why.append("inside the fort its breath falls on everyone: counted once, in its strength")
+        br = set()
+        t = {k: v for k, v in t.items() if k not in ("webs", "fire_breather")}
     if br & {"fire", "dragonfire"} or t.get("fire_breather") is True:
         take(WEIGHT_FIRE, "against its fire only ranged squads count")
     elif "poison_gas" in br or ("dust" in br and "deadly" in br) or "deadly" in br:
@@ -166,10 +178,11 @@ def squad_split(q: dict) -> tuple[float, float]:
     return float(m), float(r)
 
 
-def judge(threats, squads: list, factor=None) -> dict:
+def judge(threats, squads: list, factor=None, inside: bool = False) -> dict:
     """The squads against the threats: {army (effective), total (the raw
     power sum), need, ratio, reasons}. `factor(t)`: what the fort learned
-    of that kind (memory.fight_factor), 1 by default."""
+    of that kind (memory.fight_factor), 1 by default. `inside`: the
+    threats are inside the fort, among the dwarves (squad_weights)."""
     from planner_military import threat_power
     ts = [t for t in (threats if isinstance(threats, list) else [threats]) if isinstance(t, dict)]
     melee = ranged = total = 0.0
@@ -182,7 +195,7 @@ def judge(threats, squads: list, factor=None) -> dict:
     for t in ts:
         f = float(factor(t)) if callable(factor) else 1.0
         n = threat_power(t) * f
-        wm, wr, why = squad_weights(t)
+        wm, wr, why = squad_weights(t, inside)
         need += n
         wm_sum, wr_sum = wm_sum + wm * n, wr_sum + wr * n
         if t.get("facts"):
@@ -198,11 +211,11 @@ def judge(threats, squads: list, factor=None) -> dict:
     return {"army": army, "total": total, "need": need, "ratio": army / max(1.0, need), "reasons": reasons}
 
 
-def matchup(t, squads: list, factor=None) -> tuple[float, list]:
+def matchup(t, squads: list, factor=None, inside: bool = False) -> tuple[float, list]:
     """(ratio, reasons): the squads' strength against the threat (a row or a
     list of rows), weighing melee and ranged power by what it brings. The
     squads go at fight_bar's bar (about even odds since 0.105.54) or better."""
-    j = judge(t, squads, factor)
+    j = judge(t, squads, factor, inside)
     return j["ratio"], j["reasons"]
 
 
@@ -235,16 +248,28 @@ def unknown_powers(t: dict) -> bool:
     return not t.get("facts") or "other" in br or (not br and not t.get("undead_raiser"))
 
 
-def fight_bar(threat, cfg: dict) -> dict:
+INSIDE_FLOOR = 0.8        # (0.105.138) inside, the bar never goes below this share of even odds
+
+
+def fight_bar(threat, cfg: dict, inside: bool = False) -> dict:
     """The bar the squads' matchup ratio must reach to go at these threats
     (a row or a list): {bar, why, ranged_only}. About even odds
     (`fight_even_ratio`) for invaders and beasts; a clear win (`fight_ratio`)
     against a fire breather (and crossbows only) or a great danger whose
     abilities aren't known; a flier: crossbows only. For the other builders'
-    rules to call too."""
+    rules to call too.
+
+    (0.105.138, the player 29 Nov) `inside`: the beast is inside the fort,
+    among the dwarves (the shelter is the fort, hiding is impossible): about
+    even odds (`fight_even_ratio`), whatever it breathes or whatever the AI
+    can't read of it. Which squads close in (a fire breather) is the
+    caller's to say: ranged_only is False here."""
     rows = _rows(threat)
     even = float(cfg.get("fight_even_ratio", 1.0))
     clear = float(cfg.get("fight_ratio", 2.0))
+    if inside:
+        return {"bar": even, "ranged_only": False,
+                "why": f"it is inside the fort, among the dwarves: about even odds ({even:g}x)"}
     if any(fire_breather(t) for t in rows):
         return {"bar": clear, "ranged_only": True,
                 "why": f"it breathes fire: never melee, crossbows only and at a clear win ({clear:g}x)"}
@@ -275,18 +300,28 @@ def weakened(t: dict, cfg: dict, retreating=()) -> str:
     return ""
 
 
-def strike_bar(threat, cfg: dict, retreating=()) -> tuple[float, str]:
+def strike_bar(threat, cfg: dict, retreating=(), inside: bool = False) -> tuple[float, str]:
     """fight_bar, lowered by `fight_weak_factor` when every one of them is
-    wounded or falling back (never for a fire breather): (bar, why)."""
+    wounded or falling back (never for a fire breather): (bar, why).
+    `inside` (0.105.138): fight_bar's inside bar (about even), lowered for a
+    weakened beast too but never below INSIDE_FLOOR of even odds."""
     rows = _rows(threat)
-    fb = fight_bar(rows, cfg)
+    fb = fight_bar(rows, cfg, inside=inside)
     bar, why = fb["bar"], fb["why"]
     weak = [weakened(t, cfg, retreating) for t in rows]
-    if rows and all(weak) and not any(fire_breather(t) for t in rows):
+    if rows and all(weak) and (inside or not any(fire_breather(t) for t in rows)):
         f = float(cfg.get("fight_weak_factor", 0.8))
         bar *= f
         why = f"{why}; {'they are' if len(rows) > 1 else 'it is'} {weak[0]}: the bar x{f:g}"
+    if inside:
+        bar = max(bar, inside_floor(cfg))
     return bar, why
+
+
+def inside_floor(cfg: dict) -> float:
+    """(0.105.138) The lowest bar for a great beast inside the fort: a fight
+    going on, a wounded beast lower it no further than this."""
+    return INSIDE_FLOOR * float((cfg or {}).get("fight_even_ratio", 1.0))
 
 
 def _pos(t: dict):
@@ -536,7 +571,8 @@ class _Peek:
         return getattr(object.__getattribute__(self, "_m"), k)
 
 
-def fight_judged(s: dict, memory, cfg: dict, great: list, able: list, info: dict | None = None) -> tuple[bool, str]:
+def fight_judged(s: dict, memory, cfg: dict, great: list, able: list, info: dict | None = None,
+                 inside: bool = False) -> tuple[bool, str]:
     """(r9, audit A6 #13) planner_military.fight_or_hide's verdict with no
     memory written: for the callers that only ask (the cavern beasts in
     planner_holdfast, the lure, planner_army.hiding). fight_or_hide books a
@@ -545,5 +581,57 @@ def fight_judged(s: dict, memory, cfg: dict, great: list, able: list, info: dict
     beasts, it flagged them called off and wrote the titan's lesson from
     their power. Only the military rules' own call (the great dangers in
     reach) books now."""
-    from planner_military import fight_or_hide
-    return fight_or_hide(s, _Peek(memory) if memory is not None else None, cfg, great, able, info=info)
+    if inside:
+        return fight_or_hide(s, memory, cfg, great, able, info=info, inside=True)   # writes nothing
+    from planner_military import fight_or_hide as _foh
+    return _foh(s, _Peek(memory) if memory is not None else None, cfg, great, able, info=info)
+
+
+def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dict | None = None,
+                  inside: bool = False) -> tuple[bool, str]:
+    """(0.105.138) planner_military.fight_or_hide with an `inside` keyword
+    (the same call otherwise: inside=False is that function, unchanged).
+
+    inside=True (the caller judged these great beasts inside the fort, among
+    the dwarves: the player, 29 Nov, "fought"): the squads go at about even
+    odds (fight_bar inside), their breath counted once (squad_weights
+    inside); a fight going on (memory.fight, `fight_freeze_days`) or a
+    wounded beast lowers the bar to inside_floor (~0.8) and no further; a
+    fight called off for its losses goes again at the full even bar. No hold
+    (planner_great_hold), no lesson booked: this writes nothing to memory.
+    `info`, when given: {army, need, ratio, bar, held: False, inside: ids}."""
+    if not inside:
+        from planner_military import fight_or_hide as _foh
+        return _foh(s, memory, cfg, great, able, info=info)
+    from planner_core import TICKS_PER_DAY, abs_tick
+    from planner_military import called_off_ids, fight_key
+    from planner_holdfast import retreating_ids
+    great = _rows(great)
+    able = [q for q in able or [] if isinstance(q, dict)]
+    if not sum(float(_num(_d(q.get("power")).get("power")) or 0) for q in able):
+        return False, "the squads' strength isn't known (older bridge)" if able else "no squad to send"
+    ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
+    j = judge(great, able, lambda t: float(ff.get(fight_key(t)) or 1.0), inside=True)
+    army, need, ratio = j["army"], j["need"], j["ratio"]
+    full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg) if memory is not None else (),
+                                   inside=True)
+    even = float(cfg.get("fight_even_ratio", 1.0))
+    f = getattr(memory, "fight", None) if memory is not None else None
+    on = False
+    if isinstance(f, dict) and f:
+        try:
+            on = 0 <= abs_tick(s) - int(f.get("tick") or 0) < float(cfg.get("fight_freeze_days", 7)) * TICKS_PER_DAY
+        except (TypeError, ValueError):
+            on = False
+    off = called_off_ids(s, memory) & {t.get("id") for t in great} if memory is not None else set()
+    if off:
+        bar = max(full_bar, even)
+        bar_why = f"{bar_why}; a fight with it was called off before: the full even bar"
+    else:
+        bar = max(full_bar * (0.75 if on else 1.0), inside_floor(cfg))
+    if info is not None:
+        info.update(army=army, need=need, ratio=ratio, bar=bar, held=False,
+                    inside=sorted(t.get("id") for t in great if isinstance(t.get("id"), int)))
+    words = (f"squads {army:.0f} against {need:.0f} ({ratio:.1f}x, {bar:.2g}x needed; {bar_why})"
+             + ("; " + "; ".join(j["reasons"]) if j["reasons"] else ""))
+    return ratio >= bar, words

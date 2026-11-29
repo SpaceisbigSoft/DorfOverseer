@@ -59,10 +59,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # sent all five squads at a forgotten beast (29 dead in 2 minutes) and melee
     # at a giant cave spider's webs (8 more). The policy lowers no safety cut now:
     # no melee at fire, breath, dust or webs, a great danger only at winning odds
-    fire = {i for i in reach if threats[i].get("fire_breather") is True}
-    # (0.105.54, "fight back") nor a great beast whose breath, dust or webs make
-    # closing in suicidal: crossbows from a safe spot only (_no_melee_beasts)
-    cloud = no_melee_great(threats, reach, policy) - fire
+    # (0.105.54) nor a great beast whose breath, dust or webs make closing in
+    # suicidal: crossbows from a safe spot only (_no_melee_beasts). (r138) Not
+    # inside the fort (fire: inside with no refuge): safety_cuts
+    from planner_inside_beast import safety_cuts
+    fire, cloud, g_in = safety_cuts(s, cfg, memory, threats, reach, policy)
     great = [i for i in reach if threats[i].get("great_danger") and i not in fire and i not in cloud]
     # (R32 c, the player 26 Nov) "never attack" is no sortie outside: an
     # enemy inside the fort's walls is fought (B's Giantess walked in at a
@@ -77,7 +78,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # (R32 c) one judgement for the sortie and the recall: `info` holds its
     # numbers, the verdict is booked (a great danger too strong is held)
     info: dict = {}
-    fight, verdict = (fight_or_hide(s, memory, cfg, [threats[i] for i in great], able, info=info)
+    fight, verdict = (fight_or_hide(s, memory, cfg, [threats[i] for i in great], able, info=info,
+                                    inside=set(great) <= g_in)
                       if great else (False, ""))
     if great:
         note_great_hold(s, memory, [threats[i] for i in great], fight)

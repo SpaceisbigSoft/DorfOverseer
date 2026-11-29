@@ -9,25 +9,63 @@
 -- reach.
 
 if not PART_LOCALS then qerror('ai-threats-seal is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.137'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.138'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held   -- (0.105.119) the hub's and earlier parts' locals
+local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held, citizens = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held, PART_LOCALS.citizens   -- (0.105.119) the hub's and earlier parts' locals
 
 -- (0.105.0 review) a citizen down in the cavern (on a cavern tile between
--- its levels, z1..z2): the seal would shut them out on the far side
-local function citizen_in_cavern(z1, z2)
+-- its levels, z1..z2): the seal would shut them out on the far side.
+-- (r138 G2) far: {zs = {{lo, hi}, ...} (the great beasts' own cavern layers'
+-- levels), groups = {[walk group] = true} (the beasts' walk groups)}: only a
+-- citizen in a beast's own layer, or one it can walk to, counts (A, 29 Nov:
+-- the seal refused for a dwarf in Cavern1 with the beast in Cavern2). nil
+-- (a beast's layer can't be told): every citizen in z1..z2, as before.
+function citizen_in_cavern(z1, z2, far)
     if not z1 or not z2 then return nil end
     local lo, hi = math.min(z1, z2), math.max(z1, z2)
     local gids = cavern_gids()          -- (0.105.51) a cavern layer's tile, not the surface river's
+    local zs = type(far) == 'table' and type(far.zs) == 'table' and far.zs or nil
+    local groups = type(far) == 'table' and type(far.groups) == 'table' and far.groups or {}
     local ok, who = pcall(function()
         for _, u in ipairs(report_citizens(true)) do
             local p = u.pos
-            if p.z >= lo and p.z <= hi then
-                if on_cavern_tile(p.x, p.y, p.z, gids) then return u end
+            if p.z >= lo and p.z <= hi and on_cavern_tile(p.x, p.y, p.z, gids) then
+                if not zs then return u end
+                for _, r in ipairs(zs) do
+                    local a, b = tonumber(r[1] or r.z1), tonumber(r[2] or r.z2)
+                    if a and b and p.z >= math.min(a, b) and p.z <= math.max(a, b) then return u end
+                end
+                local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
+                if okg and g and g ~= 0 and groups[g] then return u end
             end
         end
     end)
     return ok and who or nil
+end
+
+-- (r138 G2) The far-side test's beast facts from the planner's opts:
+-- {zs, groups} (the groups read from the beasts' own tiles now), or nil
+-- when no layer was given (the whole range counts).
+local function far_side_of(opts)
+    if type(opts) ~= 'table' or type(opts.beast_zs) ~= 'table' or #opts.beast_zs == 0 then return nil end
+    local far = {zs = {}, groups = {}}
+    for _, r in ipairs(opts.beast_zs) do
+        if type(r) == 'table' then
+            local a, b = tonumber(r[1] or r.z1), tonumber(r[2] or r.z2)
+            if a and b then table.insert(far.zs, {a, b}) end
+        end
+    end
+    if #far.zs == 0 then return nil end
+    for _, id in ipairs(type(opts.beast_ids) == 'table' and opts.beast_ids or {}) do
+        pcall(function()
+            local u = df.unit.find(tonumber(id))
+            if u then
+                local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+                if g and g ~= 0 then far.groups[g] = true end
+            end
+        end)
+    end
+    return far
 end
 
 -- The caverns sealed: the doors and hatches on the given tiles (the way
@@ -58,9 +96,17 @@ local function own_lever(bid)
     return ok and lid or nil
 end
 
-function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings)
+-- (r138 G2) opts: {shut_out (the far-side refusal skipped: whoever is below
+-- is let back in by their gate once no great danger is in the caverns),
+-- beast_zs = {{z1, z2}, ...} and beast_ids (the far side per layer:
+-- citizen_in_cavern), watcher (the call is the seal watcher's own)}. The
+-- planner's last call is kept (d.seal_plan) for the watcher to repeat; a
+-- dry run stops the watcher.
+function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
+    opts = type(opts) == 'table' and opts or {}
     local d = load_state()
     local t = now_tick()
+    if dry_run then seal_watch_stop('dry run') end
     local rec = type(d.sealed[layer]) == 'table' and d.sealed[layer] or nil
     if open then
         if not rec then return {ok = false, rejected = true, nothing_to_do = true, error = 'the AI sealed nothing there'} end
@@ -92,16 +138,39 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings)
         end
         if not dry_run then
             d.sealed[layer] = nil
+            d.seal_plan, d.seal_wait = nil, nil        -- (r138 G2) nothing for the watcher to hold
+            seal_watch_stop('opened')
             save_state(d)
             announce(('the ways into the caverns opened again (%s): no great beast left'):format(tostring(layer)),
                      COLOR_GREEN)
         end
         return {ok = true, unlocked = n, layer = layer, watcher_kept = kept > 0 and kept or nil, dry_run = dry_run or nil}
     end
-    local inside = citizen_in_cavern(z1, z2)
-    if inside then
-        return {ok = false, rejected = true, waiting = true,
+    if not dry_run and not opts.watcher then
+        -- (r138 G2) the planner's call, for the watcher to repeat between its cycles
+        local keep = {}
+        for _, p in ipairs(tiles or {}) do table.insert(keep, {x = p.x, y = p.y, z = p.z}) end
+        d.seal_plan = {layer = layer, tiles = keep, z1 = z1, z2 = z2, openings = openings and true or nil,
+                       beast_zs = type(opts.beast_zs) == 'table' and opts.beast_zs or nil,
+                       beast_ids = type(opts.beast_ids) == 'table' and opts.beast_ids or nil,
+                       shut_out = opts.shut_out and true or nil, tick = t}
+    end
+    local far = far_side_of(opts)
+    local inside = citizen_in_cavern(z1, z2, far)
+    if inside and not opts.shut_out then
+        if not dry_run then
+            d.seal_wait = tonumber(d.seal_wait) or t      -- (r138 G2) the first refusal: the wait runs from it
+            save_state(d)
+            if not opts.watcher then seal_watch_start() end
+        end
+        return {ok = false, rejected = true, waiting = true, far_side = true, who = name_of(inside),
+                per_layer = far and true or nil, wait_since = not dry_run and d.seal_wait or nil,
                 error = name_of(inside) .. ' is down in ' .. tostring(layer) .. ': not sealed while a dwarf is on the far side'}
+    end
+    local shut_out_who = inside and name_of(inside) or nil
+    if not dry_run then
+        d.seal_wait = nil
+        if not opts.watcher then seal_watch_start() end
     end
     local skip, list, given = {}, {}, {}
     for _, o in pairs(d.openings) do
@@ -234,11 +303,166 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings)
     if not dry_run then
         d.sealed[layer] = rec
         save_state(d)
-        announce(('%d way(s) into the caverns locked against a great beast (%s)'):format(n, tostring(layer)))
+        announce(('%d way(s) into the caverns locked against a great beast (%s)'):format(n, tostring(layer))
+                 .. (shut_out_who and ('; ' .. shut_out_who .. ' is below: let back in by their gate once the caverns hold no great danger') or ''))
     end
     return {ok = true, locked = n, adopted = adopted > 0 and adopted or nil, layer = layer, dry_run = dry_run or nil,
+            shut_out = shut_out_who and true or nil, shut_out_who = shut_out_who,
             pull_failed = pull_failed > 0 and pull_failed or nil,
             well_kept = well_kept > 0 and well_kept or nil}   -- (0.105.47) a well's door left: a dwarf beyond it
+end
+
+-- (r138 G2) The seal watcher. The planner proposes the seal at its own pace
+-- (a cycle every 100-1200 ticks); D, E and F (29 Nov) lost dwarves while the
+-- way down stood open between cycles. Every SEAL_WATCH_TICKS, while the
+-- planner's last seal call is on record (d.seal_plan) and a forgotten beast
+-- or other great danger that can walk to the dwarves, or flies, is on the
+-- map, the same seal is run again here (its far side per layer, its
+-- shut_out); a far-side refusal that has lasted SEAL_WAIT_TICKS is run with
+-- shut_out. Inert when the AI is halted, after a dry run, and once the seal
+-- is opened (its plan cleared). Started by seal_cavern (not a dry run).
+SEAL_WATCH_TICKS = 50
+SEAL_WAIT_TICKS = 200          -- (the planner's SEAL_WAIT_TICKS too)
+SEAL_WATCH = SEAL_WATCH or {on = false}
+local SEAL_GREAT = {'isForgottenBeast', 'isTitan', 'isMegabeast', 'isDemon', 'isGreatDanger'}
+
+local function seal_watch_alive()
+    if not (SEAL_WATCH.on and SEAL_WATCH.timer) then return false end
+    if type(dfhack.timeout_active) ~= 'function' then return true end
+    local ok, active = pcall(dfhack.timeout_active, SEAL_WATCH.timer)
+    return (ok and active) and true or false
+end
+
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-threats-seal'] = function(sc)
+        if sc == SC_MAP_UNLOADED then SEAL_WATCH = {on = false} end
+    end
+end
+
+local function seal_halted()
+    local ok, yes = pcall(function() return reqscript('ai-status').is_halted() end)
+    return ok and yes == true
+end
+
+-- the beasts a lure pocket holds (cut off: no seal for them)
+local function lure_held()
+    local out = {}
+    pcall(function()
+        for _, rec in pairs(reqscript('ai-lure').load_state().lures or {}) do
+            if type(rec) == 'table' and rec.held_beast ~= nil then out[tonumber(rec.held_beast) or rec.held_beast] = true end
+        end
+    end)
+    return out
+end
+
+-- Pure: does this great beast call for the seal now? b: {great, flier, reach}
+function seal_watch_wants(b)
+    return type(b) == 'table' and b.great == true and (b.flier == true or b.reach == true)
+end
+
+-- The first loose great danger on the map that can walk to the dwarves or
+-- flies (hidden ones too: an unseen flier counts): {id, name, flier, reach}, or nil.
+function seal_watch_danger()
+    local _, groups = citizens()
+    local held = lure_held()
+    local found
+    pcall(function()
+        for _, u in ipairs(df.global.world.units.active) do
+            local okb, hit = pcall(function()
+                if not dfhack.units.isActive(u) or dfhack.units.isDead(u) then return nil end
+                if u.flags1.caged or u.flags1.chained or held[u.id] then return nil end
+                if dfhack.units.isCitizen(u, true) then return nil end
+                local great = false
+                for _, f in ipairs(SEAL_GREAT) do
+                    local okf, v = pcall(dfhack.units[f], u)
+                    if okf and v then great = true; break end
+                end
+                if not great then return nil end
+                local okfl, fl = pcall(function() return u.enemy.caste_flags.FLIER end)
+                local b = {great = true, flier = (okfl and fl) and true or false, id = u.id}
+                local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+                b.reach = (okg and g and g ~= 0 and groups[g] == true) and true or false
+                if seal_watch_wants(b) then
+                    b.name = name_of(u)
+                    return b
+                end
+            end)
+            if okb and hit then found = hit; return end
+        end
+    end)
+    return found
+end
+
+-- Is the seal on record still in place (every door it locked locked, every
+-- hatch it pulled shut)? Openings come and go: the full seal runs at least
+-- every SEAL_WATCH_FULL ticks all the same.
+SEAL_WATCH_FULL = 600
+local function seal_in_place(rec)
+    if type(rec) ~= 'table' then return false end
+    local ok, yes = pcall(function()
+        for _, id in ipairs(rec.ids or {}) do
+            local b = df.building.find(id)
+            if b and not b.door_flags.forbidden then return false end
+        end
+        for sid in pairs(type(rec.pulled) == 'table' and rec.pulled or {}) do
+            local b = df.building.find(tonumber(sid))
+            if b and not b.door_flags.closed then return false end
+        end
+        return true
+    end)
+    return ok and yes == true
+end
+
+-- One beat (also called by the tests): what was done, or why nothing.
+function seal_watch_beat()
+    if seal_halted() then SEAL_WATCH.halted = true; return {skipped = 'halted'} end
+    SEAL_WATCH.halted = nil
+    local d = load_state()
+    local plan = d.seal_plan
+    if type(plan) ~= 'table' or not plan.layer then SEAL_WATCH.on = false; return {skipped = 'no seal on record'} end
+    local t = now_tick()
+    local rec = d.sealed[plan.layer]
+    if seal_in_place(rec) and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
+    local hit = seal_watch_danger()
+    if not hit then return {skipped = 'no danger'} end
+    local wait = tonumber(d.seal_wait)
+    local shut = plan.shut_out == true or (wait ~= nil and t - wait >= SEAL_WAIT_TICKS)
+    local tiles = {}
+    for _, p in ipairs(type(plan.tiles) == 'table' and plan.tiles or {}) do
+        if tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then table.insert(tiles, {x = p.x, y = p.y, z = p.z}) end
+    end
+    SEAL_WATCH.full = t
+    local ok, r = pcall(seal_cavern, plan.layer, tiles, false, false, plan.z1, plan.z2, plan.openings == true,
+                        {shut_out = shut, beast_zs = plan.beast_zs, beast_ids = plan.beast_ids, watcher = true})
+    r = ok and r or {ok = false, error = tostring(r):sub(1, 160)}
+    if r.ok and (r.locked or 0) > 0 then
+        SEAL_WATCH.last = {tick = t, unit = hit.id, locked = r.locked, shut_out = r.shut_out}
+    end
+    r.danger = hit.name
+    return r
+end
+
+local function seal_watch_tick()
+    SEAL_WATCH.timer = nil
+    if not SEAL_WATCH.on then return end
+    local ok, err = pcall(seal_watch_beat)
+    SEAL_WATCH.error = (not ok) and tostring(err):sub(1, 160) or nil
+    if SEAL_WATCH.on then SEAL_WATCH.timer = dfhack.timeout(SEAL_WATCH_TICKS, 'ticks', seal_watch_tick) end
+end
+
+function seal_watch_start()
+    if seal_watch_alive() then return false end
+    SEAL_WATCH.on, SEAL_WATCH.stopped = true, nil
+    local ok, id = pcall(dfhack.timeout, SEAL_WATCH_TICKS, 'ticks', seal_watch_tick)
+    SEAL_WATCH.timer = ok and id or nil
+    if not ok then SEAL_WATCH.on, SEAL_WATCH.error = false, 'dfhack.timeout: ' .. tostring(id):sub(1, 120) end
+    return ok
+end
+
+function seal_watch_stop(why)
+    SEAL_WATCH.on, SEAL_WATCH.stopped = false, why
+    if SEAL_WATCH.timer and type(dfhack.timeout_active) == 'function' then pcall(dfhack.timeout_active, SEAL_WATCH.timer, nil) end
+    SEAL_WATCH.timer = nil
 end
 
 -- (0.105.40b) A creature that breathes, spits or hurls fire (a dragon, a fire

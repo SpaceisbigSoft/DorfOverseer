@@ -129,6 +129,10 @@ def unbeatable(s: dict, memory, cfg: dict, dangers: list) -> tuple[bool, str]:
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
     j = judge(dangers, able, lambda t: float(ff.get(fight_key(t)) or 1.0))
     bar = float(cfg.get("fight_ratio", 2.0))
+    # (r138, the player 29 Nov) a beast inside the fort, among the dwarves: about even
+    from planner_inside_beast import beast_inside
+    if all(beast_inside(s, t) for t in dangers):
+        bar = min(bar, float(cfg.get("fight_even_ratio", 1.0)))
     if j["ratio"] >= bar:
         return False, f"the squads {j['army']:.0f} against {j['need']:.0f}"
     return True, f"the squads {j['army']:.0f} against {j['need']:.0f}, {bar:g}x needed"

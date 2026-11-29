@@ -10,7 +10,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-fort is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.105.137'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.105.138'   -- bumped with BRIDGE_VERSION
 
 -- DFHack's own work-order libraries (conditioned orders, e.g. smelting
 -- whenever bars run low). Only these ones.
@@ -92,6 +92,8 @@ function act_scan_entrances(a)
 end
 
 function act_build_gate_doors(a)
+    -- (0.105.138 G3) a cavern junction's hatch or door (lua/ai-cavern-junctions.lua): x, y, z, build
+    if a.entrance_id == nil and a.x ~= nil then return reqscript('ai-cavern-junctions').build_gate(a) end
     local id = whole_number(a.entrance_id)
     if not id then return reject('build_gate_doors needs entrance_id') end
     return reqscript('ai-gates').build_doors(id)

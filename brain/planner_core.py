@@ -65,6 +65,7 @@ class Memory:
     guard_fails: dict = field(default_factory=dict)
     threat_alarm: dict = field(default_factory=dict)   # (0.105.0 review) {since, why}: the threats round's alarm, capped
     cavern_alarm: dict = field(default_factory=dict)   # (v35 fix) {since}: the alarm held for citizens in the caverns, capped
+    cavern_seal: dict = field(default_factory=dict)    # (r138 G2) {wait, seen}: the seal's far-side wait since, a great danger last on the map (planner_cavern_seal)
     weather_alarm: dict = field(default_factory=dict)  # (0.105.40b) {since, seen, on_seen, cleared, why}: evil weather's alarm
     alarm_gov: dict = field(default_factory=dict)      # (item4) {on {tick, cause, key, why}, off {key: tick}, month {m, n}}: the alarm kept from flapping
     claims: dict = field(default_factory=dict)         # (F2c) {n: cycle, own: {"kind:id": {rule, tier, prio, n, t, tick}}}: actuator owners (planner_select)

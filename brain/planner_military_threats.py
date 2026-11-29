@@ -102,7 +102,8 @@ def called_off_ids(s: dict, memory) -> set:
     return out
 
 
-def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dict | None = None) -> tuple[bool, str]:
+def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dict | None = None,
+                  inside: bool = False) -> tuple[bool, str]:
     """Squads' strength (the bridge's per-squad `power`) against the great
     dangers' (threat_power), times what the fort learned from its own fights
     of that kind (memory.fight_factor). (0.105.54, the player: "fight when
@@ -119,7 +120,25 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     from at 0.9x, sent at by the x0.8 bar a minute later, and the squads
     called back "too weak now" 50 s after, 5 soldiers dead. One inside the
     fort is judged as before (holding the choke protects nobody). `info`,
-    when given, is filled with {army, need, ratio, bar, held, inside}."""
+    when given, is filled with {army, need, ratio, bar, held, inside}.
+
+    (r138, the player 29 Nov) `inside`: the great dangers are inside the
+    fort, among the dwarves (beast_inside): the bar is about even
+    (`fight_even_ratio`, never above it) and the breath counted once (no
+    melee cut for dust, a cloud, webs or fire: a fire breather is here only
+    when the shelter can't separate the civilians from it, safety_cuts).
+    planner_matchup.fight_or_hide(inside=True) does this when it exists (G4);
+    the code here is the fallback."""
+    if inside:
+        # (r138) planner_matchup's own inside judgement (G4: even bar, breath
+        # counted once, nothing written) when it has one; else the one below
+        import planner_matchup as _pm
+        _inside_foh = getattr(_pm, "fight" "_or_hide", None)    # (r7 d5: not a patched name read here)
+        if callable(_inside_foh):
+            try:
+                return _inside_foh(s, memory, cfg, great, able, info=info, inside=True)
+            except TypeError:
+                pass
     from planner_matchup import all_out, losses_turned, strike_bar
     from planner_holdfast import retreating_ids
     army = sum(float(_d(q.get("power")).get("power") or 0) for q in able)
@@ -129,10 +148,30 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     # dangers bring (a fire breather: only ranged counts); with rows from an
     # older bridge, total power against threat_power as before
     ff_ = _d(getattr(memory, "fight_factor", None))
-    j = judge(great, able, lambda t: float(ff_.get(fight_key(t)) or 1.0))
+    from planner_inside_beast import _lifted
+    fk = (lambda t: float(ff_.get(fight_key(t)) or 1.0))
+    j = judge(great, able, fk)
+    if inside and any(_lifted(t) is not t for t in great):
+        # (r138) inside the cuts are lifted, in the odds too: the melee squads
+        # count in full against dust, a cloud, webs or fire (a fire breather is
+        # judged here only with no refuge); the need stays the beast's own
+        jl = judge([_lifted(t) for t in great], able, fk)
+        j = dict(j, army=jl["army"], ratio=jl["army"] / max(1.0, j["need"]),
+                 reasons=[r for r in _l(j["reasons"]) if not any(w in r for w in ("mostly melee", "squads count", "close in"))]
+                 + ["inside the fort its breath falls on everyone: counted once, in its strength"])
     need, ratio = j["need"], j["ratio"]
     army = j["army"]
-    full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg))
+    if inside:
+        try:      # (r138) planner_matchup's own inside bar, when it has one
+            full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg), inside=True)
+        except TypeError:
+            full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg))
+        even = float(cfg.get("fight_even_ratio", 1.0))
+        if full_bar > even:
+            full_bar, bar_why = even, (f"inside the fort, among the dwarves: about even odds ({even:g}x); "
+                                       f"outside: {bar_why}")
+    else:
+        full_bar, bar_why = strike_bar(great, cfg, retreating_ids(memory, cfg))
     # (R32 c) held as too strong, outside: the full bar, never one lowered for a moment
     from planner_great_hold import hold_bar
     full_bar, bar_why, held = hold_bar(s, memory, cfg, great, full_bar, bar_why,
@@ -622,6 +661,12 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
     from planner_matchup import fight_bar_of, judge as judge_, melee_bar, ranged_only
     from planner_firebreath import fire_ranged_ok
     from planner_holdfast import _inside_ids
+    # (r138) a great beast inside the fort is the squads' rule's (fought at the
+    # inside bar): no melee squad is called back from it here
+    from planner_inside_beast import beast_inside
+    cloud = {i for i in cloud if not beast_inside(s, threats.get(i))}
+    if not cloud:
+        return
     rows = [threats[i] for i in sorted(cloud, key=str)]
     ff = _d(getattr(memory, "fight_factor", None))
     factor = (lambda t: float(ff.get(fight_key(t)) or 1.0))

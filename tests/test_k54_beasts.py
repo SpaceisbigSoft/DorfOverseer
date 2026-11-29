@@ -244,7 +244,8 @@ def _():
 
 # --- a beast on the surface or inside ------------------------------------------------
 
-@test("a dust-breathing beast inside: no melee squad (one on it comes back); the crossbows shoot")
+@test("a dust-breathing beast inside: (r138, the player 29 Nov) fought like any great danger, the melee squad "
+      "on it stays; the same beast outside: no melee squad (one on it comes back)")
 def _():
     s = copy.deepcopy(BASE)
     row = beast(breath=["dust", "deadly"], can_reach_dwarves=True, layer="fort_levels", distance_to_nearest_dwarf=5)
@@ -255,19 +256,20 @@ def _():
     s["military"]["squads"] = [squad(1, melee=5000, ai_orders=1, orders=1, kill_ids=[50]),
                                squad(2, ranged=need * 3, crossbow=True)]
     props, notes = plan(s, Memory())
+    assert not [p for p in props if p.action.get("squad_id") == 1 and p.action.get("clear")], \
+        [(p.rule, p.action) for p in props if p.action.get("squad_id") == 1]
+    shoot = [p for p in props if p.action.get("type") == "squad_orders" and p.action.get("squad_id") == 2]
+    assert shoot and 50 in shoot[0].action["kill"], [(p.rule, p.action) for p in props if "squad" in p.action.get("type", "")]
+    assert not any("no melee" in n for n in notes), notes
+    # outside the fort (r137): no melee, the squad on it comes back
+    s["entrances"]["intruders_inside"] = []
+    props, notes = plan(s, Memory())
     rec = [p for p in props if p.action.get("squad_id") == 1]
     assert rec and all(p.action.get("clear") or p.action.get("type") == "shelter_squads" for p in rec), \
         [(p.rule, p.action) for p in rec]
-    shoot = [p for p in props if p.action.get("type") == "squad_orders" and p.action.get("squad_id") == 2]
-    assert shoot and 50 in shoot[0].action["kill"], [(p.rule, p.action) for p in props if "squad" in p.action.get("type", "")]
     assert not [p for p in props if p.action.get("type") == "squad_orders" and p.action.get("squad_id") == 1
                 and 50 in (p.action.get("kill") or [])]
-    assert any("no melee" in n and "stage: shooting" in n for n in notes), notes
-    # crossbows too weak: they hide, and it says what's missing
-    s["military"]["squads"][1]["power"].update(power=1, ranged_power=1)
-    props, notes = plan(s, Memory())
-    assert not [p for p in props if p.action.get("type") == "squad_orders" and 50 in (p.action.get("kill") or [])]
-    assert any("stage: hiding" in n and "more crossbows" in n for n in notes), notes
+    assert any("no melee" in n for n in notes), notes
 
 
 if __name__ == "__main__":

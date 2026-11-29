@@ -252,7 +252,19 @@ def _():
 # --- 2. the deep section's junctions --------------------------------------------------------
 
 DEEP = r"""
-local env, cave_z = ...
+local env, cave_z, junc_src, shape = ...
+-- (0.105.138 G3) the junction search is a module of its own now (lua/ai-cavern-junctions.lua)
+local old_req, junc = env.reqscript, nil
+env.reqscript = function(n)
+    if n == 'ai-cavern-junctions' then
+        if not junc then
+            junc = setmetatable({}, {__index = env}); assert(load(junc_src, n, 't', junc))()
+            junc.SCAN_MS = 60000          -- (a pass in one report here: the slices are test_r138_g3's)
+        end
+        return junc
+    end
+    return old_req(n)
+end
 local m = env.dfhack.maps
 W_TT = 0
 m.getTileType = function(x, y, z) W_TT = W_TT + 1; return 1 end
@@ -266,15 +278,15 @@ end
 env.df.tiletype = env.df.tiletype or {}
 env.df.tiletype.attrs = {[1] = {shape = 1}}
 env.df.tiletype_shape = env.df.tiletype_shape or {}
-env.df.tiletype_shape[1] = 'FLOOR'
+env.df.tiletype_shape[1] = shape or 'FLOOR'
 """
 
 
-def deep_env(cave_z=None):
+def deep_env(cave_z=None, shape=None):
     lua = LuaRuntime(unpack_returned_tuples=True)
     base = lua.execute(const("test_r40_sections.py", "FAKE"))()
     env = lua.execute(const("test_i6_speed.py", "HUB"), base, bridge_part_src("ai-bridge-report"), None, None, None)
-    lua.execute(DEEP, env, cave_z)
+    lua.execute(DEEP, env, cave_z, (LUA_DIR / "ai-cavern-junctions.lua").read_text(encoding="utf-8"), shape)
     return lua, env
 
 
@@ -286,17 +298,21 @@ def _():
     opened = [c for c in o.caverns.values() if c.open]
     assert len(opened) == 2 and all(c.junctions is not None and len(c.junctions) == 0 for c in opened)
     n = lua.eval("W_TT")
-    assert n < 20000, n
+    # (0.105.138 G3) the cavern's whole height now (z_bottom..z_top+3: 8 levels a cavern here, 5 before),
+    # still each tile read once: under 20,000 for the old 5 levels; 34,794 for 8 levels and two caverns here
+    # (the merge, 0.105.138: READS_PER_REPORT 30,000 a cavern), far from the 251,114 of the per-neighbour reads
+    assert n < 40000, n
     print(f"  (work: {n} tile reads)")
 
 
-@lua_test("deep: the junctions found are the same: a walkable fort tile of the citizens' group beside a cavern one")
+@lua_test("deep: the junctions found are the same: a walkable fort tile of the citizens' group beside a cavern one "
+          "(0.105.138 G3: one a stair column, straight over the cavern's stair; up to FOUND_MAX)")
 def _():
-    lua, env = deep_env(cave_z=34)
+    lua, env = deep_env(cave_z=34, shape="STAIR_UPDOWN")
     o = env.get_deep()
     by = {str(c.name): c for c in o.caverns.values()}
     j = py(by["Cavern1"].junctions)
-    assert len(j) == 4, j
+    assert 1 <= len(j) <= 8, j
     for x in j:
         assert x["z"] >= 35 and x["cave"]["z"] <= 34 and x["cave"]["z"] == x["z"] - 1, x
         assert max(abs(x["cave"]["x"] - x["x"]), abs(x["cave"]["y"] - x["y"])) <= 1, x

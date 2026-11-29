@@ -715,12 +715,23 @@ def _():
 # The hub's own sections (ai-bridge-report): the deep section's cavern blocks
 
 HUB_ENV = r"""
-local base, report_src, util = ...
+local base, report_src, util, junc_src = ...
 local env = setmetatable({BRIDGE_VERSION = 'test', txt = tostring,
                           abs_tick = function() return 120 * 403200 + 5000 end,
                           qerror = error}, {__index = base})
 env.require = function(n) if n == 'utils' then return {listpairs = function() return function() end end} end error(n) end
-env.reqscript = function(n) if n == 'ai-util' and util then return util end error('no ' .. n) end
+local junc   -- (0.105.138 G3) the deep section's junction search, a module of its own
+env.reqscript = function(n)
+    if n == 'ai-util' and util then return util end
+    if n == 'ai-cavern-junctions' and junc_src then
+        if not junc then
+            junc = setmetatable({}, {__index = base}); assert(load(junc_src, n, 't', junc))()
+            junc.SCAN_MS = 60000          -- (a pass in one report: the same answer each time)
+        end
+        return junc
+    end
+    error('no ' .. n)
+end
 assert(load(report_src, 'ai-bridge-report', 't', env))()
 return env
 """
@@ -733,7 +744,8 @@ def hub(version: str, with_util: bool):
     if with_util:
         util = load_set(lua, base, {"ai-util": (old if version == "old" else new)("ai-util.lua")})("ai-util")
     src = (old if version == "old" else new)("ai-bridge-report.lua")
-    env = lua.execute(HUB_ENV, base, src, util)
+    junc = (LUA_DIR / "ai-cavern-junctions.lua").read_text(encoding="utf-8") if version == "new" else None
+    env = lua.execute(HUB_ENV, base, src, util, junc)
     return lua, base, env
 
 

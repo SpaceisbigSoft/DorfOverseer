@@ -191,7 +191,8 @@ def _():
     assert uf["mode"] == "fight", uf
     p, notes = plan(s, m)
     a = by(p, "squad_attack")
-    assert [x.action["squad_id"] for x in a if 20001 in x.action.get("kill", [])] == [2], [x.action for x in a]
+    # (r138, the player 29 Nov) inside among the dwarves the webs cut gives way: the melee squad goes too
+    assert sorted(x.action["squad_id"] for x in a if 20001 in x.action.get("kill", [])) == [1, 2], [x.action for x in a]
     assert not offs(p)
     # the fight turned bad (a third of the soldiers lost): the all-out attack ends; (x4) the alarm stays
     # while the beast is inside near the dwarves, else it comes down

@@ -11,7 +11,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-works is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.137'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.138'   -- bumped with BRIDGE_VERSION
 
 -- (0.99.7) Soldiers who don't pick up their uniforms: DFHack's
 -- uniform-unstick frees items assigned to one soldier but held by another
@@ -214,9 +214,30 @@ function act_seal_cavern(a)
     if (a.z1 ~= nil and not whole_number(a.z1)) or (a.z2 ~= nil and not whole_number(a.z2)) then
         return reject('seal_cavern: z1 and z2 are whole numbers')
     end
+    -- (r138 G2) shut_out (the far side not waited on) and the beasts' own layers (the far side per layer)
+    if a.shut_out ~= nil and type(a.shut_out) ~= 'boolean' then return reject('seal_cavern: shut_out is true or false') end
+    local zs, ids = nil, nil
+    if a.beast_zs ~= nil then
+        if type(a.beast_zs) ~= 'table' then return reject('seal_cavern: beast_zs is a list of {z1, z2}') end
+        zs = {}
+        for _, r in ipairs(a.beast_zs) do
+            local z1, z2 = type(r) == 'table' and whole_number(r[1] or r.z1), type(r) == 'table' and whole_number(r[2] or r.z2)
+            if not z1 or not z2 then return reject('seal_cavern: beast_zs is a list of {z1, z2}') end
+            table.insert(zs, {z1, z2})
+        end
+    end
+    if a.beast_ids ~= nil then
+        if type(a.beast_ids) ~= 'table' then return reject('seal_cavern: beast_ids is a list of unit ids') end
+        ids = {}
+        for _, id in ipairs(a.beast_ids) do
+            if not whole_number(id) then return reject('seal_cavern: beast_ids is a list of unit ids') end
+            table.insert(ids, whole_number(id))
+        end
+    end
     return reqscript('ai-threats').seal_cavern(a.layer, tiles, a.open == true, a.dry_run == true,
                                                a.z1 and whole_number(a.z1), a.z2 and whole_number(a.z2),
-                                               a.openings == true)
+                                               a.openings == true,
+                                               {shut_out = a.shut_out == true, beast_zs = zs, beast_ids = ids})
 end
 
 -- (0.104.168) Infected dwarves DF asks no treatment for, put to rest in a

@@ -877,6 +877,9 @@ def _cavern_doors(s, memory, proposals, notes, cfg=None) -> None:
     put on before the gate rule's turn comes, each once."""
     if not player_rules(s)["build_gate_doors"]:
         return
+    from planner_cavern_junctions import junction_gates   # (0.105.138 G3) the deep report's junctions, stairs first
+    if junction_gates(s, proposals, notes):
+        return
     off = _d(s.get("map")).get("elevation_offset")
     off = off if isinstance(off, int) else 0
     asked = set(getattr(memory, "gate_doors_requested", None) or [])
@@ -934,12 +937,18 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
     from planner_unseen import unseen_great, unseen_words
     unseen = unseen_great(s)
     from_unseen = False
-    if not great:
-        walkers = [x for x in unseen if x.get("can_reach_dwarves") is True]
-        if walkers:
-            great, from_unseen = walkers, True
     caverns = [c for c in _l(d.get("caverns")) if isinstance(c, dict)]
     ops = [o for o in _l(_d(t.get("openings")).get("list")) if isinstance(o, dict)]
+    import planner_cavern_seal as pcs
+    if not great:
+        # (r138 G2) E 10:50: an unseen flier came up an open way: one that flies
+        # counts as a walker while a way into the caverns stands open
+        open_way = ALL_CAVERNS not in sealed or any(
+            o.get("built") is not False and not o.get("locked") and not o.get("sealed")
+            for o in seal_lockable_rows(ops))
+        walkers = [x for x in unseen if pcs.unseen_flier_walks(x, caverns, open_way)]
+        if walkers:
+            great, from_unseen = walkers, True
     off = _d(s.get("map")).get("elevation_offset")
     off = off if isinstance(off, int) else 0
     if great:
@@ -965,6 +974,13 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         unlocked = [o for o in lockable if o.get("built") is not False and not o.get("locked") and not o.get("sealed")
                     and not o.get("lure_open")]
         down = cavern_down(t, caverns)
+        now = abs_tick(s)
+        pcs.note_seen(memory, now)
+        # (r138 G2) a seal refused for a dwarf on the far side: asked again at
+        # once (the watcher meanwhile), and the wait it began kept
+        refused_at = pcs.far_side_refused(memory, now)
+        breaks = pcs.beast_breaks_out(s, great)
+        shut_why = ""
         # (v35 fix) the alarm is held for them `cavern_alarm_max_days` at most:
         # then let down and the ways locked (whoever can't climb out is the
         # stranded rules': their gate opened once the caverns hold no great danger)
@@ -1002,6 +1018,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                 proposals.append(Proposal("threat_alert", {"type": "civ_alert", "on": False},
                                           "the alarm was held for citizens in the caverns not long ago: it "
                                           "comes down, and the ways down are locked", 0))
+            shut_why = "the fort can't wait on them"
         elif over:
             n = int(_d(t.get("cavern_citizens")).get("n") or len(down))
             # (0.105.36) not while another danger holds the alarm (a berserk
@@ -1022,6 +1039,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                 proposals.append(Proposal("threat_alert", {"type": "civ_alert", "on": False},
                                           f"the alarm held {held_days} day(s) for citizens in the caverns: it comes "
                                           "down, and the ways down are locked", 0))
+            shut_why = "the fort can't wait on them"
         # (0.105.54) the kill plan: the seal held open for a fight under way
         hunting = False
         try:
@@ -1033,22 +1051,57 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         if hunting:
             pass
         elif ALL_CAVERNS not in sealed or unlocked:
+            def seal_proposal(shut: str) -> None:
+                # (r138 G2) the far side per layer (the beasts' layers' levels and
+                # ids) and shut_out: the bridge's watcher repeats this call
+                act = {"type": "seal_cavern", "layer": ALL_CAVERNS, "openings": True}
+                if tiles:
+                    act["tiles"] = tiles[:20]
+                zs = [(c["z_bottom"], c["z_top"]) for c in caverns if _num(c.get("z_top")) and _num(c.get("z_bottom"))]
+                if zs:
+                    act["z1"], act["z2"] = int(min(min(z) for z in zs)), int(max(max(z) for z in zs))
+                bz, ids = pcs.beast_far_side(great, caverns)
+                if bz:
+                    act["beast_zs"] = bz
+                if ids:
+                    act["beast_ids"] = ids[:10]
+                if shut:
+                    act["shut_out"] = True
+                from planner_switch import Switch
+                sw = Switch(memory, "cavern_seal", cfg=cfg)
+                sw.decide(True, s, observed=False, emergency=True)     # (a seal is never held)
+                sw.expect("seal_cavern", {"type": "seal_cavern", "openings": True})
+                proposals.append(Proposal("seal_cavern", act,
+                                          f"{who} is on the map: lock every way into the caverns "
+                                          f"({len(lockable)} door(s) and hatch(es) on record"
+                                          + (f", {len(unlocked)} open" if unlocked else "")
+                                          + "), whatever the squads could do"
+                                          + (f"; {shut}: whoever is below is let back in by their gate once "
+                                             "the caverns hold no great danger" if shut else ""), 1))
+            can_seal = bool(tiles or lockable) and not _seal_refused_none(memory, s)
             if down:
+                risk = cavern_at_risk(down, great, caverns)
+                if not shut_why and breaks:
+                    shut_why = f"{breaks} (no wait for the dwarves below)"
+                if not shut_why and pcs.wait_over(memory, now, refused_at, start=bool(risk)):
+                    shut_why = f"the dwarves below were waited on {pcs.SEAL_WAIT_TICKS} ticks and more"
+                elif not risk and refused_at is None:
+                    pcs.seal_book(memory).pop("wait", None)
                 n = int(_d(t.get("cavern_citizens")).get("n") or len(down))
                 where = ", ".join(f"{_d(x).get('name')} at x{_d(x).get('x')} y{_d(x).get('y')} "
                                   f"elevation {(_d(x).get('z') or 0) + off}" for x in down[:3])
                 # (0.105.35) the AI calls them up itself: the alarm sends the
                 # civilians into the shelter (inside the fort), and holds while
                 # they are down there; the ways are locked once they're out
-                risk = cavern_at_risk(down, great, caverns)
                 if risk:
                     proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
                 if not risk and not s.get("civ_alert"):
                     # (item4) F (13 Nov): 110 alarms for beasts in Cavern1 while a fisherdwarf was
                     # in another layer, each lifted a minute later: none for a beast that can't come at them
+                    # (r138 G2) and the ways down locked now: the far side is judged per layer
                     notes.append(f"{who} is about and {n} citizen(s) are in the caverns ({where}), none where "
-                                 "it is: no alarm (the whole fort would stop); the ways down are locked once "
-                                 "they're out")
+                                 "it is: no alarm (the whole fort would stop); the ways down are locked now "
+                                 "(none of them is in its layer or within its walk)")
                 elif s.get("civ_alert"):
                     notes.append(f"{who} is about and {n} citizen(s) are still in the caverns ({where}): the alarm "
                                  "calls them up; the ways down are locked once they're out")
@@ -1063,6 +1116,10 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     from planner_military import no_shelter
                     no_shelter(s, memory, f"{who} is about and {n} citizen(s) are in the caverns ({where})",
                                proposals, notes)
+                if can_seal:
+                    # (r138 G2) asked all the same: the bridge seals unless one is in the
+                    # beast's own layer or within its walk (then its watcher tries every 50 ticks)
+                    seal_proposal(shut_why)
             elif ((not lockable or _seal_refused_none(memory, s)) and not _seal_has_lock(caverns)
                   and (tiles or any(c.get("open") for c in caverns))):
                 # (item7) nothing on the way down to lock: B, E and A (13 Nov)
@@ -1070,18 +1127,12 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                 # and over. The AI closes the way itself first (a door, or the
                 # opening walled when nobody needs it), or says why it needn't
                 _cavern_close_way(s, who, caverns, proposals, notes)
-            elif (tiles or lockable) and not _seal_refused_none(memory, s):
-                act = {"type": "seal_cavern", "layer": ALL_CAVERNS, "openings": True}
-                if tiles:
-                    act["tiles"] = tiles[:20]
-                zs = [(c["z_bottom"], c["z_top"]) for c in caverns if _num(c.get("z_top")) and _num(c.get("z_bottom"))]
-                if zs:
-                    act["z1"], act["z2"] = int(min(z[0] for z in zs)), int(max(z[1] for z in zs))
-                proposals.append(Proposal("seal_cavern", act,
-                                          f"{who} is on the map: lock every way into the caverns "
-                                          f"({len(lockable)} door(s) and hatch(es) on record"
-                                          + (f", {len(unlocked)} open" if unlocked else "")
-                                          + "), whatever the squads could do", 1))
+            elif can_seal:
+                if not shut_why and breaks:
+                    shut_why = f"{breaks} (no wait for the dwarves below)"
+                if not shut_why and refused_at is not None and pcs.wait_over(memory, now, refused_at):
+                    shut_why = f"the dwarves below were waited on {pcs.SEAL_WAIT_TICKS} ticks and more"
+                seal_proposal(shut_why)
             elif any(c.get("open") for c in caverns):
                 # (0.105.35) the AI maps the entrances again (a cavern opening it
                 # finds gets its door or hatch, _cavern_doors); only when a fresh
@@ -1105,6 +1156,16 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                 # the cavern out). Said, not asked of the bridge (refused 24 of 24)
                 notes.append(f"{who} is about: the only way down on record is the cavern well, whose shaft gate "
                              "shuts by itself when a danger comes near it; nothing else to lock")
+            if (refused_at is not None and not shut_why.startswith("the fort can't wait") and not s.get("civ_alert")
+                    and s.get("civ_alert_ready") is True
+                    and not any(p.action == {"type": "civ_alert", "on": True} for p in proposals)):
+                # (r138 G2) the seal refused for a dwarf on the far side: the alarm at once calls them up
+                proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
+                proposals.append(Proposal("threat_alert", {"type": "civ_alert", "on": True},
+                                          f"{who} is about and the seal was refused for a dwarf on the far side: "
+                                          "sound the alarm to call them up, then lock the ways down", 0))
+        else:
+            pcs.seal_book(memory).pop("wait", None)         # (r138 G2) sealed: no far-side wait runs
         shafts =[x for x in _l(_d(s.get("projects")).get("well_lids")) if isinstance(x, dict)
                   and x.get("gate") in ("open", "closed", "pulling")]
         # (group 2) a bridge that judges the shaft itself shuts it only for a
@@ -1134,9 +1195,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                          + ("; the ways into the caverns stay locked while they live" if sealed else
                             "; nothing to lock now, and a cavern well's shaft gate shuts as one comes near"))
         elif ALL_CAVERNS in sealed:
-            proposals.append(Proposal("seal_cavern", {"type": "seal_cavern", "layer": ALL_CAVERNS, "open": True},
-                                      "no forgotten beast or other great danger left in the caverns: the ways "
-                                      "into them opened again", 3))
+            _seal_reopen(s, cfg, memory, proposals, notes)
     # seals from before 0.105.26, one per layer: opened once no great beast is in that layer
     here = {x.get("layer") for x in great} | {x.get("layer") for x in unseen}
     names = {c.get("name") for c in caverns}
@@ -1153,6 +1212,38 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                 proposals.append(Proposal("seal_cavern", {"type": "seal_cavern", "layer": name, "open": True},
                                           f"{name} sealed {days} days and no longer in the deep report: unlock "
                                           "the way down", 3))
+
+
+def _seal_reopen(s, cfg, memory, proposals, notes) -> None:
+    """(r138 G2) The ways into the caverns opened again only once no great
+    danger or forgotten beast is on the map at all (any layer, seen or not: F
+    07:11, one beast died with another about), a quiet hold after the last one
+    (`seal_quiet_ticks`), and the Switch's hold since the seal went on."""
+    import planner_cavern_seal as pcs
+    from planner_switch import Switch
+    now = abs_tick(s)
+    left = pcs.great_on_map(s)
+    if left:
+        pcs.note_seen(memory, now)
+        b = _d(left[0])
+        notes.append(f"{b.get('name') or 'a great beast'} ({b.get('kind') or ', '.join(_l(b.get('kinds'))) or 'great danger'}"
+                     + (f", {b['layer']}" if b.get("layer") else "") + ") is still on the map: the ways into the "
+                     "caverns stay locked until no great danger is left")
+        return
+    wait = pcs.quiet_left(memory, now, cfg)
+    if wait > 0:
+        notes.append(f"the last great danger left the map: the ways into the caverns open after a quiet hold "
+                     f"({wait} ticks more)")
+        return
+    sw = Switch(memory, "cavern_seal", cfg=cfg)
+    sw.decide(False, s, observed=True)
+    if sw.held:
+        notes.append(f"no great danger left: the ways into the caverns open again soon ({sw.held_words()})")
+        return
+    proposals.append(Proposal("seal_cavern", {"type": "seal_cavern", "layer": ALL_CAVERNS, "open": True},
+                              "no forgotten beast or other great danger left on the map: the ways "
+                              "into the caverns opened again", 3))
+    sw.expect("seal_cavern", {"type": "seal_cavern", "open": True})
 
 
 # --- (0.105.54) the beast killed, not only hidden from -------------------------
@@ -1270,6 +1361,19 @@ def _hunt_over(s: dict, memory, notes: list) -> None:
         memory.beast_hunt = {}
 
 
+def _hunt_split(s: dict, beasts: list) -> tuple[list, list]:
+    """(r138) (below, inside) of these great beasts: inside the fort or above
+    the first cavern (planner_inside_beast.beast_not_below, on the beast's
+    own threat row too): no seal holds those."""
+    from planner_inside_beast import beast_not_below as beast_inside
+    out, ins = [], []
+    for b in beasts:
+        b = _d(b)
+        (ins if beast_inside(s, b) or beast_inside(s, dict(_threat_row(s, b.get("id")), id=b.get("id")))
+         else out).append(b)
+    return out, ins
+
+
 def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals, notes) -> bool:
     """(0.105.54) The sealed beast's kill plan, acted on. True while the seal is
     held open for the fight (the lock is not asked again meanwhile)."""
@@ -1280,6 +1384,17 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
     if not isinstance(now, int):
         return False
     loose = [b for b in great if not b.get("caged")]
+    # (r138, the player 29 Nov) a great beast inside the fort, among the dwarves,
+    # is no seal's or lure's: the squads' rule fights it (never "kept sealed")
+    loose, inside = _hunt_split(s, loose)
+    if inside:
+        names = ", ".join(str(_d(b).get("name") or "a great beast") for b in inside[:3])
+        notes.append(f"{names}: not down in the caverns (inside the fort or above it): no cavern seal or lure "
+                     "holds it; the squads' rule has it (inside the fort: fought at about even odds)")
+        if not loose:
+            if h.get("id") in {_d(b).get("id") for b in inside}:
+                memory.beast_hunt = {}
+            return False
     if len(loose) != 1:
         if h.get("stage") == "open":
             h.update(stage="sealed", retry=now)

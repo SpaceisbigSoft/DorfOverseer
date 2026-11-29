@@ -192,7 +192,10 @@ def _():
         {"id": 3, "name": "Kib", "x": 9, "y": 9, "z": 115}, {"id": 4, "name": "Zon", "x": 9, "y": 8, "z": 115}]}})
     s["civ_alert"], s["civ_alert_ready"] = False, True
     props, notes = plan(s, Memory())
-    assert not acts(props, "seal_cavern"), props
+    # (r138 G2) the seal is asked all the same, per layer and not shut_out: the bridge refuses it
+    # while a dwarf is in the beast's own layer (its watcher seals the moment they're out)
+    seal = acts(props, "seal_cavern")
+    assert seal and not seal[0].action.get("shut_out") and seal[0].action.get("beast_zs") == [[110, 120]], props
     assert not [n for n in needs_you(notes) if "caverns" in n and "citizen" in n], notes
     a = [p for p in props if p.action == {"type": "civ_alert", "on": True}]
     assert a and "Kib at x9 y9 elevation 15" in a[0].reason and "2 citizen(s)" in a[0].reason, props
