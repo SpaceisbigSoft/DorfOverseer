@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-27 Nov 2026 (16:10) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+28 Nov 2026 (23:40) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -24,7 +24,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **Where it stands (the 26 Nov audits, 20:30; the Gap Checklist's first section has it all):** two research rounds (16 agents, live checks) went over the plan and the foundation; nothing was built. The forts lose dwarves to the insane (about 50 of about 110 citizens in 24 h; part of it failed strange moods), great beasts (19) and weres (15), not to sieges (none has ever come). The design's outline is sound; under it are six structural weaknesses (the plan's foundation round F): tests that check the code against a picture of the game, a planner core with no shared mechanisms, reports that stall the game (2-6 s each; the forts run at 28-36 game ticks a real second against 69-73 FPS shown), a brain that can't tell failed from zero, nothing watching the keepers, and learning that will draw false conclusions. **T1 is done (27 Nov):** forts that never restart lose more than half their speed in 12 hours and a restart brings it back, so the 3-hour restart stays (the player, 27 Nov 15:16: no more restart tests). The six forts still run on as War-holds. **The foundation round F is built (0.105.135, 27 Nov 15:51):** F1a, F1b's code part, F2a-d, F3a, F4 and F5a (start notes below); F5a's PC part (the watchdog, the new launcher) waits for the next reset; F1b's in-game harness, F6 and the rest of each F group are left.
 
-**Latest version: 0.105.135** (27 Nov 15:51, the foundation round F, Python and Lua; the keepers, stopped since 15:08, start on it with R). 0.105.134 (26 Nov 18:47, Lua): the refused-staircase skip for every search. 0.105.133 (18:45, R36): a hidden stalker inside the fort fought at once. Older: the archive and the changelog.
+**Latest version: 0.105.137** (28 Nov 23:37, Python: "attack everything" keeps the safety cuts). 0.105.136 (17:33): a were cell with another dwarf in it, another room. The F6 test (six identical War-holds from 28 Nov 10:54) runs on them. 0.105.135 (27 Nov 15:51): the foundation round F. 0.105.134 (26 Nov 18:47, Lua): the refused-staircase skip for every search. 0.105.133 (18:45, R36): a hidden stalker inside the fort fought at once. Older: the archive and the changelog.
 
 Older notes: the archive, "Moved out 27 Nov 2026 (16:10)" (the 0.105.133-134 notes), "Moved out 26 Nov 2026 (20:30)" (the 0.105.127-132 notes), "(19:45)" (the 11:45 live note), "(11:45)", "25 Nov 2026 (23:55)", "(22:55)" and "(21:25)".
 
