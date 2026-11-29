@@ -249,6 +249,21 @@ end
 
 local function fort_tile(t) return t and not t.cave and t.g ~= 0 end
 
+-- (0.105.139, the verifier) a fort level opening off the stair at x, y, z: a
+-- walkable non-cavern tile beside the stair that touches no cavern itself (a
+-- workshop, a hall). A hatch past it would shut that level in with the cavern.
+local function side_fort(read, x, y, z)
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
+                local n = read(x + dx, y + dy, z)
+                if fort_tile(n) and not touches_cave(read, x + dx, y + dy, z) then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- The fort-side end of a junction j: {x, y, z, build = 'hatch'|'door'} or
 -- nil and why; and the doors, hatches or bridges already on its way (the
 -- first one found). up: the fort is above (else below). zr: the cavern's
@@ -268,8 +283,11 @@ function gate_spot(read, bldg, j, up, zr)
         while true do
             local t = read(x, y, z)
             if not (fort_tile(t) and STAIR[shape_of(t.tt) or '']) then break end
-            if (up and z < zr[1]) or (not up and z > zr[2]) then
-                return nil, 'the stair goes on past the cavern: a hatch on it would shut levels in with the cavern', have
+            -- (0.105.139) a fort level off the stair on the cavern's side (inside the cavern's height too)
+            if (up and z < zr[1]) or (not up and z > zr[2]) or side_fort(read, x, y, z) then
+                -- (0.105.139) nothing on it recorded either: the seal would lock the fort's own stair
+                j.through = true
+                return nil, 'the stair goes on past the cavern: a hatch on it would shut levels in with the cavern', nil
             end
             z = z + dir
         end
@@ -286,6 +304,12 @@ function gate_spot(read, bldg, j, up, zr)
                     if not (UPISH[shape_of(below and below.tt) or ''] and DOWNISH[s or '']) then break end
                 end
                 if DOWNISH[s or ''] and not touches_cave(read, x, y, h) and (h > j.z or j.cave.z < j.z) then
+                    for lv = j.z, h - 1 do
+                        if side_fort(read, x, y, lv) then
+                            j.through = true
+                            return nil, 'a fort level opens off the stair below the hatch: it would be shut in with the cavern', nil
+                        end
+                    end
                     return {x = x, y = y, z = h, build = 'hatch'}, nil, have
                 end
             end
@@ -298,6 +322,12 @@ function gate_spot(read, bldg, j, up, zr)
                 local s, sb = shape_of(t.tt), shape_of(below.tt)
                 if not (DOWNISH[s or ''] and UPISH[sb or '']) then break end
                 if not touches_cave(read, x, y, h - 1) then
+                    for lv = h, j.z do
+                        if side_fort(read, x, y, lv) then
+                            j.through = true
+                            return nil, 'a fort level opens off the stair above the hatch: it would be shut in with the cavern', nil
+                        end
+                    end
                     have = have or standing(h - 1)
                     return {x = x, y = y, z = h, build = 'hatch'}, nil, have
                 end
@@ -414,7 +444,10 @@ function openings()
     local out = {}
     for name, st in pairs(JSTATE) do
         for _, j in ipairs(st.found or {}) do
-            out[#out + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, layer = name}
+            -- (0.105.139) a through stair, or one with fort levels off it, is never a way the seal locks
+            if not j.through then
+                out[#out + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, layer = name}
+            end
         end
     end
     table.sort(out, function(a, b)

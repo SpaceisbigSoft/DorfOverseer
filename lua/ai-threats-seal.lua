@@ -9,7 +9,7 @@
 -- reach.
 
 if not PART_LOCALS then qerror('ai-threats-seal is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.138'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.139'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held, citizens = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held, PART_LOCALS.citizens   -- (0.105.119) the hub's and earlier parts' locals
 
@@ -106,7 +106,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     opts = type(opts) == 'table' and opts or {}
     local d = load_state()
     local t = now_tick()
-    if dry_run then seal_watch_stop('dry run') end
+    -- (0.105.139) a dry run touches nothing, the live watcher included
     local rec = type(d.sealed[layer]) == 'table' and d.sealed[layer] or nil
     if open then
         if not rec then return {ok = false, rejected = true, nothing_to_do = true, error = 'the AI sealed nothing there'} end
@@ -362,7 +362,22 @@ end
 
 -- The first loose great danger on the map that can walk to the dwarves or
 -- flies (hidden ones too: an unseen flier counts): {id, name, flier, reach}, or nil.
-function seal_watch_danger()
+-- (0.105.139, the verifier) only the plan's own beasts (beast_ids), or a great
+-- danger within the plan's cavern levels (z1..z2): a titan on the surface days
+-- after the plan's beast died never seals the caverns with dwarves below.
+SEAL_PLAN_STALE = 3600        -- a plan not renewed by the planner for 3 days: dropped
+function seal_watch_danger(plan)
+    plan = type(plan) == 'table' and plan or {}
+    local ids = {}
+    for _, id in ipairs(type(plan.beast_ids) == 'table' and plan.beast_ids or {}) do
+        if tonumber(id) then ids[tonumber(id)] = true end
+    end
+    local z1, z2 = tonumber(plan.z1), tonumber(plan.z2)
+    if z1 and z2 and z1 > z2 then z1, z2 = z2, z1 end
+    local function ours(u)
+        if ids[u.id] then return true end
+        return z1 ~= nil and z2 ~= nil and u.pos.z >= z1 and u.pos.z <= z2 + 3
+    end
     local _, groups = citizens()
     local held = lure_held()
     local found
@@ -372,6 +387,7 @@ function seal_watch_danger()
                 if not dfhack.units.isActive(u) or dfhack.units.isDead(u) then return nil end
                 if u.flags1.caged or u.flags1.chained or held[u.id] then return nil end
                 if dfhack.units.isCitizen(u, true) then return nil end
+                if not ours(u) then return nil end
                 local great = false
                 for _, f in ipairs(SEAL_GREAT) do
                     local okf, v = pcall(dfhack.units[f], u)
@@ -422,9 +438,21 @@ function seal_watch_beat()
     if type(plan) ~= 'table' or not plan.layer then SEAL_WATCH.on = false; return {skipped = 'no seal on record'} end
     local t = now_tick()
     local rec = d.sealed[plan.layer]
+    -- (0.105.139) a plan the planner hasn't renewed for SEAL_PLAN_STALE, or whose beasts are gone with
+    -- nothing sealed: dropped and the watcher stopped (the planner's next seal records a new one)
+    local function drop(why)
+        d.seal_plan, d.seal_wait = nil, nil
+        save_state(d)
+        seal_watch_stop(why)
+        return {skipped = why}
+    end
+    if t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then return drop('the seal plan is stale') end
     if seal_in_place(rec) and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
-    local hit = seal_watch_danger()
-    if not hit then return {skipped = 'no danger'} end
+    local hit = seal_watch_danger(plan)
+    if not hit then
+        if not rec then return drop('no danger and nothing sealed') end
+        return {skipped = 'no danger'}
+    end
     local wait = tonumber(d.seal_wait)
     local shut = plan.shut_out == true or (wait ~= nil and t - wait >= SEAL_WAIT_TICKS)
     local tiles = {}

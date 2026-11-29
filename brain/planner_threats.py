@@ -475,6 +475,17 @@ def _interrupters(s, cfg, t, memory, proposals, notes):
                      f"from their drink and food ({x.get('cancels')} jobs dropped, {x.get('dwarves')} dwarves): not "
                      "attacked (a merchant or diplomat); look at it in the game")
     hit = [x for x in loose if x not in talks and x.get("kill_ok") is not False]
+    # (0.105.139, the verifier) a great beast whose breath, dust, webs or fire keep melee off is no
+    # target here unless it is inside the fort (E 10:51: a squad sent at a dust beast by this rule)
+    from planner_matchup import melee_bar
+    from planner_inside_beast import beast_inside
+    rows_by = {x.get("id"): x for x in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(x, dict)}
+    barred = [x for x in hit if _d(rows_by.get(x["id"])).get("great_danger")
+              and melee_bar(rows_by[x["id"]]) and not beast_inside(s, rows_by[x["id"]])]
+    for x in barred:
+        notes.append(f"{x.get('name')} keeps the dwarves from their drink and food, but {melee_bar(rows_by[x['id']])}: "
+                     "no melee squad is sent at it here (the beast rules have it)")
+    hit = [x for x in hit if x not in barred]
     if hit:
         names = ", ".join(f"{x.get('name')} ({x.get('drink') or 0} drinks, {x.get('eat') or 0} meals dropped "
                           f"by {x.get('dwarves') or 0} dwarves)" for x in hit[:3])
@@ -1223,6 +1234,11 @@ def _seal_reopen(s, cfg, memory, proposals, notes) -> None:
     from planner_switch import Switch
     now = abs_tick(s)
     left = pcs.great_on_map(s)
+    # (0.105.139, the verifier) "never sealed in": a great danger on the surface or in the fort's upper
+    # levels (a titan, a megabeast up top) doesn't keep the caverns locked: citizens shut out below were
+    # held there for good. A forgotten beast still does, wherever it is (it comes from below).
+    left = [x for x in left if str(_d(x).get("layer") or "") != "upper_levels"
+            or _d(x).get("kind") == "forgotten beast" or "ForgottenBeast" in _l(_d(x).get("kinds"))]
     if left:
         pcs.note_seen(memory, now)
         b = _d(left[0])

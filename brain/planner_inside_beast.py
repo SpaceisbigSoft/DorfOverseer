@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["beast_inside", "beast_not_below", "no_refuge", "safety_cuts"]
+__all__ = ["beast_inside", "beast_not_below", "no_refuge", "safety_cuts", "strict_inside_ids"]
 
 
 def beast_inside(s: dict, t: dict) -> bool:
@@ -42,11 +42,31 @@ def beast_inside(s: dict, t: dict) -> bool:
     `upper_levels` alone: the bridge's layer_at gives it to the surface too
     (everything above the first cavern), and outside the cuts stay."""
     t = _d(t)
-    from planner_holdfast import _inside_ids
-    from planner_great_hold import great_inside
     i = t.get("id")
-    return bool((i is not None and i in _inside_ids(s)) or t.get("inside") is True
-                or (i is not None and i in great_inside(s, [t])))
+    if t.get("inside") is True:
+        return True
+    if i is None or str(t.get("layer") or "").startswith("Cavern"):
+        return False
+    return i in strict_inside_ids(s)
+
+
+def strict_inside_ids(s: dict) -> set:
+    """(0.105.139, the verifier) The ids truly inside the fort: the gate scan's
+    intruders inside, thieves inside, the hunt's targets whose region is
+    inside, and interrupters only when their own row says inside.
+    planner_holdfast._inside_ids takes every interrupter (any unit keeping the
+    dwarves from food, drink or sleep, a cavern beast blocking the fishers
+    included): there it lifted the safety cuts for a beast still below."""
+    from util import int_or_none as _int
+    out = {x for x in _l(_d(s.get("entrances")).get("intruders_inside")) if _int(x) is not None}
+    th = _d(s.get("threats"))
+    for key in ("thieves", "interrupters"):
+        out |= {x.get("id") for x in _l(_d(th.get(key)).get("list"))
+                if isinstance(x, dict) and _int(x.get("id")) is not None and x.get("inside") is True}
+    out |= {t.get("id") for t in _l(_d(s.get("hunt")).get("targets"))
+            if isinstance(t, dict) and _int(t.get("id")) is not None and t.get("region") == "inside"
+            and not str(t.get("layer") or "").startswith("Cavern")}
+    return out
 
 
 def beast_not_below(s: dict, t: dict) -> bool:

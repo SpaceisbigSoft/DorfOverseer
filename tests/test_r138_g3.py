@@ -252,7 +252,8 @@ def _():
     js, ops = find(lua, w, row, cits)
     j = [x for x in js if x["kind"] == "stair"][0]
     assert j.get("gate") is None and "past the cavern" in j["why"], j
-    assert any(o["kind"] == "stair" for o in py(w.env.openings()))
+    # (0.105.139, the verifier) not on the openings record either: the seal would lock the fort's own stair
+    assert not any(o["kind"] == "stair" for o in py(w.env.openings()))
 
 
 @test("a dug tunnel's narrow floor meeting the cavern: a floor junction, a door on it")

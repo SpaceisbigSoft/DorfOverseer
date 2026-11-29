@@ -375,12 +375,17 @@ def _():
     # no danger that can walk to them or flies: nothing done
     E.seal_cavern("all caverns", T(L, []), True, False)
     place(L, E, [HOME, dict(FB, group=9)])
-    E.seal_cavern("all caverns", tiles, False, True, 1, 20, False, opts)          # a dry run: the watcher stops
-    assert not E.SEAL_WATCH.on and E.SEAL_WATCH.stopped == "dry run"
-    d = E.load_state()
-    d.seal_plan = T(L, {"layer": "all caverns", "tiles": [{"x": 5, "y": 5, "z": 21}], "z1": 1, "z2": 20})
-    E.G.saved["ai-overseer/threats"] = d
-    assert E.seal_watch_beat().skipped == "no danger"                           # can't walk to them, no wings
+    E.seal_cavern("all caverns", tiles, False, True, 1, 20, False, opts)          # (0.105.139) a dry run: nothing
+    assert E.SEAL_WATCH.stopped != "dry run"
+    def plan():
+        d = E.load_state()
+        d.seal_plan = T(L, {"layer": "all caverns", "tiles": [{"x": 5, "y": 5, "z": 21}], "z1": 1, "z2": 20})
+        E.G.saved["ai-overseer/threats"] = d
+    plan()
+    # (0.105.139) can't walk to them, no wings, nothing sealed: the plan is dropped
+    r = E.seal_watch_beat()
+    assert r.skipped == "no danger and nothing sealed" and E.load_state().seal_plan is None, (dict(r), E.load_state().sealed)
+    plan()
     place(L, E, [HOME, dict(FB, group=9, flier=True)])
     r = E.seal_watch_beat()
     assert r.ok and door.door_flags.forbidden, dict(r)                           # a flier: sealed
@@ -390,6 +395,32 @@ def _():
     assert E.seal_watch_start() and len(E.G.timers) == n + 1
     E.G.timers[n + 1]()
     assert len(E.G.timers) == n + 2 and E.SEAL_WATCH.on and E.SEAL_WATCH.error is None, E.SEAL_WATCH.error
+
+
+
+@test("(0.105.139, the verifier) a stale plan never seals against a danger that isn't its beast: a titan on the "
+      "surface ten days on, Kib below, nothing locked; the plan dropped")
+def _():
+    L, E = lua_rig()
+    door = E.G.tiles["5,5,21"]
+    opts = T(L, {"beast_zs": [[2, 8]], "beast_ids": [50]})
+    tiles = T(L, [{"x": 5, "y": 5, "z": 21}])
+    place(L, E, [DWARF2, dict(FB, group=1), HOME])
+    r = E.seal_cavern("all caverns", tiles, False, False, 1, 20, False, opts)    # refused: Kib below
+    assert not r.ok and E.SEAL_WATCH.on
+    # the beast dies; a titan (not in the plan, on the surface at z 40) comes, flying, later on
+    titan = dict(FB, id=77, name="Titan", z=40, group=1, flier=True)
+    place(L, E, [DWARF2, titan, HOME])
+    E.df["global"].cur_year_tick = E.df["global"].cur_year_tick + 300
+    r = E.seal_watch_beat()
+    assert not door.door_flags.forbidden and r.skipped == "no danger and nothing sealed", dict(r)
+    assert E.load_state().seal_plan is None and not E.SEAL_WATCH.on
+    # a plan the planner never renewed for SEAL_PLAN_STALE: dropped even with its beast about
+    place(L, E, [DWARF2, dict(FB, group=1), HOME])
+    E.seal_cavern("all caverns", tiles, False, False, 1, 20, False, opts)
+    E.df["global"].cur_year_tick = E.df["global"].cur_year_tick + int(E.SEAL_PLAN_STALE) + 10
+    r = E.seal_watch_beat()
+    assert r.skipped == "the seal plan is stale" and not door.door_flags.forbidden, dict(r)
 
 
 if __name__ == "__main__":
