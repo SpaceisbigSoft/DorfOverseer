@@ -36,7 +36,7 @@ dangers out on the surface, and who fetches the wounded. Each gets a rule:
 
 from __future__ import annotations
 
-from digest import _d, _l
+from digest import _d, _l, game_text
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, PLANNER_CONFIG, Proposal, STEER_PROTECTED, TICKS_PER_DAY, abs_tick, ask_player,
                           can_fight, crowded_thief, player_rules, reachable_threats, thief_rows, _traits)
 
@@ -1638,6 +1638,41 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
 STAIRISH = ("STAIR", "RAMP")
 
 
+def bare_reasons(bare: list, caverns: list) -> list:
+    """(item3, C 30 Nov) Why each opening with nothing on it has no closer,
+    from the deep report's junction on that tile (its own tile or its gate
+    spot): C said "2 way(s) down with nothing on them to lock" every cycle
+    and nothing more, while the junction search knew why (its halls under
+    Cavern1 "could not be followed to the rest of the fort"). A gate spot
+    there: its door, hatch or wall waits to be built. None known: the
+    opening's own source (a cavern entrance's: the gates' scan doors it)."""
+    by = {}
+    for c in caverns:
+        for j in _l(c.get("junctions")) if isinstance(c, dict) else []:
+            if not isinstance(j, dict):
+                continue
+            g = _d(j.get("gate"))
+            if g and all(isinstance(g.get(k), int) for k in ("x", "y", "z")):
+                w = f"its {g.get('build') or 'gate'} is not built yet"
+                if j.get("refused"):
+                    w += " (refused lately: asked again after a day)"
+                by.setdefault((g["x"], g["y"], g["z"]), w)
+            k = tuple(j.get(q) for q in ("x", "y", "z"))
+            if j.get("why"):
+                by.setdefault(k, game_text(j.get("why"), 140))
+    out = []
+    for o in bare:
+        w = by.get((o.get("x"), o.get("y"), o.get("z")))
+        if not w:
+            src = str(o.get("source") or "")
+            if src.startswith("cavern entrance"):
+                w = "a cavern entrance with no door: the gates' scan doors or walls it"
+            elif src.startswith("cavern junction"):
+                w = "its junction is no longer found there (walled, or moved)"
+        out.append(w or "")
+    return out
+
+
 def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
     """(29 Nov, the forgotten-beast round) What the seal can't shut, named in
     its reason, so "locked already" is never read as "closed": B 15:47 and
@@ -1652,15 +1687,19 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
     bare = [o for o in ops if isinstance(o, dict) and not o.get("building") and o.get("kind") != "well"
             and all(isinstance(o.get(q), int) and not isinstance(o.get(q), bool) for q in ("x", "y", "z"))]
     if bare:
+        why = bare_reasons(bare, caverns)
         parts.append(f"{len(bare)} way(s) down with nothing on them to lock ("
-                     + ", ".join(f"x{o['x']} y{o['y']} elevation {o['z'] + off}" for o in bare[:3]) + ")")
+                     + ", ".join(f"x{o['x']} y{o['y']} elevation {o['z'] + off}"
+                                 + (f": {why[i]}" if why[i] else "") for i, o in enumerate(bare[:3])) + ")")
     unwalled = []
     for c in caverns:
         for j in _l(c.get("junctions")) if isinstance(c, dict) else []:
             if isinstance(j, dict) and j.get("through") and not j.get("closed"):
                 gl = [g for g in _l(j.get("gates")) if isinstance(g, dict)]
                 done = sum(1 for g in gl if g.get("done"))
-                unwalled.append(f"x{j.get('x')} y{j.get('y')} ({done} of {len(gl)} cavern-side walls"
+                unwalled.append(f"x{j.get('x')} y{j.get('y')} ({done} of {len(gl)} "
+                                + ("walls round the cavern's stair over it" if j.get("closer") == "cavern_column"
+                                   else "cavern-side walls")
                                 + (f", {j.get('uncovered')} tile(s) that take none" if j.get("uncovered") else "")
                                 + ")")
     if unwalled:

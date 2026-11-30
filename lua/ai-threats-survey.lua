@@ -45,6 +45,33 @@ function note_opening(d, x, y, z, kind, source, t)
     return true
 end
 
+-- (item3) Pure but its tile read (gate(x, y, z): a door or hatch stands
+-- there; tests pass one): the junction rows of `layers` (the caverns whose
+-- search has a finished pass) not in `keep` ({"x,y,z" = true}) taken off
+-- the record. Returns how many.
+function prune_junction_rows(d, layers, keep, gate)
+    gate = gate or function(x, y, z)
+        local ok, yes = pcall(function()
+            local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+            if not b then return false end
+            local ty = b:getType()
+            return ty == df.building_type.Door or ty == df.building_type.Hatch
+        end)
+        return ok and yes == true
+    end
+    local n = 0
+    for k, o in pairs(d.openings or {}) do
+        if type(o) == 'table' and type(o.source) == 'string' then
+            local layer = o.source:match('^cavern junction (.-) %(')
+            if layer and layers[layer] and not keep[k] and not gate(o.x, o.y, o.z) then
+                d.openings[k] = nil
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
 -- (0.105.98) data: the projects, read once by the caller (nil: read here)
 function gather_openings(d, t, data)
     pcall(function()
@@ -89,12 +116,19 @@ function gather_openings(d, t, data)
     -- (0.105.138 G3) every junction of the fort's walk with a cavern (the deep
     -- report's, lua/ai-cavern-junctions.lua): its door or hatch, or the spot one goes on
     pcall(function()
+        local J = reqscript('ai-cavern-junctions')
+        local now_keys = {}
         for _, o in ipairs(reqscript('ai-cavern-junctions').openings()) do
             -- (0.105.140 G5) a through stair's cavern-side door or hatch: on record as such (its stair isn't)
             local what = o.kind == 'stair_side' and 'the cavern side of a through stair' or tostring(o.kind)
             note_opening(d, o.x, o.y, o.z, o.closed and 'gate' or 'open',
                          'cavern junction ' .. tostring(o.layer) .. ' (' .. what .. ')', t)
+            now_keys[okey(o.x, o.y, o.z)] = true
         end
+        -- (item3, C 30 Nov) a junction's row its search no longer lists (its spot moved to
+        -- the hatch's step, its stair now walled on the cavern side) left the record, unless
+        -- a door or hatch stands there: it read "nothing on them to lock" for good
+        if J.found_layers then prune_junction_rows(d, J.found_layers(), now_keys) end
     end)
     -- (0.105.47) each cavern well's door at its gallery's fort end (a hatch over
     -- its stair top in a hall): a way into the caverns the seal locks
