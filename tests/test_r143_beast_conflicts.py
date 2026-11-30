@@ -18,7 +18,7 @@ from harness import code_has, finish, test  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory  # noqa: E402
 from planner_core import TICKS_PER_DAY  # noqa: E402
-import planner_military as PM  # noqa: E402
+import planner_beast_hold as PM  # noqa: E402
 
 
 def _s(tick):
