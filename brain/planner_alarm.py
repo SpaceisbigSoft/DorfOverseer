@@ -64,6 +64,9 @@ ALARM_CONFIG = {
     # comes down only once the beast is gone, or nobody has been in its cavern
     # this many REAL seconds (one stepping out and back doesn't end it)
     "alarm_cavern_clear_s": 300,
+    # (fix149) and held so at most max(cavern_alarm_max_days game days, this many
+    # REAL seconds) from the cause's first raise: then the all clear may lower it
+    "alarm_cavern_max_s": 3600,
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -239,39 +242,70 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     counts enemies in reach only; raised again minutes later, all day. A
     cavern beast's alarm now waits for the beast gone (dead, caged, lured
     off) or nobody in its cavern for `alarm_cavern_clear_s` real seconds.
-    Books the time the cavern was first seen empty (alarm_gov["on"]); never
-    touches a raise."""
-    if memory is None or not alert_on or not getattr(memory, "ai_alert_raised", False):
+
+    The cap: held at most max(`cavern_alarm_max_days` game days,
+    `alarm_cavern_max_s` real seconds) from the cause's first raise (citizens
+    stranded beyond a full seal can't keep the fort sheltered for ever); then
+    the all clear may lower it, said with the beast and those still below.
+    Each cause (beast and layer: alarm_cause's key) its own clock
+    (alarm_gov["cav_clock"]), kept through a re-raise until the cause has
+    ended once (looked at every cycle, the alarm up or down). Never touches
+    a raise."""
+    if memory is None:
         return
     g = _gov(memory)
-    on = g.get("on") if isinstance(g.get("on"), dict) else {}
-    if on.get("cause") != "cavern":
+    clocks = g.get("cav_clock") if isinstance(g.get("cav_clock"), dict) else {}
+    if not clocks:
         return
-    now_s = wall_now(s)
-    st = cavern_cause_state(s, cfg, on)
-    holds, word = False, ""
-    if st is not None:
+    now_s, now_t = wall_now(s), abs_tick(s)
+    hold = _c(cfg, "alarm_cavern_clear_s")
+    on = g.get("on") if isinstance(g.get("on"), dict) else {}
+    cur_key = on.get("key") if on.get("cause") == "cavern" else None
+    clocks = {k: dict(v) for k, v in clocks.items() if isinstance(v, dict)}
+    word, here = "", None
+    for key, c in list(clocks.items()):
+        st = cavern_cause_state(s, cfg, c)
+        if st is None:
+            continue                            # the deep report unread: can't be told
         name, n, where = st
-        if name and n:
-            holds = True
-            word = f"{name} still in {where} with {n} citizen(s) there"
-            if "clear_wall" in on:
-                on = {k: v for k, v in on.items() if k != "clear_wall"}
-                memory.alarm_gov = dict(g, on=on)
-        elif name:
-            cw = on.get("clear_wall")
-            if not _num(cw) or cw > now_s:
-                cw = now_s
-                memory.alarm_gov = dict(g, on=dict(on, clear_wall=cw))
-            hold = _c(cfg, "alarm_cavern_clear_s")
-            if now_s - cw < hold:
-                holds = True
-                word = (f"{name} still in {where}; nobody has been there for {int(now_s - cw)} s only "
-                        f"(held {int(hold)} s, so one stepping out and back doesn't end it)")
-    if not holds:
+        if not name:
+            clocks.pop(key)                     # the beast gone: the cause ended
+            continue
+        if n:
+            c.pop("clear_wall", None)
+            if key == cur_key:
+                here, word = (name, n, where), f"{name} still in {where} with {n} citizen(s) there"
+            continue
+        cw = c.get("clear_wall")
+        if not _num(cw) or cw > now_s:
+            c["clear_wall"] = cw = now_s
+        if now_s - cw >= hold:
+            clocks.pop(key)                     # nobody in its cavern long enough: the cause ended
+        elif key == cur_key:
+            here = (name, 0, where)
+            word = (f"{name} still in {where}; nobody has been there for {int(now_s - cw)} s only "
+                    f"(held {int(hold)} s, so one stepping out and back doesn't end it)")
+    memory.alarm_gov = dict(g, cav_clock=clocks)
+    if here is None or not alert_on or not getattr(memory, "ai_alert_raised", False):
         return
     offs = [p for p in proposals if p.action == OFF and not covers_cause("cavern", p.reason)]
     if not offs:
+        return
+    c = clocks.get(cur_key) or {}
+    from planner_threats import THREAT_CONFIG
+    days_t = cfg.get("cavern_alarm_max_days", THREAT_CONFIG["cavern_alarm_max_days"]) \
+        if isinstance(cfg, dict) else THREAT_CONFIG["cavern_alarm_max_days"]
+    least_t, least_s = days_t * TICKS_PER_DAY, _c(cfg, "alarm_cavern_max_s")
+    age_t = now_t - c["tick"] if _int(c.get("tick")) and _int(now_t) else None
+    age_s = now_s - c["wall"] if _num(c.get("wall")) else None
+    if (age_t is None or age_t >= least_t) and (age_s is None or age_s >= least_s) \
+            and (age_t is not None or age_s is not None):
+        name, n, where = here
+        notes.append(f"the alarm comes down though {name} is still in {where}"
+                     + (f" with {n} citizen(s) there" if n else "")
+                     + f": held for it {int(age_s or 0) // 60} min and {(age_t or 0) // TICKS_PER_DAY} game day(s), "
+                       f"at most max({days_t} days, {int(least_s) // 60} min) (the fort can't stay sheltered for "
+                       "ever); the ways down stay locked")
         return
     proposals[:] = [p for p in proposals if p not in offs]
     notes.append(f"the alarm stays: {word} (it would have come down: {offs[0].reason[:80]})")
@@ -435,6 +469,12 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
         if cause == "cavern":
             # (fix149) the beast and its layer kept: the alarm comes down when they no longer hold
             g["on"]["beast"], g["on"]["layer"] = _cavern_who(reason)
+            # its clock: from the first raise, kept through a re-raise until the cause has ended once
+            clocks = dict(g.get("cav_clock") or {}) if isinstance(g.get("cav_clock"), dict) else {}
+            if key not in clocks:
+                clocks[key] = {"tick": now, "wall": float(wall) if _num(wall) else None,
+                               "beast": g["on"]["beast"], "layer": g["on"]["layer"]}
+            g["cav_clock"] = dict(sorted(clocks.items(), key=lambda kv: kv[1].get("tick") or 0)[-10:])
         if cause in GOVERNED:
             g["month"] = {"m": now // TICKS_PER_MONTH, "n": _month_count(g, now) + 1}
     else:

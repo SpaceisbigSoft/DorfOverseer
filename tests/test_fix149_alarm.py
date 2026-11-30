@@ -64,12 +64,12 @@ def state(w, alert_on, beasts=("Simo",), c1=15, c2=0, near=None):
     return s
 
 
-def cycle(m, s, action, why):
+def cycle(m, s, action, why, cfg=None):
     """One cycle of govern_alarm; what went is recorded as record() does."""
     SW.note_switches(s, m)
     props = [Proposal("threat_alert", dict(action), why, 0)] if action else []
     notes = []
-    PA.govern_alarm(s, m, CFG, props, notes)
+    PA.govern_alarm(s, m, cfg or CFG, props, notes)
     for p in props:
         SW.note_switch(p, {"ok": True}, s, m)
         if p.action["on"] != s["civ_alert"]:
@@ -96,8 +96,10 @@ def raised():
     return m
 
 
-@test("C 30 Nov: the exact sequence: one raise, no lower while Simo and the citizens stay in Cavern1")
+@test("C 30 Nov: the exact sequence: one raise, no lower while Simo and the citizens stay in Cavern1 "
+      "(the cap's clock out of the way: see the next test)")
 def _():
+    long = dict(CFG, alarm_cavern_max_s=10 * 3600)
     m = raised()
     alert, ups, downs = True, 1, 0
     seq = [("09:44:07", OFF, clear(36), {}), ("09:56:54", ON, OBI, {"beasts": ("Simo", "Obi"), "c2": 8}),
@@ -105,7 +107,7 @@ def _():
            ("10:35:23", ON, REACH, {"near": 40}), ("10:45:24", OFF, clear(36), {})]
     for t, act, why, kw in seq:
         w = hms(t) - W0
-        ps, notes = cycle(m, state(w, alert, **kw), act, why)
+        ps, notes = cycle(m, state(w, alert, **kw), act, why, long)
         for p in ps:
             if p.action == ON and not alert:
                 ups += 1
@@ -119,8 +121,73 @@ def _():
     assert (ups, downs) == (1, 0) and alert, (ups, downs)
     # and every cycle after, the all clear held as long as they stay
     for k in range(1, 40):
-        ps, _ = cycle(m, state(hms("10:45:24") - W0 + 30 * k, True), OFF, clear(40 + k))
+        ps, _ = cycle(m, state(hms("10:45:24") - W0 + 30 * k, True), OFF, clear(40 + k), long)
         assert not ps, k
+
+
+@test("the cap: beast and citizens stay -> held until both max(3 game days, 60 real min) pass, then one lower; "
+      "a re-raise of the same cause keeps the clock, a different beast starts its own")
+def _():
+    m = raised()
+    cap_s = CFG["alarm_cavern_max_s"]
+    assert cap_s == 3600
+    # 60 min passed but not 3 game days (a slow fort: a game day an hour here)
+    slow = lambda w: dict(state(w, True), date={"year": 260, "tick": T0 + int(w / 3600 * TICKS_PER_DAY)})
+    for w in (700, 1800, cap_s - 1, cap_s + 1, 2 * 3600):
+        ps, _ = cycle(m, slow(w), OFF, clear(30))
+        assert not ps, w
+    ps, notes = cycle(m, slow(3 * 3600 + 1), OFF, clear(31))
+    assert ps and ps[0].action == OFF
+    assert any("the alarm comes down though Simo, Forgotten Beast is still in Cavern1 with 15 citizen(s) there"
+               in n for n in notes), notes
+    # the fast fort: 3 game days in 75 s, held until the 60 real minutes
+    m = raised()
+    downs = 0
+    for w in range(120, cap_s + 300, 120):
+        ps, _ = cycle(m, state(w, m.ai_alert_raised), OFF if m.ai_alert_raised else None, clear(30))
+        if ps:
+            assert w >= cap_s, w
+            downs += 1
+    assert downs == 1
+    # re-raised for the same cause (still there): the clock isn't restarted
+    w = cap_s + 2000
+    ps, _ = cycle(m, state(w, False), ON, SIMO)
+    assert ps and ps[0].action == ON
+    for k in (1, 2, 3):
+        cycle(m, state(w + 30 * k, True), None, "")
+    ps, _ = cycle(m, state(w + CFG["alarm_off_hold_s"] + 10, True), OFF, clear(40))
+    assert ps and ps[0].action == OFF
+    # a different beast (another layer) starts its own clock
+    w2 = w + CFG["alarm_off_hold_s"] + 1200          # past the Switch's hold for a raise
+    for k in (1, 2, 3):                                       # the Switch's cycles counted, down
+        cycle(m, state(w2 - 300 + 30 * k, False), None, "")
+    ps, notes = cycle(m, state(w2, False, beasts=("Simo", "Obi"), c2=8), ON, OBI)
+    assert ps and ps[0].action == ON, notes
+    for k in (1, 2, 3):
+        cycle(m, state(w2 + 30 * k, True, beasts=("Simo", "Obi"), c2=8), None, "")
+    ps, notes = cycle(m, state(w2 + CFG["alarm_off_hold_s"] + 10, True, beasts=("Simo", "Obi"), c2=8), OFF,
+                      clear(41))
+    assert not ps and any("Obi Ezumoz, Forgotten Beast still in Cavern2 with 8" in n for n in notes), notes
+
+
+@test("the cause ends once (the citizens out long enough, the alarm down): a later raise starts a new clock")
+def _():
+    m = raised()
+    cap_s = CFG["alarm_cavern_max_s"]
+    for w in (700, cap_s + 1):
+        ps, _ = cycle(m, state(w, True), OFF, clear(30))
+    assert ps and ps[0].action == OFF                        # the cap
+    key = [k for k in m.alarm_gov["cav_clock"]][0]
+    cycle(m, state(cap_s + 100, False, c1=0), None, "")      # they came up, alarm down
+    cycle(m, state(cap_s + 100 + CFG["alarm_cavern_clear_s"] + 1, False, c1=0), None, "")
+    assert key not in m.alarm_gov["cav_clock"]               # ended once: the clock gone
+    w = cap_s + 3000
+    ps, _ = cycle(m, state(w, False), ON, SIMO)
+    assert ps and ps[0].action == ON and m.alarm_gov["cav_clock"][key]["wall"] == w
+    for k in (1, 2, 3):
+        cycle(m, state(w + 30 * k, True), None, "")
+    ps, _ = cycle(m, state(w + CFG["alarm_off_hold_s"] + 10, True), OFF, clear(40))
+    assert not ps                                            # a fresh clock: held again
 
 
 @test("citizens leave Cavern1: the alarm comes down once nobody has been there alarm_cavern_clear_s")
