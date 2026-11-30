@@ -1,0 +1,263 @@
+"""brain/suggest_inbox.py: the suggestion inbox's free detector (repeat, flip,
+same warning, refusal streak, quiet, deaths), the store's merge rules, mark
+and list, and an empty or missing journal.
+
+    python tests/test_suggest_inbox.py
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import sys
+import tempfile
+from contextlib import redirect_stdout
+from datetime import datetime, timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+from harness import finish, test  # noqa: E402
+
+sys.path.insert(0, str(ROOT / "brain"))
+import suggest_inbox as SI  # noqa: E402
+
+T0 = datetime(2026, 11, 29, 22, 0, 0)
+DAY = (datetime(2026, 11, 29, 0, 0), datetime(2026, 11, 30, 0, 0))
+
+
+def _dec(t, rule, action, result=None, reason=""):
+    return {"time": t.isoformat(timespec="seconds"), "kind": "decision", "date": {"tick": 1000}, "rule": rule,
+            "reason": reason, "action": action, "result": result if result is not None else {"ok": True}}
+
+
+def _write(folder: Path, rows, name="journal.jsonl"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / name).write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+    return folder
+
+
+def _artifact_rows(start, n=44, item=24186, building=493):
+    step = timedelta(seconds=3600 // n)
+    return [_dec(start + i * step, "artifact_display", {"type": "display_artifact", "item_id": item,
+                                                         "building_id": building},
+                 {"ok": True, "job_id": 90000 + i}, "an artifact to show") for i in range(n)]
+
+
+def _beast_rows():
+    a = {"x": 113, "y": 173, "z": 125}
+    b = {"x": 130, "y": 126, "z": 164}
+    times = ["22:52:29", "22:53:10", "22:57:54", "22:59:03", "22:59:55", "23:00:29", "23:01:43"]
+    out = []
+    for i, hm in enumerate(times):
+        t = datetime.fromisoformat("2026-11-29T" + hm)
+        out.append(_dec(t, "beast_hunt", {"type": "squad_station", "squad_id": 182, **(a if i % 2 == 0 else b),
+                                          "what": "the beast's way"}, {"ok": True}, "post the squad"))
+    return out
+
+
+def _well_rows():
+    return [_dec(datetime(2026, 11, 29, 23, 0, 0), "well_shaft", {"type": "well_shaft", "close": False},
+                 {"ok": True, "msg": "wells stage opened"}, "water short"),
+            _dec(datetime(2026, 11, 29, 23, 8, 58), "well_shaft", {"type": "well_shaft", "close": True},
+                 {"ok": True, "msg": "wells stage closed"}, "a danger near the shaft"),
+            _dec(datetime(2026, 11, 29, 23, 9, 40), "well_shaft", {"type": "well_shaft", "close": False},
+                 {"ok": True, "msg": "wells stage opened"}, "water short")]
+
+
+def _seal_rows(start, n=12, every_min=8):
+    return [_dec(start + timedelta(minutes=every_min * i), "seal_cavern", {"type": "seal_cavern"}, {"ok": True},
+                 f"cavern 1 seal: STILL OPEN: 2 way(s) down with nothing on them to lock (x119 y123 z{40 + i}, "
+                 f"x118 y134 z{40 + i})") for i in range(n)]
+
+
+def X(row):
+    return datetime.fromisoformat(row["time"])
+
+
+def _hits_by(hits, det):
+    return [h for h in hits if h["detector"] == det]
+
+
+@test("repeat: C's artifact_display ok 44x an hour, new job ids each time, is one repeat_no_effect hit")
+def _():
+    hits = SI.detect_fort("C", [(X(r), r) for r in _artifact_rows(T0)])
+    rep = _hits_by(hits, "repeat_no_effect")
+    assert len(rep) == 1, hits
+    h = rep[0]
+    assert h["rule"] == "artifact_display" and h["extra"]["max_per_hour"] == 44
+    assert h["key"] == "repeat_no_effect|artifact_display|display_artifact[building_id,item_id]", h["key"]
+    assert len(h["evidence"]) == 5 and "display_artifact" in h["evidence"][0] and " | C | " in h["evidence"][0]
+    # under the bar: 5 in an hour is no hit
+    few = SI.detect_fort("C", [(X(r), r) for r in _artifact_rows(T0, n=SI.REPEAT_MIN - 1)])
+    assert not _hits_by(few, "repeat_no_effect")
+
+
+@test("flip: beast_hunt's squad 182 alternating two posts (7 picks in 9 min), and well_shaft closed then opened in 42 s")
+def _():
+    hits = SI.detect_fort("C", [(X(r), r) for r in _beast_rows() + _well_rows()])
+    fl = {h["rule"]: h for h in _hits_by(hits, "flip")}
+    assert set(fl) == {"beast_hunt", "well_shaft"}, hits
+    assert fl["beast_hunt"]["extra"]["changes"] >= SI.FLIP_CHANGES
+    assert fl["beast_hunt"]["key"] == "flip|beast_hunt|squad_station[squad_id]"
+    assert "squad_id" in fl["beast_hunt"]["title"] and "x113" not in fl["beast_hunt"]["key"]
+    assert "42 s" in fl["well_shaft"]["title"], fl["well_shaft"]["title"]
+    # a post kept, or one change after a long hold, is no flip
+    calm = [_dec(T0 + timedelta(minutes=10 * i), "beast_hunt",
+                 {"type": "squad_station", "squad_id": 182, "x": 1, "y": 2, "z": 3 if i < 3 else 4}) for i in range(6)]
+    assert not _hits_by(SI.detect_fort("C", [(X(r), r) for r in calm]), "flip")
+
+
+@test("same_warning: seal_cavern's STILL OPEN line, numbers and coordinate lists out, 12 cycles over 88 min")
+def _():
+    hits = SI.detect_fort("C", [(X(r), r) for r in _seal_rows(T0)])
+    w = _hits_by(hits, "same_warning")
+    assert len(w) == 1, hits
+    assert "STILL OPEN: # way down with nothing on them to lock" in w[0]["key"], w[0]["key"]
+    assert "x119" not in w[0]["key"] and "12 cycles" in w[0]["title"]
+    # fewer than an hour: nothing
+    short = SI.detect_fort("C", [(X(r), r) for r in _seal_rows(T0, n=12, every_min=4)])
+    assert not _hits_by(short, "same_warning")
+
+
+@test("refusal_streak: the same refusal (numbers out) 5 times is a hit; 4 is not")
+def _():
+    rows = [_dec(T0 + timedelta(minutes=i), "traps", {"type": "place_traps"},
+                 {"ok": False, "error": f"no free floor {i + 3} tiles"}) for i in range(5)]
+    h = _hits_by(SI.detect_fort("A", [(X(r), r) for r in rows]), "refusal_streak")
+    assert len(h) == 1 and h[0]["key"] == "refusal_streak|traps|no free floor # tiles", h
+    assert not _hits_by(SI.detect_fort("A", [(X(r), r) for r in rows[:4]]), "refusal_streak")
+
+
+@test("quiet and deaths through scan(): the keeper's quiet line, and 3 great-beast deaths naming the killer")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        ev = lambda t, uid, killer: {"time": t.isoformat(), "kind": "event",  # noqa: E731
+                                     "event": {"kind": "death", "own_civ": True, "unit_id": uid, "killer": killer,
+                                               "name": f"Urist {uid}"}}
+        rows = [ev(T0 + timedelta(minutes=i), i, "Ubur, Forgotten Beast") for i in range(3)]
+        rows.append(ev(T0, 1, "Ubur, Forgotten Beast"))            # the same unit again: once
+        f = _write(d / "forts" / "site1", rows)
+        log = d / "unattended.log"
+        log.write_text("[2026-11-29 22:10:00]   [22:10:00]   note: quiet rule: 0 bolts for 5 crossbow soldiers "
+                       "(250 wanted), and arms has not acted for 20 game days (x)\n"
+                       "[2026-11-29 22:40:00]   [22:40:00]   note: quiet rule: 0 bolts for 5 crossbow soldiers "
+                       "(250 wanted), and arms has not acted for 21 game days (x)\n", encoding="utf-8")
+        hits = SI.scan({"A": f}, {"A": log}, *DAY)
+        q = _hits_by(hits, "quiet")
+        assert len(q) == 1 and q[0]["rule"] == "arms" and len(q[0]["times"]) == 1, q   # one per real hour
+        dh = _hits_by(hits, "deaths")
+        assert len(dh) == 1 and dh[0]["rule"] == "great_beast" and len(dh[0]["times"]) == 3, dh
+        assert "Ubur, Forgotten Beast x3" in dh[0]["title"]
+        # rising on the window before: 2 this window, 0 before
+        cur = {"A": SI.deaths_of("A", [(X(r), r) for r in rows[:2]])}
+        assert len(SI.detect_deaths(cur, {"A": []})) == 1
+        assert not SI.detect_deaths(cur, {"A": SI.deaths_of("A", [(X(r), r) for r in rows[:2]])})
+
+
+@test("two forts with the same problem merge into ONE entry listing both (other ids, other site folders)")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        a = _write(d / "A" / "logs" / "forts" / "region1", _artifact_rows(T0, item=11, building=7))
+        c = _write(d / "C" / "logs" / "forts" / "region9", _artifact_rows(T0, item=24186, building=493)
+                   + _beast_rows() + _seal_rows(T0))
+        store = {"version": 1, "entries": {}}
+        st = SI.merge(store, SI.scan({"A": a, "C": c}, {}, *DAY), datetime(2026, 11, 30, 0, 5))
+        rep = [e for e in store["entries"].values() if e["detector"] == "repeat_no_effect"
+               and e["rule"] == "artifact_display"]
+        assert len(rep) == 1 and rep[0]["forts"] == ["A", "C"] and rep[0]["count"] == 88, rep
+        assert {e["detector"] for e in store["entries"].values()} >= {"repeat_no_effect", "flip", "same_warning"}
+        assert st["new"] == len(store["entries"])
+        for e in store["entries"].values():
+            assert e["state"] == "open" and e["look"] and e["first_seen"] <= e["last_seen"] and e["id"]
+
+
+@test("merge: a rescan counts only the new occurrences; rejected stays shut until 3x the threshold; built reopens")
+def _():
+    store = {"version": 1, "entries": {}}
+    rows1 = _artifact_rows(T0, n=12)
+    hits = SI.detect_fort("C", [(X(r), r) for r in rows1])
+    SI.merge(store, hits, T0 + timedelta(hours=1))
+    e = next(iter(store["entries"].values()))
+    assert e["count"] == 12
+    SI.merge(store, hits, T0 + timedelta(hours=2))                    # the same window again: no double count
+    assert e["count"] == 12
+    rows2 = rows1 + _artifact_rows(T0 + timedelta(hours=1), n=12)
+    SI.merge(store, SI.detect_fort("C", [(X(r), r) for r in rows2]), T0 + timedelta(hours=2))
+    assert e["count"] == 24 and e["last_seen"].startswith("2026-11-29T23:")
+    # rejected: 12 more (< 3 x 6 = 18) leave it shut, 6 more after that reopen it
+    SI.mark(store, e["id"], "rejected", "a display job is cheap", T0 + timedelta(hours=2))
+    rows3 = _artifact_rows(T0 + timedelta(hours=2, minutes=1), n=12)
+    SI.merge(store, SI.detect_fort("C", [(X(r), r) for r in rows3]), T0 + timedelta(hours=3))
+    assert e["state"] == "rejected" and e["count"] == 36 and e["since_state"] == 12
+    rows4 = _artifact_rows(T0 + timedelta(hours=3, minutes=1), n=6)
+    SI.merge(store, SI.detect_fort("C", [(X(r), r) for r in rows4]), T0 + timedelta(hours=4))
+    assert e["state"] == "open" and "came back after rejection" in e["why"], e
+    # built: one more burst after the build time reopens it
+    SI.mark(store, e["key"], "built", "0.105.148 backs off", T0 + timedelta(hours=4))
+    old = _artifact_rows(T0 + timedelta(hours=3, minutes=1), n=6)     # before the build: no reopen
+    SI.merge(store, SI.detect_fort("C", [(X(r), r) for r in old]), T0 + timedelta(hours=5))
+    assert e["state"] == "built"
+    rows5 = _artifact_rows(T0 + timedelta(hours=4, minutes=10), n=6)
+    SI.merge(store, SI.detect_fort("C", [(X(r), r) for r in rows5]), T0 + timedelta(hours=5))
+    assert e["state"] == "open" and "recurs after build" in e["why"]
+    assert [h["what"].split(":")[0] for h in e["history"]][:2] == ["found", "marked rejected"]
+
+
+@test("CLI: scan (fort-root picks the newest site folder) writes only the inbox; mark and list; rendered order")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        root = d / "DF-AI-C"
+        _write(root / "logs" / "forts" / "old-site", [])
+        import os
+        import time
+        os.utime(root / "logs" / "forts" / "old-site" / "journal.jsonl", (time.time() - 999, time.time() - 999))
+        new = _write(root / "logs" / "forts" / "region9", _artifact_rows(T0) + _beast_rows() + _well_rows())
+        assert SI.newest_fort(root) == new
+        inbox = d / "inbox"
+        before = sorted(p for p in d.rglob("*") if p.is_file())
+        with redirect_stdout(io.StringIO()) as out:
+            assert SI.main(["scan", "--fort-root", f"C={root}", "--inbox", str(inbox),
+                            "--since", "2026-11-29T21:00", "--hours", "6"]) == 0
+        assert "new 3" in out.getvalue(), out.getvalue()
+        after = sorted(p for p in d.rglob("*") if p.is_file())
+        assert sorted(set(after) - set(before)) == [inbox / "Suggestions.md", inbox / "suggestions.json"]
+        md = (inbox / "Suggestions.md").read_text(encoding="utf-8")
+        assert "\r" not in md and md.index("artifact_display") < md.index("## Built or rejected")
+        store = SI.load(inbox)
+        first = SI._sorted_open(store)[0]
+        assert first["detector"] == "repeat_no_effect"           # the biggest count first
+        with redirect_stdout(io.StringIO()):
+            assert SI.main(["mark", first["id"], "rejected", "--why", "cheap", "--inbox", str(inbox)]) == 0
+            assert SI.main(["mark", "nope", "built", "--inbox", str(inbox)]) == 1
+        with redirect_stdout(io.StringIO()) as out:
+            SI.main(["list", "--inbox", str(inbox), "--state", "open"])
+        assert "artifact_display" not in out.getvalue() and "beast_hunt" in out.getvalue()
+        md = (inbox / "Suggestions.md").read_text(encoding="utf-8")
+        assert "rejected" in md.split("## Built or rejected")[1] and "cheap" in md
+        assert not list(inbox.glob("*.tmp"))
+
+
+@test("an empty journal, a missing folder and a missing keeper log: no hits, an empty inbox written")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        empty = _write(d / "forts" / "e", [])
+        (empty / "journal.jsonl").write_text("", encoding="utf-8")
+        assert SI.scan({"A": empty, "B": d / "nowhere"}, {"A": d / "no.log"}, *DAY) == []
+        assert SI.newest_fort(d / "no-df-ai") is None
+        with redirect_stdout(io.StringIO()):
+            assert SI.main(["scan", "--fort", f"A={d / 'nowhere'}", "--fort-root", f"B={d / 'nope'}",
+                            "--inbox", str(d / "inbox")]) == 0
+            assert SI.main(["list", "--inbox", str(d / "inbox")]) == 0
+        assert "- none" in (d / "inbox" / "Suggestions.md").read_text(encoding="utf-8")
+        # a broken line and a rotated file are read
+        _write(empty, _artifact_rows(T0, n=6), "journal.1.jsonl")
+        (empty / "journal.jsonl").write_text("{broken\n", encoding="utf-8")
+        assert _hits_by(SI.scan({"A": empty}, {}, *DAY), "repeat_no_effect")
+
+
+if __name__ == "__main__":
+    finish()
