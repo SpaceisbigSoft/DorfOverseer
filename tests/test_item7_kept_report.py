@@ -116,10 +116,10 @@ def _():
     assert merged["perf"]["cache_age"]["threats"] == 0.1 and merged["perf"]["cache_age"]["needs"] == 0.6
 
 
-@test("the limits: one game hour or three real minutes, whichever comes first")
+@test("the limits: six game hours or three real minutes, whichever comes first")
 def _():
-    assert not RK.critical_over({"days": 0.04, "real_s": 60})
-    assert RK.critical_over({"days": 0.05, "real_s": 1})
+    assert not RK.critical_over({"days": 0.24, "real_s": 60})
+    assert RK.critical_over({"days": 0.26, "real_s": 1})
     assert RK.critical_over({"days": 0.0, "real_s": 200}), "a paused or slow game: real minutes"
     assert not RK.critical_over({"days": 0.0, "real_s": None})
     assert not RK.critical_over(None)
@@ -132,9 +132,9 @@ def _():
     assert RK.critical_due(lf, 1.0) == [], "just read"
     RK.seen(lf, {"date": {"tick": 1030}}, 3.0)            # 10 ticks a real second
     assert lf["tps"] == 10.0
-    due = RK.critical_due(lf, 5.0)                        # ~50 ticks since the read: under an hour
+    due = RK.critical_due(lf, 28.0)                       # ~280 ticks since the read: under six hours
     assert due == [], due
-    due = RK.critical_due(lf, 6.0)                        # 60 ticks: past it
+    due = RK.critical_due(lf, 32.0)                       # ~320 ticks: past it
     assert "threats" in due and "military" in due and "needs" not in due, due
     RK.REFRESH_CRITICAL = False
     assert RK.critical_due(lf, 6.0) == []
