@@ -7,7 +7,8 @@ which pass in a few real minutes of a fast fort (a game day ~15-40 s), so the
 same refused spot was asked again all day. Each refusal now also counts here
 (Memory.repeat_book["retry_fails"]: {key: {"n", "at", "base"}}); the wait is
 base * 2**(n-1) game ticks, at most RETRY_MAX_DAYS game days, and at least
-RETRY_REAL_MINUTES real minutes at the fort's fps (planner_backoff.real_ticks).
+10 * 2**(n-1) real minutes (at most RETRY_REAL_MINUTES: 10, 20, 40, 60) at the
+fort's fps (planner_backoff.real_ticks).
 A success clears the count (note_ok). A key never counted (an old save, a
 timeout's short retry) waits its plain base, as before.
 
@@ -20,7 +21,8 @@ from planner_core_base import TICKS_PER_DAY
 
 RETRY_BOOK = "retry_fails"
 RETRY_MAX_DAYS = 336
-RETRY_REAL_MINUTES = 60
+RETRY_REAL_MINUTES = 60          # the real-time floor's most
+RETRY_FIRST_MINUTES = 10         # the floor after one refusal, doubling per refusal in a row
 RETRY_FORGET_DAYS = 2 * 336        # a count whose last refusal is this old is dropped
 RETRY_KEEP = 40                    # at most this many keys (oldest dropped first)
 
@@ -66,14 +68,23 @@ def note_ok(memory, key: str) -> None:
 
 def retry_wait(state, memory, key: str, base: int) -> int:
     """Ticks a refusal of `key` waits: base * 2**(n-1) capped at RETRY_MAX_DAYS
-    game days, and at least RETRY_REAL_MINUTES real minutes; the plain base
+    game days, and at least real_floor_minutes(n) real minutes; the plain base
     when no refusal was counted."""
     n = fail_count(memory, key)
     if n <= 0:
         return int(base)
     from planner_backoff import real_ticks
-    wait = min(int(base) * 2 ** min(n - 1, 20), RETRY_MAX_DAYS * TICKS_PER_DAY)
-    return max(wait, int(base) if base > wait else 0, real_ticks(state, RETRY_REAL_MINUTES))
+    cap = RETRY_MAX_DAYS * TICKS_PER_DAY
+    wait = min(int(base) * 2 ** min(n - 1, 20), cap)
+    floor = min(cap, real_ticks(state, real_floor_minutes(n)))
+    return max(wait, int(base) if base > wait else 0, floor)
+
+
+def real_floor_minutes(n: int) -> float:
+    """The real-time floor after n refusals in a row: RETRY_FIRST_MINUTES,
+    doubling, at most RETRY_REAL_MINUTES (10, 20, 40, 60 ...): a single
+    refusal in a fast fort isn't held an hour."""
+    return min(RETRY_REAL_MINUTES, RETRY_FIRST_MINUTES * 2 ** min(max(n, 1) - 1, 20))
 
 
 def waiting(state, memory, key: str, base: int, now: int) -> bool:

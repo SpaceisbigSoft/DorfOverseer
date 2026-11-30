@@ -105,13 +105,35 @@ def _():
     assert traps_asked(s, m, T0 + 65 * D)
 
 
-@test("B4 a real-time floor of 60 minutes at the fort's fps (100 fps: 360000 ticks)")
+@test("B4 the real-time floor grows with the count: 10, 20, 40, then 60 real minutes (100 fps)")
+def _():
+    s, m = fort(fps=100), mem()
+    k, base = "traps:" + SPOT, CFG["gate_retry_ticks"]
+    mins = []
+    for i in range(5):
+        traps_result(s, m, T0, False)
+        mins.append(RW.retry_wait(s, m, k, base) / (100 * 60))
+    # 14 game days (16800 ticks) is 2.8 real minutes at 100 fps: the floor rules
+    assert mins == [10, 20, 40, 60, 60], mins
+
+
+@test("B4 one refusal at 100 fps waits ~10 real minutes (60000 ticks, 50 game days), the third ~40")
 def _():
     s, m = fort(fps=100), mem()
     traps_result(s, m, T0, False)
-    assert RW.retry_wait(s, m, "traps:" + SPOT, CFG["gate_retry_ticks"]) == 100 * 60 * 60
-    assert not traps_asked(s, m, T0 + 15 * D)
-    assert traps_asked(s, m, T0 + 100 * 3600 + 1)
+    assert not traps_asked(s, m, T0 + 49 * D)
+    assert traps_asked(s, m, T0 + 100 * 600 + 1)
+    traps_result(s, m, T0, False)
+    traps_result(s, m, T0, False)
+    assert not traps_asked(s, m, T0 + 100 * 2400 - 1)
+    assert traps_asked(s, m, T0 + 100 * 2400 + 1)
+
+
+@test("B4 the doubled game-day wait still rules when longer than the floor (a slow fort, 10 fps)")
+def _():
+    s, m = fort(fps=10), mem()
+    traps_result(s, m, T0, False)
+    assert RW.retry_wait(s, m, "traps:" + SPOT, CFG["gate_retry_ticks"]) == 14 * D     # floor 6000 ticks
 
 
 @test("B4 the cap: at most 336 game days however many refusals")
@@ -120,6 +142,7 @@ def _():
     for i in range(12):
         RW.note_fail(m, "x", T0 + i)
     assert RW.retry_wait(s, m, "x", 14 * D) == 336 * D
+    assert RW.retry_wait(fort(fps=1000), m, "x", 14 * D) == 336 * D      # the floor (60 min: 3000 days) capped too
 
 
 @test("B4 fortify: the entrance's refusal doubles too (fortify_entrance), a dry run isn't counted")
