@@ -215,7 +215,7 @@ def _():
 
 
 @test("lua recall: the beast near a way down locks at once; everyone up locks without shut_out; a soldier "
-      "or a dwarf in a mood is not burrowed; a dry run burrows nobody")
+      "or a dwarf in a mood is not burrowed (nor waited on); a dry run burrows nobody")
 def _():
     if g2.LuaRuntime is None:
         skip("lupa not installed")
@@ -246,7 +246,8 @@ def _():
         if u is not None and u.id == 2:
             u.mood = 2
     r = E.seal_cavern("all caverns", tiles, False, False, 1, 20, False, opts)
-    assert r.waiting and r.below == 2 and r.called_up == 0, dict(r)
+    # (fb-round fix) nobody the burrow can hold: no wait on them, locked with shut_out
+    assert r.ok and r.recall.below == 2 and r.recall.called_up == 0 and r.recall.recallable == 0, dict(r)
     assert not E.G.recall.assigned[1] and not E.G.recall.assigned[2]
 
 

@@ -214,6 +214,9 @@ function release_ai_burrows(dry_run)
          function() return calm_burrow_tick(nil, nil, dry_run, nil, true) end},
         {'weather', function() return count(wk_state().members) end,
          function() return weather_keep_in(false, dry_run) end},
+        -- (fb-round fix, verifier 141 #1) the cavern recall's members too (lua/ai-cavern-recall.lua)
+        {'cavern_recall', function() return reqscript('ai-cavern-recall').status().members end,
+         function() return reqscript('ai-cavern-recall').release(dry_run, 'the AI stood down') end},
     }
     for _, s in ipairs(steps) do
         local okn, n = pcall(s[2])
