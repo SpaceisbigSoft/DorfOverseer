@@ -96,6 +96,7 @@ CITS = [{"x": 53, "y": 50, "z": 130}, {"x": 54, "y": 51, "z": 130}, {"x": 46, "y
       "waits for one); the brain asks the walls first, then the door")
 def _():
     lua, w = g5.world()
+    w.env.SIDE_DOOR = True        # 0.105.140's door a level (off since the forgotten-beast round)
     row = open_floor(w)
     js, _ = g5.find(lua, w, row, CITS)
     j = [j for j in js if j["kind"] == "stair"][0]
@@ -137,6 +138,7 @@ def _():
 @test("a level with no orthogonal tile that can take a door: no walls on that level at all (left open, said why)")
 def _():
     lua, w = g5.world()
+    w.env.SIDE_DOOR = True        # 0.105.140's door a level (off since the forgotten-beast round)
     row = open_floor(w)
     for x, y in ((50, 49), (50, 51), (49, 50), (51, 50)):
         w.set(x, y, 115, "RAMP", True, 1)         # the orthogonal tiles take nothing

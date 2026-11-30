@@ -1148,6 +1148,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     act["shut_out"] = True
                 if wrecker:
                     act["destroyer"] = wrecker[:80]       # (r140 G7) a drawbridge raised too; `holds` false
+                still_open = seal_open_words(s, ops, caverns, off)   # (fb round, the stair group)
                 from planner_switch import Switch
                 sw = Switch(memory, "cavern_seal", cfg=cfg)
                 sw.decide(True, s, observed=False, emergency=True)     # (a seal is never held)
@@ -1157,6 +1158,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                                           f"({len(lockable)} door(s) and hatch(es) on record"
                                           + (f", {len(unlocked)} open" if unlocked else "")
                                           + "), whatever the squads could do"
+                                          + still_open
                                           + (f"; {shut}: whoever is below is let back in by their gate once "
                                              "the caverns hold no great danger" if shut else "")
                                           + (f"; {wrecker} breaks buildings: the doors may not hold, so the "
@@ -1601,6 +1603,43 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
 
 
 STAIRISH = ("STAIR", "RAMP")
+
+
+def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
+    """(29 Nov, the forgotten-beast round) What the seal can't shut, named in
+    its reason, so "locked already" is never read as "closed": B 15:47 and
+    19:16 said "every door and hatch on the way down is locked already" while
+    Crawledace and Shoreperplex came up the cavern way's column.
+      * openings on record with nothing standing on them (no door or hatch);
+      * through stairs whose cavern side is not walled yet (their walls aren't
+        on the openings record: walls need no locking);
+      * the cavern way while its tunnel has no linked drawbridge (only its
+        door holds it, and a forgotten beast breaks doors)."""
+    parts = []
+    bare = [o for o in ops if isinstance(o, dict) and not o.get("building") and o.get("kind") != "well"
+            and all(isinstance(o.get(q), int) and not isinstance(o.get(q), bool) for q in ("x", "y", "z"))]
+    if bare:
+        parts.append(f"{len(bare)} way(s) down with nothing on them to lock ("
+                     + ", ".join(f"x{o['x']} y{o['y']} elevation {o['z'] + off}" for o in bare[:3]) + ")")
+    unwalled = []
+    for c in caverns:
+        for j in _l(c.get("junctions")) if isinstance(c, dict) else []:
+            if isinstance(j, dict) and j.get("through") and not j.get("closed"):
+                gl = [g for g in _l(j.get("gates")) if isinstance(g, dict)]
+                done = sum(1 for g in gl if g.get("done"))
+                unwalled.append(f"x{j.get('x')} y{j.get('y')} ({done} of {len(gl)} cavern-side walls"
+                                + (f", {j.get('uncovered')} tile(s) that take none" if j.get("uncovered") else "")
+                                + ")")
+    if unwalled:
+        parts.append(f"{len(unwalled)} through stair(s) not walled off yet: " + "; ".join(unwalled[:3]))
+    cw = _d(s.get("cavern_way"))
+    if cw.get("state") not in (None, "none", "refused") and cw.get("guard") == "door only" \
+            and cw.get("door"):
+        dr = _d(cw.get("door"))
+        parts.append(f"the cavern way (door at x{dr.get('x')} y{dr.get('y')} elevation {dr.get('elevation')}) "
+                     "has no drawbridge in its tunnel yet: only its door holds it, and a forgotten beast breaks "
+                     "doors")
+    return ("; STILL OPEN: " + "; ".join(parts)) if parts else ""
 
 
 def seal_lockable_rows(ops: list) -> list:
