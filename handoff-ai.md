@@ -15,9 +15,9 @@ Why (the 26 Nov audit, Gap Checklist "The agent and the LLM (Phase 14)"): LLM-wr
 | Strategist (`strategist.py`, `review.py`, `backends.py`, `tokens.py`, `season.py`) | built; **ran once live**: A's advice-only year |
 | Subscription route | works: Claude Code 2.1.332 + `claude-agent-sdk` on the PC, `check_ai.py` passes (25 Nov 22:04) |
 | A's AI year | 25 Nov 22:04 - 26 Nov 01:15, 236,566 of 240,000 tokens, reviews ~8k each, mostly cache writes; judged 29 Nov: §3 |
-| Fork-and-compare harness (`brain/experiment.py`) | built 29 Nov as tested code, never run live: §4 |
+| Fork-and-compare harness (`brain/experiment.py`) | delivered in 0.105.141 (29 Nov 20:27), never run live: §4 |
 | Rule-writer loop | not built: §5 |
-| F6, the A/A noise run | running since 28 Nov 10:54 on all six forts; its spread is the harness's noise floor |
+| F6, the A/A noise run | not read (five releases went into it): the player (29 Nov 19:20) wants a clean A/A run once the beast round is in; its spread is the harness's noise floor |
 
 **Constraints that shape everything:**
 - The PC holds **six forts at most** (five blue screens since 22 Nov under the six-fort load): no seventh fort. Experiments reuse the six slots once F6 is read.
@@ -38,18 +38,18 @@ The full table: `Work\ai-year-A-judgement.md` in the log folder. **Mostly redund
 
 ## 4. The harness
 
-`brain/experiment.py` (29 Nov, branch `ai-harness`; never run live). `python brain/experiment.py check|plan|noise|read <spec> [A=<logdir> ...]`.
+`brain/experiment.py` (29 Nov, delivered in 0.105.141; never run live). `python brain/experiment.py check|plan|noise|read <spec> [A=<logdir> ...]`.
 - **The spec** (JSON, written before the run): id, date written, base save, preset, two arms (one `control`), slots (fixed, or 3 and 3 shuffled by a seed), hours, the primary measure with its mark and direction and minimum effect, guard measures (must not get worse), and the F6 noise file. `check` refuses numbers outside `ADJUST_BOUNDS`, holds on `STEER_PROTECTED`, and an arm changing both numbers and code.
 - **`plan`:** the per-slot steps as data and a DRY RUN printout: keeper stop, `close_game`, `fresh_fort` from the base, the arm's `config.json` `experiment_adjust` write, keeper start with the preset, no `--ai`. A rule-code arm is BLOCKED (`release` delivers to all six at once).
 - **The reader:** from a fort's log folder (all journals, `perf.jsonl`, `timeline.csv`) at real-hour marks: citizen deaths by class (thirst, great beast, were, insane/brawl, other; each unit once, so the double thirst rows are gone), population, mean unhappy and idle %, game ticks per real second (forward steps only), coverage (a fort whose series stops early is left out).
 - **`noise`:** F6's spread per measure and mark: the largest gap between two three-fort means over the 10 splits (the Gap Checklist's F6 rule). **`read`:** arm against control, exact permutation p over the 20 ordered splits; a difference counts only outside the F6 range and above the minimum effect; a worse guard rejects; no F6 range → no verdict.
-- **The live hook:** `overseer_cycle` reads `config.json` `experiment_adjust` each cycle; its numbers win over the strategist's, still clamped by `effective_config`; no key, no change. **Delivered only with a release** (a brain change: keepers restarted).
+- **The live hook:** `overseer_cycle` reads `config.json` `experiment_adjust` each cycle; its numbers win over the strategist's, still clamped by `effective_config`; no key, no change. Delivered in 0.105.141.
 
 **Limits found while building:**
 - 3 against 3 can never give p below 0.1, so the F6 range decides everything; with forgotten-beast bursts of 17-30 deaths a fort, most single runs will read "no effect seen". Longer runs, repeated pairs, or measures less bursty than deaths (deaths per class, guard lines) are the way out.
-- **F6's usable window** is probably 28 Nov 10:54 to 17:33 only: 0.105.136-140 were released into it, and its reading rule says a release ends the run. Either read F6 that way or rule that a release given to all six is shared code (the player's call).
+- **F6 is not read** (0.105.136-140 were released into it): the player chose a clean A/A run after the beast round (29 Nov 19:20).
 - Only the five `ADJUST_BOUNDS` numbers can be tested today; none touches forgotten beasts. Rule-code arms need a per-slot delivery.
-- Claude Helper lacks a per-fort `config.json` write and a per-fort keeper start with `--preset` (both for `Requests.md`); keepers stop, `close_game` and `fresh_fort` exist.
+- Hold arms are refused until a step applies them; `experiment_adjust` is removed after the last mark. Claude Helper lacks a per-fort `config.json` write and a per-fort keeper start with `--preset` (both for `Requests.md`); keepers stop, `close_game` and `fresh_fort` exist.
 - Real-hour marks only (no game-year marks); the scorecard's lines aren't read. The death classes match killer/victim names: check them against `summary`'s.
 
 ## 5. The rule-writer: the plan
@@ -58,7 +58,7 @@ The full table: `Work\ai-year-A-judgement.md` in the log folder. **Mostly redund
 1. **Numbers first.** Point the existing strategist at a *finished* run (death ledger, journals, scorecard, the run's digest) instead of a live fort, in a new offline mode: it proposes overrides only within `ADJUST_BOUNDS` and the never list, written as an experiment spec (§4) with its reading rule, never applied directly.
 2. **Each proposal runs as an experiment** on the six slots: arms 3 vs 3, the reading rule written before the run, verdicts against F6's noise floor; kept only on a pass, with the result and an expiry recorded as a lesson.
 3. **Rule code later.** Once numbers-only experiments work end to end, proposals may be rule-code patches (a git commit per arm), built and tested like any round, then run as an experiment.
-4. **Targets by the death ledger.** First: forgotten beasts (most F6 deaths: ~120 of 197 in 11.5 h on 29 Nov). The player (29 Nov 19:07): forgotten beasts "sometimes require complex lures and traps or ambushes": and (19:16) "they can be lured into them". The shape: **lure the beast onto prepared tiles, then spring devices there, with squads in ambush behind fortifications**. Lever-fired devices (bridges raised or dropped, floodgates, magma, cave-ins, pits) work whatever its trap avoidance; whether self-triggered traps (cage, weapon, perhaps pressure plates) fire on a trap-avoiding beast lured over them is the first live check. What draws it (dwarves in sight, buildings to smash, a path left open on purpose) is the other half to research. Rule code, not number tweaks; tested on the reports kept before each beast death and by forked runs. Then the insane and failed moods, then weres.
+4. **Targets by the death ledger.** First: forgotten beasts (most F6 deaths: ~120 of 197 in 11.5 h on 29 Nov; 0.105.141 closed the main stair, recalls cavern workers and keeps melee out of a beast's line; the killing ground is round 2, after live checks in fort F). The player (29 Nov 19:07): forgotten beasts "sometimes require complex lures and traps or ambushes": and (19:16) "they can be lured into them". The shape: **lure the beast onto prepared tiles, then spring devices there, with squads in ambush behind fortifications**. Lever-fired devices (bridges raised or dropped, floodgates, magma, cave-ins, pits) work whatever its trap avoidance; whether self-triggered traps (cage, weapon, perhaps pressure plates) fire on a trap-avoiding beast lured over them is the first live check. What draws it (dwarves in sight, buildings to smash, a path left open on purpose) is the other half to research. Rule code, not number tweaks; tested on the reports kept before each beast death and by forked runs. Then the insane and failed moods, then weres.
 5. **Guardrails kept from 26 Nov:** no cheat-capable tools (unit spawning, the thirst reset, raw Lua, probes); the written never list as the shield; lessons need a measured result and an expiry; a few scorecard lines the rule-writer never sees, and deaths as the measure that can't be redefined; one domain at a time.
 
 **Phase 14's exit (rewritten):** k of n forked-pair experiments pass after the A/A pair (F6), with rules the rule-writer proposed, each kept change shown better than the scripts it replaced and none worse on the guard measures.
