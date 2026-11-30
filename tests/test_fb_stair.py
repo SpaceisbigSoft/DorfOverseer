@@ -70,7 +70,7 @@ def _quiet(name):
 # --- the cavern way: a fake world -------------------------------------------------------------
 
 WORLD = r"""
-local src = ...
+local src, guard_src = ...
 local W = {tiles = {}, bld = {}, byid = {}, links = {}, pulls = {}, placed = {}, hold = false, site = {}, next_id = 100}
 local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
 W.k = k
@@ -120,10 +120,19 @@ local G = {lever_links = function() return W.links end,
            end}
 W.G = G
 local U = {site_get = function(key, def) return W.site[key] or def end, site_put = function(key, v) W.site[key] = v end,
-           abs_tick = function() return 1000 end, citizens = function() return {} end, dig_forbidden = function() return nil end}
+           abs_tick = function() return W.now or 1000 end, citizens = function() return {} end, dig_forbidden = function() return nil end}
 local env = setmetatable({}, {__index = _G})
 env.reqscript = function(n)
     if n == 'ai-util' then return U elseif n == 'ai-builder' then return B elseif n == 'ai-gates' then return G end
+    if n == 'ai-way-guard' and guard_src then          -- (fix2way) the real guard; ai-lure from W.lure
+        if not W.guard then
+            local genv = setmetatable({reqscript = function(m) return m == 'ai-lure' and (W.lure or {}) or {} end},
+                                      {__index = _G})
+            assert(load(guard_src, 'ai-way-guard', 't', genv))()
+            W.guard = genv
+        end
+        return W.guard
+    end
     return {}
 end
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
@@ -166,7 +175,7 @@ def cw_world():
     if LuaRuntime is None:
         skip("needs the lupa package (pip install lupa)")
     lua = LuaRuntime(unpack_returned_tuples=True)
-    return lua, lua.execute(WORLD, lua_src("ai-cavern-way.lua"))
+    return lua, lua.execute(WORLD, lua_src("ai-cavern-way.lua"), lua_src("ai-way-guard.lua"))
 
 
 def py(v):
