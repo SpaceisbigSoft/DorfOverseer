@@ -49,6 +49,22 @@ BUILDER_HOLDS_MAX = 3      -- (fixway) a level's last wall held back this often 
 REMOVE_WAIT_TICKS = 600    -- (fixway) one of our walls marked for removal at most this often a cavern
 REMOVE_HOSTILE_TILES = 15  -- (fix2way) no removal with any hostile this near the wall (3 levels)
 REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed once for a walled-out dwarf, never built again
+local REMOVED_KEY = 'ai-overseer/junction-walls-removed'   -- (verifier 141) kept in the save
+local function removed_load()
+    -- per fort: a script's globals outlive a map change, so the list is loaded per site
+    local oks, site = pcall(function() return df.global.plotinfo.site_id end)
+    site = oks and site or -1
+    if REMOVED_LOADED == site then return end
+    REMOVED_LOADED = site
+    for k in pairs(REMOVED) do REMOVED[k] = nil end
+    local ok, d = pcall(dfhack.persistent.getSiteData, REMOVED_KEY, {})
+    if ok and type(d) == 'table' and type(d.spots) == 'table' then
+        for k, v in pairs(d.spots) do REMOVED[k] = REMOVED[k] or v end
+    end
+end
+local function removed_save()
+    pcall(dfhack.persistent.saveSiteData, REMOVED_KEY, {spots = REMOVED})
+end
 
 JSTATE = JSTATE or {}      -- cavern name -> {key, tick, at, found, pass, refused = {"x,y,z" = tick}}
 
@@ -725,6 +741,7 @@ end
 
 function hold_walls(st, now, read, env)
     env = env or default_env(read)
+    removed_load()
     -- (fix2way, re-verify #4) jobs held or let go and walls removed only for the
     -- brain's cycle with the AI not halted: other reports only say what is held
     local act = not env.acting or env.acting()
@@ -768,7 +785,9 @@ function hold_walls(st, now, read, env)
                         if why then
                             if not jb.suspended and act then jb.set(true); out.held = out.held + 1 end
                             st.held[k] = why
-                        elseif st.held[k] and act then
+                        elseif (st.held[k] or jb.suspended) and act then
+                            -- (verifier 141, third pass) also a job of ours left suspended by a
+                            -- hold from before a reload (st.held is in memory only): nothing holds it now
                             if jb.suspended then jb.set(false); out.resumed = out.resumed + 1 end
                             st.held[k] = nil
                         end
@@ -821,6 +840,7 @@ function hold_walls(st, now, read, env)
                     st.refused = st.refused or {}
                     st.refused[okey(hit.g.x, hit.g.y, hit.g.z)] = now
                     REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] = now           -- (fix2way, #5) for good
+                    removed_save()
                     st.removed_tick = now
                     why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z
                         .. ' marked for removal (not built again)'

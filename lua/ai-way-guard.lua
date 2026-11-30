@@ -22,26 +22,35 @@
 OPEN_MAX_TICKS = 2 * 1200        -- the builders' opening at most this long at a stretch
 REOPEN_AFTER_TICKS = 2 * 1200    -- then shut this long before the next opening
 
+-- (verifier 141, third pass) unreadable = can't tell: blocked (fail closed)
 local function beasts_now()
     local ok, l = pcall(function() return reqscript('ai-lure').great_beasts() end)
-    return ok and type(l) == 'table' and l or {}
+    if ok and type(l) == 'table' then return l end
+    return nil
 end
 
 local function held_now()
     local ok, h = pcall(function() return reqscript('ai-lure').held_open() end)
-    return ok and type(h) == 'table' and h or {}
+    if ok and type(h) == 'table' then return h end
+    return nil
 end
 
 -- beasts: ai-lure great_beasts() rows; held: ai-lure held_open() (both read
 -- here when nil). st: ai-cavern-way's status (its door).
 function blocked(st, beasts, held)
-    for _, b in ipairs(beasts or beasts_now()) do
+    beasts = beasts or beasts_now()
+    if beasts == nil then return 'the great beasts can\'t be read: the drawbridge\'s builders wait' end
+    for _, b in ipairs(beasts) do
         if type(b) == 'table' and b.cavern and not b.caged then
             return ('%s is in the caverns: the drawbridge\'s builders wait'):format(tostring(b.name or 'a great beast'))
         end
     end
     local door = type(st) == 'table' and st.door and st.door.id
-    if door and (held or held_now())[door] then
+    if door then
+        held = held or held_now()
+        if held == nil then return 'the lure\'s doors can\'t be read: the drawbridge\'s builders wait' end
+    end
+    if door and held[door] then
         return 'a lure holds the way\'s door open: the drawbridge\'s builders wait'
     end
     return nil

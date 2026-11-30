@@ -260,6 +260,23 @@ def _():
     assert r["held"] == 1 and jobs[(g["x"], g["y"], g["z"])]["suspended"] is True, r
 
 
+@test("(third pass) a wall job left suspended by a hold from before a reload (st.held empty): resumed once "
+      "nothing holds it; still held while someone is below")
+def _():
+    lua, w, row, st = FX.jworld()
+    g = FX.walls(st)[0]
+    w.builds[w.k(g["x"], g["y"], g["z"])] = "Construction"
+    FX.J.find(lua, w, row, FX.J.CITS_T, now=1100)
+    key = (g["x"], g["y"], g["z"])
+    jobs = {key: {"suspended": True, "worker": None}}      # DF kept the flag; our memory of the hold is gone
+    e = FX.Env(lua, cits=[{"id": 1, "name": "Urist", "x": 51, "y": 50, "z": 115}], jobs=jobs)
+    r = py(w.env.hold_walls(st, 1100, w.read, e.table()))
+    assert jobs[key]["suspended"] is True and r["resumed"] == 0, r      # Urist below: it stays held
+    e = FX.Env(lua, cits=[], jobs=jobs)
+    r = py(w.env.hold_walls(st, 1200, w.read, e.table()))
+    assert jobs[key]["suspended"] is False and r["resumed"] == 1, r     # nobody below: let go
+
+
 @test("#5: a wall removed once is never built again (build_gate refuses it, the report says it refused); a "
       "second walled-out dwarf beside it: not removed again; with a hostile near: the wall stays")
 def _():
