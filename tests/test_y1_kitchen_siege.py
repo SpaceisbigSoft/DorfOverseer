@@ -360,6 +360,8 @@ def _():
     assert S.shop_spot_anywhere(e, inside, T, c) is None and S.SHOP_LAST == "none"     # kept: no new search
     # a fresh inside map: a new search; a spot ~70 tiles off (past the first slice) is found on a later call
     e2 = lua.table_from({"x": 1, "y": 1, "z": 150, "id": 8, "inside_list": lua.table_from([])})
+    # (0.105.148 B6) the search is kept by the entrance's spot: a new map of the inside begins it again
+    inside = lua.eval("function(t) local c = {} for k, v in pairs(t) do c[k] = v end return c end")(inside)
     setfree(60, 40)
     S.SHOP_SCAN_MAX = 100000
     calls, sp = 0, None

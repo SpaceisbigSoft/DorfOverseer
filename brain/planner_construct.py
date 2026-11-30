@@ -533,7 +533,7 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
     if t == "place_hall" and ok is True:
         c.pop("hall_short", None)
     elif t == "build_wings":
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if not spot:
             return
         if ok is True or r.get("nothing_to_do"):
@@ -544,7 +544,7 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
             memory.gate_failures["wings:" + spot] = str(r.get("error") or "no answer from the game")[:300]
             memory.gate_failure_ticks["wings:" + spot] = now
     elif t == "fortify_entrance" and a.get("style") == "sealed" and ok is False:
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if spot:
             c.setdefault("sealed_refused", {})[spot] = now
     elif t == "floor_rooms" and a.get("project_id") is not None:

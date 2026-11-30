@@ -36,7 +36,11 @@ REFUSAL_KEYS = ("type", "kind", "recipe", "job", "entrance_id", "project_id", "n
                 # (0.105.112 item7) nor one post's: the hospital's doctor given (location 3)
                 # cleared the surgeon's back-off there, so "nobody free" for the surgeon began
                 # again at a day (B, 24 Nov: staff refused 91 times in 12 h)
-                "post")
+                "post",
+                # (0.105.148 B3) an entrance by its spot ("x,y,z"): stamped on every action
+                # with an entrance_id, and then the key in its place (refusal_key), since a
+                # rescan numbers the entrances anew
+                "entrance_spot")
 
 
 def is_release(a) -> bool:
@@ -105,6 +109,8 @@ def refusal_key(p: Proposal) -> str:
     keys = REFUSAL_KEYS + (("office", "interim_out") if p.rule == "office_swap" else ())
     keys += ("office",) if p.rule == "law_swap" else ()        # (0.105.99) the sheriff's refusal isn't the captain's
     keys += ("office",) if p.rule == "office_free" else ()     # (r14 m1) one stale post's refusal isn't another's
+    if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
+        keys = tuple(k for k in keys if k != "entrance_id")
     return p.rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},
                                      sort_keys=True, default=str)
 
@@ -166,7 +172,11 @@ def timeout_streak(memory, key: str) -> int:
 
 def brief_timeout(memory, p: Proposal, r: dict) -> bool:
     """(0.105.26) A search cut short that is still to be tried again soon: not
-    a lasting failure (see TIMEOUT_TRIES)."""
+    a lasting failure (see TIMEOUT_TRIES). (B6) Or a search going on
+    (searching: see SEARCHING_TRIES)."""
+    if r.get("ok") is False and r.get("searching") is True:
+        from planner_entrance_spots import SEARCHING_TRIES
+        return timeout_streak(memory, refusal_key(p)) + 1 < SEARCHING_TRIES
     return (r.get("ok") is False and bool(r.get("timed_out"))
             and timeout_streak(memory, refusal_key(p)) + 1 < TIMEOUT_TRIES)
 
@@ -259,6 +269,18 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
             memory.refusals[key]["v"] = str(bridge)
         return
     old = _d(memory.refusals.get(key))
+    if r.get("searching") is True:
+        # (0.105.148 B6) the search walks on at each call: asked again soon, no back-off
+        # (planner_entrance_spots: SEARCHING_TRIES in a row, then a refusal)
+        from planner_entrance_spots import SEARCHING_TRIES, SEARCHING_WAIT_DAYS
+        t = int(old.get("t") or 0) + 1
+        if t < SEARCHING_TRIES:
+            memory.refusals[key] = {"n": int(old.get("n") or 0), "t": t, "at": now,
+                                    "until": now + SEARCHING_WAIT_DAYS * TICKS_PER_DAY,
+                                    "why": ("search going on: " + str(r.get("error") or ""))[:120]}
+            if bridge:
+                memory.refusals[key]["v"] = str(bridge)
+            return
     if r.get("timed_out"):
         # (0.105.26) a search cut short: again in a day or two, no back-off,
         # TIMEOUT_TRIES times in a row (one timed-out well search began an
@@ -288,7 +310,7 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
                             "why": str(r.get("error") or "")[:120]}
     if care_cap is not None and care_cap > CARE_POST_MAX_DAYS * TICKS_PER_DAY:
         memory.refusals[key]["care_cap"] = care_cap
-    if r.get("timed_out"):
+    if r.get("timed_out") or r.get("searching") is True:
         memory.refusals[key]["t"] = int(old.get("t") or 0) + 1   # still cut short: the streak goes on
     if bridge:
         memory.refusals[key]["v"] = str(bridge)
