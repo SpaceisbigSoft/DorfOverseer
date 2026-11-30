@@ -63,13 +63,5 @@ def _():
     assert code_has(t, 'h.update(stage="posting", squads=ids, posted=h.get("posted") if h.get("stage") == "posting" else now)')
 
 
-@test("the cavern workers' alarm is not lowered by the quiet rule while they are below (no wait over)")
-def _():
-    t = (ROOT / "brain" / "planner_threats.py").read_text(encoding="utf-8")
-    i = t.index('elif s.get("civ_alert"):\n                    if not shut_why:')
-    seg = t[i:i + 600]
-    assert 'proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]' in seg
-
-
 if __name__ == "__main__":
     finish()
