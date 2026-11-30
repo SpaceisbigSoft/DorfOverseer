@@ -19,7 +19,7 @@
 --                  ability's CDI:FLOW, interaction.material_breath, or its
 --                  interaction's material target)
 --   webs           spins webs (WEBBER / THICKWEB, or a web spray)
---   no_pain, no_exert, no_stun, trap_avoid, immune_fire, flame_body (FIREIMMUNE_SUPER)  caste flags (and
+--   no_pain, no_exert, no_stun, trap_avoid, immune_fire   caste flags (and
 --                  an undead's curse tags for the first three)
 --   regenerates    an active syndrome that regrows parts or heals tissue
 --   armor          0-3, armor_kind: a rough natural armour hint (scales,
@@ -42,6 +42,10 @@
 --   breath_fx      the same class for what it breathes
 --   body_mat       the one material its whole body is made of (a bronze
 --                  colossus INORGANIC:BRONZE, a beast of water or flame)
+--   flame_body     (FB round) a body of flame (flame_body_of): FIREIMMUNE_SUPER
+--                  AND its whole body one burning material (a fire/flame token,
+--                  or a fixed temperature above FLAME_TEMP); a magma crab or
+--                  any other FIREIMMUNE_SUPER creature of ordinary tissue is not
 --   not_living     the caste's NOT_LIVING flag
 --   strength       its STRENGTH attribute (forgotten beasts 773-1775, a dwarf ~1000)
 --   kills          its historical kills (the historical figure's kill record)
@@ -203,10 +207,24 @@ function flag_facts(f)
     if f.NOSTUN then out.no_stun = true end
     if f.TRAPAVOID then out.trap_avoid = true end
     if f.FIREIMMUNE or f.FIREIMMUNE_SUPER then out.immune_fire = true end
-    if f.FIREIMMUNE_SUPER then out.flame_body = true end   -- (FB round) a body of flame: no melee
     if f.WEBBER or f.THICKWEB then out.webs = true end
     if f.FLIER then out.flier = true end
     return out
+end
+
+-- (FB round fix) A body of flame: FIREIMMUNE_SUPER and the whole body one
+-- material (body_mat) that burns: its token names fire or flame, or its fixed
+-- temperature (60001 = none) is above FLAME_TEMP (hotter than DF's ignition,
+-- below magma's 12000 counted too). A FIREIMMUNE_SUPER creature of ordinary
+-- tissue (a magma crab, an imp of flesh) is no flame body: melee may face it.
+FLAME_TEMP = 10500
+function flame_body_of(fl, body_token, fixed_temp)
+    if not (fl and fl.FIREIMMUNE_SUPER) then return false end
+    if type(body_token) ~= 'string' or body_token == '' then return false end
+    local up = body_token:upper()
+    if up:find('FIRE', 1, true) or up:find('FLAME', 1, true) then return true end
+    local tp = tonumber(fixed_temp)
+    return tp ~= nil and tp >= FLAME_TEMP and tp < 60001
 end
 
 -- --- reading DF (all behind pcall) ----------------------------------------
@@ -411,7 +429,12 @@ function raw_facts(race, caste)
         pcall(function()
             local _, m = next(mats)
             local mi = dfhack.matinfo.decode(m[1], m[2])
-            if mi then v.body_mat = mi:getToken() end
+            if mi then
+                v.body_mat = mi:getToken()
+                local tp
+                pcall(function() tp = mi.material.heat.mat_fixed_temp end)
+                if flame_body_of(fl, v.body_mat, tp) then v.flame_body = true end
+            end
         end)
     end
     local lvl, kind = armor_of(tissues)

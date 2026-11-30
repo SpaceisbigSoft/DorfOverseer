@@ -261,15 +261,29 @@ def _players(q: dict) -> bool:
     return int(q.get("orders") or 0) > int(q.get("ai_orders") or 0)
 
 
-def _note_fight(s: dict, memory, great: list) -> None:
-    """A fight against great dangers begins: what it was and how many soldiers went."""
-    if isinstance(getattr(memory, "fight", None), dict) and memory.fight:
+def _note_fight(s: dict, memory, great: list, melee: bool = False) -> None:
+    """A fight against great dangers begins: what it was and how many soldiers went.
+    (FB fix, the 0.105.141 verifier's 3) `melee`: the military rules' own fight
+    (melee squads sent); the crossbows' posts and kill orders (_no_melee_beasts)
+    note a ranged one. A melee fight already going (planner_beast_posture.fight_on)
+    is only one marked melee, on the same beasts: a crossbow engagement never
+    lowers the bar a forgotten beast's melee needs. A ranged record that meets a
+    melee fight is marked melee from then (its soldiers count kept)."""
+    ids = sorted({t.get("id") for t in great if isinstance(t.get("id"), int)})
+    f = getattr(memory, "fight", None)
+    if isinstance(f, dict) and f:
+        if melee and not f.get("melee"):
+            f["melee"], f["melee_tick"] = True, abs_tick(s)
+            f["ids"] = sorted(set(_l(f.get("ids"))) | set(ids))[:12]
         return
     from planner_beast_factor import fight_traits
     memory.fight = {"tick": abs_tick(s), "keys": sorted({fight_key(t) for t in great}),
                     "soldiers": int(_d(s.get("military")).get("soldiers") or 0),
                     # (0.105.140 G6) each beast's kind and traits: the lesson goes to them
-                    "beasts": [[fight_key(t), fight_traits(t)] for t in great][:6]}
+                    "beasts": [[fight_key(t), fight_traits(t)] for t in great][:6],
+                    "melee": bool(melee), "ids": ids[:12]}
+    if melee:
+        memory.fight["melee_tick"] = abs_tick(s)
 
 
 def _fight_outcome(s: dict, memory, cfg: dict) -> None:
@@ -668,13 +682,23 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
     # (r138) a great beast inside the fort is the squads' rule's (fought at the
     # inside bar): no melee squad is called back from it here
     from planner_inside_beast import beast_inside
-    # (FB round, 29 Nov) a forgotten beast, titan or demon stays here inside
-    # the fort too: crossbows at a choke ahead of it, no melee in its line
+    # (FB round, 29 Nov) a forgotten beast (LINE_KINDS: titans keep their
+    # rules) stays here inside the fort too: crossbows at a choke ahead of
+    # it, no melee in its line
     from planner_beast_posture import line_beast, line_ids, station_words
     cloud = {i for i in cloud if line_beast(threats.get(i)) or not beast_inside(s, threats.get(i))}
     if not cloud:
+        if isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast:
+            memory.line_beast = {}       # (FB fix) no beast left to answer: the wait begins again next time
         return
     lines = line_ids(threats, cloud)
+    # (FB fix, the 0.105.141 verifier's 6) a forgotten beast inside that no
+    # crossbow squad answers is never left loose: planner_beast_posture.no_answer
+    # (melee held at the choke, all-out after a while; never for webs, dust,
+    # breath, fire or a body of flame). Its all-out squads are not called back.
+    from planner_beast_posture import all_out_ids, no_answer
+    allout_prev = all_out_ids(memory) & lines
+    inside_lines = sorted((i for i in lines if beast_inside(s, threats.get(i))), key=str)
     rows = [threats[i] for i in sorted(cloud, key=str)]
     ff = _d(getattr(memory, "fight_factor", None))
     from planner_beast_factor import learned_factor
@@ -688,6 +712,9 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
         kill = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
         if (q.get("ai_orders") and kill & cloud and not _players(q) and q.get("id") not in ordered
                 and not _shoots(q)):
+            if kill & allout_prev:
+                ordered.add(q["id"])           # (FB fix) the no-answer all-out's own: not called back
+                continue
             t = threats[sorted(kill & cloud, key=str)[0]]
             if kill & lines:
                 back_line.append((q, t))     # (FB round) behind the crossbows' choke, or to the shelter
@@ -725,21 +752,29 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
         why_not[i] = ("the fight with it was called off" if i in off else
                       "" if i in inside or (i in lines and beast_inside(s, t)) else fire_ranged_ok(s, memory, t, wx))
     may = [t["id"] for t in rows if not why_not[t.get("id")]]
+
+    def _unanswered(left) -> None:
+        no_answer(s, memory, cfg, threats, [i for i in inside_lines if i in set(left)], squads, ordered,
+                  proposals, notes, off=off)
     if policy == "never":
         notes.append(f"{names}: no melee; the dwarves hide (Rules tab: never)")
+        _unanswered(inside_lines)         # (R32 c) inside the fort it is answered whatever the Rules tab says
         return
     if not shooters:
         notes.append(f"{names}: no melee; the plan is crossbows from behind the gates; stage: hiding, missing a "
                      "crossbow squad")
+        _unanswered(inside_lines)
         return
     if j["ratio"] < bar:
         notes.append(f"{names}: no melee; the plan is crossbows from behind the gates; stage: hiding (the "
                      f"crossbows {j['army']:.0f} against {j['need']:.0f}, about {bar * j['need']:.0f} needed: more "
                      "crossbows and bolts)")
+        _unanswered(inside_lines)
         return
     if not may:
         notes.append(f"{names}: no melee; the plan is crossbows (they could take it: {j['army']:.0f} against "
                      f"{j['need']:.0f}); stage: waiting for a safe spot ({why_not[rows[0].get('id')]})")
+        _unanswered(inside_lines)
         return
     on = set()
     for q in shooters:
@@ -775,6 +810,7 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
             todo = [i for i in todo if i not in ahead]
             free = [q for q in free if q.get("id") not in ordered and q not in posted]
             if not todo:
+                _unanswered([i for i in may if i not in on and i not in ahead] + [i for i in inside_lines if i not in may])
                 return
     if todo and free:
         for q in free:
@@ -784,6 +820,9 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
         _note_fight(s, memory, [threats[i] for i in todo])
     notes.append(f"{names}: no melee; the plan is crossbows from a safe spot; stage: "
                  + ("shooting" if (on & set(may)) or (todo and free) else "no free crossbow squad"))
+    # (FB fix) answered: the beasts a crossbow squad is on, posted for or sent at now
+    shot = on | (set(todo) if free else set()) | (set(ahead) if ahead and free else set())
+    _unanswered([i for i in inside_lines if i not in shot])
 
 
 def _shoots(q: dict) -> bool:
