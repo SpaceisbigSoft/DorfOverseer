@@ -152,9 +152,7 @@ function column_joins(read, plan)
     return out
 end
 
--- The straight tunnel from (x, y, z) in direction d, or nil: its tiles (the
--- last beside the cavern floor `out`) when every tile but the last has rock
--- all round it (but the tunnel's own), over and under it.
+-- The straight tunnel from (x, y, z) in direction d (rock all round), or nil
 local function tunnel_from(read, x, y, z, d, ours)
     local tiles = {}
     for i = 1, TUNNEL_MAX do
@@ -518,10 +516,8 @@ function dangers_near(p, radius, tiles)
     return out
 end
 
--- The citizens beyond the gate: {n, first}. Shut: those in the cavern
--- side's walk group (cut off by it). Open: those on the way's tiles below
--- its top, or on a cavern tile of its layer within BEYOND_TILES of its door
--- (not a dwarf at another cavern opening of the fort's, far off).
+-- The citizens beyond the gate: {n, first} (shut: in the cavern side's walk
+-- group; open: on the way below its top or near its door in its layer)
 BEYOND_TILES = 60
 function beyond(d, shut)
     local n, first = 0, nil
@@ -559,9 +555,7 @@ function beyond(d, shut)
     return {n = n, first = first}
 end
 
--- loose webs on the cavern side (the far tile's walk group), once a game day,
--- read while the gate is shut (open, the walk areas are one: the last count
--- stands); none when the cavern side is the fort's own walk area already
+-- loose webs on the cavern side (the far tile's walk group), once a game day, read shut
 local function webs_beyond(out_tile, shut)
     if not out_tile then return nil end
     if not shut then return WEB_MEMO and WEB_MEMO.n or nil end
@@ -1003,6 +997,12 @@ function build_step(a, dry_run, layers)
         -- (fb round) the tunnel's drawbridge, raised toward the cavern
         local bs = bridge_spot(plan)
         local t0 = bs and read(bs.x, bs.y, bs.z) or nil
+        -- (0.105.145) a traps-rule trap on the bridge's tile: taken down first (ai-way-guard)
+        local clr = t0 and t0.building and bs and reqscript('ai-way-guard').clear_trap(bs, dry_run) or nil
+        if clr then
+            if clr.ok == false then bridge_failed(d, clr.error, t) end
+            return clr
+        end
         if not t0 or t0.building or t0.designated then
             local why = 'the tunnel\'s first tile takes no drawbridge (a building or a mark on it)'
             if not dry_run then bridge_failed(d, why, t) end

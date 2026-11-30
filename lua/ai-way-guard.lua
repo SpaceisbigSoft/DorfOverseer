@@ -64,3 +64,22 @@ function paused_wait(d, t)
     return nil
 end
 
+-- (0.105.145) C 29 Nov: the traps rule had put a cage or weapon trap on every tile of
+-- the way's tunnel, so its drawbridge was refused for good ("the tunnel's first tile
+-- takes no drawbridge") and a forgotten beast broke the door and came up the column.
+-- A trap that isn't a lever on the bridge's tile p is taken down (the traps rule now
+-- leaves the way's own tiles alone): the step's answer, or nil when there is none.
+function clear_trap(p, dry_run)
+    local ok, b = pcall(dfhack.buildings.findAtTile, xyz2pos(p.x, p.y, p.z))
+    if not ok or not b then return nil end
+    local okt, ty = pcall(function() return df.building_type[b:getType()] end)
+    local okl, lever = pcall(function() return b.trap_type == df.trap_type.Lever end)
+    if not okt or ty ~= 'Trap' or (okl and lever) then return nil end
+    if dry_run then return {ok = true, dry_run = true, stage = 'bridge_clearing'} end
+    local marked = false
+    pcall(function() marked = dfhack.buildings.markedForRemoval(b) end)
+    if not marked and not pcall(dfhack.buildings.deconstruct, b) then
+        return {ok = false, error = "the trap on the tunnel's first tile would not come down"}
+    end
+    return {ok = true, stage = 'bridge_clearing', trap_id = b.id, waiting = marked or nil}
+end

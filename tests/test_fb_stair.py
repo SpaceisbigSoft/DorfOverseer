@@ -127,7 +127,7 @@ env.reqscript = function(n)
     if n == 'ai-way-guard' and guard_src then          -- (fix2way) the real guard; ai-lure from W.lure
         if not W.guard then
             local genv = setmetatable({reqscript = function(m) return m == 'ai-lure' and (W.lure or {}) or {} end},
-                                      {__index = _G})
+                                      {__index = env})   -- (0.105.145) the fake game's df/dfhack too
             assert(load(guard_src, 'ai-way-guard', 't', genv))()
             W.guard = genv
         end
@@ -275,6 +275,24 @@ def _():
     st = py(w.env.status(w.site["ai-overseer/cavern-way"]))
     assert st["gate"] == "closed" and st["closed"] is True, st
     assert w.site["ai-overseer/cavern-way"].bridge_id == br.id
+
+
+@test("(0.105.145) a cage trap of the traps rule on the bridge's tile (C, 29 Nov): taken down first, then the "
+      "bridge; the traps rule's tiles leave the cavern way's own tiles alone")
+def _():
+    lua, w = cw_world()
+    plan, lever, hatch, door = w.way()
+    trap = w.mk("Trap", 9, 10, 5, T(lua, {"trap_type": "CageTrap"}))
+    gone = lua.eval("function(W, id) W.gone = id; W.bld[((5 * 4096 + 10) * 4096) + 9] = nil; return true end")
+    w.env.dfhack.buildings.deconstruct = lambda b: gone(w, b.id)
+    w.env.dfhack.buildings.markedForRemoval = lambda b: False
+    assert py(w.env.status(w.site["ai-overseer/cavern-way"]))["state"] == "bridge"
+    d = py(w.env.build_step(T(lua, {}), True))
+    assert d["stage"] == "bridge_clearing" and d["dry_run"] is True, d
+    r = py(w.env.build_step(T(lua, {}), False))
+    assert r["stage"] == "bridge_clearing" and r["trap_id"] == trap.id and w.gone == trap.id, r
+    src = lua_src("ai-gates-works.lua")
+    assert "reserved = reqscript('ai-cavern-way').own_keys() or {}" in src and "not tt.occupied and not reserved[k]" in src
 
 
 def ready_with_bridge(lua, w):

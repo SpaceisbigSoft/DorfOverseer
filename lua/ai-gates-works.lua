@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.144'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.145'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance = U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -841,6 +841,10 @@ function trap_tiles(e, n, starts)
     local dist, queue, head = {}, {}, 1
     for k in pairs(gate) do dist[k] = 0; table.insert(queue, k) end
     local picks = {}
+    -- (0.105.145) never on the cavern way's own tiles (its stair top, its drawbridge's tile):
+    -- C 29 Nov, a trap on the bridge's tile kept the bridge from being built
+    local reserved = {}
+    pcall(function() reserved = reqscript('ai-cavern-way').own_keys() or {} end)
     while head <= #queue and #picks < n do
         local k = queue[head]
         head = head + 1
@@ -857,7 +861,7 @@ function trap_tiles(e, n, starts)
         local d = dist[k]
         if d >= 2 and #picks < n then
             local tt = T(x, y, z)
-            if tt and DOOR_GROUND[tt.shape] and not tt.liquid and not tt.occupied then
+            if tt and DOOR_GROUND[tt.shape] and not tt.liquid and not tt.occupied and not reserved[k] then
                 table.insert(picks, k)
             end
         end
