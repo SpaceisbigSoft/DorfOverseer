@@ -46,6 +46,40 @@ def _in(t, since, until) -> bool:
     return t is not None and (since is None or t >= since) and (until is None or t <= until)
 
 
+def rows(folder, since: datetime | None = None, until: datetime | None = None):
+    """(time, row) for every journal row of one fort folder (rotated files
+    oldest first) inside the window; rows without a readable time skipped.
+    Shared with suggest_inbox.py."""
+    for f in X._journal_files(Path(folder)):
+        for d in X._jsonl(f):
+            if not isinstance(d, dict):
+                continue
+            t = X._time(d.get("time"))
+            if _in(t, since, until):
+                yield t, d
+
+
+def quiet_lines(keeper_log, since: datetime | None = None, until: datetime | None = None) -> list:
+    """(time, "quiet rule: ...") for each planner_quiet line of the keeper log
+    inside the window, in file order. Shared with suggest_inbox.py."""
+    out = []
+    if not keeper_log or not Path(keeper_log).is_file():
+        return out
+    with open(keeper_log, encoding="utf-8", errors="replace") as fh:
+        for line in fh:
+            m = _QUIET.search(line.rstrip("\n"))
+            ts = _TS.match(line)
+            if not m or not ts:
+                continue
+            try:
+                t = datetime.fromisoformat(ts.group(1).replace(" ", "T"))
+            except ValueError:
+                continue
+            if _in(t, since, until):
+                out.append((t, m.group(1)))
+    return out
+
+
 def digest(folder, keeper_log=None, since: datetime | None = None, until: datetime | None = None) -> dict:
     folder = Path(folder)
     deaths = Counter()
@@ -55,34 +89,30 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
     per_hour = defaultdict(Counter)
     outcomes = defaultdict(Counter)
     first = last = None
-    for f in X._journal_files(folder):
-        for d in X._jsonl(f):
-            t = X._time(d.get("time"))
-            if not _in(t, since, until):
+    for t, d in rows(folder, since, until):
+        first = t if first is None or t < first else first
+        last = t if last is None or t > last else last
+        k = d.get("kind")
+        if k == "event":
+            ev = d.get("event") or {}
+            if not X._citizen_death(ev):
                 continue
-            first = t if first is None or t < first else first
-            last = t if last is None or t > last else last
-            k = d.get("kind")
-            if k == "event":
-                ev = d.get("event") or {}
-                if not X._citizen_death(ev):
-                    continue
-                uid = ev.get("unit_id")
-                if uid is not None and uid in seen:
-                    continue
-                seen.add(uid)
-                c = X.death_class(ev)
-                deaths[c] += 1
-                killers[(c, str(ev.get("killer") or ev.get("cause") or "?")[:60])] += 1
-            elif k == "decision":
-                r = d.get("result")
-                rule = str(d.get("rule") or "?")
-                if isinstance(r, dict) and r.get("ok") is False:
-                    refused[(rule, _short(r.get("error") or r.get("refused") or "refused"))] += 1
-                act = json.dumps(d.get("action"), sort_keys=True)[:200]
-                per_hour[(rule, act)][t.strftime("%Y-%m-%d %H")] += 1
-            elif k == "outcome":
-                outcomes[str(d.get("of") or "?")][str(d.get("verdict") or "?")] += 1
+            uid = ev.get("unit_id")
+            if uid is not None and uid in seen:
+                continue
+            seen.add(uid)
+            c = X.death_class(ev)
+            deaths[c] += 1
+            killers[(c, str(ev.get("killer") or ev.get("cause") or "?")[:60])] += 1
+        elif k == "decision":
+            r = d.get("result")
+            rule = str(d.get("rule") or "?")
+            if isinstance(r, dict) and r.get("ok") is False:
+                refused[(rule, _short(r.get("error") or r.get("refused") or "refused"))] += 1
+            act = json.dumps(d.get("action"), sort_keys=True)[:200]
+            per_hour[(rule, act)][t.strftime("%Y-%m-%d %H")] += 1
+        elif k == "outcome":
+            outcomes[str(d.get("of") or "?")][str(d.get("verdict") or "?")] += 1
     loops = []
     for (rule, act), hours in per_hour.items():
         top = max(hours.values())
@@ -90,16 +120,8 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
             loops.append({"rule": rule, "action": act, "max_per_hour": top, "hours": len(hours)})
     loops.sort(key=lambda x: -x["max_per_hour"])
     quiet = {}
-    if keeper_log and Path(keeper_log).exists():
-        with open(keeper_log, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                m = _QUIET.search(line.rstrip("\n"))
-                ts = _TS.match(line)
-                if not m or not ts:
-                    continue
-                t = datetime.fromisoformat(ts.group(1).replace(" ", "T"))
-                if _in(t, since, until):
-                    quiet[m.group(1).split(",")[0]] = m.group(1)[:300]
+    for t, line in quiet_lines(keeper_log, since, until):
+        quiet[line.split(",")[0]] = line[:300]
     return {
         "window": {"from": first.isoformat() if first else None, "to": last.isoformat() if last else None},
         "deaths": {c: deaths.get(c, 0) for c in X.DEATH_CLASSES},
