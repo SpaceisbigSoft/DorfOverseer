@@ -1169,7 +1169,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_provisions_rules, s, cfg, citizens, proposals, notes, memory)
     # (item 12) the fort's artifacts on display in the AI's rooms behind doors
     if "artifacts" not in errors:
-        _guard(_artifact_rule, s, cfg, proposals, notes, rules_)
+        _guard(_artifact_rule, s, cfg, proposals, notes, rules_, memory)
     # (0.100.1, overnight run) any workshops level another rule starts (a well's
     # parts, the metal works, a bottleneck) brings the missing still, kitchen
     # and carpenter's with it

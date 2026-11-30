@@ -36,14 +36,32 @@ touched. The Rules switch display_artifacts (on) turns it off.
 
 Without an `artifacts` section (an older bridge, a failed one) nothing here
 proposes or says anything.
+
+(item5) An ok is not an effect. Fort C (30 Nov) gave one artifact a new
+put-on-display job about 44 times an hour, each answered ok, each gone by the
+next report. note_display_tries (called from note_cycle) reads each later
+report: an artifact of the AI's the attempt ledger (planner_attempts) last saw
+answered ok, still loose and with no job waiting, is booked "done, nothing
+changed" (record_no_effect). DISPLAY_STREAK (the ledger's LEDGER_STREAK) in a
+row hold that item onto that display a game day (and an hour of real time, the
+ledger's floor), each more a season, doubling to the ledger's cap; said once
+with the bridge's reasons (why_not). The rule skips a held pair and an
+artifact whose job waits, and goes on to the next.
 """
 
 from __future__ import annotations
 
 from digest import _d, _l, game_text
-from planner_core import Proposal, queued, stone_short
+from planner_core import Proposal, abs_tick, queued, stone_short
 
-__all__ = ["artifact_rooms", "display_room", "_artifact_rule", "artifacts_line", "ARTIFACT_LOCATIONS"]
+__all__ = ["artifact_rooms", "display_room", "_artifact_rule", "artifacts_line", "ARTIFACT_LOCATIONS",
+           "note_display_tries", "display_held", "DISPLAY_NO_EFFECT_WHY", "DISPLAY_FIRST_HOLD_DAYS",
+           "DISPLAY_LONG_HOLD_DAYS"]
+
+# (item5) the no-effect back-off (module constants: PLANNER_CONFIG's keys are pinned)
+DISPLAY_NO_EFFECT_WHY = "still not on display after its put-on-display job"
+DISPLAY_FIRST_HOLD_DAYS = 1       # the streak's first hold: a game day (the ledger's real-minute floor beside it)
+DISPLAY_LONG_HOLD_DAYS = 84       # each one after: a season, doubling to the ledger's cap
 
 ARTIFACT_LOCATIONS = ("TEMPLE", "LIBRARY", "INN_TAVERN", "GUILDHALL")
 ROOM_WORDS = {"TEMPLE": "temple", "LIBRARY": "library", "INN_TAVERN": "tavern", "GUILDHALL": "guildhall",
@@ -85,7 +103,74 @@ def _claimed_words(r: dict) -> str:
     return ", ".join(who[:2])
 
 
-def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dict) -> None:
+def _display_action(item_id, building_id) -> dict:
+    return {"type": "display_artifact", "item_id": item_id, "building_id": building_id}
+
+
+def display_held(memory, s: dict, item_id, building_id, cfg=None):
+    """(item5) (days left, record) while the attempt ledger holds this item onto
+    this display, else None (no memory, the ledger unreadable: not held)."""
+    if memory is None:
+        return None
+    try:
+        from planner_attempts import ledger_wait
+        p = Proposal("artifact_display", _display_action(item_id, building_id), "", 7)
+        return ledger_wait(memory, p, s, abs_tick(s), cfg)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _pending(r: dict) -> bool:
+    return _d(r.get("display")).get("pending") is True or "job_pending" in _l(r.get("why_not"))
+
+
+def note_display_tries(s: dict, memory, cfg=None) -> list:
+    """(item5) Bookkeeping from a fresh report: each artifact of the AI's still
+    loose, no job waiting, whose last display attempt the ledger saw answered ok
+    before this report was read: "done, nothing changed". Returns the notes (the
+    streak's hold, said once with the bridge's reasons)."""
+    a = _d(_d(s).get("artifacts"))
+    if not a or memory is None:
+        return []
+    now = abs_tick(s)
+    if not isinstance(now, int):
+        return []
+    from planner_attempts import LEDGER_STREAK, attempt_key, ledger_book, record_no_effect
+    read_at = _id(a.get("read_at"))
+    book = ledger_book(memory)
+    bids = [_id(d.get("id")) for d in _l(a.get("displays")) if isinstance(d, dict) and _id(d.get("id")) is not None]
+    out = []
+    for r in _l(a.get("artifacts")):
+        if not isinstance(r, dict) or not r.get("mine") or r.get("state") != "loose" or _pending(r):
+            continue
+        iid = _id(r.get("item_id"))
+        if iid is None:
+            continue
+        info_b = _id(_d(r.get("display")).get("building_id"))
+        for bid in ([info_b] if info_b is not None else []) + [b for b in bids if b != info_b]:
+            action = _display_action(iid, bid)
+            key = attempt_key(action)
+            rec = _d(book.get(key))
+            at = rec.get("at")
+            if rec.get("o") != "ok" or not isinstance(at, int) or at > now:
+                continue
+            if read_at is not None and read_at < at:
+                continue                     # this section was read before the attempt (a cached one)
+            s_next = int(rec.get("ns") or 0) + 1
+            base = DISPLAY_FIRST_HOLD_DAYS if s_next <= LEDGER_STREAK else DISPLAY_LONG_HOLD_DAYS / 2
+            p = Proposal("artifact_display", action, "", 7)
+            got = record_no_effect(memory, key, now, s, {"ledger_backstop_days": base}, DISPLAY_NO_EFFECT_WHY, p)
+            if isinstance(got, dict) and got.get("say"):
+                got["say"] = False           # said here, with the bridge's reasons, instead of the ledger's line
+                name = game_text(r.get("name") or "an artifact", 40)
+                why = game_text(r.get("why"), 160) if isinstance(r.get("why"), str) and r.get("why") else ""
+                out.append(f"artifact_display: {name} was given a put-on-display job {got.get('x') or s_next} "
+                           f"times and is still not on display ({why or 'the job was gone by the next report: look in the game'}); "
+                           f"held: asked again in a game day, then a season, unless it goes on display")
+    return out
+
+
+def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dict, memory=None) -> None:
     """(item 12) An artifact of the AI's put on display in the AI's safest
     room: on furniture with room, else furniture built there, else pedestals
     ordered. Notes for artifacts claimed by other civs and for no safe room."""
@@ -113,6 +198,10 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
     if not rules_.get("display_artifacts", True):
         return
     loose = [r for r in arts if r.get("mine") and r.get("state") == "loose" and _id(r.get("item_id")) is not None]
+    waiting = [r for r in loose if _pending(r)]       # (item5) its job waits: not asked again
+    loose = [r for r in loose if not _pending(r)]
+    if not loose and waiting:
+        return
     if not loose:
         return
     loose.sort(key=lambda r: (not r.get("claimed_by"), _id(r.get("id")) or 0))     # the claimed ones first
@@ -126,13 +215,18 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
             and d.get("zone_id") in ok_zones]
     room_left = [d for d in mine if d.get("built") and int(d.get("items") or 0) < _holds(d, cfg)]
     art = loose[0]
-    name = game_text(art.get("name") or "an artifact", 40)
     if room_left:
         if not _d(a.get("api")).get("display_job", True):
             notes.append("this DF has no put-on-display job: the artifacts stay in store")
             return
         room_left.sort(key=lambda d: (rooms.index(ok_zones[d["zone_id"]]), int(d.get("items") or 0), d["id"]))
-        d = room_left[0]
+        # (item5) the first pair (artifact, display) the attempt ledger doesn't hold
+        pair = next(((r, d) for r in loose for d in room_left
+                     if display_held(memory, s, r["item_id"], d["id"], cfg) is None), None)
+        if pair is None:
+            return                                      # every one held: said once when the hold began
+        art, d = pair
+        name = game_text(art.get("name") or "an artifact", 40)
         room = ok_zones[d["zone_id"]]
         why = (f"{name} goes on display in the {display_room(room)} (behind doors"
                + ("" if room.get("visitors") else ", no visitors") + ")")

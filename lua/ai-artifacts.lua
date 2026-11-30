@@ -21,7 +21,12 @@
 --                       remembered as the AI's own.
 --   display_artifact(o, dry) an artifact of the AI's put on display in one
 --                       of the AI's own display furniture (DF's "put item on
---                       display" job: a hauler carries it there).
+--                       display" job: a hauler carries it there). (item5) Never a
+--                       second job while one for the item waits (answered ok,
+--                       already); each job made is remembered by item (`tries`)
+--                       and the report says for each of the AI's artifacts not
+--                       on display why, where readable (`why_not` codes, `why`
+--                       words, `display`: the last job, waiting or gone).
 --
 -- Whose artifacts: the AI moves only the ones made since it first looked
 -- (an artifact id at or past `first_id`, kept in the save the first time the
@@ -62,6 +67,7 @@ ARTIFACTS_MAX = 60       -- artifacts listed in the report at most (the AI's fir
 DISPLAYS_MAX = 40
 ROOMS_MAX = 20
 REMEMBER_MAX = 100
+TRIES_MAX = 20           -- (item5) the put-on-display jobs made, remembered by item at most
 
 -- swapped by the tests --------------------------------------------------------
 function builder() return reqscript('ai-builder') end
@@ -121,6 +127,7 @@ function registry()
     local d = U.site_get(SITE_KEY, {})
     if type(d) ~= 'table' then d = {} end
     if type(d.displays) ~= 'table' then d.displays = {} end
+    if type(d.tries) ~= 'table' then d.tries = {} end
     return d
 end
 
@@ -395,6 +402,149 @@ local function entity_name(eid)
     return ok and e and words(e.name) or ('entity ' .. tostring(eid))
 end
 
+-- --- (item5) the put-on-display jobs made and followed ------------------------------
+-- Fort C (30 Nov): one artifact was given a new put-on-display job about 44
+-- times an hour, each answered ok, each job gone by the next report (cancelled,
+-- or the item never placed). Each job made is remembered by item (`tries`);
+-- a second one is never made while one waits; the report says, for each of the
+-- AI's artifacts not on display, why where the game lets it be read.
+
+local function is_display_job(j)
+    local ok, yes = pcall(function() return j.job_type == df.job_type.PutItemOnDisplay end)
+    return ok and yes == true
+end
+
+local function job_has_item(j, item_id)
+    local ok, yes = pcall(function()
+        for _, ref in ipairs(j.items) do
+            if ref.item and ref.item.id == item_id then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
+-- the fort's put-on-display jobs by item ({[item_id] = job_id}); nil when the job list is unreadable
+function display_jobs_by_item()
+    local ok, out = pcall(function()
+        local t, link, n = {}, df.global.world.jobs.list.next, 0
+        while link and n < 200000 do
+            n = n + 1
+            local j = link.item
+            if j and is_display_job(j) then
+                for _, ref in ipairs(j.items) do
+                    if ref.item then t[ref.item.id] = j.id end
+                end
+            end
+            link = link.next
+        end
+        return t
+    end)
+    return ok and type(out) == 'table' and out or nil
+end
+
+function try_of(d, item_id)
+    for i, t in ipairs(type(d.tries) == 'table' and d.tries or {}) do
+        if type(t) == 'table' and int(t.item) == item_id then return t, i end
+    end
+    return nil
+end
+
+-- a job made for item_id onto building_id remembered (the count of jobs made for it goes up)
+function note_try(item_id, building_id, job_id)
+    local d = registry()
+    local t, i = try_of(d, item_id)
+    if i then table.remove(d.tries, i) end
+    local at
+    pcall(function() at = U.abs_tick() end)
+    local rec = {item = item_id, building = building_id, job = job_id, at = at, n = (t and int(t.n) or 0) + 1}
+    table.insert(d.tries, rec)
+    while #d.tries > TRIES_MAX do table.remove(d.tries, 1) end
+    save(d)
+    return rec
+end
+
+-- job `jid` still waiting: true / false / nil (can't tell). DF takes a cancelled
+-- job off its building's jobs, so the building's list answers when readable.
+function job_alive(jid, b, by_item, item_id)
+    jid = int(jid)
+    if not jid then return nil end
+    if by_item and by_item[item_id] == jid then return true end
+    if b then
+        local ok, found = pcall(function()
+            for _, j in ipairs(b.jobs) do if j.id == jid then return true end end
+            return false
+        end)
+        if ok then return found end
+    end
+    if by_item then return false end
+    return nil
+end
+
+-- the id of a put-on-display job waiting for this item (onto b or anywhere), else nil
+function pending_job(it, b, by_item, d)
+    local found
+    pcall(function()
+        for _, j in ipairs(b.jobs) do
+            if is_display_job(j) and job_has_item(j, it.id) then found = j.id; return end
+        end
+    end)
+    if found then return found end
+    if by_item and by_item[it.id] then return by_item[it.id] end
+    local t = try_of(d or registry(), it.id)
+    if t and int(t.job) then
+        local tb = int(t.building) and df.building.find(int(t.building)) or nil
+        if job_alive(t.job, tb, by_item, it.id) then return int(t.job) end
+    end
+    return nil
+end
+
+WHY_WORDS = {
+    job_pending = 'its put-on-display job waits for a hauler',
+    job_gone = 'its put-on-display job is gone (cancelled, or the item never placed)',
+    in_container = 'it lies in a container (a bin or chest)',
+    held = 'someone holds it',
+    in_job = 'another job holds it',
+    forbidden = 'it is forbidden',
+    owned = 'a dwarf owns it',
+    written = 'it is a book or scroll: a bookcase is for those, not a pedestal',
+    gear = 'it is a squad\'s gear',
+    in_building = 'a building holds it',
+    unreachable = 'it or its display is out of the citizens\' reach',
+    near_danger = 'it or its display is near a danger',
+}
+local STATE_WHY = {carried = 'held', in_job = 'in_job', forbidden = 'forbidden', owned = 'owned',
+                   written = 'written', gear = 'gear', in_building = 'in_building'}
+
+-- (item5) why one of the AI's artifacts is not on display: (codes, the try's facts); readable parts only
+function why_not(it, st, d, by_item)
+    local codes, info = {}, {}
+    local t = try_of(d, it.id)
+    local tb = t and int(t.building) and df.building.find(int(t.building)) or nil
+    local pend = by_item and by_item[it.id] or nil
+    if not pend and t and job_alive(t.job, tb, by_item, it.id) then pend = int(t.job) end
+    if t then
+        info.tries, info.job_id, info.building_id, info.at = int(t.n), int(t.job), int(t.building), int(t.at)
+    end
+    if pend then
+        info.pending, info.job_id = true, pend
+        table.insert(codes, 'job_pending')
+    elseif t and job_alive(t.job, tb, by_item, it.id) == false then
+        info.pending = false
+        table.insert(codes, 'job_gone')
+    end
+    if STATE_WHY[st] and not (st == 'in_job' and pend) then table.insert(codes, STATE_WHY[st]) end
+    if st == 'loose' then
+        local okc, c = pcall(dfhack.items.getContainer, it)
+        if okc and c then table.insert(codes, 'in_container') end
+        if tb then
+            local okg, g = pcall(haul_guard, it, tb)
+            if okg and g then table.insert(codes, g:find('danger') and 'near_danger' or 'unreachable') end
+        end
+    end
+    return codes, info
+end
+
 -- --- the report ----------------------------------------------------------------
 
 function report()
@@ -423,8 +573,9 @@ function report()
     for _, r in ipairs(rooms) do r.displays = by_zone[r.zone_id] or 0 end
 
     local assigned = assigned_ids()
+    local by_item = display_jobs_by_item()          -- (item5) the put-on-display jobs waiting
     local arts, counts = {}, {total = 0, mine = 0, displayed = 0, loose = 0, mine_loose = 0, claimed = 0,
-                                 displayed_open = 0, at_risk = 0}
+                                 displayed_open = 0, at_risk = 0, display_pending = 0, display_gone = 0}
     for _, it in ipairs(artifact_items()) do
         local a = record_of(it)
         local aid = a and int(a.id)
@@ -448,6 +599,19 @@ function report()
             if nh > 0 then row.sought = nh end
             if #cl > 0 or nh > 0 then counts.at_risk = counts.at_risk + 1 end
             if mine then counts.mine = counts.mine + 1 end
+            -- (item5) why the AI's one isn't on display, where readable
+            if mine and st ~= 'displayed' then
+                local okw, codes, info = pcall(why_not, it, st, d, by_item)
+                if okw and type(codes) == 'table' and #codes > 0 then
+                    row.why_not = codes
+                    local w = {}
+                    for i = 1, math.min(3, #codes) do table.insert(w, WHY_WORDS[codes[i]] or codes[i]) end
+                    row.why = table.concat(w, '; ')
+                end
+                if okw and type(info) == 'table' and next(info) then row.display = info end
+                if okw and info and info.pending then counts.display_pending = counts.display_pending + 1 end
+                if okw and codes and codes[1] == 'job_gone' then counts.display_gone = counts.display_gone + 1 end
+            end
             if st == 'displayed' then
                 counts.displayed = counts.displayed + 1
                 local disp = dset[bid]
@@ -480,8 +644,11 @@ function report()
     end)
     local api = {display_job = false}
     pcall(function() api.display_job = df.job_type.PutItemOnDisplay ~= nil end)
+    local read_at
+    pcall(function() read_at = U.abs_tick() end)     -- (item5) when read (the brain: a later report than its try)
     return {artifacts = arts, counts = counts, displays = displays, rooms = rooms, free = free,
-            first_id = first < math.maxinteger and first or nil, api = api}
+            first_id = first < math.maxinteger and first or nil, api = api, read_at = read_at,
+            jobs_read = by_item ~= nil}
 end
 
 -- --- the actions -----------------------------------------------------------------
@@ -552,6 +719,12 @@ function display_artifact(o, dry_run)
     end
     if not built(b) then return reject('that display is not built yet') end
     local kind, n = display_state(b)
+    -- (item5) one job at a time for an item: a second one is never made while one waits
+    local pj = pending_job(it, b, display_jobs_by_item(), d)
+    if pj then
+        return {ok = true, already = true, job_id = pj, item_id = it.id, building_id = b.id, kind = kind,
+                note = 'its put-on-display job ' .. tostring(pj) .. ' still waits: no second one made'}
+    end
     local cap = CAP[kind] or 1
     local waiting = 0
     pcall(function()
@@ -586,6 +759,7 @@ function display_artifact(o, dry_run)
     end
     dfhack.job.linkIntoWorld(job, true)
     b.jobs:insert('#', job)
+    local okt, t = pcall(note_try, it.id, b.id, job.id)      -- (item5) followed in the next reports
     return {ok = true, job_id = job.id, item_id = it.id, building_id = b.id, kind = kind,
-            name = words(a.name)}
+            name = words(a.name), tries = okt and t and t.n or nil}
 end
