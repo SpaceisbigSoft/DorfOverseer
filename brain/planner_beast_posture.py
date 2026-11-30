@@ -73,10 +73,10 @@ def fight_on(s: dict, memory, cfg: dict | None, ids=None) -> bool:
     (fight_or_hide's own no flip-flop: it goes on down to three quarters of
     its bar). (FB fix, the 0.105.141 verifier's 3) Only a fight the military
     rules marked melee (_note_fight(melee=True)) on the same beasts (`ids`;
-    an old record without ids: its kind keys), and while a melee squad still
-    has a kill order on one of them: the crossbows' post or kill order
+    an old record without ids: any): the crossbows' post or kill order
     (_no_melee_beasts) notes a ranged fight, which never lowers the 2x bar
-    (1.1x, the crossbows engage, the next cycle: still no melee)."""
+    (1.1x, the crossbows engage, the next cycle: still no melee). Not tied to
+    the squads' kill orders in the report (one cycle behind the orders)."""
     from planner_core import TICKS_PER_DAY, abs_tick
     f = getattr(memory, "fight", None)
     if not (isinstance(f, dict) and f and f.get("melee") is True):
@@ -91,9 +91,7 @@ def fight_on(s: dict, memory, cfg: dict | None, ids=None) -> bool:
     if not want:
         return True
     had = {i for i in _l(f.get("ids")) if isinstance(i, int)}
-    if had and not had & want:
-        return False
-    return bool(melee_on(s, want))
+    return not had or bool(had & want)
 
 
 def melee_on(s: dict, ids) -> set:

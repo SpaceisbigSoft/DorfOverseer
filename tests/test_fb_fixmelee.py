@@ -95,7 +95,7 @@ def _():
     assert PBP.clear_odds({"ratio": 1.1}, {}, going=PBP.fight_on(s, m, {}, {900}))[0] is False
 
 
-@test("fight_on: only a melee fight on the same beasts with a melee squad still on them")
+@test("fight_on: only a melee fight, on the same beasts")
 def _():
     from test_fb_melee import fort as ffort
     s = ffort(FB, 1.5, kill=[900])
@@ -104,8 +104,7 @@ def _():
     assert m.fight["melee"] is True and m.fight["ids"] == [900]
     assert PBP.fight_on(s, m, {"fight_freeze_days": 3}, {900})
     assert not PBP.fight_on(s, m, {"fight_freeze_days": 3}, {901})          # another beast
-    s_none = ffort(FB, 1.5)                                                # no melee squad on it now
-    assert not PBP.fight_on(s_none, m, {"fight_freeze_days": 3}, {900})
+    assert PBP.melee_on(s, {900}) and not PBP.melee_on(ffort(FB, 1.5), {900})
     assert not PBP.fight_on(later(s, 4), m, {"fight_freeze_days": 3}, {900})   # over 3 days
     m2 = Memory()
     _note_fight(s, m2, [FB])                                              # a ranged record
