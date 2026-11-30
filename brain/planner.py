@@ -1049,9 +1049,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_location_access_rule, s, memory, cfg, proposals, notes)   # (0.105.12)
         _guard(_anvil_rule, s, cfg, proposals, notes)
         _guard(_excess_shops_rule, s, cfg, proposals)
-        _guard(_water_rules, s, cfg, proposals, notes)
+        _guard(_water_rules, s, cfg, proposals, notes, memory)
         _guard(_cistern_rule, s, memory, cfg, proposals, notes, rules_)
-        _guard(_winter_water_rule, s, memory, cfg, proposals, notes, rules_)   # (r1 g3) water in winter
+        _guard(_winter_water_rule, s, memory, cfg, proposals, notes, rules_)   # (r1 g3) winter
         _guard(_waterworks_rule, s, memory, cfg, proposals, notes)    # (0.105.0)
         _guard(_feeder_rule, s, cfg, proposals)
         _guard(_stone_rule, s, memory, cfg, proposals, notes)

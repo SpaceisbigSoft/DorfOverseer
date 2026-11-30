@@ -163,6 +163,15 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
             notes.append(f"{_where(r, off)} is stranded in the cavern under cavern well {w.get('project_id')}, but a "
                          f"danger is {danger} tiles from them: the way up is opened once it is gone")
             continue
+        # (fix148 W4) the bridge found no way to dig to them from this well (no rock, too
+        # deep): said, not asked again until they move or the well changes (it asked every ~24 s)
+        from planner_water_facts import rescue_no_way
+        nw = rescue_no_way(memory, r, w)
+        if nw:
+            notes.append(f"{_where(r, off)} is stranded in the cavern under cavern well {w.get('project_id')}, and "
+                         f"no way up can be dug from the well ({str(nw.get('why') or 'no way')[:120]}): asked "
+                         "again when they move or the well changes")
+            continue
         proposals.append(Proposal("well_rescue",
                                   {"type": "well_rescue", "x": r["x"], "y": r["y"], "z": r["z"],
                                    "project_id": w.get("project_id")},

@@ -439,6 +439,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_thirst", note_thirst, p, r, memory, now)                        # (R1 g2) the thirst remedies' answers
         _hook("note_switch", note_switch, p, r, state, memory)                      # (F2a) a Switch's flip that went
         _hook("note_caravan_try", _caravan_try, p, r, memory, now)                 # (0.105.97) a stuck caravan's step and answer
+        from planner_water_facts import note_water_facts as _water_facts   # (fix148) local: no new global
+        _hook("note_water_facts", _water_facts, p, r, state, memory, now)            # (fix148 W4/W5) no way, map facts
         a = p.action if isinstance(p.action, dict) else {}
         _hook("squads", _squads, p, r, ok, a)
         _hook("booked", _booked, p, r, ok, a)      # the cooldown and the log, after the hooks as before
@@ -467,7 +469,7 @@ RECORD_STEPS = ("brief_timeout", "note_labor_given", "record_outcome", "note_ref
                 "note_construct", "note_reserve_swap", "note_gate_stuck", "note_way_out", "note_cleanup",
                 "note_captives", "note_order_loop", "note_mood_help", "note_syndromes", "note_food_level",
                 "note_training", "note_stuck", "note_holdfast", "note_contact_sent", "note_keep_in", "note_quarry_dug",
-                "note_zone_full", "note_design", "note_thirst", "note_caravan_try", "squads", "booked", "starts", "asked", "done", "gate",
+                "note_zone_full", "note_design", "note_thirst", "note_caravan_try", "note_water_facts", "squads", "booked", "starts", "asked", "done", "gate",
                 "done2", "alarm", "tools")
 
 

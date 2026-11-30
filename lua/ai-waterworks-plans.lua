@@ -104,14 +104,22 @@ end
 
 local function moat_for(river, river_z2, feed_max, opts, es)
     local why
+    -- (fix148 W5) every side of every gate refused because the river is not
+    -- one level under its ground: a fact of the map (`permanent` to the brain)
+    local n_sides, n_level = 0, 0
     for _, e in ipairs(es) do
         local sides = moat_sides(e)
-        if #sides == 0 then why = why or 'the gate has no open ground outside it (on its level or up its stair)' end
+        if #sides == 0 then
+            why = why or 'the gate has no open ground outside it (on its level or up its stair)'
+            n_sides = n_sides + 1
+        end
         for _, side in ipairs(sides) do
         local dir = side.dir
+        n_sides = n_sides + 1
         do
             local z = side.z
             if river.z ~= z - 1 then
+                n_level = n_level + 1
                 why = why or ('the river\'s water is not one level under the ground at the gate (river at elevation %d, '
                               .. 'ground %d): a moat there would overflow or stay dry'):format(ez(river.z), ez(z))
                 goto next
@@ -201,7 +209,7 @@ local function moat_for(river, river_z2, feed_max, opts, es)
         ::next::
         end
     end
-    return nil, why or 'no gate fit for a moat'
+    return nil, why or 'no gate fit for a moat', nil, (n_sides > 0 and n_level == n_sides) or nil
 end
 
 function plan_moat(opts)
@@ -538,7 +546,9 @@ function plan_irrigation()
     if far_out then
         return nil, (why and (why .. '; ') or '') .. 'the search for a far farm room ran out of time: tried again later', true
     end
-    return nil, why or 'no still, fresh water beside solid rock under a fort level within reach'
+    -- (fix148 W5) no site at all (no other reason met): a fact of the map
+    if why then return nil, why end
+    return nil, 'no still, fresh water beside solid rock under a fort level within reach', nil, true
 end
 
 -- Magma: a 5x5 room on the level over the magma, a stair down to it from the
@@ -700,6 +710,10 @@ MAGMA_RANK = {pipe = 0, volcano = 0, pool = 0, surface = 1, cavern = 2, sea = 3}
 -- out, one deeper than MAGMA_STAIR_MAX too; the planned dig itself is
 -- walked for a cavern, an aquifer or other liquid beside it
 -- (far_route_check), and the plan's `source.opens_cavern` says what it found.
+-- (fix148 W5) magma_at's answers that are facts of the map (no dig changes them)
+MAGMA_FACTS = {['the magma is not below the fort'] = true, ['the magma is too deep for a stair'] = true,
+               ['no solid rock between the magma and a workshop site within reach'] = true}
+
 function plan_magma(shop, opts)
     shop = MAGMA_SHOPS[shop] and shop or 'MagmaForge'
     opts = type(opts) == 'table' and opts or {}
@@ -709,6 +723,7 @@ function plan_magma(shop, opts)
     local w = water_survey()
     local m = w and w.magma and w.magma.top_nearest
     local cands, why, held = {}, nil, nil
+    local cav_held, n_fact = false, 0     -- (fix148 W5) a body the switch keeps out; the candidates' facts
     local blocked_why, wet_cands = nil, {}
     if m then table.insert(cands, {m = m}) end
     for _, b in ipairs(far_sources(w, function(b) return b.kind == 'magma' end, nil, function(b)
@@ -729,6 +744,7 @@ function plan_magma(shop, opts)
             blocked_why = blocked_why or ('the %s magma: %s'):format(tostring(b.magma), tostring(b.blocked))
         elseif b.magma == 'cavern' and not allow then
             -- a pool in a cavern: reaching it opens the cavern, whatever the way
+            cav_held = true
             held = held or ('the %s magma %d tiles off: reaching it opens %s (the cavern switch does not allow it)')
                 :format(tostring(b.magma), tonumber(b.d) or 0, tostring(b.opens_cavern or b.cavern or 'a cavern'))
         elseif m and t.x == m.x and t.y == m.y and t.z == m.z then
@@ -747,6 +763,7 @@ function plan_magma(shop, opts)
     end
     for _, c in ipairs(cands) do
         local p, w1 = magma_at(c.m, shop, fb, c.b and allow)
+        if not p and MAGMA_FACTS[w1] then n_fact = n_fact + 1 end
         if p and c.b then
             local deep = c.b.magma == 'sea' or c.b.magma == 'underworld'
             local zw = c.m.z + 1
@@ -774,7 +791,7 @@ function plan_magma(shop, opts)
         why = why or (c.b and (('the %s magma: '):format(tostring(c.b.magma)) .. tostring(w1)) or w1)
     end
     -- (R29 W3) what the tried sites said first: the survey's estimate last
-    return nil, why or held or blocked_why
+    return nil, why or held or blocked_why, nil, (n_fact == #cands and not cav_held) or nil
 end
 
 PLANNERS = {moat = plan_moat, pump = plan_pump, irrigation = plan_irrigation, magma = plan_magma}

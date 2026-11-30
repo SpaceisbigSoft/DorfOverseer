@@ -253,7 +253,11 @@ def _water_traffic_rule(s: dict, proposals: list) -> None:
     # (0.104.139) every level the water spans (z1..z2), not its top only: the
     # pond by Teacheroar's main stair is z168-170, and 32 drowned at z168
     # (review) the top three of each body, so a body higher up never pushes the low pond out
-    levels = sorted({z for b in _l(w.get("bodies")) if isinstance(b, dict)
+    # (fix148) only the bodies that reach within the bridge's radius of the fort's
+    # middle (it looks 60 tiles round it: "no water or ice on those levels" for a
+    # level taken from a body further off; fa47f910, 33a86409)
+    from planner_water_facts import WATER_TRAFFIC_RADIUS, within_traffic
+    levels = sorted({z for b in _l(w.get("bodies")) if isinstance(b, dict) and within_traffic(b, mid)
                      and isinstance(b.get("z2"), int) and b["z2"] >= mid["z_high"] - 4
                      for z in range(max(int(b["z1"] if isinstance(b.get("z1"), int) else b["z2"]), int(b["z2"]) - 2),
                                     int(b["z2"]) + 1)},
@@ -264,7 +268,7 @@ def _water_traffic_rule(s: dict, proposals: list) -> None:
     # (0.104.139) drowning only: SUFFOCATE is strangling (356 of Teacheroar's were)
     drowned = int(deaths.get("DROWN") or 0)
     proposals.append(Proposal("water_traffic", {"type": "restrict_water", "levels": levels, "x": mid["x"],
-                                                "y": mid["y"], "radius": 60},
+                                                "y": mid["y"], "radius": WATER_TRAFFIC_RADIUS},
                               ("dwarves drowned this year or last (" + str(drowned) + "): " if drowned else "")
                               + "water near the surface freezes and thaws under the dwarves: restrict traffic "
                               "over it so paths go round", 2 if drowned else 6))
@@ -337,14 +341,17 @@ def water_summary(w: dict, elev: int = 0, map_: dict | None = None) -> str:
     return "; ".join(parts) if parts else "no water near the fort"
 
 
-def _water_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
+def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """The water survey (lua/ai-water.lua): once a season, and its summary.
-    It is what later water work (cisterns, channels, moats, pumps) reads."""
+    It is what later water work (cisterns, channels, moats, pumps) reads.
+    (fix148 X3) memory: the real hours between whole surveys."""
     w = s.get("water")
     if not isinstance(w, dict) or "error" in w:
         return
     now = abs_tick(s)
     tick = w.get("tick")
+    from planner_water_facts import survey_real_wait, survey_hours   # (fix148 X3)
+    real_wait = survey_real_wait(s, memory, cfg)
     def survey() -> dict:
         act = {"type": "survey_water"}
         if cfg["cistern_tunnel_max"] != 30:          # (0.105.3) the cistern's tunnel may reach further
@@ -361,6 +368,10 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             act["seconds"] = float(sl)
         proposals.append(Proposal("water", act,
                                   "the water survey goes on (a slice a cycle, so the game doesn't stall)", 7))
+    elif (w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]) and real_wait > 0:
+        notes.append(f"the water survey is due by game time, but the last whole survey was under "
+                     f"{survey_hours(cfg):g} real hours ago: the next in about {int(real_wait // 60) + 1} real "
+                     "minutes (each survey stalls the game a little)")
     elif w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]:
         proposals.append(Proposal("water", survey(),
                                   "survey the water near the fort (rivers, pools, caverns, aquifer, magma)", 7))

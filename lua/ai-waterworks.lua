@@ -45,6 +45,7 @@ MAGMA_REACH = 10        -- the workshop's pit this near the magma
 MAGMA_STAIR_MAX = 60    -- levels of stair down to the magma at most
 PATH_MAX = 400          -- tiles the water may reach (outside, for a moat)
 FILL_STALL_DAYS = 28    -- (0.105.33) filling with no rise this long: held, said why
+PLUG_BLOCK_DAYS = 14    -- (fix148) the plug waited this long on a building not its own: the work held, said why
 REOPEN_AFTER_DAYS = 3   -- (0.105.33) a shut floodgate opened again no sooner than this
 SHUTS_MAX = 3           -- (0.105.33) shut this often for a flood (within SHUTS_WINDOW_DAYS): held, then retired by the AI
 SHUTS_WINDOW_DAYS = 28  -- (0.105.36) only the shuts this recent count (floods years apart don't add up)
@@ -638,6 +639,25 @@ end
 -- bypassed: refused (0.105.33). Refuses at a citizen, workshop, bed,
 -- stockpile or other building, the fort's inside (a moat), or any tile
 -- outside the plan underground. {ok, tiles, outside, why, at}
+-- (fix148) the tiles of a work's own buildings, with what occupants() calls
+-- each: {k, what}
+function own_buildings(p)
+    local out = {}
+    if type(p.gate) == 'table' and p.gate.x then
+        table.insert(out, {k = key(p.gate.x, p.gate.y, p.gate.z), what = 'a building (floodgate)'})
+    end
+    for _, b in ipairs(p.builds or {}) do
+        if type(b) == 'table' and b.x and type(b.kind) == 'string' then
+            local w = math.tointeger(tonumber(tostring(b.text or ''):match('%((%d+)x%d+%)'))) or 1
+            local h = math.tointeger(tonumber(tostring(b.text or ''):match('%(%d+x(%d+)%)'))) or 1
+            for x = b.x, b.x + w - 1 do for y = b.y, b.y + h - 1 do
+                table.insert(out, {k = key(x, y, b.z), what = 'a building (' .. b.kind:lower() .. ')'})
+            end end
+        end
+    end
+    return out
+end
+
 function path_check(p)
     local planned, wet = {}, {}
     for _, c in ipairs(p.tiles) do planned[key(c.x, c.y, c.z)] = true end
@@ -647,6 +667,12 @@ function path_check(p)
         box.x2, box.y2, box.z2 = math.max(box.x2, c.x + 30), math.max(box.y2, c.y + 30), math.max(box.z2, c.z + 1)
     end
     local occ = occupants(box)
+    -- (fix148) the work's own floodgate on its gate tile (and its own builds,
+    -- the moat's bridge) are never "in the way" of its own water: once built
+    -- they stood in its path (the plug's walk at the filling stage)
+    for _, own in ipairs(own_buildings(p)) do
+        if occ[own.k] == own.what then occ[own.k] = nil end
+    end
     local seen, queue, head, outside_n = {}, {}, 1, 0
     local function refuse(why, x, y, z)
         return {ok = false, tiles = #queue, why = why, at = {x = x, y = y, z = z, e = ez(z)}}
