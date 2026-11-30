@@ -60,6 +60,10 @@ ALARM_CONFIG = {
     # (fix148 S1) a cavern beast doesn't raise it again this many real seconds after
     # the AI lowered it for the same beast (beside the game-tick cooldown: both)
     "alarm_cavern_cooldown_s": 900,
+    # (fix149) an alarm raised for a cavern beast and the citizens in its cavern
+    # comes down only once the beast is gone, or nobody has been in its cavern
+    # this many REAL seconds (one stepping out and back doesn't end it)
+    "alarm_cavern_clear_s": 300,
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -136,6 +140,8 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     ons = [p for p in proposals if p.action == ON]
     if ons and not alert_on:
         _govern_raises(s, memory, cfg, proposals, notes, g, now, ons)
+    # 2b. (fix149) a lower whose reason doesn't cover the raise's cause waits for that cause to end
+    _cause_holds(s, memory, cfg, proposals, notes, alert_on)
     # 3. (F2a) the planner's one Switch: the alarm flips at most once a hold
     _alarm_switch(s, memory, cfg, proposals, notes, alert_on)
 
@@ -173,6 +179,102 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     proposals[:] = [p for p in proposals if p not in gone]
     notes.append(f"the alarm stays {'down' if alert_on is False else 'up'} a while yet: it changed a moment ago "
                  f"({sw.held_words()}); it would have gone {'up' if signal else 'down'}: {gone[0].reason[:80]}")
+
+
+def _cavern_who(reason: str) -> tuple[str, str]:
+    """(beast's name, layer) from a cavern raise's reason: "Simo, Forgotten
+    Beast (forgotten beast, in Cavern1) is about and 15 citizen(s) are in the
+    caverns (...)" -> ("Simo, Forgotten Beast", "Cavern1")."""
+    who = str(reason or "").split(" is about", 1)[0].strip()
+    name, layer = who, ""
+    if who.endswith(")") and " (" in who:
+        name, inner = who[:-1].split(" (", 1)
+        for bit in inner.split(","):
+            bit = bit.strip()
+            if bit.startswith("in "):
+                layer = bit[3:].strip()
+    return name.strip(), layer
+
+
+def covers_cause(cause: str, reason: str) -> bool:
+    """(fix149) Does a lowering's reason speak to the cause the alarm was
+    raised for? The all clear counts enemies that can reach the dwarves only;
+    for a cavern beast only the caverns' own let-downs (their caps) do."""
+    if cause == "cavern":
+        return "for citizens in the caverns" in str(reason or "")
+    return True
+
+
+def cavern_cause_state(s: dict, cfg: dict, on: dict) -> tuple[str, int, str] | None:
+    """(fix149) The cavern cause now: (beast's name, citizens in its cavern,
+    its layer), (name, 0, layer) with nobody there, ("", 0, "") with the beast
+    gone (dead, caged, lured off); None when the deep report wasn't read
+    (can't be told: the lowering goes as before)."""
+    from planner_threats import cavern_great, cavern_down, cavern_at_risk, deep_read
+    if not deep_read(s):
+        return None
+    from planner_unseen import unseen_great
+    name, layer = on.get("beast") or "", on.get("layer") or ""
+    rows = [x for x in cavern_great(s) + unseen_great(s) if isinstance(x, dict)]
+    named = [x for x in rows if str(x.get("name") or "") == name] if name else []
+    if not named and (not name or name.startswith("a ")):
+        # an unnamed beast ("a great beast", "a Forgotten Beast"): any great danger in its layer
+        named = [x for x in rows if not layer or x.get("layer") in (None, "", layer)]
+    if not named:
+        return "", 0, ""
+    t = s.get("threats") if isinstance(s.get("threats"), dict) else {}
+    deep = s.get("deep") if isinstance(s.get("deep"), dict) else {}
+    caverns = [c for c in deep.get("caverns") or [] if isinstance(c, dict)]
+    down = cavern_down(t, caverns)
+    there = cavern_at_risk(down, named, caverns) if down else []
+    where = str(named[0].get("layer") or layer or "the caverns")
+    return str(named[0].get("name") or name or "a great beast"), len(there), where
+
+
+def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
+    """(fix149) An alarm comes down only when the cause it went up for no
+    longer holds. C (30 Nov, 0.105.148): raised for a forgotten beast in
+    Cavern1 with 15 citizens there, lowered 600 s later (the off-hold's end)
+    by the all clear ("no threat has been able to reach the dwarves"), which
+    counts enemies in reach only; raised again minutes later, all day. A
+    cavern beast's alarm now waits for the beast gone (dead, caged, lured
+    off) or nobody in its cavern for `alarm_cavern_clear_s` real seconds.
+    Books the time the cavern was first seen empty (alarm_gov["on"]); never
+    touches a raise."""
+    if memory is None or not alert_on or not getattr(memory, "ai_alert_raised", False):
+        return
+    g = _gov(memory)
+    on = g.get("on") if isinstance(g.get("on"), dict) else {}
+    if on.get("cause") != "cavern":
+        return
+    now_s = wall_now(s)
+    st = cavern_cause_state(s, cfg, on)
+    holds, word = False, ""
+    if st is not None:
+        name, n, where = st
+        if name and n:
+            holds = True
+            word = f"{name} still in {where} with {n} citizen(s) there"
+            if "clear_wall" in on:
+                on = {k: v for k, v in on.items() if k != "clear_wall"}
+                memory.alarm_gov = dict(g, on=on)
+        elif name:
+            cw = on.get("clear_wall")
+            if not _num(cw) or cw > now_s:
+                cw = now_s
+                memory.alarm_gov = dict(g, on=dict(on, clear_wall=cw))
+            hold = _c(cfg, "alarm_cavern_clear_s")
+            if now_s - cw < hold:
+                holds = True
+                word = (f"{name} still in {where}; nobody has been there for {int(now_s - cw)} s only "
+                        f"(held {int(hold)} s, so one stepping out and back doesn't end it)")
+    if not holds:
+        return
+    offs = [p for p in proposals if p.action == OFF and not covers_cause("cavern", p.reason)]
+    if not offs:
+        return
+    proposals[:] = [p for p in proposals if p not in offs]
+    notes.append(f"the alarm stays: {word} (it would have come down: {offs[0].reason[:80]})")
 
 
 def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
@@ -330,6 +432,9 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
     if on:
         cause, key = alarm_cause(reason)
         g["on"] = {"tick": now, "cause": cause, "key": key, "why": str(reason or "")[:100]}
+        if cause == "cavern":
+            # (fix149) the beast and its layer kept: the alarm comes down when they no longer hold
+            g["on"]["beast"], g["on"]["layer"] = _cavern_who(reason)
         if cause in GOVERNED:
             g["month"] = {"m": now // TICKS_PER_MONTH, "n": _month_count(g, now) + 1}
     else:
