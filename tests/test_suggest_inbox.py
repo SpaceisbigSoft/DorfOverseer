@@ -259,5 +259,61 @@ def _():
         assert _hits_by(SI.scan({"A": empty}, {}, *DAY), "repeat_no_effect")
 
 
+FIX = ROOT / "tests" / "fixtures" / "suggest_inbox_c.jsonl"     # real rows from fort C, 29 Nov 21:00-01:00
+
+
+def _real():
+    rows = [json.loads(x) for x in FIX.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return [(X(r), r) for r in rows]
+
+
+@test("real C rows: display_artifact and weave_silk_cloth (a new job/order id each time) fire; survey_water, "
+      "refresh_shelter (the same answer every cycle) don't")
+def _():
+    hits = SI.detect_fort("C", _real())
+    rep = {h["rule"]: h for h in _hits_by(hits, "repeat_no_effect")}
+    assert set(rep) == {"artifact_display", "mood_reserve"}, sorted(rep)
+    assert rep["artifact_display"]["extra"]["fresh"] == "job_id" and rep["mood_reserve"]["extra"]["fresh"] == "order_id"
+    assert not _hits_by(hits, "never_settles")
+    # the same idempotent sweep every cycle for hours: never_settles, ranked after the rest
+    sweep = [r for _, r in _real() if r["action"]["type"] == "survey_water"][0]
+    many = [dict(sweep, time=(T0 + timedelta(seconds=80 * i)).isoformat()) for i in range(SI.SETTLE_MIN)]
+    ns = _hits_by(SI.detect_fort("C", [(X(r), r) for r in many]), "never_settles")
+    assert len(ns) == 1 and ns[0]["rule"] == sweep["rule"]
+    store = {"version": 1, "entries": {}}
+    SI.merge(store, ns + hits, T0)
+    assert SI._sorted_open(store)[-1]["detector"] == "never_settles"
+
+
+@test("real C rows: well_shaft's per-well stage closed at 23:08:58, opened at 23:09:40 is ONE flip over the 5 wells; "
+      "civ_alert's on/off flips")
+def _():
+    hits = SI.detect_fort("C", _real())
+    fl = {h["rule"]: h for h in _hits_by(hits, "flip")}
+    assert {"well_shaft", "threat_alert"} <= set(fl), sorted(fl)
+    w = fl["well_shaft"]
+    assert "42 s" in w["title"] and "5 subjects" in w["title"], w["title"]
+    assert w["key"] == "flip|well_shaft|well_shaft:stage[list,project_id]", w["key"]
+    # only the two real rows, no earlier open: the result's "was" gives the state before
+    two = [(t, r) for t, r in _real() if r["rule"] == "well_shaft" and r["time"] >= "2026-11-29T23:08"]
+    assert len(two) == 2 and _hits_by(SI.detect_fort("C", two), "flip")
+    assert "civ_alert" in fl["threat_alert"]["title"] and fl["threat_alert"]["extra"]["changes"] >= SI.FLIP_CHANGES
+
+
+@test("real C rows: seal_cavern's lines for two beasts give one phrase set (asides, quoted names out); a warning said "
+      "mostly on refused rows is left to the refusal streak")
+def _():
+    seal = [r for _, r in _real() if r["rule"] == "seal_cavern"]
+    assert len(seal) == 2 and seal[0]["reason"].split('"')[1] != seal[1]["reason"].split('"')[1]
+    p0, p1 = (SI._warn_phrases(r["reason"]) for r in seal)
+    assert p0 == p1 and "STILL OPEN: # way down with nothing on them to lock" in p0, (p0, p1)
+    assert SI._warn_phrases('Urist "Ax", Forgotten Beast is still about') == \
+        SI._warn_phrases('Ubur Olon "Cave Fire", Forgotten Beast is still about') == ["<name>, Forgotten Beast is still about"]
+    rows = [_dec(T0 + timedelta(minutes=8 * i), "traps", {"type": "place_traps"},
+                 {"ok": False, "error": "no free floor"}, "STILL BLOCKED: the gate") for i in range(12)]
+    hits = SI.detect_fort("C", [(X(r), r) for r in rows])
+    assert _hits_by(hits, "refusal_streak") and not _hits_by(hits, "same_warning")
+
+
 if __name__ == "__main__":
     finish()

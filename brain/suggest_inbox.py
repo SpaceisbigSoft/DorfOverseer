@@ -15,15 +15,23 @@ by the PC's test runner beside its hourly status, and by hand.
 The detectors (thresholds are the module constants below):
   repeat_no_effect  one rule's same action, same stable arguments (ids kept, job
                     ids/ticks/free text dropped), ok REPEAT_MIN+ times in a real
-                    hour (C: artifact_display's display_artifact, ~44 an hour)
-  flip              one rule's choice (a position or a state) for one subject
-                    (squad_id, building/project ids, else the rule) changing
-                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN, or A->B->A with
-                    B held under FLIP_QUICK_MIN (C: beast_hunt's squad_station
-                    for squad 182; well_shaft closed then opened in 42 s)
-  same_warning      the same warning phrase in a rule's reason (numbers and
-                    bracketed lists taken out) WARN_MIN+ cycles running, over
-                    WARN_SPAN_MIN+ (C: seal_cavern "STILL OPEN: ...")
+                    hour AND its result carrying a new id each time (job_id,
+                    order_id, ...: it made something new and asks again; C:
+                    artifact_display's display_artifact, ~44 an hour)
+  never_settles     the same for any other ok action, at SETTLE_MIN+ in
+                    SETTLE_WINDOW_MIN (every cycle for hours), ranked last:
+                    the routine sweeps (survey_water, census...) stay under it
+  flip              one rule's choice (a position or an on/off state in the
+                    action, else the result's per-item stage, e.g. well_shaft's
+                    wells[{project_id, stage, was}]) for one subject changing
+                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN, or reversed
+                    within FLIP_QUICK_MIN (C: beast_hunt's squad_station for
+                    squad 182; well_shaft closed then opened in 42 s; civ_alert)
+  same_warning      the same warning phrase in a rule's reason (numbers,
+                    bracketed asides and quoted DF names taken out) WARN_MIN+
+                    cycles running, over WARN_SPAN_MIN+ (C: seal_cavern "STILL
+                    OPEN: ..."); left out when said mostly on refused rows of a
+                    rule with a refusal_streak
   refusal_streak    a rule refused with the same error (numbers out) REFUSE_MIN+ times
   quiet             planner_quiet's "quiet rule:" lines (run_digest.quiet_lines)
   deaths            citizen deaths by experiment.death_class: a class with
@@ -59,14 +67,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import experiment as X  # noqa: E402
 import run_digest as RD  # noqa: E402
 
-REPEAT_MIN = 6            # the same ok action this often in a real hour
+REPEAT_MIN = 6            # the same ok action making a NEW thing (a fresh job/order id) this often in a real hour
 REPEAT_WINDOW_MIN = 60
+FRESH_SHARE = 0.8         # ... "fresh": a result id the action doesn't carry, this share of the rows distinct
+SETTLE_MIN = 120          # any other same ok action this often ...
+SETTLE_WINDOW_MIN = 180   # ... inside this window (every cycle for hours): never_settles, ranked last
 FLIP_CHANGES = 3          # choice changes for one subject inside FLIP_WINDOW_MIN
 FLIP_WINDOW_MIN = 15
 FLIP_QUICK_MIN = 5        # A -> B -> A with B held under this long: a flip on its own
 WARN_MIN = 8              # cycles with the same warning phrase, running
 WARN_SPAN_MIN = 60        # ... over at least this much real time
 WARN_GAP_MIN = 30         # a longer silence ends the run
+WARN_KEY_LEN = 90         # a phrase's first chars: a list of counts after it doesn't split the entry
 REFUSE_MIN = 5
 QUIET_MIN = 1             # quiet lines (one counted per real hour per target)
 DEATHS_MIN = 3
@@ -76,12 +88,15 @@ EVIDENCE = 5
 HISTORY = 20
 DEFAULT_HOURS = 24
 
-THRESHOLD = {"repeat_no_effect": REPEAT_MIN, "flip": FLIP_CHANGES, "same_warning": WARN_MIN,
+LOW_RANK = ("never_settles",)   # listed after the rest
+THRESHOLD = {"repeat_no_effect": REPEAT_MIN, "never_settles": SETTLE_MIN, "flip": FLIP_CHANGES, "same_warning": WARN_MIN,
              "refusal_streak": REFUSE_MIN, "quiet": QUIET_MIN, "deaths": DEATHS_MIN}
 
 LOOK = {
     "repeat_no_effect": "an ok action with no effect: check the effect in a later report and back off via "
                         "the attempt ledger (planner_backoff / Memory.repeat_book)",
+    "never_settles": "a sweep that runs every cycle for hours with the same arguments: fine if it is "
+                     "cheap and idempotent; else give it a 'nothing changed' answer and a cooldown",
     "flip": "a choice that keeps changing back: give the choice a hysteresis or a hold time (keep the "
             "last pick unless the new one is clearly better, or for N minutes)",
     "same_warning": "the rule keeps saying the same thing and nothing changes: either act on it (a new "
@@ -99,12 +114,17 @@ VOLATILE = {"job_id", "job_ids", "job", "tick", "ticks", "time", "at", "seq", "c
             "why", "reason", "what", "note", "notes", "text", "words", "label"}
 # the keys a choice is made of (a position or a state)
 CHOICE_KEYS = ("x", "y", "z", "pos", "close", "closed", "open", "opened", "shut", "state", "on", "off",
-               "enabled", "active", "mode", "lock", "locked", "stage", "step")
-WARN_WORDS = re.compile(r"\b(still|can't|cannot|can not|won't|unable|missing|stuck|nothing|failed|"
+               "enabled", "active", "mode", "lock", "locked")       # not step/stage: progress, not a choice
+WARN_WORDS = re.compile(r"\b(still|can't|cannot|can not|won't|unable|missing|stuck|failed|"
                         r"no way|not yet|warning|blocked|short of|out of)\b", re.I)
 _CAPS = re.compile(r"\b[A-Z]{3,}(?:\s+[A-Z]{2,})*\b")
 _DIGITS = re.compile(r"\d+(\.\d+)?")
 _BRACKETS = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
+# a DF name with its quoted nickname (Arstruk Dakësru Gozru "Paddlecrevice the Hellish"): one beast or dwarf
+_NAMED = re.compile(r'(?:[^\s,;:"()]+\s+){0,4}"[^"]{1,60}"')
+WARN_REFUSED_SHARE = 0.8  # a warning said mostly on refused rows is left to that rule's refusal_streak
+# a per-item stage in a result ("opened" is the same state as "open")
+STAGE_SAME = {"opened": "open", "opening": "open", "shut": "closed", "close": "closed", "closing": "closed"}
 
 
 def _norm(text, n=160) -> str:
@@ -147,6 +167,7 @@ def _refused(r) -> bool:
 
 def _hit(detector, rule, subject, title, times, evidence, fort, extra=None):
     key = f"{detector}|{rule}|{_norm(subject)}"
+    title = re.sub(r"\s+", " ", title).replace(" )", ")").strip()
     return {"key": key, "detector": detector, "rule": rule, "title": title, "fort": fort,
             "times": sorted(times), "evidence": evidence[-EVIDENCE:], "extra": extra or {}}
 
@@ -180,7 +201,8 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
         typ = str(act.get("type") or "?")
         r = d.get("result")
         if _refused(r):
-            err = _norm(r.get("error") or r.get("refused") or r.get("rejected") or "refused", 140)
+            err = _norm(_NAMED.sub("<name>", str(r.get("error") or r.get("refused") or r.get("rejected")
+                                                  or "refused")), 140)
             refusals[(rule, err)].append((t, d))
         else:
             params = _sig_params(act)
@@ -188,53 +210,18 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
                 repeat[(rule, typ, json.dumps(params, sort_keys=True, ensure_ascii=False))].append((t, d))
             ids = {k: v for k, v in params.items() if k == "id" or k.endswith("_id")}
             ch = {k: params[k] for k in CHOICE_KEYS if k in params}
-            if not ch and isinstance(r, dict):
-                ch = {k: r[k] for k in ("state", "stage") if isinstance(r.get(k), (str, bool, int))}
             if ch:
                 choices[(rule, typ, json.dumps(ids, sort_keys=True))].append(
-                    (t, json.dumps(ch, sort_keys=True), d))
+                    (t, json.dumps(ch, sort_keys=True), d, None))
+            # the result's own state: per item (well_shaft's wells[{project_id, stage, was}]) or whole
+            for sub, stage, was in _result_stages(r):
+                choices[(rule, typ + ":stage", json.dumps(sub, sort_keys=True))].append(
+                    (t, json.dumps({"stage": stage}), d, json.dumps({"stage": was}) if was else None))
         reason = str(d.get("reason") or "")
         for phrase in _warn_phrases(reason):
             warns[(rule, phrase)].append((t, d))
-
-    for (rule, typ, sig), xs in repeat.items():
-        times = [t for t, _ in xs]
-        top, end = _max_in_window(times, REPEAT_WINDOW_MIN)
-        if top >= REPEAT_MIN:
-            names = ",".join(sorted(json.loads(sig)))
-            hits.append(_hit("repeat_no_effect", rule, f"{typ}[{names}]",
-                             f"{rule}: the same {typ} {sig if len(sig) < 80 else ''} done ok {top}x in a real hour",
-                             times, [_evidence(t, fort, d) for t, d in xs[max(0, end - EVIDENCE + 1):end + 1]],
-                             fort, {"max_per_hour": top}))
-
-    for (rule, typ, ids), xs in choices.items():
-        changes = []                      # index of each row whose choice differs from the one before
-        for i in range(1, len(xs)):
-            if xs[i][1] != xs[i - 1][1]:
-                changes.append(i)
-        if not changes:
-            continue
-        ctimes = [xs[i][0] for i in changes]
-        top, end = _max_in_window(ctimes, FLIP_WINDOW_MIN)
-        quick = []
-        for a, b in zip(changes, changes[1:]):
-            if xs[b][1] == xs[a - 1][1] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN):
-                quick.append((a, b))
-        if top < FLIP_CHANGES and not quick:
-            continue
-        names = ",".join(sorted(json.loads(ids))) or "-"
-        vals = sorted({c for _, c, _ in xs}, key=lambda c: -sum(1 for _, x, _ in xs if x == c))[:2]
-        if top >= FLIP_CHANGES:
-            sel = changes[max(0, end - EVIDENCE + 1):end + 1]
-            how = f"changed {top}x in {FLIP_WINDOW_MIN} min"
-        else:
-            a, b = quick[-1]
-            sel = [a - 1, a, b]
-            how = f"changed and changed back in {int((xs[b][0] - xs[a][0]).total_seconds())} s"
-        hits.append(_hit("flip", rule, f"{typ}[{names}]",
-                         f"{rule}: {typ} {ids if ids != '{}' else ''} {how} ({' / '.join(vals)})",
-                         ctimes, [_evidence(xs[i][0], fort, xs[i][2]) for i in sel], fort,
-                         {"changes": top}))
+    hits += _repeats(fort, repeat)
+    hits += _flips(fort, choices)
 
     for (rule, phrase), xs in warns.items():
         run, best = [], []
@@ -245,6 +232,10 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
             if len(run) >= WARN_MIN and run[-1][0] - run[0][0] >= timedelta(minutes=WARN_SPAN_MIN) \
                     and len(run) >= len(best):
                 best = list(run)
+        refused = sum(1 for _, d in best if _refused(d.get("result")))
+        if best and refused >= WARN_REFUSED_SHARE * len(best) and \
+                sum(len(v) for (r, _), v in refusals.items() if r == rule) >= REFUSE_MIN:
+            best = []
         if best:
             mins = int((best[-1][0] - best[0][0]).total_seconds() // 60)
             hits.append(_hit("same_warning", rule, phrase,
@@ -268,19 +259,151 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
             hits.append(_hit("quiet", rule, target, f"{target[:110]} ({rule} quiet)", [t for t, _ in xs],
                              [f"{t.strftime('%Y-%m-%d %H:%M:%S')} | {fort} | {ln[:200]} | " for t, ln in xs[-EVIDENCE:]],
                              fort))
+    return _combine(hits)
+
+
+def _combine(hits: list) -> list:
+    """One hit per key (a flip on five wells at once is one problem)."""
+    out = {}
+    for h in hits:
+        o = out.get(h["key"])
+        if o is None:
+            out[h["key"]] = h
+            continue
+        o["times"] = sorted(set(o["times"]) | set(h["times"]))
+        o["evidence"] = sorted(set(o["evidence"]) | set(h["evidence"]))[-EVIDENCE:]
+        for k, v in h["extra"].items():
+            if isinstance(v, list):
+                o["extra"][k] = sorted(set(o["extra"].get(k, [])) | set(v))
+    for o in out.values():
+        subs = o["extra"].get("subjects") or []
+        if len(subs) > 1:
+            o["title"] += f" on {len(subs)} subjects: " + "; ".join(subs)[:120]
+    return list(out.values())
+
+
+def _result_stages(r) -> list:
+    """[(subject ids, stage, was)] from a result's per-item stages, or its own state/stage."""
+    out = []
+    if not isinstance(r, dict):
+        return out
+    for k, v in r.items():
+        if not isinstance(v, list):
+            continue
+        for it in v:
+            if isinstance(it, dict) and isinstance(it.get("stage") or it.get("state"), str):
+                sub = {x: y for x, y in it.items() if (x == "id" or x.endswith("_id")) and not isinstance(y, (list, dict))}
+                st = it.get("stage") or it.get("state")
+                was = it.get("was")
+                out.append(({"list": k, **sub}, STAGE_SAME.get(st, st),
+                            STAGE_SAME.get(was, was) if isinstance(was, str) else None))
+    if not out:
+        for k in ("state", "stage"):
+            if isinstance(r.get(k), str):
+                out.append(({}, STAGE_SAME.get(r[k], r[k]), None))
+                break
+    return out
+
+
+def _fresh_id(xs: list, act: dict) -> str:
+    """The result id that is new on (nearly) every row: the action made something new each time."""
+    n = len(xs)
+    cands = Counter()
+    for _, d in xs:
+        r = d.get("result")
+        if isinstance(r, dict):
+            for k, v in r.items():
+                if (k == "id" or k.endswith("_id")) and isinstance(v, (int, str)) and act.get(k) != v:
+                    cands[k] += 1
+    for k, _ in cands.most_common():
+        vals = {d["result"].get(k) for _, d in xs if isinstance(d.get("result"), dict)}
+        if len(vals) >= FRESH_SHARE * n:
+            return k
+    return ""
+
+
+def _repeats(fort: str, repeat: dict) -> list:
+    hits = []
+    for (rule, typ, sig), xs in repeat.items():
+        times = [t for t, _ in xs]
+        names = ",".join(sorted(json.loads(sig)))
+        top, end = _max_in_window(times, REPEAT_WINDOW_MIN)
+        if top < REPEAT_MIN:
+            continue
+        lo = max(0, end - top + 1)
+        fresh = _fresh_id(xs[lo:end + 1], xs[end][1].get("action") or {})
+        shown = sig if len(sig) < 80 else ""
+        if fresh:
+            hits.append(_hit("repeat_no_effect", rule, f"{typ}[{names}]",
+                             f"{rule}: {typ} {shown} done ok {top}x in a real hour, a new {fresh} each time",
+                             times, [_evidence(t, fort, d) for t, d in xs[max(lo, end - EVIDENCE + 1):end + 1]],
+                             fort, {"max_per_hour": top, "fresh": fresh}))
+            continue
+        top, end = _max_in_window(times, SETTLE_WINDOW_MIN)
+        if top >= SETTLE_MIN:
+            hits.append(_hit("never_settles", rule, f"{typ}[{names}]",
+                             f"{rule}: the same {typ} {shown} done ok {top}x in {SETTLE_WINDOW_MIN // 60} h "
+                             f"(never settles)", times,
+                             [_evidence(t, fort, d) for t, d in xs[max(0, end - EVIDENCE + 1):end + 1]],
+                             fort, {"per_window": top}))
+    return hits
+
+
+def _flips(fort: str, choices: dict) -> list:
+    hits = []
+    for (rule, typ, ids), xs in choices.items():
+        changes = []                      # index of each row whose choice differs from the one before
+        prev = {}                         # index -> the choice it changed from
+        for i in range(len(xs)):
+            before = xs[i - 1][1] if i else xs[i][3]
+            if before is not None and xs[i][1] != before:
+                changes.append(i)
+                prev[i] = before
+        if not changes:
+            continue
+        ctimes = [xs[i][0] for i in changes]
+        top, end = _max_in_window(ctimes, FLIP_WINDOW_MIN)
+        quick = []                        # a state reversed within FLIP_QUICK_MIN: into B at a, back at b
+        for a, b in zip(changes, changes[1:]):
+            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN):
+                quick.append((a, b))
+        if top < FLIP_CHANGES and not quick:
+            continue
+        sub = json.loads(ids)
+        names = ",".join(sorted(sub)) or "-"
+        vals = sorted({c for _, c, _, _ in xs}, key=lambda c: -sum(1 for x in xs if x[1] == c))[:2]
+        if top >= FLIP_CHANGES:
+            sel = changes[max(0, end - EVIDENCE + 1):end + 1]
+            how = f"changed {top}x in {FLIP_WINDOW_MIN} min"
+        else:
+            a, b = quick[-1]
+            sel = sorted({max(0, a - 1), a, b})
+            how = f"changed and changed back in {int((xs[b][0] - xs[a][0]).total_seconds())} s"
+        idwords = {k: v for k, v in sub.items() if k != "list"}
+        what = typ.replace(":stage", "'s stage")
+        hits.append(_hit("flip", rule, f"{typ}[{names}]",
+                         f"{rule}: {what} {json.dumps(idwords) if idwords else ''} {how} ({' / '.join(vals)})",
+                         ctimes, [_evidence(xs[i][0], fort, xs[i][2]) for i in sel], fort,
+                         {"changes": top, "subjects": [json.dumps(idwords, sort_keys=True)] if idwords else []}))
     return hits
 
 
 def _warn_phrases(reason: str) -> list:
-    """The warning parts of a reason, numbers and bracketed lists out."""
+    """The warning parts of a reason: bracketed asides, quoted DF names and
+    numbers out first, then a part that still reads as a warning (capitals,
+    WARN_WORDS) is kept, so two beasts' lines give the same phrase."""
     out = []
     for part in re.split(r"(?<=[.;!])\s+|\s+-\s+|;\s*", reason):
-        if not part.strip():
-            continue
-        if _CAPS.search(part) or WARN_WORDS.search(part):
-            p = _norm(_BRACKETS.sub("", part), 120).rstrip(" .;:,")
-            if len(p) >= 8 and p not in out:
-                out.append(p)
+        clean = part
+        for _ in range(4):                      # nested: "(2 door(s) on record)"
+            nxt = _BRACKETS.sub("", clean)
+            if nxt == clean:
+                break
+            clean = nxt
+        full = _norm(_NAMED.sub("<name>", clean), 400)
+        p = full[:WARN_KEY_LEN].rstrip(" .;:,")
+        if len(p) >= 8 and (_CAPS.search(full) or WARN_WORDS.search(full)) and p not in out:
+            out.append(p)
     return out
 
 
@@ -450,6 +573,7 @@ def _sorted_open(store):
     es = [e for e in store["entries"].values() if e.get("state") == "open"]
     es.sort(key=lambda e: e.get("last_seen") or "", reverse=True)
     es.sort(key=lambda e: -int(e.get("count") or 0))
+    es.sort(key=lambda e: e.get("detector") in LOW_RANK)
     return es
 
 
@@ -574,9 +698,9 @@ def main(argv=None) -> int:
         save(a.inbox, store)
         print(f"[{e['id']}] {e['state']}: {e.get('title') or e['key']}")
         return 0
-    es = _sorted_open(store) if a.state == "open" else sorted(
-        (e for e in store["entries"].values() if a.state is None or e.get("state") == a.state),
-        key=lambda e: (e.get("state") != "open", -int(e.get("count") or 0)))
+    es = (_sorted_open(store) if a.state in (None, "open") else []) + sorted(
+        (e for e in store["entries"].values() if e.get("state") != "open" and a.state in (None, e.get("state"))),
+        key=lambda e: -int(e.get("count") or 0))
     for e in es:
         print(f"[{e['id']}] {e['state']:8} x{e['count']:<5} {','.join(e['forts']):6} {e.get('title') or e['key']}")
     if not es:
