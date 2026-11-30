@@ -245,13 +245,20 @@ def queued(state: dict, recipes: set, ai_only: bool = False) -> int:
     """Jobs still to do on matching orders. A repeating order counts its full
     size even between repeats (when amount_left is 0). ai_only: the AI's own
     orders only (DFHack's smelting library has 16 SmeltOre orders that wait
-    for 100 charcoal: they don't count as smelting)."""
+    for 100 charcoal: they don't count as smelting).
+    (fix148 O1) plus the jobs the order has already put on the benches (the
+    bridge's `jobs.n`, the AI's orders only): DF takes amount_left down as it
+    hands a job out, so a one-item order whose job waits read 0 and the
+    "short X and not queued" rules ordered it again (the hospital's bucket)."""
     total = 0
     for o in state["orders"]:
         if ai_only and not o.get("by_ai"):
             continue
         if o.get("recipe") in recipes:
             left = max(0, o.get("amount_left") or 0)
+            jobs = _d(o.get("jobs")).get("n")
+            if isinstance(jobs, int) and not isinstance(jobs, bool) and jobs > 0:
+                left += jobs
             if o.get("repeats"):
                 left = max(left, o.get("amount_total") or 0)
             total += left

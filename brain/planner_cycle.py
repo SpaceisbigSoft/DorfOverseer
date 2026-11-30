@@ -362,6 +362,9 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 del memory.order_watch[k]
 
     _step(orders_seen)
+    if "orders" not in errors:
+        from order_effect import note_orders as _order_effect    # (fix148 O2) local: planner's names stay
+        notes += _step(_order_effect, s, memory, now) or []     # an AI order gone, nothing made: "none"
 
     def pop_seen():
         pop = _d(s.get("dwarves")).get("total")
