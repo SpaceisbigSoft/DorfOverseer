@@ -65,11 +65,20 @@ __all__ = ["weather_of", "weather_danger", "weather_held", "_weather_rules", "_w
 
 TICKS_PER_HOUR = 50
 
+# (fix148 S2) the weather burrow on the planner's one Switch (real seconds: six
+# game hours pass in ~6 s); into PLANNER_CONFIG at import, as planner_alarm's
+WEATHER_SWITCH_CONFIG = {
+    "weather_burrow_hold_s": 600,        # kept in this many real seconds at least before let out
+    "weather_out_absent_s": 300,         # ...and the cloud gone this many real seconds
+}
+PLANNER_CONFIG.update({k: v for k, v in WEATHER_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
+
 
 from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 
 
 from util import is_num as _num  # noqa: E402  (r6 c2) was a copy here
+from planner_switch import wall_now  # noqa: E402  (fix148 S2)
 
 
 def weather_of(s: dict) -> dict:
@@ -123,6 +132,27 @@ def _keep_in_mode(wa: dict, now, cfg: dict) -> bool:
         return False
     failed = wa.get("keep_in_failed")
     return not (isinstance(failed, int) and isinstance(now, int) and 0 <= now - failed < TICKS_PER_DAY)
+
+
+def _burrow_sw(memory, cfg):
+    from planner_switch import Switch
+    return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_c(cfg, "weather_burrow_hold_s"))
+
+
+def _burrow_rec(memory, cfg) -> dict:
+    return _burrow_sw(memory, cfg).record()
+
+
+def _burrow_switch(s: dict, memory, cfg: dict, on: bool, notes):
+    """(fix148 S2) The weather burrow on the planner's one Switch: keeping in
+    is the emergency (at once); letting out waits `weather_burrow_hold_s`
+    real seconds after the AI kept them in. The Switch (its .held said in
+    notes); sw.expect(...) on the proposal that carries the flip."""
+    sw = _burrow_sw(memory, cfg)
+    sw.decide(on, s, observed=not on, emergency=True if on else None)
+    if sw.held and isinstance(notes, list):
+        notes.append(f"the civilians stay inside a while yet after the evil weather ({sw.held_words()})")
+    return sw
 
 
 def keep_in_active(memory) -> bool:
@@ -217,14 +247,25 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         if not isinstance(wa.get("since"), int) or wa["since"] > now:
             wa = {"since": now, **{k: wa[k] for k in ("kept_in", "keep_in_failed") if k in wa}}
         wa["seen"], wa["why"] = now, why[:160]
+        wa["seen_wall"] = wall_now(s)                   # (fix148 S2) and on the wall clock
     elif isinstance(wa.get("seen"), int):
         gone = now - wa["seen"]
-        if gone < 0 or gone >= lift * TICKS_PER_HOUR:
+        # (fix148 S2) six game hours pass in ~6 real seconds: the cloud must also
+        # have been gone `weather_out_absent_s` real seconds
+        sw_ = wa.get("seen_wall")
+        gone_s = wall_now(s) - sw_ if _num(sw_) else None
+        absent = _c(cfg, "weather_out_absent_s")
+        if (gone < 0 or gone >= lift * TICKS_PER_HOUR) and (gone_s is None or gone_s < 0 or gone_s >= absent):
+            bsw = _burrow_switch(s, memory, cfg, False, notes) if _kept(wa) else None
+            if bsw is not None and bsw.held:
+                memory.weather_alarm = wa
+                return
             if _kept(wa):
                 proposals.append(Proposal("threat_alert", dict(LET_OUT),
                                           f"the evil weather ({wa.get('why') or 'cloud or rain'}) has been gone "
                                           f"{max(0, gone) // TICKS_PER_HOUR} game hour(s): the civilians kept in "
                                           "go back to work outside", 0))
+                bsw.expect("threat_alert", dict(LET_OUT))
                 wa.pop("kept_in", None)
                 if not wa.get("asked"):
                     memory.weather_alarm = {}
@@ -241,10 +282,15 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                                           f"{max(0, gone) // TICKS_PER_HOUR} game hour(s): the alarm comes down and "
                                           "the dwarves go back to work outside", 0))
             return
-        why = f"{wa.get('why') or 'evil weather'}, gone {gone // TICKS_PER_HOUR} game hour(s) ago (held {lift} after)"
+        why = (f"{wa.get('why') or 'evil weather'}, gone {gone // TICKS_PER_HOUR} game hour(s) ago (held {lift} after"
+               + (f", and {int(absent)} real seconds: {int(gone_s)} so far" if gone_s is not None and 0 <= gone_s < absent
+                  else "") + ")")
     else:
         strays = _kept_members(s)
-        if _kept(wa) or strays:
+        bsw = _burrow_switch(s, memory, cfg, False, notes) if (_kept(wa) or strays) else None
+        if bsw is not None and bsw.held:
+            return
+        if bsw is not None:
             # (item4) a letting-out that didn't go through: tried again
             # (r9, audit A7 #20) or citizens still in the weather burrow with
             # no keep-in in memory (a keeper stopped mid-spell, memory lost)
@@ -252,6 +298,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                                       "no evil weather about: the civilians kept in go back to work outside"
                                       + (f" ({strays} civilian(s) still in the AI shelter's burrow)" if strays and not _kept(wa)
                                          else ""), 0))
+            bsw.expect("threat_alert", dict(LET_OUT))
         memory.weather_alarm = {}
         return
     days = (now - wa["since"]) // TICKS_PER_DAY
@@ -275,6 +322,10 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
             proposals.append(Proposal("threat_alert", dict(KEEP_IN),
                                       f"{why}: the civilians kept inside (the AI shelter's burrow, no alarm): wood "
                                       "cutting, gathering and hauling outside stop, work inside goes on", 0))
+            # (fix148 S2) keep-in stays immediate (the emergency); booked on the
+            # Switch when it is a flip (not each re-send), so letting out waits its hold
+            if not _kept(wa) or _burrow_rec(memory, cfg).get("on") is not True:
+                _burrow_switch(s, memory, cfg, True, None).expect("threat_alert", dict(KEEP_IN))
             wa["kept_in"] = now
         else:
             notes.append(f"the civilians stay inside for {why} (no alarm: the work inside goes on)")

@@ -58,6 +58,7 @@ def fort(fire=None, alert=False, tick=200000, threats=None, weather=None, **kw) 
         s["threats"] = threats
     if weather is not None:
         s["weather"] = weather
+    s["wall_time"] = 2.0 * tick      # (fix148) a game hour as 100 real seconds: the real-time floors pass
     s.update(kw)
     return s
 
