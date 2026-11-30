@@ -223,7 +223,7 @@ def _():
                             "--since", "2026-11-29T21:00", "--hours", "6"]) == 0
         assert "new 3" in out.getvalue(), out.getvalue()
         after = sorted(p for p in d.rglob("*") if p.is_file())
-        assert sorted(set(after) - set(before)) == [inbox / "Suggestions.md", inbox / "suggestions.json"]
+        assert set(after) - set(before) == {inbox / "Suggestions.md", inbox / "suggestions.json"}
         md = (inbox / "Suggestions.md").read_text(encoding="utf-8")
         assert "\r" not in md and md.index("artifact_display") < md.index("## Built or rejected")
         store = SI.load(inbox)
