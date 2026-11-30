@@ -1430,6 +1430,10 @@ def beast_tactic(s: dict, memory, cfg: dict, beast: dict) -> dict:
     plan["destroyer"] = bool(row.get("destroyer"))
     avoid = row.get("trap_avoid") if avoid is None else avoid
 
+    # (item1, C 29 Nov) a hunt posted for it keeps its verdict (the Switch's band and hold)
+    from planner_beast_commit import held_verdict, kept_door
+    held_verdict(s, memory, cfg, row.get("id"), plan)
+
     def hold(missing):
         plan.update(ready=False, tactic="lure" if avoid else "cage")
         plan["missing"] = [missing] + [m for m in plan["missing"] if m != missing]
@@ -1439,14 +1443,22 @@ def beast_tactic(s: dict, memory, cfg: dict, beast: dict) -> dict:
     if plan["ready"] and plan["tactic"] == "ranged":
         posts = sorted(_cavern_posts(s), key=lambda e: _far(at, e))
         if posts:
-            plan["post"] = posts[0]
+            # (item1) the post the hunt chose is kept (planner_beast_commit.kept_door)
+            plan["post"], moved = kept_door(memory, row.get("id"), at, posts, cfg, key="post")
+            if moved:
+                plan["moved"] = moved
             plan["squads"] = [q["id"] for q in squads if squad_ranged(q)]
         else:
             hold("fortifications at a cavern opening (the crossbows shoot through them)")
     if plan["ready"] and plan["tactic"] == "melee":
         doors = sorted(_hunt_doors(_d(s.get("threats"))), key=lambda o: _far(at, o))
         if doors:
-            plan["door"] = {k: doors[0][k] for k in ("x", "y", "z")}
+            # (item1, C 29 Nov 22:52-23:01: squad 182 sent between two cavern doors as the
+            # beast walked) the door the hunt chose is kept (planner_beast_commit.kept_door)
+            door, moved = kept_door(memory, row.get("id"), at, doors, cfg)
+            plan["door"] = {k: door[k] for k in ("x", "y", "z")}
+            if moved:
+                plan["moved"] = moved
             plan["squads"] = [q["id"] for q in squads]
         else:
             hold("a door on the way down for the squads to hold")
@@ -1526,6 +1538,7 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
     b = loose[0]
     if h.get("id") != b.get("id"):
         h = {"id": b.get("id"), "stage": "sealed", "since": now}
+    was_committed = h.get("stage") in ("posting", "open")      # (item1) the verdict's flip booked once
     plan = beast_tactic(s, memory, cfg, b)
     who = plan["name"]
     h.update(name=who, tactic=plan["tactic"], goal=plan.get("goal"))
@@ -1558,8 +1571,9 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
                                                                  "kill": [b["id"]]},
                                                   f"{who}: the seal is open for the fight: "
                                                   f"{q.get('name') or 'the squad'} goes at it", 0))
-        notes.append(f"{who}{extra}: {_plan_words(plan)}; stage: the seal is open for the fight "
-                     f"({days} day(s)), {len(able)} squad(s) on it")
+        notes.append(f"{who}{extra}: {_plan_words(plan)}"
+                     + (f" ({plan.get('why')})" if plan.get("held") else "")      # (item1) the verdict held, said
+                     + f"; stage: the seal is open for the fight ({days} day(s)), {len(able)} squad(s) on it")
         return True
     sealed_now = ALL_CAVERNS in sealed and not unlocked
     if not sealed_now:
@@ -1594,11 +1608,13 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
         return False
     if plan["tactic"] == "melee":
         at = plan["door"]
+        h["door"] = dict(at)           # (item1) the door kept for this beast (planner_beast_commit.kept_door)
         posted = [i for i in ids if {k: _d(sq[i].get("stationed")).get(k) for k in ("x", "y", "z")} == at]
         todo = [i for i in ids if i not in posted]
         where = f"the cavern door at x{at['x']} y{at['y']} z{at['z']}"
     else:
         e = plan["post"]
+        h["post"] = {k: e.get(k) for k in ("x", "y", "z")}
         posted = [i for i in ids if sq[i].get("guarding")]
         todo = [i for i in ids if i not in posted]
         where = f"the fortifications by the cavern opening at x{e.get('x')} y{e.get('y')} z{e.get('z')}"
@@ -1609,20 +1625,34 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
         proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
     if todo:
         h.update(stage="posting", squads=ids, posted=h.get("posted") if h.get("stage") == "posting" else now)
+        from planner_beast_commit import book_win, note_sent, station_due
         if plan["tactic"] == "melee":
             for i in todo:
+                # (item1) an identical station already sent and in force: not sent again
+                if not station_due(s, h, sq[i], at, cfg):
+                    continue
                 proposals.append(Proposal("beast_hunt", {"type": "squad_station", "squad_id": i, **at,
                                                          "what": f"cavern door, to fight {who}"[:60]},
                                           f"{who}: {_plan_words(plan)} ({plan.get('why')}): "
-                                          f"{sq[i].get('name') or 'the squad'} takes its post at {where}", 1))
+                                          f"{sq[i].get('name') or 'the squad'} takes its post at {where}"
+                                          + (f" (the post moved: {plan['moved']})" if plan.get("moved") else ""), 1))
+                note_sent(s, h, i, at)
+                if not was_committed:
+                    book_win(memory, b.get("id"), "beast_hunt", {"type": "squad_station", "squad_id": i})
         else:
             proposals.append(Proposal("beast_hunt", {"type": "archer_post", "entrance_id": e["id"], "squads": todo[:6]},
                                       f"{who}: {_plan_words(plan)} ({plan.get('why')}): the crossbows take their "
                                       f"post behind {where}", 1))
-        notes.append(f"{who}{extra}: {_plan_words(plan)}; stage: the squads take their posts at {where} "
-                     "(the seal opens once they're there)")
+            if not was_committed:
+                book_win(memory, b.get("id"), "beast_hunt", {"type": "archer_post", "entrance_id": e["id"]})
+        notes.append(f"{who}{extra}: {_plan_words(plan)}"
+                     + (f" ({plan.get('why')})" if plan.get("held") else "")      # (item1) the verdict held, said
+                     + f"; stage: the squads take their posts at {where} (the seal opens once they're there)")
         return False
     h.update(stage="open", opened=now, squads=ids)
+    if not was_committed:
+        from planner_beast_commit import book_win
+        book_win(memory, b.get("id"), "beast_hunt", {"type": "seal_cavern", "open": True})
     proposals.append(Proposal("beast_hunt", {"type": "seal_cavern", "layer": ALL_CAVERNS, "open": True},
                               f"{who}: {_plan_words(plan)} ({plan.get('why')}); the squads are posted at "
                               f"{where}: open the ways into the caverns for the fight", 1))
