@@ -121,12 +121,7 @@ local function burrows_of(u, bid)
     return mine, other
 end
 
-local function name_of(u, txt)
-    local ok, n = pcall(function() return U.name_of_then(u, txt) end)
-    if ok and n then return n end
-    local ok2, n2 = pcall(function() return dfhack.units.getReadableName(u) end)
-    return ok2 and n2 or ('unit ' .. tostring(u and u.id))
-end
+local function name_of(u, txt) return U.name_of_then(u, txt) end   -- ai-util's (test_r6_c1)
 
 local function now()
     local ok, t = pcall(U.abs_tick)
@@ -178,10 +173,10 @@ function call_up(units, dry_run, txt)
             if dry_run or pcall(dfhack.burrows.setAssignedUnit, b, u, true) then
                 if not dry_run then d.members[id] = true end
                 added = added + 1
-                if #names < NAMES_MAX then table.insert(names, name_of(u, txt)) end
+                if #names < NAMES_MAX then local okn, nm = pcall(name_of, u, txt); table.insert(names, okn and nm or tostring(u.id)) end
             end
         elseif v == 'keep' then
-            if #names < NAMES_MAX then table.insert(names, name_of(u, txt)) end
+            if #names < NAMES_MAX then local okn, nm = pcall(name_of, u, txt); table.insert(names, okn and nm or tostring(u.id)) end
         elseif v == 'out' then
             if not dry_run then pcall(dfhack.burrows.setAssignedUnit, b, u, false); d.members[id] = nil end
             skipped = skipped + 1
