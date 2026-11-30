@@ -266,6 +266,7 @@ class Memory:
     holdfast: dict = field(default_factory=dict)         # (0.105.47, R2 item 7) {kill, guards, named, walls}: planner_holdfast
     defence_floor: dict = field(default_factory=dict)    # (0.105.54) {peak {power, tick, why}}: the biggest threat seen (planner_defence_floor)
     ranged_need: dict = field(default_factory=dict)      # (r2h4) {tick, why}: a fire breather or a flier was met (crossbows wanted: planner_military)
+    line_beast: dict = field(default_factory=dict)       # (FB fix) {since: {id: tick}, stage: {id: hold|all_out}}: a forgotten beast inside with no ranged answer (planner_beast_posture.no_answer)
     order_loop: dict = field(default_factory=dict)       # (0.105.46, I3) {misses: {"recipe|MATERIAL": {tick, missing, what, snap}}, approved, approved_ids} (order_check)
     dig_seen: dict = field(default_factory=dict)         # (0.104.110) project id -> {"dug", "tick" (last progress), "freed"}
     furnish_seen: dict = field(default_factory=dict)     # (R2 h3) project id -> {"sig" (its missing pieces), "tick" (since)} (planner_slots)

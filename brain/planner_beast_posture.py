@@ -35,10 +35,13 @@ from __future__ import annotations
 from digest import _d, _l
 
 __all__ = ["LINE_KINDS", "BEAST_MELEE_CLEAR", "line_beast", "clear_bar", "line_ids", "clear_odds",
-           "line_posture", "fight_on", "line_levels", "station_words"]
+           "line_posture", "fight_on", "melee_on", "line_levels", "station_words",
+           "NO_ANSWER_ALL_OUT_DAYS", "bad_traits", "no_answer_stage", "no_answer", "all_out_ids"]
 
 LINE_KINDS = ("ForgottenBeast",)    # titans came at the surface and died within a minute (1-2 dead at most)
 BEAST_MELEE_CLEAR = 2.0
+NO_ANSWER_ALL_OUT_DAYS = 2.0        # (FB fix) a clean beast inside with no ranged answer: melee at the choke, all-out after this
+NO_ANSWER_STALE_DAYS = 3            # (FB fix) its record unjudged this long (no cycles; a reload back in time): its wait begins again
 
 
 def line_beast(t) -> bool:
@@ -65,17 +68,43 @@ def line_ids(threats: dict, ids) -> set:
     return {i for i in ids or () if line_beast(threats.get(i))}
 
 
-def fight_on(s: dict, memory, cfg: dict | None) -> bool:
-    """A fight begun within `fight_freeze_days` (fight_or_hide's own no
-    flip-flop: it goes on down to three quarters of its bar)."""
+def fight_on(s: dict, memory, cfg: dict | None, ids=None) -> bool:
+    """A MELEE fight on these beasts begun within `fight_freeze_days`
+    (fight_or_hide's own no flip-flop: it goes on down to three quarters of
+    its bar). (FB fix, the 0.105.141 verifier's 3) Only a fight the military
+    rules marked melee (_note_fight(melee=True)) on the same beasts (`ids`;
+    an old record without ids: any): the crossbows' post or kill order
+    (_no_melee_beasts) notes a ranged fight, which never lowers the 2x bar
+    (1.1x, the crossbows engage, the next cycle: still no melee). Not tied to
+    the squads' kill orders in the report (one cycle behind the orders)."""
     from planner_core import TICKS_PER_DAY, abs_tick
     f = getattr(memory, "fight", None)
-    if not (isinstance(f, dict) and f):
+    if not (isinstance(f, dict) and f and f.get("melee") is True):
         return False
     try:
-        return 0 <= abs_tick(s) - int(f.get("tick") or 0) < float((cfg or {}).get("fight_freeze_days", 3)) * TICKS_PER_DAY
+        start = int(f.get("melee_tick") or f.get("tick") or 0)
+        if not 0 <= abs_tick(s) - start < float((cfg or {}).get("fight_freeze_days", 3)) * TICKS_PER_DAY:
+            return False
     except (TypeError, ValueError):
         return False
+    want = {i for i in (ids or ()) if isinstance(i, int)}
+    if not want:
+        return True
+    had = {i for i in _l(f.get("ids")) if isinstance(i, int)}
+    return not had or bool(had & want)
+
+
+def melee_on(s: dict, ids) -> set:
+    """The melee squads (not shooters) with an AI kill order on one of `ids` now."""
+    from planner_matchup import shoots
+    want = {i for i in ids or () if isinstance(i, int)}
+    out = set()
+    for q in _l(_d(s.get("military")).get("squads")):
+        if not isinstance(q, dict) or not q.get("ai_orders") or shoots(q):
+            continue
+        if {x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & want:
+            out.add(q.get("id"))
+    return out
 
 
 def clear_odds(info: dict, cfg: dict | None, going: bool = False) -> tuple[bool, str]:
@@ -105,8 +134,12 @@ def line_posture(s: dict, memory, threats: dict, great, fight: bool, verdict: st
     from planner_inside_beast import beast_inside
     cloud = set(cloud)
     lg = line_ids(threats, great)
+    # (FB fix) no forgotten beast inside any more: the no-answer wait begins again next time
+    if (isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast
+            and not any(line_beast(t) and beast_inside(s, t) for t in threats.values())):
+        memory.line_beast = {}
     if fight and lg:
-        ok, why = clear_odds(info, cfg, going=fight_on(s, memory, cfg))
+        ok, why = clear_odds(info, cfg, going=fight_on(s, memory, cfg, lg))
         if not ok:
             fight, verdict = False, (f"{verdict}; {why}" if verdict else why)
             notes.append(why)
@@ -115,9 +148,10 @@ def line_posture(s: dict, memory, threats: dict, great, fight: bool, verdict: st
     return fight, verdict, cloud
 
 
-def line_levels(s: dict, threats: dict | None = None) -> set:
-    """The levels a line beast inside the fort is on, and the ones next to
-    it (the stair it climbs): no shelter there."""
+def line_levels(s: dict, threats: dict | None = None, near: bool = True) -> set:
+    """The levels a line beast inside the fort is on, and (`near`) the ones
+    next to it (the stair it climbs): no shelter there. near=False: its own
+    level only (the shelter's last resort in a small fort)."""
     from planner_inside_beast import beast_inside
     if threats is None:
         threats = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
@@ -127,9 +161,163 @@ def line_levels(s: dict, threats: dict | None = None) -> set:
             continue
         z = _d(t.get("pos")).get("z")
         if isinstance(z, int) and not isinstance(z, bool):
-            out |= {z - 1, z, z + 1}
+            out |= {z - 1, z, z + 1} if near else {z}
     return out
 
 
 def station_words(spot: dict) -> str:
     return f"x{spot['x']} y{spot['y']} z{spot['z']} ({spot.get('why') or 'a choke ahead of it'})"
+
+
+# --- (FB fix, the 0.105.141 verifier's 6) a forgotten beast inside with no ranged answer ---
+
+def bad_traits(t) -> str:
+    """Why no melee squad may ever face this beast ("" when none): webs, dust,
+    a breath or cloud, fire, a body of flame (planner_matchup.melee_bar)."""
+    from planner_matchup import melee_bar
+    t = _d(t)
+    why = melee_bar(t)
+    if not why and t.get("fire_breather") is True:
+        why = "it breathes fire"
+    return why
+
+
+def _short_behind(s: dict, memory, since: int) -> str:
+    """The civilians behind the shelter run short ("" if not): the shelter's
+    last fill with the alarm up (no drink, no food), or a citizen dead of
+    thirst or hunger since `since` (an insane dwarf's never counts)."""
+    sup = _d(getattr(memory, "shelter_supply", None)) if memory is not None else {}
+    if s.get("civ_alert") is True:
+        short = [str(sup[k]) for k in ("no_water", "drink_short", "no_food") if sup.get(k)]
+        if sup.get("dry") and not short:
+            short = ["no drink in the shelter"]
+        if short:
+            return f"the shelter runs short ({'; '.join(short)[:80]})"
+    for sect, what in (("thirst", "thirst"), ("hunger", "hunger")):
+        dead = [d for d in _l(_d(s.get(sect)).get("deaths"))
+                if isinstance(d, dict) and isinstance(d.get("tick"), int) and d["tick"] >= since
+                and d.get("reason") != "insane"]
+        if dead:
+            return f"{len(dead)} citizen(s) died of {what} behind the shelter"
+    return ""
+
+
+def no_answer_stage(s: dict, memory, cfg: dict | None, t: dict, since: int, off_tick=None) -> tuple[str, str]:
+    """(stage, why) for a forgotten beast inside the fort that the crossbows
+    can't answer: "wait" (webs, dust, breath, fire, flame body: no melee ever;
+    the shelter holds and crossbows are wanted), "hold" (melee squads held at
+    the choke between it and the shelter) or "all_out" (they go at it: after
+    `beast_no_answer_days` (NO_ANSWER_ALL_OUT_DAYS) inside unanswered, or at
+    once when the civilians behind the shelter run short). A fight called off
+    for its losses (`off_tick`) waits that long again before the next all-out."""
+    from planner_core import TICKS_PER_DAY, abs_tick
+    bad = bad_traits(t)
+    if bad:
+        return "wait", bad
+    now = abs_tick(s)
+    try:
+        days_max = float((cfg or {}).get("beast_no_answer_days", NO_ANSWER_ALL_OUT_DAYS))
+    except (TypeError, ValueError):
+        days_max = NO_ANSWER_ALL_OUT_DAYS
+    start = max(since, off_tick) if isinstance(off_tick, int) else since
+    days = (now - start) / TICKS_PER_DAY
+    short = _short_behind(s, memory, since)
+    if isinstance(off_tick, int) and days < days_max:
+        return "hold", (f"its fight was called off for its losses {days:.1f} days ago: the melee squads hold the "
+                        f"choke (all-out again after {days_max:g} days)")
+    if short:
+        return "all_out", short
+    if days >= days_max:
+        return "all_out", f"inside the fort {days:.1f} days with no crossbow answer ({days_max:g} at most)"
+    return "hold", (f"inside {days:.1f} days with no crossbow answer: the melee squads hold the choke between it "
+                    f"and the shelter (all-out after {days_max:g} days, or at once if the shelter runs short)")
+
+
+def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, ordered: set, proposals: list,
+              notes: list, off=None) -> set:
+    """The answer to forgotten beasts inside the fort that no crossbow squad
+    takes (none, too weak, no safe spot, the Rules tab's never attack: an
+    enemy inside is never left loose among the dwarves, R32 c). Keeps
+    memory.line_beast {since, stage} per beast (dropped when it is answered or
+    gone) and returns the ids now at "all_out" (their melee squads are not
+    called back). Proposals: "hold": the free melee squads station at the
+    choke (planner_shelter.squad_station_spot), else into the shelter;
+    "all_out": kill orders for them (a melee fight: _note_fight(melee=True),
+    whose losses still call it off); "wait": a note, and the crossbows wanted
+    (memory.ranged_need: the ranged squad and bowyer rules form and arm one)."""
+    from planner_core import Proposal, abs_tick, can_fight
+    from planner_matchup import shoots
+    from planner_core import TICKS_PER_DAY
+    rec = memory.line_beast if isinstance(getattr(memory, "line_beast", None), dict) else {}
+    since_b = {k: v for k, v in _d(rec.get("since")).items() if isinstance(v, int)}
+    ids = [i for i in ids or () if isinstance(i, int) and i in threats]
+    now = abs_tick(s)
+    seen = rec.get("seen")
+    if isinstance(seen, int) and not 0 <= now - seen <= NO_ANSWER_STALE_DAYS * TICKS_PER_DAY:
+        since_b = {}            # not judged for days (or a reload back in time): its wait begins again
+    keep = {str(i) for i in ids}
+    since_b = {k: v for k, v in since_b.items() if k in keep}
+    stage_b = {}
+    co = _d(getattr(memory, "called_off", None))
+    allout = set()
+    melee = [q for q in squads if isinstance(q, dict) and can_fight(q, cfg) and not shoots(q)
+             and not int(q.get("orders") or 0) > int(q.get("ai_orders") or 0) and q.get("id") not in ordered]
+    for i in ids:
+        t = threats[i]
+        since = since_b.setdefault(str(i), now)
+        off_tick = co.get(str(i)) if off and i in off else None
+        stage, why = no_answer_stage(s, memory, cfg, t, since, off_tick if isinstance(off_tick, int) else None)
+        stage_b[str(i)] = stage
+        name = t.get("name") or "a forgotten beast"
+        if stage == "wait":
+            notes.append(f"{name} is inside the fort ({why}): no melee; no answer: waiting for crossbows "
+                         "(the civilians stay in the shelter)")
+            try:
+                memory.ranged_need = {"tick": now, "why": f"a forgotten beast no melee may face ({name})"}
+            except Exception:  # noqa: BLE001  (an old memory object)
+                pass
+            continue
+        if stage == "all_out":
+            allout.add(i)
+            go = [q for q in melee if not ({x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & {i})]
+            for q in go:
+                proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": [i]},
+                                          f"{name} is inside the fort and no crossbow squad answers it ({why}): "
+                                          f"{q.get('name') or 'the squad'} goes at it", 0))
+                ordered.add(q["id"])
+            if go or any({x for x in _l(q.get("kill_ids")) if isinstance(x, int)} & {i} for q in melee):
+                from planner_military_threats import _note_fight
+                _note_fight(s, memory, [t], True)
+            notes.append(f"{name}: no crossbow answer; all-out: {why}")
+            continue
+        # hold: the melee squads at the choke between it and the shelter
+        from planner_shelter import squad_station_spot
+        spot = squad_station_spot(s, cfg, proposals)
+        free = [q for q in melee if not q.get("ai_orders") or q.get("sheltering")]
+        if spot and spot.get("kind") == "choke":
+            at = {"x": spot["x"], "y": spot["y"], "z": spot["z"]}
+            for q in free:
+                if {k: _d(q.get("stationed")).get(k) for k in ("x", "y", "z")} == at:
+                    continue
+                proposals.append(Proposal("squad_attack", {"type": "squad_station", "squad_id": q["id"], **at,
+                                                           "what": "a choke between the beast and the shelter"},
+                                          f"{name}: {why}; {q.get('name') or 'the squad'} holds "
+                                          f"{station_words(spot)}", 0))
+                ordered.add(q["id"])
+            notes.append(f"{name}: no crossbow answer; {why}")
+        else:
+            notes.append(f"{name}: no crossbow answer and no choke found: the melee squads stay in the shelter "
+                         f"({why})")
+    if memory is not None:
+        try:
+            memory.line_beast = {"since": since_b, "stage": stage_b, "seen": now} if since_b else {}
+        except Exception:  # noqa: BLE001
+            pass
+    return allout
+
+
+def all_out_ids(memory) -> set:
+    """The beasts whose no-answer stage was "all_out" last cycle (their melee
+    squads' kill orders are not called back meanwhile)."""
+    rec = _d(getattr(memory, "line_beast", None))
+    return {int(k) for k, v in _d(rec.get("stage")).items() if v == "all_out" and str(k).lstrip("-").isdigit()}

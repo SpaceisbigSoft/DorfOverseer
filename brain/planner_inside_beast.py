@@ -120,7 +120,7 @@ def safety_cuts(s: dict, cfg: dict, memory, threats: dict, reach: list, policy: 
     (beast_inside) a dust/cloud/web beast is in neither (fought as any great
     danger, at the inside bar); a fire breather inside only when the shelter
     can't separate the civilians from it (no_refuge). Outside: as 0.105.137."""
-    # (FB round, 29 Nov) a forgotten beast, titan or demon inside keeps its
+    # (FB round, 29 Nov) a forgotten beast (LINE_KINDS; titans keep r138) inside keeps its
     # cuts (webs, dust, breath, fire, flame body) and is met in melee only at
     # clear odds (planner_beast_posture): B's 8 Axe Lords at Crawledace
     from planner_beast_posture import line_ids

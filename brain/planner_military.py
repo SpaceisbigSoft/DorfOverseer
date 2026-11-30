@@ -170,7 +170,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (0.104.139) recorded even when the squads were already out at others;
         # (0.105.48 K1b) under `all` too, so its losses are counted and the
         # fight is called off (fight_or_hide) as under `ordinary`
-        _note_fight(s, memory, [threats[i] for i in great if policy != "all" or i not in off])
+        _note_fight(s, memory, [threats[i] for i in great if policy != "all" or i not in off], True)
     # (0.105.83) a few ordinary enemies already inside, fliers and wild
     # animals too (B, 23 Nov 14:48: three agitated giant ravens in through the
     # cavern well's shaft killed a planter, a stonecrafter and a child in a
