@@ -1455,7 +1455,8 @@ def _():
     s["orders"] = [{"id": 2095, "recipe": "brew_drink_from_fruit", "amount_left": 99, "amount_total": 100, "by_ai": True}]
     props = plan(copy.deepcopy(s), Memory())[0]
     got = {p.rule: p.action for p in props if p.rule in ("drink", "drink_fruit")}
-    assert got.get("drink_fruit") == {"type": "cancel_work_order", "order_id": 2095}, got
+    assert got.get("drink_fruit") == {"type": "cancel_work_order", "order_id": 2095,
+                                      "stuck": "brew_drink_from_fruit"}, got      # (fix148 O4) stuck
     assert got.get("drink", {}).get("recipe") == "brew_drink", got     # plants still brew
     s["supplies"]["brewable_plants"] = 0
     s["orders"] = []

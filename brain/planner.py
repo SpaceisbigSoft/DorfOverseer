@@ -552,17 +552,11 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     _guard(_drink_rule)
 
     # (0.99.5) an AI fruit brew with no fermentable fruit only ties up the
-    # stills (each job is made, then cancelled): cancel it
+    # stills: cancel it (fix148 O4: order_check.drink_fruit_rule, the brew's own jobs aside)
     def _drink_fruit_rule():
-        sup_ = _d(s.get("supplies"))
-        if can_use("orders") and sup_.get("brewable_growths") == 0:
-            for o in _l(s.get("orders")):
-                if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") == "brew_drink_from_fruit"
-                        and (o.get("amount_left") or 0) > 0 and isinstance(o.get("id"), int)):
-                    proposals.append(Proposal("drink_fruit", {"type": "cancel_work_order", "order_id": o["id"]},
-                                              f"no fruit a still can brew ({st.get('plant_growths', 0)} growths, none "
-                                              "fermentable): cancel the fruit brew, its jobs only tie up the stills", 2))
-                    break
+        if can_use("orders"):
+            import order_check
+            order_check.drink_fruit_rule(s, memory, proposals)
     _guard(_drink_fruit_rule)
 
     # 3. Food --------------------------------------------------------------

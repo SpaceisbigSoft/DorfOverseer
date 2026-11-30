@@ -240,7 +240,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             hold_days = stuck_hold_days(sc, cfg)
             # (0.105.46, I3) what was missing at the stuck cancel has come (bars
             # arrived): the recipe's hold gives way (brain/order_check.py)
-            if p.action.get("type") == "work_order" and isinstance(sc.get("tick"), int) and hold_lifted(p, state, memory, cfg):
+            # (fix148 O3) not once the recipe got stuck twice running: the hold runs its time
+            if (p.action.get("type") == "work_order" and isinstance(sc.get("tick"), int)
+                    and int(sc.get("n") or 1) < 2 and hold_lifted(p, state, memory, cfg)):
                 sc = {}
             # (r1g8) drink and meals are never held back by an old stuck cancel
             # while they are short or the alarm is up
@@ -249,8 +251,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if (p.action.get("type") == "work_order" and p.rule not in STUCK_HOLD_EXEMPT
                     and isinstance(sc.get("tick"), int)
                     and 0 <= now - sc["tick"] < hold_days * TICKS_PER_DAY):
-                # (0.104.138, 12l) made of something else, when there's one at hand
-                alt = stuck_fallback(p, state, memory, cfg, now)
+                # (0.104.138, 12l) made of something else, when there's one at hand;
+                # (fix148 O5) never for a mood reserve: silk cloth never fills the
+                # plant cloth reserve, so it was ordered for good
+                alt = stuck_fallback(p, state, memory, cfg, now) if p.rule != "mood_reserve" else None
                 if alt and not queued(state, {alt["recipe"]}):
                     p = Proposal(p.rule, alt, f"{p.reason} (the {p.action.get('recipe')} order got stuck "
                                               f"{(now - sc['tick']) // TICKS_PER_DAY} day(s) ago: "
@@ -261,7 +265,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                     and 0 <= now - sc["tick"] < hold_days * TICKS_PER_DAY):
                 held.append(f"{p.rule}: an order for {p.action.get('recipe')} got stuck and was cancelled "
                             f"{(now - sc['tick']) // TICKS_PER_DAY} day(s) ago; tried again after "
-                            f"{hold_days} days")
+                            f"{hold_days} days"
+                            + (" (no other cloth in its place: the reserve is of this one)"
+                               if p.rule == "mood_reserve" else ""))
                 continue
             # (0.105.46, I3) inputs, fuel, a free workshop and a worker before any
             # order; none again after a stuck cancel until what it lacked changes
