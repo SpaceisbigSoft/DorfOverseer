@@ -311,6 +311,12 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
                 pass
         stage_b[str(i)] = stage
         name = t.get("name") or "a forgotten beast"
+        if stage == "hold" and int(ob.get("n") or 0) >= k_max:
+            # (verifier 141) held for good: crossbows are its only answer left, so form and arm them
+            try:
+                memory.ranged_need = {"tick": now, "why": f"a forgotten beast the melee squads may no longer face ({name})"}
+            except Exception:  # noqa: BLE001  (an old memory object)
+                pass
         if stage == "wait":
             notes.append(f"{name} is inside the fort ({why}): no melee; no answer: waiting for crossbows "
                          "(the civilians stay in the shelter)")

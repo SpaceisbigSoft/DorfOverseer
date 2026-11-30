@@ -146,6 +146,7 @@ def _():
     assert not any(r[2] for r in rows), [(r[0], r[2]) for r in rows if r[2]]
     assert any("no more all-outs" in n for n in rows[-1][4]), rows[-1][4][-4:]
     assert m.line_beast["stage"]["900"] == "hold"
+    assert "no longer face" in (m.ranged_need or {}).get("why", ""), m.ranged_need   # (lead) crossbows wanted
     # taken off the called-off list some other way (fight_or_hide's own "goes again"): still held
     m.called_off = {}
     rows = cycles(s, m, 15.25, 18.0, carry=LAST["s"])
