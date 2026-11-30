@@ -1290,7 +1290,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                              f"shut against {who}: the nearest open water outside the caverns is made a water "
                              "source meanwhile, and another well is placed when it can be")
     else:
-        _hunt_over(s, memory, notes)
+        # (0.105.143) C 29 Nov 22:21-22:22: the hunt's beast went from the seen list to the
+        # unseen one between two cycles; its record was ended, and with it the squads' post
+        hb = _d(getattr(memory, "beast_hunt", None)) if memory is not None else {}
+        if not (hb.get("id") is not None and any(_d(x).get("id") == hb.get("id") for x in unseen)):
+            _hunt_over(s, memory, notes)
         _wrecker_clear(memory)
         pcs.seal_book(memory).pop("wait", None)     # (fb-round fix, verifier 141 #2) no great beast: no wait
         ca = getattr(memory, "cavern_alarm", None) if memory is not None else None

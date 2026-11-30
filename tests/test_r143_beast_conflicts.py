@@ -72,5 +72,13 @@ def _():
     assert seg.rfind('if s.get("civ_alert"):', 0, i) > seg.index("posted = [i for i in ids")
 
 
+@test("the hunt's record is kept while its beast is only unseen (not ended when it drops off the seen list)")
+def _():
+    t = (ROOT / "brain" / "planner_threats.py").read_text(encoding="utf-8")
+    i = t.index("hb = _d(getattr(memory, \"beast_hunt\", None)) if memory is not None else {}")
+    seg = t[i:i + 300]
+    assert "any(_d(x).get(\"id\") == hb.get(\"id\") for x in unseen)" in seg and "_hunt_over(s, memory, notes)" in seg
+
+
 if __name__ == "__main__":
     finish()
