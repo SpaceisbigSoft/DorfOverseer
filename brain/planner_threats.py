@@ -1203,6 +1203,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                                  f"recall burrow) and locks the ways down once they're out, at most {rticks} "
                                  "ticks from now, at once if it comes near a way down")
                 elif s.get("civ_alert"):
+                    if not shut_why:
+                        # (0.105.143) C 29 Nov 21:39-22:00: the quiet rule ("no threat has been able to
+                        # reach the dwarves for 3+ days") lowered this alarm while dwarves were still
+                        # below, they went back down, and the beast hunt waited on them for good
+                        proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
                     notes.append(f"{who} is about and {n} citizen(s) are still in the caverns ({where}): the alarm "
                                  "calls them up; the ways down are locked once they're out")
                 elif s.get("civ_alert_ready") is True:
@@ -1595,7 +1600,7 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
         todo = [i for i in ids if i not in posted]
         where = f"the fortifications by the cavern opening at x{e.get('x')} y{e.get('y')} z{e.get('z')}"
     if todo:
-        h.update(stage="posting", squads=ids)
+        h.update(stage="posting", squads=ids, posted=h.get("posted") if h.get("stage") == "posting" else now)
         if plan["tactic"] == "melee":
             for i in todo:
                 proposals.append(Proposal("beast_hunt", {"type": "squad_station", "squad_id": i, **at,

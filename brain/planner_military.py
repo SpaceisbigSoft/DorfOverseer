@@ -310,7 +310,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (a thief inside, a hunt the bridge still runs, the alarm up), which an
         # expiring claim can't say; and the recall (priority 1) outranks most
         # owners, so a squad claim would not stop it (brain/actuator_claims.py)
+        beast_posted = beast_hunt_squads(s, memory, cfg)
         for q in squads:
+            if q.get("id") in beast_posted:
+                continue                     # (0.105.143) posted for the cavern beast's hunt (planner_threats)
             if q.get("guarding") and invaders_near:
                 continue                     # (0.104.83) holding the gate while invaders are about
             if thieves_in and set(_l(q.get("kill_ids"))) & thieves_in:
@@ -834,3 +837,26 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
 # --- (0.104.83) the fort defends itself: the gate held, war dogs posted ----------------
 
 
+
+
+BEAST_POST_DAYS = 3     # (0.105.143) a beast hunt's posted squads are kept at most this long before the fight
+
+
+def beast_hunt_squads(s: dict, memory, cfg: dict | None = None) -> set:
+    """(0.105.143) The squads the cavern beast's kill plan (planner_threats
+    _beast_hunt) has posted at the cavern door or sent at it: "no more
+    threats" leaves them be (a sealed beast reaches nobody, so the recall
+    took them off their post every cycle: C 29 Nov 21:56-21:58). While the
+    seal is open for the fight, and while posting, for BEAST_POST_DAYS at most."""
+    h = getattr(memory, "beast_hunt", None) if memory is not None else None
+    if not isinstance(h, dict):
+        return set()
+    ids = {i for i in _l(h.get("squads")) if isinstance(i, int)}
+    if h.get("stage") == "open":
+        return ids
+    if h.get("stage") == "posting":
+        now, since = abs_tick(s), h.get("posted")
+        days = _d(cfg).get("beast_post_days", BEAST_POST_DAYS)
+        if isinstance(now, int) and isinstance(since, int) and 0 <= now - since < days * TICKS_PER_DAY:
+            return ids
+    return set()
