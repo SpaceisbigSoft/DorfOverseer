@@ -201,11 +201,10 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     radius = int(cfg.get("near_gates_radius", 25))
     # (fix148 S3) the burrow on the planner's one Switch: on at once for a danger
     # (the emergency), off no sooner than `near_gates_hold_s` after the AI took it
-    # up. The weather keep-in's hand-off is the one override: booked on the Switch
-    # (by "emergency"), so the burrow doesn't come straight back when it lets out.
+    # up. The weather keep-in's hand-off is the one override, booked on the Switch;
+    # it blocks the burrow only while the keep-in holds the civilians inside: once
+    # they are let out, a danger puts it back on at once (the emergency).
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
-    rec = sw.record()
-    handed = rec.get("on") is False and rec.get("by") == "emergency"
     from planner_weather import keep_in_active
     if want and keep_in_active(memory):
         if on:
@@ -215,11 +214,11 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                       "burrow lets them go to it", 2))
             sw.expect("near_gates", {"type": "near_gates", "on": False})
         return
-    sw.decide(want, s, observed=on, emergency=True if (bad and not handed) else None)
+    sw.decide(want, s, observed=on, emergency=True if bad else None)
     far = [r for r in _l(sec.get("far")) if isinstance(r, dict)]
     if want != on and sw.held:
         notes.append(f"near gates: the burrow stays {'on' if on else 'off'} a while yet "
-                     f"({'the weather keep-in let it go a moment ago; ' if handed else ''}{sw.held_words()})")
+                     f"({sw.held_words()})")
     elif want and not on:
         what = (f"{names} ({why})" if bad else
                 f"{book.get('who') or 'a great danger'} left the map under "

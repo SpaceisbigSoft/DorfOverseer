@@ -9,7 +9,7 @@ with real-time holds (a game day passes in ~25 real seconds).
      the keep-in and with the cloud gone weather_out_absent_s real seconds.
   S3 near_gates: on at once for a danger; off no sooner than near_gates_hold_s
      real seconds after the last danger; the weather keep-in's hand-off is the
-     one override, booked so the burrow doesn't come straight back.
+     one override, booked, and only while the keep-in holds the civilians in.
 
     python3 tests/test_fix148_switches.py
 """
@@ -201,17 +201,23 @@ def _():
     assert ps and ps[0].action["on"] is True
 
 
-@test("S3 the weather keep-in's hand-off is the one override, booked: the burrow doesn't come straight back")
+@test("S3 the weather keep-in's hand-off is the one override, booked; it blocks only while the keep-in holds: "
+      "let out with a titan near, the burrow is back on that same cycle")
 def _():
     m = Memory()
     gates(m, 0, False, True)
     ps, _ = gates(m, 30, True, True, kept_in=True)            # the weather takes over: let go at once
     assert ps and ps[0].action["on"] is False
     assert m.switches["near_gates"]["on"] is False and m.switches["near_gates"]["by"] == "emergency"
-    ps, notes = gates(m, 90, False, True)                     # the weather let out: not straight back
-    assert not ps and any("weather keep-in let it go" in n for n in notes), notes
-    ps, _ = gates(m, 30 + CFG["near_gates_hold_s"] + 1, False, True)
+    ps, _ = gates(m, 60, False, True, kept_in=True)           # still kept in: nothing
+    assert not ps, ps
+    ps, _ = gates(m, 90, False, True)                         # the weather let out, the titan still near: on at once
     assert ps and ps[0].action["on"] is True
+    m = Memory()                                              # no danger after the hand-off: stays off
+    gates(m, 0, False, True)
+    gates(m, 30, True, True, kept_in=True)
+    ps, _ = gates(m, 30 + CFG["near_gates_hold_s"] + 1, False, False)
+    assert not ps, ps
 
 
 if __name__ == "__main__":
