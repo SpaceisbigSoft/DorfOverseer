@@ -337,7 +337,11 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             journal({"kind": "learned", "fort": key, "date": state["date"], "text": line})
 
         def _cfg():
-            return effective_config(memory.adjust, calibration=calibrate.values(memory))
+            # (experiment harness, 29 Nov) an experiment arm's numbers from config.json
+            # "experiment_adjust" win over the strategist's; effective_config clamps them
+            from experiment import config_adjust
+            adjust = {**(memory.adjust or {}), **config_adjust()}
+            return effective_config(adjust, calibration=calibrate.values(memory))
         cfg = cycle_step(memory, state, "config", _cfg, default=None) or PLANNER_CONFIG
         cycle_step(memory, state, "remember_world", lambda: remember_world(state, memory, events, key, cfg, learned_now, bridge))
         cycle_step(memory, state, "calibrate", _calibrate_step, state, memory, key, cfg)
