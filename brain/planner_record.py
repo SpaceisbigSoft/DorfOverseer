@@ -55,7 +55,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
     now = abs_tick(state)
     today = game_day(state)
     from planner_outside import note_caravan_try as _caravan_try   # (0.105.97) local: planner's names stay as they were
-    from planner_switch import note_switch                          # (F2a) local, as above
+    from planner_switch import note_switch, wall_now                # (F2a) local, as above
     crops_set_now = any(p.action.get("type") == "set_farm_crops" and isinstance(r, dict) and r.get("ok") is True
                         for p, r in results)
     failed: set[str] = set()
@@ -381,7 +381,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
                 memory.ai_alert_raised = bool(a["on"])
                 memory.quiet_cycles = 0
                 if r.get("on") is None or bool(r.get("on")) == bool(a["on"]):
-                    note_alarm_change(memory, now, bool(a["on"]), p.reason)      # (item4)
+                    note_alarm_change(memory, now, bool(a["on"]), p.reason,
+                                      wall=wall_now(state))                     # (item4; fix148 S1)
 
     def _tools(p, r, ok, a):
         """The tools the AI switched on or off."""

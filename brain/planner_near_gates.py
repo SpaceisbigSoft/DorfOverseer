@@ -39,13 +39,18 @@ bridge) nothing is proposed or noted.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, TICKS_PER_DAY, abs_tick, can_fight, player_rules
+from planner_core import PLANNER_CONFIG, Proposal, TICKS_PER_DAY, abs_tick, can_fight, player_rules
 
 __all__ = ["DEEP_LAYERS", "GREAT_KINDS", "surface_dangers", "unbeatable", "_near_gates_rule", "stalker_kind", "stalker_why"]
 
 DEEP_LAYERS = ("Cavern", "MagmaSea", "Underworld")
 GREAT_KINDS = {"Titan", "Megabeast", "SemiMegabeast"}
 FAR_NAMES = 4
+
+# (fix148 S3) kept this many real seconds after the last danger too, and the burrow
+# flips at most once in it (the Switch); into PLANNER_CONFIG at import
+NEAR_GATES_SWITCH_CONFIG = {"near_gates_hold_s": 900}
+PLANNER_CONFIG.update({k: v for k, v in NEAR_GATES_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
 
 
 def stalker_kind(t: dict) -> str:
@@ -180,22 +185,42 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             bad = True
             why = stalker_why(s, prowl)
             names = ", ".join(str(t.get("name") or t.get("id")) for t in prowl[:3])
+    from planner_switch import Switch, wall_now
+    wall = wall_now(s)
     if bad:
         book["last"], book["who"] = now, names[:120]
-    last = book.get("last")
-    held = (not bad and isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
+        book["last_wall"] = wall
+    last, last_w = book.get("last"), book.get("last_wall")
+    hold_s = float(cfg.get("near_gates_hold_s", 900))
+    # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
+    # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
+    held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
+                         or (isinstance(last_w, (int, float)) and 0 <= wall - last_w < hold_s)))
     want = bad or held
     on = sec.get("on") is True
     radius = int(cfg.get("near_gates_radius", 25))
+    # (fix148 S3) the burrow on the planner's one Switch: on at once for a danger
+    # (the emergency), off no sooner than `near_gates_hold_s` after the AI took it
+    # up. The weather keep-in's hand-off is the one override: booked on the Switch
+    # (by "emergency"), so the burrow doesn't come straight back when it lets out.
+    sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
+    rec = sw.record()
+    handed = rec.get("on") is False and rec.get("by") == "emergency"
     from planner_weather import keep_in_active
     if want and keep_in_active(memory):
         if on:
+            sw.decide(False, s, observed=on, emergency=False)
             proposals.append(Proposal("near_gates", {"type": "near_gates", "on": False},
                                       "the weather keep-in holds the civilians inside (stricter): the near-gates "
                                       "burrow lets them go to it", 2))
+            sw.expect("near_gates", {"type": "near_gates", "on": False})
         return
+    sw.decide(want, s, observed=on, emergency=True if (bad and not handed) else None)
     far = [r for r in _l(sec.get("far")) if isinstance(r, dict)]
-    if want and not on:
+    if want != on and sw.held:
+        notes.append(f"near gates: the burrow stays {'on' if on else 'off'} a while yet "
+                     f"({'the weather keep-in let it go a moment ago; ' if handed else ''}{sw.held_words()})")
+    elif want and not on:
         what = (f"{names} ({why})" if bad else
                 f"{book.get('who') or 'a great danger'} left the map under "
                 f"{cfg.get('near_gates_hold_days', 3)} days ago")
@@ -203,6 +228,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   f"{what}: the civilians' work outside stays within {radius} tiles of the gates "
                                   "(the AI near gates burrow), so the alarm finds them near home "
                                   "(C's fishers 60-200 tiles out died before they got in)", 1))
+        sw.expect("near_gates", {"type": "near_gates", "on": True})
     elif want and on:
         stray = [r for r in far if not r.get("member")]
         if stray:
@@ -213,6 +239,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": False},
                                   "no great danger the squads can't beat has been on the map for "
                                   f"{cfg.get('near_gates_hold_days', 3)} days: surface work goes anywhere again", 4))
+        sw.expect("near_gates", {"type": "near_gates", "on": False})
     if want:
         if far:
             notes.append(f"near gates: {int(sec.get('far_total') or len(far))} citizen(s) still outside far from the "

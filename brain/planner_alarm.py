@@ -54,6 +54,12 @@ ALARM_CONFIG = {
     "snatcher_alert_ticks": TICKS_PER_DAY // 2,
     # (0.105.48, K16) after the reach alarm's cap: the gates open again when no enemy is this close to one
     "reach_gate_clear_tiles": 60,
+    # (fix148 S1) lowering slow, raising fast: an alarm the AI raised comes down no
+    # sooner than this many REAL seconds after (a game day passes in ~25 s)
+    "alarm_off_hold_s": 600,
+    # (fix148 S1) a cavern beast doesn't raise it again this many real seconds after
+    # the AI lowered it for the same beast (beside the game-tick cooldown: both)
+    "alarm_cavern_cooldown_s": 900,
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -67,6 +73,8 @@ from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 
 
 from util import is_int as _int  # noqa: E402  (r6 c2) was a copy here
+from util import is_num as _num  # noqa: E402
+from planner_switch import wall_now, enemy_within  # noqa: E402  (fix148 S1)
 
 
 def alarm_cause(reason: str) -> tuple[str, str]:
@@ -136,15 +144,25 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     """(F2a) The alarm on the planner's one Switch (planner_switch), looked at
     every cycle: up or down at most once a hold (real seconds and planner
     cycles; the minimum time on above is game ticks, and a game day now
-    passes in about a cycle). A raise for a cause outside GOVERNED (enemies
-    in reach, a snatcher, the walking dead...) is the emergency: at once. The
-    thirst's lowering (its own action) is not governed here."""
+    passes in about a cycle). A raise for a cause outside GOVERNED (a
+    snatcher, the walking dead...) is the emergency: at once. The thirst's
+    lowering (its own action) is not governed here.
+
+    (fix148 S1) Lowering slow, raising fast. C (29 Nov): raised 23:08 for a
+    cavern beast, lowered 23:10:12 (all clear), raised 23:10:36 ("1 threat
+    can reach", an emergency), lowered 23:13, raised 23:16. Now an AI alarm
+    comes down no sooner than `alarm_off_hold_s` real seconds after it went
+    up; a raise waits only the Switch's short hold; and enemies in reach are
+    the emergency only with one within `switch_emergency_tiles` of a dwarf
+    (that one always raises it at once, past any hold)."""
     from planner_switch import Switch
     ons = [p for p in proposals if p.action == ON]
     offs = [p for p in proposals if p.action == OFF]
     signal = True if ons else False if offs else None
-    urgent = any(alarm_cause(p.reason)[0] not in GOVERNED for p in ons)
-    sw = Switch(memory, "alarm", cfg=cfg)
+    near = enemy_within(s, _c(cfg, "switch_emergency_tiles"))
+    urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
+                 for p in ons)
+    sw = Switch(memory, "alarm", cfg=cfg, hold_s=_c(cfg, "alarm_off_hold_s") if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
         return
@@ -178,6 +196,15 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
             dropped.append((p, f"it was lowered {(now - last) // 50} game hour(s) ago for the same cause; "
                                f"not raised again for it within {cool // 50}"))
             continue
+        if cause == "cavern":
+            # (fix148 S1) and in real seconds: two game days pass in about a minute
+            wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
+            cool_s = _c(cfg, "alarm_cavern_cooldown_s")
+            age_s = wall_now(s) - wl if _num(wl) else None
+            if age_s is not None and 0 <= age_s < cool_s:
+                dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "
+                                   f"not raised again for it within {int(cool_s)} s"))
+                continue
         cap = lean["month_cap"]
         n = _month_count(g, now)
         if n >= cap:
@@ -293,8 +320,10 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
             "tiles of a dwarf, inside the fort, or a new one)")
 
 
-def note_alarm_change(memory, now, on: bool, reason: str) -> None:
-    """record(): the AI's alarm went up or came down (the game said so)."""
+def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
+    """record(): the AI's alarm went up or came down (the game said so).
+    wall: the cycle's wall clock (planner_switch.wall_now), for the cavern
+    beast's real-time cooldown (fix148 S1)."""
     if memory is None or not _int(now):
         return
     g = dict(_gov(memory))
@@ -311,6 +340,10 @@ def note_alarm_change(memory, now, on: bool, reason: str) -> None:
         # the oldest forgotten (a cooldown is two days; the keys stay few)
         off = {k: v for k, v in off.items() if _int(v) and 0 <= now - v < 28 * TICKS_PER_DAY}
         g["off"] = dict(sorted(off.items(), key=lambda kv: kv[1])[-20:])
+        ow = dict(g.get("off_wall") or {}) if isinstance(g.get("off_wall"), dict) else {}
+        if on_.get("key") and _num(wall):
+            ow[on_["key"]] = float(wall)
+        g["off_wall"] = dict(sorted(((k, v) for k, v in ow.items() if _num(v)), key=lambda kv: kv[1])[-20:])
         g["on"] = {}
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
