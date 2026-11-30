@@ -464,6 +464,8 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         step["tunnel"] = int(cfg["cistern_tunnel_max"])
     if "far_reach" in _far_args(cfg):  # (0.105.38) a far pool's tunnel: up to this (-1: the map's width; 0: none)
         step["far_reach"] = _far_args(cfg)["far_reach"]
+    # (fix148) the step's waits and the retire cap (a module of their own: planner_wells' size)
+    from planner_cistern_wait import cistern_waits, cistern_retire as _cistern_retire
     if cfg["cistern_hold"]:
         # (0.104.144) the player: as built, the cistern doesn't work and would
         # flood the fort if it did. No step (the bridge holds it too) until it
@@ -496,14 +498,14 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             gap_refused = (st.get("unsealed_why")
                            and int(st.get("unsealed_refusals") or 0) >= CISTERN_RETRY_SEALS)
             if int(st.get("leaks") or 1) >= 2:
-                proposals.append(Proposal("cistern", {"type": "cistern_step", "retire": True,
+                _cistern_retire(st, proposals, notes, Proposal("cistern", {"type": "cistern_step", "retire": True,
                                                       "why": f"leaked twice (at {st['leak']})"},
                                           f"water got out of the cistern again (over it at {st['leak']}): retire it, "
                                           "its floodgate shut for good; another cistern is planned elsewhere", 2))
             elif gap_refused:
                 # (0.105.36 D3) it leaked through a gap the game won't let the
                 # AI close: retired (the bridge walls a gap up after a leak)
-                proposals.append(Proposal("cistern", {"type": "cistern_step", "retire": True,
+                _cistern_retire(st, proposals, notes, Proposal("cistern", {"type": "cistern_step", "retire": True,
                                                       "why": f"leaked, could not be closed ({st['unsealed_why']})"[:120]},
                                           f"water got out of the cistern (over it at {st['leak']}) and the game won't "
                                           f"let the AI close it where it leaks ({st['unsealed_why']}; "
@@ -528,7 +530,7 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             # (0.105.35) a gap the game won't let it close: tried again, then
             # the cistern retired (no water ever let in) and another planned
             if st.get("unsealed_why") and int(st.get("unsealed_refusals") or 0) >= CISTERN_RETRY_SEALS:
-                proposals.append(Proposal("cistern", {"type": "cistern_step", "retire": True,
+                _cistern_retire(st, proposals, notes, Proposal("cistern", {"type": "cistern_step", "retire": True,
                                                       "why": f"could not be closed ({st['unsealed_why']})"[:120]},
                                           f"the cistern isn't closed where its water would go and the game won't let "
                                           f"the AI close it ({st['unsealed_why']}; {st.get('unsealed_refusals')} "
@@ -561,13 +563,37 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                                           f"the cistern's lever link to its floodgate was lost 3 times{why}: ask for "
                                           f"it afresh (round {rounds + 1} of {CISTERN_RELINK_ROUNDS})", 4))
             else:
-                proposals.append(Proposal("cistern", {"type": "cistern_step", "retire": True,
+                _cistern_retire(st, proposals, notes, Proposal("cistern", {"type": "cistern_step", "retire": True,
                                                       "why": "its lever would not stay linked"},
                                           f"the cistern's lever won't stay linked to its floodgate{why} "
                                           f"({CISTERN_RELINK_ROUNDS} rounds of 3 links lost): retire it before any "
                                           "water comes in; another is planned elsewhere", 4))
             return
-        if st.get("stage") != "done":
+        # (fix148 W3) its source gone beside the plug before any water came in:
+        # waited (the bridge counts the days), then retired as for a leak
+        # (the bridge refused "the source is gone" every cycle for ever)
+        if isinstance(st.get("source_gone"), int) and not isinstance(st.get("source_gone"), bool):
+            if st.get("source_dead"):
+                _cistern_retire(st, proposals, notes, Proposal(
+                    "cistern", {"type": "cistern_step", "retire": True,
+                                "why": f"its source is gone ({st.get('source_gone')} days)"},
+                    f"the cistern's source ({st.get('source') or '?'}) is gone beside its plug for "
+                    f"{st.get('source_gone')} days, before any water came in: retire it; another is planned "
+                    "elsewhere", 4))
+            else:
+                notes.append(f"the cistern's source ({st.get('source') or '?'}) is gone beside its plug "
+                             f"({st.get('source_gone')} day(s) so far): the AI waits for it, then retires the "
+                             "cistern and plans another")
+            return
+        if st.get("stage") != "done" and cistern_waits(st):
+            # (fix148 W1) its step only waits (dug, built, linked, its well's
+            # hole, its well): not asked every cycle (C: 163 times in 7 h); the
+            # stuck sweep asks it past its timeout and gives it up (a dig at "69
+            # tiles left" for 2 h on F)
+            notes.append(f"the cistern: {CISTERN_WORDS.get(st.get('stage'), st.get('stage'))} "
+                         f"({cistern_waits(st)}): the AI waits for the dwarves")
+            _cistern_parts(s, st, proposals, notes)
+        elif st.get("stage") != "done":
             notes.append(f"the cistern: {CISTERN_WORDS.get(st.get('stage'), st.get('stage'))}"
                          + (f", {st.get('depth')}/7 deep" if st.get("depth") else "")
                          + (f"; its water from the {st.get('source')}"
@@ -578,6 +604,12 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             proposals.append(Proposal("cistern", dict(step),
                                       f"the cistern: {CISTERN_WORDS.get(st.get('stage'), 'next step')}: the next step", 4))
             _cistern_parts(s, st, proposals, notes)
+        elif st.get("lever_linked") is False and ((st.get("gate") == "shut" and (st.get("depth") or 0) < 3)
+                                                 or (st.get("gate") == "open" and (st.get("depth") or 0) >= 6)):
+            # (fix148 W3) the bridge pulls only a lever linked to the floodgate
+            # (it said "built and full enough" and the brain asked for ever)
+            notes.append(f"the cistern is {st.get('depth') or 0}/7 deep, its floodgate {st.get('gate')}, and no lever "
+                         "is linked to it: the AI can't " + ("refill it" if st.get("gate") == "shut" else "shut it"))
         elif (st.get("gate") == "shut" and (st.get("depth") or 0) < 3) or (st.get("gate") == "open" and (st.get("depth") or 0) >= 6):
             # (r33b) paced (planner_cistern_pull); stuck after 3 asks with the
             # floodgate as it was: pulled at once (shut: cistern_shut, the

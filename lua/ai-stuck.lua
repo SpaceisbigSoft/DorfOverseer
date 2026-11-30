@@ -233,6 +233,13 @@ local function cistern(rows)
             local t = reqscript('ai-builder').tile_info(d.plan.well.x, d.plan.well.y, d.plan.cistern.z)
             depth = t and t.liquid and t.depth or 0
         end)
+    elseif d.stage == 'digging' and type(d.plan) == 'table' then
+        -- (fix148 W1) the tiles left to dig: a dig that moves is not stuck (the
+        -- brain no longer asks the waiting step every cycle; this is the net)
+        pcall(function()
+            local n = reqscript('ai-builder').cistern_dig_left(d)
+            if math.tointeger(n) then depth = 'dig' .. n end
+        end)
     end
     table.insert(rows, {kind = 'cistern', id = 'cistern', state = d.stage, what = 'cistern',
                         progress = ('%s/%s/%s/%s'):format(tostring(d.relinks or 0), tostring(d.leaks or 0),
