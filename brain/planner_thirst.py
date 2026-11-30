@@ -19,7 +19,11 @@ that already acts on it this cycle is left to it (no second action):
                (insane_water, planner_insane)
   mood         a strange mood: said (the mood rules bring the materials)
   chained, jailed   release_prisoners for them (unless the prisoners' water
-               rule lets them go this cycle)
+               rule lets them go this cycle); (fix149) never for one chained
+               in an AI cell (the cell's words); a chained dwarf the report
+               shows off the jail list (no sentence to cut): no release,
+               buckets when none, the player's once dehydrated; a refused
+               release held for that dwarf 30 real minutes and a game day
   cell         the AI's killer cell lets them out to drink: said
   stranded     the gates rules (gate_stuck, way_in, stranded) open or dig
                their way: said, with what they do or why they wait
@@ -89,6 +93,9 @@ for _s in (EMERGENCY, NO_COOLDOWN, LIMIT_EXEMPT, STEER_PROTECTED, MULTI_PER_CYCL
 DEHYDRATED = 50000
 YEAR = 403200
 LABOR_ALL_TICKS = 12000     # (item5) a labour the bridge said everybody does: not asked again for 10 days
+PRISONERS_LISTED = 20       # (fix149) the report's justice.prisoners holds at most this many
+RELEASE_HOLD_S = 1800       # (fix149) a refused release not asked again for 30 real minutes ...
+RELEASE_HOLD_TICKS = 1200   # ... and a game day, the longer
 JOURNALED_KEEP = 500        # (0.105.51) thirst deaths remembered as journaled (ids), the newest kept
 
 REASONS = {
@@ -408,11 +415,45 @@ def _remedy(r: dict, s: dict, cfg: dict, ex: dict, b: dict | None = None, lad: d
         return _patient_step(r, s, cfg, ex, b, lad)
     if reason == "unknown":
         return _probe_step(r, cfg, b, lad)
-    if reason == "cell" and r.get("cell") == "moon" and timer >= DEHYDRATED:
+    if (reason == "chained" and act is None and timer >= DEHYDRATED and not r.get("cell")
+            and uid not in ex["release_ids"] and not ex["release_all"] and off_jail_list(s, r)):
+        # (fix149) chained with no sentence: the AI can't unchain them
+        return act, words, (f"{r.get('name') or 'a dwarf'} at {_where(r)} is dehydrated in chains with no sentence "
+                            "running: the AI can't unchain them; free them from the chain in the game, or bring them "
+                            "water")
+    if reason in ("cell", "chained", "jailed") and r.get("cell") == "moon" and timer >= DEHYDRATED:
         # (X1, V5) the moon cell lets nobody out for thirst: the player's
         return act, words, (f"{r.get('name') or 'a werebeast'} at {_where(r)} is dehydrated in the AI's moon cell: "
                             "bring water to the cell, or let them out once the moon has waned")
     return act, words, None
+
+
+def off_jail_list(s: dict, r: dict) -> bool:
+    """(fix149) True only when the report read the jail list and this dwarf is not
+    on it: not serving time (thirst's own `jailed`, the justice section's
+    prisoners, read from DF's punishments like the bridge's release). Unknown
+    (no list, or the list cut at 20): False, the release asked as before."""
+    if r.get("jailed"):
+        return False
+    pr = _d(s.get("justice")).get("prisoners")
+    if isinstance(pr, dict) and not pr:
+        pr = []                              # an empty Lua table comes as {}
+    if not isinstance(pr, list) or len(pr) >= PRISONERS_LISTED:
+        return False
+    return not any(isinstance(p, dict) and p.get("id") == r["id"] for p in pr)
+
+
+def _chained_water(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str]:
+    """(fix149) Chained, no sentence running: the bridge can't let them go (it cuts
+    only a sentence; DF's chain is not unassigned through DFHack here). The
+    carried water is their way: buckets when the fort has none; the well rules
+    keep a well usable. Dehydrated: the player's (_remedy)."""
+    head = "chained with no sentence running (not on the jail list): the AI can't unchain them; "
+    if (_d(s.get("supplies")).get("buckets") == 0 and "work_order" not in ex["types"]
+            and not _queued(s, "wooden_bucket")):
+        return ({"type": "work_order", "recipe": "wooden_bucket", "amount": int(cfg.get("g2_thirst_buckets", 3))},
+                head + "no bucket to carry water to them: buckets made")
+    return None, head + "only water carried from a well reaches them (the well rules keep one usable)"
 
 
 def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str]:
@@ -429,9 +470,21 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
                       "doors between them and deadly ground)")
     if reason == "mood":
         return None, f"a {r.get('mood') or 'strange'} mood: the mood rules bring its materials"
+    if reason in ("chained", "jailed") and r.get("cell"):
+        # (fix149) chained inside an AI holding cell (a killer's, a werebeast's): held
+        # on purpose, never let go by the thirst rule (DF's "chained" comes first)
+        return _remedy_old(dict(r, reason="cell"), s, cfg, ex)
     if reason in ("chained", "jailed"):
         if ex["release_all"] or uid in ex["release_ids"]:
             return None, "the prisoners' water rule lets them go this cycle"
+        if uid in ex.get("release_held", ()):
+            # (fix149) the bridge refused their release lately: not asked again in the hold
+            return None, ("the bridge refused to let them go lately (no sentence of theirs to cut): only water "
+                          "carried from a well reaches them")
+        if reason == "chained" and off_jail_list(s, r):
+            # (fix149, C 30 Nov) chained with no sentence running: the bridge's release
+            # cuts only a sentence ("no citizen is serving time in the jail" ~21 an hour)
+            return _chained_water(r, s, cfg, ex)
         # (fix148 X2) a sentence on its last day: the bridge's release cuts only longer
         # ones (to 1 day) and DF lets them go tomorrow; asked every cycle before
         from planner_society import prisoner_last_day
@@ -602,6 +655,15 @@ def note_thirst(p, r, memory, now: int) -> None:
             if isinstance(b["labor_all"], dict):
                 b["labor_all"][a["job"]] = now
         return
+    if t == "release_prisoners" and getattr(p, "rule", None) == RULE:
+        # (fix149, C 30 Nov) a refused release booked for its dwarf: held (_release_held)
+        rec = _d(_d(_book(memory).get("release")).get(str((_l(a.get("ids")) or [None])[0])))
+        if rec:
+            if _d(r).get("ok") is False:
+                rec["refused"] = str(_d(r).get("error") or "refused")[:120]
+            elif _d(r).get("ok") is True:
+                rec.pop("refused", None)
+        return
     if t not in LADDER_ACTIONS:
         return
     r = r if isinstance(r, dict) else {}
@@ -646,6 +708,34 @@ def note_thirst(p, r, memory, now: int) -> None:
             rec["hospital"] = hosp
 
 
+def _wall(s: dict) -> float:
+    from planner_switch import wall_now
+    return wall_now(s)
+
+
+def _release_held(b: dict, s: dict, now: int) -> set:
+    """(fix149) The dwarves whose release the bridge refused lately: held
+    RELEASE_HOLD_S real seconds and RELEASE_HOLD_TICKS, the longer (a game day
+    passes in 15-40 real seconds). Records past both are let go."""
+    rel = b.get("release")
+    if not isinstance(rel, dict):
+        return set()
+    wall, held = _wall(s), set()
+    for k in list(rel):
+        v = _d(rel.get(k))
+        w, tk = v.get("wall"), v.get("tick")
+        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < RELEASE_HOLD_S
+        in_game = isinstance(tk, int) and not isinstance(tk, bool) and 0 <= now - tk < RELEASE_HOLD_TICKS
+        if not (in_wall or in_game):
+            rel.pop(k, None)
+        elif v.get("refused"):
+            try:
+                held.add(int(k))
+            except ValueError:
+                pass
+    return held
+
+
 def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """One note a thirsty dwarf (the thirstiest first, `thirst_notes_max`)
     with the reason and the remedy; a remedy action where one exists and no
@@ -679,6 +769,7 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     acts_max = int(cfg.get("thirst_actions_max", 6))
     notes_max = int(cfg.get("thirst_notes_max", 8))
     ex = _existing(proposals)
+    ex["release_held"] = _release_held(b, s, now)
     ex["shelter_dry"] = bool(_d(getattr(memory, "shelter_supply", None)).get("dry")) if memory is not None else False
     acts, said, rest = 0, 0, {}
     patients: list = []
@@ -724,6 +815,10 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                     shared.add(action["type"])
                 if action["type"] == "release_prisoners":
                     ex["release_ids"].add(r["id"])
+                    # (fix149) asked: a refusal (note_thirst) holds it in real time
+                    rel = b.setdefault("release", {})
+                    if isinstance(rel, dict):
+                        rel[str(r["id"])] = {"tick": now, "wall": _wall(s)}
         if needs_you and timer >= act_at:
             # (R1 g2) every remedy tried: the player's, said each cycle while it holds
             ask_player(notes, needs_you)

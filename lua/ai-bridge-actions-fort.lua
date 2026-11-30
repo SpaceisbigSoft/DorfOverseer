@@ -390,12 +390,29 @@ function act_release_prisoners(a)
             want[id] = true
         end
     end
-    local released, names = 0, {}
+    -- (fix149) a killer or a werebeast in an AI cell is held there on purpose:
+    -- never let go by this (a read that fails holds nobody back)
+    local held = {}
+    pcall(function()
+        for uid, c in pairs(reqscript('ai-killers').state().cells or {}) do
+            if type(c) == 'table' and not c.out then held[tonumber(uid) or uid] = true end
+        end
+    end)
+    pcall(function()
+        local T = reqscript('ai-threats')
+        local read = type(T.load_state) == 'function' and T.load_state or T.state
+        for uid, c in pairs(read().cells or {}) do
+            if type(c) == 'table' and not c.out and not c.released then held[tonumber(uid) or uid] = true end
+        end
+    end)
+    local released, names, kept = 0, {}, 0
     local okp, err = pcall(function()
         for _, pu in ipairs(df.global.plotinfo.punishments) do
             if (pu.prison_counter or 0) > 1 then
                 local u = punished_unit(pu)
-                if u and (not want or want[u.id]) and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then
+                if u and held[u.id] and (not want or want[u.id]) then
+                    kept = kept + 1
+                elseif u and (not want or want[u.id]) and dfhack.units.isCitizen(u) and not dfhack.units.isDead(u) then
                     pu.prison_counter = 1
                     released = released + 1
                     if #names < 5 then table.insert(names, txt(dfhack.units.getReadableName(u))) end
@@ -404,7 +421,11 @@ function act_release_prisoners(a)
         end
     end)
     if not okp then return {ok = false, error = 'the punishments could not be read: ' .. tostring(err):sub(1, 120)} end
-    if released == 0 then return reject('no citizen is serving time in the jail') end
+    if released == 0 and kept > 0 then return reject('held in an AI cell on purpose (a killer or a werebeast): not let go') end
+    if released == 0 then
+        -- (fix149, C 30 Nov) chained with no sentence: nothing here to cut, said plainly
+        return reject('no citizen is serving time in the jail (a dwarf chained with no sentence is not freed by this)')
+    end
     return {ok = true, released = released, names = names}
 end
 
