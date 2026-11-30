@@ -312,6 +312,16 @@ def _held(h: dict, raw: dict, now, cfg: dict) -> int | None:
     return left
 
 
+def _line_levels(s: dict) -> set:
+    """(FB round, 29 Nov) A forgotten beast, titan or demon inside the fort:
+    its level and the ones next to it (the stair it climbs) hold no shelter."""
+    try:
+        from planner_beast_posture import line_levels
+        return line_levels(s)
+    except Exception:  # noqa: BLE001  (no posture: as before)
+        return set()
+
+
 def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """The civilians' shelter away from the threat's way in (rule 1), moved at
     once from a great danger inside the fort that comes close (rule 3), and
@@ -378,7 +388,7 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
             notes.append(f"{name} is inside the fort; the shelter ({where}) was set for it {now - book['tick']} "
                          f"ticks ago and is held {held} more: the civilians stay where they are")
             return
-        choice = choose_shelter(plan, cfg, exclude=cur, citizens=civs)
+        choice = choose_shelter(plan, cfg, exclude=set(cur) | _line_levels(s), citizens=civs)
         # (R1 g4) the flee step takes only what the ordinary pick would keep:
         # a level the civilians surely reach first, whose way there passes no
         # intruder, and that holds them (room, drink, food). Else they stay
@@ -400,7 +410,7 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
             notes.append(f"{name} is inside the fort, {d} steps from the shelter ({where}), and {why_not}: "
                          "the civilians stay where they are")
         return
-    choice = choose_shelter(plan, cfg, citizens=civs)
+    choice = choose_shelter(plan, cfg, exclude=_line_levels(s), citizens=civs)
     if not choice:
         notes.append("a great danger or siege on the map: no level of the fort to shelter in away from it "
                      "(the shelter stays as it is)")

@@ -75,6 +75,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/weights.py`, `choices.json`, `quirks.py` | The weights engine, its data, and earned quirks |
 | `brain/learning.py`, `calibrate.py`, `outcomes.py` | Learning from the player, self-tuned targets, the outcome log |
 | `brain/memstore.py` | The six kinds of memory: save keys, schema versions and migrations, logs per fort, size budgets |
+| (FB round, 29 Nov) `brain/planner_beast_posture` | a forgotten beast: no melee in its line (cuts kept inside, melee only at clear odds), crossbows at a choke ahead of it, the melee squads to the shelter, no shelter on its levels |
 | `brain/timeline.py`, `atlas.py`, `chronicle.py` | Daily numbers with seasons and years; the survey, registry, entrances and located events; the fort's story |
 | `brain/masterplan.py`, `phases.py` | The master plan (spine, districts, names, placement hints); the fort's phases of life |
 | `brain/digest.py` | Compact fort summary; lists required report sections |

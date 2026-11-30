@@ -19,7 +19,7 @@
 --                  ability's CDI:FLOW, interaction.material_breath, or its
 --                  interaction's material target)
 --   webs           spins webs (WEBBER / THICKWEB, or a web spray)
---   no_pain, no_exert, no_stun, trap_avoid, immune_fire   caste flags (and
+--   no_pain, no_exert, no_stun, trap_avoid, immune_fire, flame_body (FIREIMMUNE_SUPER)  caste flags (and
 --                  an undead's curse tags for the first three)
 --   regenerates    an active syndrome that regrows parts or heals tissue
 --   armor          0-3, armor_kind: a rough natural armour hint (scales,
@@ -203,6 +203,7 @@ function flag_facts(f)
     if f.NOSTUN then out.no_stun = true end
     if f.TRAPAVOID then out.trap_avoid = true end
     if f.FIREIMMUNE or f.FIREIMMUNE_SUPER then out.immune_fire = true end
+    if f.FIREIMMUNE_SUPER then out.flame_body = true end   -- (FB round) a body of flame: no melee
     if f.WEBBER or f.THICKWEB then out.webs = true end
     if f.FLIER then out.flier = true end
     return out

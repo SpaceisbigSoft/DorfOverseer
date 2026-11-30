@@ -120,7 +120,12 @@ def safety_cuts(s: dict, cfg: dict, memory, threats: dict, reach: list, policy: 
     (beast_inside) a dust/cloud/web beast is in neither (fought as any great
     danger, at the inside bar); a fire breather inside only when the shelter
     can't separate the civilians from it (no_refuge). Outside: as 0.105.137."""
+    # (FB round, 29 Nov) a forgotten beast, titan or demon inside keeps its
+    # cuts (webs, dust, breath, fire, flame body) and is met in melee only at
+    # clear odds (planner_beast_posture): B's 8 Axe Lords at Crawledace
+    from planner_beast_posture import line_ids
     ins = {i for i in reach if _d(threats.get(i)).get("great_danger") and beast_inside(s, threats[i])}
+    ins -= line_ids(threats, ins)
     fire = {i for i in reach if _d(threats.get(i)).get("fire_breather") is True}
     if fire & ins and no_refuge(s, cfg, memory):
         fire -= ins
