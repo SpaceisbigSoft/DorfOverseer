@@ -1060,6 +1060,10 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         # burrow) and waited on recall_ticks: shorter when a beast can come at them
         down0 = list(down)
         rticks = pcs.recall_ticks(bool(cavern_at_risk(down0, great, caverns)), cfg) if down0 else None
+        if not down0 and refused_at is None:
+            # (fb-round fix, verifier 141 #2) nobody below: no wait runs; an old one (an earlier
+            # beast's, dead or lured before the lock) never shuts the next beast's dwarves out at once
+            pcs.seal_book(memory).pop("wait", None)
         # (r140 G7) a building destroyer near a way down: the doors may not hold
         wrecker = pcs.beast_destroyer(s, great, caverns, cfg)
         shut_why = ""
@@ -1288,6 +1292,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
     else:
         _hunt_over(s, memory, notes)
         _wrecker_clear(memory)
+        pcs.seal_book(memory).pop("wait", None)     # (fb-round fix, verifier 141 #2) no great beast: no wait
+        ca = getattr(memory, "cavern_alarm", None) if memory is not None else None
+        if isinstance(ca, dict) and "since" in ca:
+            # (the same: an earlier beast's alarm start counted the next beast's dwarves as held for days)
+            memory.cavern_alarm = {k: v for k, v in ca.items() if k != "since"}
         if unseen:
             # (item7) below and not yet seen, none able to walk to the dwarves
             # (B: three forgotten beasts): the ways down stay locked; said

@@ -637,6 +637,8 @@ function survey(txt)
     part('openings', openings_report, d, t, txt)          -- (0.105.26)
     part('cavern_citizens', cavern_citizens, txt)         -- (0.105.26)
     part('interrupters', interrupters_report, cit, groups, txt)   -- (item1) who keeps them from drink
+    -- (fb-round fix, verifier 141 #1) the cavern recall: its state, and released when no seal plan holds it
+    if type(recall_report) == 'function' then part('cavern_recall', recall_report, d) end
     out.sealed = {}
     for layer, s in pairs(d.sealed) do
         if type(s) == 'table' then

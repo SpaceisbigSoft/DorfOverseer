@@ -28,6 +28,7 @@
 --
 --   call_up(units, dry_run, txt)   members added: {added, names, members, skipped}
 --   release(dry_run, why)          {released}
+--   sweep(dry_run)                 members gone, dead, in a mood, soldiers or patients let out: {out, left}
 --   status(txt)                    {on, members, since, names, below}
 --   near_way(beast, ways, tiles)   pure: within `tiles` of a way down (a level counts 3)
 --   member_verdict(f)              pure: 'add', 'keep', 'out' or 'skip'
@@ -47,7 +48,9 @@ NAMES_MAX = 8            -- names kept on record and said
 function member_verdict(f)
     f = type(f) == 'table' and f or {}
     if f.member then
-        if f.soldier or f.patient or f.other or f.held then return 'out' end
+        -- (fb-round fix) one who has since fallen into a strange mood goes out too (the mood's
+        -- workshop may be anywhere)
+        if f.soldier or f.patient or f.other or f.held or f.mood then return 'out' end
         return 'keep'
     end
     if f.in_ours or f.other or f.soldier or f.patient or f.mood or f.held then return 'skip' end
@@ -134,11 +137,12 @@ local function burrow_ready(dry_run)
     if dry_run then return b, b == nil end
     local S = society()
     if not (S and S.new_burrow and S.fill_shelter) then return nil, false, 'ai-society could not be loaded' end
-    local drawn = false
-    if not b then b = S.new_burrow(BURROW_NAME) end
-    -- drawn once a recall (release clears the tiles: the next recall draws them afresh)
+    local drawn, made = false, false
+    if not b then b = S.new_burrow(BURROW_NAME); made = true end
+    -- drawn once a recall (release clears the tiles: the next recall draws them afresh);
+    -- (fb-round fix) a burrow made now (the player deleted it mid-recall) is drawn again too
     local cur = load_state()
-    if not ((tonumber(cur.tiles) or 0) > 0 and cur.on == true) then
+    if made or not ((tonumber(cur.tiles) or 0) > 0 and cur.on == true) then
         pcall(dfhack.burrows.clearTiles, b)
         local ok, n = pcall(S.fill_shelter, b)
         local d = load_state()
@@ -154,12 +158,12 @@ end
 -- the recall burrow. units: a list of df units.
 function call_up(units, dry_run, txt)
     units = type(units) == 'table' and units or {}
-    if #units == 0 then return {ok = true, added = 0, members = 0} end
+    if #units == 0 then return {ok = true, added = 0, members = 0, recallable = 0} end
     local b, drawn, err = burrow_ready(dry_run)
     if not b and not dry_run then return {ok = false, error = err or 'no recall burrow'} end
     local d = load_state()
     local bid = b and b.id or -1
-    local added, skipped, names = 0, 0, {}
+    local added, skipped, names, recallable = 0, 0, {}, 0
     for _, u in ipairs(units) do
         local id = tostring(u.id)
         local mine, other = burrows_of(u, bid)
@@ -169,6 +173,7 @@ function call_up(units, dry_run, txt)
                                   soldier = soldier(u), patient = patient(u),
                                   mood = okm and type(mood) == 'number' and mood >= 0,
                                   held = okk and held == true})
+        if v == 'add' or v == 'keep' then recallable = recallable + 1 end
         if v == 'add' then
             if dry_run or pcall(dfhack.burrows.setAssignedUnit, b, u, true) then
                 if not dry_run then d.members[id] = true end
@@ -192,7 +197,10 @@ function call_up(units, dry_run, txt)
         d.names = names
         U.site_put(STATE_KEY, d)
     end
+    -- recallable: those of `units` the burrow holds now (added or kept); the others (soldiers,
+    -- patients, moods, cells) don't hold the seal's wait
     return {ok = true, added = added, names = names, members = n, skipped = skipped > 0 and skipped or nil,
+            recallable = recallable,
             drawn = drawn or nil, since = d.since, dry_run = dry_run or nil}
 end
 
@@ -212,6 +220,49 @@ function release(dry_run, why)
         U.site_put(STATE_KEY, {on = false, members = {}, last = {released = n, why = why, tick = now()}})
     end
     return {ok = true, released = n, why = why, dry_run = dry_run or nil}
+end
+
+-- (fb-round fix, verifier 141) the members looked over: one gone or dead,
+-- or now in a strange mood, a squad, a hospital bed or a cell, is let out;
+-- none left: the whole recall released (its tiles cleared).
+function sweep(dry_run)
+    local d = load_state()
+    if not d.on and next(d.members) == nil then return {ok = true, out = 0, left = 0, nothing_to_do = true} end
+    local b = find_burrow()
+    local out, left = 0, 0
+    for id in pairs(d.members) do
+        local u = df.unit.find(tonumber(id) or -1)
+        local gone = not u
+        if u and not gone then
+            local okd, dead = pcall(function() return dfhack.units.isDead(u) end)
+            gone = okd and dead == true
+        end
+        local v = 'keep'
+        if not gone then
+            local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
+            local okm, mood = pcall(function() return u.mood end)
+            v = member_verdict({member = true, soldier = soldier(u), patient = patient(u),
+                                mood = okm and type(mood) == 'number' and mood >= 0,
+                                held = okk and held == true})
+        end
+        if gone or v == 'out' then
+            if not dry_run then
+                if u and b then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
+                d.members[id] = nil
+            end
+            out = out + 1
+        else
+            left = left + 1
+        end
+    end
+    if not dry_run then
+        if left == 0 then
+            U.site_put(STATE_KEY, d)
+            return {ok = true, out = out, left = 0, released = release(false, 'nobody left to hold').released}
+        end
+        if out > 0 then U.site_put(STATE_KEY, d) end
+    end
+    return {ok = true, out = out, left = left, dry_run = dry_run or nil}
 end
 
 function status()
