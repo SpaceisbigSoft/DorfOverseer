@@ -10,11 +10,36 @@ the kept report. An action whose answer names none (one the table doesn't
 know, a lost reply, an older bridge) clears LAST_FULL as before: the next
 cycle reads the full report. The kept report still ages out after a game
 day (overseer.get_state's fresh check).
+
+(item7) Each kept section's age is marked: LAST_FULL["read_at"] holds the game
+tick and the real (monotonic) second each section was read (the full report:
+all of them; a pulse's absorbed ones: theirs), and a pulse cycle's merged
+report carries perf.kept_age {name: {"days", "real_s"}} for every section that
+came from the kept report. The time-critical ones (KEPT_CRITICAL: threats,
+squads, gates, the beasts below ...) are stale past KEPT_CRITICAL_DAYS (one game
+hour) or KEPT_CRITICAL_REAL_S (three real minutes): the next pulse asks for them
+again beside the stale ones (REFRESH_CRITICAL), and a rule that read one still
+past its limit has its steps that name ids or tiles held (read_guard: stale,
+not unread).
 """
 
 from __future__ import annotations
 
 KEEP_AFTER_ACTIONS = True     # False: every acting cycle clears the kept report (the old rule)
+
+# (item7) the time-critical sections: a kept copy older than this is stale
+# (not unread: read_guard says which). Sections the bridge itself caches for
+# days (siege, killzones: SECTION_CACHE_DAYS) are aged by perf.cache_age and the
+# read_cache_cap_days rule, not here
+KEPT_CRITICAL = ("threats", "units", "others_on_map", "military", "entrances", "civ_alert", "deep",
+                 "killers", "necro", "captives", "hunt", "field_watch", "lures", "cavern_way",
+                 "near_gates", "shelter_plan", "hazards", "tantrums")
+KEPT_CRITICAL_DAYS = 1 / 24   # one game hour
+KEPT_CRITICAL_REAL_S = 180    # three real minutes (a paused or slow game)
+REFRESH_CRITICAL = True       # False: the pulse never asks for them; read_guard alone holds
+TICKS_PER_DAY = 1200
+# report keys that are no section (never aged)
+META = ("perf", "tier", "bridge_version", "protocol", "sections_extra")
 
 
 def invalidated(results) -> list[str] | None:
@@ -55,12 +80,152 @@ def has_sections(report, names) -> bool:
     return isinstance(report, dict) and all(n in report for n in names or [])
 
 
-def absorb(last_full: dict, report: dict, names) -> None:
-    """The freshly read sections written into the kept report; nothing stale left."""
+def absorb(last_full: dict, report: dict, names, mono: float | None = None) -> None:
+    """The freshly read sections written into the kept report; nothing stale left.
+    (item7) Each one's read time noted (the report's tick, `mono` real seconds)."""
     import json
     full = last_full.get("state")
     if isinstance(full, dict):
-        for n in names or []:
-            if n in report:
-                full[n] = json.loads(json.dumps(report[n]))
+        got = [n for n in names or [] if n in report]
+        for n in got:
+            full[n] = json.loads(json.dumps(report[n]))
+        note_read(last_full, got, report, mono)
     last_full.pop("stale", None)
+
+
+# --- (item7) the kept sections' ages ----------------------------------------------------
+
+def _tick(report) -> int | None:
+    d = report.get("date") if isinstance(report, dict) else None
+    t = d.get("tick") if isinstance(d, dict) else None
+    return t if isinstance(t, int) and not isinstance(t, bool) else None
+
+
+def _cache_age(report, name) -> float:
+    p = report.get("perf") if isinstance(report, dict) else None
+    a = p.get("cache_age") if isinstance(p, dict) and "error" not in p else None
+    v = a.get(name) if isinstance(a, dict) else None
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0.0
+
+
+def note_read(last_full: dict, names, report: dict, mono: float | None) -> None:
+    """The game tick (the report's date) and real second each of `names` was
+    read, with the bridge's own cache age of it then: LAST_FULL["read_at"]."""
+    t = _tick(report)
+    if t is None:
+        return
+    at = last_full.setdefault("read_at", {})
+    for n in names or []:
+        if isinstance(n, str) and not n.startswith("_") and n not in META:
+            at[n] = {"tick": t, "mono": mono, "base": _cache_age(report, n)}
+    seen(last_full, report, mono)
+
+
+def read_full(last_full: dict, report: dict, mono: float | None) -> None:
+    """A full report kept: every section read now."""
+    last_full["read_at"] = {}
+    note_read(last_full, [k for k in report if isinstance(k, str)], report, mono)
+
+
+def seen(last_full: dict, report: dict, mono: float | None) -> None:
+    """The latest game tick and real second a report was read at (any tier):
+    the estimate of how old the kept copies are before the next pulse comes."""
+    t = _tick(report)
+    if t is None:
+        return
+    old = last_full.get("seen") if isinstance(last_full.get("seen"), dict) else {}
+    t0, m0 = old.get("tick"), old.get("mono")
+    if (isinstance(t0, int) and isinstance(m0, (int, float)) and isinstance(mono, (int, float))
+            and mono > m0 and t >= t0):
+        last_full["tps"] = round((t - t0) / (mono - m0), 2)    # the game's ticks a real second lately
+    last_full["seen"] = {"tick": t, "mono": mono}
+
+
+def kept_ages(last_full: dict, pulse: dict, mono: float | None) -> dict:
+    """{section: {"days", "real_s"}} for each section of the kept report the
+    pulse didn't carry: how long ago the brain read it (game days; real
+    seconds, None when unknown). The bridge's cache age is not in it."""
+    full = last_full.get("state")
+    t1 = _tick(pulse)
+    if not isinstance(full, dict) or t1 is None:
+        return {}
+    t0 = _tick(full)
+    at = last_full.get("read_at") if isinstance(last_full.get("read_at"), dict) else {}
+    out = {}
+    for k in full:
+        if not isinstance(k, str) or k.startswith("_") or k in META or k in pulse:
+            continue
+        ra = at.get(k) if isinstance(at.get(k), dict) else {}
+        tk = ra.get("tick") if isinstance(ra.get("tick"), int) else t0
+        if tk is None:
+            continue
+        m0 = ra.get("mono")
+        real = (round(mono - m0, 1) if isinstance(m0, (int, float)) and isinstance(mono, (int, float))
+                else None)
+        out[k] = {"days": round(max(0, t1 - tk) / TICKS_PER_DAY, 3), "real_s": real}
+    return out
+
+
+def mark_ages(merged: dict, last_full: dict, pulse: dict, mono: float | None) -> dict:
+    """A pulse cycle's merged report: perf.kept_age for the kept sections, and
+    perf.cache_age set right for the ones a pulse absorbed since the full
+    report (their read tick, not the full report's). In place; returns it."""
+    ages = kept_ages(last_full, pulse, mono)
+    p = merged.get("perf")
+    p = dict(p) if isinstance(p, dict) and "error" not in p else {}
+    p["kept_age"] = ages
+    full = last_full.get("state") if isinstance(last_full.get("state"), dict) else {}
+    at = last_full.get("read_at") if isinstance(last_full.get("read_at"), dict) else {}
+    t0 = _tick(full)
+    ca = dict(p.get("cache_age")) if isinstance(p.get("cache_age"), dict) else {}
+    for k, a in ages.items():
+        ra = at.get(k) if isinstance(at.get(k), dict) else {}
+        if isinstance(ra.get("tick"), int) and t0 is not None and ra["tick"] != t0:
+            ca[k] = round(float(ra.get("base") or 0.0) + a["days"], 1)
+    if ca:
+        p["cache_age"] = ca
+    merged["perf"] = p
+    return merged
+
+
+def critical_over(age: dict, cfg=None) -> bool:
+    """Whether one kept_age entry is past the time-critical limits."""
+    c = cfg if isinstance(cfg, dict) else {}
+    days = c.get("kept_critical_days", KEPT_CRITICAL_DAYS)
+    secs = c.get("kept_critical_real_s", KEPT_CRITICAL_REAL_S)
+    if not isinstance(age, dict):
+        return False
+    d, r = age.get("days"), age.get("real_s")
+    return bool((isinstance(d, (int, float)) and days and d > days)
+                or (isinstance(r, (int, float)) and secs and r > secs))
+
+
+def critical_due(last_full: dict, mono: float | None) -> list[str]:
+    """The time-critical sections of the kept report the next pulse should ask
+    for again: read more than the limits ago, by the last report seen and the
+    real seconds since (the game's speed between the last two reads covers the
+    game time since). [] with REFRESH_CRITICAL off."""
+    full = last_full.get("state")
+    if not REFRESH_CRITICAL or not isinstance(full, dict):
+        return []
+    at = last_full.get("read_at") if isinstance(last_full.get("read_at"), dict) else {}
+    sn = last_full.get("seen") if isinstance(last_full.get("seen"), dict) else {}
+    t_seen, m_seen = sn.get("tick"), sn.get("mono")
+    t0 = _tick(full)
+    out = []
+    for n in KEPT_CRITICAL:
+        if n not in full:
+            continue
+        ra = at.get(n) if isinstance(at.get(n), dict) else {}
+        tk = ra.get("tick") if isinstance(ra.get("tick"), int) else t0
+        m0 = ra.get("mono")
+        ticks = (t_seen - tk) if isinstance(t_seen, int) and isinstance(tk, int) else 0
+        # the game time since the last report seen, at the game's speed lately
+        tps = last_full.get("tps")
+        if (isinstance(tps, (int, float)) and isinstance(mono, (int, float))
+                and isinstance(m_seen, (int, float))):
+            ticks += int(tps * max(0.0, mono - m_seen))
+        real = mono - m0 if isinstance(mono, (int, float)) and isinstance(m0, (int, float)) else None
+        if critical_over({"days": max(0, ticks) / TICKS_PER_DAY, "real_s": real}):
+            out.append(n)
+    return out
