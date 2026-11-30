@@ -241,6 +241,7 @@ def _():
 def _():
     lua, w = cw_world()
     plan, lever, hatch, door = w.way()
+    w.set(11, 10, 15, "FLOOR")      # (fixway) B: a fort level on the column, its builders come down it
     st = py(w.env.status(w.site["ai-overseer/cavern-way"]))
     assert st["state"] == "bridge", st
     r = py(w.env.build_step(T(lua, {}), False))
@@ -372,7 +373,8 @@ def _():
         assert len(props) == 1 and props[0].action == {"type": "cavern_way", "step": "build"}, (st, props)
         assert props[0].priority == 4 and ("drawbridge" in props[0].reason or "lever" in props[0].reason), props[0]
     for st in ("bridge_building", "bridge_lever_building", "bridge_linking"):
-        s = dict(base, cavern_way={"state": st, "gate": "closed"})
+        # (fixway) a fort level on the column (B): its builders come down it, nothing to ask
+        s = dict(base, cavern_way={"state": st, "gate": "closed", "joined": [{"x": 1, "y": 1, "z": 5}]})
         props = []
         CW._cavern_way_rule(s, dict(PLANNER_CONFIG), props, [], Memory())
         assert not props, (st, props)
