@@ -30,6 +30,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.farm_failure_tick = now - max(0, PLANNER_CONFIG["farm_dig_retry_days"] - 1) * TICKS_PER_DAY
         if t in ("make_pasture", "place_well", "farm_plots", "found_fort"):
             return
+    if t in ("moon_cell", "assign_kit") and not a.get("dry_run"):
+        from planner_repeat_holds import note_outcome        # (fix148 X1, X5) the no-effect holds
+        note_outcome(a, r, state, memory, now)
     if t == "clear_gate" and r.get("ok") is False and isinstance(a.get("spot"), str):
         # nothing left, or the game says it's real: don't ask again
         reg = _d(_d(memory.atlas).get("registry"))

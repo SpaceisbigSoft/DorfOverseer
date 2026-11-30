@@ -155,6 +155,15 @@ def _pile_waits(c: dict) -> bool:
     return bool(c.get("pile")) and (c.get("drink") == 0 or _meals_wait(c))
 
 
+def _stocking_wait(c) -> bool:
+    """(fix148 X4) The cell's doors stand open for the haulers (stocking) and
+    the cell action would not end that yet (no stocking_ends). A report without
+    stocking_until (an older bridge) fails open: False."""
+    c = _d(c)
+    return bool(c.get("stocking")) and not c.get("locked") and c.get("stocking_until") is not None \
+        and not c.get("stocking_ends")
+
+
 def _meals_wait(c: dict) -> bool:
     """(item 5) The cell's pile holds no meal while the fort has free ones
     (`fort_meals`, from lua/ai-killers.lua): waited for as drink is. Live B,
@@ -333,8 +342,9 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             notes.append(f"{head}: locked in a cell by the AI (let out to eat and drink, then back){larder}; DF's "
                          "justice convicts them once their case is solved")
         elif cell.get("stocking"):
-            notes.append(f"{head}: in the AI's cell, its doors open for the haulers to bring drink and food in "
-                         f"(the killer kept in by the cell's burrow){larder}")
+            notes.append(f"{head}: in the AI's cell, unlocked for restocking: its doors open for the haulers to bring "
+                         f"drink and food in (the killer kept in by the cell's burrow), locked again once stocked "
+                         f"or the time is up{larder}")
         elif cell.get("out"):
             notes.append(f"{head}: let out of the AI's cell to eat and drink; back once fed")
         else:
@@ -351,11 +361,15 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         cell_ids.append(i)
         notes.append(why)
     stale = [u for u in held if u not in cell_ids]
-    pending = [i for i in cell_ids if not held.get(i, {}).get("locked")]
+    # (fix148 X4) a cell unlocked for the haulers (stocking) is not one to lock
+    # until the cell action would end it (stocking_ends: stocked, its time up, the
+    # killer not calm): a note, not "lock them in a cell" every cycle (3 h, D)
+    stocking = {i for i in cell_ids if _stocking_wait(held.get(i))}
+    pending = [i for i in cell_ids if not held.get(i, {}).get("locked") and i not in stocking]
     # (0.105.97) a held cell whose pile waits for drink (none made yet, or
     # none in it) keeps the cell action running: it makes the pile and opens
     # the doors for the haulers while it runs low
-    dry = [i for i in cell_ids if i in held and i not in pending and _pile_waits(held[i])]
+    dry = [i for i in cell_ids if i in held and i not in pending and i not in stocking and _pile_waits(held[i])]
     # (0.105.97) one locked in but still a soldier (drafted before, or by the
     # player): the cell action takes them out of the squad, any military office
     # and every other burrow (lua/ai-killers.lua keep_apart; B, 23 Nov)
@@ -363,6 +377,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     # (0.105.114) the urgent ones: locked at once, no larder wait (below)
     urgent = _urgent_holds(s, memory, cell_ids)
     dry = [i for i in dry if i not in urgent]
+    stocking -= set(urgent)
+    pending += [i for i in cell_ids if i in urgent and i not in pending and not held.get(i, {}).get("locked")]
     for i, why in urgent.items():
         r = rows.get(i) or {}
         notes.append(f"{r.get('name') or f'unit {i}'} {why}: locked in the AI's cell at once, its doors not "
@@ -376,13 +392,20 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                      "come first (a jail zone is made by the justice rules)")
         if not stale:
             return
-    waits = [i for i in cell_ids if i in held and _pile_waits(held[i]) and i not in urgent]
+    waits = [i for i in cell_ids if i in held and _pile_waits(held[i]) and i not in urgent and i not in stocking]
     if pending or stale or dry or squadded:
         why = []
         if pending:
-            chronic = [i for i in pending if kept.get(i, "").startswith(CHRONIC_HEAD)]
-            if len(chronic) < len(pending):
-                why.append(f"{len(pending) - len(chronic)} killer(s) or vampire(s) among the fort's own: lock them "
+            # (fix148 X4) a cell unlocked for restocking whose restock is over: locked again, said so
+            restocked = [i for i in pending
+                         if _d(held.get(i)).get("stocking") and _d(held.get(i)).get("stocking_ends")]
+            plain = [i for i in pending if i not in restocked]
+            if restocked:
+                why.append(f"{len(restocked)} cell(s) unlocked for restocking: locked again now (stocked, the time "
+                           "up, or the killer not calm)")
+            chronic = [i for i in plain if kept.get(i, "").startswith(CHRONIC_HEAD)]
+            if len(chronic) < len(plain):
+                why.append(f"{len(plain) - len(chronic)} killer(s) or vampire(s) among the fort's own: lock them "
                            "in a cell")
             if chronic:
                 why.append(f"{len(chronic)} chronic tantrum dwarf(s) who attacked citizens: held in a cell (drink "

@@ -718,6 +718,14 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
     for uid, c in pairs(d.cells) do
         if type(c) == 'table' and (release or not want[uid]) then free(uid, c) end
     end
+    -- (fix148 X1) a release that let nobody out and freed no dead one's cell, only
+    -- errors (a drawbridge that stays up) or cells kept: said as no_effect, so the
+    -- brain backs off (D: re-asked every cycle for 395 min). Nothing more is let out
+    -- here: the werebeasts stay in until the next call can free them
+    if release and not dry_run and #out.released == 0 and (out.dead or 0) == 0 and (out.errors or out.kept) then
+        out.no_effect = true
+        out.note = 'nothing let out: ' .. tostring((out.errors or {})[1] or ((out.kept or {})[1] and ('kept: ' .. out.kept[1])) or '?'):sub(1, 120)
+    end
     -- (r33a) a dead-only release with nothing dead left to free: as a nothing-to-do
     if dead_only and (out.dead or 0) == 0 and not out.errors then
         return {ok = false, rejected = true, nothing_to_do = true, error = 'no dead werebeast\'s cell on record'}
