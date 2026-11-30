@@ -255,8 +255,10 @@ FIRE = "fire 9 tiles from the dwarves: sound the alarm"
 REACH = "3 threat(s) can reach the dwarves"
 
 
-def alarm_cycle(m, i, alert_on, action, why="x"):
+def alarm_cycle(m, i, alert_on, action, why="x", near=None):
     s = {"date": date(i), "wall_time": i * CYCLE_S, "civ_alert": alert_on}
+    if near is not None:     # (fix148 S1) an enemy in reach this many tiles from a dwarf
+        s["others_on_map"] = {"threats": [{"id": 1, "can_reach_dwarves": True, "distance_to_nearest_dwarf": near}]}
     props = [Proposal("threat_alert", dict(action), why, 0)] if action else []
     notes = []
     SW.note_switches(s, m)
@@ -293,7 +295,9 @@ def _():
     alarm_cycle(m, 0, True, OFF, "quiet")                    # lowered
     ps, notes = alarm_cycle(m, 1, False, ON, FIRE)
     assert not ps and any("a while yet" in n for n in notes), notes
-    ps, _ = alarm_cycle(m, 2, False, ON, REACH)
+    ps, _ = alarm_cycle(m, 2, False, ON, REACH, near=40)      # (fix148 S1) far off: no emergency, held
+    assert not ps
+    ps, _ = alarm_cycle(m, 3, False, ON, REACH, near=5)       # within switch_emergency_tiles: at once
     assert ps and ps[0].action == ON
 
 

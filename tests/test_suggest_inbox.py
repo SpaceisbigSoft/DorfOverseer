@@ -315,5 +315,104 @@ def _():
     assert _hits_by(hits, "refusal_streak") and not _hits_by(hits, "same_warning")
 
 
+@test("bridge versions: each occurrence tagged by the keeper log's last Connected line at its time (rotated logs "
+      "included, '?' before the first); an entry counts per version and keeps its last_version; render shows them")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        logs = d / "logs"
+        logs.mkdir()
+        (logs / "unattended.old.log").write_text(
+            "[2026-11-29 21:30:00]   [21:30:00] Connected: bridge 0.105.140, DFHack 53.17-r1\n", encoding="utf-8")
+        (logs / "unattended.log").write_text(
+            "[2026-11-29 22:20:00] something else\n"
+            "[2026-11-29 22:30:00]   [22:30:00] Connected: bridge 0.105.146, DFHack 53.17-r1\n", encoding="utf-8")
+        (logs / "unattended-status.txt").write_text("[2026-11-29 23:00:00] Connected: bridge 9.9.9\n", encoding="utf-8")
+        tl = SI.bridge_timeline(logs / "unattended.log")
+        assert [v for _, v in tl] == ["0.105.140", "0.105.146"], tl
+        assert SI.version_at(tl, datetime(2026, 11, 29, 21, 0)) == "?"
+        assert SI.version_at(tl, datetime(2026, 11, 29, 22, 30)) == "0.105.146"
+        assert SI.version_at(tl, datetime(2026, 11, 29, 22, 29)) == "0.105.140"
+        assert SI.bridge_timeline(None) == [] and SI.bridge_timeline(d / "nope.log") == []
+        rows = _artifact_rows(T0 - timedelta(minutes=10), n=20)       # 21:50 .. 22:47: both versions
+        fort = _write(d / "logs" / "forts" / "site", rows)
+        hits = SI.scan({"C": fort}, {"C": logs / "unattended.log"}, DAY[0], DAY[1])
+        h = _hits_by(hits, "repeat_no_effect")[0]
+        assert set(h["tv"].values()) == {"0.105.140", "0.105.146"}, h["tv"]
+        store = {"version": 1, "entries": {}}
+        SI.merge(store, hits, T0 + timedelta(hours=2))
+        e = list(store["entries"].values())[0]
+        assert sum(e["versions"].values()) == e["count"] and e["last_version"] == "0.105.146", e
+        n = e["count"]
+        SI.merge(store, hits, T0 + timedelta(hours=3))                # nothing new: counts unchanged
+        assert sum(e["versions"].values()) == n
+        md = SI.render(store)
+        assert "- bridge: 0.105.146 x" in md and "last on 0.105.146" in md, md
+
+
+@test("tuning (30 Nov triage): refusals need a peak hourly rate, waits go to stalled_wait only when the same "
+      "message holds 30+ min, nothing_to_do is a done state")
+def _():
+    slow = [_dec(T0 + timedelta(minutes=40 * i), "farms", {"type": "farm_plots"}, {"ok": False, "error": "no soil"})
+            for i in range(8)]                                          # 8 refusals, 1-2 an hour: backed off
+    assert not _hits_by(SI.detect_fort("A", [(X(r), r) for r in slow]), "refusal_streak")
+    fast = [_dec(T0 + timedelta(minutes=5 * i), "farms", {"type": "farm_plots"}, {"ok": False, "error": "no soil"})
+            for i in range(8)]
+    h = _hits_by(SI.detect_fort("A", [(X(r), r) for r in fast]), "refusal_streak")
+    assert h and h[0]["extra"]["peak_per_hour"] == 8, h
+    moving = [_dec(T0 + timedelta(minutes=3 * i), "cistern", {"type": "cistern_step"},
+                   {"ok": False, "waiting": True, "error": f"the cistern is being dug: {60 - i} tiles left"})
+              for i in range(20)]
+    hs = SI.detect_fort("C", [(X(r), r) for r in moving])
+    assert not _hits_by(hs, "refusal_streak") and not _hits_by(hs, "stalled_wait"), hs
+    stuck = [_dec(T0 + timedelta(minutes=3 * i), "cistern", {"type": "cistern_step"},
+                  {"ok": False, "waiting": True, "error": "the cistern is being dug: 69 tiles left"}) for i in range(20)]
+    st = _hits_by(SI.detect_fort("F", [(X(r), r) for r in stuck]), "stalled_wait")
+    assert st and "69 tiles left" in st[0]["title"], st
+    done = [_dec(T0 + timedelta(minutes=2 * i), "water_traffic", {"type": "restrict"},
+                 {"ok": False, "nothing_to_do": True, "error": "all 9 tiles already restricted"}) for i in range(20)]
+    assert not SI.detect_fort("A", [(X(r), r) for r in done])
+
+
+@test("tuning: build stages that only move forward are not flips; one that goes back is; never_settles skips rows "
+      "that changed something; repeats are keyed by recipe")
+def _():
+    st = ["dig", "digging", "building", "linking", "opening", "done"]
+    fwd = [_dec(T0 + timedelta(minutes=i), "cistern", {"type": "cistern_step"}, {"ok": True, "stage": x})
+           for i, x in enumerate(st)]
+    assert not _hits_by(SI.detect_fort("F", [(X(r), r) for r in fwd]), "flip")
+    back = [_dec(T0 + timedelta(minutes=i), "cistern", {"type": "cistern_step"}, {"ok": True, "stage": x})
+            for i, x in enumerate(["building", "linking", "building", "linking", "building"])]
+    assert _hits_by(SI.detect_fort("F", [(X(r), r) for r in back]), "flip")
+    give = [_dec(T0 + timedelta(seconds=80 * i), "needs_trinkets", {"type": "give_trinkets", "max": 25},
+                 {"ok": True, "given": 2}) for i in range(SI.SETTLE_MIN)]
+    assert not _hits_by(SI.detect_fort("A", [(X(r), r) for r in give]), "never_settles")
+    two = [_dec(T0 + timedelta(minutes=4 * i), "arms", {"type": "work_order", "recipe": rc, "amount": 1},
+                {"ok": True, "order_id": 500 + i}, "10 bolts; should keep 500")
+           for i in range(14) for rc in (("wooden_bolts",) if i % 2 else ("leather_quiver",))]
+    keys = {h["key"] for h in _hits_by(SI.detect_fort("A", [(X(r), r) for r in two]), "repeat_no_effect")}
+    assert any("wooden_bolts" in k for k in keys) and any("leather_quiver" in k for k in keys), keys
+    moved = [_dec(T0 + timedelta(minutes=5 * i), "dairy", {"type": "work_order", "recipe": "make_cheese", "amount": 1},
+                  {"ok": True, "order_id": 900 + i}, f"{18 + i % 4} cheese; should keep 30") for i in range(12)]
+    assert not _hits_by(SI.detect_fort("A", [(X(r), r) for r in moved]), "repeat_no_effect")
+
+
+@test("tuning: deaths are counted per fort; without journals over the window before, 'rising' is not judged")
+def _():
+    def death(t, uid, cause="THIRST"):
+        return {"time": t.isoformat(), "kind": "event", "event": {"kind": "death", "unit_id": uid, "own_civ": True,
+                                                                  "cause": cause, "name": f"u{uid}"}}
+    a = [(X(r), r) for r in (death(T0 + timedelta(minutes=i), i) for i in range(4))]
+    b = [(X(r), r) for r in (death(T0 + timedelta(minutes=i), 100 + i) for i in range(1))]
+    cur = {"A": SI.deaths_of("A", [x for x in a]), "B": SI.deaths_of("B", [x for x in b])}
+    assert len(cur["A"]) == 4 and cur["A"][0][1] == "thirst", cur
+    hs = SI.detect_deaths(cur, {"A": [], "B": []}, {"A": False, "B": False})
+    by = {h["fort"]: h for h in hs}
+    assert "A" in by and "B" not in by and by["A"]["extra"]["window"] == 4, hs
+    assert by["A"]["extra"]["before"] is None and "no window before" in by["A"]["title"]
+    hs2 = SI.detect_deaths({"B": cur["A"][:2]}, {"B": []}, {"B": True})   # 2 > 0 with cover: rising
+    assert hs2 and hs2[0]["extra"]["before"] == 0
+
+
 if __name__ == "__main__":
     finish()

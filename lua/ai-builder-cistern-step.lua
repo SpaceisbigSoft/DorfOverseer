@@ -6,7 +6,7 @@
 -- (r8) Split off ai-builder-cistern.lua by theme; the top-level locals the
 -- ai-builder-cistern files share with this one come from CISTERN_PART_LOCALS.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-step'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-step'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local still_water, river_water = CISTERN_PART_LOCALS.still_water, CISTERN_PART_LOCALS.river_water
@@ -346,8 +346,22 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                             or 'the river beside the plug is low or gone: the plug waits for its water')
             end
         elseif not still_water(tile_info(p.water.x, p.water.y, zi)) then
-            return {ok = false, rejected = true, error = 'the cistern\'s source is gone (no still water beside the plug)'}
+            -- (fix148 W3) a dead end the brain gives up: waited CISTERN_DRY_DAYS
+            -- (a pool low for a while may fill again), then dead (the brain
+            -- retires it as for a leak; it was asked for ever before)
+            local now_t = game_tick()
+            if not dry_run and not d.source_gone_since then d.source_gone_since = now_t; save_cistern(d) end
+            local days = math.max(0, (now_t - (math.tointeger(d.source_gone_since) or now_t)) // 1200)
+            if days >= CISTERN_DRY_DAYS then
+                return {ok = false, rejected = true, dead = true, stage = d.stage, source_gone = days,
+                        error = ('the cistern\'s source is gone (no still water beside the plug) for %d days: '
+                                 .. 'retire it'):format(days)}
+            end
+            return {ok = false, rejected = true, waiting = true, stage = d.stage, source_gone = days,
+                    error = ('the cistern\'s source is gone (no still water beside the plug) for %d day(s): '
+                             .. 'retired after %d'):format(days, CISTERN_DRY_DAYS)}
         end
+        if not dry_run and d.source_gone_since then d.source_gone_since = nil; save_cistern(d) end
         if dry_run then return {ok = true, dry_run = true, stage = 'open'} end
         -- (0.104.145, review) the gate stays shut: the plug is dug first with
         -- nobody inside (DFHack dig-now), then the gate opened at once. A miner
@@ -667,6 +681,14 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                     instant = instant and true or nil, cancelled_pulls = cancelled,
                     error = not ok and out or nil}
         end
+    end
+    -- (fix148 W3) a refill or a shut wanted and no lever the AI can pull: said
+    -- so (it said "built and full enough", and the brain asked again for ever)
+    if gate and gate.built and not d.lever_id
+            and ((gate.closed and st.depth < CISTERN_LOW) or (not gate.closed and st.depth >= CISTERN_FULL)) then
+        return {ok = false, rejected = true, done = true, stage = 'done', depth = st.depth, no_lever = true,
+                error = 'the cistern\'s floodgate has no lever linked to it: the AI can\'t '
+                        .. (gate.closed and 'open it to refill' or 'shut it')}
     end
     return {ok = false, rejected = true, done = true, stage = 'done', depth = st.depth,
             error = 'the cistern is built and full enough'}

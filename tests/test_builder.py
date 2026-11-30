@@ -1643,6 +1643,8 @@ def _():
         assert not s.ok and s.wells[1].stage == "held_shut" and s.wells[1].danger and "is near" in s.error, s.error
         units[1].pos.x = 120                                      # 50 off: gone, but only just
         tick()
+        # (fix148 S4) the real-time minimum (no real time passes here) is test_fix148_wells'
+        B.SHAFT_MIN_SHUT_SECONDS, B.SHAFT_CLEAR_SECONDS = 0, 0
         assert B.well_lids(False)[1].watch_near is None and B.well_lids(False)[1].shut_hold == 600
         later(300)
         assert B.well_shaft_step(False, False).wells[1].stage == "held_shut"

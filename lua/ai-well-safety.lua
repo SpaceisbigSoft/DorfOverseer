@@ -1163,7 +1163,10 @@ function rescue(x, y, z, pid, dry_run)
         return refuse(('a stair out is already being dug for them (cavern well %d)'):format(p.id), {digging = true})
     end
     local plan, why = rescue_plan(p, target)
-    if not plan then return refuse(why) end
+    -- (fix148 W4) no stair can be dug to them from this well (no rock, too
+    -- deep, no stair column): the map says so, not the moment. `no_way`: the
+    -- brain says it once and asks again only when they move or the well changes
+    if not plan then return refuse(why, {no_way = true}) end
     local okoff, off = pcall(B.elevation_offset)
     off = okoff and off or 0
     local out = {ok = true, project_id = p.id, stair = #plan.cells, dry_run = dry_run or nil,

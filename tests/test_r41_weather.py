@@ -43,6 +43,7 @@ def fort(weather, tick=100000, **kw) -> dict:
     s["threats"] = {} if weather is None else {"weather": weather}
     s.setdefault("civ_alert", False)
     s["civ_alert_ready"] = True
+    s["wall_time"] = 2.0 * tick      # (fix148 S2) a game hour as 100 real seconds: the real-time floors pass
     s.update(kw)
     return s
 

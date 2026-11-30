@@ -294,11 +294,13 @@ def _meal_variety_rule(s, pv, cfg, citizens, proposals, notes, memory) -> None:
                               f"{kind}: cook {jobs} job(s) of {kind} so the meals aren't all one kind", 6, True))
 
 
-def cavern_target(s: dict, cfg: dict) -> dict | None:
+def cavern_target(s: dict, cfg: dict, skip=None) -> dict | None:
     """The cavern to farm and where the fort meets it ({name, at}), or None:
     a known cavern open to the fort's ground, no great beast in the caverns,
     no hostile creature or threat in that cavern, its way down not sealed
-    (fix3: a locked door or hatch on its column, or the seal's record)."""
+    (fix3: a locked door or hatch on its column, or the seal's record).
+    (fix148 B8) skip: (x, y, z) spots refused lately, passed over."""
+    skip = set(skip or ())
     from planner_threats import cavern_great, deep_read, ALL_CAVERNS
     if not deep_read(s) or cavern_great(s):
         return None
@@ -321,21 +323,52 @@ def cavern_target(s: dict, cfg: dict) -> dict | None:
         at = None
         for j in _l(c.get("junctions")):
             cave = _d(_d(j).get("cave"))
-            if all(isinstance(cave.get(k), int) for k in "xyz"):
+            if all(isinstance(cave.get(k), int) for k in "xyz") and tuple(cave[k] for k in "xyz") not in skip:
                 at = {k: cave[k] for k in "xyz"}
                 break
         oa = _d(c.get("open_at"))
-        if at is None and all(isinstance(oa.get(k), int) for k in "xyz"):
+        if (at is None and all(isinstance(oa.get(k), int) for k in "xyz")
+                and tuple(oa[k] for k in "xyz") not in skip):
             at = {k: oa[k] for k in "xyz"}
         if at is not None:
             return {"name": c.get("name"), "at": at}
     return None
 
 
+CAVERN_FARM_REFUSED_KEEP = 6          # (fix148 B8) refused spots remembered at most
+CAVERN_FARM_REFUSED_DAYS = 7          # each held this many game days ...
+CAVERN_FARM_REFUSED_MINUTES = 360     # ... and this many real minutes, the longer
+
+
+def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
+    """(fix148 B8) The (x, y, z) spots the bridge refused lately: the report's
+    refused_at booked in Memory.repeat_book["cavern_farm"]["refused"]; a spot
+    dropped once its game days and real minutes are both past."""
+    ra = _d(cv.get("refused_at"))
+    here = tuple(ra.get(k) for k in "xyz") if ra and all(isinstance(ra.get(k), int) for k in "xyz") else None
+    if memory is None:
+        return {here} if here else set()
+    from planner_backoff import repeat_book
+    from planner_switch import wall_now
+    book = repeat_book(memory, "cavern_farm")
+    spots = [r for r in _l(book.get("refused")) if isinstance(r, dict) and isinstance(r.get("at"), list)]
+    now, wall = abs_tick(s), wall_now(s)
+    if not isinstance(now, int):
+        return {here} if here else set()
+    spots = [r for r in spots if now < int(r.get("tu") or 0) or wall < float(r.get("wu") or 0)]
+    if here:
+        spots = [r for r in spots if tuple(r["at"]) != here]
+        spots.append({"at": list(here), "tu": now + CAVERN_FARM_REFUSED_DAYS * TICKS_PER_DAY,
+                      "wu": wall + 60.0 * CAVERN_FARM_REFUSED_MINUTES})
+    book["refused"] = spots[-CAVERN_FARM_REFUSED_KEEP:]
+    return {tuple(r["at"]) for r in book["refused"]}
+
+
 def _cavern_farm_rule(s, pv, cfg, citizens, proposals, notes, memory, rules_) -> None:
     cv = _part(pv, "cavern")
     if cv is None or not rules_["cavern_farms"]:
         return
+    skip = _cavern_farm_refused(s, cv, memory)        # (fix148 B8) booked whatever the rule decides below
     have = _int(cv.get("tiles"))
     if have >= cfg["cavern_farm_max_tiles"]:
         return
@@ -353,11 +386,15 @@ def _cavern_farm_rule(s, pv, cfg, citizens, proposals, notes, memory, rules_) ->
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     if reachable_threats(s, traits, cfg) or great_present(s):
         return
-    tgt = cavern_target(s, cfg)
-    if tgt is None:
-        return
     # (0.105.119 item39) the spot the bridge last refused, tested again by the
     # report: its cavern tiles still not where the citizens walk (A 10 in 3.5 h)
+    # (fix148 B8) the report keeps only the last one, so two refused junctions
+    # took turns (99eddddb): each refused spot kept in the rule's own record
+    # (CAVERN_FARM_REFUSED_KEEP at most) until both its game days and its real
+    # minutes have passed, and passed over
+    tgt = cavern_target(s, cfg, skip)
+    if tgt is None:
+        return
     ra = _d(cv.get("refused_at"))
     if ra and all(ra.get(k) == tgt["at"].get(k) for k in "xyz"):
         return

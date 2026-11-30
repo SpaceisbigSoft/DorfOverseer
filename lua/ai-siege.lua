@@ -716,16 +716,31 @@ function shop_spot_anywhere(e, inside, T, ctx, half)
     end
     local purpose = shop_purpose_test(ctx)
     local fits = shop_fits(e, inside, T, purpose, half)
-    local sk = tostring(e.id) .. (half == 1 and ':3x3' or '')    -- a 3x3 search kept apart from the 5x5 one
+    -- (0.105.148 B6) keyed by the entrance's spot, not its id (a list place
+    -- each scan numbered anew), and kept across a new map of the inside: the
+    -- weekly rescan made a new one and the search began again from its
+    -- seeds every time, so the 120000-tile walk (15000 a call, the brain
+    -- backing off past the week) never reached its end. A search over an
+    -- older map goes on with the new one (a tile no longer inside is passed
+    -- over); it begins again only for another spot (the entrance moved) or
+    -- after its 'none' on an older map.
+    local sk = ('%s,%s,%s'):format(tostring(e.x), tostring(e.y), tostring(e.z)) .. (half == 1 and ':3x3' or '')
     local st = SHOP_SEARCH[sk]
-    if st and st.inside ~= inside then st = nil end
+    if st and st.none and st.inside ~= inside then st = nil end
     if st and st.none then
         -- the fort-wide 'none' kept SHOP_NONE_CALLS calls (or until the inside map is made again)
         st.none_calls = (st.none_calls or 0) + 1
         if st.none_calls <= SHOP_NONE_CALLS then SHOP_LAST = 'none'; return nil end
         st = nil
     end
-    if not st then
+    if st then
+        if st.inside ~= inside then st.inside, st.maps = inside, (st.maps or 1) + 1 end
+    else
+        -- one search of each size at a time: another spot's (the entrance moved) is dropped
+        local suffix = half == 1 and ':3x3' or ''
+        for k in pairs(SHOP_SEARCH) do
+            if k ~= sk and (k:sub(-4) == ':3x3') == (suffix == ':3x3') then SHOP_SEARCH[k] = nil end
+        end
         st = {inside = inside, queue = {}, seen = {}, head = 1, looked = 0, rooms_done = false}
         local function seed(x, y, z)
             local k = gkey(x, y, z)
@@ -1062,7 +1077,7 @@ PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
 PARTS = {'invite'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-siege'] = '0.105.147'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-siege'] = '0.105.148'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local info = debug and debug.getinfo and debug.getinfo(1, 'S')

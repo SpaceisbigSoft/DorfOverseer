@@ -21,7 +21,7 @@ from planner_core_refusals import OWN_PACE, is_release
 # which pass in about one cycle in a fast fort (D, 26 Nov: a butcher's shop
 # refused about 19 times in 7 h, its waits already doubled to 64 then 84 game
 # days). This ledger is one record per attempt key:
-#   * the key: the action's type and ALL its parameters, canonicalised
+#   * the key: the action's type and its parameters (fix148 B1: quantities aside), canonicalised
 #     (attempt_key); the record holds the target the bridge answered with
 #     (reply_target: a building, project, zone, site or x/y/z) and the reason
 #     normalised (norm_reason: counts and bracketed lists aside);
@@ -36,7 +36,7 @@ from planner_core_refusals import OWN_PACE, is_release
 #     failure ("none", no answer) holds only from the streak on.
 #   * a hold ends early when what the action depends on changes (fingerprint:
 #     NOT the bridge's version; the levels finished when the reason is about
-#     room, the wells for water, the farm plots for farms, the dwarves when it is
+#     room (fix148 B2: not for a step tied to one entrance, zone or spot), the wells for water, the farm plots for farms, the dwarves when it is
 #     about people); a changed parameter is another key; a changed target or
 #     reason begins the streak again.
 # Kept in Memory.repeat_book["attempts"] (old saves: empty), at most LEDGER_KEEP
@@ -101,9 +101,24 @@ def _canon(v):
     return v
 
 
+# (fix148 B1) parameters that are a quantity, not a target: they move each cycle (the
+# farm's tiles, a pasture's size, the dead to unforbid, an order's amount), so with them
+# in the key every attempt was a new one and the streak never reached LEDGER_STREAK
+# (farms, new_pasture, burial, cavern_farm). Left out of the key when a plain number; a
+# spot (an `at` x/y/z) or a list stays.
+QUANTITY_KEYS = frozenset({"tiles", "count", "amount", "max", "min", "limit", "quantity", "beds", "tables", "at"})
+
+
+def _quantity(k, v) -> bool:
+    return k in QUANTITY_KEYS and isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def attempt_text(action) -> str:
-    """The action's type and all its parameters, canonicalised (dry_run aside)."""
-    a = {k: v for k, v in _d(action).items() if k != "dry_run"}
+    """The action's type and its parameters, canonicalised (dry_run and
+    (fix148 B1) the quantities aside: QUANTITY_KEYS)."""
+    a = {k: v for k, v in _d(action).items() if k != "dry_run" and not _quantity(k, v)}
+    if isinstance(a.get("entrance_spot"), str):          # (0.105.148 B3) the spot, not the renumbered id
+        a.pop("entrance_id", None)
     return json.dumps(_canon(a), sort_keys=True, default=str, separators=(",", ":"))
 
 
@@ -179,7 +194,9 @@ def fingerprint(p, state, why: str = "") -> dict:
         import planner_refusal_streak as _rs      # (local: it imports this module)
         from planner_core_fort import levels_done
         why = str(why or "")
-        if _rs.SPACE_WORDS.search(why) or _rs._water(p) or _rs._farm(p):
+        # (fix148 B2) not for a step tied to one entrance, zone or spot: a level finished
+        # elsewhere gives no room just inside that gate (C's traps)
+        if (_rs.SPACE_WORDS.search(why) or _rs._water(p) or _rs._farm(p)) and not _rs.placed(p):
             fp["levels"] = levels_done(s)
         if _rs._water(p):
             fp["wells"] = _d(_d(s.get("buildings")).get("other")).get("Well", 0)
@@ -207,7 +224,7 @@ def outcome_of(r) -> str | None:
     ok = r.get("ok")
     if ok is True:
         return "ok"
-    if r.get("halted") or r.get("waiting") or r.get("timed_out"):
+    if r.get("halted") or r.get("waiting") or r.get("timed_out") or r.get("searching"):   # (B6) a search going on
         return None
     if ok is None:
         return "error"            # no answer: may have gone through (held only from the streak on)

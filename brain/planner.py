@@ -552,17 +552,11 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     _guard(_drink_rule)
 
     # (0.99.5) an AI fruit brew with no fermentable fruit only ties up the
-    # stills (each job is made, then cancelled): cancel it
+    # stills: cancel it (fix148 O4: order_check.drink_fruit_rule, the brew's own jobs aside)
     def _drink_fruit_rule():
-        sup_ = _d(s.get("supplies"))
-        if can_use("orders") and sup_.get("brewable_growths") == 0:
-            for o in _l(s.get("orders")):
-                if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") == "brew_drink_from_fruit"
-                        and (o.get("amount_left") or 0) > 0 and isinstance(o.get("id"), int)):
-                    proposals.append(Proposal("drink_fruit", {"type": "cancel_work_order", "order_id": o["id"]},
-                                              f"no fruit a still can brew ({st.get('plant_growths', 0)} growths, none "
-                                              "fermentable): cancel the fruit brew, its jobs only tie up the stills", 2))
-                    break
+        if can_use("orders"):
+            import order_check
+            order_check.drink_fruit_rule(s, memory, proposals)
     _guard(_drink_fruit_rule)
 
     # 3. Food --------------------------------------------------------------
@@ -925,10 +919,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # (0.105.40 M5) enough haulers for the haul jobs waiting; key workers off hauling
     if "hauling" not in errors:
         _guard(_hauling_labor_rule, s, cfg, citizens, proposals, notes, memory)
-    # (item10) wood that lasts: cavern trees when safe, the grove kept; training benches; leather armour
+    # (item10) wood that lasts: cavern trees if safe, a grove kept; training benches; leather armour
     if "forestry" not in errors:
         _guard(_cavern_logging_rule, s, memory, cfg, citizens, proposals, notes)
-        _guard(_grove_rule, s, cfg, citizens, proposals, notes)
+        _guard(_grove_rule, s, cfg, citizens, proposals, notes, memory)
     if "benches" not in errors:
         _guard(_bench_caps_rule, s, cfg, proposals, notes)
     if "leather_gear" not in errors:
@@ -1049,9 +1043,9 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_location_access_rule, s, memory, cfg, proposals, notes)   # (0.105.12)
         _guard(_anvil_rule, s, cfg, proposals, notes)
         _guard(_excess_shops_rule, s, cfg, proposals)
-        _guard(_water_rules, s, cfg, proposals, notes)
+        _guard(_water_rules, s, cfg, proposals, notes, memory)
         _guard(_cistern_rule, s, memory, cfg, proposals, notes, rules_)
-        _guard(_winter_water_rule, s, memory, cfg, proposals, notes, rules_)   # (r1 g3) water in winter
+        _guard(_winter_water_rule, s, memory, cfg, proposals, notes, rules_)   # (r1 g3) winter
         _guard(_waterworks_rule, s, memory, cfg, proposals, notes)    # (0.105.0)
         _guard(_feeder_rule, s, cfg, proposals)
         _guard(_stone_rule, s, memory, cfg, proposals, notes)

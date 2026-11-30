@@ -7,7 +7,7 @@
 -- (r8) Cut from ai-builder-wells.lua, which had grown to 133 KB; loaded right
 -- after it and its parts before this one, in the old file's order.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-place'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-place'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -418,7 +418,7 @@ function place_well(params, now, dry_run)
         local today = type(now) == 'table' and ((tonumber(now.year) or 0) * 403200 + (tonumber(now.tick) or 0)) // 1200 or nil
         local c = CAVERN_NO_SPOT
         if c and c.stamp == stamp and today and c.day and today >= c.day and today - c.day < CAVERN_NO_SPOT_DAYS then
-            return {ok = false, error = c.why, cached = true}
+            return {ok = false, error = c.why, cached = true, permanent = true}
         end
         local started = os.clock()
         spot, why, cut = find_cavern_well_spot(reserved)
@@ -433,7 +433,9 @@ function place_well(params, now, dry_run)
         if not spot then
             -- (a search cut short by its time is not kept: it may find one next time)
             if not cut then CAVERN_NO_SPOT = {stamp = stamp, day = today, why = why} end
-            return {ok = false, error = why, timed_out = cut or nil}
+            -- (fix148 W5) a whole search with no floor over cavern water: a fact
+            -- of the map (`permanent`: the brain holds it a game year, real hours)
+            return {ok = false, error = why, timed_out = cut or nil, permanent = (not cut) or nil}
         end
         CAVERN_NO_SPOT = nil
         -- (0.105.4 review) Hammerstirred's Cavern1 was undiscovered: the first

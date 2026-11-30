@@ -545,7 +545,16 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         times = r.get("times") if isinstance(r, dict) else None
         if isinstance(times, int) and times > 1 and not r.get("later"):
             wait = min(WATERWORKS_REFUSED_MAX_TICKS, wait * 2 ** min(times - 1, 6))
-        return not r or not isinstance(r.get("tick"), int) or now - r["tick"] >= wait
+        if not r or not isinstance(r.get("tick"), int) or now - r["tick"] >= wait:
+            # (fix148 W5) a refusal the bridge called a fact of the map: a game year and
+            # real hours, at the same bottom level / gates (planner_water_facts)
+            from planner_water_facts import map_fact_held
+            held = map_fact_held(s, memory, id_.split(":")[0], cfg)
+            if held:
+                notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not asked again: {held}")
+                return False
+            return True
+        return False
 
     def started(id_: str) -> bool:
         return id_ in works and works[id_].get("stage") != "retired"

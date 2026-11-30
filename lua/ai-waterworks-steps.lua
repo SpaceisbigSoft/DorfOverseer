@@ -6,7 +6,7 @@
 -- (T, building, designate, load_state, ...) are in reach.
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-steps is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-steps'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-steps'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- (r8) the hub's and earlier parts' locals used here
 local seg_cells, dug, designate_all, undug, left_to_dig, leak, depth_at = WATERWORKS_PART_LOCALS.seg_cells, WATERWORKS_PART_LOCALS.dug, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug, WATERWORKS_PART_LOCALS.left_to_dig, WATERWORKS_PART_LOCALS.leak, WATERWORKS_PART_LOCALS.depth_at
@@ -177,21 +177,25 @@ function step(kind, opts)
             end
             return {ok = false, rejected = true, retired = n_ret, error = why0}
         end
-        local plan, why, later
+        local plan, why, later, permanent
         dry_reset()         -- (R29 W3) the planners' own dry runs, DRY_TRIES a call
-        if kind == 'moat' then plan, why = plan_moat({plain = opts.plain})
-        elseif kind == 'magma' then plan, why = plan_magma(opts.shop, {open_caverns = opts.open_caverns == true})
-        else plan, why, later = PLANNERS[kind]() end
+        -- (fix148 W5) `permanent`: the refusal is a fact of the map (the river not one
+        -- level under the gate, no still water beside rock, the magma not below the
+        -- fort): the brain holds it a game year (and real hours), not a month
+        if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
+        elseif kind == 'magma' then plan, why, later, permanent = plan_magma(opts.shop, {open_caverns = opts.open_caverns == true})
+        else plan, why, later, permanent = PLANNERS[kind]() end
+        permanent = (permanent and not later) and true or nil
         if not plan then
             if not dry then
                 -- (0.105.119 item39) the same answer again: counted (the brain waits longer
                 -- each time; E/F: "no still, fresh water ..." once a game month, 10-11 times)
                 local old = type(st.refused[id]) == 'table' and st.refused[id] or {}
                 local times = (not later and old.why == why) and (tonumber(old.times) or 1) + 1 or 1
-                st.refused[id] = {tick = now(), why = why, later = later or nil, times = times}
+                st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times}
                 save_state(st)
             end
-            return {ok = false, rejected = true, error = why, later = later or nil}
+            return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent}
         end
         local path = path_check(plan)
         if not path.ok then
@@ -458,8 +462,26 @@ function step(kind, opts)
             local path = path_check(p)
             if not path.ok then
                 wk.path = path
+                -- (fix148) a building that is not the work's own (another floodgate, a
+                -- workshop, a stockpile: its own are left out by path_check) in the
+                -- water's way: waited on PLUG_BLOCK_DAYS at most, then held with why
+                -- (it was waited on for ever). A citizen in the way still only waits.
+                local blocked = type(path.why) == 'string' and path.why:match(' in the way$') ~= nil
+                    and path.why:find('a citizen', 1, true) ~= 1
+                if blocked then
+                    if not dry and not wk.plug_block_from then wk.plug_block_from = now() save() end
+                    if now() - (wk.plug_block_from or now()) > PLUG_BLOCK_DAYS * DAY then
+                        return hold(('the plug waited %d days on %s at x%d y%d, elevation %d (not the work\'s own): '
+                                     .. 'given up'):format(PLUG_BLOCK_DAYS, path.why:gsub(' in the way$', ''),
+                                                           path.at.x, path.at.y, path.at.e))
+                    end
+                elseif not dry and wk.plug_block_from then
+                    wk.plug_block_from = nil
+                    save()
+                end
                 return wait(('the plug waits: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e))
             end
+            if not dry and wk.plug_block_from then wk.plug_block_from = nil end
             -- (0.105.40b fix) a plug the dig guard refuses: the work held with its
             -- reason (not 'dig-now did not dig it' for ever), counted once
             local gwhy = dig_guard_why(p.plug.x, p.plug.y, p.plug.z, (not dry) and 'waterworks_plug' or nil)

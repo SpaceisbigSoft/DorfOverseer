@@ -700,6 +700,10 @@ def _farm_rule(s: dict, memory, traits: dict, citizens: int, cfg: dict, proposal
     failed = memory.farm_failure_tick
     recent_fail = (failed is not None
                    and 0 <= abs_tick(s) - failed < cfg["farm_dig_retry_days"] * TICKS_PER_DAY)
+    if not recent_fail:
+        # (fix148 B4) refusals in a row: the wait doubles each time, at least an hour of real time
+        from planner_retry_wait import waiting
+        recent_fail = waiting(s, memory, "farms", cfg["farm_dig_retry_days"] * TICKS_PER_DAY, abs_tick(s))
     if recent_fail:
         return            # nowhere to farm a few days ago: asking every cooldown changes nothing
     # (a farm level gets one more slot than other levels: food comes first)

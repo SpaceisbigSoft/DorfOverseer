@@ -6,10 +6,11 @@
 -- (r8) Split off ai-builder-cistern.lua by theme; the top-level locals the
 -- ai-builder-cistern files share with this one come from CISTERN_PART_LOCALS.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-status'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-status'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local DIR8 = CISTERN_PART_LOCALS.DIR8
+local still_water = CISTERN_PART_LOCALS.still_water     -- (fix148 W3) the source's check
 
 -- --- building the cistern: one step a call ------------------------------------------
 --
@@ -142,6 +143,36 @@ local function path_words(path)
                                                     path.plug, path.source)
 end
 
+-- (fix148 W1) The tiles the digging step still waits on, counted as the step
+-- counts them (the room, the tunnel designated so far, the shaft, the stair
+-- over it); 0 when the room and the designated stretch are dug and another
+-- stretch is the step's to designate. Also read by ai-stuck (the cistern's
+-- progress while digging), so a dig that moves is not taken for stuck.
+function cistern_dig_left(d)
+    local p = d.plan
+    local z, zi, zw = p.cistern.z, p.intake_z or p.cistern.z, p.well.z
+    local left = 0
+    for _, c in ipairs(room_tiles(p.cistern)) do
+        local t = tile_info(c.x, c.y, z)
+        if t and t.shape == 'WALL' then left = left + 1 end
+    end
+    local tdone = d.tseg or (#p.tunnel_path - 1)
+    for i = 1, tdone do
+        local t = tile_info(p.tunnel_path[i].x, p.tunnel_path[i].y, zi)
+        if t and t.shape == 'WALL' then left = left + 1 end
+    end
+    if left == 0 and tdone < #p.tunnel_path - 1 then return 0 end
+    if p.shaft then
+        for zz = z, zi do
+            local t = tile_info(p.shaft.x, p.shaft.y, zz)
+            if t and t.shape == 'WALL' then left = left + 1 end
+        end
+    end
+    local top = tile_info(p.well.x, p.well.y, zw)
+    if not top or top.shape ~= 'STAIR_DOWN' and top.shape ~= 'STAIR_UPDOWN' then left = left + 1 end
+    return left
+end
+
 -- How it stands: stage, depth in the cistern's middle, the floodgate's state.
 function cistern_status()
     local d = cistern_data()
@@ -256,6 +287,43 @@ function cistern_status()
             out.mechanisms_free, out.mechanisms_reserved = count_items('TRAPPARTS')
         end
     end
+    -- (fix148 W1) what a waiting step waits on, as the step reads it: the brain
+    -- doesn't ask while it only waits (C: "being dug: N tiles left", "being
+    -- built", "being linked" 163 times in 7 h); the stuck sweep is the net
+    pcall(function()
+        if d.stage == 'digging' then
+            out.dig_left = cistern_dig_left(d)
+        elseif d.stage == 'hole' then
+            local th = tile_info(p.well.x, p.well.y, p.well.z)
+            out.dig_left = (th and th.shape ~= 'EMPTY' and th.shape ~= 'RAMP_TOP') and 1 or 0
+        elseif d.stage == 'well' then
+            local w = building_info(p.well.x, p.well.y, p.well.z, 'Well')
+            out.well_built = (w and w.built) and true or false
+        end
+    end)
+    -- (fix148 W3) the source gone beside the plug before any water came in:
+    -- how many days so far (only while it is still gone), dead past
+    -- CISTERN_DRY_DAYS (the brain retires it then, as for a leak)
+    pcall(function()
+        local since = math.tointeger(d.source_gone_since)
+        if since and not p.river then
+            if not still_water(tile_info(p.water.x, p.water.y, p.intake_z or p.cistern.z)) then
+                local days = math.max(0, (game_tick() - since) // 1200)
+                out.source_gone = days
+                out.source_dead = days >= CISTERN_DRY_DAYS or nil
+            end
+        end
+    end)
+    -- (fix148 W3) at done: whether the floodgate has a lever the AI can pull
+    -- (the refill needs one; the bridge says "no lever linked" otherwise)
+    if d.stage == 'done' then out.lever_linked = d.lever_id ~= nil end
+    -- (fix148 W3) the cisterns the AI retired itself, and its cap: past it a
+    -- retire is refused, so the brain stops asking and tells the player once
+    pcall(function()
+        local n = 0
+        for _, r in ipairs(site_get(CISTERN_KEY .. '/retired', {})) do if r.by_ai then n = n + 1 end end
+        out.retired_by_ai, out.retire_max = n, CISTERN_RETIRE_MAX
+    end)
     return out
 end
 

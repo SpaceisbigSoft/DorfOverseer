@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance = U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -780,6 +780,33 @@ function free_levers()
             end
         end
     end)
+    return out
+end
+
+-- (fix148 B7) The "AI gate..." levers with no link (built or planned), as
+-- the report shows them: {{id, x, y, z, built, jobs, serves = {entrance id...}}}.
+-- free_levers leaves out a lever with a job (its link waiting on mechanisms,
+-- or still being built), and place_gate_lever refuses while one serves the
+-- entrance: the brain reads this list so it doesn't ask for a new lever then.
+function unlinked_lever_report()
+    local out = {}
+    for _, l in ipairs(unlinked_ai_levers()) do
+        local okb, b = pcall(df.building.find, l.id)
+        b = okb and b or nil
+        local built, jobs = false, 0
+        if b then
+            local okst, st = pcall(function() return b:getBuildStage() >= b:getMaxBuildStage() end)
+            built = okst and st == true
+            local okj, nj = pcall(function() return #b.jobs end)
+            jobs = okj and nj or 0
+        end
+        local serves = {}
+        for _, e in ipairs(GATES.entrances or {}) do
+            local oks, yes = pcall(lever_serves, l, e, GATES.inside)
+            if oks and yes then table.insert(serves, e.id) end
+        end
+        table.insert(out, {id = l.id, x = l.x, y = l.y, z = l.z, built = built, jobs = jobs, serves = serves})
+    end
     return out
 end
 

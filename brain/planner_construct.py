@@ -334,8 +334,9 @@ def _wings_pending(s: dict, memory, cfg: dict, traits: dict) -> list:
             continue
         if memory is not None:
             when = memory.gate_failure_ticks.get("wings:" + spot)
+            from planner_retry_wait import retry_wait      # (fix148 B4) doubled per refusal in a row
             if "wings:" + spot in memory.gate_failures and isinstance(when, int) \
-                    and 0 <= now - when < cfg["gate_retry_ticks"]:
+                    and 0 <= now - when < retry_wait(s, memory, "wings:" + spot, cfg["gate_retry_ticks"]):
                 continue
         out.append((e, spot))
     return out
@@ -533,18 +534,22 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
     if t == "place_hall" and ok is True:
         c.pop("hall_short", None)
     elif t == "build_wings":
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if not spot:
             return
         if ok is True or r.get("nothing_to_do"):
             c.setdefault("wings", {})[spot] = now
             memory.gate_failures.pop("wings:" + spot, None)
             memory.gate_failure_ticks.pop("wings:" + spot, None)
+            from planner_retry_wait import note_ok
+            note_ok(memory, "wings:" + spot)
         else:
             memory.gate_failures["wings:" + spot] = str(r.get("error") or "no answer from the game")[:300]
             memory.gate_failure_ticks["wings:" + spot] = now
+            from planner_retry_wait import note_fail       # (fix148 B4) the wait doubles per refusal
+            note_fail(memory, "wings:" + spot, now)
     elif t == "fortify_entrance" and a.get("style") == "sealed" and ok is False:
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if spot:
             c.setdefault("sealed_refused", {})[spot] = now
     elif t == "floor_rooms" and a.get("project_id") is not None:

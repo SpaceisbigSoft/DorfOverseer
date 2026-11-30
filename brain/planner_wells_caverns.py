@@ -169,6 +169,11 @@ def cavern_failure_now(s: dict, memory, cfg: dict) -> str:
         return memory.cavern_well_failure
     days = cfg.get("well_retry_days", WELLS_CONFIG["well_retry_days"])
     if now - at >= days * TICKS_PER_DAY:
+        # (fix148 W5) "no floor inside the fort over cavern water" from a whole search
+        # (`permanent`): kept a game year and real hours at the same bottom level
+        from planner_water_facts import map_fact_held
+        if map_fact_held(s, memory, "cavern_well", cfg):
+            return memory.cavern_well_failure
         memory.cavern_well_failure = ""
         memory.cavern_well_failure_at = None
         return ""

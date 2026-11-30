@@ -173,6 +173,7 @@ def _run(state, cult) -> dict:
     if cult is not None:
         m.culture = copy.deepcopy(cult)
     s = copy.deepcopy(state)
+    s.setdefault("wall_time", 1_796_000_000)   # (0.105.148) one clock for every run: real-time books (the survey's) compare equal
     props, notes = plan(s, m)
     allowed, held = select(props, s, m)
     tr = _traits(normalize(copy.deepcopy(state)))

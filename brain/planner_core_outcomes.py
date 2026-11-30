@@ -19,10 +19,12 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     refusal is never simply asked again every cycle. brief (0.105.26): a
     search the bridge cut short, to be tried again in a day or two (see
     TIMEOUT_TRIES): no failure booked for Needs you, the rule's wait short."""
+    from planner_entrance_spots import _action_spot     # (0.105.148 B3) the spot the action carried
     t = a.get("type")
     if brief:
         rule_ = {"make_pasture": "new_pasture", "farm_plots": "farms", "found_fort": "found"}.get(
-            t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well" else None)
+            t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well"
+            else "siege_shop" if t == "place_siege_shop" else None)     # (0.105.148 B6) its search goes on
         if rule_:
             cd = PLANNER_CONFIG.get(f"{rule_}_cooldown_ticks", PLANNER_CONFIG["rule_cooldown_ticks"])
             memory.last_fired[rule_] = now - max(0, cd - TICKS_PER_DAY)       # again in a day
@@ -30,6 +32,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.farm_failure_tick = now - max(0, PLANNER_CONFIG["farm_dig_retry_days"] - 1) * TICKS_PER_DAY
         if t in ("make_pasture", "place_well", "farm_plots", "found_fort"):
             return
+    if t in ("moon_cell", "assign_kit") and not a.get("dry_run"):
+        from planner_repeat_holds import note_outcome        # (fix148 X1, X5) the no-effect holds
+        note_outcome(a, r, state, memory, now)
     if t == "clear_gate" and r.get("ok") is False and isinstance(a.get("spot"), str):
         # nothing left, or the game says it's real: don't ask again
         reg = _d(_d(memory.atlas).get("registry"))
@@ -132,10 +137,17 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         memory.last_fired["farms"] = now         # refused or not: wait the full spell
         if r.get("ok") is True:
             memory.farm_failure = ""
+            from planner_retry_wait import note_ok      # (fix148 B4) the doubled wait starts again
+            note_ok(memory, "farms")
         elif r.get("ok") is False:
             # nothing placed: not tried again for a while (see _farm_rule); and
             # when no farm level could be dug either, it's shown under Needs you
             memory.farm_failure_tick = now
+            # (fix148 B4) each refusal in a row doubles the wait (28 days a
+            # level, 3 days plots only), at least an hour of real time
+            from planner_retry_wait import note_fail
+            note_fail(memory, "farms", now,
+                      (PLANNER_CONFIG["farm_dig_retry_days"] if a.get("dig") else 3) * TICKS_PER_DAY)
             if a.get("dig"):
                 memory.farm_failure = str(r.get("error") or "refused")[:300]
             else:
@@ -155,8 +167,15 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                     memory.found_wide_failure = str(r.get("error") or "refused")[:300]
             else:
                 memory.found_failure = str(r.get("error") or "refused")[:300]
+    elif t == "keep_grove" and not a.get("guard") and not a.get("dry_run"):
+        # (fix148 B4) the grove's refusal waits doubled per refusal in a row
+        from planner_retry_wait import note_fail, note_ok
+        if r.get("ok") is True:
+            note_ok(memory, "grove")
+        elif r.get("ok") is False:
+            note_fail(memory, "grove", now, PLANNER_CONFIG.get("grove_cooldown_ticks", 7 * TICKS_PER_DAY))
     elif t == "place_traps":
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if spot and r.get("ok") is None:
             # no answer: they may be placed; not asked again for 2 weeks (never twice at once)
             memory.gate_failures["traps:" + spot] = "no answer from the game; looked at again later"
@@ -164,13 +183,19 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         elif spot and r.get("ok") is False:
             memory.gate_failures["traps:" + spot] = str(r.get("error") or "refused")[:300]
             memory.gate_failure_ticks["traps:" + spot] = now
+            if not a.get("dry_run"):
+                from planner_retry_wait import note_fail     # (fix148 B4) the wait doubles per refusal
+                note_fail(memory, "traps:" + spot, now)
         elif spot:
             memory.gate_failures.pop("traps:" + spot, None)
             memory.gate_failure_ticks.pop("traps:" + spot, None)
+            if r.get("ok") is True and not a.get("dry_run"):
+                from planner_retry_wait import note_ok
+                note_ok(memory, "traps:" + spot)
     elif t == "build_gatehouse" and not a.get("dry_run"):
         # (0.105.23) built once at a spot: never again there (a second would
         # stand beside the first); a refusal waits gate_retry_ticks
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if spot and r.get("ok") is True:
             memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir")}
             memory.gate_failures.pop("gatehouse:" + spot, None)
@@ -191,7 +216,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.gate_failure_ticks.pop(key, None)
             memory.rescan_entrances = True        # the link shows in the next scan once it's made
     elif t in ("build_gate_doors", "fortify_entrance", "cut_entrance"):   # (0.105.0 cut_entrance)
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if not spot:
             return
         if t == "cut_entrance":
@@ -210,9 +235,15 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             # and when, so it's tried again later
             memory.gate_failures[spot] = str(r.get("error") or "refused")[:400]
             memory.gate_failure_ticks[spot] = now
+            if t == "fortify_entrance" and not a.get("dry_run"):
+                from planner_retry_wait import note_fail     # (fix148 B4) the wait doubles per refusal
+                note_fail(memory, spot, now)
         else:
             memory.gate_failures.pop(spot, None)        # worked this time
             memory.gate_failure_ticks.pop(spot, None)
+            if r.get("ok") is True and not a.get("dry_run"):
+                from planner_retry_wait import note_ok
+                note_ok(memory, spot)
             if t == "build_gate_doors":
                 if spot not in memory.gate_doors_requested:
                     memory.gate_doors_requested.append(spot)

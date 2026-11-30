@@ -109,6 +109,7 @@ WATER_ACTIONS = {"place_well", "water_zone", "restrict_water", "renew_well_dig",
                  "kitchen_brewables", "retire_water_zones"}
 FARM_ACTIONS = {"farm_plots", "set_farm_crops", "farm_thresholds"}
 WHY_MAX = 100          # characters of the reason kept (and compared)
+WAIT_PREFIX = "wait: "  # an answer to wait, as its streak keeps the reason
 
 # (item7) the critical defence: never held by a streak, in peace either
 CRITICAL_RULES = {
@@ -219,12 +220,41 @@ def spatial(p, why: str = "") -> bool:
             or bool(SPACE_WORDS.search(str(why or ""))))
 
 
+_SPOT_KEYS = ("entrance_id", "zone_id")
+
+
+def placed(p) -> bool:
+    """(fix148 B2) A step tied to one entrance, zone or spot (entrance_id,
+    zone_id, x/y/z or an `at` spot in its action): a level finished elsewhere
+    gives it no room, so the levels are not in its signature or fingerprint
+    (C's traps: "no free floor just inside that gate" begun again at every level)."""
+    a = _d(getattr(p, "action", None))
+    if any(a.get(k) is not None and not isinstance(a.get(k), bool) for k in _SPOT_KEYS):
+        return True
+    for src in (a, _d(a.get("at")), _d(a.get("pos"))):
+        if all(isinstance(src.get(c), (int, float)) and not isinstance(src.get(c), bool) for c in ("x", "y", "z")):
+            return True
+    for k in ("at", "pos"):
+        v = a.get(k)
+        if isinstance(v, (list, tuple)) and len(v) == 3 and all(isinstance(c, (int, float)) for c in v):
+            return True
+    return False
+
+
+def _cistern_wait(p, why: str) -> bool:
+    """(fix148 W2) The cistern answering to wait (work under way): a new level
+    anywhere is no change for it (a big fort finishes one every few game days,
+    and its streak began again each time)."""
+    return (_d(getattr(p, "action", None)).get("type") == "cistern_step"
+            and str(why or "").startswith(WAIT_PREFIX))
+
+
 def signature(p, state: dict, why: str = "") -> dict:
     """What the refusal depends on: when any of it changes, the streak ends.
     (item7) The levels finished ever only for a step that looks for room."""
     s = _d(state)
     sig = {"v": s.get("bridge_version")}
-    if spatial(p, why):
+    if spatial(p, why) and not placed(p) and not _cistern_wait(p, why):
         sig["levels"] = levels_done(s)
     b = _d(s.get("buildings"))
     if _water(p):
@@ -293,31 +323,59 @@ def cap_ticks(p, r_or_rec: dict, cfg: dict, state=None) -> int:
     return ticks
 
 
-def exempt(p, memory=None, state=None, cfg=None) -> bool:
-    """A step never held by a refusal streak (see the module's text). The
-    streak is still counted for it (it may stop being exempt)."""
+# (fix148 B5) defence steps that build (traps, a gate's lever): exempt in danger or as
+# critical only while their refusal is not for want of room. Refused "no free floor ..." or
+# "no room ..." they are a building step like any other (C, 29-30 Nov: place_traps refused
+# 3.8 times an hour for 33 h with beasts about). The alarm, burrows, squads and the gates
+# closing keep their exemption.
+BUILD_DEFENCE_TYPES = {"place_traps", "place_gate_lever"}
+ROOM_WHY = re.compile(r"\b(no (free )?(floor|room|space|spot|tile|tiles|place)|nowhere|not enough (room|floor|space))\b",
+                      re.I)
+# (fix148 J) an urgent water step (exempt from the streak) still takes the attempt ledger's
+# hold for a sure refusal, at most this many real minutes (an impossible urgent place_well
+# was asked every few minutes); a fort with no fps measured: SHORT_CAP_DAYS game days
+URGENT_WATER_HOLD_MINUTES = 10
+
+
+def exempt_why(p, memory=None, state=None, cfg=None) -> str | None:
+    """Why a step is never held by a refusal streak (see the module's text), or
+    None. "defence_build": a building defence step exempt as critical or in
+    danger (B5: held for want of room all the same, room_refusal); "urgent_water":
+    an urgent water step (J: the ledger's hold, short)."""
     a = _d(getattr(p, "action", None))
     rule = getattr(p, "rule", None)
     if rule in EMERGENCY or a.get("type") in OWN_PACE or is_release(a):
-        return True
+        return "always"
     if rule in TRANSIENT_RULES or a.get("type") in TRANSIENT_ACTIONS:
-        return True
+        return "transient"
     try:
         if _hc.step_class(p) == _hc.DEFENCE and (critical(p) or danger(memory, state, cfg)):
-            return True
+            return "defence_build" if a.get("type") in BUILD_DEFENCE_TYPES else "defence"
     except Exception:  # noqa: BLE001  (unclassable: never held by mistake)
-        return True
+        return "unknown"
     crisis = bool(_d(getattr(memory, "crisis", None)).get("why")) if memory is not None else False
     if _water(p) and (crisis or a.get("urgent")):
-        return True
+        return "urgent_water" if a.get("urgent") else "crisis_water"
     # (r5 Z3) an urgent survival step (a hospital in a crisis, a Still for the thirsty, the ghosts'
     # tombs) is never held: its refusal may clear any day
     try:
         if a.get("urgent") and _hc.step_class(p) == _hc.SURVIVAL and (crisis or getattr(p, "rule", None) == "bottleneck"):
-            return True
+            return "urgent_survival"
     except Exception:  # noqa: BLE001
-        return True
-    return False
+        return "unknown"
+    return None
+
+
+def exempt(p, memory=None, state=None, cfg=None) -> bool:
+    """A step never held by a refusal streak (see the module's text). The
+    streak is still counted for it (it may stop being exempt)."""
+    return exempt_why(p, memory, state, cfg) is not None
+
+
+def room_refusal(why) -> bool:
+    """(fix148 B5) A reason about want of room ("no free floor just inside
+    that gate", "no room for a lever")."""
+    return bool(ROOM_WHY.search(str(why or "")))
 
 
 def _book(memory) -> dict:
@@ -349,7 +407,7 @@ def note(memory, p, r: dict, state: dict, now: int, cfg: dict, brief: bool = Fal
     if p.rule in EMERGENCY or a.get("type") in OWN_PACE:
         return
     waiting = bool(r.get("waiting"))
-    why = ("wait: " if waiting else "") + _why(r)
+    why = (WAIT_PREFIX if waiting else "") + _why(r)
     why = why[:WHY_MAX]
     sig = signature(p, state, why)
     keys = [key] + ([family_key(p.rule)] if not waiting and _family(p, why) else [])
@@ -396,18 +454,48 @@ def _prune(book: dict, now: int, cfg: dict) -> None:
 def wait(memory, p, state: dict, now: int, cfg: dict):
     """(days left, record) while the step's streak holds it, else None. The
     streak no longer holds once what the refusal depends on has changed."""
-    if memory is None or exempt(p, memory, state, cfg):
+    if memory is None:
+        return None
+    ex = exempt_why(p, memory, state, cfg)
+    if ex == "urgent_water":
+        return _urgent_water_wait(memory, p, state, now, cfg)
+    if ex is not None and ex != "defence_build":
         return None
     best = None
     if _on(cfg):
         book = _d(getattr(memory, "refusal_streaks", None))
         for k in (refusal_key(p),) + ((family_key(p.rule),) if p.rule in FAMILIES else ()):
-            got = _wait_one(_d(book.get(k)), p, state, now, cfg)
+            rec = _d(book.get(k))
+            if ex == "defence_build" and not room_refusal(rec.get("why")):
+                continue
+            got = _wait_one(rec, p, state, now, cfg)
             if got is not None and (best is None or got[0] > best[0]):
                 best = got
     if best is None:
         best = _ledger_wait(memory, p, state, now, cfg)
+        if best is not None and ex == "defence_build" and not room_refusal(best[1].get("w")):
+            best = None
     return best
+
+
+def _urgent_water_wait(memory, p, state, now: int, cfg):
+    """(fix148 J) An urgent water step: the attempt ledger's hold of a sure
+    refusal, at most URGENT_WATER_HOLD_MINUTES real minutes (SHORT_CAP_DAYS game
+    days where the fort's fps is unknown). The streak's long waits never."""
+    try:
+        got = _att.ledger_wait(memory, p, state, now, cfg)
+        if got is None:
+            return None
+        rec = got[1]
+        mins = float(_d(cfg).get("fix148_urgent_water_hold_minutes", URGENT_WATER_HOLD_MINUTES)
+                     or URGENT_WATER_HOLD_MINUTES)
+        cap = real_ticks(state, mins) or max(1, int(SHORT_CAP_DAYS * TICKS_PER_DAY))
+        until = min(rec["u"], rec["at"] + cap)
+        if now >= until:
+            return None
+        return max(1, -(-(until - now) // TICKS_PER_DAY)), dict(rec, ledger=True)
+    except Exception:  # noqa: BLE001  (the ledger unreadable: not held by it)
+        return None
 
 
 def _ledger_wait(memory, p, state, now: int, cfg):

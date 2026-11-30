@@ -321,7 +321,7 @@ def note_actions(results, state: dict, memory) -> list[str]:
                        f"taken down ({r.get('removed', 0)} pieces)")
             continue
         if t in GATE_ACTIONS:
-            spot = _entrance_spot(state, act.get("entrance_id"))
+            spot = act.get("entrance_spot") or _entrance_spot(state, act.get("entrance_id"))  # (B3)
             if not spot:
                 continue
             x, y, z = (int(v) for v in spot.split(","))
@@ -366,7 +366,7 @@ def note_actions(results, state: dict, memory) -> list[str]:
                        f"x{r.get('x')} y{r.get('y')}, {r.get('levels')} level(s) down"
                        + (" to the first rock" if r.get("rock") else ""))
         elif t == "place_traps":
-            spot = _entrance_spot(state, act.get("entrance_id"))
+            spot = act.get("entrance_spot") or _entrance_spot(state, act.get("entrance_id"))  # (B3)
             if spot:
                 spot = _nearest_entrance(a, spot) or spot      # with its gate's record, not 2 tiles off
                 x, y, z = (int(v) for v in spot.split(","))
@@ -377,7 +377,7 @@ def note_actions(results, state: dict, memory) -> list[str]:
                            + (_where(rec, spot) if isinstance(rec, dict) else f"x{x} y{y}"))
         elif t == "build_gatehouse" and not act.get("dry_run"):
             # (0.105.23, 14.1 step 4a) the War-hold's gatehouse at the founding stair
-            spot = _entrance_spot(state, act.get("entrance_id"))
+            spot = act.get("entrance_spot") or _entrance_spot(state, act.get("entrance_id"))  # (B3)
             if spot:
                 x, y, z = (int(v) for v in spot.split(","))
                 br = _d(r.get("bridge"))

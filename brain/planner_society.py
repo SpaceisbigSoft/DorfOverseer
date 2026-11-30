@@ -102,6 +102,17 @@ def _convict_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                               f"convict {k}, the oldest first ({free} free jail place(s), {queued_} punishment(s) waiting)", 4))
 
 
+def prisoner_last_day(s: dict, uid) -> bool:
+    """(fix148 X2) True when the report lists this prisoner with 1 day (or less)
+    left: the release (ai-bridge-actions-fort.lua) cuts only sentences longer
+    than 1 day, and DF lets them go the next day. Unknown: False (fail open)."""
+    for p in _l(_d(s.get("justice")).get("prisoners")):
+        if isinstance(p, dict) and p.get("id") == uid:
+            d = p.get("days")
+            return isinstance(d, (int, float)) and not isinstance(d, bool) and d <= 1
+    return False
+
+
 def _prisoner_water_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     """(item5) A prisoner drinks only water carried from a well or a water
     zone, never booze. Hammerstirred (the Hermit hold, no well, its water zone
@@ -113,6 +124,9 @@ def _prisoner_water_rule(s: dict, cfg: dict, proposals: list, notes: list) -> No
     reach, or its bucket gone)."""
     from planner_wells import usable_wells
     pr = [p for p in _l(_d(s.get("justice")).get("prisoners")) if isinstance(p, dict) and isinstance(p.get("id"), int)]
+    # (fix148 X2) one with a day left is let go by DF tomorrow (the release cuts only
+    # longer sentences): not proposed every cycle for them
+    pr = [p for p in pr if not prisoner_last_day(s, p["id"])]
     if not pr:
         return
     if not usable_wells(s):

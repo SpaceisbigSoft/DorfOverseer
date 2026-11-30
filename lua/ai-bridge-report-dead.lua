@@ -10,7 +10,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-dead is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-dead'] = '0.105.147'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-dead'] = '0.105.148'   -- bumped with BRIDGE_VERSION
 
 local inc = REPORT_PART_LOCALS.inc
 
@@ -272,6 +272,17 @@ function get_dead()
         end
     end)
     local from = from0      -- where the first citizen stands (13c: found once, above)
+    -- (fix148 B8) entomb_dead's own test (ai-welfare entomb_takes): why.assignable
+    -- counts the bodies burial_assign can give a tomb (why.free also counted those
+    -- whose unit owns a tomb already, or of no known side: refused each time)
+    local W, owners = nil, nil
+    pcall(function()
+        local w = reqscript('ai-welfare')
+        if side_ctx and type(w.entomb_takes) == 'function' and type(w.tomb_owners) == 'function' then
+            W, owners = w, w.tomb_owners()
+            why.assignable = 0
+        end
+    end)
     local D, dumps, edges = nil, nil, {}    -- (item8) the dumps, for left_beside
     pcall(function() D = reqscript('ai-disposal'); dumps = D.left_beside and D.dump_zones() end)
     for _, it in ipairs(df.global.world.items.other.CORPSE) do
@@ -373,6 +384,10 @@ function get_dead()
                 if reach and not f.forbid and not f.dump and not f.in_job and not f.in_inventory
                         and (not okc or own) then
                     why.free = why.free + 1          -- nothing in the way that the AI can see
+                    if W then
+                        local okt, tu = pcall(W.entomb_takes, it, side_ctx, owners)
+                        if okt and tu then why.assignable = why.assignable + 1 end
+                    end
                 end
                 if #samples < 5 and (f.forbid or not reach) and x then
                     local smp = {x = x, y = y, z = z, forbidden = f.forbid or nil, reach = reach}

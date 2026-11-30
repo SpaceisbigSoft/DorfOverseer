@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.147'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.148'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance = U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -358,6 +358,8 @@ function summary()
                             outer = #outer > 0 and outer or nil})
     end
     local okf, fl = pcall(free_levers)
+    -- (fix148 B7) the unlinked AI levers (built or not, a job or not), and the entrances each can serve
+    local oku, ul = pcall(unlinked_lever_report)
     -- (0.105.3) enemies inside the fort (nil without a map: the brain acts as before)
     local oki, intr = pcall(intruders_inside)
     return {intruders_inside = oki and intr or nil,
@@ -365,7 +367,7 @@ function summary()
             -- (0.100, review) the map of the inside hit its size limit: entrances
             -- past it weren't seen (not gone), and walls aren't planned on it
             capped = (GATES.inside_tiles or 0) >= MAX_TILES or nil,
-            free_levers = okf and fl or {}, free_mechanisms = GATES.scanned and free_mechanism_count(200) or nil,
+            free_levers = okf and fl or {}, unlinked_levers = oku and ul or nil, free_mechanisms = GATES.scanned and free_mechanism_count(200) or nil,
             entrances = list, armed = GATES.armed == true, watch_error = GATES.watch_error,
             -- (0.105.23) a lever linked since the scan: map the entrances again
             rescan = GATES.rescan or nil, lever_opened = GATES.lever_opened,
