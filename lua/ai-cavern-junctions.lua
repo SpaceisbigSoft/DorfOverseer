@@ -323,9 +323,14 @@ end
 -- (same level, stairs, ramps) from the start tiles to one above the cavern
 -- (z > zr[2]: the surface and the fort's way to it are above every cavern)?
 -- true: reached; false: walked out without; nil: the walk was cut (can't tell).
-WALK_MAX = 3000
+-- (item3, C 30 Nov) best-first, the highest level first: C's two halls under
+-- Cavern1 (x119 y123, x118 y134) read "could not be followed" every pass,
+-- the walk breadth-first over their own wide levels spent its 3000 tiles
+-- before it climbed the fort's stair, so their stairs got no hatch and the
+-- seal said only "nothing on them to lock". A stair up is now taken first.
+WALK_MAX = 8000
 function reaches_fort(read, starts, zr)
-    local seen, q, qi, n = {}, {}, 1, 0
+    local seen, n = {}, 0
     local memo = {}
     local function rd(x, y, z)
         local k = x + y * 4096 + z * 16777216
@@ -333,12 +338,36 @@ function reaches_fort(read, starts, zr)
         if v == nil then v = read(x, y, z) or false; memo[k] = v end
         return v or nil
     end
+    -- a stack per level, the highest level's popped first
+    local stacks, top = {}, nil
+    local function push(p)
+        local z = p[3]
+        local s = stacks[z]
+        if not s then s = {}; stacks[z] = s end
+        s[#s + 1] = p
+        if top == nil or z > top then top = z end
+    end
+    local function pop()
+        while top ~= nil do
+            local s = stacks[top]
+            if s and #s > 0 then
+                local p = s[#s]
+                s[#s] = nil
+                return p
+            end
+            stacks[top] = nil
+            local nt
+            for z in pairs(stacks) do if nt == nil or z > nt then nt = z end end
+            top = nt
+        end
+    end
     for _, p in ipairs(starts) do
         local k = p[1] + p[2] * 4096 + p[3] * 16777216
-        if not seen[k] then seen[k] = true; q[#q + 1] = p end
+        if not seen[k] then seen[k] = true; push(p) end
     end
-    while qi <= #q do
-        local p = q[qi]; qi = qi + 1
+    while true do
+        local p = pop()
+        if not p then break end
         local x, y, z = p[1], p[2], p[3]
         if z > zr[2] then return true end
         n = n + 1
@@ -354,7 +383,7 @@ function reaches_fort(read, starts, zr)
                             local u = rd(x + dx, y + dy, z + dz)
                             if fort_tile(u) and (dz == 0 or joins(ts, shape_of(u.tt), dx, dy, dz)) then
                                 seen[k] = true
-                                q[#q + 1] = {x + dx, y + dy, z + dz}
+                                push({x + dx, y + dy, z + dz})
                             end
                         end
                     end
@@ -479,6 +508,70 @@ function cavern_side(read, bldg, j, zr)
     return gates, open, why
 end
 
+-- (item3, C 30 Nov) The cavern's own stair over a fort stair (x, y, z0 up
+-- while it is a cavern stair) that takes no hatch: a constructed wall on
+-- each open cavern floor tile beside it at every level of it, so the cavern
+-- floor no longer reaches the stair; the stair itself is kept (a fort level
+-- under it, or above it, keeps its way). Safe only where nobody is shut in:
+-- the fort level under it reaches the rest of the fort without the cavern
+-- (reach true), or the stair goes on up to a fort tile that does. Returns
+-- the gate list, the tiles left open, why (the last reason one was left
+-- open, or why none is safe) and safe.
+function column_walls(read, bldg, x, y, z0, zr, reach)
+    local gates, open, why = {}, 0, nil
+    local top = z0
+    while top < z0 + 200 do
+        local t = read(x, y, top + 1)
+        if not (t and t.cave and t.g ~= 0 and STAIR[shape_of(t.tt) or '']) then break end
+        top = top + 1
+    end
+    local safe = reach == true
+    if not safe then
+        -- the stair's top meets a fort stair over it: the fort's way, kept by the walls
+        local tt, up = read(x, y, top), read(x, y, top + 1)
+        if fort_tile(up) and joins(shape_of(tt and tt.tt) or '', shape_of(up.tt), 0, 0, 1)
+                and reaches_fort(read, {{x, y, top + 1}}, zr) == true then
+            safe = true
+        end
+    end
+    if not safe then
+        return gates, 1, reach == false and 'walls round the cavern\'s stair would shut that level in'
+            or 'nobody can tell whether walls round the cavern\'s stair would shut that level in', false
+    end
+    for lv = z0, top do
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                if dx ~= 0 or dy ~= 0 then
+                    local nx, ny = x + dx, y + dy
+                    local n = read(nx, ny, lv)
+                    if n and n.cave and n.g ~= 0 then
+                        local b = bldg(nx, ny, lv)
+                        local s = shape_of(n.tt) or '?'
+                        local g
+                        if b and (b.type == 'Door' or b.type == 'Hatch') then
+                            g = {x = nx, y = ny, z = lv, build = 'door'}         -- kept: the seal locks it
+                        elseif b and b.type == 'Construction' then
+                            g = {x = nx, y = ny, z = lv, build = 'wall'}
+                        elseif b then
+                            open, why = open + 1, 'a ' .. tostring(b.type) .. ' stands on the cavern tile beside its stair'
+                        elseif not dry(n) then
+                            open, why = open + 1, 'liquid on the cavern tile beside its stair'
+                        elseif s ~= 'FLOOR' then
+                            open, why = open + 1, 'a ' .. s .. ' beside its stair takes no wall'
+                        else
+                            g = {x = nx, y = ny, z = lv, build = 'wall'}
+                        end
+                        if g then
+                            if #gates < GATES_MAX then gates[#gates + 1] = g else open = open + 1 end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return gates, open, why, true
+end
+
 -- The fort-side end of a junction j: {x, y, z, build = 'hatch'|'door'} or
 -- nil and why; and the doors, hatches or bridges already on its way (the
 -- first one found). up: the fort is above (else below; (0.105.140 G5) a
@@ -505,17 +598,41 @@ function gate_spot(read, bldg, j, up, zr, ctx)
         -- above; nothing is shut in (unless that stair goes on up)
         if straight and c.z == j.z + 1 and DOWNISH[c.shape or ''] then
             local ct, over = read(x, y, c.z), read(x, y, c.z + 1)
-            if UPISH[c.shape] and over and over.g ~= 0 and STAIR[shape_of(over.tt) or ''] then
-                return nil, 'the cavern\'s stair over the fort\'s goes on up: no hatch on it', have
-            end
-            if not dry(ct) then return nil, 'liquid on the cavern\'s stair over the fort\'s: no hatch', have end
+            local goes_up = (UPISH[c.shape] and over and over.g ~= 0 and STAIR[shape_of(over.tt) or '']) and true or false
             -- (r140 verifier) a fort hall under the cavern that reaches the rest of the fort only
             -- through the cavern: a hatch would shut it in
-            if reaches_fort(read, {{x, y, j.z}}, zr) ~= true then
-                return nil, 'the fort level under the cavern\'s stair reaches the rest of the fort only through the '
-                    .. 'cavern (or could not be followed): no hatch, left an open way', have
+            local reach = reaches_fort(read, {{x, y, j.z}}, zr)
+            if reach == true and dry(ct) and not goes_up then
+                return {x = x, y = y, z = c.z, build = 'hatch'}, nil, have or standing(c.z)
             end
-            return {x = x, y = y, z = c.z, build = 'hatch'}, nil, have or standing(c.z)
+            -- (item3, C 30 Nov) no hatch on the cavern's stair: the next-best closer, walls on
+            -- the cavern floor round that stair (column_walls), else said why
+            local why
+            if reach == false then
+                why = 'the fort level under the cavern\'s stair reaches the rest of the fort only through the cavern: no hatch'
+            elseif reach == nil then
+                why = 'the fort level under the cavern\'s stair could not be followed to the rest of the fort (' .. WALK_MAX
+                    .. ' tiles walked): no hatch'
+            elseif goes_up then
+                why = 'the cavern\'s stair over the fort\'s goes on up: no hatch on it'
+            else
+                why = 'liquid on the cavern\'s stair over the fort\'s: no hatch'
+            end
+            local gl, open, gwhy, safe = column_walls(read, bldg, x, y, c.z, zr, reach)
+            if not safe then
+                return nil, why .. '; ' .. gwhy .. ': left an open way', have
+            end
+            if #gl > 0 then
+                j.through, j.closer = true, 'cavern_column'
+                j.gates, j.uncovered, j.side_why = gl, open, gwhy
+                return nil, why .. '; the cavern floor round its stair walled instead (' .. #gl .. ' spot(s), ' .. open
+                    .. ' left open' .. (gwhy and (': ' .. gwhy) or '') .. ')', nil
+            end
+            -- no wall takes: the hatch after all where it shuts nobody in (a stair that goes on up)
+            if reach == true and dry(ct) then
+                return {x = x, y = y, z = c.z, build = 'hatch'}, nil, have or standing(c.z)
+            end
+            return nil, why .. '; ' .. (gwhy or 'no cavern floor round its stair takes a wall') .. ': left an open way', have
         end
         local function through(why)
             j.through = true
@@ -950,6 +1067,7 @@ function find(row, groups, cits, key, now, opts)
                        building = j.building, built = j.built, cave = j.cave, gate = j.gate, why = j.why,
                        refused = j.refused, gates = gl, uncovered = j.gates and j.uncovered or nil,
                        through = j.through or nil,
+                       closer = j.closer,       -- (item3) 'cavern_column': walls round the cavern's own stair
                        walled_out = (j.through and not told) and st.walled_out or nil,
                        hold_error = (j.through and not told) and st.hold_error or nil}
         if j.through then told = true end
@@ -957,6 +1075,17 @@ function find(row, groups, cits, key, now, opts)
                          build = (not j.closed and j.gate) and j.gate.build or nil}
     end
     return js, ops
+end
+
+-- (item3) The caverns whose junction search has a finished pass on this map:
+-- {name = true}. ai-threats drops the junction rows on its openings record
+-- these no longer list (a spot moved, a stair now walled on its cavern side).
+function found_layers()
+    local out = {}
+    for name, st in pairs(JSTATE) do
+        if type(st) == 'table' and type(st.found) == 'table' then out[name] = true end
+    end
+    return out
 end
 
 -- Every cavern's junction tiles, for ai-threats' openings record:

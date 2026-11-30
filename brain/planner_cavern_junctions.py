@@ -26,7 +26,7 @@ from __future__ import annotations
 from digest import _d, _l, game_text
 from planner_core import Proposal, queued
 
-__all__ = ["open_junctions", "junction_gates", "citizens_below", "wall_notes"]
+__all__ = ["open_junctions", "junction_gates", "citizens_below", "wall_notes", "unclosed_notes"]
 
 PARTS = {"hatch": ("hatch_covers", "stone_hatch_cover", "hatch cover"), "door": ("doors", "stone_door", "door"),
          "wall": ("blocks", "stone_blocks", "wall")}
@@ -112,6 +112,27 @@ def wall_notes(s: dict, notes: list) -> None:
                      "or a builder working from its cavern side); they go on once nobody is below")
 
 
+def unclosed_notes(s: dict, notes: list) -> None:
+    """(item3, C 30 Nov) A junction of an open cavern with no closer at all
+    (no gate spot, no cavern-side walls), said with the search's reason: C's
+    two stairs down under Cavern1 sat open for days with only the seal's bare
+    "nothing on them to lock"."""
+    off = _d(s.get("map")).get("elevation_offset")
+    off = off if isinstance(off, int) else 0
+    told = []
+    for c in _l(_d(s.get("deep")).get("caverns")):
+        if not isinstance(c, dict) or not c.get("open"):
+            continue
+        for j in _l(c.get("junctions")):
+            if (not isinstance(j, dict) or j.get("closed") or _spot(_d(j.get("gate")))
+                    or _l(j.get("gates")) or not j.get("why")):
+                continue
+            told.append(f"{c.get('name')}'s {j.get('kind') or 'way'} at x{j.get('x')} y{j.get('y')} elevation "
+                        f"{(j.get('z') or 0) + off}: {game_text(j.get('why'), 160)}")
+    if told:
+        notes.append(f"{len(told)} way(s) into the caverns with nothing to shut them: " + "; ".join(told[:2]))
+
+
 def junction_gates(s: dict, proposals: list, notes: list) -> bool:
     """The first open junction's hatch or door asked for (or its part
     ordered). True when something was proposed. (r140 verifier) No wall,
@@ -119,6 +140,7 @@ def junction_gates(s: dict, proposals: list, notes: list) -> bool:
     shut them out): the parts may still be ordered."""
     try:
         wall_notes(s, notes)
+        unclosed_notes(s, notes)
     except (KeyError, TypeError, ValueError):
         pass
     js = open_junctions(s)
@@ -149,7 +171,13 @@ def junction_gates(s: dict, proposals: list, notes: list) -> bool:
             notes.append(f"{where} meets the fort with nothing to shut it: no {word} built while {down} "
                          "citizen(s) are in the caverns (it could shut them out); built once they are up")
             return False
-        if j.get("through"):
+        if j.get("closer") == "cavern_column":
+            # (item3) the cavern's own stair over the fort's takes no hatch: walls round it instead
+            why = (f"{where} is under the cavern's own stair, which takes no hatch "
+                   f"({game_text(str(j.get('why') or '').split(';')[0], 100)}): a wall on the cavern floor round "
+                   f"that stair at x{g['x']} y{g['y']} elevation {g['z'] + off}"
+                   + (", for the seal to lock whenever a forgotten beast is about" if g["build"] != "wall" else ""))
+        elif j.get("through"):
             why = (f"{where} goes on to fort levels past the cavern (no hatch: it would shut them in): a {word} "
                    f"on the cavern floor beside it at x{g['x']} y{g['y']} elevation {g['z'] + off}"
                    + (", for the seal to lock whenever a forgotten beast is about" if g["build"] != "wall" else ""))
