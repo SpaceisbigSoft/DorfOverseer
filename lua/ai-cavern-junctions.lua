@@ -57,13 +57,13 @@ local function removed_load()
     if REMOVED_LOADED == site then return end
     REMOVED_LOADED = site
     for k in pairs(REMOVED) do REMOVED[k] = nil end
-    local ok, d = pcall(dfhack.persistent.getSiteData, REMOVED_KEY, {})
+    local ok, d = pcall(function() return dfhack.persistent.getSiteData(REMOVED_KEY, {}) end)
     if ok and type(d) == 'table' and type(d.spots) == 'table' then
         for k, v in pairs(d.spots) do REMOVED[k] = REMOVED[k] or v end
     end
 end
 local function removed_save()
-    pcall(dfhack.persistent.saveSiteData, REMOVED_KEY, {spots = REMOVED})
+    pcall(function() dfhack.persistent.saveSiteData(REMOVED_KEY, {spots = REMOVED}) end)
 end
 
 JSTATE = JSTATE or {}      -- cavern name -> {key, tick, at, found, pass, refused = {"x,y,z" = tick}}
