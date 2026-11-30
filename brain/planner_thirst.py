@@ -432,6 +432,11 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
     if reason in ("chained", "jailed"):
         if ex["release_all"] or uid in ex["release_ids"]:
             return None, "the prisoners' water rule lets them go this cycle"
+        # (fix148 X2) a sentence on its last day: the bridge's release cuts only longer
+        # ones (to 1 day) and DF lets them go tomorrow; asked every cycle before
+        from planner_society import prisoner_last_day
+        if prisoner_last_day(s, uid):
+            return None, "their sentence ends tomorrow: DF lets them go then"
         return {"type": "release_prisoners", "ids": [uid]}, "let them go before they die of thirst"
     if reason == "cell":
         # (X1, V5) any AI holding cell (a killer's, a werebeast's moon cell) or

@@ -651,6 +651,24 @@ def _were_cell_notes(cfg, rows, notes) -> None:
                      "outside it: moved in again now")
 
 
+def _moon_release_waits(s, memory, act: dict, notes: list) -> bool:
+    """(fix148 X1) True while the last release of this kind was answered ok but
+    let nobody out (a drawbridge that stays up, cells kept): a note and a Needs
+    you line with the bridge's words instead of the same call every cycle (D,
+    30 Nov: 395 min). Only the repeat stops: nobody is let out sooner."""
+    from planner_repeat_holds import moon_release_held
+    rec = moon_release_held(memory, act, abs_tick(s))
+    if not rec:
+        return False
+    left = max(1, -(-(rec["until"] - abs_tick(s)) // TICKS_PER_DAY))
+    what = ("the cells of dead werebeasts" if act.get("dead_only") else "the werebeasts")
+    notes.append(f"letting {what} out of their cells did nothing {rec.get('n')} time(s) in a row "
+                 f"({rec.get('why')}): tried again in {left} day(s)")
+    ask_player(notes, f"a werebeast cell could not be opened: {rec.get('why')}. Look at the cell's drawbridge "
+                      "and lever (someone on the bridge tile, the lever unlinked)")
+    return True
+
+
 def _were(s, cfg, t, rules, proposals, notes, memory=None):
     w = _d(t.get("were"))
     rows = [x for x in _l(w.get("list")) if isinstance(x, dict) and x.get("id") is not None]
@@ -696,8 +714,10 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     if not rules["moon_cells"]:
         if cells:
             # (r33a) all: the reserved cells too (a release keeps a living cursed one's reserved cell)
-            proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": [], "release": True, "all": True},
-                                      "moon cells are off on the Rules tab: let every werebeast out", 1))
+            act = {"type": "moon_cell", "ids": [], "release": True, "all": True}
+            if not _moon_release_waits(s, memory, act, notes):         # (fix148 X1)
+                proposals.append(Proposal("moon_cell", act,
+                                          "moon cells are off on the Rules tab: let every werebeast out", 1))
         return
     # (F2a) locked in / let out on the planner's one Switch (planner_switch):
     # the moon near locks at once (the emergency: never delayed); the
@@ -752,7 +772,9 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
             act = {"type": "moon_cell", "ids": [], "release": True}
             if not n:
                 act["dead_only"] = True
-            else:
+            if _moon_release_waits(s, memory, act, notes):          # (fix148 X1) the last one let nobody out
+                return
+            if n:
                 sw.expect("moon_cell", {"type": "moon_cell", "release": True})   # record() books the release
             proposals.append(Proposal("moon_cell", act,
                                       (f"the full moon is past (phase {w.get('moon_phase')}): let {n} werebeast(s) "

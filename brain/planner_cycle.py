@@ -144,6 +144,9 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     if "others_on_map" not in errors:
         from planner_defence_floor import note_defence_floor
         _step(note_defence_floor, s, memory, cfg)               # (0.105.54) the biggest threat seen: the defence floor
+    if "military" not in errors:
+        from planner_repeat_holds import note_kit_tries
+        _step(note_kit_tries, s, memory)                        # (fix148 X5) an assign_kit that changed nothing
     if "artifacts" not in errors:
         from planner_artifacts import note_display_tries
         notes += _step(note_display_tries, s, memory, cfg) or []   # (item5) a display job ok but no artifact shown

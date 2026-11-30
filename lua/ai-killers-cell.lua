@@ -14,7 +14,7 @@ local U, assign, burrow_named, changed, citizen, count_rooms, dead, free, in_zon
 
 -- the cell row's pile: pile (its id, or false), drink, food, pile_empty,
 -- let_outs, stocking (the doors open for the haulers), pile_error
-function larder_row(row, c, memo)
+function larder_row(row, c, memo, u)
     local drink, food = larder_stock(c, memo)
     row.pile = (drink ~= nil) and tonumber(c.pile) or false
     row.drink, row.food = drink, food
@@ -24,6 +24,19 @@ function larder_row(row, c, memo)
     -- (0.105.97, verifier) locked, empty, inside RESTOCK_GAP: the cell action
     -- can do nothing until the gap is over, so the brain doesn't ask each cycle
     local okt, t = pcall(now_tick)
+    -- (fix148 X4) the doors open for the haulers: until when (game ticks), and
+    -- stocking_ends when the cell action would end it now (stocked, the time up,
+    -- the killer not calm), so the brain proposes the lock only then (it said
+    -- "lock them in a cell" every cycle for 3 h while the doors stood open)
+    if c.restock and okt and tonumber(c.restock) then
+        row.stocking_until = tonumber(c.restock) + RESTOCK_TICKS
+        local ends = (t - c.restock >= RESTOCK_TICKS) or not larder_low(c, memo)
+        if not ends and u then
+            local oku, urg = pcall(urgent_now, c, u, t)
+            ends = oku and urg ~= nil
+        end
+        row.stocking_ends = ends and true or nil
+    end
     if okt and c.locked and not c.restock and c.restock_end and drink ~= nil and larder_low(c, memo)
             and t - c.restock_end < RESTOCK_GAP then
         row.restock_wait = true
@@ -306,7 +319,7 @@ function report()
             local c = d.cells[key]
             if type(c) == 'table' then
                 row.cell = {locked = c.locked or nil, out = c.out and true or nil, kind = c.kind}
-                pcall(function() larder_row(row.cell, c, memo) end)     -- (0.105.97)
+                pcall(function() larder_row(row.cell, c, memo, u) end)     -- (0.105.97)
             end
             table.insert(out.list, row)
         end
@@ -332,7 +345,7 @@ function report()
             local crow = {unit_id = tonumber(uid), locked = c.locked or nil, out = c.out and true or nil,
                           kind = c.kind, days = c.tick and (t - c.tick) // DAY or nil}
             if u and not dead(u) then crow.urgent = urgent_of(u) end    -- (0.105.114) the unit's own, live
-            pcall(function() larder_row(crow, c, memo) end)                 -- (0.105.97)
+            pcall(function() larder_row(crow, c, memo, (u and not dead(u)) and u or nil) end)                 -- (0.105.97)
             table.insert(out.cells, crow)
         end
     end

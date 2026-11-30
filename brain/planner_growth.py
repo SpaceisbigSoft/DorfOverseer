@@ -329,6 +329,10 @@ def _pop_cap_rule(s: dict, memory, cfg: dict, citizens: int, proposals: list, no
                                   f"-> {cap} (strict {strict})", 4))
 
 
+JOIN_FLOOR_MINUTES = 10          # (fix148 X5) the short look's real-time floor
+JOIN_FLOOR_LONG_MINUTES = 60     # ...and the fortnight's, once every level was seen
+
+
 def _join_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     """(0.104.108, phase 12g; the player's findings after 38 years) Areas
     side by side on one level met only through the stairs, and corridors
@@ -339,7 +343,11 @@ def _join_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     now = abs_tick(s)
     last = memory.last_join_tick
-    wait = max(1, int(memory.join_wait_days or 2)) * TICKS_PER_DAY
+    days = max(1, int(memory.join_wait_days or 2))
+    # (fix148 X5) and a real-time floor: a game day passes in ~15-40 s, so the
+    # 2-day look came every minute or so (9b7dbef0)
+    from planner_backoff import real_ticks
+    wait = max(days * TICKS_PER_DAY, real_ticks(s, JOIN_FLOOR_MINUTES if days <= 2 else JOIN_FLOOR_LONG_MINUTES))
     if last is not None and 0 <= now - last < wait:
         return
     proposals.append(Proposal("join_levels", {"type": "join_levels"},
