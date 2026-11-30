@@ -15,13 +15,15 @@ from planner_wells_caverns import *  # noqa: F401,F403  (r7 d4: split out by the
 __all__ = ["_well_lid_rule", "_water_zone_rule", "_water_traffic_rule", "cistern_pop", "WATER_WORDS", "magma_access", "water_summary", "_water_rules"]
 
 
-def _well_lid_rule(s: dict, proposals: list, notes: list) -> None:
+def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
     """(0.104.151-152) A cavern well's ways in from the cavern. The shaft gate:
     a hatch on the shaft's lowest tile (the one opening into the cavern) on a
     lever near the well, opened so the bucket passes, shut while a danger is
     near; the lever first, the hatch once 2 mechanisms are free for the link.
     Only where the game won't build that hatch, the stair column's top step
-    gets a locked hatch instead. Mechanisms and hatch covers ordered."""
+    gets a locked hatch instead. Mechanisms and hatch covers ordered.
+    (item2 follow-up) `memory`: the plan's, for the shaft guard's Switch
+    (planner_shaft_guard.shaft_switches); None: no real-time hold."""
     lids = [x for x in _l(_d(s.get("projects")).get("well_lids")) if isinstance(x, dict)]
     if not lids:
         return
@@ -121,7 +123,7 @@ def _well_lid_rule(s: dict, proposals: list, notes: list) -> None:
         # danger at another well's shaft no longer holds this one's gate back
         # for ever; one at its own still does
         build = [x for x in ok_gates if not _d(x.get("watch_near"))]
-        _shaft_turn(s, gates, build, proposals, notes)
+        _shaft_turn(s, gates, build, proposals, notes, memory=memory)
     else:
         # (0.104.164) a pull a dwarf never made ("pulling" for good) is turned too: the bridge sets the gate at once
         # (0.105.33 L5) a given-up well's shaft (no well over it) is kept shut, never opened
