@@ -144,6 +144,11 @@ def _watchdog_notes(s: dict, memory, cfg: dict, notes: list) -> None:
                      + ": migrants come to a fort that grows richer (crafts for the caravans, built rooms)"
                      + ("; the AI sets the population cap itself" if player_rules(s)["set_pop_cap"]
                         else "; the population cap is the player's (its Rules switch is off)"))
+    try:                                       # (0.105.147) the quiet-rule check (brain/planner_quiet.py)
+        from planner_quiet import quiet_notes
+        quiet_notes(s, memory, cfg, notes)
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"the quiet-rule check failed ({type(e).__name__}: {str(e)[:80]})")
 
 
 def jobs_reported(s: dict) -> bool:
