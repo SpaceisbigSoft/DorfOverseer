@@ -60,7 +60,7 @@ proposes or notes anything.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import MULTI_PER_CYCLE, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, abs_tick, supply_order_kept
+from planner_core import MULTI_PER_CYCLE, NEEDS_YOU, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, abs_tick, supply_order_kept
 
 __all__ = ["stuck_rows", "stuck_key", "_stuck_rule", "note_stuck", "soak_summary", "past_count", "STUCK_RULE"]
 
@@ -382,6 +382,13 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         at = _int(it.get("at"), now)
         wait = min(int(cfg.get("stuck_sweep_nudge_wait_days", 14)), max(1, limit // 2))
         if step >= 2:
+            if r["kind"] == "cistern" and _cistern_capped(s):
+                # (fix148 W3) kept said while it stands (the Needs you list is the cycle's)
+                cs = _d(_d(s.get("water")).get("cistern_status"))
+                if not any(isinstance(x, str) and x.startswith(NEEDS_YOU) and "the AI has retired" in x for x in notes):
+                    notes.append(NEEDS_YOU + f"{head}: the AI has retired {cs.get('retired_by_ai')} cisterns already "
+                                             "(its limit), so it leaves this one as it is; retire it or finish it by hand")
+                continue
             if now - at >= backoff * TICKS_PER_DAY:
                 it.update(step=0, at=None)          # its backoff over: the steps may begin again
             else:
@@ -415,6 +422,16 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         if n_ret >= fam_max:
             said.append(f"{head}: {n_ret} like it retired this year already: left to its own rules")
             continue
+        if r["kind"] == "cistern" and _cistern_capped(s):
+            # (fix148 W3) the bridge refuses a retire past its CISTERN_RETIRE_MAX
+            # (it was proposed again every back-off): left, the player told once
+            it.update(step=2, at=now)
+            cs = _d(_d(s.get("water")).get("cistern_status"))
+            line = (f"{head}: the AI has retired {cs.get('retired_by_ai')} cisterns already (its limit), so it "
+                    "leaves this one as it is; retire it or finish it by hand")
+            if not any(isinstance(x, str) and x.startswith(NEEDS_YOU) and "the AI has retired" in x for x in notes):
+                notes.append(NEEDS_YOU + line)
+            continue
         if acted >= act_max:
             said.append(f"{head}: given up next cycle (the sweep's limit this cycle)")
             continue
@@ -441,15 +458,33 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         notes.append(f"stuck: {len(said) - cap} more thing(s) past their timeout (the `stuck` section lists them)")
 
 
+def _cistern_capped(s: dict) -> bool:
+    """(fix148 W3) The AI has retired as many cisterns as the bridge allows
+    (its status's retired_by_ai and retire_max; an older bridge: never)."""
+    from planner_cistern_wait import retire_capped
+    return retire_capped(_d(_d(s.get("water")).get("cistern_status")))
+
+
 def note_stuck(p, r: dict, memory, now: int) -> None:
     """planner.record: the sweep's own action done (or its answer lost): its
-    thing's step and when; a retire booked for its family."""
+    thing's step and when; a retire booked for its family.
+    (fix148 W3) A nudge answered "waiting" or refused counts as nudged (it was
+    nudged again every cycle); a refused retire goes to the long back-off
+    (step 2: it was proposed again every cycle), not booked as a retire.
+    An answer lost (ok False, neither waiting nor refused) changes nothing."""
     key = getattr(p, "stuck_key", None)
-    if key is None or memory is None or _d(r).get("ok") is False:
+    if key is None or memory is None:
+        return
+    rr = _d(r)
+    if rr.get("ok") is False and not (rr.get("waiting") or rr.get("rejected")):
         return
     book = _d(getattr(memory, "stuck_seen", None))
     memory.stuck_seen = book
     it = book.setdefault("items", {}).get(key)
+    if rr.get("ok") is False:
+        if isinstance(it, dict):
+            it.update(step=2 if getattr(p, "stuck_step", 1) >= 2 else 1, at=now)
+        return
     if isinstance(it, dict):
         it.update(step=getattr(p, "stuck_step", 1), at=now)
     if getattr(p, "stuck_step", 1) >= 2 and getattr(p, "stuck_family", None):

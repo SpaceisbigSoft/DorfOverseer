@@ -9375,7 +9375,9 @@ def _body():
     s = fort()
     s["water"] = dict(s.get("water") or {}, cistern_status={"v": 2, "stage": "linking", "relinks": 3, "link_pending": True})
     props, notes = plan(copy.deepcopy(s), Memory())
-    assert by_rule(props, "cistern") and not any(n.startswith(planner.NEEDS_YOU) and "cistern" in n for n in notes)
+    # (fix148 W1) a link pending is a wait: no step asked (no relink, no retire), a note; nothing of the player
+    assert not by_rule(props, "cistern") and any("the cistern" in n and "link its lever" in n for n in notes)
+    assert not any(n.startswith(planner.NEEDS_YOU) and "cistern" in n for n in notes)
     from planner_core import watch_since, WORKED_MAX_DAYS
     w = {"since": 0, "worked": 500 * TICKS_PER_DAY}
     assert watch_since(w) == WORKED_MAX_DAYS * TICKS_PER_DAY and watch_since({"since": 5}) == 5
