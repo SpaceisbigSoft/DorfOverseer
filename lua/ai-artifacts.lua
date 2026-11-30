@@ -86,15 +86,26 @@ end
 
 -- (fix5) why no hauler is sent for the artifact to the display (nil: go), as
 -- the disposal actions guard: near a danger, or out of the citizens' reach
-function haul_guard(it, b)
+-- (fix148 X6) the item's own side alone (no display named): a refused try
+-- makes no job and no try, so the report read nothing of it before
+function item_guard(it, spots, groups)
     local x, y, z = U.item_pos(it)
-    local spots = (function() local ok, s = pcall(danger_spots); return ok and s or {} end)()
-    if x and U.near_danger(spots, x, y, z) then return 'near a danger' end
-    if U.near_danger(spots, b.centerx, b.centery, b.z) then return 'near a danger (the display)' end
-    local groups = citizen_groups()
+    if not x then return nil end
+    if U.near_danger(spots, x, y, z) then return 'near a danger' end
     if groups then
-        local g = x and walk_group(x, y, z)
+        local g = walk_group(x, y, z)
         if g and not groups[g] then return 'out of the citizens\' reach' end
+    end
+    return nil
+end
+
+function haul_guard(it, b)
+    local spots = (function() local ok, s = pcall(danger_spots); return ok and s or {} end)()
+    local groups = citizen_groups()
+    local ig = item_guard(it, spots, groups)
+    if ig then return ig end
+    if U.near_danger(spots, b.centerx, b.centery, b.z) then return 'near a danger (the display)' end
+    if groups then
         -- the furniture's own tile may not be walkable: it or a tile beside it in reach
         local seen, near = false, false
         for dx = -1, 1 do
@@ -510,8 +521,10 @@ WHY_WORDS = {
     written = 'it is a book or scroll: a bookcase is for those, not a pedestal',
     gear = 'it is a squad\'s gear',
     in_building = 'a building holds it',
-    unreachable = 'it or its display is out of the citizens\' reach',
-    near_danger = 'it or its display is near a danger',
+    unreachable = 'it is out of the citizens\' reach',
+    near_danger = 'it is near a danger',
+    display_unreachable = 'its display is out of the citizens\' reach',       -- (fix148 X6)
+    display_near_danger = 'its display is near a danger',
 }
 local STATE_WHY = {carried = 'held', in_job = 'in_job', forbidden = 'forbidden', owned = 'owned',
                    written = 'written', gear = 'gear', in_building = 'in_building'}
@@ -537,9 +550,21 @@ function why_not(it, st, d, by_item)
     if st == 'loose' then
         local okc, c = pcall(dfhack.items.getContainer, it)
         if okc and c then table.insert(codes, 'in_container') end
+        -- (fix148 X6) the item's side read with or without a try: a refused one
+        -- ("out of the citizens' reach") left no try, so none was said; the
+        -- display's side apart (the brain holds the item on the item's side only)
+        local okg, g
         if tb then
-            local okg, g = pcall(haul_guard, it, tb)
-            if okg and g then table.insert(codes, g:find('danger') and 'near_danger' or 'unreachable') end
+            okg, g = pcall(haul_guard, it, tb)
+        else
+            okg, g = pcall(function()
+                local okd, sp = pcall(danger_spots)
+                return item_guard(it, okd and sp or {}, citizen_groups())
+            end)
+        end
+        if okg and g then
+            local side = g:find('the display', 1, true) and 'display_' or ''
+            table.insert(codes, side .. (g:find('danger') and 'near_danger' or 'unreachable'))
         end
     end
     return codes, info

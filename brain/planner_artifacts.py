@@ -47,7 +47,19 @@ row hold that item onto that display a game day (and an hour of real time, the
 ledger's floor), each more a season, doubling to the ledger's cap; said once
 with the bridge's reasons (why_not). The rule skips a held pair and an
 artifact whose job waits, and goes on to the next.
-"""
+
+(fix148 X6) The ledger keeps LEDGER_KEEP (24) records and prunes the holds
+ending first, so M artifacts on N displays pushed each other's pair holds out
+and the rule went round them again. The ITEM is held in the rule's own record
+(Memory.repeat_book["artifact_items"], ITEM_KEEP items at most), not the
+ledger: while the report's why_not names a cause on the item's own side
+(ITEM_SIDE_WHY: in a container, out of the citizens' reach, near a danger:
+no display helps), and once its no-effect streak held it on ITEM_STREAK_DISPLAYS
+different displays. Each hold lasts the longer of its game days and its real
+minutes (a game day passes in 15-40 real seconds), doubling per hold to the caps;
+it ends at its time, never on a toggle (a side cause's hold is flat: the
+report says it each cycle; the streak's doubles). An artifact the report marks so is
+skipped the same cycle, before any hold."""
 
 from __future__ import annotations
 
@@ -56,12 +68,20 @@ from planner_core import Proposal, abs_tick, queued, stone_short
 
 __all__ = ["artifact_rooms", "display_room", "_artifact_rule", "artifacts_line", "ARTIFACT_LOCATIONS",
            "note_display_tries", "display_held", "DISPLAY_NO_EFFECT_WHY", "DISPLAY_FIRST_HOLD_DAYS",
-           "DISPLAY_LONG_HOLD_DAYS"]
+           "DISPLAY_LONG_HOLD_DAYS", "ITEM_SIDE_WHY", "item_held", "hold_item", "ITEM_BOOK"]
 
 # (item5) the no-effect back-off (module constants: PLANNER_CONFIG's keys are pinned)
 DISPLAY_NO_EFFECT_WHY = "still not on display after its put-on-display job"
 DISPLAY_FIRST_HOLD_DAYS = 1       # the streak's first hold: a game day (the ledger's real-minute floor beside it)
 DISPLAY_LONG_HOLD_DAYS = 84       # each one after: a season, doubling to the ledger's cap
+# (fix148 X6) the item's own hold (the rule's record, not the ledger)
+ITEM_BOOK = "artifact_items"
+ITEM_SIDE_WHY = ("in_container", "unreachable", "near_danger")   # the report's why_not codes on the item's side
+ITEM_STREAK_DISPLAYS = 2          # the no-effect streak held it on this many displays: the item held
+ITEM_SIDE_DAYS, ITEM_SIDE_MINUTES = 1, 60          # an item-side cause: a game day and an hour, at least
+ITEM_STREAK_DAYS, ITEM_STREAK_MINUTES = 7, 360     # the streak on two displays: a week and 6 hours, at least
+ITEM_MAX_DAYS, ITEM_MAX_MINUTES = 84, 48 * 60      # the doubling's caps
+ITEM_KEEP = 30
 
 ARTIFACT_LOCATIONS = ("TEMPLE", "LIBRARY", "INN_TAVERN", "GUILDHALL")
 ROOM_WORDS = {"TEMPLE": "temple", "LIBRARY": "library", "INN_TAVERN": "tavern", "GUILDHALL": "guildhall",
@@ -120,6 +140,77 @@ def display_held(memory, s: dict, item_id, building_id, cfg=None):
         return None
 
 
+def _item_book(memory) -> dict:
+    if memory is None:
+        return {}
+    from planner_backoff import repeat_book
+    return repeat_book(memory, ITEM_BOOK)
+
+
+def item_held(memory, s: dict, item_id):
+    """(fix148 X6) The item's own hold record while it runs (both its game tick
+    and its real time not yet past), else None."""
+    rec = _item_book(memory).get(str(item_id))
+    if not isinstance(rec, dict):
+        return None
+    from planner_switch import wall_now
+    now = abs_tick(s)
+    tu, wu = rec.get("tu"), rec.get("wu")
+    if (isinstance(now, int) and isinstance(tu, int) and now < tu) or \
+            (isinstance(wu, (int, float)) and wall_now(s) < wu):
+        return rec
+    return None
+
+
+def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None:
+    """(fix148 X6) Hold this artifact (every display) in the rule's own record:
+    kind "side" (an item-side cause) or "streak" (held on two displays). The
+    longer of game days and real minutes, doubling with each hold of the item;
+    a running hold is left as it is. Returns the record when a hold began."""
+    book = _item_book(memory)
+    now = abs_tick(s)
+    if memory is None or not isinstance(now, int):
+        return None
+    if item_held(memory, s, item_id) is not None:
+        return None
+    from planner_switch import wall_now
+    k = str(item_id)
+    old = book.get(k) if isinstance(book.get(k), dict) else {}
+    n = int(old.get("n") or 0) + (1 if kind == "streak" else 0)     # streak holds counted (they double)
+    days, mins = (ITEM_STREAK_DAYS, ITEM_STREAK_MINUTES) if kind == "streak" else (ITEM_SIDE_DAYS, ITEM_SIDE_MINUTES)
+    f = 2 ** min(n - 1, 10) if kind == "streak" else 1     # a side cause: flat (the report says it each cycle)
+    from planner_core import TICKS_PER_DAY
+    rec = {"tu": now + int(min(days * f, ITEM_MAX_DAYS) * TICKS_PER_DAY),
+           "wu": wall_now(s) + 60.0 * min(mins * f, ITEM_MAX_MINUTES), "n": n, "k": kind, "why": str(why)[:60],
+           "at": now}
+    book[k] = rec
+    if len(book) > ITEM_KEEP:                        # the ones ended first go, then the oldest
+        order = sorted(book, key=lambda x: (item_held(memory, s, x) is not None, _d(book[x]).get("at") or 0))
+        for x in order[:len(book) - ITEM_KEEP]:
+            if x != k:
+                del book[x]
+    return rec
+
+
+def _side_why(r: dict) -> str:
+    return next((c for c in _l(r.get("why_not")) if c in ITEM_SIDE_WHY), "")
+
+
+def _note_streak_display(memory, s, iid, bid) -> bool:
+    """(fix148 X6) The displays the no-effect streak held this item on (the
+    rule's record); True once ITEM_STREAK_DISPLAYS different ones."""
+    book = _item_book(memory)
+    k = str(iid)
+    rec = book.get(k) if isinstance(book.get(k), dict) else {}
+    ds = [d for d in _l(rec.get("d")) if isinstance(d, int)]
+    if bid not in ds:
+        ds = (ds + [bid])[-4:]
+    rec = dict(rec, d=ds)
+    rec.setdefault("at", abs_tick(s))
+    book[k] = rec
+    return len(ds) >= ITEM_STREAK_DISPLAYS
+
+
 def _pending(r: dict) -> bool:
     return _d(r.get("display")).get("pending") is True or "job_pending" in _l(r.get("why_not"))
 
@@ -160,6 +251,14 @@ def note_display_tries(s: dict, memory, cfg=None) -> list:
             base = DISPLAY_FIRST_HOLD_DAYS if s_next <= LEDGER_STREAK else DISPLAY_LONG_HOLD_DAYS / 2
             p = Proposal("artifact_display", action, "", 7)
             got = record_no_effect(memory, key, now, s, {"ledger_backstop_days": base}, DISPLAY_NO_EFFECT_WHY, p)
+            if (isinstance(got, dict) and isinstance(got.get("u"), int) and got["u"] > now
+                    and _note_streak_display(memory, s, iid, bid)
+                    and hold_item(memory, s, iid, "streak", DISPLAY_NO_EFFECT_WHY)):
+                name = game_text(r.get("name") or "an artifact", 40)
+                out.append(f"artifact_display: {name} stayed off display on {ITEM_STREAK_DISPLAYS}+ displays: the "
+                           "artifact itself is held (a week of game time and 6 real hours at least), whatever display")
+                got["say"] = False
+                break
             if isinstance(got, dict) and got.get("say"):
                 got["say"] = False           # said here, with the bridge's reasons, instead of the ledger's line
                 name = game_text(r.get("name") or "an artifact", 40)
@@ -204,6 +303,20 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
         return
     if not loose:
         return
+    # (fix148 X6) the item's own side: a cause no display helps (held a while,
+    # in the rule's record), and an item held by its streak on two displays
+    free_ = []
+    for r in loose:
+        side = _side_why(r)
+        if side:
+            hold_item(memory, s, r["item_id"], "side", side)
+            continue
+        if item_held(memory, s, r["item_id"]) is not None:
+            continue
+        free_.append(r)
+    if not free_:
+        return
+    loose = free_
     loose.sort(key=lambda r: (not r.get("claimed_by"), _id(r.get("id")) or 0))     # the claimed ones first
     rooms = artifact_rooms(a, cfg)
     if not rooms:

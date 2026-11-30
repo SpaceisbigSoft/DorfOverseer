@@ -57,7 +57,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import (TICKS_PER_DAY, Proposal, _has_shop, abs_tick, player_rules, queued, stone_short,
-                          AGENDA_THEMES, COOLDOWN_KEYS)
+                          AGENDA_THEMES, COOLDOWN_KEYS, ask_player)
 from planner_config import PLANNER_CONFIG
 from planner_memorials import memorial_order_rules, slabs_ahead_held, spare_slab_notes
 
@@ -180,6 +180,21 @@ def burial_fallback_due(s: dict, cfg: dict, memory=None) -> tuple[int, str]:
     return 0, ""
 
 
+CORNER_CAP = 40      # (fix148 B8) lua/ai-welfare.lua's CORNER_MAX: corner coffins kept, at most
+
+
+def _no_tomb_level_coming(s: dict, cfg: dict, memory) -> bool:
+    """(fix148 B8) No tomb level under way and its search refused lately (no
+    safe level found): nothing the AI can make takes the dead now."""
+    open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
+    if any(p.get("kind") == "tombs" for p in open_):
+        return False
+    refused = _tomb_refused_at(memory) if memory is not None else None
+    now = abs_tick(s)
+    return refused is not None and isinstance(now, int) and \
+        0 <= now - refused < welfare_days(s, cfg, "burial_fallback_days") * TICKS_PER_DAY
+
+
 def _coffins_other_shop(s: dict, cfg: dict, proposals: list, memory, waiting: int, free: int) -> None:
     """(0.105.119 item35) Coffins placed for the dead wait on an order that
     doesn't move: the other shop makes them too.
@@ -241,7 +256,17 @@ def _burial_rules(s: dict, cfg: dict, proposals: list, notes: list, memory, rule
     corner = _d(wel.get("corner"))
     if player_rules(s)["levels"].get("tombs", True) and "welfare" not in s.get("_errors", {}):
         short, why = burial_fallback_due(s, cfg, memory)
-        if short > 0:
+        placed = corner.get("placed")
+        capped = isinstance(placed, int) and not isinstance(placed, bool) and placed >= CORNER_CAP
+        if short > 0 and capped:
+            # (fix148 B8) the bridge keeps CORNER_CAP corner coffins and refuses
+            # past them (8b067669: 6 dead unburied 136 days): not asked; said to
+            # the player only when no tomb level can come either
+            if _no_tomb_level_coming(s, cfg, memory):
+                ask_player(notes, f"{int(d.get('unburied') or 0)} dead unburied: the AI's {placed} corner coffins are "
+                                  "its most and no tomb level could be found: zone a tomb with a coffin by hand "
+                                  "(or dig room for a tomb level)")
+        elif short > 0:
             n = min(int(_c(cfg, "burial_corner_max")), short)
             proposals.append(Proposal("burial_corner", {"type": "coffins_anywhere", "max": n},
                                       f"{int(d.get('unburied') or 0)} dead unburied, {int(d.get('free_tombs') or 0)} free "
@@ -434,7 +459,10 @@ def burial_assign_due(s: dict, cfg: dict, memory=None) -> int:
     if "dead" in _d(s.get("_errors")):
         return 0
     d = _d(s.get("dead"))
-    free = _d(d.get("why")).get("free")
+    why = _d(d.get("why"))
+    # (fix148 B8) the bodies entomb_dead itself takes (why.assignable: its own
+    # test), else (an older bridge) the free ones
+    free = why.get("assignable") if isinstance(why.get("assignable"), int) else why.get("free")
     open_ = int(d.get("free_tombs") or 0) - int(d.get("free_tombs_no_citizens") or 0) \
         - int(d.get("free_tombs_unreachable") or 0)
     waiting = free if isinstance(free, int) and not isinstance(free, bool) and free > 0 and open_ > 0 else 0

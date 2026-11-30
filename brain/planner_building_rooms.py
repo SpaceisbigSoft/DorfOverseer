@@ -385,8 +385,11 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         # floor (dig_done "open"), and prioritize_dig raises only WALL tiles,
         # so every ask came back "nothing left to dig" (8 Nov: 119 refusals
         # in all six forts, "the well level: 0 of 1 tiles dug")
+        # (fix148 B8) nor a way in: its tiles are stairs and channels at its own
+        # priority (1 when cut off), no WALL tile under a 'd' that
+        # prioritize_dig raises: "nothing left to dig" every cycle (12/h on F)
         if (dug < total and (not raised or again)      # (0.104.129: 0.104.128's "raised" marked held ones too)
-                and p.get("kind") != "well"
+                and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or p.get("kind") in DIG_FIRST_KINDS
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": 2},
