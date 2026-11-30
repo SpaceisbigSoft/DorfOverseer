@@ -534,7 +534,7 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
     if t == "place_hall" and ok is True:
         c.pop("hall_short", None)
     elif t == "build_wings":
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if not spot:
             return
         if ok is True or r.get("nothing_to_do"):
@@ -549,7 +549,7 @@ def note_construct(p, r: dict, state: dict, memory, now: int) -> None:
             from planner_retry_wait import note_fail       # (fix148 B4) the wait doubles per refusal
             note_fail(memory, "wings:" + spot, now)
     elif t == "fortify_entrance" and a.get("style") == "sealed" and ok is False:
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if spot:
             c.setdefault("sealed_refused", {})[spot] = now
     elif t == "floor_rooms" and a.get("project_id") is not None:

@@ -244,8 +244,21 @@ function explore(starts, blocked)
 end
 
 -- Openings close together (2 tiles, 1 level) are one entrance.
+-- (0.105.148 B3) taken in map order (the inside tile's key, then the outside
+-- one's), not in the order the walk from the citizens reached them: the
+-- entrances (their ids, their first tile e.x/y/z, the spot the brain books
+-- refusals under) were numbered anew by where the dwarves stood at each scan,
+-- so one gate's traps were refused under ids 1, 2 and 3. Now the same
+-- openings make the same entrances, numbered and placed the same.
 local function cluster(openings)
     local groups = {}
+    local sorted = {}
+    for i, o in ipairs(openings) do sorted[i] = o end
+    table.sort(sorted, function(a, b)
+        if a.inside ~= b.inside then return a.inside < b.inside end
+        return a.out < b.out
+    end)
+    openings = sorted
     for _, o in ipairs(openings) do
         local x, y, z = unkey(o.inside)
         local home
@@ -942,6 +955,21 @@ end
 -- (0.105.33) Which new entrance each old one is, across a rescan: {old id =
 -- new id}. The one holding any of its gates; else (none of its gates in a
 -- new entrance: one gone) the one at its spot.
+-- (0.105.148 B3) the id of the entrance whose spot is "x,y,z" now (its
+-- first tile, e.x/y/z, as the summary reports it), or nil. An action that
+-- carries entrance_spot is run on that entrance even when a scan between
+-- the brain's plan and the action numbered the entrances anew.
+function entrance_id_at(spot)
+    if type(spot) ~= 'string' then return nil end
+    local x, y, z = spot:match('^%s*(-?%d+)%s*,%s*(-?%d+)%s*,%s*(-?%d+)%s*$')
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+    if not (x and y and z) then return nil end
+    for _, e in ipairs((GATES or {}).entrances or {}) do
+        if e.x == x and e.y == y and e.z == z then return e.id end
+    end
+    return nil
+end
+
 function carry_ids(old, new)
     local owner = {}
     for _, e in ipairs(new or {}) do

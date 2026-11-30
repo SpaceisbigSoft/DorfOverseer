@@ -1110,6 +1110,6 @@ def note_holdfast(p, r: dict, state: dict, memory, now: int) -> None:
             "x": a.get("x"), "y": a.get("y"), "z": a.get("z"), "what": a.get("what"), "tick": now}
     elif p.rule == WALL_RULE and a.get("type") == "fortify_entrance":
         from planner_core import _entrance_spot
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = a.get("entrance_spot") or _entrance_spot(state, a.get("entrance_id"))  # (B3)
         if spot:
             _sub(holdfast(memory), "walls")[spot] = {"style": a.get("style"), "tick": now}

@@ -144,6 +144,11 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
         failed_ = True
         guard_fail(memory, "select", e, now)
     used_act: dict = {}
+    try:        # (0.105.148 B3) each action on an entrance carries its spot: its refusals keyed and it run by that
+        from planner_entrance_spots import stamp_entrance_spots
+        stamp_entrance_spots(state, proposals)
+    except Exception as e:  # noqa: BLE001  (keyed by the id, as before)
+        guard_fail(memory, "select", e, now)
     # (0.104.89) the strategist's word: a raised rule goes first and skips its
     # cooldown; a held one waits (never a survival or safety rule)
 

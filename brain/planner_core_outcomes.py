@@ -19,10 +19,12 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     refusal is never simply asked again every cycle. brief (0.105.26): a
     search the bridge cut short, to be tried again in a day or two (see
     TIMEOUT_TRIES): no failure booked for Needs you, the rule's wait short."""
+    from planner_entrance_spots import _action_spot     # (0.105.148 B3) the spot the action carried
     t = a.get("type")
     if brief:
         rule_ = {"make_pasture": "new_pasture", "farm_plots": "farms", "found_fort": "found"}.get(
-            t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well" else None)
+            t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well"
+            else "siege_shop" if t == "place_siege_shop" else None)     # (0.105.148 B6) its search goes on
         if rule_:
             cd = PLANNER_CONFIG.get(f"{rule_}_cooldown_ticks", PLANNER_CONFIG["rule_cooldown_ticks"])
             memory.last_fired[rule_] = now - max(0, cd - TICKS_PER_DAY)       # again in a day
@@ -173,7 +175,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         elif r.get("ok") is False:
             note_fail(memory, "grove", now, PLANNER_CONFIG.get("grove_cooldown_ticks", 7 * TICKS_PER_DAY))
     elif t == "place_traps":
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if spot and r.get("ok") is None:
             # no answer: they may be placed; not asked again for 2 weeks (never twice at once)
             memory.gate_failures["traps:" + spot] = "no answer from the game; looked at again later"
@@ -193,7 +195,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     elif t == "build_gatehouse" and not a.get("dry_run"):
         # (0.105.23) built once at a spot: never again there (a second would
         # stand beside the first); a refusal waits gate_retry_ticks
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if spot and r.get("ok") is True:
             memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir")}
             memory.gate_failures.pop("gatehouse:" + spot, None)
@@ -214,7 +216,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             memory.gate_failure_ticks.pop(key, None)
             memory.rescan_entrances = True        # the link shows in the next scan once it's made
     elif t in ("build_gate_doors", "fortify_entrance", "cut_entrance"):   # (0.105.0 cut_entrance)
-        spot = _entrance_spot(state, a.get("entrance_id"))
+        spot = _action_spot(state, a)
         if not spot:
             return
         if t == "cut_entrance":

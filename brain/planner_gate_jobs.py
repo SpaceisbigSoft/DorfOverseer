@@ -29,7 +29,8 @@ def gate_jobs_paced(s: dict, e: dict, memory) -> bool:
     from planner_backoff import repeat_book, real_ticks
     from planner_refusal_streak import danger
     book = repeat_book(memory, "gate_jobs")
-    k = str(e["id"])
+    # (0.105.148 B3) by the entrance's spot: its id is a list place a rescan renumbers
+    k = f"{e.get('x')},{e.get('y')},{e.get('z')}" if isinstance(e.get("x"), int) else str(e["id"])
     ids = sorted(i for i in _l(e.get("pending_ids")) if isinstance(i, int))
     now = abs_tick(s)
     rec = _d(book.get(k))

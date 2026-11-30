@@ -117,6 +117,8 @@ def attempt_text(action) -> str:
     """The action's type and its parameters, canonicalised (dry_run and
     (fix148 B1) the quantities aside: QUANTITY_KEYS)."""
     a = {k: v for k, v in _d(action).items() if k != "dry_run" and not _quantity(k, v)}
+    if isinstance(a.get("entrance_spot"), str):          # (0.105.148 B3) the spot, not the renumbered id
+        a.pop("entrance_id", None)
     return json.dumps(_canon(a), sort_keys=True, default=str, separators=(",", ":"))
 
 
@@ -222,7 +224,7 @@ def outcome_of(r) -> str | None:
     ok = r.get("ok")
     if ok is True:
         return "ok"
-    if r.get("halted") or r.get("waiting") or r.get("timed_out"):
+    if r.get("halted") or r.get("waiting") or r.get("timed_out") or r.get("searching"):   # (B6) a search going on
         return None
     if ok is None:
         return "error"            # no answer: may have gone through (held only from the streak on)

@@ -226,7 +226,9 @@ def _():
     assert rescan(L, M, 20, 3) == (4, 3)
     M.GATES.closed[1] = True
     M.GATES.clear_looks[1] = 4
-    assert rescan(L, M, 5, 5) == (4, 4)        # the spot moved
+    # (0.105.148 B3) the openings are taken in map order: the spot no longer moves with the
+    # citizens (it moved to (4, 4) here); the closed entrance is carried all the same
+    assert rescan(L, M, 5, 5) == (4, 3)
     assert M.GATES.closed[1] is True
     assert M.GATES.clear_looks[1] == 4
 
