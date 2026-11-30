@@ -26,6 +26,18 @@ it was inside. A building destroyer near a way down: the seal says its doors
 may not hold (`destroyer` in the seal call: a drawbridge on the way raised
 too, `holds: false` on the seal's record) and the alarm sounds at once with
 the seal (beast_destroyer, seal_may_not_hold).
+
+(fb-round workers, 29 Nov) The dwarves below called up before the lock. F6:
+in seven of the worst bursts the first victims worked in Cavern1, and a
+building destroyer (every forgotten beast) had the seal lock at once "no wait
+for the dwarves below" (D 18:19 a miner, B 19:06 a scribe, then a diagnoser,
+shut out in the beast's layer). Now every citizen on a cavern tile is called
+up by the seal itself (lua/ai-cavern-recall.lua: a burrow of the fort's
+inside, no whole-fort alarm; they stay burrowed until the seal opens, so no
+new cavern work), and the seal waits for them `recall_ticks`: RECALL_TICKS_NEAR
+when a beast can come at one of them (its layer, its walk, a layer that can't
+be told), RECALL_TICKS_FAR otherwise; it locks at once when a beast comes
+within RECALL_NEAR_TILES of a way down (the seal watcher every 50 ticks).
 """
 
 from __future__ import annotations
@@ -35,13 +47,19 @@ from util import is_num as _num
 
 __all__ = ["SEAL_WAIT_TICKS", "SEAL_QUIET_TICKS", "seal_book", "beast_far_side", "beast_breaks_out",
            "great_on_map", "far_side_refused", "wait_since", "quiet_left", "note_seen", "unseen_flier_walks",
-           "DESTROYER_ALARM_TILES", "beast_destroyer", "seal_may_not_hold"]
+           "DESTROYER_ALARM_TILES", "beast_destroyer", "seal_may_not_hold",
+           "RECALL_TICKS_NEAR", "RECALL_TICKS_FAR", "RECALL_NEAR_TILES", "RECALLING", "recall_ticks",
+           "recall_refused", "recall_words"]
 
 SEAL_WAIT_TICKS = 200       # a far-side refusal this old: sealed with shut_out (lua SEAL_WAIT_TICKS)
 SEAL_QUIET_TICKS = 400      # the seal opens no sooner after the last great danger was on the map
 FAR_SIDE = "on the far side"
 GREAT_KINDS = ("forgotten beast", "titan", "megabeast", "demon")
 DESTROYER_ALARM_TILES = 40  # (r140 G7) a building destroyer this near a dwarf: the alarm with the seal
+RECALL_TICKS_NEAR = 300     # (fb-round) the dwarves below waited on this long when a beast can come at them
+RECALL_TICKS_FAR = 1200     # ... and this long when none can (another layer; ~1 game day)
+RECALL_NEAR_TILES = 25      # a beast this near a way down (a level counts 3): the seal locks now
+RECALLING = "called up;"    # the bridge's words for a seal waiting on a recall (lua/ai-threats-seal.lua)
 
 
 def seal_book(memory) -> dict:
@@ -161,9 +179,56 @@ def wait_since(memory, now, refused_at=None, start=False):
     return w
 
 
-def wait_over(memory, now, refused_at=None, start=False) -> bool:
+def wait_over(memory, now, refused_at=None, start=False, ticks=None) -> bool:
+    """The far-side wait has run `ticks` (SEAL_WAIT_TICKS when not given; a
+    recall's own wait is recall_ticks)."""
     w = wait_since(memory, now, refused_at, start)
-    return w is not None and isinstance(now, int) and now - w >= SEAL_WAIT_TICKS
+    limit = ticks if _num(ticks) and not isinstance(ticks, bool) else SEAL_WAIT_TICKS
+    return w is not None and isinstance(now, int) and now - w >= limit
+
+
+def recall_ticks(risk: bool, cfg=None) -> int:
+    """(fb-round) How long the seal waits for the dwarves it called up:
+    `seal_recall_near_ticks` when a beast can come at one of them (risk),
+    `seal_recall_far_ticks` otherwise."""
+    c = _d(cfg)
+    v = c.get("seal_recall_near_ticks", RECALL_TICKS_NEAR) if risk else c.get("seal_recall_far_ticks", RECALL_TICKS_FAR)
+    return int(v) if _num(v) and not isinstance(v, bool) and v >= 0 else (RECALL_TICKS_NEAR if risk else RECALL_TICKS_FAR)
+
+
+def recall_refused(memory) -> int:
+    """(fb-round) The seal's "called up; ..." answers (it waits on a recall,
+    the seal watcher repeats it every 50 ticks) dropped from the refusals, so
+    the planner asks again at once (no back-off) and raises no alarm for them.
+    How many were dropped."""
+    refs = getattr(memory, "refusals", None) if memory is not None else None
+    if not isinstance(refs, dict):
+        return 0
+    keys = [k for k, r in refs.items() if isinstance(k, str) and k.startswith("seal_cavern:")
+            and isinstance(r, dict) and RECALLING in str(r.get("why") or "")]
+    for k in keys:
+        refs.pop(k, None)
+    return len(keys)
+
+
+def recall_words(result: dict) -> str:
+    """(fb-round) A seal result's recall line: who was called up, how many
+    were still below at the lock, how long the seal waited ("" if none)."""
+    r = _d(_d(result).get("recall"))
+    if not r:
+        return ""
+    names = [str(x) for x in _l(r.get("names")) if x][:4]
+    out = f"{r.get('below', 0)} citizen(s) in the caverns called up"
+    if names:
+        out += f" ({', '.join(names)})"
+    if _num(r.get("waited")):
+        out += f", the seal waited {int(r['waited'])} ticks"
+    if r.get("lock_why"):
+        out += f" ({r['lock_why']})"
+    left = _d(result).get("left_below")
+    if _num(left) and left:
+        out += f"; {int(left)} still below at the lock, let back in by their gate once the caverns hold no great danger"
+    return out
 
 
 def note_seen(memory, now) -> None:

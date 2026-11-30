@@ -9,7 +9,7 @@
 -- reach.
 
 if not PART_LOCALS then qerror('ai-threats-seal is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.140'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.141'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held, citizens = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held, PART_LOCALS.citizens   -- (0.105.119) the hub's and earlier parts' locals
 
@@ -41,6 +41,56 @@ function citizen_in_cavern(z1, z2, far)
         end
     end)
     return ok and who or nil
+end
+
+-- (fb-round workers) Every citizen on a cavern tile between z1..z2 (any
+-- layer): the ones the recall calls up. {} without levels.
+function citizens_in_caverns(z1, z2)
+    if not z1 or not z2 then return {} end
+    local lo, hi = math.min(z1, z2), math.max(z1, z2)
+    local gids = cavern_gids()
+    local out = {}
+    pcall(function()
+        for _, u in ipairs(report_citizens(true)) do
+            local p = u.pos
+            if p.z >= lo and p.z <= hi and on_cavern_tile(p.x, p.y, p.z, gids) then table.insert(out, u) end
+        end
+    end)
+    return out
+end
+
+-- (fb-round workers) The seal locks now, whatever the recall's wait: one of
+-- the plan's beasts (beast_ids) within the recall's NEAR_TILES of a way down
+-- (the seal's tiles and the openings on record). Its name, or nil.
+local function recall_lock_now(opts, tiles, d)
+    local ways = {}
+    for _, p in ipairs(tiles or {}) do table.insert(ways, p) end
+    for _, o in pairs(type(d) == 'table' and type(d.openings) == 'table' and d.openings or {}) do
+        if type(o) == 'table' and tonumber(o.x) then table.insert(ways, {x = o.x, y = o.y, z = o.z}) end
+    end
+    if #ways == 0 then return nil end
+    local okr, R = pcall(reqscript, 'ai-cavern-recall')
+    if not okr then return nil end
+    for _, id in ipairs(type(opts.beast_ids) == 'table' and opts.beast_ids or {}) do
+        local hit
+        pcall(function()
+            local u = df.unit.find(tonumber(id))
+            if u and not dfhack.units.isDead(u) and R.near_way({x = u.pos.x, y = u.pos.y, z = u.pos.z}, ways,
+                    tonumber(opts.recall_near) or R.NEAR_TILES) then
+                hit = name_of(u)
+            end
+        end)
+        if hit then return hit end
+    end
+    return nil
+end
+
+-- (fb-round fix, verifier 141 #1) The recall burrow let go (every member
+-- out, its tiles cleared). Never raises; nothing on a dry run.
+local function recall_release(why, dry_run)
+    if dry_run then return nil end
+    local ok, r = pcall(function() return reqscript('ai-cavern-recall').release(false, why) end)
+    return ok and r or nil
 end
 
 -- (r138 G2) The far-side test's beast facts from the planner's opts:
@@ -164,7 +214,19 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     -- (0.105.139) a dry run touches nothing, the live watcher included
     local rec = type(d.sealed[layer]) == 'table' and d.sealed[layer] or nil
     if open then
-        if not rec then return {ok = false, rejected = true, nothing_to_do = true, error = 'the AI sealed nothing there'} end
+        if not rec then
+            -- (fb-round fix, verifier 141 #1/#2) nothing sealed: the plan, its wait and the
+            -- recall dropped all the same (a kill plan's open left them, the watcher locked later)
+            if not dry_run then
+                if d.seal_plan or d.seal_wait then
+                    d.seal_plan, d.seal_wait = nil, nil
+                    save_state(d)
+                    seal_watch_stop('opened (nothing sealed)')
+                end
+                recall_release('the ways into the caverns opened', dry_run)
+            end
+            return {ok = false, rejected = true, nothing_to_do = true, error = 'the AI sealed nothing there'}
+        end
         -- (0.105.26 seal fix) an entrance the gate watcher holds shut (an
         -- ordinary danger at it) is left shut: the watcher opens it later
         local watched = watcher_held()
@@ -226,6 +288,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if left then d.sealed[layer] = {ids = {}, raised = still, tick = rec.tick, opening = true} end
             d.seal_plan, d.seal_wait = nil, nil        -- (r138 G2) nothing for the watcher to hold
             seal_watch_stop('opened')
+            -- (fb-round workers) the dwarves called up may go down again
+            recall_release('the ways into the caverns opened', dry_run)
             save_state(d)
             announce(('the ways into the caverns opened again (%s): no great beast left'):format(tostring(layer)),
                      COLOR_GREEN)
@@ -234,6 +298,10 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 bridges_held = left and true or nil}
     end
     if not dry_run and not opts.watcher then
+        -- (fix2way, re-verify #3) a wait left by a plan gone or stale (the AI halted, the
+        -- brain away, a reload) is no wait for this beast's dwarves: it runs from now
+        local prev = d.seal_plan
+        if type(prev) ~= 'table' or t - (tonumber(prev.tick) or t) > SEAL_PLAN_STALE then d.seal_wait = nil end
         -- (r138 G2) the planner's call, for the watcher to repeat between its cycles
         local keep = {}
         for _, p in ipairs(tiles or {}) do table.insert(keep, {x = p.x, y = p.y, z = p.z}) end
@@ -241,7 +309,61 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                        beast_zs = type(opts.beast_zs) == 'table' and opts.beast_zs or nil,
                        beast_ids = type(opts.beast_ids) == 'table' and opts.beast_ids or nil,
                        shut_out = opts.shut_out and true or nil, tick = t,
+                       recall = opts.recall and true or nil,                      -- (fb-round workers)
+                       recall_ticks = tonumber(opts.recall_ticks) or nil,
+                       recall_near = tonumber(opts.recall_near) or nil,
                        destroyer = opts.destroyer and tostring(opts.destroyer) or nil}   -- (r140 G7)
+    end
+    -- (fb-round workers) the recall: every citizen on a cavern tile is called up
+    -- (the "AI cavern recall" burrow), and the seal waits for them until nobody
+    -- is below, the wait (recall_ticks) is over, or the beast comes near a way
+    -- down; then it locks, whoever is still below shut out (let back in later)
+    local recalled
+    -- (fb-round fix, verifier 141 #5) a seal already on record waits on nobody: a door
+    -- found unlocked again is locked at once (the dwarves below were called up then)
+    -- (fix2way, re-verify #6) a record of bridges left raised at an opening is no seal
+    local sealed_now = rec and not rec.opening
+    if opts.recall and sealed_now and not opts.shut_out then
+        -- (the first lock called them up and shut out whoever stayed: no second wait)
+        opts = setmetatable({shut_out = true}, {__index = opts})
+    end
+    if opts.recall and not sealed_now then
+        local below = citizens_in_caverns(z1, z2)
+        if #below > 0 then
+            local okr, cr = pcall(function() return reqscript('ai-cavern-recall').call_up(below, dry_run) end)
+            cr = okr and type(cr) == 'table' and cr or {ok = false, error = tostring(cr):sub(1, 120)}
+            local since = tonumber(d.seal_wait) or t
+            recalled = {below = #below, called_up = cr.added, names = cr.names, recall_error = cr.error,
+                        waited = t - since}
+            local limit = tonumber(opts.recall_ticks) or SEAL_WAIT_TICKS
+            local near = recall_lock_now(opts, tiles, d)
+            -- (fb-round fix) only those the burrow can hold hold the wait (a soldier on
+            -- duty, a patient, a dwarf in a mood below: shut out, let back in later)
+            local waitable = tonumber(cr.recallable) or #below
+            recalled.recallable = waitable
+            if not opts.shut_out then
+                if waitable > 0 and not near and t - since < limit then
+                    if not dry_run then
+                        d.seal_wait = since
+                        save_state(d)
+                        if not opts.watcher then seal_watch_start() end
+                    end
+                    local first = name_of(below[1])
+                    return {ok = false, rejected = true, waiting = true, recalling = true, far_side = true,
+                            who = first, below = #below, called_up = cr.added, names = cr.names,
+                            recall_error = cr.error, wait_since = not dry_run and since or nil,
+                            wait_left = limit - (t - since),
+                            error = first .. (#below > 1 and (' and ' .. (#below - 1) .. ' other(s)') or '')
+                                .. ' in the caverns: called up; the ways down lock once they are out (at most '
+                                .. (limit - (t - since)) .. ' more ticks)'}
+                end
+                opts = setmetatable({shut_out = true}, {__index = opts})
+            end
+            recalled.lock_why = near and (near .. ' came near a way down')
+                or (waitable == 0 and 'nobody below the recall can call up (on duty, a patient, a mood)')
+                or (t - since >= limit and ('the wait of ' .. limit .. ' ticks is over'))
+                or 'the fort could not wait on them'
+        end
     end
     local far = far_side_of(opts)
     local inside = citizen_in_cavern(z1, z2, far)
@@ -408,6 +530,23 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             end
         end
     end
+    -- (29 Nov, the forgotten-beast round: the stair group) the cavern way's own
+    -- drawbridge in its tunnel raised whenever the seal locks, whatever the
+    -- beast (B: Crawledace and Shoreperplex came through the way's door, which
+    -- a forgotten beast breaks and which was found unlocked again and again).
+    -- Not on the seal's record: the way's gate stays shut after the seal lifts
+    -- (the cavern way opens it for a job), so the release doesn't lower it.
+    local cw_bridge = nil
+    pcall(function()
+        cw_bridge = reqscript('ai-cavern-way').shut_bridge(dry_run, layer)
+    end)
+    if type(cw_bridge) == 'table' then
+        n = n + (tonumber(cw_bridge.raised) or 0)
+        if (tonumber(cw_bridge.failed) or 0) > 0 then
+            table.insert(open_or_lost, {id = cw_bridge.id, why = 'drawbridge would not raise'
+                .. (cw_bridge.waits and (' (' .. cw_bridge.waits .. ')') or ''), at = 'the cavern way\'s tunnel'})
+        end
+    end
     -- (r140 G7) a building destroyer: the doors may not hold. A drawbridge on
     -- the way is raised too, and the seal on record says it may not hold
     local destroyer = opts.destroyer and tostring(opts.destroyer) or nil
@@ -449,7 +588,20 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         r.destroyer = destroyer
         r.holds_note = holds_text
         r.raised = raised_n > 0 and raised_n or nil
+        if type(cw_bridge) == 'table' and ((tonumber(cw_bridge.raised) or 0) > 0 or cw_bridge.up) then
+            r.way_bridge = cw_bridge.up and 'raised already' or 'raised'
+        end
         r.raise_failed = raise_failed > 0 and raise_failed or nil
+        if recalled then                 -- (fb-round workers) who was called up, who is still below, how long
+            r.recall = recalled
+            r.left_below = #citizens_in_caverns(z1, z2)
+        end
+        -- (fb-round fix, verifier 141 #1) the ways are locked: the dwarves inside need no
+        -- burrow (whoever is below is shut out and let back in by their gate later)
+        if not dry_run and (d.sealed[layer] or (r.nothing_to_do and already > 0)) then
+            local rr = recall_release('the ways into the caverns are locked', dry_run)
+            if type(rr) == 'table' and (tonumber(rr.released) or 0) > 0 then r.recall_released = rr.released end
+        end
         if not dry_run then hold_seal_doors(d) end
         return r
     end
@@ -631,7 +783,13 @@ function seal_watch_beat()
     -- (r140 G7) the guard's list kept (a reload empties it); (r140 verifier) before
     -- the no-plan return too: a save with no seal on record holds no door
     hold_seal_doors(d)
-    if type(plan) ~= 'table' or not plan.layer then SEAL_WATCH.on = false; return {skipped = 'no seal on record'} end
+    if type(plan) ~= 'table' or not plan.layer then
+        SEAL_WATCH.on = false
+        -- (fb-round fix, verifier 141 #1/#2) no plan: no wait kept, nobody held in the recall
+        if d.seal_wait ~= nil then d.seal_wait = nil; save_state(d) end
+        recall_release('no seal on record', false)
+        return {skipped = 'no seal on record'}
+    end
     local t = now_tick()
     local rec = d.sealed[plan.layer]
     -- (0.105.139) a plan the planner hasn't renewed for SEAL_PLAN_STALE, or whose beasts are gone with
@@ -640,6 +798,7 @@ function seal_watch_beat()
         d.seal_plan, d.seal_wait = nil, nil
         save_state(d)
         seal_watch_stop(why)
+        recall_release(why, false)      -- (fb-round fix) whatever is sealed: nobody stays held
         return {skipped = why}
     end
     if t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then return drop('the seal plan is stale') end
@@ -651,7 +810,9 @@ function seal_watch_beat()
         return {skipped = 'no danger'}
     end
     local wait = tonumber(d.seal_wait)
-    local shut = plan.shut_out == true or (wait ~= nil and t - wait >= SEAL_WAIT_TICKS)
+    -- (fb-round workers) a recall's wait is its own (recall_ticks); seal_cavern judges it
+    local limit = plan.recall and (tonumber(plan.recall_ticks) or SEAL_WAIT_TICKS) or SEAL_WAIT_TICKS
+    local shut = plan.shut_out == true or (wait ~= nil and t - wait >= limit)
     local tiles = {}
     for _, p in ipairs(type(plan.tiles) == 'table' and plan.tiles or {}) do
         if tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then table.insert(tiles, {x = p.x, y = p.y, z = p.z}) end
@@ -659,7 +820,8 @@ function seal_watch_beat()
     SEAL_WATCH.full = t
     local ok, r = pcall(seal_cavern, plan.layer, tiles, false, false, plan.z1, plan.z2, plan.openings == true,
                         {shut_out = shut, beast_zs = plan.beast_zs, beast_ids = plan.beast_ids, watcher = true,
-                         destroyer = plan.destroyer})
+                         destroyer = plan.destroyer, recall = plan.recall, recall_ticks = plan.recall_ticks,
+                         recall_near = plan.recall_near})
     r = ok and r or {ok = false, error = tostring(r):sub(1, 160)}
     if rec and not in_place then
         -- (r140 G7) a door the seal locked found open between beats: counted, with who
@@ -673,6 +835,46 @@ function seal_watch_beat()
     end
     r.danger = hit.name
     return r
+end
+
+-- (fb-round fix, verifier 141 #1) The recall's state for the report, and
+-- the paths the watcher can't see: after a reload (the watcher's timer is
+-- gone) a live plan restarts the watcher; no plan, or a stale one: the
+-- recall released; members gone, dead, in a mood, on duty or in a bed let
+-- out (ai-cavern-recall sweep). Called by the threats survey. Never raises.
+function recall_report(d)
+    local okr, R = pcall(reqscript, 'ai-cavern-recall')
+    if not okr or type(R) ~= 'table' then return {error = 'ai-cavern-recall could not be loaded'} end
+    d = type(d) == 'table' and d or load_state()
+    local st = R.status()
+    local plan = d.seal_plan
+    local t = now_tick()
+    local why
+    if type(plan) ~= 'table' or not plan.layer then
+        why = 'no seal plan on record (a reload, or the beast gone)'
+    elseif t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then
+        why = 'the seal plan is stale'
+    end
+    if why and d.seal_wait ~= nil then          -- (fix2way, re-verify #3) no stale wait left
+        d.seal_wait = nil
+        save_state(d)
+    end
+    if not st.on then
+        return {on = false, last = st.last}
+    end
+    if not why and not seal_halted() and not seal_watch_alive() then
+        pcall(seal_watch_start)          -- (a reload: the watcher runs again and judges the plan)
+    end
+    if why then
+        local rr = recall_release(why, false)
+        return {on = false, released = type(rr) == 'table' and rr.released or nil, why = why}
+    end
+    local oks, sw = pcall(R.sweep, false)
+    st = R.status()
+    return {on = st.on, members = st.members, since = st.since, names = st.names,
+            waited = st.since and (t - st.since) or nil,
+            swept_out = oks and type(sw) == 'table' and (sw.out or 0) > 0 and sw.out or nil,
+            watcher = seal_watch_alive() or nil}
 end
 
 local function seal_watch_tick()

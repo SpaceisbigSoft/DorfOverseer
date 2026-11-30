@@ -107,7 +107,10 @@ def _killzone_need(s: dict, bridges: set) -> tuple[int, str]:
 # (item6, R32 e) the cavern way's states before its lever is linked, and
 # whether its lever (one mechanism) is still to be placed
 CAVERN_WAY_BEFORE_LINK = {"dig": True, "digging": True, "lever": True, "lever_building": False, "hatch": False,
-                          "hatch_building": False, "link": False}
+                          "hatch_building": False, "link": False,
+                          # (29 Nov, the forgotten-beast round) the tunnel's drawbridge: its own lever and link
+                          "bridge": True, "bridge_building": True, "bridge_lever": True,
+                          "bridge_lever_building": False, "bridge_link": False}
 
 
 def _cavern_way_need(s: dict) -> tuple[int, str]:
@@ -121,10 +124,13 @@ def _cavern_way_need(s: dict) -> tuple[int, str]:
         return 0, ""
     n = LINK + (LEVER if CAVERN_WAY_BEFORE_LINK[st] else 0)
     have = w.get("mechanisms")
-    if st == "link" and isinstance(have, int) and not isinstance(have, bool) and have < LINK:
+    if st in ("link", "bridge_link") and isinstance(have, int) and not isinstance(have, bool) and have < LINK:
         # the stock's free ones the way's link can't use (the bridge counts those a
         # linker may take): not supply for it
         n += max(0, free_stock(s, "mechanisms") - have)
+    if st.startswith("bridge"):
+        return n, ("its drawbridge's lever link" if st == "bridge_link"
+                   else f"its drawbridge's lever and link to come ({st.replace('_', ' ')})")
     return n, ("its gate's lever link" if st == "link" else f"its lever and link to come ({st.replace('_', ' ')})")
 
 

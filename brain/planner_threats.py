@@ -1054,7 +1054,16 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         # (r138 G2) a seal refused for a dwarf on the far side: asked again at
         # once (the watcher meanwhile), and the wait it began kept
         refused_at = pcs.far_side_refused(memory, now)
+        pcs.recall_refused(memory)      # (fb-round) a seal waiting on its recall: asked again at once
         breaks = pcs.beast_breaks_out(s, great)
+        # (fb-round) every citizen below is called up by the seal (its recall
+        # burrow) and waited on recall_ticks: shorter when a beast can come at them
+        down0 = list(down)
+        rticks = pcs.recall_ticks(bool(cavern_at_risk(down0, great, caverns)), cfg) if down0 else None
+        if not down0 and refused_at is None:
+            # (fb-round fix, verifier 141 #2) nobody below: no wait runs; an old one (an earlier
+            # beast's, dead or lured before the lock) never shuts the next beast's dwarves out at once
+            pcs.seal_book(memory).pop("wait", None)
         # (r140 G7) a building destroyer near a way down: the doors may not hold
         wrecker = pcs.beast_destroyer(s, great, caverns, cfg)
         shut_why = ""
@@ -1148,6 +1157,13 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     act["shut_out"] = True
                 if wrecker:
                     act["destroyer"] = wrecker[:80]       # (r140 G7) a drawbridge raised too; `holds` false
+                if down0:
+                    # (fb-round) the seal calls them up and waits (locks at once when a
+                    # beast comes within recall_near of a way down)
+                    act["recall"] = True
+                    act["recall_ticks"] = rticks
+                    act["recall_near"] = pcs.RECALL_NEAR_TILES
+                still_open = seal_open_words(s, ops, caverns, off)   # (fb round, the stair group)
                 from planner_switch import Switch
                 sw = Switch(memory, "cavern_seal", cfg=cfg)
                 sw.decide(True, s, observed=False, emergency=True)     # (a seal is never held)
@@ -1157,6 +1173,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                                           f"({len(lockable)} door(s) and hatch(es) on record"
                                           + (f", {len(unlocked)} open" if unlocked else "")
                                           + "), whatever the squads could do"
+                                          + still_open
                                           + (f"; {shut}: whoever is below is let back in by their gate once "
                                              "the caverns hold no great danger" if shut else "")
                                           + (f"; {wrecker} breaks buildings: the doors may not hold, so the "
@@ -1164,12 +1181,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             can_seal = bool(tiles or lockable) and not _seal_refused_none(memory, s)
             if down:
                 risk = cavern_at_risk(down, great, caverns)
-                if not shut_why and breaks:
-                    shut_why = f"{breaks} (no wait for the dwarves below)"
-                if not shut_why and pcs.wait_over(memory, now, refused_at, start=bool(risk)):
-                    shut_why = f"the dwarves below were waited on {pcs.SEAL_WAIT_TICKS} ticks and more"
-                elif not risk and refused_at is None:
-                    pcs.seal_book(memory).pop("wait", None)
+                # (fb-round) a beast that breaks buildings or flies no longer locks them
+                # out at once: they are called up and waited on (rticks); the seal locks
+                # at once when it comes near a way down
+                if not shut_why and pcs.wait_over(memory, now, refused_at, start=True, ticks=rticks):
+                    shut_why = f"the dwarves below were called up and waited on {rticks} ticks and more"
                 n = int(_d(t.get("cavern_citizens")).get("n") or len(down))
                 where = ", ".join(f"{_d(x).get('name')} at x{_d(x).get('x')} y{_d(x).get('y')} "
                                   f"elevation {(_d(x).get('z') or 0) + off}" for x in down[:3])
@@ -1183,8 +1199,9 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     # in another layer, each lifted a minute later: none for a beast that can't come at them
                     # (r138 G2) and the ways down locked now: the far side is judged per layer
                     notes.append(f"{who} is about and {n} citizen(s) are in the caverns ({where}), none where "
-                                 "it is: no alarm (the whole fort would stop); the ways down are locked now "
-                                 "(none of them is in its layer or within its walk)")
+                                 "it is: no alarm (the whole fort would stop); the seal calls them up (its "
+                                 f"recall burrow) and locks the ways down once they're out, at most {rticks} "
+                                 "ticks from now, at once if it comes near a way down")
                 elif s.get("civ_alert"):
                     notes.append(f"{who} is about and {n} citizen(s) are still in the caverns ({where}): the alarm "
                                  "calls them up; the ways down are locked once they're out")
@@ -1275,6 +1292,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
     else:
         _hunt_over(s, memory, notes)
         _wrecker_clear(memory)
+        pcs.seal_book(memory).pop("wait", None)     # (fb-round fix, verifier 141 #2) no great beast: no wait
+        ca = getattr(memory, "cavern_alarm", None) if memory is not None else None
+        if isinstance(ca, dict) and "since" in ca:
+            # (the same: an earlier beast's alarm start counted the next beast's dwarves as held for days)
+            memory.cavern_alarm = {k: v for k, v in ca.items() if k != "since"}
         if unseen:
             # (item7) below and not yet seen, none able to walk to the dwarves
             # (B: three forgotten beasts): the ways down stay locked; said
@@ -1601,6 +1623,43 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
 
 
 STAIRISH = ("STAIR", "RAMP")
+
+
+def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
+    """(29 Nov, the forgotten-beast round) What the seal can't shut, named in
+    its reason, so "locked already" is never read as "closed": B 15:47 and
+    19:16 said "every door and hatch on the way down is locked already" while
+    Crawledace and Shoreperplex came up the cavern way's column.
+      * openings on record with nothing standing on them (no door or hatch);
+      * through stairs whose cavern side is not walled yet (their walls aren't
+        on the openings record: walls need no locking);
+      * the cavern way while its tunnel has no linked drawbridge (only its
+        door holds it, and a forgotten beast breaks doors)."""
+    parts = []
+    bare = [o for o in ops if isinstance(o, dict) and not o.get("building") and o.get("kind") != "well"
+            and all(isinstance(o.get(q), int) and not isinstance(o.get(q), bool) for q in ("x", "y", "z"))]
+    if bare:
+        parts.append(f"{len(bare)} way(s) down with nothing on them to lock ("
+                     + ", ".join(f"x{o['x']} y{o['y']} elevation {o['z'] + off}" for o in bare[:3]) + ")")
+    unwalled = []
+    for c in caverns:
+        for j in _l(c.get("junctions")) if isinstance(c, dict) else []:
+            if isinstance(j, dict) and j.get("through") and not j.get("closed"):
+                gl = [g for g in _l(j.get("gates")) if isinstance(g, dict)]
+                done = sum(1 for g in gl if g.get("done"))
+                unwalled.append(f"x{j.get('x')} y{j.get('y')} ({done} of {len(gl)} cavern-side walls"
+                                + (f", {j.get('uncovered')} tile(s) that take none" if j.get("uncovered") else "")
+                                + ")")
+    if unwalled:
+        parts.append(f"{len(unwalled)} through stair(s) not walled off yet: " + "; ".join(unwalled[:3]))
+    cw = _d(s.get("cavern_way"))
+    if cw.get("state") not in (None, "none", "refused") and cw.get("guard") == "door only" \
+            and cw.get("door"):
+        dr = _d(cw.get("door"))
+        parts.append(f"the cavern way (door at x{dr.get('x')} y{dr.get('y')} elevation {dr.get('elevation')}) "
+                     "has no drawbridge in its tunnel yet: only its door holds it, and a forgotten beast breaks "
+                     "doors")
+    return ("; STILL OPEN: " + "; ".join(parts)) if parts else ""
 
 
 def seal_lockable_rows(ops: list) -> list:

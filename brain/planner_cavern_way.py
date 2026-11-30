@@ -71,7 +71,17 @@ AGENDA_THEMES.update({"cavern_way_build": "a guarded way onto the cavern floor",
                       "cavern_way_shut": "work in the caverns through the guarded way"})
 
 BUILDING = ("dig", "digging", "lever", "lever_building", "hatch", "hatch_building", "link", "linking",
-            "breach", "breaching", "door", "door_building")
+            "breach", "breaching", "door", "door_building",
+            # (29 Nov, the forgotten-beast round) the tunnel's drawbridge on its own lever: the way's
+            # door breaks under a forgotten beast (B: Crawledace, Shoreperplex), a raised bridge holds
+            "bridge", "bridge_building", "bridge_lever", "bridge_lever_building", "bridge_link", "bridge_linking")
+BRIDGE_WORDS = {"bridge": "a drawbridge in its tunnel (a forgotten beast breaks its door; a raised bridge holds)",
+                "bridge_lever": "the drawbridge's own lever", "bridge_link": "the drawbridge linked to its lever"}
+# (fixway) the drawbridge's steps: the way works on its hatch and door meanwhile (its jobs, the
+# stranded opening, "job done"); its builders need the gate open where no fort level reaches
+# the column below its top (C, F)
+BRIDGE_STATES = ("bridge", "bridge_building", "bridge_lever", "bridge_lever_building", "bridge_link",
+                 "bridge_linking")
 GREAT_KINDS = ("forgotten beast", "titan", "megabeast", "demon", "cave dragon")
 JOB_WORDS = {"silk": "the silk webs", "hunt": "a hunt in the caverns", "lure": "the lure pocket behind its door",
              "logging": "the cavern trees", "stranded": "the citizens beyond it to come back"}
@@ -271,10 +281,11 @@ def _parts_wait(s: dict, w: dict, state: str, proposals: list, notes: list) -> b
       * the breach (the last tile into the cavern is dug only with a door in
         store for its end): a stone door ordered at the Mason's workshop when
         none is free and none is on order."""
-    if state == "link":
+    if state in ("link", "bridge_link"):
         have = w.get("mechanisms")
         if isinstance(have, int) and not isinstance(have, bool) and have < LINK_MECHANISMS:
-            notes.append(f"the cavern way's gate waits for its lever link: {LINK_MECHANISMS} free mechanisms wanted, "
+            notes.append(f"the cavern way's {'drawbridge' if state == 'bridge_link' else 'gate'} waits for its lever "
+                         f"link: {LINK_MECHANISMS} free mechanisms wanted, "
                          f"{have} free; the mechanisms rule has them made at the Mechanic's workshop, and the link "
                          "is asked for once they are in store")
             return True
@@ -304,6 +315,35 @@ def _parts_wait(s: dict, w: dict, state: str, proposals: list, notes: list) -> b
                               f"the cavern way's last tile into the cavern is dug only with a door in store for "
                               f"its end, and no door is free: make one at the {shop} workshop", 5, True))
     return True
+
+
+def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes: list) -> bool:
+    """(fixway) The drawbridge's next step with the gate shut: placing it, its
+    lever and the link order (`_parts_wait` first), or, while it is being
+    built or linked where no fort level reaches the column below its top, the
+    gate opened for the builders (the bridge does it: `open_for` 'build', as
+    the breach) when no danger is near. True when proposed or waiting."""
+    if state in ("bridge", "bridge_lever", "bridge_link"):
+        if _parts_wait(s, w, state, proposals, notes):
+            return True
+        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                  f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
+        return True
+    if state in ("bridge_building", "bridge_linking"):
+        if _l(w.get("joined")):
+            return False               # the fort reaches the column below its top: no gate needed
+        # (fix2way) every reason the gate rules would shut it again (a great beast in the
+        # caverns, enemies that can reach the dwarves, the door locked, a lure): never
+        # opened only to be shut the next cycle
+        why = way_danger(s, cfg, w, None)[0]
+        if why:
+            notes.append(f"the cavern way's drawbridge waits: {why} (its builders need the gate open)")
+            return False
+        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                  "the cavern way's gate opened for its drawbridge's builders (no fort level "
+                                  "reaches the stair below its top); shut once it stands", 4))
+        return True
+    return False
 
 
 def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
@@ -350,7 +390,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "hunts, a lure pocket and the cavern trees within reach"
                                   + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 6))
         return
-    if state in BUILDING:
+    if state in BUILDING and state not in BRIDGE_STATES:
         if gate == "open":
             dist = way_danger(s, cfg, w, None)[1]
             if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_close_tiles")):
@@ -368,8 +408,21 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                   f"the cavern way's next step ({state.replace('_', ' ')})", 6))
         return
-    if state != "ready":
+    if state in BRIDGE_STATES:
+        # (fixway) the drawbridge's steps first (it is what keeps a beast out), then the gate as when ready
+        if on and gate == "closed" and _bridge_step(s, cfg, w, state, proposals, notes):
+            return
+        if on and gate == "open" and state in ("bridge", "bridge_lever", "bridge_link") \
+                and not _parts_wait(s, w, state, proposals, notes):
+            # placing and the link order need no open gate: asked for while it stays open for a job
+            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                      f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
+    elif state != "ready":
         return
+    gu = _d(w.get("bridge_given_up"))
+    if gu:
+        notes.append(f"the cavern way's drawbridge was given up ({game_text(gu.get('why'), 100)}): the way "
+                     "stands guarded by its door only (a forgotten beast breaks a door), tried again later")
     # --- built: the gate --------------------------------------------------------------
     jobs = way_jobs(s, cfg, memory, w) if on else ({"stranded": "a citizen is beyond the gate"} if beyond else {})
     rest = _d(m.get("rest"))
@@ -403,6 +456,10 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
             return
         if not on and not beyond:
             shut("the cavern way is switched off on the Rules tab")
+            return
+        if job == "build" and state in BRIDGE_STATES:
+            # (fixway) open for the drawbridge's builders: shut once the way stands (or by the danger above)
+            notes.append(f"the cavern way's gate is open for its drawbridge's builders ({state.replace('_', ' ')})")
             return
         live = job if job in jobs else next(iter(jobs), None)
         if live is None:

@@ -45,6 +45,26 @@ FOUND_MAX = 8              -- junctions reported a cavern
 SPAN_PAD = 5               -- round the citizens' x/y span
 CLIMB = 8                  -- stair steps looked along for the hatch's spot
 REFUSED_TICKS = 1200       -- a refused hatch or door asked again after a day
+BUILDER_HOLDS_MAX = 3      -- (fixway) a level's last wall held back this often for its builder on the cavern side
+REMOVE_WAIT_TICKS = 600    -- (fixway) one of our walls marked for removal at most this often a cavern
+REMOVE_HOSTILE_TILES = 15  -- (fix2way) no removal with any hostile this near the wall (3 levels)
+REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed once for a walled-out dwarf, never built again
+local REMOVED_KEY = 'ai-overseer/junction-walls-removed'   -- (verifier 141) kept in the save
+local function removed_load()
+    -- per fort: a script's globals outlive a map change, so the list is loaded per site
+    local oks, site = pcall(function() return df.global.plotinfo.site_id end)
+    site = oks and site or -1
+    if REMOVED_LOADED == site then return end
+    REMOVED_LOADED = site
+    for k in pairs(REMOVED) do REMOVED[k] = nil end
+    local ok, d = pcall(function() return dfhack.persistent.getSiteData(REMOVED_KEY, {}) end)
+    if ok and type(d) == 'table' and type(d.spots) == 'table' then
+        for k, v in pairs(d.spots) do REMOVED[k] = REMOVED[k] or v end
+    end
+end
+local function removed_save()
+    pcall(function() dfhack.persistent.saveSiteData(REMOVED_KEY, {spots = REMOVED}) end)
+end
 
 JSTATE = JSTATE or {}      -- cavern name -> {key, tick, at, found, pass, refused = {"x,y,z" = tick}}
 
@@ -285,6 +305,12 @@ end
 -- open. Gives the gate list {x, y, z, build = 'wall'|'door'|'hatch'}, the
 -- tiles left open and why.
 GATES_MAX = 24
+-- (29 Nov, the forgotten-beast round) walls only on the cavern side: no new
+-- door a level. Every forgotten beast is a building destroyer (level 2):
+-- doors and hatches break, walls hold. The caverns are reached by the
+-- guarded cavern way (its tunnel's drawbridge). A door or hatch already
+-- standing there is kept (counted: `breakable`). true: 0.105.140's door a level.
+SIDE_DOOR = false
 local function holds_door(read, bldg, x, y, z)
     local t = read(x, y, z)
     if t and shape_of(t.tt) == 'WALL' then return true end
@@ -390,7 +416,7 @@ function cavern_side(read, bldg, j, zr)
                 end
             end
         end
-        if not door and #walls > 0 then
+        if not door and #walls > 0 and SIDE_DOOR then
             local function wall_at(ox, oy)
                 for _, w in ipairs(walls) do if w.x == ox and w.y == oy and w.build == 'wall' then return w end end
             end
@@ -427,7 +453,7 @@ function cavern_side(read, bldg, j, zr)
         elseif door then
             table.insert(walls, 1, door)
         end
-        if door or #walls == 0 then
+        if door or #walls == 0 or not SIDE_DOOR then
             for _, w in ipairs(walls) do add(w) end
             open = open + lv_open
         else
@@ -631,12 +657,205 @@ local function refresh(found, bldg, st, now, read)
                     end
                 end
                 g.blocked = (gb and not g.done and not g.planned) and tostring(gb.type) or nil
-                g.refused = refused_at(st.refused, now, g.x, g.y, g.z) or nil
+                g.refused = (refused_at(st.refused, now, g.x, g.y, g.z) or REMOVED[okey(g.x, g.y, g.z)]) and true or nil
                 if not g.done then all = false end
             end
             j.closed = all
         end
     end
+end
+
+-- (fixway) Our cavern-side walls on through stairs (walls only since the fb
+-- round: a forgotten beast breaks doors and hatches) never shut a dwarf out:
+-- * a planned, unbuilt wall's construction job is suspended while a citizen
+--   is on the cavern floor (the brain places none then; this holds one placed
+--   before he went down) and resumed once nobody is: `held`;
+-- * a level's last open wall is held back while its builder works it from
+--   the cavern side (he would stand behind it), BUILDER_HOLDS_MAX times;
+-- * a citizen walled out after all (his walk group cut off from the fort's,
+--   one of our finished walls beside it, the cavern way no way back for
+--   him, no loose great beast): that wall marked for removal and booked
+--   refused a day (`walled_out`, said in the report), rebuilt once he is up.
+-- env (tests): citizens() -> {{id, name, x, y, z}}, job(x, y, z) ->
+-- {suspended, worker = {x, y, z} | nil, set = fn(bool)} | nil, group(x, y, z),
+-- remove(x, y, z) -> bool, loose_beast() -> bool, way_back(group) -> bool.
+local function default_env(read)
+    local env = {}
+    function env.citizens()
+        local out = {}
+        pcall(function()
+            for _, u in ipairs(dfhack.units.getCitizens(true)) do
+                local okn, name = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+                out[#out + 1] = {id = u.id, name = okn and name or ('unit ' .. tostring(u.id)),
+                                 x = u.pos.x, y = u.pos.y, z = u.pos.z}
+            end
+        end)
+        return out
+    end
+    function env.job(x, y, z)
+        local out
+        pcall(function()
+            local b = dfhack.buildings.findAtTile({x = x, y = y, z = z})
+            if not b or b:getType() ~= df.building_type.Construction or #b.jobs == 0 then return end
+            local j = b.jobs[0]
+            local w = dfhack.job.getWorker(j)
+            out = {suspended = j.flags.suspend and true or false,
+                   worker = w and {x = w.pos.x, y = w.pos.y, z = w.pos.z} or nil,
+                   set = function(v) j.flags.suspend = v and true or false end}
+        end)
+        return out
+    end
+    function env.group(x, y, z)
+        local ok, g = pcall(dfhack.maps.getWalkableGroup, {x = x, y = y, z = z})
+        return ok and tonumber(g) or 0
+    end
+    function env.remove(x, y, z)
+        local ok, done = pcall(function() return dfhack.constructions.designateRemove(x, y, z) end)
+        return ok and done and true or false
+    end
+    function env.loose_beast()
+        local ok, l = pcall(function() return reqscript('ai-lure').great_beasts() end)
+        if not ok or type(l) ~= 'table' then return true end       -- unknown: as if one were about
+        for _, b in ipairs(l) do if not b.caged then return true end end
+        return false
+    end
+    function env.hostile_near(x, y, z)
+        local ok, near = pcall(function()
+            local U = reqscript('ai-util')
+            return U.near_danger(U.danger_spots(), x, y, z, REMOVE_HOSTILE_TILES)
+        end)
+        return not ok or near == true       -- unknown: as if one were near
+    end
+    function env.acting()                   -- (fix2way) the AI not halted, the brain here
+        local ok, yes = pcall(function()
+            return not reqscript('ai-status').is_halted() and not reqscript('ai-gates').brain_away()
+        end)
+        return ok and yes == true
+    end
+    function env.way_back(g)
+        local ok, yes = pcall(function() return reqscript('ai-cavern-way').reaches_group(g) end)
+        return ok and yes == true
+    end
+    return env
+end
+
+function hold_walls(st, now, read, env)
+    env = env or default_env(read)
+    removed_load()
+    -- (fix2way, re-verify #4) jobs held or let go and walls removed only for the
+    -- brain's cycle with the AI not halted: other reports only say what is held
+    local act = not env.acting or env.acting()
+    st.held = st.held or {}
+    st.builder_holds = st.builder_holds or {}
+    local below = {}
+    for _, c in ipairs(env.citizens() or {}) do
+        local t = read(c.x, c.y, c.z)
+        if t and t.cave then below[#below + 1] = c end
+    end
+    local out = {held = 0, resumed = 0, walled_out = nil}
+    for _, j in ipairs(st.found or {}) do
+        if j.through and j.gates then
+            local undone = {}
+            for _, g in ipairs(j.gates) do
+                if g.build == 'wall' and not g.done then
+                    undone[g.z] = (undone[g.z] or 0) + 1
+                end
+            end
+            for _, g in ipairs(j.gates) do
+                local k = okey(g.x, g.y, g.z)
+                if g.build == 'wall' and g.planned and not g.done then
+                    local jb = env.job(g.x, g.y, g.z)
+                    if jb then
+                        local why
+                        -- someone below who is not this wall's own builder
+                        for _, c in ipairs(below) do
+                            local w = jb.worker
+                            if not (w and w.x == c.x and w.y == c.y and w.z == c.z) then
+                                why = (c.name or 'a citizen') .. ' is on the cavern floor'
+                                break
+                            end
+                        end
+                        if not why and jb.worker and undone[g.z] == 1 then
+                            local wt = read(jb.worker.x, jb.worker.y, jb.worker.z)
+                            if wt and wt.cave and (st.builder_holds[k] or 0) < BUILDER_HOLDS_MAX then
+                                why = 'its builder works it from the cavern side (the last open tile of its level)'
+                                if not jb.suspended then st.builder_holds[k] = (st.builder_holds[k] or 0) + 1 end
+                            end
+                        end
+                        if why then
+                            if not jb.suspended and act then jb.set(true); out.held = out.held + 1 end
+                            st.held[k] = why
+                        elseif (st.held[k] or jb.suspended) and act then
+                            -- (verifier 141, third pass) also a job of ours left suspended by a
+                            -- hold from before a reload (st.held is in memory only): nothing holds it now
+                            if jb.suspended then jb.set(false); out.resumed = out.resumed + 1 end
+                            st.held[k] = nil
+                        end
+                    else
+                        st.held[k] = nil
+                    end
+                elseif st.held[k] and g.done then
+                    st.held[k] = nil
+                end
+            end
+        end
+    end
+    -- walled out after all
+    if act and #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
+        for _, c in ipairs(below) do
+            local cg = env.group(c.x, c.y, c.z)
+            local hit
+            for _, j in ipairs(st.found or {}) do
+                if j.through and j.gates and cg ~= 0 then
+                    local fg = env.group(j.x, j.y, j.z)
+                    if fg ~= 0 and fg ~= cg then
+                        for _, g in ipairs(j.gates) do
+                            if g.build == 'wall' and g.done then
+                                for dy = -1, 1 do
+                                    for dx = -1, 1 do
+                                        if not hit and (dx ~= 0 or dy ~= 0) then
+                                            local nx, ny = g.x + dx, g.y + dy
+                                            if not (nx == j.x and ny == j.y) and env.group(nx, ny, g.z) == cg then
+                                                hit = {j = j, g = g}
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            if hit then
+                local why
+                if env.way_back(cg) then
+                    why = nil               -- the cavern way is his way back (the seal's shut_out lets him in)
+                elseif env.loose_beast() then
+                    why = 'a great beast is about: the wall stays'
+                elseif env.hostile_near and env.hostile_near(hit.g.x, hit.g.y, hit.g.z) then
+                    why = 'a hostile is near the wall: it stays for now'        -- (fix2way, #5)
+                elseif REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] then
+                    why = 'its wall was removed once already and is not built again'   -- (fix2way, #5)
+                elseif env.remove(hit.g.x, hit.g.y, hit.g.z) then
+                    st.refused = st.refused or {}
+                    st.refused[okey(hit.g.x, hit.g.y, hit.g.z)] = now
+                    REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] = now           -- (fix2way, #5) for good
+                    removed_save()
+                    st.removed_tick = now
+                    why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z
+                        .. ' marked for removal (not built again)'
+                else
+                    why = 'the game would not remove its wall'
+                end
+                if why then
+                    out.walled_out = {name = c.name, id = c.id, x = c.x, y = c.y, z = c.z, why = why}
+                    break
+                end
+            end
+        end
+    end
+    st.walled_out = out.walled_out
+    return out
 end
 
 -- (0.105.140 G5) the citizens' inner 90% on each axis: D's fishers far out
@@ -710,20 +929,30 @@ function find(row, groups, cits, key, now, opts)
     if not st.found then return nil, nil end
     refresh(st.found, bldg, st, now, read)
     st.layer = name
+    -- (fixway) our walls never shut a dwarf out (opts.hold: tests' env, false: off)
+    if opts.hold ~= false then
+        local okh, hr = pcall(hold_walls, st, now, read, type(opts.hold) == 'table' and opts.hold or nil)
+        st.hold_error = (not okh) and tostring(hr):sub(1, 160) or nil
+    end
     local js, ops = {}, {}
+    local told = false          -- (fixway) the walled-out line on the first through stair only
     for _, j in ipairs(st.found) do
         local gl
         if j.gates then
             gl = {}
             for _, g in ipairs(j.gates) do
                 gl[#gl + 1] = {x = g.x, y = g.y, z = g.z, build = g.build, done = g.done, planned = g.planned,
-                               blocked = g.blocked, refused = g.refused, waits = g.waits}
+                               blocked = g.blocked, refused = g.refused, waits = g.waits,
+                               held = (st.held or {})[okey(g.x, g.y, g.z)]}     -- (fixway) why its job is held
             end
         end
         js[#js + 1] = {x = j.x, y = j.y, z = j.z, kind = j.kind, shape = j.shape, closed = j.closed,
                        building = j.building, built = j.built, cave = j.cave, gate = j.gate, why = j.why,
                        refused = j.refused, gates = gl, uncovered = j.gates and j.uncovered or nil,
-                       through = j.through or nil}
+                       through = j.through or nil,
+                       walled_out = (j.through and not told) and st.walled_out or nil,
+                       hold_error = (j.through and not told) and st.hold_error or nil}
+        if j.through then told = true end
         ops[#ops + 1] = {x = j.at.x, y = j.at.y, z = j.at.z, kind = j.kind, closed = j.closed, building = j.building,
                          build = (not j.closed and j.gate) and j.gate.build or nil}
     end
@@ -795,6 +1024,10 @@ function build_gate(a, place, now)
         end
     end
     if not g then return {ok = false, rejected = true, error = 'no cavern junction gate on record there (the deep report finds them)'} end
+    if REMOVED[okey(x, y, z)] then          -- (fix2way, #5) no build, remove, rebuild loop
+        return {ok = false, rejected = true, removed = true,
+                error = 'this wall was removed once to let a walled-out dwarf back: not built again'}
+    end
     local b = building_at(x, y, z)
     if b then return {ok = false, rejected = true, nothing_to_do = true, error = 'a ' .. tostring(b.type) .. ' stands there already'} end
     if a.build and a.build ~= g.build then

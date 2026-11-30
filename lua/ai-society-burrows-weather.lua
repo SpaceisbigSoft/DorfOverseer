@@ -7,7 +7,7 @@
 -- parts before it are in reach.
 
 if not BURROWS_PART_LOCALS then qerror('ai-society-burrows-weather is a part of ai-society-burrows; run ai-society-burrows') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-burrows-weather'] = '0.105.140'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-burrows-weather'] = '0.105.141'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, S, rec_state, rec_dry, hb_state, hb_now, calm_state = BURROWS_PART_LOCALS.U, BURROWS_PART_LOCALS.report_citizens, BURROWS_PART_LOCALS.S, BURROWS_PART_LOCALS.rec_state, BURROWS_PART_LOCALS.rec_dry, BURROWS_PART_LOCALS.hb_state, BURROWS_PART_LOCALS.hb_now, BURROWS_PART_LOCALS.calm_state   -- (r9) the hub's and earlier parts' locals
 
@@ -214,6 +214,9 @@ function release_ai_burrows(dry_run)
          function() return calm_burrow_tick(nil, nil, dry_run, nil, true) end},
         {'weather', function() return count(wk_state().members) end,
          function() return weather_keep_in(false, dry_run) end},
+        -- (fb-round fix, verifier 141 #1) the cavern recall's members too (lua/ai-cavern-recall.lua)
+        {'cavern_recall', function() return reqscript('ai-cavern-recall').status().members end,
+         function() return reqscript('ai-cavern-recall').release(dry_run, 'the AI stood down') end},
     }
     for _, s in ipairs(steps) do
         local okn, n = pcall(s[2])

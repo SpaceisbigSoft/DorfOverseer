@@ -312,6 +312,29 @@ def _held(h: dict, raw: dict, now, cfg: dict) -> int | None:
     return left
 
 
+def _line_levels(s: dict, near: bool = True) -> set:
+    """(FB round, 29 Nov) A forgotten beast inside the fort: its level and
+    the ones next to it (the stair it climbs) hold no shelter. near=False:
+    its own level only (the last resort when nothing else is left)."""
+    try:
+        from planner_beast_posture import line_levels
+        return line_levels(s, near=near)
+    except Exception:  # noqa: BLE001  (no posture: as before)
+        return set()
+
+
+def _choose_away(plan: dict, cfg: dict, exclude, s: dict, civs):
+    """(FB fix, the 0.105.141 verifier's 6) choose_shelter away from a
+    forgotten beast inside: its level and the ones next to it left out;
+    with none left (a small fort), only its own level (never on it)."""
+    base = set(exclude or ())
+    near = _line_levels(s)
+    choice = choose_shelter(plan, cfg, exclude=base | near, citizens=civs)
+    if not choice and near:
+        choice = choose_shelter(plan, cfg, exclude=base | _line_levels(s, near=False), citizens=civs)
+    return choice
+
+
 def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     """The civilians' shelter away from the threat's way in (rule 1), moved at
     once from a great danger inside the fort that comes close (rule 3), and
@@ -378,7 +401,7 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
             notes.append(f"{name} is inside the fort; the shelter ({where}) was set for it {now - book['tick']} "
                          f"ticks ago and is held {held} more: the civilians stay where they are")
             return
-        choice = choose_shelter(plan, cfg, exclude=cur, citizens=civs)
+        choice = _choose_away(plan, cfg, set(cur), s, civs)
         # (R1 g4) the flee step takes only what the ordinary pick would keep:
         # a level the civilians surely reach first, whose way there passes no
         # intruder, and that holds them (room, drink, food). Else they stay
@@ -400,10 +423,36 @@ def _shelter_pick_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=
             notes.append(f"{name} is inside the fort, {d} steps from the shelter ({where}), and {why_not}: "
                          "the civilians stay where they are")
         return
-    choice = choose_shelter(plan, cfg, citizens=civs)
+    choice = _choose_away(plan, cfg, (), s, civs)
     if not choice:
-        notes.append("a great danger or siege on the map: no level of the fort to shelter in away from it "
-                     "(the shelter stays as it is)")
+        own = _line_levels(s, near=False)
+        rest = sorted(set(cur) - own) if cur else []
+        short_rest = []
+        if own and rest and set(cur) & own:
+            # (FB fix 2, the re-verification's 8) the levels left must still hold
+            # the civilians' drink and food (A2: 97 sent to levels with 0 of each)
+            need_r = _needs(civs if isinstance(civs, int) else (_int(plan.get("civilians")) or 0), cfg)
+            sup_r = shelter_supplies(plan, rest)
+            # (unread levels: no shortfall known; the beast on the level is the nearer danger)
+            short_rest = ([w for w in _shortfalls(sup_r["tiles"], sup_r["drink"], sup_r["wells"], sup_r["food"],
+                                                  need_r) if "drink" in w or "food" in w] if sup_r else [])
+        if own and rest and set(cur) & own and short_rest:
+            notes.append(f"a forgotten beast is inside the fort on a shelter level, but the shelter's other "
+                         f"level{'s' if len(rest) > 1 else ''} ({', '.join(str(z) for z in rest)}) hold too little "
+                         f"for the civilians ({'; '.join(short_rest)[:160]}): the shelter stays as it is")
+        elif own and rest and set(cur) & own:
+            # (FB fix) kept where it is, less the beast's own level
+            proposals.append(Proposal("shelter_flee", {"type": "shelter_pick", "levels": rest,
+                                                       "why": "the shelter as it was, less the forgotten beast's level"},
+                                      "a forgotten beast is inside the fort on a shelter level and no other level can "
+                                      f"take the civilians: the shelter keeps level{'s' if len(rest) > 1 else ''} "
+                                      f"{', '.join(str(z) for z in rest)}, never the beast's", 0))
+        elif own and (not cur or set(cur) & own):
+            notes.append("a forgotten beast is inside the fort and no other level can take the civilians: the "
+                         "shelter stays as it is (the whole fort, or its one level: nothing smaller is left)")
+        else:
+            notes.append("a great danger or siege on the map: no level of the fort to shelter in away from it "
+                         "(the shelter stays as it is)")
         return
     # (0.105.48, K1) the pick in use must still hold the civilians
     need = _needs(civs if isinstance(civs, int) else (_int(plan.get("civilians")) or 0), cfg)

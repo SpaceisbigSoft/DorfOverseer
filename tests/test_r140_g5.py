@@ -173,9 +173,11 @@ CITS_T = [{"x": 53, "y": 50, "z": 130}, {"x": 54, "y": 51, "z": 130}, {"x": 46, 
 
 @test("a through stair: its cavern side gated (a wall on each cavern floor tile beside it, one door a level "
       "where a rock wall stands beside the tile), none on the stair column, no fort level shut in; the doors "
-      "on the openings record, the stair not")
+      "on the openings record, the stair not (SIDE_DOOR on: 0.105.140's door a level; off since the "
+      "forgotten-beast round: tests/test_fb_stair.py)")
 def _():
     lua, w = world()
+    w.env.SIDE_DOOR = True
     row = through(w)
     js, _ = find(lua, w, row, CITS_T)
     j = [j for j in js if j["kind"] == "stair"][0]

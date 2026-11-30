@@ -113,8 +113,9 @@ def _():
     assert not any(o.kind == "stair" for o in op), [(o.x, o.y, o.z, o.kind) for o in op]
     # (0.105.140 G5) the cavern side gated instead: a wall on the cavern floor beside the stair (no lock needed)
     g = js[0].gates
-    # (r140 verifier) one orthogonal door a level at least (was a wall: the level shut off from the stair)
-    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "door")]
+    # (r140 verifier) one orthogonal door a level at least; (29 Nov, the forgotten-beast round) walls only
+    # since: a forgotten beast breaks doors, the caverns are reached by the guarded cavern way (SIDE_DOOR)
+    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "wall")]
 
 
 @test("lua: a fort workshop level off the stair inside the cavern's height: no hatch (it would shut it in)")
@@ -135,8 +136,9 @@ def _():
     assert js and js[0].gate is None, (js[0].gate and dict(js[0].gate))
     assert not any(o.kind == "stair" for o in op)
     g = js[0].gates      # (0.105.140 G5) the cavern side gated; the workshop level keeps its stair
-    # (r140 verifier) one orthogonal door a level at least (was a wall: the level shut off from the stair)
-    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "door")]
+    # (r140 verifier) one orthogonal door a level at least; (29 Nov, the forgotten-beast round) walls only
+    # since: a forgotten beast breaks doors, the caverns are reached by the guarded cavern way (SIDE_DOOR)
+    assert [(g[i].x, g[i].y, g[i].z, g[i].build) for i in range(1, len(g) + 1)] == [(6, 5, 18, "wall")]
 
 
 

@@ -23,10 +23,10 @@ planned, blocked or refused within the day is passed over.
 
 from __future__ import annotations
 
-from digest import _d, _l
+from digest import _d, _l, game_text
 from planner_core import Proposal, queued
 
-__all__ = ["open_junctions", "junction_gates", "citizens_below"]
+__all__ = ["open_junctions", "junction_gates", "citizens_below", "wall_notes"]
 
 PARTS = {"hatch": ("hatch_covers", "stone_hatch_cover", "hatch cover"), "door": ("doors", "stone_door", "door"),
          "wall": ("blocks", "stone_blocks", "wall")}
@@ -88,11 +88,39 @@ def citizens_below(s: dict) -> int:
     return max(n, len([x for x in _l(cc.get("list")) if isinstance(x, dict)]))
 
 
+def wall_notes(s: dict, notes: list) -> None:
+    """(fixway) What the bridge holds back so its cavern-side walls never shut a
+    dwarf out: a wall's job held (someone on the cavern floor, or its builder
+    behind it), a citizen walled out after all (the wall marked for removal, or
+    why it stays)."""
+    off = _d(s.get("map")).get("elevation_offset")
+    off = off if isinstance(off, int) else 0
+    held = 0
+    for c in _l(_d(s.get("deep")).get("caverns")):
+        if not isinstance(c, dict):
+            continue
+        for j in _l(c.get("junctions")):
+            if not isinstance(j, dict):
+                continue
+            wo = _d(j.get("walled_out"))
+            if wo:
+                notes.append(f"{game_text(wo.get('name'), 40) or 'a citizen'} is walled out on {c.get('name')}'s "
+                             f"floor at elevation {(wo.get('z') or 0) + off}: {game_text(wo.get('why'), 100)}")
+            held += sum(1 for g in _l(j.get("gates")) if isinstance(g, dict) and g.get("held"))
+    if held:
+        notes.append(f"{held} cavern-side wall(s) held back so nobody is walled out (someone on the cavern floor, "
+                     "or a builder working from its cavern side); they go on once nobody is below")
+
+
 def junction_gates(s: dict, proposals: list, notes: list) -> bool:
     """The first open junction's hatch or door asked for (or its part
     ordered). True when something was proposed. (r140 verifier) No wall,
     door or hatch is built while citizens are in the caverns (a wall could
     shut them out): the parts may still be ordered."""
+    try:
+        wall_notes(s, notes)
+    except (KeyError, TypeError, ValueError):
+        pass
     js = open_junctions(s)
     if not js:
         return False
