@@ -137,7 +137,8 @@ def _can_go(q: dict, t: dict) -> bool:
     """May this squad go at this enemy: never melee at a beast whose breath,
     dust or webs make closing in suicidal (planner_matchup.melee_bar)."""
     from planner_matchup import melee_bar, shoots
-    return shoots(q) or not melee_bar(t) and t.get("fire_breather") is not True
+    from planner_beast_posture import line_beast      # (FB round) a forgotten beast, titan or demon: crossbows only
+    return shoots(q) or not melee_bar(t) and t.get("fire_breather") is not True and not line_beast(t)
 
 
 def _ratio(s: dict, memory, rows: list, squads: list) -> float:

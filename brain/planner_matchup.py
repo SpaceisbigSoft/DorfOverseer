@@ -575,6 +575,10 @@ def melee_bar(t: dict) -> str:
         return "it breathes dust (a syndrome)"
     if "web" in br or t.get("webs"):
         return "its webs hold soldiers who close in"
+    if t.get("flame_body") is True:
+        # (FB round, 29 Nov) FIREIMMUNE_SUPER: a body of flame burns whoever
+        # strikes it, and it bursts into fire when it dies
+        return "its body is flame: whoever strikes it burns"
     return ""
 
 
@@ -636,7 +640,9 @@ def beast_plan(t: dict, squads: list, bar: float, factor=None, trap_avoid=None) 
     out = {"no_melee": nm, "melee": (round(full["army"], 1), round(need, 1)),
            "ranged": (round(rng["army"], 1), round(need, 1)), "missing": [], "bar": bar}
     shooters = sum(int(_d(q.get("power")).get("ranged") or 0) for q in rng_sq)
-    if not nm and full["ratio"] >= bar:
+    from planner_beast_posture import BEAST_MELEE_CLEAR, line_beast
+    mbar = max(bar, BEAST_MELEE_CLEAR) if line_beast(t) else bar   # (FB round) no melee into its line at even odds
+    if not nm and full["ratio"] >= mbar:
         out.update(tactic="melee", goal="melee", ready=True,
                    why=f"the squads {full['army']:.0f} against its {need:.0f}: about even or better")
         return out

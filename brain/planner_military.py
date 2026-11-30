@@ -81,6 +81,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     fight, verdict = (fight_or_hide(s, memory, cfg, [threats[i] for i in great], able, info=info,
                                     inside=set(great) <= g_in)
                       if great else (False, ""))
+    from planner_beast_posture import line_posture   # (FB round) a forgotten beast: melee at clear odds only
+    fight, verdict, cloud = line_posture(s, memory, threats, great, fight, verdict, cloud, info, cfg, notes)
     if great:
         note_great_hold(s, memory, [threats[i] for i in great], fight)
     # (0.105.26) a great danger whose fight was called off: never a target
