@@ -154,7 +154,7 @@ def _cavern_logging_rule(s: dict, memory, cfg: dict, citizens: int, proposals: l
                                  f"cavern tree(s) ({reach} within reach, the caverns' ways in watched)"), 5))
 
 
-def _grove_rule(s: dict, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
+def _grove_rule(s: dict, cfg: dict, citizens: int, proposals: list, notes: list, memory=None) -> None:
     f = _d(s.get("forestry"))
     if not f or "error" in f:
         return
@@ -162,6 +162,13 @@ def _grove_rule(s: dict, cfg: dict, citizens: int, proposals: list, notes: list)
     short, wood = _wood_short(s, cfg, citizens)
     if not g:
         sap = int(_d(f.get("surface")).get("saplings") or 0)
+        if sap >= cfg["grove_min_saplings"] and memory is not None:
+            # (fix148 B4) a refused grove waits grove_cooldown_ticks doubled per
+            # refusal in a row, at least an hour of real time
+            from planner_retry_wait import waiting
+            from planner_core_base import abs_tick
+            if waiting(s, memory, "grove", cfg["grove_cooldown_ticks"], abs_tick(s)):
+                return
         if sap >= cfg["grove_min_saplings"]:
             proposals.append(Proposal("grove", {"type": "keep_grove"},
                                       f"{sap} saplings on the surface: keep a grove near the fort (restricted "

@@ -281,6 +281,11 @@ def normalize(s: dict) -> dict:
         for key, default in WATER_DEFAULTS.items():
             if not isinstance(w.get(key), type(default)) or isinstance(w.get(key), bool):
                 w[key] = json.loads(json.dumps(default))
+    # (fix148 B7) the unlinked AI gate levers: [] when absent (an older bridge,
+    # or the read failed) or not a list: the gate rule acts as before then
+    en = s.get("entrances")
+    if isinstance(en, dict) and en and "error" not in en and not isinstance(en.get("unlinked_levers"), list):
+        en["unlinked_levers"] = []
     # (0.105.39) the missions' targets: [] when absent (an older bridge) or not a list
     ms = s.get("missions")
     if isinstance(ms, dict) and "error" not in ms and not isinstance(ms.get("targets"), list):

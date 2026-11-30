@@ -925,10 +925,10 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     # (0.105.40 M5) enough haulers for the haul jobs waiting; key workers off hauling
     if "hauling" not in errors:
         _guard(_hauling_labor_rule, s, cfg, citizens, proposals, notes, memory)
-    # (item10) wood that lasts: cavern trees when safe, the grove kept; training benches; leather armour
+    # (item10) wood that lasts: cavern trees if safe, a grove kept; training benches; leather armour
     if "forestry" not in errors:
         _guard(_cavern_logging_rule, s, memory, cfg, citizens, proposals, notes)
-        _guard(_grove_rule, s, cfg, citizens, proposals, notes)
+        _guard(_grove_rule, s, cfg, citizens, proposals, notes, memory)
     if "benches" not in errors:
         _guard(_bench_caps_rule, s, cfg, proposals, notes)
     if "leather_gear" not in errors:
