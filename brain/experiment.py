@@ -125,6 +125,10 @@ def check(spec: dict) -> list[str]:
                 errs.append(f"arm {name}: {k} must be a number")
             elif not bounds[k][0] <= v <= bounds[k][1]:
                 errs.append(f"arm {name}: {k}={v} outside its bounds {bounds[k]}")
+        if arm.get("hold"):
+            # (verifier 141) the plan has no way to apply a hold yet: such an arm would
+            # run as a second control and read "no effect"
+            errs.append(f"arm {name}: holds can't be run yet (no step applies them): use adjust or commit")
         for rule in arm.get("hold") or []:
             if protected is None or rule in protected:
                 errs.append(f"arm {name}: {rule} keeps dwarves alive (STEER_PROTECTED): never held")
@@ -186,6 +190,9 @@ def plan(spec: dict) -> list[dict]:
             s.append({"do": "BLOCKED", "why": f"rule-code arm (commit {a['commit']}): release delivers to all six; "
                                              "a per-slot delivery is needed first"})
         s.append({"do": "start_keeper", "args": {"fort": fort, "preset": spec["preset"], "ai": False}})
+        # (verifier 141) after the last mark: the arm's numbers taken out again
+        s.append({"do": "after_run", "args": {"path": ai + r"\config.json", "remove": [CONFIG_KEY],
+                                              "after_h": max(spec.get("marks_h") or [0])}})
         steps.append({"fort": fort, "arm": arm, "game": game, "ai_folder": ai, "port": port, "steps": s})
     return steps
 

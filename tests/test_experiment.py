@@ -87,6 +87,8 @@ def _():
     assert any("not a tunable number" in m for m in e), e
     e = X.check(spec(arms={"control": {}, "x": {"hold": ["shelter"]}}))
     assert any("STEER_PROTECTED" in m for m in e), e
+    e = X.check(spec(arms={"control": {}, "x": {"hold": ["build"]}}))
+    assert any("holds can't be run yet" in m for m in e), e     # (verifier 141)
 
 
 @test("the reading rule must exist before the run: no primary, no guards, no noise, no control")
@@ -116,7 +118,7 @@ def _():
     assert [r["fort"] for r in rows] == list(X.SLOTS)
     for r in rows:
         dos = [s["do"] for s in r["steps"]]
-        assert dos == ["keepers", "close_game", "fresh_fort", "write_config", "start_keeper"], dos
+        assert dos == ["keepers", "close_game", "fresh_fort", "write_config", "start_keeper", "after_run"], dos
         w = r["steps"][3]["args"]["set"][X.CONFIG_KEY]
         assert w == ({"drink_per_dwarf": 25} if r["arm"] == "drink25" else {})
         assert r["steps"][4]["args"] == {"fort": r["fort"], "preset": "War-hold", "ai": False}
