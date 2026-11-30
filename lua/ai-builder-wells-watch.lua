@@ -75,6 +75,15 @@ SHAFT_LEVELS = 15       -- the cavern unknown (no map feature): only this many l
 SHAFT_MIN_SHUT = 1200   -- ticks (a game day) a shut gate stays shut at least
 SHAFT_CLEAR = 600       -- ticks no danger may be seen before it opens again
 SHAFT_WATCH = SHAFT_WATCH or {on = false}
+-- (fix148 S4) a game day passes in ~15-40 real seconds: a gate the watcher shut
+-- itself for a danger that is not a great one (no forgotten beast) stays shut
+-- this many REAL seconds at least, and opens only once no danger was seen for
+-- SHAFT_CLEAR_SECONDS real seconds (the tick holds above still apply too).
+-- Kept beside shut_at as {tick = shut_at, t = os.time()}: a later shut by
+-- well_shaft (a new shut_at) has none. No os.time (the tests' fakes): ticks only.
+SHAFT_MIN_SHUT_SECONDS = 180
+SHAFT_CLEAR_SECONDS = 60
+SHAFT_TICKS_A_SECOND = 48   -- the hold's real seconds told in ticks (~25 s a game day)
 
 -- Pure: may this creature come up this shaft? c = {x, y, z, great, flier,
 -- climber (nil: unknown, taken as yes), layer_match (true: the shaft's own
@@ -120,7 +129,17 @@ function shaft_hold(pid, sg, now)
     if not shut_at or now < shut_at then return 0 end
     local seen = g.seen or shut_at
     if now < seen then seen = shut_at end
-    return math.max(0, SHAFT_MIN_SHUT - (now - shut_at), SHAFT_CLEAR - (now - seen))
+    local ticks = math.max(0, SHAFT_MIN_SHUT - (now - shut_at), SHAFT_CLEAR - (now - seen))
+    -- (fix148 S4) the real-time minimum, for a shut the watcher made itself
+    local wall = g.shut_wall or (type(sg) == 'table' and sg.shut_wall) or nil
+    local okc, t = pcall(function() return os.time() end)
+    t = (okc and type(t) == 'number') and t or nil
+    if type(wall) == 'table' and wall.tick == shut_at and type(wall.t) == 'number' and t and t >= wall.t then
+        local seen_t = (type(g.seen_wall) == 'number' and g.seen_wall >= wall.t) and g.seen_wall or wall.t
+        local left = math.max(SHAFT_MIN_SHUT_SECONDS - (t - wall.t), SHAFT_CLEAR_SECONDS - (t - seen_t))
+        if left > 0 then ticks = math.max(ticks, math.ceil(left * SHAFT_TICKS_A_SECOND)) end
+    end
+    return ticks
 end
 
 -- (0.105.33 L5) DFHack cancels every non-'frames' timer when the world
@@ -268,12 +287,21 @@ local function shaft_watch_tick()
             local w = wells[i]
             local g = gate_mem(w.id)
             g.seen = now
+            local okw, tw = pcall(function() return os.time() end)
+            g.seen_wall = (okw and type(tw) == 'number') and tw or nil      -- (fix148 S4)
             if not w.shut then
                 local pending = job_of(w.lever_id, df.job_type.PullLever)
                 if pending then pcall(dfhack.job.removeJob, pending) end
                 pull(w.lever_id, true)
                 g.shut_at = now
                 w.p.shaft_gate.shut_at = now
+                -- (fix148 S4) a danger that is not a great one: the real-time minimum too
+                local okc, t = pcall(function() return os.time() end)
+                t = (okc and type(t) == 'number') and t or nil
+                local great = type(hit.v) == 'table' and hit.v.great
+                local wall = (t and not great) and {tick = now, t = t} or nil
+                g.shut_wall = wall
+                w.p.shaft_gate.shut_wall = wall
                 w.p.shaft_gate.auto_shut = true       -- (K48-K4) shut for a danger: the watcher opens it again
                 saved = true
                 SHAFT_WATCH.last = {project_id = w.id, tick = df.global.cur_year_tick, year = df.global.cur_year,
