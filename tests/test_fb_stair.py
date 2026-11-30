@@ -291,6 +291,11 @@ def _():
     assert d["stage"] == "bridge_clearing" and d["dry_run"] is True, d
     r = py(w.env.build_step(T(lua, {}), False))
     assert r["stage"] == "bridge_clearing" and r["trap_id"] == trap.id and w.gone == trap.id, r
+    # (0.105.146) given up before (C: "its steps took over 15 days"): a trap there retries it now
+    w.site["ai-overseer/cavern-way"].bridge_given_up = T(lua, {"tick": 1, "state": "bridge", "why": "x"})
+    w.mk("Trap", 9, 10, 5, T(lua, {"trap_type": "CageTrap"}))
+    assert w.env.bridge_progress(w.site["ai-overseer/cavern-way"], "bridge", 2000) == "retry"
+    assert w.site["ai-overseer/cavern-way"].bridge_given_up is None
     src = lua_src("ai-gates-works.lua")
     assert "reserved = reqscript('ai-cavern-way').own_keys() or {}" in src and "not tt.occupied and not reserved[k]" in src
 

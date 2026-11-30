@@ -405,10 +405,8 @@ local function main_group()
     return best
 end
 
--- The stair's top tried: free natural floor tiles of the fort's deepest
--- levels (the AI's own projects' bounds), in the citizens' walk group.
--- opts.caution >= 50: never a level of homes (the fort keeps the caverns
--- away from its beds); the deepest levels first.
+-- The stair's top tried: free natural floor of the fort's deepest levels, in the
+-- citizens' walk group (opts.caution >= 50: never a level of homes)
 function start_tiles(opts)
     opts = opts or {}
     local out = {}
@@ -817,7 +815,10 @@ end
 -- BRIDGE_RETRY_TICKS. Changes d (the caller saves): 'gave_up', 'retry', 'started', 'cleared' or nil.
 function bridge_progress(d, state, t)
     if type(d.bridge_given_up) == 'table' then
-        if t - (tonumber(d.bridge_given_up.tick) or t) >= BRIDGE_RETRY_TICKS then
+        -- (0.105.146) given up for a trap on its tile (C): retried now, the trap is taken down
+        local bs = bridge_spot(d.plan)
+        local okc, trap = pcall(function() return bs and reqscript('ai-way-guard').clear_trap(bs, true) end)
+        if t - (tonumber(d.bridge_given_up.tick) or t) >= BRIDGE_RETRY_TICKS or (okc and trap) then
             d.bridge_given_up, d.bridge_try = nil, nil
             return 'retry'
         end
