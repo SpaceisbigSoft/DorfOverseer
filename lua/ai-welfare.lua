@@ -494,6 +494,34 @@ local function tomb_free(z)
     return coffin
 end
 
+-- (fix148 B8) the fort's own body entomb_dead can take (its unit, else nil),
+-- the walk aside: on the ground, nothing on it (forbidden, dumped, in a job,
+-- carried), its unit dead and owning no tomb yet. The dead report's
+-- why.assignable counts with this, so the brain asks for what the action takes.
+function entomb_takes(it, ctx, owned)
+    local f = it.flags
+    if f.in_building or f.removed or f.forbid or f.dump or f.in_job or f.in_inventory
+            or not ctx.U.on_ground(it) then return nil end
+    if ctx.U.corpse_side(it, 'CORPSE', ctx) ~= 'own' then return nil end
+    local u = df.unit.find(it.unit_id)
+    if not u or not dfhack.units.isDead(u) or owned[u.id] then return nil end
+    return u
+end
+
+-- (fix148 B8) {unit id = true}: the units a tomb zone is assigned to
+function tomb_owners()
+    local owned = {}
+    pcall(function()
+        for _, z in ipairs(df.global.world.buildings.other.ZONE_TOMB) do
+            pcall(function()
+                local o = z.assigned_unit_id
+                if o ~= nil and o >= 0 then owned[o] = true end
+            end)
+        end
+    end)
+    return owned
+end
+
 function entomb_dead(max, dry_run)
     max = math.max(1, math.min(10, math.tointeger(max) or 3))
     local tombs, owned = {}, {}
@@ -518,12 +546,8 @@ function entomb_dead(max, dry_run)
         for _, it in ipairs(df.global.world.items.other.CORPSE) do
             if #given >= max then break end
             pcall(function()
-                local f = it.flags
-                if f.in_building or f.removed or f.forbid or f.dump or f.in_job or f.in_inventory
-                        or not U.on_ground(it) then return end
-                if U.corpse_side(it, 'CORPSE', ctx) ~= 'own' then return end
-                local u = df.unit.find(it.unit_id)
-                if not u or not dfhack.units.isDead(u) or owned[u.id] then return end
+                local u = entomb_takes(it, ctx, owned)
+                if not u then return end
                 local x, y, z = dfhack.items.getPosition(it)
                 if not x then return end
                 local at = xyz2pos(x, y, z)

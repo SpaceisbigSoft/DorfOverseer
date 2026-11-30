@@ -346,6 +346,13 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
     return False
 
 
+def _first_cavern_unfound(s: dict) -> bool:
+    """(fix148 B8) The map's first cavern layer (Cavern1, as the bridge's
+    build_step picks it) read and not discovered by any dwarf."""
+    first = [l for l in _l(_d(s.get("map")).get("layers")) if isinstance(l, dict) and l.get("name") == "Cavern1"]
+    return bool(first) and all(l.get("discovered") is False for l in first)
+
+
 def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
     w = cavern_way(s)
     if w is None:
@@ -382,6 +389,12 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 unfound_ok = bool(ai_opens_cavern(s, cfg)[0])
             except Exception:  # noqa: BLE001
                 unfound_ok = False
+        # (fix148 B8) the bridge waits while the first cavern (Cavern1, its
+        # layer_of) is undiscovered and the AI may not open it ("the first
+        # cavern is not found yet", 11.6/h): not asked until a dwarf finds it.
+        # No layer list read: asked (the bridge says).
+        if not unfound_ok and _first_cavern_unfound(s):
+            return
         caution = _traits(s).get("caution", 0) or 0
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build", "caution": caution,
                                                        "unfound_ok": unfound_ok},

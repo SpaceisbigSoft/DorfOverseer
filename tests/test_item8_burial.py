@@ -145,7 +145,11 @@ def _():
     i = wel.index("function entomb_dead(max, dry_run)")
     body = wel[i:wel.index("\nend\n", i)]
     assert "dfhack.buildings.setOwner" in body and "if not dry_run then" in body
-    assert "U.corpse_side(it, 'CORPSE', ctx) ~= 'own'" in body and "f.forbid" in body
+    # (fix148 B8) the body test moved to entomb_takes, shared with the dead report's why.assignable
+    assert "entomb_takes(it, ctx, owned)" in body
+    j = wel.index("function entomb_takes(it, ctx, owned)")
+    takes = wel[j:wel.index("\nend\n", j)]
+    assert "U.corpse_side(it, 'CORPSE', ctx) ~= 'own'" in takes and "f.forbid" in takes
     assert len(wel.encode()) + 0 < 60000
     import overseer_words as OW
     assert "entomb_dead" in OW.SHORT_WORDS
