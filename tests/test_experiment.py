@@ -297,5 +297,117 @@ def _():
         assert X.read_fort(f, START, [4])[4]["tps"] == 22.5   # 3 of 4 hours counted; the drop never counted negative
 
 
+# (item4) Fort C's journal, 29 Nov: the forgotten beast "The Acrid Beaches"
+# killed by Kulet in a brawl (its death event, 23:11:17), then Kulet dead of
+# its gas 34 s later, no killer recorded (23:11:51)
+KULET_T = datetime(2026, 11, 29, 23, 11, 51)
+BEAST_T = datetime(2026, 11, 29, 23, 11, 17)
+
+
+def acrid_beaches(t=BEAST_T, **ev):
+    e = {"kind": "death", "name": "The Acrid Beaches", "great": True, "hostile": True, "own_civ": False,
+         "animal": False, "breath": ["poison_gas", "deadly"], "breath_fx": "kill", "cause": "STRUCK_DOWN",
+         "conflict": "Brawl", "killer": "Kulet Ustuthrigoth, Axe Lord", "killer_id": 412, "killer_kind": "citizen",
+         "kinds": ["ForgottenBeast"], "unit_id": 3071, "x": 135, "y": 161, "z": 165, "year": 262, "tick": 300000}
+    e.update(ev)
+    return {"time": t.isoformat(timespec="seconds"), "kind": "event", "fort": "C#1", "event": e}
+
+
+def kulet(t=KULET_T, **ev):
+    e = {"kind": "death", "name": "Kulet Ustuthrigoth, Axe Lord", "cause": "SUFFOCATE", "conflict": "None",
+         "great": False, "hostile": False, "own_civ": True, "animal": False, "unit_id": 412,
+         "x": 134, "y": 160, "z": 165, "year": 262, "tick": 300040}
+    e.update(ev)
+    return {"time": t.isoformat(timespec="seconds"), "kind": "event", "fort": "C#1", "event": e}
+
+
+@test("item4 v2: Kulet suffocated in The Acrid Beaches' gas is a great-beast death; v1 still reads 'other'")
+def _():
+    rows = [acrid_beaches(), kulet()]
+    beasts = X.beast_sightings(rows)
+    assert len(beasts) == 1 and beasts[0]["unit_id"] == 3071 and beasts[0]["tick"] == 262 * 403200 + 300000
+    ev = kulet()["event"]
+    assert X.DEATH_CLASS_VERSION == 2
+    assert X.death_class(ev, beasts, KULET_T) == "great_beast"
+    assert X.death_class(ev, beasts, KULET_T, version=1) == "other"       # the frozen reading, reproducible
+    assert X.death_class(ev) == "other"                                   # no beasts known: nothing to put it to
+    # the beast's own death is no citizen's; the beast it killed counts even with no position
+    nopos = dict(ev); nopos.pop("x"); nopos.pop("y"); nopos.pop("z")
+    assert X.death_class(nopos, beasts, KULET_T) == "great_beast"
+    # the event as the journal line gave it: no game tick, the journal's real time decides (34 s)
+    bare = [acrid_beaches(), kulet()]
+    for r in bare:
+        r["event"].pop("year"); r["event"].pop("tick")
+    assert X.death_class(bare[1]["event"], X.beast_sightings(bare), KULET_T) == "great_beast"
+    try:
+        X.death_class(ev, beasts, KULET_T, version=9)
+        raise AssertionError("an unknown version must be refused")
+    except ValueError:
+        pass
+
+
+@test("item4 v2: the window, the distance and the cause bound it; a killer stays the killer")
+def _():
+    beasts = X.beast_sightings([acrid_beaches(killer_id=None)])      # someone else killed the beast
+    c = lambda **kw: X.death_class(kulet(**kw)["event"], beasts, KULET_T)
+    assert c() == "great_beast"
+    assert c(tick=300000 + 1300) == "other"                          # more than a game day later
+    assert c(tick=300000 - 1100) == "great_beast"                    # a day before its death: it was about
+    assert c(x=134 + 20) == "other" and c(z=168) == "other"          # far off, or 3 levels away
+    assert c(z=167) == "great_beast"
+    assert c(cause="DROWN") == "other" and c(cause="STRUCK_DOWN") == "other"
+    for cause in ("INFECTION", "BLEED", "FIRE", "DRAGONFIRE", "COLD", "MELT"):
+        assert c(cause=cause) == "great_beast", cause
+    assert c(cause="THIRST") == "thirst"
+    assert c(killer="Astesh, Axe Lord", killer_id=88, kill_kind="brawl", killer_kind="citizen") == "insane_brawl"
+    # the real-time fallback has its own bound (5 real minutes)
+    far = X.beast_sightings([acrid_beaches(killer_id=None, year=None, tick=None)])
+    assert X.death_class(kulet(year=None, tick=None)["event"], far, KULET_T + timedelta(minutes=10)) == "other"
+    # an own-civ "great" unit is no beast about; nor is a beast with nothing to place it
+    assert X.beast_sightings([acrid_beaches(own_civ=True)]) == []
+    # the killer DF calls a great danger, or a known beast's unit id: whatever its name
+    assert X.death_class({"cause": "STRUCK_DOWN", "killer": "The Acrid Beaches", "killer_kind": "great beast"}) \
+        == "great_beast"
+    assert X.death_class({"cause": "STRUCK_DOWN", "killer": "The Acrid Beaches", "killer_id": 3071},
+                         X.beast_sightings([acrid_beaches()])) == "great_beast"
+    assert X.death_class({"cause": "STRUCK_DOWN", "killer": "The Acrid Beaches", "killer_kind": "great beast"},
+                         version=1) == "other"
+
+
+@test("item4: read_fort classes by the version asked; a beast seen before the start still counts")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "C"
+        f.mkdir()
+        start = BEAST_T + timedelta(seconds=10)                       # the beast's death before the start
+        (f / "journal.jsonl").write_text(json.dumps(acrid_beaches()) + "\n" + json.dumps(kulet()) + "\n")
+        r2 = X.read_fort(f, start, [1])[1]
+        r1 = X.read_fort(f, start, [1], version=1)[1]
+        assert r2["deaths_great_beast"] == 1 and r2["deaths_other"] == 0 and r2["deaths_all"] == 1, r2
+        assert r1["deaths_great_beast"] == 0 and r1["deaths_other"] == 1, r1
+
+
+@test("item4: the spec reads with its noise's version (unstamped: 1); a stamp is written; a mismatch is refused")
+def _():
+    assert X.spec_death_version(spec()) == 1                          # an inline noise from before the stamp
+    assert X.spec_death_version(spec(noise={"_death_class_version": 2})) == 2
+    assert X.spec_death_version(spec(noise="missing.json", _dir="/nonexistent")) == X.DEATH_CLASS_VERSION
+    assert any("noise was read with 1" in e for e in X.check(spec(death_class_version=2)))
+    assert X.check(spec(death_class_version=1)) == []
+    assert any("death_class_version" in e for e in X.check(spec(death_class_version=7)))
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        f6 = {f: write_fort(d / "f6" / f, insane=2) for f in X.SLOTS}
+        aa = {"id": "f6", "written": "x", "base": "region4", "preset": "War-hold", "marks_h": [24],
+              "started": START.isoformat()}
+        (d / "f6.json").write_text(json.dumps(aa))
+        assert X.main(["noise", str(d / "f6.json"), *[f"{k}={v}" for k, v in f6.items()],
+                       "--out", str(d / "n.json")]) == 0
+        assert json.loads((d / "n.json").read_text())["_death_class_version"] == X.DEATH_CLASS_VERSION
+        s = spec(noise=str(d / "n.json"))
+        assert X.spec_death_version(s) == X.DEATH_CLASS_VERSION and X.check(s) == []
+        assert "death_class version 2" in X.verdict_md(s, {f: X.read_fort(p, START, [24]) for f, p in f6.items()})
+
+
 if __name__ == "__main__":
     finish()

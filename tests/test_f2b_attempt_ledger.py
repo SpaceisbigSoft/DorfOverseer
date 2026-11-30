@@ -262,7 +262,8 @@ def _():
         q = Proposal("build", {"type": "build_workshop", "kind": f"Shop{i:03d}", "ids": list(range(20))}, "x", 6)
         refuse(q, at(s, i / 100), m, 3, why="w" * 200 + " (a long bracketed list " + "z" * 100 + ")",
                x=100 + i, y=200, z=30)
-    assert len(A.ledger_book(m)) == A.LEDGER_KEEP
+    # (item7) the longest records: the byte cap binds before the count
+    assert len(A.ledger_book(m)) <= A.LEDGER_KEEP and A.ledger_bytes(A.ledger_book(m)) <= A.LEDGER_BYTES
     m.refusal_streaks.clear()
     for i in range(CFG["r5p3_refusal_keep"]):
         m.refusal_streaks[f"rule{i}:" + '{"kind": "workshops"}'] = {

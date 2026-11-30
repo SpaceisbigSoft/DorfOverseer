@@ -23,7 +23,7 @@ from harness import test, finish  # noqa: E402
 import planner_wells  # noqa: E402
 from planner import Memory  # noqa: E402
 from planner_shaft_guard import (remember_shaft_beasts, SHAFT_BEAST_MEMORY_DAYS,  # noqa: E402
-                                 SHAFT_GUARD_HOLD_TICKS)
+                                 SHAFT_GUARD_HOLD_TICKS, SHAFT_BEAST_CLEAR_S)
 from planner_core_base import TICKS_PER_DAY  # noqa: E402
 
 LAYERS = [{"name": "Cavern1", "z_top": 150, "z_bottom": 141, "discovered": True},
@@ -38,14 +38,17 @@ def gate(pid, x, z=145, **k):
     return g
 
 
-def state(*gates, threats=(), hidden=(), tick=200000, wells=3):
-    return {"settings": {"traits": {}}, "dwarves": {"total": 40, "needs_medical_care": 0},
+def state(*gates, threats=(), hidden=(), tick=200000, wells=3, wall=None):
+    s = {"settings": {"traits": {}}, "dwarves": {"total": 40, "needs_medical_care": 0},
             "society": {"parched": 0}, "stocks": {"drink": 900, "mechanisms": 5},
             "buildings": {"other": {"Well": wells}, "zones": {}},
             "projects": {"open": [], "max_open": 2, "well_lids": list(gates)},
             "map": {"layers": LAYERS},
             "others_on_map": {"threats": list(threats), "hidden_great": list(hidden)},
             "date": {"year": 274, "tick": tick, "season": "winter"}}
+    if wall is not None:
+        s["wall_time"] = wall
+    return s
 
 
 def urnut(x=160, **k):
@@ -84,12 +87,15 @@ def _():
         assert any("out of sight" in n and "Urnut" in n for n in notes), notes
 
 
-@test("item16: forgotten after SHAFT_BEAST_MEMORY_DAYS unseen: the shafts open")
+@test("item16 (item2 follow-up): forgotten after SHAFT_BEAST_MEMORY_DAYS AND SHAFT_BEAST_CLEAR_S unseen: the shafts open")
 def _():
     m = Memory()
-    cycle(state(*gates3(), threats=[urnut()]), m)
+    cycle(state(*gates3(), threats=[urnut()], wall=1000.0), m)
     t = 200000 + SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY + 10
-    p, _ = cycle(state(*gates3(), tick=t), m)
+    # the game days passed in a minute of real time (at speed): still remembered
+    p, _ = cycle(state(*gates3(), tick=t, wall=1060.0), m)
+    assert all(x.action.get("keep_shut") == [63, 128, 145] for x in p), [x.action for x in p]
+    p, _ = cycle(state(*gates3(), tick=t + 10, wall=1000.0 + SHAFT_BEAST_CLEAR_S + 1), m)
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False}], [x.action for x in p]
     assert "no danger near" in p[0].reason
     assert m.shaft_beasts["beasts"] == {} and m.shaft_beasts["held"] == {}, m.shaft_beasts
@@ -129,16 +135,20 @@ def _():
         assert "16692" not in m.shaft_beasts["beasts"], (row, m.shaft_beasts)
 
 
-@test("item16: a shaft can't flip more than once a day: a flier near then far is kept shut the day")
+@test("item16 (item2 follow-up): a flier near then far, still seen in the layer: kept shut while it lives there")
 def _():
     m = Memory()
     near = dict(urnut(x=110), destroyer=None)                          # within 60 of shaft 63
     p, _ = cycle(state(gate(63, 100), threats=[near]), m)
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [63]}], [x.action for x in p]
     far = dict(urnut(x=400), destroyer=None)                          # seen, 300 off: the live rule lets it go
-    p, _ = cycle(state(gate(63, 100), threats=[far], tick=200500), m)
-    assert [x.action for x in p] == [{"type": "well_shaft", "close": False, "keep_shut": [63]}], [x.action for x in p]
-    p, _ = cycle(state(gate(63, 100), threats=[far], tick=200000 + TICKS_PER_DAY + 5), m)
+    for t in (200500, 200000 + TICKS_PER_DAY + 5, 200000 + 10 * TICKS_PER_DAY):
+        p, notes = cycle(state(gate(63, 100), threats=[far], tick=t), m)
+        assert [x.action for x in p] in ([{"type": "well_shaft", "close": False, "keep_shut": [63]}], []), \
+            [x.action for x in p]
+        assert any("seen in Cavern1" in n for n in notes), notes
+    # it flies up out of the caverns: forgotten, the shaft opens (once the day's hold is past)
+    p, _ = cycle(state(gate(63, 100), threats=[dict(far, layer="surface")], tick=200000 + 11 * TICKS_PER_DAY), m)
     assert [x.action for x in p] == [{"type": "well_shaft", "close": False}], [x.action for x in p]
 
 

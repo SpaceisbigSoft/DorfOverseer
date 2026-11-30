@@ -642,6 +642,7 @@ def beast_plan(t: dict, squads: list, bar: float, factor=None, trap_avoid=None) 
     shooters = sum(int(_d(q.get("power")).get("ranged") or 0) for q in rng_sq)
     from planner_beast_posture import BEAST_MELEE_CLEAR, line_beast
     mbar = max(bar, BEAST_MELEE_CLEAR) if line_beast(t) else bar   # (FB round) no melee into its line at even odds
+    out["mbar"] = mbar          # (item1) the melee bar, for the hunt's held verdict (planner_beast_commit)
     if not nm and full["ratio"] >= mbar:
         out.update(tactic="melee", goal="melee", ready=True,
                    why=f"the squads {full['army']:.0f} against its {need:.0f}: about even or better")

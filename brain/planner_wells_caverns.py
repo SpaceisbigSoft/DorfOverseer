@@ -260,7 +260,7 @@ def shaft_water_short(s: dict, gates: list, cfg: dict | None = None) -> str:
     return ", ".join(why)
 
 
-def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list) -> None:
+def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list, memory=None) -> None:
     """(group 2) The shaft gates by the bridge's verdict: shut where it finds a
     danger (its watcher has most likely done it already), opened where it
     finds none and the gate's hold (shut a day at least, the danger away
@@ -277,8 +277,12 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list)
     # near any shaft into it, or one unseen there) keeps the shaft shut, short
     # of water or not, whatever the watcher's per-shaft distance; only a dwarf
     # dying of thirst with no other water opens one: the farthest from it
-    from planner_shaft_guard import guard_distance, shaft_layer_guard, shaft_thirst_lethal
+    from planner_shaft_guard import (guard_distance, shaft_layer_guard, shaft_thirst_lethal, shaft_switches,
+                                     shaft_switch_expect)
     guard = shaft_layer_guard(s, gates)
+    # (item2 follow-up) each guarded shaft a Switch: shut at once, opened no
+    # sooner than its real-time hold after (C 29 Nov: shut 23:08:58, opened 42 s later)
+    switches = shaft_switches(s, memory, live, guard)
     linked = [x for x in live if x.get("gate") in ("open", "closed", "pulling")]
     lethal = shaft_thirst_lethal(s) if (short and guard) else ""
     spare = None
@@ -316,6 +320,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list)
         if dry_on and not short:
             act["dry"] = False
         proposals.append(Proposal("well_shaft", act, why, 2))
+        shaft_switch_expect(switches)
         return
     opens, far, held, guarded = [], [], [], []
     for x in shut_now:
@@ -396,6 +401,7 @@ def _shaft_turn(s: dict, gates: list, build: list, proposals: list, notes: list)
         why += "; " + words
     pri = 2 if (far or short or (unmarked and not opens)) else 3
     proposals.append(Proposal("well_shaft", act, why, pri))
+    shaft_switch_expect(switches)
 
 
 def cavern_danger(s: dict, wells: list | None = None, radius: int = SHAFT_DANGER_TILES) -> str:

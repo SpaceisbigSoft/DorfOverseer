@@ -1,0 +1,114 @@
+"""(0.105.147, Phase 14 §5 step 0) The quiet-rule check: a target the fort
+keeps missing while the rule that owns it has not acted for QUIET_DAYS game
+days. No tokens.
+
+Why (A's AI year, judged 29 Nov, Work\\ai-year-A-judgement.md): the
+strategist's three real findings in 236,566 tokens were all one kind of gap,
+a rule gone quiet while its target stayed unmet: 0 bolts at war (`arms`
+quiet 43 game days), 26-30 dwarves barefoot (`comfort` quiet ~150 days), 0
+books in the library. This check would have caught all three for nothing,
+and its lines are the offline rule-writer's input (handoff-ai.md §5).
+
+Each target: an id, the rules that own it (memory.last_fired: the last tick
+each acted or was refused), and a check(s, cfg) -> words when unmet, else
+"". A target unmet with every owner quiet QUIET_DAYS (since the later of
+"first seen unmet" and the owners' last act) gives one note a cycle,
+"quiet rule: ...", and its record in memory.quiet_rules {id: {since,
+told}} (`told`: the tick it was first said, for the journal and the
+rule-writer's reader). Met again: the record goes.
+
+    quiet_notes(s, memory, cfg, notes) -> list of {id, rules, days, why}
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core_base import TICKS_PER_DAY, abs_tick
+
+QUIET_DAYS = 14
+
+
+def _bolts(s: dict, cfg: dict) -> str:
+    """A crossbow squad with under half its bolts."""
+    mil = _d(s.get("military"))
+    g = _d(mil.get("gear"))
+    if "bolts" not in g:
+        return ""
+    members = sum(int(q.get("members") or 0) for q in _l(mil.get("squads"))
+                  if isinstance(q, dict) and "crossbow" in str(q.get("ai_uniform") or "").lower())
+    if members <= 0:
+        return ""
+    want = members * int(cfg.get("bolts_per_soldier", 50))
+    have = int(g.get("bolts") or 0)
+    if have * 2 >= want:
+        return ""
+    return f"{have} bolts for {members} crossbow soldiers ({want} wanted)"
+
+
+def _shoes(s: dict, cfg: dict) -> str:
+    """Barefoot citizens over the comfort rule's own bar."""
+    cl = _d(_d(s.get("needs")).get("clothing"))
+    if not cl:
+        return ""
+    citizens = max(1, int(cl.get("citizens") or _d(s.get("dwarves")).get("total") or 1))
+    barefoot = int(_d(cl.get("without")).get("shoes") or 0)
+    if barefoot < max(3, citizens * float(cfg.get("barefoot_share", 0.05))):
+        return ""
+    return f"{barefoot} of {citizens} citizens barefoot"
+
+
+def _books(s: dict, cfg: dict) -> str:
+    """A library with no books."""
+    rows = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict)
+            and e.get("type") == "LIBRARY" and not e.get("inactive")]
+    if not rows or any(e.get("books") for e in rows) or "books" not in rows[0]:
+        return ""
+    return "the library has no books"
+
+
+TARGETS = (
+    {"id": "bolts", "rules": ("arms",), "check": _bolts},
+    {"id": "shoes", "rules": ("comfort",), "check": _shoes},
+    {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars"), "check": _books},
+)
+
+
+def quiet_notes(s: dict, memory, cfg: dict, notes: list) -> list:
+    """The targets unmet while their rules stayed quiet QUIET_DAYS: a note each."""
+    if memory is None:
+        return []
+    try:
+        now = abs_tick(s)
+    except (KeyError, TypeError):
+        return []
+    if not isinstance(now, int):
+        return []
+    rec = getattr(memory, "quiet_rules", None)
+    if not isinstance(rec, dict):
+        rec = {}
+    fired = _d(getattr(memory, "last_fired", None))
+    days_bar = cfg.get("quiet_rule_days", QUIET_DAYS)
+    out = []
+    for t in TARGETS:
+        try:
+            why = t["check"](s, cfg)
+        except Exception:  # noqa: BLE001  (a check never stops the cycle)
+            why = ""
+        if not why:
+            rec.pop(t["id"], None)
+            continue
+        r = rec.setdefault(t["id"], {"since": now})
+        if not isinstance(r.get("since"), int) or r["since"] > now:
+            r["since"] = now
+        acts = [fired.get(x) for x in t["rules"] if isinstance(fired.get(x), int) and fired.get(x) <= now]
+        start = max([r["since"]] + acts)
+        days = (now - start) // TICKS_PER_DAY
+        if days < days_bar:
+            continue
+        r.setdefault("told", now)
+        rules = ", ".join(t["rules"])
+        notes.append(f"quiet rule: {why}, and {rules} {'has' if len(t['rules']) == 1 else 'have'} not acted "
+                     f"for {days} game days (the rule-writer's input; nothing is done about it here)")
+        out.append({"id": t["id"], "rules": list(t["rules"]), "days": days, "why": why})
+    memory.quiet_rules = rec
+    return out

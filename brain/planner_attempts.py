@@ -58,6 +58,19 @@ LEDGER_BACKSTOP_MAX_MINUTES = 720
 LEDGER_KEEP = 24
 LEDGER_WHY_MAX = 80
 LEDGER_FORGET_DAYS = 2 * 336
+# (item7) bounded by design, not by luck: the ledger's own text at most LEDGER_BYTES
+# (the working memory's 32 KB holds it beside the refusal streaks and the dead); each
+# record's strings capped (_fit), so LEDGER_KEEP records of the longest kind fit; one
+# rule's settled records (done, or a hold over) at most LEDGER_RULE_SETTLED, so a
+# chatty rule doesn't push out the others' history. Pruned oldest first, settled
+# before open (a hold running, a streak counting); an open record goes only when the
+# open ones alone pass the caps, the one ending first first.
+LEDGER_BYTES = 6000
+LEDGER_RULE_SETTLED = 4
+LEDGER_LABEL_MAX = 48
+LEDGER_TARGET_MAX = 32
+LEDGER_TYPE_MAX = 32
+LEDGER_RULE_MAX = 24
 NO_EFFECT_WORDS = "done, nothing changed"
 TARGET_KEYS = ("building_id", "project_id", "zone_id", "entrance_id", "site_id", "pile_id", "location_id",
                "squad_id", "unit_id", "item_id", "workshop")
@@ -256,8 +269,12 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
     if out == "none" and old.get("o") == "ok" and old.get("ns"):
         old = dict(old, o="none", s=old["ns"], n=old["ns"], w=old.get("nw"))
     fp = fingerprint(p, state, why)
-    rec = {"type": a.get("type") or old.get("type"), "l": _label(a) if a else old.get("l", ""),
-           "o": out, "t": target, "at": now}
+    rule = str(getattr(p, "rule", "") or old.get("r") or "")[:LEDGER_RULE_MAX]
+    rec = {"type": _cut(a.get("type") or old.get("type"), LEDGER_TYPE_MAX),
+           "l": _cut(_label(a) if a else old.get("l", ""), LEDGER_LABEL_MAX),
+           "o": out, "t": _cut(target, LEDGER_TARGET_MAX), "at": now}
+    if rule:
+        rec["r"] = rule
     if out == "ok":
         rec.update(n=0, s=0)
         if old.get("o") == "none" or (old.get("o") == "ok" and old.get("ns")):
@@ -271,7 +288,7 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
             and old.get("f", {}) == fp)
     s = int(old.get("s") or 0) + 1 if same else 1
     n = int(old.get("n") or 0) + 1 if old.get("o") not in (None, "ok") else 1
-    rec.update(w=why, n=n, s=s)
+    rec.update(w=_cut(why, LEDGER_WHY_MAX), n=n, s=s)
     if fp:
         rec["f"] = fp
     sure = out in ("refused", "error") and not (out == "error" and why.startswith("no reply"))
@@ -302,21 +319,71 @@ def _real(state, minutes) -> int:
     return real_ticks(state, minutes)
 
 
+def _cut(v, most: int):
+    """A record's string capped (None stays None; other values as text)."""
+    if v is None:
+        return None
+    return v[:most] if isinstance(v, str) else str(v)[:most]
+
+
+def _holding(v: dict, now: int) -> bool:
+    return isinstance(v.get("u"), int) and now < v["u"]
+
+
+def ledger_open(v, now: int) -> bool:
+    """(item7) An open attempt: a hold still running, or a failure streak still
+    counting (a "none" streak carried through an ok too). The rest is settled:
+    done, or a hold that is over."""
+    v = _d(v)
+    if _holding(v, now):
+        return True
+    if v.get("o") == "ok":
+        return bool(v.get("ns"))
+    # an unsure failure counting its streak (no hold yet): open while it was tried lately
+    return (v.get("o") in ("refused", "error", "none") and int(v.get("s") or 0) > 0
+            and not isinstance(v.get("u"), int) and isinstance(v.get("at"), int)
+            and now - v["at"] <= LEDGER_MAX_DAYS * TICKS_PER_DAY)
+
+
+def ledger_bytes(book) -> int:
+    """The ledger's size as the save writes it (memstore.encode: sorted, compact, ASCII)."""
+    return len(json.dumps(book, sort_keys=True, separators=(",", ":"), ensure_ascii=True, default=str))
+
+
 def _ledger_prune(book: dict, now: int, cfg) -> None:
+    """(item7) The ledger kept within its caps by design: records past
+    LEDGER_FORGET_DAYS (or from a later time: an older save) forgotten; each
+    rule's settled records at most LEDGER_RULE_SETTLED (its oldest go); then,
+    while over LEDGER_KEEP records or LEDGER_BYTES of text, the settled ones
+    first (done before a hold that is over, oldest first), and only then the
+    open ones, the one ending first first (a streak's backstop is kept longest)."""
     forget = int(_lc(cfg, "LEDGER_FORGET_DAYS")) * TICKS_PER_DAY
     for k in [k for k, v in book.items()
               if not isinstance(v, dict) or not isinstance(v.get("at"), int) or not 0 <= now - v["at"] <= forget]:
         book.pop(k, None)
-    most = int(_lc(cfg, "LEDGER_KEEP"))
-    if len(book) > most:
-        # the oldest done (ok) records go first, then the oldest of the rest; of the holds still
-        # running, the one ending first goes first (a streak's backstop is kept longest)
-        def rank(k):
-            v = book[k]
-            holding = isinstance(v.get("u"), int) and now < v["u"]
-            return (holding, v.get("o") != "ok", v["u"] if holding else v["at"])
-        for k in sorted(book, key=rank)[:len(book) - most]:
+
+    def rank(k):
+        v = book[k]
+        if ledger_open(v, now):
+            return (2, v["u"] if _holding(v, now) else v["at"], k)
+        return (0 if v.get("o") == "ok" else 1, v["at"], k)
+
+    per_rule = int(_lc(cfg, "LEDGER_RULE_SETTLED"))
+    settled: dict = {}
+    for k in sorted(book, key=lambda k: (-book[k]["at"], k)):        # newest first
+        v = book[k]
+        if not ledger_open(v, now):
+            settled.setdefault(str(v.get("r") or v.get("type") or ""), []).append(k)
+    for keys in settled.values():
+        for k in keys[per_rule:]:
             book.pop(k, None)
+    most = int(_lc(cfg, "LEDGER_KEEP"))
+    cap = int(_lc(cfg, "LEDGER_BYTES"))
+    order = sorted(book, key=rank)
+    while order and len(book) > most:
+        book.pop(order.pop(0), None)
+    while order and ledger_bytes(book) > cap:      # at most LEDGER_KEEP records: cheap
+        book.pop(order.pop(0), None)
 
 
 def ledger_wait(memory, p, state, now: int, cfg=None):

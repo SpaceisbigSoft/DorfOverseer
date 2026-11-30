@@ -26,8 +26,9 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core_base import TICKS_PER_YEAR, TICKS_PER_DAY
 
-__all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "shaft_layer",
-           "shaft_layer_guard", "shaft_thirst_lethal", "guard_distance", "remember_shaft_beasts", "shaft_gates"]
+__all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "SHAFT_BEAST_CLEAR_S",
+           "SHAFT_GUARD_HOLD_S", "SHAFT_GUARD_HOLD_CYCLES", "shaft_layer", "shaft_layer_guard", "shaft_thirst_lethal",
+           "guard_distance", "remember_shaft_beasts", "shaft_gates", "shaft_switches", "shaft_switch_expect"]
 
 # (item16) B (24 Nov 23:25-23:35): the flier Urnut in Cavern1 left
 # others_on_map.threats for minutes at a time (it flew over cavern tiles the
@@ -42,6 +43,26 @@ __all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HO
 # least (no flapping), but for a dwarf dying of thirst (the farthest shaft).
 SHAFT_BEAST_MEMORY_DAYS = 2
 SHAFT_GUARD_HOLD_TICKS = TICKS_PER_DAY
+
+# (item2 follow-up) C (29 Nov 23:08:58): The Acrid Beaches, a forgotten beast
+# unseen in Cavern1, shut wells 28, 36, 54, 112 and 129; 42 s later (about 3000
+# ticks: more than the day's hold and the two days' memory, in game time) the
+# five were opened "no danger near the cavern well now" while it lived; it came
+# up and killed at 23:11. Game days pass in seconds at speed, so both holds are
+# kept in REAL time too:
+#   * a remembered beast is forgotten only when told dead, seen caged or seen out
+#     of the caverns, or when it hasn't been seen anywhere (threats, the hidden
+#     great ones, deep.unseen) for SHAFT_BEAST_MEMORY_DAYS game days AND
+#     SHAFT_BEAST_CLEAR_S real seconds (its layer confirmed clear that long);
+#     seen again in its layer (a walker as much as a flier), it still keeps
+#     every shaft into that layer shut;
+#   * each guarded shaft is a Switch ("shaft_guard:<project id>", planner_switch):
+#     shut at once, opened no sooner than SHAFT_GUARD_HOLD_S real seconds (and
+#     SHAFT_GUARD_HOLD_CYCLES cycles) after the guard shut it.
+SHAFT_BEAST_CLEAR_S = 1800
+SHAFT_GUARD_HOLD_S = 900
+SHAFT_GUARD_HOLD_CYCLES = 2
+SHAFT_DEAD_KEEP = 20             # beasts told dead, kept so a stale deep.unseen row doesn't bring one back
 
 
 SHAFT_LAYER_FLIER_TILES = 60     # (item2) a seen flier great beast this near (across) any shaft into its
@@ -189,6 +210,29 @@ def _now(s: dict):
     return None
 
 
+def _wall(s: dict) -> float:
+    from planner_switch import wall_now
+    return wall_now(s)
+
+
+def _forgotten(b: dict, now: int, wall: float) -> bool:
+    """(item2 follow-up) A remembered beast's layer clear long enough: unseen
+    SHAFT_BEAST_MEMORY_DAYS game days AND SHAFT_BEAST_CLEAR_S real seconds (a
+    record with no wall time: game days alone, as before); a last sighting
+    over a day ahead of now (an older save loaded): forgotten too."""
+    seen = b.get("seen")
+    if not isinstance(seen, int) or seen - now > TICKS_PER_DAY:
+        return True
+    if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
+        return False
+    w = b.get("wall")
+    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= SHAFT_BEAST_CLEAR_S or wall < w
+
+
+def _dead_ids(mem: dict) -> set:
+    return {i for i in _l(_d(mem).get("dead")) if isinstance(i, int)}
+
+
 def _visible_ids(s: dict) -> set:
     """The units the report sees now (a threat row): judged by the live rules."""
     return {th.get("id") for th in _l(_d(s.get("others_on_map")).get("threats"))
@@ -203,19 +247,26 @@ def _remembered(s: dict, live: list, layer_of: dict, by_layer: dict, mem: dict, 
     if now is None:
         return
     visible = _visible_ids(s)
+    wall = _wall(s)
     for key, b in sorted(_d(mem.get("beasts")).items()):
         if not isinstance(b, dict) or not isinstance(b.get("seen"), int):
             continue
-        if b.get("id") in visible or now - b["seen"] > SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
+        if _forgotten(b, now, wall) or b.get("id") in _dead_ids(mem):
             continue
         layer = str(b.get("layer") or "")
         if not layer.startswith("Cavern"):
             continue
         name = str(b.get("name") or "a great beast")
-        days = (now - b["seen"]) / TICKS_PER_DAY
-        ago = "just now" if days < 0.1 else f"{days:.1f} days ago"
-        why = (f"{name} (in {layer}, out of sight, last seen {ago}: remembered "
-               f"{SHAFT_BEAST_MEMORY_DAYS} days unless seen dead or gone)")
+        if b.get("id") in visible:
+            # (item2 follow-up) seen again in its layer: still a live beast there,
+            # whatever the live rules make of its distance or its walk
+            why = (f"{name} (seen in {layer}, remembered since it kept the shafts shut: kept shut until it is "
+                   "seen dead, caged or out of the caverns)")
+        else:
+            days = (now - b["seen"]) / TICKS_PER_DAY
+            ago = "just now" if days < 0.1 else f"{days:.1f} days ago"
+            why = (f"{name} (in {layer}, out of sight, last seen {ago}: remembered until seen dead or gone, "
+                   f"or unseen {SHAFT_BEAST_MEMORY_DAYS} days and {SHAFT_BEAST_CLEAR_S // 60} minutes)")
         for x in (by_layer.get(layer) or [x for x in live if not layer_of[x["project_id"]]]):
             mark(x, {"name": name, "why": why, "pos": None, "id": b.get("id"), "remembered": True})
     for x in live:
@@ -246,18 +297,25 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
     beasts = {k: dict(v) for k, v in _d(mem.get("beasts")).items() if isinstance(v, dict)}
     held = {k: v for k, v in _d(mem.get("held")).items() if isinstance(v, int)}
     dead = {e.get("unit_id") for e in (events or []) if isinstance(e, dict) and e.get("kind") == "death"}
+    dead_list = [i for i in _l(mem.get("dead")) if isinstance(i, int)]
+    dead_list += [i for i in dead if isinstance(i, int) and not isinstance(i, bool) and i not in dead_list]
+    dead_all = set(dead_list)
+    wall = _wall(s)
     gates = shaft_gates(s)
     # the live guard first (no memory): the beasts that keep a shaft shut now
     live = shaft_layer_guard(s, gates, mem={})
     for info in live.values():
         bid = info.get("id")
-        if isinstance(bid, int) and not isinstance(bid, bool):
+        if isinstance(bid, int) and not isinstance(bid, bool) and bid not in dead_all:
             b = beasts.setdefault(str(bid), {"id": bid})
             b.update(name=info.get("name"), layer=info.get("layer") or b.get("layer") or "", seen=now,
-                     guarded=now)
-    # seen anywhere: the threats (caged or out of the caverns: forgotten), the hidden ones
+                     wall=wall, guarded=now)
+    # seen anywhere: the threats (caged or out of the caverns: forgotten), the hidden
+    # ones, and (item2 follow-up) the full report's deep.unseen: the fort's own
+    # knowledge of the beast on the map (0.105.144 kept the hunt's record by it)
     om = _d(s.get("others_on_map"))
-    for th in _l(om.get("threats")) + _l(om.get("hidden_great")):
+    from planner_unseen import unseen_great
+    for th in _l(om.get("threats")) + _l(om.get("hidden_great")) + list(unseen_great(s)):
         if not isinstance(th, dict) or str(th.get("id")) not in beasts:
             continue
         b = beasts[str(th.get("id"))]
@@ -265,16 +323,16 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
         if th.get("caged") or (lay and not lay.startswith("Cavern")):
             beasts.pop(str(th.get("id")), None)
             continue
-        b["seen"] = now
+        b["seen"], b["wall"] = now, wall
         if lay:
             b["layer"] = lay
     for k in list(beasts):
         b = beasts[k]
-        seen = b.get("seen")
-        if (b.get("id") in dead or not isinstance(seen, int)
-                or now - seen > SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY or seen - now > TICKS_PER_DAY):
+        if not isinstance(b.get("wall"), (int, float)) or isinstance(b.get("wall"), bool):
+            b["wall"] = wall             # a record from before the wall clock: its real-time clear starts now
+        if b.get("id") in dead_all or _forgotten(b, now, wall):
             beasts.pop(k)
-    rec = {"beasts": beasts, "held": held}
+    rec = {"beasts": beasts, "held": held, "dead": dead_list[-SHAFT_DEAD_KEEP:]}
     guard = shaft_layer_guard(s, gates, mem=dict(rec, held={}))
     for pid in guard:
         held.setdefault(str(pid), now)
@@ -283,8 +341,49 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
             if not (0 <= now - held[k] < SHAFT_GUARD_HOLD_TICKS):
                 held.pop(k)
     rec = {"beasts": dict(sorted(beasts.items())[-20:]), "held": held}
+    if dead_list:
+        rec["dead"] = dead_list[-SHAFT_DEAD_KEEP:]
     memory.shaft_beasts = rec
     return rec
+
+
+def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None = None) -> dict:
+    """(item2 follow-up) Each linked shaft's guard as a Switch
+    ("shaft_guard:<project id>"): on (kept shut) at once when the guard marks
+    it; off (free to open) only SHAFT_GUARD_HOLD_S real seconds and
+    SHAFT_GUARD_HOLD_CYCLES cycles after it was shut. A shaft the Switch
+    still holds is added to `guard` (marked held). Memory only read; returns
+    {project_id: Switch}, empty without memory."""
+    if memory is None:
+        return {}
+    from planner_switch import Switch
+    cfg = _d(cfg)
+    hold_s = cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S)
+    out: dict = {}
+    for x in gates:
+        pid = x.get("project_id") if isinstance(x, dict) else None
+        if not isinstance(pid, int) or x.get("cancelled") or x.get("gate") not in ("open", "closed", "pulling"):
+            continue
+        sw = Switch(memory, "shaft_guard", pid, hold_s=hold_s, hold_cycles=SHAFT_GUARD_HOLD_CYCLES)
+        want = pid in guard
+        st = sw.decide(want, s, emergency=True if want else None)
+        if st is True and not want:
+            guard[pid] = {"name": "the great beast it was shut for", "layer": shaft_layer(s, x), "pos": None,
+                          "held": True, "switch": True,
+                          "why": (f"the great beast it was shut for (kept shut {int(sw.hold_s) // 60} minutes of real "
+                                  f"time at least, {int(sw.wait_s + 0.999)} s yet: no flapping)")}
+        out[pid] = sw
+    return out
+
+
+def shaft_switch_expect(switches: dict) -> None:
+    """(item2 follow-up) The well_shaft proposal made this cycle carries each
+    shaft's Switch state: booked (record) when it goes. Only a change is booked
+    (a shut kept shut keeps the time it was shut)."""
+    for sw in switches.values():
+        last = sw.record().get("on")
+        if (sw.state is True and last is not True) or (sw.state is False and last is True):
+            sw.expect("well_shaft", {"type": "well_shaft"})
 
 
 def shaft_thirst_lethal(s: dict) -> str:
