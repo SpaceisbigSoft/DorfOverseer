@@ -257,7 +257,20 @@ def snapshot(recipe, s: dict, action: dict | None = None, cfg: dict = PLANNER_CO
             "fuel": _fuel(s) if n["fuel"] else None,
             "workshop": (None if not shop or not known else
                          (0 if not _has_shop(b, shop) else _free_shops(shop, s))),
+            # (fix148 O3) built workshops of the kind, free or not: a new one is a
+            # change, a busy one coming free is not
+            "shops": None if not shop or not known else _shops_built(shop, s, b),
             "labour": _holders(n["labour"], s) if n["labour"] else None}
+
+
+def _shops_built(shop: str, s: dict, b: dict) -> int | None:
+    """Built workshops of the kind (None: the report doesn't list that kind)."""
+    if not _has_shop(b, shop):
+        return 0
+    kinds = SHOP_ALIASES.get(shop, (shop,))
+    rows = [w for w in _l(_d(s.get("order_desk")).get("workshops"))
+            if isinstance(w, dict) and str(w.get("type")) in kinds and w.get("built", True)]
+    return len(rows) if rows else None
 
 
 def _label(key: str) -> str:
@@ -334,7 +347,11 @@ def _book(memory) -> dict:
 
 
 def _changed(rec: dict, now_snap: dict) -> bool:
-    """The thing that was missing when the order was cancelled has grown."""
+    """The thing that was missing when the order was cancelled has grown.
+    (fix148 O3) Never once the same order got stuck twice running: the hold
+    then runs its time (pig_iron, smelt_ore placed again every ~15 min)."""
+    if int(_int(rec.get("n")) or 1) >= 2:
+        return False
     was = _d(rec.get("snap"))
     miss = rec.get("missing")
 
@@ -345,9 +362,11 @@ def _changed(rec: dict, now_snap: dict) -> bool:
         return b >= a * 1.25 + 1 if much else b > a
     if miss in ("inputs", "fuel", "workshop", "labour"):
         return up(miss)
-    # nothing visibly missing at the cancel: a workshop, fuel or a worker more,
-    # or a quarter more of the input (a log more among 600 isn't a change)
-    return up("workshop") or up("labour") or up("fuel") or up("inputs", much=True)
+    # nothing visibly missing at the cancel: a new workshop of the kind, or a
+    # quarter more of the input, fuel or workers (a log more among 600, a bar
+    # of fuel more or a busy workshop coming free isn't a change: fix148 O3)
+    return (up("shops") or up("inputs", much=True) or up("fuel", much=True)
+            or up("labour", much=True))
 
 
 def _miss_for(memory, recipe, material) -> dict | None:
@@ -443,10 +462,43 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
     if not why and o:
         from planner_core import order_job_state
         why = order_job_state(o)
+    # (fix148 O3) stuck again soon after the last time: counted (no lift at 2)
+    prev = _d(book["misses"].get(miss_key(recipe, material)))
+    n = 1
+    if isinstance(prev.get("tick"), int) and 0 <= now - prev["tick"] < int(cfg.get("stuck_again_days", 90)) * TICKS_PER_DAY:
+        n = int(_int(prev.get("n")) or 1) + 1
     book["misses"][miss_key(recipe, material)] = {
         "tick": now, "missing": chk.get("missing"), "what": str(why or "")[:160],
-        "snap": snapshot(recipe, s, act, cfg)}
+        "snap": snapshot(recipe, s, act, cfg), "n": n}
     # bounded: the oldest dropped past 200 recipes
     if len(book["misses"]) > 200:
         for k in sorted(book["misses"], key=lambda k: _d(book["misses"][k]).get("tick") or 0)[:-200]:
             book["misses"].pop(k, None)
+
+
+def drink_fruit_rule(s: dict, memory, proposals: list) -> None:
+    """(0.99.5) An AI fruit brew with no fermentable fruit only ties up the
+    stills (each job is made, then cancelled): cancel it. (fix148 O4) The
+    bridge counts only fruit no job holds (brewable_growths), so the brew's
+    own jobs read as "no fruit" and the drink rule's new order was cancelled
+    at once (orders 2291-2302 in 7 min): an order with jobs open, or any while
+    the drink rule ordered lately (a game day, at least 5 real minutes), is
+    left be. The cancel is "stuck": the drink rule's stuck wait then applies."""
+    from planner_core import Proposal, abs_tick
+    import planner_backoff
+    if _d(s.get("supplies")).get("brewable_growths") != 0:
+        return
+    lf = _d(getattr(memory, "last_fired", None)).get("drink")
+    grace = max(TICKS_PER_DAY, planner_backoff.real_ticks(s, 5))
+    if isinstance(lf, int) and 0 <= abs_tick(s) - lf < grace:
+        return
+    for o in _l(s.get("orders")):
+        if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") == "brew_drink_from_fruit"
+                and (o.get("amount_left") or 0) > 0 and isinstance(o.get("id"), int)
+                and not int(_int(_d(o.get("jobs")).get("n")) or 0) > 0):
+            growths = _d(s.get("stocks")).get("plant_growths", 0)
+            proposals.append(Proposal("drink_fruit", {"type": "cancel_work_order", "order_id": o["id"],
+                                                      "stuck": "brew_drink_from_fruit"},
+                                      f"no fruit a still can brew ({growths} growths, none fermentable): "
+                                      "cancel the fruit brew, its jobs only tie up the stills", 2))
+            break
