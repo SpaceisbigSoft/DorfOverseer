@@ -36,11 +36,13 @@ from digest import _d, _l
 
 __all__ = ["LINE_KINDS", "BEAST_MELEE_CLEAR", "line_beast", "clear_bar", "line_ids", "clear_odds",
            "line_posture", "fight_on", "melee_on", "line_levels", "station_words",
-           "NO_ANSWER_ALL_OUT_DAYS", "bad_traits", "no_answer_stage", "no_answer", "all_out_ids"]
+           "NO_ANSWER_ALL_OUT_DAYS", "NO_ANSWER_CALL_OFFS", "bad_traits", "no_answer_stage", "no_answer",
+           "all_out_ids"]
 
 LINE_KINDS = ("ForgottenBeast",)    # titans came at the surface and died within a minute (1-2 dead at most)
 BEAST_MELEE_CLEAR = 2.0
 NO_ANSWER_ALL_OUT_DAYS = 2.0        # (FB fix) a clean beast inside with no ranged answer: melee at the choke, all-out after this
+NO_ANSWER_CALL_OFFS = 2             # (FB fix 2) a no-answer all-out called off for its losses this often: hold for good while it lives
 NO_ANSWER_STALE_DAYS = 3            # (FB fix) its record unjudged this long (no cycles; a reload back in time): its wait begins again
 
 
@@ -138,6 +140,17 @@ def line_posture(s: dict, memory, threats: dict, great, fight: bool, verdict: st
     if (isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast
             and not any(line_beast(t) and beast_inside(s, t) for t in threats.values())):
         memory.line_beast = {}
+    elif isinstance(getattr(memory, "line_beast", None), dict) and memory.line_beast:
+        # (FB fix 2) still inside, the fight the military rules' own (the resumed
+        # all-out as a melee fight going): the record stays judged, so when that
+        # fight lapses the no-answer stage goes on where it was (not a new wait
+        # and the squads called back: a slow alternation)
+        # (only while judged without a gap: days with no cycles, or a reload back
+        # in time, still begin its wait again in no_answer)
+        from planner_core import TICKS_PER_DAY, abs_tick
+        seen, now = memory.line_beast.get("seen"), abs_tick(s)
+        if isinstance(seen, int) and 0 <= now - seen <= NO_ANSWER_STALE_DAYS * TICKS_PER_DAY:
+            memory.line_beast["seen"] = now
     if fight and lg:
         ok, why = clear_odds(info, cfg, going=fight_on(s, memory, cfg, lg))
         if not ok:
@@ -259,6 +272,19 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
     since_b = {k: v for k, v in since_b.items() if k in keep}
     stage_b = {}
     co = _d(getattr(memory, "called_off", None))
+    # (FB fix 2, the re-verification's 1) one owner: the military rules' call-off
+    # recall (planner_military) pulls back squads on a called-off beast, and the
+    # all-out here only begins again once its wait is over, by taking the beast
+    # off the called-off list (a new fight: its soldiers counted from now, so a
+    # loss calls it off again with a fresh tick). Counted per beast: after
+    # NO_ANSWER_CALL_OFFS call-offs the melee squads hold the choke for good.
+    offs_raw = _d(getattr(memory, "beast_offs", None))
+    offs = {k: dict(v) for k, v in offs_raw.items()
+            if isinstance(v, dict) and str(k).lstrip("-").isdigit() and int(k) in threats}
+    try:
+        k_max = int((cfg or {}).get("beast_no_answer_call_offs", NO_ANSWER_CALL_OFFS))
+    except (TypeError, ValueError):
+        k_max = NO_ANSWER_CALL_OFFS
     allout = set()
     melee = [q for q in squads if isinstance(q, dict) and can_fight(q, cfg) and not shoots(q)
              and not int(q.get("orders") or 0) > int(q.get("ai_orders") or 0) and q.get("id") not in ordered]
@@ -266,7 +292,23 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
         t = threats[i]
         since = since_b.setdefault(str(i), now)
         off_tick = co.get(str(i)) if off and i in off else None
-        stage, why = no_answer_stage(s, memory, cfg, t, since, off_tick if isinstance(off_tick, int) else None)
+        off_tick = off_tick if isinstance(off_tick, int) else None
+        ob = offs.setdefault(str(i), {"n": 0, "last": None})
+        if off_tick is not None and ob.get("last") != off_tick:
+            ob["n"], ob["last"] = int(ob.get("n") or 0) + 1, off_tick     # a new call-off for its losses
+        if int(ob.get("n") or 0) >= k_max and not bad_traits(t):     # (also once taken off the list elsewhere)
+            stage, why = "hold", (f"its fight was called off {ob['n']} times for its losses: the melee squads "
+                                  "hold the choke while it lives (no more all-outs)")
+        else:
+            stage, why = no_answer_stage(s, memory, cfg, t, since, off_tick)
+        if stage == "all_out" and off_tick is not None:
+            # the wait after a call-off is over: a new all-out, its losses counted from now
+            co.pop(str(i), None)
+            try:
+                memory.called_off = co
+                memory.fight = {}
+            except Exception:  # noqa: BLE001
+                pass
         stage_b[str(i)] = stage
         name = t.get("name") or "a forgotten beast"
         if stage == "wait":
@@ -311,6 +353,7 @@ def no_answer(s: dict, memory, cfg: dict, threats: dict, ids, squads: list, orde
     if memory is not None:
         try:
             memory.line_beast = {"since": since_b, "stage": stage_b, "seen": now} if since_b else {}
+            memory.beast_offs = {k: v for k, v in offs.items() if int(v.get("n") or 0) > 0}
         except Exception:  # noqa: BLE001
             pass
     return allout
