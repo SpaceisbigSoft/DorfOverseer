@@ -110,18 +110,24 @@ def note_switch(p, r, state, memory) -> None:
     a = getattr(p, "action", None)
     if not isinstance(a, dict):
         return
+    # (item2) every switch the proposal carries is booked (one proposal can carry
+    # several: the shaft guard's well_shaft action, one switch a shaft), each
+    # key once: its latest expect
+    done: set = set()
     for key, on, rule, match, by in reversed(_pending(memory)):     # the latest first
+        if key in done:
+            continue
         if (rule is None or rule == getattr(p, "rule", None)) and all(a.get(k) == v for k, v in match.items()):
             b = _book(memory, create=True)
             if b is None:
                 return
+            done.add(key)
             b[key] = {"on": on, "at": wall_now(state), "c": cycle_count(memory), "by": by}
             if len(b) > SWITCH_KEEP + 1:
-                old = sorted((k for k in b if k not in (key, CYCLE_KEY)),
+                old = sorted((k for k in b if k not in done and k != CYCLE_KEY),
                              key=lambda k: b[k].get("at") if isinstance(b[k], dict) and _num(b[k].get("at")) else 0)
                 for k in old[:len(b) - SWITCH_KEEP - 1]:
                     b.pop(k, None)
-            return
 
 
 class Switch:
