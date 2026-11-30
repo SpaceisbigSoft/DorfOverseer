@@ -15,6 +15,17 @@ by digest.age_merged).
 An emergency step always goes: an EMERGENCY rule, a release or a stop, a
 step that makes a work safe (hold_classes.SAFE_FLAGS) and every defence step
 (hold_classes.step_class).
+
+(item7) A guarded function that makes the steps of several rules (RULE_READS:
+`_military_rules` reads some 21 sections) holds only the steps of the rules
+that read the failed or stale section: its map gives each rule's sections
+(its "__base__" ones count for every rule); a rule the map doesn't name is
+held for any section the function read (the safety default). And a
+time-critical section from the kept report (report_keep.KEPT_CRITICAL: threats,
+squads, gates, the beasts below ...) older than one game hour or three real
+minutes (perf.kept_age) is stale: a rule that read it has its steps that name
+ids or tiles held ("held: <rule> read section <name> kept ... (stale)"), told
+apart from a failed (unread) one.
 """
 
 from __future__ import annotations
@@ -34,6 +45,25 @@ PLANNER_CONFIG.update({k: v for k, v in READ_GUARD_CONFIG.items() if k not in PL
 # rules that judge a failed section themselves (their step on it is deliberate):
 # hospital_burrow runs on the burrow's own status when `health` failed
 OWN_GUARD_RULES = frozenset({"hospital_burrow"})
+
+# (item7) the guarded functions that make several rules' steps: rule -> the
+# report sections its steps are built from ("__base__": read for every rule).
+# Only the rules named here are freed from the others' sections; a rule left
+# out is held for any failed section the function read. _military_rules: its
+# defence steps (squad orders, training, gear, uniforms) are never held anyway
+# (hold_classes DEFENCE); the projects it asks (the bowyer's workshop, the
+# forge) are expansion steps and were held for any of its 21 sections
+RULE_READS = {
+    "_military_rules": {
+        # the squads, the threat picture (any_reach), the Rules tab, the date, the fort's size
+        "__base__": ("military", "others_on_map", "settings", "date", "dwarves"),
+        # planner_military_squads._ranged_squad_rule / crossbows_wanted / _bowyer_rule:
+        # the gear, wood and the bowyer's shop built or coming, the orders queued, quivers
+        "crossbow_shop": ("buildings", "projects", "stocks", "orders", "supplies"),
+        # the gear block: the forge built or planned, the workshops busy, picks held, orders queued
+        "arms_forge": ("buildings", "projects", "orders", "labor"),
+    },
+}
 
 # action fields that name a thing or a place in the game (a stale copy's id
 # or tile may be gone, taken or built over)
@@ -168,12 +198,53 @@ def _age(s: dict, name: str):
         return None
 
 
+def rule_sections(fn_name: str, rule) -> tuple | None:
+    """(item7) The sections a rule's steps read within a guarded function that
+    makes several rules' steps (RULE_READS), its base ones included; None when
+    the function has no map or the map doesn't name the rule (then every
+    section the function read counts)."""
+    m = RULE_READS.get(fn_name)
+    if not m or rule not in m or rule == "__base__":
+        return None
+    return tuple(m.get("__base__", ())) + tuple(m[rule])
+
+
+def kept_stale(s: dict, names, cfg=None) -> list:
+    """(item7) The time-critical sections among `names` whose copy came from
+    the kept report and is past the short limits (perf.kept_age;
+    report_keep.KEPT_CRITICAL), as (name, game days, real seconds or None),
+    by name. Stale, not unread: the section was read, a while ago."""
+    try:
+        import report_keep as rk
+    except Exception:  # noqa: BLE001
+        return []
+    p = s.get("perf") if isinstance(s, dict) else None
+    ages = p.get("kept_age") if isinstance(p, dict) and isinstance(p.get("kept_age"), dict) else {}
+    out = []
+    for k in sorted(x for x in names if isinstance(x, str) and x in rk.KEPT_CRITICAL):
+        a = ages.get(k)
+        if rk.critical_over(a, cfg):
+            out.append((k, a.get("days"), a.get("real_s")))
+    return out
+
+
+def _kept_words(k, days, real) -> str:
+    bits = []
+    if isinstance(days, (int, float)):
+        bits.append(f"{days * 24:.1f} game hours")
+    if isinstance(real, (int, float)):
+        bits.append(f"{real / 60:.1f} real minutes")
+    return f"{k} kept {' and '.join(bits) or 'a while'} ago (stale: read before, not since)"
+
+
 def hold(s: dict, read: set, proposals: list, before: set, cfg: dict, rule_name: str,
          notes: list, said: set) -> list:
     """The proposals list with the rule's new non-emergency proposals taken
     out when it read a failed section, or a section older than the cap for an
-    action that names ids or tiles. `before`: id() of the proposals there
-    before the rule ran. Each hold is said once a cycle (`said`)."""
+    action that names ids or tiles, or (item7) a time-critical section kept
+    past its short limit for such an action. `before`: id() of the proposals
+    there before the rule ran. Each hold is said once a cycle (`said`). A
+    function in RULE_READS holds a rule's step only for that rule's sections."""
     errors = s.get("_errors") if isinstance(s.get("_errors"), dict) else {}
     # a LISTED_ONLY section stays {"error": ...} (the rules read it through their
     # own guards): only a section swapped for its empty default reads as zero
@@ -186,7 +257,8 @@ def hold(s: dict, read: set, proposals: list, before: set, cfg: dict, rule_name:
             age = _age(s, k)
             if age is not None and age > cap:
                 stale.append((k, age))
-    if not failed and not stale:
+    kept = kept_stale(s, read, cfg)
+    if not failed and not stale and not kept:
         return proposals
     new = [p for p in proposals if id(p) not in before]
     if not new:
@@ -196,15 +268,21 @@ def hold(s: dict, read: set, proposals: list, before: set, cfg: dict, rule_name:
         rule = getattr(p, "rule", None) or rule_name
         if is_emergency(p) or rule in OWN_GUARD_RULES:
             continue
-        mine = [k for k in failed if k not in _filtered(p)]
+        own = rule_sections(rule_name, rule)          # (item7) None: every section read counts
+        mine = [k for k in failed if k not in _filtered(p) and (own is None or k in own)]
+        st = [x for x in stale if own is None or x[0] in own]
+        kp = [x for x in kept if own is None or x[0] in own]
         if mine:
             drop.append(p)
             msg = f"held: {rule} read failed section {mine[0]}"
-        elif stale and names_ids_or_tiles(p):
+        elif st and names_ids_or_tiles(p):
             drop.append(p)
-            k, age = stale[0]
+            k, age = st[0]
             msg = (f"held: {rule} read section {k} {age:g} game days old (past read_cache_cap_days {cap:g}) "
                    "for an action naming ids or tiles")
+        elif kp and names_ids_or_tiles(p):
+            drop.append(p)
+            msg = f"held: {rule} read section {_kept_words(*kp[0])} for an action naming ids or tiles"
         else:
             continue
         if msg not in said:
