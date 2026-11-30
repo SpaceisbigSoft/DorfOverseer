@@ -63,5 +63,14 @@ def _():
     assert code_has(t, 'h.update(stage="posting", squads=ids, posted=h.get("posted") if h.get("stage") == "posting" else now)')
 
 
+@test("the alarm stays up while the beast hunt posts its squads and while the seal is open for the fight")
+def _():
+    t = (ROOT / "brain" / "planner_threats.py").read_text(encoding="utf-8")
+    seg = t[t.index("def _beast_hunt("):t.index("STAIRISH = ")]
+    assert seg.count('proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]') == 2
+    i = seg.index("if todo:")
+    assert seg.rfind('if s.get("civ_alert"):', 0, i) > seg.index("posted = [i for i in ids")
+
+
 if __name__ == "__main__":
     finish()

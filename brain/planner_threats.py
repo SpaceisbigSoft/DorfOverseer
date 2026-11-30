@@ -1541,6 +1541,10 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
             notes.append(f"{who}: the seal opened for the fight is locked again ({why}); "
                          f"{_plan_words(plan)}")
             return False
+        if s.get("civ_alert"):
+            # (0.105.143) the alarm stays up while the seal is open for the fight (a worker
+            # going back down locks it again)
+            proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
         if plan["tactic"] == "melee" or h.get("tactic") == "melee":
             on = {x for q in able for x in _l(q.get("kill_ids"))}
             if b.get("id") not in on:
@@ -1594,6 +1598,11 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
         posted = [i for i in ids if sq[i].get("guarding")]
         todo = [i for i in ids if i not in posted]
         where = f"the fortifications by the cavern opening at x{e.get('x')} y{e.get('y')} z{e.get('z')}"
+    if s.get("civ_alert"):
+        # (0.105.143) C 29 Nov 21:54-22:05: the alarm had called the cavern workers up, the
+        # quiet rule lowered it while the squads walked to their post, the workers went back
+        # down and the hunt waited on them again: the alarm stays up while the squads post
+        proposals[:] = [p for p in proposals if p.action != {"type": "civ_alert", "on": False}]
     if todo:
         h.update(stage="posting", squads=ids, posted=h.get("posted") if h.get("stage") == "posting" else now)
         if plan["tactic"] == "melee":
