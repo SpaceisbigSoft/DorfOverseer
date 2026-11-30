@@ -102,7 +102,9 @@ def _():
     assert sl and sl[0].action["beast_zs"] == [[90, 100]] and not sl[0].action.get("shut_out"), sl
     assert sl[0].action["z1"] == 90 and sl[0].action["z2"] == 138, sl[0].action
     assert not alarm_on(props), props
-    assert any("none where it is" in n and "locked now" in n for n in notes), notes
+    # (fb-round workers) called up by the seal's recall, waited on the far wait
+    assert any("none where it is" in n and "calls them up" in n for n in notes), notes
+    assert sl[0].action.get("recall") is True and sl[0].action.get("recall_ticks") == pcs.RECALL_TICKS_FAR, sl
     # the beast's layer can't be told (a forgotten beast in the fort's levels): no beast_zs (the bridge's whole range)
     s = fort(dangers=[dict(BEAST, layer="between_layers")], down=[FISHER])
     sl = seals(run(s)[0])
@@ -129,15 +131,22 @@ def _():
     assert not seals(run(s)[0])
 
 
-@test("a beast that flies or breaks buildings: shut_out at once, the alarm raised for whoever is below")
+@test("a beast that flies or breaks buildings: (fb-round) the dwarves below called up and waited on "
+      "RECALL_TICKS_NEAR, the alarm raised; past it: shut_out")
 def _():
     for row in ({"id": 50, "flier": True}, {"id": 50, "destroyer": True}):
         s = fort(down=[KEEPER], threats=[row])
         props, notes, m = run(s)
         sl = seals(props)
-        assert sl and sl[0].action.get("shut_out") is True, (row, [(p.rule, p.action) for p in props])
-        assert ("flies" if row.get("flier") else "breaks buildings") in sl[0].reason, sl[0].reason
+        assert sl and not sl[0].action.get("shut_out"), (row, [(p.rule, p.action) for p in props])
+        assert sl[0].action.get("recall") is True and sl[0].action.get("recall_ticks") == pcs.RECALL_TICKS_NEAR, sl
+        assert sl[0].action.get("recall_near") == pcs.RECALL_NEAR_TILES, sl
         assert alarm_on(props), props
+        # the wait over: locked with shut_out (whoever is still below let back in later)
+        m.cavern_seal["wait"] = abs_tick(s) - pcs.RECALL_TICKS_NEAR - 10
+        props, notes, m = run(s, m)
+        sl = seals(props)
+        assert sl and sl[0].action.get("shut_out") is True and "called up and waited on" in sl[0].reason, sl
 
 
 @test("a far-side refusal: asked again at once (no back-off), the alarm at once; past SEAL_WAIT_TICKS: shut_out")

@@ -1054,7 +1054,12 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         # (r138 G2) a seal refused for a dwarf on the far side: asked again at
         # once (the watcher meanwhile), and the wait it began kept
         refused_at = pcs.far_side_refused(memory, now)
+        pcs.recall_refused(memory)      # (fb-round) a seal waiting on its recall: asked again at once
         breaks = pcs.beast_breaks_out(s, great)
+        # (fb-round) every citizen below is called up by the seal (its recall
+        # burrow) and waited on recall_ticks: shorter when a beast can come at them
+        down0 = list(down)
+        rticks = pcs.recall_ticks(bool(cavern_at_risk(down0, great, caverns)), cfg) if down0 else None
         # (r140 G7) a building destroyer near a way down: the doors may not hold
         wrecker = pcs.beast_destroyer(s, great, caverns, cfg)
         shut_why = ""
@@ -1148,6 +1153,12 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     act["shut_out"] = True
                 if wrecker:
                     act["destroyer"] = wrecker[:80]       # (r140 G7) a drawbridge raised too; `holds` false
+                if down0:
+                    # (fb-round) the seal calls them up and waits (locks at once when a
+                    # beast comes within recall_near of a way down)
+                    act["recall"] = True
+                    act["recall_ticks"] = rticks
+                    act["recall_near"] = pcs.RECALL_NEAR_TILES
                 from planner_switch import Switch
                 sw = Switch(memory, "cavern_seal", cfg=cfg)
                 sw.decide(True, s, observed=False, emergency=True)     # (a seal is never held)
@@ -1164,12 +1175,11 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             can_seal = bool(tiles or lockable) and not _seal_refused_none(memory, s)
             if down:
                 risk = cavern_at_risk(down, great, caverns)
-                if not shut_why and breaks:
-                    shut_why = f"{breaks} (no wait for the dwarves below)"
-                if not shut_why and pcs.wait_over(memory, now, refused_at, start=bool(risk)):
-                    shut_why = f"the dwarves below were waited on {pcs.SEAL_WAIT_TICKS} ticks and more"
-                elif not risk and refused_at is None:
-                    pcs.seal_book(memory).pop("wait", None)
+                # (fb-round) a beast that breaks buildings or flies no longer locks them
+                # out at once: they are called up and waited on (rticks); the seal locks
+                # at once when it comes near a way down
+                if not shut_why and pcs.wait_over(memory, now, refused_at, start=True, ticks=rticks):
+                    shut_why = f"the dwarves below were called up and waited on {rticks} ticks and more"
                 n = int(_d(t.get("cavern_citizens")).get("n") or len(down))
                 where = ", ".join(f"{_d(x).get('name')} at x{_d(x).get('x')} y{_d(x).get('y')} "
                                   f"elevation {(_d(x).get('z') or 0) + off}" for x in down[:3])
@@ -1183,8 +1193,9 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                     # in another layer, each lifted a minute later: none for a beast that can't come at them
                     # (r138 G2) and the ways down locked now: the far side is judged per layer
                     notes.append(f"{who} is about and {n} citizen(s) are in the caverns ({where}), none where "
-                                 "it is: no alarm (the whole fort would stop); the ways down are locked now "
-                                 "(none of them is in its layer or within its walk)")
+                                 "it is: no alarm (the whole fort would stop); the seal calls them up (its "
+                                 f"recall burrow) and locks the ways down once they're out, at most {rticks} "
+                                 "ticks from now, at once if it comes near a way down")
                 elif s.get("civ_alert"):
                     notes.append(f"{who} is about and {n} citizen(s) are still in the caverns ({where}): the alarm "
                                  "calls them up; the ways down are locked once they're out")

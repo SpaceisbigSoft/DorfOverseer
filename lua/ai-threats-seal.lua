@@ -43,6 +43,48 @@ function citizen_in_cavern(z1, z2, far)
     return ok and who or nil
 end
 
+-- (fb-round workers) Every citizen on a cavern tile between z1..z2 (any
+-- layer): the ones the recall calls up. {} without levels.
+function citizens_in_caverns(z1, z2)
+    if not z1 or not z2 then return {} end
+    local lo, hi = math.min(z1, z2), math.max(z1, z2)
+    local gids = cavern_gids()
+    local out = {}
+    pcall(function()
+        for _, u in ipairs(report_citizens(true)) do
+            local p = u.pos
+            if p.z >= lo and p.z <= hi and on_cavern_tile(p.x, p.y, p.z, gids) then table.insert(out, u) end
+        end
+    end)
+    return out
+end
+
+-- (fb-round workers) The seal locks now, whatever the recall's wait: one of
+-- the plan's beasts (beast_ids) within the recall's NEAR_TILES of a way down
+-- (the seal's tiles and the openings on record). Its name, or nil.
+local function recall_lock_now(opts, tiles, d)
+    local ways = {}
+    for _, p in ipairs(tiles or {}) do table.insert(ways, p) end
+    for _, o in pairs(type(d) == 'table' and type(d.openings) == 'table' and d.openings or {}) do
+        if type(o) == 'table' and tonumber(o.x) then table.insert(ways, {x = o.x, y = o.y, z = o.z}) end
+    end
+    if #ways == 0 then return nil end
+    local okr, R = pcall(reqscript, 'ai-cavern-recall')
+    if not okr then return nil end
+    for _, id in ipairs(type(opts.beast_ids) == 'table' and opts.beast_ids or {}) do
+        local hit
+        pcall(function()
+            local u = df.unit.find(tonumber(id))
+            if u and not dfhack.units.isDead(u) and R.near_way({x = u.pos.x, y = u.pos.y, z = u.pos.z}, ways,
+                    tonumber(opts.recall_near) or R.NEAR_TILES) then
+                hit = name_of(u)
+            end
+        end)
+        if hit then return hit end
+    end
+    return nil
+end
+
 -- (r138 G2) The far-side test's beast facts from the planner's opts:
 -- {zs, groups} (the groups read from the beasts' own tiles now), or nil
 -- when no layer was given (the whole range counts).
@@ -226,6 +268,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if left then d.sealed[layer] = {ids = {}, raised = still, tick = rec.tick, opening = true} end
             d.seal_plan, d.seal_wait = nil, nil        -- (r138 G2) nothing for the watcher to hold
             seal_watch_stop('opened')
+            -- (fb-round workers) the dwarves called up may go down again
+            pcall(function() reqscript('ai-cavern-recall').release(false, 'the ways into the caverns opened') end)
             save_state(d)
             announce(('the ways into the caverns opened again (%s): no great beast left'):format(tostring(layer)),
                      COLOR_GREEN)
@@ -241,7 +285,48 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                        beast_zs = type(opts.beast_zs) == 'table' and opts.beast_zs or nil,
                        beast_ids = type(opts.beast_ids) == 'table' and opts.beast_ids or nil,
                        shut_out = opts.shut_out and true or nil, tick = t,
+                       recall = opts.recall and true or nil,                      -- (fb-round workers)
+                       recall_ticks = tonumber(opts.recall_ticks) or nil,
+                       recall_near = tonumber(opts.recall_near) or nil,
                        destroyer = opts.destroyer and tostring(opts.destroyer) or nil}   -- (r140 G7)
+    end
+    -- (fb-round workers) the recall: every citizen on a cavern tile is called up
+    -- (the "AI cavern recall" burrow), and the seal waits for them until nobody
+    -- is below, the wait (recall_ticks) is over, or the beast comes near a way
+    -- down; then it locks, whoever is still below shut out (let back in later)
+    local recalled
+    if opts.recall then
+        local below = citizens_in_caverns(z1, z2)
+        if #below > 0 then
+            local okr, cr = pcall(function() return reqscript('ai-cavern-recall').call_up(below, dry_run) end)
+            cr = okr and type(cr) == 'table' and cr or {ok = false, error = tostring(cr):sub(1, 120)}
+            local since = tonumber(d.seal_wait) or t
+            recalled = {below = #below, called_up = cr.added, names = cr.names, recall_error = cr.error,
+                        waited = t - since}
+            local limit = tonumber(opts.recall_ticks) or SEAL_WAIT_TICKS
+            local near = recall_lock_now(opts, tiles, d)
+            if not opts.shut_out then
+                if not near and t - since < limit then
+                    if not dry_run then
+                        d.seal_wait = since
+                        save_state(d)
+                        if not opts.watcher then seal_watch_start() end
+                    end
+                    local first = name_of(below[1])
+                    return {ok = false, rejected = true, waiting = true, recalling = true, far_side = true,
+                            who = first, below = #below, called_up = cr.added, names = cr.names,
+                            recall_error = cr.error, wait_since = not dry_run and since or nil,
+                            wait_left = limit - (t - since),
+                            error = first .. (#below > 1 and (' and ' .. (#below - 1) .. ' other(s)') or '')
+                                .. ' in the caverns: called up; the ways down lock once they are out (at most '
+                                .. (limit - (t - since)) .. ' more ticks)'}
+                end
+                opts = setmetatable({shut_out = true}, {__index = opts})
+            end
+            recalled.lock_why = near and (near .. ' came near a way down')
+                or (t - since >= limit and ('the wait of ' .. limit .. ' ticks is over'))
+                or 'the fort could not wait on them'
+        end
     end
     local far = far_side_of(opts)
     local inside = citizen_in_cavern(z1, z2, far)
@@ -450,6 +535,10 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         r.holds_note = holds_text
         r.raised = raised_n > 0 and raised_n or nil
         r.raise_failed = raise_failed > 0 and raise_failed or nil
+        if recalled then                 -- (fb-round workers) who was called up, who is still below, how long
+            r.recall = recalled
+            r.left_below = #citizens_in_caverns(z1, z2)
+        end
         if not dry_run then hold_seal_doors(d) end
         return r
     end
@@ -640,6 +729,9 @@ function seal_watch_beat()
         d.seal_plan, d.seal_wait = nil, nil
         save_state(d)
         seal_watch_stop(why)
+        if not rec then     -- (fb-round workers) nothing sealed: the called-up may go down again
+            pcall(function() reqscript('ai-cavern-recall').release(false, why) end)
+        end
         return {skipped = why}
     end
     if t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then return drop('the seal plan is stale') end
@@ -651,7 +743,9 @@ function seal_watch_beat()
         return {skipped = 'no danger'}
     end
     local wait = tonumber(d.seal_wait)
-    local shut = plan.shut_out == true or (wait ~= nil and t - wait >= SEAL_WAIT_TICKS)
+    -- (fb-round workers) a recall's wait is its own (recall_ticks); seal_cavern judges it
+    local limit = plan.recall and (tonumber(plan.recall_ticks) or SEAL_WAIT_TICKS) or SEAL_WAIT_TICKS
+    local shut = plan.shut_out == true or (wait ~= nil and t - wait >= limit)
     local tiles = {}
     for _, p in ipairs(type(plan.tiles) == 'table' and plan.tiles or {}) do
         if tonumber(p.x) and tonumber(p.y) and tonumber(p.z) then table.insert(tiles, {x = p.x, y = p.y, z = p.z}) end
@@ -659,7 +753,8 @@ function seal_watch_beat()
     SEAL_WATCH.full = t
     local ok, r = pcall(seal_cavern, plan.layer, tiles, false, false, plan.z1, plan.z2, plan.openings == true,
                         {shut_out = shut, beast_zs = plan.beast_zs, beast_ids = plan.beast_ids, watcher = true,
-                         destroyer = plan.destroyer})
+                         destroyer = plan.destroyer, recall = plan.recall, recall_ticks = plan.recall_ticks,
+                         recall_near = plan.recall_near})
     r = ok and r or {ok = false, error = tostring(r):sub(1, 160)}
     if rec and not in_place then
         -- (r140 G7) a door the seal locked found open between beats: counted, with who
