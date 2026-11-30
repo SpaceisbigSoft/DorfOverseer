@@ -256,9 +256,9 @@ def _():
     assert not any(o["kind"] == "stair" for o in py(w.env.openings()))
     # (0.105.140 G5) its cavern side gated instead: a wall on each cavern floor tile beside the stair
     spots = {(g["x"], g["y"], g["z"], g["build"]) for g in j["gates"]}
-    # (r140 verifier) one of them a door (every level keeps an orthogonal door)
-    assert spots == {(x, y, 135, "wall") for x in (123, 125) for y in (151, 152, 153)} - {(123, 152, 135, "wall")} \
-        | {(123, 152, 135, "door")}, spots
+    # (r140 verifier) one of them a door (every level keeps an orthogonal door); (29 Nov, the forgotten-beast
+    # round) walls only since: a forgotten beast breaks doors (SIDE_DOOR, tests/test_fb_stair.py)
+    assert spots == {(x, y, 135, "wall") for x in (123, 125) for y in (151, 152, 153)}, spots
     assert j["through"] is True and j["uncovered"] == 0, j
 
 

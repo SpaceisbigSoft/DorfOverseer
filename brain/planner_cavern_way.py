@@ -71,7 +71,12 @@ AGENDA_THEMES.update({"cavern_way_build": "a guarded way onto the cavern floor",
                       "cavern_way_shut": "work in the caverns through the guarded way"})
 
 BUILDING = ("dig", "digging", "lever", "lever_building", "hatch", "hatch_building", "link", "linking",
-            "breach", "breaching", "door", "door_building")
+            "breach", "breaching", "door", "door_building",
+            # (29 Nov, the forgotten-beast round) the tunnel's drawbridge on its own lever: the way's
+            # door breaks under a forgotten beast (B: Crawledace, Shoreperplex), a raised bridge holds
+            "bridge", "bridge_building", "bridge_lever", "bridge_lever_building", "bridge_link", "bridge_linking")
+BRIDGE_WORDS = {"bridge": "a drawbridge in its tunnel (a forgotten beast breaks its door; a raised bridge holds)",
+                "bridge_lever": "the drawbridge's own lever", "bridge_link": "the drawbridge linked to its lever"}
 GREAT_KINDS = ("forgotten beast", "titan", "megabeast", "demon", "cave dragon")
 JOB_WORDS = {"silk": "the silk webs", "hunt": "a hunt in the caverns", "lure": "the lure pocket behind its door",
              "logging": "the cavern trees", "stranded": "the citizens beyond it to come back"}
@@ -271,10 +276,11 @@ def _parts_wait(s: dict, w: dict, state: str, proposals: list, notes: list) -> b
       * the breach (the last tile into the cavern is dug only with a door in
         store for its end): a stone door ordered at the Mason's workshop when
         none is free and none is on order."""
-    if state == "link":
+    if state in ("link", "bridge_link"):
         have = w.get("mechanisms")
         if isinstance(have, int) and not isinstance(have, bool) and have < LINK_MECHANISMS:
-            notes.append(f"the cavern way's gate waits for its lever link: {LINK_MECHANISMS} free mechanisms wanted, "
+            notes.append(f"the cavern way's {'drawbridge' if state == 'bridge_link' else 'gate'} waits for its lever "
+                         f"link: {LINK_MECHANISMS} free mechanisms wanted, "
                          f"{have} free; the mechanisms rule has them made at the Mechanic's workshop, and the link "
                          "is asked for once they are in store")
             return True
@@ -361,12 +367,15 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 return
         if not on:
             return
-        if state in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
+        if state in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building",
+                     "bridge_building", "bridge_lever_building", "bridge_linking"):
             return
         if _parts_wait(s, w, state, proposals, notes):
             return
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
-                                  f"the cavern way's next step ({state.replace('_', ' ')})", 6))
+                                  f"the cavern way's next step ({BRIDGE_WORDS.get(state) or state.replace('_', ' ')})",
+                                  # the drawbridge before the way's jobs: it is what keeps a beast out
+                                  4 if state in BRIDGE_WORDS else 6))
         return
     if state != "ready":
         return

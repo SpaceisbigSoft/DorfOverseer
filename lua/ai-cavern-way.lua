@@ -36,6 +36,17 @@
 --   build_step(a, dry_run, layers)                the bridge action (step=build)
 --   set_gate(open, why, dry_run, release_only)    the bridge action (step=open/shut)
 --   report(layers)                                the `cavern_way` section
+-- (29 Nov, the forgotten-beast round) Its GATE is now two pieces: the hatch at
+-- the top and a DRAWBRIDGE in the tunnel's first tile by the column, on its own
+-- lever ('AI cavern way bridge lever'). Why: in A, B, D and E the fort's levels
+-- were dug onto the column below its hatch (B: z147-155), so the hatch guarded
+-- nothing and the only thing between the cavern and the fort was the tunnel's
+-- plain door, which every forgotten beast breaks (building destroyer 2) and
+-- which B's seal found unlocked again and again (door 609, 29 Nov): Crawledace
+-- (21 dead) and Shoreperplex came up that column. A raised bridge is never
+-- broken. Shut = hatch shut and bridge raised; open = both open. The seal
+-- raises the bridge too (shut_bridge), whatever the beast. `joined` in the
+-- report lists the fort levels that open onto the column below its top.
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -58,6 +69,9 @@ WEBS_ENOUGH = 5000
 LEVER_NAME = 'AI cavern way lever'
 GATE_NAME = 'AI cavern way gate'
 DOOR_NAME = 'AI cavern way door'
+BRIDGE_NAME = 'AI cavern way bridge'
+BRIDGE_LEVER_NAME = 'AI cavern way bridge lever'
+JOINED_MAX = 8            -- fort levels joined to the column reported at most
 local DAY = 1200
 local NB = {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}
 local DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
@@ -132,6 +146,47 @@ function plan_cells(plan)
     end
     for i, p in ipairs(plan.tunnel) do
         table.insert(out, {x = p.x, y = p.y, z = p.z, text = 'd', part = i == #plan.tunnel and 'door' or 'tunnel'})
+    end
+    return out
+end
+
+-- (fb round) The tunnel's drawbridge: its first tile (beside the column's
+-- bottom; a lure pocket sits at the door's end, TUNNEL_MIN 8 > the pocket's 6),
+-- raised toward the cavern. {x, y, z, dir = 'gw'|'gx'|'ga'|'gd'} or nil (a
+-- tunnel too short: under 3 tiles).
+local BRIDGE_DIR = {['1,0'] = 'gd', ['-1,0'] = 'ga', ['0,1'] = 'gx', ['0,-1'] = 'gw'}
+function bridge_spot(plan)
+    if type(plan) ~= 'table' or type(plan.tunnel) ~= 'table' or #plan.tunnel < 3 then return nil end
+    local p, n = plan.tunnel[1], plan.tunnel[2]
+    if type(p) ~= 'table' or type(n) ~= 'table' then return nil end
+    local dx, dy = (n.x or 0) - (p.x or 0), (n.y or 0) - (p.y or 0)
+    dx = dx > 0 and 1 or (dx < 0 and -1 or 0)
+    dy = dy > 0 and 1 or (dy < 0 and -1 or 0)
+    return {x = p.x, y = p.y, z = p.z, dir = BRIDGE_DIR[dx .. ',' .. dy] or 'gw'}
+end
+
+-- (fb round) Fort levels that open onto the column below its top: the column's
+-- tiles (but the top and the bottom's tunnel side) with a walkable tile beside
+-- them that is not the way's own and not rock. read(x, y, z) -> tile_info.
+-- {{z, x, y}} at most JOINED_MAX (pure: the tests call it)
+function column_joins(read, plan)
+    local out = {}
+    if type(plan) ~= 'table' or type(plan.top) ~= 'table' then return out end
+    local ours = {}
+    for _, c in ipairs(plan_cells(plan)) do ours[okey(c.x, c.y, c.z)] = true end
+    local t = plan.top
+    for z = t.z - 1, plan.bottom_z or t.z, -1 do
+        for _, n in ipairs(NB) do
+            local x, y = t.x + n[1], t.y + n[2]
+            if not ours[okey(x, y, z)] then
+                local s = read(x, y, z)
+                if s and s.shape ~= nil and s.shape ~= 'WALL' and s.shape ~= 'EMPTY' and not s.feature then
+                    table.insert(out, {z = z, x = x, y = y})
+                    break
+                end
+            end
+        end
+        if #out >= JOINED_MAX then break end
     end
     return out
 end
@@ -583,7 +638,10 @@ end
 
 -- What stands of the way: {state, lever, hatch, door, linked, gate} from the map.
 -- state: none | dig | digging | lever | lever_building | hatch | hatch_building |
--- link | linking | breach | breaching | door | door_building | ready
+-- link | linking | breach | breaching | door | door_building | (fb round) bridge |
+-- bridge_building | bridge_lever | bridge_lever_building | bridge_link |
+-- bridge_linking | ready. closed: the hatch shut and (once linked) the bridge
+-- raised; hatch_closed, bridge_up: each piece.
 function status(d)
     local plan = d.plan
     if type(plan) ~= 'table' then return {state = 'none'} end
@@ -607,6 +665,7 @@ function status(d)
     if not h then out.state = 'hatch'; return out end
     if not h.built then out.state = 'hatch_building'; return out end
     out.closed = door_flags(h.b).closed == true
+    out.hatch_closed = out.closed
     out.gate = out.closed and 'closed' or 'open'
     local G = gates()
     out.linked = G and linked(G, lv.id, h.id) or false
@@ -622,9 +681,37 @@ function status(d)
     out.door = door
     if not door then out.state = 'door'; return out end
     if not door.built then out.state = 'door_building'; return out end
+    -- (fb round) the tunnel's drawbridge on its own lever
+    local bs = bridge_spot(plan)
+    if bs then
+        local br = at(bs, 'Bridge')
+        out.bridge = br
+        if not br then out.state = 'bridge'; return out end
+        if not br.built then out.state = 'bridge_building'; return out end
+        out.bridge_up = bridge_up(br.b)
+        local bl = d.bridge_lever and at(d.bridge_lever, 'Trap') or nil
+        out.bridge_lever = bl
+        if not bl then out.state = 'bridge_lever'; return out end
+        if not bl.built then out.state = 'bridge_lever_building'; return out end
+        out.bridge_linked = G and linked(G, bl.id, br.id) or false
+        if not out.bridge_linked then
+            out.state = job_on(bl.id, df.job_type.LinkBuildingToTrigger) and 'bridge_linking' or 'bridge_link'
+            return out
+        end
+        if job_on(bl.id, df.job_type.PullLever) then out.gate = 'pulling' end
+        out.closed = out.hatch_closed == true and out.bridge_up == true
+        if out.gate ~= 'pulling' then out.gate = out.closed and 'closed' or 'open' end
+    end
     out.state = 'ready'
     return out
 end
+
+-- (fb round) A drawbridge raised (or rising): shut
+function bridge_up(b)
+    local ok, up = pcall(function() local f = b.gate_flags; return (f.raised and not f.lowering) or f.raising end)
+    return (ok and up) and true or false
+end
+
 
 local function free_doors()
     local n = 0
@@ -652,6 +739,38 @@ local function pull(lever_id)
     local G = gates()
     local ok, done = pcall(G.pull_instant, lever_id)
     return ok and done == true
+end
+
+-- (fb round) The way's pieces set shut (close) or open, each only if it isn't
+-- already: the hatch by its lever, the bridge by its own (a raise waits only
+-- for one of the fort's own on its tile, a lowering for anyone on it:
+-- ai-gates' bridge_hold). {ok, pulled, waits (why)}.
+local function set_pieces(st, close, dry_run)
+    local out = {ok = true, pulled = 0}
+    local G = gates()
+    if st.bridge and st.bridge_lever and st.bridge_linked and (st.bridge_up == true) ~= close then
+        local okh, held, why = pcall(function() return G.bridge_hold(st.bridge.b, close) end)
+        if okh and held then
+            out.ok, out.waits = false, 'the way\'s drawbridge waits: ' .. tostring(why)
+        elseif not dry_run then
+            if pull(st.bridge_lever.id) then out.pulled = out.pulled + 1
+            else out.ok, out.error = false, 'the bridge lever pull failed' end
+        else
+            out.pulled = out.pulled + 1
+        end
+    end
+    if st.lever and st.hatch and st.linked and (st.hatch_closed == true) ~= close then
+        -- opening: the bridge first (a hatch open over a raised bridge lets nobody through anyway)
+        if close or out.ok then
+            if not dry_run then
+                if pull(st.lever.id) then out.pulled = out.pulled + 1
+                else out.ok, out.error = false, out.error or 'the lever pull failed' end
+            else
+                out.pulled = out.pulled + 1
+            end
+        end
+    end
+    return out
 end
 
 ---------------------------------------------------------------------------
@@ -682,10 +801,17 @@ local function watch_tick()
         local d = load()
         if not d.plan or not d.lever_id or not d.hatch_id then CW_WATCH.on = false; return end
         local h = df.building.find(d.hatch_id)
-        if not h or door_flags(h).closed then CW_WATCH.on = false; return end
+        if not h then CW_WATCH.on = false; return end
+        -- (fb round) open while either piece is: the hatch or the tunnel's drawbridge
+        local st = status(d)
+        if st.closed or (door_flags(h).closed and not (st.bridge_linked and not st.bridge_up)) then
+            CW_WATCH.on = false
+            return
+        end
         local hit = watch_verdict(dangers_near(d.plan.door, WATCH_NEAR, way_tiles(d.plan)), beyond(d, false).n)
         if hit and not job_on(d.lever_id, df.job_type.PullLever) then
-            if pull(d.lever_id) then
+            local r = set_pieces(st, true, false)
+            if r.ok and r.pulled > 0 then
                 d.open_for, d.shut_tick, d.shut_why = nil, now(), 'danger: ' .. tostring(hit.name)
                 save(d)
                 CW_WATCH.last = {tick = now(), unit = hit.id}
@@ -721,10 +847,13 @@ end
 -- (the way finished: its pieces' ids on record, so the seal and the lure know its door)
 local function adopt(d, st)
     if st.state ~= 'ready' then return false end
-    if d.door_id == st.door.id and d.lever_id == st.lever.id and d.hatch_id == st.hatch.id and d.built then
+    if d.door_id == st.door.id and d.lever_id == st.lever.id and d.hatch_id == st.hatch.id and d.built
+            and (not st.bridge or d.bridge_id == st.bridge.id) then
         return false
     end
     d.door_id, d.lever_id, d.hatch_id = st.door.id, st.lever.id, st.hatch.id
+    d.bridge_id = st.bridge and st.bridge.id or d.bridge_id
+    d.bridge_lever_id = st.bridge_lever and st.bridge_lever.id or d.bridge_lever_id
     d.built = d.built or now()
     name_it(st.door.b, DOOR_NAME)
     save(d)
@@ -843,6 +972,40 @@ function build_step(a, dry_run, layers)
         if dry_run then return {ok = true, dry_run = true, stage = 'door'} end
         if not place('build', 'd', plan.door) then return {ok = false, error = 'the game would not place the door'} end
         return {ok = true, stage = 'door_placed'}
+    elseif st.state == 'bridge' then
+        -- (fb round) the tunnel's drawbridge, raised toward the cavern
+        local bs = bridge_spot(plan)
+        local t0 = bs and read(bs.x, bs.y, bs.z) or nil
+        if not t0 or t0.building or t0.designated then
+            return {ok = false, rejected = true, error = 'the tunnel\'s first tile takes no drawbridge (a building or a mark on it)'}
+        end
+        if dry_run then return {ok = true, dry_run = true, stage = 'bridge'} end
+        if not place('build', ('%s(1x1)'):format(bs.dir), bs) then
+            return {ok = false, error = 'the game would not place the tunnel\'s drawbridge'}
+        end
+        return {ok = true, stage = 'bridge_placed'}
+    elseif st.state == 'bridge_lever' then
+        local lv = (d.bridge_lever and read(d.bridge_lever.x, d.bridge_lever.y, d.bridge_lever.z)
+                    and not at(d.bridge_lever, 'Trap') and d.bridge_lever) or lever_spot(plan.top)
+        if not lv then return {ok = false, rejected = true, error = 'no free floor near the stair for the bridge\'s lever'} end
+        if dry_run then return {ok = true, dry_run = true, stage = 'bridge_lever'} end
+        if not place('build', 'Tl', lv) then return {ok = false, error = 'the game would not place the bridge\'s lever'} end
+        d.bridge_lever = lv
+        save(d)
+        return {ok = true, stage = 'bridge_lever_placed'}
+    elseif st.state == 'bridge_link' then
+        if mechanisms() < 2 then
+            return wait('2 free mechanisms are needed for the drawbridge\'s link (the brain has them made meanwhile)',
+                        {mechanisms = mechanisms()})
+        end
+        name_it(st.bridge_lever.b, BRIDGE_LEVER_NAME)
+        name_it(st.bridge.b, BRIDGE_NAME)
+        if dry_run then return {ok = true, dry_run = true, stage = 'bridge_link'} end
+        local res = gates().link_lever(st.bridge_lever.id, st.bridge.id, false)
+        if not res.ok then return {ok = false, error = res.error} end
+        d.bridge_lever_id, d.bridge_id = st.bridge_lever.id, st.bridge.id
+        save(d)
+        return {ok = true, stage = 'bridge_linking'}
     elseif st.state == 'ready' then
         local changed = false
         if d.door_id ~= st.door.id or d.lever_id ~= st.lever.id or d.hatch_id ~= st.hatch.id then
@@ -852,9 +1015,21 @@ function build_step(a, dry_run, layers)
         if not d.built then d.built, changed = t, true end
         if d.open_for == 'build' and not st.closed then
             -- finished: shut (unless a dwarf is still out there: then the brain shuts it)
-            if beyond(d, false).n == 0 and not dry_run and pull(st.lever.id) then
-                d.open_for, d.shut_tick, d.shut_why, changed = nil, t, 'built', true
+            if beyond(d, false).n == 0 and not dry_run then
+                local r = set_pieces(st, true, false)
+                if r.ok then d.open_for, d.shut_tick, d.shut_why, changed = nil, t, 'built', true end
             end
+        elseif not d.open_for and st.bridge and st.bridge_linked and not st.bridge_up and st.hatch_closed then
+            -- (fb round) the drawbridge just linked (it is built lowered): raised with the shut gate
+            if not dry_run then
+                local r = set_pieces(st, true, false)
+                if r.ok and r.pulled > 0 then
+                    d.shut_tick, d.shut_why, changed = t, 'the drawbridge raised with the shut gate', true
+                end
+            end
+        end
+        if st.bridge and d.bridge_id ~= st.bridge.id then
+            d.bridge_id, d.bridge_lever_id, changed = st.bridge.id, st.bridge_lever and st.bridge_lever.id, true
         end
         if changed and not dry_run then save(d) end
         if changed then
@@ -900,13 +1075,20 @@ function set_gate(open, why, dry_run, release_only)
             return {ok = false, rejected = true, error = 'a lure holds the way\'s door open: the gate stays shut'}
         end
     end
-    if (st.closed and 'closed' or 'open') == want then
+    -- (fb round) open = the hatch open and the drawbridge lowered; anything between is neither
+    local fully_open = not st.hatch_closed and not (st.bridge_linked and st.bridge_up)
+    local cur = st.closed and 'closed' or (fully_open and 'open' or 'between')
+    if cur == want then
         if open then watch_start() end
         if not dry_run and d.open_for ~= (open and why or nil) and open then d.open_for = why; save(d) end
         return {ok = false, rejected = true, nothing_to_do = true, error = 'the gate is ' .. want .. ' already'}
     end
     if dry_run then return {ok = true, dry_run = true, gate = want} end
-    if not pull(st.lever.id) then return {ok = false, error = 'the lever pull failed'} end
+    local r = set_pieces(st, not open, false)
+    if not r.ok then
+        if r.waits then return {ok = false, rejected = true, waiting = true, error = r.waits} end
+        return {ok = false, error = r.error or 'the lever pull failed'}
+    end
     local t = now()
     if open then
         d.open_for, d.opened_tick = why or 'job', t
@@ -934,7 +1116,37 @@ function own_keys()
     local d = load()
     if type(d.plan) ~= 'table' then return {} end
     local t = d.plan.top
-    return {[(t.z * 4096 + t.y) * 4096 + t.x] = true}
+    local out = {[(t.z * 4096 + t.y) * 4096 + t.x] = true}
+    -- (fb round) the tunnel's drawbridge too: its own lever, worked here, never a gates-scan gate
+    local bs = bridge_spot(d.plan)
+    if bs then out[(bs.z * 4096 + bs.y) * 4096 + bs.x] = true end
+    return out
+end
+
+-- (fb round) The seal's call: the way's drawbridge raised (whatever the beast:
+-- the door breaks, a raised bridge holds). layer: the seal's layer ('all
+-- caverns' or a name; another layer: nothing). The bridge stays raised after
+-- the seal lifts: the way's gate is kept shut, set_gate opens it for a job.
+-- {raised, failed, id, lever, waits, none}
+function shut_bridge(dry_run, layer)
+    local d = load()
+    if type(d.plan) ~= 'table' then return {raised = 0, failed = 0, none = 'no cavern way'} end
+    if layer and layer ~= 'all caverns' and d.layer and layer ~= d.layer then
+        return {raised = 0, failed = 0, none = 'another layer'}
+    end
+    local st = status(d)
+    if not (st.bridge and st.bridge_lever and st.bridge_linked) then
+        return {raised = 0, failed = 0, none = 'no linked drawbridge yet (' .. tostring(st.state) .. ')'}
+    end
+    if st.bridge_up then return {raised = 0, failed = 0, id = st.bridge.id, up = true} end
+    local G = gates()
+    local okh, held, why = pcall(function() return G.bridge_hold(st.bridge.b, true) end)
+    if okh and held then return {raised = 0, failed = 1, id = st.bridge.id, waits = tostring(why)} end
+    if dry_run then return {raised = 1, failed = 0, id = st.bridge.id, lever = st.bridge_lever.id, dry_run = true} end
+    if not pull(st.bridge_lever.id) then return {raised = 0, failed = 1, id = st.bridge.id} end
+    d.open_for, d.shut_tick, d.shut_why = nil, now(), 'the seal: a great beast'
+    save(d)
+    return {raised = 1, failed = 0, id = st.bridge.id, lever = st.bridge_lever.id}
 end
 
 function is_way_door(id)
@@ -967,6 +1179,21 @@ function report(layers)
         local f = door_flags(st.door.b)
         out.door_locked = f.locked or nil
     end
+    -- (fb round) the tunnel's drawbridge, and the fort levels joined to the column below its top
+    local bs = bridge_spot(plan)
+    out.bridge = el(bs)
+    out.bridge_id = st.bridge and st.bridge.id or nil
+    out.bridge_lever_id = st.bridge_lever and st.bridge_lever.id or nil
+    out.bridge_up = st.bridge and st.bridge_up or nil
+    out.bridge_linked = st.bridge_linked or nil
+    out.hatch_closed = st.hatch_closed
+    out.guard = (st.bridge_linked and 'bridge') or 'door only'
+    local okj, joins = pcall(column_joins, read, plan)
+    if okj and #joins > 0 then
+        out.joined = {}
+        for _, j in ipairs(joins) do table.insert(out.joined, {x = j.x, y = j.y, z = j.z, elevation = j.z + off}) end
+    end
+    if st.state == 'bridge_link' then out.mechanisms = mechanisms() end
     local list = dangers_near(plan.door, REPORT_RADIUS, way_tiles(plan))
     out.dangers = {}
     for i = 1, math.min(5, #list) do table.insert(out.dangers, list[i]) end
@@ -984,7 +1211,7 @@ function report(layers)
     out.watch_error = CW_WATCH.error
     -- an open gate (a reload, the brain's open): the watcher on
     if st.gate == 'open' and (st.state == 'ready' or st.state == 'breaching' or st.state == 'door'
-            or st.state == 'door_building') and not out.watch then
+            or st.state == 'door_building' or tostring(st.state):match('^bridge')) and not out.watch then
         pcall(watch_start)
         out.watch = watch_alive() or nil
     end

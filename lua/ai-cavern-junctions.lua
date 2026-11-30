@@ -285,6 +285,12 @@ end
 -- open. Gives the gate list {x, y, z, build = 'wall'|'door'|'hatch'}, the
 -- tiles left open and why.
 GATES_MAX = 24
+-- (29 Nov, the forgotten-beast round) walls only on the cavern side: no new
+-- door a level. Every forgotten beast is a building destroyer (level 2):
+-- doors and hatches break, walls hold. The caverns are reached by the
+-- guarded cavern way (its tunnel's drawbridge). A door or hatch already
+-- standing there is kept (counted: `breakable`). true: 0.105.140's door a level.
+SIDE_DOOR = false
 local function holds_door(read, bldg, x, y, z)
     local t = read(x, y, z)
     if t and shape_of(t.tt) == 'WALL' then return true end
@@ -390,7 +396,7 @@ function cavern_side(read, bldg, j, zr)
                 end
             end
         end
-        if not door and #walls > 0 then
+        if not door and #walls > 0 and SIDE_DOOR then
             local function wall_at(ox, oy)
                 for _, w in ipairs(walls) do if w.x == ox and w.y == oy and w.build == 'wall' then return w end end
             end
@@ -427,7 +433,7 @@ function cavern_side(read, bldg, j, zr)
         elseif door then
             table.insert(walls, 1, door)
         end
-        if door or #walls == 0 then
+        if door or #walls == 0 or not SIDE_DOOR then
             for _, w in ipairs(walls) do add(w) end
             open = open + lv_open
         else

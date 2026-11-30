@@ -493,6 +493,23 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             end
         end
     end
+    -- (29 Nov, the forgotten-beast round: the stair group) the cavern way's own
+    -- drawbridge in its tunnel raised whenever the seal locks, whatever the
+    -- beast (B: Crawledace and Shoreperplex came through the way's door, which
+    -- a forgotten beast breaks and which was found unlocked again and again).
+    -- Not on the seal's record: the way's gate stays shut after the seal lifts
+    -- (the cavern way opens it for a job), so the release doesn't lower it.
+    local cw_bridge = nil
+    pcall(function()
+        cw_bridge = reqscript('ai-cavern-way').shut_bridge(dry_run, layer)
+    end)
+    if type(cw_bridge) == 'table' then
+        n = n + (tonumber(cw_bridge.raised) or 0)
+        if (tonumber(cw_bridge.failed) or 0) > 0 then
+            table.insert(open_or_lost, {id = cw_bridge.id, why = 'drawbridge would not raise'
+                .. (cw_bridge.waits and (' (' .. cw_bridge.waits .. ')') or ''), at = 'the cavern way\'s tunnel'})
+        end
+    end
     -- (r140 G7) a building destroyer: the doors may not hold. A drawbridge on
     -- the way is raised too, and the seal on record says it may not hold
     local destroyer = opts.destroyer and tostring(opts.destroyer) or nil
@@ -534,6 +551,9 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         r.destroyer = destroyer
         r.holds_note = holds_text
         r.raised = raised_n > 0 and raised_n or nil
+        if type(cw_bridge) == 'table' and ((tonumber(cw_bridge.raised) or 0) > 0 or cw_bridge.up) then
+            r.way_bridge = cw_bridge.up and 'raised already' or 'raised'
+        end
         r.raise_failed = raise_failed > 0 and raise_failed or nil
         if recalled then                 -- (fb-round workers) who was called up, who is still below, how long
             r.recall = recalled
