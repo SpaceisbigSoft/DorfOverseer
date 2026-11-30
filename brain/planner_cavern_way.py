@@ -332,10 +332,12 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
     if state in ("bridge_building", "bridge_linking"):
         if _l(w.get("joined")):
             return False               # the fort reaches the column below its top: no gate needed
-        dist = way_danger(s, cfg, w, None)[1]
-        if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_danger_tiles")):
-            notes.append(f"the cavern way's drawbridge waits: a danger {dist} tile(s) from its door "
-                         "(its builders need the gate open)")
+        # (fix2way) every reason the gate rules would shut it again (a great beast in the
+        # caverns, enemies that can reach the dwarves, the door locked, a lure): never
+        # opened only to be shut the next cycle
+        why = way_danger(s, cfg, w, None)[0]
+        if why:
+            notes.append(f"the cavern way's drawbridge waits: {why} (its builders need the gate open)")
             return False
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                   "the cavern way's gate opened for its drawbridge's builders (no fort level "

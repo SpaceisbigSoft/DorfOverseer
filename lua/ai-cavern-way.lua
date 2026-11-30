@@ -1,20 +1,13 @@
--- (item3, 25 Nov 22:38, the player's yes) The guarded cavern way: ONE way of
--- the AI's from the fort onto the first cavern's floor (silk webs, cavern
--- hunts, a lure pocket, cavern trees). plan_way (pure): a down stair on a fort
--- level (its GATE a hatch on a lever), a column straight down through solid
--- rock, a 1-wide tunnel TUNNEL_MIN..MAX long, its last tile by the cavern floor
--- taking a plain DOOR (the seal locks it, a lure opens it). build_step builds
--- it a step at a time (dig, lever, hatch, link, breach, door); set_gate opens
--- it for a job the brain names and shuts it; the watcher shuts it at once for
--- a danger near the door. The door is on ai-threats' openings record; the
--- gates' scan leaves its pieces to this module (own_keys).
--- (29 Nov, the forgotten-beast round) the GATE is also a DRAWBRIDGE on the
--- tunnel's first tile, on its own lever: fort levels dug onto the column below
--- the hatch (B: z147-155) left only the door, which every forgotten beast
--- breaks (Crawledace, Shoreperplex came up B's). Shut = hatch shut and bridge
--- raised; the seal raises it too (shut_bridge). (fixway) Its builders get the
--- gate opened where no fort level reaches the column; its steps give up after
--- BRIDGE_GIVEUP_TICKS (`bridge_given_up`). Details: docs/code-map.md, the tests.
+-- (item3, 25 Nov) The guarded cavern way: ONE AI way from the fort onto the
+-- first cavern (silk, hunts, a lure pocket). plan_way (pure): a down stair
+-- (its GATE a hatch on a lever), a column down through rock, a 1-wide tunnel
+-- TUNNEL_MIN..MAX long ending in a DOOR (the seal locks it, a lure opens it).
+-- build_step builds it step by step; set_gate opens it for a named job and
+-- shuts it; the watcher shuts it for a danger near the door. own_keys: the
+-- gates' scan leaves its pieces alone.
+-- (29 Nov) The gate is also a DRAWBRIDGE on the tunnel's first tile, on its
+-- own lever (every forgotten beast breaks doors): shut = hatch shut, bridge
+-- raised; the seal raises it (shut_bridge). Its builders' opening: ai-way-guard.
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -874,11 +867,14 @@ local function open_for_bridge(d, st, plan, dry_run, t)
     if okj and type(joins) == 'table' and #joins > 0 then return nil end
     if st.gate == 'pulling' then return wait('the gate is being pulled') end
     if sealed() then return wait('the caverns are sealed against a great beast: the drawbridge waits') end
+    local okg, why = pcall(function() local G = reqscript('ai-way-guard')     -- (fix2way) no flapping
+        return G.blocked(st) or G.paused_wait(d, t) end)
+    if not okg or why then return wait(okg and why or 'the way guard failed: the drawbridge waits') end
     local near = dangers_near(plan.out, BREACH_CLEAR)
     if #near > 0 then return wait(('%s is near the cavern side: the drawbridge waits'):format(near[1].name)) end
     if dry_run then return {ok = true, dry_run = true, stage = 'open_for_bridge'} end
     if not pull(st.lever.id) then return {ok = false, error = 'the gate would not open for the drawbridge\'s builders'} end
-    d.open_for, d.opened_tick = 'build', t
+    d.open_for, d.opened_tick, d.build_paused = 'build', t, nil
     save(d)
     watch_start()
     return {ok = true, stage = 'open_for_bridge'}
@@ -1227,6 +1223,13 @@ function report(layers)
         if okp and pr then
             save(d)
             if pr == 'gave_up' or pr == 'retry' then st = status(d) end
+        end
+        local okg, over = pcall(function() return reqscript('ai-way-guard').over(d, now()) end)  -- (fix2way) capped
+        if okg and over and tostring(st.state):match('^bridge_') and beyond(d, false).n == 0
+                and set_pieces(st, true, false).ok then
+            d.open_for, d.build_paused, d.shut_tick, d.shut_why = nil, now(), now(), 'build opening capped'
+            save(d)
+            st = status(d)
         end
     end
     local function el(p) return p and {x = p.x, y = p.y, z = p.z, elevation = p.z + off} or nil end

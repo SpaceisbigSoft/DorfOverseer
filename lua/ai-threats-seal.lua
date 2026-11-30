@@ -298,6 +298,10 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 bridges_held = left and true or nil}
     end
     if not dry_run and not opts.watcher then
+        -- (fix2way, re-verify #3) a wait left by a plan gone or stale (the AI halted, the
+        -- brain away, a reload) is no wait for this beast's dwarves: it runs from now
+        local prev = d.seal_plan
+        if type(prev) ~= 'table' or t - (tonumber(prev.tick) or t) > SEAL_PLAN_STALE then d.seal_wait = nil end
         -- (r138 G2) the planner's call, for the watcher to repeat between its cycles
         local keep = {}
         for _, p in ipairs(tiles or {}) do table.insert(keep, {x = p.x, y = p.y, z = p.z}) end
@@ -317,11 +321,13 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
     local recalled
     -- (fb-round fix, verifier 141 #5) a seal already on record waits on nobody: a door
     -- found unlocked again is locked at once (the dwarves below were called up then)
-    if opts.recall and rec and not opts.shut_out then
+    -- (fix2way, re-verify #6) a record of bridges left raised at an opening is no seal
+    local sealed_now = rec and not rec.opening
+    if opts.recall and sealed_now and not opts.shut_out then
         -- (the first lock called them up and shut out whoever stayed: no second wait)
         opts = setmetatable({shut_out = true}, {__index = opts})
     end
-    if opts.recall and not rec then
+    if opts.recall and not sealed_now then
         local below = citizens_in_caverns(z1, z2)
         if #below > 0 then
             local okr, cr = pcall(function() return reqscript('ai-cavern-recall').call_up(below, dry_run) end)
@@ -841,9 +847,6 @@ function recall_report(d)
     if not okr or type(R) ~= 'table' then return {error = 'ai-cavern-recall could not be loaded'} end
     d = type(d) == 'table' and d or load_state()
     local st = R.status()
-    if not st.on then
-        return {on = false, last = st.last}
-    end
     local plan = d.seal_plan
     local t = now_tick()
     local why
@@ -851,7 +854,15 @@ function recall_report(d)
         why = 'no seal plan on record (a reload, or the beast gone)'
     elseif t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then
         why = 'the seal plan is stale'
-    elseif not seal_halted() and not seal_watch_alive() then
+    end
+    if why and d.seal_wait ~= nil then          -- (fix2way, re-verify #3) no stale wait left
+        d.seal_wait = nil
+        save_state(d)
+    end
+    if not st.on then
+        return {on = false, last = st.last}
+    end
+    if not why and not seal_halted() and not seal_watch_alive() then
         pcall(seal_watch_start)          -- (a reload: the watcher runs again and judges the plan)
     end
     if why then

@@ -47,6 +47,8 @@ CLIMB = 8                  -- stair steps looked along for the hatch's spot
 REFUSED_TICKS = 1200       -- a refused hatch or door asked again after a day
 BUILDER_HOLDS_MAX = 3      -- (fixway) a level's last wall held back this often for its builder on the cavern side
 REMOVE_WAIT_TICKS = 600    -- (fixway) one of our walls marked for removal at most this often a cavern
+REMOVE_HOSTILE_TILES = 15  -- (fix2way) no removal with any hostile this near the wall (3 levels)
+REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed once for a walled-out dwarf, never built again
 
 JSTATE = JSTATE or {}      -- cavern name -> {key, tick, at, found, pass, refused = {"x,y,z" = tick}}
 
@@ -639,7 +641,7 @@ local function refresh(found, bldg, st, now, read)
                     end
                 end
                 g.blocked = (gb and not g.done and not g.planned) and tostring(gb.type) or nil
-                g.refused = refused_at(st.refused, now, g.x, g.y, g.z) or nil
+                g.refused = (refused_at(st.refused, now, g.x, g.y, g.z) or REMOVED[okey(g.x, g.y, g.z)]) and true or nil
                 if not g.done then all = false end
             end
             j.closed = all
@@ -701,6 +703,19 @@ local function default_env(read)
         for _, b in ipairs(l) do if not b.caged then return true end end
         return false
     end
+    function env.hostile_near(x, y, z)
+        local ok, near = pcall(function()
+            local U = reqscript('ai-util')
+            return U.near_danger(U.danger_spots(), x, y, z, REMOVE_HOSTILE_TILES)
+        end)
+        return not ok or near == true       -- unknown: as if one were near
+    end
+    function env.acting()                   -- (fix2way) the AI not halted, the brain here
+        local ok, yes = pcall(function()
+            return not reqscript('ai-status').is_halted() and not reqscript('ai-gates').brain_away()
+        end)
+        return ok and yes == true
+    end
     function env.way_back(g)
         local ok, yes = pcall(function() return reqscript('ai-cavern-way').reaches_group(g) end)
         return ok and yes == true
@@ -710,6 +725,9 @@ end
 
 function hold_walls(st, now, read, env)
     env = env or default_env(read)
+    -- (fix2way, re-verify #4) jobs held or let go and walls removed only for the
+    -- brain's cycle with the AI not halted: other reports only say what is held
+    local act = not env.acting or env.acting()
     st.held = st.held or {}
     st.builder_holds = st.builder_holds or {}
     local below = {}
@@ -748,9 +766,9 @@ function hold_walls(st, now, read, env)
                             end
                         end
                         if why then
-                            if not jb.suspended then jb.set(true); out.held = out.held + 1 end
+                            if not jb.suspended and act then jb.set(true); out.held = out.held + 1 end
                             st.held[k] = why
-                        elseif st.held[k] then
+                        elseif st.held[k] and act then
                             if jb.suspended then jb.set(false); out.resumed = out.resumed + 1 end
                             st.held[k] = nil
                         end
@@ -764,7 +782,7 @@ function hold_walls(st, now, read, env)
         end
     end
     -- walled out after all
-    if #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
+    if act and #below > 0 and now - (tonumber(st.removed_tick) or -1e9) >= REMOVE_WAIT_TICKS then
         for _, c in ipairs(below) do
             local cg = env.group(c.x, c.y, c.z)
             local hit
@@ -795,11 +813,17 @@ function hold_walls(st, now, read, env)
                     why = nil               -- the cavern way is his way back (the seal's shut_out lets him in)
                 elseif env.loose_beast() then
                     why = 'a great beast is about: the wall stays'
+                elseif env.hostile_near and env.hostile_near(hit.g.x, hit.g.y, hit.g.z) then
+                    why = 'a hostile is near the wall: it stays for now'        -- (fix2way, #5)
+                elseif REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] then
+                    why = 'its wall was removed once already and is not built again'   -- (fix2way, #5)
                 elseif env.remove(hit.g.x, hit.g.y, hit.g.z) then
                     st.refused = st.refused or {}
                     st.refused[okey(hit.g.x, hit.g.y, hit.g.z)] = now
+                    REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] = now           -- (fix2way, #5) for good
                     st.removed_tick = now
-                    why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z .. ' marked for removal'
+                    why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z
+                        .. ' marked for removal (not built again)'
                 else
                     why = 'the game would not remove its wall'
                 end
@@ -980,6 +1004,10 @@ function build_gate(a, place, now)
         end
     end
     if not g then return {ok = false, rejected = true, error = 'no cavern junction gate on record there (the deep report finds them)'} end
+    if REMOVED[okey(x, y, z)] then          -- (fix2way, #5) no build, remove, rebuild loop
+        return {ok = false, rejected = true, removed = true,
+                error = 'this wall was removed once to let a walled-out dwarf back: not built again'}
+    end
     local b = building_at(x, y, z)
     if b then return {ok = false, rejected = true, nothing_to_do = true, error = 'a ' .. tostring(b.type) .. ' stands there already'} end
     if a.build and a.build ~= g.build then
