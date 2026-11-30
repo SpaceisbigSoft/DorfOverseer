@@ -961,6 +961,21 @@ do
     function for_ai(s) local out = base_for_ai(s); out.invite_siege = sanitize(s).invite_siege; return out end
 end
 
+-- (0.105.142) "Invite a forgotten beast (test)": off by default; on, one of the
+-- world's forgotten beasts is set down in the cavern beyond the AI cavern way
+-- (lua/ai-beast-invite.lua), once: the switch then turns itself off. Set by
+-- logs/rules-request.json {"rules": {"invite_beast": true}}; no preset carries it.
+do
+    local base_defaults, base_sanitize, base_for_ai = defaults, sanitize, for_ai
+    function defaults() local d = base_defaults(); d.invite_beast = false; return d end
+    function sanitize(s)
+        local out = base_sanitize(s)
+        out.invite_beast = type(s) == 'table' and s.invite_beast == true
+        return out
+    end
+    function for_ai(s) local out = base_for_ai(s); out.invite_beast = sanitize(s).invite_beast; return out end
+end
+
 if dfhack_flags.module then
     return
 end

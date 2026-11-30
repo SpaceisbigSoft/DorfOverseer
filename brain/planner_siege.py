@@ -113,6 +113,7 @@ SIEGE_CONFIG = {
     "wild_keep_factor": 2.0,
     "wild_keep_ticks": TICKS_PER_DAY,
     "invite_siege_cooldown_ticks": TICKS_PER_DAY,     # (R29 W2) the test switch's action, a day apart at most
+    "invite_beast_cooldown_ticks": TICKS_PER_DAY,     # (0.105.142) the beast test switch's action, a day apart at most
 }
 for _k, _v in SIEGE_CONFIG.items():
     PLANNER_CONFIG.setdefault(_k, _v)
@@ -123,6 +124,7 @@ for _r, _shop in (("ballista_parts", "Siege"), ("catapult_parts", "Siege"), ("ba
 
 from planner_core import AGENDA_THEMES  # noqa: E402  (R29 W2)
 AGENDA_THEMES.setdefault("invite_siege", "a siege invited to test the defence")
+AGENDA_THEMES.setdefault("invite_beast", "a forgotten beast invited to test the cavern defence")
 
 
 # (r6 c2) kept local: unlike util's helpers (SIEGE_CONFIG)
@@ -668,10 +670,32 @@ def _invite_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
                               f"nearest civ at war with the fort{again} (the switch then turns itself off)", 6))
 
 
+def _invite_beast_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
+    """(0.105.142) The Rules' "Invite a forgotten beast (test)" (off by default;
+    logs/rules-request.json {"rules": {"invite_beast": true}}): on, one
+    `invite_beast` action: the bridge sets one of the world's forgotten beasts
+    down in the cavern beyond the AI cavern way and turns the switch off.
+    Waits while a great danger is already on the map or the fort is in a crisis."""
+    if _d(s.get("settings")).get("invite_beast") is not True:
+        return
+    threats = _l(_d(s.get("others_on_map")).get("threats"))
+    if [t for t in threats if isinstance(t, dict) and t.get("great_danger")]:
+        notes.append("Invite a forgotten beast (test) is on: it waits while a great danger is already on the map")
+        return
+    if _d(getattr(memory, "crisis", None)).get("why") if memory is not None else False:
+        notes.append("Invite a forgotten beast (test) is on: it waits until the crisis is over")
+        return
+    proposals.append(Proposal("invite_beast", {"type": "invite_beast"},
+                              "the Rules' \"Invite a forgotten beast (test)\" is on: one of the world's forgotten "
+                              "beasts is set down in the cavern beyond the AI cavern way (the switch then turns "
+                              "itself off)", 6))
+
+
 def _siege_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     if not isinstance(s.get("settings"), dict):
         return
     _invite_rule(s, memory, cfg, proposals, notes)
+    _invite_beast_rule(s, memory, cfg, proposals, notes)
     _engine_rule(s, memory, cfg, proposals, notes)
     _fortify_rule(s, memory, cfg, proposals, notes)
     _post_rule(s, memory, cfg, proposals, notes)
