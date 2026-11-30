@@ -6,8 +6,9 @@ input; 30 Nov 2026). No tokens: it only reads the fort's logs.
 
 From one fort's log folder (logs/forts/<site>: the journals) and its keeper
 log, over a window:
-  deaths     citizen deaths by class (experiment.death_class, each unit once)
-             and the worst killers, named
+  deaths     citizen deaths by class (experiment.death_class at its current
+             version, the run's great beasts about; each unit once) and the
+             worst killers, named
   refused    the rules most often refused, with their reason (numbers taken out)
   loops      rules that did the same action 10+ times in a real hour
   quiet      the quiet-rule check's lines (planner_quiet; from the keeper log,
@@ -46,8 +47,13 @@ def _in(t, since, until) -> bool:
     return t is not None and (since is None or t >= since) and (until is None or t <= until)
 
 
-def digest(folder, keeper_log=None, since: datetime | None = None, until: datetime | None = None) -> dict:
+def digest(folder, keeper_log=None, since: datetime | None = None, until: datetime | None = None,
+           version: int = X.DEATH_CLASS_VERSION) -> dict:
     folder = Path(folder)
+    rows = X.journal_rows(folder)
+    # (item4) every beast the journals saw, the window's edges too: one that
+    # came the hour before `since` still killed the citizen who died after it
+    beasts = X.beast_sightings(rows) if version >= 2 else None
     deaths = Counter()
     killers = Counter()
     seen = set()
@@ -55,34 +61,38 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
     per_hour = defaultdict(Counter)
     outcomes = defaultdict(Counter)
     first = last = None
-    for f in X._journal_files(folder):
-        for d in X._jsonl(f):
-            t = X._time(d.get("time"))
-            if not _in(t, since, until):
+    for d in rows:
+        t = X._time(d.get("time"))
+        if not _in(t, since, until):
+            continue
+        first = t if first is None or t < first else first
+        last = t if last is None or t > last else last
+        k = d.get("kind")
+        if k == "event":
+            ev = d.get("event") or {}
+            if not X._citizen_death(ev):
                 continue
-            first = t if first is None or t < first else first
-            last = t if last is None or t > last else last
-            k = d.get("kind")
-            if k == "event":
-                ev = d.get("event") or {}
-                if not X._citizen_death(ev):
-                    continue
-                uid = ev.get("unit_id")
-                if uid is not None and uid in seen:
-                    continue
-                seen.add(uid)
-                c = X.death_class(ev)
-                deaths[c] += 1
-                killers[(c, str(ev.get("killer") or ev.get("cause") or "?")[:60])] += 1
-            elif k == "decision":
-                r = d.get("result")
-                rule = str(d.get("rule") or "?")
-                if isinstance(r, dict) and r.get("ok") is False:
-                    refused[(rule, _short(r.get("error") or r.get("refused") or "refused"))] += 1
-                act = json.dumps(d.get("action"), sort_keys=True)[:200]
-                per_hour[(rule, act)][t.strftime("%Y-%m-%d %H")] += 1
-            elif k == "outcome":
-                outcomes[str(d.get("of") or "?")][str(d.get("verdict") or "?")] += 1
+            uid = ev.get("unit_id")
+            if uid is not None and uid in seen:
+                continue
+            seen.add(uid)
+            c = X.death_class(ev, beasts, t, version)
+            deaths[c] += 1
+            who = ev.get("killer") or ev.get("cause") or "?"
+            if c == "great_beast" and not ev.get("killer"):
+                b = _beast_named(ev, t, beasts)
+                if b:
+                    who = f"{ev.get('cause') or '?'} by {b}"
+            killers[(c, str(who)[:60])] += 1
+        elif k == "decision":
+            r = d.get("result")
+            rule = str(d.get("rule") or "?")
+            if isinstance(r, dict) and r.get("ok") is False:
+                refused[(rule, _short(r.get("error") or r.get("refused") or "refused"))] += 1
+            act = json.dumps(d.get("action"), sort_keys=True)[:200]
+            per_hour[(rule, act)][t.strftime("%Y-%m-%d %H")] += 1
+        elif k == "outcome":
+            outcomes[str(d.get("of") or "?")][str(d.get("verdict") or "?")] += 1
     loops = []
     for (rule, act), hours in per_hour.items():
         top = max(hours.values())
@@ -101,6 +111,7 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
                 if _in(t, since, until):
                     quiet[m.group(1).split(",")[0]] = m.group(1)[:300]
     return {
+        "death_class_version": version,
         "window": {"from": first.isoformat() if first else None, "to": last.isoformat() if last else None},
         "deaths": {c: deaths.get(c, 0) for c in X.DEATH_CLASSES},
         "killers": [{"class": c, "killer": k, "n": n} for (c, k), n in killers.most_common(TOP)],
@@ -112,10 +123,18 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
     }
 
 
+def _beast_named(ev, t, beasts):
+    """The name of the great beast a killer-less beast death is put to."""
+    for b in beasts or ():
+        if X._beast_near(ev, t, [b]):
+            return b.get("name") or "a great beast"
+    return None
+
+
 def markdown(dg: dict, fort: str = "") -> str:
     w = dg["window"]
     out = [f"# The run{(' of ' + fort) if fort else ''}: {w['from']} to {w['to']}", "",
-           "## Citizen deaths by class", ""]
+           f"## Citizen deaths by class (death_class v{dg.get('death_class_version', 1)})", ""]
     out += [f"- {c.replace('_', ' ')}: {n}" for c, n in dg["deaths"].items()]
     if dg["killers"]:
         out += ["", "Worst killers:"] + [f"- {k['killer']} ({k['class'].replace('_', ' ')}): {k['n']}"

@@ -63,5 +63,27 @@ def _():
             assert part in md, part
 
 
+@test("item4: Kulet suffocated in The Acrid Beaches' gas is a great-beast death, put to the beast by name")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        f = Path(d) / "forts" / "C"
+        f.mkdir(parents=True)
+        beast = {"kind": "death", "name": "The Acrid Beaches", "great": True, "hostile": True, "own_civ": False,
+                 "breath": ["poison_gas", "deadly"], "breath_fx": "kill", "cause": "STRUCK_DOWN",
+                 "killer_id": 412, "unit_id": 3071, "x": 135, "y": 161, "z": 165, "year": 262, "tick": 300000}
+        kulet = {"kind": "death", "name": "Kulet Ustuthrigoth, Axe Lord", "cause": "SUFFOCATE", "conflict": "None",
+                 "great": False, "hostile": False, "own_civ": True, "unit_id": 412,
+                 "x": 134, "y": 160, "z": 165, "year": 262, "tick": 300040}
+        rows = [{"time": "2026-11-29T23:11:17", "kind": "event", "event": beast},
+                {"time": "2026-11-29T23:11:51", "kind": "event", "event": kulet}]
+        (f / "journal.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
+        dg = RD.digest(f, since=datetime(2026, 11, 29, 23, 11, 30))     # the beast's death before the window
+        assert dg["deaths"]["great_beast"] == 1 and dg["deaths"]["other"] == 0, dg["deaths"]
+        assert dg["killers"] == [{"class": "great_beast", "killer": "SUFFOCATE by The Acrid Beaches", "n": 1}]
+        assert dg["death_class_version"] == 2 and "(death_class v2)" in RD.markdown(dg)
+        old = RD.digest(f, version=1)
+        assert old["deaths"]["other"] == 1 and old["deaths"]["great_beast"] == 0
+
+
 if __name__ == "__main__":
     finish()

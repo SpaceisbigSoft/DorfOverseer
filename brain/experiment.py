@@ -22,7 +22,8 @@ A spec (JSON):
      "marks_h": [6, 12, 24],
      "primary": {"measure": "deaths_insane_brawl", "mark_h": 24, "better": "lower", "min_effect": 2},
      "guards": [{"measure": "deaths_thirst", "better": "lower"}, {"measure": "tps", "better": "higher"}],
-     "noise": "f6-noise.json"}                         # or the dict itself; from `noise`
+     "noise": "f6-noise.json",                         # or the dict itself; from `noise`
+     "death_class_version": 2}                         # optional: default the noise's (its stamp; none: 1), else the current
 An arm is {"adjust": {...}} (numbers only, inside ADJUST_BOUNDS) or
 {"commit": "<sha>"} (rule code: needs a per-slot delivery, which the PC's
 release can't do yet). `control` is the arm with nothing changed.
@@ -156,6 +157,13 @@ def check(spec: dict) -> list[str]:
             errs.append("slots: every fort A-F, three to each arm")
     if not spec.get("noise"):
         errs.append("noise: the F6 range (from `experiment.py noise`): without it no verdict can be given")
+    if spec_death_version(spec) not in DEATH_CLASS_VERSIONS:
+        errs.append(f"death_class_version: one of {DEATH_CLASS_VERSIONS}")
+    else:
+        nv = _noise_version(spec)
+        if nv is not None and nv != spec_death_version(spec):
+            errs.append(f"death_class_version {spec_death_version(spec)} but the noise was read with {nv}: "
+                        "read both with one (set the spec's death_class_version or measure the noise again)")
     return errs
 
 
@@ -251,16 +259,100 @@ def _time(s):
         return None
 
 
-def death_class(ev: dict) -> str:
-    """One class per citizen death, in a fixed order (frozen 29 Nov 2026):
-    thirst, great beast, were, insane/brawl, other."""
+# (item4, 30 Nov) The classifier's version. The F6 rule reads a 3-vs-3
+# difference against a noise range measured with the same classifier, so a
+# reading names its version and the old one stays reproducible:
+#   1  (frozen 29 Nov 2026) the death event alone
+#   2  (30 Nov 2026) also the great beasts about: a citizen dead with no
+#      killer, of a cause a beast's breath, extract or syndrome gives
+#      (BEAST_CAUSES), within BEAST_WINDOW_TICKS of a great beast's arrival
+#      or death event BEAST_NEAR_XY / BEAST_NEAR_Z tiles from it (or the beast
+#      the citizen killed); a killer DF calls a great danger (killer_kind) or
+#      a great beast's unit id. Fort C, 29 Nov: Kulet killed "The Acrid
+#      Beaches" in a brawl at x134 y160 z165 and 34 s later SUFFOCATEd in its
+#      gas with no killer recorded: v1 read "other".
+DEATH_CLASS_VERSION = 2
+DEATH_CLASS_VERSIONS = (1, 2)
+BEAST_CAUSES = frozenset((
+    "SUFFOCATE", "INFECTION", "BLEED", "DRAGONFIRE", "FIRE", "BURN_ALIVE", "HEAT", "COLD", "SCALD",
+    "MELT", "BOIL", "CONDENSE", "SOLIDIFY", "ENCASE_ICE", "DRAIN_BLOOD"))
+BEAST_WINDOW_TICKS = 1200      # one game day
+BEAST_WINDOW_REAL_S = 300      # when either event has no game tick: the journal's real time
+BEAST_NEAR_XY = 15
+BEAST_NEAR_Z = 2
+YEAR_TICKS = 403200
+_BEAST_WORDS = ("forgotten beast", "titan", "colossus", "dragon", "hydra", "roc")
+
+
+def _abs_tick(ev: dict):
+    y, t = ev.get("year"), ev.get("tick")
+    if isinstance(y, int) and isinstance(t, int) and not isinstance(y, bool):
+        return y * YEAR_TICKS + t
+    return None
+
+
+def beast_sightings(rows) -> list[dict]:
+    """The great beasts' arrival and death events from journal rows (dicts with
+    "time" and "event"): where and when one was about, for death_class v2."""
+    out = []
+    for d in rows:
+        if not isinstance(d, dict) or d.get("kind") != "event":
+            continue
+        ev = d.get("event") or {}
+        if not isinstance(ev, dict) or ev.get("kind") not in ("arrival", "death"):
+            continue
+        if not ev.get("great") or ev.get("own_civ"):
+            continue
+        out.append({"tick": _abs_tick(ev), "time": _time(d.get("time")), "x": ev.get("x"), "y": ev.get("y"),
+                    "z": ev.get("z"), "unit_id": ev.get("unit_id"), "killer_id": ev.get("killer_id"),
+                    "name": ev.get("name"), "kind": ev.get("kind")})
+    return out
+
+
+def _beast_near(ev: dict, at, beasts) -> bool:
+    t = _abs_tick(ev)
+    for b in beasts or ():
+        if t is not None and b.get("tick") is not None:
+            if abs(t - b["tick"]) > BEAST_WINDOW_TICKS:
+                continue
+        elif at is not None and b.get("time") is not None:
+            if abs((at - b["time"]).total_seconds()) > BEAST_WINDOW_REAL_S:
+                continue
+        else:
+            continue
+        uid = ev.get("unit_id")
+        if uid is not None and b.get("killer_id") == uid:
+            return True                     # the beast it killed (and its gas)
+        try:
+            if (abs(ev["x"] - b["x"]) <= BEAST_NEAR_XY and abs(ev["y"] - b["y"]) <= BEAST_NEAR_XY
+                    and abs(ev["z"] - b["z"]) <= BEAST_NEAR_Z):
+                return True
+        except (KeyError, TypeError):
+            continue
+    return False
+
+
+def death_class(ev: dict, beasts=None, at=None, version: int = DEATH_CLASS_VERSION) -> str:
+    """One class per citizen death, in a fixed order: thirst, great beast,
+    were, insane/brawl, other. `beasts`: beast_sightings() of the run (v2);
+    `at`: the death's journal time (the fallback when a tick is missing);
+    `version`: DEATH_CLASS_VERSIONS (1 reads as it did on 29 Nov)."""
+    if version not in DEATH_CLASS_VERSIONS:
+        raise ValueError(f"death_class version {version!r} unknown ({DEATH_CLASS_VERSIONS})")
     cause = str(ev.get("cause") or "").upper()
     killer = str(ev.get("killer") or "").lower()
     name = str(ev.get("name") or "").lower()
     if cause in ("THIRST", "DEHYDRATION"):
         return "thirst"
-    if ev.get("great") or any(w in killer for w in ("forgotten beast", "titan", "colossus", "dragon", "hydra", "roc")):
+    if ev.get("great") or any(w in killer for w in _BEAST_WORDS):
         return "great_beast"
+    if version >= 2:
+        beast_ids = {b.get("unit_id") for b in beasts or () if b.get("unit_id") is not None}
+        if ev.get("killer_kind") == "great beast" or (ev.get("killer_id") is not None
+                                                      and ev.get("killer_id") in beast_ids):
+            return "great_beast"
+        if not killer and ev.get("killer_id") is None and cause in BEAST_CAUSES and _beast_near(ev, at, beasts):
+            return "great_beast"
     if "were" in killer.split(",")[-1] or "were" in name.split(",")[-1]:
         return "were"
     if ev.get("kill_kind") == "brawl" or str(ev.get("mood") or "") in ("Berserk", "Raving", "Melancholy", "Stark raving mad") \
@@ -269,31 +361,38 @@ def death_class(ev: dict) -> str:
     return "other"
 
 
+def journal_rows(folder) -> list[dict]:
+    """Every row of a fort's journals, oldest file first."""
+    return [d for f in _journal_files(Path(folder)) for d in _jsonl(f)]
+
+
 def _citizen_death(ev) -> bool:
     return (isinstance(ev, dict) and ev.get("kind") == "death" and bool(ev.get("own_civ"))
             and not ev.get("animal") and not ev.get("again") and not ev.get("rest"))
 
 
-def read_fort(folder, start: datetime, marks_h) -> dict:
+def read_fort(folder, start: datetime, marks_h, version: int = DEATH_CLASS_VERSION) -> dict:
     """Measures per mark ({mark_h: {measure: value}}) for one fort's log
-    folder (logs/forts/<site>), counting from `start` (the run's start)."""
+    folder (logs/forts/<site>), counting from `start` (the run's start);
+    deaths classed by death_class `version`."""
     folder = Path(folder)
     ends = {m: start + timedelta(hours=m) for m in marks_h}
     deaths = []           # (time, class), each unit once (the death count's double rows)
     seen = set()
-    for f in _journal_files(folder):
-        for d in _jsonl(f):
-            if d.get("kind") != "event":
-                continue
-            ev = d.get("event") or {}
-            t = _time(d.get("time"))
-            if t is None or t < start or not _citizen_death(ev):
-                continue
-            uid = ev.get("unit_id")
-            if uid is not None and uid in seen:
-                continue
-            seen.add(uid)
-            deaths.append((t, death_class(ev)))
+    rows = journal_rows(folder)
+    beasts = beast_sightings(rows) if version >= 2 else None
+    for d in rows:
+        if d.get("kind") != "event":
+            continue
+        ev = d.get("event") or {}
+        t = _time(d.get("time"))
+        if t is None or t < start or not _citizen_death(ev):
+            continue
+        uid = ev.get("unit_id")
+        if uid is not None and uid in seen:
+            continue
+        seen.add(uid)
+        deaths.append((t, death_class(ev, beasts, t, version)))
     perf = [(t, d) for d in _jsonl(folder / "perf.jsonl") if (t := _time(d.get("time"))) and t >= start]
     perf.sort(key=lambda x: x[0])
     timeline = _timeline(folder / "timeline.csv")
@@ -395,7 +494,17 @@ def compare(values: dict, slots: dict, arm: str) -> dict:
             "arm_mean": round(_mean([vals[f] for f in ga]), 3), "control_mean": round(_mean([vals[f] for f in gc]), 3)}
 
 
-def _noise_for(spec: dict, measure: str, mark) -> float | None:
+def spec_death_version(spec: dict) -> int:
+    """The death_class version a spec reads with: its own death_class_version,
+    else its noise's (an F6 range is only good for the classifier it was read
+    with: an old spec and its old noise read as they did), else the current."""
+    if "death_class_version" in spec:
+        return spec["death_class_version"]
+    nv = _noise_version(spec)
+    return nv if nv is not None else DEATH_CLASS_VERSION
+
+
+def _noise_doc(spec: dict):
     n = spec.get("noise")
     if isinstance(n, str):
         p = Path(n) if Path(n).is_absolute() else Path(spec.get("_dir", ".")) / n
@@ -403,6 +512,20 @@ def _noise_for(spec: dict, measure: str, mark) -> float | None:
             n = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
+    return n if isinstance(n, dict) else None
+
+
+def _noise_version(spec: dict):
+    """The death_class version the noise was read with: its stamp; a noise
+    without one was read before the stamp, by version 1."""
+    n = _noise_doc(spec)
+    if n is None:
+        return None
+    return n.get("_death_class_version", 1)
+
+
+def _noise_for(spec: dict, measure: str, mark) -> float | None:
+    n = _noise_doc(spec)
     v = ((n or {}).get(measure) or {}).get(str(mark))
     return v.get("range") if isinstance(v, dict) else v
 
@@ -453,7 +576,8 @@ def verdict_md(spec: dict, per_fort: dict, j: dict | None = None) -> str:
     lines = [f"# Experiment {spec['id']}: {j['verdict'].upper()}", "",
              f"Rule written {spec['written']}. {spec.get('hypothesis', '')}".strip(), "",
              f"Arm **{j['arm']}** ({json.dumps(spec['arms'][j['arm']])}) against control, three forts each, "
-             f"read at {mark} h. A difference counts only outside the F6 range for the same measure and mark.", ""]
+             f"read at {mark} h. A difference counts only outside the F6 range for the same measure and mark.",
+             f"Deaths classed by death_class version {spec_death_version(spec)}.", ""]
     if j["lost"]:
         lines += [f"Forts whose series ended early (counted, not chased): {', '.join(j['lost'])}.", ""]
     lines += ["| measure | role | arm mean | control mean | diff | F6 range | p (exact, 20 splits) | call |",
@@ -505,9 +629,13 @@ def main(argv=None) -> int:
         start = _time(a.start or spec.get("started"))
         if start is None:
             raise SystemExit("--start or the spec's 'started' (the run's start time)")
-        per_fort = {f: read_fort(p, start, spec.get("marks_h") or []) for f, p in _folders(a.folders).items()}
+        version = spec_death_version(spec)
+        if version not in DEATH_CLASS_VERSIONS:
+            raise SystemExit(f"death_class_version: one of {DEATH_CLASS_VERSIONS}")
+        per_fort = {f: read_fort(p, start, spec.get("marks_h") or [], version)
+                    for f, p in _folders(a.folders).items()}
         if a.cmd == "noise":
-            out = {}
+            out = {"_death_class_version": version}
             for m in MEASURES:
                 out[m] = {str(k): noise_floor({f: (r.get(k) or {}).get(m) for f, r in per_fort.items()})
                           for k in spec.get("marks_h") or []}
