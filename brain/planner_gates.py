@@ -182,11 +182,18 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
             # 0.34.2): tried again at once, so it investigates
             if "liquid" in memory.gate_failures[spot] and "the AI looked" not in memory.gate_failures[spot]:
                 when = None
-            if isinstance(when, int) and 0 <= now - when < cfg["gate_retry_ticks"]:
+            from planner_retry_wait import retry_wait      # (fix148 B4) doubled per refusal in a row
+            if isinstance(when, int) and 0 <= now - when < retry_wait(s, memory, spot, cfg["gate_retry_ticks"]):
                 refused.append((where, memory.gate_failures[spot]))
                 continue
             # refused long enough ago (or before refusals were dated): try again;
             # a new refusal is dated by record()
+        else:
+            from planner_gate_waits import ground_refused_near
+            ground = ground_refused_near(s, e, memory, cfg, now)
+            if ground:
+                refused.append((where, ground))     # (fix148 B8) the same ground, a tile or two on
+                continue
 
         lever = next((lv for lv in _free_gate_levers(s) if _lever_far_enough(lv, e)), None)
         if (lever and _l(e.get("bridges_unworked"))
@@ -473,6 +480,9 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
             off = _d(s.get("map")).get("elevation_offset")
             elev = (e.get("z") or 0) + (off if isinstance(off, int) else 0)
             free = ent.get("free_mechanisms")
+            from planner_gate_waits import lever_serving
+            if lever_serving(s, e, free, proposals):
+                break                       # (fix148 B7) an unlinked AI lever serves it: no new one
             need = cfg.get("hatch_lever_mechanisms", 3)
             if isinstance(free, int) and free < need:
                 # (0.105.23) the lever and its link's two first: never a lever left unlinked for want
@@ -545,7 +555,9 @@ def _trap_rule(s: dict, memory, cfg: dict, es: list, now: int, traits: dict, pro
         if _near_spot(e, traps_near) or str(_d(_near_spot(e, gates_near, value=True)).get("variant")) == "gatehouse":
             continue                            # (a gatehouse has its cage traps already)
         why, when = memory.gate_failures.get("traps:" + spot), memory.gate_failure_ticks.get("traps:" + spot)
-        if why and isinstance(when, int) and 0 <= now - when < cfg["gate_retry_ticks"]:
+        from planner_retry_wait import retry_wait          # (fix148 B4) doubled per refusal in a row
+        if why and isinstance(when, int) and 0 <= now - when < retry_wait(s, memory, "traps:" + spot,
+                                                                         cfg["gate_retry_ticks"]):
             continue
         # (0.105.47) Fortification picks the gates: every one when high, the
         # surface and used ones in between, the used ones only when low
