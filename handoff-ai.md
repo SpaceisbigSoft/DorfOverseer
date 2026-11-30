@@ -1,6 +1,6 @@
 # DF AI Overseer: AI Module Handoff
 
-Rewritten 29 Nov 2026 (code 0.105.140) for the **offline rule-writer**. It replaces the 11 Nov and 21 Nov versions, which planned a live Director/Agent loop and a seventh fort: both overtaken. It covers the token-using AI: the strategist (14a), its token budget (14.3) and the rule-writer (what 14b-14d became). The main handoff (`DF-AI\handoff.md`, project doc "DF AI Overseer Handoff") holds everything else: the forts, the way a round is built and delivered, the changelog. Read both.
+Rewritten 29 Nov 2026 (code 0.105.140) for the **offline rule-writer**; §5b (the suggestion inbox) added 30 Nov (0.105.147). It replaces the 11 Nov and 21 Nov versions, which planned a live Director/Agent loop and a seventh fort: both overtaken. It covers the token-using AI: the strategist (14a), its token budget (14.3) and the rule-writer (what 14b-14d became). The main handoff (`DF-AI\handoff.md`, project doc "DF AI Overseer Handoff") holds everything else: the forts, the way a round is built and delivered, the changelog. Read both.
 
 ## 1. The decision (26 Nov 20:40, the player chose "Offline rule-writer")
 
@@ -54,7 +54,7 @@ The full table: `Work\ai-year-A-judgement.md` in the log folder. **Mostly redund
 
 ## 5. The rule-writer: the plan
 
-0. **The quiet-rule check, no tokens** (from §3): a target unmet while the rule that owns it hasn't acted for N game days → a journal line and an hourly-status alert; feeds the rule-writer's input. Belongs with the outcome watchdogs ("Watching and testing").
+0. **The quiet-rule check, no tokens** (from §3; built: `brain/planner_quiet.py`, delivered in 0.105.147, its lines in the hourly status's alerts): a target unmet while the rule that owns it hasn't acted for N game days → a journal line and an hourly-status alert; feeds the rule-writer's input. Belongs with the outcome watchdogs ("Watching and testing").
 1. **Numbers first.** Point the existing strategist at a *finished* run (death ledger, journals, scorecard, the run's digest) instead of a live fort, in a new offline mode: it proposes overrides only within `ADJUST_BOUNDS` and the never list, written as an experiment spec (§4) with its reading rule, never applied directly.
 2. **Each proposal runs as an experiment** on the six slots: arms 3 vs 3, the reading rule written before the run, verdicts against F6's noise floor; kept only on a pass, with the result and an expiry recorded as a lesson.
 3. **Rule code later.** Once numbers-only experiments work end to end, proposals may be rule-code patches (a git commit per arm), built and tested like any round, then run as an experiment.
@@ -62,6 +62,13 @@ The full table: `Work\ai-year-A-judgement.md` in the log folder. **Mostly redund
 5. **Guardrails kept from 26 Nov:** no cheat-capable tools (unit spawning, the thirst reset, raw Lua, probes); the written never list as the shield; lessons need a measured result and an expiry; a few scorecard lines the rule-writer never sees, and deaths as the measure that can't be redefined; one domain at a time.
 
 **Phase 14's exit (rewritten):** k of n forked-pair experiments pass after the A/A pair (F6), with rules the rule-writer proposed, each kept change shown better than the scripts it replaced and none worse on the guard measures.
+
+## 5b. The suggestion inbox (30 Nov 00:21, the player)
+
+The player: the token AI should "make suggestions back to this chat project" for what to improve or add to the local AI instead of doing it itself, or a tool "that will fill the same purpose without the token AI": "both have their advantages". So: **one inbox, two writers, the chat the only builder.**
+
+- **(a) The free detector, no tokens: built** (`brain/suggest_inbox.py`, 0.105.147). It reads the journals and keeper logs (`scan --fort-root X=<DF-AI folder> ... --inbox <dir> --hours 24`) and writes `suggestions.json` and `Suggestions.md`: repeats that create something new each time (a fresh job or order id) and ask again, rules that never settle (120 in 3 h, ranked last), flips (a state put back within 5 min, or 3+ changes in 15), the same warning cycle after cycle, refusal streaks, quiet rules, a rising death class. One entry per problem across forts (numbers and DF names stripped from the key), with evidence, first/last seen and a state: open, built or rejected with the reason (`mark <id> built|rejected --why ...`); a rejected entry reopens only at 3x its threshold, a built one when it recurs. Tuned on C's real journal (29 Nov 21:00-01:00: 41 entries before, 13 after). **Next:** run it over all six forts' old journals, each entry tagged with its bridge version, agents triaging real / already fixed / noise; then hourly beside the status (`DF-AI\logs\suggest-inbox`) and a `start_here` line for the open ones (`Requests.md`).
+- **(b) The token AI's suggestions** (`rule_writer.py`, only with `config.json` `"rule_writer_tokens": true` and `--spend-tokens`): what the detector can't judge (strategy gaps, why the deaths, what a fort lacks), each as evidence + the proposed change + how to test it, written into the same inbox, never applied by itself. After the A/A run; the free detector's open entries go into its prompt so it doesn't spend tokens on what is already found.
 
 ## 6. The strategist (kept, advice only)
 
