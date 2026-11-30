@@ -32,7 +32,11 @@ The detectors (thresholds are the module constants below):
                     cycles running, over WARN_SPAN_MIN+ (C: seal_cavern "STILL
                     OPEN: ..."); left out when said mostly on refused rows of a
                     rule with a refusal_streak
-  refusal_streak    a rule refused with the same error (numbers out) REFUSE_MIN+ times
+  refusal_streak    a rule refused with the same error (numbers out) REFUSE_MIN+ times and
+                    REFUSE_RATE+ inside one real hour (a backed-off rule stays out);
+                    "waiting"/"searching" answers go to stalled_wait instead, and
+                    "nothing_to_do" answers are a done state, not counted
+  stalled_wait      the same waiting answer, numbers kept, STALL_ROWS+ times over STALL_MIN+ min
   quiet             planner_quiet's "quiet rule:" lines (run_digest.quiet_lines)
   deaths            citizen deaths by experiment.death_class: a class with
                     DEATHS_MIN+ in the window, or rising on the window before
@@ -88,6 +92,11 @@ WARN_SPAN_MIN = 60        # ... over at least this much real time
 WARN_GAP_MIN = 30         # a longer silence ends the run
 WARN_KEY_LEN = 90         # a phrase's first chars: a list of counts after it doesn't split the entry
 REFUSE_MIN = 5
+REFUSE_RATE = 3           # ... and at least this many inside one real hour (a backed-off rule stays under it)
+STALL_ROWS = 5            # a waiting answer (result.waiting/searching) with the SAME full message, numbers kept,
+STALL_MIN = 30            # ... this many rows over at least this many real minutes: a wait that does not move
+COVER_SHARE = 0.8         # the window before counts for "rising" deaths only when the journals cover this share
+EFFECT_KEYS = ("given", "joined", "widened", "assigned", "changed", "released", "placed", "made", "moved")
 QUIET_MIN = 1             # quiet lines (one counted per real hour per target)
 DEATHS_MIN = 3
 DEATHS_RISE_MIN = 2
@@ -98,7 +107,7 @@ DEFAULT_HOURS = 24
 
 LOW_RANK = ("never_settles",)   # listed after the rest
 THRESHOLD = {"repeat_no_effect": REPEAT_MIN, "never_settles": SETTLE_MIN, "flip": FLIP_CHANGES, "same_warning": WARN_MIN,
-             "refusal_streak": REFUSE_MIN, "quiet": QUIET_MIN, "deaths": DEATHS_MIN}
+             "refusal_streak": REFUSE_MIN, "stalled_wait": STALL_ROWS, "quiet": QUIET_MIN, "deaths": DEATHS_MIN}
 
 LOOK = {
     "repeat_no_effect": "an ok action with no effect: check the effect in a later report and back off via "
@@ -111,6 +120,8 @@ LOOK = {
                     "step or a Needs-you line) or stop saying it each cycle",
     "refusal_streak": "the same refusal again and again: fix the cause in the bridge, or check the "
                       "precondition before proposing and back off (planner_refusal_streak)",
+    "stalled_wait": "a step that answers 'waiting' with the very same message for a long time: it is stuck, "
+                    "not progressing (the stuck sweep should see it), or it is asked too often while it waits",
     "quiet": "a target unmet while its rule stays quiet: find why the owning rule doesn't act "
              "(a guard, a cooldown, a missing report field)",
     "deaths": "citizens dying of one class: read the killers' lines and the rules that should have "
@@ -132,7 +143,8 @@ _BRACKETS = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 _NAMED = re.compile(r'(?:[^\s,;:"()]+\s+){0,4}"[^"]{1,60}"')
 WARN_REFUSED_SHARE = 0.8  # a warning said mostly on refused rows is left to that rule's refusal_streak
 # a per-item stage in a result ("opened" is the same state as "open")
-STAGE_SAME = {"opened": "open", "opening": "open", "shut": "closed", "close": "closed", "closing": "closed"}
+STAGE_SAME = {"opened": "open", "opening": "open", "shut": "closed", "close": "closed", "closing": "closed",
+              "kept_shut": "closed", "held_shut": "closed", "pulling": "open"}
 
 
 def _norm(text, n=160) -> str:
@@ -173,6 +185,30 @@ def _refused(r) -> bool:
     return isinstance(r, dict) and (r.get("ok") is False or bool(r.get("rejected")))
 
 
+def _waiting(r) -> bool:
+    return isinstance(r, dict) and bool(r.get("waiting") or r.get("searching"))
+
+
+def _done_state(r) -> bool:
+    return isinstance(r, dict) and bool(r.get("nothing_to_do"))
+
+
+def _effect(r) -> bool:
+    """A result that says it changed something (a positive count)."""
+    if not isinstance(r, dict):
+        return False
+    for k in EFFECT_KEYS:
+        v = r.get(k)
+        if (isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0) or (isinstance(v, list) and v):
+            return True
+    return False
+
+
+def _reason_numbers(reason) -> tuple:
+    clean = _NAMED.sub("", _BRACKETS.sub("", str(reason or "")))
+    return tuple(m.group(0) for m in _DIGITS.finditer(clean))[:2]   # the leading counts (stock, target)
+
+
 def _hit(detector, rule, subject, title, times, evidence, fort, extra=None):
     key = f"{detector}|{rule}|{_norm(subject)}"
     title = re.sub(r"\s+", " ", title).replace(" )", ")").strip()
@@ -201,6 +237,7 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
     choices = defaultdict(list)       # (rule, type, subject) -> [(t, choice, row)]
     warns = defaultdict(list)         # (rule, phrase) -> [(t, row)]
     refusals = defaultdict(list)      # (rule, error) -> [(t, row)]
+    waits = defaultdict(list)         # (rule, full message) -> [(t, row)]
     for t, d in rows:
         if d.get("kind") != "decision":
             continue
@@ -208,7 +245,13 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
         act = d.get("action") if isinstance(d.get("action"), dict) else {}
         typ = str(act.get("type") or "?")
         r = d.get("result")
-        if _refused(r):
+        if _done_state(r):
+            continue                  # "nothing to do": a done state, not a refusal
+        if _refused(r) and _waiting(r):
+            msg = re.sub(r"\s+", " ", _NAMED.sub("<name>", str(r.get("error") or r.get("refused")
+                                                               or r.get("rejected") or "waiting"))).strip()[:200]
+            waits[(rule, msg)].append((t, d))
+        elif _refused(r):
             err = _norm(_NAMED.sub("<name>", str(r.get("error") or r.get("refused") or r.get("rejected")
                                                   or "refused")), 140)
             refusals[(rule, err)].append((t, d))
@@ -244,6 +287,12 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
         if best and refused >= WARN_REFUSED_SHARE * len(best) and \
                 sum(len(v) for (r, _), v in refusals.items() if r == rule) >= REFUSE_MIN:
             best = []
+        if best:                      # said while nothing changes: refused, done, or the same action each time
+            sigs = Counter(json.dumps(_sig_params(d.get("action") if isinstance(d.get("action"), dict) else {}),
+                                      sort_keys=True) for _, d in best)
+            stuck = sum(1 for _, d in best if _refused(d.get("result")) or _done_state(d.get("result")))
+            if stuck < 0.5 * len(best) and sigs.most_common(1)[0][1] < 0.5 * len(best):
+                best = []
         if best:
             mins = int((best[-1][0] - best[0][0]).total_seconds() // 60)
             hits.append(_hit("same_warning", rule, phrase,
@@ -251,9 +300,33 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
                              [t for t, _ in best], [_evidence(t, fort, d) for t, d in best[-EVIDENCE:]], fort))
 
     for (rule, err), xs in refusals.items():
-        if len(xs) >= REFUSE_MIN:
-            hits.append(_hit("refusal_streak", rule, err, f"{rule} refused {len(xs)}x: {err[:100]}",
-                             [t for t, _ in xs], [_evidence(t, fort, d) for t, d in xs[-EVIDENCE:]], fort))
+        if len(xs) < REFUSE_MIN:
+            continue
+        times = [t for t, _ in xs]
+        peak, _ = _max_in_window(times, 60)
+        if peak < REFUSE_RATE:
+            continue                  # backed off: fewer than REFUSE_RATE an hour at its worst
+        gaps = sorted((b - a).total_seconds() for a, b in zip(times, times[1:]))
+        med = int(gaps[len(gaps) // 2] // 60) if gaps else 0
+        hits.append(_hit("refusal_streak", rule, err,
+                         f"{rule} refused {len(xs)}x (peak {peak} an hour, median gap {med} min): {err[:100]}",
+                         times, [_evidence(t, fort, d) for t, d in xs[-EVIDENCE:]], fort,
+                         {"peak_per_hour": peak, "median_gap_min": med}))
+
+    for (rule, msg), xs in waits.items():
+        run, best = [], []
+        for t, d in xs:
+            if run and t - run[-1][0] > timedelta(minutes=WARN_GAP_MIN):
+                run = []
+            run.append((t, d))
+            if len(run) >= STALL_ROWS and run[-1][0] - run[0][0] >= timedelta(minutes=STALL_MIN) \
+                    and len(run) >= len(best):
+                best = list(run)
+        if best:
+            mins = int((best[-1][0] - best[0][0]).total_seconds() // 60)
+            hits.append(_hit("stalled_wait", rule, _norm(msg, 140),
+                             f"{rule} waits on the same \"{msg[:100]}\" for {mins} min ({len(best)} asks)",
+                             [t for t, _ in best], [_evidence(t, fort, d) for t, d in best[-EVIDENCE:]], fort))
 
     per_hour = {}
     for t, line in keeper_lines or []:
@@ -333,8 +406,12 @@ def _fresh_id(xs: list, act: dict) -> str:
 def _repeats(fort: str, repeat: dict) -> list:
     hits = []
     for (rule, typ, sig), xs in repeat.items():
+        prm = json.loads(sig)
+        names = ",".join(sorted(prm))
+        for k in ("recipe", "material"):
+            if isinstance(prm.get(k), str):
+                names += f":{prm[k]}"
         times = [t for t, _ in xs]
-        names = ",".join(sorted(json.loads(sig)))
         top, end = _max_in_window(times, REPEAT_WINDOW_MIN)
         if top < REPEAT_MIN:
             continue
@@ -342,11 +419,18 @@ def _repeats(fort: str, repeat: dict) -> list:
         fresh = _fresh_id(xs[lo:end + 1], xs[end][1].get("action") or {})
         shown = sig if len(sig) < 80 else ""
         if fresh:
+            nums = [_reason_numbers(d.get("reason")) for _, d in xs[lo:end + 1]]
+            if sum(1 for a, b in zip(nums, nums[1:]) if a != b) > 1:
+                continue              # the reason's counts move: the orders are doing something
             hits.append(_hit("repeat_no_effect", rule, f"{typ}[{names}]",
                              f"{rule}: {typ} {shown} done ok {top}x in a real hour, a new {fresh} each time",
                              times, [_evidence(t, fort, d) for t, d in xs[max(lo, end - EVIDENCE + 1):end + 1]],
                              fort, {"max_per_hour": top, "fresh": fresh}))
             continue
+        idle = [(t, d) for t, d in xs if not _effect(d.get("result"))]
+        if len(idle) < SETTLE_MIN:
+            continue
+        xs, times = idle, [t for t, _ in idle]
         top, end = _max_in_window(times, SETTLE_WINDOW_MIN)
         if top >= SETTLE_MIN:
             hits.append(_hit("never_settles", rule, f"{typ}[{names}]",
@@ -362,11 +446,17 @@ def _flips(fort: str, choices: dict) -> list:
     for (rule, typ, ids), xs in choices.items():
         changes = []                      # index of each row whose choice differs from the one before
         prev = {}                         # index -> the choice it changed from
+        staged = typ.endswith(":stage")
+        seen = set()
         for i in range(len(xs)):
             before = xs[i - 1][1] if i else xs[i][3]
-            if before is not None and xs[i][1] != before:
-                changes.append(i)
+            if before is not None:
+                seen.add(before)
+            binary = json.loads(xs[i][1]).get("stage") in ("open", "closed")
+            if before is not None and xs[i][1] != before and (not staged or binary or xs[i][1] in seen):
+                changes.append(i)     # a build stage counts only when it goes back: progress isn't a flip
                 prev[i] = before
+            seen.add(xs[i][1])
         if not changes:
             continue
         ctimes = [xs[i][0] for i in changes]
@@ -415,8 +505,9 @@ def _warn_phrases(reason: str) -> list:
     return out
 
 
-def deaths_of(fort: str, rows: list) -> list:
-    """[(time, class, killer, evidence)] for each citizen's death, each unit once."""
+def deaths_of(fort: str, rows: list, beasts=None) -> list:
+    """[(time, class, killer, evidence)] for each citizen's death, each unit once
+    (`beasts`: experiment.beast_sightings of the fort's rows, for death_class v2+)."""
     out, seen = [], set()
     for t, d in rows:
         if d.get("kind") != "event":
@@ -429,29 +520,32 @@ def deaths_of(fort: str, rows: list) -> list:
             continue
         seen.add(uid)
         killer = str(ev.get("killer") or ev.get("cause") or "?")[:60]
-        out.append((t, X.death_class(ev), killer,
+        out.append((t, X.death_class(ev, beasts, t), killer,
                     f"{t.strftime('%Y-%m-%d %H:%M:%S')} | {fort} | {str(ev.get('name') or '?')[:60]} died: "
                     f"{killer} | {ev.get('cause') or ''}"))
     return out
 
 
-def detect_deaths(cur: dict, prev: dict) -> list:
-    """cur/prev: {fort: deaths_of(...)} for this window and the one before."""
+def detect_deaths(cur: dict, prev: dict, covered: dict | None = None) -> list:
+    """cur/prev: {fort: deaths_of(...)} for this window and the one before;
+    covered {fort: bool}: whether the journals reach back over the window before
+    (else "rising" is not judged there). Counted per fort."""
     hits = []
     for c in X.DEATH_CLASSES:
-        now = [(f, x) for f, xs in cur.items() for x in xs if x[1] == c]
-        before = sum(1 for xs in prev.values() for x in xs if x[1] == c)
-        n = len(now)
-        if not (n >= DEATHS_MIN or (n > before and n >= DEATHS_RISE_MIN)):
-            continue
-        top = Counter(x[2] for _, x in now).most_common(3)
-        kill = ", ".join(f"{k} x{v}" for k, v in top)
-        for fort in sorted({f for f, _ in now}):
-            mine = [x for f, x in now if f == fort]
-            hits.append(_hit("deaths", c, c, f"{n} citizen deaths by {c.replace('_', ' ')} "
-                             f"({before} the window before); top killers: {kill}",
-                             [x[0] for x in mine], [x[3] for x in mine[-EVIDENCE:]], fort,
-                             {"window": n, "before": before}))
+        for fort in sorted(cur):
+            mine = [x for x in cur[fort] if x[1] == c]
+            n = len(mine)
+            cov = True if covered is None else bool(covered.get(fort))
+            before = sum(1 for x in prev.get(fort, []) if x[1] == c) if cov else None
+            rising = before is not None and n > before and n >= DEATHS_RISE_MIN
+            if not (n >= DEATHS_MIN or rising):
+                continue
+            top = Counter(x[2] for x in mine).most_common(3)
+            kill = ", ".join(f"{k} x{v}" for k, v in top)
+            was = f"{before} the window before" if before is not None else "no window before in the journals"
+            hits.append(_hit("deaths", c, c, f"{n} citizen deaths by {c.replace('_', ' ')} ({was}); "
+                             f"top killers: {kill}", [x[0] for x in mine], [x[3] for x in mine[-EVIDENCE:]], fort,
+                             {"window": n, "before": before, "class_version": X.DEATH_CLASS_VERSION}))
     return hits
 
 
@@ -653,7 +747,7 @@ def newest_fort(root) -> Path | None:
 
 def scan(forts: dict, keeper: dict, since: datetime, until: datetime) -> list:
     """forts {letter: folder}, keeper {letter: log}: every hit in [since, until]."""
-    hits, cur, prev = [], {}, {}
+    hits, cur, prev, cov = [], {}, {}, {}
     span = until - since
     for name, folder in sorted(forts.items()):
         if folder is None:
@@ -662,8 +756,10 @@ def scan(forts: dict, keeper: dict, since: datetime, until: datetime) -> list:
         cut = bisect_left([t for t, _ in all_rows], since)
         now_rows, old_rows = all_rows[cut:], all_rows[:cut]
         hits += detect_fort(name, now_rows, RD.quiet_lines(keeper.get(name), since, until))
-        cur[name], prev[name] = deaths_of(name, now_rows), deaths_of(name, old_rows)
-    hits += detect_deaths(cur, prev)
+        beasts = X.beast_sightings([d for _, d in all_rows])
+        cur[name], prev[name] = deaths_of(name, now_rows, beasts), deaths_of(name, old_rows, beasts)
+        cov[name] = bool(old_rows) and old_rows[0][0] <= since - span * COVER_SHARE
+    hits += detect_deaths(cur, prev, cov)
     return tag_versions(hits, {name: bridge_timeline(keeper.get(name)) for name in forts})
 
 
