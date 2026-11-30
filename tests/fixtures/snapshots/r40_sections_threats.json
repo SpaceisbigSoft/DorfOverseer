@@ -3,6 +3,9 @@
   "list": {},
   "n": 0
  },
+ "cavern_recall": {
+  "error": "ai-cavern-recall could not be loaded"
+ },
  "fire": {
   "fires": 1,
   "guarded_tiles": 0,
