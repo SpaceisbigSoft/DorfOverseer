@@ -44,7 +44,11 @@ is <inbox>/suggestions.json; <inbox>/Suggestions.md is rendered from it.
 A scan merges: only occurrences after the last one counted (per fort) add to
 the count; a rejected key stays shut until REOPEN_FACTOR x its threshold more
 come ("came back after rejection"); a built key with its threshold of
-occurrences after the build time reopens ("recurs after build"). Nothing is
+occurrences after the build time reopens ("recurs after build"). Each
+occurrence is tagged with the bridge version connected at its time (the
+keeper log's "Connected: bridge X" lines, unattended.old*.log beside it
+included; "?" before the first one): an entry keeps a count per version and
+its last_version, so a finding seen only on old code reads as such. Nothing is
 written outside the inbox folder; writes are atomic (temp file + replace),
 UTF-8, LF.
 """
@@ -66,6 +70,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import experiment as X  # noqa: E402
 import run_digest as RD  # noqa: E402
+try:
+    from expected_bridge import EXPECTED_BRIDGE_VERSION as CURRENT  # noqa: E402
+except ImportError:                     # pragma: no cover
+    CURRENT = ""
 
 REPEAT_MIN = 6            # the same ok action making a NEW thing (a fresh job/order id) this often in a real hour
 REPEAT_WINDOW_MIN = 60
@@ -513,6 +521,12 @@ def merge(store: dict, hits: list, now: datetime) -> dict:
             last = X._time(upto.get(f))
             new = [t for t in h["times"] if last is None or t > last]
             added += len(new)
+            tv = h.get("tv") or {}
+            if tv:
+                vs = e.setdefault("versions", {})
+                for t in new:
+                    v = tv.get(_iso(t), "?")
+                    vs[v] = vs.get(v, 0) + 1
             if st_time is not None:
                 after_state += sum(1 for t in new if t > st_time)
             if h["times"]:
@@ -521,6 +535,8 @@ def merge(store: dict, hits: list, now: datetime) -> dict:
                     e["first_seen"] = _iso(h["times"][0])
                 if e["last_seen"] is None or h["times"][-1] > X._time(e["last_seen"]):
                     e["last_seen"] = _iso(h["times"][-1])
+                    if tv:
+                        e["last_version"] = tv.get(_iso(h["times"][-1]), "?")
             if f not in e["forts"]:
                 e["forts"] = sorted(e["forts"] + [f])
         if not added and not fresh:
@@ -577,6 +593,18 @@ def _sorted_open(store):
     return es
 
 
+def _vkey(v):
+    return [int(x) if x.isdigit() else -1 for x in re.split(r"[.\-]", v)] if v != "?" else [-2]
+
+
+def _versions_text(e: dict) -> str:
+    vs = sorted((e.get("versions") or {}).items(), key=lambda kv: _vkey(kv[0]), reverse=True)
+    last = e.get("last_version") or "?"
+    cur = " (the current bridge)" if CURRENT and last == CURRENT else (
+        f" (current is {CURRENT})" if CURRENT else "")
+    return ", ".join(f"{v} x{n}" for v, n in vs) + f"; last on {last}{cur}"
+
+
 def render(store: dict) -> str:
     out = ["# Suggestions for the local AI", "",
            f"Written by brain/suggest_inbox.py (no tokens) at {store.get('scanned') or '?'}. "
@@ -590,6 +618,8 @@ def render(store: dict) -> str:
                 f"- detector: {e['detector']}; rule: {e['rule']}; forts: {', '.join(e['forts'])}; "
                 f"count: {e['count']}; first {e['first_seen']}, last {e['last_seen']}",
                 f"- key: `{e['key']}`"]
+        if e.get("versions"):
+            out.append(f"- bridge: {_versions_text(e)}")
         if e.get("why"):
             out.append(f"- note: {e['why']}")
         out.append(f"- suggested look: {e.get('look', '')}")
@@ -633,7 +663,50 @@ def scan(forts: dict, keeper: dict, since: datetime, until: datetime) -> list:
         now_rows, old_rows = all_rows[cut:], all_rows[:cut]
         hits += detect_fort(name, now_rows, RD.quiet_lines(keeper.get(name), since, until))
         cur[name], prev[name] = deaths_of(name, now_rows), deaths_of(name, old_rows)
-    return hits + detect_deaths(cur, prev)
+    hits += detect_deaths(cur, prev)
+    return tag_versions(hits, {name: bridge_timeline(keeper.get(name)) for name in forts})
+
+
+_CONNECTED = re.compile(r"^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\].*?Connected: bridge ([0-9][0-9A-Za-z.\-]*)")
+
+
+def bridge_timeline(keeper_log) -> list:
+    """[(time, version)] from a keeper log and its rotated siblings
+    (unattended.log, unattended.old.log, unattended.old2.log ...), sorted."""
+    if keeper_log is None:
+        return []
+    p = Path(keeper_log)
+    files = [p] + sorted(p.parent.glob(p.stem + ".old*" + p.suffix)) if p.suffix else [p]
+    out = set()
+    for f in files:
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    if "Connected: bridge" not in line:
+                        continue
+                    m = _CONNECTED.match(line.replace("\x00", ""))
+                    if m:
+                        try:
+                            out.add((datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S"), m.group(2).rstrip(".,")))
+                        except ValueError:
+                            pass
+        except OSError:
+            continue
+    return sorted(out)
+
+
+def version_at(timeline: list, t: datetime) -> str:
+    """The bridge connected at t: the last Connected line at or before it ("?" if none)."""
+    i = bisect_left([x for x, _ in timeline], t + timedelta(microseconds=1))
+    return timeline[i - 1][1] if i else "?"
+
+
+def tag_versions(hits: list, timelines: dict) -> list:
+    """Each hit's times -> {iso time: bridge version} (hit["tv"])."""
+    for h in hits:
+        tl = timelines.get(h["fort"]) or []
+        h["tv"] = {_iso(t): version_at(tl, t) for t in h["times"]}
+    return hits
 
 
 def _pairs(xs) -> dict:
@@ -702,7 +775,8 @@ def main(argv=None) -> int:
         (e for e in store["entries"].values() if e.get("state") != "open" and a.state in (None, e.get("state"))),
         key=lambda e: -int(e.get("count") or 0))
     for e in es:
-        print(f"[{e['id']}] {e['state']:8} x{e['count']:<5} {','.join(e['forts']):6} {e.get('title') or e['key']}")
+        print(f"[{e['id']}] {e['state']:8} x{e['count']:<5} {','.join(e['forts']):6} "
+              f"{(e.get('last_version') or '?'):10} {e.get('title') or e['key']}")
     if not es:
         print("no suggestions")
     return 0

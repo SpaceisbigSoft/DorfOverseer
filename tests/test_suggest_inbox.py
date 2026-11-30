@@ -315,5 +315,40 @@ def _():
     assert _hits_by(hits, "refusal_streak") and not _hits_by(hits, "same_warning")
 
 
+@test("bridge versions: each occurrence tagged by the keeper log's last Connected line at its time (rotated logs "
+      "included, '?' before the first); an entry counts per version and keeps its last_version; render shows them")
+def _():
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        logs = d / "logs"
+        logs.mkdir()
+        (logs / "unattended.old.log").write_text(
+            "[2026-11-29 21:30:00]   [21:30:00] Connected: bridge 0.105.140, DFHack 53.17-r1\n", encoding="utf-8")
+        (logs / "unattended.log").write_text(
+            "[2026-11-29 22:20:00] something else\n"
+            "[2026-11-29 22:30:00]   [22:30:00] Connected: bridge 0.105.146, DFHack 53.17-r1\n", encoding="utf-8")
+        (logs / "unattended-status.txt").write_text("[2026-11-29 23:00:00] Connected: bridge 9.9.9\n", encoding="utf-8")
+        tl = SI.bridge_timeline(logs / "unattended.log")
+        assert [v for _, v in tl] == ["0.105.140", "0.105.146"], tl
+        assert SI.version_at(tl, datetime(2026, 11, 29, 21, 0)) == "?"
+        assert SI.version_at(tl, datetime(2026, 11, 29, 22, 30)) == "0.105.146"
+        assert SI.version_at(tl, datetime(2026, 11, 29, 22, 29)) == "0.105.140"
+        assert SI.bridge_timeline(None) == [] and SI.bridge_timeline(d / "nope.log") == []
+        rows = _artifact_rows(T0 - timedelta(minutes=10), n=20)       # 21:50 .. 22:47: both versions
+        fort = _write(d / "logs" / "forts" / "site", rows)
+        hits = SI.scan({"C": fort}, {"C": logs / "unattended.log"}, DAY[0], DAY[1])
+        h = _hits_by(hits, "repeat_no_effect")[0]
+        assert set(h["tv"].values()) == {"0.105.140", "0.105.146"}, h["tv"]
+        store = {"version": 1, "entries": {}}
+        SI.merge(store, hits, T0 + timedelta(hours=2))
+        e = list(store["entries"].values())[0]
+        assert sum(e["versions"].values()) == e["count"] and e["last_version"] == "0.105.146", e
+        n = e["count"]
+        SI.merge(store, hits, T0 + timedelta(hours=3))                # nothing new: counts unchanged
+        assert sum(e["versions"].values()) == n
+        md = SI.render(store)
+        assert "- bridge: 0.105.146 x" in md and "last on 0.105.146" in md, md
+
+
 if __name__ == "__main__":
     finish()
