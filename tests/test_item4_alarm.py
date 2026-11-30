@@ -359,7 +359,8 @@ def _():
     assert [p for p in props if p.action == {"type": "weather_burrow", "on": False}], props
     m = Memory()
     days = PLANNER_CONFIG["weather_alarm_max_days"]
-    m.weather_alarm = {"since": A(100000), "seen": A(100000), "why": "x", "kept_in": A(100000)}
+    # (fix149) the cap needs the real minimum too (since_wall: the spell began long ago on the wall clock)
+    m.weather_alarm = {"since": A(100000), "seen": A(100000), "why": "x", "kept_in": A(100000), "since_wall": 0.0}
     props, _ = plan(fort(weather=CLOUD, tick=100000 + days * TICKS_PER_DAY), m)
     assert [p for p in props if p.action == {"type": "weather_burrow", "on": False}], props
     assert not alarms(props, True)

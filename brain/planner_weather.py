@@ -70,6 +70,10 @@ TICKS_PER_HOUR = 50
 WEATHER_SWITCH_CONFIG = {
     "weather_burrow_hold_s": 600,        # kept in this many real seconds at least before let out
     "weather_out_absent_s": 300,         # ...and the cloud gone this many real seconds
+    # (fix149) the spell's cap (weather_alarm_max_days game days) ends the keep-in
+    # only once this many real seconds have passed too since the spell began
+    # (4 game days pass in ~100 s on a fast fort)
+    "weather_cap_min_s": 1800,
 }
 PLANNER_CONFIG.update({k: v for k, v in WEATHER_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -191,6 +195,19 @@ def _kept_members(s: dict) -> int:
     return n if isinstance(n, int) and not isinstance(n, bool) and n > 0 else 0
 
 
+def _cap_run_out(wa: dict, s: dict, now, cfg: dict) -> bool:
+    """(fix149) The spell's cap has run out: `weather_alarm_max_days` game days
+    since it began AND `weather_cap_min_s` real seconds since its wall-clock
+    start (wa["since_wall"]). A spell with no wall start (an older memory) has
+    not run out (its wall clock starts at its next cycle)."""
+    since, sw_ = wa.get("since"), wa.get("since_wall")
+    if not (isinstance(since, int) and isinstance(now, int) and _num(sw_)):
+        return False
+    if (now - since) // TICKS_PER_DAY < _c(cfg, "weather_alarm_max_days"):
+        return False
+    return wall_now(s) - sw_ >= _c(cfg, "weather_cap_min_s")
+
+
 def _spell(memory) -> dict:
     wa = getattr(memory, "weather_alarm", None) if memory is not None else None
     return dict(wa) if isinstance(wa, dict) else {}
@@ -208,7 +225,7 @@ def weather_held(s: dict, memory, cfg: dict) -> str:
         return ""           # (item4) kept in by the burrow: the alarm, if up, is another rule's
     if not 0 <= now - seen < _c(cfg, "weather_lift_hours") * TICKS_PER_HOUR and seen != now:
         return ""
-    if isinstance(since, int) and (now - since) // TICKS_PER_DAY >= _c(cfg, "weather_alarm_max_days"):
+    if _cap_run_out(wa, s, now, cfg):
         return ""
     return str(wa.get("why") or "evil weather")[:160]
 
@@ -245,10 +262,16 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                      "falls on the fort: it only stains (no syndrome), so surface work goes on")
     if why:
         if not isinstance(wa.get("since"), int) or wa["since"] > now:
-            wa = {"since": now, **{k: wa[k] for k in ("kept_in", "keep_in_failed") if k in wa}}
+            # (fix149) the spell (re)made: a wall-clock start it already had is
+            # kept (the same cloud after a reload's tick going back)
+            wa = {"since": now, **{k: wa[k] for k in ("kept_in", "keep_in_failed", "since_wall") if k in wa}}
+        if not _num(wa.get("since_wall")):
+            wa["since_wall"] = wall_now(s)              # (fix149) the spell's start on the wall clock
         wa["seen"], wa["why"] = now, why[:160]
         wa["seen_wall"] = wall_now(s)                   # (fix148 S2) and on the wall clock
     elif isinstance(wa.get("seen"), int):
+        if not _num(wa.get("since_wall")):
+            wa["since_wall"] = wall_now(s)              # (fix149) an older memory's spell: its wall clock from now
         gone = now - wa["seen"]
         # (fix148 S2) six game hours pass in ~6 real seconds: the cloud must also
         # have been gone `weather_out_absent_s` real seconds
@@ -302,15 +325,25 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         memory.weather_alarm = {}
         return
     days = (now - wa["since"]) // TICKS_PER_DAY
-    if days >= _c(cfg, "weather_alarm_max_days"):
+    # (fix149) the cap counts game days AND real seconds (wa["since_wall"]):
+    # 4 game days pass in ~100 s on a fast fort, too short to let the
+    # civilians out under a cloud still on the map
+    if _cap_run_out(wa, s, now, cfg):
+        mins = int((wall_now(s) - wa["since_wall"]) // 60)
         if _kept(wa) or (_kept_members(s) and not wa.get("capped")):
+            bsw = _burrow_switch(s, memory, cfg, False, notes)
+            if bsw.held:
+                memory.weather_alarm = wa
+                return
             proposals.append(Proposal("threat_alert", dict(LET_OUT),
-                                      f"{why}: the civilians have been kept in {days} days for it; let out (the "
-                                      "fort can't stay indoors for ever); the weather is still watched", 0))
+                                      f"{why}: the civilians have been kept in {days} days ({mins} real minutes) "
+                                      "for it; let out (the fort can't stay indoors for ever); the weather is "
+                                      "still watched", 0))
+            bsw.expect("threat_alert", dict(LET_OUT))
             wa.pop("kept_in", None)
         if not wa.get("capped"):
-            notes.append(f"{why}: the alarm has been held {days} days for it; the AI no longer holds it (the fort "
-                         "can't stay indoors for ever); the weather is still watched")
+            notes.append(f"{why}: the alarm has been held {days} days ({mins} real minutes) for it; the AI no "
+                         "longer holds it (the fort can't stay indoors for ever); the weather is still watched")
         wa["capped"] = True
         memory.weather_alarm = wa
         return
