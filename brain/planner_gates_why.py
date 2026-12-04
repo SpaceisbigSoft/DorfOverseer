@@ -61,7 +61,18 @@ def _entrance_why(s: dict, memory, cfg: dict, e: dict) -> str:
             return ("only a door or hatch holds it, and a building destroyer is on the map: it breaks them; "
                     "the squads and the shelter answer it")
         return ""
+    if e.get("cavern_way") and e.get("closing") and not unworked and not _d(e.get("waiting")):
+        # (G2) the cavern way's own pieces close it: the way builds and works them
+        what = ", ".join(f"{n} {k}" for k, n in _d(e.get("way_waiting")).items() if isinstance(n, int) and n > 0)
+        if _l(e.get("way_unworked")):
+            what = (what + ", " if what else "") + "its drawbridge's lever link"
+        return ("the cavern way's own gate is still being built" + (f" (waits for {what})" if what else "")
+                + ": the cavern way builds and works it, the gates plan nothing there")
     if unworked:
+        from planner_gate_waits import link_cause      # (G2) the link's true cause, when a link job stands
+        causes = [c for c in (link_cause(s, memory, b) for b in unworked) if c]
+        if causes:
+            return f"its drawbridge waits on a lever's link: {causes[0]}"
         wait = e.get("lever_wait_days")
         if isinstance(wait, int) and not isinstance(wait, bool) and wait > 0:
             return f"its drawbridge has waited {wait} day(s) for a lever inside: the AI places and links one"

@@ -324,8 +324,11 @@ end
 -- (0.105.35) A gate planned at an entrance, waiting with parts free: its building jobs unsuspended.
 function act_free_gate_jobs(a)
     local id = tonumber(a.entrance_id)
-    if not id then return reject('free_gate_jobs needs the entrance_id') end
-    return reqscript('ai-gates').free_gate_jobs(id, a.dry_run == true, a.ai_plan == true)   -- (0.105.36)
+    if not id and not tonumber(a.link_lever) then return reject('free_gate_jobs needs the entrance_id') end
+    -- (G2) a lever's stalled link (link_lever, cancel_link), or the dead plan cancelled and planned again (replan)
+    local opts = {replan = a.replan == true, dead_plans = a.dead_plans == true,
+                  link_lever = tonumber(a.link_lever), cancel_link = a.cancel_link == true}
+    return reqscript('ai-gates').free_gate_jobs(id, a.dry_run == true, a.ai_plan == true, opts)   -- (0.105.36)
 end
 
 -- (item4) Evil weather: the civilians kept inside the AI shelter's burrow

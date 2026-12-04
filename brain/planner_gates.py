@@ -258,7 +258,9 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         elif not (isinstance(e.get("cut_hatches"), int) and e["cut_hatches"] > 0):
             open_wide.append((e, where))        # (0.105.0) one a cut closes is _gate_cut_rule's (planner_army)
     if rules_["gate_lever"]:
-        _lever_rule(s, memory, cfg, es, now, proposals, traits or {})
+        from planner_gate_waits import link_jobs_rule    # (G2) a lever's stalled link: its cause, a remedy
+        if not link_jobs_rule(s, memory, proposals, notes):
+            _lever_rule(s, memory, cfg, es, now, proposals, traits or {})
     if not any_reach and rules_["fortify_entrances"]:
         _trap_rule(s, memory, cfg, es, now, traits or {}, proposals)
         _gatehouse_rule(s, memory, cfg, es, now, traits or {}, proposals)     # (0.105.23)
@@ -317,7 +319,6 @@ def _gate_parts_rule(s: dict, ent: dict, es: list, off: int, proposals: list, no
     is put to the player. (0.105.35) Then its suspended building jobs are
     resumed (free_gate_jobs); still waiting two weeks: Needs you, kept (what
     holds it is past what the AI can see)."""
-    from planner_gate_jobs import gate_jobs_paced   # (item20) paced when DF suspends the job again
     parts = _d(ent.get("parts"))
     jobs_freed = False
     want: dict = {}
@@ -326,6 +327,8 @@ def _gate_parts_rule(s: dict, ent: dict, es: list, off: int, proposals: list, no
             continue
         waiting = _d(e.get("waiting"))
         where = f"the {e.get('kind')} entrance at elevation {(e.get('z') or 0) + off} (x{e.get('x')} y{e.get('y')})"
+        from planner_gate_jobs import way_wait_note     # (G2) the cavern way's own pieces: its, said when long
+        way_wait_note(s, e, where, notes)
         for what, (field, recipe, word) in GATE_PART_RECIPES.items():
             n = waiting.get(what)
             if not isinstance(n, int) or n <= 0:
@@ -346,26 +349,15 @@ def _gate_parts_rule(s: dict, ent: dict, es: list, off: int, proposals: list, no
                     w = want.setdefault(what, [0, where])
                     w[0] += n
                     w.append(ek)
-                if not jobs_freed and isinstance(e.get("id"), int) and gate_jobs_paced(s, e, memory):
-                    jobs_freed = True       # (item20) resumed lately and suspended again: later
-                elif not jobs_freed and isinstance(e.get("id"), int):
-                    act = {"type": "free_gate_jobs", "entrance_id": e["id"]}
+                if isinstance(e.get("id"), int):
+                    # (G2) the step the piece's jobs call for: resumed (suspended), the dead plan
+                    # replanned (no job at all), or past GATE_JOBS_LOUD_DAYS the loud line and a replan
+                    from planner_gate_jobs import gate_jobs_step
                     # (0.105.36, D2) the AI fortified it: a piece it planned before v35's records is its own
-                    if memory is not None and _near_spot(e, getattr(memory, "gates_fortified", None) or {}):
-                        act["ai_plan"] = True
-                    proposals.append(Proposal("gate_jobs", act,
-                                              f"the {word} planned at {where} has waited {e['closing_days']} days "
-                                              f"with {free} free: resume its suspended building job", 3))
-                    jobs_freed = True
-                if e["closing_days"] >= 2 * GATE_PART_STUCK_DAYS:
-                    ask_player(notes, f"a {word} planned at {where} has waited {e['closing_days']} days though "
-                                      f"{free} {word}(s) are free, one more was made and the suspended jobs "
-                                      "on what the AI planned there resumed: something the AI can't see holds it (the spot blocked?); the AI "
-                                      "keeps it planned and maps the entrances again each week")
-                else:
-                    notes.append(f"a {word} planned at {where} has waited {e['closing_days']} days though "
-                                 f"{free} {word}(s) are free: one more is made and its suspended building "
-                                 "job resumed")
+                    ai_plan = memory is not None and bool(_near_spot(e, getattr(memory, "gates_fortified", None) or {}))
+                    if gate_jobs_step(s, e, memory, free, word, where, proposals, notes, ai_plan,
+                                      propose=not jobs_freed):
+                        jobs_freed = True
     for what, (n, where, *eks) in want.items():
         field, recipe, word = GATE_PART_RECIPES[what]
         held = parts.get(field + "_held") or 0

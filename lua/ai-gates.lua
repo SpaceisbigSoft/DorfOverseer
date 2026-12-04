@@ -243,8 +243,18 @@ function gate_buildings()
                 and (b.type == df.construction_type.Wall or b.type == df.construction_type.Fortification))) then
             -- planned or being built (the AI's own walls and doors, or the
             -- player's): it will close the opening once it's done
+            -- (G2) its building jobs (a planned piece with none is a dead plan:
+            -- nothing to resume; one not suspended waits for a builder)
+            local nj, ns = 0, 0
+            pcall(function()
+                for _, j in ipairs(b.jobs) do
+                    nj = nj + 1
+                    if j.flags.suspend then ns = ns + 1 end
+                end
+            end)
             table.insert(out, {id = b.id, kind = 'pending', what = kind or 'wall',
-                               x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, name = b.name})
+                               x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z, name = b.name,
+                               jobs = nj, suspended = ns})
         end
         if kind and built then
             -- the target's own side of a link: its mechanisms point at the lever

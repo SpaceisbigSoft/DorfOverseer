@@ -783,6 +783,56 @@ function free_levers()
     return out
 end
 
+-- (G2) A lever's link job, as the report shows it: {job_id, target,
+-- suspended, worker, reach, way, target_kind} or nil (no link job). reach:
+-- false when no tile on or beside the target is in the lever's walk group
+-- (the linker can't get there), nil unread; way: the target is one of the
+-- cavern way's own pieces (the way links its own lever to it). Fort A, 2 Dec:
+-- lever 223's link to the way's drawbridge 419 stood for months, nothing said why.
+function link_job_report(lever)
+    if not lever then return nil end
+    local job
+    for _, j in ipairs(lever.jobs) do
+        if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
+    end
+    if not job then return nil end
+    local out = {job_id = job.id, suspended = job.flags.suspend == true}
+    pcall(function()
+        for _, r in ipairs(job.general_refs) do
+            if r:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then out.target = r.building_id end
+        end
+    end)
+    pcall(function() out.worker = dfhack.job.getWorker(job) ~= nil end)
+    local okt, t = pcall(df.building.find, out.target)
+    t = okt and t or nil
+    if not t then return out end
+    pcall(function() out.target_kind = df.building_type[t:getType()]:lower() end)
+    if dfhack.maps and dfhack.maps.getWalkableGroup then
+        local function grp(x, y, z)
+            local ok, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z))
+            return ok and tonumber(g) or nil
+        end
+        local want = grp(lever.centerx, lever.centery, lever.z)
+        if want and want ~= 0 then
+            local seen = false
+            for x = t.x1 - 1, t.x2 + 1 do
+                for y = t.y1 - 1, t.y2 + 1 do
+                    local g = grp(x, y, t.z)
+                    if g == want then out.reach = true end
+                    if g ~= nil then seen = true end
+                end
+            end
+            if out.reach == nil and seen then out.reach = false end
+        end
+    end
+    local okw, way = pcall(way_pieces)
+    if okw and type(way) == 'table' then
+        local okp, what = pcall(way_piece, {kind = out.target_kind, x1 = t.x1, y1 = t.y1, z = t.z}, way)
+        if okp and what then out.way = true end
+    end
+    return out
+end
+
 -- (fix148 B7) The "AI gate..." levers with no link (built or planned), as
 -- the report shows them: {{id, x, y, z, built, jobs, serves = {entrance id...}}}.
 -- free_levers leaves out a lever with a job (its link waiting on mechanisms,
@@ -805,7 +855,9 @@ function unlinked_lever_report()
             local oks, yes = pcall(lever_serves, l, e, GATES.inside)
             if oks and yes then table.insert(serves, e.id) end
         end
-        table.insert(out, {id = l.id, x = l.x, y = l.y, z = l.z, built = built, jobs = jobs, serves = serves})
+        local okl, link = pcall(link_job_report, b)
+        table.insert(out, {id = l.id, x = l.x, y = l.y, z = l.z, built = built, jobs = jobs, serves = serves,
+                           link = okl and link or nil})
     end
     return out
 end

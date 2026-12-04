@@ -622,7 +622,41 @@ end
 -- id is older than the records (gate_planned_since): one the player planned
 -- since, unrecorded, is theirs. Records of what is gone or
 -- built are forgotten first.
-function free_gate_jobs(id, dry_run, ai_plan)
+-- (G2) opts: {link_lever = id, cancel_link = bool}: that AI gate lever's link
+-- job resumed, or cancelled (the lever is free again); {replan = true}: the
+-- AI's pieces planned there cancelled (a dead plan: no job at all, or a wait
+-- of weeks), so the gate is planned again. Fort A, 2 Dec: "no suspended job
+-- at the 1 piece(s) planned there" every 10 minutes for 600 game days.
+function fix_link_job(lever_id, cancel, dry_run)
+    local okb, lv = pcall(df.building.find, tonumber(lever_id))
+    lv = okb and lv or nil
+    if not lv or not tostring(lv.name or ''):lower():find('^ai gate') then
+        return {ok = false, rejected = true, error = 'no AI gate lever ' .. tostring(lever_id)}
+    end
+    local job
+    for _, j in ipairs(lv.jobs) do
+        if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
+    end
+    if not job then
+        return {ok = false, rejected = true, error = ('no link job at lever %d (linked or cancelled meanwhile)'):format(lv.id)}
+    end
+    if cancel then
+        if dry_run then return {ok = true, dry_run = true, cancelled_link = 1, lever_id = lv.id} end
+        local okr = pcall(dfhack.job.removeJob, job)
+        if not okr then return {ok = false, error = ('the game would not cancel the link job at lever %d'):format(lv.id)} end
+        GATES.rescan = true
+        return {ok = true, cancelled_link = 1, lever_id = lv.id}
+    end
+    if not job.flags.suspend then
+        return {ok = false, rejected = true, error = ('the link job at lever %d is not suspended'):format(lv.id)}
+    end
+    if not dry_run then job.flags.suspend = false end
+    return {ok = true, unsuspended_link = 1, lever_id = lv.id, dry_run = dry_run or nil}
+end
+
+function free_gate_jobs(id, dry_run, ai_plan, opts)
+    opts = type(opts) == 'table' and opts or {}
+    if opts.link_lever ~= nil then return fix_link_job(opts.link_lever, opts.cancel_link == true, dry_run) end
     local e
     for _, x in ipairs(GATES.entrances or {}) do if x.id == id then e = x end end
     if not e then return {ok = false, rejected = true, error = 'no entrance ' .. tostring(id)} end
@@ -673,25 +707,48 @@ function free_gate_jobs(id, dry_run, ai_plan)
         return false
     end
     local n, seen, theirs, works = 0, 0, 0, 0
+    local jobless, standing, cancelled, theirs_dead = 0, 0, 0, 0     -- (G2)
     for _, bid in ipairs(e.pending_ids or {}) do
         local okb, b = pcall(df.building.find, bid)
         if okb and b then
             seen = seen + 1
             -- (v35 fix) only what the AI planned: the player's suspended job stays theirs
             local mine = ai_planned_building(b) or (ai_plan == true and unrecorded(b))
+            local nj, ns = 0, 0
             for _, j in ipairs(b.jobs or {}) do
-                if j.flags and j.flags.suspend then
-                    if mine then
-                        n = n + 1
-                        if not dry_run then j.flags.suspend = false end
-                    elseif ai_work(b) then
-                        works = works + 1
-                    else
-                        theirs = theirs + 1
+                nj = nj + 1
+                if j.flags and j.flags.suspend then ns = ns + 1 end
+            end
+            if nj == 0 then jobless = jobless + 1 elseif ns == 0 then standing = standing + 1 end
+            if not mine and nj == 0 then theirs_dead = theirs_dead + 1 end
+            -- (G2) a dead plan (no job), or the brain's replan after weeks: the
+            -- AI's piece taken away (b is gone after it: nothing read from it)
+            if mine and (opts.replan == true or (nj == 0 and opts.dead_plans == true)) then
+                if dry_run then cancelled = cancelled + 1
+                else
+                    local okd = pcall(dfhack.buildings.deconstruct, b)
+                    if okd then cancelled = cancelled + 1 end
+                end
+            else
+                for _, j in ipairs(b.jobs or {}) do
+                    if j.flags and j.flags.suspend then
+                        if mine then
+                            n = n + 1
+                            if not dry_run then j.flags.suspend = false end
+                        elseif ai_work(b) then
+                            works = works + 1
+                        else
+                            theirs = theirs + 1
+                        end
                     end
                 end
             end
         end
+    end
+    if cancelled > 0 then
+        -- (G2) the plan taken away: the entrance reads open at the next scan and the gate is planned again
+        if not dry_run then GATES.rescan = true end
+        return {ok = true, cancelled = cancelled, unsuspended = n > 0 and n or nil, dry_run = dry_run or nil}
     end
     if n == 0 then
         local words = {}
@@ -702,9 +759,16 @@ function free_gate_jobs(id, dry_run, ai_plan)
         if theirs > 0 then
             table.insert(words, ('%d on what the player planned (the AI leaves them)'):format(theirs))
         end
+        -- (G2) why none is suspended: no job at all (a dead plan), or a job no builder has taken
+        local how = {}
+        if jobless > 0 then table.insert(how, ('%d with no building job at all (a dead plan%s)'):format(jobless,
+            theirs_dead > 0 and ', the player\'s: theirs to cancel' or '')) end
+        if standing > 0 then table.insert(how, ('%d whose job stands unsuspended (no builder has come)'):format(standing)) end
         return {ok = false, rejected = true, players = theirs > 0 or nil, ai_works = works > 0 and works or nil,
+                jobless = jobless > 0 and jobless or nil, standing = standing > 0 and standing or nil,
                 error = #words > 0 and ('the suspended job(s) there: ' .. table.concat(words, '; '))
-                    or ('no suspended job at the %d piece(s) planned there'):format(seen)}
+                    or ('no suspended job at the %d piece(s) planned there'):format(seen)
+                        .. (#how > 0 and (': ' .. table.concat(how, '; ')) or '')}
     end
     return {ok = true, unsuspended = n, dry_run = dry_run or nil}
 end

@@ -600,6 +600,55 @@ function well_shaft_keys()
     return out
 end
 
+-- (G2) The cavern way's own pieces (key -> 'hatch' | 'door' | 'bridge': its
+-- stair top's hatch, its tunnel's door and drawbridge) and the tiles of its
+-- column and tunnel (cells, key -> true). An entrance on the way (fort A, 2
+-- Dec: the cavern entrance on the way's door tile) is closed by them: the way
+-- builds and works them, the gates plan nothing of their own there (its door
+-- read as the entrance's "waiting" door 600 days, its drawbridge got an AI
+-- gate lever whose link never came). Tests replace this.
+function way_pieces()
+    local out, cells = {}, {}
+    pcall(function()
+        local CW = reqscript('ai-cavern-way')
+        local d = U.site_get(CW.SITE_KEY or 'ai-overseer/cavern-way', {})
+        local plan = type(d) == 'table' and d.plan or nil
+        if type(plan) ~= 'table' then return end
+        local function put(p, what)
+            if type(p) == 'table' and math.tointeger(p.x) and math.tointeger(p.y) and math.tointeger(p.z) then
+                out[key(p.x, p.y, p.z)] = what
+            end
+        end
+        put(plan.top, 'hatch')
+        put(plan.door, 'door')
+        local okb, bs = pcall(CW.bridge_spot, plan)
+        if okb then put(bs, 'bridge') end
+        local okc, list = pcall(CW.plan_cells, plan)
+        for _, c in ipairs(okc and list or {}) do
+            if math.tointeger(c.x) and math.tointeger(c.y) and math.tointeger(c.z) then cells[key(c.x, c.y, c.z)] = true end
+        end
+    end)
+    return out, cells
+end
+
+-- (G2) Is building b one of the cavern way's pieces (way: way_pieces)? Its
+-- kind must match the piece planned on its tile (a pending one by `what`).
+function way_piece(b, way)
+    if not next(way) or not b.x1 or not b.z then return nil end
+    local what = way[key(b.x1, b.y1, b.z)]
+    if not what then return nil end
+    if b.kind == what or (b.kind == 'pending' and b.what == what) then return what end
+    return nil
+end
+
+-- (G2) Does this opening (a cluster) lie on the cavern way (its tunnel, door or column)?
+local function on_way(g, way, cells)
+    if not next(way) then return false end
+    for _, ik in ipairs(g.inside_list or {}) do if cells[ik] or way[ik] then return true end end
+    for k in pairs(g.outs or {}) do if cells[k] or way[k] then return true end end
+    return false
+end
+
 local function on_deep_road(g, road)
     if not next(road) then return false end
     for _, k in ipairs(g.inside_list or {}) do if road[k] then return true end end
@@ -627,6 +676,7 @@ function find_entrances(starts, buildings, now_tick, wait_since)
     local cut_checked = 0        -- (0.105.0 review)
     local road = deep_road_keys()        -- (0.105.30)
     local shafts                         -- (r9, A4 26) read once, when an entrance is sealed
+    local way, way_cells = way_pieces()  -- (G2) the cavern way's own pieces
     for i, g in ipairs(groups) do
         local e = {id = i, kind = g.kind, width = #g.inside_list, inside_list = g.inside_list,
                    outs = g.outs, equipment = {}, sealed = false, door_spots = {}}
@@ -638,14 +688,39 @@ function find_entrances(starts, buildings, now_tick, wait_since)
         e.bridges_unworked = {}
         local gatehouse_here, gatehouse_bridge = false, nil
         local near_g = {}           -- (13e) near(b, g) once for each building, by its place in the list
+        local here_way = on_way(g, way, way_cells)      -- (G2)
         for i, b in ipairs(buildings) do
             local nb = near(b, g)
+            -- (G2) the cavern way's pieces: at its own entrance each counts,
+            -- however far (its hatch at the column's top closes it too)
+            local wp = way_piece(b, way)
+            if wp and here_way then nb = true end
             near_g[i] = nb
             if nb and is_gatehouse(b) then                             -- (0.105.23)
                 gatehouse_here = true
                 gatehouse_bridge = {x = b.x1, y = b.y1, z = b.z}               -- (0.105.30) for the wings
             end
-            if nb then
+            if nb and wp then
+                -- (G2) the way's own: never the gates' pending piece (nothing
+                -- of the gates' resumes or replans it) nor a drawbridge for an
+                -- AI gate lever (the way links its own lever); built, it closes
+                -- the entrance like any gate, worked by the way's watcher
+                e.cavern_way = true
+                if b.kind == 'pending' then
+                    e.way_pending = e.way_pending or {}
+                    table.insert(e.way_pending, b.id)
+                    e.way_waiting = e.way_waiting or {}
+                    e.way_waiting[b.what] = (e.way_waiting[b.what] or 0) + 1
+                    table.insert(pending, b)
+                elseif b.kind == 'bridge' and #(b.levers or {}) == 0 then
+                    e.way_unworked = e.way_unworked or {}
+                    table.insert(e.way_unworked, b.id)
+                    table.insert(pending, b)           -- (its lever the way's: being closed by it)
+                else
+                    b.cavern_way = true
+                    table.insert(cands, b)
+                end
+            elseif nb then
                 if b.kind == 'pending' then
                     table.insert(pending, b)
                     -- (0.105.35) its id: free_gate_jobs unsuspends its building job
@@ -656,6 +731,14 @@ function find_entrances(starts, buildings, now_tick, wait_since)
                     -- nobody made, and the entrance read "closing" all along
                     e.waiting = e.waiting or {}
                     e.waiting[b.what or 'wall'] = (e.waiting[b.what or 'wall'] or 0) + 1
+                    -- (G2) its jobs: suspended (resumed), standing (a builder awaited) or none (a dead plan)
+                    if b.jobs ~= nil then
+                        e.pending_jobs = e.pending_jobs or {suspended = 0, active = 0, none = 0}
+                        local pj = e.pending_jobs
+                        if (b.suspended or 0) > 0 then pj.suspended = pj.suspended + 1
+                        elseif b.jobs > 0 then pj.active = pj.active + 1
+                        else pj.none = pj.none + 1 end
+                    end
                 elseif b.kind ~= 'bridge' then
                     table.insert(cands, b)
                 else
@@ -690,7 +773,8 @@ function find_entrances(starts, buildings, now_tick, wait_since)
             -- seals the way) but is marked: the watcher leaves it to its own
             shafts = shafts or well_shaft_keys()
             for _, b in ipairs(e.equipment) do
-                if b.z and shafts[key(b.x1, b.y1, b.z)] then b.well_shaft = true end
+                -- (G2) the cavern way's door too: its own watcher's, as its hatch and drawbridge
+                if b.z and (shafts[key(b.x1, b.y1, b.z)] or b.cavern_way) then b.well_shaft = true end
             end
             e.sealed = true
             -- (0.105.23, 14.1 step 4a) a gatehouse's drawbridge in front of the
@@ -1030,6 +1114,7 @@ function scan_map(now_tick)
     pcall(cut_survey, entrances, fstarts)        -- (0.105.0)
     for _, e in ipairs(entrances) do
         for _, b in ipairs(e.equipment) do
+          if not b.cavern_way then           -- (G2) the cavern way's pieces keep its names
             local ai = piece_is_ai(b.id)
             set_name(b.id, gate_name(e), ai)
             -- (0.105.23) a door's or hatch's lever keeps its name: an unnamed one
@@ -1037,6 +1122,7 @@ function scan_map(now_tick)
             -- and its hatch be held open by the AI. (round 2) A bridge's lever
             -- only when the bridge is the AI's.
             if b.lever_id and b.kind == 'bridge' then set_name(b.lever_id, gate_name(e) .. ' lever', ai) end
+          end
         end
     end
     -- (0.104.105) since when each entrance has read "closing" (by its spot):

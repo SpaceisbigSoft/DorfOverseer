@@ -206,6 +206,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                 err = "the embark wagon: " + err      # (0.105.51) asked again once the wagon is gone
             memory.gate_failures["gatehouse:" + spot] = err[:300]
             memory.gate_failure_ticks["gatehouse:" + spot] = now
+    elif t == "free_gate_jobs" and not a.get("dry_run") and r.get("ok") is True and (r.get("cancelled") or 0) > 0:
+        from planner_gate_jobs import replanned       # (G2) the dead plan cancelled: the gate planned again
+        replanned(memory, state, a, r, now)
     elif t == "link_lever" and not a.get("dry_run"):
         key = f"lever:{a.get('lever_id')}>{a.get('target_id')}"
         if r.get("ok") is False:
