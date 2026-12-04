@@ -497,6 +497,13 @@ def _():
     assert rep["guard"] == "bridge", rep
 
 
+@test("cell_state: the plug's constructed wall on a tunnel tile reads dug (never 'dig' again, PC run 0.105.150)")
+def _():
+    cw = lua("ai-cavern-way.lua")
+    cs = cw[cw.index("function cell_state(read, c)"):cw.index("-- == The game side ==")]
+    assert "(c.part == 'tunnel' and t.material == 'CONSTRUCTION')" in cs, cs
+
+
 @test("(lupa) the seal's look: A 'NOT HELD' (placed now, urgent, the gate left alone); walled shut: held 'plug'; "
       "C: held 'bridge'; not opened yet: held 'rock'")
 def _():

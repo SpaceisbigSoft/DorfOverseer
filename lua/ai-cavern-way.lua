@@ -94,7 +94,7 @@ local function cave_floor(t)
     return t ~= nil and t.feature and CAVE_FLOOR[t.shape] == true and not t.liquid and not t.building
 end
 
--- The cells of a plan, in digging order: {x, y, z, text, part = 'top'|'column'|'bottom'|'tunnel'|'door'}
+-- The cells of a plan, in digging order: {x, y, z, text, part}
 function plan_cells(plan)
     local out = {}
     local t = plan.top
@@ -122,8 +122,7 @@ function bridge_spot(plan)
     return {x = p.x, y = p.y, z = p.z, dir = BRIDGE_DIR[dx .. ',' .. dy] or 'gw'}
 end
 
--- (fb round) Fort levels opening onto the column below its top: {{z, x, y}},
--- at most JOINED_MAX (pure).
+-- (fb round) Fort levels onto the column below its top: {{z, x, y}} (pure)
 function column_joins(read, plan)
     local out = {}
     if type(plan) ~= 'table' or type(plan.top) ~= 'table' then return out end
@@ -273,8 +272,8 @@ function cell_state(read, c)
         if t.shape == 'STAIR_UP' or t.shape == 'STAIR_UPDOWN' then return 'done' end
     elseif c.text == 'i' then
         if t.shape == 'STAIR_UPDOWN' then return 'done' end
-    elseif t.shape ~= 'WALL' then
-        return 'done'
+    elseif t.shape ~= 'WALL' or (c.part == 'tunnel' and t.material == 'CONSTRUCTION') then
+        return 'done'     -- (G1) the plug's wall too
     end
     return t.designated and 'marked' or 'open'
 end
