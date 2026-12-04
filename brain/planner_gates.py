@@ -618,8 +618,13 @@ def gatehouse_wanted(s: dict, memory, cfg: dict, e: dict, now: int) -> bool:
     if not (e.get("sealed") and e.get("kind") == "surface" and e.get("gatehouse") in ("possible", "wagon")):
         return False
     spot = f"{e.get('x')},{e.get('y')},{e.get('z')}"
-    if _near_spot(e, getattr(memory, "gatehouses", None) or {}):
-        return False                            # built here once: the scan sees its bridge, or it was taken down
+    rec = _near_spot(e, getattr(memory, "gatehouses", None) or {}, value=True)
+    if rec:
+        # built here before and the scan sees no bridge: lost (G3, A 2 Dec: the
+        # founding stair's gatehouse gone, never asked again, the wagon never taken down)
+        from planner_gatehouse_lid import gatehouse_rebuild_ok
+        if not gatehouse_rebuild_ok(rec, e, now, cfg):
+            return False
     why, when = memory.gate_failures.get("gatehouse:" + spot), memory.gate_failure_ticks.get("gatehouse:" + spot)
     if why and isinstance(when, int) and now >= when:
         if str(why).startswith(GATEHOUSE_WAGON):

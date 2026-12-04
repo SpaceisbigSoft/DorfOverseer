@@ -174,7 +174,7 @@ ALL = {
 #   _lockdown_cap_why / note_lockdown: never lifted (and taken back) for a destroyer, flier or one among the dwarves
 # (R32 d item5) _gate_guard_rule: the gate the invaders are heading to (planner_siege_watch.gate_they_come_at)
 # (item8 trim to the slider) _military_rules: the quirk's quarter on the slider's number, the trim in planner_squad_trim
-BASE_NODES = (123, "f52781f6df04746d6a15e345aea8818b")   # (G2) _gate_parts_rule: the planned piece's step in planner_gate_jobs.gate_jobs_step, the way's pieces said; _gate_rules: a lever's stalled link first (planner_gate_waits.link_jobs_rule); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
+BASE_NODES = (123, "49dc185fd0a1e2d8aed71d313cf85aa7")   # (G2+G3, 0.105.150) gate_jobs by the piece's jobs, the link fix; (G3) gatehouse_wanted: a lost gatehouse asked again (planner_gatehouse_lid); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
 
 
 def _defined(name: str) -> list[str]:
