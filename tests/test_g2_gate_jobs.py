@@ -90,7 +90,7 @@ def _():
     assert len(props) == 1, props
     a = props[0].action
     assert a["type"] == "free_gate_jobs" and a.get("replan") is True, a
-    assert a["entrance_spot"] == "111,156,137", a
+    assert a["entrance_id"] == 1 and "entrance_spot" not in a, a     # (select() stamps the spot)
     assert "resume" not in props[0].reason and "dead plan" in props[0].reason, props[0].reason
     assert any("no building job at all" in n for n in notes), notes
 
@@ -114,11 +114,15 @@ def _():
 @test("gate_jobs: past 30 days (fort A: 442-588) a LONG WAIT line under Needs you and a replan, not the resume")
 def _():
     s, m = fort(), peace()
-    for jobs in ((1, 0, 0), (0, 1, 0), (0, 0, 1), None):
+    for jobs in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
         props, notes = parts_rule(s, [entrance(442, jobs=jobs)], peace())
         assert len(props) == 1 and props[0].action.get("replan") is True, (jobs, props)
         assert props[0].reason.startswith("LONG WAIT") and "resume its suspended" not in props[0].reason
         assert any(n.startswith(NEEDS_YOU) and "LONG WAIT" in n for n in notes), notes
+    # an older report (the jobs unknown): the resume and the kept Needs you, as before
+    props, notes = parts_rule(s, [entrance(442, jobs=None)], peace())
+    assert len(props) == 1 and not props[0].action.get("replan"), props
+    assert not any("LONG WAIT" in n for n in notes), notes
     # the same pieces replanned lately: not asked again until the pace is over
     props, _ = parts_rule(s, [entrance(442, jobs=(0, 0, 1))], m)
     assert props
@@ -137,6 +141,7 @@ def _():
         props, notes = parts_rule(si, [entrance(442 + i, jobs=(0, 1, 0))], m)
         for p in props:
             sent += 1
+            p.action["entrance_spot"] = "111,156,137"      # as select() stamps it
             note_refusal(m, p, {"ok": False, "rejected": True,
                                 "error": "no suspended job at the 1 piece(s) planned there: 1 whose job stands "
                                          "unsuspended (no builder has come)"}, abs_tick(si), state=si)

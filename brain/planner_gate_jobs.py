@@ -76,10 +76,13 @@ def jobs_words(pj: dict) -> str:
     return ", ".join(bits)
 
 
-def ledger_held(memory, s: dict, act: dict):
+def ledger_held(memory, s: dict, act: dict, e: dict | None = None):
     """(G2) The attempt ledger's hold of this free_gate_jobs (days, record), or
     None. gate_jobs is critical (never held by the streak's wait), so a
-    refusal booked in the ledger is consulted here."""
+    refusal booked in the ledger is consulted here. e: the entrance, whose
+    spot select() stamps on the action (the ledger's key is by the spot)."""
+    if e is not None and "entrance_spot" not in act and all(isinstance(e.get(c), int) for c in ("x", "y", "z")):
+        act = dict(act, entrance_spot=f"{e['x']},{e['y']},{e['z']}")
     try:
         from planner_attempts import ledger_wait
         from planner_core import Proposal
@@ -120,10 +123,9 @@ def gate_jobs_step(s: dict, e: dict, memory, free, word: str, where: str, propos
     known = all(isinstance(pj.get(k), int) for k in ("suspended", "active", "none"))
     dead = known and pj["suspended"] == 0 and pj["none"] > 0
     standing = known and pj["suspended"] == 0 and pj["none"] == 0 and pj["active"] > 0
-    long_wait = days >= GATE_JOBS_LOUD_DAYS
+    # (G2 fix2) only with the jobs known (this bridge's report): an older report keeps the resume
+    long_wait = known and days >= GATE_JOBS_LOUD_DAYS
     act = {"type": "free_gate_jobs", "entrance_id": e["id"]}
-    if all(isinstance(e.get(c), int) for c in ("x", "y", "z")):
-        act["entrance_spot"] = f"{e['x']},{e['y']},{e['z']}"
     if ai_plan:
         act["ai_plan"] = True
     jw = jobs_words(pj) if known else ""
@@ -141,7 +143,7 @@ def gate_jobs_step(s: dict, e: dict, memory, free, word: str, where: str, propos
             notes.append(line)
         if not propose:
             return False
-        held = ledger_held(memory, s, act)
+        held = ledger_held(memory, s, act, e)
         if held:
             rec = _d(held[1])
             notes.append(f"gate_jobs: the replan at {where} was refused ({str(rec.get('w') or 'refused')[:80]}): "
@@ -162,7 +164,7 @@ def gate_jobs_step(s: dict, e: dict, memory, free, word: str, where: str, propos
     from planner_gates import GATE_PART_STUCK_DAYS
     handled = False
     if propose:
-        held = ledger_held(memory, s, act)
+        held = ledger_held(memory, s, act, e)
         if held:
             rec = _d(held[1])
             notes.append(f"gate_jobs: resuming the jobs at {where} was refused ({str(rec.get('w') or 'refused')[:80]}): "

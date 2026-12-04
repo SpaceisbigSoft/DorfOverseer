@@ -157,7 +157,9 @@ def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
             act["cancel_link"] = True
             if isinstance(tid, int):
                 act["link_target"] = tid
-        held = ledger_held(memory, s, act)
+        ent = next((x for x in _l(_d(s.get("entrances")).get("entrances"))
+                    if isinstance(x, dict) and x.get("id") == act.get("entrance_id")), None)
+        held = ledger_held(memory, s, act, ent)       # (by the spot select() stamps)
         if held:
             notes.append(f"gate_lever: {cause}; the fix was refused ({str(_d(held[1]).get('w') or '')[:60]}): "
                          f"asked again in {held[0]} day(s)")
