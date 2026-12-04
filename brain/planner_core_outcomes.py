@@ -197,7 +197,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         # stand beside the first); a refusal waits gate_retry_ticks
         spot = _action_spot(state, a)
         if spot and r.get("ok") is True:
-            memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir")}
+            from planner_gatehouse_lid import gatehouse_builds     # (G3) a lost one is built again, counted
+            n = gatehouse_builds(memory.gatehouses, spot)
+            memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir"), "builds": n + 1}
             memory.gate_failures.pop("gatehouse:" + spot, None)
             memory.gate_failure_ticks.pop("gatehouse:" + spot, None)
         elif spot:

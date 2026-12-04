@@ -940,9 +940,19 @@ end
 -- gate rule links the lever to the bridge once both are built.
 -- (0.105.51) The embark wagon taken down (a dwarf's job: its logs come
 -- back). Tests replace this.
+-- (G3) A's wagon stood 250 years: build_gatehouse, the only caller, was
+-- never sent there again. Now a removal already ordered is not ordered
+-- twice (a suspended one is let go on), and the answer says which:
+-- 'queued' (a dwarf's job) or 'gone' (taken down at once).
 function take_down_wagon(b)
-    dfhack.buildings.deconstruct(b)
-    return true
+    for _, j in ipairs(b.jobs or {}) do
+        if j.job_type == df.job_type.DestroyBuilding then
+            if j.flags and j.flags.suspend then j.flags.suspend = false end
+            return 'queued'
+        end
+    end
+    local gone = dfhack.buildings.deconstruct(b)
+    return gone and 'gone' or 'queued'
 end
 
 function build_gatehouse(id, kind, n, dry_run, starts)
@@ -970,7 +980,10 @@ function build_gatehouse(id, kind, n, dry_run, starts)
                     if okd then n_w = n_w + 1 else table.insert(failed_w, tostring(d)) end
                 end
             end
+            -- (G3) the take-down ordered: an answer to wait (look again soon,
+            -- no back-off, not a refusal in the attempt ledger)
             return {ok = false, wagon = true, wagons = n_w, dry_run = dry_run or nil,
+                    waiting = (not dry_run and n_w > 0) or nil,
                     error = 'the embark wagon stands where the gatehouse goes: '
                         .. (dry_run and 'it would be taken down first'
                             or (n_w > 0 and 'it is being taken down; the gatehouse follows once it is gone'
