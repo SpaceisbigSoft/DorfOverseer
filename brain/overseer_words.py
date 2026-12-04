@@ -353,6 +353,8 @@ def short(a: dict) -> str:
         return "stop the in-game fight watcher"
     if t == "thirst_patient" and a.get("get_up"):    # (item2) the patient's Rest ended: they walk to drink
         return "get a parched patient who can stand up from rest to walk to a drink"
+    if t == "cavern_way" and a.get("step") == "plug":   # (G1)
+        return "wall the cavern way's tunnel shut until its drawbridge works"
     if t == "fruit_zone" and isinstance(a.get("pause"), bool):     # (item6)
         return ("pause the fruit-gathering zones (food to spare)" if a["pause"]
                 else "set the paused fruit-gathering zones going again")

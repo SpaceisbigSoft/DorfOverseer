@@ -1077,6 +1077,7 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
         # once (the watcher meanwhile), and the wait it began kept
         refused_at = pcs.far_side_refused(memory, now)
         pcs.recall_refused(memory)      # (fb-round) a seal waiting on its recall: asked again at once
+        pcs.not_held_refused(memory, now)   # (G1) "NOT HELD": the cavern way walled shut, the seal asked again at once
         breaks = pcs.beast_breaks_out(s, great)
         # (fb-round) every citizen below is called up by the seal (its recall
         # burrow) and waited on recall_ticks: shorter when a beast can come at them
@@ -1760,9 +1761,19 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
     if cw.get("state") not in (None, "none", "refused") and cw.get("guard") == "door only" \
             and cw.get("door"):
         dr = _d(cw.get("door"))
+        # (G1, 2 Dec) never "locked already" as success for it: NOT HELD, and the plug is the answer
+        plug = _d(cw.get("plug"))
+        answer = ""
+        if plug.get("error"):
+            answer = f"; {plug.get('error')}: wall it by hand"
+        elif plug:
+            answer = (f"; walled shut at x{plug.get('x')} y{plug.get('y')} elevation {plug.get('elevation')} "
+                      + ("(its plug waits for its builders)" if plug.get("state") == "planned" else
+                         "now (the plug: a constructed wall, which no beast breaks)")
+                      + (f"; {plug.get('unreachable')}" if plug.get("unreachable") else ""))
         parts.append(f"the cavern way (door at x{dr.get('x')} y{dr.get('y')} elevation {dr.get('elevation')}) "
-                     "has no drawbridge in its tunnel yet: only its door holds it, and a forgotten beast breaks "
-                     "doors")
+                     "has no working drawbridge in its tunnel: only its door holds it, and a forgotten beast breaks "
+                     "doors (NOT HELD)" + answer)
     return ("; STILL OPEN: " + "; ".join(parts)) if parts else ""
 
 
