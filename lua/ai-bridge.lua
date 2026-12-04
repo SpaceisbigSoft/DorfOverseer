@@ -242,6 +242,7 @@ BRIDGE_MODULES = {
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
+    'ai-cavern-plug',   -- (G1) the cavern way walled shut while no drawbridge works in its tunnel
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
     'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47) buttons kept for every save; the meeting opened
     'ai-tantrums',   -- (0.105.47) the tantrum ledger, posts, hospital guards

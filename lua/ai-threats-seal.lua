@@ -547,6 +547,14 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
                 .. (cw_bridge.waits and (' (' .. cw_bridge.waits .. ')') or ''), at = 'the cavern way\'s tunnel'})
         end
     end
+    -- (G1, 2 Dec) the cavern way with no working drawbridge: its door does not
+    -- hold (A 08:51: "locked already" while a forgotten beast came up it, 29 dead).
+    -- Said as not held ("open or lost") and walled shut now (lua/ai-cavern-plug.lua)
+    local cw_plug = nil
+    pcall(function() cw_plug = reqscript('ai-cavern-plug').seal_plug(dry_run, layer) end)
+    if type(cw_plug) == 'table' and cw_plug.unheld then
+        table.insert(open_or_lost, {why = cw_plug.unheld, at = 'the cavern way'})
+    end
     -- (r140 G7) a building destroyer: the doors may not hold. A drawbridge on
     -- the way is raised too, and the seal on record says it may not hold
     local destroyer = opts.destroyer and tostring(opts.destroyer) or nil
@@ -592,6 +600,11 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             r.way_bridge = cw_bridge.up and 'raised already' or 'raised'
         end
         r.raise_failed = raise_failed > 0 and raise_failed or nil
+        if type(cw_plug) == 'table' and (cw_plug.held or cw_plug.unheld) then   -- (G1)
+            r.way_held = cw_plug.held or false
+            r.way_plug = cw_plug.plug
+            if cw_plug.unheld then r.seal_holds = false end
+        end
         if recalled then                 -- (fb-round workers) who was called up, who is still below, how long
             r.recall = recalled
             r.left_below = #citizens_in_caverns(z1, z2)

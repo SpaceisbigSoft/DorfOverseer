@@ -49,6 +49,8 @@ from digest import _d, _l, game_text
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, PLANNER_CONFIG, STEER_PROTECTED, TICKS_PER_DAY, Proposal,
                           _has_shop, _traits, abs_tick, player_rules, queued, young_fort)
 
+import planner_cavern_plug  # noqa: E402,F401  (G1) the plug's rules registered (emergency) at import
+
 __all__ = ["CAVERN_WAY_CONFIG", "cavern_way", "way_jobs", "way_danger", "_cavern_way_rule"]
 
 CAVERN_WAY_CONFIG = {
@@ -368,6 +370,12 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         proposals.append(Proposal("cavern_way_shut", {"type": "cavern_way", "step": "shut", "shut": True,
                                                       "why": why[:60]}, f"the cavern way's gate: {why}", p))
 
+    # (G1, 2 Dec) never on its door only: walled shut (the plug) while no drawbridge works,
+    # whatever the Rules switch (A 08:51: ~29 dead up a way guarded by its door alone)
+    from planner_cavern_plug import breach_held, plug_rule, plugged
+    if plug_rule(s, cfg, w, proposals, notes, memory):
+        return
+
     # --- not built yet --------------------------------------------------------------
     if state in (None, "none", "refused"):
         if state == "refused":
@@ -416,6 +424,10 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
             return
         if state in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
             return
+        if breach_held(w):
+            notes.append("the cavern way's last tile into the cavern waits: its drawbridge is not built and linked "
+                         "yet (a forgotten beast breaks its door)")
+            return
         if _parts_wait(s, w, state, proposals, notes):
             return
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
@@ -430,9 +442,31 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
             # placing and the link order need no open gate: asked for while it stays open for a job
             proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                       f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
+        if w.get("breached") is False:
+            return                      # (G1) built before the breach: rock still holds the way, no job yet
+    elif state == "breach_unmark":
+        # (G1) an older way's last tile marked before its drawbridge: the mark taken off
+        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                  "the cavern way's last tile into the cavern is unmarked: it is dug only once its "
+                                  "drawbridge is built and linked", 1))
+        return
+    elif state == "bridge_given_up":
+        gu = _d(w.get("bridge_given_up"))
+        notes.append(f"the cavern way's drawbridge was given up ({game_text(gu.get('why'), 100)}): the cavern is not "
+                     "opened without it (tried again later)")
+        return
     elif state != "ready":
         return
     gu = _d(w.get("bridge_given_up"))
+    if plugged(w):
+        # (G1) walled shut: closed and sealed; its jobs (the webs) wait for the drawbridge
+        p = _d(w.get("plug"))
+        notes.append(f"the cavern way is walled shut at x{p.get('x')} y{p.get('y')} elevation {p.get('elevation')} "
+                     "(no working drawbridge yet): its jobs wait"
+                     + (f"; the drawbridge was given up ({game_text(gu.get('why'), 80)}), tried again later" if gu else ""))
+        if gate == "open" and w.get("open_for") not in ("build", "plug") and not beyond:
+            shut("the way is walled shut until its drawbridge works", 2)
+        return
     if gu:
         notes.append(f"the cavern way's drawbridge was given up ({game_text(gu.get('why'), 100)}): the way "
                      "stands guarded by its door only (a forgotten beast breaks a door), tried again later")
@@ -454,6 +488,14 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
         opened = w.get("opened_tick") if isinstance(w.get("opened_tick"), int) else m.get("opened", now)
         if any(r.get("open") for r in _lure_rows(s, _door_key(w))):
             shut("a lure opened its door: the stair shut behind it", 0)
+            return
+        if job == "plug":
+            # (G1) open for the plug's builders: shut only for a danger right at the way (they wall it off)
+            dist = way_danger(s, cfg, w, None)[1]
+            if dist is not None and dist <= int(_way_conf(cfg, "cavern_way_close_tiles")):
+                shut(f"a danger {dist} tile(s) from its door while its plug is built", 0)
+                return
+            notes.append("the cavern way's gate is open for its plug's builders; shut once the wall stands")
             return
         why, dist = way_danger(s, cfg, w, job if job in jobs else None, hunt_ids if job == "hunt" else None)
         if why:

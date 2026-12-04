@@ -49,7 +49,7 @@ __all__ = ["SEAL_WAIT_TICKS", "SEAL_QUIET_TICKS", "seal_book", "beast_far_side",
            "great_on_map", "far_side_refused", "wait_since", "quiet_left", "note_seen", "unseen_flier_walks",
            "DESTROYER_ALARM_TILES", "beast_destroyer", "seal_may_not_hold",
            "RECALL_TICKS_NEAR", "RECALL_TICKS_FAR", "RECALL_NEAR_TILES", "RECALLING", "recall_ticks",
-           "recall_refused", "recall_words"]
+           "recall_refused", "recall_words", "NOT_HELD", "not_held_refused"]
 
 SEAL_WAIT_TICKS = 200       # a far-side refusal this old: sealed with shut_out (lua SEAL_WAIT_TICKS)
 SEAL_QUIET_TICKS = 400      # the seal opens no sooner after the last great danger was on the map
@@ -60,6 +60,7 @@ RECALL_TICKS_NEAR = 300     # (fb-round) the dwarves below waited on this long w
 RECALL_TICKS_FAR = 1200     # ... and this long when none can (another layer; ~1 game day)
 RECALL_NEAR_TILES = 25      # a beast this near a way down (a level counts 3): the seal locks now
 RECALLING = "called up;"    # the bridge's words for a seal waiting on a recall (lua/ai-threats-seal.lua)
+NOT_HELD = "NOT HELD"       # (G1) the bridge's words for a cavern way its door alone guards (lua/ai-cavern-plug.lua)
 
 
 def seal_book(memory) -> dict:
@@ -208,6 +209,25 @@ def recall_refused(memory) -> int:
             and isinstance(r, dict) and RECALLING in str(r.get("why") or "")]
     for k in keys:
         refs.pop(k, None)
+    return len(keys)
+
+
+def not_held_refused(memory, now=None) -> int:
+    """(G1, 2 Dec) The seal's answers that the cavern way would not hold ("NOT
+    HELD": no working drawbridge, its door alone; the bridge walls it shut
+    then, lua/ai-cavern-plug.lua) dropped from the refusals, so the seal is
+    asked again at once (no back-off while the plug is built), and the tick
+    kept in memory.cavern_seal["not_held"] (the plug's emergency,
+    planner_cavern_plug). How many were dropped."""
+    refs = getattr(memory, "refusals", None) if memory is not None else None
+    if not isinstance(refs, dict):
+        return 0
+    keys = [k for k, r in refs.items() if isinstance(k, str) and k.startswith("seal_cavern:")
+            and isinstance(r, dict) and NOT_HELD in str(r.get("why") or "")]
+    for k in keys:
+        refs.pop(k, None)
+    if keys and isinstance(now, int):
+        seal_book(memory)["not_held"] = now
     return len(keys)
 
 

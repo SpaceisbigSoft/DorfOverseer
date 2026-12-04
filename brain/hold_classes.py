@@ -80,6 +80,7 @@ _DEFENCE_RULES = {
     "intruder_guard", "thief_watch", "traps", "cages", "near_gates", "near_gates_refresh", "fire_guard", "moon_cell",
     "were_cells",   # (0.105.115 item24) werebeast cells behind drawbridges: the level and its links
     "cavern_way_shut",   # (item3) the guarded cavern way's gate shut for a danger
+    "cavern_way_plug", "cavern_way_plug_now",   # (G1) the cavern way walled shut while no drawbridge works
     "squad_make", "squad_fill", "squad_trim", "squad_attack", "squad_recall", "soldier_swap", "train",
     "uniform", "uniform_adopt", "unstick_uniforms", "assign_kit", "assign_weapons", "barracks_assign", "kit",
     "arms", "arms_forge", "anvil", "bolts", "crossbow_shop", "quivers", "quivers_order", "gear_fix", "gear_fix_order", "stray_gear",
