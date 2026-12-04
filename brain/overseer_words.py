@@ -287,7 +287,7 @@ SHORT_WORDS = {
     "open_gates": "open the gates",
     "open_entrance": "open one gate for citizens shut out",
     "close_threatened_gates": "shut the gates an enemy is close to (the watcher failed)",   # (0.105.35)
-    "free_gate_jobs": "resume the suspended jobs of a gate planned at an entrance",       # (0.105.35)
+    "free_gate_jobs": "resume or replan the jobs of a gate planned at an entrance, or fix its lever's link job",  # (0.105.35; G2)
     "found_fort": "dig the fort's first staircase",
     "link_lever": "link the AI gate lever to a drawbridge or hatch",
     "place_gate_lever": "put a lever inside the fort for the gate",
@@ -353,6 +353,8 @@ def short(a: dict) -> str:
         return "stop the in-game fight watcher"
     if t == "thirst_patient" and a.get("get_up"):    # (item2) the patient's Rest ended: they walk to drink
         return "get a parched patient who can stand up from rest to walk to a drink"
+    if t == "cavern_way" and a.get("step") == "plug":   # (G1)
+        return "wall the cavern way's tunnel shut until its drawbridge works"
     if t == "fruit_zone" and isinstance(a.get("pause"), bool):     # (item6)
         return ("pause the fruit-gathering zones (food to spare)" if a["pause"]
                 else "set the paused fruit-gathering zones going again")

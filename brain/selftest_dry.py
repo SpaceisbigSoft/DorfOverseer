@@ -500,7 +500,8 @@ ARGS: dict[str, Builder] = {
     "build_lure": lambda f: {"opening": f.opening},
     "lure_open": lambda f: {"opening": f.opening},
     "lure_shut": lambda f: {"opening": f.opening},
-    "cavern_way": lambda f: [{"step": "build"}, {"step": "open", "why": "a job"}, {"step": "shut", "shut": True, "why": "a danger"}],
+    "cavern_way": lambda f: [{"step": "build"}, {"step": "open", "why": "a job"}, {"step": "shut", "shut": True, "why": "a danger"},
+                             {"step": "plug", "urgent": True}],   # (G1) the plug's placing dry-run
     "add_haulers": lambda f: {"count": 2},
     "relieve_haulers": lambda f: [{"count": 2}, {"count": 2, "back": True}, {"count": 1, "cooks": [], "back": True}],
     "food_pile": lambda f: {"building_id": f.building, "tiles": 20, "barrels": 5, "reach": 30, "more": True},

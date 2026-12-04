@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.149'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance = U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -783,6 +783,56 @@ function free_levers()
     return out
 end
 
+-- (G2) A lever's link job, as the report shows it: {job_id, target,
+-- suspended, worker, reach, way, target_kind} or nil (no link job). reach:
+-- false when no tile on or beside the target is in the lever's walk group
+-- (the linker can't get there), nil unread; way: the target is one of the
+-- cavern way's own pieces (the way links its own lever to it). Fort A, 2 Dec:
+-- lever 223's link to the way's drawbridge 419 stood for months, nothing said why.
+function link_job_report(lever)
+    if not lever then return nil end
+    local job
+    for _, j in ipairs(lever.jobs) do
+        if j.job_type == df.job_type.LinkBuildingToTrigger then job = j end
+    end
+    if not job then return nil end
+    local out = {job_id = job.id, suspended = job.flags.suspend == true}
+    pcall(function()
+        for _, r in ipairs(job.general_refs) do
+            if r:getType() == df.general_ref_type.BUILDING_TRIGGERTARGET then out.target = r.building_id end
+        end
+    end)
+    pcall(function() out.worker = dfhack.job.getWorker(job) ~= nil end)
+    local okt, t = pcall(df.building.find, out.target)
+    t = okt and t or nil
+    if not t then return out end
+    pcall(function() out.target_kind = df.building_type[t:getType()]:lower() end)
+    if dfhack.maps and dfhack.maps.getWalkableGroup then
+        local function grp(x, y, z)
+            local ok, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z))
+            return ok and tonumber(g) or nil
+        end
+        local want = grp(lever.centerx, lever.centery, lever.z)
+        if want and want ~= 0 then
+            local seen = false
+            for x = t.x1 - 1, t.x2 + 1 do
+                for y = t.y1 - 1, t.y2 + 1 do
+                    local g = grp(x, y, t.z)
+                    if g == want then out.reach = true end
+                    if g ~= nil then seen = true end
+                end
+            end
+            if out.reach == nil and seen then out.reach = false end
+        end
+    end
+    local okw, way = pcall(way_pieces)
+    if okw and type(way) == 'table' then
+        local okp, what = pcall(way_piece, {kind = out.target_kind, x1 = t.x1, y1 = t.y1, z = t.z}, way)
+        if okp and what then out.way = true end
+    end
+    return out
+end
+
 -- (fix148 B7) The "AI gate..." levers with no link (built or planned), as
 -- the report shows them: {{id, x, y, z, built, jobs, serves = {entrance id...}}}.
 -- free_levers leaves out a lever with a job (its link waiting on mechanisms,
@@ -805,7 +855,9 @@ function unlinked_lever_report()
             local oks, yes = pcall(lever_serves, l, e, GATES.inside)
             if oks and yes then table.insert(serves, e.id) end
         end
-        table.insert(out, {id = l.id, x = l.x, y = l.y, z = l.z, built = built, jobs = jobs, serves = serves})
+        local okl, link = pcall(link_job_report, b)
+        table.insert(out, {id = l.id, x = l.x, y = l.y, z = l.z, built = built, jobs = jobs, serves = serves,
+                           link = okl and link or nil})
     end
     return out
 end
@@ -940,9 +992,19 @@ end
 -- gate rule links the lever to the bridge once both are built.
 -- (0.105.51) The embark wagon taken down (a dwarf's job: its logs come
 -- back). Tests replace this.
+-- (G3) A's wagon stood 250 years: build_gatehouse, the only caller, was
+-- never sent there again. Now a removal already ordered is not ordered
+-- twice (a suspended one is let go on), and the answer says which:
+-- 'queued' (a dwarf's job) or 'gone' (taken down at once).
 function take_down_wagon(b)
-    dfhack.buildings.deconstruct(b)
-    return true
+    for _, j in ipairs(b.jobs or {}) do
+        if j.job_type == df.job_type.DestroyBuilding then
+            if j.flags and j.flags.suspend then j.flags.suspend = false end
+            return 'queued'
+        end
+    end
+    local gone = dfhack.buildings.deconstruct(b)
+    return gone and 'gone' or 'queued'
 end
 
 function build_gatehouse(id, kind, n, dry_run, starts)
@@ -970,7 +1032,10 @@ function build_gatehouse(id, kind, n, dry_run, starts)
                     if okd then n_w = n_w + 1 else table.insert(failed_w, tostring(d)) end
                 end
             end
+            -- (G3) the take-down ordered: an answer to wait (look again soon,
+            -- no back-off, not a refusal in the attempt ledger)
             return {ok = false, wagon = true, wagons = n_w, dry_run = dry_run or nil,
+                    waiting = (not dry_run and n_w > 0) or nil,
                     error = 'the embark wagon stands where the gatehouse goes: '
                         .. (dry_run and 'it would be taken down first'
                             or (n_w > 0 and 'it is being taken down; the gatehouse follows once it is gone'

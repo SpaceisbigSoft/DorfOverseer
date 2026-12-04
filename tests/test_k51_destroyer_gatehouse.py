@@ -117,8 +117,12 @@ def _():
     assert "second year" in g[0].reason and "drawbridge" in g[0].reason
     props, _ = plan(s, founded(0))
     assert not gatehouse_props(props)
+    # (G3) built here lately (the scan may not see it yet), or lost after its last rebuild: not again
     m = founded(2)
-    m.gatehouses["108,149,170"] = {"tick": 1}
+    m.gatehouses["108,149,170"] = {"tick": abs_tick(s) - 1200}
+    props, _ = plan(s, m)
+    assert not gatehouse_props(props)
+    m.gatehouses["108,149,170"] = {"tick": 1, "builds": 3}
     props, _ = plan(s, m)
     assert not gatehouse_props(props)
     # the second way in has no lid (no gatehouse field): nothing
@@ -307,6 +311,7 @@ def _():
     assert r.ok is False and r.wagon and not placed and len(list(W.down.values())) == 0, dict(r)
     r = M.build_gatehouse(1, "cage", 0, False, s0)
     assert r.ok is False and r.wagon and r.wagons == 1 and "taken down" in r.error, dict(r)
+    assert r.waiting is True, dict(r)          # (G3) an answer to wait, not a refusal
     assert list(W.down.values()) == [77] and not placed, (list(W.down.values()), placed)
     s0, e = shaft(lua, M, W, wagon=False)
     r = M.build_gatehouse(1, "cage", 0, False, s0)

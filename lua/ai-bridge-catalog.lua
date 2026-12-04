@@ -10,7 +10,7 @@
 -- reqscript('ai-bridge').<name>). Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-catalog is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-catalog'] = '0.105.149'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-catalog'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 ACTIONS = {
     join_levels = act_join_levels,
@@ -385,8 +385,10 @@ ACTIONS = {
         elseif a.step == 'open' or a.step == 'shut' then
             return CW.set_gate(a.step == 'open', type(a.why) == 'string' and a.why or nil, a.dry_run == true,
                                a.release_only == true)
+        elseif a.step == 'plug' then   -- (G1) walled shut while no drawbridge works (lua/ai-cavern-plug.lua)
+            return reqscript('ai-cavern-plug').act({urgent = a.urgent == true}, a.dry_run == true)
         end
-        return reject('cavern_way needs step build, open or shut')
+        return reject('cavern_way needs step build, open, shut or plug')
     end,
     -- (0.105.40 M5) hauling balanced: haulers added, key specialists relieved (lua/ai-hauling.lua)
     add_haulers = act_add_haulers,

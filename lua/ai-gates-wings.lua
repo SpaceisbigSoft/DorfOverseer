@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.149'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance = U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -342,6 +342,11 @@ function summary()
                             cut = e.cut,                    -- (0.105.0) closed by hatches on its stairs down
                             cut_hatches = e.cut_hatches, cut_why = e.cut_why,
                             waiting = e.waiting,
+                            -- (G2) what the planned pieces' jobs are: {suspended, active, none}
+                            pending_jobs = e.pending_jobs,
+                            -- (G2) the cavern way's own pieces here (it builds and works them)
+                            cavern_way = e.cavern_way, way_pending = e.way_pending,
+                            way_waiting = e.way_waiting, way_unworked = e.way_unworked,
                             closing_days = closing_days(e),
                             -- (0.105.33) days its drawbridge waited for an unlinked lever, given up
                             lever_wait_days = e.lever_wait_over,

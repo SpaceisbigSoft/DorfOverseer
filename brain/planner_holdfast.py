@@ -844,6 +844,12 @@ def _destroyer_gate_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
                                       f"y{e.get('y')} elevation {(e.get('z') or 0) + off + 1} gets a gatehouse, a "
                                       "drawbridge at the end of a walled corridor (raised with the gates)" + wagon, 1))
             return
+        if e.get("lid"):
+            # (G3, A 2 Dec) a stair under a hatch takes no drawbridge (fortify refuses it every
+            # time): its gatehouse waits, or none fits: said, the next way in looked at
+            from planner_gatehouse_lid import lid_wait_words
+            notes.append(lid_wait_words(e, memory, cfg, abs_tick(s)))
+            continue
         r = _d(walls.get(spot))
         tried = r.get("style")
         when = _d(getattr(memory, "gate_failure_ticks", None)).get(spot)

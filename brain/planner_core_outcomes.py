@@ -197,7 +197,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
         # stand beside the first); a refusal waits gate_retry_ticks
         spot = _action_spot(state, a)
         if spot and r.get("ok") is True:
-            memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir")}
+            from planner_gatehouse_lid import gatehouse_builds     # (G3) a lost one is built again, counted
+            n = gatehouse_builds(memory.gatehouses, spot)
+            memory.gatehouses[spot] = {"tick": now, "bridge": r.get("bridge"), "dir": r.get("dir"), "builds": n + 1}
             memory.gate_failures.pop("gatehouse:" + spot, None)
             memory.gate_failure_ticks.pop("gatehouse:" + spot, None)
         elif spot:
@@ -206,6 +208,9 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                 err = "the embark wagon: " + err      # (0.105.51) asked again once the wagon is gone
             memory.gate_failures["gatehouse:" + spot] = err[:300]
             memory.gate_failure_ticks["gatehouse:" + spot] = now
+    elif t == "free_gate_jobs" and not a.get("dry_run") and r.get("ok") is True and (r.get("cancelled") or 0) > 0:
+        from planner_gate_jobs import replanned       # (G2) the dead plan cancelled: the gate planned again
+        replanned(memory, state, a, r, now)
     elif t == "link_lever" and not a.get("dry_run"):
         key = f"lever:{a.get('lever_id')}>{a.get('target_id')}"
         if r.get("ok") is False:

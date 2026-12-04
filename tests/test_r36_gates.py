@@ -172,9 +172,10 @@ def _():
     import bridge_behaviour as BB
     got, _, _ = BB.forwarded("free_gate_jobs", {"entrance_id": 1, "ai_plan": True, "dry_run": True}, "ai-gates",
                              "free_gate_jobs")
-    assert got == [("free_gate_jobs", [1, True, True])], got
+    # (G2) a 4th argument: the options (replan, dead plans, a lever's link)
+    assert got == [("free_gate_jobs", [1, True, True, {'cancel_link': False, 'replan': False, 'dead_plans': False}])], got
     got, _, _ = BB.forwarded("free_gate_jobs", {"entrance_id": 1}, "ai-gates", "free_gate_jobs")
-    assert got == [("free_gate_jobs", [1, False, False])], got
+    assert got == [("free_gate_jobs", [1, False, False, {'cancel_link': False, 'replan': False, 'dead_plans': False}])], got
 
 
 # --- brain ------------------------------------------------------------------------------

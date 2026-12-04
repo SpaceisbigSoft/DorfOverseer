@@ -5,7 +5,11 @@ and top-level code are pinned, tests/test_r7_d5.py):
   report's entrances.unlinked_levers) holds place_gate_lever, which the
   bridge would refuse; mechanisms ordered when the link waits on them.
 - ground_refused_near: fortify's refusal for the ground (a stair up: walls
-  and doors can't stand on it) filed under a spot near this one holds it."""
+  and doors can't stand on it) filed under a spot near this one holds it.
+- (G2) link_jobs_rule / link_cause: an AI gate lever's link job that stalls
+  (lever 223 on fort A, 2 Dec: built, its one job the link to the cavern
+  way's drawbridge 419, for months) gets a remedy and a reason that names
+  the cause."""
 
 from __future__ import annotations
 
@@ -58,3 +62,119 @@ def ground_refused_near(s: dict, e: dict, memory, cfg: dict, now: int):
         if 0 <= now - when < retry_wait(s, memory, sp, cfg["gate_retry_ticks"]):
             return why
     return None
+
+
+# (G2) a link job standing this many game days, not suspended, the linker able to walk there:
+# cancelled (the lever free again, the link asked again after gate_retry_ticks) and said
+LINK_STALL_DAYS = 14
+
+
+def _link_age(s: dict, memory, lid, job_id) -> int:
+    """(G2) Game days this lever's link job (by its id) has been seen standing."""
+    from planner_backoff import repeat_book
+    from planner_core import abs_tick, TICKS_PER_DAY
+    now = abs_tick(s)
+    book = repeat_book(memory, "lever_link")
+    rec = _d(book.get(str(lid)))
+    if rec.get("job") != job_id or not isinstance(rec.get("at"), int) or not 0 <= now - rec["at"]:
+        rec = {"job": job_id, "at": now}
+        book[str(lid)] = rec
+    for k in [k for k, v in book.items() if not isinstance(v, dict) or not isinstance(v.get("at"), int)
+              or not 0 <= now - v["at"] < 336 * TICKS_PER_DAY]:
+        book.pop(k, None)
+    return (now - rec["at"]) // TICKS_PER_DAY
+
+
+def _link_levers(s: dict):
+    """The unlinked AI gate levers with a link job: [(lever, link)]."""
+    out = []
+    for lv in _l(_d(s.get("entrances")).get("unlinked_levers")):
+        link = _d(lv.get("link")) if isinstance(lv, dict) else {}
+        if link and isinstance(lv.get("id"), int):
+            out.append((lv, link))
+    return out
+
+
+def link_verdict(lv: dict, link: dict, days: int, free=None):
+    """(G2) (remedy, cause) for a lever's link job: remedy "cancel",
+    "unsuspend" or None (it waits); cause in words."""
+    lid, tid = lv.get("id"), link.get("target")
+    what = link.get("target_kind") or "gate"
+    if link.get("way"):
+        return "cancel", (f"lever {lid}'s link job is for the cavern way's own {what} {tid}: the way links its "
+                          "own lever to it, and the AI gate lever's linker never gets there (the way's gate shut "
+                          "between them)")
+    if link.get("reach") is False:
+        return "cancel", (f"no dwarf can walk from lever {lid} to the {what} {tid} (another walk group): the "
+                          "linker can't get there")
+    if link.get("suspended"):
+        if days >= LINK_STALL_DAYS:
+            return "cancel", f"lever {lid}'s link job to the {what} {tid} was suspended again for {days} days"
+        return "unsuspend", f"lever {lid}'s link job to the {what} {tid} is suspended"
+    if days >= LINK_STALL_DAYS:
+        who = "a mechanic holds it" if link.get("worker") else "no mechanic has taken it"
+        mech = f", {free} mechanism(s) free" if isinstance(free, int) else ""
+        return "cancel", (f"lever {lid}'s link job to the {what} {tid} has stood {days} days ({who}{mech}): "
+                          "something on the way holds the linker (a shut gate? the mechanisms out of reach?)")
+    who = "a mechanic is on it" if link.get("worker") else "waiting for a mechanic"
+    return None, f"lever {lid}'s link job to the {what} {tid} ({who}, {days} day(s))"
+
+
+def link_cause(s: dict, memory, target) -> str | None:
+    """(G2) Why the drawbridge or gate `target` still waits for its lever's link (a short text), or None."""
+    for lv, link in _link_levers(s):
+        if link.get("target") == target:
+            from planner_core import abs_tick, TICKS_PER_DAY
+            rec = _d(_d(_d(getattr(memory, "repeat_book", None)).get("lever_link")).get(str(lv["id"])))
+            days = (abs_tick(s) - rec["at"]) // TICKS_PER_DAY if isinstance(rec.get("at"), int) else 0
+            return link_verdict(lv, link, max(0, days), _d(s.get("entrances")).get("free_mechanisms"))[1]
+    return None
+
+
+def link_jobs_rule(s: dict, memory, proposals: list, notes: list) -> bool:
+    """(G2) Each AI gate lever's link job looked at: a link to the cavern
+    way's own piece, to a gate the linker can't walk to, or one standing
+    LINK_STALL_DAYS cancelled (the lever free again; a link to a gate of the
+    gates' asked again after gate_retry_ticks); a suspended one resumed. One
+    step a cycle; a refusal held by the attempt ledger. True when proposed."""
+    from planner_core import Proposal, abs_tick, ask_player, PLANNER_CONFIG
+    from planner_gate_jobs import ledger_held
+    if memory is None:
+        return False
+    now = abs_tick(s)
+    free = _d(s.get("entrances")).get("free_mechanisms")
+    for lv, link in _link_levers(s):
+        lid, tid = lv["id"], link.get("target")
+        days = _link_age(s, memory, lid, link.get("job_id"))
+        remedy, cause = link_verdict(lv, link, days, free)
+        if remedy is None:
+            continue
+        act = {"type": "free_gate_jobs", "link_lever": lid}
+        serves = [i for i in _l(lv.get("serves")) if isinstance(i, int)]
+        if serves:
+            act["entrance_id"] = serves[0]
+        if remedy == "cancel":
+            act["cancel_link"] = True
+            if isinstance(tid, int):
+                act["link_target"] = tid
+        ent = next((x for x in _l(_d(s.get("entrances")).get("entrances"))
+                    if isinstance(x, dict) and x.get("id") == act.get("entrance_id")), None)
+        held = ledger_held(memory, s, act, ent)       # (by the spot select() stamps)
+        if held:
+            notes.append(f"gate_lever: {cause}; the fix was refused ({str(_d(held[1]).get('w') or '')[:60]}): "
+                         f"asked again in {held[0]} day(s)")
+            continue
+        if remedy == "cancel" and not link.get("way") and isinstance(tid, int):
+            # the lever's next link to it waits (the cause named)
+            fails = getattr(memory, "gate_failures", None)
+            ticks = getattr(memory, "gate_failure_ticks", None)
+            if isinstance(fails, dict) and isinstance(ticks, dict):
+                fails[f"lever:{lid}>{tid}"] = f"the link job was cancelled: {cause}"[:300]
+                ticks[f"lever:{lid}>{tid}"] = now
+            ask_player(notes, f"{cause}: the AI cancels the job (the lever is free again) and asks for the link "
+                              f"again in {PLANNER_CONFIG['gate_retry_ticks'] // 1200} days; look at the way "
+                              "from the lever to that gate")
+        words = "cancel it (the lever free again)" if remedy == "cancel" else "resume it"
+        proposals.append(Proposal("gate_lever", act, f"{cause}: {words}", 3))
+        return True
+    return False
