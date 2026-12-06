@@ -114,7 +114,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     # nothing can reach the dwarves and the watcher is down; (v35 fix) never
     # step 3 (taken down)
     from planner_threats import cavern_great, deep_read
-    cave_safe = not siege and deep_read(s) and not cavern_great(s)
+    from planner_unseen import unseen_great        # (0.105.151 merge) an unseen forgotten beast is no safe cavern
+    cave_safe = not siege and deep_read(s) and not cavern_great(s) and not unseen_great(s)
     from planner_way_out import sealed as _fort_sealed       # (0.105.47, J16) the one way-out check
     fort_sealed = _fort_sealed(s) is True
     acting = False
@@ -171,7 +172,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             # once they're read safe, it is (cavern_ok)
             if step in (2, 3) and cavern and not cave_safe:
                 notes.append(f"{name} still holds {len(rows)} citizen(s) out on a cavern's way, but the caverns "
-                             + ("hold a great danger" if cavern_great(s) else "couldn't be read" if not deep_read(s)
+                             + ("hold a great danger" if cavern_great(s) or unseen_great(s) else "couldn't be read" if not deep_read(s)
                                 else "can't be trusted in a siege")
                              + f": step {step} ({GATE_STUCK_TRIED[step]}) waits until they're safe")
                 step = None
