@@ -226,7 +226,14 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     b = _d(s.get("buildings"))
     has_shop = _has_shop(b, "Siege") or int(sg.get("shops") or 0) > 0
     ents = _entrances(sg)
+    held = None
     if not has_shop and ents:
+        from planner_siege_search import siege_search_held      # (item16) "still looking" in a row: backs off
+        held = siege_search_held(memory, abs_tick(s), cfg)
+        if held is not None:
+            notes.append(f"siege_shop: no free 5x5 room found for a siege workshop after several searches; "
+                         f"looked for again in {held} day(s)")
+    if not has_shop and ents and held is None:
         proposals.append(Proposal("siege_shop", {"type": "place_siege_shop", "entrance_id": ents[0]["id"]},
                                   f"Fortification or Engineering at {lean}: a siege workshop for ballista parts and "
                                   f"arrows, by the gate at x{ents[0].get('x')} y{ents[0].get('y')} if there's room, "

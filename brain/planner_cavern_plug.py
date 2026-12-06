@@ -129,6 +129,11 @@ def breach_held(w: dict) -> bool:
         and w.get("bridge_linked") is not True
 
 
+# (item16) the way's own steps under way (its build step answers "... is under way")
+UNDER_WAY = ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building",
+             "bridge_building", "bridge_lever_building", "bridge_linking")
+
+
 def plug_rule(s: dict, cfg: dict, w: dict, proposals: list, notes: list, memory=None) -> bool:
     """The plug's proposal or note; True when the way's other rules wait
     (the plug goes first, or the way stands walled shut with nothing else to do)."""
@@ -164,6 +169,12 @@ def plug_rule(s: dict, cfg: dict, w: dict, proposals: list, notes: list, memory=
         return False
     if state == "removing":
         notes.append("the cavern way's drawbridge works: its plug is being taken down")
+        return True
+    if state == "built" and not p.get("needed") and _d(w).get("state") in UNDER_WAY:
+        # (item16) C 18:35-18:51: asked every cycle while the bridge answered "the way's door
+        # building is under way" (its own step waits; the plug comes down once it is done)
+        notes.append(f"the cavern way's drawbridge works: its plug comes down once the way's "
+                     f"{str(_d(w).get('state')).replace('_', ' ')} is done")
         return True
     if state in ("built", "planned") and not p.get("needed"):
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},

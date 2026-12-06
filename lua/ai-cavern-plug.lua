@@ -86,13 +86,34 @@ function spot(d)
     return nil
 end
 
+-- (item16) A RemoveConstruction job at the tile (DF takes the designation off
+-- once a job takes it: C, E marked it again every 15 s, 163 times in 3 h)
+local function removal_job(p)
+    local ok, yes = pcall(function()
+        for _, j in require('utils').listpairs(df.global.world.jobs.list) do
+            if j.job_type == df.job_type.RemoveConstruction and j.pos.x == p.x and j.pos.y == p.y
+                    and j.pos.z == p.z then
+                return true
+            end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
+-- (item16) the plug counts "being taken down" while its mark is on the tile,
+-- a removal job is at it, or its marking (d.plug.removing) is under this old
+REMOVING_TICKS = 2 * 1200
+
 function look(d)
     local p = spot(d)
     if not p then return nil end
     local t = read(p.x, p.y, p.z) or {}
     p.built = t.shape == 'WALL' and t.material == 'CONSTRUCTION' or false
     p.planned = (not p.built and planned_at(p) ~= nil) or false
-    p.removing = (p.built and t.designated) and true or false
+    local at = type(d.plug) == 'table' and tonumber(d.plug.removing) or nil
+    local young = at ~= nil and now() - at >= 0 and now() - at < REMOVING_TICKS
+    p.removing = (p.built and (t.designated or young or removal_job(p))) and true or false
     return p
 end
 
