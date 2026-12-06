@@ -39,7 +39,7 @@ TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = 403200
 
 # Rules exempt from the per-rule cooldown (select()).
-NO_COOLDOWN = {"threat_alert", "strategist", "squad_attack", "squad_recall", "train", "gates", "water", "flood",
+NO_COOLDOWN = {"threat_alert", "strategist", "squad_attack", "squad_recall", "moon_guard", "train", "gates", "water", "flood",
                "trade_deal", "close_trade",       # time stands still while the trade screen is open
                "shelter_squads",                  # (0.105.0 review) an emergency, as in EMERGENCY
                "gate_stuck", "way_in",            # (0.105.32) they pace themselves (planner_gates)
@@ -54,7 +54,7 @@ COOLDOWN_KEYS = {"prisoners": "prisoner_room_cooldown_ticks",
                  # (0.105.119 item37) the cheap-ingredient ban asked every 3 days (new kinds, the worthier ones left)
                  "meal_cheap": "needs_meal_cooldown_ticks"}
 # Rules that may act more than once a cycle (select()).
-MULTI_PER_CYCLE = {"stuck_order", "order_remake", "uniform", "noble_rooms", "tools", "strategist", "squad_attack", "squad_recall", "train",
+MULTI_PER_CYCLE = {"stuck_order", "order_remake", "uniform", "noble_rooms", "tools", "strategist", "squad_attack", "squad_recall", "moon_guard", "train",
                    "labor", "well_parts",
                    "mood",   # (0.105.24) a mood's materials: weave, tan, smelt, free, cancel in one cycle
                    "gate_stuck"}   # (0.105.32) each split gate piece its own step
@@ -138,7 +138,7 @@ LIMIT_EXEMPT = EMERGENCY | {"break_fights", "fight_watch", "calm_burrow", "join_
 # limit also read EMERGENCY itself (limit_exempt, steer_protected): LIMIT_EXEMPT
 # and STEER_PROTECTED are copies made here at import, so a rule a later module
 # put in EMERGENCY (way_out, way_out_dig, well_rescue) missed them
-STEER_PROTECTED.update({"intruder_guard", "thief_watch", "destroyer_gate", "hospital_guard", "staff_tantrum", "chronic_posts",
+STEER_PROTECTED.update({"intruder_guard", "thief_watch", "moon_guard", "destroyer_gate", "hospital_guard", "staff_tantrum", "chronic_posts",
                         "tantrum_soldier",   # (0.105.99)
                         "fight_watch",       # (item1) the in-game fight watcher armed
                         "near_gates", "near_gates_refresh", "hunting_stop", "fire_guard", "magma_guard",

@@ -675,6 +675,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     cells = [x for x in _l(w.get("cells")) if isinstance(x, dict)]
     _were_outsiders(s, cfg, w, proposals, notes)
     were_cells_rule(s, cfg, w, rows, rules, proposals, notes)    # (0.105.115 item24)
+    from planner_moon_guard import moon_guard_rule     # (R37 item4) a squad at a door-room cell over the change
+    moon_guard_rule(s, cfg, w, bool(rules["moon_cells"]), memory, proposals, notes)
     if not rows and not cells and not (_num(w.get("dead_cells")) and w["dead_cells"] > 0):
         return
     # (0.105.115 item18) another rule tried to unlock a locked cell's door (refused)

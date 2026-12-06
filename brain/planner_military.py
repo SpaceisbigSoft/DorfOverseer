@@ -310,8 +310,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (a thief inside, a hunt the bridge still runs, the alarm up), which an
         # expiring claim can't say; and the recall (priority 1) outranks most
         # owners, so a squad claim would not stop it (brain/actuator_claims.py)
-        from planner_beast_hold import beast_hunt_squads    # (0.105.143)
-        beast_posted = beast_hunt_squads(s, memory, cfg)
+        from planner_beast_hold import recall_kept    # (0.105.143) the beast hunt's, (R37) the moon guard's
+        beast_posted = recall_kept(s, memory, cfg)
         for q in squads:
             if q.get("id") in beast_posted:
                 continue                     # (0.105.143) the beast hunt's posted squads
