@@ -93,6 +93,21 @@ def _cavern_logging_rule(s: dict, memory, cfg: dict, citizens: int, proposals: l
                                   f"{ai_marked} cavern tree(s) marked for felling and {reason}: "
                                   "unmark them (the woodcutters stay out)", 2))
         return
+    # (item12) a great beast below the fort hasn't seen yet (C 5 Dec: work went on in Cavern1 for
+    # 14 days with Knotechoes hidden in Cavern2): the AI's marks lifted once, none made while it
+    # lives (none inside either: a mark made and lifted each cycle would flap)
+    from planner_unseen import unseen_great, unseen_words
+    unseen = unseen_great(s)
+    if unseen:
+        if ai_marked > 0:
+            proposals.append(Proposal("cavern_logging_stop", {"type": "cavern_logging", "stop": True},
+                                      f"{ai_marked} cavern tree(s) marked for felling and {unseen_words(unseen)} "
+                                      "is below the fort, not yet seen: unmark them (the woodcutters stay out "
+                                      "while it lives)", 2))
+        elif rules_["cavern_logging"] and _wood_short(s, cfg, citizens)[0]:
+            notes.append(f"wood is short, but {unseen_words(unseen)} is below the fort, not yet seen: no cavern "
+                         "tree is marked while it lives")
+        return
     # a danger: only the marks it makes unsafe are lifted (the bridge knows which); the
     # safe layers' stand. A report without the count: every mark, as before.
     if "ai_marked_unsafe" in f:

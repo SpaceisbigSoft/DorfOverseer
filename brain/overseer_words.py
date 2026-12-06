@@ -515,6 +515,8 @@ def short(a: dict) -> str:
             return "unlock and drop the cells of dead werebeasts"
         return "let the werebeasts out of their cells" if a.get("release") else "lock the werebeasts in for the full moon"
     if t == "seal_cavern":
+        if a.get("recall_only") and not a.get("open"):        # (item12) an unseen great beast below
+            return "call the dwarves in the caverns up (nothing locked yet)"
         if a.get("openings") or a.get("layer") == "all caverns":       # (0.105.26) every cavern opening
             return "open the ways into the caverns again" if a.get("open") else "lock every way into the caverns"
         return f"unlock the way down to {a.get('layer')}" if a.get("open") else f"lock the way down to {a.get('layer')}"
