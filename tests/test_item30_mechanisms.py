@@ -118,11 +118,24 @@ def _():
     assert run(s)[0][0].action["type"] == "work_order"
 
 
-@test("mechanism: a were_cells level being dug counts its levers and links ahead")
+@test("mechanism: a were_cells level being dug counts its levers, links and (R37 item3) cage traps ahead")
 def _():
     s = fort(0, WERE, {}, projects={"open": [{"kind": "were_cells", "cells": 2, "phase": "dig"}]})
     props, _ = run(s)
-    assert props and props[0].action["amount"] == 6 + 4 and "being dug" in props[0].reason, props
+    # (R37 item3) re-pinned: 2 cells x (lever 1 + link 2 + cage trap 1), was 6 + 4
+    assert props and props[0].action["amount"] == 8 + 4 and "being dug" in props[0].reason, props
+
+
+@test("mechanism: (R37 item3) the were cells' cage traps not yet built are counted; an older report: none")
+def _():
+    d = {w: n for w, n, _ in PM.mechanism_demand(fort(0, WERE, {"n": 3, "built": 3, "unlinked": 3,
+                                                                  "cage_traps": 3, "cage_traps_built": 1}))}
+    assert d == {"were cells": 6 + 2}, d
+    words = [x for w, _, x in PM.mechanism_demand(fort(0, WERE, {"n": 3, "built": 3, "cage_traps": 3}))]
+    assert words == ["3 cage trap(s) to build"], words
+    assert not PM.mechanism_demand(fort(0, WERE, {"n": 3, "built": 3, "cage_traps": 3, "cage_traps_built": 3}))
+    d = {w: n for w, n, _ in PM.mechanism_demand(fort(0, WERE, {"n": 3, "built": 3, "unlinked": 3}))}
+    assert d == {"were cells": 6}, d
 
 
 @test("mechanism: D's cause: ordered only up to the ordinary stone there is; short of it, a quarry")

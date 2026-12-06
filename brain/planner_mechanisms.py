@@ -11,8 +11,9 @@ outbreak (16:38, y253) killed 25.
 
 The rule (_mechanism_stock_rule, after every rule that orders mechanisms):
   * what is wanted, in order: the were cells (2 a built lever not yet
-    linked, 3 a cell whose lever is not built: the lever and its link; 3 a
-    cell of a were_cells level still being dug), the gates (2 a drawbridge
+    linked, 3 a cell whose lever is not built: the lever and its link; 1
+    a cage trap not yet built (R37 item3); 4 a cell of a were_cells level
+    still being dug: lever, link, cage trap), the gates (2 a drawbridge
     no lever works, and a lever for each beyond the free AI levers), the
     kill zones (2 a built drawbridge not linked), (item6) the cavern way
     (2 for its gate's link, 1 more before its lever is placed), the rest (what
@@ -49,6 +50,7 @@ PLANNER_CONFIG.update({k: v for k, v in MECHANISM_CONFIG.items() if k not in PLA
 
 LINK = 2          # a lever's link takes two mechanisms
 LEVER = 1         # a lever is built of one
+CAGE_TRAP = 1     # (R37 item3) and a cage trap of one: a were cell has one in front
 
 
 def _werebeasts(s: dict) -> list:
@@ -66,12 +68,17 @@ def _were_need(s: dict) -> tuple[int, str]:
         bits.append(f"{unlinked} lever(s) to link")
     if n > built:
         bits.append(f"{n - built} cell(s) still to build")
+    # (R37 item3) the cells' cage traps not yet built (an older level has none)
+    traps = max(0, _int(wc.get("cage_traps")) - _int(wc.get("cage_traps_built")))
+    if traps:
+        need += traps * CAGE_TRAP
+        bits.append(f"{traps} cage trap(s) to build")
     if n == 0:
         # a were_cells level being dug: its levers and links come next
         for p in _l(_d(s.get("projects")).get("open")):
             if isinstance(p, dict) and p.get("kind") == "were_cells":
                 k = _int(p.get("cells")) or 3
-                need += k * (LEVER + LINK)
+                need += k * (LEVER + LINK + CAGE_TRAP)
                 bits.append(f"{k} cell(s) being dug")
     return need, ", ".join(bits)
 
