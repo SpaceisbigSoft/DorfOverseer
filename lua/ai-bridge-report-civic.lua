@@ -341,7 +341,8 @@ function get_locations()
     return out
 end
 
-FREE_STOCKS = {mechanisms = true, blocks = true, chains = true, bins = true, barrels = true}
+FREE_STOCKS = {mechanisms = true, blocks = true, chains = true, bins = true, barrels = true,
+               leather = true}    -- (0.105.151 item13) a mood's leather: what no job holds
 
 -- (0.100, review) Counting in the background between reports was tried
 -- and dropped: run all the time it cost more frame time over a session than
