@@ -999,35 +999,6 @@ function recreation_release_squad(sid, txt)
     return released
 end
 
--- (r9) this file's locals the later parts use, handed on (each takes them
--- back as locals of its own; a part adds its own the parts after it use)
-BURROWS_PART_LOCALS = {U = U, report_citizens = report_citizens, S = S, rec_state = rec_state, rec_dry = rec_dry, zone_tiles = zone_tiles}
-
----------------------------------------------------------------------------
--- (r9) The rest of the burrows lives in parts beside this file
--- (ai-society-burrows-<part>.lua): hospital (the hospital burrow, the
--- hospital zones, a well that gives water, who is a patient), calm (the
--- calm-down burrows for a dwarf in a tantrum) and weather (the evil weather
--- keep-in, and the AI's burrows emptied: release_ai_burrows). Each runs in
--- this module's own environment, so its names stay
--- reqscript('ai-society-burrows').name (and ai-society's forwarders reach
--- them as before), and a test's swap (B.fn = ...) reaches every part. They
--- load in this order, the old file's. DFHack reloads a module when its own
--- file changes: a change to a part alone is picked up once
--- ai-society-burrows.lua is touched too, or the game restarts.
----------------------------------------------------------------------------
-
-PARTS = {'hospital', 'calm', 'weather'}
-
-local function part_path(name)
-    local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
-    if dir then
-        local f = io.open(dir .. name .. '.lua', 'r')
-        if f then f:close() return dir .. name .. '.lua' end
-    end
-    return dfhack.findScript and dfhack.findScript(name) or nil
-end
-
 -- --- (item19) a cut-off citizen's patch of the shelter with a drink -----------
 --
 -- C, 5 Dec: Avuz, shut outside, died of thirst in the 17x17 patch of the
@@ -1108,6 +1079,35 @@ function cut_off_drink(b, pos, g, patch, spots)
     if found then return 'water', added end
     for z = pos.z - 1, pos.z + 1 do added = added + cut_add(b, pos.x, pos.y, z, g, R) end
     return 'roam', added
+end
+
+-- (r9) this file's locals the later parts use, handed on (each takes them
+-- back as locals of its own; a part adds its own the parts after it use)
+BURROWS_PART_LOCALS = {U = U, report_citizens = report_citizens, S = S, rec_state = rec_state, rec_dry = rec_dry, zone_tiles = zone_tiles}
+
+---------------------------------------------------------------------------
+-- (r9) The rest of the burrows lives in parts beside this file
+-- (ai-society-burrows-<part>.lua): hospital (the hospital burrow, the
+-- hospital zones, a well that gives water, who is a patient), calm (the
+-- calm-down burrows for a dwarf in a tantrum) and weather (the evil weather
+-- keep-in, and the AI's burrows emptied: release_ai_burrows). Each runs in
+-- this module's own environment, so its names stay
+-- reqscript('ai-society-burrows').name (and ai-society's forwarders reach
+-- them as before), and a test's swap (B.fn = ...) reaches every part. They
+-- load in this order, the old file's. DFHack reloads a module when its own
+-- file changes: a change to a part alone is picked up once
+-- ai-society-burrows.lua is touched too, or the game restarts.
+---------------------------------------------------------------------------
+
+PARTS = {'hospital', 'calm', 'weather'}
+
+local function part_path(name)
+    local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
+    if dir then
+        local f = io.open(dir .. name .. '.lua', 'r')
+        if f then f:close() return dir .. name .. '.lua' end
+    end
+    return dfhack.findScript and dfhack.findScript(name) or nil
 end
 
 -- a test that loads this file from its text (not from a file) hands the
