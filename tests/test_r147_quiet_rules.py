@@ -63,9 +63,34 @@ def _():
     Q.quiet_notes(_s(1, bolts=250, barefoot=30, books=0), m, CFG, [])
     notes = []
     out = Q.quiet_notes(_s(1 + Q.QUIET_DAYS, bolts=250, barefoot=30, books=0), m, CFG, notes)
+    # (item17) books has its own, longer window; shoes is owned by comfort and cloth
+    assert [o["id"] for o in out] == ["shoes"], out
+    assert any("30 of 100 citizens barefoot" in n and "comfort, cloth have not acted" in n for n in notes), notes
+    notes = []
+    out = Q.quiet_notes(_s(1 + 84, bolts=250, barefoot=30, books=0), m, CFG, notes)
     assert sorted(o["id"] for o in out) == ["books", "shoes"], out
-    assert any("30 of 100 citizens barefoot" in n and "comfort has not acted" in n for n in notes), notes
     assert any("the library has no books" in n and "paper" in n for n in notes), notes
+
+
+@test("(item17) books: kiln and staff are owners too, and its window is a season (84 days)")
+def _():
+    t = {x["id"]: x for x in Q.TARGETS}
+    assert {"kiln", "staff"} <= set(t["books"]["rules"]) and "cloth" in t["shoes"]["rules"]
+    m = Memory()
+    Q.quiet_notes(_s(1, bolts=250, books=0), m, CFG, [])
+    assert Q.quiet_notes(_s(1 + 83, bolts=250, books=0), m, CFG, []) == []
+    m.last_fired["kiln"] = abs_tick(_s(50))
+    assert Q.quiet_notes(_s(1 + 84, bolts=250, books=0), m, CFG, []) == [], "kiln acted on day 50"
+    assert [o["id"] for o in Q.quiet_notes(_s(50 + 84, bolts=250, books=0), m, CFG, [])] == ["books"]
+
+
+@test("(item17) shoes: the cloth rule acting resets the barefoot clock")
+def _():
+    m = Memory()
+    Q.quiet_notes(_s(1, bolts=250, barefoot=30), m, CFG, [])
+    m.last_fired["cloth"] = abs_tick(_s(10))
+    assert Q.quiet_notes(_s(1 + Q.QUIET_DAYS, bolts=250, barefoot=30), m, CFG, []) == []
+    assert [o["id"] for o in Q.quiet_notes(_s(10 + Q.QUIET_DAYS, bolts=250, barefoot=30), m, CFG, [])] == ["shoes"]
 
 
 @test("no reading (no gear, no clothing, a library row without books): nothing, never a failure")
