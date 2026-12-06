@@ -603,6 +603,9 @@ def note_heists(state: dict, memory, events: list) -> int:
                 who = text.split(" was spotted")[0].replace("The ", "", 1)[:40]
         elif (citizen_death(e)        # (r5 p2) no ghost laid to rest
                 and e.get("killer_visitor") and not e.get("killer_dead")
+                # (item18) never a beast's or night creature's kill: the bridge
+                # once set killer_visitor on every killer (DF's uninvited flag)
+                and e.get("killer_kind") in (None, "outsider", "citizen")
                 and str(e.get("mood") or "").lower() != "berserk"):
             who = str(e.get("killer") or "a visitor").split(",")[0][:40]
         if e.get("kind") == "report":

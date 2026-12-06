@@ -1823,6 +1823,18 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
     parts = []
     bare = [o for o in ops if isinstance(o, dict) and not o.get("building") and o.get("kind") != "well"
             and all(isinstance(o.get(q), int) and not isinstance(o.get(q), bool) for q in ("x", "y", "z"))]
+    # (item18) a cavern well's rescue stair whose hatch is placed but not built:
+    # said as waiting on its hatch, not STILL OPEN (C: the stair's foot read
+    # "STILL OPEN" every seal while the hatch on its top step was on record)
+    waits = [o for o in bare if _d(o.get("rescue_hatch"))]
+    bare = [o for o in bare if not _d(o.get("rescue_hatch"))]
+    wait_words = ""
+    if waits:
+        wait_words = "; " + "; ".join(
+            f"{o.get('source') or 'a rescue stair'} at x{o['x']} y{o['y']} elevation {o['z'] + off}: its hatch at "
+            f"x{_d(o['rescue_hatch']).get('x')} y{_d(o['rescue_hatch']).get('y')} elevation "
+            f"{(_d(o['rescue_hatch']).get('z') or 0) + off} is not built yet (it closes it once built)"
+            for o in waits[:3])
     if bare:
         why = bare_reasons(bare, caverns)
         parts.append(f"{len(bare)} way(s) down with nothing on them to lock ("
@@ -1858,7 +1870,7 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
         parts.append(f"the cavern way (door at x{dr.get('x')} y{dr.get('y')} elevation {dr.get('elevation')}) "
                      "has no working drawbridge in its tunnel: only its door holds it, and a forgotten beast breaks "
                      "doors (NOT HELD)" + answer)
-    return ("; STILL OPEN: " + "; ".join(parts)) if parts else ""
+    return (("; STILL OPEN: " + "; ".join(parts)) if parts else "") + wait_words
 
 
 def seal_lockable_rows(ops: list) -> list:

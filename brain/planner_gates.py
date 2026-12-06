@@ -171,6 +171,14 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
         if e.get("sealed") or e.get("closing"):
             continue                        # closed, or walls and doors planned there are being built
         where = f"the {e.get('kind')} entrance at elevation {(e.get('z') or 0) + off} (x{e.get('x')} y{e.get('y')})"
+        rs = _d(e.get("rescue_stair"))
+        if rs:
+            # (item18) a cavern well's rescue stair: the hatch on its top step is its
+            # gate (C: fortify refused 3 times on the stair, "STILL OPEN" each seal)
+            if not rs.get("built"):
+                notes.append(f"{where} is cavern well {rs.get('project_id')}'s rescue stair: its hatch at "
+                             f"x{rs.get('x')} y{rs.get('y')} elevation {(rs.get('z') or 0) + off} is not built yet")
+            continue
         spot = f"{e.get('x')},{e.get('y')},{e.get('z')}"
         if spot in memory.gate_failures:
             when = memory.gate_failure_ticks.get(spot)
