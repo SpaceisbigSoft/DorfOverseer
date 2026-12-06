@@ -96,4 +96,27 @@ def _():
     assert cancel(s, m)["n"] == 2
 
 
+@test("(item17b) a weave order with no job is 'stalled' only after cloth_stall_days in the order watch")
+def _():
+    s = fort(thread=19, cloth=21)
+    s["stocks"]["plants"] = 50
+    s["supplies"] = {"thread_plants": 50}
+    s["orders"] = [{"id": 973, "recipe": "weave_plant_cloth", "amount_left": 2, "amount_total": 2,
+                    "by_ai": True, "jobs": {"n": 0}}]
+
+    def rule(m):
+        props = []
+        _cloth_rule(s, CFG, 90, props, m)
+        return [p.action.get("recipe") for p in props]
+    assert rule(None) == [], "no memory: not stalled (and the weave is queued)"
+    m = Memory()
+    assert rule(m) == [], "no watch entry: a fresh order"
+    m.order_watch["973"] = {"left": 2, "since": abs_tick(s) - 2 * TICKS_PER_DAY, "by_ai": True}
+    assert rule(m) == [], "2 days: still fresh"
+    m.order_watch["973"]["since"] = abs_tick(s) - 3 * TICKS_PER_DAY
+    assert rule(m) == ["process_plants"], rule(m)
+    m.order_watch["973"]["worked"] = abs_tick(s) - TICKS_PER_DAY
+    assert rule(m) == [], "a weaver at it a day ago: moving"
+
+
 finish()

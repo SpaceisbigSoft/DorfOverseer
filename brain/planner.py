@@ -973,7 +973,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_trade_rules, s, cfg, citizens, proposals, notes, traits, memory)
         _guard(_export_bans_notes, s, notes)                 # (0.105.41, item 8) the nobles' export bans
         _guard(_gems_rule, s, cfg, proposals, traits, memory, notes)
-        _guard(_cloth_rule, s, cfg, citizens, proposals)
+        _guard(_cloth_rule, s, cfg, citizens, proposals, memory)
         _guard(_noble_rooms_rule, s, cfg, proposals, memory)
         _guard(_noble_value_rule, s, cfg, proposals, notes, memory)   # (0.105.41)
         _guard(_hauling_rule, s, cfg, citizens, proposals)

@@ -65,7 +65,7 @@ def _pasture_rule(s: dict, memory, traits: dict, cfg: dict, proposals: list, not
                               + f": make a {tiles}-tile pasture on grass near the fort", 3))
 
 
-def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
+def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None:
     """Cloth: dressings for the hospital, bags, rope, and clothes when the
     dwarves' wear out (DFHack's tailor sews them from cloth). Plants with
     thread in them (pig tails, rope reeds) are processed into thread at a
@@ -116,8 +116,19 @@ def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
     # (0.104.123) a weave order DF made no job from (Teacheroar: 12 thread
     # counted, the order 32 days without a job, cancelled and stuck again):
     # that thread isn't fit for the loom, so plants are processed for more
+    # (item17b) only once it has stood still cloth_stall_days in the order
+    # watch: E, 5 Dec, took mood_reserve's minutes-old 1-2 lot weaves (and its
+    # own order waiting for a weaver) for stalled, ordered process_plants 8
+    # times while the looms worked (cloth 13 -> 23, thread 5 -> 24). No memory
+    # or no watch entry: not stalled. (Thread kind is not checked here: silk or
+    # yarn thread in stocks.thread can't go to a plant weave; a note only.)
+    watch = _d(getattr(memory, "order_watch", None))
+    now = abs_tick(s) if watch else 0
+    stall_days = int(cfg.get("cloth_stall_days", 3))
     stalled = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("recipe") == weave
-               and o.get("by_ai") and not int(_d(o.get("jobs")).get("n") or 0)]
+               and o.get("by_ai") and not int(_d(o.get("jobs")).get("n") or 0)
+               and isinstance(_d(watch.get(str(o.get("id")))).get("since"), int)
+               and stuck_days(_d(watch.get(str(o.get("id")))), now) >= stall_days]
     if (stalled and (st.get("plants") or 0) > 0 and thread_plants_here(s) and _has_shop(b, "Farmers")
             and not queued(s, {"process_plants"})):
         proposals.append(Proposal("cloth", {"type": "work_order", "recipe": "process_plants",
