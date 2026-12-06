@@ -10,6 +10,14 @@ from planner_core import TICKS_PER_DAY, abs_tick
 BEAST_POST_DAYS = 3     # (0.105.143) a beast hunt's posted squads are kept at most this long before the fight
 
 
+def recall_kept(s: dict, memory, cfg: dict | None = None) -> set:
+    """The squads "no more threats" leaves on their post (planner_military):
+    the beast hunt's (beast_hunt_squads) and (R37 item4) the ones standing at
+    a cursed dwarf's door-room cell over the change (planner_moon_guard)."""
+    from planner_moon_guard import moon_guard_squads
+    return beast_hunt_squads(s, memory, cfg) | moon_guard_squads(s, memory)
+
+
 def beast_hunt_squads(s: dict, memory, cfg: dict | None = None) -> set:
     """(0.105.143) The squads the cavern beast's kill plan (planner_threats
     _beast_hunt) has posted at the cavern door or sent at it: "no more
