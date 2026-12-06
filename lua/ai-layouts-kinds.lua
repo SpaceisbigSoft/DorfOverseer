@@ -319,25 +319,43 @@ end
 -- werebeast citizens. Changed, a werebeast breaks doors (a building
 -- destroyer, level 2); walls and a raised drawbridge hold. Each cell's only
 -- way in is a 1-tile drawbridge on its doorway (raised, it is a wall), its
--- lever on the corridor tile in front, and a bed inside. No zone: a bedroom
+-- lever on the corridor tile in front. No zone: a bedroom
 -- would be claimed and a jail chained (ai-werecells finds the cells by
 -- rooms_at: wereN(2x2), werebridgeN, wereleverN, turned with the level).
 -- A plain corridor (no cross or ring arms): the lever stays in front.
+-- (R37 item2) No bed: the changed beast smashes it, and F (5 Dec) parked
+-- the level 30 days on "Bed:2" and finished it with 2 pieces unbuilt.
+-- Only what holds it, bridge and lever first (L.build's order is the
+-- placing order), then (R37 item3) a cage trap (one mechanism; the beast
+-- form is TRAPAVOID, but it is often caught as it turns back, and so is
+-- an unconscious victim) on the corridor tile in front of the cell's
+-- other column: never the lever's or the bridge's tile, and the tile on
+-- the bridge's other side (the corridor tile before the cell) is left
+-- free, so the cursed one walks onto the bridge past no building at all
+-- (the fort's own never spring its traps). rooms_at: werecageN.
 function were_cells(p)
     local n = clamp(p.cells, 1, 8)
     local L = new_layout('were_cells', p)
     local slots = corridor_rooms(L, n, 2)
+    local cage_traps = 0
     for i, s in ipairs(slots) do
-        local far_y = corners(s)
         local out_y = s.side == 'N' and s.door.y + 1 or s.door.y - 1
         add(L, 'build', s.door.x, s.door.y, s.side == 'N' and 'gw(1x1)' or 'gx(1x1)', 'Bridge')
         add(L, 'build', s.door.x, out_y, 'Tl', 'Lever')
-        add(L, 'build', s.x + 1, far_y, 'b', 'Bed')
+        local traps = 0
+        for x = s.x, s.x + s.size - 1 do
+            if x ~= s.door.x and traps < 2 then
+                add(L, 'build', x, out_y, 'Tc', 'CageTrap')
+                add(L, 'rooms_at', x, out_y, 'werecage' .. i)
+                traps = traps + 1
+            end
+        end
+        cage_traps = cage_traps + traps
         add(L, 'rooms_at', s.x, s.y, ('were%d(%dx%d)'):format(i, s.size, s.size))
         add(L, 'rooms_at', s.door.x, s.door.y, 'werebridge' .. i)
         add(L, 'rooms_at', s.door.x, out_y, 'werelever' .. i)
     end
-    L.summary = {cells = #slots}
+    L.summary = {cells = #slots, cage_traps = cage_traps}
     return finish(L)
 end
 

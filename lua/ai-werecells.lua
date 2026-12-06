@@ -6,8 +6,11 @@
 -- raised drawbridge is a wall no building destroyer can break. The
 -- were_cells level (ai-layouts-kinds were_cells) digs 2x2 cells off a
 -- corridor, each with a 1-tile drawbridge on its doorway, a lever on the
--- corridor tile in front of it and a bed; its saved cells (cells.were) name
--- each cell's box, bridge and lever (wereN(2x2), werebridgeN, wereleverN).
+-- corridor tile in front of it and (R37 item3) a cage trap beside the
+-- lever (no bed since R37 item2); its saved cells (cells.were) name each
+-- cell's box, bridge, lever and cage traps (wereN(2x2), werebridgeN,
+-- wereleverN, werecageN: none in an older level). A cell is ready without
+-- its cage traps: they only catch what comes out as it turns back.
 --
 --   cells(data)          every cell of those levels: {key, project, i, x1..y2, z, bridge, lever}
 --   cell_state(c)        its bridge and lever now: built, linked, raised, moving, link_job
@@ -23,7 +26,8 @@
 --                        cross it (own_near)
 --   link(dry_run)        the action were_cells: each built lever not yet linked is
 --                        linked to its bridge (ai-gates link_lever: a mechanic's job)
---   report(held)         the threats section's were.were_cells
+--   report(held)         the threats section's were.were_cells (R37 item3: cage_traps,
+--                        cage_traps_built when the level has any)
 --   piece_ids()          the bridges and levers, for ai-threats' claimed_doors
 --
 -- Tests replace building_at, occupied, own_near, pull, lever_links and projects.
@@ -51,6 +55,8 @@ local function parse(text)
     if i then return 'bridge', tonumber(i) end
     i = text:match('^werelever(%d+)$')
     if i then return 'lever', tonumber(i) end
+    i = text:match('^werecage(%d+)$')          -- (R37 item3)
+    if i then return 'cage', tonumber(i) end
     return nil
 end
 
@@ -72,6 +78,9 @@ function cells(data)
                         local x, y = ax + c.x, ay + c.y
                         if what == 'room' then
                             r.x1, r.y1, r.x2, r.y2 = x, y, x + w - 1, y + h - 1
+                        elseif what == 'cage' then
+                            r.cages = r.cages or {}
+                            table.insert(r.cages, {x = x, y = y, z = z})
                         else
                             r[what] = {x = x, y = y, z = z}
                         end
@@ -111,6 +120,9 @@ function building_at(pos, kind)
         local t = b:getType()
         if kind == 'bridge' and t == df.building_type.Bridge then out = b end
         if kind == 'lever' and t == df.building_type.Trap and b.trap_type == df.trap_type.Lever then out = b end
+        -- (R37 item3) a cage trap (a df without the name finds none)
+        local ct = df.trap_type.CageTrap
+        if kind == 'cage' and ct ~= nil and t == df.building_type.Trap and b.trap_type == ct then out = b end
     end)
     return out
 end
@@ -400,6 +412,12 @@ function report(held)
         out.ready = out.ready + (ok and 1 or 0)
         out.free = out.free + ((ok and not used[c.key]) and 1 or 0)
         if st.built and not st.linked and not st.link_job then out.unlinked = out.unlinked + 1 end
+        -- (R37 item3) the cell's cage traps: planned, and built (one mechanism each)
+        for _, t in ipairs(type(c.cages) == 'table' and c.cages or {}) do
+            out.cage_traps = (out.cage_traps or 0) + 1
+            local okb, b = pcall(building_at, t, 'cage')
+            if okb and b and built(b) then out.cage_traps_built = (out.cage_traps_built or 0) + 1 end
+        end
         if #out.rows < REPORT_ROWS then
             table.insert(out.rows, {key = c.key, built = st.built or nil, linked = st.linked or nil,
                                     raised = st.raised or nil, link_job = st.link_job or nil,

@@ -78,6 +78,7 @@ FURNITURE = {
     "a": ("armor stand", "a"), "s": ("statue", "s"), "v": ("chain", "v"), "A": ("archery target", "A"),
     "p": ("farm plot", "p"), "~c": ("bookcase", "k"),
     "gw": ("drawbridge", "="), "gx": ("drawbridge", "="), "Tl": ("lever", "l"),   # (0.105.115) were_cells
+    "Tc": ("cage trap", "x"),                                                     # (R37 item3) were_cells
 }
 # Quickfort stockpile keys -> the glyph a pile of that kind would like (upper case)
 PILE_GLYPHS = {"food": "F", "stone": "S", "wood": "W", "furniture": "U", "bars_blocks": "B",

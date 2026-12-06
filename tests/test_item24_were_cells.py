@@ -5,7 +5,7 @@ it breaks the door of the jail or bedroom moon_cell locked it in. Walls
 and a raised drawbridge hold. Now:
   - the were_cells level (lua/ai-layouts-kinds.lua were_cells): 2x2 cells
     off a corridor, each with a 1-tile drawbridge on its doorway, a lever on
-    the corridor tile in front and a bed; its saved cells (cells.were) name
+    the corridor tile in front (no bed since R37 item2); its saved cells (cells.were) name
     each cell's box, bridge and lever;
   - the planner (planner_threats.were_cells_rule): a werebeast citizen known
     and no such cells (or fewer than the cursed): the level, urgent; built
@@ -129,7 +129,7 @@ except ImportError:
     LuaRuntime = None
 
 
-@test("lua: the were_cells level: a bridge on each doorway, its lever in front in the corridor, a bed, rooms_at")
+@test("lua: the were_cells level: a bridge on each doorway, its lever in front in the corridor, no bed (R37), rooms_at")
 def _():
     need_lua()
     from lua_modules_util import module_src
@@ -144,7 +144,9 @@ def _():
         bridges = [b for b in build if b[2] in ("gw(1x1)", "gx(1x1)")]
         levers = [b for b in build if b[2] == "Tl"]
         beds = [b for b in build if b[2] == "b"]
-        assert len(bridges) == len(levers) == len(beds) == 4 and L.summary.cells == 4, build
+        # (R37 item2) re-pinned: no bed (the beast smashes it; F parked the level on "Bed:2")
+        assert len(bridges) == len(levers) == 4 and not beds and L.summary.cells == 4, build
+        assert "Bed" not in dict(L.furniture.items()), dict(L.furniture.items())
         tiles = {(x, y) for x, col in L.tiles.items() for y in col.keys()}
         for i in range(1, 5):
             room = [(c.x, c.y, c.text) for c in L.rooms_at.values() if str(c.text) == f"were{i}(2x2)"]
