@@ -120,8 +120,10 @@ def _():
     s["provisions"]["butchery"]["hides"] = 0
     assert PM.raw_hides(s) == 0
     x = {"index": 0, "item": "SKIN_TANNED", "quantity": 1, "flags": [], "avail": av()}
+    s["others_on_map"]["tame_animals"] = 0        # (0.105.151 item13) no animal sent: no hide coming either
     acts, _ = PM._mood_make(s, x, "leather", Memory(), CFG, mood=WHO)
     assert not any(a.get("recipe") == "tan_hide" for a, _ in acts), acts
+    s["others_on_map"]["tame_animals"] = 8
     s["provisions"]["butchery"]["hides"] = 1
     acts, why = PM._mood_make(s, x, "leather", Memory(), CFG, mood=WHO)
     assert [a.get("recipe") for a, _ in acts] == ["tan_hide"] and why is None, (acts, why)

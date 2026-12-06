@@ -536,6 +536,17 @@ end
 -- Same exclusions as DFHack's own autofish tool, plus items built into
 -- buildings or constructions. Note: in_inventory is NOT excluded, because DF
 -- sets it for items inside barrels and bins too, not just items held by units.
+-- (0.105.151 item13) a trader's or foreign item, or one in a trader's or
+-- foreign bin (DF's jobs take none of them); fails open (false)
+function traders_goods(item)
+    local ok, yes = pcall(function()
+        if item.flags.trader or item.flags.foreign then return true end
+        local c = dfhack.items.getContainer(item)
+        return c ~= nil and (c.flags.trader == true or c.flags.foreign == true)
+    end)
+    return ok and yes == true
+end
+
 local function usable(item)
     local f = item.flags
     return not (f.forbid or f.garbage_collect or f.rotten or f.trader
@@ -629,8 +640,11 @@ function stock_walk(list_name)
     local w = memo and memo.stock and memo.stock[list_name]
     if w then return w end
     w = {count = 0, free = 0, free_items = 0}
+    -- (0.105.151 item13) leather: a foreign item or one in a trader's bin is no
+    -- fort's either (D, 5 Dec: a mood's "70 leather" were a caravan's goods)
+    local skin = list_name == 'SKIN_TANNED'
     for _, item in ipairs(df.global.world.items.other[df.items_other_id[list_name]]) do
-        if usable(item) then
+        if usable(item) and not (skin and traders_goods(item)) then
             local n = item:getStackSize()
             w.count = w.count + n
             if not item.flags.in_job then w.free, w.free_items = w.free + n, w.free_items + 1 end

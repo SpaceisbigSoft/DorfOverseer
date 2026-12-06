@@ -271,7 +271,9 @@ def mood_blocked(s: dict) -> tuple[dict, dict]:
         if not isinstance(m, dict) or not m.get("craft"):
             continue
         for x in _l(m.get("missing")):
-            if not isinstance(x, dict) or mood_on_hand(x) is True:
+            # (0.105.151 item13) leather even "on hand": the AI's order takes it before the dwarf does
+            if not isinstance(x, dict) or (mood_on_hand(x) is True and not (
+                    mood_kind(x) == "leather" and int(_d(x.get("avail")).get("held") or 0) <= 0)):
                 continue
             kind, what = mood_kind(x), mood_item_text(x)
             for r in mood_blocks_of(x):
@@ -317,6 +319,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         # missing is a failed route, queued or not (I7a: F's weave, shear and
         # spin orders waited on until the dwarf went mad): the next is tried
         d = dead_order(s, recipe, cfg)
+        if d and recipe == "tan_hide" and raw_hides(s) > 0:
+            d = None        # (0.105.151 item13) its jobs were cancelled before the hide was cut: one is here now
         if d:
             dead.append(d)
             return False
@@ -428,7 +432,16 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         why = "no hide to tan" + ("" if _has_shop(b, "Tanners") else " and no tanner's")
         # (R1 g6) the butcher's and the tanner's a mood's leather needs, built past the cap
         shop = _mood_shop(s, ("Butchers", "Tanners"), acts, mood, "an animal butchered and its hide tanned", memory=memory)
-        if _mood_slaughter(s, memory, cfg, acts, "its hide tanned for leather", mood=mood) or shop:
+        if _mood_slaughter(s, memory, cfg, acts, "its hide tanned for leather", mood=mood, tan=True):
+            # (0.105.151 item13) the tanning on order with the slaughter: tanned as soon as the
+            # hide is cut (D, 5 Dec: three animals butchered for one leather, none ever tanned)
+            # only with an animal on its way (sent now, waiting, or its carcass unbutchered): no tan
+            # order stands on no hide at all (0.105.113: nine cancelled)
+            if _has_shop(b, "Tanners") and (any(a.get("type") == "slaughter_one" for a, _ in acts)
+                                            or carcass_coming(s)):
+                order("tan_hide", 1, "tan its hide once the animal is butchered")
+            return acts, None
+        if shop:
             return acts, None
         return acts, why + "; " + _slaughter_why(s, memory, cfg, mood) + dead_words()
     if kind in ("bone", "shell"):
@@ -676,7 +689,31 @@ def reserve_no_spare(s: dict, memory) -> bool:
     return isinstance(seen, list) and seen == herd_sig(s)
 
 
-def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict | None = None) -> bool:
+# (0.105.151 item13) a mood's animal whose carcass or hide is still on its way holds the next
+# slaughter at most this many times g6_mood_slaughter_again_days
+MOOD_SLAUGHTER_COMING_MAX = 3
+
+
+def carcass_coming(s: dict, tan: bool = False) -> bool:
+    """(0.105.151 item13) The butcher-and-tanner path is going: an animal
+    waits for the butcher, a carcass lies unbutchered, or (for leather) a raw
+    hide lies untanned or the AI's tan_hide order stands. D, 5 Dec: a goat,
+    a dog and an alpaca sent for one leather, 5 and 8 minutes apart."""
+    if marked_waiting(s) > 0:
+        return True
+    bu = _d(_d(s.get("provisions")).get("butchery"))
+    if int(_int_or_none(bu.get("corpses")) or 0) > 0:
+        return True
+    if tan:
+        if raw_hides(s) > 0:
+            return True
+        return any(isinstance(o, dict) and o.get("by_ai") and o.get("recipe") == "tan_hide"
+                   and int(o.get("amount_left") or 0) > 0 for o in _l(s.get("orders")))
+    return False
+
+
+def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict | None = None,
+                    tan: bool = False) -> bool:
     """(0.105.24) One spare tame animal to the butcher for a mood's bone or
     leather (the slaughter rule's own guards: a butcher's, enough tame
     animals, never a fort of Beast-friends).
@@ -695,6 +732,9 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         last = _d(getattr(memory, "mood_slaughter", None)).get(str(uid))
         again = int(cfg.get("g6_mood_slaughter_again_days", 8)) * TICKS_PER_DAY
         if not (isinstance(last, int) and 0 <= abs_tick(s) - last >= again):
+            return True
+        # (0.105.151 item13) the first animal is still being butchered or its hide tanned
+        if abs_tick(s) - last < again * MOOD_SLAUGHTER_COMING_MAX and carcass_coming(s, tan):
             return True
     tame = int(_d(s.get("others_on_map")).get("tame_animals") or 0)
     banned = memory is not None and has_rule(getattr(memory, "culture", None), "no_slaughter")
@@ -916,6 +956,18 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
         kind = mood_kind(x)
         av = _d(x.get("avail"))
         here = mood_on_hand(x)
+        if kind == "leather" and int(av.get("held") or 0) <= 0:
+            # (0.105.151 item13) a mood that wants leather: the AI's own orders that use it up go
+            # at once, on hand or not (D, 5 Dec: the quiver order took the leather in the dwarf's
+            # walk; it was cancelled only once its job held it, too late)
+            for o in _l(s.get("orders")):
+                if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in MOOD_LEATHER_USES
+                        and o.get("id") is not None and o.get("id") not in taken
+                        and int(o.get("amount_left") or 0) > 0):
+                    taken.add(o.get("id"))
+                    proposals.append(Proposal("mood", {"type": "cancel_work_order", "order_id": o["id"]},
+                                              f"{name}'s {mood.lower()} mood wants {mood_item_text(x)}: cancel "
+                                              f"the AI's {o['recipe']} order before it uses the leather up", prio))
         if here:
             # (0.105.33) counted free within the dwarf's walk, but the first
             # request has waited `mood_stall_days`: what is counted isn't what
@@ -1304,6 +1356,37 @@ def _int_or_none(v):
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
+def leather_count(s: dict) -> int | None:
+    """(0.105.151 item13) The fort's leather no job holds (the bridge's
+    `leather_free`: no trader's or foreign item, none in a trader's bin),
+    else (an older bridge) every leather counted. D, 5 Dec: "3 leather kept"
+    let a quiver order through while the fort's last was in another job."""
+    st = _d(s.get("stocks"))
+    v = _int_or_none(st.get("leather_free"))
+    return v if v is not None else _int_or_none(st.get("leather"))
+
+
+def leather_claimed(s: dict) -> int:
+    """(0.105.151 item13) The leather the AI's open orders that use it up
+    (MOOD_LEATHER_USES) will still take: what is left of each."""
+    return sum(max(0, int(_int_or_none(o.get("amount_left")) or 0)) for o in _l(s.get("orders"))
+               if isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in MOOD_LEATHER_USES)
+
+
+def reserve_spend(rooms: dict, action: dict) -> None:
+    """(0.105.151 item13) An order select() let through takes its amount off
+    the room of every recipe that uses the same reserve, for the rest of the
+    cycle (D, 5 Dec: a waterskin order of 2 and a quiver order of 2 each
+    capped at "the 4 leather kept, a reserve of 2": the reserve went)."""
+    room = rooms.get(str(action.get("recipe")))
+    n = action.get("amount")
+    if not room or not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        return
+    for r, v in list(rooms.items()):
+        if v[1] == room[1]:
+            rooms[r] = (v[0] - n, v[1])
+
+
 def mood_reserve_counts(s: dict) -> dict:
     """What the fort holds of each reserve's material (None: not reported)."""
     su, st, nd = _d(s.get("supplies")), _d(s.get("stocks")), _d(s.get("needs"))
@@ -1320,7 +1403,7 @@ def mood_reserve_counts(s: dict) -> dict:
         "plant_cloth": whole("plant"),
         "silk_cloth": whole("silk"),
         "yarn_cloth": whole("yarn"),
-        "leather": _int_or_none(st.get("leather")),
+        "leather": leather_count(s),
         "bones": _int_or_none(nd.get("bones")),
         "rough_gems": _int_or_none(st.get("rough_gems")),
         "cut_gems": _int_or_none(st.get("cut_gems")),
@@ -1346,6 +1429,16 @@ def reserve_room(s: dict, cfg: dict) -> dict:
     counts = mood_reserve_counts(s)
     for k, (key, words, recipes) in MOOD_RESERVES.items():
         want, have = int(cfg.get(key) or 0), counts.get(k)
+        if k == "leather" and want > 0 and have is not None:
+            # (0.105.151 item13) net of what the AI's open leather orders will still take
+            claimed = leather_claimed(s)
+            if claimed:
+                for r in recipes:
+                    if r not in out or have - claimed - want < out[r][0]:
+                        out[r] = (have - claimed - want,
+                                  f"the {have} leather kept for strange moods (a reserve of {want}; "
+                                  f"{claimed} already claimed by the AI's open orders)")
+                continue
         if want > 0 and have is not None:
             for r in recipes:
                 if r not in out or have - want < out[r][0]:
@@ -1466,6 +1559,47 @@ PROCESS_PAUSE_DAYS = 28
 def _plant_counts(s: dict) -> list:
     su = _d(s.get("supplies"))
     return [int(_d(su.get("thread_kinds")).get("plant") or 0), int(_d(su.get("cloth_kinds")).get("plant") or 0)]
+
+
+def _yarn_counts(s: dict) -> list:
+    su = _d(s.get("supplies"))
+    return [int(_d(su.get("thread_kinds")).get("yarn") or 0), int(_d(su.get("cloth_kinds")).get("yarn") or 0)]
+
+
+def _yarn_ok(s: dict, memory, cfg: dict, head: str, notes: list) -> bool:
+    """(0.105.151 item13) shear_creature / spin_thread for the yarn reserve
+    may be ordered now: _process_ok's counter, kept apart (memory.
+    reserve_process["yarn"]) and judged on the yarn thread and yarn cloth. A,
+    5 Dec: 44 spin_thread and 8 shear orders in ~6 h, "2 yarn cloth, a
+    reserve of 2" never moved."""
+    if memory is None:
+        return True
+    rp = memory.reserve_process.setdefault("yarn", {})
+    now = abs_tick(s)
+    until = rp.get("paused_until")
+    if isinstance(until, int):
+        if now < until:
+            return False
+        rp.pop("paused_until", None)
+        rp["fruitless"] = 0
+        rp.pop("last", None)
+    last, cur = rp.get("last"), _yarn_counts(s)
+    if isinstance(last, list) and len(last) == 2:
+        rp["fruitless"] = 0 if (cur[0] > last[0] or cur[1] > last[1]) else int(rp.get("fruitless") or 0) + 1
+        rp["last"] = cur
+    if int(rp.get("fruitless") or 0) >= int(cfg.get("reserve_process_fruitless", PROCESS_FRUITLESS)):
+        days = int(cfg.get("reserve_process_pause_days", PROCESS_PAUSE_DAYS))
+        rp["paused_until"] = now + days * TICKS_PER_DAY
+        notes.append(f"{head}: {rp['fruitless']} orders in a row to shear and spin wool brought no more yarn "
+                     f"thread or cloth, so none is shorn or spun for the reserve for {days} days")
+        return False
+    return True
+
+
+def _yarn_placed(s: dict, memory) -> None:
+    """(0.105.151 item13) a shear/spin order placed for the yarn reserve: the counts it is judged against."""
+    if memory is not None:
+        memory.reserve_process.setdefault("yarn", {})["last"] = _yarn_counts(s)
 
 
 def _process_ok(s: dict, memory, cfg: dict, head: str, notes: list) -> bool:
@@ -1593,11 +1727,15 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
             if order("weave_yarn_cloth", min(n, int(thread.get("yarn") or 0)), f"{head}: weave yarn cloth"):
                 return
         elif (wool_route(s) and not dead_order(s, "shear_creature", cfg) and not dead_order(s, "spin_thread", cfg)
-              and not queued(s, {"weave_yarn_cloth"})):
+              and not queued(s, {"weave_yarn_cloth", "shear_creature", "spin_thread"})
+              and _yarn_ok(s, memory, cfg, head, notes)):
             # (0.105.51) no yarn thread: an animal shorn and its wool spun (then woven)
+            # (0.105.151 item13) judged once the last shear and spin are done, and paused
+            # after PROCESS_FRUITLESS in a row that raised no yarn thread or cloth
             sheared = order("shear_creature", 1, f"{head}: shear an animal for wool (then spun and woven)")
             spun = order("spin_thread", 1, f"{head}: spin the wool into yarn thread")
             if sheared or spun:
+                _yarn_placed(s, memory)
                 return
     n, have, want = gap("leather")
     if n and raw_hides(s) > 0 and _has_shop(b, "Tanners"):

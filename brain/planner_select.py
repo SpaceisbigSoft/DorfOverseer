@@ -435,6 +435,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 # (0.105.46, I3) the manager doesn't get to the AI's orders: approved as placed
                 p.action = dict(p.action, approve=True)
             allowed.append(p)
+            if p.action.get("type") == "work_order" and reserve_recipes:
+                from planner_moods import reserve_spend      # (0.105.151 item13) the room left this cycle
+                reserve_spend(reserve_recipes, p.action)
             for i_ in ordered_squads(p.action):
                 squads_claimed.setdefault(i_, p)
             ac_.claims_commit(p, claims, used_act, now, cfg)
