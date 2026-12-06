@@ -296,13 +296,15 @@ def _meal_variety_rule(s, pv, cfg, citizens, proposals, notes, memory) -> None:
 
 def cavern_target(s: dict, cfg: dict, skip=None) -> dict | None:
     """The cavern to farm and where the fort meets it ({name, at}), or None:
-    a known cavern open to the fort's ground, no great beast in the caverns,
+    a known cavern open to the fort's ground, no great beast in the caverns
+    (seen or not: item12),
     no hostile creature or threat in that cavern, its way down not sealed
     (fix3: a locked door or hatch on its column, or the seal's record).
     (fix148 B8) skip: (x, y, z) spots refused lately, passed over."""
     skip = set(skip or ())
     from planner_threats import cavern_great, deep_read, ALL_CAVERNS
-    if not deep_read(s) or cavern_great(s):
+    from planner_unseen import unseen_great       # (item12) one not yet seen counts as well (C 5 Dec)
+    if not deep_read(s) or cavern_great(s) or unseen_great(s):
         return None
     sealed = _d(_d(s.get("threats")).get("sealed"))
     if ALL_CAVERNS in sealed:

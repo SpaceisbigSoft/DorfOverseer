@@ -1409,6 +1409,10 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             # (the same: an earlier beast's alarm start counted the next beast's dwarves as held for days)
             memory.cavern_alarm = {k: v for k, v in ca.items() if k != "since"}
         if unseen:
+            # (item12) C 5 Dec: the citizens below called up at once (the recall alone)
+            from planner_unseen import unseen_recall
+            unseen_recall(s, cfg, memory, unseen, cavern_down(t, caverns), caverns, sealed, proposals, notes,
+                          ALL_CAVERNS)
             # (item7) below and not yet seen, none able to walk to the dwarves
             # (B: three forgotten beasts): the ways down stay locked; said
             notes.append(f"{len(unseen)} great beast(s) below the fort not yet seen ({unseen_words(unseen)}): "
@@ -1417,6 +1421,9 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                             "; nothing to lock now, and a cavern well's shaft gate shuts as one comes near"))
         elif ALL_CAVERNS in sealed:
             _seal_reopen(s, cfg, memory, proposals, notes)
+        else:
+            from planner_unseen import recall_release      # (item12) the recall alone let go
+            recall_release(s, cfg, memory, sealed, proposals, notes, ALL_CAVERNS)
     # seals from before 0.105.26, one per layer: opened once no great beast is in that layer
     here = {x.get("layer") for x in great} | {x.get("layer") for x in unseen}
     names = {c.get("name") for c in caverns}
