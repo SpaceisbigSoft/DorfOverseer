@@ -897,12 +897,16 @@ def _shelter_supply_rule(s: dict, memory, proposals: list, notes: list) -> None:
     # few ticks (R3 15 Nov: B at 2 FPS)
     # (r9) and with no fill on record (memory lost, an alarm sounded before
     # this brain): drawn again now, not never
-    if (not short and s.get("civ_alert") is True and s.get("civ_alert_shelter") == "ai"
-            and isinstance(abs_tick(s), int)
-            and (not isinstance(sup.get("tick"), int) or abs_tick(s) - sup["tick"] >= TICKS_PER_DAY // 4)):
-        proposals.append(Proposal("shelter_supply", {"type": "refresh_shelter"},
-                                  "the alarm is up: the shelter drawn again, so a citizen cut off from it since "
-                                  "shelters where they stand", 2))
+    # (item15) only when the fort changed since the last fill, else once a game
+    # day and planner_shelter_refresh's real seconds (B: 194 redraws in 6 h)
+    if not short and s.get("civ_alert") is True and s.get("civ_alert_shelter") == "ai":
+        from planner_shelter_refresh import refresh_due
+        from planner_switch import wall_now
+        due, why = refresh_due(s, sup, wall_now(s))
+        if due:
+            proposals.append(Proposal("shelter_supply", {"type": "refresh_shelter"},
+                                      f"the alarm is up ({why}): the shelter drawn again, so a citizen cut off "
+                                      "from it since shelters where they stand", 2))
         return
     if not short or not isinstance(sup.get("tick"), int):
         return
