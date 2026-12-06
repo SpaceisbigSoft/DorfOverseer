@@ -343,6 +343,18 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         # marked here, once done (plan() marked them, so one held by the
         # cycle's limits was never asked again)
         mark_ = {"free_dig_jobs": "freed", "renew_well_dig": "renewed"}.get(a["type"])
+        # (R37 1b) a free that let no worker go and renewed no job ("freed 0",
+        # F's were_cells level for 47 days) is not booked as freed: it is
+        # tried again dig_raise_again_days on (free_tried), and the attempt
+        # ledger counts it "done, nothing changed" (held from its streak on)
+        got = [v for v in (_d(r).get("freed"), _d(r).get("renewed")) if isinstance(v, int) and v > 0]
+        if mark_ == "freed" and not got:
+            mark_ = "free_tried"
+            try:
+                from planner_attempts import record_no_effect     # local: planner's names stay as they were
+                record_no_effect(memory, p, now, state)
+            except Exception:  # noqa: BLE001
+                pass
         if mark_ and isinstance(memory.dig_seen, dict):
             rec = memory.dig_seen.get(str(a.get("project_id")))
             if isinstance(rec, dict):

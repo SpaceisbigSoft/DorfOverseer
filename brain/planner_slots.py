@@ -179,7 +179,7 @@ def cut_off(p: dict, dig: dict, waiting: list) -> bool:
         checked, tiles = reach.get("checked"), reach.get("tiles")
         return (reach.get("partial") is not True and reach.get("reachable") == 0
                 and isinstance(checked, int) and checked > 0 and (not isinstance(tiles, int) or checked >= tiles))
-    digging = int(dig.get("digging") or 0)
+    digging = int(dig.get("digging") or 0) + int(dig.get("queued") or 0)    # (R37 1b) every job, held or not
     return (bool(waiting) and 0 < digging <= len(waiting)
             and all(any(r in w for r in REACH_WORDS) for w in waiting))
 
@@ -241,9 +241,13 @@ def _dig_check_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
             notes.append(f"{what}: the fort has no miner: it waits for the labour rule to name one")
         elif s.get("civ_alert") is True:
             notes.append(f"{what}: the alarm keeps the miners in the shelter: it waits for the alarm")
-        elif not int(dig.get("digging") or 0):
+        elif not int(dig.get("digging") or 0) and not int(dig.get("queued") or 0):
             notes.append(f"{what}: its tiles are designated, but no dig job has been made for them: "
                          "it is raised to the front of the digging")
+        elif not int(dig.get("digging") or 0):
+            # (R37 1b) jobs made, none held: said apart from "no job made"
+            notes.append(f"{what}: {int(dig.get('queued') or 0)} dig job(s) wait with no miner on them: "
+                         "the jobs are renewed after the level's stall")
 
 
 def need_of(s: dict, cfg: dict, p: Proposal, memory=None) -> str | None:
