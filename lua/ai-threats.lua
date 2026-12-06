@@ -955,6 +955,31 @@ local function cell_pos(c)
     return ok and p or nil
 end
 
+-- (R37 merge) where a guard can stand: a walkable tile next to the cell's door,
+-- outside the room's box (cell_pos is the room's middle, behind the locked door)
+local function guard_pos(c)
+    local ok, p = pcall(function()
+        local z = zone_by_id(c.zone)
+        if not z then return nil end
+        local function inbox(x, y) return x >= z.x1 and x <= z.x2 and y >= z.y1 and y <= z.y2 end
+        for y = z.y1 - 1, z.y2 + 1 do
+            for x = z.x1 - 1, z.x2 + 1 do
+                local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z.z))
+                if b and b:getType() == df.building_type.Door then
+                    for _, d in ipairs({{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) do
+                        local gx, gy = x + d[1], y + d[2]
+                        if not inbox(gx, gy) and dfhack.maps.getWalkableGroup(xyz2pos(gx, gy, z.z)) ~= 0
+                                and not dfhack.buildings.findAtTile(xyz2pos(gx, gy, z.z)) then
+                            return {x = gx, y = gy, z = z.z}
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return ok and p or nil
+end
+
 -- werebeast citizens, their cells, and the moon
 local function were_report(d, t, txt)
     local out = {list = {}, cells = {}}
@@ -981,7 +1006,7 @@ local function were_report(d, t, txt)
                     row.cell_kind, row.reserved = c.kind, c.reserved or nil     -- (item31) made ready before the moon
                     -- (R37) a door room is a fallback the beast breaks out of: cell_kind 'door_fallback'
                     -- (its room in cell_room); 'were' (a drawbridge) or 'were_open' (its lever unlinked) else
-                    if cell_fallback(c) then row.cell_kind, row.cell_room = 'door_fallback', c.kind end
+                    if cell_fallback(c) then row.cell_kind, row.cell_room, row.guard_pos = 'door_fallback', c.kind, guard_pos(c) end
                     row.cell_pos, row.door_broken = cell_pos(c), c.door_broken or nil
                     -- (0.105.103) its doors not held in the game: not locked (moon_cell locks it again)
                     if c.locked and type(cell_doors_held) == 'function' then

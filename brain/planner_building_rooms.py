@@ -391,6 +391,9 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         if (dug < total and (not raised or again)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or p.get("kind") in DIG_FIRST_KINDS
+                     # (R37 merge) an early (not urgent) were-cell level once anyone is cursed
+                     or (p.get("kind") == "were_cells"
+                         and bool((((s.get("threats") or {}).get("were") or {}).get("list"))))
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": 2},
                                       f"{what}: {dug} of {total} tiles dug"

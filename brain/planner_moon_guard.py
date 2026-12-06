@@ -54,7 +54,8 @@ def guard_spot(row: dict, cell: dict | None) -> tuple[str, dict | None]:
         return "bridge", None
     if not (row.get("cell") or cell):
         return "none", None
-    for v in (row.get("cell_pos"), cell.get("cell_pos"), cell.get("pos"), cell):
+    # (R37 merge) the tile outside the door first: cell_pos is the room's middle, behind its lock
+    for v in (row.get("guard_pos"), row.get("cell_pos"), cell.get("cell_pos"), cell.get("pos"), cell):
         p = _pos(v)
         if p:
             return "fallback", p

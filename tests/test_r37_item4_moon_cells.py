@@ -210,7 +210,7 @@ def _():
         else:
             assert (p.x, p.y) == (20, 20)
     src = (ROOT / "lua" / "ai-threats.lua").read_text(encoding="utf-8")
-    assert "if cell_fallback(c) then row.cell_kind, row.cell_room = 'door_fallback', c.kind end" in src
+    assert "if cell_fallback(c) then row.cell_kind, row.cell_room, row.guard_pos = 'door_fallback', c.kind, guard_pos(c) end" in src
     assert "row.cell_pos, row.door_broken = cell_pos(c), c.door_broken or nil" in src
 
 

@@ -140,5 +140,27 @@ def _():
     assert E.report(None) is None
 
 
+
+@test("R37 merge: an early were-cell level is dug first once anyone is cursed")
+def _early_level_dug_first():
+    import copy, json
+    from planner import Memory
+    from planner_building import _dig_stall_rule
+    base = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
+    def run(cursed):
+        s = copy.deepcopy(base)
+        s["projects"] = dict(s.get("projects") or {}, open=[{"id": 43, "kind": "were_cells", "phase": "dig",
+                                                             "urgent": False,
+                                                             "dig": {"total": 32, "dug": 0, "digging": 0}}])
+        s.setdefault("threats", {})["were"] = {"list": [{"id": 1, "name": "X"}] if cursed else []}
+        m = Memory()
+        from planner import abs_tick
+        m.dig_seen = {"43": {"dug": 0, "tick": abs_tick(s)}}
+        props = []
+        _dig_stall_rule(s, m, PLANNER_CONFIG, s["projects"]["open"], props, [])
+        return [p for p in props if p.rule == "dig_first"]
+    assert run(True), "cursed: dug first"
+    assert not run(False), "no curse: an ordinary level"
+
 if __name__ == "__main__":
     finish()

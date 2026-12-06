@@ -192,5 +192,17 @@ def _():
     assert {"moon_guard"} <= STEER_PROTECTED & NO_COOLDOWN & MULTI_PER_CYCLE
 
 
+
+@test("R37 merge: the guard tile outside the door wins over the room's middle")
+def _guard_pos_first():
+    from planner_moon_guard import guard_spot
+    row = {"cell": True, "cell_kind": "door_fallback", "cell_pos": {"x": 5, "y": 5, "z": 9},
+           "guard_pos": {"x": 7, "y": 5, "z": 9}}
+    assert guard_spot(row, {}) == ("fallback", {"x": 7, "y": 5, "z": 9})
+    row.pop("guard_pos")
+    assert guard_spot(row, {}) == ("fallback", {"x": 5, "y": 5, "z": 9})
+    assert guard_spot({"cell": True, "cell_kind": "were"}, {})[0] == "bridge"
+
+
 if __name__ == "__main__":
     finish()
