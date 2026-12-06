@@ -59,7 +59,7 @@ THREAT_CONFIG = {
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
-    "moon_days": 28,                         # DF's moon: about a month from one full moon to the next
+    "moon_days": 25.5,                       # (R37) DF's moon: ~30,600 ticks (25.5 days) from one full moon to the next
     "moon_before_days": 3,                   # in the cell this long before the expected change...
     "moon_after_days": 2,                    # ...and this long after
     "moon_cell_cooldown_ticks": 300,
@@ -675,20 +675,53 @@ def _were_reserve(rows, proposals) -> bool:
     ids = [x["id"] for x in rows if not x.get("changed") or x.get("cell")]
     proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": ids, "reserve": True},
                               f"{', '.join(str(x.get('name')) for x in need[:3])}: werebeast-cursed and no cell yet: "
-                              "one made ready now, before the full moon (any room with a door, else one dug)", 2))
+                              "one made ready now, before the full moon (a cell behind a drawbridge, else a room "
+                              "with a door as a fallback the beast breaks out of, else one dug)", 2))
     return False        # the release of the others' cells may still be due
+
+
+def _bridge_free(w) -> int:
+    """(R37) The ready cells behind a drawbridge nobody holds (ai-werecells' report)."""
+    f = _d(w.get("were_cells")).get("free")
+    return int(f) if _num(f) else 0
+
+
+def _were_to_bridge(w, rows, proposals) -> None:
+    """(R37) A cursed dwarf given a door room (a fallback: a changed werebeast
+    breaks any door, BUILDINGDESTROYER:2) while a drawbridge cell is free now:
+    the reserve call, which moves their cell to it before the moon. F, 5 Dec:
+    the jail each moon, 1-3 killed at each change."""
+    if any(not x.get("changed") and not x.get("cell") for x in rows):
+        return                  # _were_reserve's call moves them too
+    fb = [x for x in rows if not x.get("changed") and x.get("cell_kind") == "door_fallback"]
+    if not fb or _bridge_free(w) <= 0:
+        return
+    ids = [x["id"] for x in rows if not x.get("changed") or x.get("cell")]
+    proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": ids, "reserve": True},
+                              f"{', '.join(str(x.get('name')) for x in fb[:3])}: in a room with a door (the beast "
+                              "breaks doors) and a cell behind a drawbridge is free: moved to it before the full moon",
+                              2))
 
 
 def _were_cell_notes(cfg, rows, notes) -> None:
     """(0.105.119 item31/34) A cursed citizen known a moon or more without a
     cell they can be locked in (a note, not a Needs you: the AI takes any room
     with a door or digs one itself), and one locked in yet found outside."""
-    moon = int(_c(cfg, "moon_days"))
+    moon = _c(cfg, "moon_days")
     long = [x for x in rows if not x.get("changed") and _num(x.get("days_cursed")) and x["days_cursed"] >= moon
             and (not x.get("cell") or x.get("cell_kind") == "were_open")]
     if long:
         notes.append(f"{', '.join(str(x.get('name')) for x in long[:3])}: werebeast-cursed {long[0]['days_cursed']}+ "
                      "days and no cell that locks: the AI takes any room with a door, or digs a side cell, now")
+    # (R37) in a door room (the beast breaks doors), or its door broken: said plainly
+    fb = [x for x in rows if x.get("cell_kind") == "door_fallback"]
+    if fb:
+        notes.append(f"{', '.join(str(x.get('name')) for x in fb[:3])}: in a room with a door, a fallback a changed "
+                     "werebeast breaks out of: moved to a cell behind a drawbridge once one is free")
+    broken = [x for x in rows if x.get("door_broken")]
+    if broken:
+        notes.append(f"{', '.join(str(x.get('name')) for x in broken[:3])}: their cell's door is broken (none left "
+                     "to lock): held by its burrow alone, not locked")
     out = [x for x in rows if x.get("outside")]
     if out:
         notes.append(f"{', '.join(str(x.get('name')) for x in out[:3])}: locked in a werebeast cell and found "
@@ -775,9 +808,14 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     from planner_switch import Switch
     sw = Switch(memory, "moon_cell", cfg=cfg)
     sw.decide(False if past else None, s, observed=bool(live_cells), emergency=True if due else None)
+    if not due and not (past and live_cells):
+        _were_to_bridge(w, rows, proposals)                    # (R37) out of a door room before the moon
     if due:
         want = [x["id"] for x in rows if not x.get("changed")]
-        locked = all(x.get("cell") and x.get("locked") for x in rows if not x.get("changed"))
+        # (R37) one locked in a door room with a drawbridge cell free: not done (moved to it)
+        locked = all(x.get("cell") and x.get("locked")
+                     and not (x.get("cell_kind") == "door_fallback" and _bridge_free(w) > 0)
+                     for x in rows if not x.get("changed"))
         if want and not locked:
             # (0.105.0 review) the changed ones' ids sent too, so their cells are kept
             ids = want + [x["id"] for x in rows if x.get("changed") and x.get("cell")]

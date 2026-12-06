@@ -938,6 +938,23 @@ end
 -- the others' cells go (a cell not named is freed)
 WERE_LIST_MAX = 60
 
+-- (R37) a cell behind a drawbridge (kind 'were', or 'were_open' till its lever
+-- is linked) holds a changed werebeast; any other (a jail, bedroom, office, tomb,
+-- side cell: a door) is a fallback it breaks out of (BUILDINGDESTROYER:2)
+function cell_fallback(c)
+    return type(c) == 'table' and c.kind ~= nil and c.kind ~= 'were' and c.kind ~= 'were_open'
+end
+
+-- (R37) a cell's place {x, y, z}: the middle of its box (a were cell's key, a
+-- side cell's, a DF zone's id); nil if not found
+local function cell_pos(c)
+    local ok, p = pcall(function()
+        local z = zone_by_id(c.zone)
+        return z and {x = (z.x1 + z.x2) // 2, y = (z.y1 + z.y2) // 2, z = z.z} or nil
+    end)
+    return ok and p or nil
+end
+
 -- werebeast citizens, their cells, and the moon
 local function were_report(d, t, txt)
     local out = {list = {}, cells = {}}
@@ -962,6 +979,10 @@ local function were_report(d, t, txt)
                 if type(c) == 'table' then
                     row.cell, row.locked = true, c.locked or nil
                     row.cell_kind, row.reserved = c.kind, c.reserved or nil     -- (item31) made ready before the moon
+                    -- (R37) a door room is a fallback the beast breaks out of: cell_kind 'door_fallback'
+                    -- (its room in cell_room); 'were' (a drawbridge) or 'were_open' (its lever unlinked) else
+                    if cell_fallback(c) then row.cell_kind, row.cell_room = 'door_fallback', c.kind end
+                    row.cell_pos, row.door_broken = cell_pos(c), c.door_broken or nil
                     -- (0.105.103) its doors not held in the game: not locked (moon_cell locks it again)
                     if c.locked and type(cell_doors_held) == 'function' then
                         local okh, h = pcall(cell_doors_held, c)
