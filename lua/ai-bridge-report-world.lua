@@ -547,6 +547,7 @@ function get_others_on_map()
                                 return oks and v or nil end)(),
                     layer = layer_at(pos, layers),
                     can_reach_dwarves = reach,
+                    walk_group = group ~= 0 and group or nil,   -- (item11) inside or outside a split gate
                     flier = flier,
                     -- (0.104.139, phase 11) what size alone doesn't say: breath,
                     -- dust, webs and the like (its caste's interactions), and

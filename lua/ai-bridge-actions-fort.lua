@@ -303,7 +303,7 @@ end
 function act_unstick_gate(a)
     local id, step = whole_number(a.id), int_in(a.step, 1, 3)
     if not id or not step then return reject('unstick_gate needs id and step 1-3') end
-    return reqscript('ai-gates').unstick_gate(id, step, a.dry_run == true, a.cavern_ok == true)
+    return reqscript('ai-gates').unstick_gate(id, step, a.dry_run == true, a.cavern_ok == true, a.rescue == true)
 end
 
 function act_arm_gates(a) return reqscript('ai-gates').arm() end

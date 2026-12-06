@@ -259,6 +259,7 @@ class Memory:
     called_off: dict = field(default_factory=dict)       # (0.105.26) great danger id -> tick its fight was called off
     recovery: dict = field(default_factory=dict)         # (0.105.46, I4) collapse recovery: {since, why, floor, peak, weeks, last_rise, calls, journal} (planner_recovery)
     tantrum_book: dict = field(default_factory=dict)     # (0.105.47) {breaks: [ticks of tantrum/berserk/possession reports], loose_last: tick} (planner_tantrums)
+    citizen_killers: dict = field(default_factory=dict)  # (item11) hostile uid (str) -> {tick, name}: killed a citizen in the last game day (planner_killer_hold)
     killer_book: dict = field(default_factory=dict)      # (0.105.112) {kills: {uid: {last, name}}, attacks: {uid: [ticks]}}: citizens who killed or attacked citizens (planner_killers)
     welfare: dict = field(default_factory=dict)          # (0.105.47, I7b) {short_since: tick the dead first outnumbered the free tombs} (planner_welfare)
     moon_guard: dict = field(default_factory=dict)       # (R37 item4) cursed uid -> {squad_id, x, y, z, name, tick}: the squad stood at a door-room cell over the change (planner_moon_guard)
