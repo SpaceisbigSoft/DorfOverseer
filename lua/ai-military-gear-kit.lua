@@ -221,6 +221,10 @@ function army_gear(out)
     if okq and q then
         for k, v in pairs(q) do out[k] = v end
     end
+    local okr, rr = pcall(ranged_report)         -- (item14) each crossbow place's crossbow, quiver, duty
+    if okr and rr and next(rr.why) then
+        out.ranged_why, out.ranged_detail = rr.why, rr.detail
+    end
     local okf, fl = pcall(flask_report)          -- (0.105.26)
     if okf and fl then
         for k, v in pairs(fl) do out[k] = v end

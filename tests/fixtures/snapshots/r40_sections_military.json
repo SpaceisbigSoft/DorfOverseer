@@ -73,7 +73,15 @@
   "quivers_unlisted": 0,
   "ranged_armed": 0,
   "ranged_away": 0,
+  "ranged_detail": {
+   "1": "squad 2 place 0: duty ?, crossbow none given, quiver none given, - bolts in it, squad bolts 0"
+  },
   "ranged_places": 1,
+  "ranged_why": {
+   "crossbow none given": 1,
+   "duty ?": 1,
+   "quiver none given": 1
+  },
   "shielded": 0,
   "shields": {
    "detail": {
