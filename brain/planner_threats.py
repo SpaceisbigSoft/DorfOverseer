@@ -65,6 +65,8 @@ THREAT_CONFIG = {
     "moon_cell_cooldown_ticks": 300,
     "were_cells_cooldown_ticks": 1200,       # (0.105.115 item24) the cells' level and their links: a day apart
     "were_cells_max": 16,                    # ...and no more cells than this in all
+    "were_cells_early": 2,                   # (R37 item1) cells of the level dug before anyone is cursed...
+    "were_cells_min_pop": 20,                # ...once the fort has this many dwarves (and isn't young)
     "seal_cavern_cooldown_ticks": 600,
     "seal_missing_days": 7,                  # (0.105.0 review) a sealed layer gone from the report: unlocked after
     "threat_alarm_max_days": 7,              # (0.105.0 review) the threats round holds the alarm this long at most
@@ -590,32 +592,74 @@ def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
     too few such cells (none, or fewer than the cursed, up to were_cells_max):
     the level, urgent (as jail_urgent), unless one is being built. Its levers,
     once built, are linked to their bridges (the were_cells action). moon_cell
-    takes these cells first and raises the bridge once the cursed is inside."""
+    takes these cells first and raises the bridge once the cursed is inside.
+    (R37 item1) F, 5 Dec: six citizens cursed over four moons, the level only
+    begun after the first curse and dug 47+ days later, all six dead by then.
+    Now (_were_cells_early) every settled fort gets a 2-cell level before
+    anyone is cursed, an ordinary level; and "enough" counts the cells built
+    (bridge and lever) and those of a level still being dug or furnished
+    (coming), not the layout's cells on paper (n): a level finished with its
+    bridges unbuilt no longer stands for cells."""
+    from util import int_or_zero as _int
     wc = _d(w.get("were_cells"))
-    n = int(wc.get("n") or 0) if _num(wc.get("n")) else 0
+    n = _int(wc.get("n")) if _num(wc.get("n")) else 0
+    # (R37 item1) built + coming; an older report without coming: n, as before
+    have = _int(wc.get("built")) + _int(wc.get("coming")) if _num(wc.get("coming")) else n
+    ready = _int(wc.get("ready")) if _num(wc.get("ready")) else n
     if _num(wc.get("unlinked")) and wc["unlinked"] > 0:
         proposals.append(Proposal("were_cells", {"type": "were_cells"},
                                   f"{wc['unlinked']} werebeast cell lever(s) built and not linked to their "
                                   "drawbridges: a mechanic links each (2 mechanisms)", 2))
-    if not rules["moon_cells"] or not rows:
+    if not rules["moon_cells"]:
         return
     building = [p for p in _l(_d(s.get("projects")).get("open"))
                 if isinstance(p, dict) and p.get("kind") == "were_cells"]
+    if not rows:
+        if not building:
+            _were_cells_early(s, cfg, wc, n, proposals)
+        return
     if building:
-        if n == 0:
+        if ready == 0:
             notes.append(f"{len(rows)} werebeast citizen(s): their cells behind drawbridges are being built; "
                          "until then a jail or a free bedroom (a changed werebeast can break its door)")
         return
-    want = min(8, max(2, len(rows) + 1) if n == 0 else len(rows) - n, int(cfg["were_cells_max"]) - n)
-    if want <= 0 or (n > 0 and len(rows) <= n):
+    want = min(8, max(2, len(rows) + 1) if have == 0 else len(rows) - have, int(cfg["were_cells_max"]) - n)
+    if want <= 0 or (have > 0 and len(rows) <= have):
         return
     names = ", ".join(str(x.get("name")) for x in rows[:3])
+    unbuilt = (f" (the {n} dug have no drawbridge and lever built)" if n > 0 else "")
     proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": want,
                                              "urgent": True},
                               (f"{names}: werebeast citizen(s) and no cell a changed one can't break (it breaks "
-                               f"doors): dig {want} cells, each behind a drawbridge on a lever, now") if n == 0 else
-                              (f"{len(rows)} werebeast citizens and {n} cells behind drawbridges: dig {want} more"),
+                               f"doors){unbuilt}: dig {want} cells, each behind a drawbridge on a lever, now")
+                              if have == 0 else
+                              (f"{len(rows)} werebeast citizens and {have} cells behind drawbridges: dig {want} more"),
                               2))
+
+
+def _were_cells_early(s, cfg, wc, n, proposals) -> None:
+    """(R37 item1) Before anyone is cursed: a were_cells level of
+    were_cells_early cells, an ordinary level (not urgent), once the fort is
+    settled (as a cavern well: not a young fort, were_cells_min_pop dwarves)
+    and an ordinary building slot is free. Only when the threats report
+    read the AI's levels (were_cells present) and found none on paper: a
+    level dug whose bridges were never built waits for a curse (then the
+    urgent level)."""
+    from util import int_or_zero as _int
+    from planner_core import young_fort
+    if "n" not in wc or n > 0:
+        return
+    pop = _int(_d(s.get("dwarves")).get("total"))
+    if pop < int(_c(cfg, "were_cells_min_pop")) or young_fort(s, {**PLANNER_CONFIG, **cfg}):
+        return
+    pr = _d(s.get("projects"))
+    if len(_l(pr.get("open"))) >= (_int(pr.get("max_open")) or 2):
+        return
+    k = int(_c(cfg, "were_cells_early"))
+    proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": k},
+                              f"no werebeast cells yet and {pop} dwarves: dig {k} cells, each behind a "
+                              "drawbridge on a lever, before anyone is cursed (a changed werebeast breaks "
+                              "doors; a raised drawbridge holds it)", 6))
 
 
 def _were_reserve(rows, proposals) -> bool:

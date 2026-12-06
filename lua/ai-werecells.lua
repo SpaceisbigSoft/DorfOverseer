@@ -371,21 +371,30 @@ end
 -- The report: how many cells, built, linked, ready (lowered, built, linked)
 -- and free (ready and no moon cell holds them); unlinked: built levers with
 -- no link and no link job (the brain sends were_cells). held: moon_cell's
--- record ({uid = {zone = key}}).
+-- record ({uid = {zone = key}}). (R37 item1) n counts the layout's cells,
+-- built or not; coming: those not built whose level is still being dug or
+-- furnished (the brain's "enough" is built + coming); no cell at all: n = 0
+-- (the brain digs the first level before anyone is cursed); the AI's
+-- levels unreadable: nil (the brain starts nothing on it).
 function report(held)
-    local list = cells()
-    if #list == 0 then return nil end
+    local okp, data = pcall(projects)
+    if not okp or type(data) ~= 'table' or type(data.list) ~= 'table' then return nil end
+    local list = cells(data)
+    if #list == 0 then
+        return {n = 0, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, coming = 0, rows = {}}
+    end
     local used = {}
     for uid, c in pairs(type(held) == 'table' and held or {}) do
         if type(c) == 'table' and type(c.zone) == 'string' then used[c.zone] = tonumber(uid) or uid end
     end
     local links = lever_links()
-    local out = {n = #list, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, rows = {}}
+    local out = {n = #list, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, coming = 0, rows = {}}
     for _, c in ipairs(list) do
         local ok, st = ready(c, links)
         if st.open then out.open = (out.open or 0) + 1 end           -- (R29 W8) a way out besides the bridge
         if st.joined then out.joined = (out.joined or 0) + 1 end     -- (R29 W8) raised, yet DF walks out
         out.built = out.built + (st.built and 1 or 0)
+        if not st.built and (c.phase == 'dig' or c.phase == 'furnish') then out.coming = out.coming + 1 end   -- (R37 item1)
         out.linked = out.linked + (st.linked and 1 or 0)
         out.raised = out.raised + (st.raised and 1 or 0)
         out.ready = out.ready + (ok and 1 or 0)
