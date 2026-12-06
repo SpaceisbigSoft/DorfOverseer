@@ -215,7 +215,9 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 # it waited for the player. After STUCK_PROJECT_DAYS it's given up.
                 started = stamp_tick(p.get("started"))
                 age = (abs_tick(s) - started) // TICKS_PER_DAY if started is not None else None
-                if not dig.get("digging") and not dig.get("marked") and age is not None \
+                # (R37 1b) a job nobody holds (`queued`) is still a job on it
+                jobs_on = int(dig.get("digging") or 0) + int(dig.get("queued") or 0)
+                if not jobs_on and not dig.get("marked") and age is not None \
                         and age >= cfg["stuck_project_days"]:
                     proposals.append(Proposal("project", {"type": "cancel_project", "project_id": p["id"]},
                                               f"{what}: {dig['stuck']} tiles are no longer designated and nothing "
@@ -224,7 +226,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 elif not dig.get("marked"):
                     # (0.105.35) said, not Needs you: the AI gives it up itself
                     left = (" once its stalled dig is given up (it has no start date)" if age is None
-                            else " once nothing more is being dug" if dig.get("digging")
+                            else " once nothing more is being dug" if jobs_on
                             else f" in {max(1, cfg['stuck_project_days'] - age)} day(s)")
                     notes.append(f"{what}: {dig['stuck']} tiles are no longer designated, so it won't finish: "
                                  f"the AI gives it up{left}, so the slot goes to the next level")

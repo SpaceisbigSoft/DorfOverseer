@@ -116,7 +116,8 @@ end
 
 -- A death event (ai-bridge-report death_details): its killer marked when an
 -- outsider (no citizen, ghost, beast or animal), alive, killed one of the
--- fort's own who wasn't berserk. Returns true when marked.
+-- fort's own who wasn't berserk. Returns true when marked. (item18) a
+-- semi-megabeast or night creature is no 'outsider' now (ai-killer-kind).
 function note_death(ev)
     if type(ev) ~= 'table' or ev.again or ev.animal or not ev.own_civ then return false end
     if ev.killer_kind ~= 'outsider' or ev.killer_dead or type(ev.killer_id) ~= 'number' then return false end
@@ -938,6 +939,48 @@ end
 -- the others' cells go (a cell not named is freed)
 WERE_LIST_MAX = 60
 
+-- (R37) a cell behind a drawbridge (kind 'were', or 'were_open' till its lever
+-- is linked) holds a changed werebeast; any other (a jail, bedroom, office, tomb,
+-- side cell: a door) is a fallback it breaks out of (BUILDINGDESTROYER:2)
+function cell_fallback(c)
+    return type(c) == 'table' and c.kind ~= nil and c.kind ~= 'were' and c.kind ~= 'were_open'
+end
+
+-- (R37) a cell's place {x, y, z}: the middle of its box (a were cell's key, a
+-- side cell's, a DF zone's id); nil if not found
+local function cell_pos(c)
+    local ok, p = pcall(function()
+        local z = zone_by_id(c.zone)
+        return z and {x = (z.x1 + z.x2) // 2, y = (z.y1 + z.y2) // 2, z = z.z} or nil
+    end)
+    return ok and p or nil
+end
+
+-- (R37 merge) where a guard can stand: a walkable tile next to the cell's door,
+-- outside the room's box (cell_pos is the room's middle, behind the locked door)
+local function guard_pos(c)
+    local ok, p = pcall(function()
+        local z = zone_by_id(c.zone)
+        if not z then return nil end
+        local function inbox(x, y) return x >= z.x1 and x <= z.x2 and y >= z.y1 and y <= z.y2 end
+        for y = z.y1 - 1, z.y2 + 1 do
+            for x = z.x1 - 1, z.x2 + 1 do
+                local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z.z))
+                if b and b:getType() == df.building_type.Door then
+                    for _, d in ipairs({{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) do
+                        local gx, gy = x + d[1], y + d[2]
+                        if not inbox(gx, gy) and dfhack.maps.getWalkableGroup(xyz2pos(gx, gy, z.z)) ~= 0
+                                and not dfhack.buildings.findAtTile(xyz2pos(gx, gy, z.z)) then
+                            return {x = gx, y = gy, z = z.z}
+                        end
+                    end
+                end
+            end
+        end
+    end)
+    return ok and p or nil
+end
+
 -- werebeast citizens, their cells, and the moon
 local function were_report(d, t, txt)
     local out = {list = {}, cells = {}}
@@ -962,6 +1005,10 @@ local function were_report(d, t, txt)
                 if type(c) == 'table' then
                     row.cell, row.locked = true, c.locked or nil
                     row.cell_kind, row.reserved = c.kind, c.reserved or nil     -- (item31) made ready before the moon
+                    -- (R37) a door room is a fallback the beast breaks out of: cell_kind 'door_fallback'
+                    -- (its room in cell_room); 'were' (a drawbridge) or 'were_open' (its lever unlinked) else
+                    if cell_fallback(c) then row.cell_kind, row.cell_room, row.guard_pos = 'door_fallback', c.kind, guard_pos(c) end
+                    row.cell_pos, row.door_broken = cell_pos(c), c.door_broken or nil
                     -- (0.105.103) its doors not held in the game: not locked (moon_cell locks it again)
                     if c.locked and type(cell_doors_held) == 'function' then
                         local okh, h = pcall(cell_doors_held, c)
@@ -1110,7 +1157,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 PARTS = {'survey', 'actions', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-threats'] = '0.105.150'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-threats'] = '0.105.151'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

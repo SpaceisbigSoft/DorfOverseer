@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.105.150'
+BRIDGE_VERSION = '0.105.151'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -224,7 +224,7 @@ BRIDGE_MODULES = {
     'ai-artifacts', 'ai-bans', 'ai-benches', 'ai-blueprints', 'ai-builder', 'ai-camera', 'ai-captives', 'ai-census',
     'ai-cleanup', 'ai-constructions', 'ai-diplomacy', 'ai-disposal', 'ai-food-store', 'ai-forestry', 'ai-gates',
     'ai-hauling', 'ai-hazards', 'ai-health', 'ai-homes', 'ai-hunt', 'ai-leather-gear',
-    'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
+    'ai-industry', 'ai-industry-explore', 'ai-insane', 'ai-joins', 'ai-killer-kind', 'ai-killers', 'ai-killzone', 'ai-labor', 'ai-layouts', 'ai-military', 'ai-military-gear',
     'ai-mission-send', 'ai-missions', 'ai-moods', 'ai-noble-demands', 'ai-nobles', 'ai-overlay',
     'ai-overseer-settings', 'ai-paper', 'ai-pile-links', 'ai-ping', 'ai-provisions', 'ai-reports', 'ai-siege',
     'ai-shelter-plan', 'ai-society', 'ai-society-burrows', 'ai-status', 'ai-syndromes', 'ai-threats', 'ai-title', 'ai-trade', 'ai-traffic',
@@ -243,6 +243,7 @@ BRIDGE_MODULES = {
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
     'ai-cavern-plug',   -- (G1) the cavern way walled shut while no drawbridge works in its tunnel
+    'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
     'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47) buttons kept for every save; the meeting opened
     'ai-tantrums',   -- (0.105.47) the tantrum ledger, posts, hospital guards

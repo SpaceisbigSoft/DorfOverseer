@@ -295,7 +295,7 @@ local function read(x, y, z)
 end
 
 local function forbid(x, y, z)
-    local ok, why = pcall(function() return U.dig_forbidden(x, y, z) end)
+    local ok, why = pcall(function() return U.dig_forbidden(x, y, z) or reqscript('ai-cavern-dig').blocked(x, y, z) end)
     return ok and why or nil
 end
 
@@ -943,9 +943,7 @@ function build_step(a, dry_run, layers)
         local n = 0
         for z, cells in pairs(by_z) do
             local ok = B().qf_try('dig', cells, z, plan.top.x, plan.top.y, dry_run, #cells, false)
-            if not ok then
-                return {ok = false, error = ('the dig at elevation %d: quickfort would not mark it'):format(z + off)}
-            end
+            if not ok then return reqscript('ai-cavern-dig').refused(d, cells, z, dry_run, t, off) end
             n = n + #cells
         end
         return {ok = true, dry_run = dry_run or nil, stage = 'dig', marked = n, top = where}

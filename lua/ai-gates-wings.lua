@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance = U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -310,9 +310,36 @@ function closing_days(e)
     return math.floor((GATES.scanned_tick - since) / DAY_TICKS)
 end
 
+-- (item18) A cavern entrance on a cavern well's rescue stair whose hatch is on
+-- record (ai-well-safety rescue_stair_at): {project_id, x, y, z, built}, or
+-- nil. Its hatch is its gate: fortify leaves it, the brain asks nothing there.
+-- C: fortify refused 3 times on the stair ("a stair up, which walls and doors
+-- can't stand on"). data: the projects, if read already.
+function rescue_stair_of(e, data)
+    if type(e) ~= 'table' or e.kind ~= 'cavern' then return nil end
+    local ok, r = pcall(function()
+        local tiles = {{x = e.x, y = e.y, z = e.z}}
+        for _, k in ipairs(e.inside_list or {}) do tiles[#tiles + 1] = k end
+        return reqscript('ai-well-safety').rescue_stair_at(tiles, data)
+    end)
+    return (ok and type(r) == 'table') and r or nil
+end
+
 function summary()
     local list = {}
+    local wdata          -- (item18) the projects, read once for the rescue stairs
     for _, e in ipairs(GATES.entrances or {}) do
+        local rescue
+        if e.kind == 'cavern' then
+            if wdata == nil then
+                wdata = false
+                pcall(function()
+                    local B = reqscript('ai-builder')
+                    wdata = B.projects_read_only and B.projects_read_only() or B.load_projects()
+                end)
+            end
+            if wdata then rescue = rescue_stair_of(e, wdata) end
+        end
         local eq, e_lock_only = {}, nil
         for _, b in ipairs(e.equipment) do
             local ids = {}
@@ -360,6 +387,7 @@ function summary()
                             wings = e.wing_pieces and 'standing' or nil,   -- (0.105.30 seams) recorded wing walls
                             deep_road = e.deep_road,        -- (0.105.30) the depot's wagon road: a drawbridge only
                             split = e.split,                -- (0.105.32) open gates DF's walk map treats as shut
+                            rescue_stair = rescue,          -- (item18) a cavern well's rescue stair: its hatch is its gate
                             outer = #outer > 0 and outer or nil})
     end
     local okf, fl = pcall(free_levers)

@@ -92,6 +92,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     out yet gets step 1 at most once a game day. Held while an enemy is near
     them or the gate. True when a gate is being unstuck (the gate watcher
     isn't armed that cycle)."""
+    from planner_gate_rescue import outside_rescue, top_step as _top_step   # (item11)
     pieces = split_pieces(s)
     rows_by = stuck_rows(s)
     if not pieces and not rows_by:
@@ -113,7 +114,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     # nothing can reach the dwarves and the watcher is down; (v35 fix) never
     # step 3 (taken down)
     from planner_threats import cavern_great, deep_read
-    cave_safe = not siege and deep_read(s) and not cavern_great(s)
+    from planner_unseen import unseen_great        # (0.105.151 merge) an unseen forgotten beast is no safe cavern
+    cave_safe = not siege and deep_read(s) and not cavern_great(s) and not unseen_great(s)
     from planner_way_out import sealed as _fort_sealed       # (0.105.47, J16) the one way-out check
     fort_sealed = _fort_sealed(s) is True
     acting = False
@@ -128,15 +130,18 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
         name = f"the {kind} (building {pid}) at {at}"
         rec = _d(memory.gate_unstick.get(str(pid)))
         cavern = bool(rec.get("cavern") or e.get("kind") == "cavern" or any(r.get("in_cavern") for r in rows))
+        # (item11) citizens shut outside with every enemy outside too: the
+        # enemy near them is why they must come in; only one at the gate holds it
+        rescue, rescue_why = (outside_rescue(s, pc, rows, cfg) if siege and rows and not cavern else (False, ""))
         hot = [r for r in rows if _row_danger(r) is not None and _row_danger(r) <= near_d]
         if isinstance(pc.get("danger"), (int, float)) and pc["danger"] <= near_d:
             hot.append(pc)
-        if hot:
+        if hot and not rescue:
             ds = [d for d in ([_row_danger(r) for r in rows] + [pc.get("danger")]) if isinstance(d, (int, float))]
             notes.append(f"{name} reads open but the game holds it shut ({len(rows)} citizen(s) can't get in), "
                          f"but an enemy is {min(ds)} tiles away: the AI waits to unstick it")
             continue
-        last_step = rec.get("step") if isinstance(rec.get("step"), int) else 0
+        last_step = _top_step(rec)               # (item11) never back to step 1 at a split still live
         last_tick = rec.get("tick") if isinstance(rec.get("tick"), int) else None
         since = now - last_tick if last_tick is not None and now >= last_tick else None
         step = None
@@ -167,7 +172,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             # once they're read safe, it is (cavern_ok)
             if step in (2, 3) and cavern and not cave_safe:
                 notes.append(f"{name} still holds {len(rows)} citizen(s) out on a cavern's way, but the caverns "
-                             + ("hold a great danger" if cavern_great(s) else "couldn't be read" if not deep_read(s)
+                             + ("hold a great danger" if cavern_great(s) or unseen_great(s) else "couldn't be read" if not deep_read(s)
                                 else "can't be trusted in a siege")
                              + f": step {step} ({GATE_STUCK_TRIED[step]}) waits until they're safe")
                 step = None
@@ -176,7 +181,10 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             # step 2 every step is tried there
             if step == 3 and cavern:
                 step = None
-            if step in (2, 3) and siege:
+            if step in (2, 3) and siege and rescue:
+                notes.append(f"{name} holds {len(rows)} citizen(s) out in an attack ({rescue_why}): "
+                             f"step {step} ({GATE_STUCK_TRIED[step]}) runs now to let them in")
+            elif step in (2, 3) and siege:
                 notes.append(f"{name} still holds {len(rows)} citizen(s) out, but "
                              + (f"{reach} enemy(ies) can reach the dwarves" if reach else "the gate watcher is armed")
                              + f": step {step} ({GATE_STUCK_TRIED[step]}) waits until that is over")
@@ -212,6 +220,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
                 notes.append(f"{name} reads open, but the game's walk map splits the way through it; step 1 "
                              f"was tried {tries} time(s) and the split stays with nobody shut out: left as it is "
                              "(unstuck at once if a citizen is shut out by it)")
+            elif last_step >= 2:
+                pass                             # (item11) a stronger step was tried at this split already
             elif (not reach and not ent.get("armed") and (prev is None or not 0 <= now - prev < days * TICKS_PER_DAY)
                     and (since is None or since >= step_ticks)):
                 step = 1
@@ -221,6 +231,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             act = {"type": "unstick_gate", "id": pid, "step": step}
             if cavern and step >= 2:
                 act["cavern_ok"] = True          # (0.105.35) the caverns read safe (cave_safe)
+            if rows and rescue and step >= 2:
+                act["rescue"] = True             # (item11) the bridge pulls / takes down with the watcher armed
             proposals.append(Proposal("gate_stuck", act,
                                       f"{why}: unstick it, step {step} of 3 ({GATE_STUCK_TRIED[step]})", -1))
             acting = True
@@ -257,13 +269,14 @@ def gate_exhausted(s: dict, memory, cfg: dict) -> set:
     """(merge32) Piece ids (as text) whose three unstick steps are all tried
     (the last `gate_stuck_step_hours` ago or more) and which still hold
     citizens out: their stranded go to the way in, not back to step 1."""
+    from planner_gate_rescue import top_step as _top_step   # (item11)
     now = abs_tick(s)
     step_ticks = int(cfg.get("gate_stuck_step_hours", 6)) * (TICKS_PER_DAY // 24)
     out = set()
     for pid, rec in _d(getattr(memory, "gate_unstick", None)).items():
         rec = _d(rec)
         t = rec.get("tick")
-        if ((rec.get("step") or 0) >= (2 if rec.get("cavern") else 3) and isinstance(t, int)
+        if (_top_step(rec) >= (2 if rec.get("cavern") else 3) and isinstance(t, int)
                 and now - t >= step_ticks):
             out.add(str(pid))
     return out
@@ -424,12 +437,15 @@ def note_gate_stuck(p, r: dict, state: dict, memory, now: int) -> None:
     t = a.get("type")
     r = _d(r)
     if t == "unstick_gate" and a.get("id") is not None:
+        from planner_gate_rescue import top_step as _top_step   # (item11)
         if not isinstance(getattr(memory, "gate_unstick", None), dict):
             memory.gate_unstick = {}
         rec = dict(_d(memory.gate_unstick.get(str(a["id"]))))
         step = a.get("step") if isinstance(a.get("step"), int) else 1
         rec.update(step=step, tick=now, ok=r.get("ok"), split_after=r.get("split_after"),
                    done=str(r.get("done") or r.get("error") or "")[:160])
+        if r.get("ok") is not False and not r.get("dry_run"):
+            rec["top"] = max(_top_step(rec), step)   # (item11) the highest step done at this split
         if r.get("cavern"):
             rec["cavern"] = True                 # (merge32 review) a cavern's way: no step 2 or 3 again
         if step == 1:
@@ -485,14 +501,24 @@ def note_gate_stuck_cycle(s: dict, memory) -> None:
         return
     if not ent.get("scanned"):
         return
+    from planner_gate_rescue import top_step as _top_step   # (item11)
     live = {str(k) for k in split_pieces(s)} | {str(k) for k in stuck_rows(s)}
     now = abs_tick(s)
     for k in list(memory.gate_unstick):
         if k in live:
             continue
-        prev = _d(memory.gate_unstick[k]).get("prevent")
+        old = _d(memory.gate_unstick[k])
+        prev = old.get("prevent")
+        kept = {}
         if isinstance(prev, int) and 0 <= now - prev < TICKS_PER_DAY:
-            memory.gate_unstick[k] = {"prevent": prev, "prevent_n": _d(memory.gate_unstick[k]).get("prevent_n")}
+            kept = {"prevent": prev, "prevent_n": old.get("prevent_n")}
+        # (item11) a split missed by one scan (a lever's close_timer) and back:
+        # its steps go on from the highest tried, within a game day
+        t = old.get("tick")
+        if _top_step(old) and isinstance(t, int) and 0 <= now - t < TICKS_PER_DAY:
+            kept.update(top=_top_step(old), tick=t)
+        if kept:
+            memory.gate_unstick[k] = kept
         else:
             del memory.gate_unstick[k]
 

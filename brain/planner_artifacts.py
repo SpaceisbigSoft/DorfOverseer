@@ -68,7 +68,8 @@ from planner_core import Proposal, abs_tick, queued, stone_short
 
 __all__ = ["artifact_rooms", "display_room", "_artifact_rule", "artifacts_line", "ARTIFACT_LOCATIONS",
            "note_display_tries", "display_held", "DISPLAY_NO_EFFECT_WHY", "DISPLAY_FIRST_HOLD_DAYS",
-           "DISPLAY_LONG_HOLD_DAYS", "ITEM_SIDE_WHY", "item_held", "hold_item", "ITEM_BOOK"]
+           "DISPLAY_LONG_HOLD_DAYS", "ITEM_SIDE_WHY", "item_held", "hold_item", "ITEM_BOOK",
+           "note_display_result", "streak_displays", "RESULT_TRIES"]
 
 # (item5) the no-effect back-off (module constants: PLANNER_CONFIG's keys are pinned)
 DISPLAY_NO_EFFECT_WHY = "still not on display after its put-on-display job"
@@ -196,9 +197,10 @@ def _side_why(r: dict) -> str:
     return next((c for c in _l(r.get("why_not")) if c in ITEM_SIDE_WHY), "")
 
 
-def _note_streak_display(memory, s, iid, bid) -> bool:
+def _note_streak_display(memory, s, iid, bid, n_displays=None) -> bool:
     """(fix148 X6) The displays the no-effect streak held this item on (the
-    rule's record); True once ITEM_STREAK_DISPLAYS different ones."""
+    rule's record); True once ITEM_STREAK_DISPLAYS different ones, (item16)
+    or every display the fort has where it has fewer (A: one display)."""
     book = _item_book(memory)
     k = str(iid)
     rec = book.get(k) if isinstance(book.get(k), dict) else {}
@@ -208,7 +210,49 @@ def _note_streak_display(memory, s, iid, bid) -> bool:
     rec = dict(rec, d=ds)
     rec.setdefault("at", abs_tick(s))
     book[k] = rec
-    return len(ds) >= ITEM_STREAK_DISPLAYS
+    return len(ds) >= streak_displays(n_displays)
+
+
+def streak_displays(n_displays=None) -> int:
+    """(item16) The displays the streak must hold the item on before the item
+    itself is held: ITEM_STREAK_DISPLAYS, or all of them where fewer (at least 1)."""
+    n = _id(n_displays)
+    return ITEM_STREAK_DISPLAYS if n is None else max(1, min(ITEM_STREAK_DISPLAYS, n))
+
+
+# (item16) Fort A 0.105.150: item 24192 given 18 put-on-display jobs on building 532 in ten
+# minutes, item 39219 19, each answered ok with the bridge's `tries` going up; the report never
+# showed the try settled (a job waiting), so no no-effect was booked. The answers count here.
+RESULT_TRIES = 3
+RESULT_BOOK = "artifact_results"     # {item: {b: the display, n: ok answers on it in a row}}
+
+
+def note_display_result(a: dict, r: dict, s: dict, memory, now=None):
+    """(item16) A display_artifact answer: ok with the bridge's tries at
+    RESULT_TRIES or more, the same (item, display) this many answers in a row
+    here: the item held ("streak"). Returns the hold's record when one began."""
+    a, r = _d(a), _d(r)
+    if a.get("type") != "display_artifact" or a.get("dry_run") or memory is None or r.get("ok") is not True:
+        return None
+    iid = _id(r.get("item_id")) if _id(r.get("item_id")) is not None else _id(a.get("item_id"))
+    bid = _id(r.get("building_id")) if _id(r.get("building_id")) is not None else _id(a.get("building_id"))
+    if iid is None or bid is None:
+        return None
+    from planner_backoff import repeat_book
+    book = repeat_book(memory, RESULT_BOOK)
+    k = str(iid)
+    rec = _d(book.get(k))
+    n = int(rec.get("n") or 0) + 1 if rec.get("b") == bid else 1
+    book[k] = {"b": bid, "n": n}
+    while len(book) > ITEM_KEEP:
+        del book[next(iter(book))]
+    tries = _id(r.get("tries"))
+    if n < RESULT_TRIES or tries is None or tries < RESULT_TRIES:      # an older bridge: no tries, the ledger alone
+        return None
+    got = hold_item(memory, s, iid, "streak", f"{n} put-on-display jobs on building {bid}, none shown"[:60])
+    if got is not None:
+        book.pop(k, None)
+    return got
 
 
 def _pending(r: dict) -> bool:
@@ -252,10 +296,12 @@ def note_display_tries(s: dict, memory, cfg=None) -> list:
             p = Proposal("artifact_display", action, "", 7)
             got = record_no_effect(memory, key, now, s, {"ledger_backstop_days": base}, DISPLAY_NO_EFFECT_WHY, p)
             if (isinstance(got, dict) and isinstance(got.get("u"), int) and got["u"] > now
-                    and _note_streak_display(memory, s, iid, bid)
+                    and _note_streak_display(memory, s, iid, bid, len(bids))
                     and hold_item(memory, s, iid, "streak", DISPLAY_NO_EFFECT_WHY)):
                 name = game_text(r.get("name") or "an artifact", 40)
-                out.append(f"artifact_display: {name} stayed off display on {ITEM_STREAK_DISPLAYS}+ displays: the "
+                need = streak_displays(len(bids))
+                out.append(f"artifact_display: {name} stayed off display on "
+                           f"{f'{need}+ displays' if need > 1 else 'the only display'}: the "
                            "artifact itself is held (a week of game time and 6 real hours at least), whatever display")
                 got["say"] = False
                 break

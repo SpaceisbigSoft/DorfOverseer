@@ -9,7 +9,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local json = require('json')
 local utils = require('utils')
@@ -586,7 +586,16 @@ function act_start_project(a)
         p.max_elev = int_in(a.max_elev, -400, 400)
         if not p.max_elev then return reject('max_elev must be -400 to 400') end
     end
-    return reqscript('ai-builder').start_project(p, get_date(), a.dry_run == true)
+    local r = reqscript('ai-builder').start_project(p, get_date(), a.dry_run == true)
+    -- (R37 item6) a were_cells level started while the alarm holds the miners in
+    -- the AI shelter: its tiles go in it now (ai-society were_cells_to_shelter)
+    if a.kind == 'were_cells' and a.dry_run ~= true and type(r) == 'table' and r.ok then
+        local okw, wr = pcall(function() return reqscript('ai-society').were_cells_to_shelter(false) end)
+        if okw and type(wr) == 'table' and (wr.levels or 0) > 0 then
+            r.shelter_were_tiles, r.shelter_were_excluded = wr.added, wr.excluded
+        end
+    end
+    return r
 end
 
 -- Farm plots: on soil or muddy floor the fort already has, else (dig = true)

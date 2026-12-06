@@ -9,7 +9,7 @@
 -- helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-civic is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-civic'] = '0.105.150'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-civic'] = '0.105.151'   -- bumped with BRIDGE_VERSION
 
 -- (0.91) Meetings (read only, a probe): diplomats and the outpost liaison
 -- meet the fort's leader (plotinfo.activities: the actor, the noble met, the
@@ -341,7 +341,8 @@ function get_locations()
     return out
 end
 
-FREE_STOCKS = {mechanisms = true, blocks = true, chains = true, bins = true, barrels = true}
+FREE_STOCKS = {mechanisms = true, blocks = true, chains = true, bins = true, barrels = true,
+               leather = true}    -- (0.105.151 item13) a mood's leather: what no job holds
 
 -- (0.100, review) Counting in the background between reports was tried
 -- and dropped: run all the time it cost more frame time over a session than

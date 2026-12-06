@@ -139,10 +139,91 @@ def _():
         env.dfhack.units.getCitizens = function() return {{pos = {x = 3, y = 3, z = 152}}, {pos = {x = 50, y = 50, z = 167}},
                                                           {pos = {x = 52, y = 50, z = 167}}} end
     """, env)
-    tiles, people = env.cover_cut_off({})
-    assert people == 1 and tiles == 17 * 17, (tiles, people)        # one patch for the cut-off group (two dwarves)
+    tiles, people, how = env.cover_cut_off({})
+    # one patch for the cut-off group (two dwarves); (item19) no drink nor water there: their ground 30 round
+    assert people == 1 and tiles == 17 * 17 + 61 * 61 and dict(how) == {"roam": 1}, (tiles, people, dict(how or {}))
     st = lua.eval("SET")
     assert st["50,50,167"] and st["42,42,167"] and not st["3,3,152"]
+
+
+def _cut_world(drink=None, water=None):
+    """(item19) the cover_cut_off fake above, with a drink item (x, y, z) and open
+    water tiles (a set of (x, y, z)); returns lua, env."""
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, got, df = lua.execute(TS.SHELTER_FAKE, TS.module_src("ai-society.lua"))
+    lua.execute(r"""local env, dx, dy, dz, water = ...
+        SET = {}
+        env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
+        local blk = {map_pos = {x = 0, y = 0, z = 152}}
+        env.dfhack.burrows.listBlocks = function(b) return {blk} end
+        env.dfhack.burrows.isAssignedBlockTile = function(b, k, x, y) return x == 0 and y == 0 end
+        env.dfhack.burrows.setAssignedTile = function(b, p, on) SET[p.x .. ',' .. p.y .. ',' .. p.z] = on end
+        env.dfhack.maps = {isValidTilePos = function(p) return p.x >= 0 and p.y >= 0 and p.x < 200 and p.y < 200 end,
+          getWalkableGroup = function(p) if p.z == 152 then return 1 end if p.z == 167 then return 2 end return 0 end,
+          getTileFlags = function(p)
+            if water and water[p.x .. ',' .. p.y .. ',' .. p.z] then return {flow_size = 7, liquid_type = false} end
+            return {flow_size = 0}
+          end}
+        env.dfhack.units.getCitizens = function() return {{pos = {x = 50, y = 50, z = 167}}} end
+        local drinks = {}
+        if dx then
+          drinks[1] = {flags = {}, stack_size = 5}
+          env.dfhack.items = env.dfhack.items or {}
+          env.dfhack.items.getPosition = function(it) return dx, dy, dz end
+          env.dfhack.items.getContainer = function() return nil end
+        end
+        env.df.global.world.items = {other = {DRINK = drinks}}
+        env.df.global.world.buildings = env.df.global.world.buildings or {}
+        env.df.global.world.buildings.other = {WELL = {}}
+    """, env, *(drink or (None, None, None)),
+        lua.table_from({f"{x},{y},{z}": True for x, y, z in (water or ())}) if water else None)
+    return lua, env
+
+
+def _cut(lua, env):
+    tiles, people, how = env.cover_cut_off({})
+    st = lua.eval("SET")
+    return tiles, people, dict(how or {}), {k for k in st.keys() if st[k]}
+
+
+@test("(item19) cover_cut_off: their patch holds a drink: nothing more added")
+def _():
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    lua, env = _cut_world(drink=(53, 52, 167))
+    tiles, people, how, st = _cut(lua, env)
+    assert people == 1 and how == {"patch": 1} and tiles == 17 * 17, (tiles, how)
+
+
+@test("(item19) cover_cut_off: the nearest drink of theirs lies outside the patch: a patch round it too")
+def _():
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    lua, env = _cut_world(drink=(80, 50, 167))
+    tiles, people, how, st = _cut(lua, env)
+    assert how == {"drink": 1} and tiles == 17 * 17 + 9, (tiles, how)
+    assert "80,50,167" in st and "79,49,167" in st and "70,50,167" not in st
+
+
+@test("(item19) cover_cut_off: no drink, open water near: the tiles beside it taken in")
+def _():
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    lua, env = _cut_world(water=[(70, 50, 167)])
+    tiles, people, how, st = _cut(lua, env)
+    assert how == {"water": 1}, how
+    assert {"69,50,167", "71,50,167", "70,49,167", "70,51,167"} <= st, sorted(st)[:10]
+    assert "65,50,167" not in st
+
+
+@test("(item19) cover_cut_off: no drink nor water: free to roam their ground (30 tiles round, never a dry patch)")
+def _():
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    lua, env = _cut_world()
+    tiles, people, how, st = _cut(lua, env)
+    assert how == {"roam": 1}, how
+    assert "80,80,167" in st and "20,20,167" in st and "81,50,167" not in st, len(st)
 
 
 @test("planner: with the AI's alarm up, the shelter drawn again each quarter day (cut-off citizens covered)")

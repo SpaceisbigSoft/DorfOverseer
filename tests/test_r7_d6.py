@@ -94,9 +94,10 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # "done" each day while every tunnel was still being dug): 26 Nov
 # (F2c actuator claims) re-pinned after three deliberate keys: claim_expiry_cycles,
 # claim_expiry_seconds, claim_persist_kinds (planner_config_rounds): 27 Nov
-DUMP_6298B4A = "b0001f5ca4aeb6f209673a6037e5e99856e4174b2904c6a65dbc8113285df2b5"
-KEYS_6298B4A = "67089ec90b653d84d613597280e6b0f9148544220c85f0d24fc6d1007a737ccd"
-COUNT_6298B4A = 1370
+DUMP_6298B4A = "7d602b77ed292b6791f53c3ca99127b3654af831912467989671d4fc08960cfd"
+KEYS_6298B4A = "3830d640cb7f4f3f53e2b4c007e2b83690224f6d23f7e9e7327db94a223e72e3"
+# (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
+COUNT_6298B4A = 1371
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

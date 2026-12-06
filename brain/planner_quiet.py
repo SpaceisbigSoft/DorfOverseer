@@ -68,8 +68,12 @@ def _books(s: dict, cfg: dict) -> str:
 
 TARGETS = (
     {"id": "bolts", "rules": ("arms",), "check": _bolts},
-    {"id": "shoes", "rules": ("comfort",), "check": _shoes},
-    {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars"), "check": _books},
+    # (item17) cloth is the shoes' supply chain: its orders are the comfort rule's work
+    {"id": "shoes", "rules": ("comfort", "cloth"), "check": _shoes},
+    # (item17) kiln (the quire's lye/ash) and staff (the scribes) act for books too, and
+    # a library takes a season to fill: books has its own window (days, per target)
+    {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars", "kiln", "staff"),
+     "check": _books, "days": 84},
 )
 
 
@@ -103,7 +107,8 @@ def quiet_notes(s: dict, memory, cfg: dict, notes: list) -> list:
         acts = [fired.get(x) for x in t["rules"] if isinstance(fired.get(x), int) and fired.get(x) <= now]
         start = max([r["since"]] + acts)
         days = (now - start) // TICKS_PER_DAY
-        if days < days_bar:
+        bar = max(days_bar, int(t.get("days") or 0))
+        if days < bar:
             continue
         r.setdefault("told", now)
         rules = ", ".join(t["rules"])

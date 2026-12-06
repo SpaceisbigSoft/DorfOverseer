@@ -323,9 +323,13 @@ def great_present(s: dict) -> bool:
     reach the dwarves or walks the surface: cavern ones out of reach don't count
     (they never leave, and would keep the fort shut for good)."""
     o = _d(s.get("others_on_map"))
-    return any(isinstance(t, dict) and t.get("great_danger")
-               and (t.get("can_reach_dwarves") is True or t.get("layer") == "upper_levels")
-               for t in _l(o.get("threats")))
+    if any(isinstance(t, dict) and t.get("great_danger")
+           and (t.get("can_reach_dwarves") is True or t.get("layer") == "upper_levels")
+           for t in _l(o.get("threats"))):
+        return True
+    # (item12) one the fort hasn't seen yet (deep.unseen) counts by the same test (C 5 Dec)
+    from planner_unseen import unseen_great
+    return any(t.get("can_reach_dwarves") is True or t.get("layer") == "upper_levels" for t in unseen_great(s))
 
 
 def all_clear(s: dict, memory, cfg: dict) -> tuple[bool, str]:

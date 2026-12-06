@@ -554,7 +554,7 @@ def _():
     p, n = run(state([row(6, "stranded", stranded={"cause": "gate_shut"}), row(7, "no_path")]), proposals=[gate])
     assert [x.rule for x in p] == ["gate_stuck"], p
     assert "gates rules" in n[0] and "gates rules" in n[1], n
-    p, n = run(state([row(6, "stranded", stranded={"cause": "no_path"})]))
+    p, n = run(state([row(6, "stranded", timer=30000, stranded={"cause": "no_path"})]))
     assert not p and "(no_path)" in n[0], n
     p, n = run(state([row(7, "no_path"), row(8, "no_path")]))
     assert [x.action for x in p] == [{"type": "join_levels"}], p
@@ -632,6 +632,68 @@ def _():
     assert src.index("_guard(_thirst_rule") > src.index("_guard(_artifact_rule")
     assert 'if "thirst" not in errors' in src
     assert planner._thirst_rule is PT._thirst_rule
+
+
+
+# --- (item19) a stranded dwarf seriously thirsty -------------------------------------------------
+
+@test("(item19) stranded from the act level: dig_way_in thirsty at where they stand; under it, only said")
+def _():
+    assert "stranded" in PT.ACT_EARLY
+    m = Memory()
+    s = state([row(6, "stranded", timer=36000, stranded={"cause": "no_path", "out_days": 4})])
+    p, n = run(s, m)
+    assert [x.action for x in p] == [{"type": "dig_way_in", "x": 1, "y": 2, "z": 3, "thirsty": True}], p
+    assert "gate's 6 tiles relaxed" in n[0], n
+    p, n = run(s, m)                                    # paced: again after thirst_retry_ticks
+    assert not p and "tried" in n[0], n
+    p, n = run(state([row(6, "stranded", timer=30000, stranded={"cause": "no_path"})]), Memory())
+    assert not p, p
+
+
+@test("(item19) stranded: the way_in rule's dig this cycle gets the flag (one dig); other gate actions defer")
+def _():
+    way = Proposal("way_in", {"type": "dig_way_in", "x": 9, "y": 9, "z": 3}, "x", -1)
+    p, n = run(state([row(6, "stranded", timer=40000, stranded={"cause": "no_path"})]), proposals=[way])
+    assert [x.rule for x in p] == ["way_in"] and p[0].action["thirsty"] is True, p
+    assert "dug for them this cycle" in n[0], n
+    sec = Proposal("second_way", {"type": "dig_way_in", "second": True}, "x", 4)
+    p, n = run(state([row(6, "stranded", timer=40000, stranded={"cause": "no_path"})]), proposals=[sec])
+    assert "thirsty" not in sec.action, sec.action      # the second way: not theirs, and it holds no one
+    assert [x.action.get("thirsty") for x in p] == [None, True], p
+    gate = Proposal("stranded", {"type": "open_entrance", "id": 1}, "x", 0)
+    p, n = run(state([row(6, "stranded", timer=40000, stranded={"cause": "gate_shut", "by_ai": True})]),
+               proposals=[gate])
+    assert [x.rule for x in p] == ["stranded"], p
+
+
+@test("(item19) stranded: never with the gates shut against enemies or enemies able to reach them; "
+      "nor for the AI's own shut gate, nor while a way in is dug")
+def _():
+    r6 = row(6, "stranded", timer=40000, stranded={"cause": "no_path"})
+    p, n = run(state([r6], entrances={"armed": True}))
+    assert not p and "shut against enemies" in n[0], n
+    p, n = run(state([dict(r6, timer=55000)], others_on_map={"threats_that_can_reach_dwarves": 2}))
+    assert not p and any("dehydrated, shut outside" in x for x in n), n
+    p, n = run(state([row(6, "stranded", timer=40000, stranded={"cause": "gate_shut", "by_ai": True})]))
+    assert not p, p
+    p, n = run(state([r6], projects={"open": [{"id": 4, "kind": "way_in", "phase": "dig"}]}))
+    assert not p and "being dug" in n[0], n
+
+
+@test("(item19) stranded: a few tries, then the player's once dehydrated")
+def _():
+    m = Memory()
+    s = state([row(6, "stranded", timer=40000, stranded={"cause": "no_path"})])
+    for i in range(3):                                  # g2_thirst_wayin_tries (default 3, not in the pinned config)
+        p, _ = run(s, m)
+        assert len(p) == 1, (i, p)
+        s["date"]["tick"] += PLANNER_CONFIG["thirst_retry_ticks"]
+    p, n = run(s, m)
+    assert not p and "tried 3 times" in n[0], n
+    s["thirst"]["list"][0]["timer"] = 52000
+    p, n = run(s, m)
+    assert not p and any("could not: dig or open a way in" in x for x in n), n
 
 
 if __name__ == "__main__":

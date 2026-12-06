@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-world is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.150'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.105.151'   -- bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
@@ -547,6 +547,7 @@ function get_others_on_map()
                                 return oks and v or nil end)(),
                     layer = layer_at(pos, layers),
                     can_reach_dwarves = reach,
+                    walk_group = group ~= 0 and group or nil,   -- (item11) inside or outside a split gate
                     flier = flier,
                     -- (0.104.139, phase 11) what size alone doesn't say: breath,
                     -- dust, webs and the like (its caste's interactions), and
@@ -928,18 +929,25 @@ function death_details(ev, id)
             local m = df.soldier_mood_type and df.soldier_mood_type[k.counters.soldier_mood]
             if m and m ~= 'None' then ev.killer_mood = m end
         end)
-        local okg, ghost = pcall(dfhack.units.isGhost, k)
-        ev.killer_kind = (okg and ghost) and 'ghost'
-            or dfhack.units.isGreatDanger(k) and 'great beast'
-            or (dfhack.units.isCitizen(k) or dfhack.units.isOwnCiv(k)) and 'citizen'
-            or dfhack.units.isAnimal(k) and 'animal'
-            or 'outsider'
-        -- (0.105.24) which outsider: a visitor (DF's guest flag; the 2-5 Nov
-        -- "outsider" killers were mostly artifact thieves who had come as
-        -- visitors and asked the mayor for a meeting), or one dead already
-        -- (an old wound: F's farmer suffocated in the hospital 3 years after
-        -- the goblin dancer who wounded her died)
-        pcall(function() if dfhack.units.isVisitor(k) then ev.killer_visitor = true end end)
+        -- (item18) the kind and guest flag by ai-killer-kind: semi-megabeasts and
+        -- night creatures were 'outsider', and isVisitor counted the uninvited
+        local okm, KK = pcall(reqscript, 'ai-killer-kind')
+        okm = okm and type(KK) == 'table' and type(KK.kind) == 'function'
+        if okm then
+            ev.killer_kind = KK.kind(k)
+            if KK.is_guest(k, ev.killer_kind) then ev.killer_visitor = true end
+        else
+            local okg, ghost = pcall(dfhack.units.isGhost, k)
+            ev.killer_kind = (okg and ghost) and 'ghost'
+                or dfhack.units.isGreatDanger(k) and 'great beast'
+                or (dfhack.units.isCitizen(k) or dfhack.units.isOwnCiv(k)) and 'citizen'
+                or dfhack.units.isAnimal(k) and 'animal' or 'outsider'
+            pcall(function()        -- (0.105.151 merge) a guest by DF's own flag, not the uninvited
+                if ev.killer_kind == 'outsider' and k.flags2.visitor == true and not k.flags2.visitor_uninvited then
+                    ev.killer_visitor = true
+                end
+            end)
+        end
         pcall(function() if dfhack.units.isDead(k) then ev.killer_dead = true end end)
         -- (0.105.47, R2 item 3) what the killer was in: DF's conflict level
         -- read "None" on every death of the run (I7c), so a tantrum (in one, or
@@ -947,6 +955,7 @@ function death_details(ev, id)
         -- killer is marked (kill_kind; and as the conflict when DF gives none),
         -- and where the killer stood, so tantrum beatings and berserkers part
         pcall(function()
+            if okm and not KK.tantrum_ok(ev.killer_kind) then return end   -- (item18) no animal's tantrum
             local kind = reqscript('ai-tantrums').kill_kind(k, abs_tick())
             if kind then
                 ev.kill_kind = kind

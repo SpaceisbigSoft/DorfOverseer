@@ -120,6 +120,7 @@ PART = {
     # _stranded_rule: unstick_gate at once, one step at a time:
     "gate_stuck_step_hours": 6,         # ...this many game hours between steps (the split still there)
     "gate_stuck_prevent_days": 1,       # ...a split with nobody shut out yet: step 1 at most this often
+    "gate_stuck_rescue_gate_tiles": 12,  # (item11) citizens shut outside, the enemies outside too: steps 2-3 run unless one is this close to the gate
     "gate_stuck_prevent_max": 4,        # (0.105.48) ...and tried this many times at most (waits 1, 3, 7 days x the above)
     # ...and citizens cut off with no gate to blame (no split): dig_way_in
     "way_in_after_days": 2,             # ...once they've been out this many game days

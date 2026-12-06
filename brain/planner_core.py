@@ -259,8 +259,10 @@ class Memory:
     called_off: dict = field(default_factory=dict)       # (0.105.26) great danger id -> tick its fight was called off
     recovery: dict = field(default_factory=dict)         # (0.105.46, I4) collapse recovery: {since, why, floor, peak, weeks, last_rise, calls, journal} (planner_recovery)
     tantrum_book: dict = field(default_factory=dict)     # (0.105.47) {breaks: [ticks of tantrum/berserk/possession reports], loose_last: tick} (planner_tantrums)
+    citizen_killers: dict = field(default_factory=dict)  # (item11) hostile uid (str) -> {tick, name}: killed a citizen in the last game day (planner_killer_hold)
     killer_book: dict = field(default_factory=dict)      # (0.105.112) {kills: {uid: {last, name}}, attacks: {uid: [ticks]}}: citizens who killed or attacked citizens (planner_killers)
     welfare: dict = field(default_factory=dict)          # (0.105.47, I7b) {short_since: tick the dead first outnumbered the free tombs} (planner_welfare)
+    moon_guard: dict = field(default_factory=dict)       # (R37 item4) cursed uid -> {squad_id, x, y, z, name, tick}: the squad stood at a door-room cell over the change (planner_moon_guard)
     beast_hunt: dict = field(default_factory=dict)       # (0.105.54) the cavern beast's kill plan: {id, name, tactic, goal, stage, since, opened, retry, squads} (planner_threats)
     lure: dict = field(default_factory=dict)             # (0.105.45) opening "x,y,z" -> {tries, opened, next_try, caught, phase}: the lure pockets (planner_lure)
     cavern_way: dict = field(default_factory=dict)       # (item3) {job, opened, rest: {job: tick}, danger_seen}: the guarded cavern way (planner_cavern_way)

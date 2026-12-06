@@ -391,6 +391,9 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         if (dug < total and (not raised or again)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or p.get("kind") in DIG_FIRST_KINDS
+                     # (R37 merge) an early (not urgent) were-cell level once anyone is cursed
+                     or (p.get("kind") == "were_cells"
+                         and bool((((s.get("threats") or {}).get("were") or {}).get("list"))))
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": 2},
                                       f"{what}: {dug} of {total} tiles dug"
@@ -399,17 +402,27 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
             # (marked raised in planner.record, once the game took it: a
             # proposal held by the cycle's limits is asked again)
         jobs = "; ".join(str(w) for w in _l(dig.get("waiting"))[:3])
+        # (R37 1b) `digging`: jobs a dwarf holds; `queued`: jobs nobody holds
+        # (an older bridge counted both as `digging`)
+        held, queued = int(dig.get("digging") or 0), int(dig.get("queued") or 0)
+        tried = rec.get("free_tried")
         # (0.105.48, K7c) never over a held or closed cavern shaft: the bridge refuses it
         shaft_shut = bool(dig.get("held")) or dig.get("shaft_open") is False
         if days >= cfg["dig_stall_furnish_days"] and dug >= 0.9 * total and dug < total and not shaft_shut:
             proposals.append(Proposal("project", {"type": "furnish_project", "project_id": p["id"], "stalled": True},
                                       f"{what}: {dug} of {total} tiles dug and none for {days} days"
                                       + (f" ({jobs})" if jobs else "") + ": furnish it without the last ones", 3))
-        elif days >= cfg["dig_stall_days"] and int(dig.get("digging") or 0) > 0 and not rec.get("freed"):
+        elif (days >= cfg["dig_stall_days"] and held + queued > 0 and not rec.get("freed")
+              and (not isinstance(tried, int) or now - tried >= cfg["dig_raise_again_days"] * TICKS_PER_DAY)):
+            taken = (f"{held} are taken" if held else "") + (" and " if held and queued else "") \
+                + (f"{queued} wait for a miner" if queued else "")
             proposals.append(Proposal("dig_jobs", {"type": "free_dig_jobs", "project_id": p["id"]},
-                                      f"{what}: no tile dug for {days} days though {dig.get('digging')} are "
-                                      "taken" + (f" ({jobs})" if jobs else "") + ": let other miners take them", 3))
-            # (0.105.33) rec["freed"] is set in planner.record once done
+                                      f"{what}: no tile dug for {days} days though {taken}"
+                                      + (f" ({jobs})" if jobs else "")
+                                      + ": let other miners take them, and renew the jobs nobody holds", 3))
+            # (0.105.33) rec["freed"] is set in planner.record once done; (R37 1b)
+            # only when a worker was let go or a job renewed: an empty answer
+            # books rec["free_tried"], asked again dig_raise_again_days on
     for k in list(seen):
         if k not in live:
             del seen[k]

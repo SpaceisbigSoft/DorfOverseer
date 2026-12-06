@@ -475,5 +475,65 @@ def _():
     assert designated() == []
 
 
+def _pocket_by_gate():
+    """(item19) their ground: a fenced patch beside the hatch (30, 25), every
+    tile of it within 5 of the gate; the rest of the surface another group.
+    The fort narrow (x 26-34), as in the 6-tiles test above."""
+    W.idx = LUA.table()
+    W.fort(24, 26, 20, 34, 30)
+    for z in range(24, 30):
+        W.set(30, 25, z, LUA.table_from({"shape": "STAIR_UP" if z == 24 else "STAIR_UPDOWN"}))
+    W.set(30, 25, 30, LUA.table_from({"shape": "STAIR_DOWN", "building": True}))
+    W.scan_inside()
+    for x in range(31, 36):
+        for y in range(23, 28):
+            W.set(x, y, 30, LUA.table_from({"group": 5}))
+
+
+def way_in_t(x, y, z=30, thirsty=None, dry=True):
+    a = {"x": x, "y": y, "z": z}
+    if thirsty is not None:
+        a["thirsty"] = thirsty
+    return B.dig_way_in(LUA.table_from(a), LUA.table_from({"year": 253, "tick": 100}), dry)
+
+
+@test("(item19) way in: ground of theirs only within 6 tiles of the gate: refused while they are not seriously thirsty")
+def _():
+    _pocket_by_gate()
+    r = way_in_t(33, 25)
+    assert not r.ok and "within 6 tiles of the gate" in r.error, dict(r)
+    orig = B.way_in_thirst
+    B.way_in_thirst = lambda g: 20000          # thirsty, under the act level
+    try:
+        r = way_in_t(33, 25)
+    finally:
+        B.way_in_thirst = orig
+    assert not r.ok and "within 6 tiles of the gate" in r.error, dict(r)
+
+
+@test("(item19) way in: the brain says seriously thirsty: a column 3+ tiles from the gate")
+def _():
+    _pocket_by_gate()
+    r = way_in_t(33, 25, thirsty=True)
+    assert r.ok and r.thirsty and r.gate_apart == 3, dict(r)
+    x, y = column_of(r)
+    assert 3 <= max(abs(x - 30), abs(y - 25)) < 6, (x, y)
+    assert designated() == [], designated()          # a dry run
+
+
+@test("(item19) way in: their thirst read by the bridge (35000+) relaxes it too; dug for real")
+def _():
+    _pocket_by_gate()
+    seen, orig = [], B.way_in_thirst
+    B.way_in_thirst = lambda g: (seen.append(g), 41000)[1]
+    try:
+        r = way_in_t(33, 25, dry=False)
+    finally:
+        B.way_in_thirst = orig
+    assert seen == [5], seen
+    assert r.ok and r.thirsty == 41000 and r.project_id == 1, dict(r)
+    assert all(max(abs(t.x - 30), abs(t.y - 25)) >= 3 for t in W.idx.values() if t.designated), designated()
+
+
 if __name__ == "__main__":
     finish()

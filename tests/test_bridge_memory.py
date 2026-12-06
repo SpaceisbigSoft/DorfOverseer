@@ -174,7 +174,7 @@ def _():
     for absent in ("supplies", "map", "jobs", "recent_announcements", "registry"):
         assert absent not in keys, absent
     daily = M.build_state(True)
-    assert daily.tier == "daily" and daily.units[1].id == 1 and daily.bridge_version == "0.105.150"
+    assert daily.tier == "daily" and daily.units[1].id == 1 and daily.bridge_version == "0.105.151"
     assert set(pulse.keys()) - {"tier"} <= set(daily.keys())
     assert daily.registry.error is not None                         # no builder here, but the section is there
     assert M.build_state(False, "survey").tier == "survey"
@@ -982,7 +982,8 @@ def _():
     local env, df, dfhack = ...
     df.death_type = {[2] = 'STRUCK_DOWN', [3] = 'SUFFOCATE'}
     local v1, v2 = {id = 5, counters = {death_id = 70}}, {id = 6, counters = {death_id = 71}}
-    local bard, dancer = {id = 9}, {id = 10}
+    -- (0.105.151 item18) a guest by DF's visitor flag (not DFHack's isVisitor, which counts the uninvited)
+    local bard, dancer = {id = 9, flags2 = {visitor = true}}, {id = 10, flags2 = {}}
     df.unit = {find = function(id) return ({[5] = v1, [6] = v2, [9] = bard, [10] = dancer})[id] end}
     df.incident = {find = function(id) return ({[70] = {death_cause = 2, criminal = 9},
                                                 [71] = {death_cause = 3, criminal = 10}})[id] end}

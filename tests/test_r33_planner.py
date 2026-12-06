@@ -236,7 +236,7 @@ def _():
     p2 = []
     rule(s2, m, cfg, [proj], p2, [])
     assert [p.rule for p in p2] == ["dig_jobs"], "held, so asked again"
-    record([(p2[0], {"ok": True})], s2, m)
+    record([(p2[0], {"ok": True, "freed": 3, "renewed": 0})], s2, m)     # (R37 1b) something freed
     assert m.dig_seen["7"].get("freed")
     p3 = []
     rule(s2, m, cfg, [proj], p3, [])

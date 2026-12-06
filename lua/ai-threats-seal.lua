@@ -9,7 +9,7 @@
 -- reach.
 
 if not PART_LOCALS then qerror('ai-threats-seal is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-seal'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, okey, watcher_held, lure_open_ids, insane_held, citizens = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids, PART_LOCALS.insane_held, PART_LOCALS.citizens   -- (0.105.119) the hub's and earlier parts' locals
 
@@ -201,6 +201,38 @@ local function raise_way_bridges(ids, rec, dry_run)
     return raised, failed
 end
 
+-- (item12) The recall alone: a great beast below the fort hasn't seen, one
+-- that can't walk to the dwarves (C 5 Dec: Knotechoes hidden in Cavern2,
+-- planters at work in Cavern1 for 14 days; when it could reach them the seal
+-- was refused for them and three were killed). Every citizen on a cavern
+-- tile is called up (the recall burrow) and nothing is locked: nobody shut
+-- out, no wait begun. The plan is kept (recall_only) so the recall isn't
+-- released as planless; the watcher leaves it be; the planner renews it each
+-- cycle, opens it (seal_cavern open: nothing sealed, the recall released)
+-- once no great beast is left, or replaces it with a real seal.
+function recall_only(d, rec, layer, t, z1, z2, dry_run)
+    if rec and not rec.opening then
+        return {ok = false, rejected = true, nothing_to_do = true, recall_only = true,
+                error = 'the ways into the caverns are sealed already: no recall alone'}
+    end
+    local below = citizens_in_caverns(z1, z2)
+    local cr = {ok = true, added = 0}
+    if #below > 0 then
+        local okr, r = pcall(function() return reqscript('ai-cavern-recall').call_up(below, dry_run) end)
+        cr = okr and type(r) == 'table' and r or {ok = false, error = tostring(r):sub(1, 120)}
+    end
+    if not dry_run then
+        local prev = d.seal_plan
+        d.seal_plan = {layer = layer, z1 = z1, z2 = z2, recall = true, recall_only = true, tick = t}
+        d.seal_wait = nil          -- a real seal later waits on its own
+        save_state(d)
+        if type(prev) == 'table' and not prev.recall_only then pcall(seal_watch_stop, 'recall only') end
+    end
+    return {ok = cr.ok ~= false, recall_only = true, below = #below, called_up = cr.added, names = cr.names,
+            members = cr.members, recall_error = cr.error, dry_run = dry_run or nil,
+            error = cr.ok == false and ('the recall failed: ' .. tostring(cr.error)) or nil}
+end
+
 -- (r138 G2) opts: {shut_out (the far-side refusal skipped: whoever is below
 -- is let back in by their gate once no great danger is in the caverns),
 -- beast_zs = {{z1, z2}, ...} and beast_ids (the far side per layer:
@@ -297,6 +329,7 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
         return {ok = true, unlocked = n, layer = layer, watcher_kept = kept > 0 and kept or nil, dry_run = dry_run or nil,
                 bridges_held = left and true or nil}
     end
+    if opts.recall_only then return recall_only(d, rec, layer, t, z1, z2, dry_run) end
     if not dry_run and not opts.watcher then
         -- (fix2way, re-verify #3) a wait left by a plan gone or stale (the AI halted, the
         -- brain away, a reload) is no wait for this beast's dwarves: it runs from now
@@ -815,6 +848,10 @@ function seal_watch_beat()
         return {skipped = why}
     end
     if t - (tonumber(plan.tick) or t) > SEAL_PLAN_STALE then return drop('the seal plan is stale') end
+    if plan.recall_only then            -- (item12) nothing to lock: the planner keeps it
+        seal_watch_stop('recall only')
+        return {skipped = 'recall only'}
+    end
     local in_place = seal_in_place(rec)
     if in_place and t - (SEAL_WATCH.full or -1e9) < SEAL_WATCH_FULL then return {skipped = 'in place'} end
     local hit = seal_watch_danger(plan)
@@ -875,7 +912,7 @@ function recall_report(d)
     if not st.on then
         return {on = false, last = st.last}
     end
-    if not why and not seal_halted() and not seal_watch_alive() then
+    if not why and not plan.recall_only and not seal_halted() and not seal_watch_alive() then
         pcall(seal_watch_start)          -- (a reload: the watcher runs again and judges the plan)
     end
     if why then

@@ -21,6 +21,12 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
     TIMEOUT_TRIES): no failure booked for Needs you, the rule's wait short."""
     from planner_entrance_spots import _action_spot     # (0.105.148 B3) the spot the action carried
     t = a.get("type")
+    if t == "display_artifact" and not a.get("dry_run"):
+        from planner_artifacts import note_display_result     # (item16) a new job each time, never shown
+        note_display_result(a, r, state, memory, now)
+    if t == "place_siege_shop" and not a.get("dry_run"):
+        from planner_siege_search import note_siege_search    # (item16) "still looking" in a row: backs off
+        note_siege_search(memory, r, now)
     if brief:
         rule_ = {"make_pasture": "new_pasture", "farm_plots": "farms", "found_fort": "found"}.get(
             t, "extra_well" if t == "place_well" and a.get("extra") else "well" if t == "place_well"
@@ -53,6 +59,11 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                                                        "food_units", "well_tiles", "dry", "widened_for_drink",
                                                        "water_short")
                                     if sh.get(k) is not None}}
+        # (item15) the fort as it was at this fill, for the redraw's "changed since"
+        from planner_shelter_refresh import shelter_sig
+        from planner_switch import wall_now
+        memory.shelter_supply["sig"] = shelter_sig(state if isinstance(state, dict) else {})
+        memory.shelter_supply["wall"] = wall_now(state)
     # (r9, audit A7 #20) the shelter couldn't be drawn as the alarm sounded:
     # booked, so _shelter_supply_rule draws it again next cycle and says why
     if t == "civ_alert" and a.get("on") is True and r.get("shelter_error"):

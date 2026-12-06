@@ -813,7 +813,53 @@ function fill_shelter(b, only)
         local r = reqscript('ai-mood-help').add_mood_spots(b, false)
         if r and (r.added or 0) > 0 then n = n + r.added; info.mood_tiles = r.added end
     end)
+    -- (R37 item6) an open were_cells level's tiles too, while a curse is
+    -- known or the level is urgent (add_were_cells), the margins kept
+    local okw, wr = pcall(add_were_cells, b, open, false)
+    if okw and type(wr) == 'table' and (wr.levels or 0) > 0 then
+        n = n + (wr.added or 0)
+        info.were_tiles, info.were_excluded = wr.added, wr.excluded
+    end
     return n, info
+end
+
+-- (R37 item6) "cells before the curse". F, 5 Dec: the civilian alarm was up
+-- 48 days (tick 278213-335720) and in exactly that window the urgent
+-- were_cells level (project 43) sat at "0 of 32 tiles dug, none for 47
+-- days", its dig jobs waiting "no worker": the miners were held in the
+-- shelter. Six cursed dwarves changed and killed; the cells were dug once
+-- the alarm ended. So while a cursed citizen is known (or a were_cells level
+-- is urgent), the open were_cells levels' own tiles (ai-werecells
+-- level_tiles: the level, the corridor to it, its builds and its stair) go
+-- in the AI shelter, all but those the shelter leaves out: within the
+-- margin of (or on the stair of) an entrance not shut (near_entrance, the
+-- same rule as fill_shelter's), or open to the sky. No other project's.
+-- (the rule's own code: ai-werecells add_to_shelter)
+-- near_entrance for it: whether a tile is in an open entrance's margin
+function shelter_near_entrance(open, x, y, z)
+    return (near_entrance(open, x, y, z))
+end
+
+-- add_to_shelter's: nil open reads the open entrances now
+function add_were_cells(b, open, dry_run)
+    return reqscript('ai-werecells').add_to_shelter(b, open, dry_run)
+end
+
+-- (R37 item6) the same while the alarm is up and the AI shelter is its
+-- burrow (a were_cells level started under the alarm: act_start_project;
+-- the alarm re-sounded on a shelter drawn within the day: refresh_shelter_due).
+-- nil: no alarm, or not the AI's shelter.
+function were_cells_to_shelter(dry_run)
+    local oka, idx = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
+    if not (oka and type(idx) == 'number' and idx ~= 0) then return nil end
+    local b = find_burrow(SHELTER_NAME)
+    if not b then return nil end
+    local mine = false
+    pcall(function()
+        for _, id in ipairs(civ_alert().burrows) do if id == b.id then mine = true end end
+    end)
+    if not mine then return nil end
+    return add_were_cells(b, nil, dry_run)
 end
 
 -- (0.105.26) Entrances open now that were shut (or not yet known) when the
@@ -863,6 +909,7 @@ function shelter_result(r, info)
     r.surface_mode, r.ai_hall_tiles, r.short = info.surface_mode, info.ai_hall_tiles, info.short
     r.levels = info.levels                                   -- (0.105.45) the AI's pick, when there is one
     r.mood_tiles = info.mood_tiles                           -- (0.105.47, J1) a strange mood's tiles added
+    r.were_tiles, r.were_excluded = info.were_tiles, info.were_excluded   -- (R37 item6) the were cells' tiles added, left out
     return r
 end
 
@@ -937,8 +984,12 @@ function refresh_shelter_due(force)
         if t and now and b and okb and blocks > 0 and now >= t and now - t < SHELTER_REDRAW_TICKS then
             -- (0.105.47, J1) not drawn again, but a mood that began since gets its tiles
             local okm, mr = pcall(function() return reqscript('ai-mood-help').add_mood_spots(b, false) end)
+            -- (R37 item6) and an open were_cells level started since (the alarm sounds next)
+            local okw, wr = pcall(add_were_cells, b, nil, false)
+            local were = okw and type(wr) == 'table' and (wr.levels or 0) > 0
             return {refreshed = false, drawn_ticks_ago = now - t,
-                    mood_tiles = okm and mr and (mr.added or 0) > 0 and mr.added or nil}
+                    mood_tiles = okm and mr and (mr.added or 0) > 0 and mr.added or nil,
+                    were_tiles = were and wr.added or nil, were_excluded = were and wr.excluded or nil}
         end
     end
     return refresh_shelter()
@@ -990,11 +1041,17 @@ function cover_cut_off(b)
         end
     end)
     if not ok or not any then return 0, 0 end
-    local added, people = 0, 0
+    local added, people, how, spots = 0, 0, {}, nil
     for _, u in ipairs(dfhack.units.getCitizens()) do
         local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
         if okg and g and g > 0 and not groups[g] then
             people = people + 1
+            -- (item19) and a drink source of theirs, else free to roam (ai-society-burrows cut_off_drink)
+            if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end
+            local okd, k, n = pcall(function()
+                return reqscript('ai-society-burrows').cut_off_drink(b, u.pos, g, CUT_OFF_RADIUS, spots or nil)
+            end)
+            if okd and k then how[k] = (how[k] or 0) + 1; added = added + (tonumber(n) or 0) end
             for dy = -CUT_OFF_RADIUS, CUT_OFF_RADIUS do
                 for dx = -CUT_OFF_RADIUS, CUT_OFF_RADIUS do
                     local p = xyz2pos(u.pos.x + dx, u.pos.y + dy, u.pos.z)
@@ -1006,7 +1063,7 @@ function cover_cut_off(b)
             groups[g] = true
         end
     end
-    return added, people
+    return added, people, how
 end
 
 -- (r1 g3) The shelter's water test: the civilians its water serves (drink
@@ -1090,12 +1147,13 @@ function refresh_shelter()
                 error = okd and 'the redraw found no inside tiles to shelter in'
                     or 'the redraw failed: ' .. tostring(n):sub(1, 120)}
     end
-    local okc, cut_tiles, cut_people = pcall(cover_cut_off, b)
+    local okc, cut_tiles, cut_people, cut_how = pcall(cover_cut_off, b)
     if okc and (cut_people or 0) > 0 then n = n + (cut_tiles or 0) end
     shelter_drawn(n, info)
     local r = shelter_result({refreshed = true, tiles = n, blocks_before = before}, info)
     if widened then r.widened_for_drink = true end
     if okc and (cut_people or 0) > 0 then r.cut_off_covered = cut_people; r.cut_off_tiles = cut_tiles end
+    if okc and type(cut_how) == 'table' and next(cut_how) then r.cut_off_drink = cut_how end   -- (item19)
     -- still none (drink near an open entrance only, or none in the fort):
     -- the planner's thirst rule lowers the AI's alarm rather than hold them dry
     if (tonumber(info.drink_units) or 0) <= 0 and (tonumber(info.well_tiles) or 0) <= 0 then r.dry = true end
@@ -1152,7 +1210,7 @@ SOCIETY_PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = 
 PARTS = {'animals', 'needs', 'posts'}
 -- each part marks the version it came with; started afresh at each load, so a
 -- part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-society'] = '0.105.150'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-society'] = '0.105.151'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

@@ -43,7 +43,8 @@
      "y": 10,
      "z": 158
     },
-    "size": 5000
+    "size": 5000,
+    "walk_group": 1
    }
   },
   "threats_that_can_reach_dwarves": 1,

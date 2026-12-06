@@ -8,7 +8,7 @@
 -- and a name swapped there reaches this file.
 
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-ammo is a part of ai-military-gear; run ai-military-gear') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-ammo'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-ammo'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, M, fort_squads, memo, eq_ids, gear_items, vec_remove, vec_add, is_ranged_spec = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.M, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.memo, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.is_ranged_spec   -- (r8) handed on by the files before
 
@@ -130,6 +130,132 @@ function quiver_report()
         end
     end
     out.quivers_free = #free_quivers(quiver_claims())
+    return out
+end
+
+-- (item14) Each crossbow soldier on the map, place by place: where the
+-- crossbow on his weapon entry is, where his quiver is, the bolts in it, and
+-- whether this month's schedule has him on duty. 5 Dec, A/B/E/F: 10-12
+-- crossbows, 10 crossbow places, 4-8 quivers given, ranged_armed and
+-- quivers_carried 0 (C and D, same code: 10 and 8-9), and the counts alone
+-- can't say off duty (DF's staggered months off; gear put away) from gear
+-- left on a raid, out of reach or never fetched.
+-- where: 'held' (the soldier; ':Mode' when not wielded as a weapon), 'other
+-- unit', 'in a bin', 'in a building', 'in a job', 'on the ground', 'off the
+-- map' (removed), 'gone', else 'elsewhere'; '+forbidden', '+unreachable'.
+local function item_where(it, u)
+    if not it then return 'gone' end
+    local f = it.flags or {}
+    if f.removed then return 'off the map' end
+    local w
+    if f.in_inventory then
+        local okh, h = pcall(dfhack.items.getHolderUnit, it)
+        if okh and h then
+            if u and h.id == u.id then
+                w = 'held'
+                pcall(function()
+                    for _, inv in ipairs(u.inventory) do
+                        if inv.item.id == it.id then
+                            local m = inv_mode_name(inv.mode)
+                            if m ~= 'Weapon' then w = 'held:' .. tostring(m) end
+                        end
+                    end
+                end)
+            else
+                w = 'other unit'
+            end
+        else
+            local okc, c = pcall(dfhack.items.getContainer, it)
+            w = (okc and c) and 'in a bin' or 'elsewhere'
+        end
+    elseif f.in_building then w = 'in a building'
+    elseif f.in_job then w = 'in a job'
+    elseif f.on_ground then w = 'on the ground'
+    else w = 'elsewhere' end
+    if f.forbid then w = w .. '+forbidden' end
+    if w:sub(1, 4) ~= 'held' and u then
+        pcall(function()
+            local ux, uy, uz = dfhack.units.getPosition(u)
+            local ix, iy, iz = dfhack.items.getPosition(it)
+            if ux and ix and not dfhack.maps.canWalkBetween(xyz2pos(ux, uy, uz), xyz2pos(ix, iy, iz)) then
+                w = w .. '+unreachable'
+            end
+        end)
+    end
+    return w
+end
+
+-- this month's orders for the place: 'train', 'order' (another), 'none'
+-- (no order takes him: off duty this month), nil unreadable
+local function month_duty(sq, pi)
+    local ok, r = pcall(function()
+        local idx = sq.cur_routine_idx
+        local month = math.floor(df.global.cur_year_tick / 33600)
+        local mo = nil
+        pcall(function() mo = sq.schedule.routine[idx].month[month] end)
+        if mo == nil then mo = sq.schedule[idx][month] end
+        local r = 'none'
+        for _, so in ipairs(mo.orders) do
+            local okp, mine = pcall(function() return so.positions[pi] end)
+            if not okp or mine ~= false then
+                local okt, ty = pcall(function() return so.order:getType() end)
+                r = (okt and ty == df.squad_order_type.TRAIN and r ~= 'order') and 'train' or 'order'
+            end
+        end
+        return r
+    end)
+    return ok and r or nil
+end
+
+function ranged_report()
+    local out = {why = {}, detail = {}}
+    local fort = U.fort_entity()
+    if not fort then return out end
+    for _, sid in ipairs(fort.squads) do
+        local sq = df.squad.find(sid)
+        local units = 0
+        pcall(function()
+            for _, a in ipairs(sq.ammo.ammunition) do
+                for _, id in ipairs(a.assigned) do
+                    pcall(function() units = units + (df.item.find(id):getStackSize() or 1) end)
+                end
+            end
+        end)
+        for pi, pos in ipairs(sq and sq.positions or {}) do
+            if pos.occupant ~= -1 and ranged_place(pos) and soldier_here(pos) then
+                local hf = df.historical_figure.find(pos.occupant)
+                local u = hf and df.unit.find(hf.unit_id)
+                local xb = 'none given'
+                pcall(function()
+                    for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+                        if is_ranged_spec(spec, true) then
+                            for _, id in ipairs(spec.assigned) do xb = item_where(df.item.find(id), u) end
+                        end
+                    end
+                end)
+                local qv, bolts = 'none given', nil
+                pcall(function()
+                    local qid = pos.equipment.quiver
+                    if qid ~= nil and qid ~= -1 then
+                        local it = df.item.find(qid)
+                        qv = item_where(it, u)
+                        bolts = 0
+                        for _, a in ipairs(dfhack.items.getContainedItems(it)) do
+                            bolts = bolts + (a:getStackSize() or 1)
+                        end
+                    end
+                end)
+                local duty = month_duty(sq, pi) or '?'
+                for _, k in ipairs({'crossbow ' .. xb, 'quiver ' .. qv, 'duty ' .. duty}) do
+                    out.why[k] = (out.why[k] or 0) + 1
+                end
+                if #out.detail < 12 then
+                    table.insert(out.detail, ('squad %d place %d: duty %s, crossbow %s, quiver %s, %s bolts in it, squad bolts %d')
+                        :format(sid, pi, duty, xb, qv, tostring(bolts or '-'), units))
+                end
+            end
+        end
+    end
     return out
 end
 

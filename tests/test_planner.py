@@ -1760,7 +1760,7 @@ def _():
     def acts(done=False):
         got = [x for x in plan(copy.deepcopy(s), m)[0] if x.action.get("type") in ("free_dig_jobs", "furnish_project")]
         if done:            # (0.105.33) marked "freed" in record(), once done
-            record([(x, {"ok": True}) for x in got if x.action["type"] == "free_dig_jobs"], s, m)
+            record([(x, {"ok": True, "freed": 1}) for x in got if x.action["type"] == "free_dig_jobs"], s, m)
         return [x.action for x in got]
     assert acts() == []                                          # first look: progress noted
     s["date"]["tick"] += 28 * 1200
@@ -7496,7 +7496,11 @@ def _():
     c = by_rule(plan(s, Memory())[0], "cloth")
     assert c and c[0].action == {"type": "work_order", "recipe": "weave_plant_cloth", "amount": 5}, c
     s["orders"] = [{"id": 6202, "recipe": "weave_plant_cloth", "amount_left": 5, "by_ai": True}]   # (0.104.123) no job made
-    c = by_rule(plan(s, Memory())[0], "cloth")
+    assert not by_rule(plan(s, Memory())[0], "cloth"), "(item17b) a fresh order isn't stalled"
+    mw = Memory()
+    mw.order_watch["6202"] = {"left": 5, "since": abs_tick(s) - 5 * TICKS_PER_DAY, "by_ai": True,
+                              "what": "weave_plant_cloth"}
+    c = by_rule(plan(s, mw)[0], "cloth")
     assert c and c[0].action["recipe"] == "process_plants" and "isn't fit for the loom" in c[0].reason, c
     s["orders"][0]["jobs"] = {"n": 1, "working": 1}                                                  # weaving: fine
     assert not by_rule(plan(s, Memory())[0], "cloth")

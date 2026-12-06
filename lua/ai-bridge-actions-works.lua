@@ -11,7 +11,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-works is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.150'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-works'] = '0.105.151'   -- bumped with BRIDGE_VERSION
 
 -- (0.99.7) Soldiers who don't pick up their uniforms: DFHack's
 -- uniform-unstick frees items assigned to one soldier but held by another
@@ -234,6 +234,12 @@ function act_seal_cavern(a)
             table.insert(ids, whole_number(id))
         end
     end
+    for _, k in ipairs({'recall', 'recall_only'}) do
+        if a[k] ~= nil and type(a[k]) ~= 'boolean' then return reject('seal_cavern: ' .. k .. ' is true or false') end
+    end
+    if (a.recall_ticks ~= nil and not whole_number(a.recall_ticks)) or (a.recall_near ~= nil and not whole_number(a.recall_near)) then
+        return reject('seal_cavern: recall_ticks and recall_near are whole numbers')
+    end
     -- (r140 G7) destroyer: the name of a building destroyer the seal is against (its door may not hold)
     if a.destroyer ~= nil and type(a.destroyer) ~= 'string' and type(a.destroyer) ~= 'boolean' then
         return reject('seal_cavern: destroyer is a name or true')
@@ -243,7 +249,13 @@ function act_seal_cavern(a)
                                                a.openings == true,
                                                {shut_out = a.shut_out == true, beast_zs = zs, beast_ids = ids,
                                                 destroyer = (a.destroyer ~= false and a.destroyer ~= nil)
-                                                    and tostring(a.destroyer):sub(1, 80) or nil})
+                                                    and tostring(a.destroyer):sub(1, 80) or nil,
+                                                -- (item12) the recall reaches the seal (it was dropped here:
+                                                -- C 5 Dec "not sealed while a dwarf is on the far side", nobody called up)
+                                                recall = a.recall == true or nil,
+                                                recall_ticks = whole_number(a.recall_ticks) or nil,
+                                                recall_near = whole_number(a.recall_near) or nil,
+                                                recall_only = a.recall_only == true or nil})
 end
 
 -- (0.104.168) Infected dwarves DF asks no treatment for, put to rest in a

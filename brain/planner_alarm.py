@@ -67,6 +67,14 @@ ALARM_CONFIG = {
     # (fix149) and held so at most max(cavern_alarm_max_days game days, this many
     # REAL seconds) from the cause's first raise: then the all clear may lower it
     "alarm_cavern_max_s": 3600,
+    # (item15) after the AI lowered the alarm, enemies in reach raise it again
+    # no sooner than this many game ticks AND real seconds after (both must
+    # pass), unless one is a real emergency (reach_near: within
+    # reach_alarm_near_tiles of a dwarf or inside; reach_never_capped: a great
+    # danger, a building destroyer, one within near_threat_tiles). B (5 Dec):
+    # up and down 4 times an hour, each raise for one far enemy
+    "alarm_rehold_ticks": 2 * TICKS_PER_DAY,
+    "alarm_rehold_s": 1800,
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -175,6 +183,12 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
         return
+    if signal and not alert_on and not sw.held:
+        why = _rehold(s, memory, cfg, sw, ons)
+        if why:
+            proposals[:] = [p for p in proposals if p not in ons]
+            notes.append(why)
+            return
     if not sw.held:
         sw.expect(None, ON if signal else OFF)          # record() books the flip that went
         return
@@ -182,6 +196,49 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     proposals[:] = [p for p in proposals if p not in gone]
     notes.append(f"the alarm stays {'down' if alert_on is False else 'up'} a while yet: it changed a moment ago "
                  f"({sw.held_words()}); it would have gone {'up' if signal else 'down'}: {gone[0].reason[:80]}")
+
+
+def _reach_ids(s: dict) -> list:
+    o = s.get("others_on_map") if isinstance(s.get("others_on_map"), dict) else {}
+    return [t.get("id") for t in o.get("threats") or []
+            if isinstance(t, dict) and t.get("id") is not None and t.get("can_reach_dwarves") is not False]
+
+
+def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
+    """(item15) Why a raise for enemies in reach waits after the AI's own
+    lowering ("" if it may go): inside `alarm_rehold_ticks` game ticks or
+    `alarm_rehold_s` real seconds of it, and none of them a real emergency.
+    B (5 Dec, 0.105.150): lowered 19:47, raised 20:03 for a thief far off,
+    lowered 20:13, raised 20:57 for a weremole child: each raise a new enemy
+    nowhere near a dwarf, each sending the whole fort to the shelter. The
+    gates still shut and the squads still go for them; only the alarm waits.
+    Only the "can reach" raise is held here (the governed causes have their
+    own cooldowns; a snatcher, the walking dead... are emergencies)."""
+    if not ons or not all(alarm_cause(p.reason)[0] == "reach" for p in ons):
+        return ""
+    rec = sw.record()
+    if rec.get("on") is not False:
+        return ""                                   # the last flip on record wasn't the AI's lowering
+    last = _gov(memory).get("last_off") if isinstance(_gov(memory).get("last_off"), dict) else {}
+    now_t, now_s = abs_tick(s), wall_now(s)
+    off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
+    age_s = now_s - off_s if _num(off_s) else None
+    age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
+    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
+    t_short = age_t is not None and 0 <= age_t < least_t
+    s_short = age_s is not None and 0 <= age_s < least_s
+    if not t_short and not s_short:
+        return ""
+    ids = _reach_ids(s)
+    near = reach_near(s, cfg, ids) if ids else []
+    big = reach_never_capped(s, cfg, ids) if ids else ""
+    if near or big or enemy_within(s, _c(cfg, "reach_alarm_near_tiles")):
+        return ""                                   # a real emergency: at once
+    return (f"{ons[0].reason.split(':')[0][:80]}, none within {_c(cfg, 'reach_alarm_near_tiles')} tiles of a "
+            f"dwarf or inside: the alarm stays down a while yet (lowered "
+            f"{int(age_s) if age_s is not None else '?'} s / {(age_t or 0) // 50} game hour(s) ago; raised again "
+            f"after {int(least_s) // 60} min and {least_t // TICKS_PER_DAY} game days, or at once for one that comes "
+            "near); the gates still shut on them and the squads still go")
 
 
 def _cavern_who(reason: str) -> tuple[str, str]:
@@ -490,6 +547,7 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
             ow[on_["key"]] = float(wall)
         g["off_wall"] = dict(sorted(((k, v) for k, v in ow.items() if _num(v)), key=lambda kv: kv[1])[-20:])
         g["on"] = {}
+        g["last_off"] = {"tick": now, "wall": float(wall) if _num(wall) else None}   # (item15) _rehold
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
     if on:

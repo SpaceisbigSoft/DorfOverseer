@@ -10,9 +10,11 @@ from __future__ import annotations
 import json
 import os
 import errno
+import socket
 import subprocess
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Callable
 from pathlib import Path
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -162,11 +164,66 @@ def port_env(port: int | None) -> dict | None:
     return env
 
 
+DEFAULT_PORT = 5000          # DFHack's RPC server (dfhack-run talks to it), unless DFHACK_PORT says otherwise
+PROBE_TIMEOUT_S = 3.0      # (0.105.151 merge) Windows retries a refused localhost connect for ~2 s before it says refused; a listening port answers at once
+PROBE_AFTER_OK_S = 30.0      # a call answered this recently: the game is up, no probe
+_REAL_RUN = subprocess.run   # (item18) a test that fakes subprocess.run gets no probe
+
+
+def port_listening(port: int, timeout: float = PROBE_TIMEOUT_S) -> bool | None:
+    """(item18) Is DFHack's RPC port listening on this PC? True, False (the
+    connection refused: nothing there, the game closed), or None (the probe
+    itself failed or timed out: unknown, the caller spawns dfhack-run as
+    before). C, 5 Dec: dfhack-run spawned while DF was closed (planned
+    restarts every 3 h, resets) crashed in MSVCP140: 80 Windows crash reports."""
+    try:
+        with socket.create_connection(("127.0.0.1", int(port)), timeout=timeout):
+            return True
+    except ConnectionRefusedError:
+        return False
+    except (OSError, ValueError):
+        return None
+
+
 @dataclass
 class DFHack:
     dfhack_run: Path
     timeout_s: float = 10.0
     port: int | None = None             # (0.105.1) config "dfhack_port"; None: DFHack's default
+    # (item18) port -> True/False/None (port_listening); "auto": the real probe
+    # unless subprocess.run is faked (tests); None: never probed
+    port_probe: Callable | str | None = "auto"
+    _ok_at: float | None = field(default=None, repr=False, compare=False)
+
+    def probe_port(self) -> int:
+        """The port dfhack-run will talk to: config's, else DFHACK_PORT, else 5000."""
+        if self.port:
+            return int(self.port)
+        try:
+            v = int(os.environ.get("DFHACK_PORT") or 0)
+        except ValueError:
+            v = 0
+        return v if 0 < v < 65536 else DEFAULT_PORT
+
+    def game_down(self) -> bool:
+        """(item18) True only when the probe says nothing listens on DFHack's
+        port (never on a probe error: fail open). Skipped while a call answered
+        in the last PROBE_AFTER_OK_S (each probe is a connection DFHack's server
+        drops), when dfhack-run is missing (NotStarted says that), and when
+        subprocess.run is faked and no probe was given."""
+        probe = self.port_probe
+        if probe == "auto":
+            probe = port_listening if subprocess.run is _REAL_RUN else None
+        if not callable(probe):
+            return False
+        if self._ok_at is not None and 0 <= time.monotonic() - self._ok_at < PROBE_AFTER_OK_S:
+            return False
+        try:
+            if not Path(self.dfhack_run).exists():
+                return False
+            return probe(self.probe_port()) is False
+        except Exception:
+            return False
 
     @classmethod
     def from_config(cls, path: Path = CONFIG_PATH) -> "DFHack":
@@ -190,6 +247,13 @@ class DFHack:
         timeout: this call's own limit (the full report at a low frame rate
         takes longer than a command); default the config's timeout_s."""
         limit = timeout or self.timeout_s
+        if self.game_down():
+            # (item18) nothing listens on DFHack's port: dfhack-run is not spawned
+            # (it crashed in MSVCP140 with the game closed, 80 crash reports on 5 Dec)
+            raise GameNotRunning(
+                "Dwarf Fortress isn't running (nothing listens on DFHack's port "
+                f"{self.probe_port()}). Start it from the DFHack entry in Steam."
+            )
         try:
             proc = subprocess.run(
                 [str(self.dfhack_run), *args],
@@ -201,6 +265,7 @@ class DFHack:
                 env=port_env(self.port),        # (0.105.1) this folder's game, when two run
             )
         except subprocess.TimeoutExpired as e:
+            self._ok_at = None              # (item18) probe again before the next spawn
             raise NoAnswer(f"DFHack did not answer within {limit}s") from e
         except OSError as e:
             # (0.100) Windows couldn't start it (the program gone mid-run, a
@@ -218,6 +283,7 @@ class DFHack:
         # 0xC0000005, an access violation, with no output: seen Oct 23)
         if ((proc.returncode == 2 and "Could not connect" in output)
                 or (proc.returncode in ACCESS_VIOLATION and not output.strip())):
+            self._ok_at = None              # (item18) probe again before the next spawn
             raise GameNotRunning(
                 "Dwarf Fortress isn't running (or DFHack isn't loaded). "
                 "Start it from the DFHack entry in Steam."
@@ -226,6 +292,7 @@ class DFHack:
             raise DFHackError(
                 f"dfhack-run exited with code {proc.returncode}:\n{output.strip()}"
             )
+        self._ok_at = time.monotonic()      # (item18) the game answered: no probe for a while
         return output
 
     def run_json(self, *args: str, timeout: float | None = None) -> dict:

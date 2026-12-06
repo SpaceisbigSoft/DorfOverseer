@@ -78,6 +78,7 @@ _DEFENCE_RULES = {
     "threat_alert", "alerts", "gate", "gates", "gate_guard", "gate_doors", "gate_lever", "gate_parts", "gate_jobs",
     "gate_stuck", "gate_dogs", "mechanism_stock", "entrances", "cavern_openings", "cavern_scan", "seal_cavern", "destroyer_gate",
     "intruder_guard", "thief_watch", "traps", "cages", "near_gates", "near_gates_refresh", "fire_guard", "moon_cell",
+    "moon_guard",   # (R37 item4) a squad stood at a cursed dwarf's door-room cell over the change
     "were_cells",   # (0.105.115 item24) werebeast cells behind drawbridges: the level and its links
     "cavern_way_shut",   # (item3) the guarded cavern way's gate shut for a danger
     "cavern_way_plug", "cavern_way_plug_now",   # (G1) the cavern way walled shut while no drawbridge works

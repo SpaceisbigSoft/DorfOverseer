@@ -8,7 +8,7 @@
 -- and a name swapped there reaches this file.
 
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-kit is a part of ai-military-gear; run ai-military-gear') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-kit'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-kit'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, fort_squads, eq_ids, gear_items, claimed_items, free_gear, vec_remove, vec_add, item_fits = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.claimed_items, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.item_fits   -- (r8) handed on by the files before
 
@@ -220,6 +220,10 @@ function army_gear(out)
     local okq, q = pcall(quiver_report)
     if okq and q then
         for k, v in pairs(q) do out[k] = v end
+    end
+    local okr, rr = pcall(ranged_report)         -- (item14) each crossbow place's crossbow, quiver, duty
+    if okr and rr and next(rr.why) then
+        out.ranged_why, out.ranged_detail = rr.why, rr.detail
     end
     local okf, fl = pcall(flask_report)          -- (0.105.26)
     if okf and fl then

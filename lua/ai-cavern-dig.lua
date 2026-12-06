@@ -1,0 +1,99 @@
+-- (item16) The cavern way's dig: a cell quickfort refuses counts blocked.
+--
+-- Fort B (0.105.150): "the dig at elevation 34: quickfort would not mark it"
+-- every 14-20 minutes, the same level each time: ai-cavern-way's dig step
+-- asks quickfort for a level's cells together and gave up on the whole level
+-- when it would not mark them all. Here a refused level is tried cell by
+-- cell: the cells it takes are marked (the dig goes on), the ones it refuses
+-- are kept blocked (the way's search keeps off them: forbid()); after
+-- MAX_REFUSALS refused digs of one plan it is given up (no way: looked for
+-- again after the way's REFUSED_RETRY, away from the blocked cells) while
+-- nothing of it is built (its lever), else only the cells it takes are marked.
+--
+--   blocked(x, y, z)                    why the way's search keeps off this tile, or nil
+--   refused(d, cells, z, dry_run, t, off)  the dig step's answer for a level quickfort refused
+--@ module = true
+
+SITE_KEY = 'ai-overseer/cavern-dig'
+MAX_REFUSALS = 3            -- refused digs of one plan: then it is given up and the way looked for again
+BLOCKED_MAX = 64            -- blocked tiles kept (the oldest go)
+
+local function U() return reqscript('ai-util') end
+local function B() return reqscript('ai-builder') end
+local function CW() return reqscript('ai-cavern-way') end
+
+local function load() local s = U().site_get(SITE_KEY, {}); return type(s) == 'table' and s or {} end
+local CACHE, CACHE_AT = nil, nil      -- blocked() is asked for every tile of the way's search: read once a second
+local function save(s) U().site_put(SITE_KEY, s); CACHE = nil end
+local function key(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
+
+function blocked(x, y, z)
+    local c = os.clock()
+    if not CACHE or not CACHE_AT or c - CACHE_AT > 1 or c < CACHE_AT then CACHE, CACHE_AT = load(), c end
+    local s = CACHE
+    if type(s.blocked) == 'table' and s.blocked[key(x, y, z)] then
+        return 'quickfort refused to mark it for the way\'s dig'
+    end
+    return nil
+end
+
+local function block(s, x, y, z)
+    s.blocked = type(s.blocked) == 'table' and s.blocked or {}
+    s.order = type(s.order) == 'table' and s.order or {}
+    local k = key(x, y, z)
+    if not s.blocked[k] then
+        s.blocked[k] = true
+        table.insert(s.order, k)
+        while #s.order > BLOCKED_MAX do s.blocked[table.remove(s.order, 1)] = nil end
+    end
+end
+
+-- d: the way's record (d.plan, d.started); cells: the level's cells as offsets
+-- from the stair's top {x, y, text}; z: the level; off: the elevation offset
+function refused(d, cells, z, dry_run, t, off)
+    off = tonumber(off) or 0
+    local top = d.plan.top
+    local good, bad = {}, {}
+    for _, c in ipairs(cells) do
+        local ok = B().qf_try('dig', {c}, z, top.x, top.y, true, 1, false)
+        table.insert(ok and good or bad, c)
+    end
+    local res = {ok = false, error = ('the dig at elevation %d: quickfort would not mark %d of its %d cell(s)')
+        :format(z + off, #bad, #cells), refused_cells = #bad}
+    if dry_run then res.dry_run = true; return res end
+    local s = load()
+    if s.plan ~= d.started then s.plan, s.refusals = d.started, 0 end
+    s.refusals = (tonumber(s.refusals) or 0) + 1
+    for _, c in ipairs(bad) do
+        local x, y = top.x + c.x, top.y + c.y
+        block(s, x, y, z)
+        if c.text == 'j' then block(s, x, y, z - 1) end    -- the stair's top: its column refused too
+    end
+    res.refusals = s.refusals
+    if s.refusals >= MAX_REFUSALS and d.lever == nil and d.bridge_lever == nil then     -- nothing built yet
+        save(s)
+        -- the plan given up: the way's marks taken off, looked for again later away from the blocked tiles
+        pcall(function()
+            for _, c in ipairs(CW().plan_cells(d.plan)) do
+                local f = dfhack.maps.getTileFlags(c.x, c.y, c.z)
+                if f and f.dig ~= df.tile_dig_designation.No then
+                    f.dig = df.tile_dig_designation.No
+                    local blk = dfhack.maps.getTileBlock(c.x, c.y, c.z)
+                    if blk then blk.flags.designated = true end
+                end
+            end
+        end)
+        local why = ('quickfort refused its dig %d times (elevation %d)'):format(s.refusals, z + off)
+        U().site_put(CW().SITE_KEY, {refused = {why = why, tick = t}})
+        res.rejected, res.refused, res.given_up = true, true, true
+        res.error = res.error .. ': the way is given up and looked for again later, away from the refused tiles'
+        return res
+    end
+    if #good > 0 and B().qf_try('dig', good, z, top.x, top.y, false, #good, false) then
+        res.ok, res.stage, res.marked = true, 'dig', #good
+        res.note = res.error .. ' (blocked; the rest marked)'
+        res.error = nil
+    end
+    save(s)
+    return res
+end

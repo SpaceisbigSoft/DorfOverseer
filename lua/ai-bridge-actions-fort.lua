@@ -10,7 +10,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-fort is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.105.150'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.105.151'   -- bumped with BRIDGE_VERSION
 
 -- DFHack's own work-order libraries (conditioned orders, e.g. smelting
 -- whenever bars run low). Only these ones.
@@ -303,7 +303,7 @@ end
 function act_unstick_gate(a)
     local id, step = whole_number(a.id), int_in(a.step, 1, 3)
     if not id or not step then return reject('unstick_gate needs id and step 1-3') end
-    return reqscript('ai-gates').unstick_gate(id, step, a.dry_run == true, a.cavern_ok == true)
+    return reqscript('ai-gates').unstick_gate(id, step, a.dry_run == true, a.cavern_ok == true, a.rescue == true)
 end
 
 function act_arm_gates(a) return reqscript('ai-gates').arm() end
@@ -580,7 +580,9 @@ function act_dig_way_in(a)
     end
     local x, y, z = int_in(a.x, 0, 1000), int_in(a.y, 0, 1000), int_in(a.z, 0, 1000)
     if not x or not y or not z then return reject('dig_way_in needs x, y, z (where the stranded stand)') end
-    return reqscript('ai-builder').dig_way_in({x = x, y = y, z = z}, get_date(), a.dry_run == true)
+    -- (item19) thirsty = true: the thirst rule's, a stranded dwarf seriously thirsty (the gate's 6 tiles relaxed)
+    return reqscript('ai-builder').dig_way_in({x = x, y = y, z = z, thirsty = a.thirsty == true or nil}, get_date(),
+        a.dry_run == true)
 end
 
 -- (0.104.81) Tame animals put to war training (lua/ai-society.lua train_war).

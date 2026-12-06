@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance = U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -148,6 +148,13 @@ function fortify(id, style, starts)
     local e = entrance(id)
     if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
     if not GAP[style] then return {ok = false, rejected = true, error = 'unknown gate style ' .. tostring(style)} end
+    -- (item18) a cavern well's rescue stair: the hatch on its top step is its gate
+    local okr, rs = pcall(rescue_stair_of, e)
+    if okr and rs then
+        return {ok = false, rejected = true, rescue_stair = rs,
+                error = ('a cavern well\'s rescue stair: its hatch at x%d y%d z%d is its gate%s'):format(
+                    rs.x, rs.y, rs.z, rs.built and '' or ' (not built yet)')}
+    end
     -- (0.105.30 fixes) the depot's wagon road takes no door whatever style
     -- is asked: the wagon style (a 3-wide drawbridge, or left open)
     local asked_style

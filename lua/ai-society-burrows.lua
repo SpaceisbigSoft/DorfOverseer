@@ -16,7 +16,7 @@ local function report_units(...) return U.report_units(...) end   -- (r6) ai-uti
 local S = reqscript('ai-society')   -- find_burrow, new_burrow
 -- (r9) the hub's and its parts' version marks; started afresh at each load, so a part
 -- that failed to load shows as unmarked (as ai-gates does)
-PART_VERSIONS = {['ai-society-burrows'] = '0.105.150'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-society-burrows'] = '0.105.151'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- (0.104.78) the recreation burrow ----------------------------------------
 --
@@ -997,6 +997,88 @@ function recreation_release_squad(sid, txt)
     end
     if #released > 0 then U.site_put(RECREATION_KEY, d) end
     return released
+end
+
+-- --- (item19) a cut-off citizen's patch of the shelter with a drink -----------
+--
+-- C, 5 Dec: Avuz, shut outside, died of thirst in the 17x17 patch of the
+-- shelter drawn where he stood (cover_cut_off) with no drink in it: the alarm
+-- held him there. Each cut-off group's patch gets a drink source of theirs:
+-- the nearest drink or well their walk group reaches (a small patch round it),
+-- else open water within CUT_OFF_WATER_RADIUS they can stand beside, else
+-- their whole ground within that radius (on their level and the ones beside):
+-- free to roam to water the scan missed. Never a thirsty dwarf in a dry burrow.
+CUT_OFF_WATER_RADIUS = 30
+
+-- Drinkable water at (x, y, z): water (not magma, not salt), 1/7 deep or more.
+function cut_off_water_at(x, y, z)
+    local d = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
+    return d ~= nil and (d.flow_size or 0) > 0 and not (d.liquid_type == true or d.liquid_type == 1)
+        and not d.water_salt
+end
+
+local function cut_group(x, y, z)
+    local p = xyz2pos(x, y, z)
+    if not dfhack.maps.isValidTilePos(p) then return 0 end
+    return dfhack.maps.getWalkableGroup(p) or 0
+end
+
+local function cut_add(b, x, y, z, g, r)
+    local n = 0
+    for dy = -r, r do
+        for dx = -r, r do
+            if cut_group(x + dx, y + dy, z) == g
+                    and pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(x + dx, y + dy, z), true) then
+                n = n + 1
+            end
+        end
+    end
+    return n
+end
+
+-- b: the shelter; pos: where they stand; g: their walk group; patch: the radius
+-- of the patch drawn there; spots: "x,y,z" -> 'drink'/'well' (ai-society's
+-- drink_and_wells) or nil. Returns how ('patch', 'drink', 'water', 'roam'), tiles added.
+function cut_off_drink(b, pos, g, patch, spots)
+    local best, bd, bx, by, bz
+    for k, kind in pairs(spots or {}) do
+        local x, y, z = tostring(k):match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
+        x, y, z = tonumber(x), tonumber(y), tonumber(z)
+        if x then
+            local reach = cut_group(x, y, z) == g
+            if not reach and kind == 'well' then         -- a well stands on its hole: a tile beside it
+                for dy = -1, 1 do for dx = -1, 1 do
+                    if not reach and cut_group(x + dx, y + dy, z) == g then reach, x, y = true, x + dx, y + dy end
+                end end
+            end
+            local d = reach and (math.max(math.abs(x - pos.x), math.abs(y - pos.y)) + 3 * math.abs(z - pos.z)) or nil
+            if d and (not bd or d < bd) then bd, bx, by, bz = d, x, y, z end
+        end
+    end
+    if bd then
+        if bz == pos.z and math.max(math.abs(bx - pos.x), math.abs(by - pos.y)) <= patch then return 'patch', 0 end
+        return 'drink', cut_add(b, bx, by, bz, g, 1)
+    end
+    local R, added, found = CUT_OFF_WATER_RADIUS, 0, false
+    for z = pos.z - 1, pos.z + 1 do
+        for y = pos.y - R, pos.y + R do
+            for x = pos.x - R, pos.x + R do
+                if cut_group(x, y, z) == g then
+                    for _, n in ipairs({{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, -1}}) do
+                        local okw, w = pcall(cut_off_water_at, x + n[1], y + n[2], z + n[3])
+                        if okw and w then
+                            if pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(x, y, z), true) then added = added + 1 end
+                            found = true
+                            break
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if found then return 'water', added end
+    for z = pos.z - 1, pos.z + 1 do added = added + cut_add(b, pos.x, pos.y, z, g, R) end
+    return 'roam', added
 end
 
 -- (r9) this file's locals the later parts use, handed on (each takes them

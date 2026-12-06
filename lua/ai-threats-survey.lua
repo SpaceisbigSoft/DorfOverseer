@@ -6,7 +6,7 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-threats-survey is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-survey'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-survey'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, DAY, now_tick, name_of, save_state, is, outside_at, citizens, dist_to, reaches, fire_report, prisoners_report, thieves_report, undead_report, were_report, surface_report, rescue_report = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.report_units, PART_LOCALS.DAY, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.is, PART_LOCALS.outside_at, PART_LOCALS.citizens, PART_LOCALS.dist_to, PART_LOCALS.reaches, PART_LOCALS.fire_report, PART_LOCALS.prisoners_report, PART_LOCALS.thieves_report, PART_LOCALS.undead_report, PART_LOCALS.were_report, PART_LOCALS.surface_report, PART_LOCALS.rescue_report   -- (r8) the hub's and earlier parts' locals
 
@@ -72,6 +72,37 @@ function prune_junction_rows(d, layers, keep, gate)
     return n
 end
 
+-- (item18) A cavern entrance on a cavern well's rescue stair whose hatch is on
+-- record (ai-well-safety rescue_stair_at): the hatch (fort_doors' row) is its
+-- gate, so no 'open' row for it; while the hatch isn't built the row says so
+-- (rescue_hatch), and the brain tells that apart from STILL OPEN. C: the
+-- stair's foot read STILL OPEN and fortify was refused on its stair 3 times.
+function rescue_entrance(d, e, t, data)
+    if not (math.tointeger(e.x) and math.tointeger(e.y) and math.tointeger(e.z)) then return false end
+    local ok, r = pcall(function()
+        local tiles = {{x = e.x, y = e.y, z = e.z}}
+        for _, k in ipairs(e.inside_list or {}) do tiles[#tiles + 1] = k end
+        return reqscript('ai-well-safety').rescue_stair_at(tiles, data)
+    end)
+    local k = okey(e.x, e.y, e.z)
+    local o = d.openings[k]
+    if not ok or type(r) ~= 'table' then
+        if o and o.rescue_hatch then o.rescue_hatch, o.source = nil, 'cavern entrance ' .. tostring(e.id) end
+        return false
+    end
+    if r.built then
+        if o and o.kind == 'open' then d.openings[k] = nil end
+        return true
+    end
+    note_opening(d, e.x, e.y, e.z, 'open', 'cavern entrance ' .. tostring(e.id), t)
+    o = d.openings[k]
+    if o and o.kind == 'open' then
+        o.source = ('cavern well %s rescue stair'):format(tostring(r.project_id))
+        o.rescue_hatch = {x = r.x, y = r.y, z = r.z, project_id = r.project_id}
+    end
+    return true
+end
+
 -- (0.105.98) data: the projects, read once by the caller (nil: read here)
 function gather_openings(d, t, data)
     pcall(function()
@@ -86,7 +117,7 @@ function gather_openings(d, t, data)
                         doors = doors + 1
                     end
                 end
-                if doors == 0 then note_opening(d, e.x, e.y, e.z, 'open', src, t) end
+                if doors == 0 and not rescue_entrance(d, e, t, data) then note_opening(d, e.x, e.y, e.z, 'open', src, t) end
             end
         end
     end)
@@ -308,6 +339,7 @@ function openings_report(d, t, txt)
             if okl and code == 'blocked' then row.well_blocked = tostring(blocked):sub(1, 60)
             elseif okl and code == 'skip' then row.seal_skip = tostring(why):sub(1, 120) end
             row.x, row.y, row.z, row.kind, row.source = o.x, o.y, o.z, o.kind, o.source
+            row.rescue_hatch = o.rescue_hatch      -- (item18) its rescue stair's hatch, not built yet
             table.insert(list, row)
         end
     end

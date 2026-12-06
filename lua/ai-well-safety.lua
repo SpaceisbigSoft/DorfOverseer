@@ -46,6 +46,7 @@
 --   place_gate(data, params, now, mode)   ai-builder-wells place_well's gate
 --   lid_block(pid), gate_block(pid, want_closed, danger), column_block(pid)
 --   fort_doors(), door_blocked(o)         ai-threats' openings and seal
+--   rescue_stair_at(tiles, data)          (item18) a rescue stair under an entrance
 --@ module = true
 
 COOLDOWN_DAYS = 84        -- a season: no new cavern well this long after one was given up
@@ -582,6 +583,40 @@ function fort_doors(data)
         end
     end
     return out
+end
+
+-- (item18) A cavern well's rescue stair on any of `tiles` ({x, y, z} or
+-- "x,y,z"), its hatch on record: {project_id, x, y, z (the hatch), built}, or
+-- nil. C: the gates' scan took the stair's foot for a cavern entrance with no
+-- door ("STILL OPEN", fortify refused 3 times on its stair); the hatch is its gate.
+local function ikey(x, y, z)
+    local i = math.tointeger
+    return ('%s,%s,%s'):format(i(tonumber(x)) or x, i(tonumber(y)) or y, i(tonumber(z)) or z)
+end
+function rescue_stair_at(tiles, data)
+    local want = {}
+    for _, t in ipairs(tiles or {}) do
+        if type(t) == 'table' then want[ikey(t.x, t.y, t.z)] = true
+        else
+            local x, y, z = tostring(t):match('^(-?[%d.]+),(-?[%d.]+),(-?[%d.]+)$')
+            if z then want[ikey(x, y, z)] = true end
+        end
+    end
+    data = data or builder().load_projects()
+    for _, p in ipairs(data.list or {}) do
+        local r = is_cavern_well(p) and type(p.rescue) == 'table' and p.rescue or nil
+        local h = r and type(r.hatch) == 'table' and not r.hatch.fails and r.hatch or nil
+        if h and math.tointeger(h.x) and type(r.cells) == 'table' then
+            for _, c in ipairs(r.cells) do
+                if type(c) == 'table' and want[ikey(c.x, c.y, c.z)] then
+                    local b = building_on(h.x, h.y, h.z)
+                    return {project_id = p.id, x = h.x, y = h.y, z = h.z,
+                            built = (b and b.type == 'Hatch' and b.built) and true or false}
+                end
+            end
+        end
+    end
+    return nil
 end
 
 -- Who is beyond a well's door (the gallery past it, the stair column, the

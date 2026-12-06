@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile = U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile   -- (13e) the hub's and earlier parts' locals
 
@@ -290,8 +290,9 @@ local function where(x, y, z) return ('x%d y%d z%d'):format(x, y, z) end
 -- (0.105.35) cavern_ok: the brain read the caverns and found no great
 -- danger there: a cavern's way gets step 2 too (the AI's own piece
 -- only, as anywhere), for citizens cut off on its far side; (v35 fix) never
--- step 3 (taken down) on a cavern's way.
-function unstick_gate(id, step, dry_run, cavern_ok)
+-- step 3 (taken down) on a cavern's way. (0.105.151 item11) rescue: citizens
+-- shut outside, every enemy that reaches them outside (the brain's read).
+function unstick_gate(id, step, dry_run, cavern_ok, rescue)
     pcall(gates_restore)        -- (the save's record read back before this one is added)
     if not GATES.scanned then return {ok = false, rejected = true, error = 'map the entrances first'} end
     if step ~= 1 and step ~= 2 and step ~= 3 then
@@ -348,7 +349,14 @@ function unstick_gate(id, step, dry_run, cavern_ok)
     -- is in sight
     local held = GATES.closed and GATES.closed[e.id] and true or false
     local okf, locked = pcall(function() return b.door_flags.forbidden end)
-    if held and (step == 2 or (step == 1 and (door_shut(b) or (okf and locked)))) then
+    -- (0.105.151 item11) rescue: the brain read citizens shut outside with
+    -- every enemy that can reach them outside too (C 5 Dec: the hatch held 4
+    -- out, the squads in, 4 dead), none within STUCK_ENEMY_NEAR of the gate
+    -- (above): the lever is pulled with the watcher armed or holding the
+    -- entrance (it shuts it again when danger comes close, as open_entrance),
+    -- and the gate taken down with the watcher armed, never one it holds
+    if held and (step == 2 or (step == 1 and (door_shut(b) or (okf and locked))))
+            and not (rescue == true and step == 2) then
         return {ok = false, rejected = true, step = step, watcher = true,
                 error = 'the gate watcher holds this entrance shut (danger near): it is not pulled until the watcher opens it'}
     end
@@ -360,9 +368,10 @@ function unstick_gate(id, step, dry_run, cavern_ok)
         local okv, vis = pcall(visible_dangers)
         local invader = false
         for _, d in ipairs(okv and vis or {}) do if d.invader then invader = true end end
-        if GATES.armed or invader then
+        if (held and rescue == true) or ((GATES.armed or invader) and rescue ~= true) then
             return {ok = false, rejected = true, step = step, watcher = true,
-                    error = GATES.armed and 'the gate watcher is armed: no gate is taken down until the alarm is over'
+                    error = held and rescue == true and 'the gate watcher holds this entrance shut: it is not taken down'
+                        or GATES.armed and 'the gate watcher is armed: no gate is taken down until the alarm is over'
                         or 'an invader is in sight on the map: no gate is taken down until they are gone'}
         end
     end

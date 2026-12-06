@@ -149,6 +149,14 @@ function job_words(j)
     return ok and what or 'a job'
 end
 
+-- (R37 1b) a job nobody holds: true only when its worker reads as none (a
+-- worker that can't be read, an older DFHack or a test's fake, is held)
+function job_unheld(j)
+    if type(j) ~= 'userdata' and type(j) ~= 'table' then return false end
+    local okw, w = pcall(function() return dfhack.job.getWorker(j) end)
+    return okw and w == nil
+end
+
 -- The game's moment as ticks since year 0 (0 when it can't be read).
 -- (r6) kept here, not ai-util's now_tick: this module takes ai-util only when
 -- it needs it (util_module), and the tests swap this global.
@@ -634,7 +642,7 @@ PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-
 -- (0.105.26) each part marks the version it came with (the bridge's
 -- `version` lists one that differs from BRIDGE_VERSION); started afresh at
 -- each load, so a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-builder'] = '0.105.150'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-builder'] = '0.105.151'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

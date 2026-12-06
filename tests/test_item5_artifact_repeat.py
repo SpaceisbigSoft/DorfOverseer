@@ -99,12 +99,14 @@ def _():
     for i in range(44):
         allowed, notes, held = cycle(fort(i * 1.05), m, 2665325 + i)
         asked += [i for p in allowed]
-        said += [n for n in notes if "put-on-display job" in n and "held" in n]
-    assert len(asked) == 4, asked           # 3, a game day's hold, the 4th: then a season
-    assert asked[:3] == [0, 1, 2] and asked[3] in (3, 4), asked
-    assert len(said) == 1 and "Nationscribed" in said[0] and "3 times" in said[0] and "a season" in said[0], said
+        said += [n for n in notes if ("put-on-display job" in n or "itself is held" in n) and "held" in n]
+    # (item16) one display (as A): the streak's first hold on it holds the item itself (a week and 6 real
+    # hours, doubling) rather than the ledger's game day then a season (tests/test_item16_loops.py)
+    assert asked == [0, 1, 2], asked
+    assert len(said) == 1 and "Nationscribed" in said[0] and "the only display" in said[0], said
     rec = A.ledger_book(m)[A.attempt_key({"type": "display_artifact", "item_id": ITEM, "building_id": PED})]
-    assert rec["o"] == "none" and rec["s"] == 4 and rec["u"] - rec["at"] == 84 * TICKS_PER_DAY, rec
+    assert rec["o"] == "none" and rec["s"] == 3, rec
+    assert PA.item_held(m, fort(44 * 1.05), ITEM)["k"] == "streak"
 
 
 @test("a fast fort (fps 15, a game day in 80 s): the first hold is an hour of real time at least")
@@ -129,7 +131,9 @@ def _():
     import planner_refusal_streak as rs
     lines += rs.notes(m, CFG)
     assert not any(ln.startswith("held: display artifact") for ln in lines), lines
-    assert sum("was given a put-on-display job" in ln for ln in lines) == 1, lines
+    # (item16) one display: the item's own hold is the line said (once), not the ledger's
+    assert sum("was given a put-on-display job" in ln or "the artifact itself is held" in ln for ln in lines) == 1, lines
+    assert any("Nationscribed" in ln for ln in lines), lines
 
 
 @test("no effect only from a later report: a waiting job, the artifact displayed, a cached section read before "

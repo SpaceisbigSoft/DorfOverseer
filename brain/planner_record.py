@@ -239,6 +239,23 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             # (0.105.33) likewise the AI's own switch-off: not booked as the player's
             memory.tool_off_asked = dict(_d(memory.tool_off_asked), **{str(a["name"]): now})
 
+    def _nearly_done(state: dict, order_id, memory, cfg: dict) -> bool:
+        """(item17) The order (by id) had amount_left <= stuck_nearly_done_share
+        (20%) of amount_total when it was cancelled: from the report's order list,
+        else the order watch's left/total. Unknown: False."""
+        share = float(cfg.get("stuck_nearly_done_share", 0.2))
+        left = total = None
+        for o in _l(_d(state).get("orders")):
+            if isinstance(o, dict) and o.get("id") == order_id:
+                left, total = o.get("amount_left"), o.get("amount_total")
+                break
+        if not isinstance(total, int):
+            w = _d(_d(getattr(memory, "order_watch", None)).get(str(order_id)))
+            left, total = w.get("left", left), w.get("total")
+        if not isinstance(left, int) or not isinstance(total, int) or total <= 1:
+            return False
+        return 0 <= left <= share * total
+
     def _done(p, r, ok, a):
         """What a done action books."""
         if a["type"] == "cancel_project" and a.get("cavern_well"):
@@ -262,6 +279,12 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             n = 1
             if isinstance(prev.get("tick"), int) and now - prev["tick"] < cfg["stuck_again_days"] * TICKS_PER_DAY:
                 n = int(prev.get("n") or 1) + 1
+            # (item17) an order that had made most of its lots (F's wooden
+            # bolts at "1 left", cancelled three times: the hold went 28 ->
+            # 56 -> 112 days, 57 game days with no bolt order at war) was
+            # working: its stall is the last lot's, so the hold isn't doubled
+            if _nearly_done(state, a.get("order_id"), memory, cfg):
+                n = 1
             memory.stuck_cancelled[str(a["stuck"])] = {"tick": now, "n": n}
         if a["type"] == "trade_deal" and isinstance(memory.culture, dict) and r.get("traded"):
             memory.culture["trades"] = int(memory.culture.get("trades") or 0) + 1     # (0.103.5) Merchant Princes
@@ -343,6 +366,18 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         # marked here, once done (plan() marked them, so one held by the
         # cycle's limits was never asked again)
         mark_ = {"free_dig_jobs": "freed", "renew_well_dig": "renewed"}.get(a["type"])
+        # (R37 1b) a free that let no worker go and renewed no job ("freed 0",
+        # F's were_cells level for 47 days) is not booked as freed: it is
+        # tried again dig_raise_again_days on (free_tried), and the attempt
+        # ledger counts it "done, nothing changed" (held from its streak on)
+        got = [v for v in (_d(r).get("freed"), _d(r).get("renewed")) if isinstance(v, int) and v > 0]
+        if mark_ == "freed" and not got:
+            mark_ = "free_tried"
+            try:
+                from planner_attempts import record_no_effect     # local: planner's names stay as they were
+                record_no_effect(memory, p, now, state)
+            except Exception:  # noqa: BLE001
+                pass
         if mark_ and isinstance(memory.dig_seen, dict):
             rec = memory.dig_seen.get(str(a.get("project_id")))
             if isinstance(rec, dict):

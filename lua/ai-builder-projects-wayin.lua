@@ -7,7 +7,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-wayin'] = '0.105.150'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-wayin'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 local founded_site = PROJECTS_PART_LOCALS.founded_site
@@ -37,6 +37,25 @@ WAY_IN_PRIORITY = '1'     -- dig priority: they are dying of thirst out there
 WAY_IN_SECONDS = 2        -- the search stops here
 WAY_IN_INVADER_NEAR = 30  -- (merge32 review) no way in dug with an invader in sight this near its ends
 WAY_IN_TRIES = 3          -- (0.105.33, L4) searches, each without the columns quickfort refused
+-- (item19, C 5 Dec) a stranded dwarf seriously thirsty (the thirst rule's act level,
+-- thirst_act_timer): the gate's 6 tiles relaxed to WAY_IN_GATE_CLEAR. Avuz died of
+-- thirst after 7 refusals "the nearer spots are within 6 tiles of the gate".
+WAY_IN_THIRST_SERIOUS = 35000
+WAY_IN_THIRST_APART = WAY_IN_GATE_CLEAR
+
+-- (item19) The highest thirst of the citizens standing in walk group g (0 when
+-- it can't be read: fails open, the gate's 6 tiles kept).
+function way_in_thirst(g)
+    local worst = 0
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local x, y, z = dfhack.units.getPosition(u)
+        if x and walk_group(x, y, z) == g then
+            local t = tonumber(u.counters2 and u.counters2.thirst_timer) or 0
+            if t > worst then worst = t end
+        end
+    end
+    return worst
+end
 
 -- (0.105.33, secondway) a second way to the surface by design: the same digger,
 -- from open ground under the sky this far (across) from the existing entrance
@@ -582,6 +601,15 @@ function way_in_plan_and_dig(params, now, dry_run)
     if not second and target == fort.group then
         return refuse('that spot already joins the fort\'s inside (the same walk group): no way in is needed')
     end
+    -- (item19) seriously thirsty there (the brain says so, or their thirst read here):
+    -- a column nearer the gate is allowed (WAY_IN_THIRST_APART, the tunnel's clearance)
+    local apart, thirsty = WAY_IN_GATE_APART, nil
+    if not second then
+        local th = params.thirsty == true and WAY_IN_THIRST_SERIOUS or 0
+        local okt, t = pcall(way_in_thirst, target)
+        if okt and tonumber(t) and t > th then th = t end
+        if th >= WAY_IN_THIRST_SERIOUS then apart, thirsty = WAY_IN_THIRST_APART, th end
+    end
     -- (0.105.33) the second way's top: 15-40 tiles (across) from the entrance
     local function in_band(x, y)
         if not second_e then return true end
@@ -761,7 +789,7 @@ function way_in_plan_and_dig(params, now, dry_run)
                         if not tried[k] and x > 1 and y > 1 and x < W - 2 and y < H - 2 then
                             tried[k] = true
                             if os.clock() > deadline then timed_out = true break end
-                            if gate_dist(x, y) < WAY_IN_GATE_APART then
+                            if gate_dist(x, y) < apart then
                                 near_gate = near_gate + 1
                             elseif not in_band(x, y) then
                                 off_band = off_band + 1
@@ -807,7 +835,7 @@ function way_in_plan_and_dig(params, now, dry_run)
         if too_long > 0 then table.insert(bits, ('the fort is more than %d tiles of digging away'):format(WAY_IN_MAX_DIG)) end
         for i = 1, math.min(2, #words) do table.insert(bits, words[i].w) end
         if #bits == 0 and no_ground > 0 then table.insert(bits, WAY_IN_NO_GROUND) end
-        if near_gate > 0 then table.insert(bits, ('the nearer spots are within %d tiles of the gate'):format(WAY_IN_GATE_APART)) end
+        if near_gate > 0 then table.insert(bits, ('the nearer spots are within %d tiles of the gate'):format(apart)) end
         return refuse(('no safe %s found near x%d y%d z%d%s%s'):format(second and 'second way in' or 'way in', sx, sy, ez(sz),
             #bits > 0 and ': ' or '', table.concat(bits, '; ')) .. (timed_out and ' (search cut short)' or ''))
     end
@@ -835,7 +863,8 @@ function way_in_plan_and_dig(params, now, dry_run)
     for _, c in ipairs(best.cells) do zlo, zhi = math.min(zlo, c.z), math.max(zhi, c.z) end
     out = {ok = true, from = pos_out(best.from), to = pos_out(best.to), tiles = best.tiles,
            levels = zhi - zlo + 1, column = {x = best.x, y = best.y, elevation_top = ez(zhi), elevation_bottom = ez(zlo)},
-           tunnel = #best.tunnel, dry_run = dry_run or nil, second = second or nil}
+           tunnel = #best.tunnel, dry_run = dry_run or nil, second = second or nil,
+           thirsty = thirsty, gate_apart = thirsty and apart or nil}
     if second_e then
         out.entrance = pos_out(second_e)
         out.apart = math.max(math.abs(best.to.x - second_e.x), math.abs(best.to.y - second_e.y))

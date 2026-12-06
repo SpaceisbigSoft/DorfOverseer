@@ -59,12 +59,14 @@ THREAT_CONFIG = {
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
-    "moon_days": 28,                         # DF's moon: about a month from one full moon to the next
+    "moon_days": 25.5,                       # (R37) DF's moon: ~30,600 ticks (25.5 days) from one full moon to the next
     "moon_before_days": 3,                   # in the cell this long before the expected change...
     "moon_after_days": 2,                    # ...and this long after
     "moon_cell_cooldown_ticks": 300,
     "were_cells_cooldown_ticks": 1200,       # (0.105.115 item24) the cells' level and their links: a day apart
     "were_cells_max": 16,                    # ...and no more cells than this in all
+    "were_cells_early": 2,                   # (R37 item1) cells of the level dug before anyone is cursed...
+    "were_cells_min_pop": 20,                # ...once the fort has this many dwarves (and isn't young)
     "seal_cavern_cooldown_ticks": 600,
     "seal_missing_days": 7,                  # (0.105.0 review) a sealed layer gone from the report: unlocked after
     "threat_alarm_max_days": 7,              # (0.105.0 review) the threats round holds the alarm this long at most
@@ -590,32 +592,74 @@ def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
     too few such cells (none, or fewer than the cursed, up to were_cells_max):
     the level, urgent (as jail_urgent), unless one is being built. Its levers,
     once built, are linked to their bridges (the were_cells action). moon_cell
-    takes these cells first and raises the bridge once the cursed is inside."""
+    takes these cells first and raises the bridge once the cursed is inside.
+    (R37 item1) F, 5 Dec: six citizens cursed over four moons, the level only
+    begun after the first curse and dug 47+ days later, all six dead by then.
+    Now (_were_cells_early) every settled fort gets a 2-cell level before
+    anyone is cursed, an ordinary level; and "enough" counts the cells built
+    (bridge and lever) and those of a level still being dug or furnished
+    (coming), not the layout's cells on paper (n): a level finished with its
+    bridges unbuilt no longer stands for cells."""
+    from util import int_or_zero as _int
     wc = _d(w.get("were_cells"))
-    n = int(wc.get("n") or 0) if _num(wc.get("n")) else 0
+    n = _int(wc.get("n")) if _num(wc.get("n")) else 0
+    # (R37 item1) built + coming; an older report without coming: n, as before
+    have = _int(wc.get("built")) + _int(wc.get("coming")) if _num(wc.get("coming")) else n
+    ready = _int(wc.get("ready")) if _num(wc.get("ready")) else n
     if _num(wc.get("unlinked")) and wc["unlinked"] > 0:
         proposals.append(Proposal("were_cells", {"type": "were_cells"},
                                   f"{wc['unlinked']} werebeast cell lever(s) built and not linked to their "
                                   "drawbridges: a mechanic links each (2 mechanisms)", 2))
-    if not rules["moon_cells"] or not rows:
+    if not rules["moon_cells"]:
         return
     building = [p for p in _l(_d(s.get("projects")).get("open"))
                 if isinstance(p, dict) and p.get("kind") == "were_cells"]
+    if not rows:
+        if not building:
+            _were_cells_early(s, cfg, wc, n, proposals)
+        return
     if building:
-        if n == 0:
+        if ready == 0:
             notes.append(f"{len(rows)} werebeast citizen(s): their cells behind drawbridges are being built; "
                          "until then a jail or a free bedroom (a changed werebeast can break its door)")
         return
-    want = min(8, max(2, len(rows) + 1) if n == 0 else len(rows) - n, int(cfg["were_cells_max"]) - n)
-    if want <= 0 or (n > 0 and len(rows) <= n):
+    want = min(8, max(2, len(rows) + 1) if have == 0 else len(rows) - have, int(cfg["were_cells_max"]) - n)
+    if want <= 0 or (have > 0 and len(rows) <= have):
         return
     names = ", ".join(str(x.get("name")) for x in rows[:3])
+    unbuilt = (f" (the {n} dug have no drawbridge and lever built)" if n > 0 else "")
     proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": want,
                                              "urgent": True},
                               (f"{names}: werebeast citizen(s) and no cell a changed one can't break (it breaks "
-                               f"doors): dig {want} cells, each behind a drawbridge on a lever, now") if n == 0 else
-                              (f"{len(rows)} werebeast citizens and {n} cells behind drawbridges: dig {want} more"),
+                               f"doors){unbuilt}: dig {want} cells, each behind a drawbridge on a lever, now")
+                              if have == 0 else
+                              (f"{len(rows)} werebeast citizens and {have} cells behind drawbridges: dig {want} more"),
                               2))
+
+
+def _were_cells_early(s, cfg, wc, n, proposals) -> None:
+    """(R37 item1) Before anyone is cursed: a were_cells level of
+    were_cells_early cells, an ordinary level (not urgent), once the fort is
+    settled (as a cavern well: not a young fort, were_cells_min_pop dwarves)
+    and an ordinary building slot is free. Only when the threats report
+    read the AI's levels (were_cells present) and found none on paper: a
+    level dug whose bridges were never built waits for a curse (then the
+    urgent level)."""
+    from util import int_or_zero as _int
+    from planner_core import young_fort
+    if "n" not in wc or n > 0:
+        return
+    pop = _int(_d(s.get("dwarves")).get("total"))
+    if pop < int(_c(cfg, "were_cells_min_pop")) or young_fort(s, {**PLANNER_CONFIG, **cfg}):
+        return
+    pr = _d(s.get("projects"))
+    if len(_l(pr.get("open"))) >= (_int(pr.get("max_open")) or 2):
+        return
+    k = int(_c(cfg, "were_cells_early"))
+    proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": k},
+                              f"no werebeast cells yet and {pop} dwarves: dig {k} cells, each behind a "
+                              "drawbridge on a lever, before anyone is cursed (a changed werebeast breaks "
+                              "doors; a raised drawbridge holds it)", 6))
 
 
 def _were_reserve(rows, proposals) -> bool:
@@ -631,20 +675,53 @@ def _were_reserve(rows, proposals) -> bool:
     ids = [x["id"] for x in rows if not x.get("changed") or x.get("cell")]
     proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": ids, "reserve": True},
                               f"{', '.join(str(x.get('name')) for x in need[:3])}: werebeast-cursed and no cell yet: "
-                              "one made ready now, before the full moon (any room with a door, else one dug)", 2))
+                              "one made ready now, before the full moon (a cell behind a drawbridge, else a room "
+                              "with a door as a fallback the beast breaks out of, else one dug)", 2))
     return False        # the release of the others' cells may still be due
+
+
+def _bridge_free(w) -> int:
+    """(R37) The ready cells behind a drawbridge nobody holds (ai-werecells' report)."""
+    f = _d(w.get("were_cells")).get("free")
+    return int(f) if _num(f) else 0
+
+
+def _were_to_bridge(w, rows, proposals) -> None:
+    """(R37) A cursed dwarf given a door room (a fallback: a changed werebeast
+    breaks any door, BUILDINGDESTROYER:2) while a drawbridge cell is free now:
+    the reserve call, which moves their cell to it before the moon. F, 5 Dec:
+    the jail each moon, 1-3 killed at each change."""
+    if any(not x.get("changed") and not x.get("cell") for x in rows):
+        return                  # _were_reserve's call moves them too
+    fb = [x for x in rows if not x.get("changed") and x.get("cell_kind") == "door_fallback"]
+    if not fb or _bridge_free(w) <= 0:
+        return
+    ids = [x["id"] for x in rows if not x.get("changed") or x.get("cell")]
+    proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": ids, "reserve": True},
+                              f"{', '.join(str(x.get('name')) for x in fb[:3])}: in a room with a door (the beast "
+                              "breaks doors) and a cell behind a drawbridge is free: moved to it before the full moon",
+                              2))
 
 
 def _were_cell_notes(cfg, rows, notes) -> None:
     """(0.105.119 item31/34) A cursed citizen known a moon or more without a
     cell they can be locked in (a note, not a Needs you: the AI takes any room
     with a door or digs one itself), and one locked in yet found outside."""
-    moon = int(_c(cfg, "moon_days"))
+    moon = _c(cfg, "moon_days")
     long = [x for x in rows if not x.get("changed") and _num(x.get("days_cursed")) and x["days_cursed"] >= moon
             and (not x.get("cell") or x.get("cell_kind") == "were_open")]
     if long:
         notes.append(f"{', '.join(str(x.get('name')) for x in long[:3])}: werebeast-cursed {long[0]['days_cursed']}+ "
                      "days and no cell that locks: the AI takes any room with a door, or digs a side cell, now")
+    # (R37) in a door room (the beast breaks doors), or its door broken: said plainly
+    fb = [x for x in rows if x.get("cell_kind") == "door_fallback"]
+    if fb:
+        notes.append(f"{', '.join(str(x.get('name')) for x in fb[:3])}: in a room with a door, a fallback a changed "
+                     "werebeast breaks out of: moved to a cell behind a drawbridge once one is free")
+    broken = [x for x in rows if x.get("door_broken")]
+    if broken:
+        notes.append(f"{', '.join(str(x.get('name')) for x in broken[:3])}: their cell's door is broken (none left "
+                     "to lock): held by its burrow alone, not locked")
     out = [x for x in rows if x.get("outside")]
     if out:
         notes.append(f"{', '.join(str(x.get('name')) for x in out[:3])}: locked in a werebeast cell and found "
@@ -675,6 +752,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     cells = [x for x in _l(w.get("cells")) if isinstance(x, dict)]
     _were_outsiders(s, cfg, w, proposals, notes)
     were_cells_rule(s, cfg, w, rows, rules, proposals, notes)    # (0.105.115 item24)
+    from planner_moon_guard import moon_guard_rule     # (R37 item4) a squad at a door-room cell over the change
+    moon_guard_rule(s, cfg, w, bool(rules["moon_cells"]), memory, proposals, notes)
     if not rows and not cells and not (_num(w.get("dead_cells")) and w["dead_cells"] > 0):
         return
     # (0.105.115 item18) another rule tried to unlock a locked cell's door (refused)
@@ -731,9 +810,14 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     from planner_switch import Switch
     sw = Switch(memory, "moon_cell", cfg=cfg)
     sw.decide(False if past else None, s, observed=bool(live_cells), emergency=True if due else None)
+    if not due and not (past and live_cells):
+        _were_to_bridge(w, rows, proposals)                    # (R37) out of a door room before the moon
     if due:
         want = [x["id"] for x in rows if not x.get("changed")]
-        locked = all(x.get("cell") and x.get("locked") for x in rows if not x.get("changed"))
+        # (R37) one locked in a door room with a drawbridge cell free: not done (moved to it)
+        locked = all(x.get("cell") and x.get("locked")
+                     and not (x.get("cell_kind") == "door_fallback" and _bridge_free(w) > 0)
+                     for x in rows if not x.get("changed"))
         if want and not locked:
             # (0.105.0 review) the changed ones' ids sent too, so their cells are kept
             ids = want + [x["id"] for x in rows if x.get("changed") and x.get("cell")]
@@ -1325,6 +1409,10 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
             # (the same: an earlier beast's alarm start counted the next beast's dwarves as held for days)
             memory.cavern_alarm = {k: v for k, v in ca.items() if k != "since"}
         if unseen:
+            # (item12) C 5 Dec: the citizens below called up at once (the recall alone)
+            from planner_unseen import unseen_recall
+            unseen_recall(s, cfg, memory, unseen, cavern_down(t, caverns), caverns, sealed, proposals, notes,
+                          ALL_CAVERNS)
             # (item7) below and not yet seen, none able to walk to the dwarves
             # (B: three forgotten beasts): the ways down stay locked; said
             notes.append(f"{len(unseen)} great beast(s) below the fort not yet seen ({unseen_words(unseen)}): "
@@ -1333,6 +1421,9 @@ def _cavern_beasts(s, cfg, memory, t, rules, proposals, notes):
                             "; nothing to lock now, and a cavern well's shaft gate shuts as one comes near"))
         elif ALL_CAVERNS in sealed:
             _seal_reopen(s, cfg, memory, proposals, notes)
+        else:
+            from planner_unseen import recall_release      # (item12) the recall alone let go
+            recall_release(s, cfg, memory, sealed, proposals, notes, ALL_CAVERNS)
     # seals from before 0.105.26, one per layer: opened once no great beast is in that layer
     here = {x.get("layer") for x in great} | {x.get("layer") for x in unseen}
     names = {c.get("name") for c in caverns}
@@ -1739,6 +1830,18 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
     parts = []
     bare = [o for o in ops if isinstance(o, dict) and not o.get("building") and o.get("kind") != "well"
             and all(isinstance(o.get(q), int) and not isinstance(o.get(q), bool) for q in ("x", "y", "z"))]
+    # (item18) a cavern well's rescue stair whose hatch is placed but not built:
+    # said as waiting on its hatch, not STILL OPEN (C: the stair's foot read
+    # "STILL OPEN" every seal while the hatch on its top step was on record)
+    waits = [o for o in bare if _d(o.get("rescue_hatch"))]
+    bare = [o for o in bare if not _d(o.get("rescue_hatch"))]
+    wait_words = ""
+    if waits:
+        wait_words = "; " + "; ".join(
+            f"{o.get('source') or 'a rescue stair'} at x{o['x']} y{o['y']} elevation {o['z'] + off}: its hatch at "
+            f"x{_d(o['rescue_hatch']).get('x')} y{_d(o['rescue_hatch']).get('y')} elevation "
+            f"{(_d(o['rescue_hatch']).get('z') or 0) + off} is not built yet (it closes it once built)"
+            for o in waits[:3])
     if bare:
         why = bare_reasons(bare, caverns)
         parts.append(f"{len(bare)} way(s) down with nothing on them to lock ("
@@ -1774,7 +1877,7 @@ def seal_open_words(s: dict, ops: list, caverns: list, off: int = 0) -> str:
         parts.append(f"the cavern way (door at x{dr.get('x')} y{dr.get('y')} elevation {dr.get('elevation')}) "
                      "has no working drawbridge in its tunnel: only its door holds it, and a forgotten beast breaks "
                      "doors (NOT HELD)" + answer)
-    return ("; STILL OPEN: " + "; ".join(parts)) if parts else ""
+    return (("; STILL OPEN: " + "; ".join(parts)) if parts else "") + wait_words
 
 
 def seal_lockable_rows(ops: list) -> list:

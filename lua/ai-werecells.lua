@@ -6,8 +6,11 @@
 -- raised drawbridge is a wall no building destroyer can break. The
 -- were_cells level (ai-layouts-kinds were_cells) digs 2x2 cells off a
 -- corridor, each with a 1-tile drawbridge on its doorway, a lever on the
--- corridor tile in front of it and a bed; its saved cells (cells.were) name
--- each cell's box, bridge and lever (wereN(2x2), werebridgeN, wereleverN).
+-- corridor tile in front of it and (R37 item3) a cage trap beside the
+-- lever (no bed since R37 item2); its saved cells (cells.were) name each
+-- cell's box, bridge, lever and cage traps (wereN(2x2), werebridgeN,
+-- wereleverN, werecageN: none in an older level). A cell is ready without
+-- its cage traps: they only catch what comes out as it turns back.
 --
 --   cells(data)          every cell of those levels: {key, project, i, x1..y2, z, bridge, lever}
 --   cell_state(c)        its bridge and lever now: built, linked, raised, moving, link_job
@@ -23,7 +26,8 @@
 --                        cross it (own_near)
 --   link(dry_run)        the action were_cells: each built lever not yet linked is
 --                        linked to its bridge (ai-gates link_lever: a mechanic's job)
---   report(held)         the threats section's were.were_cells
+--   report(held)         the threats section's were.were_cells (R37 item3: cage_traps,
+--                        cage_traps_built when the level has any)
 --   piece_ids()          the bridges and levers, for ai-threats' claimed_doors
 --
 -- Tests replace building_at, occupied, own_near, pull, lever_links and projects.
@@ -51,6 +55,8 @@ local function parse(text)
     if i then return 'bridge', tonumber(i) end
     i = text:match('^werelever(%d+)$')
     if i then return 'lever', tonumber(i) end
+    i = text:match('^werecage(%d+)$')          -- (R37 item3)
+    if i then return 'cage', tonumber(i) end
     return nil
 end
 
@@ -72,6 +78,9 @@ function cells(data)
                         local x, y = ax + c.x, ay + c.y
                         if what == 'room' then
                             r.x1, r.y1, r.x2, r.y2 = x, y, x + w - 1, y + h - 1
+                        elseif what == 'cage' then
+                            r.cages = r.cages or {}
+                            table.insert(r.cages, {x = x, y = y, z = z})
                         else
                             r[what] = {x = x, y = y, z = z}
                         end
@@ -88,6 +97,139 @@ function cells(data)
     end)
     table.sort(out, function(a, b) return a.key < b.key end)
     return out
+end
+
+-- (R37 item6) The were_cells levels still being dug or furnished (not
+-- cancelled, not done): F, 5 Dec, the urgent cells sat at 0 of 32 tiles for
+-- 47 days while the civilian alarm kept the miners in the shelter, and six
+-- cursed dwarves changed. ai-society puts their tiles in the AI shelter.
+function open_levels(data)
+    local out = {}
+    pcall(function()
+        data = data or projects()
+        for _, p in ipairs(type(data) == 'table' and type(data.list) == 'table' and data.list or {}) do
+            if type(p) == 'table' and p.kind == 'were_cells' and (p.phase == 'dig' or p.phase == 'furnish') then
+                table.insert(out, p)
+            end
+        end
+    end)
+    return out
+end
+
+SHELTER_CELL_MAX = 32          -- one cell's w or h at most (a bad record never floods the burrow)
+
+-- (R37 item6) A were_cells level's own tiles, each once: its dig cells (the
+-- level and the corridor to it), its build cells (bridges, levers, beds),
+-- its links and the stair it is dug from. {x, y, z}
+function level_tiles(p)
+    local out, seen = {}, {}
+    pcall(function()
+        local a = p.anchor or p.stair
+        local ax, ay, z = tonumber(a and a.x), tonumber(a and a.y), tonumber(p.z)
+        local function put(x, y, zz)
+            local k = x .. ',' .. y .. ',' .. zz
+            if not seen[k] then
+                seen[k] = true
+                table.insert(out, {x = x, y = y, z = zz})
+            end
+        end
+        local cells = type(p.cells) == 'table' and p.cells or {}
+        if ax and ay and z then
+            for _, phase in ipairs({'dig', 'build'}) do
+                for _, c in ipairs(type(cells[phase]) == 'table' and cells[phase] or {}) do
+                    local cx, cy = tonumber(c.x), tonumber(c.y)
+                    if cx and cy then
+                        local w, h = tostring(c.text):match('%((%d+)x(%d+)%)')
+                        w = math.max(1, math.min(SHELTER_CELL_MAX, tonumber(w) or 1))
+                        h = math.max(1, math.min(SHELTER_CELL_MAX, tonumber(h) or 1))
+                        for dx = 0, w - 1 do
+                            for dy = 0, h - 1 do put(ax + cx + dx, ay + cy + dy, z) end
+                        end
+                    end
+                end
+            end
+            for _, l in ipairs(type(p.links) == 'table' and p.links or {}) do
+                if tonumber(l.x) and tonumber(l.y) then put(ax + tonumber(l.x), ay + tonumber(l.y), z) end
+            end
+        end
+        local st = p.stair
+        local sx, sy = tonumber(type(st) == 'table' and st.x), tonumber(type(st) == 'table' and st.y)
+        for _, c in ipairs(sx and sy and type(p.stairs) == 'table' and p.stairs or {}) do
+            if tonumber(c.z) then put(sx, sy, tonumber(c.z)) end
+        end
+    end)
+    return out
+end
+
+-- (R37 item6) a cursed (or changed) citizen alive: ai-threats' were list in
+-- short. Unreadable: false (nothing added).
+function curse_known()
+    local okT, TH = pcall(reqscript, 'ai-threats')
+    local cursed = okT and type(TH) == 'table' and type(TH.were_cursed) == 'function' and TH.were_cursed or nil
+    local okc, list = pcall(function() return reqscript('ai-util').citizens(false, true) end)
+    if not okc or type(list) ~= 'table' then return false end
+    for _, u in ipairs(list) do
+        local ok, yes = pcall(function()
+            if dfhack.units.isDead(u) then return false end
+            if u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race then return true end
+            if cursed and cursed(u) then return true end
+            return dfhack.units.isNightCreature(u) and not dfhack.units.isBloodsucker(u)
+        end)
+        if ok and yes == true then return true end
+    end
+    return false
+end
+
+local function sky_open(x, y, z)
+    local ok, out = pcall(function() return dfhack.maps.getTileFlags(xyz2pos(x, y, z)).outside end)
+    return ok and out == true
+end
+
+SHELTER_MAX_TILES = 2000       -- tiles looked at a call at most
+
+-- (R37 item6) {levels, tiles, added, already, excluded, urgent, cursed,
+-- dry_run}: the open were_cells levels' tiles (level_tiles) put in burrow b
+-- (the AI shelter; ai-society calls it), but only while a cursed citizen is
+-- known or one of the levels is urgent (levels = 0: nothing to do), and
+-- never a tile the shelter leaves out: in the margin of (or on the stair
+-- of) an entrance not shut (ai-society shelter_near_entrance, fill_shelter's
+-- rule; open: its open_entrances, nil: read now), or open to the sky.
+function add_to_shelter(b, open, dry_run)
+    local r = {levels = 0, tiles = 0, added = 0, already = 0, excluded = 0, dry_run = dry_run or nil}
+    if not b then return r end
+    local levels = open_levels()
+    if #levels == 0 then return r end
+    local urgent = false
+    for _, p in ipairs(levels) do if p.urgent == true then urgent = true end end
+    local cursed = curse_known() == true
+    if not urgent and not cursed then return r end
+    r.levels, r.urgent, r.cursed = #levels, urgent or nil, cursed or nil
+    local okS, S = pcall(reqscript, 'ai-society')
+    S = okS and type(S) == 'table' and S or {}
+    if open == nil then
+        local oko, list = pcall(S.open_entrances)
+        open = oko and type(list) == 'table' and list or {}
+    end
+    for _, p in ipairs(levels) do
+        for _, t in ipairs(level_tiles(p)) do
+            if r.tiles >= SHELTER_MAX_TILES then break end
+            r.tiles = r.tiles + 1
+            local okn, near = pcall(S.shelter_near_entrance, open, t.x, t.y, t.z)
+            if not okn or near or sky_open(t.x, t.y, t.z) then      -- (the margin unread: left out)
+                r.excluded = r.excluded + 1
+            else
+                local oki, inside = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(t.x, t.y, t.z))
+                if oki and inside == true then
+                    r.already = r.already + 1
+                elseif dry_run then
+                    r.added = r.added + 1
+                elseif pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(t.x, t.y, t.z), true) then
+                    r.added = r.added + 1
+                end
+            end
+        end
+    end
+    return r
 end
 
 function find(key, list)
@@ -111,6 +253,9 @@ function building_at(pos, kind)
         local t = b:getType()
         if kind == 'bridge' and t == df.building_type.Bridge then out = b end
         if kind == 'lever' and t == df.building_type.Trap and b.trap_type == df.trap_type.Lever then out = b end
+        -- (R37 item3) a cage trap (a df without the name finds none)
+        local ct = df.trap_type.CageTrap
+        if kind == 'cage' and ct ~= nil and t == df.building_type.Trap and b.trap_type == ct then out = b end
     end)
     return out
 end
@@ -371,26 +516,41 @@ end
 -- The report: how many cells, built, linked, ready (lowered, built, linked)
 -- and free (ready and no moon cell holds them); unlinked: built levers with
 -- no link and no link job (the brain sends were_cells). held: moon_cell's
--- record ({uid = {zone = key}}).
+-- record ({uid = {zone = key}}). (R37 item1) n counts the layout's cells,
+-- built or not; coming: those not built whose level is still being dug or
+-- furnished (the brain's "enough" is built + coming); no cell at all: n = 0
+-- (the brain digs the first level before anyone is cursed); the AI's
+-- levels unreadable: nil (the brain starts nothing on it).
 function report(held)
-    local list = cells()
-    if #list == 0 then return nil end
+    local okp, data = pcall(projects)
+    if not okp or type(data) ~= 'table' or type(data.list) ~= 'table' then return nil end
+    local list = cells(data)
+    if #list == 0 then
+        return {n = 0, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, coming = 0, rows = {}}
+    end
     local used = {}
     for uid, c in pairs(type(held) == 'table' and held or {}) do
         if type(c) == 'table' and type(c.zone) == 'string' then used[c.zone] = tonumber(uid) or uid end
     end
     local links = lever_links()
-    local out = {n = #list, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, rows = {}}
+    local out = {n = #list, built = 0, linked = 0, ready = 0, free = 0, raised = 0, unlinked = 0, coming = 0, rows = {}}
     for _, c in ipairs(list) do
         local ok, st = ready(c, links)
         if st.open then out.open = (out.open or 0) + 1 end           -- (R29 W8) a way out besides the bridge
         if st.joined then out.joined = (out.joined or 0) + 1 end     -- (R29 W8) raised, yet DF walks out
         out.built = out.built + (st.built and 1 or 0)
+        if not st.built and (c.phase == 'dig' or c.phase == 'furnish') then out.coming = out.coming + 1 end   -- (R37 item1)
         out.linked = out.linked + (st.linked and 1 or 0)
         out.raised = out.raised + (st.raised and 1 or 0)
         out.ready = out.ready + (ok and 1 or 0)
         out.free = out.free + ((ok and not used[c.key]) and 1 or 0)
         if st.built and not st.linked and not st.link_job then out.unlinked = out.unlinked + 1 end
+        -- (R37 item3) the cell's cage traps: planned, and built (one mechanism each)
+        for _, t in ipairs(type(c.cages) == 'table' and c.cages or {}) do
+            out.cage_traps = (out.cage_traps or 0) + 1
+            local okb, b = pcall(building_at, t, 'cage')
+            if okb and b and built(b) then out.cage_traps_built = (out.cage_traps_built or 0) + 1 end
+        end
         if #out.rows < REPORT_ROWS then
             table.insert(out.rows, {key = c.key, built = st.built or nil, linked = st.linked or nil,
                                     raised = st.raised or nil, link_job = st.link_job or nil,
