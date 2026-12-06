@@ -239,6 +239,23 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             # (0.105.33) likewise the AI's own switch-off: not booked as the player's
             memory.tool_off_asked = dict(_d(memory.tool_off_asked), **{str(a["name"]): now})
 
+    def _nearly_done(state: dict, order_id, memory, cfg: dict) -> bool:
+        """(item17) The order (by id) had amount_left <= stuck_nearly_done_share
+        (20%) of amount_total when it was cancelled: from the report's order list,
+        else the order watch's left/total. Unknown: False."""
+        share = float(cfg.get("stuck_nearly_done_share", 0.2))
+        left = total = None
+        for o in _l(_d(state).get("orders")):
+            if isinstance(o, dict) and o.get("id") == order_id:
+                left, total = o.get("amount_left"), o.get("amount_total")
+                break
+        if not isinstance(total, int):
+            w = _d(_d(getattr(memory, "order_watch", None)).get(str(order_id)))
+            left, total = w.get("left", left), w.get("total")
+        if not isinstance(left, int) or not isinstance(total, int) or total <= 1:
+            return False
+        return 0 <= left <= share * total
+
     def _done(p, r, ok, a):
         """What a done action books."""
         if a["type"] == "cancel_project" and a.get("cavern_well"):
@@ -262,6 +279,12 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             n = 1
             if isinstance(prev.get("tick"), int) and now - prev["tick"] < cfg["stuck_again_days"] * TICKS_PER_DAY:
                 n = int(prev.get("n") or 1) + 1
+            # (item17) an order that had made most of its lots (F's wooden
+            # bolts at "1 left", cancelled three times: the hold went 28 ->
+            # 56 -> 112 days, 57 game days with no bolt order at war) was
+            # working: its stall is the last lot's, so the hold isn't doubled
+            if _nearly_done(state, a.get("order_id"), memory, cfg):
+                n = 1
             memory.stuck_cancelled[str(a["stuck"])] = {"tick": now, "n": n}
         if a["type"] == "trade_deal" and isinstance(memory.culture, dict) and r.get("traded"):
             memory.culture["trades"] = int(memory.culture.get("trades") or 0) + 1     # (0.103.5) Merchant Princes

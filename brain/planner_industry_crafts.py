@@ -84,7 +84,11 @@ def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
     # (0.104.132) bigger batches while wounds wait for a dressing (Teacheroar:
     # 79 waiting, 10 cloth, thread and cloth made 5 at a time)
     dressing = int(_d(_d(s.get("health")).get("needs_counts")).get("dressing") or 0)
-    batch = min(cfg["cloth_batch_max"], cfg["cloth_batch"] + dressing // cfg["dressings_per_extra_bolt"])
+    # (item17) and while dwarves go barefoot: the comfort rule's shoes want 10
+    # cloth and more (16-60 of ~90 barefoot in every fort, 6-20 cloth)
+    barefoot = int(_d(_d(_d(s.get("needs")).get("clothing")).get("without")).get("shoes") or 0)
+    batch = min(cfg["cloth_batch_max"], cfg["cloth_batch"] + dressing // cfg["dressings_per_extra_bolt"]
+                + max(0, barefoot) // 2)
     if missing:
         if not _workshops_busy(open_):
             proposals.append(Proposal("cloth", {"type": "start_project", "kind": "workshops", "shops": missing},
