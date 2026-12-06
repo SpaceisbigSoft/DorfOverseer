@@ -116,7 +116,8 @@ end
 
 -- A death event (ai-bridge-report death_details): its killer marked when an
 -- outsider (no citizen, ghost, beast or animal), alive, killed one of the
--- fort's own who wasn't berserk. Returns true when marked.
+-- fort's own who wasn't berserk. Returns true when marked. (item18) a
+-- semi-megabeast or night creature is no 'outsider' now (ai-killer-kind).
 function note_death(ev)
     if type(ev) ~= 'table' or ev.again or ev.animal or not ev.own_civ then return false end
     if ev.killer_kind ~= 'outsider' or ev.killer_dead or type(ev.killer_id) ~= 'number' then return false end
