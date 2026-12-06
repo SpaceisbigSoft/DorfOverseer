@@ -942,6 +942,11 @@ function death_details(ev, id)
                 or dfhack.units.isGreatDanger(k) and 'great beast'
                 or (dfhack.units.isCitizen(k) or dfhack.units.isOwnCiv(k)) and 'citizen'
                 or dfhack.units.isAnimal(k) and 'animal' or 'outsider'
+            pcall(function()        -- (0.105.151 merge) a guest by DF's own flag, not the uninvited
+                if ev.killer_kind == 'outsider' and k.flags2.visitor == true and not k.flags2.visitor_uninvited then
+                    ev.killer_visitor = true
+                end
+            end)
         end
         pcall(function() if dfhack.units.isDead(k) then ev.killer_dead = true end end)
         -- (0.105.47, R2 item 3) what the killer was in: DF's conflict level

@@ -494,7 +494,8 @@ for _, name in ipairs({'fill_recreation', 'badly_wants_friends', 'recreation_sta
                        'release_ai_burrows', 'in_mood',
                        'recreation_release_squad', 'soldier_leisure_want', 'killer_held', 'rec_gathering',
                        'gather_key', 'loc_inactive', 'social_keep', 'social_retired', 'social_consolidate',
-                       'close_friends', 'rec_labors_off', 'rec_labors_back'}) do   -- (0.105.48, K3); (0.105.51) in_mood; (0.105.97) the soldiers, the held killers; (0.105.110) rec_gathering
+                       'close_friends', 'rec_labors_off', 'rec_labors_back',
+                       'cut_off_water_at', 'cut_off_drink'}) do   -- (0.105.151 item19) the cut-off patch's drink   -- (0.105.48, K3); (0.105.51) in_mood; (0.105.97) the soldiers, the held killers; (0.105.110) rec_gathering
     _ENV[name] = function(...) return burrows()[name](...) end
 end
 
