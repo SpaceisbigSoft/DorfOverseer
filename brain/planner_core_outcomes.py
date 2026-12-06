@@ -53,6 +53,11 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
                                                        "food_units", "well_tiles", "dry", "widened_for_drink",
                                                        "water_short")
                                     if sh.get(k) is not None}}
+        # (item15) the fort as it was at this fill, for the redraw's "changed since"
+        from planner_shelter_refresh import shelter_sig
+        from planner_switch import wall_now
+        memory.shelter_supply["sig"] = shelter_sig(state if isinstance(state, dict) else {})
+        memory.shelter_supply["wall"] = wall_now(state)
     # (r9, audit A7 #20) the shelter couldn't be drawn as the alarm sounded:
     # booked, so _shelter_supply_rule draws it again next cycle and says why
     if t == "civ_alert" and a.get("on") is True and r.get("shelter_error"):
