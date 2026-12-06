@@ -26,7 +26,12 @@ that already acts on it this cycle is left to it (no second action):
                release held for that dwarf 30 real minutes and a game day
   cell         the AI's killer cell lets them out to drink: said
   stranded     the gates rules (gate_stuck, way_in, stranded) open or dig
-               their way: said, with what they do or why they wait
+               their way: said, with what they do or why they wait;
+               (item19) from the act level (thirst_act_timer) a way in dug
+               for them, the gate's 6 tiles relaxed (dig_way_in thirsty), a
+               few tries (cfg g2_thirst_wayin_tries, default 3); a way_in dig this cycle gets
+               the flag; never with the gates shut against enemies or enemies
+               able to reach the dwarves; no gate is opened by it
   interrupted  the threats rule's squad goes at whoever interrupts: said
   alert        the AI shelter is the alarm's burrow: refresh_shelter (it
                takes drink tiles back into it); a player's burrow: said
@@ -118,7 +123,9 @@ REASONS = {
 }
 # reasons acted on from the first thirsty report (no wait for thirst_act_timer):
 # nothing else will get them their drink
-ACT_EARLY = {"forbidden", "no_path", "alert"}
+# (item19) stranded: its dig_way_in (from the act level, its own threshold) not held
+# behind thirst_act_timer's other uses
+ACT_EARLY = {"forbidden", "no_path", "alert", "stranded"}
 GATE_ACTIONS = {"open_entrance", "unstick_gate", "dig_way_in", "open_gates", "free_gate_jobs"}
 
 
@@ -218,11 +225,15 @@ def thirst_journal(s: dict, memory) -> list[dict]:
 def _existing(proposals: list) -> dict:
     """What the other rules propose this cycle that a thirsty dwarf's remedy
     would duplicate."""
-    ex = {"types": set(), "release_all": False, "release_ids": set(), "squad_attack": False}
+    ex = {"types": set(), "release_all": False, "release_ids": set(), "squad_attack": False, "way_in": []}
     for p in proposals:
         a = p.action if isinstance(p.action, dict) else {}
         t = a.get("type")
         ex["types"].add(t)
+        if t == "dig_way_in" and a.get("second") is not True:
+            ex["way_in"].append(a)          # (item19) flagged thirsty for a stranded dwarf seriously thirsty
+        if t in GATE_ACTIONS and not (t == "dig_way_in" and a.get("second") is True):
+            ex.setdefault("gate_acts", set()).add(t)   # (item19) the second way to the surface holds no one
         if t == "release_prisoners":
             if a.get("ids") is None:
                 ex["release_all"] = True
@@ -415,6 +426,10 @@ def _remedy(r: dict, s: dict, cfg: dict, ex: dict, b: dict | None = None, lad: d
         return _patient_step(r, s, cfg, ex, b, lad)
     if reason == "unknown":
         return _probe_step(r, cfg, b, lad)
+    if reason == "stranded":
+        got = _stranded_step(r, s, cfg, ex, lad)
+        if got is not None:
+            return got
     if (reason == "chained" and act is None and timer >= DEHYDRATED and not r.get("cell")
             and uid not in ex["release_ids"] and not ex["release_all"] and off_jail_list(s, r)):
         # (fix149) chained with no sentence: the AI can't unchain them
@@ -426,6 +441,56 @@ def _remedy(r: dict, s: dict, cfg: dict, ex: dict, b: dict | None = None, lad: d
         return act, words, (f"{r.get('name') or 'a werebeast'} at {_where(r)} is dehydrated in the AI's moon cell: "
                             "bring water to the cell, or let them out once the moon has waned")
     return act, words, None
+
+
+def _stranded_step(r: dict, s: dict, cfg: dict, ex: dict, lad: dict) -> tuple | None:
+    """(item19, C 5 Dec: Avuz died of thirst shut outside after way_in was refused 7
+    times, "the nearer spots are within 6 tiles of the gate") From the act level
+    (thirst_act_timer): a way in dug for them with the gate's 6 tiles relaxed
+    (dig_way_in thirsty: the bridge allows a column 3 tiles from the gate). A way_in
+    dig proposed this cycle gets the flag instead (one dig). Never while the gates are
+    shut against enemies or enemies can reach the dwarves (the bridge refuses then
+    too), nor for a gate of the AI's that the stranded rule opens, nor while a way in
+    is being dug; no gate is opened or kept open by it. g2_thirst_wayin_tries tries,
+    then the player's once dehydrated. None: the words as before (_remedy_old)."""
+    timer = int(r.get("timer") or 0)
+    if timer < int(cfg.get("thirst_act_timer", 35000)):
+        return None
+    name = r.get("name") or "a dwarf"
+    if ex.get("way_in"):
+        for a in ex["way_in"]:
+            a["thirsty"] = True
+        return None, ("a way in is dug for them this cycle, with the gate's 6 tiles relaxed for their thirst "
+                      "(a column from 3 tiles of the gate allowed)"), None
+    if ex.get("gate_acts"):
+        return None
+    st = _d(r.get("stranded"))
+    if st.get("by_ai") and st.get("cause") in ("gate_shut", "lockdown"):
+        return None                         # the AI's own gate: the stranded rule opens it
+    reach = int(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or 0)
+    if reach > 0 or _d(s.get("entrances")).get("armed"):
+        why = (f"{reach} enemy(ies) can reach the dwarves" if reach else "the gates are shut against enemies")
+        needs = None
+        if timer >= DEHYDRATED:
+            needs = (f"{name} at {_where(r)} is dehydrated, shut outside, and {why}: the AI digs no new way in "
+                     "now; bring drink to them or let them in yourself")
+        return None, f"{why}: no way in is dug for them until that is over", needs
+    if any(isinstance(p, dict) and p.get("kind") in ("way_in", "dig_way_in") and not _d(p.get("summary")).get("second")
+           for p in _l(_d(s.get("projects")).get("open"))):
+        return None, "a way in is being dug", None
+    if not all(isinstance(r.get(k), int) and not isinstance(r.get(k), bool) for k in ("x", "y", "z")):
+        return None
+    tries = int(cfg.get("g2_thirst_wayin_tries", 3))
+    if _tries(lad, "dig_way_in") >= tries:
+        needs = None
+        if timer >= DEHYDRATED:
+            needs = (f"{name} at {_where(r)} is dehydrated and shut outside; the AI tried {tries} times to dig them "
+                     "a way in (the gate's 6 tiles relaxed) and could not: dig or open a way in, or bring drink to "
+                     "them")
+        return None, f"the AI tried {tries} times to dig them a way in and could not", needs
+    return ({"type": "dig_way_in", "x": r["x"], "y": r["y"], "z": r["z"], "thirsty": True},
+            "dig them a way in from where they stand, the gate's 6 tiles relaxed for their thirst (a column from "
+            "3 tiles of the gate allowed)", None)
 
 
 def off_jail_list(s: dict, r: dict) -> bool:
@@ -805,7 +870,7 @@ def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                 b["acted"][key] = now
                 acts += 1
                 proposed = True
-                if action["type"] in LADDER_ACTIONS:
+                if action["type"] in LADDER_ACTIONS or action["type"] == "dig_way_in":
                     # (item2) a patient got up is counted apart from the plain lift
                     n_key = "thirst_patient_get_up" if action.get("get_up") else action["type"]
                     lad["n"][n_key] = int(lad["n"].get(n_key) or 0) + 1
