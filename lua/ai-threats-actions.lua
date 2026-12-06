@@ -183,7 +183,7 @@ local function were_zone(key)
     return ok and z or nil
 end
 
-local function zone_by_id(id)
+function zone_by_id(id)      -- (R37) global: the report's cell_pos
     -- (0.105.119 item31) a side cell dug for a cursed dwarf: its key
     if type(id) == 'string' and id:sub(1, 4) == 'dig:' then
         local rec = load_state().digs[id]
@@ -275,6 +275,24 @@ end
 
 local SPARE_KINDS = {Office = true, Tomb = true, Bedroom = true}
 SPARE_MAX_TILES = 36
+
+-- (R37) the nearest ready were cell nobody holds or stands in (one cursed dwarf each)
+local function ready_were_room(pos, taken, uid)
+    local best, bd
+    pcall(function()
+        local links = W().lever_links()
+        for _, c in ipairs(W().cells()) do
+            pcall(function()
+                local z = W().zone_of(c)
+                if taken[z.id] or not W().ready(c, links) or other_in_zone(z, uid) then return end
+                local dd = math.abs(z.x1 - pos.x) + math.abs(z.y1 - pos.y) + 3 * math.abs(z.z - pos.z)
+                if not bd or dd < bd then best, bd = z, dd end
+            end)
+        end
+    end)
+    return best
+end
+
 local function cell_room(pos, taken, uid, d)
     local best, bd, bkind
     local function try(z, were, kind, alone)
@@ -291,14 +309,8 @@ local function cell_room(pos, taken, uid, d)
     local other = df.global.world.buildings.other
     -- (0.105.115 item24) a were cell first: built, its lever linked, its bridge
     -- down, nobody inside (a changed werebeast breaks doors; a raised bridge holds)
-    pcall(function()
-        local links = W().lever_links()
-        for _, c in ipairs(W().cells()) do
-            local z = W().zone_of(c)
-            if not taken[z.id] and W().ready(c, links) then try(z, true, 'were', true) end
-        end
-    end)
-    if best then return best, bkind end
+    local zw = ready_were_room(pos, taken, uid)
+    if zw then return zw, 'were' end
     each(other.ZONE_DUNGEON, function(z) try(z, false, 'jail') end)
     if best then return best, bkind end
     each(other.ZONE_BEDROOM, function(z)
@@ -639,6 +651,14 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
             table.insert(out.kept, name_of(u, txt))
             return
         end
+        -- (R37) a living one's drawbridge cell stays up the whole full-moon date (DF's
+        -- moon_phase 27 to 0, the change's window); unread: as before
+        local okp, ph = pcall(function() return df.global.world.world_data.moon_phase end)
+        if living and c.kind == 'were' and okp and (ph == 27 or ph == 0) and not were_unworkable(c) then
+            out.kept = out.kept or {}
+            table.insert(out.kept, name_of(u, txt) .. ' (the full moon is up)')
+            return
+        end
         -- (0.105.114) a living cursed dwarf's cell is kept unless this is a
         -- release: a call that didn't name them (a list cut short) let them out
         if not release and u and not dead_or_gone(u) and type(were_cursed) == 'function' then
@@ -771,7 +791,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                 dfhack.burrows.setAssignedUnit(b, u, true)
             end)
             if not okb then return nil, eb end
-            local c = {zone = z.id, kind = kind, tick = t, doors = {}}
+            local c = {zone = z.id, kind = kind, tick = t, doors = {}, fallback = cell_fallback({kind = kind}) or nil}
             d.cells[uid] = c
             taken[z.id] = true
             local n = confine(u, c)
@@ -883,6 +903,43 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                         c = nil
                     end
                 end
+                -- (R37) in a door room (a fallback: the beast breaks doors) and a drawbridge
+                -- cell ready now: moved to it before the change (never in beast form or a fight)
+                local okf, fight = pcall(function() return u.opponent.unit_id ~= -1 end)
+                if c and cell_fallback(c) and not changed(u) and not (okf and fight) then
+                    local skip = {}
+                    for k, v in pairs(taken) do skip[k] = v end
+                    local zw = ready_were_room(u.pos, skip, u.id)
+                    if zw then
+                        out.to_bridge = out.to_bridge or {}
+                        table.insert(out.to_bridge, name_of(u, txt) .. ': from a ' .. tostring(c.kind) .. ' (a door) to a cell behind a drawbridge')
+                        if c.reserved and not dry_run then
+                            taken[c.zone] = nil
+                            c.zone, c.kind, c.fallback, c.door_broken = zw.id, 'were', nil, nil
+                            taken[zw.id] = true
+                        elseif not dry_run then
+                            local pre = {}
+                            for _, id in ipairs(type(c.pre) == 'table' and c.pre or {}) do pre[tostring(id)] = true end
+                            for _, id in ipairs(type(c.doors) == 'table' and c.doors or {}) do
+                                if not pre[tostring(id)] then pcall(function()
+                                    local b = df.building.find(tonumber(id) or id)
+                                    if b then U.lock_door(b, false, 'cell') end
+                                end) end
+                            end
+                            taken[c.zone] = nil
+                            local was_in, left = c.locked or cell_has(c, u), c.burrows_left
+                            local c2 = make_cell(u, uid, zw, 'were')
+                            if c2 then
+                                for _, bid in ipairs(type(left) == 'table' and left or {}) do table.insert(c2.burrows_left, bid) end
+                                if was_in then c2.tick = t - CELL_MOVE_TICKS end     -- moved over now
+                                c = c2
+                            else
+                                d.cells[uid] = nil
+                                c = nil
+                            end
+                        end
+                    end
+                end
                 local z = c and c.zone and zone_by_id(c.zone)
                 -- (item31) a cell made ready before the moon (reserved): still free for them?
                 if c and c.reserved and not opts.reserve then
@@ -925,7 +982,8 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                         end
                     elseif opts.reserve then
                         if not dry_run then
-                            d.cells[uid] = {zone = z.id, kind = kind, tick = t, doors = {}, reserved = true}
+                            d.cells[uid] = {zone = z.id, kind = kind, tick = t, doors = {}, reserved = true,
+                                            fallback = cell_fallback({kind = kind}) or nil}   -- (R37)
                         end
                         taken[z.id] = true
                         out.reserved = out.reserved or {}
@@ -1004,10 +1062,18 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                     elseif in_zone(z, u.pos.x, u.pos.y, u.pos.z) then
                         local insane = insane_held()
                         c.doors = type(c.doors) == 'table' and c.doors or {}
-                        local mine = {}
+                        -- (R37) a door on record gone from the game (the beast broke it): off the record
+                        local standing = {}
+                        for _, id in ipairs(c.doors) do
+                            local okb, b = pcall(df.building.find, tonumber(id) or id)
+                            if not okb or b ~= nil then table.insert(standing, id) end
+                        end
+                        if not dry_run then c.doors = standing end
+                        local mine, would = {}, 0
                         for _, id in ipairs(c.doors) do mine[tostring(id)] = true end
                         for id, b in pairs(zone_doors(z)) do
                             local okf, f = pcall(function() return b.door_flags.forbidden end)
+                            if okf then would = would + 1 end
                             if okf and not f then
                                 if not dry_run then
                                     U.lock_door(b, true, 'cell') -- (0.105.47) ai-util: the walk map redone
@@ -1025,8 +1091,23 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                                 end
                             end
                         end
-                        if not dry_run then c.locked = true end
-                        table.insert(out.locked, name_of(u, txt))
+                        -- (R37) locked only when a door really holds (F, 5 Dec: "locked" with
+                        -- the door broken, read not held, "relock" every cycle): none left, said
+                        local held = dry_run and would or 0
+                        if not dry_run then
+                            for _, id in ipairs(c.doors) do
+                                local okh, h = pcall(function() return df.building.find(tonumber(id) or id).door_flags.forbidden end)
+                                if not okh or h then held = held + 1 end
+                            end
+                            c.locked, c.door_broken = held > 0 or nil, held == 0 or nil
+                        end
+                        if held > 0 then
+                            table.insert(out.locked, name_of(u, txt))
+                        else
+                            out.door_broken = out.door_broken or {}
+                            table.insert(out.door_broken, name_of(u, txt) .. ': no door left on the ' .. tostring(c.kind)
+                                .. ' (broken, or none): not locked, held by its burrow alone')
+                        end
                     else
                         table.insert(out.waiting, name_of(u, txt))
                     end
@@ -1039,7 +1120,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
         hold_cell_doors(d)       -- (0.105.115 item18) the locked cells' doors: no other rule unlocks them
     end
     if #out.placed + #out.locked + #out.released + #out.waiting + #(out.unsquad or {}) + #(out.relock or {}) + (out.dead or 0) + #(out.moved or {})
-            + #(out.reserved or {}) + #(out.digging or {}) + #(out.escaped or {}) + #(out.side or {}) + #(out.rekind or {}) + #(out.swapped or {}) == 0 and not out.error and not out.errors then   -- (item31)   -- (0.105.96, verifier) a squad left counts
+            + #(out.reserved or {}) + #(out.digging or {}) + #(out.escaped or {}) + #(out.side or {}) + #(out.rekind or {}) + #(out.swapped or {}) + #(out.door_broken or {}) + #(out.to_bridge or {}) == 0 and not out.error and not out.errors then   -- (item31)   -- (0.105.96, verifier) a squad left counts
         return {ok = false, rejected = true, nothing_to_do = true, error = 'every cell is as it should be'}
     end
     return out
