@@ -89,15 +89,62 @@ function retarget_hall(id, target, dry_run)
     return out
 end
 
+-- (0.104.134) the dig jobs on a level's tiles that nobody holds taken away,
+-- and DF makes them again from the designation; (0.104.135) DF drops a tile's
+-- dig designation with its job: each such tile is designated again at `level`
+-- (a dig priority 1-7, or '' for the default). Returns how many were taken.
+-- (R37 1b) one helper for prioritize_project's renewal and free_dig_jobs.
+function renew_dig_jobs(p, level)
+    local anchor, at = anchor_of(p), {}
+    for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
+        for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
+    end
+    local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
+    while link do
+        local j, nxt = link.item, link.next
+        if j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+            local okw, w = pcall(dfhack.job.getWorker, j)
+            if okw and not w then        -- (R37 1b) an unreadable worker is left alone
+                local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z}
+                if pcall(dfhack.job.removeJob, j) then
+                    gone = gone + 1
+                    table.insert(cleared, pos)
+                end
+            end
+        end
+        link = nxt
+    end
+    for _, c in ipairs(cleared) do
+        local t = tile_info(c.x, c.y, c.z)
+        if t and t.shape == 'WALL' and not t.designated then
+            pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. tostring(level or '')}}, c.z, c.x, c.y)
+        end
+    end
+    return gone
+end
+
 -- Dig finished -> place doors, furniture, workshops, stockpiles and zones.
 -- (0.104.110) Dig jobs on a stalled level let go of their workers, so other
 -- miners take them (a dwarf who took a job and then lay in the hospital for
 -- years held it all along). Returns {ok, freed}.
+-- (R37 1b) and the jobs nobody holds are taken away and their tiles
+-- designated again (renew_dig_jobs, at the level's raised priority or its
+-- own): F's were_cells level sat 47 days on "Dig, no worker" jobs and this
+-- answered "freed 0" every time. The caller asks only after its stall
+-- (dig_stall_days with nothing dug). Returns {ok, freed, renewed}: workers
+-- let go and jobs renewed, counted apart. A channel level (dig_done 'open')
+-- is never renewed: its tiles are floors a plain 'd' can't designate again.
 function free_dig_jobs(id)
     local data = load_projects()
     local p = find(data, id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
+    local renewed = 0
+    if p.dig_done ~= 'open' then
+        local level = p.dig_pri or (type(p.params) == 'table' and p.params.pri) or ''
+        local okr, gone = pcall(renew_dig_jobs, p, level)
+        renewed = okr and gone or 0
+    end
     local anchor, tiles = anchor_of(p), {}
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do tiles[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
@@ -112,7 +159,7 @@ function free_dig_jobs(id)
         end
         link = link.next
     end
-    return {ok = true, freed = freed}
+    return {ok = true, freed = freed, renewed = renewed}
 end
 
 -- (0.104.128) the tiles of an open level still to dig raised to priority `pri`
@@ -131,38 +178,9 @@ function prioritize_project(id, pri, dry_run)
     -- (0.104.134) the dig jobs DF made before at the old priority keep it: those
     -- nobody holds are taken away, and DF makes them again from the raised
     -- designation (Teacheroar's hospital: raised to 2, still 0 of 175 dug 18
-    -- days on, its one job "no worker")
-    -- (0.104.135) DF drops a tile's dig designation with its job: each tile is
-    -- designated again at the new priority (0.104.134 left the hospital's first
-    -- tile bare, and the stuck-level rule gave the level up a minute later)
-    local function renew_jobs(level)
-        local anchor, at = anchor_of(p), {}
-        for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
-            for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
-        end
-        local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
-        while link do
-            local j, nxt = link.item, link.next
-            if j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
-                local okw, w = pcall(dfhack.job.getWorker, j)
-                if not (okw and w) then
-                    local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z}
-                    if pcall(dfhack.job.removeJob, j) then
-                        gone = gone + 1
-                        table.insert(cleared, pos)
-                    end
-                end
-            end
-            link = nxt
-        end
-        for _, c in ipairs(cleared) do
-            local t = tile_info(c.x, c.y, c.z)
-            if t and t.shape == 'WALL' and not t.designated then
-                pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. level}}, c.z, c.x, c.y)
-            end
-        end
-        return gone
-    end
+    -- days on, its one job "no worker"); (0.104.135) each tile designated
+    -- again at the new priority. (R37 1b) renew_dig_jobs, shared with free_dig_jobs.
+    local function renew_jobs(level) return renew_dig_jobs(p, level) end
     if p.dig_pri and p.dig_pri <= pri then          -- done before: its old jobs renewed
         if dry_run then return {ok = true, dry_run = true, already = true, priority = p.dig_pri} end
         local okr, gone = pcall(renew_jobs, p.dig_pri)

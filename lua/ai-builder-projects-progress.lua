@@ -26,7 +26,7 @@ REACH_CHECK_MAX = 600
 -- (`redig_due`, not counted as stuck); redig_projects (an action, so never
 -- while halted) puts them back (`redesignated`), dry_run counting only.
 function dig_progress(p, redig, dry_run)
-    local total, dug, stuck, marked, digging = 0, 0, 0, 0, 0
+    local total, dug, stuck, marked, digging, queued = 0, 0, 0, 0, 0, 0
     local jobs = job_tiles()
     local waiting = {}             -- (0.104.110) what the tiles left wait on: up to 5, with their jobs
     -- (0.104.127) can a dwarf get beside a waiting tile? (Teacheroar: the new
@@ -88,7 +88,15 @@ function dig_progress(p, redig, dry_run)
             dug = dug + 1
         elseif jobs[x .. ',' .. y .. ',' .. z] then
             table.insert(undug, {x, y, z})
-            digging = digging + 1  -- a dwarf is on it now
+            -- (R37 1b) a job a dwarf holds is `digging`; one nobody holds waits
+            -- (`queued`): F's were_cells level read "3 are taken" for 47 days on
+            -- jobs with no worker. A worker that can't be read counts as held
+            -- (as before).
+            if job_unheld(jobs[x .. ',' .. y .. ',' .. z]) then
+                queued = queued + 1    -- a job waits for a miner
+            else
+                digging = digging + 1  -- a dwarf is on it now
+            end
             if #waiting < 5 then
                 local okr, rw = pcall(reach_words, x, y, z)
                 local okk, risk = pcall(risk_words, x, y, z)
@@ -196,7 +204,7 @@ function dig_progress(p, redig, dry_run)
         if type(c) == 'table' and c.x and c.z then keep(c.x, c.y, c.z, function(t) return t.shape ~= 'WALL' end, 'd') end
     end
     local out = {total = total, dug = dug, stuck = stuck, marked = marked, digging = digging,
-                 waiting = #waiting > 0 and waiting or nil}
+                 queued = queued > 0 and queued or nil, waiting = #waiting > 0 and waiting or nil}
     -- (y2) nothing dug yet: is any of its undug tiles (with a job or designated)
     -- beside ground a citizen walks in? A level's inner tiles read "no open ground
     -- beside it" until the outer ones are dug, so the 5 `waiting` lines alone never

@@ -188,7 +188,7 @@ def _remedies(r: dict, proj: dict | None, order: dict | None, days: int, cfg: di
             what = f"the {r.get('what')} level (project {id_}: {dug} of {total} tiles dug)"
             if r.get("what") == "well":
                 nudge = {"type": "renew_well_dig", "project_id": id_, "priority": 2}
-            elif _int(dig.get("digging"), 0) > 0:
+            elif _int(dig.get("digging"), 0) + _int(dig.get("queued"), 0) > 0:     # (R37 1b) held or not
                 nudge = {"type": "free_dig_jobs", "project_id": id_}
             else:
                 nudge = {"type": "prioritize_dig", "project_id": id_, "priority": 2}

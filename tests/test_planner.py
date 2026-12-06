@@ -1760,7 +1760,7 @@ def _():
     def acts(done=False):
         got = [x for x in plan(copy.deepcopy(s), m)[0] if x.action.get("type") in ("free_dig_jobs", "furnish_project")]
         if done:            # (0.105.33) marked "freed" in record(), once done
-            record([(x, {"ok": True}) for x in got if x.action["type"] == "free_dig_jobs"], s, m)
+            record([(x, {"ok": True, "freed": 1}) for x in got if x.action["type"] == "free_dig_jobs"], s, m)
         return [x.action for x in got]
     assert acts() == []                                          # first look: progress noted
     s["date"]["tick"] += 28 * 1200
