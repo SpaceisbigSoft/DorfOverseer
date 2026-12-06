@@ -165,7 +165,7 @@ def port_env(port: int | None) -> dict | None:
 
 
 DEFAULT_PORT = 5000          # DFHack's RPC server (dfhack-run talks to it), unless DFHACK_PORT says otherwise
-PROBE_TIMEOUT_S = 0.2
+PROBE_TIMEOUT_S = 3.0      # (0.105.151 merge) Windows retries a refused localhost connect for ~2 s before it says refused; a listening port answers at once
 PROBE_AFTER_OK_S = 30.0      # a call answered this recently: the game is up, no probe
 _REAL_RUN = subprocess.run   # (item18) a test that fakes subprocess.run gets no probe
 
