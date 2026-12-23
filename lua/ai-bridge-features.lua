@@ -30,7 +30,7 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.10
 FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
-    'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege',
+    'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years',
 }
 
 -- kept across commands (DFHack keeps a script's globals):

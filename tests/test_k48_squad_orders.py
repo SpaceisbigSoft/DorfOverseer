@@ -211,7 +211,8 @@ def _():
     allowed, held = select(props, s, Memory())
     assert len(by_rule(allowed, "squad_recall")) == 6 and by_rule(allowed, "drink"), held
     assert not any("action limit" in h for h in held), held
-    lim = PLANNER_CONFIG["max_actions_per_cycle"]
+    from planner_years import slots_cfg
+    lim = slots_cfg(s, PLANNER_CONFIG)["max_actions_per_cycle"]      # (0.107: more from 50 dwarves)
     many = [Proposal(f"rule{i}", {"type": "noop", "n": i}, "x", 5) for i in range(lim + 2)]
     allowed, held = select(props[:1] + many, s, Memory())
     assert len([p for p in allowed if p.rule.startswith("rule")]) == lim

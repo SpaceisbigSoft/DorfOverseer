@@ -126,6 +126,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
            cfg: dict = PLANNER_CONFIG) -> tuple[list[Proposal], list[str]]:
     """Apply the limits. Returns (allowed, held back with reasons)."""
     now = abs_tick(state)
+    from planner_years import slots_cfg, slots_for
+    cfg = slots_cfg(state, cfg)          # (0.107) more steps a cycle in a big, quiet fort
     orders_today = memory.orders_by_day.get(str(game_day(state)), 0)
     allowed, held = [], []
     fired_this_cycle: set[str] = set()
@@ -433,7 +435,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 held.append(why_sq)
                 continue
             # (0.104.137) in a crisis, recovery gets extra action slots
-            limit = cfg["max_actions_per_cycle"]
+            limit = slots_for(p, cfg)
             if _d(getattr(memory, "crisis", None)).get("why") and crisis.is_recovery(p, cfg):   # (0.105.48, K5) cfg: the table switch
                 limit += cfg["crisis_extra_actions"]
             kind = p.action.get("kind") if p.action.get("type") == "start_project" else None
