@@ -447,7 +447,11 @@ def _staff_rule(s: dict, cfg: dict, proposals: list) -> None:
         if e["type"] == "LIBRARY" and not (e.get("books") or _d(e.get("have")).get("paper")):
             kinds = ()                 # (0.106 built) no scribe yet; a scholar needs neither
         if e["type"] == "LIBRARY":
-            kinds = kinds + (("SCHOLAR",) if scholars_wanted(s, e, cfg) else ())
+            scribe = _d(_d(e.get("jobs")).get("SCRIBE"))
+            vacant = int(scribe.get("filled") or 0) < min(int(scribe.get("posts") or 0), STAFF_MAX["SCRIBE"])
+            paper = _d(e.get("have")).get("paper") or e.get("blank")
+            # (0.106 built) a scholar with no paper comes after the scribes' vacant posts
+            kinds = kinds + (("SCHOLAR",) if scholars_wanted(s, e, cfg) and (paper or not vacant) else ())
         missing = [k for k in kinds if k not in _d(e.get("jobs"))]
         if missing:
             hosp = e["type"] == "HOSPITAL"

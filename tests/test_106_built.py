@@ -524,7 +524,8 @@ if LuaRuntime:
       constructions = {findAtTile = function() return nil end},
       buildings = {deconstruct = function(b) W.drop(b) end,
                    findAtTile = function(p) for _, b in ipairs(W.all) do if b.centerx == p.x then return b end end end}}
-    local U = {site_get = function(k, d) return W.saved[k] or d end, site_put = function(k, v) W.saved[k] = v end}
+    local U = {now_tick = function() return env.df.global.cur_year * 403200 + env.df.global.cur_year_tick end,
+               site_get = function(k, d) return W.saved[k] or d end, site_put = function(k, v) W.saved[k] = v end}
     local B = {elevation_offset = function() return -100 end, citizen_groups = function() return W.groups end}
     W.own = {}
     function B.qf_try(mode, cells, z, x, y)
