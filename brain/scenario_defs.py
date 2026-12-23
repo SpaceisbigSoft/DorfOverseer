@@ -17,6 +17,8 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 
 from __future__ import annotations
 
+import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
+
 DAY = 1200
 YEAR = 403200
 FULL_MOON = 27               # interaction_werebeast: MOON_PHASE:27:0 (28 phases, ~25.5 days)
@@ -79,6 +81,7 @@ SCENARIOS: dict[str, dict] = {
         "about": "a strange mood forced (args: kind, skill): an artifact, the dwarf alive and sane",
         "stage": ("mood", {"kind": "fey"}), "when": {"day": 1}, "days": 50,
         "rule": {"kind": "mood"}},
+    **SR.SCENARIOS,
 }
 
 
@@ -106,7 +109,7 @@ class Track:
     tick, once), the timeline, the deaths, and what couldn't be read."""
 
     STEPS = ("placed", "seen", "in_reach", "alarm", "gates_shut", "all_inside", "turned", "resolved", "sealed",
-             "reopened")
+             "reopened", "caravan", "at_depot", "goods_in", "traded", "caravan_left")
 
     def __init__(self, sc: dict, staged: dict | None, base: dict):
         self.sc, self.rule = sc, sc["rule"]
@@ -124,6 +127,9 @@ class Track:
         self.unknown: set = set()              # no longer listed, and no word of what became of them
         self.over: dict[int, str] = {}         # staged unit -> how it ended
         self.others: dict = {}                 # dangers nobody staged
+        self.expected: set = set()             # (0.107.1) units of a second staging: the other rule's
+        self.deals = 0
+        self.more = SR.Facts(base)
         self.base_shut = shut_ids(base)        # (None: not read, and then no gate step is told)
         self.base_cursed = set(as_list(base.get("cursed"))) - set(self.staged)
         self.new_cursed: set = set()
@@ -138,7 +144,7 @@ class Track:
         self.max_gap = 0
         self.moons = 0                         # full moons gone by since the staging
         self._full = False
-        if self.staged:
+        if self.staged or self.staged_reply.get("what"):
             self.step("placed", self.start, op=(sc["stage"] or [None])[0], units=len(self.staged),
                       spot=self.staged_reply.get("spot"), name=self.staged_reply.get("name"))
 
@@ -191,7 +197,8 @@ class Track:
         soldiers = set(as_list(f.get("soldiers")))
         self.soldiers = (self.soldiers - set(citizens)) | soldiers      # (the dead keep what they were)
         for d in as_list(f.get("dangers")):
-            if d.get("id") not in self.others and d.get("id") not in self.staged:
+            if d.get("id") not in self.others and d.get("id") not in self.staged \
+                    and d.get("id") not in self.expected:
                 self.others[d.get("id")] = d.get("name")
                 self.note("another danger, not staged", id=d.get("id"), name=d.get("name"))
         ph = f.get("phase")
@@ -204,6 +211,7 @@ class Track:
         self._staged(f, t)
         self._about(f, t - before)
         self._gates(f, t)
+        self.more.update(self, f, t)
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
                 self.new_cursed.add(i)
@@ -297,7 +305,7 @@ class Track:
         where = self.rule.get("where") or "outside"
         out = f.get(where)
         if isinstance(out, (list, dict)):
-            civ = set(as_list(out)) - self.soldiers - set(self.staged)
+            civ = set(as_list(out)) - self.soldiers - set(self.staged) - self.expected
             if where == "beyond" and as_list(out):
                 self.beyond_ever = True
             if not civ and self.rule["kind"] == "threat":
@@ -322,7 +330,7 @@ class Track:
 def _deaths(tr: Track, rule: dict) -> str | None:
     """Why the deaths so far break the rule, or None. For a curse the staged
     dwarves' own deaths are told but not counted: the rule is about the rest."""
-    rows = [d for d in tr.deaths if not (rule["kind"] == "were" and d["staged"])]
+    rows = [d for d in tr.deaths if not (rule["kind"] in ("were", "insane") and d["staged"]) and d["id"] not in tr.expected]
     if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
         return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
     civ = [d for d in rows if not d["soldier"]]
@@ -384,8 +392,8 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "void", ["whether the danger can reach the fort could not be read"]
     if not tr.sealed_now():
         return "fail", ["the danger can still walk into the fort at the deadline"]
-    if set(as_list(out)) - tr.soldiers:
-        return "fail", [f"{len(set(as_list(out)) - tr.soldiers)} civilian(s) still {rule.get('where')} with it"]
+    if set(as_list(out)) - tr.soldiers - tr.expected:
+        return "fail", [f"{len(set(as_list(out)) - tr.soldiers - tr.expected)} civilian(s) still {rule.get('where')} with it"]
     if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
         return "void", ["the fort was shut off from the danger from the start and nobody was out: nothing was tested"]
     if tr.about < need:
@@ -457,14 +465,21 @@ def _quiet(tr: Track, rule: dict, final: bool):
     return ("pass", ["the days passed quietly"]) if final else None
 
 
-KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet}
+KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
     """evidence, of the AI's own side since the staging: {"cycles": rows the
-    overseer wrote, "errors": errors it logged, "restarts": of the overseer}."""
+    overseer wrote, "errors": errors it logged, "restarts": of the overseer};
+    (0.107.1) from its journal, where a rule asks: "deals", "brought", "ordered"."""
     rule = tr.rule
-    if tr.rule["kind"] != "quiet" and not tr.staged:
+    if evidence.get("deals"):
+        tr.deals = evidence["deals"]
+        tr.step("traded", tr.now)
+    if evidence.get("brought"):
+        tr.step("goods_in", tr.now, items=evidence["brought"])
+    tr.more.told_order(tr, evidence.get("ordered") or [], "the AI ordered a squad on the insane")
+    if tr.rule["kind"] not in ("quiet", "grow") and not tr.staged and not tr.staged_reply.get("what"):
         return "void", ["the danger was not placed"]
     # a danger of the game's own is told before the deaths it may have caused
     got = _quiet(tr, rule, final) if rule.get("own_danger_voids") and tr.others else None
@@ -479,6 +494,10 @@ def judge(tr: Track, evidence: dict, final: bool = False):
             got = ("fail", [f"the overseer was restarted {evidence['restarts']} time(s)"])
     if got is None:
         got = KINDS[rule["kind"]](tr, rule, final)
+    if got and not final and got[0] in rule.get("to_end", ()):
+        return None                              # (0.107.1) the days are wanted whole
+    if got and got[0] == "pass" and rule["kind"] == "threat" and rule.get("floor"):
+        got = SR.floor(tr, rule) or got
     if got and got[0] == "pass":
         # never a pass on evidence that isn't there
         bad = []

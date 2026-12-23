@@ -14,6 +14,11 @@ a marked copy of a save and writes a verdict.
         the copies the runs left in that game's save folder, with their sizes; --delete
         deletes them for good (nothing but the bench's own marked copies, and nothing
         while that game runs)
+    python brain\scenario_bench.py batch --scenarios all --minutes 90 --slot-dir ... --game-dir ... --save ... --out-dir ...
+        no scenario is started that by its estimate (see list) would end after 90 real
+        minutes: it is told as skipped, and a shorter one after it may still fit
+    python brain\scenario_bench.py compare "D:\old\1-grow.json" "D:\new\1-grow.json" [--out "D:\results\compare.json"]
+        two results' numbers side by side (two versions on the same save)
     python brain\scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
         the whole run against a made-up game (brain/scenario_fake.py): nothing is started
 
@@ -62,6 +67,8 @@ ROOT = HERE.parent
 THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
+import scenario_rules  # noqa: E402
+import scenario_times  # noqa: E402
 from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
 
 EXIT = {"pass": 0, "fail": 1, "void": 2}
@@ -123,7 +130,7 @@ class Slot:
         self.run_id = f"scn-{self.now:%Y%m%d%H%M%S}-{secrets.token_hex(2)}"
         self.rundir = self.slot / "logs" / "scenario-runs" / self.run_id
         self.info: dict = {"run_id": self.run_id, "logs": str(self.rundir)}
-        self.lock = self.bridge = self.copy = self.source = None
+        self.lock = self.bridge = self.copy = self.source = self.start_report = None
         self.exe = self.proc = self.keeper = None
         self.kept: dict[str, dict] = {}
 
@@ -341,6 +348,7 @@ class Slot:
         g = self.ask("guard")
         if g.get("ok") is not True:
             raise Void(f"DF's autosave could not be turned off: {g.get('error')}")
+        self.start_report = state
         self.info.update(mark=self.run_id, bridge_version=want, dfhack_version=info.get("dfhack_version"),
                          start_date=state.get("date"), world=fort.get("world"),
                          population=(state.get("dwarves") or {}).get("total"))
@@ -414,6 +422,12 @@ class Slot:
         import experiment
         return [r for d in self.rundir.glob("forts/*") if d.is_dir() for r in experiment.journal_rows(d)]
 
+    def report(self) -> dict:
+        """The full report now. Only with the overseer stopped: both would write the one file."""
+        if self.ai_alive():
+            raise RuntimeError("the overseer still runs")
+        return self.bridge.state(include_units=False)
+
     def release(self) -> None:
         if self.lock is not None:
             self.lock.close()
@@ -450,6 +464,8 @@ class Play:
         self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
         self.clock, self.sleep, self.log = clock, sleep, log
         self.track: Track | None = None
+        self.second: Track | None = None          # (0.107.1) the entry's "then", once staged
+        self.first_tick = None                    # the game's date at the first cycle
         self.good_at = self.moved_at = None
         self.tick = None
         self.last_error = None
@@ -512,21 +528,50 @@ class Play:
             self.sleep(POLL_S)
             f = self.facts()
 
+    def place(self, op: str, args: dict) -> tuple[dict | None, str, bool]:
+        """One staging asked for: (reply when it is there, why not, may it be asked again)."""
+        self.slot.ours()
+        r = self.slot.ask(op, args=args)
+        if r.get("ok") is True and (as_list(r.get("units")) or r.get("what")):
+            self.log(f"Staged {op}: {r.get('name') or r.get('race') or r.get('what') or ''} {as_list(r.get('units')) or ''}")
+            if r.get("equipped") is False:
+                self.log(f"  without weapons or armour: {r.get('equip_error') or 'none was put on'}")
+            return r, "", False
+        # a danger half made is no scenario, and trying again would add to it
+        return None, r.get("error") or r.get("refused") or "no unit was named", bool(r.get("rejected") and not r.get("unmarked"))
+
+    def then(self, f: dict) -> None:
+        """(0.107.1) The entry's second staging, in its phase, while the first runs."""
+        th, ph = self.sc.get("then"), f.get("phase")
+        if not th or self.second is not None or not isinstance(ph, int):
+            return
+        a, b = th["when"]["phase"]
+        if not a <= ph <= b:
+            if getattr(self, "then_why", None):
+                raise Void(f"the second danger was not placed: {self.then_why}")
+            return
+        op, args = th["stage"]
+        r, why, again = self.place(op, args)
+        if r is None:
+            if not again:
+                raise Void(f"the second danger was not placed: {why}")
+            if why != getattr(self, "then_why", None):
+                self.log(f"The second danger is not staged yet: {why}")
+            self.then_why = why
+            return
+        tr = self.second = Track({**self.sc, "stage": th["stage"], "rule": th["rule"]}, r, f)
+        tr.expected, self.track.expected = set(self.track.staged), set(tr.staged)
+        self.track.note("the second danger", op=op, units=tr.staged)
+
     def stage(self, f: dict) -> tuple[dict | None, dict]:
         if not self.sc["stage"]:
             return None, f
         op, start = self.sc["stage"][0], abs_tick(f)
         while True:
-            self.slot.ours()
-            r = self.slot.ask(op, args=self.args)
-            if r.get("ok") is True and as_list(r.get("units")):
-                self.log(f"Staged {op}: {r.get('name') or r.get('race') or ''} {r['units']}")
-                if r.get("equipped") is False:
-                    self.log(f"  without weapons or armour: {r.get('equip_error') or 'none was put on'}")
+            r, why, again = self.place(op, self.args)
+            if r is not None:
                 return r, f
-            why = r.get("error") or r.get("refused") or "no unit was named"
-            # a danger half made is no scenario, and trying again would add to it
-            if not r.get("rejected") or r.get("unmarked") or (abs_tick(f) - start) / DAY > STAGE_TRIES_DAYS:
+            if not again or (abs_tick(f) - start) / DAY > STAGE_TRIES_DAYS:
                 raise Void(f"the danger was not placed: {why}")
             self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
@@ -534,11 +579,23 @@ class Play:
 
     def evidence(self, base: dict) -> dict:
         n = self.slot.errors()
-        return {"cycles": self.slot.cycles() - base["cycles"], "errors": n if n is None else n - base["errors"],
-                "restarts": self.slot.restarts()}
+        out = {"cycles": self.slot.cycles() - base["cycles"], "errors": n if n is None else n - base["errors"],
+               "restarts": self.slot.restarts()}
+        kind = self.sc["rule"]["kind"]
+        if kind in scenario_rules.ASKS_JOURNAL:
+            out.update(scenario_rules.from_journal(kind, self.slot.journal(), self.track.staged))
+        return out
+
+    def verdict(self):
+        tr, late = self.track, self.track.day() >= self.days
+        if self.sc.get("then"):
+            return scenario_rules.both(tr, self.second, self.days, self.ai, judge)
+        return judge(tr, self.ai, final=late)
 
     def watch(self) -> tuple[str, list[str]]:
-        f = self.moment(self.first_cycle())
+        f = self.first_cycle()
+        self.first_tick = abs_tick(f)
+        f = self.moment(f)
         # from before the staging: a death in its first second counts
         base_ai = {"cycles": self.slot.cycles(), "errors": 0}
         staged, f = self.stage(f)
@@ -547,30 +604,48 @@ class Play:
         self.log(f"Watching for up to {self.days:g} game days")
         said = 0
         while True:
-            f = self.facts(tr.staged)
+            f = self.facts(tr.staged + (self.second.staged if self.second else []))
             if f:
-                tr.update(f)
+                tracks = [t for t in (tr, self.second) if t]
+                for t in tracks:
+                    t.update(f)
                 gone = tr.missing(f)
+                gone += [i for t in tracks[1:] for i in t.missing(f) if i not in gone]
                 if gone:
-                    tr.unknown.update(gone)         # until the answer names each
                     r = self.slot.ask("fate", ids=gone)
-                    tr.fates(as_list(r.get("rows")) if r.get("ok") is True else [{"id": i} for i in gone])
+                    rows = as_list(r.get("rows")) if r.get("ok") is True else [{"id": i} for i in gone]
+                    for t in tracks:
+                        mine = t.missing(f)
+                        t.unknown.update(mine)      # until the answer names each
+                        t.fates([x for x in rows if x.get("id") in mine])
+                self.then(f)
                 for e in tr.timeline[said:]:
                     self.log(f"  day {e['day']}: " + ", ".join(f"{k} {v}" if k != "what" else str(v)
                                                                 for k, v in e.items() if k != "day"))
                 said = len(tr.timeline)
                 self.ai = self.evidence(base_ai)
-                got = judge(tr, self.ai, final=tr.day() >= self.days)
+                got = self.verdict()
                 if got:
                     return got
             if self.clock() > wall:
                 raise Void(f"the run took too long: day {tr.day()} of {self.days:g} (game too slow?)")
             self.sleep(POLL_S)
 
+    end_state = end_why = None
+
+    def end_report(self) -> None:
+        """The fort at the end, for the numbers. No verdict hangs on it: never raises."""
+        if self.track is None:
+            return
+        try:
+            self.end_state = self.slot.report()
+        except Exception as e:  # noqa: BLE001
+            self.end_why = f"{type(e).__name__}: {str(e)[:200]}"
+
     def run(self) -> dict:
         out = {"scenario": self.name, "about": self.sc["about"], "days": self.days, "args": self.args,
                "started": datetime.now().isoformat(timespec="seconds"), "outcome": "void", "reasons": []}
-        s = self.slot
+        s, began = self.slot, self.clock()
         try:
             for step in (s.prepare, s.launch, s.load, s.ready, s.start_ai):
                 step()
@@ -587,7 +662,7 @@ class Play:
         except ValueError:
             pass
         # the overseer first: nothing acts on the fort while its game closes
-        for name, step in (("stopping the overseer", s.stop_ai), ("closing the game", s.close),
+        for name, step in (("stopping the overseer", s.stop_ai), ("the report at the end", self.end_report), ("closing the game", s.close),
                            ("the saves after the run", s.saves_after)):
             try:
                 step()
@@ -597,6 +672,9 @@ class Play:
                 out.setdefault("trouble", []).append(why)
                 out["outcome"], out["reasons"] = "void", [why] + list(out["reasons"])
         tr = self.track
+        out["minutes"] = round((self.clock() - began) / 60, 1)
+        if self.first_tick is not None and self.tick is not None:
+            out["game_days"] = round((self.tick - self.first_tick) / DAY, 2)        # (the wait for its moment too)
         if tr is not None:
             out.update(chain=tr.chain(), timeline=tr.timeline, deaths=tr.deaths, played_days=tr.day(),
                        staged=tr.staged_reply or None, stay=tr.stay or None,
@@ -607,6 +685,17 @@ class Play:
                 out["deaths_by_cause"] = by_cause(tr.deaths, s.journal())
             except Exception as e:  # noqa: BLE001
                 out.setdefault("trouble", []).append(f"deaths by cause: {type(e).__name__}: {e}")
+            if self.second is not None:
+                t = self.second
+                out["second"] = {"staged": t.staged_reply, "chain": t.chain(), "timeline": t.timeline}
+            out.update(per_head=tr.more.now or None, per_head_low=tr.more.low or None)
+            try:
+                import scenario_health
+                out["health"] = scenario_health.gather(s.start_report, self.end_state, getattr(s, "rundir", None), s.journal(), out, tr.more)
+                if self.end_state is None:
+                    out["health"]["no_end_report"] = self.end_why or True
+            except Exception as e:  # noqa: BLE001  (the numbers are told beside the verdict: none hangs on them)
+                out.setdefault("trouble", []).append(f"the health numbers: {type(e).__name__}: {e}")
         if s.info.get("source_untouched") is False:
             out["outcome"] = "void"
             out["reasons"] = ["THE SOURCE SAVE CHANGED DURING THE RUN"] + list(out["reasons"])
@@ -706,6 +795,11 @@ def finish(res: dict, out: Path) -> int:
         say(f"Trouble: {t}")
     if res.get("left_running"):
         say(f"A game was left running (process {res['left_running']}): not known to be this run's.")
+    if res["scenario"] == "grow" and isinstance(res.get("health"), dict):
+        import scenario_health
+        print("\n" + scenario_health.table(res["health"]) + "\n", flush=True)
+    if res.get("minutes") is not None and not res.get("dry_run"):
+        say(f"It took {res['minutes']:g} real minutes for {res.get('game_days') or 0:g} game days")
     say(f"Written to {out}")
     return EXIT[res["outcome"]]
 
@@ -731,7 +825,29 @@ def cmd_run(a) -> int:
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
     p = Play(Slot(slot, a.game_dir, a.save, a.scenario), a.scenario, a.days, parse_args(a.args))
-    return finish(p.run(), out)
+    res = p.run()
+    try:
+        scenario_times.record(slot, res)
+    except OSError as e:
+        say(f"The run's time was not kept: {e}")
+    return finish(res, out)
+
+
+def cmd_compare(a) -> int:
+    import scenario_health
+    try:
+        c = scenario_health.compare(scenario_health.load(a.a), scenario_health.load(a.b))
+        why = bad_out(Path(a.out)) if a.out else None
+        if why or (a.out and Path(a.out).resolve() in (Path(a.a).resolve(), Path(a.b).resolve())):
+            raise ValueError(f"--out {a.out}: refused: {why or 'it is one of the two results'}")
+    except ValueError as e:
+        say(str(e))
+        return 3
+    print(scenario_health.compare_text(c))
+    if a.out:
+        write_json(Path(a.out).resolve(), c)
+        say(f"Written to {a.out}")
+    return 0
 
 
 def cmd_dry(a) -> int:
@@ -747,11 +863,13 @@ def cmd_dry(a) -> int:
     return EXIT[res["outcome"]]
 
 
-def cmd_list(_a) -> int:
+def cmd_list(a) -> int:
+    past = scenario_times.past(ROOT, getattr(a, "results", None))
     for n, sc in SCENARIOS.items():
         w = sc["when"]
         when = f"day {w['day']}" if "day" in w else f"moon phase {w['phase'][0]}-{w['phase'][1]}"
-        print(f"{n:14} {when:18} {sc['days']:>3} days  {sc['about']}")
+        est, by = scenario_times.estimate(n, sc, None, past)
+        print(f"{n:14} {when:18} {sc['days']:>3} days  ~{est:.0f} real min ({by})\n{'':14} {sc['about']}")
     return 0
 
 
@@ -772,18 +890,19 @@ def result_row(scenario: str, s: dict, out: Path) -> dict:
         r["outcome"] = "void"
     return {"scenario": scenario, "slot_dir": s["slot_dir"], "save": s["save"], "result": str(out),
             "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
-            "played_days": r.get("played_days"), "deaths": len(r.get("deaths") or []),
+            "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
             "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy")}
 
 
 def table(rows: list[dict], first: str = "scenario") -> str:
     """One line a run: the name, the verdict, the game days played, the dead, why."""
     w = max([len(first)] + [len(str(r[first])) for r in rows])
-    lines = [f"{first:{w}}  result   days  dead  reason", "-" * (w + 38)]
+    lines = [f"{first:{w}}  result   days  dead    min  reason", "-" * (w + 45)]
     for r in rows:
         days = r.get("played_days")
         lines.append(f"{str(r[first]):{w}}  {r['outcome'].upper():7} {'-' if days is None else format(days, '.1f'):>5} "
-                     f"{'-' if r.get('deaths') is None else r['deaths']:>5}  {'; '.join(str(x) for x in r.get('reasons') or [])}")
+                     f"{'-' if r.get('deaths') is None else r['deaths']:>5} "
+                     f"{'-' if r.get('minutes') is None else format(r['minutes'], '.1f'):>6}  {'; '.join(str(x) for x in r.get('reasons') or [])}")
     return "\n".join(lines)
 
 
@@ -792,11 +911,11 @@ def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
     write_json(out_dir / "batch.json", {**more, "counts": count, "runs": rows})
     print("\n" + table(rows, first) + "\n", flush=True)
     say(f"{count['pass']} pass, {count['fail']} fail, {count['void']} void"
-        + (f", {n} not run" if (n := len(rows) - sum(count.values())) else "") + f" ({out_dir / 'batch.json'})")
+        + (f", {n} not run or skipped" if (n := len(rows) - sum(count.values())) else "") + f" ({out_dir / 'batch.json'})")
     return 1 if count["fail"] else 0 if count["pass"] == len(rows) else 2
 
 
-def one_slot(a, names: list[str], popen) -> int:
+def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     """The scenarios one after another in one slot; a void or a fail stops nothing."""
     s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
     out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
@@ -805,13 +924,21 @@ def one_slot(a, names: list[str], popen) -> int:
         say(f"--out-dir {a.out_dir}: refused: {why}")
         return 3
     out_dir.mkdir(parents=True)
-    args, rows = parse_args(a.args), []
+    args, rows, cap, began = parse_args(a.args), [], getattr(a, "minutes", None), clock()
     more = {"scenarios": names, **s}
     with Stop("Stopping: the run at work stops its overseer and closes its game first, then the rest is left out.") as stop:
         for i, name in enumerate(names):
             if stop.asked:
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["stopped by hand"], "deaths": None})
                 continue
+            if cap:
+                left = cap - (clock() - began) / 60
+                need, by = scenario_times.estimate(name, SCENARIOS[name], a.days, scenario_times.past(a.slot_dir, a.out_dir))
+                if need > left:
+                    why = f"needs about {need:.0f} real minutes ({by}), {max(0, left):.0f} of {cap:g} left"
+                    say(f"--- {i + 1} of {len(names)}: {name}: skipped: {why}")
+                    rows.append({"scenario": name, "outcome": "skipped", "reasons": [why], "deaths": None})
+                    continue
             out = out_dir / f"{i + 1}-{name}.json"
             say(f"--- {i + 1} of {len(names)}: {name}")
             try:
@@ -839,10 +966,15 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
         elif a.scenario or a.slots or not (a.slot_dir and a.game_dir and a.save):
             say("--scenarios needs --slot-dir, --game-dir and --save (and neither --scenario nor --slots)")
+        elif getattr(a, "minutes", None) is not None and not a.minutes > 0:
+            say("--minutes needs a number over 0")
         elif a.args and len(names) > 1:
             say("--args goes with one scenario only: they are not the same for each")
         else:
             return one_slot(a, names, popen)
+        return 3
+    if getattr(a, "minutes", None) is not None:
+        say("--minutes goes with --scenarios (one slot), not with --slots")
         return 3
     if not (a.scenario and a.slots):
         say("batch needs --scenarios (one slot), or --scenario and --slots (several); see --help")
@@ -945,7 +1077,12 @@ def main(argv=None) -> int:
     raw = argparse.RawDescriptionHelpFormatter
     ap = argparse.ArgumentParser(prog="scenario_bench.py", formatter_class=raw, description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("list", help="the scenarios")
+    li = sub.add_parser("list", help="the scenarios, each with the real minutes it takes")
+    li.add_argument("--results", help="a folder of results whose times count too (else: this slot's own past runs)")
+    cmp_ = sub.add_parser("compare", help="the numbers of two results side by side")
+    cmp_.add_argument("a", metavar="A.json", help="the older result")
+    cmp_.add_argument("b", metavar="B.json", help="the newer one")
+    cmp_.add_argument("--out", help="the comparison as JSON too")
     r = sub.add_parser("run", help="one scenario on one slot")
     d = sub.add_parser("dry-run", help="the whole run against a made-up game")
     b = sub.add_parser("batch", help="several scenarios one after another in one slot, or one on several slots at once",
@@ -957,6 +1094,7 @@ def main(argv=None) -> int:
         p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
         p.add_argument("--args", help="the staging's arguments, e.g. count=3 or kind=fell,skill=mason (or JSON)")
     b.add_argument("--scenarios", nargs="+", metavar="NAME", help="these, in this order, in one slot; all: every one")
+    b.add_argument("--minutes", type=float, help="with --scenarios: start none that would end after this many real minutes")
     b.add_argument("--slot-dir", help="with --scenarios: the DF-AI folder of the slot")
     b.add_argument("--game-dir", help="with --scenarios: its Dwarf Fortress folder")
     b.add_argument("--save", help="with --scenarios: the source save")
@@ -980,7 +1118,8 @@ def main(argv=None) -> int:
     except ValueError as e:
         say(f"--args: {e}")
         return 3
-    return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch, "clean": cmd_clean}[a.cmd](a)
+    return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch, "clean": cmd_clean,
+            "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":
