@@ -38,7 +38,6 @@ FEATURE = {
     "name": "fps",
     "config": dict(game_speed.FPS_CONFIG),
     "sections": {"game_speed": {}},
-    "words": {"game_speed": "game speed"},
     "note_cycle": _note_cycle,
     "journal": _journal,
 }
