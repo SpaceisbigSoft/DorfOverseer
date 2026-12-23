@@ -248,6 +248,7 @@ def _():
     clash = ONE.replace('"name": "one"', '"name": "dup"').replace('"one_on"', '"dup_on"')
     over = 'FEATURE = {"name": "over", "config": {"drink_per_dwarf": 1, "over_on": True}, "classes": {"gates": "expansion"},' \
            ' "words": {"work_order": "x"}, "sections": {"dwarves": {}}, "emergency": ["build"]}'
+    features.reset(names=())               # the base alone: the real files' keys aren't there beside the dummies
     before = snap()
     with dummies(("bad", "one", "two", "dup", "over", "none", "gone"), bad="import nosuch_module\n", one=ONE, two=two,
                  dup=clash, over=over, none="X = 1\n", typo="FEATURE = {'name': 'typo'}\n") as d:

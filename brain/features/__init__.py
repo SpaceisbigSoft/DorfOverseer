@@ -66,7 +66,7 @@ EXT_BYTES = 8192                 # the cap: past it the last good copy is saved 
 FEATURES: dict[str, dict] = {}   # name -> FEATURE, as loaded
 ERRORS: dict[str, str] = {}      # name -> why it was left out
 ADDED: dict[str, dict] = {}      # table ("config", "classes", ...) -> {key: feature}: what the features added
-_STATE = {"done": False, "busy": False, "names": NAMES}
+_STATE = {"done": False, "busy": False, "names": NAMES, "unlisted": True}
 _UNDO: list = []                 # the merges, to take back (reset, for the tests)
 
 
@@ -109,7 +109,7 @@ def load() -> None:
                 _merge(name, f)
             except Exception as e:  # noqa: BLE001  (a broken file never stops the planner)
                 _fail(name, f"{type(e).__name__}: {str(e)[:200]}")
-        for d in __path__:
+        for d in __path__ if _STATE["unlisted"] else ():
             for p in sorted(Path(d).glob("f_*.py")):
                 n = p.stem[2:]
                 if n not in _STATE["names"] and n not in ERRORS:
@@ -231,7 +231,8 @@ def _merge(name: str, f: dict) -> None:
 
 
 def reset(names=None, folder=None) -> None:
-    """For the tests: every merge taken back, then other names (and a folder of f_*.py) to load."""
+    """For the tests: every merge taken back, then other names (and a folder of f_*.py) to load.
+    Names without a folder pick from the real files: the ones not named aren't "unlisted"."""
     while _UNDO:
         _UNDO.pop()()
     FEATURES.clear()
@@ -243,7 +244,8 @@ def reset(names=None, folder=None) -> None:
         if folder or not str(getattr(sys.modules[m], "__file__", "")).startswith(here):
             del sys.modules[m]
     importlib.invalidate_caches()
-    _STATE.update(done=False, busy=False, names=tuple(names) if names is not None else NAMES)
+    _STATE.update(done=False, busy=False, names=tuple(names) if names is not None else NAMES,
+                  unlisted=names is None or folder is not None)
 
 
 # --- running ------------------------------------------------------------------------
