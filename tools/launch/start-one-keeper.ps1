@@ -50,13 +50,14 @@ Remove-Item -LiteralPath (Get-OwnerStopFile $f) -Force -ErrorAction SilentlyCont
 if (Test-Path -LiteralPath $GlobalOwnerStop) {
     Write-Host "All six are held by $GlobalOwnerStop (left there): the watchdog won't restart this one." -ForegroundColor Yellow
 }
-# a stop request left for a keeper that is no longer running would stop the new one
-Clear-StopFile $f
 
 $did = Start-KeeperProcess $f $Preset
 if ($PresetNote -and -not $Preset) { Write-Host $PresetNote -ForegroundColor Red }
 if ($did -eq 'started') {
     Write-Host "Fort ${Fort} ($($f.Preset)): keeper started (hidden); waiting for it to take its lock..." -ForegroundColor Cyan
+    if ($StartNote) {
+        Write-Host "Fort ${Fort}: WARNING: started without knowing that no old overseer of it still runs ($StartNote)" -ForegroundColor Red
+    }
 } elseif ($did -eq 'starting' -or $did -eq 'running') {
     Write-Host "Fort ${Fort}: its keeper is already ${did}: no second one; waiting for its lock..." -ForegroundColor Yellow
 } else {

@@ -201,6 +201,8 @@ def _():
     s = bar_fort()
     m = Memory()
     who = {"name": "Minkot", "unit_id": 17004}
+    # (0.105.152 moods) no fuel and no wood furnace either: both at once (tests/test_106_moods.py)
+    s["supplies"]["fuel"] = 5
     acts, why = planner_moods._mood_make(s, dict(BAR_ANY, avail=av()), "bar", m, CFG, mood=who)
     assert why is None and [a for a, _ in acts] == [{"type": "place_mood_shop", "kind": "Smelter"}], acts
     # the placement went through: recorded, and the smelter counts as coming (nothing again)

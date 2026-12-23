@@ -143,15 +143,17 @@ def _():
     assert len(g2.acts) == 1
 
 
-@test("(0.105.4) overseer --preset: an unknown name is said and not retried; a dry run changes and records nothing")
+@test("(0.105.4) overseer --preset: an unknown name is said and (0.106) tried again only after a back-off; a dry run changes and records nothing")
 def _():
     overseer.PRESET_FILE = TMP / "keeper-preset2.json"
     overseer.PRESET_FILE.unlink(missing_ok=True)
     g = PresetGame()
     said, _ = preset_cycle(g, "Fortress of Doom")
-    assert "not applied: unknown preset" in said[0] and "War-hold" in said[0], said
+    assert "PRESET REFUSED" in said[0] and "unknown preset" in said[0] and "War-hold" in said[0], said
     preset_cycle(g, "Fortress of Doom", new_process=False)
-    assert len(g.acts) == 1
+    assert len(g.acts) == 1                     # (0.106) inside the back-off
+    from features import f_safety
+    f_safety.PRESET_TRIES.clear()
     said, _ = preset_cycle(g, "Monastery", autopilot=False)
     assert g.acts[-1]["dry_run"] is True and "would be applied" in said[0] and g.fort_preset is None, said
     assert not overseer.PRESET_FILE.exists()

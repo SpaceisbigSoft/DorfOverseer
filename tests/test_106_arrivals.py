@@ -1,0 +1,623 @@
+"""(0.106) The game's own watch for beasts, the standing work leash, the full moon's curfew.
+
+    python tests/test_106_arrivals.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "brain"))
+from harness import finish, skip, test  # noqa: E402
+from lua_modules_util import module_src  # noqa: E402
+
+from planner import Memory, PLANNER_CONFIG  # noqa: E402
+from digest import normalize  # noqa: E402
+import planner_near_gates as NG  # noqa: E402
+from features import f_arrivals as FA  # noqa: E402
+
+try:
+    from lupa.lua53 import LuaRuntime
+except ImportError:
+    LuaRuntime = None
+
+C = json.loads((ROOT / "tests/fixtures/f106/arrivals_c_cyclops.json").read_text(encoding="utf-8"))
+CFG = {**PLANNER_CONFIG, **FA.CONFIG}
+SET = {"watch": True, "curfew": True, "gates": True, "curfew_min": 30, "curfew_radius": 25, "on": True}
+
+
+def arr(**kw):
+    return {**SET, "seen": [], "logs_near": 100, "leash": {"on": False}, "moon": {"phase": 3, "on": False}, **kw}
+
+
+def st(near=None, a=None, pop=80, year=253, tick=50000, **kw):
+    s = {"date": {"year": year, "tick": tick}, "dwarves": {"total": pop}, "settings": {"traits": {}}, "wealth": 1000,
+         "others_on_map": {"threats": []}, "military": {"squads": []}, "wall_time": 1e6,
+         "near_gates": near or {"on": False, "radius": 25, "far": []}, **kw}
+    out = normalize(s)
+    if a is not None:
+        out["arrivals"] = a
+    return out
+
+
+def run(s, memory=None, cfg=None):
+    props, notes = [], []
+    NG._near_gates_rule(s, memory if memory is not None else Memory(), cfg or CFG, props, notes)
+    return [p.action for p in props], notes
+
+
+# --- the leash ------------------------------------------------------------------------------
+
+@test("C, autumn 252 (real state): the leash is taken up before the Cyclops; every place its four victims died is past it")
+def _():
+    s = st(near=C["state"]["near_gates"], a=arr(logs_near=133), pop=C["state"]["dwarves"]["total"],
+           wealth=C["state"]["wealth"], year=252, tick=C["state"]["date"]["tick"])
+    assert s["date"]["tick"] < C["cyclops"]["tick"]
+    a, _n = run(s)
+    assert a == [{"type": "arrivals_leash", "on": True, "radius": 40, "wood": False}], a
+    g = C["gate"]
+    for name, _t, x, y, _z in C["victims"]:
+        assert max(abs(x - g["x"]), abs(y - g["y"])) > 40, name
+
+
+@test("leash: not in a small quiet fort, not without the game's section, not switched off; by citizens; a season after a danger")
+def _():
+    assert run(st(a=arr(), pop=50))[0] == []
+    assert run(st(pop=90))[0] == []
+    assert run(st(a=arr(), pop=90), cfg={**CFG, "arrivals_leash_on": False})[0] == []
+    assert run(st(a=arr(), pop=70))[0][0]["type"] == "arrivals_leash"
+    m = Memory()
+    now = 253 * 403200 + 50000
+    m.near_gates_seen = {"any_last": now - 80 * 1200}
+    assert run(st(a=arr(), pop=50), m)[0][0]["type"] == "arrivals_leash"
+    assert run(st(a=arr(), pop=15), m)[0] == []
+    m.near_gates_seen = {"any_last": now - 85 * 1200}
+    assert run(st(a=arr(), pop=50), m)[0] == []
+
+
+@test("leash: on as wanted: nothing; three days on, looked over; a danger draws it in to 25")
+def _():
+    now = 253 * 403200 + 50000
+    near = {"on": True, "radius": 40, "far": []}
+    lea = {"on": True, "radius": 40, "wood": False, "tick": now - 1000}
+    assert run(st(near=near, a=arr(leash=lea)))[0] == []
+    assert run(st(near=near, a=arr(leash={**lea, "tick": now - 3601})))[0][0]["type"] == "arrivals_leash"
+    titan = {"id": 9, "name": "Titan", "kinds": ["Titan"], "great_danger": True, "layer": "upper_levels",
+             "size": 1000000, "can_reach_dwarves": True, "pos": {"x": 1, "y": 1, "z": 170}}
+    a, _n = run(st(near=near, a=arr(leash=lea), others_on_map={"threats": [titan]}))
+    assert a == [{"type": "near_gates", "on": True, "radius": 25}], a
+
+
+@test("logs never run out: few within reach, or uncounted -> the cutters free at once; called back only at the higher mark")
+def _():
+    now = 253 * 403200 + 50000
+    near = {"on": True, "radius": 40, "far": []}
+    lea = {"on": True, "radius": 40, "wood": False, "tick": now}
+    for n in (30, 0, None):
+        a, notes = run(st(near=near, a=arr(leash=lea, logs_near=n)))
+        assert a and a[0]["wood"] is True, (n, a)
+        assert any("wood cutters" in x for x in notes)
+    free = {**lea, "wood": True}
+    assert run(st(near=near, a=arr(leash=free, logs_near=45)))[0] == []
+    assert run(st(near=near, a=arr(leash=free, logs_near=60)))[0][0]["wood"] is False
+
+
+@test("leash: one that failed in the game is let be for days; the curfew's burrow is never loosened from here")
+def _():
+    now = 253 * 403200 + 50000
+    a, notes = run(st(a=arr(leash={"on": False, "failed": "no rock", "tick": now - 1200})))
+    assert a == [] and any("no rock" in n for n in notes)
+    assert run(st(a=arr(leash={"on": False, "failed": "no rock", "tick": now - 4000})))[0]
+    own = {"on": True, "radius": 25, "far": []}
+    assert run(st(near=own, a=arr(moon={"phase": 27, "on": True}), pop=50))[0] == []
+
+
+@test("settings: told to the game when they differ, and off when the feature is off; the Rules' gates kept")
+def _():
+    off = {"watch": False, "curfew": False, "on": False, "seen": []}
+    a, _n = run(st(a=off, pop=30))
+    assert a == [{"type": "arrivals_set", "watch": True, "curfew": True, "gates": True, "curfew_min": 30, "curfew_radius": 25}], a
+    assert run(st(a=arr(on=False), pop=30))[0][0]["type"] == "arrivals_set"          # its timer died: started again
+    a, _n = run(st(a=arr(), pop=90), cfg={**CFG, "arrivals_on": False})
+    assert [x["type"] for x in a] == ["arrivals_set"] and a[0]["watch"] is False and a[0]["curfew"] is False
+    assert run(st(a={**arr(), **a[0], "on": False}, pop=90), cfg={**CFG, "arrivals_on": False})[0] == []
+    assert run(st(a=arr(), pop=30, settings={"traits": {}, "gate_lever": False}))[0][0]["gates"] is False
+
+
+@test("the alarm the watch raised is the AI's own; the player's isn't; the journal reads seen, alarm, shut, all inside")
+def _():
+    m = Memory()
+    s = st(a=arr(alarm={"tick": 253 * 403200 + 49000, "name": "Cyclops"}), civ_alert=True)
+    assert FA.adopt_alarm(s, m) and m.ai_alert_raised is True and m.alarm_gov["on"]["cause"] == "reach"
+    assert not FA.adopt_alarm(s, m)
+    m2 = Memory()
+    assert not FA.adopt_alarm(st(a=arr(), civ_alert=True), m2) and not m2.ai_alert_raised
+    m.ext = {}
+    row = {"id": 5, "name": "Cyclops", "kind": "semi-megabeast", "came": 1000, "surface_tick": 1000, "alarm_tick": 1000,
+           "alarm_by": "the watch", "outside_at": 3}
+    s["arrivals"]["seen"] = [row]
+    j = FA.journal(s, m)
+    assert len(j) == 1 and j[0]["after"] == {"alarm": 0} and FA.journal(s, m) == []
+    row.update(shut_tick=1400, inside_tick=1600)
+    j = FA.journal(s, m)
+    assert j[0]["after"] == {"alarm": 0, "shut": 400, "inside": 600}, j
+
+
+# --- the game's side ------------------------------------------------------------------------
+
+FAKE = r"""
+local src, gsrc, nsrc = ...
+local W = {site = {}, citizens = {}, units = {}, timers = {}, burrow = nil, tiles = {}, alarms = 0, recalls = 0,
+           below = 0, dropped = 0, fill = 0, cmds = {}, rock = true, wood = {}, halted = false, ground = 160}
+local env = setmetatable({}, {__index = _G})
+W.env = env
+env._G = env
+env.CR_OK = 0
+env.COLOR_YELLOW, env.COLOR_GREEN = 1, 2
+env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
+env.df = {
+  unit = {find = function(id) for _, u in ipairs(W.units) do if u.id == id then return u end end end},
+  building = {find = function(id) return W.b[id] end},
+  building_type = {TradeDepot = 5}, job_type = {[1] = 'GatherPlants', [2] = 'Rest'}, unit_labor = {CUTWOOD = 'cut', HAUL_WOOD = 'haul'},
+  global = {cur_year = 252, cur_year_tick = 0, plotinfo = {alerts = {civ_alert_idx = 0}},
+            world = {units = {active = W.units}, buildings = {all = {}}, items = {other = {CORPSE = {}, WOOD = W.wood}}}}}
+W.b = {[7] = {id = 7, door_flags = {closed = false, forbidden = false}, jobs = {}}}
+local function k(p) return p.x .. ',' .. p.y .. ',' .. p.z end
+env.dfhack = {
+  isMapLoaded = function() return true end,
+  timeout = function(n, _, f) table.insert(W.timers, {at = env.df.global.cur_year_tick + n, f = f}); return #W.timers end,
+  timeout_active = function(id, ...)
+    if select('#', ...) > 0 and W.timers[id] then W.timers[id].f = nil end
+    return W.timers[id] and W.timers[id].f or nil
+  end,
+  gui = {showAnnouncement = function() end},
+  job = {removeWorker = function(j) W.dropped = W.dropped + 1; return true end},
+  run_command_silent = function(...) table.insert(W.cmds, table.concat({...}, ' ')); return '', 0 end,
+  persistent = {getSiteData = function(key, d) local v = W.site[key]; if v == nil then return d end return v end,
+                saveSiteData = function(key, v) W.site[key] = v end},
+  items = {getPosition = function(it) return it.pos.x, it.pos.y, it.pos.z end},
+  maps = {getTileSize = function() return 288, 288, 190 end,
+          getTileFlags = function(p) return {outside = p.z >= W.ground, light = p.z >= W.ground, feature_global = p.z >= 114 and p.z <= 146} end},
+  burrows = {clearTiles = function() W.tiles = {} end,
+             setAssignedTile = function(_, p, on) W.tiles[k(p)] = on or nil end,
+             isAssignedTile = function(_, p) return W.rock end,
+             setAssignedUnit = function(b, u, on) u.burrows = on and {b.id} or {} end},
+  units = {},
+}
+local D = env.dfhack.units
+D.getCitizens = function() return W.citizens end
+D.isCitizen = function(u) return u.citizen == true end
+D.getReadableName = function(u) return u.name or 'a unit' end
+for _, n in ipairs({'isDead', 'isFortControlled', 'isTame', 'isForgottenBeast', 'isTitan', 'isMegabeast', 'isGreatDanger', 'isDemon',
+                    'isDanger', 'isSemiMegabeast', 'isNightCreature', 'isHidden', 'isChild', 'isBaby', 'isOwnCiv', 'isAnimal'}) do
+  D[n] = function(u) return u[n] == true end
+end
+local function load_mod(text, name)
+  local e = setmetatable({}, {__index = env})
+  assert(load(text, name, 't', e))()
+  return e
+end
+local mods = {}
+env.reqscript = function(n) if mods[n] then return mods[n] end error('no ' .. n) end
+mods['ai-society'] = {find_burrow = function() return W.burrow end,
+  new_burrow = function() W.burrow = {id = 3}; return W.burrow end, is_patient = function(u) return u.sick == true end,
+  fill_shelter = function() W.fill = W.fill + 1; return 500 end,
+  ai_alarm_mine = function() return env.df.global.plotinfo.alerts.civ_alert_idx ~= 0 end}
+mods['ai-status'] = {is_halted = function() if W.unread then error('unread') end return W.halted end}
+mods['ai-killers'] = {is_held = function() return false end}
+mods['ai-mission-way'] = {mission_held = function() if W.no_mission then error('unread') end return false end}
+mods['ai-threats'] = {were_cursed = function() return false end, citizens_in_caverns = function() local t = {}; for i = 1, W.below do t[i] = W.citizens[i] or {id = -i} end return t end}
+mods['ai-bridge'] = {
+  layers_summary = function() return {{name = 'Cavern1', z_top = 146, z_bottom = 123}, {name = 'Cavern2', z_top = 118, z_bottom = 114},
+                                      {name = 'Underworld', z_top = 4, z_bottom = 0}} end,
+  act_civ_alert = function() W.alarms = W.alarms + 1; env.df.global.plotinfo.alerts.civ_alert_idx = 1; return {ok = true, on = true} end,
+  act_seal_cavern = function(a) W.recalls = W.recalls + 1; W.recall = a; return {ok = true, below = W.below} end}
+local M = load_mod(gsrc, 'ai-gates')
+mods['ai-gates'] = M
+M.ai_halted = function() return W.halted end
+M.brain_away = function() return false end
+M.lure_holds = function() return {} end
+M.seal_holds = function() return {ids = {}, levers = {}} end
+M.entrance_gate_ids = function() return {[7] = true} end
+M.gates_restore = function() end
+M.gates_persist = function() end
+M.check = function() end
+M.piece_shut = function(g, b) return b.door_flags.forbidden end
+M.lock_gate = function(b, on) b.door_flags.forbidden = on; return true end
+M.GATES = {scanned = true, armed = false, closed = {}, opening = {}, inside = {}, clear_looks = {},
+  entrances = {{id = 1, kind = 'surface', x = 108, y = 149, z = 170, outs = {}, equipment = {{id = 7, kind = 'hatch'}}}}}
+W.G = M
+mods['ai-near-gates'] = load_mod(nsrc, 'ai-near-gates')
+W.N = mods['ai-near-gates']
+W.F = load_mod(src, 'ai-feat-arrivals')
+function W.reload() W.F = load_mod(src, 'ai-feat-arrivals'); W.F.FEATURE.on_load() end
+function W.unit(t)
+  t.pos = {x = t.x, y = t.y, z = t.z}
+  t.flags1 = {caged = t.caged or false, chained = false}
+  t.enemy = {normal_race = t.were and 5 or -1}
+  t.race, t.mood, t.burrows = 1, -1, {}
+  t.military = {squad_id = t.squad or -1}
+  t.job = {current_job = t.busy and {job_type = 1} or nil}
+  t.status = {labors = {cut = t.cut or false, haul = t.haul or false}}
+  table.insert(W.units, t)
+  if t.citizen then table.insert(W.citizens, t) end
+  return t
+end
+function W.home(u)
+  W.G.GATES.inside[(100 * 4096 + 1) * 4096 + 1] = true
+  u.pos.x, u.pos.y, u.pos.z = 1, 1, 100
+end
+function W.run(to)
+  while true do
+    local best
+    for _, t in ipairs(W.timers) do if t.f and t.at <= to and (not best or t.at < best.at) then best = t end end
+    if not best then break end
+    env.df.global.cur_year_tick = best.at
+    local f = best.f
+    best.f = nil
+    f()
+  end
+  env.df.global.cur_year_tick = to
+end
+function W.live() local n = 0; for _, t in ipairs(W.timers) do if t.f then n = n + 1 end end return n end
+function W.arm(o)
+  o = o or {}
+  return W.F.FEATURE.actions.arrivals_set({watch = o.watch ~= false, curfew = o.curfew == true, gates = o.gates ~= false,
+                                          curfew_min = 1, curfew_radius = 25})
+end
+return W
+"""
+
+
+def world(tick=281000):
+    if LuaRuntime is None:
+        skip("needs the lupa package (pip install lupa)")
+    L = LuaRuntime(unpack_returned_tuples=True)
+    W = L.execute(FAKE, module_src("ai-feat-arrivals.lua"), module_src("ai-gates.lua"), module_src("ai-near-gates.lua"))
+    W.env.df["global"].cur_year_tick = tick
+    return L, W, (lambda **kw: W.unit(L.table_from(kw)))
+
+
+def rep(W):
+    return W.F.FEATURE.sections.arrivals(None)
+
+
+Y = 252 * 403200
+
+
+@test("C's Cyclops replayed in the game's side: alarm within one look of its coming (the brain's first decision: 65 ticks), "
+      "jobs far outside dropped, the gate watcher armed, a semi-megabeast's gates left to it, all inside logged")
+def _():
+    L, W, unit = world()
+    c = C["cyclops"]
+    men = [unit(id=100 + i, citizen=True, busy=True, x=x, y=y, z=z) for i, (_n, _t, x, y, z) in enumerate(C["victims"])]
+    assert W.arm().ok
+    W.run(c["tick"] - 1)
+    assert W.alarms == 0
+    unit(id=c["id"], isDanger=True, isSemiMegabeast=True, x=c["x"], y=c["y"], z=c["z"], name="Cyclops")
+    W.run(c["tick"] + 50)
+    r = rep(W).seen[1]
+    assert W.alarms == 1 and r.alarm_by == "the watch" and 0 <= r.alarm_tick - Y - c["tick"] <= 50, r.alarm_tick
+    assert W.dropped == 4 and r.outside_at == 4 and W.G.GATES.armed and r.gates_over == "left to the gate watcher"
+    assert not W.b[7].door_flags.forbidden
+    for m in men:
+        W.home(m)
+    W.run(c["tick"] + 200)
+    r = rep(W).seen[1]
+    assert r.inside_tick and r.civilians_tick and W.alarms == 1 and len(list(rep(W).seen.values())) == 1
+
+
+@test("a titan: the gate shut on arrival with nobody near; with one 60 tiles out it waits until she is in; one too far to "
+      "make it doesn't hold it; opened again by the planner it is left open")
+def _():
+    L, W, unit = world(1000)
+    W.arm()
+    W.run(1100)
+    unit(id=9, isTitan=True, isGreatDanger=True, isDanger=True, x=0, y=149, z=170, name="Titan")
+    W.run(1200)
+    assert W.b[7].door_flags.forbidden and rep(W).seen[1].shut_tick
+    L, W, unit = world(1000)
+    W.arm()
+    her = unit(id=1, citizen=True, x=168, y=149, z=170)
+    W.run(1100)
+    unit(id=9, isTitan=True, isGreatDanger=True, isDanger=True, x=0, y=149, z=170, name="Titan")
+    W.run(1600)
+    assert not W.b[7].door_flags.forbidden and rep(W).seen[1].waited_for == 1
+    W.home(her)
+    W.run(1700)
+    r = rep(W).seen[1]
+    assert W.b[7].door_flags.forbidden and r.shut_tick and r.inside_tick and r.gates[1].beast == 108
+    W.G.GATES.closed = L.table()
+    W.b[7].door_flags.forbidden = False
+    W.run(4000)
+    assert not W.b[7].door_flags.forbidden
+    m = W.F.may_shut
+    row = lambda d: L.table_from([L.table_from({"d": d})])  # noqa: E731
+    assert m(row(90), 108, 0) and not m(row(60), 108, 0) and m(row(60), 108, 1501) and not m(row(20), 108, 9000)
+
+
+@test("cavern beasts: recall alone, no alarm, no gate; the underworld's demons: nothing; hidden on the surface: once it shows")
+def _():
+    L, W, unit = world(1000)
+    W.arm()
+    W.run(1100)
+    W.below = 3
+    unit(id=5, isDemon=True, isGreatDanger=True, isDanger=True, isHidden=True, x=5, y=5, z=1)
+    W.env.dfhack.maps.getTileFlags = L.eval("function(p) return {outside = p.z >= 160, light = p.z >= 160, "
+                                          "feature_global = p.z <= 4 or (p.z >= 114 and p.z <= 146)} end")
+    W.run(1300)
+    assert W.recalls == 0 and W.alarms == 0
+    unit(id=6, isForgottenBeast=True, isGreatDanger=True, isDanger=True, isHidden=True, x=5, y=5, z=116)
+    W.run(1400)
+    assert W.recalls == 1 and W.recall.recall_only and W.recall.z1 == 114 and W.recall.z2 == 146 and W.alarms == 0
+    t = unit(id=7, isTitan=True, isGreatDanger=True, isDanger=True, isHidden=True, x=5, y=5, z=165)
+    W.run(1500)
+    assert W.alarms == 0 and not W.G.GATES.armed
+    t.isHidden = False
+    W.run(1550)
+    assert W.alarms == 1 and W.recalls == 1
+
+
+@test("a were hidden at the edge, and a guest who turns at the full moon: the alarm; a caged beast, one already here at the start: none")
+def _():
+    L, W, unit = world(278000)
+    unit(id=1, isDanger=True, isSemiMegabeast=True, x=9, y=9, z=170)
+    W.arm()
+    guest = unit(id=2, x=100, y=149, z=170)
+    unit(id=3, isDanger=True, isSemiMegabeast=True, caged=True, x=9, y=9, z=170)
+    W.run(278040)
+    W.run(278100)
+    assert W.alarms == 0
+    guest.isDanger, guest.enemy.normal_race = True, 5
+    W.run(278350)
+    assert W.alarms == 1
+    L, W, unit = world(278000)
+    W.arm()
+    W.run(278050)
+    unit(id=4, isDanger=True, isNightCreature=True, isHidden=True, x=0, y=60, z=164)
+    W.run(278100)
+    assert W.alarms == 1
+
+
+@test("halted: nothing begun; a reload of the file keeps one timer; unload stops it; switched off, no timer")
+def _():
+    L, W, unit = world(1000)
+    W.arm(L.table_from({"gates": False}))              # (the gate watcher's own timer not counted)
+    W.run(1100)
+    W.halted = True
+    unit(id=1, isDanger=True, isSemiMegabeast=True, x=9, y=9, z=170)
+    W.run(1300)
+    assert W.alarms == 0
+    W.reload()
+    W.F.FEATURE.on_load()
+    W.run(1400)
+    assert W.live() == 1
+    W.halted = False
+    W.run(1500)
+    assert W.alarms == 1                              # the beast still new to it
+    W.F.FEATURE.on_unload()
+    W.run(1700)
+    assert W.live() == 0
+    W.reload()
+    assert W.live() == 1
+    W.arm(L.table_from({"watch": False}))
+    W.run(1900)
+    assert W.live() == 0
+
+
+@test("the moon: the 13 full moons and the 8 wild weres of the run by the formula")
+def _():
+    L, W, unit = world()
+    starts = [29908, 60923, 91938, 122954, 153969, 184985, 216000, 247015, 278031, 309046, 340062, 371077, 402092]
+    for t in starts:
+        assert W.F.moon_phase(t + 1) == 27 and W.F.moon_phase(t - 2) == 26, t
+    for t in (185000, 340100, 278045, 278079, 309079, 278050, 278067):
+        assert W.F.moon_phase(t) == 27
+
+
+@test("curfew with the leash on: past 25 tiles of open ground out of the burrow from phase 26, back at phase 2; the underground "
+      "untouched, the freed cutters in and out again, the gate open, the leash refused meanwhile")
+def _():
+    L, W, unit = world(270000)
+    cutter = unit(id=1, citizen=True, cut=True, x=140, y=149, z=170, busy=True)
+    other = unit(id=2, citizen=True, x=140, y=149, z=170, busy=True)
+    W.arm(L.table_from({"curfew": True}))
+    r = W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40, "wood": True}))
+    assert r.ok and r.exempt == 1 and len(cutter.burrows) == 0 and len(other.burrows) == 1, r.error
+    assert list(W.cmds.values()) == ["burrow tiles add 3 INSIDE", "burrow tiles remove 3 LIGHT"]
+    before = dict(W.tiles.items())
+    assert len(before) > 81 * 81
+    assert W.tiles["148,149,170"] and not W.tiles["149,149,170"]
+    W.run(276000)
+    assert dict(W.tiles.items()) == before
+    W.run(277200)                                       # phase 26 from 276923
+    assert rep(W).moon.on and not W.tiles["148,149,170"] and W.tiles["133,149,170"] and len(cutter.burrows) == 1
+    assert W.dropped == 2 and not W.b[7].door_flags.forbidden and W.fill == 1
+    assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).waiting
+    W.run(281400)                                       # phase 2 from 281354
+    mo = rep(W).moon
+    assert not mo.on and mo.last.mode == "ring" and dict(W.tiles.items()) == before and len(cutter.burrows) == 0 and rep(W).leash.on
+
+
+@test("curfew without a leash: its own burrow, let go after; the leash let go when halted; one the rock won't join is refused")
+def _():
+    L, W, unit = world(276000)
+    a = unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.arm(L.table_from({"curfew": True}))
+    W.run(277200)
+    assert len(a.burrows) == 1 and W.site["ai-overseer/near-gates"].on
+    W.run(281500)
+    assert len(a.burrows) == 0 and not W.site["ai-overseer/near-gates"].on
+    leash = W.F.FEATURE.actions.arrivals_leash
+    assert leash(L.table_from({"on": True, "radius": 40, "dry_run": True})).ok and not W.site["ai-overseer/near-gates"].on
+    assert leash(L.table_from({"on": True, "radius": 40})).ok and len(a.burrows) == 1
+    W.halted = True
+    W.run(281700)
+    assert len(a.burrows) == 0 and rep(W).leash.let_go == "the AI is halted"
+    W.halted, W.rock = False, False
+    r = leash(L.table_from({"on": True, "radius": 40}))
+    assert not r.ok and "rock" in r.error and len(a.burrows) == 0 and rep(W).leash.failed
+
+
+@test("the leash lets go within 200 ticks of the sick, the moody, whoever another burrow has, and those below under a great "
+      "beast (the recall takes nobody who is in another burrow)")
+def _():
+    L, W, unit = world(1000)
+    man = [unit(id=i, citizen=True, x=108, y=149, z=170) for i in range(1, 6)]
+    W.arm()
+    assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).ok
+    W.run(1300)
+    assert all(len(m.burrows) == 1 for m in man)
+    man[1].sick, man[2].mood, man[3].burrows = True, 0, L.table_from([3, 8])
+    W.run(1500)
+    assert [len(m.burrows) for m in man] == [1, 0, 0, 0, 1]
+    W.below = 1
+    unit(id=60, isForgottenBeast=True, isGreatDanger=True, isDanger=True, isHidden=True, x=5, y=5, z=116)
+    W.run(1600)
+    assert W.recalls == 1 and len(man[0].burrows) == 0 and len(man[4].burrows) == 1
+
+
+def titan(unit, **kw):
+    return unit(**{**dict(id=9, isTitan=True, isGreatDanger=True, isDanger=True, x=0, y=149, z=170, name="Titan"), **kw})
+
+
+@test("unknown shuts nothing: a dwarf whose way home can't be measured, a mission's hold unread; a beast tamed meanwhile is let be")
+def _():
+    L, W, unit = world(1000)
+    m = W.F.may_shut
+    assert not m(L.table_from([L.table()]), 108, 9000) and not m(L.table(), None, 0) and m(L.table(), 108, 0)
+    W.arm()
+    W.run(1100)
+    W.no_mission = True
+    titan(unit)
+    W.run(1300)
+    assert not W.b[7].door_flags.forbidden and W.alarms == 1
+    W.no_mission = False
+    W.run(1350)
+    assert W.b[7].door_flags.forbidden
+    L, W, unit = world(1000)
+    W.arm()
+    her = unit(id=1, citizen=True, x=168, y=149, z=170)
+    W.run(1100)
+    t = titan(unit)
+    W.run(1200)
+    t.isTame = True
+    W.home(her)
+    W.run(1400)
+    assert not W.b[7].door_flags.forbidden and rep(W).seen[1].over_why == "no longer hostile"
+
+
+@test("two gates: the one shut first and opened again by the planner is not shut again while the other still waits")
+def _():
+    L, W, unit = world(1000)
+    W.b[8] = L.eval("{id = 8, door_flags = {closed = false, forbidden = false}, jobs = {}}")
+    W.G.GATES.entrances[2] = L.eval("{id = 2, kind = 'surface', x = 20, y = 149, z = 170, outs = {}, equipment = {{id = 8, kind = 'hatch'}}}")
+    W.arm()
+    her = unit(id=1, citizen=True, x=128, y=149, z=170)          # 20 from gate 1; the titan 20 from gate 2
+    W.run(1100)
+    titan(unit)
+    W.run(1200)
+    assert W.b[8].door_flags.forbidden and not W.b[7].door_flags.forbidden
+    W.G.GATES.closed[2] = None
+    W.b[8].door_flags.forbidden = False
+    W.run(1400)
+    assert not W.b[8].door_flags.forbidden
+    W.home(her)
+    W.run(1500)
+    assert W.b[7].door_flags.forbidden and not W.b[8].door_flags.forbidden and rep(W).seen[1].shut_tick
+
+
+@test("whether the AI is halted unread: nothing begun, nothing let go")
+def _():
+    L, W, unit = world(1000)
+    a = unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.arm()
+    W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))
+    W.run(1100)
+    W.unread = True
+    titan(unit)
+    W.run(1400)
+    assert W.alarms == 0 and len(a.burrows) == 1 and "halted" in rep(W).off
+    W.unread = False
+    W.run(1500)
+    assert W.alarms == 1
+
+
+@test("the leash alone keeps the looks going (after a map load too): the sick let go, all let go when halted, then no timer")
+def _():
+    L, W, unit = world(1000)
+    a, b = unit(id=1, citizen=True, x=108, y=149, z=170), unit(id=2, citizen=True, x=108, y=149, z=170)
+    W.arm(L.table_from({"watch": False}))
+    assert W.live() == 0
+    assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).ok and W.live() == 1
+    W.F.FEATURE.on_unload()
+    W.reload()
+    assert W.live() == 1
+    a.sick = True
+    W.run(1300)
+    assert len(a.burrows) == 0 and len(b.burrows) == 1
+    W.halted = True
+    W.run(1500)
+    assert len(b.burrows) == 0 and W.live() == 0
+
+
+@test("the danger's own burrow is the planner's: its members neither swept nor let go; a curfew's drawn anew by it is left")
+def _():
+    L, W, unit = world(1000)
+    a = unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.arm()
+    W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))
+    assert W.N.set(True, 25, False).ok
+    a.sick = True
+    W.run(1300)
+    assert len(a.burrows) == 1
+    W.halted = True
+    W.run(1500)
+    assert len(a.burrows) == 1 and W.site["ai-overseer/near-gates"].on
+    L, W, unit = world(276000)
+    unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.F.FEATURE.actions.arrivals_set(L.table_from({"watch": False, "curfew": True, "gates": True, "curfew_min": 1, "curfew_radius": 30}))
+    W.run(277200)
+    assert W.N.set(True, 25, False).ok
+    W.run(281500)
+    assert not rep(W).moon.on and W.site["ai-overseer/near-gates"].on
+
+
+@test("logs under far trees are not within the leash; a legacy 40-tile burrow is not redrawn; the two radii never meet")
+def _():
+    L, W, unit = world(1000)
+    mk = L.eval("function(x, z) return {flags = {}, pos = {x = x, y = 149, z = z}, getStackSize = function() return 1 end} end")
+    W.env.dfhack.maps.getTileFlags = L.eval("function(p) return {outside = false, light = p.z >= 160, feature_global = false} end")
+    for i, (x, z) in enumerate([(110, 170), (250, 170), (250, 100)], 1):
+        W.wood[i] = mk(x, z)
+    assert W.F.logs_near(40) == 2
+    t = {"id": 9, "name": "Titan", "kinds": ["Titan"], "great_danger": True, "layer": "upper_levels",
+         "size": 1000000, "can_reach_dwarves": True, "pos": {"x": 1, "y": 1, "z": 170}}
+    near = {"on": True, "radius": 40, "far": []}
+    assert run(st(near=near, others_on_map={"threats": [t]}))[0] == []
+    assert run(st(near=near, a={**SET, "watch": False, "curfew": False, "on": False, "leash": {"on": False}},
+                  others_on_map={"threats": [t]}), cfg={**CFG, "arrivals_on": False})[0] == []
+    assert FA.leash_radius({**CFG, "arrivals_leash_radius": 25}) == 26
+
+
+@test("cost: a look over 600 quiet units is a small part of a millisecond")
+def _():
+    L, W, unit = world(1000)
+    for i in range(600):
+        unit(id=1000 + i, x=50, y=50, z=150)
+    W.arm()
+    W.run(1050)
+    c = time.process_time()
+    W.run(1050 + 50 * 400)
+    ms = (time.process_time() - c) * 1000 / 400
+    print(f"    {ms:.3f} ms a look, {rep(W).ms_max} ms the longest (600 units, faked DF reads)")
+    assert ms < 5
+
+
+if __name__ == "__main__":
+    finish()

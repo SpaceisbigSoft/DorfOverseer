@@ -7,8 +7,9 @@
 #     fort's keeper never counts, whatever its preset) is started exactly as the
 #     keepers' window starts it (keepers-common.ps1 Start-KeeperProcess: hidden,
 #     --revive --preset ...), 3 s apart, unless an owner-stop marker holds it
-#     (<fort>\logs\keeper-owner-stop.json; the window's S and K write them, R and
-#     opening it clear them; DF-AI\logs\keeper-owner-stop-all.json holds all six)
+#     (<fort>\logs\keeper-owner-stop.json, fort A's keeper-owner-stop-A.json: the
+#     window's S and K write them, R and opening it clear them;
+#     DF-AI\logs\keeper-owner-stop.json holds all six)
 #   - the hourly status (watch_tests.py --status-once) when
 #     results\status\status-latest.txt is older than 55 minutes, so the status
 #     doesn't die with the keepers' window
@@ -83,7 +84,8 @@ try {
         if ($DryRun) { Write-WatchLog "$($f.L) $($f.Preset): not running: would start it"; continue }
         $did = Start-KeeperProcess $f '' $true
         if ($did -eq 'started') { Write-WatchLog "$($f.L) $($f.Preset): not running: started its keeper" }
-        elseif ($did -eq 'unknown') { Write-WatchLog "$($f.L): not running, but Windows did not list the processes: tried again next run" }
+        elseif ($did -eq 'unknown') { Write-WatchLog "$($f.L): not running, but not started: an old overseer of it may still run ($StartNote): tried again next run" }
+        elseif ($did -eq 'held') { Write-WatchLog "$($f.L): left stopped (the owner stopped it meanwhile)" }
         elseif ($did -ne 'running' -and $did -ne 'starting') { Write-WatchLog "$($f.L): not running and could not be started ($did)" }
         if ($PresetNote) { Write-WatchLog $PresetNote }
     }

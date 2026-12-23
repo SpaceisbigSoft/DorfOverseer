@@ -284,7 +284,7 @@ def _():
     s2 = titan_fort("all")
     s2["military"]["soldiers"] = 12
     for q in s2["military"]["squads"]:
-        q.update(ai_orders=1, orders=1, kill_ids=[900], power=dict(strong))
+        q.update(ai_orders=1, orders=1, kill_ids=[900], power=dict(strong), members=6)   # (0.106) theirs
     props, notes = plan(s2, m)
     att = [p for p in by_rule(props, "squad_attack") if 900 in (p.action.get("kill") or [])]
     rec = [p for p in by_rule(props, "squad_recall") if "called off" in p.reason]

@@ -22,6 +22,9 @@ and the spend, at the first of:
   - the window's own token cap ("max_tokens", default MAX_TOKENS_DEFAULT);
   - "on": false in the request (or the request file removed);
   - another fort loaded in the folder (the window belongs to the fort it began on).
+  - (0.106) its ledger (the state file) unreadable, unwritable or gone: with no
+    count of what was spent nothing more is spent. A window opened once is also
+    named in logs\\ai-window.opened.json, so a lost ledger doesn't reopen it.
 An ended window never starts again by itself: a new request (any change to
 the file's contents) starts a new one.
 
@@ -53,6 +56,8 @@ from pathlib import Path
 
 REQUEST_FILE = "ai-window.json"
 STATE_FILE = "ai-window.state.json"
+OPENED_FILE = "ai-window.opened.json"      # (0.106) {request signature: when}: windows once opened
+OPENED_KEPT = 50
 
 TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = 12 * 28 * TICKS_PER_DAY
@@ -70,6 +75,18 @@ SEASON_TOKENS_DEFAULT = 80_000
 EVENT_RESERVE_DEFAULT = 0.2
 MAKE_RETRY_TICKS = TICKS_PER_DAY      # a backend that couldn't connect: tried again a game day later
 REVIEW_SIZE = 6_500                   # one review, for the words only (the counts are what was used)
+
+
+class LedgerError(Exception):
+    """(0.106) The spend can't be read or written: the window is closed."""
+
+
+def _strict() -> bool:
+    try:
+        from features.f_safety import on
+        return on("safety_window_on")
+    except ImportError:
+        return True
 
 
 class WindowClosed(Exception):
@@ -91,7 +108,7 @@ def _read(path: Path):
         return None
 
 
-def _write(path: Path, data: dict) -> None:
+def _write(path: Path, data: dict) -> bool:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         text = json.dumps(data, indent=1)
@@ -101,7 +118,21 @@ def _write(path: Path, data: dict) -> None:
         except ImportError:
             path.write_text(text, encoding="utf-8")
     except OSError:
-        pass
+        return False
+    return True
+
+
+def _read_strict(path: Path) -> dict:
+    """{} for no file; LedgerError for one that can't be read or is no table."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as e:
+        raise LedgerError(f"{path.name} can't be read ({type(e).__name__})") from e
+    if not isinstance(data, dict):
+        raise LedgerError(f"{path.name} is not a ledger")
+    return data
 
 
 # (r6 c2) kept local: unlike util's helpers (a default, a floor, nan/inf refused)
@@ -161,6 +192,9 @@ class Window:
         self.retry_at = None          # a failed connect: the tick to try again
         self.season = None            # the cycle's game season (for the counts)
         self.active = False           # a window is open this cycle (the caps apply)
+        self.unsaved = None           # (0.106) a ledger that couldn't be written: closed until it is
+        self.last = None              # the ledger as the last call found it
+        self.said = None              # the last word about the ledger (said once)
 
     # --- files -----------------------------------------------------------------
     def _dir(self) -> Path:
@@ -171,11 +205,15 @@ class Window:
         return r if isinstance(r, dict) else None
 
     def state(self) -> dict:
+        if _strict():
+            return self.unsaved if self.unsaved is not None else _read_strict(self._dir() / STATE_FILE)
         s = _read(self._dir() / STATE_FILE)
         return s if isinstance(s, dict) else {}
 
-    def save(self, st: dict) -> None:
-        _write(self._dir() / STATE_FILE, st)
+    def save(self, st: dict) -> bool:
+        ok = _write(self._dir() / STATE_FILE, st)
+        self.unsaved = None if ok or not _strict() else st
+        return ok
 
     # --- the cycle's hook --------------------------------------------------------
     def backend(self, cli_backend, state: dict, key: str | None, make, say=print, journal=None):
@@ -183,7 +221,16 @@ class Window:
         else this window's while it is open, else None. Opens, counts and
         closes the window (with its journal lines). Never raises."""
         try:
-            return self._backend(cli_backend, state, key, make, say, journal)
+            got = self._backend(cli_backend, state, key, make, say, journal)
+            self.said = None
+            return got
+        except LedgerError as e:
+            self.active, self.made = False, None
+            if self.said != str(e):
+                self.said = str(e)
+                say(f"AI WINDOW CLOSED: {e}: what was spent isn't known for sure, so nothing more is. To open one "
+                    f"again: set logs/{STATE_FILE} right or take it away, and write a new request.")
+            return cli_backend
         except Exception as e:  # noqa: BLE001 - the window never stops a cycle
             self.active = False
             try:
@@ -191,6 +238,13 @@ class Window:
             except Exception:  # noqa: BLE001
                 pass
             return cli_backend
+
+    def _state_or_none(self) -> dict:
+        """No request: nothing to close or spend, an unreadable ledger is no news."""
+        try:
+            return self.state()
+        except LedgerError:
+            return {}
 
     def _journal(self, journal, key, state, entry):
         if journal is None:
@@ -207,8 +261,12 @@ class Window:
             return cli_backend          # --ai on the command line: as before
         now, season = _abs(state), _season(state)
         req = self.request()
-        st = self.state()
+        if self.unsaved is not None and not self.save(self.unsaved):
+            raise LedgerError(f"{STATE_FILE} can't be written")
+        st = self.state() if req is not None or not _strict() else self._state_or_none()
         sig = signature(req) if req is not None else None
+        if _strict() and st.get("in_flight") and st.get("request") == sig and not st.get("ended"):
+            raise LedgerError(f"{STATE_FILE} holds a call whose tokens were never counted")
         if st.get("request") and st.get("request") != sig and not st.get("ended"):
             # the request changed or went away under an open window: closed first
             self._close(st, "the request changed or was removed", key, state, say, journal)
@@ -221,6 +279,8 @@ class Window:
         if now is None or key is None:
             return self.made if (st.get("request") == sig and not st.get("ended")) else None
         if st.get("request") != sig:
+            if _strict() and not st.get("request") and sig in _read_strict(self._dir() / OPENED_FILE):
+                raise LedgerError(f"{STATE_FILE} is gone though this request's window was opened before")
             st = self._open(req, sig, now, key, state, say, journal)
         if st.get("ended"):
             self.made = None
@@ -280,7 +340,13 @@ class Window:
         if until <= now:
             st["ended"] = {"why": f"its end ({_date_words(until)}) is already past", "tick": now,
                            "at": st["opened_at"]}
-        self.save(st)
+        if _strict() and not st["ended"]:
+            opened = {**_read_strict(self._dir() / OPENED_FILE), sig: st["opened_at"]}
+            opened = dict(sorted(opened.items(), key=lambda kv: str(kv[1]))[-OPENED_KEPT:])
+            if not (_write(self._dir() / OPENED_FILE, opened) and self.save(st)):
+                raise LedgerError(f"{STATE_FILE} can't be written")
+        else:
+            self.save(st)
         if st["ended"]:
             say(f"AI window: not opened: {st['ended']['why']}.")
             self._journal(journal, key, state, {"event": "refused", "why": st["ended"]["why"]})
@@ -325,7 +391,12 @@ class Window:
         """review.maybe_review asks before each review: the window's caps."""
         if not self.active:
             return True, ""
-        st = self.state()
+        try:
+            st = self.state()
+        except LedgerError as e:
+            return False, f"the AI window's ledger ({e})"
+        if self.unsaved is not None:
+            return False, "the AI window's ledger can't be written"
         req = self.request() or {}
         c = st.get("caps") if isinstance(st.get("caps"), dict) else caps(req)
         sp = _spent(st)
@@ -351,9 +422,13 @@ class Window:
         self.save(st)
 
     def note_spend(self, used: int, important: bool) -> None:
-        st = self.state()
+        try:
+            st = self.state()
+        except LedgerError:           # (0.106) unreadable just now: counted on the last good one
+            st = self.last or {}
         if not st.get("request"):
             return
+        st.pop("in_flight", None)
         sp = _spent(st)
         used = max(0, int(used or 0))
         sp["total"] += used
@@ -367,8 +442,18 @@ class Window:
         self.save(st)
 
     def closed_now(self) -> bool:
-        """The hard stop: past the whole cap, or ended."""
-        st = self.state()
+        """The hard stop: past the whole cap, ended, or (0.106) a ledger that
+        can't be read, is gone, or holds a call never counted."""
+        if _strict():
+            try:
+                st = self.state()
+            except LedgerError:
+                return True
+            if not st.get("request") or st.get("in_flight"):
+                return True
+            self.last = st
+        else:
+            st = self.state()
         if st.get("ended"):
             return True
         c = st.get("caps") if isinstance(st.get("caps"), dict) else caps(self.request() or {})
@@ -396,14 +481,25 @@ class Capped:
     def ask(self, *a, **kw):
         if self.window.closed_now():
             raise WindowClosed("the AI window is closed or its token cap is used: no call made")
-        reply = self.inner.ask(*a, **kw)
+        # (0.106) marked in the ledger before the call: one whose spend was never
+        # written down (the disk full, the overseer killed) keeps the window shut
+        w = self.window
+        if _strict() and not w.save(dict(w.last, in_flight=True)):
+            w.unsaved = w.last
+            raise WindowClosed("the AI window's ledger can't be written: no call made")
+        try:
+            reply = self.inner.ask(*a, **kw)
+        except BaseException:
+            if _strict():
+                w.save(w.last)          # no answer: nothing to count, as before
+            raise
         try:
             used = getattr(reply, "budget_tokens", None)
             if not isinstance(used, (int, float)):
                 used = int(getattr(reply, "input_tokens", 0) or 0) + int(getattr(reply, "output_tokens", 0) or 0)
             self.window.note_spend(int(used), bool(kw.get("important")))
-        except Exception:  # noqa: BLE001  (counting never loses the answer)
-            pass
+        except Exception:  # noqa: BLE001  (counting never loses the answer; the next cycle or call
+            pass           # finds the ledger unreadable and closes the window)
         return reply
 
 
@@ -413,7 +509,10 @@ WINDOW = Window()
 def report(logs: Path | None = None) -> str:
     """The spend in words (python brain/ai_window.py)."""
     w = Window(logs)
-    st, req = w.state(), w.request()
+    try:
+        st, req = w.state(), w.request()
+    except LedgerError as e:
+        return f"The AI window is closed: {e}."
     if not st:
         return ("No AI window has run in this folder."
                 + (f" A request is waiting: {json.dumps(req)}" if req else ""))

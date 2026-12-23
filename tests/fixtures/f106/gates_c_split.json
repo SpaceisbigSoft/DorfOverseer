@@ -1,0 +1,112 @@
+{
+"winter_entrance": {
+"id": 1,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"split": [
+{
+"flags": {
+"building_exists": true,
+"close_timer": 1,
+"closed": false,
+"forbidden": false,
+"jobs": 0,
+"operated_by_mechanisms": true,
+"taken_by_invaders": false,
+"unused_02": false,
+"used_by_intruder": false
+},
+"id": 36,
+"inside_group": 1496,
+"kind": "hatch",
+"link": {
+"lever_id": 199,
+"lever_name": "AI gate lever",
+"linked_mechanisms": 1,
+"mechanisms": 1,
+"status": "linked",
+"trigger_refs": 1
+},
+"outside_group": 1,
+"since": 101908136,
+"tiles": {
+"above": "OpenSpace",
+"at": "SoilStairD",
+"below": "StoneStairUD"
+},
+"x": 108,
+"y": 149,
+"z": 171
+}
+],
+"closed": false,
+"equipment": [
+{
+"drive_lever": 199,
+"id": 36,
+"kind": "hatch",
+"lever_away": true,
+"lever_driven": true,
+"lever_id": 199,
+"levers": [
+199
+],
+"shut": false
+}
+]
+},
+"winter_stranded": [
+{
+"cause": "gate_stuck",
+"danger_near": 24,
+"entrance": {
+"id": 1,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170
+},
+"group": 1,
+"id": 17173,
+"name": "Moldath Bomrekthak \"Whiplocks\", Marksdwarf",
+"out_days": 21,
+"out_ticks": 25220,
+"stuck_gate": 36,
+"x": 125,
+"y": 111,
+"z": 162
+}
+],
+"spring_stranded": [
+{
+"cause": "no_path",
+"danger_near": 178,
+"group": 2203,
+"id": 17472,
+"name": "Avuz Shodukustuth \"Divefenced\", Gem Cutter",
+"out_days": 32,
+"out_ticks": 39309,
+"x": 99,
+"y": 178,
+"z": 171
+}
+],
+"threats": [
+{
+"id": 16456,
+"name": "èto Venevutaveve Itheÿi \"Carminewandered the Prestigious\", Cyclops",
+"kinds": [
+"SemiMegabeast"
+],
+"great_danger": false,
+"pos": {
+"x": 138,
+"y": 90,
+"z": 161
+},
+"can_reach_dwarves": true
+}
+]
+}

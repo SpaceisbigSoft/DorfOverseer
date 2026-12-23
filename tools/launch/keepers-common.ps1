@@ -12,8 +12,8 @@
 # Markers, each JSON {"by": ..., "why": ..., "at": ISO time}:
 #   <fort>\logs\keeper-stop                 asks that fort's keeper to stop (it logs by/why)
 #   <fort>\logs\keeper-owner-stop.json      the owner stopped it: the watchdog won't start it
-#   DF-AI\logs\keeper-owner-stop-all.json   the same for all six (made by hand; fort A's own
-#                                           marker is the line above, as every fort's)
+#   DF-AI\logs\keeper-owner-stop-A.json     fort A's own (B-F: the line above)
+#   DF-AI\logs\keeper-owner-stop.json       holds all six, as it always did (made by hand)
 # The preset, one for all six: the first line of DF-AI\logs\aa-preset.txt (a
 # line starting with # is a remark), else War-hold.
 
@@ -31,16 +31,21 @@ $Dashboard = Join-Path $Docs 'DF-AI\_stage\testrunner\dashboard.py'
 $Runner = Join-Path $Docs 'DF-AI\_stage\testrunner\watch_tests.py'
 $StatusLatest = Join-Path $Docs 'DF-AI\_stage\testrunner\results\status\status-latest.txt'
 $MainLogs = Join-Path $Docs 'DF-AI\logs'
-$GlobalOwnerStop = Join-Path $MainLogs 'keeper-owner-stop-all.json'
+$GlobalOwnerStop = Join-Path $MainLogs 'keeper-owner-stop.json'
 $PresetFile = Join-Path $MainLogs 'aa-preset.txt'
 $DefaultPreset = 'War-hold'
+$StartNote = ''         # what a start by hand went on without knowing
 $PresetNote = ''        # why the preset file wasn't used, when it is there
 
 function Get-Folder($f) { Join-Path $Docs $f.Dir }
 function Get-KeeperPath($f) { Join-Path (Get-Folder $f) 'brain\keeper.py' }
 function Get-OverseerPath($f) { Join-Path (Get-Folder $f) 'brain\overseer.py' }
 function Get-StopFile($f) { Join-Path (Get-Folder $f) 'logs\keeper-stop' }
-function Get-OwnerStopFile($f) { Join-Path (Get-Folder $f) 'logs\keeper-owner-stop.json' }
+function Get-OwnerStopFile($f) {
+    # fort A's folder also holds the marker for all six: its own has another name
+    $name = if ($f.L -eq 'A') { 'keeper-owner-stop-A.json' } else { 'keeper-owner-stop.json' }
+    Join-Path (Join-Path (Get-Folder $f) 'logs') $name
+}
 
 # A name that is safe inside the start command's quotes
 function Test-PresetName([string]$name) { $name -match '^[^\-"%\\\x00-\x1f][^"%\\\x00-\x1f]{0,59}$' }
@@ -81,26 +86,40 @@ function Test-Running($f) {
     }
 }
 
-# Every python process, in one look: Ok is $false when Windows didn't answer
-# (then "none found" means nothing: unknown, not gone).
+# Every python process (not an editor such as pycharm64.exe), in one look. Ok is
+# $false when Windows didn't answer, or hid the command line of one in this
+# session (it may be a keeper): then "none found" means unknown, not gone. List
+# holds what could be read either way; Why says what was missing.
 function Get-PythonSnapshot {
     try {
-        $list = @(Get-CimInstance Win32_Process -Filter "Name LIKE 'py%'" -ErrorAction Stop)
-        return @{ Ok = $true; List = $list }
+        $all = @(Get-CimInstance Win32_Process -ErrorAction Stop `
+                     -Filter "Name LIKE 'python%.exe' OR Name = 'py.exe' OR Name = 'pyw.exe'")
+        $mine = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+        $hidden = @($all | Where-Object { -not $_.CommandLine -and $_.SessionId -eq $mine })
+        $why = if ($hidden.Count) { "the command line of python process $($hidden[0].ProcessId) can't be read" } else { '' }
+        return @{ Ok = ($hidden.Count -eq 0); List = @($all | Where-Object { $_.CommandLine }); Why = $why }
     } catch {
-        return @{ Ok = $false; List = @() }
+        return @{ Ok = $false; List = @(); Why = 'Windows did not list the processes' }
     }
 }
 
-# The command line holds this path: letter case aside, literally (no wildcards),
-# and as a whole word (quotes, spaces or the ends of the line around it).
-function Test-HasPath([string]$line, [string]$path) {
-    $at = $line.IndexOf($path, [System.StringComparison]::OrdinalIgnoreCase)
-    if ($at -lt 0) { return $false }
-    $end = $at + $path.Length
-    $before = ($at -eq 0) -or ('" '.IndexOf($line[$at - 1]) -ge 0)
-    $after = ($end -eq $line.Length) -or ('" '.IndexOf($line[$end]) -ge 0)
-    return ($before -and $after)
+# The same, looked at again for a few seconds while the answer isn't whole
+# (a process that is just ending has no command line for a moment)
+function Get-PythonSnapshotSure {
+    $snap = Get-PythonSnapshot
+    for ($i = 0; $i -lt 3 -and -not $snap.Ok; $i++) {
+        Start-Sleep -Seconds 2
+        $snap = Get-PythonSnapshot
+    }
+    return $snap
+}
+
+# This python runs this very script: the program, its own options (-u, -X utf8),
+# then the full path, literally, letter case aside. A path given to another
+# script as an argument doesn't count.
+function Test-RunsScript([string]$line, [string]$path) {
+    $p = [regex]::Escape($path)
+    $line -match ('^\s*(?:"[^"]+"|[^"\s]+)(?:\s+-[XW]\s+\S+|\s+-[^\s"]+)*\s+(?:"' + $p + '"|' + $p + ')(?=\s|$)')
 }
 
 # This fort's keeper processes, by its keeper.py's full path only (more than one
@@ -108,7 +127,7 @@ function Test-HasPath([string]$line, [string]$path) {
 function Get-KeeperProcesses($f, $snap = $null) {
     if ($null -eq $snap) { $snap = Get-PythonSnapshot }
     $path = Get-KeeperPath $f
-    @($snap.List | Where-Object { Test-HasPath $_.CommandLine $path })
+    @($snap.List | Where-Object { Test-RunsScript $_.CommandLine $path })
 }
 
 # The overseer this fort's keeper started (brain\keeper.py command(): the full
@@ -116,7 +135,8 @@ function Get-KeeperProcesses($f, $snap = $null) {
 function Get-OverseerProcesses($f, $snap = $null) {
     if ($null -eq $snap) { $snap = Get-PythonSnapshot }
     $path = Get-OverseerPath $f
-    @($snap.List | Where-Object { (Test-HasPath $_.CommandLine $path) -and (Test-HasPath $_.CommandLine '--unattended') })
+    @($snap.List | Where-Object { (Test-RunsScript $_.CommandLine $path) -and
+                                  ($_.CommandLine -match '\s--unattended(?=\s|$)') })
 }
 
 # Ends one process of a snapshot, only if it is still that very process: its
@@ -144,45 +164,63 @@ function Stop-SameProcess($p) {
 
 # K: this fort's keeper ended, then its overseer (that order: a live keeper starts
 # its overseer again), looked at again until none is left. No other fort's is touched.
-# Returns @{ Clear = none left; Known = Windows answered; Lines = what was done }.
+# While its lock is still held the overseer waits: a keeper that has no path (an old
+# console one) is alive, and would only start another.
+# Returns @{ Clear = none left; Known = every process could be seen; Why; Lines = what was done }.
 function Stop-KeeperTree($f) {
     $lines = @()
     for ($round = 0; $round -lt 6; $round++) {
         if ($round) { Start-Sleep -Milliseconds 500 }
         $snap = Get-PythonSnapshot
-        if (-not $snap.Ok) { return @{ Clear = $false; Known = $false; Lines = $lines } }
         $keepers = @(Get-KeeperProcesses $f $snap)
         $overseers = @(Get-OverseerProcesses $f $snap)
-        if (($keepers.Count + $overseers.Count) -eq 0) { return @{ Clear = $true; Known = $true; Lines = $lines } }
+        if ($snap.Ok -and ($keepers.Count + $overseers.Count) -eq 0) {
+            return @{ Clear = $true; Known = $true; Why = ''; Lines = $lines }
+        }
         foreach ($p in $keepers) { $lines += "keeper (process $($p.ProcessId)): $(Stop-SameProcess $p)" }
+        if (Test-Running $f) { continue }
         foreach ($p in $overseers) { $lines += "its overseer (process $($p.ProcessId)): $(Stop-SameProcess $p)" }
     }
-    return @{ Clear = $false; Known = $true; Lines = $lines }
+    return @{ Clear = $false; Known = $snap.Ok; Why = $snap.Why; Lines = $lines }
 }
 
 # Starts one fort's keeper: hidden, through cmd so an error before the keeper's
 # own log (a bad delivery, a crash at start) lands in logs\keeper-console.txt.
 # Not when it runs or is starting (or handing over: its lock comes). An overseer
 # left over from a keeper that is gone is ended first: two would fight over the fort.
-# Returns 'started', 'running', 'starting', 'no folder', 'old overseer still
-# running', or 'unknown' (only with $mustKnow: Windows didn't list the processes;
-# without it the start goes on, as the keeper's own lock refuses a second one).
-function Start-KeeperProcess($f, [string]$preset = '', [bool]$mustKnow = $false) {
+# When the processes can't all be seen, even after a few seconds: a start by hand
+# goes on and says so ($StartNote); the watchdog's ($watchdog) does not.
+# Returns 'started', 'running', 'starting', 'no folder', 'launch failed', 'old
+# overseer still running', or for the watchdog only 'unknown' and 'held' (the
+# owner stopped it meanwhile).
+function Start-KeeperProcess($f, [string]$preset = '', [bool]$watchdog = $false) {
+    $script:StartNote = ''
     $dir = Get-Folder $f
     if (-not (Test-Path -LiteralPath $dir)) { return 'no folder' }
     if (Test-Running $f) { return 'running' }
-    $snap = Get-PythonSnapshot
-    if ($mustKnow -and -not $snap.Ok) { return 'unknown' }
+    $snap = Get-PythonSnapshotSure
+    if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
     if (@(Get-KeeperProcesses $f $snap).Count) { return 'starting' }
+    if (-not $snap.Ok) {
+        $script:StartNote = $snap.Why
+        if ($watchdog) { return 'unknown' }
+    }
+    if (Test-Running $f) { return 'running' }      # it may have come while this looked
     foreach ($p in @(Get-OverseerProcesses $f $snap)) {
         if ((Stop-SameProcess $p) -eq 'could not be ended') { return 'old overseer still running' }
     }
     if (-not $preset) { $preset = Get-SharedPreset }
     $f.Preset = $preset
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'logs') | Out-Null
+    # a stop asked of the keeper that is gone would stop the new one
+    if (-not $watchdog) { Clear-StopFile $f }
     $line = "python `"$(Get-KeeperPath $f)`" --revive --preset `"$preset`" 2>> logs\keeper-console.txt"
-    Start-Process -FilePath 'cmd.exe' -WorkingDirectory $dir -WindowStyle Hidden `
-        -ArgumentList @('/d', '/c', $line) | Out-Null
+    # S may have been pressed since the first look
+    if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
+    try {
+        Start-Process -FilePath 'cmd.exe' -WorkingDirectory $dir -WindowStyle Hidden `
+            -ArgumentList @('/d', '/c', $line) -ErrorAction Stop | Out-Null
+    } catch { return 'launch failed' }
     return 'started'
 }
 

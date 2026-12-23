@@ -1,0 +1,744 @@
+r"""The scenario bench (f106): one unattended command that plays a staged danger on
+a marked copy of a save and writes a verdict.
+
+    python brain/scenario_bench.py list
+    python brain/scenario_bench.py run --scenario goblins --slot-dir D:\DF-AI-B \
+        --game-dir "D:\DF-B" --save region4 [--days N] [--args {"count":3}] --out goblins.json
+    python brain/scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
+        the whole run against a made-up game (brain/scenario_fake.py): nothing is started
+    python brain/scenario_bench.py batch --scenario goblins --slots slots.json --out-dir results
+        slots.json: [{"slot_dir": ..., "game_dir": ..., "save": ...}, ...]
+
+A run: the source save copied under a new name ("AI Run <scenario> ..."); the
+slot's own game started (config.json's df_launch) and the copy loaded; the
+bridge's version checked, the copy marked with a run id, DF's autosave turned
+off in that game's memory; the real keeper and overseer started, at their own
+pace; the danger staged at its moment (lua/ai-feat-scenario.lua, which refuses
+an unmarked fort itself); the facts followed until the rule or the deadline
+decides (brain/scenario_defs.py). Then the overseer is stopped, the one game
+this run started is closed without saving, and the JSON is written.
+
+What it never does: load or write the source save, act beside a running keeper
+(it holds the slot's keeper.lock) or a running game of that slot, close a game
+it did not start, pass without evidence. The run's own logs (journal, memory,
+last-fort.json, pin) go to <slot>/logs/scenario-runs/<run id>/, so the slot's
+real fort is not disturbed. The "autosave N" folders are copied there first,
+and put back should DF write over one all the same.
+
+Exit code: 0 pass, 1 fail, 2 void, 3 wrong use.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+THIS = Path(__file__).resolve()
+sys.path.insert(0, str(HERE))
+
+from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
+
+EXIT = {"pass": 0, "fail": 1, "void": 2}
+POLL_S = 3.0
+UP_S = 300                 # the game at its title screen within this
+LOAD_S = 900               # the copy loaded within this
+FIRST_CYCLE_S = 600        # the overseer's first cycle within this
+STAND_S = 420              # the date not moving this long (the overseer clears popups itself): no evidence
+BLIND_S = 240              # no facts for this long: no evidence
+STOP_S = 90                # the keeper stops by itself within this
+CLOSE_S = 120
+PHASE_DAYS = 28            # a moon: the longest wait for its phase
+STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried again this long
+MARK_FILE = "ai-scenario.json"      # beside the copy's world.sav: what this folder is
+
+
+class Void(Exception):
+    """The run can't give a verdict; the words say why."""
+
+
+def say(msg: str) -> None:
+    print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
+
+
+def write_json(path: Path, data: dict) -> None:
+    from dfhack import write_atomic
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, json.dumps(data, indent=1, ensure_ascii=False))
+
+
+def stamps(folder: Path) -> dict:
+    """{relative path: [size, mtime_ns]} of a save, to see it wasn't touched."""
+    return {str(p.relative_to(folder)): [p.stat().st_size, p.stat().st_mtime_ns]
+            for p in sorted(folder.rglob("*")) if p.is_file()}
+
+
+def md5(path: Path) -> str:
+    h = hashlib.md5()
+    with Path(path).open("rb") as f:
+        for part in iter(lambda: f.read(1 << 20), b""):
+            h.update(part)
+    return h.hexdigest()
+
+
+def copy_name(scenario: str, source: str, now: datetime) -> str:
+    src = re.sub(r"[^A-Za-z0-9_-]+", "-", source).strip("-")[:24] or "save"
+    return f"AI Run {scenario} {now:%Y%m%d-%H%M%S} {src}"
+
+
+# --- one slot, for real -----------------------------------------------------------
+
+class Slot:
+    """The slot's saves, game and overseer. Imports the brain's modules only
+    once DFAI_LOG_DIR points at the run's own folder (several read it on import)."""
+
+    def __init__(self, slot_dir, game_dir, save: str, scenario: str, now: datetime | None = None):
+        self.slot, self.game, self.save, self.scenario = Path(slot_dir), Path(game_dir), save, scenario
+        self.now = now or datetime.now()
+        self.run_id = f"scn-{self.now:%Y%m%d%H%M%S}-{secrets.token_hex(2)}"
+        self.rundir = self.slot / "logs" / "scenario-runs" / self.run_id
+        self.info: dict = {"run_id": self.run_id, "logs": str(self.rundir)}
+        self.lock = self.bridge = self.copy = self.source = None
+        self.exe = self.pid = self.proc = self.keeper = None
+        self.kept: dict[str, dict] = {}
+
+    # the saves
+
+    def prepare(self) -> None:
+        if not (self.slot / "config.json").is_file():
+            raise Void(f"no config.json in the slot folder {self.slot}")
+        if (self.slot / "STOP").exists():
+            raise Void("a STOP file stands in the slot's folder: the overseer would only watch")
+        from util import folder_lock, own_df_folder, same_path
+        self.lock = folder_lock(self.slot / "logs")
+        if self.lock is None:
+            raise Void("a keeper (or another run) is already at work in this slot's folder")
+        self.rundir.mkdir(parents=True)
+        os.environ["DFAI_LOG_DIR"] = str(self.rundir)
+        learned = self.slot / "logs" / "player-memory.json"
+        if learned.is_file():
+            shutil.copy2(learned, self.rundir / learned.name)      # what the AI has learned: as in a real run
+        import revive
+        self.exe = revive.own_exe()
+        if not self.exe or not same_path(own_df_folder(), self.game):
+            raise Void(f"the slot's df_launch ({self.exe}) is not the .exe of the game folder {self.game}")
+        self.idle()
+        self.make_copy()
+
+    def pids(self) -> list[int] | None:
+        import revive
+        return revive._exe_pids(self.exe, subprocess.run)
+
+    def idle(self) -> None:
+        """The slot's game must be closed: a run never takes over a game."""
+        from dfhack import configured_port, port_listening
+        pids = self.pids()
+        if pids is None:
+            raise Void("whether the slot's game is running can't be told: not started")
+        if pids:
+            raise Void("the slot's game is already running: close it first (this run closes only its own game)")
+        port = configured_port()
+        if not port:
+            raise Void('the slot\'s config.json has no "dfhack_port": its game can\'t be told from the others')
+        if port_listening(port):
+            raise Void(f"another game answers on this slot's port {port}")
+
+    def make_copy(self) -> None:
+        import backup
+        import save_check
+        from dfhack import save_root
+        root = save_root(self.game)
+        if root is None:
+            raise Void(f"no save folder found for {self.game}")
+        src = Path(self.save)
+        if not (src.is_absolute() and src.is_dir()):
+            src = (save_root(self.game, self.save) or root) / self.save
+        if not (src / "world.sav").is_file():
+            raise Void(f"no save at {src}")
+        why = save_check.damage(src)
+        if why:
+            raise Void(f"the source save is damaged: {why}")
+        name = copy_name(self.scenario, src.name, self.now)
+        if not backup.safe_save_dir(name) or (root / name).exists():
+            raise Void(f"the copy's name can't be used: {name}")
+        self.source, self.root = src, root
+        self.before = stamps(src)
+        self.info.update(source=str(src), source_md5=md5(src / "world.sav"), copy=str(root / name))
+        for d in sorted(root.glob("autosave*")):       # DF writes seasons over these, whatever it has loaded
+            if (d / "world.sav").is_file():
+                shutil.copytree(d, self.rundir / "keep" / d.name)
+                self.kept[d.name] = stamps(d)
+        say(f"Copying {src} to {root / name}")
+        self.copy = root / name
+        shutil.copytree(src, self.copy)
+        if md5(self.copy / "world.sav") != self.info["source_md5"]:
+            raise Void("the copy differs from the source save")
+        (self.copy / MARK_FILE).write_text(json.dumps(
+            {"scenario_copy_of": str(src), "scenario": self.scenario, "run_id": self.run_id}, indent=1), encoding="utf-8")
+
+    def saves_after(self) -> None:
+        """With the game closed: the source as it was, and the player's autosaves too."""
+        if self.proc is not None and self.info.get("game_closed") is not True:
+            raise RuntimeError("the game is still running: its saves are left as they are"
+                               + (f"; copies of the autosaves are in {self.rundir / 'keep'}" if self.kept else ""))
+        if self.source is not None:
+            self.info["source_untouched"] = stamps(self.source) == self.before
+        for name, before in self.kept.items():
+            d = self.root / name
+            if d.is_dir() and stamps(d) == before:
+                continue
+            say(f"DF wrote over '{name}' during the run: it is set aside, and the player's own put back.")
+            if d.exists():
+                d.rename(self.root / f"{self.copy.name} end {name}"[:80].rstrip(" ."))
+            shutil.copytree(self.rundir / "keep" / name, d)
+            self.info.setdefault("autosaves_put_back", []).append(name)
+        shutil.rmtree(self.rundir / "keep", ignore_errors=True)       # this run's own copies
+
+    # the game
+
+    def launch(self) -> None:
+        import revive
+        from bridge import Bridge
+        from dfhack import configured_port, port_env
+        say(f"Starting {self.exe}")
+        self.proc = subprocess.Popen([self.exe], cwd=str(Path(self.exe).parent), env=port_env(configured_port()),
+                                     creationflags=getattr(subprocess, "DETACHED_PROCESS", 0))
+        self.bridge = Bridge()
+        self.rv = revive.Reviver(say, dfhack=self.bridge.df)
+        end = time.monotonic() + UP_S
+        while True:
+            state = self.rv.probe()
+            if state == "title":
+                break
+            if state in ("foreign", "world"):
+                raise Void(f"the game on this slot's port is not the one just started ({state})")
+            if time.monotonic() > end:
+                raise Void(f"the game did not reach its title screen in {UP_S} s ({state})")
+            time.sleep(3)
+        pids = self.pids()
+        if not pids or len(pids) != 1:
+            raise Void(f"the started game's process can't be told ({pids})")
+        self.pid = pids[0]
+
+    def load(self) -> None:
+        from dfhack import DFHackError, GameNotRunning
+        name, tries, asked = self.copy.name, 0, False
+        end = time.monotonic() + LOAD_S
+        while time.monotonic() < end:
+            time.sleep(3)
+            try:
+                if not asked:
+                    if tries >= 4:
+                        raise Void(f"the title screen would not load the copy: {self.info.get('load')}")
+                    tries += 1
+                    r = self.bridge.df.run_json("ai-title", "load", name)
+                    self.info["load"] = r.get("error") or "started"
+                    asked = r.get("ok") is True
+                    continue
+                state = self.rv.probe()
+                c = self.ask("check") if state == "world" else {}
+                if c.get("loaded") is True:
+                    if c.get("save_dir") != name:
+                        raise Void(f"the game loaded '{c.get('save_dir')}', not the copy '{name}'")
+                    if self.bridge.status().get("in_fort"):
+                        self.info["load"] = "loaded"
+                        return
+                elif state == "title":
+                    kind, step = self.rv._title_progress(name)
+                    if kind == "stalled":
+                        self.info["load"], asked = step, False
+                elif state == "down" and self.pids() == []:
+                    raise Void("the game closed while it loaded the copy")
+            except GameNotRunning as e:
+                if self.pids() == []:
+                    raise Void("the game closed while it loaded the copy") from e
+            except DFHackError as e:              # (busy loading: no answer for a while)
+                self.info["load"] = str(e)[:200]
+        raise Void(f"the copy did not load in {LOAD_S} s ({self.info.get('load')})")
+
+    def ask(self, op: str, **q) -> dict:
+        return self.bridge.df.run_json("ai-feat-scenario", json.dumps(
+            {"op": op, "run": self.run_id, **q}, separators=(",", ":")))
+
+    def ready(self) -> None:
+        """Versions on both sides, the mark, DF's autosave off."""
+        from expected_bridge import EXPECTED_BRIDGE_VERSION as want
+        info = self.bridge.handshake()
+        if info.get("bridge_version") != want:
+            raise Void(f"the game runs ai-bridge {info.get('bridge_version')}, this code expects {want}")
+        c = self.ask("check")
+        if c.get("version") != want:
+            raise Void(f"ai-feat-scenario.lua is {c.get('version')}, this code expects {want}")
+        state = self.bridge.state(include_units=False)
+        if state.get("_bridge_stale"):
+            raise Void(state["_bridge_stale"])
+        fort = state.get("fort") if isinstance(state.get("fort"), dict) else {}
+        if fort.get("save_dir") != self.copy.name or c.get("save_dir") != self.copy.name:
+            raise Void(f"the fort loaded is '{fort.get('save_dir')}', not the copy")
+        if self.bridge.status().get("halted") is not False:
+            raise Void("the AI is halted in this save (or its switch can't be read)")
+        if c.get("mark"):
+            self.run_id = c["mark"]                # a copy of a marked copy: its own mark holds
+        else:
+            self.bridge.act({"type": "mark_run", "run_id": self.run_id})
+        c = self.ask("check")
+        if c.get("mark") != self.run_id or c.get("refused"):
+            raise Void(f"the copy does not carry the mark: {c.get('refused')}")
+        g = self.ask("guard")
+        if g.get("ok") is not True:
+            raise Void(f"DF's autosave could not be turned off: {g.get('error')}")
+        self.info.update(mark=self.run_id, bridge_version=want, dfhack_version=info.get("dfhack_version"),
+                         start_date=state.get("date"), world=fort.get("world"),
+                         population=(state.get("dwarves") or {}).get("total"))
+
+    def close(self) -> None:
+        """The game this run started, by its process id; never another."""
+        if self.proc is None:
+            return
+        pids = self.pids() if self.exe else None
+        pid = self.pid or (self.proc.pid if self.proc.poll() is None else None)
+        if pid is None or pids is None or pid not in pids:
+            self.info["game_closed"] = pids == []
+            if pids:
+                self.info["left_running"] = pids
+            return
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True, timeout=30)
+        else:
+            self.proc.terminate()
+        end = time.monotonic() + CLOSE_S
+        while time.monotonic() < end and pid in (self.pids() or []):
+            time.sleep(2)
+        self.info["game_closed"] = self.pids() == []
+
+    # the overseer
+
+    def start_ai(self) -> None:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        self.console = (self.rundir / "keeper-console.txt").open("w", encoding="utf-8")
+        self.keeper = subprocess.Popen([sys.executable, "-u", str(THIS), "_keeper"], cwd=str(ROOT),
+                                       stdin=subprocess.DEVNULL, stdout=self.console, stderr=subprocess.STDOUT,
+                                       creationflags=flags, start_new_session=os.name != "nt")
+
+    def ai_alive(self) -> bool:
+        return self.keeper is not None and self.keeper.poll() is None
+
+    def stop_ai(self) -> None:
+        if self.keeper is None:
+            return
+        if self.ai_alive():
+            (self.rundir / "keeper-stop").write_text("the scenario bench: the run is over\n", encoding="utf-8")
+            try:
+                self.keeper.wait(STOP_S)
+            except subprocess.TimeoutExpired:
+                self.info["keeper_killed"] = True
+                if os.name == "nt":            # with the overseer under it
+                    subprocess.run(["taskkill", "/F", "/T", "/PID", str(self.keeper.pid)], capture_output=True, timeout=30)
+                else:
+                    os.killpg(self.keeper.pid, 9)
+                self.keeper.wait(30)
+        self.console.close()
+
+    def cycles(self) -> int:
+        """Rows the overseer wrote (one a full cycle in perf.jsonl, else its journal's)."""
+        n = 0
+        for f in list(self.rundir.glob("forts/*/perf.jsonl")) or list(self.rundir.glob("forts/*/journal*.jsonl")):
+            with f.open("rb") as h:
+                n += sum(1 for _ in h)
+        return n
+
+    def errors(self) -> int | None:
+        """Tracebacks in the run's overseer-errors.log (none: no such file)."""
+        try:
+            return (self.rundir / "overseer-errors.log").read_text(encoding="utf-8", errors="replace").count("Traceback")
+        except FileNotFoundError:
+            return 0
+        except OSError:
+            return None
+
+    def restarts(self) -> int:
+        try:
+            m = re.search(r"^restarts: (\d+)", (self.rundir / "unattended-status.txt").read_text(encoding="utf-8"), re.M)
+            return int(m.group(1)) if m else 0
+        except OSError:
+            return 0
+
+    def journal(self) -> list[dict]:
+        import experiment
+        return [r for d in self.rundir.glob("forts/*") if d.is_dir() for r in experiment.journal_rows(d)]
+
+    def release(self) -> None:
+        if self.lock is not None:
+            self.lock.close()
+            self.lock = None
+
+
+# --- the run -----------------------------------------------------------------------
+
+def by_cause(deaths: list[dict], rows: list[dict]) -> dict:
+    """The citizens' deaths by class (brain/experiment.py's own), from the
+    journal's death event; DF's bare cause for one the journal doesn't have."""
+    import experiment
+    beasts = experiment.beast_sightings(rows)
+    told = {}
+    for r in rows:
+        ev = r.get("event") or {}
+        if r.get("kind") == "event" and experiment._citizen_death(ev):
+            told.setdefault(ev.get("unit_id"), (ev, experiment._time(r.get("time"))))
+    out: dict[str, int] = {}
+    for d in deaths:
+        ev, at = told.get(d["id"], (None, None))
+        d["class"] = experiment.death_class(ev, beasts, at) if ev else f"not in the journal: {d.get('cause') or 'unknown'}"
+        out[d["class"]] = out.get(d["class"], 0) + 1
+    return out
+
+
+class Play:
+    """One scenario on one slot. `clock` and `sleep` are real seconds."""
+
+    def __init__(self, slot, name: str, days: float | None = None, args: dict | None = None,
+                 clock=time.monotonic, sleep=time.sleep, log=say):
+        self.slot, self.name, self.sc = slot, name, SCENARIOS[name]
+        self.days = days or self.sc["days"]
+        self.args = {**(self.sc["stage"][1] if self.sc["stage"] else {}), **(args or {})}
+        self.clock, self.sleep, self.log = clock, sleep, log
+        self.track: Track | None = None
+        self.good_at = self.moved_at = None
+        self.tick = None
+        self.last_error = None
+
+    def facts(self, units=()) -> dict | None:
+        """The facts now, or None (none this time); Void when they stay away,
+        the AI is gone or the game stands still."""
+        if not self.slot.ai_alive():
+            raise Void("the keeper ended during the run")
+        now = self.clock()
+        self.good_at = self.good_at if self.good_at is not None else now
+        f = None
+        try:
+            f = self.slot.ask("watch", units=list(units))
+            if f.get("ok") is not True or abs_tick(f) is None:
+                self.last_error, f = f.get("error") or "no date", None
+        except Exception as e:  # noqa: BLE001  (no answer: a save, a slow frame)
+            self.last_error = f"{type(e).__name__}: {str(e)[:200]}"
+        if f is None:
+            if now - self.good_at > BLIND_S:
+                raise Void(f"no facts from the game for {BLIND_S} s ({self.last_error})")
+            return None
+        self.good_at = now
+        if f.get("halted") is not False:
+            raise Void("the AI was halted during the run")
+        t = abs_tick(f)
+        if self.tick is not None and t < self.tick:
+            raise Void("the game's date went back: another save was loaded")
+        if t != self.tick or self.moved_at is None:
+            self.tick, self.moved_at = t, now
+        elif now - self.moved_at > STAND_S:
+            raise Void(f"the game stood still for {STAND_S} s")
+        return f
+
+    def first_cycle(self) -> dict:
+        start = self.clock()
+        while True:
+            f = self.facts()
+            if f and self.slot.cycles() > 0:
+                return f
+            if self.clock() - start > FIRST_CYCLE_S:
+                raise Void(f"the overseer made no cycle in {FIRST_CYCLE_S} s")
+            self.sleep(POLL_S)
+
+    def moment(self, f: dict) -> dict:
+        """Waits for the staging's moment."""
+        start, when = abs_tick(f), self.sc["when"]
+        while True:
+            if f:
+                gone = (abs_tick(f) - start) / DAY
+                if "day" in when:
+                    if gone >= when["day"]:
+                        return f
+                else:
+                    ph, (a, b) = f.get("phase"), when["phase"]
+                    if isinstance(ph, int) and a <= ph <= b:
+                        return f
+                    if gone > PHASE_DAYS:
+                        raise Void(f"the moon was never read in phase {a}-{b} (last: {ph})")
+            self.sleep(POLL_S)
+            f = self.facts()
+
+    def stage(self, f: dict) -> tuple[dict | None, dict]:
+        if not self.sc["stage"]:
+            return None, f
+        op, start = self.sc["stage"][0], abs_tick(f)
+        while True:
+            r = self.slot.ask(op, args=self.args)
+            if r.get("ok") is True and as_list(r.get("units")):
+                self.log(f"Staged {op}: {r.get('name') or r.get('race') or ''} {r['units']}")
+                return r, f
+            why = r.get("error") or r.get("refused") or "no unit was named"
+            # a danger half made is no scenario, and trying again would add to it
+            if not r.get("rejected") or r.get("unmarked") or (abs_tick(f) - start) / DAY > STAGE_TRIES_DAYS:
+                raise Void(f"the danger was not placed: {why}")
+            self.log(f"Not staged yet: {why}")
+            self.sleep(5)                        # (about half a game day)
+            f = self.facts() or f
+
+    def evidence(self, base: dict) -> dict:
+        n = self.slot.errors()
+        return {"cycles": self.slot.cycles() - base["cycles"], "errors": n if n is None else n - base["errors"],
+                "restarts": self.slot.restarts()}
+
+    def watch(self) -> tuple[str, list[str]]:
+        f = self.moment(self.first_cycle())
+        # from before the staging: a death in its first second counts
+        base_ai = {"cycles": self.slot.cycles(), "errors": 0}
+        staged, f = self.stage(f)
+        tr = self.track = Track(self.sc, staged, f)
+        wall = self.clock() + 900 + self.days * 90
+        self.log(f"Watching for up to {self.days:g} game days")
+        said = 0
+        while True:
+            f = self.facts(tr.staged)
+            if f:
+                tr.update(f)
+                gone = tr.missing(f)
+                if gone:
+                    r = self.slot.ask("fate", ids=gone)
+                    tr.fates(as_list(r.get("rows")) if r.get("ok") is True else [{"id": i} for i in gone])
+                for e in tr.timeline[said:]:
+                    self.log(f"  day {e['day']}: " + ", ".join(f"{k} {v}" if k != "what" else str(v)
+                                                                for k, v in e.items() if k != "day"))
+                said = len(tr.timeline)
+                self.ai = self.evidence(base_ai)
+                got = judge(tr, self.ai, final=tr.day() >= self.days)
+                if got:
+                    return got
+            if self.clock() > wall:
+                raise Void(f"the run took too long: day {tr.day()} of {self.days:g} (game too slow?)")
+            self.sleep(POLL_S)
+
+    def run(self) -> dict:
+        out = {"scenario": self.name, "about": self.sc["about"], "days": self.days, "args": self.args,
+               "started": datetime.now().isoformat(timespec="seconds"), "outcome": "void", "reasons": []}
+        s = self.slot
+        try:
+            for step in (s.prepare, s.launch, s.load, s.ready, s.start_ai):
+                step()
+            out["outcome"], out["reasons"] = self.watch()
+        except Void as e:
+            out["reasons"] = [str(e)]
+        except KeyboardInterrupt:
+            out["reasons"] = ["stopped by hand"]
+        except Exception as e:  # noqa: BLE001  (a run that broke is no evidence)
+            import traceback
+            out["reasons"], out["traceback"] = [f"{type(e).__name__}: {e}"], traceback.format_exc()
+        try:
+            signal.signal(signal.SIGINT, signal.SIG_IGN)       # a second Ctrl-C must not leave the game behind
+        except ValueError:
+            pass
+        # the overseer first: nothing acts on the fort while its game closes
+        for name, step in (("stopping the overseer", s.stop_ai), ("closing the game", s.close),
+                           ("the saves after the run", s.saves_after)):
+            try:
+                step()
+            except Exception as e:  # noqa: BLE001
+                out.setdefault("trouble", []).append(f"{name}: {type(e).__name__}: {e}")
+        tr = self.track
+        if tr is not None:
+            out.update(chain=tr.chain(), timeline=tr.timeline, deaths=tr.deaths, played_days=tr.day(),
+                       staged=tr.staged_reply or None, ai=getattr(self, "ai", None),
+                       other_dangers=[{"id": k, "name": v} for k, v in tr.others.items()],
+                       new_cursed=sorted(tr.new_cursed), left=sorted(tr.gone), fate_unknown=sorted(tr.unknown))
+            try:
+                out["deaths_by_cause"] = by_cause(tr.deaths, s.journal())
+            except Exception as e:  # noqa: BLE001
+                out.setdefault("trouble", []).append(f"deaths by cause: {type(e).__name__}: {e}")
+        if s.info.get("source_untouched") is False:
+            out["outcome"] = "void"
+            out["reasons"] = ["THE SOURCE SAVE CHANGED DURING THE RUN"] + list(out["reasons"])
+        try:
+            s.release()
+        except OSError:
+            pass
+        out.update(s.info, ended=datetime.now().isoformat(timespec="seconds"))
+        return out
+
+
+# --- the commands ---------------------------------------------------------------------
+
+def parse_args(text: str | None) -> dict:
+    if not text:
+        return {}
+    d = json.loads(text)
+    if not isinstance(d, dict):
+        raise ValueError("--args needs a JSON object")
+    return d
+
+
+def finish(res: dict, out: Path) -> int:
+    write_json(out, res)
+    say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
+    for t in res.get("trouble") or []:
+        say(f"Trouble: {t}")
+    if res.get("left_running"):
+        say(f"A game was left running (process {res['left_running']}): not known to be this run's.")
+    say(f"Written to {out}")
+    return EXIT[res["outcome"]]
+
+
+def cmd_run(a) -> int:
+    slot = Path(a.slot_dir).resolve()
+    out = Path(a.out).resolve()
+    if slot != ROOT:
+        # the code under test is the slot's own: its bench plays it
+        theirs = slot / "brain" / THIS.name
+        if not theirs.is_file():
+            return finish({"scenario": a.scenario, "outcome": "void",
+                           "reasons": [f"the slot's code has no {THIS.name} ({theirs})"]}, out)
+        cmd = [sys.executable, "-u", str(theirs), "run", "--scenario", a.scenario, "--slot-dir", str(slot),
+               "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
+        cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else [])
+        env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
+        return subprocess.run(cmd, cwd=str(slot), env=env).returncode
+    p = Play(Slot(slot, a.game_dir, a.save, a.scenario), a.scenario, a.days, parse_args(a.args))
+    return finish(p.run(), out)
+
+
+def cmd_dry(a) -> int:
+    import scenario_fake
+    res = scenario_fake.play(a.scenario, a.play, a.days, parse_args(a.args))
+    if a.out:
+        return finish(res, Path(a.out))
+    print(json.dumps(res, indent=1, ensure_ascii=False))
+    return EXIT[res["outcome"]]
+
+
+def cmd_list(_a) -> int:
+    for n, sc in SCENARIOS.items():
+        w = sc["when"]
+        when = f"day {w['day']}" if "day" in w else f"moon phase {w['phase'][0]}-{w['phase'][1]}"
+        print(f"{n:14} {when:18} {sc['days']:>3} days  {sc['about']}")
+    return 0
+
+
+def cmd_batch(a, popen=subprocess.Popen, sleep=time.sleep) -> int:
+    """The same scenario on several slots at once, one process each; a slot that
+    writes no result counts as void."""
+    slots = json.loads(Path(a.slots).read_text(encoding="utf-8"))
+    if not isinstance(slots, list) or not slots or any(
+            not isinstance(s, dict) or not all(s.get(k) for k in ("slot_dir", "game_dir", "save")) for s in slots):
+        say('--slots needs a JSON list of {"slot_dir", "game_dir", "save"}')
+        return 3
+    if len({str(Path(s["slot_dir"]).resolve()) for s in slots}) != len(slots):
+        say("a slot is named twice: one run at a time in a slot")
+        return 3
+    out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-{a.scenario}"
+    out_dir.mkdir(parents=True)
+    runs = []
+    for i, s in enumerate(slots):
+        if i:
+            sleep(a.stagger)                     # not every game starting at once
+        out = out_dir / f"{i + 1}-{re.sub(r'[^A-Za-z0-9_-]+', '_', Path(s['slot_dir']).name)}.json"
+        cmd = [sys.executable, "-u", str(THIS), "run", "--scenario", a.scenario, "--slot-dir", s["slot_dir"],
+               "--game-dir", s["game_dir"], "--save", s["save"], "--out", str(out)]
+        days, args = s.get("days") or a.days, json.dumps(s["args"]) if s.get("args") else a.args
+        cmd += (["--days", str(days)] if days else []) + (["--args", args] if args else [])
+        log = out.with_suffix(".log").open("w", encoding="utf-8")
+        runs.append((s, out, popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
+        say(f"{s['slot_dir']}: started ({out.with_suffix('.log').name})")
+    results = []
+    for s, out, proc, log in runs:
+        while True:
+            try:
+                proc.wait()
+                break
+            except KeyboardInterrupt:
+                say("Stopping: each run was asked too, and closes its own game first.")
+        log.close()
+        try:
+            r = json.loads(out.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            r = {"outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
+        results.append({"slot_dir": s["slot_dir"], "save": s["save"], "result": str(out), "outcome": r.get("outcome"),
+                        "reasons": r.get("reasons"), "chain": r.get("chain"), "deaths": len(r.get("deaths") or []),
+                        "deaths_by_cause": r.get("deaths_by_cause")})
+        say(f"{s['slot_dir']}: {str(r.get('outcome')).upper()}: {'; '.join(r.get('reasons') or [])}")
+    count = {k: sum(1 for r in results if r["outcome"] == k) for k in EXIT}
+    write_json(out_dir / "batch.json", {"scenario": a.scenario, "counts": count, "runs": results})
+    say(f"{a.scenario}: {count['pass']} pass, {count['fail']} fail, {count['void']} void ({out_dir / 'batch.json'})")
+    return 1 if count["fail"] else 2 if count["void"] else 0
+
+
+def _keeper() -> int:
+    """The real keeper (without --revive: a closed game ends the run), its
+    overseer started through _overseer below."""
+    import keeper
+    real = keeper.command
+    keeper.command = lambda ai, preset=None: [sys.executable, "-u", str(THIS), "_overseer"] + real(ai, preset)[3:]
+    return keeper.main([])
+
+
+def _overseer(argv: list[str]) -> int:
+    """The real overseer, but the daily copy of the save is not made: the test
+    copy has no place among the slot's backups."""
+    import backup
+    backup.maybe = lambda *a, **k: None
+    import overseer
+    sys.argv = ["overseer.py", *argv]
+    return overseer.main()
+
+
+def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
+    if argv[:1] == ["_keeper"]:
+        return _keeper()
+    if argv[:1] == ["_overseer"]:
+        return _overseer(argv[1:])
+    ap = argparse.ArgumentParser(description="Play a staged danger on a marked copy of a save, and judge it.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("list", help="the scenarios")
+    r = sub.add_parser("run", help="one scenario on one slot")
+    d = sub.add_parser("dry-run", help="the whole run against a made-up game")
+    b = sub.add_parser("batch", help="the same scenario on several slots at once")
+    for p in (r, d, b):
+        p.add_argument("--scenario", required=True, choices=list(SCENARIOS))
+        p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
+        p.add_argument("--args", help='the staging\'s arguments as JSON, e.g. {"count":3}')
+    r.add_argument("--slot-dir", required=True, help="the DF-AI folder of the slot")
+    r.add_argument("--game-dir", required=True, help="its Dwarf Fortress folder")
+    r.add_argument("--save", required=True, help="the source save: a folder name in the game's saves, or a full path")
+    r.add_argument("--out", required=True, help="the result JSON")
+    d.add_argument("--play", choices=["pass", "fail", "void"], default="pass")
+    d.add_argument("--out")
+    b.add_argument("--slots", required=True, help="a JSON list of slots")
+    b.add_argument("--out-dir", required=True)
+    b.add_argument("--stagger", type=float, default=30, help="seconds between two starts")
+    try:
+        a = ap.parse_args(argv)
+    except SystemExit as e:
+        return 3 if e.code else 0
+    try:
+        if a.cmd != "list":
+            parse_args(a.args)
+    except ValueError as e:
+        say(f"--args: {e}")
+        return 3
+    return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
