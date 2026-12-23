@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 
+from util import int_or_none as _int
+
 CLASSES = ("were", "failed_mood", "stress_insanity", "drowned", "stranded", "thirst_inside", "great_beast",
            "semi_megabeast", "own_fight", "other_enemy", "unknown")
 DAY = 1200
@@ -52,10 +54,6 @@ def title(name) -> str:
 def key(name) -> str:
     """The dwarf's own name, without nickname and profession (both change)."""
     return re.split(r'\s*"|,', str(name or ""))[0].strip()
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def tick_of(d) -> int | None:

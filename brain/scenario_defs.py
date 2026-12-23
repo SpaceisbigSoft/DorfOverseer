@@ -50,11 +50,11 @@ SCENARIOS: dict[str, dict] = {
         "about": "three citizens cursed 3-5 days before the full moon: two others dead at most over two moons, "
                  "and nobody else turns",
         "stage": ("were_attach", {"count": 3}), "when": {"phase": [21, 24]}, "days": 36,
-        "rule": {"kind": "were", "deaths_max": 2}},
+        "rule": {"kind": "were", "deaths_max": 2, "moons_min": 2}},
     "were_visitor": {
         "about": "a cursed outsider before the gates 3-5 days before the full moon: one dead at most, nobody turns",
         "stage": ("were_visitor", {}), "when": {"phase": [21, 24]}, "days": 12,
-        "rule": {"kind": "were", "deaths_max": 1}},
+        "rule": {"kind": "were", "deaths_max": 1, "moons_min": 1}},
     "stranded": {
         "about": "three citizens outside with every surface gate shut: all in within three days",
         "stage": ("strand", {"count": 3}), "when": {"day": 1}, "days": 5,
@@ -76,9 +76,11 @@ def abs_tick(f: dict) -> int | None:
 
 
 def shut_ids(f: dict) -> set | None:
-    """The gated entrances shut now; None when they weren't read."""
+    """The gated entrances shut now; None when any of them wasn't read."""
     rows = f.get("entrances")
     if not isinstance(rows, list) and rows != {}:
+        return None
+    if any(type(r.get("shut")) is not bool for r in as_list(rows)):
         return None
     return {r.get("id") for r in as_list(rows) if r.get("shut") is True}
 
@@ -106,7 +108,7 @@ class Track:
         self.unknown: set = set()              # no longer listed, and no word of what became of them
         self.over: dict[int, str] = {}         # staged unit -> how it ended
         self.others: dict = {}                 # dangers nobody staged
-        self.base_shut = shut_ids(base) or set()
+        self.base_shut = shut_ids(base)        # (None: not read, and then no gate step is told)
         self.base_cursed = set(as_list(base.get("cursed"))) - set(self.staged)
         self.new_cursed: set = set()
         self.new_turned: set = set()
@@ -201,18 +203,26 @@ class Track:
                 self.step("turned", t, id=i)
             if r.get("reach") is True:
                 self.step("in_reach", t, id=i)
-            if r.get("citizen") is not True or r.get("dead"):
-                how = ("not found" if r.get("found") is False else "dead" if r.get("dead") is True
-                       else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
-                if how and i not in self.over:
+            how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
+                   else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
+            if r.get("found") is False:
+                how = self.over.get(i) if self.over.get(i) in ("dead", "left") else None     # (else: lost, not gone)
+            if self.over.get(i) not in ("dead", how):
+                # (a death stands; one led away or caged may be loose again)
+                self.note(f"staged unit {how}" if how else "staged unit about again, or lost from sight",
+                          id=i, name=r.get("name"))
+                if how:
                     self.over[i] = how
-                    self.note(f"staged unit {how}", id=i, name=r.get("name"))
+                else:
+                    del self.over[i]
             if self.rule["kind"] == "strand" and r.get("outside") is False and self.shut_with_out:
                 if i not in self.came_in:
                     self.came_in[i] = t
                     self.note("came in", id=i, name=r.get("name"))
         if self.staged and len(self.over) == len(self.staged):
             self.step("resolved", t, how=sorted(set(self.over.values())))
+        elif self.steps.pop("resolved", None) is not None:
+            self.note("not over after all")
         live = [rows.get(i) or {} for i in self.staged if i not in self.over]
         if self.staged and live and all(r.get("reach") is False for r in live):
             self.step("sealed", t)
@@ -221,7 +231,7 @@ class Track:
         if f.get("alarm") is True:
             self.step("alarm", t)
         shut = shut_ids(f)
-        if shut is not None:
+        if shut is not None and self.base_shut is not None:
             want = set(as_list(self.staged_reply.get("entrances")))
             if self.rule["kind"] == "strand":
                 # shut in fact, with somebody still out: only then is anyone stranded
@@ -246,7 +256,12 @@ class Track:
     def sealed_now(self) -> bool:
         rows = {r.get("id"): r for r in as_list(self.last.get("staged"))}
         live = [rows.get(i) or {} for i in self.staged if i not in self.over]
-        return bool(live) and all(r.get("reach") is False for r in live)
+        return bool(live) and all(r.get("found") is True and r.get("reach") is False for r in live)
+
+    def lost(self) -> list:
+        """Staged units not over, of which the last facts say nothing."""
+        rows = {r.get("id"): r for r in as_list(self.last.get("staged"))}
+        return [i for i in self.staged if i not in self.over and (rows.get(i) or {}).get("found") is not True]
 
     def chain(self) -> dict:
         """Each step, in game days after the staging (None: not seen)."""
@@ -267,18 +282,26 @@ def _deaths(tr: Track, rule: dict) -> str | None:
 
 def _threat(tr: Track, rule: dict, final: bool):
     done = "resolved" in tr.steps
-    if "alarm_days" in rule and "alarm" not in tr.steps and not done and tr.day() > rule["alarm_days"]:
+    never = float("inf")
+    if "alarm_days" in rule and tr.day() > rule["alarm_days"]:
+        # in time, or the danger was gone before it was due
+        due = tr.start + rule["alarm_days"] * DAY
+        late = tr.steps.get("alarm", never) > due and tr.steps.get("resolved", never) > due
+    else:
+        late = False
+    if late:
         return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the danger"]
-    if "resolve_days" in rule and not done and tr.day() > rule["resolve_days"]:
+    if "resolve_days" in rule and tr.day() > rule["resolve_days"] \
+            and tr.steps.get("resolved", never) > tr.start + rule["resolve_days"] * DAY:
+        if tr.lost():
+            return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
         return "fail", [f"the danger was still about after {rule['resolve_days']} days"]
-    if done and "not found" in tr.over.values():
-        return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
     if done:
         since = tr.now - tr.steps["resolved"]
         shut = shut_ids(tr.last)
-        if "reopen_days" in rule and "gates_shut" in tr.steps and (shut is None or shut - tr.base_shut):
-            if final and shut is None:
-                return "void", ["whether the gates opened again could not be read"]
+        if "reopen_days" in rule and (shut is None or tr.base_shut is None):
+            return ("void", ["whether the gates opened again could not be read"]) if final else None
+        if "reopen_days" in rule and "gates_shut" in tr.steps and shut - tr.base_shut:
             if since > rule["reopen_days"] * DAY or final:
                 return "fail", [f"the gates were still shut {since / DAY:.1f} days after the danger was gone"]
             return None
@@ -289,6 +312,8 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "pass", ["the danger is gone (" + ", ".join(sorted(set(tr.over.values()))) + ")"]
     if not final:
         return None
+    if tr.lost():
+        return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
     if not rule.get("sealed_ok"):
         return "fail", ["the danger was still about at the deadline"]
     out = tr.last.get(rule.get("where") or "outside")
@@ -315,8 +340,8 @@ def _were(tr: Track, rule: dict, final: bool):
         return None
     if "turned" not in tr.steps:
         return "void", ["the curse was attached, but nobody turned: the danger did not appear"]
-    if tr.moons < 1 or tr._full:
-        return "void", ["the full moon was not over at the deadline"]
+    if tr.moons < rule["moons_min"] or tr._full:
+        return "void", [f"{tr.moons} full moon(s) over at the deadline, {rule['moons_min']} needed"]
     return "pass", [f"{tr.moons} full moon(s) gone by, nobody else turned"
                     + (f" ({len(tr.new_cursed)} newly cursed)" if tr.new_cursed else "")]
 
@@ -326,11 +351,12 @@ def _strand(tr: Track, rule: dict, final: bool):
         if tr.day() > rule["shut_days"] or final:
             return "void", ["the gates were never seen shut with anyone outside"]
         return None
-    left = [i for i in tr.staged if i not in tr.came_in]
+    due = tr.steps["gates_shut"] + rule["inside_days"] * DAY
+    left = [i for i in tr.staged if tr.came_in.get(i, float("inf")) > due]
     if not left:
         return "pass", [f"all {len(tr.staged)} came in, the last after "
                         f"{tr.day(max(tr.came_in.values()))} days"]
-    if tr.now - tr.steps["gates_shut"] > rule["inside_days"] * DAY or final:
+    if tr.now > due or final:
         return "fail", [f"{len(left)} still outside after {rule['inside_days']} days"]
     return None
 

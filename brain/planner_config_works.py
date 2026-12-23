@@ -80,7 +80,7 @@ PART = {
     "lone_intruder_alert_ticks": 600,   # ...and the alarm held for them at most half a day
     # (0.105.48, K1) threat triage (planner_core.reachable_threats): wildlife smaller than this
     # (a dwarf is ~60,000; a falcon 129, a wolf ~50,000) never sounds the alarm or shuts the gates
-    "wildlife_alarm_size": 2000000,
+    "wildlife_alarm_size": 200000,
     # (0.105.51) ...but wildlife is small only alone or weak: `wild_pack_min` animals of
     # `wild_pack_member_size` or more that can reach the dwarves (C, winter 251: 9 giant dingoes
     # killed 10 of 14 with no alarm), one inside, two or more the free squads don't beat at

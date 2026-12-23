@@ -10,6 +10,7 @@ over strict fakes.
 
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import shutil
@@ -137,8 +138,68 @@ def _():
     tr, b = track("beast_surface", alarm=True)
     for i in range(3):
         tr.update({**b, "tick": 1000 + 1200 * (i + 1), "staged": [{"id": 900, "found": False}]})
-    got = SD.judge(tr, GOOD)
+    assert SD.judge(tr, GOOD) is None
+    got = SD.judge(tr, GOOD, final=True)
     assert got[0] == "void", got
+
+
+def goblin(**kw):
+    return {"id": 900, "found": True, "dead": False, "active": True, "held": False, "reach": False, **kw}
+
+
+@test("a goblin chained and loose again is not over; one lost beside one shut out is no pass")
+def _():
+    tr, b = track("goblins", alarm=True)
+    tr.update({**b, "tick": 2000, "staged": [goblin(held=True)]})
+    assert "resolved" in tr.steps
+    tr.update({**b, "tick": 2300, "staged": [goblin()]})
+    assert "resolved" not in tr.steps and not tr.over
+    tr.update({**b, "tick": 1000 + 6 * DAY, "staged": [goblin()]})
+    assert SD.judge(tr, GOOD)[0] == "fail"
+    tr, b = track("beast_surface", staged=(900, 901), alarm=True)
+    tr.update({**b, "tick": 2000, "staged": [goblin(), {"id": 901, "found": False}]})
+    assert SD.judge(tr, GOOD, final=True)[0] == "void"
+
+
+@test("a gate shut and then unread is not 'reopened'; nor is one never read")
+def _():
+    gone = [goblin(dead=True)]
+    tr, b = track("goblins", alarm=True)
+    tr.update({**b, "tick": 1500, "entrances": [{"id": 1, "shut": True}], "staged": [goblin()]})
+    for i in range(1, 4):
+        tr.update({**b, "tick": 1500 + i * DAY, "entrances": [{"id": 1, "unread": True}], "staged": gone})
+    assert "reopened" not in tr.steps and SD.judge(tr, GOOD) is None and SD.judge(tr, GOOD, final=True)[0] == "void"
+    tr, b = track("goblins", alarm=True, entrances=None)
+    tr.update({**b, "tick": 2000, "staged": gone, "entrances": [{"id": 1, "shut": False}]})
+    assert SD.judge(tr, GOOD, final=True)[0] == "void"
+
+
+@test("late is late, even when first seen after the deadline: the alarm, the danger's end, the last one in")
+def _():
+    tr, b = track("goblins")
+    tr.update({**b, "tick": 1000 + 2 * DAY, "alarm": True, "staged": [goblin(dead=True)]})
+    assert "no alarm" in SD.judge(tr, GOOD)[1][0]
+    tr, b = track("goblins", alarm=True)
+    tr.update({**b, "tick": 1000 + DAY, "staged": [goblin()]})
+    tr.update({**b, "tick": 1000 + 6 * DAY, "staged": [goblin(dead=True)]})
+    tr.update({**b, "tick": 1000 + 7 * DAY + 1, "staged": [goblin(dead=True)]})
+    assert SD.judge(tr, GOOD)[0] == "fail"
+    tr, b = track("stranded", staged=(1,))
+    tr.staged_reply["entrances"] = [1]
+    shut = {"entrances": [{"id": 1, "shut": True}]}
+    tr.update({**b, "tick": 1300, **shut, "staged": [{"id": 1, "citizen": True, "found": True, "outside": True}]})
+    tr.update({**b, "tick": 1300 + 3 * DAY + 5, "staged": [{"id": 1, "citizen": True, "found": True, "outside": False}]})
+    assert SD.judge(tr, GOOD)[0] == "fail"
+
+
+@test("were_inside needs both its moons: twelve days are void; a fate answer that leaves a name out is no pass")
+def _():
+    assert SF.play("were_inside", days=12, log=quiet)["outcome"] == "void"
+    slot = SF.FakeSlot("goblins", script={"die": [(1, 36)]})
+    ask = slot.ask
+    slot.ask = lambda op, **q: {"ok": True, "rows": []} if op == "fate" else ask(op, **q)
+    r = SB.Play(slot, "goblins", clock=slot.clock, sleep=slot.sleep, log=quiet).run()
+    assert r["outcome"] == "void" and r["fate_unknown"] == [36], r["reasons"]
 
 
 @test("facts missing for more than three days: a pass becomes void")
@@ -196,6 +257,8 @@ class FakeProc:
     def terminate(self):
         self.code = 0
 
+    kill = terminate
+
 
 class World:
     """A slot in a temporary folder, with a fake game behind the modules' own doors."""
@@ -211,7 +274,8 @@ class World:
         self.exe = str(self.game / "Dwarf Fortress.exe")
         (self.slot / "config.json").write_text(json.dumps(
             {"dfhack_run": "x", "df_launch": self.exe, "dfhack_port": 5999}))
-        self.running, self.cmds, self.mark, self.loaded = [], [], marked, None
+        self.running, self.cmds, self.mark, self.loaded = [], [], None, None
+        self.site, self.port_pid, self.at_stage = marked, 4242, None
         self.autosave_over, self.wrong_save = autosave_over, wrong_save
         from expected_bridge import EXPECTED_BRIDGE_VERSION
         self.version = version or EXPECTED_BRIDGE_VERSION
@@ -237,11 +301,17 @@ class World:
             return {"ok": True}
         q = json.loads(args[1])
         if q["op"] == "check":
+            f = self.game / "save" / str(self.loaded) / "ai-scenario.json"
+            d = json.loads(f.read_text()) if f.exists() else {}
+            self.mark = d.get("run_id") if self.site and d.get("copy") == self.loaded else None
             return {"ok": True, "loaded": self.loaded is not None, "save_dir": self.loaded, "mark": self.mark,
+                    "site_mark": self.site, "df_path": str(self.game),
                     "version": self.version, "refused": None if self.mark == q["run"] else "no"}
         assert q["run"] == self.mark, "asked without the mark"
         if q["op"] == "guard":
             return {"ok": True}
+        if q["op"] == "goblins":
+            self.staged_in = self.loaded
         self.story.sleep(3)
         with self.perf.open("a") as f:
             f.write("{}\n")
@@ -264,8 +334,8 @@ class World:
                 return {"fort": {"save_dir": w.loaded}, "dwarves": {"total": 40}}
 
             def act(self, a):
-                assert a["type"] == "mark_run"
-                w.mark = a["run_id"]
+                assert a["type"] == "mark_run" and w.site is None
+                w.site = a["run_id"]
 
         class R:
             def __init__(self, log, dfhack=None):
@@ -283,12 +353,13 @@ class World:
         self.old = [(dfhack, "CONFIG_PATH", dfhack.CONFIG_PATH), (dfhack, "port_listening", dfhack.port_listening),
                     (bridge, "Bridge", bridge.Bridge), (revive, "Reviver", revive.Reviver),
                     (revive, "_exe_pids", revive._exe_pids), (SB.subprocess, "Popen", SB.subprocess.Popen),
-                    (SB.time, "sleep", SB.time.sleep), (dfhack.configured_port, "__defaults__",
+                    (SB.time, "sleep", SB.time.sleep), (SB.Slot, "listener", SB.Slot.listener), (dfhack.configured_port, "__defaults__",
                                                          dfhack.configured_port.__defaults__)]
         self.env = os.environ.get("DFAI_LOG_DIR")
         dfhack.CONFIG_PATH = self.slot / "config.json"
         dfhack.configured_port.__defaults__ = (dfhack.CONFIG_PATH,)
         dfhack.port_listening = lambda p: False
+        SB.Slot.listener = lambda _s: self.port_pid
         bridge.Bridge, revive.Reviver = B, R
         revive._exe_pids = lambda exe, run: list(self.running)
         SB.subprocess.Popen, SB.time.sleep = self.popen, lambda s: None
@@ -297,12 +368,14 @@ class World:
     def __exit__(self, *a):
         for obj, k, v in self.old:
             setattr(obj, k, v)
-        os.environ["DFAI_LOG_DIR"] = self.env
+        os.environ.pop("DFAI_LOG_DIR", None)
+        if self.env is not None:
+            os.environ["DFAI_LOG_DIR"] = self.env
         shutil.rmtree(self.dir, True)
 
     def run(self, name="goblins", save="region4"):
         slot = SB.Slot(self.slot, self.game, save, name)
-        term = FakeProc.terminate
+        term = FakeProc.kill
 
         def stop(p):
             term(p)
@@ -310,7 +383,7 @@ class World:
                 self.running = []
                 if self.autosave_over:
                     (self.game / "save" / "autosave 1" / "world.sav").write_bytes(b"the run's own")
-        FakeProc.terminate = stop
+        FakeProc.kill = stop
         t = [0.0]
 
         def sleep(s):
@@ -318,7 +391,7 @@ class World:
         try:
             return SB.Play(slot, name, clock=lambda: t[0], sleep=sleep, log=quiet).run(), slot
         finally:
-            FakeProc.terminate = term
+            FakeProc.kill = term
 
 
 @test("a whole run: the copy named, marked and played; the source and the slot's logs untouched; only its game closed")
@@ -332,8 +405,9 @@ def _():
         assert SB.stamps(src) == before and r["source_untouched"] is True
         copy = Path(r["copy"])
         assert copy.name.startswith("AI Run goblins ") and (copy / "world.sav").is_file()
-        assert json.loads((copy / SB.MARK_FILE).read_text())["scenario_copy_of"] == str(src)
-        assert w.loaded == copy.name and w.mark == r["run_id"] == r["mark"]
+        assert json.loads((copy / "ai-scenario.json").read_text())["scenario_copy_of"] == str(src)
+        assert not (src / "ai-scenario.json").exists()
+        assert w.loaded == w.staged_in == copy.name and w.mark == r["run_id"] == r["mark"]
         assert r["game_closed"] is True and w.running == []
         assert sorted(p.name for p in (w.slot / "logs").iterdir()) == ["keeper.lock", "scenario-runs"]
         assert not (slot.rundir / "keep").exists()
@@ -343,15 +417,86 @@ def _():
         lock.close()
 
 
-@test("DF writing over a player's autosave: that one set aside, the player's own put back")
+@test("DF writing over a player's autosave: void, told, the copy taken first kept; the bench writes no real save")
 def _():
     with World(autosave_over=True) as w:
         own = (w.game / "save" / "autosave 1" / "world.sav").read_bytes()
+        names = {p.name for p in (w.game / "save").iterdir()}
+        r, slot = w.run()
+        assert r["outcome"] == "void" and r["autosaves_changed"] == ["autosave 1"], r
+        assert (w.game / "save" / "autosave 1" / "world.sav").read_bytes() == b"the run's own"
+        assert (slot.rundir / "keep" / "autosave 1" / "world.sav").read_bytes() == own
+        assert {p.name for p in (w.game / "save").iterdir()} - names == {Path(r["copy"]).name}
+
+
+@test("the source is itself a marked copy: the new copy gets a run id of its own, bound to its own folder")
+def _():
+    with World(marked="old-run") as w:
+        src = w.game / "save" / "region4"
+        (src / "ai-scenario.json").write_text(json.dumps({"copy": "region4", "run_id": "old-run"}))
         r, _slot = w.run()
-        assert r["autosaves_put_back"] == ["autosave 1"], r
-        assert (w.game / "save" / "autosave 1" / "world.sav").read_bytes() == own
-        aside = [p for p in (w.game / "save").iterdir() if p.name.endswith("end autosave 1")]
-        assert len(aside) == 1 and (aside[0] / "world.sav").read_bytes() == b"the run's own", aside
+        assert r["outcome"] == "pass", r["reasons"]
+        assert w.mark == r["run_id"] != "old-run"
+        assert json.loads((src / "ai-scenario.json").read_text())["run_id"] == "old-run"
+
+
+@test("our game gone and another of the same .exe in its place: void, nothing loaded or closed; one whose port is another's too")
+def _():
+    with World() as w:
+        real = w.popen
+
+        def relaunched(cmd, **kw):
+            p = real(cmd, **kw)
+            if cmd == [w.exe]:
+                p.code, w.running = 0, [5150]
+            return p
+        SB.subprocess.Popen = relaunched
+        r, _slot = w.run()
+        assert r["outcome"] == "void" and "has ended" in r["reasons"][0] and w.loaded is None, r
+        assert w.running == [5150] and r["left_running"] == [5150]
+    with World() as w:
+        w.port_pid = 5150
+        r, _slot = w.run()
+        assert r["outcome"] == "void" and "not the one this run started" in r["reasons"][0] and w.loaded is None, r
+
+
+@test("saves kept outside the game's own folder (shared with other games): refused")
+def _():
+    with World() as w:
+        shared = w.dir / "shared"
+        shutil.copytree(w.game / "save", shared)
+        cfg = json.loads((w.slot / "config.json").read_text())
+        (w.slot / "config.json").write_text(json.dumps({**cfg, "df_save_dir": str(shared)}))
+        before = SB.stamps(shared)
+        r, _slot = w.run()
+        assert r["outcome"] == "void" and "other games may share" in r["reasons"][0], r
+        assert w.cmds == [] and SB.stamps(shared) == before
+
+
+@test("a game that would not close, or a cleanup that broke: never a pass")
+def _():
+    slot = SF.FakeSlot("goblins")
+
+    def close():
+        raise RuntimeError("still there")
+    slot.close = close
+    r = SB.Play(slot, "goblins", clock=slot.clock, sleep=slot.sleep, log=quiet).run()
+    assert r["outcome"] == "void" and "still there" in r["reasons"][0], r["reasons"]
+
+
+@test("--out never in a save, a folder of saves or the game: refused before anything runs")
+def _():
+    with World() as w:
+        sav = w.game / "save" / "region4" / "world.sav"
+        own = sav.read_bytes()
+        (w.dir / "elsewhere" / "fort").mkdir(parents=True)
+        (w.dir / "elsewhere" / "fort" / "world.sav").write_bytes(b"x")
+        for out in (sav, sav.with_name("r.json"), w.game / "save" / "r.json", w.game / "r.json",
+                    w.dir / "elsewhere" / "r.json", w.dir / "elsewhere" / "fort" / "r.json", w.dir / "r.txt"):
+            assert SB.main(["run", "--scenario", "smoke", "--slot-dir", str(w.slot), "--game-dir", str(w.game),
+                            "--save", "region4", "--out", str(out)]) == 3, out
+            assert SB.main(["dry-run", "--scenario", "smoke", "--out", str(out)]) == 3 or out == w.game / "r.json", out
+        assert sav.read_bytes() == own and w.cmds == [] and SB.bad_out(w.dir / "ok" / "r.json", w.game, "region4") is None
 
 
 @test("refused before anything starts: a keeper at work, the game running, a STOP file, the wrong game, no save")
@@ -391,7 +536,8 @@ def _():
 def _():
     with World() as w:
         slot = SB.Slot(w.slot, w.game, "region4", "smoke")
-        slot.exe, slot.pid, slot.proc = w.exe, 4242, FakeProc(4242)
+        slot.exe, slot.proc = w.exe, FakeProc(4242)
+        slot.proc.code = 0
         w.running = [5150]                 # ours went; somebody started another
         slot.close()
         assert w.running == [5150] and slot.info["left_running"] == [5150]
@@ -417,28 +563,32 @@ def _():
         keeper.main, keeper.command, backup.maybe, overseer.main, sys.argv = old
 
 
-@test("defence_test: a fort without the mark gets no enemies, whatever is typed (it asked only for YES)")
+@test("defence_test: no mark, no enemies; the mark goes with the call that makes them (it only asked for YES)")
 def _():
     import builtins
     import defence_test as DT
-    made = []
+    asked, mark = [], [None]
+
+    def run_json(cmd, text):
+        q = json.loads(text)
+        asked.append((cmd, q))
+        return {"ok": True, "mark": mark[0]} if q["op"] == "check" else {"ok": False, "error": "another fort"}
 
     class B:
-        df = SimpleNamespace(run_json=lambda *a: {"ok": True, "loaded": True})
+        df = SimpleNamespace(run_json=run_json)
 
         def state(self, **kw):
             return {}
 
         def _call(self, *a):
-            made.append(a)
-            return {"ok": True, "refused": "made"}
+            raise AssertionError(a)
     old = DT.Bridge, builtins.input
     DT.Bridge, builtins.input = B, lambda *_: "YES"
     try:
-        assert DT.main(["3"]) == 1 and made == [], made
-        B.df = SimpleNamespace(run_json=lambda *a: {"ok": True, "loaded": True, "mark": "r1"})
-        DT.main(["3"])
-        assert made == [("test_threat", "3", "GOBLIN")], made
+        assert DT.main(["3"]) == 1 and [q["op"] for _c, q in asked] == ["check"], asked
+        mark[0] = "r1"
+        assert DT.main(["3"]) == 1
+        assert asked[-1] == ("ai-feat-scenario", {"op": "goblins", "run": "r1", "args": {"count": 3, "race": "GOBLIN"}})
     finally:
         DT.Bridge, builtins.input = old
 
@@ -550,6 +700,7 @@ env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() r
         W.units[2].flags1.has_mood = true W.units[2].mood = 0
         return '', 0
     end}
+env.dfhack.getSavePath = function() return W.save_path end
 env.dfhack_flags = {module = true}
 local G = {GATES = {scanned = true, inside = {}, entrances = {{id = 1, kind = 'stair', equipment = {{id = 50, kind = 'bridge'}}},
                                                                {id = 2, kind = 'cavern', equipment = {}}}},
@@ -584,6 +735,7 @@ local MODS = {
                            spot = function() if W.no_way then return nil, 'no AI cavern way planned' end return {x = 30, y = 5, z = 2} end}}
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
 env.require = function(n)
+    if n == 'json' then return {decode = W.decode} end
     assert(n == 'syndrome-util', n)
     return {ResetPolicy = {DoNothing = 1}, isValidTarget = function(u) return not W.immune end,
             infectWithSyndrome = function(u, s) if not W.no_infect then table.insert(u.syndromes.active, {type = s.id}) end end}
@@ -593,6 +745,10 @@ return env, W
 """
 
 
+TMPS: list[str] = []
+atexit.register(lambda: [shutil.rmtree(t, True) for t in TMPS])
+
+
 def lua_world(mark="r1"):
     from lupa.lua53 import LuaRuntime
     from strict_fakes import install
@@ -600,8 +756,13 @@ def lua_world(mark="r1"):
     H = lua.table()
     install(lua, H)
     env, w = lua.execute(LUA_WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
+    w.decode = lambda t: lua.table_from(json.loads(t))
+    tmp = tempfile.mkdtemp(prefix="dfai-scn-lua-")
+    TMPS.append(tmp)
+    w.save_path = tmp
     if mark:
-        w.site["ai-overseer/run"] = lua.table_from({"id": mark})
+        w.site["ai-overseer/run"] = lua.table_from({"id": "any"})
+        (Path(tmp) / "ai-scenario.json").write_text(json.dumps({"copy": "AI Run X", "run_id": mark}))
 
     def to(v):
         return lua.table_from({k: to(x) for k, x in v.items()}) if isinstance(v, dict) else \
@@ -639,6 +800,34 @@ def _():
         for op, a in STAGE.items():
             assert "halted" in ask(op, args=a)["error"], op
         assert len(w.calls) == 0 and ask("watch")["halted"] is True
+
+
+@test("Lua: the mark is bound to the folder: a real save, the file under another folder's name, no site mark: refused")
+def _():
+    need_lua()
+    def refused(change):
+        ask, w, env, back = lua_world()
+        change(w, env)
+        for op, a in STAGE.items():
+            assert ask(op, args=a)["unmarked"] is True, op
+        assert len(w.calls) == 0 and ask("check").get("mark") is None
+    refused(lambda w, env: (Path(w.save_path) / "ai-scenario.json").unlink())
+    refused(lambda w, env: env.df["global"].world.cur_savegame.__setitem__("save_dir", "region4"))
+    refused(lambda w, env: w.site.__setitem__("ai-overseer/run", None))
+    refused(lambda w, env: (Path(w.save_path) / "ai-scenario.json").write_text("{"))
+
+
+@test("Lua: a walk group that can't be read is unknown, never 'shut out'; an unread tile leaves 'beyond' out")
+def _():
+    need_lua()
+    ask, w, env, back = lua_world()
+    r = ask("beast_cavern")
+    assert ask("watch", units=r["units"])["staged"][0]["reach"] is True
+    env.dfhack.maps.getWalkableGroup = lambda p: 0
+    f = ask("watch", units=r["units"])
+    assert "reach" not in f["staged"][0] and f["beyond"] == {}, f
+    env.dfhack.maps.getTileFlags = lambda *a: None
+    assert "beyond" not in ask("watch")
 
 
 @test("Lua: each staging makes its danger, reads it back, records it; dry changes nothing")
