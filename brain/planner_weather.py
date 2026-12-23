@@ -192,6 +192,9 @@ def note_keep_in(memory, now, action: dict, ok) -> None:
     if action.get("on") and ok is False:
         wa.pop("kept_in", None)
         wa["keep_in_failed"] = now if isinstance(now, int) else 0
+    elif action.get("on"):
+        if ok is True:                      # (0.106) kept in once it went, not once it was proposed
+            wa["kept_in"] = now if isinstance(now, int) else 0
     elif not action.get("on"):
         if ok is False:
             wa["kept_in"] = now if isinstance(now, int) else 0      # still in: let out again next cycle
@@ -349,7 +352,9 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     # civilians out under a cloud still on the map
     if _cap_run_out(wa, s, now, cfg):
         mins = int((wall_now(s) - wa["since_wall"]) // 60)
-        if _kept(wa) or (_kept_members(s) and not wa.get("capped")):
+        if not _kept(wa) and _kept_members(s) and not wa.get("capped"):
+            wa["kept_in"] = now             # members the memory lost: let out like any other
+        if _kept(wa):                       # (0.106) till the letting-out went (note_keep_in clears it)
             bsw = _burrow_switch(s, memory, cfg, False, notes)
             if bsw.held:
                 memory.weather_alarm = wa
@@ -359,7 +364,6 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                                       "for it; let out (the fort can't stay indoors for ever); the weather is "
                                       "still watched", 0))
             bsw.expect("threat_alert", dict(LET_OUT))
-            wa.pop("kept_in", None)
         if not wa.get("capped"):
             notes.append(f"{why}: the alarm has been held {days} days ({mins} real minutes) for it; the AI no "
                          "longer holds it (the fort can't stay indoors for ever); the weather is still watched")
@@ -378,7 +382,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
             # Switch when it is a flip (not each re-send), so letting out waits its hold
             if not _kept(wa) or _burrow_rec(memory, cfg).get("on") is not True:
                 _burrow_switch(s, memory, cfg, True, None).expect("threat_alert", dict(KEEP_IN))
-            wa["kept_in"] = now
+            # (0.106) kept_in is booked by note_keep_in: near-gates lets go of its burrow on it
         else:
             notes.append(f"the civilians stay inside for {why} (no alarm: the work inside goes on)")
         memory.weather_alarm = wa

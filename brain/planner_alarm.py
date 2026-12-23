@@ -551,10 +551,11 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
             "tiles of a dwarf, inside the fort, or a new one)")
 
 
-def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
+def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None) -> None:
     """record(): the AI's alarm went up or came down (the game said so).
     wall: the cycle's wall clock (planner_switch.wall_now), for the cavern
-    beast's real-time cooldown (fix148 S1)."""
+    beast's real-time cooldown (fix148 S1). raiser: {id, name} when it is known
+    apart from the reports (0.106: the game's own watch)."""
     if memory is None or not _int(now):
         return
     g = dict(_gov(memory))
@@ -598,7 +599,7 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
         g.pop("reach_capped", None)
     memory.alarm_gov = g
     from features.f_alarm import on_change
-    on_change(memory, now, on, reason, wall)       # (0.106) who raised it, what became of them
+    on_change(memory, now, on, reason, wall, raiser)       # (0.106) who raised it, what became of them
 
 
 # --- (0.105.48, K16) a snatcher keeps the civilians in ---------------------------------

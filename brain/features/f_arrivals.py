@@ -143,7 +143,8 @@ def adopt_alarm(s: dict, memory) -> bool:
     memory.quiet_cycles = 0
     note_alarm_change(memory, al["tick"], True,
                       f"1 threat(s) can reach the dwarves ({al.get('name') or al.get('kind')}: the game's own watch)",
-                      wall=wall_now(s))
+                      wall=wall_now(s),
+                      raiser={"id": al["id"], "name": str(al.get("name") or "?")} if _int(al.get("id")) else None)
     return True
 
 
