@@ -139,7 +139,7 @@ _SURVIVAL_RULES = {
     "stone", "dig_first", "dig_jobs", "project", "slots", "build", "planned_parts", "found", "mandate", "cleanup",
     "cleanup_spatter", "cleanup_spatter_dry", "cleanup_dead", "cleanup_dead_dry", "cleanup_items",
     "cleanup_items_dry", "cleanup_units", "cleanup_units_dry", "approve_orders", "order_slots", "orphan_jobs",
-    "unsuspend", "stuck_order", "order_remake", "stuck_sweep", "tools", "mechanisms", "bins", "picks", "fuel", "fuel_trim",
+    "unsuspend", "stuck_order", "order_remake", "sale_yields", "stuck_sweep", "tools", "mechanisms", "bins", "picks", "fuel", "fuel_trim",
     "smelt", "smelting", "steel", "cloth", "crafts", "hauling", "hauling_add", "hauling_back", "hauling_relieve",
     "hauling_shrink", "barrows", "barrow_order", "feeder", "paper_pile", "feeder_link", "bench_caps", "excess_shops",
     "disposal_dump", "disposal_empty", "disposal_melt", "disposal_melt_order", "redig", "disposal_orders", "disposal_outside", "disposal_outside_off",

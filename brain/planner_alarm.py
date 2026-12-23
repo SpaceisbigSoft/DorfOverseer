@@ -267,6 +267,9 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
     least_t, least_s = _c(cfg, "alarm_rehold_ticks"), switch_hold_s(_c(cfg, "alarm_rehold_s"), s, cfg, days=10)
+    if age_s is not None and age_s >= 0:
+        left = least_s.left(age_s, age_t)      # (0.107.4) by the days that passed, whatever the speed since
+        least_s = max(least_s, age_s + left) if left else min(least_s, age_s)
     # (0.106) an alarm that came down early (its enemies gone) is held down as
     # long as if it had stood its `alarm_off_hold_s`: no shorter protection
     if _num(last.get("facts_age")):
@@ -383,8 +386,10 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
             continue
         cw = c.get("clear_wall")
         if not _num(cw) or cw > now_s:
-            c["clear_wall"] = cw = now_s
-        if now_s - cw >= hold:
+            c["clear_wall"], c["clear_tick"] = now_s, now_t
+            cw = now_s
+        ct = c.get("clear_tick")
+        if not hold.left(now_s - cw, now_t - ct if _int(ct) and _int(now_t) else None):
             clocks.pop(key)                     # nobody in its cavern long enough: the cause ended
         elif key == cur_key:
             here = (name, 0, where)
@@ -403,7 +408,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     least_t, least_s = days_t * TICKS_PER_DAY, hold_s(_c(cfg, "alarm_cavern_max_s"), s, days=14)
     age_t = now_t - c["tick"] if _int(c.get("tick")) and _int(now_t) else None
     age_s = now_s - c["wall"] if _num(c.get("wall")) else None
-    if (age_t is None or age_t >= least_t) and (age_s is None or age_s >= least_s) \
+    if (age_t is None or age_t >= least_t) and (age_s is None or not least_s.left(age_s, age_t)) \
             and (age_t is not None or age_s is not None):
         name, n, where = here
         notes.append(f"the alarm comes down though {name} is still in {where}"
@@ -442,7 +447,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
             wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
             cool_s = hold_s(_c(cfg, "alarm_cavern_cooldown_s"), s, days=10)
             age_s = wall_now(s) - wl if _num(wl) else None
-            if age_s is not None and 0 <= age_s < cool_s:
+            if age_s is not None and age_s >= 0 and cool_s.left(age_s, now - last if _int(last) else None):
                 dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "
                                    f"not raised again for it within {int(cool_s)} s"))
                 continue

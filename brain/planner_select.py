@@ -146,6 +146,12 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
         failed_ = True
         guard_fail(memory, "select", e, now)
     used_act: dict = {}
+    try:        # (0.107.4) goods to sell give their stone, wood and bars to an order that is needed now
+        from planner_work_clash import sale_yields
+        proposals = sale_yields(proposals, state, memory, cfg, held)
+    except Exception as e:  # noqa: BLE001  (the order check alone, then)
+        guard_fail(memory, "select", e, now)
+        failed_ = True
     try:        # (0.105.148 B3) each action on an entrance carries its spot: its refusals keyed and it run by that
         from planner_entrance_spots import stamp_entrance_spots
         stamp_entrance_spots(state, proposals)
@@ -389,7 +395,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                                 f"{p.action.get('what') or 'piece'}; looked at again in {zf} day(s)")
                     continue
             wait = _refused_wait(memory, p, now, state.get("bridge_version"))
-            if wait is not None:
+            from planner_water_facts import water_grew       # (0.107.4)
+            if wait is not None and not water_grew(memory, p, state):
                 rec_ = _d(memory.refusals.get(refusal_key(p)))
                 n = rec_.get("n")
                 if rec_.get("met"):       # (0.107.1) no refusal: done

@@ -113,6 +113,16 @@ def silk_weave(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
 
 # --- the dead ---------------------------------------------------------------------------
 
+def _bench_waits(s: dict, memory, cfg: dict, p) -> bool:
+    """(0.107.4) The game refused the bench job lately and select() holds it: the manager's
+    order stays the way then (it was taken out for a step that never went)."""
+    from planner_core import _refused_wait
+    import planner_refusal_streak as streak
+    now = abs_tick(s)
+    return (_refused_wait(memory, p, now, s.get("bridge_version")) is not None
+            or streak.wait(memory, p, s, now, cfg) is not None)
+
+
 def slabs(s: dict, memory, cfg: dict, proposals: list) -> None:
     if not on(cfg, "homes_minds_slabs") or {"supplies", "orders", "dead"} & set(_d(s.get("_errors"))):
         return
@@ -133,13 +143,14 @@ def slabs(s: dict, memory, cfg: dict, proposals: list) -> None:
         since = book["slab_since"] = now
     days = (now - since) // TICKS_PER_DAY
     who = f"{max(open_, ghosts or 0)} of the fort's dead wait for a memorial slab and {blank} blank one(s) are in store"
-    if days >= int(cfg["homes_minds_slab_days"]):
+    bench = Proposal("minds_slab", {"type": "bench_jobs", "kind": "slab", "count": missing,
+                                    "make_room": True, "first": True},
+                     f"{who}, {days} days now: {missing} straight on the mason's bench, before the "
+                     "blocks (an unlaid ghost frightens the whole fort)", 2)
+    if days >= int(cfg["homes_minds_slab_days"]) and not _bench_waits(s, memory, cfg, bench):
         proposals[:] = [p for p in proposals if p.action.get("recipe") != "stone_slab"
                         and not (p.action.get("type") == "bench_jobs" and p.action.get("kind") == "slab")]
-        proposals.append(Proposal("minds_slab", {"type": "bench_jobs", "kind": "slab", "count": missing,
-                                                 "make_room": True, "first": True},
-                                  f"{who}, {days} days now: {missing} straight on the mason's bench, before the "
-                                  "blocks (an unlaid ghost frightens the whole fort)", 2))
+        proposals.append(bench)
     elif not queued(s, {"stone_slab"}):
         same = [p for p in proposals if p.action.get("recipe") == "stone_slab"]
         if any(int(p.action.get("amount") or 0) >= missing and p.priority <= 3 for p in same):

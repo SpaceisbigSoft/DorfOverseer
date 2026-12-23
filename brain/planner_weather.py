@@ -223,7 +223,7 @@ def _cap_run_out(wa: dict, s: dict, now, cfg: dict) -> bool:
     if (now - since) // TICKS_PER_DAY < _c(cfg, "weather_alarm_max_days"):
         return False
     from real_hold import hold_s
-    return wall_now(s) - sw_ >= hold_s(_c(cfg, "weather_cap_min_s"), s, days=8)
+    return not hold_s(_c(cfg, "weather_cap_min_s"), s, days=8).left(wall_now(s) - sw_, now - since)
 
 
 def _spell(memory) -> dict:

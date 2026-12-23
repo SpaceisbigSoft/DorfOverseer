@@ -89,14 +89,16 @@ def _():
     def parts(cfg):
         # (the slots by priority: with survival and defence first the well's and the gates' own
         # rules order the mechanisms, and this is about the stone)
-        cfg, m, out = dict(cfg, upkeep_first_on=False), Memory(), set()
+        cfg, m, out, off = dict(cfg, upkeep_first_on=False), Memory(), set(), set()
         for day in range(4):
             s = fort(day)
+            s["orders"] = [o for o in s["orders"] if o["id"] not in off]
             s["buildings"]["workshops"]["Mechanics"] = 1
             note_cycle(s, m)
             ps, _n = plan(s, m, cfg)
             ok, held = select(ps, s, m, cfg)
             record([(p, {"ok": True}) for p in ok], s, m)
+            off |= {p.action["order_id"] for p in ok if p.action["type"] == "cancel_work_order"}
             out |= {p.action.get("recipe") for p in ok if p.rule in ("planned_parts", "furniture", "mechanisms")}
         return out
     assert "mechanisms" in parts(CFG), parts(CFG)
@@ -111,6 +113,11 @@ def _():
     assert went([order("trinket_orders", "stone_crafts", 20)], s)[0] == []
     s["orders"][0]["recipe"] = "stone_crafts"
     assert went([order("trinket_orders", "stone_ring", 20)], s)[0] == []
+    # (0.107.4) a needed order: the crafts are taken off first, then it goes
+    s["orders"] = [{"id": 1, "by_ai": True, "recipe": "stone_crafts", "amount_left": 5, "validated": True}]
+    ok, _held = select([order("planned_parts", "stone_table", 2)], s, Memory(), CFG)
+    assert [p.action["type"] for p in ok] == ["cancel_work_order"], ok
+    s["orders"] = []
     assert went([order("planned_parts", "stone_table", 2)], s)[0]
 
 

@@ -270,3 +270,23 @@ def within_traffic(b: dict, mid: dict) -> bool:
     if not (isinstance(n.get("x"), int) and isinstance(n.get("y"), int) and isinstance(mid.get("y"), int)):
         return True
     return max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])) <= WATER_TRAFFIC_RADIUS
+
+
+def open_water(state) -> int | None:
+    """(0.107.4) Tiles of water under the sky the survey knows, None when it says nothing."""
+    rows = _d(_d(state).get("water")).get("waters")
+    if not isinstance(rows, list):
+        return None
+    return sum(int(b.get("tiles") or 0) for b in rows if isinstance(b, dict) and b.get("kind") != "cavern"
+               and isinstance(b.get("tiles"), (int, float)))
+
+
+def water_grew(memory, p, state) -> bool:
+    """(0.107.4) The rest of a restrict_water done is over: the survey sees more water than
+    then (a pond the rain filled, a channel dug), and those tiles are not restricted."""
+    if _d(p.action).get("type") != "restrict_water":
+        return False
+    from planner_core import refusal_key
+    r = _d(_d(memory.refusals).get(refusal_key(p)))
+    now = open_water(state)
+    return bool(r.get("met")) and now is not None and isinstance(r.get("water"), int) and now > r["water"]

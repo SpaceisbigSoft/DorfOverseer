@@ -250,6 +250,10 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         if rest > 0:
             memory.refusals[key] = {"n": 0, "at": now, "until": now + rest * TICKS_PER_DAY, "met": True,
                                     "why": "the tiles over that water are all restricted"}
+            from planner_water_facts import open_water
+            n_ = open_water(state)
+            if n_ is not None:
+                memory.refusals[key]["water"] = n_
             if bridge:
                 memory.refusals[key]["v"] = str(bridge)
             return

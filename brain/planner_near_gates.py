@@ -277,8 +277,11 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if (not bad and _d(_d(call("arrivals", "section", None, s)).get("leash")).get("on") is not True
             and _all_quiet(s, memory, cfg)):
         hold_s = min(hold_s, float(cfg.get("near_gates_quiet_s", 30)))
+    age = wall - last_w if isinstance(last_w, (int, float)) else None
+    left = 0.0 if age is None or age < 0 else (
+        hold_s.left(age, now - last if isinstance(last, int) else None) if hasattr(hold_s, "left") else hold_s - age)
     held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
-                         or (isinstance(last_w, (int, float)) and 0 <= wall - last_w < hold_s)))
+                         or left > 0))
     want = bad or held
     on = sec.get("on") is True
     radius = int(cfg.get("near_gates_radius", 25))

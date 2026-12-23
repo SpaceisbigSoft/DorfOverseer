@@ -231,7 +231,10 @@ def _forgotten(b: dict, now: int, wall: float, clear_s: float = SHAFT_BEAST_CLEA
     if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
         return False
     w = b.get("wall")
-    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= clear_s or wall < w
+    if not isinstance(w, (int, float)) or isinstance(w, bool) or wall < w:
+        return True
+    # (0.107.4) a Hold: by the game days that passed since, not at the speed of this moment
+    return not (clear_s.left(wall - w, now - seen) if hasattr(clear_s, "left") else wall - w < clear_s)
 
 
 def _dead_ids(mem: dict) -> set:

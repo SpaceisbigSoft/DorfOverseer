@@ -349,6 +349,7 @@ def _run(args) -> int:
                 paused_since = None
             if not st.get("in_fort"):
                 msg = "Waiting for a fortress to be loaded..."
+                pace.leave()
             elif st.get("paused") and not answered:
                 msg = ("The fort has fallen: the game is left paused until you act." if fallen_idle else
                        "Game is paused; unpausing it in 30 s (unattended)." if args.unattended and args.autopilot
