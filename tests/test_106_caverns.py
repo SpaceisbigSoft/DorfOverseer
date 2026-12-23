@@ -737,6 +737,54 @@ def _():
     assert "watch" in ll(w.WS.report().todo)
 
 
+@test("(lupa) breached, its door not built yet, a beast comes: the seal and the shut raise the linked drawbridge (it "
+      "was not even read: only the hatch shut); it counts held (no plug); lowered again for the door's builder once "
+      "nothing is near and no seal is on")
+def _():
+    for door in (False, None):                       # being built, not placed
+        ST, L, w, plug, hatch = G1.plug_world(door_built=door)
+        br = w.mk("Bridge", 9, 10, 5)
+        lv2 = w.mk("Trap", 12, 12, 20, ST.T(L, {"trap_type": "Lever"}))
+        w.site[G1.SITE].bridge_lever = ST.T(L, {"x": 12, "y": 12, "z": 20})
+        w.links[br.id] = ST.T(L, [lv2.id])
+        br.gate_flags.raised = False
+        hatch.door_flags.closed = False
+        st = w.env.status(w.site[G1.SITE])
+        assert st.state == ("door" if door is None else "door_building") and st.bridge_linked is True, st.state
+        assert st.gate == "open" and plug.held(st) is True
+        r = w.env.shut_bridge(False, "all caverns")
+        assert r.raised == 1 and br.gate_flags.raised is True, dict(r)
+        br.gate_flags.raised = False
+        assert w.env.set_gate(False, "a danger", False).ok and br.gate_flags.raised is True \
+            and hatch.door_flags.closed is True
+    # back to the door
+    ST, L, w, plug, hatch = G1.plug_world(door_built=False)
+    br = w.mk("Bridge", 9, 10, 5)
+    lv2 = w.mk("Trap", 12, 12, 20, ST.T(L, {"trap_type": "Lever"}))
+    w.site[G1.SITE].bridge_lever = ST.T(L, {"x": 12, "y": 12, "z": 20})
+    w.links[br.id] = ST.T(L, [lv2.id])
+    br.gate_flags.raised = True
+    L.globals().SEALED = True
+    mod = L.execute("local src, W = ... local e = setmetatable({}, {__index = W.env}) "
+                    "e.reqscript = function(n) if n == 'ai-cavern-way' then return W.env end return W.env.reqscript(n) end "
+                    "assert(load(src, 'ways', 't', e))() return e", lua_src("ai-cavern-ways.lua"), w)
+    L.eval("function(W, m) local real = W.env.reqscript W.env.reqscript = function(n) if n == 'ai-cavern-ways' then "
+           "return m end if n == 'ai-threats' then return {load_state = function() return {sealed = SEALED and {a = {}} "
+           "or {}} end} end return real(n) end end")(w, mod)
+    w.lure = L.eval("{great_beasts = function() return {} end, held_open = function() return {} end}")
+    r = w.env.build_step(ST.T(L, {}), False)
+    assert r.ok is False and "sealed" in r.error and br.gate_flags.raised is True, dict(r)
+    L.globals().SEALED = False
+    r = w.env.build_step(ST.T(L, {}), False)
+    assert r.ok and r.stage == "open_for_door" and br.gate_flags.raised is False, dict(r)
+    # the brain: asked when nothing is near, never with a danger at it
+    way = dict(G1.C_WAY, state="door_building")
+    p, _n = run(G1.state(way))
+    assert [x.action for x in p] == [{"type": "cavern_way", "step": "build"}], p
+    p, n = run(G1.state(dict(way, dangers=[{"id": 7, "name": "a troll", "d": 9}])))
+    assert not p and any("door waits behind" in x for x in n), (p, n)
+
+
 @test("the Lua files compile and stay under 60,000 bytes; the feature file names its section and action")
 def _():
     if LuaRuntime is None:
