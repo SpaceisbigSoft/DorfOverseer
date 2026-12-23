@@ -97,7 +97,7 @@ def _():
     assert code_has(s, "rec.spawn_error = why and tostring(why):sub(1, SPAWN_WHY) or nil rec.spawn_info = sinfo")
     assert "'no war party placed: ' .. tostring(why or 'no unit'):sub(1, 200)" not in s
     d = _src("ai-military-duty.lua")
-    assert code_has(d, "flags = {'marauder', 'active_invader', 'invader_origin'}}")
+    assert code_has(d, "flags = {'marauder', 'active_invader', 'invader_origin'}, equip = equip}")
     assert code_has(d, "error = ('no invaders placed: ' .. tostring(why or 'no unit')):sub(1, 600), spawn_info = brief}")
     assert code_has(d, "route = info.route, spawn_info = brief}")
 
