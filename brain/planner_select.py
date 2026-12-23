@@ -433,16 +433,20 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             limit = cfg["max_actions_per_cycle"]
             if _d(getattr(memory, "crisis", None)).get("why") and crisis.is_recovery(p, cfg):   # (0.105.48, K5) cfg: the table switch
                 limit += cfg["crisis_extra_actions"]
-            if slots.full(p, limit):       # never a limit-exempt rule: every EMERGENCY one, however late added
+            kind = p.action.get("kind") if p.action.get("type") == "start_project" else None
+            kind_taken = kind in ONE_A_CYCLE and any(
+                a.action.get("type") == "start_project" and a.action.get("kind") == kind for a in allowed)
+            day_full = (p.is_order and p.rule not in ORDER_HOLD_EXEMPT
+                        and orders_today >= cfg["max_orders_per_game_day"])
+            # never a limit-exempt rule: every EMERGENCY one, however late added; (0.106) a step
+            # these two hold as well is not waiting for a slot
+            if slots.full(p, limit, waits=not (kind_taken or day_full)):
                 held.append(f"{p.rule}: action limit for this cycle reached")
                 continue
-            if (p.is_order and p.rule not in ORDER_HOLD_EXEMPT
-                    and orders_today >= cfg["max_orders_per_game_day"]):
+            if day_full:
                 held.append(f"{p.rule}: work-order limit for today reached")
                 continue
-            kind = p.action.get("kind") if p.action.get("type") == "start_project" else None
-            if kind in ONE_A_CYCLE and any(a.action.get("type") == "start_project" and a.action.get("kind") == kind
-                                           for a in allowed):
+            if kind_taken:
                 held.append(f"{p.rule}: one new {kind} level a cycle; this one waits its turn")
                 continue
             if p.action.get("type") == "work_order" and approve_on_place(memory, cfg, now):

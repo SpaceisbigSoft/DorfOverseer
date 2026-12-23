@@ -31,6 +31,61 @@ FREE_MAX = 10                -- items unforbidden a call at most
 local BODY_FLAGS = {bone = true, shell = true, horn = true, pearl = true, ivory = true, tooth = true,
                     hair_wool = true, leather = true}
 
+-- (0.105.152 moods) The careful counting's switch, set by the brain (config
+-- moods_on, lua/ai-feat-moods.lua mood_opts) and kept in the save: off, the
+-- old counting. And the items struck off: 5 Dec, F: a pig iron bar at x91 y144
+-- z166 "free, in walk" held Fath's mood 25 days and Dastot's 25 more half a
+-- year later; DF never took it, nobody knows why. An item the mood's first
+-- request has counted on for STRIKE_TICKS without fetching anything is counted
+-- no more, for good (site data STRUCK_KEY {ids = {[id] = tick}}).
+OPTS_KEY = 'ai-overseer/moods-opts'
+STRUCK_KEY = 'ai-overseer/mood-struck'
+STRIKE_TICKS = 3 * 1200
+STRIKE_ALARM_TICKS = 6 * 1200     -- the alarm on: the dwarf may be kept in a while
+STRUCK_MAX = 60
+STRUCK = STRUCK or nil
+CAREFUL = CAREFUL                 -- nil: not read yet
+WATCH = WATCH or {}               -- unit id -> {key, ids = {[item id] = the tick first counted on}}
+
+function careful()
+    if CAREFUL == nil then CAREFUL = U.site_get(OPTS_KEY, {}).careful ~= false end
+    return CAREFUL
+end
+
+function set_careful(on)
+    CAREFUL = on ~= false
+    AVAIL_CACHE = {}
+    return U.site_put(OPTS_KEY, {careful = CAREFUL})
+end
+
+function struck_items()
+    if STRUCK == nil then
+        STRUCK = {}
+        for k, v in pairs(U.site_get(STRUCK_KEY, {}).ids or {}) do
+            local id = tonumber(k)
+            if id then STRUCK[id] = tonumber(v) or 0 end
+        end
+    end
+    return STRUCK
+end
+
+function strike(ids, now)
+    local st, n = struck_items(), 0
+    for id in pairs(ids) do
+        if not st[id] then st[id] = now; n = n + 1 end
+    end
+    if n == 0 then return 0 end
+    local rows = {}
+    for id, t in pairs(st) do table.insert(rows, {id = id, t = t}) end
+    table.sort(rows, function(a, b) return a.t > b.t or (a.t == b.t and a.id > b.id) end)
+    local out = {}
+    for i, r in ipairs(rows) do
+        if i <= STRUCK_MAX then out[tostring(r.id)] = r.t else st[r.id] = nil end
+    end
+    U.site_put(STRUCK_KEY, {ids = out})
+    return n
+end
+
 local function flag_names(ji)
     local out = {}
     for _, fl in ipairs({ji.flags1, ji.flags2, ji.flags3}) do
@@ -185,7 +240,10 @@ end
 -- (0.105.36, D5) another fort's chest ids are not this one's
 if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-moods-hospital'] = function(sc)
-        if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then HOSPITAL_CACHE = nil end
+        if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then
+            HOSPITAL_CACHE = nil
+            STRUCK, CAREFUL, WATCH = nil, nil, {}          -- another fort's item ids are not this one's
+        end
     end
 end
 
@@ -341,10 +399,23 @@ function body_suits(ji, it)
     return any
 end
 
+-- (0.105.152 moods) "hard" stone: DFHack's isSuitableMaterial refused every
+-- boulder for it (5 Dec: 27 requests, "2 stones (hard)" with `avail {}`, and the
+-- dwarves fetched them within two days all the same). DF's mood takes any stone.
+local function hard_stone(ji, it)
+    local ok, yes = pcall(function()
+        if df.item_type[ji.item_type] ~= 'BOULDER' or it:getType() ~= ji.item_type then return false end
+        if ji.flags3.hard ~= true or (tonumber(ji.mat_index) or -1) >= 0 then return false end
+        return dfhack.matinfo.decode(it).material.flags.IS_STONE == true
+    end)
+    return ok and yes == true
+end
+
 local function suits(ji, it)
     local ok, yes = pcall(function()
         local c = cloth_suits(ji, it)
         if c ~= nil then return c and material_ok(ji, it) end
+        if careful() and hard_stone(ji, it) then return true end
         local bs = body_suits(ji, it)
         if bs == false then return false end
         return dfhack.job.isSuitableItem(ji, it:getType(), it:getSubtype())
@@ -436,7 +507,7 @@ local function spot_of(it, st, r)
         local x, y, z = dfhack.items.getPosition(it)
         if not x then return nil end
         local okd, d = pcall(dfhack.items.getReadableDescription, it)
-        return {x = x, y = y, z = z, standing = st, reach = r == true, at = item_place(it),
+        return {id = it.id, x = x, y = y, z = z, standing = st, reach = r == true, at = item_place(it),
                 what = okd and type(d) == 'string' and d:sub(1, 60) or nil}
     end)
     return ok and sp or nil
@@ -484,7 +555,12 @@ function request_avail(ji, entry, unit, taken)
     local skip = unit and own_items(unit) or {}
     for id in pairs(taken or {}) do skip[id] = true end
     local spots = {}
+    local struck = careful() and struck_items() or {}
     local capped = each_suitable(ji, entry, from, function(it, st, r)
+        if struck[it.id] then
+            a.struck = (a.struck or 0) + 1             -- counted on for days and never fetched
+            return
+        end
         if partial_cloth(ji, it) then
             a.partial = (a.partial or 0) + 1
             return
@@ -555,13 +631,39 @@ end
 -- (0.105.47) `taken` as request_avail's; `fresh`: an earlier request of the
 -- mood was counted again, so this one is too (what it may claim changed).
 -- Returns the count and whether it was counted afresh.
+-- (0.105.152 moods) The items a kept count rests on are looked at again each
+-- time: one eaten by an order, claimed by a job, gone out of reach or into a
+-- trader's hands ends the count at once (it stood "enough" for half a day after
+-- the tailor had used the last). A list of the kind grown shorter too, once an
+-- hour at most.
+local function claims_stand(c, unit, sizes, age)
+    for id in pairs(c.claimed or {}) do
+        local ok, good = pcall(function()
+            local it = df.item.find(id)
+            if not it then return false end
+            local st = item_standing(it)
+            if st ~= 'free' and st ~= 'forbidden' and st ~= 'dump' then return false end
+            return reach(unit and unit.pos, it) == true
+        end)
+        if not (ok and good) then return false end
+    end
+    if age >= AVAIL_RECOUNT_TICKS then
+        for list, n in pairs(sizes) do
+            local was = type(c.sizes) == 'table' and c.sizes[list] or nil
+            if was and n < was and not CATCH_ALL[list] then return false end
+        end
+    end
+    return true
+end
+
 local function cached_avail(ji, entry, unit, taken, fresh)
     local key = tostring(unit and unit.id) .. ':' .. tostring(entry.index) .. ':' .. tostring(entry.quantity)
     local now = now_tick()
     local c = AVAIL_CACHE[key]
     local sizes = list_sizes(entry)
     if not fresh and c and now - c.at >= 0 and now - c.at < AVAIL_TICKS
-            and (c.avail.enough or not grew(c.sizes, sizes, now - c.at)) then
+            and (c.avail.enough or not grew(c.sizes, sizes, now - c.at))
+            and (not careful() or claims_stand(c, unit, sizes, now - c.at)) then
         for id in pairs(c.claimed or {}) do taken[id] = true end
         return c.avail, false
     end
@@ -573,16 +675,58 @@ local function cached_avail(ji, entry, unit, taken, fresh)
     local n = 0
     for _ in pairs(AVAIL_CACHE) do n = n + 1 end
     if n >= 200 then AVAIL_CACHE = {} end           -- moods long over
-    AVAIL_CACHE[key] = {at = now, avail = a, sizes = sizes, claimed = claimed}
+    AVAIL_CACHE[key] = {at = now, avail = a, sizes = sizes, claimed = claimed, unit = unit and unit.id}
     return a, true
 end
 
 -- (0.105.24) the mood's requests, each with what the fort holds for it
 -- (0.105.47) each item counted for one request only, in the mood's order
-function mood_report(job, unit, txt)
-    local missing = requests_missing(job, txt)
-    local reqs = job_requests(job)
-    local taken, fresh = {}, false
+-- (0.105.152 moods) the items the other moods' requests count on: one hide
+-- never answers two dwarves
+local function others_claims(unit)
+    local out, now = {}, now_tick()
+    for _, c in pairs(AVAIL_CACHE) do
+        if c.unit ~= nil and c.unit ~= (unit and unit.id) and now - c.at >= 0 and now - c.at < AVAIL_TICKS then
+            for id in pairs(c.claimed or {}) do out[id] = true end
+        end
+    end
+    return out
+end
+
+local function alarm_on()
+    local ok, on = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    return ok and on == true
+end
+
+-- (0.105.152 moods) The first unmet request is the only one the dwarf looks for.
+-- What it counts on hand and nobody fetches in STRIKE_TICKS is struck off.
+-- True when something was struck now (count again).
+function watch_first(unit, job, entry)
+    if not (unit and entry and entry.avail) then return false end
+    local now, got = now_tick(), 0
+    local okh, shop = pcall(function()
+        for _ in ipairs(job.items) do got = got + 1 end
+        return dfhack.job.getHolder(job)
+    end)
+    if not okh or not shop then WATCH[unit.id] = nil return false end     -- no workshop yet: it fetches nothing
+    local key = table.concat({entry.index, entry.quantity, got}, ':')
+    local w = WATCH[unit.id]
+    local old = w and w.key == key and w.ids or {}
+    local window = alarm_on() and STRIKE_ALARM_TICKS or STRIKE_TICKS
+    local ids, gone = {}, {}
+    for _, sp in ipairs(entry.avail.enough and entry.avail.spots or {}) do
+        if sp.id and sp.reach and sp.standing == 'free' then
+            local since = old[sp.id]
+            if not since or since > now then since = now end
+            if now - since >= window then gone[sp.id] = true else ids[sp.id] = since end
+        end
+    end
+    WATCH[unit.id] = {key = key, ids = ids}
+    return next(gone) ~= nil and strike(gone, now) > 0
+end
+
+local function count_all(job, unit, txt, missing, reqs, fresh)
+    local taken = careful() and others_claims(unit) or {}
     for _, e in ipairs(missing) do
         local ji = reqs[e.index]
         if ji then
@@ -592,6 +736,16 @@ function mood_report(job, unit, txt)
                 if again then fresh = true end
             end
         end
+    end
+end
+
+function mood_report(job, unit, txt)
+    local missing = requests_missing(job, txt)
+    local reqs = job_requests(job)
+    count_all(job, unit, txt, missing, reqs, false)
+    if careful() then
+        local ok, struck = pcall(watch_first, unit, job, missing[1])
+        if ok and struck then count_all(job, unit, txt, missing, reqs, true) end
     end
     return missing
 end
@@ -688,6 +842,7 @@ function free_items(unit_id, dry_run, max, txt)
     if not job then return {ok = false, rejected = true, error = 'that dwarf is not in a mood with a job'} end
     local reqs = job_requests(job)
     local freed, names = 0, {}
+    local taken = careful() and own_items(u) or nil     -- (0.105.152 moods) an item is one request's only
     local guard, held = nil, {}
     local function kept(it)
         if guard == nil then
@@ -699,7 +854,9 @@ function free_items(unit_id, dry_run, max, txt)
     for _, e in ipairs(requests_missing(job, txt)) do
         local ji = reqs[e.index]
         if ji and freed < max then
-            local a = request_avail(ji, e, u)
+            local claims = {}
+            for id in pairs(taken or {}) do claims[id] = true end
+            local a = request_avail(ji, e, u, taken and claims or nil)
             local want = math.max(0, e.quantity - a.reach)
             if want > 0 then
                 each_suitable(ji, e, u.pos, function(it, st, r)
@@ -719,13 +876,16 @@ function free_items(unit_id, dry_run, max, txt)
                         end
                         freed = freed + 1
                         want = want - 1
+                        if taken then taken[it.id] = true end
                         if #names < 5 then
                             local okd, d = pcall(dfhack.items.getReadableDescription, it)
                             table.insert(names, okd and txt(d) or tostring(e.item))
                         end
                     end
                     if want <= 0 or freed >= max then return false end
-                end, own_items(u))
+                end, taken or own_items(u))
+            elseif taken then
+                for id in pairs(claims) do taken[id] = true end
             end
         end
     end

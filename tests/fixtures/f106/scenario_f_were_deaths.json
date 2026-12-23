@@ -1,0 +1,249 @@
+[
+{
+"time": "2026-12-05T18:04:18",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 16788,
+"name": "Inod Mebzuthkizest \"Oarzeal\", Farmer",
+"cause": "STRUCK_DOWN",
+"killer": "Vabôk äkilïngiz \"Pointceiling\", Weregiraffe Wood Burner",
+"killer_id": 17715,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 309563
+}
+},
+{
+"time": "2026-12-05T18:04:21",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17715,
+"name": "Vabôk äkilïngiz \"Pointceiling\", Weregiraffe Wood Burner",
+"cause": "STRUCK_DOWN",
+"killer": "Stodir Rulushrakust \"Splashtomb\", Axedwarf",
+"killer_id": 17685,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 309873
+}
+},
+{
+"time": "2026-12-05T18:09:37",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17635,
+"name": "Ilral Fikodtenshed \"Glazechances\", Axedwarf",
+"cause": "STRUCK_DOWN",
+"killer": "Aban Sazirkathil \"Bridgewet\", Weregiraffe Miller",
+"killer_id": 17708,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 341061
+}
+},
+{
+"time": "2026-12-05T18:09:42",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17632,
+"name": "Zefon Konosmâtzang \"Brassjumps\", Axedwarf",
+"cause": "STRUCK_DOWN",
+"killer": "Aban Sazirkathil \"Bridgewet\", Weregiraffe Miller",
+"killer_id": 17708,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 341259
+}
+},
+{
+"time": "2026-12-05T18:09:42",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17628,
+"name": "Zefon Sazirdolek \"Bridgecomets\", Wrestler",
+"cause": "STRUCK_DOWN",
+"killer": "Aban Sazirkathil \"Bridgewet\", Weregiraffe Miller",
+"killer_id": 17708,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 341279
+}
+},
+{
+"time": "2026-12-05T18:09:42",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17708,
+"name": "Aban Sazirkathil \"Bridgewet\", Weregiraffe Miller",
+"cause": "BLEED",
+"killer": "Zefon Sazirdolek \"Bridgecomets\", Wrestler",
+"killer_id": 17628,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 341327
+}
+},
+{
+"time": "2026-12-05T18:09:46",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17685,
+"name": "Stodir Rulushrakust \"Splashtomb\", Weregiraffe Fisherman",
+"cause": "BLEED",
+"killer": "Inod Kirzasit \"Mergedknife\", Wrestler",
+"killer_id": 17679,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 341756
+}
+},
+{
+"time": "2026-12-05T18:15:02",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17678,
+"name": "Cog Dallithushat \"Riddledbasement\", Weregiraffe Gem Cutter",
+"cause": "STRUCK_DOWN",
+"killer": "Dodók Bomrekedim \"Whipray\", Axedwarf",
+"killer_id": 17624,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 373222
+}
+},
+{
+"time": "2026-12-05T18:20:07",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 16787,
+"name": "Udil Kobelcog \"Summitboot\", Miner",
+"cause": "STRUCK_DOWN",
+"killer": "Dodók Bomrekedim \"Whipray\", Weregiraffe Miner",
+"killer_id": 17624,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 252,
+"tick": 403118
+}
+},
+{
+"time": "2026-12-05T18:20:46",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17624,
+"name": "Dodók Bomrekedim \"Whipray\", Weregiraffe Miner",
+"cause": "STRUCK_DOWN",
+"killer": "Etur Stâkudkanzud \"Machineconvent\", Axedwarf",
+"killer_id": 17626,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 253,
+"tick": 53
+}
+},
+{
+"time": "2026-12-05T18:25:45",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 16933,
+"name": "Kol Eddoren \"Earlydiamonds\", Farmer",
+"cause": "SUFFOCATE",
+"killer": "Zasit Dolekònul \"Cometmirrored\", manager",
+"killer_id": 16783,
+"killer_kind": "citizen",
+"kill_kind": "tantrum",
+"great": false,
+"year": 253,
+"tick": 29991
+}
+},
+{
+"time": "2026-12-05T18:25:48",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 16783,
+"name": "Zasit Dolekònul \"Cometmirrored\", Weregiraffe Planter",
+"cause": "BLEED",
+"killer": "Ustuth Kolnåzom \"Wheeldream\", militia captain",
+"killer_id": 16960,
+"killer_kind": "citizen",
+"kill_kind": "brawl",
+"great": false,
+"year": 253,
+"tick": 30283
+}
+},
+{
+"time": "2026-12-05T18:25:48",
+"kind": "event",
+"event": {
+"kind": "death",
+"own_civ": true,
+"animal": false,
+"unit_id": 17512,
+"name": "Thîkut Zithisgusil \"Meshcopper\", Weregiraffe Surgeon",
+"cause": "BLEED",
+"killer": "Ingish Shorastvunom \"Wirelungs\", militia captain",
+"killer_id": 16935,
+"killer_kind": "citizen",
+"mood": "Raving",
+"great": false,
+"year": 253,
+"tick": 30472
+}
+}
+]

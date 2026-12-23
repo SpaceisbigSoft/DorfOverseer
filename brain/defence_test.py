@@ -10,6 +10,9 @@ AI that reacts. This script only makes the threat and watches, every 3
 seconds, until the threat is gone or 15 minutes pass: threats on the map and
 whether they can reach the dwarves, the AI gate lever, squads' kill orders,
 citizens alive. Everything goes to logs/defence-test.json, with a short verdict.
+
+(f106) brain/scenario_bench.py plays the same raid unattended, on a copy it
+makes, with a pass or fail; this one is for watching by hand.
 """
 
 from __future__ import annotations
@@ -60,6 +63,12 @@ def main(argv: list[str]) -> int:
               f"{r.get('count')} {r.get('race')} at x{r['spot']['x']} y{r['spot']['y']} z{r['spot']['z']} "
               f"(enemy civilisation {r.get('civ')})")
         return 0
+    # (f106) only on a marked test copy (brain/scenario_mark.py), asked of the game itself
+    mark = b.df.run_json("ai-feat-scenario", '{"op":"check"}').get("mark")
+    if not mark:
+        print("This fort carries no scenario mark (it is no test copy made by brain/scenario.py prepare or "
+              "brain/scenario_bench.py): no enemies are made on it.")
+        return 1
     print("This makes REAL enemies that can kill dwarves. Use a test save (or a copy of yours).")
     if input("Type YES to go on: ").strip() != "YES":
         print("Stopped; nothing made.")

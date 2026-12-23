@@ -34,9 +34,10 @@ FEATURE_NAMES = {
 -- kept across commands (DFHack keeps a script's globals):
 FEATURE_ERRORS = FEATURE_ERRORS or {}   -- name -> {mtime, error, at}: the file as it is now did not load
 FEATURE_ON = FEATURE_ON or {}           -- name -> {feature, error, at}: on_load called for the loaded map
+FEATURE_SEEN = FEATURE_SEEN or {}       -- name -> {mtime, feature}: the table the file made when last loaded
+FEATURE_UNLOAD_ERRORS = FEATURE_UNLOAD_ERRORS or {}   -- name -> the error of its last on_unload
 
 FEATURE_RETRY_S = 60      -- real seconds before a load or an on_load that failed is tried again
-STALE_CHECK_S = 60        -- real seconds a "no stale parts" answer is kept for the reports
 
 local function short(e) return tostring(e):sub(1, 300) end
 
@@ -80,6 +81,14 @@ local function load_feature(name, script, path)
         FEATURE_ERRORS[name] = {mtime = mtime, error = short(env), at = os.time()}
         return nil, short(env)
     end
+    -- a changed file runs in the environment it had: one that no longer makes
+    -- a FEATURE leaves the old table there
+    local seen, F = FEATURE_SEEN[name], env.FEATURE
+    if seen and mtime ~= nil and seen.mtime ~= mtime and F ~= nil and seen.feature == F then
+        FEATURE_ERRORS[name] = {mtime = mtime, error = 'its file changed and makes no FEATURE table now', at = os.time()}
+        return nil, FEATURE_ERRORS[name].error
+    end
+    FEATURE_SEEN[name] = {mtime = mtime, feature = F}
     return env
 end
 
@@ -121,6 +130,23 @@ local function feature_fault(name, F, owner)
     return nil
 end
 
+-- Why a section's value can't go into the report's JSON (nil: it can): the
+-- report is written whole, so one such value would lose all of it.
+local function not_json(v, path)
+    local t = type(v)
+    if t == 'function' or t == 'userdata' or t == 'thread' then return 'a ' .. t end
+    if t ~= 'table' then return nil end
+    if path[v] then return 'a table inside itself' end
+    path[v] = true
+    for k, x in pairs(v) do
+        if type(k) ~= 'string' and type(k) ~= 'number' then return 'a key that is a ' .. type(k) end
+        local why = not_json(x, path)
+        if why then return why end
+    end
+    path[v] = nil
+    return nil
+end
+
 -- An action or section of a feature, its throw kept from the rest.
 local function guard_action(name, fn)
     return function(a)
@@ -134,13 +160,18 @@ end
 local function guard_section(name, fn)
     return function(ctx)
         local ok, v, nocache = pcall(fn, ctx)
-        if ok then return v, nocache end
+        if ok then
+            local okj, why = pcall(not_json, v, {})
+            if okj and not why then return v, nocache end
+            v = 'its value cannot be written: ' .. tostring(why)
+        end
         return {error = ('feature %s: %s'):format(name, tostring(v))}
     end
 end
 
-FEATURES = {}           -- the features merged this run: {name, feature, version}, in FEATURE_NAMES' order
+FEATURES = {}           -- the features merged this run: {name, feature}, in FEATURE_NAMES' order
 FEATURES_FAILED = {}    -- {name, error}
+FEATURES_STALE = {}     -- 'ai-feat-<name> (<mark>)': of another version, not merged
 
 local function merge_features()
     local owner = {}
@@ -156,6 +187,8 @@ local function merge_features()
             end
             if err then
                 table.insert(FEATURES_FAILED, {name = name, error = err})
+            elseif env.PART_VERSION ~= BRIDGE_VERSION then
+                table.insert(FEATURES_STALE, ('%s (%s)'):format(script, tostring(env.PART_VERSION or 'no version mark')))
             else
                 for n, fn in pairs(F.actions or {}) do
                     ACTIONS[n], owner['actions.' .. n] = guard_action(name, fn), name
@@ -169,24 +202,17 @@ local function merge_features()
                 for _, n in ipairs(F.pulse or {}) do
                     if not seen[n] then seen[n] = true; table.insert(PULSE_SECTIONS, n) end
                 end
-                table.insert(FEATURES, {name = name, feature = F, version = env.PART_VERSION})
+                table.insert(FEATURES, {name = name, feature = F})
             end
         end
     end
 end
 
--- The features whose version mark isn't BRIDGE_VERSION, for stale_parts (one
--- that does not load is in FEATURES_FAILED instead: the brain acts on nothing
--- while a part is stale, and a broken feature must not stop it).
-function stale_features()
-    local out = {}
-    for _, f in ipairs(FEATURES) do
-        if f.version ~= BRIDGE_VERSION then
-            table.insert(out, ('ai-feat-%s (%s)'):format(f.name, f.version and tostring(f.version) or 'no version mark'))
-        end
-    end
-    return out
-end
+-- The features whose version mark isn't BRIDGE_VERSION, for stale_parts: not
+-- merged, their watchers not started. (One that does not load is in
+-- FEATURES_FAILED instead: the brain acts on nothing while a part is stale,
+-- and a broken feature must not stop it.)
+function stale_features() return FEATURES_STALE end
 
 function feature_names()
     local out = {}
@@ -201,7 +227,11 @@ end
 local function feature_off(name)
     local on = FEATURE_ON[name]
     FEATURE_ON[name] = nil
-    if on and on.feature.on_unload then pcall(on.feature.on_unload) end
+    if not (on and on.feature.on_unload) then return end
+    -- one that throws is reported; the new on_load is still called (it must be
+    -- safe to call twice, and else a mended file could never take over)
+    local ok, err = pcall(on.feature.on_unload)
+    FEATURE_UNLOAD_ERRORS[name] = not ok and short(err) or nil
 end
 
 function features_unload()
@@ -252,29 +282,25 @@ end
 -- (bridge_version is there already)
 ---------------------------------------------------------------------------
 
--- The parts of another version ([]: none), as `version` lists them. The check
--- opens every module's file, so "none" is kept STALE_CHECK_S; a stale one is
--- looked at again each report.
+-- The parts of another version ([]: none), as `version` lists them.
 function stale_parts_section()
-    local c, now = STALE_CLEAN, os.time()
-    if c and c.version == BRIDGE_VERSION and math.abs(now - c.at) < STALE_CHECK_S and #stale_features() == 0 then
-        return {}
-    end
-    STALE_CLEAN = nil
     local ok, out = pcall(stale_parts)
-    if not ok then return {error = tostring(out)} end
-    if #out == 0 then STALE_CLEAN = {version = BRIDGE_VERSION, at = now} end
-    return out
+    return ok and out or {error = tostring(out)}
 end
 
 -- loaded: the features merged; failed: the ones left out and why; load_errors:
--- the ones whose on_load failed (their watchers may not run).
+-- the ones whose on_load failed (their watchers may not run); unload_errors:
+-- whose on_unload failed (an old watcher may still run).
 function features_section()
     local bad = {}
     for _, name in ipairs(sorted_keys(FEATURE_ON)) do
         if FEATURE_ON[name].error then table.insert(bad, {name = name, error = FEATURE_ON[name].error}) end
     end
-    return {loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad}
+    local left = {}
+    for _, name in ipairs(sorted_keys(FEATURE_UNLOAD_ERRORS)) do
+        table.insert(left, {name = name, error = FEATURE_UNLOAD_ERRORS[name]})
+    end
+    return {loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad, unload_errors = left}
 end
 
 SECTIONS.stale_parts, SECTIONS.features = stale_parts_section, features_section

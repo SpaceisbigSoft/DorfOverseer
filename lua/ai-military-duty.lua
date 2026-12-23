@@ -52,16 +52,21 @@ end
 STATION_CLEAR = 3
 
 function berserk_at(x, y, z)
-    local ok, found = pcall(function()
+    local found = false
+    pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
-            if u.mood == df.mood_type.Berserk and u.pos.z == z and math.abs(u.pos.x - x) <= STATION_CLEAR
-                    and math.abs(u.pos.y - y) <= STATION_CLEAR and not dfhack.units.isDead(u) and insane_own(u) then
-                return true
+            -- each on its own: one that can't be read hides no other
+            local ok, near = pcall(function()
+                return u.pos.z == z and math.abs(u.pos.x - x) <= STATION_CLEAR and math.abs(u.pos.y - y) <= STATION_CLEAR
+                    and not dfhack.units.isDead(u) and insane_own(u)
+            end)
+            if ok and near then
+                local okm, mood = pcall(function() return u.mood end)
+                if not okm or mood == df.mood_type.Berserk then found = true break end
             end
         end
-        return false
     end)
-    return ok and found
+    return found
 end
 
 -- (0.100, security pass) whom a kill order may name: what the report calls a

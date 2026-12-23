@@ -1,0 +1,369 @@
+"""(0.106, W5 2.5) Trade that closes, buys what the fort lacks and sells what it
+has too much of.
+
+The 5 Dec run (six forts, five years, 52 offers): 14 of the 36 made at 1.2
+times the price were refused and the visit ended there, none of the 16 at 1.5
+or more; the bridge answered "ok" to each refusal, so nothing was learned, and
+D never closed a deal. 83% of the value bought was food, with 7-16 meals a
+dwarf in store.
+
+  * civ_margin: the margin to open with, learned for each civilisation in
+    memory.ext["trade"]["civs"] (record_trade): a refusal raises it to the step
+    that was taken (or the next one), `trade_margin_wins` deals in a row lower
+    it a little, never under the fort's own (Greed), never over
+    `trade_margin_cap`;
+  * lacks: what to buy, most needed first: the moods' goods and other rules'
+    wants (memory.ext["moods"]["wants"]), food and drink only when short, then
+    metal, cloth, leather, an anvil, weapons, seeds, wood;
+  * trade_terms_rule: the terms the bridge deals by (lua/ai-feat-trade.lua):
+    the tries after a refusal, the cap, the surplus meals and spare armour to
+    sell, the cut gems kept for moods. Sent only when a caravan is about and
+    they differ from those in force; `trade_on` off takes them back.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, player_rules
+from util import num_or_none as _num
+
+__all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
+           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "note_trade", "trade_journal"]
+
+DEFAULTS = {
+    "trade_on": True,
+    "trade_retries": 2,                 # offers made again after a refusal, in the same visit (1.5, then 2.0)
+    "trade_margin_cap": 2.0,            # never more than this many times what is bought
+    "trade_margin_wins": 3,             # deals in a row closed at the first offer before a civ's margin comes down...
+    "trade_margin_down": 0.1,           # ...by this much
+    "trade_food_short_per_dwarf": 10,   # food is bought only under this many a dwarf (meals and raw food)...
+    "trade_drink_short_per_dwarf": 8,   # ...drink under this many
+    "trade_sell_meals": True,           # surplus prepared meals are goods to sell
+    "trade_meals_keep_per_dwarf": 10,   # meals a dwarf kept home (the fort's meals, not its raw food)
+    "trade_meals_max": 200,             # at most this many servings a visit
+    "trade_sell_armor": True,           # spare metal helms, body armour and shields (never steel) are goods to sell
+    "trade_armor_keep": 5,              # spares of each kept past what the soldiers still want
+    "trade_gems_keep": 6,               # cut gems kept home for moods
+    "trade_weapons_max": 10,            # weapons bought a visit for soldiers without one
+    "trade_armor_max": 6,               # body armour, and helms, bought a visit
+    "trade_seeds_min": 40,              # seeds bought under this many
+    "trade_leather_min": 15,            # leather kept (moods, bags, armour)
+    "trade_wood_reach_min": 20,         # wood bought when fewer logs than this can be reached
+}
+
+STEPS = (1.5, 2.0)                      # lua/ai-feat-trade.lua RETRY_STEPS
+
+# what another rule may ask for in memory.ext["moods"]["wants"] -> the bridge's key
+KIND_KEYS = {
+    "silk": "CLOTH:SILK", "silk_cloth": "CLOTH:SILK", "yarn": "CLOTH:YARN", "yarn_cloth": "CLOTH:YARN",
+    "plant": "CLOTH:PLANT", "plant_cloth": "CLOTH:PLANT", "cloth": "CLOTH", "thread": "THREAD",
+    "leather": "SKIN_TANNED", "bar": "BAR:METAL", "bars": "BAR:METAL", "metal_bar": "BAR:METAL",
+    "metal_bars": "BAR:METAL", "metal": "BAR:METAL", "log": "WOOD", "logs": "WOOD", "wood": "WOOD",
+    "glass": "ROUGH:GLASS", "raw_glass": "ROUGH:GLASS", "glass_rough": "ROUGH:GLASS", "green_glass": "ROUGH:GLASS",
+    "rough_gem": "ROUGH", "rough_gems": "ROUGH", "gem_rough": "ROUGH", "cut_gem": "SMALLGEM",
+    "cut_gems": "SMALLGEM", "gem": "SMALLGEM", "gem_cut": "SMALLGEM", "stone": "BOULDER", "boulder": "BOULDER",
+    "block": "BLOCKS", "blocks": "BLOCKS", "anvil": "ANVIL", "seeds": "SEEDS",
+}
+KEY_HEADS = {"CLOTH", "THREAD", "SKIN_TANNED", "BAR", "WOOD", "ROUGH", "SMALLGEM", "BOULDER", "BLOCKS", "ANVIL",
+             "SEEDS", "SOAP", "TALLOW", "FOOD", "DRINK"}
+
+
+def conf(cfg: dict, key: str):
+    v = _d(cfg).get(key)
+    return DEFAULTS[key] if v is None else v
+
+
+def enabled(cfg: dict) -> bool:
+    return bool(conf(cfg, "trade_on"))
+
+
+def ext(memory, write: bool = False) -> dict:
+    """memory.ext["trade"] (a new dict, not kept, when there is none)."""
+    e = getattr(memory, "ext", None)
+    if not isinstance(e, dict):
+        if not write or memory is None:
+            return {}
+        e = {}
+        try:
+            memory.ext = e
+        except Exception:  # noqa: BLE001
+            return {}
+    t = e.get("trade")
+    if not isinstance(t, dict):
+        t = {}
+        if write:
+            e["trade"] = t
+    return t
+
+
+def _count(d: dict, key: str):
+    """A count from the report; None when it isn't there (never read as 0)."""
+    v = _num(d.get(key))
+    return None if v is None else int(v)
+
+
+# --- the margin, learned for each civilisation --------------------------------------------
+
+def civ_margin(memory, civ, base: float, cfg: dict) -> float:
+    """The margin to open with: the civ's learned one, never under the fort's
+    own (`base`), never over the cap."""
+    cap = float(conf(cfg, "trade_margin_cap"))
+    m = _num(_d(_d(ext(memory).get("civs")).get(str(civ))).get("m")) if civ is not None else None
+    return round(min(cap, max(base, m or 0)), 2)
+
+
+def record_trade(action: dict, reply: dict, memory, now: int, cfg: dict | None = None) -> None:
+    """After a trade_deal: the margin that closed or was refused, by civ."""
+    if _d(action).get("type") != "trade_deal" or not isinstance(reply, dict) or not enabled(cfg or {}):
+        return
+    civ, m = reply.get("civ", action.get("civ")), _num(reply.get("margin"))
+    if civ is None or m is None or not reply.get("answer"):
+        return                                       # not pressed: nothing learned
+    cfg = cfg or {}
+    cap = float(conf(cfg, "trade_margin_cap"))
+    t = ext(memory, True)
+    civs = t.setdefault("civs", {})
+    c = _d(civs.get(str(civ)))
+    tries = [x for x in _l(reply.get("tries")) if isinstance(x, dict)]
+    traded = bool(reply.get("traded"))
+    counter = _d(reply.get("counter"))
+    if not traded:
+        if reply.get("refused"):
+            refused_at = max([_num(x.get("margin")) or 0 for x in tries] or [m])
+            c["m"] = min(cap, next((s for s in STEPS if s > refused_at + 0.05), cap))
+            c["refused"] = int(c.get("refused") or 0) + 1
+            c["wins"] = 0
+    else:
+        c["deals"] = int(c.get("deals") or 0) + 1
+        if tries:
+            c["m"], c["wins"] = min(cap, m), 0         # what it took this time
+        elif counter.get("accepted") and _num(counter.get("buy")):
+            paid = ((_num(counter.get("give")) or 0) + (_num(counter.get("value")) or 0)) / counter["buy"]
+            c["m"], c["wins"] = round(min(cap, max(m, paid * 1.05)), 2), 0
+        else:
+            c["wins"] = int(c.get("wins") or 0) + 1
+            c.setdefault("m", m)
+            if c["wins"] >= int(conf(cfg, "trade_margin_wins")):
+                c["m"], c["wins"] = round(max(1.05, c["m"] - float(conf(cfg, "trade_margin_down"))), 2), 0
+    c["tick"] = now
+    civs[str(civ)] = c
+    while len(civs) > 12:                             # the longest unseen forgotten
+        civs.pop(min(civs, key=lambda k: _num(_d(civs[k]).get("tick")) or 0))
+    log = t.setdefault("log", [])
+    log.append({"kind": "trade_outcome", "civ": civ, "traded": traded, "margin": m, "answer": reply.get("answer"),
+                "buy": reply.get("buy_value"), "give": reply.get("give_value"),
+                "refused_at": [x.get("margin") for x in tries], "next_margin": c.get("m")})
+    del log[:-10]
+
+
+def note_trade(s: dict, memory, cfg: dict) -> None:
+    """(note_cycle) A refused deal's back-off (planner_core_refusals: longer
+    each time, to 84 days) forgotten once the screen is closed: the caravan is
+    done for the visit anyway, and the next one's screen opened with the deal
+    still held would stand open, the game's time stopped."""
+    ref = getattr(memory, "refusals", None)
+    if enabled(cfg) and isinstance(ref, dict) and not _d(_d(s.get("trade")).get("screen")).get("open"):
+        for k in [k for k in ref if str(k).startswith("trade_deal:")]:
+            ref.pop(k, None)
+
+
+def trade_journal(memory) -> list:
+    """The outcomes not yet in the journal (each written once)."""
+    t = ext(memory)
+    out = [e for e in _l(t.get("log")) if isinstance(e, dict)]
+    if out:
+        t["log"] = []
+    return out
+
+
+# --- what to buy ------------------------------------------------------------------------------
+
+def asked_wants(memory) -> list[dict]:
+    """memory.ext["moods"]["wants"] ({kind, n, why}) as the bridge's wants; a
+    kind that isn't known is left out."""
+    out, seen = [], set()
+    for w in _l(_d(_d(getattr(memory, "ext", None)).get("moods")).get("wants")):
+        if not isinstance(w, dict):
+            continue
+        kind, n = str(w.get("kind") or "").strip(), _num(w.get("n"))
+        key = KIND_KEYS.get(kind.lower().replace(" ", "_"))
+        if key is None and kind == kind.upper() and kind.split(":")[0] in KEY_HEADS:
+            key = kind
+        if key is None and kind.upper().startswith("BAR:"):
+            key = kind.upper()
+        if key and key not in seen and n and n >= 1:
+            seen.add(key)
+            out.append({"key": key, "count": min(int(n), 50)})
+    return out[:12]
+
+
+def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]:
+    """What to buy, most needed first (trade_wants's list, reordered, food and
+    drink only when short, and the gear, anvil and seeds it never asked for).
+    A count the report doesn't have is no want."""
+    from planner_moods import mood_trade_wants, reserve_trade_wants
+    from planner_trade import metal_trade_wants
+    st, su = _d(s.get("stocks")), _d(s.get("supplies"))
+    gear = _d(_d(s.get("military")).get("gear"))
+    citizens = max(1, citizens)
+    out: list[dict] = []
+
+    def want(key: str, n) -> None:
+        n = int(n or 0)
+        for w in out:
+            if w["key"] == key:                      # asked twice: the larger, at the earlier place
+                w["count"] = min(max(w["count"], n), 500)
+                return
+        if n > 0:
+            out.append({"key": key, "count": min(n, 500)})
+
+    def short(key: str, line, have) -> None:
+        if have is not None:
+            want(key, line - have)
+
+    for w in mood_trade_wants(s) + asked_wants(memory):
+        want(w["key"], w["count"])
+    food = (sum(int(st.get(k) or 0) for k in ("prepared_meals", "meat", "fish", "cheese", "eggs", "plants"))
+            if "prepared_meals" in st else None)
+    drink = _count(st, "drink")
+
+    def eat() -> None:
+        short("FOOD", citizens * conf(cfg, "trade_food_short_per_dwarf"), food)
+        short("DRINK", citizens * conf(cfg, "trade_drink_short_per_dwarf"), drink)
+
+    if (food is not None and food < 4 * citizens) or (drink is not None and drink < 4 * citizens):
+        eat()                                        # hunger or thirst near: before the mood kit
+    for w in reserve_trade_wants(s, cfg):
+        if w["key"] != "SEEDS":
+            want(w["key"], w["count"])
+    eat()
+    for key, n in metal_trade_wants(s, cfg, traits):
+        want(key, n)
+    short("CLOTH", max(cfg["cloth_min"], citizens * cfg["cloth_per_dwarf"]), _count(st, "cloth"))
+    short("SKIN_TANNED", max(cfg["trade_leather"], conf(cfg, "trade_leather_min")), _count(st, "leather"))
+    # an anvil: only made at a forge that stands on one; the second forge's too
+    forges = _count(gear, "forges")
+    if forges is not None and forges < (2 if citizens >= 40 else 1) and _count(su, "anvils") == 0 and citizens >= 15:
+        want("ANVIL", 1)
+    if player_rules(s).get("make_gear", True):
+        duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
+        for key, held, sp, most in (("WEAPON:METAL", "armed", "weapons", "trade_weapons_max"),
+                                    ("ARMOR:METAL", "armored", "body", "trade_armor_max"),
+                                    ("HELM:METAL", "helmed", "helms", "trade_armor_max")):
+            have = _count(gear, held)
+            if duty is not None and have is not None and _count(spare, sp) is not None:
+                want(key, min(conf(cfg, most), duty - have - _count(spare, sp)))
+    seeds = _count(st, "seeds")
+    if seeds is not None:
+        want("SEEDS", conf(cfg, "trade_seeds_min") - seeds)
+    for w in reserve_trade_wants(s, cfg):               # a fibre crop's seeds
+        want(w["key"], w["count"])
+    short("THREAD", cfg["trade_thread"], _count(st, "thread"))
+    short("BAR:COAL", cfg["coke_when_fuel_below"], _count(su, "fuel"))
+    wood, reach = _count(st, "wood"), _count(su, "wood_reach")
+    short("WOOD", cfg["trade_wood"], wood)
+    if reach is not None and reach < conf(cfg, "trade_wood_reach_min"):
+        want("WOOD", cfg["trade_wood"] - reach)       # logs lying where nobody can walk are no logs
+    if _d(_d(s.get("locations")).get("count")).get("HOSPITAL"):
+        soap = _count(su, "soap")
+        short("SOAP", cfg["soap_keep"], soap)
+        if soap is not None and soap < cfg["soap_keep"] and not su.get("tallow") and not su.get("fat"):
+            want("TALLOW", cfg["soap_keep"] - soap)
+    return out
+
+
+def fallback_wants(cfg: dict, wants: list) -> list[dict]:
+    """What any fort can use, when nothing it lacks is on sale: food and drink
+    last."""
+    have = {w["key"] for w in wants}
+    out = [{"key": k, "count": int(n)} for k, n in (_d(cfg.get("h5_trade_fallback_wants"))).items()
+           if int(n) > 0 and k not in have]
+    return sorted(out, key=lambda w: w["key"] in ("FOOD", "DRINK"))
+
+
+# --- what to sell -----------------------------------------------------------------------------
+
+def surplus(s: dict, cfg: dict) -> dict:
+    """{meals, helms, armor, shields}: what the fort can sell besides its
+    crafts, over what it keeps; 0 where a count isn't known."""
+    out = {"meals": 0, "helms": 0, "armor": 0, "shields": 0}
+    st, su, dw = _d(s.get("stocks")), _d(s.get("supplies")), _d(s.get("dwarves"))
+    citizens = _count(dw, "total")
+    meals = [n for n in (_count(st, "prepared_meals"), _count(su, "meal_servings")) if n is not None]
+    if conf(cfg, "trade_sell_meals") and citizens and meals:
+        over = min(meals) - citizens * int(conf(cfg, "trade_meals_keep_per_dwarf"))
+        out["meals"] = max(0, min(int(conf(cfg, "trade_meals_max")), over // 25 * 25))
+    gear = _d(_d(s.get("military")).get("gear"))
+    duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
+    if duty is not None:                             # every soldier, those off duty too: none's helm is sold
+        duty = max(duty, _count(_d(s.get("military")), "soldiers") or 0)
+    if conf(cfg, "trade_sell_armor") and duty is not None:
+        for kind, held, sp, most in (("helms", "helmed", "helms", 40), ("armor", "armored", "body", 20),
+                                     ("shields", "shielded", "shields", 20)):
+            have, n = _count(gear, held), _count(spare, sp)
+            if have is not None and n is not None:
+                out[kind] = max(0, min(most, n - max(0, duty - have) - int(conf(cfg, "trade_armor_keep"))))
+    return out
+
+
+def _shut(s: dict, memory) -> bool:
+    """A fort that doesn't trade (Trade -50 or lower, the hermits)."""
+    from quirks import has_rule
+    from planner_core import _traits
+    traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
+    return ((traits.get("trade", 0) or 0) <= -50
+            or has_rule(getattr(memory, "culture", None), "no_trade"))
+
+
+def terms_for(s: dict, cfg: dict, memory) -> dict:
+    """The terms the bridge should deal by now."""
+    from planner_moods import mood_trade_wants
+    must = []
+    for w in mood_trade_wants(s) + asked_wants(memory):
+        if w["key"] not in must:
+            must.append(w["key"])
+    return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
+            **(surplus(s, cfg) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
+            "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12]}
+
+
+def _same(now: dict, want: dict) -> bool:
+    """Close enough not to be sent again: the amounts drift every day."""
+    for k in ("retries", "cap", "keep_gems"):
+        if _num(now.get(k)) != want[k]:
+            return False
+    if set(want["must"]) != set(x for x in _l(now.get("must")) if isinstance(x, str)):
+        return False
+    for k, slack in (("meals", 50), ("helms", 5), ("armor", 5), ("shields", 5)):
+        have = _num(now.get(k)) or 0
+        # selling more than there is to spare is never close enough
+        if have > want[k] or want[k] - have >= slack:
+            return False
+    return True
+
+
+def trade_terms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The terms sent when a caravan is about and they differ from those in
+    force (trade.terms: false none, absent: a bridge without them)."""
+    tr = _d(s.get("trade"))
+    if "terms" not in tr or not tr.get("depot"):
+        return
+    now = tr.get("terms")
+    now = now if isinstance(now, dict) else None
+    if not enabled(ctx.cfg):
+        if now is not None:
+            proposals.append(Proposal("trade_terms", {"type": "trade_terms", "off": True},
+                                      "the trade's new terms are switched off: back to the plain deal", 1))
+        return
+    if not [c for c in _l(tr.get("caravans")) if isinstance(c, dict)]:
+        return
+    want = terms_for(s, ctx.cfg, ctx.memory)
+    if not want["must"] and _shut(s, ctx.memory):
+        return                                       # no trade at all: nothing to set
+    if now is not None and _same(now, want):
+        return
+    sells = [f"{want[k]} {w}" for k, w in (("meals", "meals"), ("helms", "spare helms"), ("armor", "spare armour"),
+                                           ("shields", "spare shields")) if want[k]]
+    proposals.append(Proposal("trade_terms", {"type": "trade_terms", **want},
+                              f"a caravan is about: a refused offer is made again up to {want['cap']:g} times the "
+                              "price" + (", and " + ", ".join(sells) + " are for sale" if sells else ""), 1))

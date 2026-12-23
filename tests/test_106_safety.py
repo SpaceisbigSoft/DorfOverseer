@@ -147,6 +147,8 @@ def _():
     assert r.ok and r.targets == 1 and list(w.squad.orders[1].units[i] for i in (1,)) == [8]
     w.units[7].pos = lua.table_from({"x": 10, "y": 10, "z": 5})
     lua.eval("function(W) W.env.df.global.world.units.active[1] = W.units[7] end")(w)
+    lua.eval("function(W) local a = W.env.df.global.world.units.active; a[2] = a[1]; "
+             "a[1] = setmetatable({}, {__index = function() error('unreadable') end}) end")(w)
     assert w.env.berserk_at(12, 11, 5) and not w.env.berserk_at(20, 11, 5) and not w.env.berserk_at(10, 10, 6)
 
 
@@ -157,13 +159,18 @@ def _():
     w.units[8] = lua.table_from({"id": 8, "mood": -1, "danger": True})
     lua.execute("""local W = ...
       table.insert(W.squad.orders, {ai = true, units = {7, 8}})
-      table.insert(W.squad.orders, {ai = false, units = {7}})""", w)
+      table.insert(W.squad.orders, {ai = false, units = {7}})
+      table.insert(W.squad.orders, {ai = true, post = true})""", w)
     r = w.feat.sweep(True)
-    assert r.orders == 1 and len(w.squad.orders) == 2, "a dry run changes nothing"
+    assert r.orders == 1 and len(w.squad.orders) == 3, "a dry run changes nothing"
     r = w.feat.sweep(False)
-    left = [(o.ai, [o.units[i] for i in range(1, len(o.units) + 1)]) for o in (w.squad.orders[1], w.squad.orders[2])]
-    assert r.orders == 1 and len(w.squad.orders) == 2 and left == [(False, [7]), (True, [8])], left
+    got = [w.squad.orders[i] for i in range(1, len(w.squad.orders) + 1)]
+    left = [(o.ai, [o.units[i] for i in range(1, len(o.units) + 1)]) for o in got if o.units]
+    assert r.orders == 1 and left == [(False, [7]), (True, [8])], left
+    assert [bool(o.post) for o in got] == [False, True, False], "the AI's post stays"
     assert w.feat.sweep(False).orders == 0 and w.feat.report().orders == 1
+    w.feat.stop()
+    assert w.feat.report().orders == 0 and w.feat.report().tick is None, "the next fort starts afresh"
 
 
 @lua_test("lua: the watcher: one timer however often it starts; stopped, an old one does nothing")
@@ -253,7 +260,12 @@ def _():
     br.df = NS(run_json=lambda *a, **k: sent.append(a) or {"ok": True})
     for bad in (None, "x", 1.5, True, []):
         assert br.act({"type": "expel_dwarf", "unit_id": bad})["rejected"], bad
-    assert not sent
+    # with a held action and batching on: only the held one may go
+    br.version, br.pending = {"commands": ["batch"]}, [({"type": "report_status", "status": {}}, None)]
+    assert br.act({"type": "expel_dwarf", "unit_id": None})["rejected"]
+    br.defer({"type": "expel_dwarf", "unit_id": None}, None)
+    assert not any("expel" in str(c) for c in sent), sent
+    br.version, br.pending = None, []
     assert br.act({"type": "expel_dwarf"})["ok"] and br.act({"type": "expel_dwarf", "unit_id": 4})["ok"]
     src = (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
     fn = re.search(r"\nfunction act_expel_dwarf\(a\).*?\nend\n", src, re.S).group(0)
@@ -302,6 +314,28 @@ def _():
     assert "0.0.1" in br.state(tier="pulse")["_bridge_stale"]
     with Off("safety_stale_on"):
         assert "_bridge_stale" not in br.state(tier="pulse")
+
+
+@test("a stale daily or pulse is never kept or merged: the next good pulse is acted on; the pin isn't let go by one")
+def _():
+    good = {"tier": "pulse", "fort": {"world": "W", "site_id": 1}, "date": {"year": 1, "tick": 5}}
+    answers = []
+    br = NS(state=lambda **k: dict(answers.pop(0)), version={})
+    overseer.LAST_FULL.clear()
+    answers += [dict(good, tier="daily", _bridge_stale="old"), dict(good, tier="daily"), dict(good),
+                dict(good, _bridge_stale="old")]
+    got = [bool(overseer.get_state(br, "pulse").get("_bridge_stale")) for _i in range(4)]
+    assert got == [True, False, False, True] and not overseer.LAST_FULL, got
+    was = dict(overseer.PIN_SEEN)
+    try:
+        overseer.PIN_SEEN.clear()
+        overseer.PIN_SEEN["checked"] = False
+        answers.append(dict(good, _bridge_stale="old"))
+        overseer.check_pin(br)
+        assert overseer.PIN_SEEN["checked"] is False and "failed_at" in overseer.PIN_SEEN
+    finally:
+        overseer.PIN_SEEN.clear()
+        overseer.PIN_SEEN.update(was)
 
 
 # --- (4) the preset and the rules -----------------------------------------------------
@@ -491,9 +525,27 @@ def _():
         b.ask()
         assert cycle(w, []) is None
         ai_window._write = was
+        said = []
+        assert cycle(ai_window.Window(_dd), said) is None and "never counted" in said[0], "a restart: shut"
         assert cycle(w, []) is not None and w.state()["spent"]["total"] == 60
     finally:
         ai_window._write = was
+
+
+@test("AI window: a call that raises leaves no mark; the window goes on")
+def _():
+    w, _dd = window()
+    b = cycle(w, [])
+
+    def bad(*a, **k):
+        raise OSError("no net")
+    b.inner.ask = bad
+    try:
+        b.ask()
+        raise AssertionError("no error")
+    except OSError:
+        pass
+    assert not w.state().get("in_flight") and cycle(w, []) is b
 
 
 if __name__ == "__main__":

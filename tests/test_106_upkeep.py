@@ -58,11 +58,11 @@ def sent(m, p, s, cfg=CFG):
 @test("nothing changed: the same request waits, whatever its amounts; doubled; then asked again")
 def _():
     m, p = Memory(), prop("meal_cheap", CHEAP, 8)
-    answer(m, p, {"banned": 0, "kinds": 22}, fort(1000))
+    answer(m, p, {"banned": 0, "kinds": 22, "kept": 357}, fort(1000))
     again = prop("meal_cheap", dict(CHEAP, keep=35), 8)          # keep follows the citizens
     assert not sent(m, again, fort(1100, 8)), "sent again though nothing had changed"
     assert sent(m, again, fort(1121, 9))
-    answer(m, again, {"banned": [], "kinds": 22}, fort(1121, 9))   # an empty Lua table counts too
+    answer(m, again, {"banned": [], "kinds": 22, "kept": 357}, fort(1121, 9))   # an empty Lua table counts too
     assert not sent(m, again, fort(1340, 20)) and sent(m, again, fort(1362, 21))
     m.last_fired.clear()
     assert select([again], fort(1200, 10), m, OFF)[0], "switched off: as before"
@@ -199,11 +199,11 @@ def _():
 def _():
     rows = json.loads((ROOT / "tests/fixtures/f106/upkeep_replies.json").read_text(encoding="utf-8"))
     m, sends, none_sent, none_all = Memory(), 0, 0, 0
-    for time, tick, rule, act, r in rows:
+    for time, tick, rule, act, r, none in rows:      # none: labelled from the raw counts
         s = fort(datetime.datetime.fromisoformat(time).timestamp())
         s["date"] = dict(s["date"], year=tick // TICKS_PER_YEAR, tick=tick % TICKS_PER_YEAR)
         p = prop(rule, act, 8)
-        none = bool(U.NO_CHANGE[act["type"]](act, r))
+        assert bool(U.NO_CHANGE[act["type"]](act, r)) == none, (act, r)
         none_all += none
         if U.noop_held(m, p, s, CFG):
             continue
@@ -211,6 +211,77 @@ def _():
         none_sent += none
         U.note_answer(m, p, r, tick, s, CFG)
     assert none_all > 80 and none_sent < none_all / 3, (len(rows), sends, none_all, none_sent)
+
+
+@test("review: a kitchen store near the line is looked at again soon; an ample one is not")
+def _():
+    p = prop("meal_cheap", CHEAP, 8)
+    for kept, want in ((400, 240), (40, 120), (None, 120)):
+        m = Memory()
+        for i in range(2):
+            answer(m, p, dict({"banned": 0}, **({} if kept is None else {"kept": kept})), fort(1000 + i, i))
+        rec, = U.book(m)["noop"].values()
+        assert rec["s"] == want, (kept, rec)
+
+
+@test("review: an answer that leaves out half of what it did is no proof; an input newly known or gone ends the hold")
+def _():
+    for t, r in (("free_dig_jobs", {"freed": 0}), ("assign_labor", {"assigned": []})):
+        assert not U.NO_CHANGE[t]({"type": t}, r)
+    p, m = prop("recreation", {"type": "recreation", "max": 8}, 4), Memory()
+    bare = fort(1000)
+    bare["dwarves"] = {k: v for k, v in bare["dwarves"].items() if k != "adults"}
+    known = fort(1010, 0, dwarves=dict(bare["dwarves"], adults=9))
+    U.note_answer(m, p, {"ok": True, "added": [], "released": [], "members": 0}, U.abs_tick(bare), bare, CFG)
+    assert U.noop_held(m, p, bare, CFG) and not U.noop_held(m, p, known, CFG)
+    assert not U.noop_held(m, p, bare, CFG), "a hold that ended does not come back"
+
+
+@test("review: no upkeep slot at all: an overdue upkeep step still gets the one extra slot")
+def _():
+    cfg, m = dict(CFG, upkeep_slots=0), Memory()
+    work = [prop(f"job{i}", {"type": "noop", "n": i}, 3) for i in range(3)]
+    ups = [prop("meal_cheap", CHEAP, 8), prop("recreation", {"type": "recreation", "max": 8}, 8)]
+    went = []
+    for c in range(100):
+        s = fort(1000 + 14 * c)
+        sl = U.Slots(m, s, cfg, lambda p: p.rule)
+        got = []
+        for p in sl.order(work + ups, lambda p: p.priority):
+            if not sl.full(p, 3):
+                sl.take(p, 3)
+                got.append(p.rule)
+        sl.close()
+        assert len(got) <= 4, got
+        went += got
+    assert {"meal_cheap", "recreation"} <= set(went)
+
+
+@test("review: an older save loaded: its waits are gone; a step the day's order limit holds does not wait")
+def _():
+    m = Memory()
+    work = [prop(f"job{i}", {"type": "noop", "n": i}, 3) for i in range(3)]
+    late = prop("polish", {"type": "noop"}, 7)
+    select(work + [late], fort(1000, 5), m, CFG)
+    assert "polish" in U.book(m)["wait"]
+    U.Slots(m, fort(1010, 2), CFG, lambda p: p.rule)
+    assert not U.book(m)["wait"]
+    m, order = Memory(), Proposal("crafts", {"type": "work_order", "recipe": "odd_thing", "amount": 1}, "w", 7, True)
+    held = select(work + [order], fort(), m, dict(CFG, max_orders_per_game_day=0))[1]
+    assert any("action limit" in h for h in held) and "crafts" not in U.book(m)["wait"], held
+
+
+@test("review: switched off, the attempt ledger keeps its old size and no answer is booked")
+def _():
+    import planner_attempts as A
+    for cfg, most in ((OFF, 24), (CFG, 32)):
+        m, s = Memory(), fort()
+        select([], s, m, cfg)
+        for i in range(40):
+            A.record_attempt(m, prop(f"r{i}", {"type": "noop", "n": i}), {"ok": False, "error": "no"}, U.abs_tick(s), s)
+        A.record_attempt(m, prop("meal_cheap", CHEAP), {"ok": True, "banned": 0}, U.abs_tick(s), s)
+        assert len(A.ledger_book(m)) == most, len(A.ledger_book(m))
+        assert bool(U.book(m)["noop"]) == U.on(cfg)
 
 
 @test("the plug-in file: its keys all start with upkeep_, its journal line comes every half hour")
