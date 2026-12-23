@@ -568,6 +568,7 @@ function act_start_project(a)
     if ferr then return reject(ferr) end
     p.floor = floor
     p.urgent = a.urgent == true or nil       -- a well's or a mood's workshop: one slot more
+    p.near_stairs_only = a.near_stairs_only == true or nil   -- (0.107 firstyear) firstyear_far_stairs off
     p.mood = (a.mood == true and a.kind == 'workshops') or nil   -- (R1 g6) a waiting mood's shop: no slot taken
     -- (r2h4) the crossbow squad's Bowyer's workshop alone: no slot taken (B and E: refused by
     -- "already N unfinished building projects" while their crossbow squads had no crossbow)

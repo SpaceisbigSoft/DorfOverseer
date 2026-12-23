@@ -441,6 +441,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
                     if name not in lst:
                         lst.append(name)
 
+    from planner_firstyear import momentary          # (0.107; here: the names of planner and its parts are pinned)
     for p, r in results:
         if not isinstance(r, dict):
             r = {"ok": None, "error": f"no answer read ({type(r).__name__})"}
@@ -448,9 +449,12 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         brief_timeout_now = bool(_hook("brief_timeout", brief_timeout, memory, p, r))   # (0.105.26) a search cut short
         _hook("note_labor_given", note_labor_given, memory, p, r, now)              # (v35 fix) LABOR_CAPS
         _hook("record_outcome", _record_any_outcome, p.action, r, state, memory, now, brief=brief_timeout_now)
-        _hook("note_refusal", note_refusal, memory, p, r, now, state.get("bridge_version"), state=state)
+        # (0.107 firstyear) a level refused for the moment (where the dwarves stood, the slots full): an answer to wait
+        passing = bool(_hook("momentary", momentary, p, r, cfg))
+        _hook("note_refusal", note_refusal, memory, p, dict(r, waiting=True) if passing else r, now,
+              state.get("bridge_version"), state=state)
         _hook("note_refusal_streak", refusal_streak.note, memory, p, r, state, now, cfg,
-              brief=brief_timeout_now)                                               # (r5 p3) the same no in a row
+              brief=brief_timeout_now or passing)                                               # (r5 p3) the same no in a row
         _hook("note_no_effect", note_no_effect, memory, p, ok, now)                 # (0.105.24)
         _hook("note_construct", note_construct, p, r, state, memory, now)           # (0.105.30) wings, seals, soil floors, the hall
         _hook("note_reserve_swap", note_reserve_swap, p, r, state, memory)          # (0.105.31 reserve fixes) a fibre swap that did nothing

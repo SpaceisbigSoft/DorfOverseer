@@ -35,7 +35,9 @@ CONFIG = {
     "alarm_facts_hold_s": 30,          # ...no sooner than this many real seconds after it went up
     "alarm_facts_clear_s": 10,         # ...its enemies gone and no other danger this long, real seconds
     "alarm_facts_cycles": 2,           # ...and this many reports in a row
-    "alarm_weather_on": False,         # the evil weather's keep-in: let out soon after the cloud is gone
+    # (0.107 firstyear) on: 23 Dec, six forts: one cloud on the map for 1-2 days, the civilians in for 45-47
+    # (600 real seconds at 13 s a game day), 13% of the year with no work outside. It came back in none.
+    "alarm_weather_on": True,          # the evil weather's keep-in: let out soon after the cloud is gone
     "alarm_weather_hold_s": 60,        # ...kept in this long at least, real seconds
     "alarm_weather_absent_s": 30,      # ...and the cloud gone this long
     "alarm_work_on": True,             # indoor food and drink work let into the shelter under a long alarm
