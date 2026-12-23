@@ -962,6 +962,19 @@ function wild_attacking(u, cits)
     return true
 end
 
+-- (0.106.2) Neither a large predator nor agitated, both read and both "no": a
+-- grazer that at most defended itself. unit.opponent is the LAST one it went
+-- for and stays set long after (B, 23 Dec: a Giant Hoary Marmot "attacking"
+-- 39 tiles from the nearest dwarf), so the brain asks one of these to be near.
+-- nil when either could not be read: the brain then takes it for an attacker.
+function grazer(u)
+    local ok, v = pcall(function()
+        return u.flags4.agitated_wilderness_creature == false
+            and df.creature_raw.find(u.race).caste[u.caste].flags.LARGE_PREDATOR == false
+    end)
+    return ok and v == true or nil
+end
+
 -- (0.105.48, K1) a wild animal DF calls a danger (agitated) that is no
 -- invader, great danger, night creature or undead: wildlife, not an enemy
 function wild_animal(u)
@@ -1028,6 +1041,7 @@ function field_watch(txt)
                 if danger or wild then
                     local row = {id = u.id, name = name_of(u, txt), wild = wild or nil, outside = outside,
                                  attacking = attacking or nil,
+                                 grazer = attacking and grazer(u) or nil,
                                  invader = is(dfhack.units.isInvader, u) or nil,
                                  great = is(dfhack.units.isGreatDanger, u) or nil}
                     local how = fire_of(u)

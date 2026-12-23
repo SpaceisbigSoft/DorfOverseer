@@ -292,6 +292,13 @@ def quiet_cap_share(s: dict, memory, cfg: dict, hi: float) -> tuple[float, float
 
 
 def defence_floor(s: dict, memory, cfg: dict, citizens: int | None = None) -> dict:
+    """The floor by threat (_floor), and never under the few a danger here or
+    just gone asks of a small fort (0.106.2, planner_draft_guard)."""
+    from planner_draft_guard import raise_floor
+    return raise_floor(s, memory, cfg, citizens, _floor(s, memory, cfg, citizens))
+
+
+def _floor(s: dict, memory, cfg: dict, citizens: int | None = None) -> dict:
     """The defence floor: {soldiers, power (wanted), threat, why, per_soldier,
     present, cap}. soldiers 0 when the fort has met no threat."""
     now = abs_tick(s)
@@ -373,6 +380,9 @@ def floor_note(f: dict, have: int, militarism_want: int) -> str:
     """The note line: the floor, why, and the current soldiers."""
     if not f or f.get("threat", 0) <= 0:
         return ""
+    if f.get("guard"):
+        return (f"Defence floor {f['soldiers']}: {f['guard']}: a few soldiers whatever the fort's size; "
+                f"Militarism {militarism_want}; soldiers {have}")
     extra = f" (cap; {f.get('wanted')} to match)" if f.get("wanted", 0) > f.get("soldiers", 0) else ""
     # (0.105.97) the cap said: a third while a threat is here, less in a peaceful fort
     sh = f.get("cap_share")

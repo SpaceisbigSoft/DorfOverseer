@@ -295,7 +295,7 @@ def _frost(s, cfg, e, memory, proposals, notes):
             far = cfg.get("water_zone_max_d", 120)
             bodies = [b for b in _l(_d(s.get("water")).get("bodies"))
                       if isinstance(b, dict) and isinstance(b.get("nearest"), dict)
-                      and (b.get("underground") or b.get("kind") == "cavern")
+                      and (b.get("underground") or b.get("kind") in ("pool", "cavern"))   # (0.106.2) a near row's pool
                       and not (danger and b.get("kind") == "cavern")
                       and b.get("kind") not in ("ice", "magma", "aquifer")
                       and (b.get("salt_share") or 0) < 50 and (b["nearest"].get("d") or 999) <= far]

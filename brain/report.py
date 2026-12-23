@@ -86,7 +86,7 @@ def trouble(state: dict, memory) -> list[str]:
     return out
 
 
-def readiness(state: dict) -> list[tuple[str, bool]]:
+def readiness(state: dict, memory=None) -> list[tuple[str, bool]]:
     """Is the fort ready for a siege? (what, ready) for each thing that
     matters when one comes: the ways in can be closed, enough soldiers, and
     armed and armoured, a hospital and a well for the wounded, food and drink
@@ -103,7 +103,7 @@ def readiness(state: dict) -> list[tuple[str, bool]]:
     mil = _d(s.get("military"))
     gear = _d(mil.get("gear"))
     have = mil.get("soldiers") or 0
-    want = soldiers_wanted(s, pop, PLANNER_CONFIG) if pop else 0
+    want = soldiers_wanted(s, pop, PLANNER_CONFIG, memory=memory) if pop else 0
     out.append((f"soldiers {have} of {want}", have >= want and have > 0))
     if have:
         armed, armoured, helmed = gear.get("armed") or 0, gear.get("armored") or 0, gear.get("helmed") or 0
@@ -121,8 +121,8 @@ def readiness(state: dict) -> list[tuple[str, bool]]:
     return out
 
 
-def readiness_line(state: dict) -> str:
-    items = readiness(state)
+def readiness_line(state: dict, memory=None) -> str:
+    items = readiness(state, memory)
     gaps = [w for w, ok in items if not ok]
     good = [w for w, ok in items if ok]
     if not gaps:
@@ -167,7 +167,7 @@ def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None =
         lines.append("- **The fort:** " + ", ".join(nums))
     lines.append("- **Phase:** " + (phases.line(memory) or phases.current(memory)))
     try:
-        lines.append("- **Ready for a siege?** " + readiness_line(state))
+        lines.append("- **Ready for a siege?** " + readiness_line(state, memory))
     except Exception:  # noqa: BLE001 (the report is written anyway)
         pass
     goals = getattr(memory, "agenda", None) or []

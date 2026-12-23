@@ -109,6 +109,9 @@ def refusal_key(p: Proposal) -> str:
     keys = REFUSAL_KEYS + (("office", "interim_out") if p.rule == "office_swap" else ())
     keys += ("office",) if p.rule == "law_swap" else ()        # (0.105.99) the sheriff's refusal isn't the captain's
     keys += ("office",) if p.rule == "office_free" else ()     # (r14 m1) one stale post's refusal isn't another's
+    # (0.106.2) "all restricted already" is said of that water: a later survey's other water is asked at
+    # once, not a year on (fort B, 23 Dec: held 313 days while 16 new tiles by the ice lay open)
+    keys += ("levels", "x", "y") if a.get("type") == "restrict_water" else ()
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")
     return p.rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},

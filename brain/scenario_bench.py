@@ -1,13 +1,24 @@
 r"""The scenario bench (f106): one unattended command that plays a staged danger on
 a marked copy of a save and writes a verdict.
 
-    python brain/scenario_bench.py list
-    python brain/scenario_bench.py run --scenario goblins --slot-dir D:\DF-AI-B \
-        --game-dir "D:\DF-B" --save region4 [--days N] [--args {"count":3}] --out goblins.json
-    python brain/scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
-        the whole run against a made-up game (brain/scenario_fake.py): nothing is started
-    python brain/scenario_bench.py batch --scenario goblins --slots slots.json --out-dir results
+    python brain\scenario_bench.py list
+    python brain\scenario_bench.py run --scenario goblins --slot-dir "D:\DF-AI-B" --game-dir "D:\DF-B" --save region4 --out "D:\results\goblins.json" [--days N] [--args count=3]
+    python brain\scenario_bench.py batch --scenarios smoke goblins stranded mood --slot-dir "D:\DF-AI-B" --game-dir "D:\DF-B" --save region4 --out-dir "D:\results" [--days N]
+        those scenarios (or: all) one after another in one slot. A void or a fail does
+        not stop the rest. Ctrl+C ends the run at work cleanly (its overseer stopped, its
+        game closed: a minute or two) and starts no other. A table at the end
+    python brain\scenario_bench.py batch --scenario goblins --slots slots.json --out-dir "D:\results"
+        one scenario on several slots at once;
         slots.json: [{"slot_dir": ..., "game_dir": ..., "save": ...}, ...]
+    python brain\scenario_bench.py clean --game-dir "D:\DF-B" [--delete]
+        the copies the runs left in that game's save folder, with their sizes; --delete
+        deletes them for good (nothing but the bench's own marked copies, and nothing
+        while that game runs)
+    python brain\scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
+        the whole run against a made-up game (brain/scenario_fake.py): nothing is started
+
+In PowerShell: quotes round a path with spaces, no backslash before the closing
+quote; --args as name=value,name=value (PowerShell drops the quotes of JSON).
 
 A run: the source save copied under a new name ("AI Run <scenario> ..."); the
 slot's own game started (config.json's df_launch) and the copy loaded; the
@@ -184,14 +195,21 @@ class Slot:
                 shutil.copytree(d, self.rundir / "keep" / d.name)
                 self.kept[d.name] = stamps(d)
         say(f"Copying {src} to {root / name}")
+        (root / name).mkdir()                    # (an error if it is there: what follows is this run's own)
         self.copy = root / name
-        shutil.copytree(src, self.copy)
-        if md5(self.copy / "world.sav") != self.info["source_md5"]:
-            raise Void("the copy differs from the source save")
-        if stamps(src) != self.before:
-            raise Void("the source save was written while it was copied (its own game is running?)")
-        import scenario_mark
-        scenario_mark.write_copy_file(self.copy, self.run_id, scenario_copy_of=str(src), scenario=self.scenario)
+        try:
+            shutil.copytree(src, self.copy, dirs_exist_ok=True)
+            if md5(self.copy / "world.sav") != self.info["source_md5"]:
+                raise Void("the copy differs from the source save")
+            if stamps(src) != self.before:
+                raise Void("the source save was written while it was copied (its own game is running?)")
+            import scenario_mark
+            scenario_mark.write_copy_file(self.copy, self.run_id, scenario_copy_of=str(src), scenario=self.scenario,
+                                          slot=str(self.slot.resolve()))
+        except BaseException:                    # (Ctrl+C too)
+            # a copy half made carries no mark: `clean` would never touch it
+            shutil.rmtree(self.copy, ignore_errors=True)
+            raise
 
     def saves_after(self) -> None:
         """With the game closed: were the source and the player's autosaves left as they were?
@@ -503,6 +521,8 @@ class Play:
             r = self.slot.ask(op, args=self.args)
             if r.get("ok") is True and as_list(r.get("units")):
                 self.log(f"Staged {op}: {r.get('name') or r.get('race') or ''} {r['units']}")
+                if r.get("equipped") is False:
+                    self.log(f"  without weapons or armour: {r.get('equip_error') or 'none was put on'}")
                 return r, f
             why = r.get("error") or r.get("refused") or "no unit was named"
             # a danger half made is no scenario, and trying again would add to it
@@ -600,12 +620,61 @@ class Play:
 # --- the commands ---------------------------------------------------------------------
 
 def parse_args(text: str | None) -> dict:
+    """The staging's arguments: name=value,name=value, or JSON (also as Windows
+    PowerShell hands it on, its quotes dropped: {count:3})."""
     if not text:
         return {}
-    d = json.loads(text)
+    try:
+        d = json.loads(text)
+    except ValueError:
+        d = {}
+        for part in re.sub(r"^\s*\{|\}\s*$", "", text).split(","):
+            m = re.fullmatch(r"\s*(\w+)\s*[=:]\s*([\w.-]+)\s*", part)
+            if not m:
+                raise ValueError(f"not name=value: {part.strip() or text!r}") from None
+            try:
+                d[m[1]] = json.loads(m[2])
+            except ValueError:
+                d[m[1]] = m[2]
     if not isinstance(d, dict):
-        raise ValueError("--args needs a JSON object")
+        raise ValueError("needs name=value, or a JSON object")
     return d
+
+
+class Stop:
+    """Ctrl+C inside this block only sets `asked` (and says so): the run at work got
+    it from the same console, and stops its overseer and closes its game itself."""
+
+    def __init__(self, msg: str):
+        self.msg, self.asked, self.old = msg, False, None
+
+    def _hit(self, *_a) -> None:
+        if not self.asked:
+            say(self.msg)
+        self.asked = True
+
+    def __enter__(self):
+        try:
+            self.old = signal.signal(signal.SIGINT, self._hit)
+        except ValueError:                   # (not the main thread: nothing to catch)
+            pass
+        return self
+
+    def __exit__(self, *_a) -> None:
+        if self.old is not None:
+            signal.signal(signal.SIGINT, self.old)
+
+    def wait(self, proc) -> int:
+        while True:
+            try:                             # (short waits: Windows tells of Ctrl+C only between them)
+                return proc.wait(0.5)
+            except subprocess.TimeoutExpired:
+                continue
+
+    def pause(self, seconds: float, sleep=time.sleep) -> None:
+        end = time.monotonic() + seconds
+        while not self.asked and (left := end - time.monotonic()) > 0:
+            sleep(min(left, 0.5))
 
 
 def bad_out(out: Path, game=None, save=None) -> str | None:
@@ -657,7 +726,9 @@ def cmd_run(a) -> int:
                "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
         cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else [])
         env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
-        return subprocess.run(cmd, cwd=str(slot), env=env).returncode
+        # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
+        with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
+            return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
     p = Play(Slot(slot, a.game_dir, a.save, a.scenario), a.scenario, a.days, parse_args(a.args))
     return finish(p.run(), out)
 
@@ -683,10 +754,103 @@ def cmd_list(_a) -> int:
     return 0
 
 
-def cmd_batch(a, popen=subprocess.Popen, sleep=time.sleep) -> int:
-    """The same scenario on several slots at once, one process each; a slot that
-    writes no result counts as void."""
-    slots = json.loads(Path(a.slots).read_text(encoding="utf-8"))
+def run_cmd(scenario: str, s: dict, out: Path, days, args: dict) -> list[str]:
+    """The command line of one run in slot `s` ({"slot_dir", "game_dir", "save"})."""
+    cmd = [sys.executable, "-u", str(THIS), "run", "--scenario", scenario, "--slot-dir", s["slot_dir"],
+           "--game-dir", s["game_dir"], "--save", s["save"], "--out", str(out)]
+    return cmd + (["--days", str(days)] if days else []) + (["--args", json.dumps(args)] if args else [])
+
+
+def result_row(scenario: str, s: dict, out: Path) -> dict:
+    """What a finished run wrote; nothing written counts as void."""
+    try:
+        r = json.loads(out.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        r = {"reasons": [f"no result was written ({type(e).__name__})"]}
+    if r.get("outcome") not in EXIT:
+        r["outcome"] = "void"
+    return {"scenario": scenario, "slot_dir": s["slot_dir"], "save": s["save"], "result": str(out),
+            "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
+            "played_days": r.get("played_days"), "deaths": len(r.get("deaths") or []),
+            "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy")}
+
+
+def table(rows: list[dict], first: str = "scenario") -> str:
+    """One line a run: the name, the verdict, the game days played, the dead, why."""
+    w = max([len(first)] + [len(str(r[first])) for r in rows])
+    lines = [f"{first:{w}}  result   days  dead  reason", "-" * (w + 38)]
+    for r in rows:
+        days = r.get("played_days")
+        lines.append(f"{str(r[first]):{w}}  {r['outcome'].upper():7} {'-' if days is None else format(days, '.1f'):>5} "
+                     f"{'-' if r.get('deaths') is None else r['deaths']:>5}  {'; '.join(str(x) for x in r.get('reasons') or [])}")
+    return "\n".join(lines)
+
+
+def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
+    count = {k: sum(1 for r in rows if r["outcome"] == k) for k in EXIT}
+    write_json(out_dir / "batch.json", {**more, "counts": count, "runs": rows})
+    print("\n" + table(rows, first) + "\n", flush=True)
+    say(f"{count['pass']} pass, {count['fail']} fail, {count['void']} void"
+        + (f", {n} not run" if (n := len(rows) - sum(count.values())) else "") + f" ({out_dir / 'batch.json'})")
+    return 1 if count["fail"] else 0 if count["pass"] == len(rows) else 2
+
+
+def one_slot(a, names: list[str], popen) -> int:
+    """The scenarios one after another in one slot; a void or a fail stops nothing."""
+    s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
+    out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
+    why = bad_out(out_dir / "batch.json", a.game_dir, a.save)
+    if why:
+        say(f"--out-dir {a.out_dir}: refused: {why}")
+        return 3
+    out_dir.mkdir(parents=True)
+    args, rows = parse_args(a.args), []
+    more = {"scenarios": names, **s}
+    with Stop("Stopping: the run at work stops its overseer and closes its game first, then the rest is left out.") as stop:
+        for i, name in enumerate(names):
+            if stop.asked:
+                rows.append({"scenario": name, "outcome": "not run", "reasons": ["stopped by hand"], "deaths": None})
+                continue
+            out = out_dir / f"{i + 1}-{name}.json"
+            say(f"--- {i + 1} of {len(names)}: {name}")
+            try:
+                stop.wait(popen(run_cmd(name, s, out, a.days, args)))
+            except OSError as e:
+                say(f"{name} could not be started: {e}")
+            rows.append(result_row(name, s, out))
+            write_json(out_dir / "batch.json", {**more, "runs": rows})      # (kept, whatever comes)
+        code = batch_end(rows, out_dir, more, "scenario")
+    if any(r.get("copy") for r in rows):
+        say(f'Each run left its copy of the save. To see them (and --delete them): '
+            f'python "{THIS}" clean --game-dir "{a.game_dir}"')
+    return code
+
+
+def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
+    """Several scenarios in one slot, one after another (--scenarios), or one
+    scenario on several slots at once, one process each (--scenario, --slots)."""
+    popen = popen or subprocess.Popen
+    names = [n for part in getattr(a, "scenarios", None) or [] for n in re.split(r"[,;\s]+", part) if n]
+    if names:
+        names = list(SCENARIOS) if names == ["all"] else names
+        bad = [n for n in names if n not in SCENARIOS]
+        if bad:
+            say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
+        elif a.scenario or a.slots or not (a.slot_dir and a.game_dir and a.save):
+            say("--scenarios needs --slot-dir, --game-dir and --save (and neither --scenario nor --slots)")
+        elif a.args and len(names) > 1:
+            say("--args goes with one scenario only: they are not the same for each")
+        else:
+            return one_slot(a, names, popen)
+        return 3
+    if not (a.scenario and a.slots):
+        say("batch needs --scenarios (one slot), or --scenario and --slots (several); see --help")
+        return 3
+    try:
+        slots = json.loads(Path(a.slots).read_text(encoding="utf-8-sig"))      # (PowerShell writes a BOM)
+    except (OSError, ValueError) as e:
+        say(f"--slots {a.slots}: {e}")
+        return 3
     if not isinstance(slots, list) or not slots or any(
             not isinstance(s, dict) or not all(s.get(k) for k in ("slot_dir", "game_dir", "save")) for s in slots):
         say('--slots needs a JSON list of {"slot_dir", "game_dir", "save"}')
@@ -701,39 +865,30 @@ def cmd_batch(a, popen=subprocess.Popen, sleep=time.sleep) -> int:
             say(f"--out-dir {a.out_dir}: refused: {why}")
             return 3
     out_dir.mkdir(parents=True)
-    runs = []
-    for i, s in enumerate(slots):
-        if i:
-            sleep(a.stagger)                     # not every game starting at once
-        out = out_dir / f"{i + 1}-{re.sub(r'[^A-Za-z0-9_-]+', '_', Path(s['slot_dir']).name)}.json"
-        cmd = [sys.executable, "-u", str(THIS), "run", "--scenario", a.scenario, "--slot-dir", s["slot_dir"],
-               "--game-dir", s["game_dir"], "--save", s["save"], "--out", str(out)]
-        days, args = s.get("days") or a.days, json.dumps(s["args"]) if s.get("args") else a.args
-        cmd += (["--days", str(days)] if days else []) + (["--args", args] if args else [])
-        log = out.with_suffix(".log").open("w", encoding="utf-8")
-        runs.append((s, out, popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
-        say(f"{s['slot_dir']}: started ({out.with_suffix('.log').name})")
-    results = []
-    for s, out, proc, log in runs:
-        while True:
-            try:
-                proc.wait()
+    runs, rows = [], []
+    with Stop("Stopping: each run was asked too, and closes its own game first.") as stop:
+        for i, s in enumerate(slots):
+            if i:
+                stop.pause(a.stagger, sleep)         # not every game starting at once
+            if stop.asked:
                 break
-            except KeyboardInterrupt:
-                say("Stopping: each run was asked too, and closes its own game first.")
-        log.close()
-        try:
-            r = json.loads(out.read_text(encoding="utf-8"))
-        except (OSError, ValueError) as e:
-            r = {"outcome": "void", "reasons": [f"no result was written ({type(e).__name__})"]}
-        results.append({"slot_dir": s["slot_dir"], "save": s["save"], "result": str(out), "outcome": r.get("outcome"),
-                        "reasons": r.get("reasons"), "chain": r.get("chain"), "deaths": len(r.get("deaths") or []),
-                        "deaths_by_cause": r.get("deaths_by_cause")})
-        say(f"{s['slot_dir']}: {str(r.get('outcome')).upper()}: {'; '.join(r.get('reasons') or [])}")
-    count = {k: sum(1 for r in results if r["outcome"] == k) for k in EXIT}
-    write_json(out_dir / "batch.json", {"scenario": a.scenario, "counts": count, "runs": results})
-    say(f"{a.scenario}: {count['pass']} pass, {count['fail']} fail, {count['void']} void ({out_dir / 'batch.json'})")
-    return 1 if count["fail"] else 2 if count["void"] else 0
+            out = out_dir / f"{i + 1}-{re.sub(r'[^A-Za-z0-9_-]+', '_', Path(s['slot_dir']).name)}.json"
+            log = out.with_suffix(".log").open("w", encoding="utf-8")
+            cmd = run_cmd(a.scenario, s, out, s.get("days") or a.days, s.get("args") or parse_args(a.args))
+            runs.append((s, out, popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
+            say(f"{s['slot_dir']}: started ({out.with_suffix('.log').name})")
+        for s, out, proc, log in runs:
+            stop.wait(proc)
+            log.close()
+            rows.append(result_row(a.scenario, s, out))
+        rows += [{"scenario": a.scenario, "slot_dir": s["slot_dir"], "outcome": "not run", "deaths": None,
+                  "reasons": ["stopped by hand"]} for s in slots[len(runs):]]
+        return batch_end(rows, out_dir, {"scenario": a.scenario}, "slot_dir")
+
+
+def cmd_clean(a) -> int:
+    import scenario_clean
+    return scenario_clean.main(a.game_dir, a.delete, print)
 
 
 def _keeper() -> int:
@@ -755,31 +910,64 @@ def _overseer(argv: list[str]) -> int:
     return overseer.main()
 
 
+BATCH_HELP = r"""Several scenarios one after another in one slot (a void or a fail does not stop the rest):
+
+    python brain\scenario_bench.py batch --scenarios smoke goblins stranded mood --slot-dir "D:\DF-AI-B" --game-dir "D:\DF-B" --save region4 --out-dir "D:\results"
+
+or one scenario on several slots at once:
+
+    python brain\scenario_bench.py batch --scenario goblins --slots slots.json --out-dir "D:\results"
+
+A table with pass, fail or void and the reason ends it. Ctrl+C once: the run at work
+stops its overseer and closes its game (a minute or two), and no other is started."""
+CLEAN_HELP = r"""The copies ("AI Run ...") the runs left in a game's save folder, with their sizes:
+
+    python brain\scenario_bench.py clean --game-dir "D:\DF-B"
+    python brain\scenario_bench.py clean --game-dir "D:\DF-B" --delete
+
+--delete deletes them for good, and only folders that carry the bench's own mark
+(ai-scenario.json, naming that very folder); none while that game or a run is on."""
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(errors="replace")
+        # a window shows every letter by itself; into a file or a pipe: UTF-8, not Windows' code page
+        if sys.stdout.isatty():
+            sys.stdout.reconfigure(errors="replace")
+        else:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if argv[:1] == ["_keeper"]:
         return _keeper()
     if argv[:1] == ["_overseer"]:
         return _overseer(argv[1:])
-    ap = argparse.ArgumentParser(description="Play a staged danger on a marked copy of a save, and judge it.")
+    raw = argparse.RawDescriptionHelpFormatter
+    ap = argparse.ArgumentParser(prog="scenario_bench.py", formatter_class=raw, description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("list", help="the scenarios")
     r = sub.add_parser("run", help="one scenario on one slot")
     d = sub.add_parser("dry-run", help="the whole run against a made-up game")
-    b = sub.add_parser("batch", help="the same scenario on several slots at once")
+    b = sub.add_parser("batch", help="several scenarios one after another in one slot, or one on several slots at once",
+                       formatter_class=raw, description=BATCH_HELP)
+    c = sub.add_parser("clean", help="list (or delete) the copies the runs left in a game's save folder",
+                       formatter_class=raw, description=CLEAN_HELP)
     for p in (r, d, b):
-        p.add_argument("--scenario", required=True, choices=list(SCENARIOS))
+        p.add_argument("--scenario", required=p is not b, choices=list(SCENARIOS))
         p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
-        p.add_argument("--args", help='the staging\'s arguments as JSON, e.g. {"count":3}')
+        p.add_argument("--args", help="the staging's arguments, e.g. count=3 or kind=fell,skill=mason (or JSON)")
+    b.add_argument("--scenarios", nargs="+", metavar="NAME", help="these, in this order, in one slot; all: every one")
+    b.add_argument("--slot-dir", help="with --scenarios: the DF-AI folder of the slot")
+    b.add_argument("--game-dir", help="with --scenarios: its Dwarf Fortress folder")
+    b.add_argument("--save", help="with --scenarios: the source save")
+    c.add_argument("--game-dir", required=True, help="the Dwarf Fortress folder whose save folder is looked at")
+    c.add_argument("--delete", action="store_true", help="delete them for good (without it: only the list)")
     r.add_argument("--slot-dir", required=True, help="the DF-AI folder of the slot")
     r.add_argument("--game-dir", required=True, help="its Dwarf Fortress folder")
     r.add_argument("--save", required=True, help="the source save: a folder name in the game's saves, or a full path")
     r.add_argument("--out", required=True, help="the result JSON")
     d.add_argument("--play", choices=["pass", "fail", "void"], default="pass")
     d.add_argument("--out")
-    b.add_argument("--slots", required=True, help="a JSON list of slots")
+    b.add_argument("--slots", help="with --scenario: a JSON list of slots")
     b.add_argument("--out-dir", required=True)
     b.add_argument("--stagger", type=float, default=30, help="seconds between two starts")
     try:
@@ -787,12 +975,11 @@ def main(argv=None) -> int:
     except SystemExit as e:
         return 3 if e.code else 0
     try:
-        if a.cmd != "list":
-            parse_args(a.args)
+        parse_args(getattr(a, "args", None))
     except ValueError as e:
         say(f"--args: {e}")
         return 3
-    return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch}[a.cmd](a)
+    return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch, "clean": cmd_clean}[a.cmd](a)
 
 
 if __name__ == "__main__":
