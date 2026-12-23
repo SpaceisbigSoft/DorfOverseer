@@ -93,6 +93,25 @@ def _():
     assert cycles(raised(), STEPS + [620], fate="here", offered=True)[0] == 620, "the old hold still ends it"
 
 
+@test("(0.106.2) a wild animal out of reach for the quiet days: down, alive or not; back in reach, invader or beast: up")
+def _():
+    marmot = {"id": 9, "name": "Giant Hoary Marmot", "animal": True, "can_reach_dwarves": True,
+              "distance_to_nearest_dwarf": 39, "layer": "upper_levels", "size": 27932}
+
+    def run(row, quiet=5, days_ago=4, **kw):
+        pack = [dict(row, id=i) for i in range(9, 14)]      # enough of them to raise it (wild_pack)
+        m = raised(threats=pack)
+        kw.setdefault("alarm_foes", {"watch": {str(i): "here" for i in range(9, 14)}, "n": 5, "lurk": 0})
+        m.quiet_cycles, m.last_great_tick = quiet, None
+        m.last_threat_tick = R.abs_tick(fort(STEPS[0])) - days_ago * 1200
+        return cycles(m, STEPS[:4], **kw)[0]
+    assert run(marmot) is not None
+    assert run(marmot, days_ago=0) is None and run(marmot, quiet=0) is None, "not yet quiet"
+    assert run(marmot, threats=[dict(marmot, id=i) for i in range(9, 14)]) is None, "they can reach them"
+    assert run(dict(marmot, great_danger=True)) is None and run(dict(marmot, invader=True)) is None
+    assert run(WERE) is None
+
+
 @test("any unread report, a hidden creature above, another enemy in reach or held off, a berserk dwarf: up")
 def _():
     other = dict(WERE, id=10, name="Bo, Cyclops")

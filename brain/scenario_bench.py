@@ -368,9 +368,10 @@ class Slot:
         self.console.close()
 
     def cycles(self) -> int:
-        """Rows the overseer wrote (one a full cycle in perf.jsonl, else its journal's)."""
+        """Rows the overseer wrote, one a full cycle (perf.jsonl alone: the journal's
+        rows counted before it exists made the difference negative, 23 Dec)."""
         n = 0
-        for f in list(self.rundir.glob("forts/*/perf.jsonl")) or list(self.rundir.glob("forts/*/journal*.jsonl")):
+        for f in self.rundir.glob("forts/*/perf.jsonl"):
             with f.open("rb") as h:
                 n += sum(1 for _ in h)
         return n
