@@ -24,7 +24,7 @@ import re
 from pathlib import Path
 
 from util import DAY_TICKS, YEAR_TICKS, date_tick
-from util import is_int as _int
+from util import as_dict as _d, is_int as _int
 
 FORMAT = 1
 MONTHS = ("Granite", "Slate", "Felsite", "Hematite", "Malachite", "Galena", "Limestone", "Sandstone", "Timber",
@@ -51,10 +51,6 @@ LEVEL_WORDS = {"tavern": "in the tavern", "library": "in the library", "temple":
                "tombs": "among the tombs", "dining": "on the dining level", "workshops": "on the workshop level",
                "bedrooms": "on the bedroom level", "barracks": "on the barracks level", "storage": "on the storage level",
                "farms": "on the farm level", "archery": "at the archery range"}
-
-
-def _d(x) -> dict:
-    return x if isinstance(x, dict) else {}
 
 
 def _l(x) -> list:
