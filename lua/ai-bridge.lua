@@ -1072,8 +1072,11 @@ local function main(args)
         return {ok = false, error = ('unknown command: %s (known: %s)'):format(
             tostring(name), table.concat(sorted_keys(COMMANDS), ', '))}
     end
+    -- (0.106) the features' on_load, once a map load or a reload of their file:
+    -- before a command that runs their code, else after (mapload: the gates first)
+    if name == 'act' or name == 'batch' or name == 'state' then features_sync() end
     local ok, result = xpcall(fn, debug.traceback, args)
-    features_sync()                      -- (0.106) the features' on_load, once a map load or a reload of their file
+    features_sync()
     if not ok then
         return {ok = false, error = tostring(result)}
     end

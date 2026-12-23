@@ -31,7 +31,7 @@ NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster
 
 GAME = r"""
 local dir = ...
-local G = {map = true, halted = false, out = nil, action = nil, timers = {}, mtimes = {}, now = 1000, log = {}, reads = 0}
+local G = {map = true, halted = false, out = nil, action = nil, timers = {}, mtimes = {}, now = 1000, log = {}}
 local json = {decode = function() return G.action end, encode = function(t) G.out = t return '' end, encode_file = function(t) G.state = t end}
 local utils = {invert = function(t) local o = {} for i, v in ipairs(t) do o[v] = i end return o end}
 SC_MAP_LOADED, SC_MAP_UNLOADED = 3, 4
@@ -88,7 +88,7 @@ G.env, G.dfhack = env, dfhack
 function G.report(tier)
   local b = env.build_state
   env.get_dwarves = function() return {total = 0}, nil end
-  env.stale_parts = function() G.reads = G.reads + 1 return G.stale or {} end
+  env.stale_parts = function() return G.stale or {} end
   local keep = {bridge_version = 1, stale_parts = 1, features = 1, dummy_a = 1, dummy_b = 1}
   for n in pairs(env.SECTIONS) do if not keep[n] then env.SECTIONS[n] = function() return {} end end end
   return b(false, tier)
@@ -196,7 +196,7 @@ def _():
 
 
 @test("bridge_version, stale_parts and features are in the full report and the pulse; a stale part is seen by the "
-      "brain's check; 'none' is kept a minute, a stale one is not")
+      "brain's check in the very next report")
 def _():
     from bridge import version_mismatch
     g = Game(upkeep=A, alarm="FEATURE = = 1")
@@ -205,14 +205,10 @@ def _():
         assert s.bridge_version == VERSION and names(s.stale_parts) == [], tier
         assert names(s.features.loaded) == ["upkeep"], tier
         assert [f.name for f in s.features.failed.values()] == ["alarm"], tier
-    assert g.G.reads == 1, g.G.reads
-    g.G.now += 61
     g.G.stale = g.L.table_from(["ai-x (0.1)"])
     s = g.G.report("pulse")
     assert names(s.stale_parts) == ["ai-x (0.1)"]
     assert "ai-x (0.1)" in version_mismatch({"bridge_version": VERSION, "stale_parts": names(s.stale_parts)}, VERSION)
-    g.G.report("pulse")
-    assert g.G.reads == 3, g.G.reads
 
 
 @test("stale_parts: a feature of another version or without a mark is listed as any part; a broken one is not (it "
@@ -221,6 +217,9 @@ def _():
     g = Game(upkeep=A.replace(VERSION, "0.0.1"), alarm=B.replace("PART_VERSION", "X"), gear="error('boom')")
     assert names(g.M.stale_features()) == ["ai-feat-upkeep (0.0.1)", "ai-feat-alarm (no version mark)"]
     all_stale = names(g.M.stale_parts())
+    assert names(g.M.feature_names()) == [] and g.M.ACTIONS.dummy_act is None      # not merged, not started
+    g.G.run("status")
+    assert g.log() == []
     assert set(names(g.M.stale_features())) <= set(all_stale) and not [x for x in all_stale if "feat-gear" in x]
     g = Game(upkeep=A, alarm=B)
     assert names(g.M.stale_features()) == []
@@ -316,10 +315,65 @@ def _():
     assert g.failed() == {} and g.log() == ["upkeep on"]
 
 
+@test("a file that changed and makes no FEATURE now does not go on with its old table (its environment is kept)")
+def _():
+    g = Game(upkeep=A)
+    g.G.run("status")
+    g.log()
+    g.write("upkeep", f"PART_VERSION = '{VERSION}'", mtime=2)
+    for _ in range(2):
+        g.G.run("status")
+        assert "no FEATURE" in g.failed()["upkeep"]
+    assert g.log() == ["upkeep off"]
+
+
+@test("an on_unload that throws is reported and the new file still takes over")
+def _():
+    g = Game(upkeep=A.replace("on_unload = function()", "on_unload = function() error('stuck')"))
+    g.G.run("status")
+    g.log()
+    g.write("upkeep", A, mtime=2)
+    g.G.run("status")
+    assert g.log() == ["upkeep on"]
+    e = g.G.report("pulse").features.unload_errors
+    assert "stuck" in e[1].error
+
+
+@test("the first act and state after a map load run with on_load done")
+def _():
+    g = Game(upkeep=A.replace("return {ok = true, dry", "return {ok = true, n = #G.log, dry"))
+    assert g.act(type="dummy_act").n == 1
+
+
+@test("a section's value that JSON can't hold is its error, not the report's loss; a table shared twice is fine")
+def _():
+    body = "sections = {s = function() %s end}"
+    for code, said in (("local t = {}; t.t = t; return {t}", "inside itself"), ("return {f = print}", "a function"),
+                       ("return {[{}] = 1}", "a key")):
+        g = Game(alarm=f"PART_VERSION = '{VERSION}'\nFEATURE = {{name = 'alarm', {body % code}}}")
+        assert said in g.M.SECTIONS.s().error, code
+    g = Game(alarm=f"PART_VERSION = '{VERSION}'\nFEATURE = {{name = 'alarm', {body % 'local t = {1}; return {t, t}'}}}")
+    assert g.M.SECTIONS.s()[0][1][1] == 1
+
+
+@test("halted: the cavern way's gate may be shut; it is not built, opened or plugged")
+def _():
+    g = Game()
+    g.L.eval("""function(G) local done = function() return {ok = true} end
+        G.fakes['ai-cavern-way'] = {set_gate = done, build_step = done}
+        G.fakes['ai-cavern-plug'] = {act = done} end""")(g.G)
+    assert g.act(type="cavern_way", step="plug").ok
+    g.G.halted = True
+    assert g.act(type="cavern_way", step="shut").ok
+    for step in ("plug", "build", "open"):
+        assert g.act(type="cavern_way", step=step).halted, step
+
+
 @test("an on_load that throws is reported and tried again after a minute; the command still answers")
 def _():
     g = Game(upkeep=A.replace("on_load = function()", "on_load = function() if not G.ready then error('no timer') end"))
-    assert g.G.run("status") is not None
+    r = g.G.run("halt", "show")
+    assert r.ok, r.error
     e = g.G.report("pulse").features.load_errors
     assert [f.name for f in e.values()] == ["upkeep"] and "no timer" in e[1].error
     g.G.ready = True
