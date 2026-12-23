@@ -257,7 +257,7 @@ ACTIONS = {
             table.insert(ids, n)
         end
         if #ids == 0 then return reject('insane_water: no unit ids') end
-        return reqscript('ai-insane').water({units = ids}, a.dry_run == true)
+        return reqscript('ai-insane').water({units = ids, catatonic = a.catatonic}, a.dry_run == true)
     end,
     -- (item3) a killer among the fort's own locked away in a cell (lua/ai-killers.lua)
     killer_cell = function(a)
@@ -874,7 +874,7 @@ for _, name in ipairs({
     -- (0.105.40) world cleanup: each dry run counts and returns before it removes anything
     'cleanup_items', 'cleanup_units', 'cleanup_spatter', 'cleanup_dead_units',
     'insane_guard',   -- (0.105.40b) its dry run counts the doors and changes nothing
-    'insane_water',   -- (item7) its dry run names who is due and sets no timer
+    'insane_water',   -- (item7) its dry run names who is due
     'killer_cell',    -- (item3) its dry run finds the rooms and changes nothing
     'shelter_pick', 'squad_station',   -- (0.105.45) each dry run checks and changes nothing
     'stuck_reset',    -- (0.105.45) its dry run counts the lever's pull jobs and changes nothing

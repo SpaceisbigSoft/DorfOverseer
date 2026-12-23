@@ -9,6 +9,9 @@ kill_target_ok / insane_own: no switch turns that off). Here:
   cell_berserk    a loose berserk dwarf goes to a cell of the killers' (the
                   AI's burrow, its doors locked once they are alone in it:
                   lua/ai-killers-cell.lua) instead of getting a squad sent
+  note_cycle      (0.107.1) one the game's own look shut away within ticks (section
+                  insane_spared.mad: a were vault, else a locked room) is no hazard
+                  any more: no alarm, no cell asked for, no training put off
   a note          what keeps the others apart from them now (the alarm, the cell)
 An AI order already out that names one is cleared by the game's own sweep
 (lua/ai-feat-safety.lua) and by planner_military_weres.were_spare_rules
@@ -56,14 +59,16 @@ def insane_ids(s: dict) -> set:
     out = {r["id"] for r in _l(_d(s.get("insane")).get("list"))
            if isinstance(r, dict) and _int(r.get("id"))
            and str(r.get("kind") or r.get("mood") or "").lower() in INSANE_KINDS}
-    return out | {b["id"] for b in _l(_d(s.get("hazards")).get("berserk"))
+    h = _d(s.get("hazards"))
+    return out | {b["id"] for b in _l(h.get("berserk")) + _l(h.get("berserk_held"))
                   if isinstance(b, dict) and _int(b.get("id")) and not b.get("changed")}
 
 
 def berserk_rows(s: dict) -> list:
     """The loose or held berserk dwarves: [{id, name}]."""
     out = {}
-    for r in _l(_d(s.get("hazards")).get("berserk")):
+    h = _d(s.get("hazards"))
+    for r in _l(h.get("berserk")) + _l(h.get("berserk_held")):
         if isinstance(r, dict) and _int(r.get("id")) and not r.get("changed"):
             out[r["id"]] = r
     for r in _l(_d(s.get("insane")).get("list")):
@@ -121,7 +126,9 @@ def _alarm_words(s: dict, proposals: list) -> str:
     return "THE ALARM IS NOT UP"
 
 
-def _held_words(s: dict, c: dict, asked: bool) -> str:
+def _held_words(s: dict, c: dict, asked: bool, where: str | None = None) -> str:
+    if where:
+        return "walled in, fed and watered" if where == "vault" else "locked in a room, fed and watered"
     if c.get("locked"):
         return "locked in a cell"
     if c:
@@ -132,7 +139,9 @@ def _held_words(s: dict, c: dict, asked: bool) -> str:
 def cell_berserk(s: dict, memory, proposals: list, now_s: float | None = None) -> bool:
     """Each loose berserk dwarf put with the killers' cells. The action's list
     is the whole list (one left out is let out), so the ones held stay on it."""
-    rows = berserk_rows(s)
+    from planner_military_weres import held_mad_ids
+    away = held_mad_ids(s) - set(_cells(s))          # (one in a room is on the cells' own list, and stays on it)
+    rows = [r for r in berserk_rows(s) if r["id"] not in away]
     k = s.get("killers")
     if not rows or not isinstance(k, dict) or k.get("error") or not isinstance(k.get("cells"), list):
         return False             # (the cells unread: a list made blind would let the killers out)
@@ -183,15 +192,46 @@ def spare_rule(s, ctx, proposals, notes) -> None:
     notes[:] = [n.replace(SQUADS_SENT, "no squad is sent after them (the insane are never killed)")
                 for n in notes if not SENT_WORDS.search(n)]
     cells, alarm = _cells(s), _alarm_words(s, proposals)
+    where = {r.get("id"): r.get("held") for r in _l(_d(s.get("insane_spared")).get("mad")) if isinstance(r, dict)}
     for r in rows[:5]:
         c = _d(cells.get(r["id"]))
+        if where.get(r["id"]):
+            notes.append(f"{r.get('name') or 'a dwarf'} has gone berserk: never a target; "
+                         f"{_held_words(s, c, asked, where[r['id']])}, for good (DF has no cure)")
+            continue
         notes.append(f"{r.get('name') or 'a dwarf'} has gone berserk: never a target; kept apart by: {alarm}; "
                      f"{_held_words(s, c, asked)}")
+
+
+def note_cycle(s, memory, cfg) -> None:
+    """The ones shut away taken off the hazards' list (kept as berserk_held)."""
+    from planner_military_weres import held_mad_ids
+    h, away = _d(s.get("hazards")), held_mad_ids(s)
+    rows = h.get("berserk")
+    if not away or not isinstance(rows, list):
+        return
+    h["berserk_held"] = [b for b in rows if _d(b).get("id") in away]
+    h["berserk"] = [b for b in rows if _d(b).get("id") not in away]
+
+
+def hold_rule(s, ctx, proposals, notes) -> None:
+    """The game's own look follows the setting."""
+    have, cfg = _d(s.get("insane_spared")).get("mad_on"), _d(getattr(ctx, "cfg", None))
+    want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", True))
+    if isinstance(have, bool) and have != want:
+        from planner_core import Proposal
+        proposals.append(Proposal("berserk_hold", {"type": "berserk_hold", "on": want},
+                                  "whoever goes berserk is shut away unhurt by the game's own look: "
+                                  + ("on" if want else "off") + " as the setting has it", 2))
 
 
 FEATURE = {
     "name": "safety",
     "config": CONFIG,
-    "rules": [("safety", _strip), ("filter", spare_rule)],
+    "rules": [("safety", _strip), ("safety", hold_rule), ("filter", spare_rule)],
+    "classes": {"berserk_hold": "defence"},
+    "words": {"berserk_hold": "whoever goes berserk shut away"},
+    "themes": {"berserk_hold": "the berserk kept from the others"},
+    "note_cycle": note_cycle,
     "sections": {"insane_spared": {}},
 }

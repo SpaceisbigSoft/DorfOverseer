@@ -44,6 +44,7 @@ def watch_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on},
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
+    inside = [x for x in inside if not x.get("mad")]     # (0.107.1: berserk, in there for good)
     if not inside:
         return
     over = in_danger(phase_now(s)) is False or v.get("danger") is False      # (either one read)

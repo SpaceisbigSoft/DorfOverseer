@@ -784,6 +784,16 @@ local function vault_move(u, v, t)
     return false
 end
 
+-- (0.107.1) the fort's own gone berserk, living (ai-feat-weres mad_look)
+function mad_own()
+    local out, B = {}, df.mood_type.Berserk
+    for _, u in ipairs(df.global.world.units.active) do
+        if u.mood == B and not dfhack.units.isDead(u) and u.civ_id == df.global.plotinfo.civ_id
+                and (dfhack.units.isOwnGroup(u) or dfhack.units.isCitizen(u, true)) then table.insert(out, u) end
+    end
+    return out
+end
+
 function vault_rescue()
     local U = reqscript('ai-util')
     local d = U.site_get(VAULT_KEY, {})
@@ -804,7 +814,8 @@ function vault_rescue()
         if not tick or tick > t then tick, r.tick, dirty = t, t, true end        -- (unread, or a clock gone back: from now)
         local gone = not u or dfhack.units.isDead(u)
         local stay = t - tick
-        if v and not (u and not gone and vault_changed(u)) and
+        local mad = r.mad and not gone and u.mood == df.mood_type.Berserk     -- (0.107.1) stays (ai-feat-weres)
+        if v and not mad and not (u and not gone and vault_changed(u)) and
                 (stay >= VAULT_STAY + VAULT_FRESH or not fresh and (gone or over or stay >= VAULT_STAY)) then
             local out = true
             if not gone and vault_at(u, v) then out = vault_move(u, v, t) end

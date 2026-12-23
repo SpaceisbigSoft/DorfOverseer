@@ -33,7 +33,7 @@ from digest import _d, _l
 from planner_core import Proposal, can_fight
 
 __all__ = ["were_name", "were_threat_rows", "were_beasts", "were_ids", "were_alert", "were_spare_rules",
-           "sealed_were_ids", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
+           "sealed_were_ids", "held_mad_ids", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
 
 # DF's readable name of a were in beast form: "<name>, Wereskink",
 # "<name>, Werellama Child", "<name>, Werepanther Bowman"
@@ -58,9 +58,19 @@ def sealed_were_ids(s: dict) -> set:
             if isinstance(x, dict) and x.get("sealed") is True and x.get("locked") and isinstance(x.get("id"), int)}
 
 
+def held_mad_ids(s: dict) -> set:
+    """(0.107.1) The berserk dwarves shut away unhurt by the game's own look (section
+    `insane_spared`, lua/ai-feat-safety.lua mad_look): in a walled cell or a locked room."""
+    if "insane_spared" in _d(s.get("_errors")):
+        return set()
+    return {r["id"] for r in _l(_d(s.get("insane_spared")).get("mad"))
+            if isinstance(r, dict) and r.get("held") in ("vault", "cell") and isinstance(r.get("id"), int)}
+
+
 def loose_berserk(s: dict) -> list:
-    """(R30b) The hazards' berserk rows but the weres sealed in their cells."""
-    sealed = sealed_were_ids(s)
+    """(R30b) The hazards' berserk rows but the weres sealed in their cells, and
+    (0.107.1) the berserk dwarves shut away."""
+    sealed = sealed_were_ids(s) | held_mad_ids(s)
     return [b for b in _l(_d(s.get("hazards")).get("berserk"))
             if isinstance(b, dict) and not (b.get("id") in sealed)]
 

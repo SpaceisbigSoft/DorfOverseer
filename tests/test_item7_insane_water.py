@@ -177,7 +177,7 @@ def _():
     i = cat.index("    insane_water = function(a)")
     body = cat[i:cat.index("\n    end,", i)]
     assert "reject('insane_water: units is a list of unit ids')" in body and "math.tointeger" in body
-    assert "reqscript('ai-insane').water({units = ids}, a.dry_run == true)" in body, body
+    assert "reqscript('ai-insane').water({units = ids, catatonic = a.catatonic}, a.dry_run == true)" in body, body
     assert "'insane_water',   -- (item7)" in cat
     assert "insane_water =" not in (ROOT / "lua" / "ai-bridge-halted.lua").read_text(encoding="utf-8").split("RELEASE_WHILE_HALTED = {")[1].split("}")[0], "runs while halted"
     need_lua()
@@ -249,8 +249,10 @@ def _():
     assert len(w) == 1 and w[0].action == {"type": "insane_water", "units": [7]}, props
     why = w[0].reason
     for bit in ("Urist7 (melancholy, thirst 41000", "DF lets no insane dwarf drink or eat", "directly through DFHack",
-                "full-heal", "insane_water False", "never a berserk, catatonic or sane dwarf"):
+                "full-heal", "insane_water False", "never a berserk or sane dwarf"):          # (0.107.1: the catatonic too)
         assert bit in why, (bit, why)
+    assert "never a berserk, catatonic or sane dwarf" in [
+        p for p in run_rule(s, safety_catatonic_on=False)[0] if p.rule == "insane_water"][0].reason
     assert "insane_water" in EMERGENCY and "insane_water" in NO_COOLDOWN and "insane_water" in LIMIT_EXEMPT
     n = notes[0]
     assert "thirst 41000" in n and "hunger 100" in n and "sets their thirst back to 0 directly through DFHack" in n, n
@@ -261,8 +263,11 @@ def _():
 def _():
     s = state({"list": [row(1, "melancholy", 39000, 64000), row(2, "berserk", 70000, 90000),
                         row(3, "catatonic", 70000, 90000)], "locks": 0})
-    props, _ = run_rule(s)
+    props, _ = run_rule(s, safety_catatonic_on=False)
     assert not [p for p in props if p.rule == "insane_water"], props
+    props, _ = run_rule(s)                       # (0.107.1) the catatonic one is, and only he
+    assert [p.action for p in props if p.rule == "insane_water"] == [
+        {"type": "insane_water", "units": [3], "catatonic": True}], props
     # settings below the bridge's floor: the bridge's bars hold
     s = state({"list": [row(1, "raving", 30000, 0)], "locks": 0, "water_thirst": 40000, "water_hunger": 65000})
     props, _ = run_rule(s, insane_water_thirst=20000)
@@ -328,7 +333,7 @@ def _():
     ex = {"types": set(), "release_all": False, "release_ids": set(), "squad_attack": False}
     act, words = PT._remedy_old({"id": 1, "reason": "insane", "insane": "raving", "timer": 41000}, {}, cfg, ex)
     assert act is None and "sets their thirst back to 0 directly through DFHack from 40000" in words, words
-    act, words = PT._remedy_old({"id": 1, "reason": "insane", "insane": "catatonic", "timer": 41000}, {}, cfg, ex)
+    act, words = PT._remedy_old({"id": 1, "reason": "insane", "insane": "catatonic", "timer": 41000}, {}, dict(cfg, safety_catatonic_on=False), ex)
     assert "nothing makes them drink" in words, words
     cfg["insane_water"] = False
     act, words = PT._remedy_old({"id": 1, "reason": "insane", "insane": "raving", "timer": 41000}, {}, cfg, ex)

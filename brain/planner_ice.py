@@ -31,6 +31,8 @@ While it is ice season (`_ice_rule`):
   * ice_shore_well: a well project still being dug on a shore (its summary's
     `shore`) is cancelled; a new well goes inside only (planner_wells reads
     ice_season for its inside_only).
+    (0.107.1) the ponds and streams farther out too (far_water), where the wood
+    cutters go; `safety_ice_far_on` False: only within 60 tiles, as before;
 Nothing here touches a zone the player made: only the AI's own (its site
 record), and only those on outside tiles.
 """
@@ -38,9 +40,14 @@ record), and only those on outside tiles.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import PLANNER_CONFIG, Proposal
+from planner_core import LIMIT_EXEMPT, PLANNER_CONFIG, Proposal
 
-__all__ = ["FREEZE", "ice_season", "_ice_rule"]
+LIMIT_EXEMPT.add("ice_traffic")          # (0.107.1) one call a week at most: it takes no soldier's or miner's slot
+
+__all__ = ["FREEZE", "ice_season", "far_water", "_ice_rule"]
+
+FAR_KINDS = ("pool", "pond", "lake", "brook", "river", "ice", "surface")      # never a cavern's or magma
+FAR_RADIUS = 120          # the bridge's own limit (act_restrict_water)
 
 FREEZE = 10000          # DF's freezing point (Urist degrees)
 
@@ -84,6 +91,31 @@ def _water_zone_rows(f: dict) -> list:
             and z.get("water") != "gone"]
 
 
+def far_water(s: dict, cfg: dict) -> dict | None:
+    """(0.107.1) The ponds and streams under the sky past the fort's own water
+    traffic (60 tiles round its middle): {x, y, levels, radius}, None when there is
+    none. B, 26 Obsidian y253: a woodcutter drowned in a pond 75 tiles from the gate
+    as the ice went; the nearest water of that map is 63 tiles off, so no tile of any
+    had ever been restricted there. The bridge takes a radius up to 120."""
+    if not cfg.get("safety_ice_far_on", True):
+        return None
+    from planner_water_facts import WATER_TRAFFIC_RADIUS
+    w = _d(s.get("water"))
+    mid = _d(w.get("middle"))
+    if not (_num(mid.get("x")) and _num(mid.get("y")) and _num(mid.get("z_high"))):
+        return None
+    levels = set()
+    for b in _l(w.get("waters")):
+        n = _d(_d(b).get("nearest"))
+        if not isinstance(b, dict) or b.get("kind") not in FAR_KINDS or not isinstance(b.get("z2"), int):
+            continue
+        if not (isinstance(n.get("x"), int) and isinstance(n.get("y"), int)) or b["z2"] < mid["z_high"] - 12:
+            continue
+        if WATER_TRAFFIC_RADIUS < max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])) <= FAR_RADIUS:
+            levels.add(b["z2"])
+    return {"x": mid["x"], "y": mid["y"], "levels": sorted(levels, reverse=True), "radius": FAR_RADIUS} if levels else None
+
+
 def _ice_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     on, why = ice_season(s, memory, cfg)
     if not on:
@@ -111,8 +143,12 @@ def _ice_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     from planner_wells import _water_traffic_rule
     tmp: list = []
     _water_traffic_rule(s, tmp)
-    if tmp:
-        act = dict(tmp[0].action)
+    far = far_water(s, cfg)
+    if tmp or far:
+        act = dict(tmp[0].action) if tmp else {"type": "restrict_water", "levels": [], "x": far["x"], "y": far["y"]}
+        if far:
+            act["levels"] = sorted(set(act["levels"]) | set(far["levels"]), reverse=True)[:9]
+            act["radius"] = far["radius"]
         proposals[:] = [p for p in proposals if p.rule != "water_traffic"]
         proposals.append(Proposal("ice_traffic", act,
                                   f"{why}: the water near the surface freezes soon: restrict traffic over it "

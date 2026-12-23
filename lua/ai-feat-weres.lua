@@ -37,6 +37,9 @@ PART_VERSION = '0.107.0'
 --   * the let-outs run while the AI is halted; nobody is put in then.
 -- One in beast form is let out by nothing (he is no danger to himself).
 --
+-- (0.107.1) One gone berserk goes into a ready vault too (mad_look, ai-feat-safety's
+-- beat) and stays, fed (`mad` on the record): never killed.
+--
 -- No vault ready: ai-threats' moon_cell takes the rest (a drawbridge cell,
 -- else a room with a door), called from here every beat, not once a day.
 --
@@ -79,6 +82,9 @@ end
 -- --- what is asked of the game (tests replace these) --------------------------------
 GAME = GAME or {}
 GAME.tick = function() return df.global.cur_year * YEAR + df.global.cur_year_tick end
+GAME.mad = function() return W().mad_own() end
+GAME.still_mad = function(u) return u.mood == df.mood_type.Berserk end
+GAME.calm = function(u) return reqscript('makeown').remove_from_conflict(u) end
 GAME.year_tick = function() return df.global.cur_year_tick end
 GAME.reported_phase = function() return df.global.world.world_data.moon_phase end
 GAME.halted = function() return reqscript('ai-status').is_halted() == true end
@@ -280,7 +286,7 @@ function kept_ids()
     local d = load_state()
     for uid, r in pairs(d.inside) do
         local v = d.vaults[r.key]
-        if v and v.phase ~= 'open' and not due(r.tick) then
+        if v and v.phase ~= 'open' and (r.mad or not due(r.tick)) then
             for _, id in ipairs({tonumber(uid), table.unpack(type(r.babies) == 'table' and r.babies or {})}) do
                 local u = GAME.find(id)
                 if u and at(u, v) then out[id] = true end
@@ -432,10 +438,43 @@ function put_in(d, uid, u, list, t)
     d.rested[uid] = nil
     local key = nearest_ready(d, u)
     if not key then return nil, 'no vault ready' end
+    return enter(d, uid, u, key, list, t)
+end
+
+-- the berserk: {id = true or why not}
+function mad_look()
+    local out, list = {}, GAME.mad()
+    if #list == 0 then return out end
+    local okh, halted = pcall(GAME.halted)
+    local oka, allowed = pcall(GAME.allowed)
+    local t, d = GAME.tick(), load_state()
+    for _, u in ipairs(list) do
+        local uid, why = tostring(u.id), nil
+        local r = d.inside[uid]
+        local v = r and d.vaults[r.key]
+        local okc, bound = pcall(function() return u.flags1.caged or u.flags1.chained end)
+        if v and at(u, v) and shut(v) ~= false then
+            if not r.mad then r.mad = true; save_state(d) end
+        elseif not okh or halted or not (oka and allowed) then why = 'halted or the cells off'
+        elseif not okc or bound then why = 'caged or chained'
+        else
+            local key = nearest_ready(d, u)
+            if key then
+                pcall(GAME.calm, u)
+                local ok, err = enter(d, uid, u, key, {}, t, true)
+                why = not ok and err or nil
+            else why = 'no vault ready' end
+        end
+        out[u.id] = why or true
+    end
+    return out
+end
+
+function enter(d, uid, u, key, list, t, mad)
     local v = d.vaults[key]
     -- the record first, and read back: it alone gets them out again if this watcher
     -- stops (ai-werecells vault_rescue). Not written: nobody goes in
-    local rec = {key = key, tick = t, babies = {}}
+    local rec = {key = key, tick = t, babies = {}, mad = mad}
     local from = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     d.inside[uid] = rec
     local put = save_state(d)
@@ -464,10 +503,14 @@ function put_in(d, uid, u, list, t)
             table.insert(rec.bring, b.id)
         end
     end
+    for _, b in ipairs(mad and babies_of(u.id, GAME.citizens()) or {}) do
+        local p = way_out_tile(v)
+        if p and at(b, v) then move(b, p) end
+    end
     mirror(uid, key, t, u, d)
     save_state(d)
     watch().counts.put_in = watch().counts.put_in + 1
-    say('in', unit_name(u) .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
+    say('in', unit_name(u) .. (mad and ', berserk' or '') .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
     return true
 end
 
@@ -510,6 +553,10 @@ end
 local function out_reason(r, u, p, t)
     if not u or is(dfhack.units.isDead, u) then return 'dead or gone' end
     if changed(u) then return nil end
+    if r.mad then
+        local ok, yes = pcall(GAME.still_mad, u)
+        return ok and yes == false and 'no longer berserk' or nil
+    end
     r.tick = tonumber(r.tick) or t
     if t < r.tick then r.tick = t end                    -- (a clock gone back: counted from now)
     if t - r.tick >= STAY_MAX then return 'the time limit' end
@@ -924,7 +971,9 @@ function pass()
         if slow then
             -- one for each cursed, one over for the next bite, one for each hit; the brain's early wish at least
             local need = #curse > 0 and #curse + 1 or 0
-            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))), curse[1], t)
+            local mads = 0
+            for _, r in pairs(d.inside) do mads = mads + (r.mad and 1 or 0) end
+            build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))) + mads, curse[1], t)
         end
     end
     if slow then lower_bridges(d) end
@@ -944,7 +993,7 @@ local function rescue()
     local p = phase_now()
     for uid, r in pairs(d.inside) do
         local v = d.vaults[r.key]
-        if v and (danger(p) == false or t - (r.tick or 0) >= STAY_MAX) then
+        if v and not r.mad and (danger(p) == false or t - (r.tick or 0) >= STAY_MAX) then
             local u = GAME.find(tonumber(uid))
             if not (u and changed(u)) then
                 pcall(let_out, d, uid, 'the watcher failed', t)
@@ -1049,7 +1098,7 @@ function act_open(a)
     if next(d.inside) == nil then return {ok = false, rejected = true, nothing_to_do = true, error = 'nobody is in a vault'} end
     local p = phase_now()
     local t = GAME.tick()
-    local function due(r) return a.force == true or danger(p) == false or t - (tonumber(r.tick) or t) >= STAY_MAX end
+    local function due(r) return a.force == true or not r.mad and (danger(p) == false or t - (tonumber(r.tick) or t) >= STAY_MAX) end
     local n = 0
     for _, r in pairs(d.inside) do if due(r) then n = n + 1 end end
     if n == 0 then
@@ -1062,7 +1111,7 @@ function act_open(a)
         local u = GAME.find(tonumber(uid))
         local r = d.inside[uid]
         if u and changed(u) then table.insert(out.kept, unit_name(u) .. ' (in beast form)')
-        elseif not due(r) then table.insert(out.kept, (u and unit_name(u) or uid) .. ' (the full moon is up)')
+        elseif not due(r) then table.insert(out.kept, (u and unit_name(u) or uid) .. (r.mad and ' (berserk)' or ' (full moon)'))
         elseif let_out(d, uid, 'asked for', t) then table.insert(out.released, u and unit_name(u) or uid)
         else table.insert(out.kept, (u and unit_name(u) or uid) .. ' (the wall is coming down)') end
     end
@@ -1110,7 +1159,7 @@ function report()
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,
-                                  babies = #(r.babies or {}), changed = u and changed(u) or nil, shut = holds(uid, u)})
+                                  babies = #(r.babies or {}), mad = r.mad, changed = u and changed(u) or nil, shut = holds(uid, u)})
     end
     for key, v in pairs(d.vaults) do
         if #out.rows < 12 then table.insert(out.rows, {key = key, phase = v.phase, why = v.why, days = okt and (t - (v.tick or t)) // 1200 or nil}) end

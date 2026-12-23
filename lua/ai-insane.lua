@@ -64,8 +64,9 @@
 -- 12 melancholy and raving dwarves to thirst in one night beside drink. So the
 -- one way left is DFHack's own, as its full-heal script does it: the unit's
 -- counters2.thirst_timer and hunger_timer set back to 0. Kept narrow: only the
--- fort's own melancholy and raving dwarves (never a berserk one, never a sane
--- one, never a catatonic one: that is the player's to choose), only once the
+-- fort's own melancholy and raving dwarves (never a berserk
+-- one here (one shut in a cell: ai-killers, ai-feat-weres), never a sane one; a
+-- catatonic one with o.catatonic, 0.107.1), only once the
 -- thirst reaches WATER_THIRST (DF: dehydrated at 50000, dead at 75000) or the
 -- hunger WATER_HUNGER (hungry 50000, starving 75000), and only the timer that
 -- is due. It is a direct change of the game's numbers, not a DF job: the
@@ -95,7 +96,7 @@ RISK_LONGTERM = 25000 -- (DF wiki, Stress) long-term stress "stressed" and up: l
 RISK_CATEGORY = 2     -- ...while unhappy or worse (getStressCategory 0-2)
 RISK_MAX = 12
 -- (item7) water and food for the insane (water(): DFHack's full-heal way)
-WATERED = {melancholy = true, raving = true}   -- the kinds kept alive (never berserk; catatonic: the player's choice)
+WATERED = {melancholy = true, raving = true}   -- the kinds kept alive (never berserk; catatonic: only when asked, o.catatonic)
 WATER_THIRST = 40000  -- thirst_timer at or past this: set back to 0 (DF: dehydrated 50000, dies 75000)
 WATER_HUNGER = 65000  -- hunger_timer at or past this: set back to 0 (DF: hungry 50000, starving 75000)
 DEHYDRATED = 50000
@@ -771,7 +772,7 @@ function report()
         row.thirst, row.hunger = th, hu
         if th and th >= DEHYDRATED then row.dehydrated = true end
         if hu and hu >= STARVING then row.starving = true end
-        if WATERED[e.kind] and ((th and th >= WATER_THIRST) or (hu and hu >= WATER_HUNGER)) then row.water_due = true end
+        if (WATERED[e.kind] or e.kind == 'catatonic') and ((th and th >= WATER_THIRST) or (hu and hu >= WATER_HUNGER)) then row.water_due = true end
         local w = st.water[tostring(u.id)]
         if type(w) == 'table' then
             row.watered = w.n or 0
@@ -791,7 +792,7 @@ function report()
     if #insane >= MAX_ROWS then
         for _, e in ipairs(insane_units(false)) do
             local u = e.u
-            if not listed[u.id] and WATERED[e.kind] then
+            if not listed[u.id] and (WATERED[e.kind] or e.kind == 'catatonic') then
                 local th, hu = needs_of(u)
                 if (th and th >= WATER_THIRST) or (hu and hu >= WATER_HUNGER) then
                     local w = st.water[tostring(u.id)]
@@ -881,7 +882,7 @@ function water(o, dry)
             local th, hu = needs_of(u)
             local thirsty = th ~= nil and th >= WATER_THIRST
             local hungry = hu ~= nil and hu >= WATER_HUNGER
-            if not WATERED[e.kind] then
+            if not (WATERED[e.kind] or (e.kind == 'catatonic' and o.catatonic == true)) then
                 if want then table.insert(skipped, {id = u.id, why = e.kind .. ': not watered by the AI'}) end
             elseif not (thirsty or hungry) then
                 if want then
