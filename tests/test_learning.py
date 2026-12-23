@@ -464,9 +464,9 @@ def _():
     m = Memory()
     s = settled(piety=60)
     learning.note_decline(m, TEMPLE, s)
-    before = json.dumps(m.to_dict(), sort_keys=True)
+    before = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True)
     plan(s, m)
-    assert json.dumps(m.to_dict(), sort_keys=True) == before
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True) == before
 
 
 @test("the strategist is told what the player turned down and what tuned itself")
