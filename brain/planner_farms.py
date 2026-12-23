@@ -10,6 +10,7 @@ import math
 from culture import layout_style, new_history, profile_from
 from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
+from planner_farms_supply import ban_due, brew_plants_low, farms_on, lift_factor, mode_rule
 
 __all__ = ["drink_short", "_crop_rules", "farm_plots_live", "crops_owned", "drink_known_short", "_farm_crops_rule", "_kitchen_rule", "_seed_reserve_rule", "_fishery_rule", "_dairy_rule", "_eggs_rule", "drink_below_target", "drink_crisis", "drink_target_per_dwarf", "crisis_brew_room", "brew_jobs_open", "farm_target", "thirsty_farm_extra", "_farm_rule", "drink_swap_wanted"]
 
@@ -143,6 +144,7 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     plots = farm_plots_live(s)
     if not plots:
         return
+    mode_rule(s, cfg, proposals)                  # (0.106) the bridge's switch follows farms_on
     if memory.farm_crops_player:
         # (0.105.7 review) the player switched autofarm back on: theirs
         return
@@ -151,7 +153,7 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     drink = int(_d(s.get("stocks")).get("drink") or 0)
     # (0.105.7 review) unknown drink (a failed stocks section) isn't short:
     # it read as 0 and made the rule urgent
-    short = drink_known_short(s, cfg)
+    short = drink_known_short(s, cfg) or brew_plants_low(s, cfg)      # (0.106) and before it is
     dead = [p for p in plots if p.get("dead")]
     # (0.105.7 review) said once a season, not every cycle
     season_key = f"{_d(s.get('date')).get('year')}-{_d(s.get('date')).get('season')}"
@@ -161,7 +163,8 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         notes.append(f"{len(dead)} {where} plot(s) can grow nothing the fort has seeds of, in any season "
                      "(DF offers only \"Leave fallow\"): underground crops need underground plots")
     idle = [p for p in plots if not p.get("dead") and int(p.get("options") or 0) > 0
-            and (p.get("fallow") or not p.get("ok_now"))]
+            and (p.get("fallow") or not p.get("ok_now"))
+            and not (farms_on(cfg) and p.get("settled") is True)]        # (0.106) one crop a season
     # the AI hasn't set the crops yet: the later seasons too (autofarm sets only the current one)
     unset = memory.farm_steer != "crops" and any(not p.get("dead") for p in plots)
     # (0.105.33 B4) drink short and the AI's own plots all sown with crops a
@@ -322,6 +325,8 @@ def _meal_cheap_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (item22) a ban kept is lifted only once the good meals are well over the
     # line (good_meals_short held): D lifted and set it again 4 times in 30 min
     if meals >= target and _good_meals_wanted(s, cfg, citizens, held=banned):
+        if not ban_due(s, memory, cfg, "kitchen_cheap", banned):         # (0.106) nothing new to ban
+            return
         good = _d(s.get("supplies")).get("good_meals")
         proposals.append(Proposal("meal_cheap", {"type": "kitchen_cheap", "ban": True,
                                                  "min_value": MEAL_CHEAP_VALUE, "keep": keep},
@@ -364,6 +369,8 @@ def _meal_drink_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     wanted = (isinstance(good, int) and not isinstance(good, bool)
               and good / citizens < cfg["good_meals_pd"] and unmet(s, "EatGoodMeal") >= cfg["needs_build_at"])
     if meals >= target and drink > 0 and wanted:
+        if not ban_due(s, memory, cfg, "kitchen_drinks", banned):        # (0.106)
+            return
         proposals.append(Proposal("meal_drink", {"type": "kitchen_drinks", "ban": True},
                                   f"{meals} meals for {citizens} (the target {target}): the cooks leave drink alone "
                                   "(a barrel cooked makes 25-30 servings worth only the drink's 2-3 each, far "
@@ -410,7 +417,8 @@ def _seed_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
            and n(c, "seeds") + n(c, "stock") > 0 and (c.get("underground") or n(c, "planted") > 0)]
     low.sort(key=lambda k: (not crops[k].get("underground"), k != "MUSHROOM_HELMET_PLUMP", n(crops[k], "seeds"), k))
     low = low[:cfg["h6_seed_plants_max"]]
-    up = sorted(k for k in held if k not in crops or n(crops[k], "seeds") >= lift)
+    # (0.106) a crop banned again soon after its ban was lifted keeps it longer
+    up = sorted(k for k in held if k not in crops or n(crops[k], "seeds") >= lift * lift_factor(memory, cfg, k))
     if low or up:
         a = {"type": "seed_reserve", "target": reserve}
         if low:

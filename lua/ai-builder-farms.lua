@@ -383,6 +383,14 @@ function current_season()
     return math.max(0, math.min(3, df.global.cur_year_tick // 100800))   -- 3 months of 28 days
 end
 
+-- (0.106) one crop a plot a season (ai-feat-farms), or nil: switched off, or the file is missing
+local function settler(data)
+    if data.settle == false then return nil end
+    local ok, F = pcall(reqscript, 'ai-feat-farms')
+    return ok and type(F) == 'table' and F.pick_record and F or nil
+end
+local function season_number() return (tonumber(df.global.cur_year) or 0) * 4 + current_season() end
+
 local function plant_raw(idx)
     if not idx or idx < 0 then return nil end
     return df.plant_raw.find(idx)
@@ -402,6 +410,7 @@ function farm_plot_list(seeds, season)
     -- the AI's), so the brain asks for a drink swap only where the bridge makes one
     local okd, cd = pcall(farm_crops_data)
     local set = okd and type(cd) == 'table' and type(cd.set) == 'table' and cd.set or {}
+    local F = okd and type(cd) == 'table' and settler(cd) or nil
     for _, b in ipairs(farm_plot_buildings()) do
         if #out >= 40 then break end
         local place = plot_place(b.centerx, b.centery, b.z)
@@ -414,12 +423,13 @@ function farm_plot_list(seeds, season)
             local id = b.plant_id[s]
             local raw = plant_raw(id)
             p.crops[s + 1] = raw and raw.id or ''
-            local n, nb = 0, 0
+            local n, nb, cands = 0, 0, {}
             for idx, c in pairs(seeds) do
                 local r = c > 0 and plant_raw(idx)
                 if r and crop_in_season(r, s) and crop_grows_on(r, place) then
                     n = n + 1
                     any[idx] = true
+                    table.insert(cands, {idx = idx, brews = plant_brews(r) ~= nil})
                     if s == season and plant_brews(r) ~= nil then nb = nb + 1 end
                 end
             end
@@ -437,6 +447,13 @@ function farm_plot_list(seeds, season)
                 if raw ~= nil and (seeds[id] or 0) <= 0 then p.no_seeds = true end
                 local mine = set[tostring(b.id)]
                 p.ai_now = raw ~= nil and type(mine) == 'table' and mine[s + 1] == id or false
+                -- (0.106) settled: this season's crop stands, nothing to ask
+                if F and raw ~= nil and crop_in_season(raw, s) and crop_grows_on(raw, place) then
+                    local left = F.fresh(F.pick_record(cd, tostring(b.id), s, season_number()), cands)
+                    p.settled = F.crop_stands(true, seeds[id] or 0, b, #left)
+                    p.brew_options = 0          -- only those it has not had this season
+                    for _, c in ipairs(left) do if c.brews then p.brew_options = p.brew_options + 1 end end
+                end
             end
         end
         for _ in pairs(any) do p.options_any = p.options_any + 1 end
@@ -464,6 +481,7 @@ function set_farm_crops(params, dry_run)
     local plots = farm_plot_buildings()
     if #plots == 0 then return {ok = false, error = 'the fort has no farm plots'} end
     local data = farm_crops_data()
+    local F = settler(data)              -- (0.106)
     local left = {}
     for k, v in pairs(seeds) do left[k] = v end
     local used = {[0] = {}, {}, {}, {}}
@@ -515,7 +533,18 @@ function set_farm_crops(params, dry_run)
             -- (0.105.7 review) with no seed of it left in store the slot is as
             -- good as fallow: another crop with seeds goes in (if there is one)
             local cur_ok = cur_raw ~= nil and crop_in_season(cur_raw, s) and crop_grows_on(cur_raw, place)
-                and ((seeds[cur] or 0) > 0 or #cands == 0)
+            -- (0.106) decided once a season: no way back to a crop this plot has
+            -- had this season, and a sown plot keeps its crop
+            local rec = F and F.pick_record(data, key, s, now_season + k) or nil
+            if rec then
+                if cur_ok then
+                    if not F.was_picked(rec, cur) then table.insert(rec.t, cur) end
+                    cands = F.fresh(rec, cands)
+                end
+                cur_ok = cur_ok and F.crop_stands(k == 0, seeds[cur] or 0, b, #cands)
+            else
+                cur_ok = cur_ok and ((seeds[cur] or 0) > 0 or #cands == 0)
+            end
             local ours = mine[s + 1] ~= nil and mine[s + 1] == cur
             -- the AI's own crop is kept too while it still grows there, unless
             -- drink is short and it doesn't brew while a brewable one could
@@ -575,6 +604,7 @@ function set_farm_crops(params, dry_run)
                     if not dry_run then b.plant_id[s] = pick.idx end
                 end
                 mine[s + 1] = pick.idx
+                if rec and not F.was_picked(rec, pick.idx) then table.insert(rec.t, pick.idx) end
                 plot_out.crops[SEASON_FLAGS[s + 1]:lower()] = pick.raw.id
             end
         end
@@ -605,7 +635,7 @@ function set_farm_crops(params, dry_run)
         -- grew without bound)
         local live = {}
         for _, b in ipairs(plots) do live[tostring(b.id)] = true end
-        for _, t in ipairs({data.set, data.drink_held}) do
+        for _, t in ipairs({data.set, data.drink_held, data.picks or {}}) do
             local gone = {}
             for k in pairs(t) do if not live[tostring(k)] then table.insert(gone, k) end end
             for _, k in ipairs(gone) do t[k] = nil end
@@ -713,6 +743,7 @@ function farms_report()
         out.plots_fallow, out.plots_dead, out.plots_wrong, out.plots_idle =
             cr.plots_fallow, cr.plots_dead, cr.plots_wrong, cr.plots_idle
         out.crops_by_ai = farm_crops_data().ai == true or nil
+        out.settle = settler(farm_crops_data()) ~= nil      -- (0.106)
         -- (r2h6) the plants whose seeds the AI keeps from the cooks (the
         -- bridge's seed_reserve, site data ai-overseer/kitchen-seeds)
         local okb, held = pcall(function()

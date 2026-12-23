@@ -1,0 +1,22 @@
+"""(0.106) The farms job's plug-in: rules, switches and records are in planner_farms_supply.py;
+the game's side is lua/ai-feat-farms.lua."""
+
+from __future__ import annotations
+
+import planner_farms_supply as _f
+
+FEATURE = {
+    "name": "farms",
+    "config": dict(_f.DEFAULTS, farms_brew_cooldown_ticks=1200, farms_containers_cooldown_ticks=8400,
+                   farms_mode_cooldown_ticks=1200),
+    "rules": [("needs", _f.brew_rule), ("needs", _f.containers_rule)],
+    "classes": {"farms_brew": "survival", "farms_brew_now": "survival", "farms_containers": "survival",
+                "farms_mode": "expansion", "farms_free_hands": "survival"},
+    "sections": {"farms_watch": {}},
+    "words": {"farms_brew_now": "brew first", "farms_mode": "one crop a season", "farms_free_hands": "empty the hands"},
+    "themes": {"farms_brew": "keep the drink flowing", "farms_containers": "keep the drink flowing",
+               "farms_mode": "tend the farms"},
+    "note_cycle": _f.note_cycle,
+    "record": _f.record,
+    "journal": _f.journal,
+}
