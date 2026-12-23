@@ -1,0 +1,328 @@
+"""(0.106, alarm) The civilian alarm comes down when its own enemies are gone.
+
+5 Dec: 30 alarms of 28-73 game days, 1,363 of about 10,000 fort-days, nearly
+all of it `alarm_off_hold_s` (600 real seconds, ~45 game days at that speed)
+served out after the enemy was dead. The hold was there because "no enemy
+listed" says little: an enemy hidden, underground or unread is not listed
+either. So here the alarm keeps the ids of the enemies that raised it (and of
+any that could reach the dwarves while it is up), the bridge says of each what
+became of it (lua/ai-feat-alarm.lua, the section alarm_foes), and only when
+every one is dead, caged or off the map, and nothing else threatens, does the
+short hold (`alarm_facts_hold_s`) stand in for the long one
+(planner_alarm.govern_alarm asks `facts_over`). Anything else, an unread
+section, an enemy not found, one merely out of sight, a raise with no enemy to
+name (fire, a cloud): the old hold as before.
+
+The hold against raising it again is not shortened: it is counted as if the
+alarm had come down at the end of the old hold (planner_alarm._rehold).
+
+memory.ext["alarm"]:
+  cand  this cycle's enemies, for the raise that may follow
+  up    {t, w, cause, why, foes: {id: [name, fate]}, blind, clear: {w, n}, work}
+  log   the last raises: {t, cause, by, off_t, off_why, fates}
+  out   journal lines not written yet
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal, _traits, abs_tick, great_present, held_off_threats, reachable_threats
+from planner_switch import wall_now
+from util import is_int as _int, is_num as _num
+
+CONFIG = {
+    "alarm_on": True,                  # the alarm comes down on facts (False: the 600 s hold alone)
+    "alarm_facts_hold_s": 30,          # ...no sooner than this many real seconds after it went up
+    "alarm_facts_clear_s": 10,         # ...its enemies gone and no other danger this long, real seconds
+    "alarm_facts_cycles": 2,           # ...and this many reports in a row
+    "alarm_weather_on": False,         # the evil weather's keep-in: let out soon after the cloud is gone
+    "alarm_weather_hold_s": 60,        # ...kept in this long at least, real seconds
+    "alarm_weather_absent_s": 30,      # ...and the cloud gone this long
+    "alarm_work_on": True,             # indoor food and drink work let into the shelter under a long alarm
+    "alarm_work_days": 3,              # ...an alarm up this many game days
+    "alarm_work_dry_days": 1,          # ...or this many with no drink in the shelter
+    "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
+}
+GONE = ("dead", "caged", "left")
+FOES_MAX = 40                          # the bridge watches this many
+LOG_KEEP = 6
+
+
+def _c(cfg, k):
+    v = cfg.get(k) if isinstance(cfg, dict) else None
+    return CONFIG[k] if v is None else v
+
+
+def _ext(memory, create=False) -> dict:
+    x = getattr(memory, "ext", None) if memory is not None else None
+    if not isinstance(x, dict):
+        if not create or memory is None:
+            return {}
+        x = memory.ext = {}
+    e = x.get("alarm")
+    if not isinstance(e, dict):
+        e = {}
+        if create:
+            x["alarm"] = e
+    return e
+
+
+def _unread(s: dict, *sections) -> str:
+    """The first of these sections not read this cycle ("" if all were)."""
+    err = _d(s.get("_errors"))
+    for k in sections:
+        v = s.get(k)
+        if k in err or (isinstance(v, dict) and v.get("error")):
+            return k
+    return ""
+
+
+def _row(t: dict) -> dict:
+    """An enemy as the journal tells it: what raised the alarm, and where."""
+    r = {"id": t.get("id"), "name": str(t.get("name") or "?")[:40]}
+    for k in ("animal", "agitated", "invader", "thief", "hidden", "flier", "great_danger", "layer", "kinds", "size",
+              "can_reach_dwarves", "distance_to_nearest_dwarf"):
+        if t.get(k) not in (None, False, [], ""):
+            r[k] = t[k]
+    return r
+
+
+def enemies_now(s: dict, cfg: dict) -> dict:
+    """{reach: rows, named: rows, blind: bool}: the enemies that can reach the
+    dwarves; the others an alarm may name (a berserk dwarf, a cavern beast, a
+    snatcher, the walking dead); blind: some counted but not listed."""
+    from planner_core import snatcher_ids, wild_rows
+    from planner_threats import cavern_great
+    from planner_unseen import unseen_great
+    o = _d(s.get("others_on_map"))
+    rows = {}
+    for t in (_l(o.get("threats")) + wild_rows(s, cfg) + _l(_d(_d(s.get("threats")).get("thieves")).get("list"))
+              + _l(_d(s.get("hazards")).get("berserk")) + cavern_great(s) + unseen_great(s)):
+        if isinstance(t, dict) and _int(t.get("id")):
+            rows.setdefault(t["id"], t)
+    ids = reachable_threats(s, _traits(s), cfg)
+    reach = [i for i in ids if _int(i)]
+    snatch = [i for i in snatcher_ids(s) if _int(i)]
+    return {"reach": [_row(rows.get(i) or {"id": i}) for i in reach],
+            "named": [dict(_row(t), snatcher=i in snatch) for i, t in rows.items() if i not in reach],
+            "blind": len(reach) != len(ids)}
+
+
+def _add(up: dict, rows: list) -> None:
+    foes = up["foes"]
+    for r in rows:
+        k = str(r["id"])
+        if k in foes:
+            continue
+        if len(foes) >= FOES_MAX:
+            up["blind"] = True              # more than the bridge watches: not all can be told
+            return
+        foes[k] = [str(r.get("name") or "?")[:30], ""]
+
+
+def other_danger(s: dict, memory, cfg: dict) -> str:
+    """Why the alarm is still needed, its own enemies apart ("" if it isn't):
+    a danger, or a report that can't rule one out."""
+    bad = _unread(s, "others_on_map", "hazards", "threats", "alarm_foes", "civ_alert")
+    if bad:
+        return f"{bad} couldn't be read"
+    o, f = s.get("others_on_map"), s.get("alarm_foes")
+    if not isinstance(o, dict) or not isinstance(o.get("threats"), list) or not isinstance(f, dict):
+        return "the enemies on the map weren't reported"
+    if f.get("lurk_unread") or not _int(f.get("lurk")):
+        return "the hidden creatures couldn't be read"
+    if f["lurk"] > 0:
+        return f"{f['lurk']} hostile creature(s) out of sight on the upper levels"
+    if reachable_threats(s, _traits(s), cfg):
+        return "an enemy can reach the dwarves"
+    if held_off_threats(s):
+        return "an enemy is held off outside"
+    if great_present(s):
+        return "a great danger is about"
+    from planner_threats import alarm_held, unseen_intrusion
+    if unseen_intrusion(s, memory, cfg):
+        return "DF reported an intruder nobody has seen"
+    return alarm_held(s, memory, cfg)
+
+
+def _still(up: dict) -> str:
+    """The first of the alarm's enemies not known to be gone ("" if all are)."""
+    for name, fate in up["foes"].values():
+        if fate not in GONE:
+            return f"{name} " + {"here": "is alive on the map"}.get(fate, "can't be found (nobody knows where it is)")
+    return ""
+
+
+def note_cycle(s: dict, memory, cfg: dict) -> None:
+    """Each cycle before planning: who is about, and what became of them."""
+    if memory is None or "civ_alert" in _d(s.get("_errors")):
+        return
+    e = _ext(memory, create=True)
+    read = not _unread(s, "others_on_map") and isinstance(s.get("others_on_map"), dict)
+    now = enemies_now(s, cfg) if read else {"reach": [], "named": [], "blind": True}
+    up = e.get("up") if isinstance(e.get("up"), dict) else None
+    if s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False):
+        if up:                               # lowered by the player or the game (the AI's own goes through on_change)
+            _close(e, up, abs_tick(s), "not lowered by the AI")
+        short = [{"id": r["id"], "name": r["name"][:30]} for r in now["reach"][4:FOES_MAX]]
+        e["cand"] = {"reach": now["reach"][:4] + short, "blind": now["blind"] or len(now["reach"]) > FOES_MAX,
+                     "named": [{k: r[k] for k in ("id", "name", "layer", "animal", "snatcher") if r.get(k)}
+                               for r in now["named"][:12]]}
+        return
+    e.pop("cand", None)
+    if not up:
+        return
+    _add(up, now["reach"])
+    if now["blind"] and read:
+        up["blind"] = True
+    seen = _d(_d(s.get("alarm_foes")).get("watch")) if not _unread(s, "alarm_foes") else {}
+    for k, foe in up["foes"].items():
+        got = seen.get(k)
+        if got:
+            foe[1] = got if got in GONE or got == "here" else "unknown"
+        elif foe[1] != "dead":
+            foe[1] = ""                     # not answered for this cycle: only the dead stay dead
+    if up["foes"] and not _still(up) and not other_danger(s, memory, cfg):
+        c = up.setdefault("clear", {"w": wall_now(s), "n": 0})
+        c["n"] += 1
+    else:
+        up.pop("clear", None)
+
+
+def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
+    """(True, why) when the AI's alarm may come down now on what is known of
+    its enemies; else (False, why not; "" when it isn't for this to say)."""
+    up = _ext(memory).get("up")
+    if not _c(cfg, "alarm_on") or s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False) \
+            or not isinstance(up, dict):
+        return False, ""
+    if not up.get("foes"):
+        return False, ""                     # raised for no enemy it could name: the long hold
+    if up.get("blind"):
+        return False, "not every enemy could be told apart"
+    why = _still(up) or other_danger(s, memory, cfg)
+    if why:
+        return False, why
+    c = _d(up.get("clear"))
+    if not _num(c.get("w")) or c.get("n", 0) < _c(cfg, "alarm_facts_cycles") \
+            or not wall_now(s) - c["w"] >= _c(cfg, "alarm_facts_clear_s"):
+        return False, "its enemies are gone only a moment ago"
+    from planner_alarm import FACTS_WHY
+    return True, f"{FACTS_WHY} ({_fates(up)}) and no other danger is about"
+
+
+def _fates(up: dict) -> str:
+    rows = [f"{n} {f or 'unknown'}" for n, f in up["foes"].values()]
+    return ", ".join(rows[:4]) + (f" and {len(rows) - 4} more" if len(rows) > 4 else "")
+
+
+def on_change(memory, now: int, on: bool, reason: str, wall=None) -> None:
+    """The AI's alarm went up or came down (planner_alarm.note_alarm_change)."""
+    if memory is None:
+        return
+    e = _ext(memory, create=True)
+    if not on:
+        if isinstance(e.get("up"), dict):
+            _close(e, e["up"], now, str(reason or ""))
+        return
+    from planner_alarm import alarm_cause
+    cand, cause = _d(e.pop("cand", None)), alarm_cause(reason)[0]
+    reach, named = _l(cand.get("reach")), _l(cand.get("named"))
+    up = {"t": now, "w": float(wall) if _num(wall) else None, "cause": cause, "why": str(reason or "")[:100], "foes": {}}
+    if cand.get("blind"):
+        up["blind"] = True
+    by = [r for r in named if r.get("snatcher")] if cause == "snatcher" else \
+        [] if cause == "reach" else [r for r in named + reach if r["name"] != "?" and r["name"] in str(reason or "")]
+    if cause != "reach" and not by:
+        reach = []                           # raised for something no id stands for: never over on facts
+    _add(up, by + reach)
+    e["up"] = up
+    rows = (by or reach)[:4]
+    e["log"] = (_l(e.get("log")) + [{"t": now, "cause": cause, "by": [[r["id"], r["name"][:30]] for r in rows[:3]]}])[-LOG_KEEP:]
+    _say(e, {"kind": "alarm", "what": "raised", "tick": now, "cause": cause, "why": up["why"], "by": rows,
+             "n": len(up["foes"]), "blind": bool(up.get("blind"))})
+
+
+def _close(e: dict, up: dict, now, why: str) -> None:
+    e.pop("up", None)
+    days = round((now - up["t"]) / TICKS_PER_DAY, 1) if _int(now) and _int(up.get("t")) else None
+    if _l(e.get("log")):
+        e["log"][-1].update(off_t=now, off_why=why[:60])
+    _say(e, {"kind": "alarm", "what": "lowered", "tick": now, "days": days, "cause": up.get("cause"), "why": why[:200],
+             "foes": [[int(k), n, f or "unknown"] for k, (n, f) in list(up["foes"].items())[:6]]})
+
+
+def _say(e: dict, row: dict) -> None:
+    e["out"] = (_l(e.get("out")) + [row])[-4:]
+
+
+def journal(s: dict, memory) -> list:
+    return _l(_ext(memory).pop("out", None))
+
+
+# --- the rules --------------------------------------------------------------------
+
+def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """The bridge told whose fate to report (again after a reload lost it)."""
+    f = s.get("alarm_foes")
+    if not _c(ctx.cfg, "alarm_on") or _unread(s, "alarm_foes") or not isinstance(f, dict) or "n" not in f:
+        return                              # an older bridge: the old hold
+    up = _d(_ext(ctx.memory).get("up"))
+    want = [int(k) for k in _d(up.get("foes"))]
+    have = set(_d(f.get("watch")))
+    if want and any(str(i) not in have for i in want):
+        proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": want},
+                                  f"the alarm is up for {len(want)} enemy/enemies: watch what becomes of them", 1))
+    elif not want and have:
+        proposals.append(Proposal("alarm_watch", {"type": "alarm_watch", "ids": []},
+                                  "the alarm is down: its enemies are no longer watched", 6))
+
+
+def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """A long alarm: the stills, kitchens and stores under the roof, left out of
+    the shelter only for standing near the way in, let in while no enemy is
+    near them (the bridge looks at every enemy, hidden ones too)."""
+    m, cfg = ctx.memory, ctx.cfg
+    up = _ext(m).get("up")
+    if (not _c(cfg, "alarm_work_on") or not isinstance(up, dict) or s.get("civ_alert") is not True
+            or s.get("civ_alert_shelter") != "ai" or "n" not in _d(s.get("alarm_foes"))
+            or _unread(s, "others_on_map", "alarm_foes", "civ_alert")):
+        return
+    sup, now = _d(getattr(m, "shelter_supply", None)), abs_tick(s)
+    dry = bool(sup.get("no_water"))
+    if not _int(now) or now - up["t"] < _c(cfg, "alarm_work_dry_days" if dry else "alarm_work_days") * TICKS_PER_DAY:
+        return
+    from planner_switch import enemy_within
+    if any(p.action == {"type": "civ_alert", "on": False} for p in proposals) \
+            or enemy_within(s, _c(cfg, "alarm_work_clear_tiles")):
+        return
+    last, drawn = up.get("work"), sup.get("tick")
+    if _int(last) and 0 <= now - last < TICKS_PER_DAY and not (_int(drawn) and drawn > last):
+        return
+    proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles"),
+                                             "drink_outside": dry},
+                              f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens "
+                              "and stores under the roof are let into the shelter, so eating, brewing and cooking go on"
+                              + (" (and the drink lying outside: the shelter holds none)" if dry else ""), 1))
+
+
+def record(action: dict, reply, memory, now) -> None:
+    up = _ext(memory).get("up")
+    if action.get("type") == "alarm_work_in" and isinstance(up, dict) and _int(now):
+        up["work"] = now                    # done or refused: again in a day, or after the shelter is redrawn
+
+
+FEATURE = {
+    "name": "alarm",
+    "config": CONFIG,
+    "rules": [("safety", watch_rule), ("needs", work_rule)],
+    "classes": {"alarm_watch": "defence", "alarm_work_in": "survival", "alarm_work": "survival"},
+    "sections": {"alarm_foes": {}},
+    "words": {"alarm_watch": "watch the alarm's enemies", "alarm_work_in": "food and drink work under the alarm"},
+    "themes": {"alarm_watch": "the alarm", "alarm_work": "food and drink under the alarm"},
+    "no_cooldown": ["alarm_watch", "alarm_work"],
+    "limit_exempt": ["alarm_watch", "alarm_work"],
+    "note_cycle": note_cycle,
+    "record": record,
+    "journal": journal,
+}

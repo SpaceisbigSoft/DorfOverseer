@@ -35,17 +35,16 @@ CH = [{"phase": 27, "tick": 110290156}]
 
 # ---- planner -------------------------------------------------------------------------------
 
-@test("the moon is 25.5 days (30,600 ticks) wherever its length is used")
+@test("the moon is 25.85 days (31,015 ticks: 403,200 / 13) wherever its length is used (0.106: it was 25.5)")
 def _():
-    assert PT.THREAT_CONFIG["moon_days"] == 25.5
-    assert PT.THREAT_CONFIG["moon_days"] * TICKS_PER_DAY == 30600
+    assert abs(PT.THREAT_CONFIG["moon_days"] * TICKS_PER_DAY - 403200 / 13) < 10
     cfg = dict(PLANNER_CONFIG, moon_before_days=3, moon_after_days=2)
     last = 1_000_000
-    # one moon (30,600 ticks) after a change: due again; 28 days on (33,600) it would be past the window
-    assert PT.moon_due([{"tick": last}], last + 30600, cfg) is True
-    assert PT.moon_due([{"tick": last}], last + 30600 - 4 * TICKS_PER_DAY, cfg) is False
-    assert PT.moon_due([{"tick": last}], last + 30600 - 2 * TICKS_PER_DAY, cfg) is True
-    # the note: cursed a moon (25.5 days) and no cell that locks
+    # one moon (31,015 ticks) after a change: due again; 28 days on (33,600) it would be past the window
+    assert PT.moon_due([{"tick": last}], last + 31015, cfg) is True
+    assert PT.moon_due([{"tick": last}], last + 31015 - 4 * TICKS_PER_DAY, cfg) is False
+    assert PT.moon_due([{"tick": last}], last + 31015 - 2 * TICKS_PER_DAY, cfg) is True
+    # the note: cursed a moon (25.85 days) and no cell that locks
     notes = []
     PT._were_cell_notes(PLANNER_CONFIG, [{"id": 1, "name": "Besmar", "days_cursed": 26}], notes)
     assert any("Besmar" in n and "no cell that locks" in n for n in notes), notes

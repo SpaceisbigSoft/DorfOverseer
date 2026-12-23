@@ -1,4 +1,5 @@
-"""(R37 items 2+3) The were cells build only what holds a werebeast, and cage traps.
+"""(R37 items 2+3) The were cells build only what holds a werebeast. (0.106 weres: the
+cage traps described below are no longer placed; older levels keep theirs.)
 
 Fort F, 5 Dec: the were_cells level parked 30 days on "Bed:2" (park_project)
 and was finished with "2 building(s) placed but not built in 85 days". A
@@ -37,7 +38,7 @@ def layouts():
     return lua, M
 
 
-@test("lua: were_cells: per cell bridge, lever, cage trap in that order; no bed; traps on the corridor in front")
+@test("lua: were_cells: per cell a bridge, then its lever, and nothing else (0.106: no cage trap; no bed)")
 def _():
     need_lua()
     lua, M = layouts()
@@ -49,25 +50,19 @@ def _():
             tiles = {(x, y) for x, col in L.tiles.items() for y in col.keys()}
             furn = dict(L.furniture.items())
             assert not [b for b in build if b[2] == "b"] and "Bed" not in furn, (n, orient, build)
-            assert furn == {"Bridge": n, "Lever": n, "CageTrap": n}, furn
-            assert L.summary.cells == n and L.summary.cage_traps == n, dict(L.summary.items())
-            # the order: each cell's bridge, then its lever, then its cage trap
+            assert furn == {"Bridge": n, "Lever": n}, furn
+            assert L.summary.cells == n and L.summary.cage_traps is None, dict(L.summary.items())
+            # the order: each cell's bridge, then its lever
             kinds = ["B" if t in ("gw(1x1)", "gx(1x1)") else t for _, _, t in build]
-            assert kinds == ["B", "Tl", "Tc"] * n, kinds
+            assert kinds == ["B", "Tl"] * n, kinds
             used = {(x, y) for x, y, _ in build}
             assert len(used) == len(build), "two buildings on one tile"
             for i in range(1, n + 1):
                 bx, by = at[f"werebridge{i}"]
                 lx, ly = at[f"werelever{i}"]
-                cx, cy = at[f"werecage{i}"]
-                assert (cx, cy, "Tc") in build and (cx, cy) in tiles
-                assert (cx, cy) not in ((bx, by), (lx, ly))
-                # beside the lever, in front of the cell (diagonal to the bridge), on the corridor
-                assert abs(cx - lx) + abs(cy - ly) == 1 and abs(cx - bx) == 1 and abs(cy - by) == 1
-                # the cell's box does not touch the trap
+                assert abs(bx - lx) + abs(by - ly) == 1 and f"werecage{i}" not in at
                 room = [(c.x, c.y) for c in L.rooms_at.values() if str(c.text) == f"were{i}(2x2)"][0]
                 cell = {(room[0] + dx, room[1] + dy) for dx in (0, 1) for dy in (0, 1)}
-                assert all(abs(cx - x) > 1 or abs(cy - y) > 1 for x, y in cell), (i, cell, (cx, cy))
                 # the bridge has a dug corridor neighbour with no building: the walk in is never blocked
                 free = [(bx + dx, by + dy) for dx in (-1, 0, 1) for dy in (-1, 0, 1)
                         if (bx + dx, by + dy) in tiles and (bx + dx, by + dy) not in used

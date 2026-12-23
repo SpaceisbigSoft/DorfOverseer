@@ -514,6 +514,14 @@ local function rescue_below(p, cits)
     return first_name(below_rows(p, cits, {under = true}))
 end
 
+-- (0.106 caverns) the walls round the rescue stair's foot (lua/ai-cavern-feet.lua)
+local function feet(fn, ...)
+    local ok, F = pcall(reqscript, 'ai-cavern-feet')
+    if not ok or type(F) ~= 'table' or not F[fn] then return nil end
+    local ok2, v = pcall(F[fn], ...)
+    return ok2 and v or nil
+end
+
 -- What the rescue stair still needs: 'hatch' (place it), 'lock', or nil.
 function rescue_close_due(p, cits)
     local top = rescue_top(p)
@@ -522,7 +530,7 @@ function rescue_close_due(p, cits)
     if type(h) == 'table' then
         local b = building_on(h.x, h.y, h.z)
         if b and b.type == 'Hatch' then
-            if b.built and not b.locked and not rescue_below(p, cits or citizens()) then
+            if b.built and not b.locked and not feet('holding_open', p.id) and not rescue_below(p, cits or citizens()) then
                 return 'lock', b
             end
             return nil
@@ -849,6 +857,7 @@ local function tick()
             B.save_projects(data)
             if type(B.watch_projects_saved) == 'function' then B.watch_projects_saved(STATE, data) end
         end
+        feet('watch', data)
         if r.wells == 0 then STATE.on = false end
     end)
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
@@ -941,6 +950,8 @@ function step(dry_run)
     local cits = citizens()
     local out = {ok = true, wells = {}, traffic = 0, doors = 0, advanced = 0, dry_run = dry_run or nil}
     local any, changed = false, false
+    local fw = feet('step', data, dry_run)      -- (0.106 caverns) the feet walled, a stair a step
+    if fw then any, out.feet = true, fw end
     for _, p in ipairs(data.list or {}) do
         if traffic_back_due(p) then                     -- (r9, A4 24) dug, done or given up
             local n = release_column(p, dry_run)
@@ -991,7 +1002,7 @@ function step(dry_run)
         out.watch_started = (not watch_alive()) or nil
     end
     if not (out.watch_started or out.traffic > 0 or out.doors > 0 or out.advanced > 0 or out.rescue_closed
-            or out.traffic_released) then
+            or out.traffic_released or fw) then
         return {ok = false, rejected = true, nothing_to_do = true, wells = out.wells,
                 error = 'nothing to do: the watcher runs, the shafts are restricted, the doors stand'}
     end
@@ -1050,6 +1061,8 @@ function report(opts)
     end
     local alive = watch_alive()
     if any and not alive then todo.watch = true end
+    local fr = feet('report', data)             -- (0.106 caverns)
+    for _, f in ipairs(fr or {}) do if f.due then todo.feet = true end end
     local tl = {}
     for k in pairs(todo) do table.insert(tl, k) end
     table.sort(tl)
@@ -1057,7 +1070,7 @@ function report(opts)
     for i = math.max(1, #STATE.log - LOG_REPORT + 1), #STATE.log do table.insert(log_out, STATE.log[i]) end
     local suspended = 0
     for _ in pairs(STATE.suspended) do suspended = suspended + 1 end
-    return {watching = alive, wells = wells, todo = tl, log = log_out, logged = #STATE.log,
+    return {watching = alive, wells = wells, feet = fr, todo = tl, log = log_out, logged = #STATE.log,
             suspended = suspended > 0 and suspended or nil, watch_error = STATE.error,
             book = okb and {active = book.active, gone = book.gone, last_gone = book.last_gone,
                             cooldown_days_left = book.cooldown_left and math.ceil(book.cooldown_left / DAY) or 0,
@@ -1193,6 +1206,8 @@ function rescue(x, y, z, pid, dry_run)
         end
         return {ok = true, unlocked = #held, project_id = p.id, dry_run = dry_run or nil}
     end
+    local unwalled = feet('open_for', p, target, dry_run)   -- (0.106 caverns) a wall of ours shuts them out
+    if unwalled then return unwalled end
     -- 2. a stair dug out to them
     if type(p.rescue) == 'table' and p.rescue.tick and now_tick() - p.rescue.tick < 3 * DAY then
         return refuse(('a stair out is already being dug for them (cavern well %d)'):format(p.id), {digging = true})
@@ -1218,6 +1233,10 @@ function rescue(x, y, z, pid, dry_run)
     end
     local old_hatch = type(p.rescue) == 'table' and type(p.rescue.hatch) == 'table' and p.rescue.hatch or nil
     local top = plan.cells[1]
+    if type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' then   -- (0.106) the first stair is still there
+        p.rescue_old = type(p.rescue_old) == 'table' and p.rescue_old or {}
+        table.insert(p.rescue_old, {cells = p.rescue.cells, hatch = p.rescue.hatch})
+    end
     p.rescue = {cells = plan.cells, x = x, y = y, z = z, tick = now_tick(),
                 tries = (type(p.rescue) == 'table' and tonumber(p.rescue.tries) or 0) + 1,
                 -- (K48-K4) the old stair's hatch kept on record when it stands on the new one's top

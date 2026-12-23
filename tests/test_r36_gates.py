@@ -198,7 +198,8 @@ def two_gates(gd_a, gd_b):
 @test("X1: an enemy 20 tiles from gate A doesn't hold gate B; each gate judged at 12 tiles")
 def _():
     props, notes = plan(two_gates(20, 100), Memory())
-    got = [p.action for p in props if p.rule == "stranded"]
+    got = [{k: v for k, v in p.action.items() if k != "entrance_spot"}
+           for p in props if p.rule == "stranded"]
     assert got == [{"type": "open_entrance", "id": 2}, {"type": "open_entrance", "id": 3}], (got, notes)
     for gd, want in ((5, False), (12, False), (13, True), (30, True)):
         props, notes = plan(two_gates(gd, 100), Memory())
@@ -208,7 +209,8 @@ def _():
     s = F.stranded_state({"pos": {"x": 10, "y": 150, "z": 173}})
     for r in s["entrances"]["stranded"]:
         r.update(gate_danger=20, danger_near=20)
-    got = [p.action for p in plan(s, Memory())[0] if p.rule == "stranded"]
+    got = [{k: v for k, v in p.action.items() if k != "entrance_spot"}
+           for p in plan(s, Memory())[0] if p.rule == "stranded"]
     assert got == [{"type": "open_entrance", "id": 2}], got
 
 

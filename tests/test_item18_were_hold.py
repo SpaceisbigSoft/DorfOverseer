@@ -31,6 +31,9 @@ sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish  # noqa: E402
 
+import planner_core as _PC  # noqa: E402
+_PC.PLANNER_CONFIG["weres_on"] = False   # (0.106 weres) the behaviour with the switch off; the new one: test_106_weres.py
+
 import planner_threats as PT  # noqa: E402
 from planner import Memory, plan, PLANNER_CONFIG  # noqa: E402
 

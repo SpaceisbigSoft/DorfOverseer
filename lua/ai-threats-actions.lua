@@ -183,7 +183,14 @@ local function were_zone(key)
     return ok and z or nil
 end
 
+-- (0.106 weres) the vault cells: rock and a wall, run by the watcher in ai-feat-weres
+local function V() return reqscript('ai-feat-weres') end
+
 function zone_by_id(id)      -- (R37) global: the report's cell_pos
+    if type(id) == 'string' and id:sub(1, 6) == 'vault:' then
+        local ok, z = pcall(function() return V().zone(id) end)
+        return ok and z or nil
+    end
     -- (0.105.119 item31) a side cell dug for a cursed dwarf: its key
     if type(id) == 'string' and id:sub(1, 4) == 'dig:' then
         local rec = load_state().digs[id]
@@ -234,11 +241,19 @@ local function zone_doors(z)
     return out
 end
 
+-- (0.106 weres) c is the baby of the mother uid: it goes where she goes (a cursed
+-- mother "waited" for ever, her baby being "someone else in the cell"; the
+-- owner's word: the two are held together)
+local function own_baby(c, uid)
+    local ok, yes = pcall(function() return dfhack.units.isBaby(c) and c.relationship_ids.Mother == tonumber(uid) end)
+    return ok and yes == true
+end
+
 -- (0.105.0 review) another citizen in the zone (never locked in with a werebeast)
 local function other_in_zone(z, uid)
     local ok, yes = pcall(function()
         for _, c in ipairs(report_citizens(true)) do
-            if c.id ~= uid and in_zone(z, c.pos.x, c.pos.y, c.pos.z) then return true end
+            if c.id ~= uid and in_zone(z, c.pos.x, c.pos.y, c.pos.z) and not own_baby(c, uid) then return true end
         end
         return false
     end)
@@ -399,12 +414,13 @@ end
 
 -- (0.105.103) a cell's doors still locked in the game: every door on its
 -- record there and forbidden. E, 24 Nov 14:00: three cells on record as
--- locked had their doors unlocked (the cells' record is a file outside the
--- save; a game reopened from an earlier save, or anything else unlocking
--- them, left the record saying locked), and the brain sends no moon_cell
--- for a cell it reads locked. A cell whose doors aren't held counts as not
--- locked, and is locked again.
+-- locked had their doors unlocked. A cell whose doors aren't held counts as
+-- not locked, and is locked again.
 function cell_doors_held(c)
+    if type(c) == 'table' and c.kind == 'vault' then
+        local ok, yes = pcall(function() return V().key_shut(c.zone) end)
+        return ok and yes == true
+    end
     -- (0.105.115 item24) a were cell is held by its raised bridge
     if type(c) == 'table' and c.kind == 'were' then
         local ok, up = pcall(function()
@@ -423,10 +439,8 @@ function cell_doors_held(c)
 end
 
 -- (0.105.103) who else stands in a werebeast's locked cell: names (at most
--- 3). E, 24 Nov 08:31: Urvad's cell was locked at 08:28 with him alone, yet
--- he changed with Dakost and Momuz inside and killed them, then Deler and
--- Inod; no rule had unlocked the door. The report says it each cycle, so
--- the next full moon shows how they get in.
+-- 3). E, 24 Nov 08:31: two killed inside Urvad's locked cell, no rule had
+-- unlocked the door (ai-feat-weres lock_watch now logs each lock lost).
 function cell_others(c, uid, txt)
     if type(c) ~= 'table' or not c.zone then return nil end
     local z = type(c.zone) == 'string' and zone_by_id(c.zone) or df.building.find(c.zone)
@@ -434,7 +448,7 @@ function cell_others(c, uid, txt)
     local out = {}
     pcall(function()
         for _, u in ipairs(report_citizens(true)) do
-            if tostring(u.id) ~= tostring(uid) and in_zone(z, u.pos.x, u.pos.y, u.pos.z) and #out < 3 then
+            if tostring(u.id) ~= tostring(uid) and in_zone(z, u.pos.x, u.pos.y, u.pos.z) and #out < 3 and not own_baby(u, uid) then
                 table.insert(out, name_of(u, txt))
             end
         end
@@ -460,9 +474,7 @@ end
 
 -- (0.105.115 item18) A cursed dwarf confined to the cell: the cell's burrow
 -- is their only one (taken out of every other burrow, the burrows kept on
--- the cell's record to give back at the release). E, 25 Nov: Dodók and the
--- child Uzol "waited" for their cells 14+ days, worked outside them and
--- turned there. DF's civilian alarm sends every civilian to its burrows
+-- the cell's record to give back at the release). DF's civilian alarm sends every civilian to its burrows
 -- whatever they belong to, so the move below (CELL_MOVE_TICKS) is what
 -- gets them in at last.
 CELL_MOVE_TICKS = 1200        -- a day placed and still outside: moved in
@@ -506,8 +518,7 @@ end
 -- a fight, caged or chained; never with anyone else in the cell. Their job is
 -- dropped first (DF's removeWorker) so they don't walk off to it.
 -- Returns true when moved, or nil and why not.
--- (R30b) E, 25 Nov 22:04 and 22:18: the cursed moved in, the bridge raised,
--- and found outside 30 s later, levels away. DFHack's units.teleport sets the
+-- (R30b) DFHack's units.teleport sets the
 -- position and leaves the unit's path (unit.path) as it was: DF walks the unit
 -- on along the old path's next steps from wherever it stands, out through the
 -- wall. The old path and its goal dropped (DF finds a new one, inside).
@@ -537,6 +548,32 @@ local function move_in(u, z, uid)
     return true
 end
 
+-- a cell's own door locks taken off (never one locked before the cell)
+function unlock_cell(c)
+    local was = {}
+    for _, id in ipairs(type(c.pre) == 'table' and c.pre or {}) do was[tostring(id)] = true end
+    for _, id in ipairs(type(c.doors) == 'table' and c.doors or {}) do
+        if not was[tostring(id)] then pcall(function()
+            local b = df.building.find(tonumber(id) or id)
+            if b then U.lock_door(b, false, 'cell') end
+        end) end
+    end
+end
+
+-- (0.106 weres) a room or bridge cell left for a vault: doors, burrow and bridge given back
+function undo_cell(uid, c, u)
+    unlock_cell(c)
+    pcall(function()
+        local b = burrow_named(CELL_PREFIX .. tostring(uid), false)
+        if b then
+            if u then dfhack.burrows.setAssignedUnit(b, u, false) end
+            dfhack.burrows.clearTiles(b)
+        end
+    end)
+    if u then unconfine(u, c) end
+    if c.kind == 'were' then pcall(function() W().set_raised(W().find(c.zone), false, false) end) end
+end
+
 -- (0.105.119 item34/31) is the cell's dwarf inside it? true, false, or nil (can't tell)
 function cell_has(c, u)
     if type(c) ~= 'table' or not c.zone or not u then return nil end
@@ -553,10 +590,12 @@ end
 -- were cell on record as locked, its bridge raised and still, its shell
 -- sealed (ai-werecells sealed: wall all round, roof above), DF's walk map
 -- parting the cell from the lever's tile in front of it (joined false, not
--- unread), and the dwarf inside it. A, 25 Nov 19:21-22:24: 105 squad
--- orders at Zuglar in beast form while he stood locked in such a cell, six
--- squads every moon: the threats report says `sealed` and no squad is sent.
+-- unread), and the dwarf inside it: `sealed` in the report, no squad is sent.
 function cell_sealed(c, u)
+    if type(c) == 'table' and c.kind == 'vault' and u then
+        local ok, yes = pcall(function() return V().holds(u.id, u) end)
+        return ok and yes == true
+    end
     if type(c) ~= 'table' or c.kind ~= 'were' or not c.locked or c.reserved or not u then return false end
     local ok, yes = pcall(function()
         local wc = W().find(c.zone)
@@ -573,10 +612,7 @@ end
 -- (r33a) A were cell (kind 'were') whose drawbridge can't hold anyone now:
 -- no bridge on its doorway (never built, or gone), no lever, not built, or
 -- the cell itself gone from the AI's levels. The reason, or nil (worked as a
--- were cell). B, 26 Nov 14:23+: the dead weresheep Bomrek's cell was on
--- record behind a drawbridge that was not there; free() refused "stays up"
--- every call and the record never cleared. Can't tell (no ai-werecells,
--- an error): nil, as before.
+-- were cell; B, 26 Nov: a dead one's record never cleared). Can't tell: nil.
 function were_unworkable(c)
     if type(c) ~= 'table' or c.kind ~= 'were' then return nil end
     local ok, why = pcall(function()
@@ -609,11 +645,9 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
     local out = {ok = true, placed = {}, locked = {}, released = {}, waiting = {}, dry_run = dry_run or nil}
     local function dead_or_gone(u) return (not u) or dfhack.units.isDead(u) end
     -- (0.105.114) a release waits while any living werebeast is in its beast
-    -- form or a cursed one is fighting (E, 25 Nov: cells let out between
-    -- moons while bitten dwarves were still in fights)
+    -- form or a cursed one is fighting
     -- (r33a) dead_only: a release of the dead (or gone) werebeasts' cells only
-    -- (B, 26 Nov: "the cells of dead werebeasts" freed Asob's cell, reserved
-    -- the call before, and the two calls flipped it every 20-40 s). A release
+    -- (B, 26 Nov: the two calls flipped a reserved cell every 20-40 s). A release
     -- keeps a living cursed dwarf's reserved cell unless `all` (the Rules
     -- switch off): nobody is in it, and the reserve would only take it again.
     local dead_only = release and opts.dead_only == true
@@ -630,7 +664,11 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
             end
         end
     end
+    for uid, c in pairs(d.cells) do      -- (0.106 weres) one in a vault is the watcher's alone
+        if type(c) == 'table' and c.kind == 'vault' then want[uid] = nil end
+    end
     local function free(uid, c)
+        if c.kind == 'vault' then return end
         local u = df.unit.find(tonumber(uid))
         local living = u and not dead_or_gone(u)
         -- (r33a) a release of the dead's cells: a living dwarf's cell untouched (said
@@ -643,9 +681,8 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
             table.insert(out.kept, name_of(u, txt) .. ' (reserved)')
             return
         end
-        -- (0.105.0 review) never a cell whose werebeast has changed now (raging):
-        -- a call listing only another werebeast, or a release, let it out.
-        -- (0.105.114) a dead one's cell is freed: E kept 40 cells of the dead
+        -- (0.105.0 review) never a cell whose werebeast has changed now (raging).
+        -- (0.105.114) a dead one's cell is freed
         if u and changed(u) and not dfhack.units.isDead(u) then
             out.kept = out.kept or {}
             table.insert(out.kept, name_of(u, txt))
@@ -798,12 +835,9 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
             if n > 0 then out.unburrowed = (out.unburrowed or 0) + n end
             return c
         end
-        -- (0.105.136) A, 28 Nov 16:46-16:54: Sibrek's cell had another dwarf in it; the move
-        -- was refused 8 times ("someone else in the cell") as the moon came, no other room
-        -- was tried, and he changed outside and killed. Refused for that with the change
-        -- close (move_in), or CELL_SWAP_AFTER times: another free room (cell_room, this one
-        -- left out), the cell's burrow moved there, and the move tried again. No other room:
-        -- as before (the next call tries again). Returns the cell (z, c) to go on with.
+        -- (0.105.136) A, 28 Nov: another dwarf in the cell, the move refused 8 times. Refused
+        -- for that with the change close (move_in) or CELL_SWAP_AFTER times: another free
+        -- room. None: the next call tries again. Returns the cell (z, c) to go on with.
         local function move_or_swap(u, uid, z, c)
             local why = try_move(u, z)
             if why ~= 'someone else in the cell' or dry_run or not c or c.locked then return z, c end
@@ -844,11 +878,8 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
         end
         for uid in pairs(want) do
             local u = df.unit.find(tonumber(uid))
-            -- (0.105.96) a soldier out of the squad first: on duty (training,
-            -- stationed) a squad's orders take them past the cell's burrow. Live
-            -- 23 Nov, B: the captain of the guard Mafol and the wrestler Ineth
-            -- waited for their cells 4 cycles each, changed outside them and
-            -- killed (a bone doctor) before the militia shot them
+            -- (0.105.96) a soldier out of the squad first: a squad's orders take them
+            -- past the cell's burrow (B, 23 Nov: two changed outside their cells)
             local oksq, in_squad = pcall(function() return u.military.squad_id ~= -1 end)
             if u and not opts.reserve and not dfhack.units.isDead(u) and not changed(u) and oksq and in_squad then
                 local name = name_of(u, txt)
@@ -918,14 +949,7 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                             c.zone, c.kind, c.fallback, c.door_broken = zw.id, 'were', nil, nil
                             taken[zw.id] = true
                         elseif not dry_run then
-                            local pre = {}
-                            for _, id in ipairs(type(c.pre) == 'table' and c.pre or {}) do pre[tostring(id)] = true end
-                            for _, id in ipairs(type(c.doors) == 'table' and c.doors or {}) do
-                                if not pre[tostring(id)] then pcall(function()
-                                    local b = df.building.find(tonumber(id) or id)
-                                    if b then U.lock_door(b, false, 'cell') end
-                                end) end
-                            end
+                            unlock_cell(c)
                             taken[c.zone] = nil
                             local was_in, left = c.locked or cell_has(c, u), c.burrows_left
                             local c2 = make_cell(u, uid, zw, 'were')

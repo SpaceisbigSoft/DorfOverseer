@@ -126,7 +126,8 @@ def _():
     r["by_ai"] = True
     props, notes = [], []
     pg._stranded_rule(s, CFG, props, notes, Memory())
-    assert [p.action for p in props if p.rule == "stranded"] == [{"type": "open_entrance", "id": 4,
+    assert [{k: v for k, v in p.action.items() if k != "entrance_spot"}
+            for p in props if p.rule == "stranded"] == [{"type": "open_entrance", "id": 4,
                                                                   "cavern_ok": True}], props
 
 
