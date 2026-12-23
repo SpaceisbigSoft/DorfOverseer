@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.106.0'
+PART_VERSION = '0.107.0'
 -- ai-feat-muster (0.106): what the muster (brain/planner_muster.py) needs from
 -- the game.
 --   section `muster`   for each fort squad on an AI order: its soldiers, how
