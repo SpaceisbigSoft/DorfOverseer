@@ -65,6 +65,7 @@ class FakeSlot:
     def close(self): self._do("close")
     def saves_after(self): self._do("saves_after")
     def release(self): self._do("release")
+    def ours(self): pass
 
     def ai_alive(self) -> bool:
         return self.s["ai_dies"] is None or not self.past("ai_dies")
