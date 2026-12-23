@@ -6,7 +6,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, gate_name = U, key, unkey, gate_name   -- (13e) the hub's and earlier parts' locals
 
@@ -426,8 +426,18 @@ end
 -- (item2) one pull per lever per call (`pulled`, as set_lever_door): a lever
 -- working two of the entrance's bridges would otherwise be pulled twice and
 -- the second pull undo the first
-local function set_bridge(g, b, close, pulled)
+-- (0.106.3) at_once: opened by Lua's own pull (citizens are outside), a dwarf's
+-- queued pull taken off first; not again within OPEN_PULL_WAIT ticks (the bridge
+-- may read raised a while yet, and a second pull would send it back up)
+OPEN_PULL_WAIT = 200
+function just_pulled(id)
+    local t, now = GATES.open_pulled and GATES.open_pulled[id], now_tick_abs()
+    return t ~= nil and now ~= nil and now >= t and now - t < OPEN_PULL_WAIT
+end
+
+local function set_bridge(g, b, close, pulled, at_once)
     pulled = pulled or {}
+    if at_once and just_pulled(g.id) then return false end
     local ok, c = pcall(function() return b.gate_flags.raised end)   -- (13c) not `closed`
     -- (0.105.33) nor while it moves (a pull now would send it back)
     local okm, moving = pcall(function() return b.gate_flags.raising or b.gate_flags.lowering end)
@@ -445,7 +455,9 @@ local function set_bridge(g, b, close, pulled)
     end
     pulled[g.lever_id] = true
     -- (0.105.153) a gate opened briefly and shut again: at once, no dwarf sent to the lever
-    local done = (GATES.pull_now and pull_instant or pull)(g.lever_id) or false
+    local done = ((GATES.pull_now or at_once) and pull_instant or pull)(g.lever_id) or false
+    GATES.open_pulled = GATES.open_pulled or {}
+    GATES.open_pulled[g.id] = done and at_once and now_tick_abs() or nil
     -- (0.105.48, K2) a close pull is a dwarf's job: the bridge reads down until
     -- it is done, which is not "found open" (the watcher's own pull on its way)
     if done and close then
@@ -618,6 +630,14 @@ local function set_entrance(e, close, was_opening)
     -- (0.105.26 seal fix) opening: what the cavern seal holds stays shut
     -- (and keeps the entrance closed: tried again once the seal is gone)
     local held, kept = not close and seal_holds() or nil, 0
+    -- (0.106.3) opened with citizens outside: its bridges at once too. A test fort
+    -- (23 Dec): the hatch opened, the bridge left to a dwarf's pull nobody came to
+    -- do; two days later it was still up and five citizens were out
+    local at_once = false
+    if not close then
+        local okc, n = pcall(citizens_outside)
+        at_once = okc and type(n) == 'number' and n > 0
+    end
     local function outer()
         for _, g in ipairs(e.outer or {}) do
             local b = df.building.find(g.id)
@@ -625,7 +645,7 @@ local function set_entrance(e, close, was_opening)
                 -- (0.105.36 fix) the player's: left as it is
             elseif b and held and seal_has(held, g) then
                 kept = kept + 1
-            elseif b and set_bridge(g, b, close, pulled) then done = done + 1 end
+            elseif b and set_bridge(g, b, close, pulled, at_once) then done = done + 1 end
         end
     end
     if close then outer() end
@@ -637,7 +657,7 @@ local function set_entrance(e, close, was_opening)
             kept = kept + 1
         elseif b then
             if g.kind == 'bridge' then
-                if set_bridge(g, b, close, pulled) then done = done + 1 end
+                if set_bridge(g, b, close, pulled, at_once) then done = done + 1 end
             elseif g.lever_driven then
                 if set_lever_door(g, b, close, pulled) then done = done + 1 end
             else
@@ -698,6 +718,7 @@ local function set_entrance(e, close, was_opening)
     -- it tries the opening again (what the cavern seal keeps is the old wait)
     GATES.opening = GATES.opening or {}
     GATES.opening[e.id] = (not close and moving > 0) or nil
+    if GATES.closed[e.id] then pcall(let_in_start) end      -- (0.106.3) looked after with no watcher armed too
     return done
 end
 

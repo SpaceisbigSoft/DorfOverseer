@@ -721,14 +721,27 @@ def _were_to_bridge(w, rows, proposals) -> None:
                               2))
 
 
-def _were_cell_notes(cfg, rows, notes) -> None:
+def _walled_for_all(s, cfg, rows) -> bool:
+    """(0.106.3) The watcher in the game has a walled cell ready for each cursed dwarf."""
+    from planner_moon import watch_alive, watch_of, weres_on
+    if not (rows and weres_on(cfg) and watch_alive(s)):
+        return False
+    v = watch_of(s)
+    ids = {x.get("id") for x in rows}
+    held = sum(1 for x in _l(v.get("inside")) if _d(x).get("id") in ids and x.get("shut") is True)
+    return held + (int(v["free"]) if _num(v.get("free")) else 0) >= len(rows)
+
+
+def _were_cell_notes(cfg, rows, notes, walled: bool = False) -> None:
     """(0.105.119 item31/34) A cursed citizen known a moon or more without a
     cell they can be locked in (a note, not a Needs you: the AI takes any room
-    with a door or digs one itself), and one locked in yet found outside."""
+    with a door or digs one itself), and one locked in yet found outside.
+    (0.106.3) walled: a walled cell stands ready for each: "no cell that locks" is not so
+    (B, 23 Dec: said with four ready)."""
     moon = _c(cfg, "moon_days")
     long = [x for x in rows if not x.get("changed") and _num(x.get("days_cursed")) and x["days_cursed"] >= moon
             and (not x.get("cell") or x.get("cell_kind") == "were_open")]
-    if long:
+    if long and not walled:
         notes.append(f"{', '.join(str(x.get('name')) for x in long[:3])}: werebeast-cursed {long[0]['days_cursed']}+ "
                      "days and no cell that locks: the AI takes any room with a door, or digs a side cell, now")
     # (R37) in a door room (the beast breaks doors), or its door broken: said plainly
@@ -812,7 +825,7 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     # (0.105.114) the cells of the living only: a dead werebeast's (the bridge
     # frees it) is no werebeast to let out (E, 25 Nov: "let 33 out", 3 alive)
     live_cells = [c for c in cells if c.get("unit_id") in living and not c.get("dead") and not c.get("reserved")]
-    _were_cell_notes(cfg, rows, notes)                         # (0.105.119 item31/34)
+    _were_cell_notes(cfg, rows, notes, _walled_for_all(s, cfg, rows))                         # (0.105.119 item31/34)
     if not rules["moon_cells"]:
         if cells and ms is not None and not ms["past"]:
             # (0.106 weres) switched off with the moon up or unread: nobody let out into it

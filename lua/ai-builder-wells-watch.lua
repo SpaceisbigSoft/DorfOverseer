@@ -7,7 +7,7 @@
 -- (r8) Cut from ai-builder-wells.lua, which had grown to 133 KB; loaded right
 -- after it and its parts before this one, in the old file's order.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-watch'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-watch'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local STAIR_DOWN_SHAPE, shaft_bottom, hatch_at, job_of =
@@ -366,7 +366,10 @@ function well_lids(probe, data)
             r.shaft_hatch = {x = an0.x, y = an0.y, z = shaft_bottom(p)}
             -- (0.105.4 review) the shaft's last level held undug till the gate's parts are in store
             if p.held then r.held = true; r.hatch_covers = shaft_hatch_covers() end
-            if p.released and p.phase == 'dig' then r.breaking = true end
+            -- (0.106.3) only until the last level is open: dug from the bottom up (0.105.47), the
+            -- levels over it take weeks more, and the shaft stood open to the cavern with no hatch
+            -- all that time (B, 23 Dec: open by 5 Slate, still dug on 21 Slate; the well then took a mechanism of its two)
+            if p.released and p.phase == 'dig' and not shaft_bottom_open(p) then r.breaking = true end
             if p.phase == 'dig' then r.digging = true end       -- (K48-K4b) the miners use the stairs: no lid lock
             -- (K48-K4) the door at a gallery's fort end, locked (the cavern seal):
             -- the well beyond it is cut off from the fort, whatever its shaft gate

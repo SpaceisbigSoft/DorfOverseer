@@ -1736,7 +1736,11 @@ def _():
         assert B.projects_report().open[1].dig.held is None
         s = B.well_shaft_step(False, False)
         assert not s.ok and s.wells[1].stage == "breaking_through"      # no hatch till it's open
+        assert B.well_lids(False)[1].breaking is True
         LUA.eval("function(W) local t = W.get(70, 58, 63); t.designated = false; t.shape = 'EMPTY' end")(W)
+        # (0.106.3) open: the brain asks for the hatch now, the levels over it still being dug
+        lid = B.well_lids(False)[1]
+        assert lid.breaking is None and lid.digging is True and lid.gate == "no_hatch", dict(lid)
         before = len(W.placed)
         s = B.well_shaft_step(False, False)
         assert s.ok and s.wells[1].stage == "hatch_placed", dict(s.wells[1])   # the hatch straight after the breach

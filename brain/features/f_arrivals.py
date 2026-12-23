@@ -30,6 +30,7 @@ __all__ = ["CONFIG", "FEATURE", "leash_wanted", "wood_free", "leash_radius", "se
 CONFIG = {
     "arrivals_on": True,
     "arrivals_watch_on": True,            # the game's own watch for beasts
+    "arrivals_invaders_on": True,         # ...and for armed invaders near a dwarf outside
     "arrivals_curfew_on": True,           # civilians near the gates from moon phase 26 to 1
     "arrivals_curfew_citizens": 30,       # ...in a fort of this many
     "arrivals_curfew_radius": 25,
@@ -80,6 +81,8 @@ def settings_step(s: dict, cfg: dict, proposals: list) -> None:
     want = {"watch": on and bool(_c(cfg, "arrivals_watch_on")), "curfew": on and bool(_c(cfg, "arrivals_curfew_on")),
             "gates": bool(player_rules(s).get("gate_lever")),
             "curfew_min": int(_c(cfg, "arrivals_curfew_citizens")), "curfew_radius": int(_c(cfg, "arrivals_curfew_radius"))}
+    if "invaders" in a:                           # (a game side that knows it: 0.106.3)
+        want["invaders"] = bool(_c(cfg, "arrivals_invaders_on"))
     runs = want["watch"] or want["curfew"]
     if all(a.get(k) == v for k, v in want.items()) and (a.get("on") is True or not runs):
         return

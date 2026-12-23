@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -116,6 +116,19 @@ end
 -- looks on. Per entrance: every one a danger comes at shuts.
 ---------------------------------------------------------------------------
 LEAD_LOOKS = 2
+-- (0.106.3) One look is enough where nobody has to walk to a lever: a gate that
+-- shuts at once (a lock, or a lever's hatch: pulled instantly), with some of the
+-- fort's own still outside and the danger's pace measured, not guessed (the
+-- arrivals watch gives where armed invaders stood a beat ago: GATES.foe_watch).
+-- It still shuts with more than IMMINENT tiles between (d - step > IMMINENT now:
+-- more than IMMINENT at the next look too). The bench's goblins, 23 Dec: the
+-- hatch shut at the arming, two dwarves out, the goblins some 15 tiles off.
+FOE_WATCH_TICKS = 300
+function shuts_at_once(e)
+    if #(e.equipment or {}) == 0 then return false end
+    for _, g in ipairs(e.equipment) do if g.kind == 'bridge' then return false end end
+    return true
+end
 STEP_DEFAULT = 10
 STEP_MAX = 30
 
@@ -131,7 +144,11 @@ function danger_steps(vis, prev, gap)
             local step = STEP_DEFAULT
             if p and p.z == d.pos.z and type(gap) == 'number' and gap > 0 and gap <= 3 * CHECK_TICKS then
                 local moved = math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
-                if moved * scale <= STEP_MAX then step = math.floor(moved * scale + 0.5) end
+                if moved * scale <= STEP_MAX then
+                    step = math.floor(moved * scale + 0.5)
+                    steps.sure = steps.sure or {}
+                    steps.sure[d.id] = true
+                end
             end
             steps[d.id] = step
             keep[d.id] = {x = d.pos.x, y = d.pos.y, z = d.pos.z}
@@ -153,7 +170,11 @@ function lead_distance(e, vis, steps, prev)
         if dd < math.huge and d.id ~= nil then
             local p = prev[d.id]
             local coming = not p or distance_to(e, p) > dd       -- first seen: taken as coming
-            if coming then eff = math.max(0, dd - LEAD_LOOKS * (steps[d.id] or STEP_DEFAULT)) end
+            local step, looks = steps[d.id] or STEP_DEFAULT, LEAD_LOOKS
+            if steps.one_look and steps.sure and steps.sure[d.id] and shuts_at_once(e) then
+                step, looks = math.max(step, STEP_DEFAULT), 1
+            end
+            if coming then eff = math.max(0, dd - looks * step) end
         end
         if eff < lead then lead = eff end
     end
@@ -180,6 +201,10 @@ function check()
     GATES.danger_prev, GATES.danger_prev_tick = keep_pos, tnow_look
     GATES.close_near = GATES.close_near or {}
     local outside = citizens_outside()
+    if GATES.foe_watch and tnow_look and outside > 0 then
+        local since = tnow_look - GATES.foe_watch
+        steps.one_look = since >= 0 and since <= FOE_WATCH_TICKS or nil
+    end
     GATES.clear_looks = GATES.clear_looks or {}
     GATES.opening = GATES.opening or {}
     local lure = lure_holds()                 -- (0.105.45)
@@ -418,7 +443,17 @@ function arm(from_save)
         for id, v in pairs(GATES.opening or {}) do
             if v and GATES.closed and GATES.closed[id] then kept[id] = true end
         end
+        -- (0.106.3) and one the AI's own pieces still shut: forgotten, its bridge
+        -- stayed up as nobody's, and no look opened it again
+        local still = {}
+        for id in pairs(GATES.closed or {}) do
+            for _, e in ipairs(GATES.entrances or {}) do
+                local oko, own = pcall(own_shut, e)
+                if e.id == id and oko and own then still[id] = true end
+            end
+        end
         GATES.reopen_timer, GATES.closed, GATES.opening = nil, {}, {}
+        for id in pairs(still) do GATES.closed[id] = true end
         for id in pairs(kept) do GATES.closed[id], GATES.opening[id] = true, true end
         GATES.peak, GATES.clear_looks = 0, {}       -- (0.105.4 review) dangers seen at once since armed
         if type(from_save) == 'table' then

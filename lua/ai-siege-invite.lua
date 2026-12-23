@@ -37,7 +37,7 @@
 -- started by the switch turned on again.
 
 if not PART_LOCALS then qerror('ai-siege-invite is a part of ai-siege; run ai-siege') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-siege-invite'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-siege-invite'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, is, entrances_of = PART_LOCALS.U, PART_LOCALS.is, PART_LOCALS.entrances_of   -- the hub's locals
 
@@ -425,8 +425,17 @@ end
 
 -- the map-edge surface tile the fort's entrance can be walked to from,
 -- the farthest from it (the far side: time for the alarm), or nil
-function edge_spot()
-    local groups, spot = fort_groups()
+-- (0.106.3) target {x, y, z}: a tile that walks to it instead; middling: of all
+-- that do, one midway by distance (a real raid picks no side: neither the farthest nor the nearest)
+function edge_spot(target, middling)
+    local groups, spot
+    if target then
+        local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(target.x, target.y, target.z))
+        groups, spot = okg and g and g ~= 0 and {[g] = true} or {}, target
+    else
+        groups, spot = fort_groups()
+    end
+    local all = {}
     if next(groups) == nil or not spot then return nil end
     local w, h, zc = dfhack.maps.getTileSize()
     local best, bd
@@ -436,13 +445,26 @@ function edge_spot()
         local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z))
         if okg and g and groups[g] then
             local d = (x - spot.x) ^ 2 + (y - spot.y) ^ 2
-            if not bd or d > bd then
-                best, bd = {x = x, y = y, z = z, distance = math.max(math.abs(x - spot.x), math.abs(y - spot.y))}, d
+            local row = {x = x, y = y, z = z, distance = math.max(math.abs(x - spot.x), math.abs(y - spot.y))}
+            if middling then
+                row.d = d
+                table.insert(all, row)
+            elseif not bd or d > bd then
+                best, bd = row, d
             end
         end
     end
     for x = 1, w - 2, EDGE_STEP do look(x, 0); look(x, h - 1) end
     for y = 1, h - 2, EDGE_STEP do look(0, y); look(w - 1, y) end
+    if #all > 0 then
+        table.sort(all, function(a, b)
+            if a.d ~= b.d then return a.d < b.d end
+            if a.x ~= b.x then return a.x < b.x end
+            return a.y < b.y
+        end)
+        best = all[(#all + 1) // 2]
+        best.d = nil
+    end
     return best
 end
 

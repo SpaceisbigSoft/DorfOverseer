@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-scan'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-scan'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local key, unkey, STAIR_UP, STAIR_DOWN = key, unkey, STAIR_UP, STAIR_DOWN   -- (13e) the hub's and earlier parts' locals
 
@@ -1172,7 +1172,7 @@ end
 -- the rescan it asked for is this one)
 RESCAN_KEEP = {'brain_tick', 'away', 'halted', 'repaths', 'lifted', 'let_open', 'left_open', 'gone',
                'lever_opened', 'hatch_repulled', 'close_pulled', 'pulls_cancelled', 'close_pulls_cancelled',
-               'seal_kept', 'reopened', 'restored_lifted', 'mission_held_skips', 'splits_at'}
+               'seal_kept', 'open_pulled', 'reopened', 'restored_lifted', 'mission_held_skips', 'splits_at'}
 
 -- (13e) this file's locals the later parts use, as module names (each takes
 -- them back as locals of its own)

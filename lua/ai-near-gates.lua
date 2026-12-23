@@ -26,8 +26,10 @@
 --
 --   status(txt)                    the `near_gates` section: {on, radius,
 --                                  members, gates, outside, far = [{id,
---                                  name, d}] (citizens outside farther than
---                                  radius from every surface way in), far_total}
+--                                  name, d, member, skip}] (citizens outside
+--                                  farther than radius from every surface way
+--                                  in; skip: why the burrow takes them not:
+--                                  soldier, patient...), far_total}
 --   set(on, radius, dry_run, txt)  the `near_gates` action
 --@module = true
 
@@ -137,6 +139,24 @@ local function burrows_of(u, bid)
     return mine, other
 end
 
+-- (0.106.3) A citizen's verdict (member_verdict) and, for 'skip' and 'out', why in a word.
+local function verdict(u, d, bid)
+    local mine, other = burrows_of(u, bid)
+    -- (0.105.97) a killer the killer rule holds counts as in another burrow
+    -- (their cell): never added, let out if a member (B, 23 Nov)
+    local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
+    if okk and held == true then other = true end
+    local f = {member = d.members[tostring(u.id)] == true, in_ours = mine, other = other,
+               soldier = soldier(u), patient = patient(u)}
+    local v = member_verdict(f)
+    -- (0.105.51 merge) never a dwarf in a strange mood: DF lets it claim a
+    -- workshop and fetch only inside its burrows (R3: five moods failed so)
+    local okm, mood = pcall(function() return u.mood end)
+    if v == 'add' and okm and type(mood) == 'number' and mood >= 0 then return 'skip', 'in a mood' end
+    if v == 'add' or v == 'keep' then return v end
+    return v, f.soldier and 'soldier' or f.patient and 'patient' or f.other and 'another burrow' or 'in it already'
+end
+
 local function name_of(u, txt) return U.name_of_then(u, txt) end   -- (r6) ai-util's
 
 local function outside_at(p)
@@ -148,6 +168,8 @@ function status(txt)
     local d = load_state()
     local radius = math.tointeger(d.radius) or RADIUS
     local gates = gates_now()
+    local b = find_burrow()
+    local bid = b and b.id or -1
     local n = 0
     for _ in pairs(d.members) do n = n + 1 end
     local out = {on = d.on == true, radius = radius, members = n, gates = gates and #gates or nil,
@@ -159,10 +181,13 @@ function status(txt)
             if gates and #gates > 0 then
                 local dist, inside = reach(p, gates, radius)
                 if not inside then
+                    -- (0.106.3) `skip`: why taking them in again would change nothing
+                    local v, why = verdict(u, d, bid)
                     out.far_total = out.far_total + 1
                     if #out.far < FAR_MAX then
                         table.insert(out.far, {id = u.id, name = name_of(u, txt), d = dist,
-                                               member = d.members[tostring(u.id)] and true or nil})
+                                               member = d.members[tostring(u.id)] and true or nil,
+                                               skip = v == 'skip' and why or nil})
                     end
                 end
             end
@@ -257,17 +282,7 @@ function set(on, radius, dry_run, txt)
     for _, u in ipairs(report_citizens(true)) do
         local id = tostring(u.id)
         live[id] = true
-        local mine, other = burrows_of(u, bid)
-        -- (0.105.97) a killer the killer rule holds counts as in another burrow
-        -- (their cell): never added, let out if a member (B, 23 Nov)
-        local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
-        if okk and held == true then other = true end
-        local v = member_verdict({member = d.members[id] == true, in_ours = mine, other = other,
-                                  soldier = soldier(u), patient = patient(u)})
-        -- (0.105.51 merge) never a dwarf in a strange mood: DF lets it claim a
-        -- workshop and fetch only inside its burrows (R3: five moods failed so)
-        local okm, mood = pcall(function() return u.mood end)
-        if v == 'add' and okm and type(mood) == 'number' and mood >= 0 then v = 'skip' end
+        local v = verdict(u, d, bid)
         if v == 'add' then
             if dry_run then
                 added = added + 1

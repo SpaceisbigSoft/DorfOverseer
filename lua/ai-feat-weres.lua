@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.106.2'
+PART_VERSION = '0.106.3'
 -- ai-feat-weres: werebeasts held by rock, by the game's own clock (0.106 weres).
 --
 -- F, 5 Dec 1012-1013: one bite, 13 dead. Each cursed dwarf was sent to a jail
@@ -266,6 +266,32 @@ function holds(uid, u)
         return v and u and at(u, v) and shut(v) == true
     end)
     return ok and yes == true
+end
+
+-- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too. They are cut
+-- off by design: ai-gates' stranded_citizens leaves them out (B, 23 Dec, both full moons:
+-- "3 citizens stranded", and a way was asked to be dug to the vaults, two of them in beast
+-- form; only the lie of the rock refused it). One kept past the time limit, or whose wall
+-- is coming down, is not listed: whatever else can free them may.
+function kept_ids()
+    local out = {}
+    local t = GAME.tick()
+    local function due(tick) return not tonumber(tick) or t - tick >= STAY_MAX + 1200 or t < tick end
+    local d = load_state()
+    for uid, r in pairs(d.inside) do
+        local v = d.vaults[r.key]
+        if v and v.phase ~= 'open' and not due(r.tick) then
+            for _, id in ipairs({tonumber(uid), table.unpack(type(r.babies) == 'table' and r.babies or {})}) do
+                local u = GAME.find(id)
+                if u and at(u, v) then out[id] = true end
+            end
+        end
+    end
+    for uid, c in pairs(T().load_state().cells) do           -- a drawbridge cell or a locked room
+        local u = type(c) == 'table' and c.kind ~= 'vault' and c.locked and not due(c.tick) and GAME.find(tonumber(uid))
+        if u and T().cell_has(c, u) == true then out[u.id] = true end
+    end
+    return out
 end
 
 -- a corridor tile to be let out on: F, else a free floor tile near it on its walk group
