@@ -13,28 +13,31 @@ PART_VERSION = '0.105.152'
 --                      the ways in that could be marked, each cutter (axe in
 --                      hand, what stops him), and the edged axes: in all,
 --                      claimed by the squads, free where a cutter can walk.
---   fell_near          {count, lift_far}: the nearest reachable surface trees
---                      marked (never the grove's, never near a danger);
---                      lift_far: as many of the untaken marks farther than
---                      FAR_TILES from every way in lifted (autochop's picks).
+--   fell_near          {count}: the nearest reachable surface trees marked
+--                      (never the grove's, near a danger or under an alarm).
+--                      No mark is ever lifted: whose it is can't be told.
 --   wood_focus         {on}: the cutters do only the work details they are
 --                      picked for (DF's own "only do assigned work"), so a
 --                      felling job is not outbid by smoothing and gathering;
---                      off: only those the AI marked are given back.
+--                      off: only those the AI marked are given back. Only
+--                      while the detail is "only selected"; not under an alarm.
 --   wood_crew          {want}: civilian cutters up to `want` who hold neither
 --                      a pick nor a hunt (DF lets a dwarf have one of these
 --                      tools); a cutter who is mad, caged, or a miner or
 --                      hunter as well is taken off once another is on it.
+--   wood_opts          {on}: the brain's wood_on, for ai-labor and ai-forestry;
+--                      off gives the focused cutters back too.
 
 local U = reqscript('ai-util')
 
-NEAR_TILES = 45          -- a tree this near a way in (or the centre) is near
-FAR_TILES = 75           -- a mark farther than this from all of them may be lifted
+NEAR_TILES = 40          -- a tree this near a way in (or the centre) is near (arrivals_leash_radius)
+FAR_TILES = 75           -- a mark farther than this from all of them is far (reported)
 DANGER_TILES = 25        -- no tree marked this near a danger (ai-forestry's)
 MARK_MAX = 8             -- a call's cap
-LOOK_MAX = 80            -- the nearest trees looked at for a way to them
 FOCUS_KEY = 'ai-overseer/wood_focus'    -- {[unit id] = tick}
 NEAR_CACHE = NEAR_CACHE  -- {tick, site, list}: the trees near, once a census
+
+local OPTS_KEY = 'ai-overseer/wood_opts'    -- {on}: read by ai-labor and ai-forestry too
 
 local function F() return reqscript('ai-forestry') end
 local function L() return reqscript('ai-labor') end
@@ -42,6 +45,12 @@ local function L() return reqscript('ai-labor') end
 local function now()
     local ok, t = pcall(U.abs_tick)
     return ok and t or 0
+end
+
+-- The alarm in the game now; a read that failed counts as one.
+function alarmed()
+    local ok, on = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    return not (ok and on == false)
 end
 
 local function key(p) return ('%d,%d,%d'):format(p.x, p.y, p.z) end
@@ -152,12 +161,23 @@ local function in_grove(g, t)
     return type(g) == 'table' and g.x1 and g.z == t.z and t.x >= g.x1 and t.x <= g.x2 and t.y >= g.y1 and t.y <= g.y2
 end
 
--- The unmarked surface trees near and within a walk, nearest first (`c`: a census).
-function near_trees(c, sp, from)
-    local grove = F().grove_rect()
+-- May a cutter be sent to the tree at t? Near, on the surface, not the grove's,
+-- no danger about, a way there. dangers: U.danger_spots(). Also why not.
+function good_tree(t, sp, from, grove, dangers)
+    local d = dist(sp, t)
+    if not d or d > NEAR_TILES or in_grove(grove, t) then return false, 'far' end
+    if U.near_danger(dangers, t.x, t.y, t.z, DANGER_TILES) then return false, 'danger' end
+    if not F().tree_reachable(from, t.x, t.y, t.z) then return false, 'way' end
+    return true
+end
+
+-- Up to `most` unmarked surface trees good to fell, nearest first (`c`: a
+-- census), and how many nearer ones stood near a danger.
+function near_trees(c, sp, from, dangers, most)
+    local grove, risky = F().grove_rect(), 0
     local list = {}
     for _, t in ipairs(c.trees) do
-        if t.where == 'surface' and not t.marked and not in_grove(grove, t) then
+        if t.where == 'surface' and not t.marked then
             local d = dist(sp, t)
             if d and d <= NEAR_TILES then table.insert(list, {t = t, d = d}) end
         end
@@ -167,16 +187,18 @@ function near_trees(c, sp, from)
         return key(a.t) < key(b.t)
     end)
     local out = {}
-    for i = 1, math.min(#list, LOOK_MAX) do
-        if F().tree_reachable(from, list[i].t.x, list[i].t.y, list[i].t.z) then table.insert(out, list[i]) end
+    for _, e in ipairs(list) do
+        if #out >= most then break end
+        local ok, why = good_tree(e.t, sp, from, grove, dangers)
+        if ok then table.insert(out, e) elseif why == 'danger' then risky = risky + 1 end
     end
-    return out
+    return out, risky
 end
 
-local function near_count(sp, from)
+local function near_count(sp, from, dangers)
     local c = F().census_sliced()
     if not NEAR_CACHE or NEAR_CACHE.tick ~= c.tick or NEAR_CACHE.site ~= c.site then
-        NEAR_CACHE = {tick = c.tick, site = c.site, n = #near_trees(c, sp, from)}
+        NEAR_CACHE = {tick = c.tick, site = c.site, n = #near_trees(c, sp, from, dangers, MARK_MAX)}
     end
     return NEAR_CACHE.n
 end
@@ -226,7 +248,19 @@ function report()
         if focused(u) then row.focus = true end
         table.insert(out.cutters, row)
     end
-    for _ in pairs(st) do out.focus = out.focus + 1 end
+    local mode
+    pcall(function() _, mode = L().detail_for('woodcutting') end)
+    out.mode, out.on = mode, U.site_get(OPTS_KEY, {}).on == true
+    local fit = {}
+    for _, row in ipairs(out.cutters) do if not row.unfit then fit[tostring(row.id)] = true end end
+    out.focus_stale = 0                     -- marked by the AI, no fit cutter any more
+    for id in pairs(st) do
+        out.focus = out.focus + 1
+        if not fit[id] then out.focus_stale = out.focus_stale + 1 end
+    end
+    local okd, dangers = pcall(U.danger_spots)
+    if not okd or type(dangers) ~= 'table' then dangers = nil end
+    local grove = F().grove_rect()
     local jobs = fell_jobs()
     if jobs then
         out.open, out.taken, out.suspended, out.near_open, out.far_open = #jobs, 0, 0, 0, 0
@@ -234,13 +268,18 @@ function report()
             if j.taken then out.taken = out.taken + 1 end
             if j.suspended then out.suspended = out.suspended + 1 end
             local d = dist(sp, j)
-            if d and d <= NEAR_TILES and F().tree_reachable(from, j.x, j.y, j.z) then out.near_open = out.near_open + 1 end
+            local _, where = F().tile_class(j.x, j.y, j.z)
+            if not j.suspended and where == 'surface' and dangers and good_tree(j, sp, from, grove, dangers) then
+                out.near_open = out.near_open + 1
+            end
             if d and d > FAR_TILES then out.far_open = out.far_open + 1 end
         end
     end
     pcall(function() out.trees_removed = df.global.plotinfo.trees_removed end)
-    local okn, n = pcall(near_count, sp, from)
-    if okn then out.near_trees = n end
+    if dangers then
+        local okn, n = pcall(near_count, sp, from, dangers)
+        if okn then out.near_trees = n end
+    end
     local oka, a = pcall(axes, from, civil)
     if oka then out.axes = a end
     return out
@@ -252,6 +291,7 @@ function fell_near(a)
     local n = math.floor(tonumber(a.count) or 0)
     if n < 1 then return {ok = false, rejected = true, error = 'fell_near needs count 1+'} end
     n = math.min(n, MARK_MAX)
+    if alarmed() then return {ok = false, rejected = true, error = 'the alarm is up (or can\'t be read): no tree is marked'} end
     local sp = spots()
     if #sp == 0 then return {ok = false, rejected = true, error = 'no way in and no centre to measure from'} end
     local from = walker((cutters()))
@@ -262,25 +302,21 @@ function fell_near(a)
         return {ok = false, rejected = true, error = 'the dangers could not be read'}
     end
     local c = F().census(true)
-    local marked, first, last, skipped = {}, nil, nil, 0
-    for _, r in ipairs(near_trees(c, sp, from)) do
-        if #marked >= n then break end
+    local marked, first, last = {}, nil, nil
+    local picks, skipped = near_trees(c, sp, from, dangers, n)
+    for _, r in ipairs(picks) do
         local t = r.t
-        if U.near_danger(dangers, t.x, t.y, t.z, DANGER_TILES) then
-            skipped = skipped + 1
-        else
-            local ok = a.dry_run == true
-            if not ok then
-                pcall(function()
-                    local plant = dfhack.maps.getPlantAtTile(t.x, t.y, t.z)
-                    ok = plant ~= nil and dfhack.designations.markPlant(plant) ~= false
-                end)
-            end
-            if ok then
-                table.insert(marked, key(t))
-                first, last = first or r.d, r.d
-                if a.dry_run ~= true then t.marked = true end
-            end
+        local ok = a.dry_run == true
+        if not ok then
+            pcall(function()
+                local plant = dfhack.maps.getPlantAtTile(t.x, t.y, t.z)
+                ok = plant ~= nil and dfhack.designations.markPlant(plant) ~= false
+            end)
+        end
+        if ok then
+            table.insert(marked, key(t))
+            first, last = first or r.d, r.d
+            if a.dry_run ~= true then t.marked = true end
         end
     end
     if #marked == 0 then
@@ -288,28 +324,8 @@ function fell_near(a)
                 error = skipped > 0 and 'every tree near the fort stands near a danger'
                     or ('no unmarked tree within %d tiles of the ways in that a dwarf can walk to'):format(NEAR_TILES)}
     end
-    -- autochop's far ones off, one for each near one: the logs it counts on stay about the same
-    local lifted = 0
-    if a.lift_far == true then
-        local far = {}
-        for _, j in ipairs(fell_jobs() or {}) do
-            local d = dist(sp, j)
-            if d and d > FAR_TILES and not j.taken then table.insert(far, {j = j, d = d}) end
-        end
-        table.sort(far, function(x, y) return x.d > y.d end)
-        for i = 1, math.min(#far, #marked) do
-            local ok = a.dry_run == true
-            if not ok then
-                pcall(function()
-                    local plant = dfhack.maps.getPlantAtTile(far[i].j.x, far[i].j.y, far[i].j.z)
-                    ok = plant ~= nil and dfhack.designations.unmarkPlant(plant) ~= false
-                end)
-            end
-            if ok then lifted = lifted + 1 end
-        end
-    end
     NEAR_CACHE = nil
-    return {ok = true, marked = #marked, trees = marked, nearest = first, farthest = last, lifted = lifted,
+    return {ok = true, marked = #marked, trees = marked, nearest = first, farthest = last,
             dry_run = a.dry_run or nil}
 end
 
@@ -319,6 +335,11 @@ function focus(a)
     local set, back = {}, {}
     local want = {}
     if a.on then
+        if alarmed() then return {ok = false, rejected = true, error = 'the alarm is up (or can\'t be read)'} end
+        local _, mode = L().detail_for('woodcutting')
+        if mode ~= 'OnlySelectedDoesThis' then       -- (everybody a woodcutter: the whole fort would be marked)
+            return {ok = false, rejected = true, error = 'the woodcutters\' work detail is not "only selected"'}
+        end
         local rec = L().rec_member_ids()
         for _, u in ipairs((cutters())) do
             if not unfit(u, rec) then want[tostring(u.id)] = u end
@@ -331,11 +352,11 @@ function focus(a)
     for id in pairs(st) do
         if not want[id] then
             local u = df.unit.find(tonumber(id))
-            if not a.dry_run then
-                if u then pcall(function() u.flags4.only_do_assigned_jobs = false end) end
-                st[id] = nil
+            local ok = a.dry_run == true or not u or pcall(function() u.flags4.only_do_assigned_jobs = false end)
+            if ok then                               -- (one that failed stays on record: tried again)
+                if not a.dry_run then st[id] = nil end
+                table.insert(back, id)
             end
-            table.insert(back, id)
         end
     end
     for id, u in pairs(want) do
@@ -354,6 +375,10 @@ end
 function crew(a)
     local want = math.floor(tonumber(a.want) or 0)
     if want < 1 or want > 10 then return {ok = false, rejected = true, error = 'wood_crew needs want 1-10'} end
+    local wd, mode = L().detail_for('woodcutting')
+    if not wd or mode ~= 'OnlySelectedDoesThis' then
+        return {ok = false, rejected = true, error = 'the woodcutters\' work detail is not "only selected": left as it is'}
+    end
     local rec = L().rec_member_ids()
     local fit, bad = 0, {}
     for _, u in ipairs((cutters())) do
@@ -369,9 +394,14 @@ function crew(a)
         return {ok = false, rejected = true, error = 'no other dwarf for the axes: ' .. tostring(r and r.error or 'nobody')}
     end
     local off = 0
+    -- a detail the player made for more than woodcutting: nobody loses his other work
+    local mixed = false
+    for l = 0, df.unit_labor._last_item or -1 do
+        if l ~= df.unit_labor.CUTWOOD and wd.allowed_labors[l] then mixed = true end
+    end
     for _, u in ipairs(bad) do
-        if a.dry_run == true then off = off + 1
-        elseif #L().take_labors(u, {'CUTWOOD'}) > 0 then off = off + 1 end
+        if a.dry_run == true and not mixed then off = off + 1
+        elseif not mixed and L().leave_detail(wd, u, 'CUTWOOD') then off = off + 1 end
     end
     if #added == 0 and off == 0 then
         return {ok = false, rejected = true, error = tostring(r and r.error or ('%d fit cutters already'):format(fit))}
@@ -379,10 +409,18 @@ function crew(a)
     return {ok = true, added = added, taken_off = off, fit = fit + #added, dry_run = a.dry_run or nil}
 end
 
+function opts(a)
+    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'wood_opts needs on: true or false'} end
+    local back
+    if not a.on then back = focus({on = false, dry_run = a.dry_run}) end
+    if not a.dry_run then U.site_put(OPTS_KEY, {on = a.on}) end
+    return {ok = true, on = a.on, given_back = back and back.given_back, dry_run = a.dry_run or nil}
+end
+
 FEATURE = {
     name = 'wood',
-    actions = {fell_near = fell_near, wood_focus = focus, wood_crew = crew},
-    dry_ok = {'fell_near', 'wood_focus', 'wood_crew'},
+    actions = {fell_near = fell_near, wood_focus = focus, wood_crew = crew, wood_opts = opts},
+    dry_ok = {'fell_near', 'wood_focus', 'wood_crew', 'wood_opts'},
     halted_ok = {},
     sections = {wood = function() return report() end},
     pulse = {},

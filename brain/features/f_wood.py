@@ -12,12 +12,14 @@ the work everybody does. The rules, in the order they act:
   wood_focus    while logs in reach are under the floor (planner_labor.wood_need)
                 and trees are marked: the cutters do only the work details they
                 were picked for. Off at wood_focus_off times the floor, when no
-                tree is marked, or when wood_focus_max_days brought no tree
+                tree is marked, in an alarm, or when wood_focus_max_days brought no tree
                 down (then not again for wood_focus_rest_days).
   fell_near     the nearest reachable trees marked until wood_near_marks of
-                them are open; autochop picks over the whole map.
+                them are open; autochop picks over the whole map. No mark is
+                lifted: whose it is can't be told.
   wood_crew     a cutter who can't cut (mad, caged, a miner or hunter too)
                 replaced; one more after wood_stall_days without a tree felled.
+  wood_opts     (planner_labor, always run) tells the bridge wood_on.
   wood_axe      an axe forged while fewer than wood_axes_min are in the
                 cutters' hands or free where they can walk.
 
@@ -54,6 +56,7 @@ CONFIG = {
     "wood_focus_cooldown_ticks": DAY,
     "wood_crew_cooldown_ticks": 14 * DAY,
     "wood_axe_cooldown_ticks": 14 * DAY,
+    "wood_opts_cooldown_ticks": 100,
 }
 
 
@@ -82,15 +85,16 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     ext = memory.ext.setdefault("wood", {})
     felled = _int(w.get("trees_removed"))
     if felled is None:
-        return                                   # unread: the clock stands as it is
+        ext.pop("at", None)                      # unread: counted afresh from the next good read
+        ext.pop("focus_at", None)
+        return
     now = abs_tick(s)
-    at = _int(ext.get("at"))
+    at = _int(ext.get("at")) if ext.get("calm") else None       # (the days up to the first calm report: not seen)
+    ext["calm"] = calm(s)
     wood, floor = wood_need(s, _citizens(s), cfg)
     if at is None or now < at or ext.get("felled") != felled or not _int(w.get("open")) or wood >= floor:
         ext["at"] = now
-    elif not calm(s) and _int(ext.get("seen")) is not None and now > ext["seen"]:
-        ext["at"] = min(now, at + now - ext["seen"])            # an alarm's days don't count
-    ext["felled"], ext["seen"] = felled, now
+    ext["felled"] = felled
     if not w.get("focus"):
         ext.pop("focus_at", None)
         ext.pop("focus_felled", None)
@@ -99,6 +103,8 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
 
 
 def stalled_days(s: dict, memory) -> int:
+    if _int(section(s).get("trees_removed")) is None or not calm(s):
+        return 0
     at = _int(_d(getattr(memory, "ext", {}).get("wood")).get("at"))
     return max(0, (abs_tick(s) - at) // DAY) if at is not None else 0
 
@@ -108,14 +114,16 @@ def _focus(s, ctx, w, short, floor, wood, proposals, notes) -> None:
     cfg, now = ctx.cfg, abs_tick(s)
     ext = _d(ctx.memory.ext.get("wood"))
     on = int(w.get("focus") or 0) > 0
+    picked = w.get("mode") == "OnlySelectedDoesThis"     # (else every dwarf would be marked)
     marked, fit = int(w.get("open") or 0), [c for c in _l(w.get("cutters")) if not _d(c).get("unfit")]
     since = _int(ext.get("focus_at"))
     fruitless = on and since is not None and now - since >= cfg["wood_focus_max_days"] * DAY
     rest = _int(ext.get("rest"))
     resting = rest is not None and 0 <= now - rest < cfg["wood_focus_rest_days"] * DAY
-    if on and (fruitless or marked == 0 or wood >= floor * cfg["wood_focus_off"] or not fit):
+    if on and (fruitless or marked == 0 or wood >= floor * cfg["wood_focus_off"] or not fit
+               or not picked or s.get("civ_alert") is True):
         want = False
-    elif not on and short > 0 and marked > 0 and fit and calm(s) and not resting:
+    elif not on and short > 0 and marked > 0 and fit and picked and calm(s) and not resting:
         want = True
     else:
         want = None
@@ -123,9 +131,10 @@ def _focus(s, ctx, w, short, floor, wood, proposals, notes) -> None:
     sw.decide(want, s, observed=on)
     if not sw.act(on):
         # a cutter named since: marked like the others
-        if on and want is None and any(not _d(c).get("focus") for c in fit):
+        if on and want is None and calm(s) and (w.get("focus_stale") or any(not _d(c).get("focus") for c in fit)):
             proposals.append(Proposal("wood_focus", {"type": "wood_focus", "on": True},
-                                      "a woodcutter named since the others were put on felling alone: he too", 4))
+                                      "the woodcutters have changed since they were put on felling alone: "
+                                      "the new ones too, the old ones back to all their work", 4))
         return
     if sw.state:
         why = (f"{wood} logs in reach, {floor} wanted, {marked} tree(s) marked and the {len(fit)} woodcutter(s) "
@@ -133,7 +142,8 @@ def _focus(s, ctx, w, short, floor, wood, proposals, notes) -> None:
     else:
         why = ("the woodcutters back to all their work: "
                + (f"no tree felled in {cfg['wood_focus_max_days']} days of felling alone" if fruitless
-                  else "no tree is marked" if marked == 0 else "no woodcutter is fit for it" if not fit
+                  else "the alarm is up" if s.get("civ_alert") is True else "no tree is marked" if marked == 0 else "no woodcutter is fit for it" if not fit
+                  else "their work detail is not only the picked ones'" if not picked
                   else f"{wood} logs in reach"))
     action = {"type": "wood_focus", "on": bool(sw.state)}
     if fruitless and not sw.state:
@@ -174,7 +184,13 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     wood, floor = wood_need(s, citizens, cfg)
     short = floor - wood
     felled, cap = trees_this_year(s, memory)
-    room = int(cap * cfg["tree_quota_share"]) - felled if cap else None
+    room = None
+    if cap:
+        if _int(_d(s.get("diplomacy")).get("trees_removed")) is None or \
+                _d(getattr(memory, "tree_year", None)).get("year") != _d(s.get("date")).get("year"):
+            room = 0                             # (how many this year is not known)
+        else:                                    # the trees marked already will fall too
+            room = int(cap * cfg["tree_quota_share"]) - felled - int(w.get("open") or 0)
     _focus(s, ctx, w, short, floor, wood, proposals, notes)
     if short <= 0:
         return
@@ -182,22 +198,13 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if not calm(s):
         notes.append(f"{wood} logs in reach, {floor} wanted: no tree is marked while the alarm is up or can't be read")
         return
-    if room is not None and room <= 0:
-        return                                   # (the quota: said by the tools rule)
-    tools = _d(s.get("tools"))
-    if tools.get("autochop") is False and not any(_d(p.action).get("name") == "autochop" for p in proposals):
-        proposals.append(Proposal("tools", {"type": "tool", "name": "autochop", "enabled": True},
-                                  f"turn on autochop: {wood} logs in reach, {floor} wanted", 4))
     # near trees first
     lack = cfg["wood_near_marks"] - int(w.get("near_open") or 0)
     if room is not None:
         lack = min(lack, room)
     lack = min(lack, int(w.get("near_trees") or 0))
     if lack > 0:
-        action = {"type": "fell_near", "count": lack}
-        if tools.get("autochop") is True and int(w.get("far_open") or 0) > 0:
-            action["lift_far"] = True            # autochop's own picks; without it a far mark is somebody's wish
-        proposals.append(Proposal("fell_near", action,
+        proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack},
                                   f"{wood} logs in reach, {floor} wanted, and {w.get('near_open') or 0} of the "
                                   f"{w.get('open')} marked tree(s) near the fort: mark {lack} close by", 3))
     # who cuts
@@ -213,6 +220,8 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                          for c in rows[:4])
         notes.append(f"no tree felled in {days} days with {w.get('open')} marked ({w.get('near_open') or 0} near, "
                      f"{w.get('taken') or 0} taken): {len(rows)} woodcutter(s) ({jobs or 'none'}), {axes} axe(s) for them")
+    if w.get("mode") != "OnlySelectedDoesThis":
+        return                                   # (yours, or everybody's: left as it is)
     if unfit and axes > 0:
         proposals.append(Proposal("wood_crew", {"type": "wood_crew", "want": max(1, min(axes, len(rows)))},
                                   f"{len(unfit)} of {len(rows)} woodcutter(s) can't cut "
@@ -231,12 +240,14 @@ FEATURE = {
     "name": "wood",
     "config": CONFIG,
     "rules": [("needs", _wood_rule)],
-    "classes": {"wood_focus": "survival", "fell_near": "survival", "wood_crew": "survival", "wood_axe": "survival"},
+    "classes": {"wood_focus": "survival", "fell_near": "survival", "wood_crew": "survival", "wood_axe": "survival",
+                "wood_opts": "survival"},
     "sections": {"wood": {}},
     "words": {"wood_focus": "woodcutters to the trees", "fell_near": "fell trees near the fort",
-              "wood_crew": "name woodcutters"},
+              "wood_crew": "name woodcutters", "wood_opts": "wood rules on or off"},
     "themes": {"wood_focus": "wood for the fort", "fell_near": "wood for the fort", "wood_crew": "wood for the fort",
-               "wood_axe": "axes for the woodcutters"},
+               "wood_axe": "axes for the woodcutters", "wood_opts": "wood for the fort"},
+    "limit_exempt": ["wood_opts"],
     "note_cycle": note_cycle,
     "record": record,
 }

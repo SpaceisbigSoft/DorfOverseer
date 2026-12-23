@@ -181,6 +181,10 @@ local function usable(item) return U.item_free(item, TOOL_OK) end
 -- says a wooden training axe has no edge and a great axe is never taken up for
 -- it. Unknown (a field that can't be read): counted, as before.
 local DWARF_SIZE = 60000
+-- The brain's wood_on as last sent (lua/ai-feat-wood.lua, wood_opts); never
+-- sent, or off: the tool counts, the choice of dwarves and the grove as before.
+WOOD_OPTS = 'ai-overseer/wood_opts'
+function wood_on() return U.site_get(WOOD_OPTS, {}).on == true end
 function cutting_axe(item)
     local d
     if not pcall(function() d = item.subtype end) or not d then return false end
@@ -201,9 +205,10 @@ local function count_tools(weapon_skill)
     local free, soldiers, built = 0, 0, 0
     local want = enum(df.job_skill, weapon_skill)
     if not want then return 0, 0, 0 end
+    local edged = weapon_skill == 'AXE' and wood_on()
     for _, item in ipairs(df.global.world.items.other.WEAPON) do
         local ok, s = pcall(function() return item.subtype.skill_melee end)
-        if ok and s == want and weapon_skill == 'AXE' and not cutting_axe(item) then
+        if ok and s == want and edged and not cutting_axe(item) then
             -- (0.106 wood) no woodcutter's axe
         elseif ok and s == want and usable(item) then
             local holder = dfhack.items.getHolderUnit(item)
@@ -356,6 +361,17 @@ function take_labors(u, tokens)
         if not has_labor(u, x[2]) then table.insert(off, x[1]) end
     end
     return off
+end
+
+-- (0.106 wood) One dwarf out of one detail, whatever else he does kept; true
+-- when he was a member and has the labour no more.
+function leave_detail(wd, u, token)
+    if not is_member(wd, u.id) then return false end
+    for i = #wd.assigned_units - 1, 0, -1 do
+        if wd.assigned_units[i] == u.id then wd.assigned_units:erase(i) end
+    end
+    recompute(u)
+    return not has_labor(u, enum(df.unit_labor, token))
 end
 
 -- A detail whose members are out of order (bridge 0.38.0 appended them):
@@ -787,7 +803,7 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors, extra)
     end
     -- (0.106 wood) a pick and an axe are one tool a dwarf (DF wiki, Woodcutter):
     -- a miner made a woodcutter, or the other way round, does one of the two
-    if skip_labors == nil and (job == 'mining' or job == 'woodcutting') then
+    if skip_labors == nil and (job == 'mining' or job == 'woodcutting') and wood_on() then
         skip_labors = job == 'mining' and {'CUTWOOD'} or {'MINE', 'HUNT'}
     end
     if type(skip_labors) == 'table' and #skip_labors > 0 then

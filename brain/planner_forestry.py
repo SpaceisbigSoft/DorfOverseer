@@ -67,7 +67,7 @@ def caverns_watched(s: dict) -> tuple[bool, str]:
     ops = [o for o in _l(_d(th.get("openings")).get("list")) if isinstance(o, dict)]
     if not ops:
         return False, "no known way into the caverns"
-    bare = [o for o in ops if o.get("building") not in ("Door", "Hatch") or o.get("built") is False]
+    bare = [o for o in ops if o.get("building") not in ("Door", "Hatch") or o.get("built") is not True]      # (0.106: unread is not built)
     if bare:
         return False, f"{len(bare)} way(s) into the caverns without a door or hatch"
     return True, ""
@@ -124,6 +124,10 @@ def _cavern_logging_rule(s: dict, memory, cfg: dict, citizens: int, proposals: l
     short, wood = _wood_short(s, cfg, citizens)
     if not short:
         return
+    if cfg.get("wood_on"):                    # (0.106 wood) nobody sent into the caverns under an alarm
+        from features.f_wood import calm
+        if not calm(s):
+            return
     felled, cap = trees_this_year(s, memory)
     room = None
     if cap:

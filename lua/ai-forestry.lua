@@ -135,6 +135,9 @@ local function reachable(from, x, y, z)
     return ok and yes
 end
 
+-- (0.106 wood) the brain's wood_on as last sent (lua/ai-feat-wood.lua)
+local function wood_on() return U.site_get('ai-overseer/wood_opts', {}).on == true end
+
 -- (0.106 wood) for lua/ai-feat-wood.lua
 function tree_reachable(from, x, y, z) return reachable(from, x, y, z) end
 
@@ -502,7 +505,7 @@ end
 -- (0.106 wood) A boulder, pebbles or a slope here and there is no obstacle (up
 -- to GROVE_BAD): A, B, E and F found no patch in five years among 500-1900
 -- saplings ("no clear patch of soil"), 38 refusals. A building or water is.
-local function rect_ok(g)
+local function rect_ok(g, rough)
     local bad = 0
     for y = g.y1, g.y2 do
         for x = g.x1, g.x2 do
@@ -516,7 +519,7 @@ local function rect_ok(g)
                 local shape = df.tiletype_shape[a.shape]
                 if shape == 'FLOOR' or shape == 'SAPLING' or shape == 'SHRUB' or shape == 'TWIG'
                     or df.tiletype_material[a.material] == 'TREE' then return true end
-                if shape == 'BOULDER' or shape == 'PEBBLES' or shape == 'RAMP' then
+                if rough and (shape == 'BOULDER' or shape == 'PEBBLES' or shape == 'RAMP') then
                     bad = bad + 1
                     return bad <= GROVE_BAD
                 end
@@ -559,12 +562,13 @@ function pick_grove(c, ctx, w, h)
     end
     if #scored == 0 then return nil, 'no sapling on the surface near the fort' end
     table.sort(scored, function(a, b) return a.score > b.score end)
+    local rough = wood_on()                 -- (0.106 wood) off: the best GROVE_TRIES, soil only, as before
     local tried = {}
-    for i = 1, #scored do
+    for i = 1, rough and #scored or math.min(#scored, GROVE_TRIES) do
         if #tried >= GROVE_TRIES then break end
         local g = scored[i].g
         local clear = true
-        for _, o in ipairs(tried) do
+        for _, o in ipairs(rough and tried or {}) do
             if o.z == g.z and math.abs(o.x1 - g.x1) < GROVE_SPREAD and math.abs(o.y1 - g.y1) < GROVE_SPREAD then clear = false break end
         end
         if clear then table.insert(tried, g) end
@@ -577,7 +581,7 @@ function pick_grove(c, ctx, w, h)
                 clear = false
             end
         end
-        if clear and rect_ok(g) then return g, nil, scored[i].score end
+        if clear and rect_ok(g, rough) then return g, nil, scored[i].score end
     end
     return nil, 'no clear patch of soil round the saplings near the fort'
 end

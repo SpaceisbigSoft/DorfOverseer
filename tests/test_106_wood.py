@@ -26,7 +26,7 @@ from planner_labor import wood_need  # noqa: E402
 
 D250 = json.loads(gzip.decompress((ROOT / "tests/fixtures/f106/states/d-y250-summer.json.gz").read_bytes()))
 SECTION = {"open": 6, "taken": 0, "suspended": 0, "near_open": 0, "far_open": 4, "near_trees": 30, "trees_removed": 0,
-           "focus": 0, "soldier_cutters": 0, "cutters": [{"id": 5, "axe": True, "job": "GatherPlants"}],
+           "focus": 0, "focus_stale": 0, "on": True, "mode": "OnlySelectedDoesThis", "soldier_cutters": 0, "cutters": [{"id": 5, "axe": True, "job": "GatherPlants"}],
            "axes": {"all": 2, "claimed": 0, "held": 1, "free": 1, "far": 0}}
 
 
@@ -82,21 +82,69 @@ def _():
     assert wood_need(s, 99, PLANNER_CONFIG)[1] == rich + 10
 
 
-@test("wood short: the cutters on felling alone, near trees marked, autochop's far marks lifted")
+@test("wood short: the cutters on felling alone, near trees marked; off: neither")
 def _():
     p, _n = props(state())
     assert acts(p, "wood_focus") == [{"type": "wood_focus", "on": True}], acts(p, "wood_focus")
-    assert acts(p, "fell_near") == [{"type": "fell_near", "count": 3, "lift_far": True}], acts(p, "fell_near")
+    assert acts(p, "fell_near") == [{"type": "fell_near", "count": 3}], acts(p, "fell_near")
     p, _n = props(state(), wood_on=False)
     assert not acts(p, "wood_focus") and not acts(p, "fell_near")
 
 
-@test("autochop off: no far mark is touched (it is somebody's wish); enough near marks or no near tree: none made")
+@test("enough near marks or no near tree: none made")
 def _():
-    s = state()
-    s["tools"]["autochop"] = False
-    assert "lift_far" not in acts(props(s)[0], "fell_near")[0]
     assert not acts(props(state(near_open=3))[0], "fell_near") and not acts(props(state(near_trees=0))[0], "fell_near")
+
+
+@test("the switch is told to the bridge from the rule that always runs; off gives focused cutters back")
+def _():
+    assert not acts(props(state())[0], "wood_opts")
+    assert acts(props(state(on=False))[0], "wood_opts") == [{"type": "wood_opts", "on": True}]
+    assert acts(props(state(), wood_on=False)[0], "wood_opts") == [{"type": "wood_opts", "on": False}]
+    assert acts(props(state(on=False, focus=1), wood_on=False)[0], "wood_opts")       # one flag failed: again
+    assert not acts(props(state(on=False), wood_on=False)[0], "wood_opts")
+
+
+@test("focused already: an alarm ends it and no new cutter is added in one; a cutter gone from the work is given back")
+def _():
+    on = dict(focus=1, cutters=[{"id": 5, "axe": True, "focus": True}, {"id": 6, "axe": True}])
+    assert acts(props(state(**on))[0], "wood_focus") == [{"type": "wood_focus", "on": True}]
+    s = state(**on)
+    s["civ_alert"] = True
+    assert acts(props(s)[0], "wood_focus") == [{"type": "wood_focus", "on": False}]
+    s["civ_alert"] = None
+    assert not acts(props(s)[0], "wood_focus")
+    on["cutters"][1]["focus"] = True
+    assert not acts(props(state(**on))[0], "wood_focus")
+    assert acts(props(state(focus_stale=1, **on))[0], "wood_focus") == [{"type": "wood_focus", "on": True}]
+
+
+@test("a woodcutters' detail set to everybody: nobody is focused or taken off it")
+def _():
+    s = state(mode="EverybodyDoesThis", cutters=[{"id": 5, "axe": True}, {"id": 6, "unfit": "miner"}])
+    p, _n = props(s)
+    assert not acts(p, "wood_focus") and not acts(p, "wood_crew")
+
+
+@test("cavern logging: never proposed in an alarm, nor past a door whose state was not read")
+def _():
+    import planner_forestry as PF
+    s = state()
+    s["forestry"] = {"surface": {"trees": 3}, "cavern": {"trees": 9, "reachable": 9}, "inside": {}, "ai_marked": 0,
+                     "ai_marked_unsafe": 0}
+    s["threats"] = {"openings": {"list": [{"building": "Door", "built": True}]}}
+    s["supplies"]["wood_reach"] = 17
+    def go():
+        out = []
+        PF._cavern_logging_rule(s, Memory(), dict(PLANNER_CONFIG), 7, out, [])
+        return [x.rule for x in out]
+    s["civ_alert"] = False
+    assert go() == ["cavern_logging"], go()
+    s["civ_alert"] = True
+    assert go() == []
+    s["civ_alert"] = False
+    del s["threats"]["openings"]["list"][0]["built"]
+    assert go() == []
 
 
 @test("an alarm, or one that could not be read: no tree marked, nobody put on felling")
@@ -115,6 +163,10 @@ def _():
     s["diplomacy"].update(elves=True, tree_cap=25, trees_removed=20)
     m = Memory()
     m.tree_year = {"year": s["date"]["year"], "base": 0}
+    assert not acts(props(s, m)[0], "fell_near")
+    s["diplomacy"]["trees_removed"] = 12                                  # room for 8, 6 of them marked already
+    assert acts(props(s, m)[0], "fell_near") == [{"type": "fell_near", "count": 2}]
+    m.tree_year = None                                                    # this year's count not known
     assert not acts(props(s, m)[0], "fell_near")
 
 
@@ -149,7 +201,13 @@ def _():
     s = state(20)
     s["civ_alert"] = True
     note_cycle(s, m)
-    assert not any("no tree felled in" in x for x in props(state(20), m)[1])
+    note_cycle(state(40), m)                                              # 20 days nobody looked, after an alarm
+    assert not any("no tree felled in" in x for x in props(state(40), m)[1])
+    note_cycle(state(55), m)
+    assert any("no tree felled in 15 days" in x for x in props(state(55), m)[1])
+    note_cycle(state(56, trees_removed=None), m)
+    assert "at" not in m.ext["wood"]
+    assert not any("no tree felled in" in x for x in props(state(56, trees_removed=None), m)[1])
 
 
 @test("a cutter who is a miner too is replaced at once")
@@ -210,11 +268,19 @@ df.job_type = {FellTree = 1, GatherPlants = 2, [1] = 'FellTree', [2] = 'GatherPl
 df.job_skill.AXE = 38
 df.mood_type = {[-1] = 'None', [5] = 'Melancholy'}
 df.global.plotinfo.trees_removed = 3
+df.global.plotinfo.alerts = {civ_alert_idx = 0}
+df.unit_labor._last_item = 22
+W.site['ai-overseer/wood_opts'] = {on = true}
+df.work_detail_mode = {[1] = 'EverybodyDoesThis', [3] = 'OnlySelectedDoesThis'}
+W.detail = {name = 'Woodcutters', icon = -1, flags = {mode = 3}, allowed_labors = {[21] = true}, assigned_units = {}}
+df.global.plotinfo.labor_info = {work_details = {W.detail}}
+df.work_detail_icon_type = {}
 df.global.plotinfo.equipment = {items_assigned = {WEAPON = {902}}, work_weapons = {901}}
 local head, last = {}, nil
 df.global.world.jobs = {list = head}
 last = head
 function W.job(x, y, worker) last.next = {item = {job_type = 1, pos = {x = x, y = y, z = 10}, flags = {suspend = false}, worker = worker}} last = last.next end
+function W.last_job() return last.item end
 df.global.world.items.other.WEAPON = {}
 function W.axe(id, sub, holder)
   local d = {id = sub or 'ITEM_WEAPON_AXE_BATTLE', skill_melee = 38, minimum_size = sub == 'ITEM_WEAPON_AXE_GREAT' and 62500 or 42500}
@@ -285,17 +351,32 @@ def _():
     assert not r.ok and "near a danger" in r.error, dict(r)
 
 
-@test("lua: a far mark is lifted for each near one, never one a cutter has taken")
+@test("lua: an alarm in the game now, or one that can't be read, stops marking and focus; giving back still goes")
 def _():
     lua, env, w, feat, _l, _f = fort()
-    w.dwarf(1, lua.table_from([]))
+    w.dwarf(1, lua.table_from(["CUTWOOD"]))
     tree(lua, w, 20)
-    for x in (150, 200):
-        tree(lua, w, x, dig="Default")
-    w.job(200, 5, lua.eval("{}"))
-    w.job(150, 5, None)
-    r = call(lua, feat.fell_near, count=1, lift_far=True)
-    assert r.ok and r.lifted == 1 and w.tiles["150,5,10"].dig == "No" and w.tiles["200,5,10"].dig == "Default", dict(r)
+    p = env.df["global"].plotinfo
+    for bad in ("{civ_alert_idx = 1}", "nil"):
+        p.alerts = lua.eval(bad)
+        assert not call(lua, feat.fell_near, count=1).ok and not call(lua, feat.focus, on=True).ok
+        assert call(lua, feat.focus, on=False).ok
+    p.alerts = lua.eval("{civ_alert_idx = 0}")
+    assert call(lua, feat.fell_near, count=1).ok
+
+
+@test("lua: a hundred trees nobody can walk to don't hide one behind them; suspended jobs don't fill the near ones")
+def _():
+    lua, env, w, feat, _l, forestry = fort()
+    w.dwarf(1, lua.table_from(["CUTWOOD"]))
+    for i in range(100):
+        tree(lua, w, 7 + i % 20, 10 + 3 * (i // 20))
+    tree(lua, w, 40, 5)
+    forestry.tree_reachable = lua.eval("function(_, x) return x == 40 end")
+    w.job(40, 5, None)
+    assert feat.report().near_trees == 1 and feat.report().near_open == 1
+    lua.execute("local w = ...; w.last_job().flags.suspend = true", w)
+    assert feat.report().near_open == 0
 
 
 @test("lua: focus marks only the fit cutters and gives back only those")
@@ -310,6 +391,15 @@ def _():
     assert call(lua, feat.focus, on=False).ok
     assert not a.flags4.only_do_assigned_jobs and c.flags4.only_do_assigned_jobs
     assert not call(lua, feat.focus, on="yes").ok
+    assert call(lua, feat.focus, on=True).ok
+    a.status.labors[21] = None                                            # he mines now
+    assert feat.report().focus_stale == 1
+    w.dwarf(4, lua.table_from(["CUTWOOD"]))
+    assert call(lua, feat.focus, on=True).ok and not a.flags4.only_do_assigned_jobs and feat.report().focus_stale == 0
+    r = call(lua, feat.opts, on=False)
+    assert r.ok and feat.report().focus == 0 and feat.report().on is False
+    w.detail.flags.mode = 1
+    assert not call(lua, feat.focus, on=True).ok                          # everybody cuts: nobody marked
 
 
 @test("lua: the report: jobs open, taken and near; axes held, claimed, free; no training or great axe")
@@ -332,8 +422,10 @@ def _():
 
 @test("lua: a grove with a few boulders in it is kept (A, B, E, F had none in five years); a building still bars it")
 def _():
-    for spoil, ok in (("shape = 'BOULDER'", True), ("building = 'Building'", False)):
+    for spoil, on, ok in (("shape = 'BOULDER'", True, True), ("shape = 'BOULDER'", False, False),
+                          ("building = 'Building'", True, False)):
         lua, env, w, feat, _l, forestry = fort()
+        w.site["ai-overseer/wood_opts"] = lua.table_from({"on": on})
         for x in range(10, 40):
             for y in range(0, 12):
                 w.tile(x, y, 10, lua.table_from({"outside": True}))

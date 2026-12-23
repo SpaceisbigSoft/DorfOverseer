@@ -144,6 +144,12 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
     what the fort has to do. Each through the game's own work details; a
     detail you set to everybody or nobody is left alone. Also: shrubs near
     the fort marked for gathering while it has no farm."""
+    # (0.106 wood) the bridge told whether wood_on is on; here because a feature
+    # switched off runs no rule: off also gives the focused cutters back
+    said, on = _d(s.get("wood")).get("on"), bool(cfg.get("wood_on"))
+    if isinstance(said, bool) and (said != on or (not on and _d(s.get("wood")).get("focus"))):
+        proposals.append(Proposal("wood_opts", {"type": "wood_opts", "on": on},
+                                  f"the wood rules are {'on' if on else 'off'}: the bridge told", 3))
     lb = _d(s.get("labor"))
     jobs = _d(lb.get("jobs"))
     if any(_d(j).get("unsorted") for j in jobs.values()):

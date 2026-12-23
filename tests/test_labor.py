@@ -335,10 +335,13 @@ def _():
 @test("(0.106 wood) a pick and an axe are one tool a dwarf: no miner made a woodcutter; training axes cut nothing")
 def _():
     only = [{"id": 1, "labors": ["MINE"], "skills": [("WOODCUTTING", 9)]}, {"id": 5, "skills": [("HERBALISM", 1)]}]
+    on = {"ai-overseer/wood_opts": {"on": True}}
     g = game(only, [AXE, AXE], DETAILS)
+    assert g["env"].assign("woodcutting", 1, True).assigned[1] == "dwarf 1"          # wood_on off: as before
+    g = game(only, [AXE, AXE], DETAILS, site=on)
     r = g["env"].assign("woodcutting", 2, False)
     assert r.ok and list(r.assigned.values()) == ["dwarf 5"], dict(r)
-    g = game(only, [AXE, AXE], DETAILS)
+    g = game(only, [AXE, AXE], DETAILS, site=on)
     g["env"].df["global"].world["items"].other.WEAPON[1].subtype.id = "ITEM_WEAPON_AXE_TRAINING"
     assert g["env"].survey().jobs.woodcutting.tools == 1
 
@@ -359,6 +362,12 @@ def _():
     assert r.ok and r.taken_off == 1 and members(g, 1) == [1], dict(r)
     r = feat.crew(g["lua"].table_from({"want": 1}))
     assert r.ok and list(r.added.values()) == ["dwarf 5"] and members(g, 1) == [5] and members(g, 0) == [1], dict(r)
+    g["recompute"](g["by_id"][5])
+    g["details"][1].assigned_units.insert(g["details"][1].assigned_units, 0, 1)
+    g["recompute"](g["by_id"][1])
+    g["details"][1].allowed_labors[g["lab"].PLANT] = True                  # the player's mixed detail: nobody taken off it
+    r = feat.crew(g["lua"].table_from({"want": 1}))
+    assert not r.ok and members(g, 1) == [1, 5], dict(r)
 
 
 @test("woodcutting never past the free axes; a detail set to everybody or nobody is left alone")
