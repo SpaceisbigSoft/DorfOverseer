@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-23 Dec 2026 (15:20) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+23 Dec 2026 (16:00) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -21,9 +21,9 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (23 Dec, 15:20):** no fort runs. 0.106 has run in a real game only on the scenario bench, on copies of B's `autosave 3`. Round 1 (0.106.1): were_inside at least 3 dead, goblins no soldiers. Round 2 (0.106.2, `Work\bench-0.106.2`): were_inside and mood pass; goblins 2 dead outside, stranded 2 still out (the bridge never lowered), beast void (it walked off the map). 0.106.3 fixes those. **Next: goblins, ambush, stranded, beast_surface again.** The "before" run on 0.105.152 lasted 57 minutes (the 03:42 blue screen); 0 citizen deaths, so it says nothing about deaths. The update itself is built in three steps on branches (0.107 and 0.108 hold 0.106.3 too). The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
+**Where it stands (23 Dec, 16:00):** no fort runs. 0.106 has run in a real game only on the scenario bench, on copies of B's `autosave 3`. Round 1 (0.106.1): were_inside at least 3 dead, no soldiers. Round 2 (0.106.2): were_inside and mood pass. Round 3 (0.106.3, `Work\bench-0.106.3`): goblins pass; ambush and stranded failed by the bench's own measuring, beast_surface void (it left the map): fixed in 0.106.4. **Next: ambush, stranded, beast_surface once more, then the overnight run.** The "before" run on 0.105.152 lasted 57 minutes (the 03:42 blue screen); 0 citizen deaths, so it says nothing about deaths. The update itself is built in three steps on branches (0.107 and 0.108 hold 0.106.4 too). The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
 
-**Latest version delivered: 0.106.3** (23 Dec, in all six folders; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
+**Latest version delivered: 0.106.4** (23 Dec, in all six folders; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
 
 ## Current plan and checklist
 
@@ -167,14 +167,14 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (23 Dec, 15:20).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
+**START HERE (23 Dec, 16:00).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
 
 **In order:**
 1. The saves are whole (A, B checked: `autosave 3` of 03:42; C-F's folders not looked at; `autosave 2` of 03:24 is the fallback). Five `memory.json` copies in `logs\forts` are zeroed by the crash; the save holds the real one. The 0.105.152 Stop was never seen.
-2. **0.106.3 is delivered.** Left: `selftest --dry-all` with a game up.
+2. **0.106.4 is delivered.** Left: `selftest --dry-all` with a game up.
 3. **The launchers** (stop all first): copy `tools/launch` keepers-common.ps1, start-one-keeper.ps1, start-keepers.ps1, keeper-watchdog.ps1, install-watchdog-task.ps1 and the .bat files to `Documents`, in that order. The watchdog only after that, on his word.
-4. **The bench rerun** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios goblins ambush stranded beast_surface --slot-dir <DF-AI-B> --game-dir D:\DF-B --save "autosave 3" --out-dir <log folder>\Work\bench-0.106.3`. beast_cavern can't on B (no cavern way). `clean --game-dir D:\DF-B` lists the copies left behind; `--delete` on his word.
-5. A run of 6-8 h on 0.106.3, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
+4. **The bench rerun** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios ambush stranded beast_surface --slot-dir <DF-AI-B> --game-dir D:\DF-B --save "autosave 3" --out-dir <log folder>\Work\bench-0.106.4`. beast_cavern can't on B (no cavern way). `clean --game-dir D:\DF-B` lists the copies left behind; `--delete` on his word.
+5. A run of 6-8 h on 0.106.4, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
 6. **Live checks nobody could do on fakes:** the Ready routine keeps gear on; the vault's teleport and wall; the pulse opens and shuts; a trade counter-offer; the messenger's rows; an artifact hauled from its bin; the speed cap over 100 (`tools/measure_speed.py`, one fort alone); `flags.whole` in the faster reports.
 
 **Known and left:** `DWARF_SIZE` 60000 is on the wrong scale on purpose (a calibration test says why); `ai-cavern-way.lua` is at 59,907 of 60,000 bytes; reports are only ~60-80 ms faster, the 600 ms goal is not met.
@@ -186,12 +186,12 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 **Restarting one fort fresh:** Claude Helper `fresh_fort` (safe since 0.2.41: keeps `screen-buttons.json`, writes `last-fort.json` `{df_path, save_dir: region4}`, touches `lua\gui` too): stop its keeper (`keepers` `action: stop`), `close_game`, then `fresh_fort` preview and `apply` with its `expect`; start the keeper with `--preset`. The manual steps: the archive.
 
 ## Changelog
-One line per version, newest first (0.105.151 and older: the archive file, "Moved out 23 Dec 2026", "Moved out 19 Dec 2026", "Moved out 5 Dec 2026 (20:47)", "Moved out 30 Nov 2026 (00:50)", "Moved out 30 Nov 2026 (00:30)", "Moved out 26 Nov 2026 (20:30)", "Moved out 26 Nov 2026 (14:20)", "Changelog rows moved out", "Moved out 25 Nov 2026 (21:25)" and "(22:55)"): what changed, and whether it has run in the game ("in game" = seen working live; "built" = tested, not yet seen). The details of each are in the archive file ("Version-by-version notes"). **Add a line here with every new version.**
+One line per version, newest first (0.106.1: a bench start fix; 0.105.151 and older: the archive file, "Moved out 23 Dec 2026", "Moved out 19 Dec 2026", "Moved out 5 Dec 2026 (20:47)", "Moved out 30 Nov 2026 (00:50)", "Moved out 30 Nov 2026 (00:30)", "Moved out 26 Nov 2026 (20:30)", "Moved out 26 Nov 2026 (14:20)", "Changelog rows moved out", "Moved out 25 Nov 2026 (21:25)" and "(22:55)"): what changed, and whether it has run in the game ("in game" = seen working live; "built" = tested, not yet seen). The details of each are in the archive file ("Version-by-version notes"). **Add a line here with every new version.**
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.106.3 | Dec 23 | From the second bench round (were_inside and mood pass; goblins and stranded fail, beast void). A gate opened with citizens outside lowers its bridge at once and retries (`gates_let_in_on`: the game-side look lets them in within ~300 ticks, no enemy near); armed invaders near dwarves outside raise the alarm within 50 ticks (`arrivals_invaders_on`); a beast that walked off the map is known as left and the near-gates burrow ends; the walled-in aren't stranded; the cavern well's hatch asked for once its shaft is open. Bench: goblins come from the map edge, the old placing is `ambush` | cloud 582 files pass; not yet seen in a game |
+| 0.106.4 | Dec 23 | From round 3: a created creature gets the game's leave countdown (`leave_countdown` 99999: the Cyclops walked straight off, "Invite a beast" too); a creature marked away counts as left. Bench: the alarm dated by the game (`alarm_at`), stranded judged by whether the way in opened | built, cloud 582 files |
+| 0.106.3 | Dec 23 | Gates let in whoever is shut out (`gates_let_in_on`), armed invaders seen within 50 ticks (`arrivals_invaders_on`), a beast that left ends the near-gates burrow, the walled-in aren't stranded, the well shaft's hatch; bench: goblins from the map edge, `ambush` | in game on the bench: goblins pass (nobody dead), gate opened for 5 shut out in ~0.4 day, the watch raised the alarm at once for goblins and Cyclops |
 | 0.106.2 | Dec 23 | What the first bench runs found: walled were cells where the alarm's shelter reaches, no alarm for a far harmless animal, soldiers in small forts (`gear_guard_on`), pools as water in frost, the bench's `batch` and `clean` | in game on the bench: were_inside passed (36 days, two moons, nobody died), 3 soldiers armed |
-| 0.106.1 | Dec 23 | The bench starts with no game open | in game |
 | 0.106.0 | Dec 23 | "Stop the dying": see the plan's Massive Update item; 13 features behind the new loader, the scenario bench, the replay gate, 40-odd clashes found by review and fixed; animal sizes on the game's own scale | delivered 23 Dec 13:08 (`1b460ef`; every test file passed in the cloud, launcher tests on the PC); never run in a game |
 

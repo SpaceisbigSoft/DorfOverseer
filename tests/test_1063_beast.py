@@ -119,6 +119,19 @@ def _():
     assert W.A.fate(1) == "unknown", "one never followed"
 
 
+@test("(0.106.4) lua: marked away by the game first, then dropped: 'left' still")
+def _():
+    L, W, ids = seen_world()
+    u = W.unit(17055, 95, 280)
+    W.L.follow(ids(17055))
+    W.go(12)
+    u.flags1.inactive = True
+    W.go(12)
+    W.drop(17055)
+    W.go(500)
+    assert W.L.gone(17055) == "left"
+
+
 @test("lua: never 'left': farther in, caged, dead, hidden and still there, a failed read, looked at too long ago")
 def _():
     def go(change=lambda W, u: None, x=3, drop=True):
