@@ -497,6 +497,109 @@ def _():
     assert len(list(G.pulled.values())) == n and F.ST.split[7] is None
 
 
+# --- the cross review's cases (interplay) -------------------------------------------------
+
+@test("a gate open briefly is not taken down (nor pulled) by the unstick step; once shut again the step is judged as ever")
+def _():
+    E, G, F = rig()
+    G.fault = "never"
+    beast(G, 308)
+    assert E.open_entrance(1).ok
+    for step in (1, 2, 3):
+        r = E.unstick_gate(7, step, False, False, True)
+        assert not r.ok and r.waiting and r.pulse and not list(G.removed.values()), (step, dict(r))
+    G.advance(15)
+    assert F.ST.pulse is not None and not shut(G)
+    beast(G, 160)
+    G.advance(30)
+    assert shut(G) and not E.unstick_gate(7, 3, False, False, True).pulse
+
+
+@test("the gates opened on purpose (all clear, the AI stopping) during a brief opening: not shut again after it, nor after a load")
+def _():
+    E, G, F = rig()
+    G.fault = "none"
+    beast(G, 308)
+    assert E.open_entrance(1).ok
+    G.units[1] = None                                   # the beast dies
+    E.open_all()
+    G.citizens[1].pos = t({"x": 100, "y": 100, "z": 170})
+    G.advance(700)
+    assert not shut(G) and not E.GATES.closed[1]
+    F.FEATURE.on_unload()
+    F.FEATURE.on_load()
+    G.advance(50)
+    assert not shut(G)
+
+
+@test("no timer to shut it again: not opened; the gates module away for a look: the brief opening is still ended")
+def _():
+    E, G, F = rig()
+    beast(G, 308)
+    real = E.dfhack.timeout
+    E.dfhack.timeout = LUA.eval("function() return nil end")
+    r = E.open_entrance(1)
+    assert not r.ok and r.waiting and shut(G) and F.ST.pulse is None, dict(r)
+    E.dfhack.timeout = real
+    G.advance(5)
+    F.FEATURE.on_load()
+    assert F.ST.pulse is None                            # nothing left in the save either
+    assert E.open_entrance(1).ok
+    rs = F.reqscript
+    F.reqscript = LUA.eval("function(rs) return function(n) if n == 'ai-gates' then error('reloading') end return rs(n) end end")(rs)
+    G.advance(30)
+    assert F.ST.pulse is not None
+    F.reqscript = rs
+    beast(G, 160)
+    G.advance(30)
+    assert shut(G) and E.GATES.closed[1]
+    # its look lost: taken up again at the next report
+    E, G, F = rig()
+    beast(G, 308)
+    assert E.open_entrance(1).ok
+    G.q = t({})
+    beast(G, 160)
+    G.advance(50)
+    assert not shut(G)
+    E.summary()
+    G.advance(30)
+    assert shut(G) and E.GATES.closed[1]
+
+
+@test("a hatch shut to free it, and the file reloaded or the fort loaded in that moment: opened again; a danger near: booked")
+def _():
+    for near in (False, True):
+        E, G, F = rig()
+        G.fault = "never"
+        assert E.open_entrance(1).ok
+        for _i in range(400):
+            G.advance(1)
+            if F.ST.split[7] is not None and F.ST.split[7].phase == "shut":
+                break
+        assert shut(G)
+        F.FEATURE.on_unload()
+        E.GATES.entrances[1].kind = "cavern"             # (a surface one is opened by open_lever_hatches too)
+        G.advance(100)
+        assert shut(G) and not E.GATES.closed[1]
+        if near:
+            beast(G, 120, great=False)
+        F.FEATURE.on_load()
+        G.advance(30)
+        assert shut(G) == near and bool(E.GATES.closed[1]) == near, near
+        F.FEATURE.on_unload()
+        n = len(list(G.pulled.values()))
+        F.FEATURE.on_load()
+        assert F.ST.split[7] is None and len(list(G.pulled.values())) == n      # done: nothing left to do
+    # what can't be kept in the save isn't shut
+    E, G, F = rig()
+    G.fault = "never"
+    assert E.open_entrance(1).ok
+    n = len(list(G.pulled.values()))
+    E.dfhack.persistent.saveSiteData = LUA.eval("function() error('no') end")
+    G.advance(500)
+    assert len(list(G.pulled.values())) == n and not shut(G)
+
+
 # --- 5. up a tree -----------------------------------------------------------------------
 
 def avuz(perch=True):

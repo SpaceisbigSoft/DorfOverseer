@@ -479,7 +479,7 @@ function open_way(id, o)
     end
     local okl, levers = pcall(G.lever_links)
     levers = okl and levers or {}
-    local pulled = {}
+    local pulled, later = {}, {}
     for _, g in ipairs(pieces_of(e)) do
         local okb, b = pcall(df.building.find, g.id)
         local st = okb and b and piece_now(g, b) or nil
@@ -499,13 +499,16 @@ function open_way(id, o)
                     -- civilians burrowed; or open_all's own) is no wait: the
                     -- instant pull takes it away first (pull_instant)
                     if o.instant and not st.moving then pending = false end
-                    local okoc, occ = pcall(G.bridge_occupied, b)
+                    -- (0.106) judged as the watcher's own pull is: also one beside it or
+                    -- about to step on it (a pull at once came down on them)
+                    local okoc, occ = pcall(G.bridge_hold, b, false)
                     if busy or (okq and pending) then
                         out.waiting = out.waiting + 1
                         table.insert(out.did, where .. ': already moving or a pull is on its way')
-                    elseif okoc and occ then
+                    elseif not okoc or occ then
                         out.waiting = out.waiting + 1
-                        table.insert(out.did, where .. ': someone stands where it comes down')
+                        table.insert(out.did, where .. ': someone stands where it comes down, or is about to')
+                        if o.leaving and not o.dry_run then table.insert(later, g.id) end
                     elseif o.dry_run then
                         table.insert(out.did, ('would pull lever %d%s to lower %s'):format(lid,
                             o.instant and ' at once' or '', where))
@@ -569,6 +572,13 @@ function open_way(id, o)
                                            x = g.x or b.x1, y = g.y or b.y1, z = g.z or b.z})
             end
         end
+    end
+    -- (the AI stopping looks only once: booked, so that the gates' own reopen
+    -- timer tries it again, leave_gates)
+    for _, gid in ipairs(later) do
+        GT.closed = GT.closed or {}
+        GT.mine = type(GT.mine) == 'table' and GT.mine or {}
+        GT.closed[e.id], GT.mine[gid], out.later = true, true, true
     end
     if not o.dry_run then
         if GT.closed and GT.closed[e.id] and out.waiting == 0 and out.kept == 0 then GT.closed[e.id] = nil end
@@ -638,10 +648,12 @@ local function leave_gates(dry_run)
         local okr, r = pcall(G.open_all)       -- disarmed; what it booked opened
         if okr and type(r) == 'table' then out.watcher_opened = r.opened end
     end
+    local again = false
     for _, e in ipairs(GT.entrances) do
         if e.kind ~= 'cavern' then
             local r = open_way(e.id, {dry_run = dry_run, instant = true, leaving = true})
             -- (round 2, A5 #12) waiting is a count (0 is truthy in Lua), or true on a refusal
+            again = again or r.later == true
             local waits = r.waiting == true or (type(r.waiting) == 'number' and r.waiting > 0)
             if r.ok or waits then
                 table.insert(out.entrances, {id = e.id, opened = r.opened, waiting = waits and r.waiting or nil,
@@ -652,6 +664,8 @@ local function leave_gates(dry_run)
             end
         end
     end
+    -- (0.106) a bridge left up for whoever stands by it: its reopen timer started
+    if again then pcall(G.open_all) end
     if not dry_run then
         local okt, t = pcall(U.abs_tick)
         GT.left_open = {tick = okt and t or nil, opened = out.opened}
