@@ -1,0 +1,498 @@
+{
+ "B": {
+  "state": "254-winter.json",
+  "cavern_way": {
+   "beyond": 0,
+   "breached": false,
+   "bridge": {
+    "elevation": 2,
+    "x": 113,
+    "y": 153,
+    "z": 131
+   },
+   "dangers": [],
+   "depth": 35,
+   "door": {
+    "elevation": 2,
+    "x": 113,
+    "y": 160,
+    "z": 131
+   },
+   "guard": "rock",
+   "joined": [
+    {
+     "elevation": 34,
+     "x": 112,
+     "y": 151,
+     "z": 163
+    },
+    {
+     "elevation": 30,
+     "x": 112,
+     "y": 151,
+     "z": 159
+    },
+    {
+     "elevation": 27,
+     "x": 113,
+     "y": 151,
+     "z": 156
+    }
+   ],
+   "layer": "Cavern1",
+   "length": 8,
+   "out": {
+    "elevation": 2,
+    "x": 113,
+    "y": 161,
+    "z": 131
+   },
+   "plug": {
+    "elevation": 2,
+    "state": "none",
+    "x": 113,
+    "y": 154,
+    "z": 131
+   },
+   "state": "dig",
+   "top": {
+    "elevation": 37,
+    "x": 113,
+    "y": 152,
+    "z": 166
+   }
+  },
+  "lures": {
+   "beasts": [],
+   "candidates": []
+  },
+  "date": {
+   "day": 2,
+   "month": "Moonstone",
+   "season": "winter",
+   "tick": 304070,
+   "year": 254
+  },
+  "citizens": 91
+ },
+ "C": {
+  "state": "255-spring.json",
+  "cavern_way": {
+   "beyond": 0,
+   "breached": true,
+   "bridge": {
+    "elevation": 8,
+    "x": 104,
+    "y": 160,
+    "z": 137
+   },
+   "bridge_id": 395,
+   "bridge_lever_id": 396,
+   "bridge_linked": true,
+   "bridge_up": true,
+   "built": 102156168,
+   "dangers": [],
+   "depth": 29,
+   "door": {
+    "elevation": 8,
+    "x": 111,
+    "y": 160,
+    "z": 137
+   },
+   "door_id": 625,
+   "door_locked": true,
+   "gate": "closed",
+   "guard": "bridge",
+   "hatch_closed": true,
+   "hatch_id": 394,
+   "joined": [
+    {
+     "elevation": 35,
+     "x": 102,
+     "y": 160,
+     "z": 164
+    },
+    {
+     "elevation": 33,
+     "x": 103,
+     "y": 159,
+     "z": 162
+    },
+    {
+     "elevation": 32,
+     "x": 104,
+     "y": 161,
+     "z": 161
+    },
+    {
+     "elevation": 30,
+     "x": 102,
+     "y": 159,
+     "z": 159
+    }
+   ],
+   "layer": "Cavern1",
+   "length": 8,
+   "lever_id": 388,
+   "linked": true,
+   "opened_tick": 102032407,
+   "out": {
+    "elevation": 8,
+    "x": 112,
+    "y": 160,
+    "z": 137
+   },
+   "plug": {
+    "elevation": 8,
+    "state": "none",
+    "x": 105,
+    "y": 160,
+    "z": 137
+   },
+   "shut_tick": 102167624,
+   "shut_why": "built",
+   "state": "ready",
+   "top": {
+    "elevation": 37,
+    "x": 103,
+    "y": 160,
+    "z": 166
+   },
+   "webs": 810
+  },
+  "lures": {
+   "beasts": [
+    {
+     "cavern": true,
+     "id": 16625,
+     "immune": true,
+     "kind": "forgotten beast",
+     "name": "Raniya Cithasisanene Cuquimo \"Knotechoes the Puzzling\", Forgotten Beast",
+     "x": 102,
+     "y": 7,
+     "z": 142
+    },
+    {
+     "cavern": true,
+     "id": 16605,
+     "immune": true,
+     "kind": "forgotten beast",
+     "name": "ûsbuaspâd \"The Evil Cavern\", Forgotten Beast",
+     "x": 111,
+     "y": 54,
+     "z": 114
+    },
+    {
+     "cavern": true,
+     "id": 16492,
+     "immune": true,
+     "kind": "forgotten beast",
+     "name": "Acmotewom Gopet \"Callussunk the Spurting\", Forgotten Beast",
+     "x": 69,
+     "y": 97,
+     "z": 123
+    }
+   ],
+   "candidates": [
+    {
+     "door_id": 625,
+     "fits": false,
+     "key": "111,160,137",
+     "why": "the way behind the opening is 1 tile wide for only 0 tile(s) (a pocket needs 3 and a tile for its inner gate)",
+     "x": 111,
+     "y": 160,
+     "z": 137
+    }
+   ]
+  },
+  "date": {
+   "day": 1,
+   "month": "Granite",
+   "season": "spring",
+   "tick": 289,
+   "year": 255
+  },
+  "citizens": 100
+ },
+ "D": {
+  "state": "255-spring.json",
+  "cavern_way": {
+   "beyond": 0,
+   "breached": true,
+   "bridge": {
+    "elevation": 2,
+    "x": 126,
+    "y": 151,
+    "z": 131
+   },
+   "bridge_id": 861,
+   "bridge_lever_id": 862,
+   "bridge_linked": true,
+   "built": 102569882,
+   "dangers": [],
+   "depth": 35,
+   "door": {
+    "elevation": 2,
+    "x": 126,
+    "y": 168,
+    "z": 131
+   },
+   "door_id": 888,
+   "gate": "open",
+   "guard": "bridge",
+   "hatch_closed": false,
+   "hatch_id": 571,
+   "joined": [
+    {
+     "elevation": 36,
+     "x": 125,
+     "y": 149,
+     "z": 165
+    },
+    {
+     "elevation": 35,
+     "x": 127,
+     "y": 150,
+     "z": 164
+    },
+    {
+     "elevation": 34,
+     "x": 125,
+     "y": 149,
+     "z": 163
+    },
+    {
+     "elevation": 33,
+     "x": 127,
+     "y": 149,
+     "z": 162
+    },
+    {
+     "elevation": 31,
+     "x": 125,
+     "y": 149,
+     "z": 160
+    },
+    {
+     "elevation": 26,
+     "x": 125,
+     "y": 149,
+     "z": 155
+    },
+    {
+     "elevation": 12,
+     "x": 125,
+     "y": 151,
+     "z": 141
+    }
+   ],
+   "layer": "Cavern1",
+   "length": 18,
+   "lever_id": 516,
+   "linked": true,
+   "open_for": "build",
+   "opened_tick": 102412790,
+   "out": {
+    "elevation": 2,
+    "x": 126,
+    "y": 169,
+    "z": 131
+   },
+   "plug": {
+    "elevation": 2,
+    "state": "built",
+    "x": 126,
+    "y": 152,
+    "z": 131
+   },
+   "state": "ready",
+   "top": {
+    "elevation": 37,
+    "x": 126,
+    "y": 150,
+    "z": 166
+   },
+   "watch": true
+  },
+  "lures": {
+   "beasts": [],
+   "candidates": [
+    {
+     "door_id": 888,
+     "fits": false,
+     "key": "126,168,131",
+     "why": "the way behind the opening is 1 tile wide for only 0 tile(s) (a pocket needs 3 and a tile for its inner gate)",
+     "x": 126,
+     "y": 168,
+     "z": 131
+    }
+   ]
+  },
+  "date": {
+   "day": 1,
+   "month": "Granite",
+   "season": "spring",
+   "tick": 0,
+   "year": 255
+  },
+  "citizens": 99
+ },
+ "E": {
+  "state": "254-winter.json",
+  "cavern_way": {
+   "beyond": 4,
+   "beyond_first": "Stâkud Lashëdolin \"Prophettongs\", bookkeeper",
+   "breached": true,
+   "bridge": {
+    "elevation": 8,
+    "x": 97,
+    "y": 147,
+    "z": 137
+   },
+   "bridge_id": 539,
+   "bridge_lever_id": 693,
+   "bridge_linked": true,
+   "built": 102343463,
+   "dangers": [],
+   "depth": 28,
+   "door": {
+    "elevation": 8,
+    "x": 97,
+    "y": 139,
+    "z": 137
+   },
+   "door_id": 746,
+   "gate": "open",
+   "guard": "bridge",
+   "hatch_closed": false,
+   "hatch_id": 516,
+   "layer": "Cavern1",
+   "length": 9,
+   "lever_id": 417,
+   "linked": true,
+   "open_for": "hunt",
+   "opened_tick": 102619058,
+   "out": {
+    "elevation": 8,
+    "x": 97,
+    "y": 138,
+    "z": 137
+   },
+   "plug": {
+    "elevation": 8,
+    "state": "none",
+    "x": 97,
+    "y": 146,
+    "z": 137
+   },
+   "shut_tick": 102613559,
+   "shut_why": "open 47 day(s) for a hunt in the caverns: shut, that work re",
+   "state": "ready",
+   "top": {
+    "elevation": 36,
+    "x": 97,
+    "y": 148,
+    "z": 165
+   },
+   "watch": true,
+   "webs": 0
+  },
+  "lures": {
+   "beasts": [],
+   "candidates": [
+    {
+     "door_id": 746,
+     "fits": false,
+     "key": "97,139,137",
+     "why": "the way behind the opening is 1 tile wide for only 0 tile(s) (a pocket needs 3 and a tile for its inner gate)",
+     "x": 97,
+     "y": 139,
+     "z": 137
+    }
+   ]
+  },
+  "date": {
+   "day": 1,
+   "month": "Moonstone",
+   "season": "winter",
+   "tick": 302817,
+   "year": 254
+  },
+  "citizens": 98
+ },
+ "F": {
+  "state": "255-spring.json",
+  "cavern_way": {
+   "beyond": 0,
+   "breached": false,
+   "bridge": {
+    "elevation": 10,
+    "x": 92,
+    "y": 142,
+    "z": 139
+   },
+   "bridge_given_up": {
+    "state": "bridge_building",
+    "tick": 102766163,
+    "why": "its steps took over 15 days (it stood at bridge building)"
+   },
+   "bridge_id": 432,
+   "dangers": [],
+   "depth": 27,
+   "door": {
+    "elevation": 10,
+    "x": 100,
+    "y": 142,
+    "z": 139
+   },
+   "gate": "closed",
+   "guard": "rock",
+   "hatch_closed": true,
+   "hatch_id": 429,
+   "joined": [
+    {
+     "elevation": 35,
+     "x": 90,
+     "y": 142,
+     "z": 164
+    }
+   ],
+   "layer": "Cavern1",
+   "length": 9,
+   "lever_id": 426,
+   "linked": true,
+   "out": {
+    "elevation": 10,
+    "x": 101,
+    "y": 142,
+    "z": 139
+   },
+   "plug": {
+    "elevation": 10,
+    "state": "none",
+    "x": 93,
+    "y": 142,
+    "z": 139
+   },
+   "state": "bridge_given_up",
+   "top": {
+    "elevation": 37,
+    "x": 91,
+    "y": 142,
+    "z": 166
+   }
+  },
+  "lures": {
+   "beasts": [],
+   "candidates": []
+  },
+  "date": {
+   "day": 1,
+   "month": "Granite",
+   "season": "spring",
+   "tick": 0,
+   "year": 255
+  },
+  "citizens": 99
+ }
+}
