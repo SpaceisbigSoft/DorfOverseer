@@ -926,5 +926,22 @@ def _():
     assert "ai-feat-scenario'" not in cat or "were_attach" not in cat
 
 
+@test("(0.106.1) no Dwarf Fortress at all: Windows' empty answer with exit code 1 means none runs, not 'can't tell'")
+def _():
+    def windows(listed, code=0):
+        def run(cmd, **k):
+            if cmd[0] == "powershell":                     # Get-Process -Name found nothing: no text, exit code 1
+                return SimpleNamespace(stdout="", returncode=1)
+            assert cmd[0] == "tasklist", cmd
+            return SimpleNamespace(stdout=listed, returncode=code)
+        return run
+    none = "INFO: No tasks are running which match the specified criteria.\n"
+    game = '"Dwarf Fortress.exe","4100","Console","1","2,000,000 K"\n'
+    exe = "D:\\DF-B\\Dwarf Fortress.exe"
+    assert revive._exe_pids(exe, windows(none)) == [] and revive.own_game_state(exe, run=windows(none)) is False
+    assert revive._exe_pids(exe, windows(game)) is None           # one runs, but whose can't be told
+    assert revive._exe_pids(exe, windows("", 1)) is None          # neither command worked
+
+
 if __name__ == "__main__":
     finish()

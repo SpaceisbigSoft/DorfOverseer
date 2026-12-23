@@ -388,7 +388,9 @@ def _exe_pids(exe: str, run) -> list[int] | None:
         return None
     text = getattr(r, "stdout", "") or ""
     if not text.strip() and getattr(r, "returncode", 1) != 0:
-        return None
+        # (0.106.1) no Dwarf Fortress at all ends the command with exit code 1
+        # too (Get-Process found nothing): the task list says which it was
+        return [] if any_df_running(run) is False else None
     from util import same_path
     out = []
     for ln in text.splitlines():
