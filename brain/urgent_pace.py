@@ -127,16 +127,18 @@ class Pace:
     def watch(self, st: dict) -> None:
         w = st.get("watch")
         if not isinstance(w, dict):
-            self.counts = {}             # not read (or an older bridge): nothing to compare the next with
-            return
+            return                       # not read: the next one is compared with the last that was (0.107.4)
         for k in WATCH:
             n = w.get(k)
             if not _num(n):
-                self.counts.pop(k, None)
                 continue
             if k in self.counts and n > self.counts[k] and k not in self.rose:
                 self.rose.append(k)
             self.counts[k] = n
+
+    def leave(self) -> None:
+        """No fort loaded: the next one's counts are not compared with this one's."""
+        self.counts, self.rose = {}, []
 
     def rested(self, mono: float) -> bool:
         return not _on() or mono >= self.free_at
@@ -178,6 +180,14 @@ class Pace:
             if r is None or n > r["n"]:
                 r = self.book[k] = {"from": now, "seen": now, "n": n}
             r["seen"] = now
+            if n == r["n"]:
+                r.pop("less", None)
+            else:                        # (0.107.4) fewer for a whole day: more than that is news again
+                less = r.setdefault("less", [now, n])
+                less[1] = max(less[1], n)
+                if now - less[0] >= GONE_TICKS:
+                    r["n"] = less[1]
+                    del r["less"]
             days, most = (now - r["from"]) / TICKS_PER_DAY, DAYS.get(k, DAYS_USUAL)
             if days < 2 * most:
                 self.now.append(k)

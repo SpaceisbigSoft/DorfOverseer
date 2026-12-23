@@ -792,7 +792,8 @@ def _release_held(b: dict, s: dict, now: int) -> set:
     for k in list(rel):
         v = _d(rel.get(k))
         w, tk = v.get("wall"), v.get("tick")
-        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < release_s
+        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w \
+            and release_s.left(wall - w, now - tk if isinstance(tk, int) and not isinstance(tk, bool) else None) > 0
         in_game = isinstance(tk, int) and not isinstance(tk, bool) and 0 <= now - tk < RELEASE_HOLD_TICKS
         if not (in_wall or in_game):
             rel.pop(k, None)

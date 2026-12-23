@@ -490,7 +490,12 @@ def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
     """The order is counted once the bridge took it (its rule isn't in the
     action: the recipe and the season say it)."""
     a = _d(action)
-    if a.get("type") == "work_order" and a.get("recipe") == "stone_mugs" and a.get("amount") == FIRST_ORDER \
+    if a.get("type") == "cancel_work_order" and a.get("sale") == "stone_mugs" and _d(reply).get("cancelled"):
+        # (0.107.4) taken off for something needed (planner_work_clash.sale_yields): not made, asked again
+        e = ext(memory, True)
+        e["first_goods"] = _l(e.get("first_goods"))[:-1]
+        return
+    if a.get("type") == "work_order" and a.get("recipe") == "stone_mugs" and a.get("of", a.get("amount")) == FIRST_ORDER \
             and _d(reply).get("ok") and not _d(reply).get("dry_run"):
         e = ext(memory, True)
         e["first_goods"] = [t for t in _l(e.get("first_goods")) if isinstance(t, int)][-3:] + [now]

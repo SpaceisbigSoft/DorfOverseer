@@ -13,7 +13,8 @@ waits a few looks at the fort. A Switch keeps its own floor besides (`least`: th
 planner's switch_hold_seconds). The game's speed is the report's perf.fps; without
 one, or with `real_hold_days_on` False, the seconds stand as written.
 
-    hold_s(seconds, state, days=None, least=None)   real seconds to hold now
+    hold_s(seconds, state, days=None, least=None)   real seconds to hold now (a Hold)
+    hold.left(age_s, age_ticks)                     what is left of one that began then
     bound_ticks(ticks, minutes, days=None)          the same for planner_backoff.real_ticks
 """
 
@@ -21,7 +22,7 @@ from __future__ import annotations
 
 from planner_core import PLANNER_CONFIG
 
-__all__ = ["HOLD_CONFIG", "HOLD_DAYS_MOST", "HOLD_CYCLES", "hold_s", "switch_hold_s", "bound_ticks"]
+__all__ = ["Hold", "HOLD_CONFIG", "HOLD_DAYS_MOST", "HOLD_CYCLES", "hold_s", "switch_hold_s", "bound_ticks"]
 
 TICKS_PER_DAY = 1200
 HOLD_CONFIG = {"real_hold_days_on": True}
@@ -39,18 +40,43 @@ def _days(minutes: float, days) -> float:
     return float(days) if days is not None else min(HOLD_DAYS_MOST, minutes)
 
 
-def hold_s(seconds, state, days=None, least=None, cycles: int = HOLD_CYCLES) -> float:
+class Hold(float):
+    """(0.107.4) The real seconds a hold comes to at the game's speed now, and what it was made
+    of. The speed changes while it runs: 130 s at 20 ticks a second are two days, and once the
+    game went at 100 again the same hold was "120 s" and over, eight days early. Who knows the
+    game tick it began at asks left(), which counts the days that really passed."""
+    seconds: float
+    ticks: float | None = None       # its game days in ticks (None: the seconds stand as written)
+    least: float = 0.0
+    fps: float = 0.0
+
+    def left(self, age_s, age_ticks=None) -> float:
+        """Real seconds left after `age_s` seconds and `age_ticks` game ticks (0: over)."""
+        if self.ticks is None or age_ticks is None or age_ticks < 0:
+            return max(0.0, float(self) - age_s)
+        by_game = max((self.ticks - age_ticks) / self.fps, self.least - age_s)
+        return max(0.0, min(self.seconds - age_s, by_game))
+
+
+def _hold(value: float, seconds: float, ticks=None, least: float = 0.0, f: float = 0.0) -> Hold:
+    h = Hold(value)
+    h.seconds, h.ticks, h.least, h.fps = seconds, ticks, least, f
+    return h
+
+
+def hold_s(seconds, state, days=None, least=None, cycles: int = HOLD_CYCLES) -> Hold:
     seconds = float(seconds)
     from planner_backoff import fps
     f = fps(state)
     if not f or not _on():
-        return seconds
+        return _hold(seconds, seconds)
     day = TICKS_PER_DAY / f
     floor = max(cycles * (day + CYCLE_EXTRA_S) if cycles else 0.0, float(least or 0))
-    return min(seconds, max(_days(seconds / 60, days) * day, floor))
+    n = _days(seconds / 60, days)
+    return _hold(min(seconds, max(n * day, floor)), seconds, n * TICKS_PER_DAY, floor, f)
 
 
-def switch_hold_s(seconds, state, cfg=None, days=None) -> float:
+def switch_hold_s(seconds, state, cfg=None, days=None) -> Hold:
     """hold_s for a Switch: never under the planner's own switch_hold_seconds."""
     from planner_switch import _cfg
     return hold_s(seconds, state, days, least=_cfg(cfg, "switch_hold_seconds"))

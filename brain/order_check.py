@@ -192,25 +192,18 @@ def _gross(key: str, s: dict) -> int | None:
     return None
 
 
-def _claimed(key: str, s: dict, cfg: dict, extra=(), exclude_id=None, asked=None) -> int:
+def _claimed(key: str, s: dict, cfg: dict, extra=(), exclude_id=None) -> int:
     """The input the AI's open orders (and this cycle's chosen ones, `extra`:
     work_order actions) will take: what's left of each times its per item.
-    (0.107.3) `asked`: the recipe wanted; crafts to sell don't count against a need."""
-    from planner_upkeep import cfg_of
-    from planner_work_clash import yields
-    less = asked is not None and bool(cfg_of(cfg, "upkeep_sale_yields"))
+    Crafts to sell count too: they give way by being taken off (planner_work_clash.sale_yields)."""
     total = 0
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai")
             and o.get("id") != exclude_id]
     for o in rows:
-        if less and yields(o.get("recipe"), asked):
-            continue
         n = needs_of_row(o, cfg)
         if n["input"] and n["input"][0] == key:
             total += max(0, int(o.get("amount_left") or 0)) * n["input"][1]
     for a in extra:
-        if less and yields(a.get("recipe"), asked):
-            continue
         n = order_needs(a.get("recipe"), a, cfg)
         if n["input"] and n["input"][0] == key:
             total += max(0, int(a.get("amount") or 0)) * n["input"][1]
@@ -302,12 +295,15 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         have = _gross(key, s)
         if have is not None:
             from planner_years import anvil_first
-            free = have if anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id, asked=r)
+            free = have if anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id)
             if free < per:
                 label = _label(key)
-                return {"ok": False, "missing": "inputs", "key": key, "have": have,
+                miss = {"ok": False, "missing": "inputs", "key": key, "have": have,
                         "what": f"{have} {label}, {have - free} of them claimed by the AI's open orders "
                                 f"(one {r.replace('_', ' ')} takes {per})"}
+                from planner_minds import slab_goes   # (0.107.2 minds) a memorial's stone isn't the blocks'
+                if not slab_goes(s, cfg, _d(action), miss):
+                    return miss          # (0.107.4) here, so its bench and its worker are still looked at
     shop = n["shop"]
     b = _d(s.get("buildings"))
     known = b.get("workshops") is not None or b.get("furnaces") is not None
@@ -416,9 +412,7 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     extra = [q.action for q in allowed if q.action.get("type") == "work_order"]
     chk = order_feasible(recipe, s, a, cfg, extra=extra)
     if not chk["ok"]:
-        from planner_minds import slab_goes       # (0.107.2 minds) a memorial's stone isn't the blocks'
-        if not slab_goes(s, cfg, a, chk):
-            return f"{p.rule}: no {recipe} order: {chk['what']}"
+        return f"{p.rule}: no {recipe} order: {chk['what']}"
     if recipe == "prepare_lavish_meal" and p.rule != "food":
         # (0.107.1) cooked to be worth more: four of the worthier ingredients a meal (the bridge
         # counts them; 23 Dec: 2 to 6 in store, "needs unrotten cookable solid item" for 56 days)

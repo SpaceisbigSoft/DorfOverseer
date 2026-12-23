@@ -148,6 +148,9 @@ def _outcomes_step(state: dict, memory, key: str) -> None:
             journal({"kind": "calibration", "fort": key, "date": state["date"], **back})
 
 
+MODE_READ: dict = {}     # (0.107.4) fort key -> the mode its settings last said
+
+
 def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | None = None,
               mode_override: str | None = None, tier: str = "daily") -> None:
     if controls is None:
@@ -235,6 +238,10 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # (r1g9) a fallen fort (no citizens left, no migrant wave coming), read
         # from the report as it came (normalize makes a failed section 0): said,
         # marked and its last report kept once; nothing is planned while it stands
+        raw_ = state.get("settings")
+        settings_failed = raw_ not in (None, []) and (not isinstance(raw_, dict) or "error" in raw_)      # (0.107.4) not "missing": an older bridge has none
+        if isinstance(raw_, dict) and raw_.get("mode") in MODES:
+            MODE_READ[key] = raw_["mode"]
         fallen_now = bool(autopilot) and fallen.note(state, key, memstore.fort_dir(key), say, journal)
         normalize(state)      # (13c) once, in place: the steps below read the sections as they are
         # (0.105.33 fix, runs) the report's date failed (normalize made it year
@@ -398,7 +405,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                          "scores": {k: v[0] for k, v in season_mod.score_options(state, memory, cfg).items()}})
             except Exception as e:  # noqa: BLE001  (a season's choice never stops the fort)
                 say(f"Season: no scripted choice ({type(e).__name__}: {e})")
-        if backend is not None and not fallen_now:
+        # (0.107.4) not between the days: the plan waits for the strategist's answer (minutes),
+        # and only danger's answers go then; the day's own cycle asks it
+        if backend is not None and not fallen_now and not state.get("urgent_pace"):
             def _review():
                 outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals)
                 for line in outcome.say:
@@ -450,12 +459,20 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         decisions = _d(controls.get("decisions"))
         settings = _d(state["settings"])
         mode = settings.get("mode") if settings.get("mode") in MODES else "autopilot"
+        unread = False
+        if settings_failed:
+            # (0.107.4) the settings didn't come this time: the mode last read stands (the empty
+            # default read as "autopilot", so an advisor's fort was acted on). Never read since the
+            # start: nothing is done while somebody may be at the game who asked for advice only
+            mode = MODE_READ.get(key, "autopilot")
+            unread = key not in MODE_READ and not state.get("unattended")
         if mode_override in MODES:
-            mode = mode_override      # scenario runs play unattended: nobody to ask
-        acting = autopilot and not stopped and not halted and mode != "advisor"
+            mode, unread = mode_override, False      # scenario runs play unattended: nobody to ask
+        acting = autopilot and not stopped and not halted and mode != "advisor" and not unread
         to_save = autopilot           # a dry run never writes into the save
         why_not = ("halted in the game" if halted else "STOP file present" if stopped
-                   else "advisor mode: suggesting only" if mode == "advisor" else "")
+                   else "advisor mode: suggesting only" if mode == "advisor"
+                   else "your settings couldn't be read" if unread else "")
         say(f"{date_str(state)}: {len(proposals)} proposal(s), {len(allowed)} allowed"
             + (f" [{why_not}: not acting]" if autopilot and why_not else ""))
         todo = [n[len(NEEDS_YOU):] for n in notes if n.startswith(NEEDS_YOU)]

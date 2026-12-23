@@ -154,21 +154,29 @@ def basics_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     """The basic shops asked for in a level of their own when no other brings them."""
     if not _on(cfg, "firstyear_basics") or not _read(s) or _shops_lacking(s, SURVIVAL_SHOPS):
         return                                    # (none yet: the first workshops level's own rule)
-    # (0.107.3) only a start that can go: one the game refuses (held up to 300 days) brings them never
+    lack = missing_basics(s)
+    if not lack:
+        return
+    # (0.107.3) only a start that can go: one the game refuses (held up to 300 days) brings them never;
+    # (0.107.4) and only one with room for them (order_filter adds up to firstyear_shops_most)
     from planner_core import _refused_wait
     now, v = abs_tick(s), s.get("bridge_version")
-    if any(p.get("kind") == "workshops" and p.get("phase") == "dig" for p in _open(s)) or any(
+    from planner_capacity import room_for
+    most = int(_c(cfg, "firstyear_shops_most"))
+    # (0.107.4) a level being dug that doesn't bring the mechanic's a well (water) waits for:
+    # a second one beside it (capacity's own limit) rather than the months it takes
+    digs = any(p.get("kind") == "workshops" and p.get("phase") == "dig" for p in _open(s))
+    well = "Mechanics" in lack and any(p.get("kind") == "well" for p in _open(s))
+    if digs and not (well and room_for(s, lack, cfg)) or any(
             p.action.get("type") == "start_project" and p.action.get("kind") == "workshops"
-            and not p.action.get("crossbows") and _refused_wait(memory, p, now, v) is None
+            and not p.action.get("crossbows") and len(_l(p.action.get("shops"))) < most and _refused_wait(memory, p, now, v) is None
             for p in proposals):
         return
-    lack = missing_basics(s)
-    if lack:
-        what = ("nothing to sell to the caravans without the craftsdwarf's" if "Craftsdwarfs" in lack
-                else "the traps and levers wait for mechanisms" if lack == ["Mechanics"] else "the fort's work waits for them")
-        proposals.append(Proposal("firstyear_basics", {"type": "start_project", "kind": "workshops", "shops": lack,
-                                                       "urgent": True},
-                                  f"no {', '.join(lack)} workshop and none being dug: {what}", 3))
+    what = ("nothing to sell to the caravans without the craftsdwarf's" if "Craftsdwarfs" in lack
+            else "the traps and levers wait for mechanisms" if lack == ["Mechanics"] else "the fort's work waits for them")
+    proposals.append(Proposal("firstyear_basics", {"type": "start_project", "kind": "workshops", "shops": lack,
+                                                   "urgent": True},
+                              f"no {', '.join(lack)} workshop and none on its way: {what}", 3))
 
 
 def order_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
