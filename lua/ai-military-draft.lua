@@ -263,8 +263,9 @@ end
 -- squads who does one is never drafted. {n = {labour = holders}, of = {unit
 -- id = {labours}}}.
 KEEP_LABORS = {'PLANT', 'BREWER', 'MINE', 'CUTWOOD', 'HUNT'}
--- (106 gear) of the miners and woodcutters the last two stay outside the squads
-KEEP_HANDS = {MINE = 2, CUTWOOD = 2}
+-- (106 gear) of the miners the last two stay outside the squads, of the
+-- woodcutters the last three (106 wood: F had up to nine cutters drafted)
+KEEP_HANDS = {MINE = 2, CUTWOOD = 3}
 -- (106 gear) Work done in a uniform of its own (a pick, an axe, a crossbow in
 -- hand): DF dresses a soldier for one or the other, and the tool goes with him.
 -- Such workers are drafted after everyone else, and lose the work when drafted.

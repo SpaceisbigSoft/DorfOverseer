@@ -678,7 +678,7 @@ function act_squad_orders(a)
         if not n then return reject('kill must list unit ids') end
         table.insert(ids, n)
     end
-    local r = reqscript('ai-military').orders(id, ids, false)
+    local r = reqscript('ai-military').orders(id, ids, false, a.stay_at)
     -- (0.105.97, verifier) a kill order lets its soldiers on leave out of the recreation burrow too
     if type(r) == 'table' and r.ok then squad_rec_release(id, r) end
     return r

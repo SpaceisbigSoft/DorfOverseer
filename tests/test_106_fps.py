@@ -488,6 +488,7 @@ def _():
             s["wall_time"] = w
             props = [planner.Proposal("squad_attack", {"type": "squad_orders", "squad_id": i, "kill": [foe["id"]]},
                                       "enemies outside", 0) for i in (1, 2)]
+            MU.note_cycle(s, m, CFG)
             MU.muster_filter(s, m, CFG, props, [])
             return any(p.action["type"] == "squad_orders" for p in props)
         return play(speed, 40, fn, cap=cap).index(True)

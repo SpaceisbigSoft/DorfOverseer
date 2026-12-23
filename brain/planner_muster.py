@@ -38,6 +38,7 @@ CONFIG = {
     "muster_limit_s": 30,          # the longest a fight outside waits for the squads to gather (real seconds)
     "muster_hurry_s": 20,          # the same with a dwarf attacked, or the enemy this close to one:
     "muster_hurry_tiles": 25,
+    "muster_were_tiles": 5,        # a were in beast form this close to a dwarf (inside or not isn't always said): no waiting
     "muster_near_tiles": 15,       # an enemy this close to the spot: no waiting
     "muster_small_power": 6.0,     # enemies weaker than this together (threat_power): no waiting
     "muster_there_share": 0.7,     # of the soldiers standing at the spot: they set out
@@ -103,22 +104,28 @@ def note_engaged(s: dict, memory, f: dict) -> None:
     """The squads with a kill order on the fight's beasts: how many went (the
     count of the last cycle before it was seen on them: soldiers die within
     one) and the most each has lost."""
-    if not isinstance(f, dict) or not f or "military" in _d(s.get("_errors")):
-        return
+    rows = _d(s.get("military")).get("squads")
+    if (not isinstance(f, dict) or not f or "military" in _d(s.get("_errors")) or not isinstance(rows, list)
+            or not rows or any(isinstance(q, dict) and _int(q.get("members")) is None for q in rows)):
+        return                       # not read this cycle: nobody is counted lost
     from planner_holdfast import kill_start
     want = set(_nums(f.get("ids")))
     start = kill_start(memory) if memory is not None else {}
-    sq = f.get("sq") if isinstance(f.get("sq"), dict) else {}
+    sq = {k: r for k, r in _d(f.get("sq")).items() if isinstance(r, list) and len(r) == 3}
     mem, here = _d(f.get("mem")), {}
-    for q in _l(_d(s.get("military")).get("squads")):
+    went = {k: n for r in _d(_d(_d(getattr(memory, "ext", None)).get("muster")).get("m")).values()
+            for k, n in _d(_d(r).get("sent")).items()}
+    for q in rows:
         if not isinstance(q, dict) or q.get("id") is None:
             continue
         k, n = str(q["id"]), int(q.get("members") or 0)
         here[k] = n
         if k not in sq and q.get("ai_orders") and want & set(_nums(q.get("kill_ids"))):
-            sq[k] = [max(n, _int(mem.get(k)) or 0, _int(start.get(k)) or 0), 0]
-    for k, r in sq.items():
-        r[1] = max(int(r[1]), int(r[0]) - here.get(k, 0))
+            full = max(n, _int(mem.get(k)) or 0, _int(start.get(k)) or 0)
+            # [went, lost, the squad's soldiers then]: the unarmed ones stayed inside (muster_stay)
+            sq[k] = [min(full, _int(went.get(k)) or full), 0, full]
+    for k, r in sq.items():          # (a squad no longer in a list that was read: gone)
+        r[1] = min(int(r[0]), max(int(r[1]), int(r[2]) - here.get(k, 0)))
     f["sq"], f["mem"] = sq, {k: n for k, n in here.items() if k not in sq}
 
 
@@ -198,6 +205,14 @@ def _hurry(rows: list, cfg: dict) -> bool:
     return False
 
 
+def _were_at_grips(s: dict, rows: list, cfg: dict) -> bool:
+    from planner_military_weres import were_ids
+    weres = were_ids(s)
+    lim = float(conf(cfg, "muster_were_tiles"))
+    return any(t.get("id") in weres and isinstance(t.get("distance_to_nearest_dwarf"), (int, float))
+               and t["distance_to_nearest_dwarf"] <= lim for t in rows)
+
+
 def _small(rows: list, cfg: dict) -> bool:
     from planner_military_threats import threat_power
     return (not any(t.get("great_danger") or t.get("invader") for t in rows)
@@ -217,8 +232,37 @@ def _there(s: dict, squads: list, cfg: dict) -> bool:
     return n > 0 and near >= n * float(conf(cfg, "muster_there_share"))
 
 
+def _still_wanted(s: dict, cfg: dict, key: str, ids: list, rows: dict) -> bool:
+    """The lone rule (planner_siege's wildlife or caravan guard) would still
+    send a squad at these: it can't say so itself while its squad gathers."""
+    from planner_core import player_rules
+    from planner_siege import _held, _kept_near, field_of
+    policy = player_rules(s)["attack_policy"]
+    if _held(s, cfg, "the gathering squad's target", []) or not set(ids) & _kept_near(s, cfg):
+        return False
+    if policy != "all" and any(rows[i].get("fire_breather") for i in ids):
+        return False
+    if key == "caravan_guard":
+        return int(field_of(s).get("merchants") or 0) > 0
+    if not s.get("civ_alert"):
+        return True
+    from planner_core import wild_pack       # the alarm is up for the pack itself, and the squads beat it
+    wp = wild_pack(s, cfg)
+    return bool(wp.get("danger") and wp.get("fight") and set(wp.get("ids") or []) & set(ids))
+
+
 def _name(q: dict) -> str:
     return str(q.get("name") or f"squad {q.get('id')}")
+
+
+def note_cycle(s: dict, memory, cfg: dict) -> None:
+    """Before planning: how long a cycle takes now (real seconds)."""
+    if memory is None or not conf(cfg, "muster_on"):
+        return
+    e, now = _book(memory), _wall(s)
+    last = e.get("last")
+    e["gap"] = round(now - last, 1) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
+    e["last"] = now
 
 
 def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
@@ -226,12 +270,13 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         return
     from planner_core import Proposal
     from planner_holdfast import _inside_ids
-    e, now = _book(memory), _wall(s)
-    last = e.get("last")
-    gap = paced_age(last, now) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
-    e["last"] = now
+    now = _wall(s)
+    ext = getattr(memory, "ext", None)
+    e = _d(_d(ext).get("muster"))            # (a quiet cycle writes nothing)
+    gap = float(e.get("gap") or 14.0)
+    if isinstance(e.get("last"), (int, float)):      # (0.106 fps) by the pace, noted since note_cycle
+        gap = paced_age(e["last"] - gap, e["last"])
     book = e.get("m") if isinstance(e.get("m"), dict) else {}
-    e["m"] = book
     squads = {q["id"]: q for q in _l(_d(s.get("military")).get("squads"))
               if isinstance(q, dict) and _int(q.get("id")) is not None}
     rows, ins = _rows(s), _inside_ids(s)
@@ -253,21 +298,28 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         gone = {id(p) for p in ps}
         proposals[:] = [p for p in proposals if id(p) not in gone]
 
-    def stay(q, at, pri):
+    def stay(p, q, at, pri):
         n = int(q.get("members") or 0) - ready_n(q)
         if at and n > 0 and held_n(q) is not None and conf(cfg, "muster_unarmed_stay"):
+            # with the kill order itself (ai-military orders); the action after it finds them staying
+            # already, or puts them there where the bridge passes no stay_at
+            p.action = dict(p.action, stay_at=dict(at))
             proposals.append(Proposal("muster", {"type": "muster_stay", "squad_id": q["id"], **at},
                                       f"{_name(q)}: {n} without a weapon in hand (or bolts) stay inside", pri))
 
     ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
     ordered |= {i for p in proposals if isinstance(p.action, dict) for i in _nums(p.action.get("squads"))}
 
+    if not groups and not book:
+        return
+    _book(memory)["m"] = book
+
     # a lone rule's muster goes on while its target is about (its squad is on the
     # station now, so the rule itself looks for another one)
     for key, r in book.items():
         if r.get("stage") == "gather" and key != "attack" and key not in groups:
             ids = [i for i in _nums(r.get("kill")) if i in rows]
-            if ids and _outdoor(s, ids, rows, ins):
+            if ids and _outdoor(s, ids, rows, ins) and _still_wanted(s, cfg, key, ids, rows):
                 groups[key] = []
 
     for key, ps in groups.items():
@@ -275,21 +327,21 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         kill = list(dict.fromkeys(i for _p, _q, ids in ps for i in ids))
         if key != "attack" and isinstance(r, dict) and r.get("stage") == "gather":
             # the squads it gathered go, not the other one the rule picked now
-            old = [i for i in _nums(r.get("kill")) if i in rows]
+            old = [i for i in _nums(r.get("kill")) if i in rows and _outdoor(s, [i], rows, ins)]
             kill = list(dict.fromkeys(old + kill))
             drop([p for p, _q, _i in ps])
             ps = []
             for i in _nums(r.get("squads")):
                 q = squads.get(i)
-                if q is not None and not out_now(q):
-                    p = Proposal("squad_attack", {"type": "squad_orders", "squad_id": i, "kill": kill[:10]},
-                                 str(r.get("why") or "enemies outside"), 0)
+                if q is not None and not out_now(q) and int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0):
+                    p = Proposal(str(r.get("rule") or key), {"type": "squad_orders", "squad_id": i, "kill": kill[:10]},
+                                 str(r.get("why") or "enemies outside"), int(r.get("pri") or 0))
                     proposals.append(p)
                     ps.append((p, q, kill))
         rs = [rows[i] for i in kill]
         at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
         limit = float(conf(cfg, "muster_hurry_s" if _hurry(rs, cfg) else "muster_limit_s"))
-        go = (not at or _small(rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
+        go = (not at or _small(rs, cfg) or _were_at_grips(s, rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
               or (isinstance(r, dict) and r.get("stage") == "out"))
         names = ", ".join(sorted({str(t.get("name") or "?") for t in rs}))[:60]
         qs = [q for _p, q, _i in ps]
@@ -300,7 +352,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                     go, why = True, f"a cycle takes {gap:.0f} s: no waiting"
                 else:
                     r = book[key] = {"t": now, "at": at, "limit": limit, "stage": "gather", "squads": [],
-                                     "why": (ps[0][0].reason if ps else "")[:160]}
+                                     "why": ps[0][0].reason[:160], "rule": ps[0][0].rule, "pri": ps[0][0].priority}
             else:
                 r["limit"] = min(float(r.get("limit") or limit), limit)
                 age = paced_age(float(r.get("t") or 0), now)
@@ -326,7 +378,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             drop([p for p, _q in left])
             for p, q in able:
                 p.reason += f" ({ready_n(q)} of {q.get('members')} armed; {why})"
-                stay(q, at, p.priority)
+                stay(p, q, at, p.priority)
             if left:
                 notes.append(f"{names}: {', '.join(_name(q) for _p, q in left)[:80]} stay in (fewer than "
                              f"{cfg.get('min_squad_to_fight', 3)} soldiers with a weapon in hand, or bolts)")
@@ -334,6 +386,10 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                 r["squads"] = [q["id"] for _p, q in left if _xyz(q.get("stationed")) == at]
                 if able:
                     r["stage"], r["t_out"] = "out", now
+                    sent = _d(r.get("sent"))
+                    for p, q in able:
+                        sent[str(q["id"])] = ready_n(q) if p.action.get("stay_at") else int(q.get("members") or 0)
+                    r["sent"] = sent
                 else:
                     # nobody holds enough weapons: they stay at the spot and pick up their gear there
                     r["squads"] = [q["id"] for _p, q in left]

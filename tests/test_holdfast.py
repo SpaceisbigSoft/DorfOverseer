@@ -355,10 +355,10 @@ def _():
     ents = [gate(1, 31, 140, kinds=("bridge",)), gate(2, 131, 126, z=165, kinds=("hatch",))]
     s = fort([titan()], [sq(11, 5000, members=10), sq(12, 4000, members=10, ai_orders=1, kill_ids=[900])],
              ents=ents, citizens_outside=0, stranded=[])
-    before = json.dumps({k: v for k, v in m.to_dict().items() if k != "second_way"}, sort_keys=True)
+    before = json.dumps({k: v for k, v in m.to_dict().items() if k not in ("second_way", "ext")}, sort_keys=True)
     plan(s, m)
     # (the second-way rule's own mark aside: not this module's)
-    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "second_way"}, sort_keys=True) == before
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k not in ("second_way", "ext")}, sort_keys=True) == before
 
 
 # --- 6. out to eat one at a time; the post with drink -------------------------------------

@@ -5,8 +5,10 @@ import planner_squad_owner as so
 
 
 def _filter(s, ctx, proposals, notes):
-    ext = ctx.memory.ext.setdefault("squadown", {})
+    ext = ctx.memory.ext.get("squadown") or {}
     so.rest_filter(s, ext, ctx.cfg, proposals, notes)
+    if ext:
+        ctx.memory.ext["squadown"] = ext
 
 
 FEATURE = {

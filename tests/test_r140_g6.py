@@ -308,7 +308,7 @@ def _():
 
 
 def quiet_state():
-    return {"military": {"soldiers": 20}, "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0},
+    return {"military": {"soldiers": 20, "squads": []}, "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0},
             "date": {"year": 5, "tick": 1000}}
 
 
@@ -341,7 +341,7 @@ def _():
     _fight_outcome(quiet_state(), m, CFG)               # (0.106) no squad seen on it: nothing learned
     assert not m.fight_factor, m.fight_factor
     _note_fight(quiet_state(), m, [plain])
-    m.fight["sq"] = {"1": [10, 0]}
+    m.fight["sq"] = {"1": [10, 0, 10]}
     s = quiet_state()
     s["military"] = dict(s.get("military") or {}, squads=[{"id": 1, "members": 10}])
     _fight_outcome(s, m, CFG)                           # a squad fought it, nobody lost: weaker
