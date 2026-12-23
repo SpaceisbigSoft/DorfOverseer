@@ -56,6 +56,7 @@ LEDGER_BACKSTOP_MAX_DAYS = 336
 LEDGER_BACKSTOP_MINUTES = 60
 LEDGER_BACKSTOP_MAX_MINUTES = 720
 LEDGER_KEEP = 32          # (0.106 upkeep) was 24: with more steps sent a cycle a failing one was pushed out and began again
+LEDGER_KEEP_OLD = 24      # ...and still is with upkeep_on off
 LEDGER_WHY_MAX = 80
 LEDGER_FORGET_DAYS = 2 * 336
 # (item7) bounded by design, not by luck: the ledger's own text at most LEDGER_BYTES
@@ -287,6 +288,9 @@ class _Bare:
 
 def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, cfg, key=None) -> dict:
     book = ledger_book(memory)
+    from planner_upkeep import switched_on
+    if not switched_on(memory, cfg):               # (0.106) upkeep_on off: the ledger's old size
+        cfg = dict({"ledger_keep": LEDGER_KEEP_OLD}, **_d(cfg))
     key = key or attempt_key(p)
     a = _d(getattr(p, "action", None))
     old = _d(book.get(key))
