@@ -165,6 +165,21 @@ def _():
     assert reachable_threats(fort(threats=rows[:1]), {}, CFG) == []         # a lone wolf: no lockdown
 
 
+@test("E, y254 (5 Dec, a real report): 3 grown dralthas (~250,000, over the wildlife size) and 4 calves attacking: all "
+      "are the pack, the alarm sounds; the grown ones alone too")
+def _():
+    import gzip
+    s = json.load(gzip.open(ROOT / "tests" / "fixtures" / "f106" / "states" / "e-y254-spring.json.gz", "rt"))
+    wp = wild_pack(s, CFG)
+    assert wp["danger"] and len(wp["ids"]) == 7 and max(r["size"] for r in wp["rows"]) > CFG["wildlife_alarm_size"], wp
+    s["field_watch"]["wild"] = [w for w in s["field_watch"]["wild"] if w["name"] == "Draltha"]
+    assert wild_pack(s, CFG)["danger"] and len(wild_pack(s, CFG)["ids"]) == 3
+    # a dwarf attacked by one of them and no squad to beat it: the alarm
+    s["field_watch"]["wild"] = s["field_watch"]["wild"][:1]
+    s["military"]["squads"] = []
+    assert wild_pack(s, CFG)["danger"]
+
+
 # --- 3. a lone animal ---------------------------------------------------------------------------
 
 @test("a lone giant coyote at grips with a dwarf: no squad that beats it, the alarm (civilians in, no sortie); "

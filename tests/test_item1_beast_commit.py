@@ -83,7 +83,12 @@ def fort(pos, powers, doors=(A, B), wall=T0, stationed=None):
 
 def cycle(s, m):
     note_switches(s, m)
-    props, notes = plan(s, m)
+    # the kill plan's own behaviour: since 0.106 (caverns_hunt_keeps_seal, on) no hunt opens the seal
+    old, PLANNER_CONFIG["caverns_hunt_keeps_seal"] = PLANNER_CONFIG["caverns_hunt_keeps_seal"], False
+    try:
+        props, notes = plan(s, m)
+    finally:
+        PLANNER_CONFIG["caverns_hunt_keeps_seal"] = old
     record([(p, {"ok": True}) for p in props if p.rule == "beast_hunt"], s, m)
     return props, notes
 
