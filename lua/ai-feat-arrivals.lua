@@ -1,0 +1,945 @@
+--@module = true
+PART_VERSION = '0.105.152'
+-- ai-feat-arrivals: the watch for great beasts, semi-megabeasts and weres, the
+-- standing work leash's burrow, and the full moon's evening curfew.
+--
+-- Why (the 5 Dec run): dwarves died outside or in the caverns when a beast came,
+-- none behind a shut gate. C's Cyclops killed four, 55-123 tiles from the gate;
+-- C's forgotten beast three in the caverns; E's weregiraffe one 120 tiles out,
+-- 284 ticks after it came. All 8 wild weres came 14-48 ticks into moon phase 27.
+--
+-- The watch: a beat every BEAT ticks. A beat reads the length and the last id of
+-- units.active and the few beasts it follows; the whole list is walked only when
+-- that changed, every FULL_BEATS beats, and more often at the full moon (a
+-- visitor who changes). On a beast that came, or came into sight, once each:
+--   on the surface, seen (a were or night creature hidden too, as the brain's
+--     stalker rule has it): the alarm (the bridge's own civ_alert), the
+--     civilians' jobs far outside dropped, the gate watcher armed (ai-gates);
+--     for a great beast (megabeast, titan, forgotten beast) each gate shut on
+--     arrival (the owner's rule), kept open while a citizen who can still get in
+--     before it is on the way;
+--   in a cavern, or a hidden forgotten beast: the cavern recall alone;
+--   in the magma sea or the underworld: nothing (demons come there all year).
+-- Then the planner's: a gate it opens again is not shut again by this.
+-- A beast there already at the first look after a load is the planner's too.
+--
+-- The leash and the curfew use the "AI near gates" burrow (ai-near-gates). The
+-- curfew tightens it from phase 26 to the end of phase 1 by taking the surface
+-- tiles past the tight radius out, and puts them back; the gates stay open.
+-- While the AI is halted or its brain away nothing is begun, and the leash and
+-- the curfew are let go.
+
+local U = reqscript('ai-util')
+
+BEAT = 50                    -- ticks between looks (a second of play or less)
+FULL_BEATS = 20              -- the whole unit list at least this often (beats)
+MOON_FULL_BEATS = 2          -- ...in phases 27 and 0
+CLOSE = 25                   -- tiles: a citizen this near a gate is waited for
+MARGIN = 24                  -- tiles nearer than the beast a citizen must be to get in before it
+WAIT_FAR = 1500              -- ticks a gate waits for those farther out than CLOSE
+ALARM_TRIES = 20
+RETRY = 100                  -- ticks between tries of the alarm or the arming
+TRACK_MAX = 12000            -- ticks an arrival's "all inside" is looked for
+KEEP = 10                    -- arrivals kept for the report
+CURFEW_FROM, CURFEW_LAST = 26, 1
+EXEMPT_CUTTERS, EXEMPT_HAULERS = 4, 4
+SITE_KEY = 'ai-overseer/arrivals'
+local G_KEY = 'ai_feat_arrivals_state'
+local CODE = {}              -- this load of the file: a newer load takes the loop over
+
+-- --- small reads ----------------------------------------------------------------
+
+local function mod(name)
+    local ok, m = pcall(reqscript, name)
+    return ok and type(m) == 'table' and m or nil
+end
+
+local function is(name, u)
+    local ok, v = pcall(function() return dfhack.units[name](u) end)
+    return ok and v == true
+end
+
+local function now_tick()
+    local ok, t = pcall(U.abs_tick)
+    return ok and t or nil
+end
+
+local function short(e) return tostring(e):sub(1, 160) end
+
+local function state()
+    local S = rawget(_G, G_KEY)
+    if type(S) ~= 'table' then
+        S = {}
+        rawset(_G, G_KEY, S)
+    end
+    return S
+end
+
+local function fresh(S)
+    S.known, S.eps, S.list = {}, {}, {}
+    S.beats, S.walks, S.ms, S.ms_max, S.errors = 0, 0, 0, 0, 0
+    S.sig, S.started, S.alarm, S.layers = nil, nil, nil, nil
+end
+
+DEFAULTS = {watch = false, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
+
+local function saved()
+    local d = U.site_get(SITE_KEY, {})
+    if type(d) ~= 'table' then d = {} end
+    for k, v in pairs(DEFAULTS) do if d[k] == nil then d[k] = v end end
+    d.leash = type(d.leash) == 'table' and d.leash or {}
+    return d
+end
+
+local function save(d) return U.site_put(SITE_KEY, d) end
+
+-- DF's moon: 13 turns of 28 phases a year (107 of the run's 124 season reports
+-- agree, the other 17 were read at a phase's very edge).
+function moon_phase(year_tick) return (year_tick * 364) // 403200 % 28 end
+function curfew_phase(p) return p >= CURFEW_FROM or p <= CURFEW_LAST end
+
+local function ai_off()
+    local G = mod('ai-gates')
+    if not G then return nil end
+    local okh, h = pcall(G.ai_halted)
+    if okh and h then return 'the AI is halted' end
+    local oka, a = pcall(G.brain_away)
+    if oka and a then return 'the overseer is away' end
+    return nil
+end
+
+-- --- who and where ---------------------------------------------------------------
+
+local function changed(u)
+    local ok, v = pcall(function() return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race end)
+    return ok and v == true
+end
+
+-- What a unit is to this watch: its kind and whether it is a great beast, or nil.
+function kind_of(u)
+    if is('isDead', u) or is('isFortControlled', u) or is('isTame', u) then return nil end
+    local okh, held = pcall(function() return u.flags1.caged or u.flags1.chained end)
+    if okh and held then return nil end                          -- (looked at again: it may break loose)
+    local okc, citizen = pcall(dfhack.units.isCitizen, u, true)
+    if okc and citizen then return nil end
+    if is('isForgottenBeast', u) then return 'forgotten beast', true end
+    if is('isTitan', u) then return 'titan', true end
+    if is('isMegabeast', u) then return 'megabeast', true end
+    if is('isGreatDanger', u) then return is('isDemon', u) and 'demon' or 'great beast', true end
+    if not is('isDanger', u) then return nil end
+    if is('isSemiMegabeast', u) then return 'semi-megabeast', false end
+    if changed(u) then return 'were', false end
+    local T = mod('ai-threats')
+    local okw, cursed = pcall(function() return T.were_cursed(u) end)
+    if okw and cursed then return 'were', false end
+    if is('isNightCreature', u) then return 'night creature', false end
+    return nil
+end
+
+local function layers(S)
+    if S.layers and #S.layers > 0 then return S.layers end
+    local ok, l = pcall(function() return reqscript('ai-bridge').layers_summary() end)
+    S.layers = ok and type(l) == 'table' and l or nil
+    return S.layers or {}
+end
+
+-- 'cavern', 'deep' (magma sea, underworld), 'outside', 'under' (the fort's rock
+-- or a roof), or nil when it can't be read.
+local function place_of(S, p)
+    local ok, des = pcall(dfhack.maps.getTileFlags, xyz2pos(p.x, p.y, p.z))
+    if not ok or not des then return nil end
+    if des.feature_global then
+        for _, l in ipairs(layers(S)) do
+            if l.z_top and l.z_bottom and p.z <= l.z_top and p.z >= l.z_bottom then
+                return tostring(l.name):find('^Cavern') and 'cavern' or 'deep'
+            end
+        end
+        return 'cavern'          -- a world layer, which one unread: the recall harms nobody
+    end
+    return des.outside and 'outside' or 'under'
+end
+
+local function gate_module()
+    local G = mod('ai-gates')
+    if G and type(G.GATES) == 'table' and G.GATES.scanned then return G, G.GATES end
+    return G, nil
+end
+
+local function soldier(u)
+    local ok, sq = pcall(function() return u.military.squad_id end)
+    return ok and type(sq) == 'number' and sq >= 0
+end
+
+-- The citizens outside the fort (the gate scan's map of the inside, as
+-- ai-gates' citizens_outside; the tile's own flag with no map):
+-- {{u, d (tiles to the nearest way in, nil unknown), soldier}}.
+local function outsiders()
+    local N = mod('ai-near-gates')
+    local _, GT = gate_module()
+    local inside = GT and GT.inside
+    local gates = GT and N and N.gate_list(GT.entrances) or {}
+    local out = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local p = u.pos
+        local yes
+        if inside then
+            local k = (p.z * 4096 + p.y) * 4096 + p.x             -- ai-gates' key()
+            yes = not inside[k]
+            if not yes then
+                for _, e in ipairs(GT.entrances or {}) do if e.porch and e.porch[k] then yes = true end end
+            end
+        else
+            local ok, des = pcall(dfhack.maps.getTileFlags, xyz2pos(p.x, p.y, p.z))
+            yes = ok and des and des.outside
+        end
+        if yes then
+            local d = #gates > 0 and N.reach({x = p.x, y = p.y, z = p.z}, gates, 0) or nil
+            table.insert(out, {u = u, d = d, soldier = soldier(u)})
+        end
+    end
+    return out
+end
+
+-- --- the answers -----------------------------------------------------------------
+
+-- Jobs never taken from a dwarf by call_in.
+local KEEP_JOBS = {'Rest', 'Sleep', 'Wounded', 'Patient', 'Water', 'Food', 'Strange', 'Lever', 'Drink', 'Eat'}
+
+-- The outdoor civilians' jobs farther out than `far` dropped, so they choose
+-- again at once (inside, by the alarm or the burrow) instead of finishing. The count.
+local function call_in(outs, far)
+    local n = 0
+    for _, o in ipairs(outs) do
+        if not o.soldier and (o.d == nil or o.d > far) then
+            pcall(function()
+                local job = o.u.job.current_job
+                if not job or o.u.mood >= 0 then return end
+                local name = tostring(df.job_type[job.job_type])
+                for _, k in ipairs(KEEP_JOBS) do if name:find(k, 1, true) then return end end
+                if dfhack.job.removeWorker(job, 0) ~= false then n = n + 1 end
+            end)
+        end
+    end
+    return n
+end
+
+local function sound(S, ep, now)
+    if ep.alarm_tick or ep.alarm_tries >= ALARM_TRIES or now < (ep.alarm_next or 0) then return end
+    local okr, on = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    if okr and on then
+        ep.alarm_tick, ep.alarm_by = now, 'already on'
+        return
+    end
+    ep.alarm_tries, ep.alarm_next = ep.alarm_tries + 1, now + RETRY
+    local ok, r = pcall(function() return reqscript('ai-bridge').act_civ_alert({on = true}) end)
+    if ok and type(r) == 'table' and r.ok and r.on ~= false then
+        ep.alarm_tick, ep.alarm_by, ep.alarm_why = now, r.already_on and 'already on' or 'the watch', nil
+        if not r.already_on then S.alarm = {tick = now, id = ep.id, name = ep.name, kind = ep.kind} end
+    else
+        ep.alarm_why = short(ok and type(r) == 'table' and r.error or r)
+    end
+end
+
+-- Pure: may a gate shut on a beast db tiles from it now? outs: {{d}}, waited:
+-- ticks since the beast came. false while one of the fort's own can still get in.
+function may_shut(outs, db, waited)
+    for _, o in ipairs(outs) do
+        if o.d and o.d + MARGIN < db and (o.d <= CLOSE or waited <= WAIT_FAR) then return false end
+    end
+    return true
+end
+
+-- The gate watcher armed; for a great beast each surface gate shut.
+local function gates_step(S, ep, outs, now)
+    if ep.gates_over or now < (ep.gates_next or 0) then return end
+    local G, GT = gate_module()
+    if not GT then ep.gates_why, ep.gates_next = 'the entrances are not scanned yet', now + RETRY; return end
+    if not GT.armed then
+        if ep.armed_tick then ep.gates_over = 'the planner opened the gates'; return end
+        local ok, r = pcall(G.arm)
+        if not (ok and type(r) == 'table' and r.ok) then
+            ep.gates_why = short(ok and type(r) == 'table' and r.error or r)
+            ep.gates_next = now + RETRY
+            return
+        end
+    end
+    ep.armed_tick, ep.gates_why = ep.armed_tick or now, nil
+    if not ep.great or ep.place ~= 'outside' then
+        ep.gates_over = 'left to the gate watcher'       -- 12 tiles, or coming with nobody outside
+        return
+    end
+    local N = mod('ai-near-gates')
+    local lure = G.lure_holds()
+    local left, shut = 0, 0
+    for _, e in ipairs(GT.entrances or {}) do
+        local skip = e.kind ~= 'surface' or #(e.equipment or {}) == 0
+        if not skip and next(lure) then
+            for id in pairs(G.entrance_gate_ids(e)) do if lure[id] then skip = true end end
+        end
+        if not skip then
+            local okh, held = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
+            if okh and held == true then skip = true end          -- travellers going out: the gate watcher's 12 tiles
+        end
+        if skip or G.open_pieces(e) == 0 then
+            -- nothing of this entrance to shut
+        elseif not GT.closed[e.id] then
+            local db = N.reach({x = ep.x, y = ep.y, z = ep.z}, {{x = e.x, y = e.y, z = e.z}}, 0)
+            if may_shut(outs, db, now - ep.surface_tick) then
+                G.set_entrance(e, true)
+                if GT.closed[e.id] then
+                    shut = shut + 1
+                    table.insert(ep.gates, {id = e.id, tick = now, beast = db, outside = #outs})
+                else
+                    left = left + 1
+                end
+            else
+                left = left + 1
+                ep.waited_for = #outs
+            end
+        end
+    end
+    if shut > 0 then
+        pcall(G.gates_persist)
+        pcall(dfhack.gui.showAnnouncement, ('AI Overseer: %d gate(s) shut, %s has come'):format(shut, ep.name),
+              COLOR_YELLOW, true)
+    end
+    if left == 0 then ep.shut_tick, ep.gates_over = now, 'shut' end
+end
+
+local function cavern_levels(S)
+    local z1, z2
+    for _, l in ipairs(layers(S)) do
+        if tostring(l.name):find('^Cavern') and l.z_top and l.z_bottom then
+            z1, z2 = math.min(z1 or l.z_bottom, l.z_bottom), math.max(z2 or l.z_top, l.z_top)
+        end
+    end
+    return z1, z2
+end
+
+local free_from_leash                -- below
+
+local function recall(S, ep, now)
+    if ep.recall_tick or now < (ep.recall_next or 0) then return end
+    local z1, z2 = cavern_levels(S)
+    local T = mod('ai-threats')
+    local okb, below = pcall(function() return T.citizens_in_caverns(z1, z2) end)
+    if okb and #below == 0 then
+        ep.recall_tick, ep.below = now, 0
+        return
+    end
+    -- the recall takes nobody who is in another burrow: out of the leash first
+    if okb then free_from_leash(below) end
+    below = okb and #below
+    -- the planner's own action (planner_unseen): nothing locked, nobody shut out
+    local ok, r = pcall(function()
+        return reqscript('ai-bridge').act_seal_cavern({layer = 'all caverns', openings = true, recall = true,
+                                                       recall_only = true, z1 = z1, z2 = z2})
+    end)
+    if ok and type(r) == 'table' and (r.ok or r.nothing_to_do) then
+        ep.recall_tick, ep.below, ep.recall_why = now, r.below or below or nil, nil
+    else
+        ep.recall_next, ep.recall_why = now + RETRY, short(ok and type(r) == 'table' and r.error or r)
+    end
+end
+
+-- --- the look --------------------------------------------------------------------
+
+local function begin(S, u, kind, great, now)
+    local okn, name = pcall(U.name_of, u)
+    local ep = {id = u.id, kind = kind, great = great, name = okn and tostring(name):sub(1, 60) or kind,
+                came = now, gates = {}, alarm_tries = 0, at_start = not S.started or nil}
+    S.eps[u.id] = ep
+    return ep
+end
+
+local function follow(S, ep, now, outs_now)
+    local u = df.unit.find(ep.id)
+    if not u or is('isDead', u) then ep.over, ep.over_why = now, u and 'dead' or 'gone'; return end
+    if u.flags1.caged or u.flags1.chained then ep.over, ep.over_why = now, 'held'; return end
+    ep.x, ep.y, ep.z = u.pos.x, u.pos.y, u.pos.z
+    local place = place_of(S, ep)
+    ep.place = place or ep.place
+    if not place or place == 'deep' then return end
+    local hidden = is('isHidden', u)
+    ep.hidden = hidden or nil
+    if place == 'cavern' or (hidden and ep.kind == 'forgotten beast') then
+        if not ep.at_start then
+            if not ep.listed then ep.listed = true; table.insert(S.list, ep) end
+            recall(S, ep, now)
+        end
+        return
+    end
+    if hidden and ep.great then return end                       -- unseen on the surface: only once it shows
+    if ep.at_start and not ep.looked then ep.planner = true end   -- there already when the watch began
+    if ep.planner then return end
+    if not ep.surface_tick then
+        ep.surface_tick, ep.sx, ep.sy, ep.sz = now, ep.x, ep.y, ep.z
+        if not ep.listed then ep.listed = true; table.insert(S.list, ep) end
+    end
+    sound(S, ep, now)
+    if ep.inside_tick and ep.gates_over then return end
+    if now - ep.surface_tick > TRACK_MAX then ep.gates_over = ep.gates_over or 'given up'; return end
+    local outs = outs_now()
+    if not ep.outside_at then
+        ep.outside_at = #outs
+        ep.called_in = call_in(outs, 0)
+    end
+    if S.cfg.gates then gates_step(S, ep, outs, now) else ep.gates_over = 'the Rules keep the AI off the gates' end
+    if not ep.inside_tick then
+        local civ = 0
+        for _, o in ipairs(outs) do if not o.soldier then civ = civ + 1 end end
+        ep.outside_now = #outs
+        if civ == 0 then ep.civilians_tick = ep.civilians_tick or now end
+        if #outs == 0 then ep.inside_tick = now end
+    end
+end
+
+local function walk(S, now)
+    S.walks = S.walks + 1
+    local seen = {}
+    for _, u in ipairs(df.global.world.units.active) do
+        local id = u.id
+        seen[id] = true
+        if S.known[id] == nil then
+            local kind, great = kind_of(u)
+            S.known[id] = kind and true or false
+            if kind and not S.eps[id] then begin(S, u, kind, great, now) end
+        end
+    end
+    for id in pairs(S.known) do if not seen[id] then S.known[id] = nil end end
+end
+
+local function sig_of(active)
+    local n = #active
+    local ok, last = pcall(function() return active[n - 1].id end)
+    return n * 1000003 + (ok and last or 0)
+end
+
+local curfew_step, let_go, sweep            -- below
+
+-- One look. Returns nothing; what it did stands in the report.
+function look()
+    local S = state()
+    local now = now_tick()
+    if not now then return end
+    if S.last and now < S.last then fresh(S) end                 -- an older save loaded
+    S.last = now
+    S.beats = S.beats + 1
+    S.off = ai_off()
+    if S.off then let_go(S, S.off); return end
+    local phase = moon_phase(df.global.cur_year_tick)
+    S.phase = phase
+    if S.cfg.watch then
+        local full = (phase == 27 or phase == 0) and MOON_FULL_BEATS or FULL_BEATS
+        local sig = sig_of(df.global.world.units.active)
+        if S.beats % full == 0 then
+            for id, v in pairs(S.known) do if v == false then S.known[id] = nil end end   -- looked at afresh
+            S.sig = nil
+        end
+        if sig ~= S.sig then walk(S, now); S.sig = sig end
+        local outs
+        local function outs_now() outs = outs or outsiders(); return outs end
+        for id, ep in pairs(S.eps) do
+            local ok, err = pcall(follow, S, ep, now, outs_now)
+            if not ok then S.errors, S.error = S.errors + 1, short(err) end
+            ep.looked = true
+            if ep.over then S.eps[id], S.known[id] = nil, nil end
+        end
+        while #S.list > KEEP do table.remove(S.list, 1) end
+        S.started = true
+    end
+    curfew_step(S, phase, now)
+    if S.beats % 4 == 0 and (S.cfg.leash.on or S.cfg.cur) then sweep(S) end
+end
+
+-- --- the leash -------------------------------------------------------------------
+
+local function near_state()
+    local N = mod('ai-near-gates')
+    if not N then return nil end
+    local d = U.site_get(N.STATE_KEY, {})
+    return N, type(d) == 'table' and d or {}
+end
+
+local function burrow_of(N)
+    local A = mod('ai-society')
+    local ok, b = pcall(function() return A.find_burrow(N.BURROW_NAME) end)
+    return ok and b or nil
+end
+
+local function has_labor(u, name)
+    local ok, v = pcall(function() return u.status.labors[df.unit_labor[name]] end)
+    return ok and v == true
+end
+
+-- Places past the radius the fort has a reason to go to: the trade depot, what
+-- is being built, one of its own dead not yet buried. {{x1, y1, x2, y2, z}}
+local function reasons(N, gates, radius)
+    local out = {}
+    local function add(x1, y1, x2, y2, z)
+        if #out >= 40 then return end
+        local okf, des = pcall(dfhack.maps.getTileFlags, xyz2pos(x1, y1, z))
+        if not (okf and des and (des.outside or des.light)) then return end
+        local _, near = N.reach({x = x1, y = y1, z = z}, gates, radius)
+        if not near then table.insert(out, {x1 - 2, y1 - 2, x2 + 2, y2 + 2, z}) end
+    end
+    for _, b in ipairs(df.global.world.buildings.all) do
+        pcall(function()
+            if b:getBuildStage() < b:getMaxBuildStage() or b:getType() == df.building_type.TradeDepot then
+                add(b.x1, b.y1, b.x2, b.y2, b.z)
+            end
+        end)
+    end
+    for _, it in ipairs(df.global.world.items.other.CORPSE) do
+        pcall(function()
+            local u = it.flags.on_ground and df.unit.find(it.unit_id)
+            if u and dfhack.units.isOwnCiv(u) and not dfhack.units.isAnimal(u) then
+                add(it.pos.x, it.pos.y, it.pos.x, it.pos.y, it.pos.z)
+            end
+        end)
+    end
+    return out
+end
+
+-- (keep: {gates, radius}: tiles within it are left as they are)
+local function each_box_tile(b, boxes, on, keep)
+    local sx, sy = dfhack.maps.getTileSize()
+    local N = keep and mod('ai-near-gates')
+    local n = 0
+    for _, r in ipairs(boxes or {}) do
+        for y = math.max(0, r[2]), math.min(sy - 1, r[4]) do
+            for x = math.max(0, r[1]), math.min(sx - 1, r[3]) do
+                local near = false
+                if N then local _; _, near = N.reach({x = x, y = y, z = r[5]}, keep[1], keep[2]) end
+                if not near and pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(x, y, r[5]), on) then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+local function gate_points()
+    local N = mod('ai-near-gates')
+    local _, GT = gate_module()
+    return N and GT and N.gate_list(GT.entrances) or {}
+end
+
+-- ai-near-gates' burrow holds the dug fort and the boxes round the gates: right for
+-- an alarm, but as a standing burrow it would stop every dig (a wall to be dug is
+-- not in it) and all cavern work. So for the leash and the curfew everything under
+-- the ground joins it (DFHack's burrow command, by the map's own flags): what is
+-- inside, less what is lit (under trees), and the boxes drawn again. Only the open
+-- surface past the radius is left out. true, or nil and why.
+local function underground(N, b, gates, radius)
+    for _, step in ipairs({{'add', 'INSIDE'}, {'remove', 'LIGHT'}}) do
+        local ok, out, rv = pcall(dfhack.run_command_silent, 'burrow', 'tiles', step[1], tostring(b.id), step[2])
+        if not ok or rv ~= CR_OK then return nil, 'the burrow command failed: ' .. short(out) end
+    end
+    local boxes = {}
+    for _, g in ipairs(gates) do
+        for z = g.z - N.NEAR_Z, g.z + N.NEAR_Z do
+            table.insert(boxes, {g.x - radius, g.y - radius, g.x + radius, g.y + radius, z})
+        end
+    end
+    each_box_tile(b, boxes, true)
+    -- seen to be so: a tile of rock well under the gate
+    local g = gates[1]
+    for dz = 10, 40, 5 do
+        local pos = xyz2pos(g.x, g.y, g.z - dz)
+        local ok, des = pcall(dfhack.maps.getTileFlags, pos)
+        if ok and des and not des.outside and not des.light then
+            local oka, has = pcall(dfhack.burrows.isAssignedTile, b, pos)
+            if oka and has then return true end
+            return nil, 'the rock under the fort did not join the burrow'
+        end
+    end
+    return nil, 'no rock under the gate could be read'
+end
+
+-- Free logs a leashed dwarf may use: in the fort, or within radius of a way in.
+function logs_near(radius)
+    local N = mod('ai-near-gates')
+    local gates = gate_points()
+    if not N or #gates == 0 then return nil end
+    local n = 0
+    for _, it in ipairs(df.global.world.items.other.WOOD) do
+        pcall(function()
+            if not U.item_free(it) then return end
+            local x, y, z = dfhack.items.getPosition(it)
+            if not x then return end
+            local des = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
+            local _, near = N.reach({x = x, y = y, z = z}, gates, radius)
+            if near or (des and not des.outside) then n = n + it:getStackSize() end
+        end)
+    end
+    return n
+end
+
+-- Is the leash what the burrow holds now? (the planner's danger leash redraws it)
+local function leash_live(d, nd)
+    return d.leash.on == true and nd.on == true and nd.radius == d.leash.radius
+end
+
+-- These out of the near-gates burrow and its list. How many.
+free_from_leash = function(units)
+    local N, nd = near_state()
+    if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return 0 end
+    local b, n = burrow_of(N), 0
+    for _, u in ipairs(b and units or {}) do
+        local id = tostring(u.id)
+        if nd.members[id] and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+            nd.members[id] = nil
+            n = n + 1
+        end
+    end
+    if n > 0 then U.site_put(N.STATE_KEY, nd) end
+    return n
+end
+
+-- The other burrows take nobody who is already in one (the hospital's, the calm
+-- rooms', the cavern recall), a dwarf in two may go to either (the recreation
+-- burrow then keeps nobody), and a mood gathers only inside its burrows. Harmless
+-- for the days of a danger, not for a standing leash: so whoever another burrow
+-- wants or has, the sick, the raging, the moody, and those in the caverns while a
+-- great beast is down there, come out of the leash within 200 ticks. The next look
+-- over the leash (days later) takes them back.
+sweep = function(S)
+    local N, nd = near_state()
+    if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return end
+    local b = burrow_of(N)
+    if not b then return end
+    local A, T = mod('ai-society'), mod('ai-tantrums')
+    local out = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if nd.members[tostring(u.id)] then
+            local free = false
+            pcall(function()
+                free = u.mood >= 0
+                for _, id in ipairs(u.burrows) do if id ~= b.id then free = true end end
+            end)
+            if not free then local ok, v = pcall(function() return A.is_patient(u) end); free = ok and v == true end
+            if not free then local ok, v = pcall(function() return T.in_tantrum(u) end); free = ok and v == true end
+            if free then table.insert(out, u) end
+        end
+    end
+    for _, ep in pairs(S.eps) do
+        if ep.place == 'cavern' and ep.great then
+            local ok, below = pcall(function() return mod('ai-threats').citizens_in_caverns(cavern_levels(S)) end)
+            for _, u in ipairs(ok and below or {}) do table.insert(out, u) end
+            break
+        end
+    end
+    if #out > 0 then S.freed = (S.freed or 0) + free_from_leash(out) end
+end
+
+-- The leash (action arrivals_leash): the civilians' work outside kept within
+-- `radius` of the gates. wood: the cutters and a few haulers of wood go free.
+function leash(on, radius, wood, dry_run)
+    local N, nd = near_state()
+    if not N then return {ok = false, error = 'ai-near-gates could not be loaded'} end
+    local d = saved()
+    if d.cur then return {ok = false, rejected = true, waiting = true, error = 'the full moon curfew holds the burrow'} end
+    if not on then
+        local r = N.set(false, nil, dry_run)
+        if not dry_run and r.ok then d.leash = {}; save(d) end
+        return r
+    end
+    local r = N.set(true, radius, dry_run)
+    if not r.ok or dry_run then return r end
+    local c0 = os.clock()
+    local was = leash_live(d, nd)
+    N, nd = near_state()
+    local b = burrow_of(N)
+    if not b then return {ok = false, error = 'the near-gates burrow was not found'} end
+    local gates = gate_points()
+    if r.drawn or not was then
+        local ok, why = underground(N, b, gates, radius)
+        if not ok then
+            N.set(false, nil, false)             -- never a standing burrow that stops the digging
+            d.leash = {failed = why, tick = now_tick()}
+            save(d)
+            return {ok = false, error = why}
+        end
+    end
+    local boxes = reasons(N, gates, radius)
+    if not r.drawn then each_box_tile(b, d.leash.boxes, false, {gates, radius}) end
+    each_box_tile(b, boxes, true)
+    local exempt = {}
+    if wood then
+        local cut, haul = 0, 0
+        nd.members = type(nd.members) == 'table' and nd.members or {}
+        local people = dfhack.units.getCitizens(true)
+        for pass = 1, 2 do
+            for _, u in ipairs(people) do
+                local id = tostring(u.id)
+                if nd.members[id] and not is('isChild', u) and not is('isBaby', u) then
+                    local take = pass == 1 and cut < EXEMPT_CUTTERS and has_labor(u, 'CUTWOOD')
+                        or pass == 2 and haul < EXEMPT_HAULERS and has_labor(u, 'HAUL_WOOD')
+                    if take and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+                        nd.members[id] = nil
+                        table.insert(exempt, u.id)
+                        if pass == 1 then cut = cut + 1 else haul = haul + 1 end
+                    end
+                end
+            end
+        end
+        U.site_put(N.STATE_KEY, nd)
+        r.cutters, r.haulers = cut, haul
+    end
+    d.leash = {on = true, radius = radius, wood = wood and true or false, exempt = exempt, boxes = boxes,
+               tick = now_tick(), ms = math.floor((os.clock() - c0) * 1000)}
+    save(d)
+    r.exempt, r.reasons = #exempt, #boxes
+    return r
+end
+
+-- --- the full moon's curfew ------------------------------------------------------
+
+-- The surface tiles between the two radii round each way in, put in or taken out.
+local function ring(N, b, gates, radius, tight, on)
+    local sx, sy, sz = dfhack.maps.getTileSize()
+    local n = 0
+    for _, g in ipairs(gates) do
+        for z = math.max(0, g.z - N.NEAR_Z), math.min(sz - 1, g.z + N.NEAR_Z) do
+            for y = math.max(0, g.y - radius), math.min(sy - 1, g.y + radius) do
+                for x = math.max(0, g.x - radius), math.min(sx - 1, g.x + radius) do
+                    local own = math.abs(x - g.x) <= tight and math.abs(y - g.y) <= tight
+                    local pos = not own and xyz2pos(x, y, z)
+                    local des = pos and dfhack.maps.getTileFlags(pos)
+                    if des and (des.outside or des.light) then
+                        local _, near = N.reach(pos, gates, tight)
+                        if not near then
+                            dfhack.burrows.setAssignedTile(b, pos, on)
+                            n = n + 1
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return n
+end
+
+local function curfew_begin(S, d, now)
+    local N, nd = near_state()
+    if not N then return end
+    local c0 = os.clock()
+    local cur = {since = now, radius = d.curfew_radius}
+    local gates = gate_points()
+    if #gates == 0 then return end
+    local b = nd.on and burrow_of(N) or nil
+    if b and type(nd.radius) == 'number' and nd.radius <= d.curfew_radius then
+        cur.mode = 'as it is'                                    -- a danger holds them nearer already
+    elseif b then
+        cur.mode, cur.from, cur.gates = 'ring', nd.radius, gates
+        cur.sig = nd.sig
+        ring(N, b, gates, nd.radius, d.curfew_radius, false)
+        each_box_tile(b, d.leash.boxes, false, {gates, d.curfew_radius})
+        for _, id in ipairs(leash_live(d, nd) and d.leash.exempt or {}) do
+            local u = df.unit.find(id)
+            if u then pcall(dfhack.burrows.setAssignedUnit, b, u, true) end
+        end
+    else
+        local r = N.set(true, d.curfew_radius, false)
+        if not r.ok then S.curfew_why = short(r.error); return end
+        b = burrow_of(N)
+        local ok, why = underground(N, b, gates, d.curfew_radius)
+        if not ok then N.set(false, nil, false); S.curfew_why = why; S.curfew_next = now + 28 * 1108; return end
+        cur.mode = 'own'
+    end
+    local outs = outsiders()
+    cur.outside, cur.called_in = #outs, call_in(outs, d.curfew_radius)
+    cur.ms = math.floor((os.clock() - c0) * 1000)
+    d.cur, S.curfew_why = cur, nil
+    save(d)
+end
+
+local function curfew_end(S, d, now, why)
+    local cur = d.cur
+    local N, nd = near_state()
+    if not N then return end
+    local c0 = os.clock()
+    if cur.mode == 'ring' then
+        local b = nd.on and burrow_of(N) or nil
+        if b then
+            for _, id in ipairs(d.leash.exempt or {}) do
+                local u = df.unit.find(id)
+                if u and not (nd.members or {})[tostring(id)] then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
+            end
+            if nd.sig == cur.sig then
+                ring(N, b, cur.gates, cur.from, cur.radius, true)
+                each_box_tile(b, d.leash.boxes, true)
+            end
+        end
+    elseif cur.mode == 'own' then
+        local danger = false
+        for _, ep in pairs(S.eps or {}) do if ep.surface_tick then danger = true end end
+        if not danger or why then N.set(false, nil, false) end    -- (a danger: the planner's to let go)
+    end
+    S.last_curfew = {since = cur.since, till = now, mode = cur.mode, outside = cur.outside,
+                     called_in = cur.called_in, all_near = cur.all_near, why = why,
+                     ms = (cur.ms or 0) + math.floor((os.clock() - c0) * 1000)}
+    d.cur = nil
+    save(d)
+end
+
+curfew_step = function(S, phase, now)
+    local d = S.cfg
+    if d.cur then
+        if not curfew_phase(phase) or now - d.cur.since > 5 * 1108 or now < d.cur.since or not d.curfew then
+            curfew_end(S, d, now)
+        elseif not d.cur.all_near and S.beats % 4 == 0 then
+            local far = 0
+            for _, o in ipairs(outsiders()) do
+                if not o.soldier and (o.d == nil or o.d > d.cur.radius) then far = far + 1 end
+            end
+            if far == 0 then d.cur.all_near = now; save(d) end
+        end
+    elseif d.curfew and curfew_phase(phase) and phase ~= CURFEW_LAST and now >= (S.curfew_next or 0) then
+        S.curfew_next = now + 10 * BEAT
+        if #dfhack.units.getCitizens(true) >= d.curfew_min then curfew_begin(S, d, now) end
+    end
+end
+
+-- Halted or the brain away: the curfew ended, the leash let go (never the
+-- danger's own burrow, which is another radius).
+let_go = function(S, why)
+    local d = S.cfg
+    if d.cur then curfew_end(S, d, S.last, why) end
+    if d.leash.on then
+        local N, nd = near_state()
+        if N and leash_live(d, nd) then N.set(false, nil, false) end
+        d.leash = {let_go = why}
+        save(d)
+    end
+end
+
+-- --- the loop --------------------------------------------------------------------
+
+local function alive(S)
+    if not S.timer then return false end
+    if type(dfhack.timeout_active) ~= 'function' then return true end
+    local ok, active = pcall(dfhack.timeout_active, S.timer)
+    return ok and active ~= nil and active ~= false
+end
+
+local function make_beat(token)
+    local beat
+    beat = function()
+        local S = state()
+        if S.token ~= token then return end                      -- stopped, or a newer load runs
+        S.timer = nil
+        local c0 = os.clock()
+        local ok, err = pcall(look)
+        if not ok then S.errors, S.error = S.errors + 1, short(err) end
+        local ms = (os.clock() - c0) * 1000
+        S.ms, S.ms_max = S.ms + ms, math.max(S.ms_max, ms)
+        local okt, id = pcall(dfhack.timeout, BEAT, 'ticks', beat)
+        S.timer = okt and id or nil
+    end
+    return beat
+end
+
+function stop()
+    local S = state()
+    if S.timer and type(dfhack.timeout_active) == 'function' then pcall(dfhack.timeout_active, S.timer, nil) end
+    S.timer, S.token = nil, nil
+end
+
+function start()
+    local S = state()
+    if not dfhack.isMapLoaded() then return false end
+    if S.code == CODE and alive(S) then return true end
+    stop()
+    if not S.known then fresh(S) end
+    S.code, S.token = CODE, {}
+    S.cfg = saved()
+    if not (S.cfg.watch or S.cfg.curfew or S.cfg.cur) then return false end
+    local ok, id = pcall(dfhack.timeout, BEAT, 'ticks', make_beat(S.token))
+    S.timer = ok and id or nil
+    if not ok then S.error = short(id) end
+    return S.timer ~= nil
+end
+
+local function unload()
+    stop()
+    rawset(_G, G_KEY, nil)
+end
+
+-- --- the bridge's side -----------------------------------------------------------
+
+local function whole(v, lo, hi)
+    if type(v) ~= 'number' or v ~= math.floor(v) or v < lo or v > hi then return nil end
+    return math.floor(v)
+end
+
+local function act_set(a)
+    for _, k in ipairs({'watch', 'curfew', 'gates'}) do
+        if type(a[k]) ~= 'boolean' then return {ok = false, rejected = true, error = k .. ' must be true or false'} end
+    end
+    local min, radius = whole(a.curfew_min, 1, 1000), whole(a.curfew_radius, 5, 60)
+    if not min or not radius then
+        return {ok = false, rejected = true, error = 'curfew_min and curfew_radius are whole numbers'}
+    end
+    if a.dry_run then return {ok = true, dry_run = true} end
+    local S = state()
+    local d = saved()
+    d.watch, d.curfew, d.gates, d.curfew_min, d.curfew_radius = a.watch, a.curfew, a.gates, min, radius
+    save(d)
+    S.cfg = d
+    if not S.known then fresh(S) end
+    if d.cur and not d.curfew then curfew_end(S, d, now_tick(), 'switched off') end
+    stop()
+    local on = start()
+    return {ok = on or not (d.watch or d.curfew), on = on, error = not on and S.error or nil}
+end
+
+local function act_leash(a)
+    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'on must be true or false'} end
+    local radius = whole(a.radius or 40, 5, 60)
+    if not radius then return {ok = false, rejected = true, error = 'radius 5-60'} end
+    local r = leash(a.on, radius, a.wood == true, a.dry_run == true)
+    if not a.dry_run then state().cfg = saved() end
+    return r
+end
+
+local ROW = {'id', 'name', 'kind', 'great', 'came', 'place', 'hidden', 'surface_tick', 'sx', 'sy', 'sz', 'alarm_tick', 'alarm_by',
+             'alarm_why', 'outside_at', 'called_in', 'armed_tick', 'gates', 'gates_over', 'gates_why', 'waited_for',
+             'shut_tick', 'civilians_tick', 'inside_tick', 'outside_now', 'recall_tick', 'recall_why', 'below', 'over', 'over_why'}
+
+function report()
+    local S = state()
+    local d = saved()
+    local _, nd = near_state()
+    local out = {on = alive(S), watch = d.watch, curfew = d.curfew, gates = d.gates, curfew_min = d.curfew_min,
+                 curfew_radius = d.curfew_radius, beats = S.beats, walks = S.walks, errors = S.errors, error = S.error,
+                 ms_avg = (S.beats or 0) > 0 and math.floor(S.ms / S.beats * 1000) / 1000 or nil,
+                 ms_max = S.ms_max and math.floor(S.ms_max * 100) / 100 or nil, off = S.off, seen = {}}
+    out.moon = {phase = moon_phase(df.global.cur_year_tick), on = d.cur ~= nil, now = d.cur and
+                {since = d.cur.since, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
+                 all_near = d.cur.all_near} or nil, last = S.last_curfew, why = S.curfew_why}
+    local live = nd and leash_live(d, nd) or false
+    out.leash = {on = live, radius = live and d.leash.radius or nil, wood = live and d.leash.wood or false,
+                 exempt = live and d.leash.exempt or nil, reasons = live and #(d.leash.boxes or {}) or nil,
+                 tick = d.leash.tick, ms = d.leash.ms, let_go = d.leash.let_go, freed = S.freed, failed = d.leash.failed}
+    out.logs_near = logs_near(live and d.leash.radius or 40)
+    local okm, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
+    if okm and mine and S.alarm then out.alarm = S.alarm end
+    for _, ep in ipairs(S.list or {}) do
+        local row = {}
+        for _, k in ipairs(ROW) do row[k] = ep[k] end
+        table.insert(out.seen, row)
+    end
+    return out
+end
+
+FEATURE = {
+    name = 'arrivals',
+    actions = {arrivals_set = act_set, arrivals_leash = act_leash},
+    dry_ok = {'arrivals_set', 'arrivals_leash'},
+    halted_ok = {},
+    sections = {arrivals = function() return report() end},
+    pulse = {'arrivals'},
+    on_load = function() start() end,
+    on_unload = unload,
+}
