@@ -759,6 +759,10 @@ function build_killzone(id, n, kind, drawbridge, dry_run, starts)
     kind = kind or 'cage'
     if not KINDS[kind] then return {ok = false, rejected = true, error = 'kind is cage, weapon, stonefall or mixed'} end
     n = math.max(0, math.min(CORRIDOR_MAX, math.floor(tonumber(n) or 4)))
+    if e.kind == 'cavern' and n > 0 then       -- (0.106 caverns) forgotten beasts avoid traps: none in their ways
+        local okw, on = pcall(function() return reqscript('ai-cavern-ways').switch('cages') end)
+        if okw and on then n = 0 end
+    end
     if n == 0 and not drawbridge then
         return {ok = false, rejected = true, error = 'nothing to build: no traps and no drawbridge'}
     end

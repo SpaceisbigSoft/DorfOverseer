@@ -52,6 +52,7 @@ local other_id = {IN_PLAY = 'IN_PLAY', CLOTH = 'CLOTH', ROUGH = 'ROUGH', CORPSEP
                   BAR = 'BAR', SKIN_TANNED = 'SKIN_TANNED'}
 env.df = {item_type = item_type, items_other_id = other_id,
           global = {cur_year = 100, cur_year_tick = 1000, world = {items = {other = other}}},
+          item = {find = function(id) return W.items[id] end},
           unit = {find = function(id) return W.units[id] end}}
 env.dfhack = {
     matinfo = {decode = function(t, i) return {toString = function() return t == 0 and i < 0 and 'rock' or 'iron' end} end},

@@ -33,8 +33,9 @@ What the loader does:
     health check's standing lines). The others and the base go on;
   * `<name>_on` False in the config: none of the feature's functions is called;
   * every function runs guarded: a failure is a note, never fatal. A filter that
-    fails has its removals undone; a proposal that isn't a good Proposal is
-    dropped and said.
+    fails is undone, and a rule of another stage that fails keeps only the steps it
+    had added (as a base rule's do): the others' steps are put back as they were. A
+    proposal that isn't a good Proposal is dropped and said.
 
 State: memory.ext["<name>"], a dict made by the loader, JSON-safe, under EXT_WARN
 bytes of text. Over EXT_BYTES (or not JSON-safe) the last good copy is saved instead,
@@ -49,6 +50,7 @@ from __future__ import annotations
 import importlib
 import json
 import sys
+from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -66,7 +68,7 @@ EXT_BYTES = 8192                 # the cap: past it the last good copy is saved 
 FEATURES: dict[str, dict] = {}   # name -> FEATURE, as loaded
 ERRORS: dict[str, str] = {}      # name -> why it was left out
 ADDED: dict[str, dict] = {}      # table ("config", "classes", ...) -> {key: feature}: what the features added
-_STATE = {"done": False, "busy": False, "names": NAMES}
+_STATE = {"done": False, "busy": False, "names": NAMES, "unlisted": True}
 _UNDO: list = []                 # the merges, to take back (reset, for the tests)
 
 
@@ -109,7 +111,7 @@ def load() -> None:
                 _merge(name, f)
             except Exception as e:  # noqa: BLE001  (a broken file never stops the planner)
                 _fail(name, f"{type(e).__name__}: {str(e)[:200]}")
-        for d in __path__:
+        for d in __path__ if _STATE["unlisted"] else ():
             for p in sorted(Path(d).glob("f_*.py")):
                 n = p.stem[2:]
                 if n not in _STATE["names"] and n not in ERRORS:
@@ -189,8 +191,10 @@ def check(name: str, f) -> list[str]:
         for r in f.get(table) or ():
             if r in t[table]:
                 continue
-            if r not in classes:
-                bad.append(f"{table}: {r} is " + ("a base rule" if r in t["rule_class"] else "in no class"))
+            if r in t["rule_class"] and ADDED.get("classes", {}).get(r) is None:
+                bad.append(f"{table}: {r} is a base rule")      # whatever its class here: never exempted by a feature
+            elif r not in classes:
+                bad.append(f"{table}: {r} is in no class")
             elif table == "emergency" and classes[r] == "expansion":
                 bad.append(f"emergency: {r} is classed expansion")
     return [b for b in bad if b]
@@ -198,6 +202,7 @@ def check(name: str, f) -> list[str]:
 
 def _merge(name: str, f: dict) -> None:
     t = _tables()
+    wrapped = [(st, _rule(name, st, fn)) for st, fn in f.get("rules") or ()]     # before any table changes: it can fail
 
     def put(table, key, value, added):
         d = t[table]
@@ -227,11 +232,12 @@ def _merge(name: str, f: dict) -> None:
     for table in ("no_cooldown", "limit_exempt"):
         for r in f.get(table) or ():
             add(table, r)
-    FEATURES[name] = dict(f, _run=[(st, _rule(name, st, fn)) for st, fn in f.get("rules") or ()])
+    FEATURES[name] = dict(f, _run=wrapped)
 
 
 def reset(names=None, folder=None) -> None:
-    """For the tests: every merge taken back, then other names (and a folder of f_*.py) to load."""
+    """For the tests: every merge taken back, then other names (and a folder of f_*.py) to load.
+    Names without a folder pick from the real files: the ones not named aren't "unlisted"."""
     while _UNDO:
         _UNDO.pop()()
     FEATURES.clear()
@@ -243,7 +249,8 @@ def reset(names=None, folder=None) -> None:
         if folder or not str(getattr(sys.modules[m], "__file__", "")).startswith(here):
             del sys.modules[m]
     importlib.invalidate_caches()
-    _STATE.update(done=False, busy=False, names=tuple(names) if names is not None else NAMES)
+    _STATE.update(done=False, busy=False, names=tuple(names) if names is not None else NAMES,
+                  unlisted=names is None or folder is not None)
 
 
 # --- running ------------------------------------------------------------------------
@@ -271,26 +278,33 @@ def _own(memory, name: str) -> None:
 
 
 def _rule(name: str, stage: str, fn):
-    """The rule as plan() runs it: its memory there, its proposals checked, a failed filter undone."""
+    """The rule as plan() runs it: its memory there, its proposals checked, a failure undone."""
     def run_rule(s, ctx, proposals, notes):
         from planner_core import Proposal
         _own(ctx.memory, name)
-        before = list(proposals)
+        before = [(p, deepcopy(vars(p))) for p in proposals]
         try:
             fn(s, ctx, proposals, notes)
         except Exception:
-            if stage == "filter":
-                proposals[:] = before
+            # the same objects (read_guard knows them by id), with what they held
+            for p, held in before:
+                if vars(p) != held:
+                    vars(p).clear()
+                    vars(p).update(held)
+            old = {id(p) for p, _ in before}
+            new = [] if stage == "filter" else [p for p in proposals if id(p) not in old]
+            proposals[:] = [p for p, _ in before] + new
             raise
         finally:
             bad = [p for p in proposals if not (isinstance(p, Proposal) and isinstance(p.rule, str)
-                                                and isinstance(p.action, dict)
+                                                and isinstance(p.reason, str) and isinstance(p.action, dict)
+                                                and isinstance(p.action.get("type"), str) and p.action["type"]
                                                 and isinstance(p.priority, (int, float)))]
             if bad:
                 proposals[:] = [p for p in proposals if not any(p is b for b in bad)]
                 notes.append(f"rule {run_rule.__name__} failed ({len(bad)} thing(s) that are no good Proposal: "
                              f"{str(bad[0])[:80]}); dropped")
-    fname = "".join(c if c.isalnum() else "_" for c in getattr(fn, "__name__", "rule")).strip("_")
+    fname = "".join(c if c.isalnum() else "_" for c in str(getattr(fn, "__name__", None) or "rule")).strip("_")
     run_rule.__name__ = run_rule.__qualname__ = f"feature_{name}_{fname}"
     return run_rule
 
@@ -361,6 +375,8 @@ def note_cycle(s: dict, memory, cfg: dict, now: int) -> list[str]:
 def record(action: dict, reply: dict, memory, now: int, cfg: dict) -> None:
     if memory is None:
         return
+    ok = reply.get("ok")
+    reply = dict(reply, ok=ok if isinstance(ok, bool) else None)      # always there: None is "unknown"
     for _name, call in _hooks("record", memory, cfg, now):
         call(action, reply, memory, now)
 
@@ -389,7 +405,7 @@ def _text(v) -> tuple[str | None, str]:
     if not isinstance(v, dict):
         return None, f"its memory is a {type(v).__name__}, not a dict"
     try:
-        t = json.dumps(v, separators=(",", ":"))
+        t = json.dumps(v, separators=(",", ":"), allow_nan=False)
     except (TypeError, ValueError, RecursionError) as e:
         return None, f"its memory is not JSON-safe: {str(e)[:80]}"
     if len(t) > EXT_BYTES:

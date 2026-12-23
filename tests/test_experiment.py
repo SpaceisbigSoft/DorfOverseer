@@ -59,9 +59,12 @@ def write_fort(folder: Path, insane=0, thirst=0, tps=30, pop=100, unhappy=10.0, 
         rows.append(rows[1])                                                       # the double row
     rows.append(death(START + timedelta(hours=3), 5000, animal=True, kill_kind="brawl"))   # an animal
     rows.append({"time": START.isoformat(), "kind": "decision", "rule": "x"})
+    # (23 Dec) a live journal has a row every few minutes: a silent one is no evidence
+    rows += [{"time": (START + timedelta(minutes=10 * i)).isoformat(), "kind": "decision", "rule": "x"}
+             for i in range(hours * 6 + 1)]
     (folder / "journal.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     perf, tick0 = [], 105_000_000
-    for h in range(hours + 1):
+    for h in (i / 4 for i in range(hours * 4 + 1)):
         perf.append({"time": (START + timedelta(hours=h)).isoformat(timespec="seconds"),
                      "tick": tick0 + int(tps * 3600 * h), "fps": 90, "pop": pop, "full": 1})
     (folder / "perf.jsonl").write_text("\n".join(json.dumps(r) for r in perf) + "\n", encoding="utf-8")
@@ -153,7 +156,7 @@ def _():
 
 @test("death classes, frozen order: thirst, great beast, were, insane/brawl, other")
 def _():
-    c = X.death_class
+    c = lambda ev: X.death_class(ev, version=2)        # (v3: tests/test_106_verdicts.py)
     assert c({"cause": "THIRST", "great": True}) == "thirst"
     assert c({"cause": "BLEED", "great": True, "kill_kind": "brawl"}) == "great_beast"
     assert c({"killer": "Crawledace, Forgotten Beast"}) == "great_beast"
@@ -168,21 +171,21 @@ def _():
 def _():
     with tempfile.TemporaryDirectory() as d:
         f = write_fort(Path(d) / "A", insane=8, thirst=2, tps=30, pop=90, unhappy=12.0, dup=True)
-        r = X.read_fort(f, START, [6, 24])
+        r = X.read_fort(f, START, [6, 24], version=2)
         assert r[6]["deaths_insane_brawl"] == 6 and r[6]["deaths_thirst"] == 2, r[6]
         assert r[24]["deaths_insane_brawl"] == 8 and r[24]["deaths_all"] == 10, r[24]
         assert r[24]["tps"] == 30.0 and r[24]["pop"] == 90 and r[24]["unhappy_pct"] == 12.0, r[24]
         assert r[24]["covered_h"] == 24
 
 
-@test("read_fort: rotated journals read too; an empty folder gives zeros and no tps")
+@test("read_fort: rotated journals read too; an empty folder gives unknown deaths, never zeros")
 def _():
     with tempfile.TemporaryDirectory() as d:
         f = write_fort(Path(d) / "A", insane=1)
         (f / "journal.1.jsonl").write_text(json.dumps(death(START + timedelta(hours=1), 77, kill_kind="brawl")) + "\n")
-        assert X.read_fort(f, START, [24])[24]["deaths_insane_brawl"] == 2
+        assert X.read_fort(f, START, [24], version=2)[24]["deaths_insane_brawl"] == 2
         e = X.read_fort(Path(d) / "none", START, [24])[24]
-        assert e["deaths_all"] == 0 and e["tps"] is None and e["covered_h"] == 0
+        assert e["deaths_all"] is None and e["problems"] and e["tps"] is None and e["covered_h"] == 0
 
 
 @test("splits: 10 unordered ways; the permutation p over 20 ordered ones, floor 0.1")
@@ -208,7 +211,7 @@ def six(d, vals_arm, vals_ctl, slots, **kw):
     for f in X.SLOTS:
         v = (vals_arm if slots[f] != "control" else vals_ctl).pop(0)
         folders[f] = write_fort(Path(d) / f, insane=v, **kw)
-    return {f: X.read_fort(p, START, [6, 12, 24]) for f, p in folders.items()}
+    return {f: X.read_fort(p, START, [6, 12, 24], version=2) for f, p in folders.items()}
 
 
 SLOTS_FIXED = {"A": "control", "B": "drink25", "C": "control", "D": "drink25", "E": "control", "F": "drink25"}
@@ -241,7 +244,7 @@ def _():
         for f in X.SLOTS:
             arm = SLOTS_FIXED[f] != "control"
             folders[f] = write_fort(Path(d) / f, insane=1 if arm else 9, thirst=4 if arm else 0)
-        pf = {f: X.read_fort(p, START, [24]) for f, p in folders.items()}
+        pf = {f: X.read_fort(p, START, [24], version=2) for f, p in folders.items()}
         j = X.judge(s, pf)
         assert j["broken_guards"] == ["deaths_thirst"] and j["verdict"] == "reject", j
 
@@ -252,8 +255,8 @@ def _():
     with tempfile.TemporaryDirectory() as d:
         folders = {f: write_fort(Path(d) / f, insane=1 if SLOTS_FIXED[f] != "control" else 9,
                                  hours=10 if f == "B" else 25) for f in X.SLOTS}
-        j = X.judge(s, {f: X.read_fort(p, START, [24]) for f, p in folders.items()})
-        assert j["lost"] == ["B"] and j["verdict"] == "no effect seen" and "no verdict" in j["primary"]["call"], j
+        j = X.judge(s, {f: X.read_fort(p, START, [24], version=2) for f, p in folders.items()})
+        assert j["lost"] == ["B"] and j["verdict"] == "inconclusive" and "no verdict" in j["primary"]["call"], j
 
 
 @test("no F6 range for a measure: no verdict, never a call")
@@ -261,7 +264,7 @@ def _():
     s = spec(slots=SLOTS_FIXED, noise={"tps": {"24": {"range": 5}}})
     with tempfile.TemporaryDirectory() as d:
         j = X.judge(s, six(d, [1, 1, 1], [9, 9, 9], SLOTS_FIXED))
-        assert j["primary"]["call"].startswith("no verdict") and j["verdict"] == "no effect seen"
+        assert j["primary"]["call"].startswith("no verdict") and j["verdict"] == "inconclusive"
 
 
 @test("the CLI: check, plan, noise then read, the noise file feeding the verdict")
@@ -275,8 +278,9 @@ def _():
         assert X.main(["noise", str(d / "f6.json"), *[f"{k}={v}" for k, v in f6.items()],
                        "--out", str(d / "f6-noise.json")]) == 0
         noise = json.loads((d / "f6-noise.json").read_text())
-        assert noise["deaths_insane_brawl"]["24"]["range"] == 1.333, noise["deaths_insane_brawl"]
-        s = spec(slots=SLOTS_FIXED, noise="f6-noise.json", started=START.isoformat())
+        assert noise["deaths_own_fight"]["24"]["range"] == 1.333, noise["deaths_own_fight"]
+        s = spec(slots=SLOTS_FIXED, noise="f6-noise.json", started=START.isoformat(),
+                 primary={"measure": "deaths_own_fight", "mark_h": 24, "better": "lower", "min_effect": 2})
         (d / "s.json").write_text(json.dumps(s))
         assert X.main(["check", str(d / "s.json")]) == 0
         assert X.main(["plan", str(d / "s.json")]) == 0
@@ -291,10 +295,20 @@ def _():
     with tempfile.TemporaryDirectory() as d:
         f = write_fort(Path(d) / "A", tps=30, hours=4)
         rows = [json.loads(l) for l in (f / "perf.jsonl").read_text().splitlines()]
-        rows[3]["tick"] = rows[0]["tick"]                 # the reload at 3 h
-        rows[4]["tick"] = rows[0]["tick"] + 30 * 3600
+        for i in range(12, 17):                           # the reload at 3 h, back to the start
+            rows[i]["tick"] = rows[i - 12]["tick"]
         (f / "perf.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-        assert X.read_fort(f, START, [4])[4]["tps"] == 22.5   # 3 of 4 hours counted; the drop never counted negative
+        r = X.read_fort(f, START, [4])[4]
+        # (23 Dec) the hour played again is not new game time, and over a tenth of the window: not comparable
+        assert r["reloads"] == 1 and r["tps"] is None and any("played again" in p for p in r["problems"]), r
+        for i in range(12, 17):                           # a small one (15 min lost): counted, the replay not
+            rows[i]["tick"] = rows[i - 1]["tick"] if i == 12 else rows[i - 1]["tick"] + 27000
+        rows[12]["tick"] -= 27000
+        for i in range(13, 17):
+            rows[i]["tick"] = rows[12]["tick"] + 27000 * (i - 12)
+        (f / "perf.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+        r = X.read_fort(f, START, [4])[4]
+        assert r["reloads"] == 1 and r["tps"] == 26.2 and not r["problems"], r     # 3.5 of 4 hours
 
 
 # (item4) Fort C's journal, 29 Nov: the forgotten beast "The Acrid Beaches"
@@ -327,13 +341,13 @@ def _():
     beasts = X.beast_sightings(rows)
     assert len(beasts) == 1 and beasts[0]["unit_id"] == 3071 and beasts[0]["tick"] == 262 * 403200 + 300000
     ev = kulet()["event"]
-    assert X.DEATH_CLASS_VERSION == 2
-    assert X.death_class(ev, beasts, KULET_T) == "great_beast"
+    v2 = lambda *a: X.death_class(*a, version=2)
+    assert v2(ev, beasts, KULET_T) == X.death_class(ev, beasts, KULET_T) == "great_beast"
     assert X.death_class(ev, beasts, KULET_T, version=1) == "other"       # the frozen reading, reproducible
-    assert X.death_class(ev) == "other"                                   # no beasts known: nothing to put it to
+    assert v2(ev) == "other"                                   # no beasts known: nothing to put it to
     # the beast's own death is no citizen's; the beast it killed counts even with no position
     nopos = dict(ev); nopos.pop("x"); nopos.pop("y"); nopos.pop("z")
-    assert X.death_class(nopos, beasts, KULET_T) == "great_beast"
+    assert v2(nopos, beasts, KULET_T) == "great_beast"
     # the event as the journal line gave it: no game tick, the journal's real time decides (34 s)
     bare = [acrid_beaches(), kulet()]
     for r in bare:
@@ -349,7 +363,7 @@ def _():
 @test("item4 v2: the window, the distance and the cause bound it; a killer stays the killer")
 def _():
     beasts = X.beast_sightings([acrid_beaches(killer_id=None)])      # someone else killed the beast
-    c = lambda **kw: X.death_class(kulet(**kw)["event"], beasts, KULET_T)
+    c = lambda **kw: X.death_class(kulet(**kw)["event"], beasts, KULET_T, version=2)
     assert c() == "great_beast"
     assert c(tick=300000 + 1300) == "other"                          # more than a game day later
     assert c(tick=300000 - 1100) == "great_beast"                    # a day before its death: it was about
@@ -362,7 +376,8 @@ def _():
     assert c(killer="Astesh, Axe Lord", killer_id=88, kill_kind="brawl", killer_kind="citizen") == "insane_brawl"
     # the real-time fallback has its own bound (5 real minutes)
     far = X.beast_sightings([acrid_beaches(killer_id=None, year=None, tick=None)])
-    assert X.death_class(kulet(year=None, tick=None)["event"], far, KULET_T + timedelta(minutes=10)) == "other"
+    assert X.death_class(kulet(year=None, tick=None)["event"], far, KULET_T + timedelta(minutes=10),
+                         version=2) == "other"
     # an own-civ "great" unit is no beast about; nor is a beast with nothing to place it
     assert X.beast_sightings([acrid_beaches(own_civ=True)]) == []
     # the killer DF calls a great danger, or a known beast's unit id: whatever its name
@@ -380,8 +395,10 @@ def _():
         f = Path(d) / "C"
         f.mkdir()
         start = BEAST_T + timedelta(seconds=10)                       # the beast's death before the start
-        (f / "journal.jsonl").write_text(json.dumps(acrid_beaches()) + "\n" + json.dumps(kulet()) + "\n")
-        r2 = X.read_fort(f, start, [1])[1]
+        live = [{"time": (start + timedelta(minutes=i)).isoformat(), "kind": "decision",
+                 "date": {"year": 262, "tick": 300000 + 1200 * i}} for i in range(61)]
+        (f / "journal.jsonl").write_text("\n".join(json.dumps(r) for r in [acrid_beaches(), kulet(), *live]) + "\n")
+        r2 = X.read_fort(f, start, [1], version=2)[1]
         r1 = X.read_fort(f, start, [1], version=1)[1]
         assert r2["deaths_great_beast"] == 1 and r2["deaths_other"] == 0 and r2["deaths_all"] == 1, r2
         assert r1["deaths_great_beast"] == 0 and r1["deaths_other"] == 1, r1
@@ -404,9 +421,9 @@ def _():
         assert X.main(["noise", str(d / "f6.json"), *[f"{k}={v}" for k, v in f6.items()],
                        "--out", str(d / "n.json")]) == 0
         assert json.loads((d / "n.json").read_text())["_death_class_version"] == X.DEATH_CLASS_VERSION
-        s = spec(noise=str(d / "n.json"))
+        s = spec(noise=str(d / "n.json"), primary={"measure": "deaths_failed_mood", "mark_h": 24, "better": "lower"})
         assert X.spec_death_version(s) == X.DEATH_CLASS_VERSION and X.check(s) == []
-        assert "death_class version 2" in X.verdict_md(s, {f: X.read_fort(p, START, [24]) for f, p in f6.items()})
+        assert f"death_class version {X.DEATH_CLASS_VERSION}" in X.verdict_md(s, {f: X.read_fort(p, START, [24]) for f, p in f6.items()})
 
 
 if __name__ == "__main__":

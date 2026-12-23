@@ -141,6 +141,9 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
                 pass
     from planner_matchup import all_out, losses_turned, strike_bar
     from planner_holdfast import retreating_ids
+    from planner_muster import conf as mconf, fight_losses, held_view
+    if not inside and mconf(cfg, "muster_on"):
+        able = [held_view(q) for q in able]      # (0.106 muster) by the weapons held, not the ones given
     army = sum(float(_d(q.get("power")).get("power") or 0) for q in able)
     if not army:
         return False, "the squads' strength isn't known (older bridge)" if able else "no squad to send"
@@ -211,8 +214,12 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
     # third of the soldiers who went lost: the fight is called off
     if isinstance(f, dict) and f and f.get("soldiers"):
         now_ = int(_d(s.get("military")).get("soldiers") or 0)
-        lost = max(0, int(f["soldiers"]) - now_)
-        if lost * 3 >= int(f["soldiers"]):
+        went, lost = int(f["soldiers"]), max(0, int(f["soldiers"]) - now_)
+        # (0.106 muster) against the squads that went, not the whole army
+        fl = fight_losses(s, memory, f, cfg)
+        if fl is not None:
+            went, lost = fl
+        if lost and lost * 3 >= went:
             # (0.105.26) the dangers fought are flagged (not sent at again
             # at the same odds), and the kind is learned strong enough that
             # even the squads at full strength would hide: x1.5 needed about
@@ -226,6 +233,11 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
             if not f.get("learned"):
                 ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
                 full = army * max(int(f["soldiers"]), now_) / max(1, now_)
+                if fl is not None:
+                    # the strength that was not enough: the squads that went, as they went
+                    sq = {q.get("id"): float(_d(q.get("power")).get("power") or 0) for q in able}
+                    left = sum(sq.get(int(k), 0.0) for k in f["sq"])
+                    full = min(full, left * went / max(1, went - lost)) or full
                 base = sum(threat_power(t) for t in great) or 1.0
                 # (0.105.54) against the bar it is judged by now (even odds),
                 # so the same squads at full strength stay short of it
@@ -235,7 +247,7 @@ def fight_or_hide(s: dict, memory, cfg: dict, great: list, able: list, info: dic
                     ff[k] = round(min(FIGHT_FACTOR_MAX, max(0.5, old * 1.5, hide_at)), 2)
                 memory.fight_factor = ff
                 f["learned"] = True
-            return False, words + f"; {lost} of the {f['soldiers']} soldiers who went are lost: the squads come back"
+            return False, words + f"; {lost} of the {went} soldiers who went are lost: the squads come back"
     # (0.105.54) half the soldiers out on them wounded: back too (no lesson
     # learned: the odds decide again as they heal)
     ids = {t.get("id") for t in great}
@@ -275,6 +287,9 @@ def _note_fight(s: dict, memory, great: list, melee: bool = False) -> None:
         if melee and not f.get("melee"):
             f["melee"], f["melee_tick"] = True, abs_tick(s)
             f["ids"] = sorted(set(_l(f.get("ids"))) | set(ids))[:12]
+        if "sq" in f:
+            from planner_muster import note_engaged
+            note_engaged(s, memory, f)           # (0.106 muster) the squads on them, and their losses
         return
     from planner_beast_factor import fight_traits
     memory.fight = {"tick": abs_tick(s), "keys": sorted({fight_key(t) for t in great}),
@@ -284,6 +299,10 @@ def _note_fight(s: dict, memory, great: list, melee: bool = False) -> None:
                     "melee": bool(melee), "ids": ids[:12]}
     if melee:
         memory.fight["melee_tick"] = abs_tick(s)
+    from planner_muster import CONFIG as mcfg, note_engaged
+    if PLANNER_CONFIG.get("muster_losses_on", mcfg["muster_losses_on"]):
+        memory.fight["sq"] = {}                  # (0.106 muster) {squad id: [went, lost]}
+        note_engaged(s, memory, memory.fight)
 
 
 def _fight_outcome(s: dict, memory, cfg: dict) -> None:
@@ -294,17 +313,22 @@ def _fight_outcome(s: dict, memory, cfg: dict) -> None:
     if not isinstance(f, dict) or not f or great_present(s):
         return
     now = int(_d(s.get("military")).get("soldiers") or 0)
-    lost = max(0, int(f.get("soldiers") or 0) - now)
-    bad = f.get("soldiers") and lost * 3 >= int(f["soldiers"])
+    went, lost = int(f.get("soldiers") or 0), max(0, int(f.get("soldiers") or 0) - now)
+    from planner_muster import fight_losses
+    fl = fight_losses(s, memory, f, cfg)
+    if fl is not None:
+        went, lost = fl                    # (0.106 muster) the squads that fought
+    bad = f.get("soldiers") and lost * 3 >= went
     ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
-    if not f.get("learned"):            # (0.105.22) already counted mid-fight
+    if not f.get("learned") and (fl is not None or bad or "sq" not in f):
+        # (0.105.22) already counted mid-fight; (0.106) no squad was seen on it and none lost: nothing learned
         # (0.105.140 G6) each beast's traits (or its kind, with none) learn from
         # this fight, and only they (planner_beast_factor); an old record: its keys
         from planner_beast_factor import learn_fight
         learn_fight(ff, f, bool(bad))
     memory.fight_factor = ff
     memory.fights = (list(getattr(memory, "fights", None) or []) +
-                     [{"tick": abs_tick(s), "keys": f.get("keys"), "lost": lost, "of": f.get("soldiers")}])[-20:]
+                     [{"tick": abs_tick(s), "keys": f.get("keys"), "lost": lost, "of": went}])[-20:]
     memory.fight = {}
 
 
@@ -529,6 +553,12 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             no_shelter(s, memory, why, proposals, notes)        # (0.105.35) the AI makes one
     from planner_military_weres import loose_berserk      # (R30b) a were sealed in their cell: no squad
     berserk = [b for b in loose_berserk(s) if isinstance(b, dict) and b.get("id") is not None]
+    try:                       # (106 safety) the fort's own insane are never killed: they occupy no squad here
+        from features.f_safety import insane_ids
+        mad = insane_ids(s)
+    except Exception:  # noqa: BLE001  (the safety feature isn't there: as before)
+        mad = set()
+    berserk = [b for b in berserk if b["id"] not in mad]
     mil = _d(s.get("military"))
     if berserk:
         squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict)]
