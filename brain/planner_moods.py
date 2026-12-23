@@ -98,6 +98,12 @@ def _mood_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
                 notes.append(f"{name}'s {mood.lower()} mood: gathering materials ({have}/{want}) for "
                              f"{days} days; if it stalls, DFHack's showmood says what's missing")
             continue
+        early = [x for x in _l(m.get("missing")) if isinstance(x, dict)] if MK.on(cfg) else []
+        if early and all(isinstance(x.get("avail"), dict) for x in early):
+            # (0.105.152 moods) no workshop yet, but what it will ask for is known: the animal, the
+            # trees, the caravans' list from day 0 (B's Zutthan lost the first days to the claim)
+            _mood_materials(s, name, mood, early, days, proposals, notes, cfg, memory=memory,
+                            unit_id=m.get("unit_id"), stalled=None, thirst=m.get("thirst"))
         # (0.105.36, X1) a mood's level waits only for a level that is
         # building its kind, not for any workshops level (a gems rule's
         # Jewelers held a mood's Carpenters up to 28 days): urgent levels
@@ -1304,7 +1310,8 @@ def mood_trade_wants(s: dict) -> list[dict]:
             # caravan's. B, 25 Nov: Såkzul, a possessed weaponsmith, waited for a forge, 0 anvils
             seen.add("ANVIL")
             out.append({"key": "ANVIL", "count": 1})
-        if not isinstance(m, dict) or not m.get("craft") or not m.get("workshop"):
+        # (0.105.152 moods) its requests are known before it claims a workshop: asked at once
+        if not isinstance(m, dict) or not m.get("craft") or not (m.get("workshop") or MK.on()):
             continue
         for x in _l(m.get("missing")):
             if not isinstance(x, dict) or mood_on_hand(x) is not False:
