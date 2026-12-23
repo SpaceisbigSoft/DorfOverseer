@@ -646,16 +646,7 @@ function open_entrance(id, dry_run, cavern_ok, spot)
     -- unlocked); the brain digs the shut-out a way in instead
     -- (0.105.48, K2) unbooked, yet a piece the AI shut is still shut (one piece
     -- of two found open and let be): that piece is the AI's to open
-    local own_shut = false
-    if not (GATES.closed and GATES.closed[e.id]) and type(GATES.mine) == 'table' then
-        for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
-            for _, g in ipairs(list) do
-                local b = GATES.mine[g.id] and df.building.find(g.id)
-                if b and piece_shut(g, b) then own_shut = true end
-            end
-        end
-    end
-    if not (GATES.closed and GATES.closed[e.id]) and not own_shut then
+    if not (GATES.closed and GATES.closed[e.id]) and not own_shut(e) then
         local okp, shared = pcall(players_shared_levers, e)
         local sh = okp and shared and shared[1] or nil
         return {ok = false, rejected = true, not_ai = true,
@@ -674,6 +665,8 @@ function open_entrance(id, dry_run, cavern_ok, spot)
             if r.entrance and r.entrance.id == e.id then table.insert(out_ids, r.id) end
         end
     end)
+    local were = {}          -- (0.106.3) the AI's pieces that shut it now
+    pcall(function() for _, p in ipairs(shut_parts(e)) do were[p.id] = true end end)
     local done
     if judged and judged.pulse then
         -- (kept in the save before the gate opens: a load in between shuts it again)
@@ -686,6 +679,17 @@ function open_entrance(id, dry_run, cavern_ok, spot)
         done = set_entrance(e, false)
     end
     pcall(gates_persist)
+    -- (0.106.3) a part that shuts the way still and isn't on its way open: not
+    -- done ("ok, opened 0, still_shut" was taken for it), tried again within ticks
+    local okp, parts = pcall(shut_parts, e, were)
+    if okp and #parts > 0 and not (judged and judged.pulse) then
+        local words = {}
+        for _, p in ipairs(parts) do table.insert(words, ('%s %d: %s'):format(p.kind, p.id, p.why)) end
+        local r = {ok = false, rejected = true, waiting = true, entrance = id, opened = done, still_shut = true, parts = parts,
+                   error = ('the way is shut still (%s): tried again within hours'):format(table.concat(words, '; '))}
+        if F then pcall(F.wait_for, e, r, cavern_ok) end
+        return r
+    end
     local let = (tonumber(done) or 0) > 0 and call_in(out_ids) or nil
     return {ok = true, entrance = id, opened = done, let_in = let, brief = judged and judged.pulse or nil, still_shut = GATES.closed[e.id] and true or nil,
             nearest = nearest < math.huge and nearest or nil}
@@ -957,6 +961,8 @@ function summary()
     local F = gates_feat()
     if F and GATES.scanned then pcall(F.note_report, _ENV) end
     local out = GATES_ORIG.summary()
+    if not halted then pcall(let_in_start) end                      -- (0.106.3) (its timer dies with the map)
+    out.let_in = {n = LETIN.n, why = LETIN.why, error = LETIN.error}
     pcall(function() out.gates_watch = reqscript('ai-feat-gates').section() end)   -- (0.105.153) also when switched off
     -- (0.105.26) citizens outside who can't walk back in (nil without a map of the inside)
     local oks, st = pcall(stranded_citizens)
