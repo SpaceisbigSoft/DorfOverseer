@@ -83,7 +83,7 @@ class LedgerError(Exception):
 
 def _strict() -> bool:
     try:
-        from features.f_safety import on
+        from bridge_safety import on
         return on("safety_window_on")
     except ImportError:
         return True

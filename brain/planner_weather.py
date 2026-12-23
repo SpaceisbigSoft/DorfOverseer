@@ -144,8 +144,8 @@ def _burrow_sw(memory, cfg):
 
 
 def _short(cfg) -> bool:
-    from features.f_alarm import _c as conf
-    return conf(cfg, "alarm_weather_on") is True
+    from feature_part import call
+    return call("alarm", "_c", False, cfg, "alarm_weather_on") is True
 
 
 def _hold(cfg, short: str, usual: str):
@@ -153,8 +153,8 @@ def _hold(cfg, short: str, usual: str):
     `alarm_weather_on` (off by default) the `short` one: the weather is read
     each report, and one that shows no evil weather is a fact, not a silence
     (an unread one never gets here: _weather_rules)."""
-    from features.f_alarm import _c as conf
-    return conf(cfg, short) if _short(cfg) else _c(cfg, usual)
+    from feature_part import call
+    return call("alarm", "_c", _c(cfg, usual), cfg, short) if _short(cfg) else _c(cfg, usual)
 
 
 def _burrow_rec(memory, cfg) -> dict:

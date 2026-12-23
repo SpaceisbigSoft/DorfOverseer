@@ -83,9 +83,9 @@ def version_mismatch(state: dict, expected: str | None = None) -> str | None:
 
 
 def _safe(name: str) -> bool:
-    """(0.106) A switch of brain/features/f_safety.py (on when it can't be read)."""
+    """(0.106) A switch of brain/bridge_safety.py (on when it can't be read)."""
     try:
-        from features.f_safety import on
+        from bridge_safety import on
         return on(name)
     except ImportError:
         return True

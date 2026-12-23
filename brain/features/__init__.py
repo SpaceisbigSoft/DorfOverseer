@@ -38,8 +38,10 @@ What the loader does:
     proposal that isn't a good Proposal is dropped and said.
 
 State: memory.ext["<name>"], a dict made by the loader, JSON-safe, under EXT_WARN
-bytes of text. Over EXT_BYTES (or not JSON-safe) the last good copy is saved instead,
-and it is said each cycle.
+bytes of text (said each cycle when over; it is still saved whole). A function that
+leaves it over EXT_BYTES or not JSON-safe has its update refused: the memory is as it was
+before the call, live and in the save alike, and that is said ("rule feature_<name>_memory
+failed").
 
 A feature file must not `import planner` at its top (planner loads the features):
 import planner_core and the like, or import planner inside a function.
@@ -63,7 +65,7 @@ KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "s
         "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None}
 HOOKS = ("note_cycle", "record", "journal")
 EXT_WARN = 4096                  # the contract: a feature's memory stays under this (said when over)
-EXT_BYTES = 8192                 # the cap: past it the last good copy is saved instead
+EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle)
 
 FEATURES: dict[str, dict] = {}   # name -> FEATURE, as loaded
 ERRORS: dict[str, str] = {}      # name -> why it was left out
@@ -277,11 +279,32 @@ def _own(memory, name: str) -> None:
         e[name] = {}
 
 
+def _held(memory, name: str) -> str | None:
+    """The feature's memory as text before one of its functions runs (what _settle goes back to)."""
+    _own(memory, name)
+    return _text(memory.ext[name])[0]
+
+
+def _settle(memory, name: str, old: str | None, now) -> None:
+    """The live memory is always one the save can hold: an update past the cap (or not JSON-safe)
+    is refused at once, rather than used on and lost at the next start."""
+    e = getattr(memory, "ext", None)
+    text, why = _text(e.get(name)) if isinstance(e, dict) else (None, "memory.ext is no dict")
+    if text is not None:
+        return
+    from planner_guards import guard_fail
+    if not isinstance(e, dict):
+        e = memory.ext = {}
+    old = old if old is not None else (getattr(memory, "_ext_good", None) or {}).get(name)
+    e[name] = json.loads(old or "{}")
+    guard_fail(memory, f"feature_{name}_memory", ValueError(f"{why}: the update is refused"), now)
+
+
 def _rule(name: str, stage: str, fn):
     """The rule as plan() runs it: its memory there, its proposals checked, a failure undone."""
     def run_rule(s, ctx, proposals, notes):
         from planner_core import Proposal
-        _own(ctx.memory, name)
+        text = _held(ctx.memory, name)
         before = [(p, deepcopy(vars(p))) for p in proposals]
         try:
             fn(s, ctx, proposals, notes)
@@ -296,6 +319,7 @@ def _rule(name: str, stage: str, fn):
             proposals[:] = [p for p, _ in before] + new
             raise
         finally:
+            _settle(ctx.memory, name, text, ctx.now)
             bad = [p for p in proposals if not (isinstance(p, Proposal) and isinstance(p.rule, str)
                                                 and isinstance(p.reason, str) and isinstance(p.action, dict)
                                                 and isinstance(p.action.get("type"), str) and p.action["type"]
@@ -334,12 +358,14 @@ def _hooks(hook: str, memory, cfg, now):
         step = f"feature_{name}_{hook}"
 
         def call(*a, fn=fn, step=step, name=name):
+            text = _held(memory, name)
             try:
-                _own(memory, name)
                 out = fn(*a)
             except Exception as e:  # noqa: BLE001
                 guard_fail(memory, step, e, now)
                 return None
+            finally:
+                _settle(memory, name, text, now)
             failed = getattr(memory, "guard_fails", None) or {}
             # record runs many times a cycle: one good answer doesn't clear this tick's failure
             if step in failed and (hook != "record" or failed[step].get("tick") != now):
@@ -353,6 +379,12 @@ def note_cycle(s: dict, memory, cfg: dict, now: int) -> list[str]:
     if memory is None:
         return []
     notes: list[str] = []
+    fails = getattr(memory, "guard_fails", None)
+    for k in [k for k in (fails if isinstance(fails, dict) else {})
+              if str(k).startswith("feature_") and str(k).endswith("_memory")]:
+        notes.append(f"rule {k} failed ({fails.pop(k).get('why')})")       # since the last cycle; counted anew
+    for name in list(getattr(memory, "ext", None) or {}):
+        _settle(memory, name, None, now)            # written outside the loader's calls (a module's own helper)
     for _name, call in _hooks("note_cycle", memory, cfg, now):
         out = call(s, memory, cfg)
         if isinstance(out, (list, tuple)):
@@ -364,10 +396,8 @@ def note_cycle(s: dict, memory, cfg: dict, now: int) -> list[str]:
                   and not any(k.startswith(f"feature_{n}_") for n in on)]:
             del fails[k]
     for name in sorted(getattr(memory, "ext", None) or {}):
-        text, why = _text(memory.ext[name])
-        if text is None:
-            notes.append(f"rule feature_{name}_memory failed ({why}); the last good copy is saved")
-        elif len(text) > EXT_WARN:
+        text, _why = _text(memory.ext[name])
+        if text is not None and len(text) > EXT_WARN:
             notes.append(f"the feature {name}'s memory is {len(text)} bytes (it should stay under {EXT_WARN})")
     return notes
 

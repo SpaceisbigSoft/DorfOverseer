@@ -90,20 +90,27 @@ end
 
 -- One timer a name: a second start is no second timer, a reload (ST kept)
 -- finds the one that runs.
-local function timer(name, ticks, fn)
+local timer
+timer = function(name, ticks, fn)
     ST.timers = ST.timers or {}
     local id = ST.timers[name]
     if id ~= nil then
         local ok, active = pcall(dfhack.timeout_active, id)
-        if ok and active then return end
+        if ok and active then return id end
     end
     local mine
     mine = dfhack.timeout(ticks, 'ticks', function()
         if not ST.timers or ST.timers[name] ~= mine then return end     -- (one from before an unload)
         ST.timers[name] = nil
-        fn()
+        -- (one that throws is looked at again: a gate it holds open or shut stays looked after)
+        local ok, err = pcall(fn)
+        if not ok then
+            ST.error = tostring(err):sub(1, 160)
+            timer(name, ticks, fn)
+        end
     end)
     ST.timers[name] = mine
+    return mine                   -- nil: the game gave none
 end
 
 function on() return SWITCH.on == true end
@@ -551,8 +558,43 @@ function begin(e, j)
     P.piece = P.pieces[1]
     if not P.piece or not U.site_put(PULSE_KEY, {pulse = P}) then return false end
     ST.pulse = P
+    local okt, id = pcall(timer, 'pulse', PULSE_LOOK, function() pulse_look() end)
+    if not okt or id == nil then           -- nobody would shut it again: not opened
+        ST.pulse = nil
+        U.site_put(PULSE_KEY, {})
+        return false
+    end
     count('pulses')
-    timer('pulse', PULSE_LOOK, function() pulse_look() end)
+    return true
+end
+
+-- (for unstick_gate) A piece of the entrance open briefly now: the pulse's to
+-- work, never pulled or taken down by another step meanwhile.
+function pulse_owns(id)
+    for _, pid in ipairs(ST.pulse and ST.pulse.pieces or {}) do if pid == id then return true end end
+    return false
+end
+
+-- (for open_all: all clear, a sortie, the AI stopping) Every gate is opened on
+-- purpose: no pulse shuts one again after it, nor after a load.
+function release()
+    if ST.pulse or next(U.site_get(PULSE_KEY, {})) ~= nil then U.site_put(PULSE_KEY, {}) end
+    ST.pulse, ST.wait = nil, {}
+end
+
+-- The gates the split watch has shut and is about to open again, by building
+-- id, kept with the save the same way (its next look lost, they stay shut).
+SPLIT_KEY = 'ai-overseer/gates-split'
+local function keep_split(more)
+    local ids = {}
+    for id, it in pairs(ST.split) do if it.phase == 'shut' then table.insert(ids, id) end end
+    for id in pairs(ST.split_due or {}) do if not (ST.split[id] and ST.split[id].phase == 'shut') then table.insert(ids, id) end end
+    if more then table.insert(ids, more) end
+    table.sort(ids)
+    local text = table.concat(ids, ',')
+    if text == (ST.split_kept or '') then return true end
+    if not U.site_put(SPLIT_KEY, {ids = ids}) then return false end
+    ST.split_kept = text
     return true
 end
 
@@ -566,6 +608,7 @@ local function shut_again(G, P, e)
         ST.split[id] = nil
         G.GATES.mine[id] = true
     end
+    keep_split()
     G.GATES.closed[e.id] = true
     if G.GATES.opening then G.GATES.opening[e.id] = nil end
     set_at_once(G, e, true)
@@ -573,7 +616,34 @@ end
 
 -- After a load (or this file loaded anew): a pulse the save still holds is
 -- ended, its gate shut. Needs the map of the entrances; made here if there is none.
+local function resume_split()
+    if not ST.split_due then
+        ST.split_due = {}
+        local rec = U.site_get(SPLIT_KEY, {})
+        local ids = type(rec) == 'table' and type(rec.ids) == 'table' and rec.ids or {}
+        for _, id in ipairs(ids) do ST.split_due[id] = true end
+        ST.split_kept = table.concat(ids, ',')
+    end
+    if next(ST.split_due) == nil then return end
+    local G = gates()
+    if not G then return end
+    if not G.GATES.scanned then pcall(G.scan) end
+    if not G.GATES.scanned then return end
+    for id in pairs(ST.split_due) do
+        local _, g = entrance_holding(G, id)
+        local okb, b = pcall(df.building.find, id)
+        -- (in the shut phase: its next look opens it, or books it with an enemy near; one booked shut is left so)
+        if g and okb and b and ours(g) and G.door_shut(b) and not ST.split[id] and new_watch(g, b) then
+            ST.split[id].phase = 'shut'
+            count('split_resumed')
+        end
+        ST.split_due[id] = nil
+    end
+    keep_split()
+end
+
 function resume()
+    resume_split()
     if ST.pulse then return false end
     local rec = U.site_get(PULSE_KEY, {})
     local P = type(rec) == 'table' and rec.pulse or nil
@@ -639,7 +709,7 @@ pulse_look = function()
     local P = ST.pulse
     local G = gates()
     if not P then return end
-    if not G then ST.pulse = nil return end
+    if not G then timer('pulse', PULSE_LOOK, function() pulse_look() end) return end     -- (kept: looked at again)
     P.looks = P.looks + 1
     local t = now() or (P.start + P.looks * PULSE_LOOK)
     local e
@@ -739,12 +809,16 @@ function ours(g) return g.lever_driven == true and g.drive_lever ~= nil and g.dr
 function watch(g, b, o)
     if not on() or not SWITCH.split then return false end
     if g.kind ~= 'door' and g.kind ~= 'hatch' then return false end
-    local x, y, z = g.x or g.x1 or b.x1, g.y or g.y1 or b.y1, g.z or b.z
     local it = ST.split[g.id]
     if it and it.phase == 'shut' then return true end       -- (its own pull on the way back open)
     -- only a lever is worked, and only the AI's: DF's walk groups pass a lock, so
     -- locking a plain door cures nothing (and a save in between would leave it locked)
     if not ours(g) then o = {look = true} end
+    return new_watch(g, b, o)
+end
+
+function new_watch(g, b, o)
+    local x, y, z = g.x or g.x1 or b.x1, g.y or g.y1 or b.y1, g.z or b.z
     ST.split[g.id] = {id = g.id, kind = g.kind, x = x, y = y, z = z, lever = g.lever_driven and g.drive_lever or nil,
                       driven = g.lever_driven == true, start = now() or 0, phase = 'open', looks = 0, splits = 0, joined = 0, unread = 0,
                       cycles = 0, repulls = 0, look_only = (o and o.look) or not may_pull(g.id) or nil}
@@ -869,6 +943,7 @@ local function split_one(G, it)
                     return split_done(it, 'gave_up', ('reads open but its two sides are still two walk groups after %d time(s) shut '
                         .. 'and open again: nobody can pass it; it has to be taken down'):format(it.cycles))
                 end
+                if not keep_split(it.id) then it.rest = (now() or 0) + HOT_REST return end    -- not kept in the save: not shut
                 it.cycles = it.cycles + 1
                 if pull_it(G, it) then it.phase = 'shut' end
                 return
@@ -883,7 +958,7 @@ end
 
 split_look = function()
     local G = gates()
-    if not G then ST.split = {} return end
+    if not G then timer('split', SPLIT_LOOK, function() split_look() end) return end
     local ids = {}
     for id in pairs(ST.split) do table.insert(ids, id) end
     table.sort(ids)
@@ -897,13 +972,18 @@ split_look = function()
             if ST.split[id].unread >= SPLIT_UNREAD then split_done(ST.split[id], 'unread', 'could not be looked after: ' .. ST.error) end
         end
     end
+    keep_split()
     if next(ST.split) ~= nil then timer('split', SPLIT_LOOK, function() split_look() end) end
 end
 
 -- At each report: a split the report found and nobody watches is watched (a
 -- cavern's way, or with the watcher armed: only read), what became of it on its row.
 function note_report(G)
-    if not ST.pulse then pcall(resume) end
+    pcall(resume)
+    -- a look that was lost (the game gave no timer): taken up again
+    if ST.pulse then timer('pulse', PULSE_LOOK, function() pulse_look() end) end
+    if next(ST.split) ~= nil then timer('split', SPLIT_LOOK, function() split_look() end) end
+    if next(ST.wait) ~= nil then timer('wait', WAIT_LOOK, function() wait_look() end) end
     for id, c in pairs(ST.cure) do
         local okb, b = pcall(df.building.find, id)
         if okb and not b then ST.cure[id] = nil end

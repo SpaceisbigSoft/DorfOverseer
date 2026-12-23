@@ -302,6 +302,10 @@ def mood_blocked(s: dict) -> tuple[dict, dict]:
             for r in _blocks_now(s, x):
                 recipes.setdefault(r, what)
             mat = str(x.get("material") or "").upper().replace(" ", "_")
+            # (cross round) under the alarm the soldiers' gear goes on, of the named metal too: the
+            # crafts and furniture that eat bars are held by their recipes above
+            if s.get("civ_alert") is True and MK.on():
+                continue
             if kind == "bar" and mat and mat != "ROCK":
                 mats.setdefault(mat if ":" in mat else "INORGANIC:" + mat, what)
     return recipes, mats
@@ -500,7 +504,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     if kind == "bar":
         furnaces = _d(b.get("furnaces"))
         magma = bool(furnaces.get("MagmaSmelter"))
-        if kit and mood and not magma and int(su.get("fuel") or 0) <= 0 and reach_wood(s) > 0 and any(
+        logs_kept = MK.asked_by_moods(s, "log", x) if kit else 0      # (cross round) a log a mood waits for isn't burnt
+        if kit and mood and not magma and int(su.get("fuel") or 0) <= 0 and reach_wood(s) > logs_kept and any(
                 isinstance(v, dict) and int(v.get("n") or 0) > 0
                 for v in _d(_d(s.get("industry")).get("ore_stock_by")).values()):
             # (0.105.152 moods) the fuel at the same time as the smelter. B, 5 Dec: Udib's bar, 16
@@ -511,7 +516,7 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
                               "wood burnt for fuel, ore smelted into a bar", memory=memory):
                     return acts, None
             elif not furnaces.get("Smelter"):
-                order("make_charcoal", min(2, reach_wood(s)), "burn wood into charcoal (fuel to smelt the bar)")
+                order("make_charcoal", min(2, reach_wood(s) - logs_kept), "burn wood into charcoal (fuel to smelt the bar)")
         if not (furnaces.get("Smelter") or magma):
             ores = any(isinstance(v, dict) and int(v.get("n") or 0) > 0
                        for v in _d(_d(s.get("industry")).get("ore_stock_by")).values())
@@ -528,7 +533,7 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
             # the fuel rule cokes the coal once there is one fuel
             # (0.105.113 item13) the logs a dwarf can walk to (D: 19 logs, all on the surface out of
             # every dwarf's walk: the charcoal order stood): none, the fort's own reachable trees
-            wood, logs = reach_wood(s), int(st.get("wood") or 0)
+            wood, logs = max(0, reach_wood(s) - logs_kept), int(st.get("wood") or 0)
             if wood > 0 and _has_shop(b, "WoodFurnace"):
                 if order("make_charcoal", min(2, wood), "burn wood into charcoal (fuel to smelt the bar)"):
                     return acts, None
@@ -578,6 +583,12 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     if kind == "cut_gem":
         rg = _d(_d(s.get("trade")).get("rough_gem"))
         rough = max(int(rg.get("n") or 0), int(st.get("rough_gems") or 0))
+        have = MK.stock(s).get("rough")
+        want_rough = MK.asked_by_moods(s, "rough", x) if kit else 0
+        if want_rough and (have if isinstance(have, int) else rough) <= want_rough:
+            # (cross round) the last rough gems are what a mood waits for: cut for this one, cancelled
+            # for that one, and cut again
+            return acts, "the fort's last rough gem(s) are what a strange mood waits for: none is cut"
         if (_has_shop(b, "Jewelers") and int(rg.get("n") or 0) > 0
                 and str(rg.get("token", "")).startswith("INORGANIC:")):
             if order("cut_gems", q, "cut a gem", rg["token"]):
@@ -1705,7 +1716,7 @@ def _yarn_ok(s: dict, memory, cfg: dict, head: str, notes: list) -> bool:
     last, cur = rp.get("last"), _yarn_counts(s)
     if isinstance(last, list) and len(last) == 2:
         rp["fruitless"] = 0 if (cur[0] > last[0] or cur[1] > last[1]) else int(rp.get("fruitless") or 0) + 1
-        rp["last"] = cur
+        rp.pop("last", None)          # (cross round) judged once: the next only when an order was placed
     if int(rp.get("fruitless") or 0) >= int(cfg.get("reserve_process_fruitless", PROCESS_FRUITLESS)):
         days = int(cfg.get("reserve_process_pause_days", PROCESS_PAUSE_DAYS))
         rp["paused_until"] = now + days * TICKS_PER_DAY
@@ -1738,7 +1749,7 @@ def _process_ok(s: dict, memory, cfg: dict, head: str, notes: list) -> bool:
     last, cur = rp.get("last"), _plant_counts(s)
     if isinstance(last, list) and len(last) == 2:
         rp["fruitless"] = 0 if (cur[0] > last[0] or cur[1] > last[1]) else int(rp.get("fruitless") or 0) + 1
-        rp["last"] = cur              # judged once: a second look this cycle compares like with like
+        rp.pop("last", None)          # judged once: the next only when an order was placed (note_reserve_order)
     if int(rp.get("fruitless") or 0) >= int(cfg.get("reserve_process_fruitless", PROCESS_FRUITLESS)):
         days = int(cfg.get("reserve_process_pause_days", PROCESS_PAUSE_DAYS))
         rp["paused_until"] = now + days * TICKS_PER_DAY
@@ -1757,6 +1768,21 @@ def _process_placed(s: dict, memory) -> None:
     """(item1) a process_plants order placed: the counts it is judged against."""
     if memory is not None:
         memory.reserve_process["last"] = _plant_counts(s)
+
+
+def note_reserve_order(p, r: dict, s: dict, memory) -> None:
+    """(cross round) record(): the baseline is booked when the bridge took the
+    order. It was booked as the order was proposed: with the cycle's slots full
+    three cycles running, three orders never placed read as three that brought
+    nothing, and the reserve stopped for 28 days."""
+    a = _d(getattr(p, "action", None))
+    if (getattr(p, "rule", "") != "mood_reserve" or a.get("type") != "work_order" or a.get("dry_run")
+            or _d(r).get("ok") is not True):
+        return
+    if a.get("recipe") == "process_plants":
+        _process_placed(s, memory)
+    elif a.get("recipe") in ("shear_creature", "spin_thread"):
+        _yarn_placed(s, memory)
 
 
 def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
@@ -1810,7 +1836,6 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
             elif (have < want and not queued(s, {"process_plants"})          # (item1) judged when the last is done
                   and _process_ok(s, memory, cfg, head, notes) and order(
                     "process_plants", n, f"{head}: process the fibre plants for thread before the still brews them")):
-                _process_placed(s, memory)
                 return
         elif route == "seeds" and _swap_off(s, memory):
             pass        # (0.105.31 reserve fixes) no fibre crop grows on the plots this season
@@ -1860,7 +1885,6 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
             sheared = order("shear_creature", 1, f"{head}: shear an animal for wool (then spun and woven)")
             spun = order("spin_thread", 1, f"{head}: spin the wool into yarn thread")
             if sheared or spun:
-                _yarn_placed(s, memory)
                 return
     n, have, want = gap("leather")
     if n and raw_hides(s) > 0 and _has_shop(b, "Tanners"):
