@@ -397,13 +397,20 @@ function put_in(d, uid, u, list, t)
     local key = nearest_ready(d, u)
     if not key then return nil, 'no vault ready' end
     local v = d.vaults[key]
-    pcall(function() if u.military.squad_id ~= -1 then dfhack.military.removeFromSquad(u.id) end end)
-    feed(u)
-    -- the record first: a move that half worked is then let out by the next beat
+    -- the record first, and read back: it alone gets them out again if this watcher
+    -- stops (ai-werecells vault_rescue). Not written: nobody goes in
     local rec = {key = key, tick = t, babies = {}}
     local from = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     d.inside[uid] = rec
-    save_state(d)
+    local put = save_state(d)
+    local back = put == true and load_state().inside[uid]
+    if not (type(back) == 'table' and back.key == key and back.tick == t) then
+        d.inside[uid] = nil
+        say('no_record', unit_name(u) .. ': the vault\'s record could not be saved: not put in')
+        return nil, 'the vault\'s record could not be saved'
+    end
+    pcall(function() if u.military.squad_id ~= -1 then dfhack.military.removeFromSquad(u.id) end end)
+    feed(u)
     local ok, err = move(u, v)
     if not ok then
         d.inside[uid] = nil
@@ -510,7 +517,7 @@ end
 -- himself in, or a save loaded again. A cursed one in the danger is put on record, anyone else let out.
 local function strays(d, list, p, t)
     for key, v in pairs(d.vaults) do
-        if v.phase == 'ready' or v.phase == 'wall' or v.phase == 'open' then
+        if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
             if GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then
                 for _, u in ipairs(list) do
                     if at(u, v) and not d.inside[tostring(u.id)] then
@@ -521,7 +528,11 @@ local function strays(d, list, p, t)
                         if not kept then
                             -- (an unread moon, or a body that can't be read, is no reason to let out)
                             local read = pcall(function() return #u.syndromes.active end)
-                            if (changed(u) or ((cursed(u) or not read) and danger(p) ~= false)) and not user_of(d, key) then
+                            local keep = changed(u) or ((cursed(u) or not read) and danger(p) ~= false)
+                            if keep and v.phase == 'bad' and danger(p) == true and not changed(u) then
+                                say('bad_vault', unit_name(u) .. ' in ' .. key .. ', which is not shut: another cell at once')
+                                -- (left unrecorded: this beat's put_in or moon_cell moves them)
+                            elseif keep and not user_of(d, key) then
                                 d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
                                 say('adopted', unit_name(u) .. ' found in ' .. key .. ' with the curse: kept')
                             elseif not changed(u) then
@@ -775,6 +786,7 @@ local function fallback(d, rest, all)
     if #rest == 0 then return end
     local th = T()
     local td = th.load_state()
+    d.legacy = true                                          -- cells of ours to open again, the watcher off or not
     local open = false
     for _, u in ipairs(rest) do
         local c = td.cells[tostring(u.id)]
@@ -797,7 +809,7 @@ local function fallback(d, rest, all)
 end
 
 -- the other cells (bridges, doors) opened once the danger is over
-local function release_cells()
+local function release_cells(d)
     local td = T().load_state()
     for _, c in pairs(td.cells) do
         if type(c) == 'table' and c.kind ~= 'vault' and not c.reserved then
@@ -806,6 +818,7 @@ local function release_cells()
             return
         end
     end
+    d.legacy = nil                                           -- none left
 end
 
 function pass()
@@ -863,9 +876,10 @@ function pass()
         end
     end
     if slow then lower_bridges(d) end
+    -- (a let-out: also while halted; the watcher off: only while cells it filled itself
+    -- may still be shut, the planner's as before otherwise)
+    if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end
     save_state(d)
-    -- (a let-out: also while halted; the watcher off: the planner's, as before)
-    if S.on ~= false and dng == false and slow then release_cells() end
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
@@ -935,7 +949,13 @@ function on_load()
     if not dfhack.isMapLoaded() then return end
     rawset(_G, WATCH_KEY, fresh())
     watch().on = load_state().enabled ~= false      -- off stays off over a reload (kept in the save); never told: on
-    arm()
+    ensure()
+end
+
+-- the timer running, or an error the loader reports and tries again (ai-bridge-features
+-- calls this from a frame timer of its own: a beat that failed to book its next is no end)
+function ensure()
+    if not alive() and not arm() then error(watch().error or 'the watcher\'s timer did not start') end
 end
 
 function on_unload()
@@ -1065,4 +1085,5 @@ FEATURE = {
     pulse = {'werewatch'},
     on_load = on_load,
     on_unload = on_unload,
+    ensure = ensure,
 }
