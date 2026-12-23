@@ -1142,7 +1142,17 @@ function rescue_plan(p, target)
             table.insert(cells, {x = c.x, y = c.y, z = z, key = foot and 'u' or 'i'})
             z = z - 1
         end
-        if ok and foot and (not best or #cells < #best.cells) then best = {cells = cells, foot = foot} end
+        -- (0.106) one clear of the well's own drop and of open air first: walls alone can shut it later
+        local air = 0
+        for _, s in ipairs(ok and foot and cells or {}) do
+            for _, d in ipairs(DIR8) do
+                local t = B.tile_info(s.x + d[1], s.y + d[2], s.z)
+                if t and t.shape == 'EMPTY' and t.feature then air = air + 1 end
+            end
+        end
+        if ok and foot and (not best or air < best.air or (air == best.air and #cells < #best.cells)) then
+            best = {cells = cells, foot = foot, air = air}
+        end
     end
     if best then return best end
     return nil, why
@@ -1187,6 +1197,10 @@ function rescue(x, y, z, pid, dry_run)
     local bottom
     for _, s in ipairs(g.stairs) do if not bottom or s.z < bottom.z then bottom = s end end
     local joined = bottom and B.walk_group(bottom.x, bottom.y, bottom.z) == target
+    -- (0.106) or their walk reaches the rescue stair under its own locked hatch (it cuts DF's walk there)
+    for _, c in ipairs(type(p.rescue) == 'table' and type(p.rescue.cells) == 'table' and p.rescue.cells or {}) do
+        joined = joined or B.walk_group(c.x, c.y, c.z) == target
+    end
     if joined then
         local held = {}
         local _, d, bd = door_state(p)
