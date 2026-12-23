@@ -72,6 +72,16 @@ def cave_fort(row=None, squads=(), sealed=True, **kw):
     return s
 
 
+def kill_plan(s, m):
+    """plan() with the seal's kill plan let run: since 0.106 (caverns_hunt_keeps_seal, on) no hunt opens the seal."""
+    old = PLANNER_CONFIG["caverns_hunt_keeps_seal"]
+    PLANNER_CONFIG["caverns_hunt_keeps_seal"] = False
+    try:
+        return plan(s, m)
+    finally:
+        PLANNER_CONFIG["caverns_hunt_keeps_seal"] = old
+
+
 def acts(props, rule=None, typ=None):
     return [p for p in props if (rule is None or p.rule == rule) and (typ is None or p.action.get("type") == typ)]
 
@@ -144,7 +154,15 @@ def _():
     m = Memory()
     sq = [squad(1, melee=500), squad(2, melee=500)]
     s = cave_fort(squads=sq)
-    props, notes = plan(s, m)
+    # (0.106) as the AI plays: the seal stays shut, nobody is posted at its door, plan after plan
+    m0 = Memory()
+    for _i in range(3):
+        props, _n = plan(s, m0)
+        assert not acts(props, "beast_hunt") and not [p for p in acts(props, typ="seal_cavern") if p.action.get("open")]
+        for q in s["military"]["squads"]:
+            q.update(ai_orders=1, orders=1, stationed=dict(DOOR), sheltering=True)
+    s = cave_fort(squads=sq)
+    props, notes = kill_plan(s, m)
     st = acts(props, "beast_hunt", "squad_station")
     assert {p.action["squad_id"] for p in st} == {1, 2}, [(p.rule, p.action) for p in props]
     assert all({k: p.action[k] for k in "xyz"} == DOOR for p in st), st
@@ -154,7 +172,7 @@ def _():
     # posted: the seal opens, the squads go at it
     for q in s["military"]["squads"]:
         q.update(ai_orders=1, orders=1, stationed=dict(DOOR), sheltering=True)
-    props, notes = plan(s, m)
+    props, notes = kill_plan(s, m)
     op = acts(props, "beast_hunt", "seal_cavern")
     assert op and op[0].action == {"type": "seal_cavern", "layer": "all caverns", "open": True}, props
     kill = acts(props, "beast_hunt", "squad_orders")
@@ -165,12 +183,12 @@ def _():
     s["threats"]["openings"]["list"][0].update(locked=False, sealed=False)
     for q in s["military"]["squads"]:
         q["kill_ids"] = [50]
-    props, notes = plan(s, m)
+    props, notes = kill_plan(s, m)
     assert not acts(props, typ="seal_cavern"), [(p.rule, p.action) for p in acts(props, typ="seal_cavern")]
     assert any("stage: the seal is open for the fight" in n for n in notes), notes
     # the fight goes badly (called off): locked again, not tried again for a while
     m.called_off = {"50": abs_tick(s)}
-    props, notes = plan(s, m)
+    props, notes = kill_plan(s, m)
     lock = acts(props, "seal_cavern", "seal_cavern")
     assert lock and not lock[0].action.get("open"), [(p.rule, p.action) for p in props if "seal" in p.action.get("type", "")]
     assert m.beast_hunt["stage"] == "sealed" and any("locked again" in n for n in notes), (m.beast_hunt, notes)
@@ -214,12 +232,12 @@ def _():
     sq = [squad(1, melee=5000), squad(2, ranged=need * 3, crossbow=True)]
     s = cave_fort(row=fire, squads=sq, killzones={"entrances": [{"id": 7, "kind": "cavern", "x": 5, "y": 7, "z": 121,
                                                                   "posts": 3, "fortifications": 3}]})
-    props, notes = plan(s, m)
+    props, notes = kill_plan(s, m)
     ap = acts(props, "beast_hunt", "archer_post")
     assert ap and ap[0].action == {"type": "archer_post", "entrance_id": 7, "squads": [2]}, props
     assert not acts(props, "beast_hunt", "squad_station"), "no melee squad is posted at a fire breather"
     s["military"]["squads"][1].update(ai_orders=1, orders=1, guarding=True)
-    props, notes = plan(s, m)
+    props, notes = kill_plan(s, m)
     assert acts(props, "beast_hunt", "seal_cavern") and not acts(props, "beast_hunt", "squad_orders"), props
     # the lure isn't built for a fight that's ready
     s2 = cave_fort(row=fire, squads=sq, killzones=s["killzones"])
