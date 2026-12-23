@@ -191,6 +191,18 @@ PART.update({
     "h2_winter_cistern": True,            # dig one when no water source works in winter (False: never)
     "h2_winter_cistern_half": 1,          # its chamber's half side: 1 = 3x3 (9 tiles), 2 = 5x5 (the bridge's most)
     "h2_winter_cistern_retry_days": 28,   # after a refusal (no spot), asked again this many days later
+    # (0.107.2 y2) brain/planner_wells_winter.py: small, early, filled before its well
+    "water_early_on": True,               # begun as soon as the surface reads within g3_winter_temp_margin in any season
+    "water_cistern_tiles": 3,             # its chamber's tiles (2-4); 0: the 3x3 of h2_winter_cistern_half, as before
+    "water_fill_first": True,             # the pond zone on the open hole first, the well at 6/7 (3/7 when needed)
+    "water_fill_zone": True,              # a water source zone at open water while it fills, with no well to fill from
+    "water_fill_zone_margin": 6,          # ...while the surface is this far over freezing (spring: 2 less)
+    "water_cistern_retry_days": 7,        # after a refusal (a young fort has few floors yet)
+    "water_cistern_slow_days": 21,        # under 3/7 this long in liquid weather: another small one beside it
+    "water_filled_first_pop": 40,         # under this many dwarves it comes before a cavern well or the big cistern
+    "water_no_shore_well": True,          # no well over surface water where that freezes
+    "first_hospital_on": True,            # a small first-year fort's hospital: planner_hospital_beds.first_hospital_due
+    "first_hospital_pop": 8,
 })
 
 

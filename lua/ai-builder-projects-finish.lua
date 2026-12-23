@@ -389,7 +389,7 @@ function well_refused(data, p, results, qf_build)
                 where, p.well_refusals, diag.text)}
 end
 
-function furnish_project(id, buildingplan_on, stalled)
+function furnish_project(id, buildingplan_on, stalled, fill_now)
     OFFSET = elevation_offset()
     local data = load_projects()
     local p = find(data, id)
@@ -425,8 +425,29 @@ function furnish_project(id, buildingplan_on, stalled)
                         .. 'the well and its pond zone wait until they are out'):format(who.x, who.y, ez(who.z))}
         end
     end
+    -- (0.107.2 y2) a winter cistern filled before its well is built: first the pond
+    -- zone alone, then the well once it holds enough (ai-builder-wells-place)
+    local filled_zone = false
+    if p.kind == 'well' and p.fill_first == true and type(filled_well_filling) == 'function' then
+        local f = filled_well_filling(p)
+        if not f then
+            local okz, sz = pcall(quickfort_apply, 'zone', cells_of(p, 'zone'), p.z, anchor_of(p).x, anchor_of(p).y)
+            if okz and stat(sz, 'zone_designated') >= 1 then
+                local n = filled_well_keep_filling(p)
+                p.filling = {year = now_tick() // 403200, tick = now_tick() % 403200}
+                if not save_projects(data) then return {ok = false, error = 'could not save the project with the fort'} end
+                return {ok = true, project_id = p.id, filling = true, pond = n}
+            end
+            p.fill_first = nil               -- no zone on the hole: the well and its zone together, as before
+        elseif not filled_well_ready(f, fill_now) then
+            return {ok = false, rejected = true, filling = f,
+                    error = ('the winter cistern is filling (%d/7 after %d days): its well waits'):format(f.depth, f.days)}
+        else
+            filled_zone = true
+        end
+    end
     local results, qf_build = {}, nil
-    for _, mode in ipairs({'build', 'place', 'zone'}) do
+    for _, mode in ipairs(filled_zone and {'build', 'place'} or {'build', 'place', 'zone'}) do
         local cells = cells_of(p, mode)
         if #cells > 0 then
             local ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
