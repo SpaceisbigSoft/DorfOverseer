@@ -61,9 +61,10 @@ env.dfhack = {isMapLoaded = function() return true end,
   job = {removeJob = function(j) W.removed = W.removed + 1; for _, u in ipairs(W.units) do
            if u.job.current_job == j then u.job.current_job = nil end end end,
          getWorker = function(j) return nil end},
+  maps = {getTileFlags = function(p) return {outside = W.sky[p.x .. ',' .. p.y .. ',' .. p.z] == true} end},
   burrows = {isAssignedTile = function(b, p) return W.assigned[p.x .. ',' .. p.y .. ',' .. p.z] == true end,
              setAssignedTile = function(b, p, on) W.assigned[p.x .. ',' .. p.y .. ',' .. p.z] = on or nil end}}
-W.holder, W.units = {}, {}
+W.holder, W.units, W.sky = {}, {}, {}
 local U = {now_tick = function() return df_now() end, site_put = function(k, v) W.site[k] = v; return true end,
   site_get = function(k, d) return W.site[k] or d end,
   units_active = function() if W.unread then error('no units') end return {} end,
@@ -333,6 +334,33 @@ if LuaRuntime is not None:
         W.danger, W.unread = _lua.table(), True               # the units can't be read: no
         assert W.feat.brew_now(_lua.table_from({"shelter": True})).tiles == 0
         W.unread = False
+        W.feat.brew_now(_lua.table_from({"shelter": True}))
+        W.danger = _lua.eval("{{x = 125, y = 150, z = 169}}")
+        W.timer()
+        assert not W.assigned["120,144,169"]
+
+    @test("brewing: no tile under the open sky joins the shelter (the evil weather's keep-in uses it too)")
+    def _():
+        _lua, W = world()
+        W.still(1)
+        W.sky["113,143,169"] = True                            # the plants lie on the grass
+        r = W.feat.brew_now(_lua.table_from({"shelter": True}))
+        assert r.ok and W.assigned["120,144,169"] and not W.assigned["113,143,169"], dict(r)
+
+    @test("brewing: tiles a freshly drawn shelter chose itself stay in it when a danger comes; one added after it goes")
+    def _():
+        _lua, W = world()
+        W.still(1)
+        W.feat.brew_now(_lua.table_from({"shelter": True}))    # the stair's gate open: the still left out, put in here
+        W.assigned = _lua.table()                              # the gate shut: drawn afresh, the still inside by itself
+        W.assigned["120,144,169"] = True
+        W.site["ai-overseer/shelter-drawn"] = _lua.table_from({"tick": 5000})
+        W.danger = _lua.eval("{{x = 125, y = 150, z = 169}}")
+        W.feat.start()
+        assert W.assigned["120,144,169"], "the still was taken out of the shelter's own tiles"
+        W.danger = _lua.table()
+        W.assigned = _lua.table()                              # drawn again, without it: put in, and known as added
+        W.site["ai-overseer/shelter-drawn"] = _lua.table_from({"tick": 6000})
         W.feat.brew_now(_lua.table_from({"shelter": True}))
         W.danger = _lua.eval("{{x = 125, y = 150, z = 169}}")
         W.timer()

@@ -98,6 +98,16 @@ local function focused(u)
     return ok and v == true
 end
 
+-- The mark on or off, and his labours worked out afresh from the details (the
+-- mark changes none by itself: lua/ai-hauling.lua sync_hauling). Without that a dwarf whose labours another rule
+-- had recomputed while he was marked (ai-labor narrow, widen, assign), or who
+-- was in the recreation burrow then, came back without the work "everybody does".
+local function set_focus(u, on)
+    if not pcall(function() u.flags4.only_do_assigned_jobs = on end) then return false end
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+    return true
+end
+
 -- What keeps a cutter from ever cutting, or nil.
 function unfit(u, rec)
     local why = L().idle_excuse(u, rec)
@@ -352,7 +362,7 @@ function focus(a)
     for id in pairs(st) do
         if not want[id] then
             local u = df.unit.find(tonumber(id))
-            local ok = a.dry_run == true or not u or pcall(function() u.flags4.only_do_assigned_jobs = false end)
+            local ok = a.dry_run == true or not u or set_focus(u, false)
             if ok then                               -- (one that failed stays on record: tried again)
                 if not a.dry_run then st[id] = nil end
                 table.insert(back, id)
@@ -361,7 +371,7 @@ function focus(a)
     end
     for id, u in pairs(want) do
         if not st[id] and not focused(u) then      -- (one the player or the hauling rule marked stays theirs)
-            local ok = a.dry_run == true or pcall(function() u.flags4.only_do_assigned_jobs = true end)
+            local ok = a.dry_run == true or set_focus(u, true)
             if ok then
                 table.insert(set, id)
                 if not a.dry_run then st[id] = now() end

@@ -99,7 +99,8 @@ def _way(s: dict, memory, cfg: dict, now: int, n: int) -> tuple[dict | None, str
     b = _d(s.get("buildings"))
     n = max(1, min(n, int(cfg.get("built_batch", 10))))
     why = []
-    logs = int(_d(s.get("stocks")).get("wood") or 0) - int(cfg.get("built_wood_keep", 20))
+    from planner_moods import reach_wood              # (logs behind a shut gate are none to spare)
+    logs = min(int(_d(s.get("stocks")).get("wood") or 0), reach_wood(s)) - int(cfg.get("built_wood_keep", 20))
     if not _has_shop(b, "Carpenters"):
         why.append("no carpenter's workshop")
     elif logs < 1:
