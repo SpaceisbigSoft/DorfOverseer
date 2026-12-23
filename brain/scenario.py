@@ -195,6 +195,7 @@ def cmd_prepare(args) -> int:
     # the copy logs apart from the real fort (brain/scenario_mark.py)
     import scenario_mark
     run_id = scenario_mark.new_run(args.name)
+    scenario_mark.write_copy_file(dest, run_id, scenario_copy_of=str(src))
     say(f"Done (run id {run_id}). In Dwarf Fortress: Continue Playing -> {args.name}. Then run:\n"
         f'  python brain\\scenario.py run --mode planner --days 84 --label "{args.name}"')
     return 0
