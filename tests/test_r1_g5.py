@@ -49,7 +49,7 @@ def sq(i, members=4, armed=0, power=3.0, **kw):
 
 def len_row(**kw):
     t = {"id": 15366, "name": 'Len Karaura "Heatdied", Human Axeman', "invader": True, "great_danger": False,
-         "flier": False, "can_reach_dwarves": True, "size": 70000, "layer": "fort_levels",
+         "flier": False, "can_reach_dwarves": True, "size": 7000, "layer": "fort_levels",
          "distance_to_nearest_dwarf": 1, "levels_from_nearest_dwarf": 0, "pos": {"x": 108, "y": 149, "z": 166}}
     t.update(kw)
     return t

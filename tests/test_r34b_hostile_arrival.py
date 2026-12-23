@@ -57,7 +57,7 @@ def rules(props):
 def human(i=7702, **kw):
     """A were outsider in its own (human) form, its curse known, walking the surface."""
     t = {"id": i, "name": "Lastta Geltaram, Human", "can_reach_dwarves": True, "great_danger": False,
-         "flier": False, "invader": False, "layer": "upper_levels", "size": 70000, "hostile": True,
+         "flier": False, "invader": False, "layer": "upper_levels", "size": 7000, "hostile": True,
          "pos": {"x": 50, "y": 75, "z": 170}, "distance_to_nearest_dwarf": 30, "levels_from_nearest_dwarf": 0,
          "were_curse": True}
     t.update(kw)

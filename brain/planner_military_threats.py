@@ -24,7 +24,7 @@ __all__ = ["GREAT_BASE", "GREAT_KIND", "GREAT_ABILITY", "GREAT_FLIER", "DWARF_SI
 
 
 # (0.104.118, phase 11) Fight or hide. A great danger's strength: GREAT_BASE,
-# and more for its size (a dwarf is about 60,000; a titan millions); by kind.
+# and more for its size (DF's count: a dwarf ~6,000, a titan 1,000,000); by kind.
 GREAT_BASE = 8.0
 GREAT_KIND = {"Megabeast": 1.5, "Demon": 1.5, "Titan": 1.2, "ForgottenBeast": 1.3, "SemiMegabeast": 1.0,
               "Undead": 0.8}
@@ -41,6 +41,13 @@ GREAT_FLIER = 1.5
 # now goes with the square root of its body from a dwarf-sized enemy's
 # (BASE_DWARF = a goblin's 10, as before): a falcon about 0.7, a cat 3, a
 # kobold 6. A dwarf's size and up, and every great danger, as before.
+# (0.106) DWARF_SIZE is NOT a dwarf's size as the game counts it (~6,000, a
+# tenth of the raws): it is the size that scores BASE_DWARF, and it stays, by
+# the 5 Dec run's 62 squad fights. As it is a goblin scores ~3.2, against 2.5
+# for the average armed soldier: 49 targets killed, and the only soldiers lost
+# below 2x were an unarmed squad's. At 6,000 a goblin scored 10 (four
+# soldiers): six forts of 52-62 soldiers would hide from 11-24 goblins, and
+# no lost fight would have been called (tests/test_106_muster.py).
 DWARF_SIZE = 60000
 BASE_DWARF = GREAT_BASE + 2.0
 SMALL_FLOOR = 0.3

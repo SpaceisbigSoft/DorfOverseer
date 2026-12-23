@@ -35,6 +35,8 @@ DAY = 1200
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 
 
+# (0.106) size 60,000: a body of ten dwarves, strength 10 (a real goblin is ~6,000 and scores about 3):
+# kept here for the round numbers the cases are built on
 def goblin(i=8000, x=60, y=60, **kw):
     t = {"id": i, "name": "goblin", "invader": True, "great_danger": False, "flier": False, "size": 60000,
          "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 40,

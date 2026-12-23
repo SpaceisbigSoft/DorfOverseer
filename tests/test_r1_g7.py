@@ -234,7 +234,7 @@ def threat_fort(rows, squads):
 @test("plan(): the bridge's turned-visitor row (Len Karaura, not invader, not thief) gets the alarm and a squad")
 def _():
     row = {"id": 15366, "name": "Len Karaura \"Heatdied\", Human Axeman", "invader": False, "great_danger": False,
-           "turned": True, "visitor": True, "flier": False, "size": 70000, "can_reach_dwarves": True,
+           "turned": True, "visitor": True, "flier": False, "size": 7000, "can_reach_dwarves": True,
            "layer": "upper_levels", "distance_to_nearest_dwarf": 3, "levels_from_nearest_dwarf": 0,
            "pos": {"x": 113, "y": 116, "z": 162}}
     sq = [{"id": 3, "name": "Axes", "members": 5, "size": 10, "orders": 0, "ai_orders": 0,
