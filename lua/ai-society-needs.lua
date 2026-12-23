@@ -363,6 +363,27 @@ function stress_census(units)
             same_booze = (sb and sb.stress > 0) and sb.citizens or 0}
 end
 
+-- (0.107.2 minds) What weighs on one dwarf: his own thoughts of the last
+-- STRESS_DAYS days that add stress, the worst first (the census above is the
+-- whole fort's, and the few who stay unhappy for years are not the fort).
+-- {"GhostHaunt 25", ...}, at most `most`.
+function own_causes(u, most)
+    local since, by, out = U.abs_tick() - STRESS_DAYS * 1200, {}, {}
+    for _, em in ipairs(u.status.current_soul.personality.emotions) do
+        local okt, when = pcall(function() return U.abs_tick(em.year, em.year_tick) end)
+        local d = emotion_divider(em.type)
+        if okt and when >= since and d and d ~= 0 then
+            local name = df.unit_thought_type[em.thought] or tostring(em.thought)
+            by[name] = (by[name] or 0) + (em.strength or 0) / d
+        end
+    end
+    local rows = {}
+    for name, v in pairs(by) do if v > 0 then table.insert(rows, {name, v}) end end
+    table.sort(rows, function(a, b) if a[2] ~= b[2] then return a[2] > b[2] end return a[1] < b[1] end)
+    for i = 1, math.min(most or 3, #rows) do out[i] = ('%s %d'):format(rows[i][1], math.floor(rows[i][2] + 0.5)) end
+    return out
+end
+
 -- (0.104.157) The citizens' clothes: worn items by wear (DF's 0 new .. 3
 -- tattered, "XX"), and how many go without shoes, something on the legs
 -- (trousers, skirt) or the body (shirt, robe, armour). Babies left out.

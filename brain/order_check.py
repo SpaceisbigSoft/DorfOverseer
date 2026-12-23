@@ -404,7 +404,9 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     extra = [q.action for q in allowed if q.action.get("type") == "work_order"]
     chk = order_feasible(recipe, s, a, cfg, extra=extra)
     if not chk["ok"]:
-        return f"{p.rule}: no {recipe} order: {chk['what']}"
+        from planner_minds import slab_goes       # (0.107.2 minds) a memorial's stone isn't the blocks'
+        if not slab_goes(s, cfg, a, chk):
+            return f"{p.rule}: no {recipe} order: {chk['what']}"
     rec = _miss_for(memory, recipe, a.get("material"))
     if rec and isinstance(rec.get("tick"), int) and _supply_kept(s, recipe, cfg):
         rec = None          # (r1g8) drink and meals short or under the alarm: no stuck hold
