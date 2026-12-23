@@ -8,7 +8,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, abs_tick
 
 __all__ = ["gear_mem", "on", "is_off", "is_ready", "resting", "routine_named", "rest_routine", "ai_squad_ids",
-           "note_rest", "book_rest", "ready_rests", "in_uniform", "armed_of", "MONTH"]
+           "note_rest", "book_rest", "ready_rests", "off_orders", "in_uniform", "armed_of", "MONTH"]
 
 MONTH = 28 * TICKS_PER_DAY
 
@@ -88,12 +88,23 @@ def ready_rests(memory) -> dict:
             if str(k).lstrip("-").isdigit() and isinstance(v, int)}
 
 
+def off_orders(memory) -> set:
+    """The squads the AI itself sent off duty, the answer lost included (a
+    timeout: planner_record books only an "ok", and the squad read as sent off
+    by the player, so nobody woke it in an attack nor once the fort had grown)."""
+    return {int(k) for k in _d(gear_mem(memory).get("off_at")) if str(k).lstrip("-").isdigit()}
+
+
 def book_rest(action: dict, reply: dict, memory, now: int) -> None:
     """A squad_routine order answered (the feature's record hook): to Ready, the
     rest begins now; to anything else it is over. Refused: nothing changed."""
     if action.get("type") != "squad_routine" or action.get("dry_run") or _d(reply).get("ok") is False:
         return
-    book = gear_mem(memory).setdefault("rested_at", {})
+    book, off = (gear_mem(memory).setdefault(k, {}) for k in ("rested_at", "off_at"))
+    if is_off(action.get("routine")):
+        off[str(action.get("squad_id"))] = now
+    elif _d(reply).get("ok") is True:
+        off.pop(str(action.get("squad_id")), None)
     if is_ready(action.get("routine")):
         book[str(action.get("squad_id"))] = now
     elif _d(reply).get("ok") is True:
@@ -107,13 +118,15 @@ def note_rest(s: dict, memory, squads: list) -> None:
         return
     m, now = gear_mem(memory), abs_tick(s)
     mine, last, at = ai_squad_ids(memory, squads), m.setdefault("rest", {}), m.setdefault("rested_at", {})
-    here = {str(q.get("id")): q for q in squads}
+    here, off = {str(q.get("id")): q for q in squads}, m.setdefault("off_at", {})
     for k, q in here.items():
         if q.get("id") in mine and resting(q):
             last[k] = now
         # (a day's grace: the report may be older than the order)
         if k in at and not is_ready(q.get("routine")) and now - at[k] > TICKS_PER_DAY:
             at.pop(k)
-    for d in (last, at):
+        if k in off and not is_off(q.get("routine")) and now - off[k] > TICKS_PER_DAY:
+            off.pop(k)                                  # (off duty again later: the player's order)
+    for d in (last, at, off):
         for k in [k for k in d if k not in here]:
             d.pop(k)

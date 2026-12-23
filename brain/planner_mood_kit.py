@@ -25,7 +25,7 @@ from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, mood_kind, moo
 
 __all__ = ["CONFIG", "on", "opt", "ext", "stock", "kit_want", "kit_count", "first_request", "clock_days", "peek",
            "kit_uses", "blocks_more", "shop_action", "NEW_SHOPS", "stock_wants", "note_cycle", "herd_mark",
-           "marked_stale", "free_worth", "add_stalled", "scarce"]
+           "marked_stale", "free_worth", "add_stalled", "scarce", "asked_by_moods"]
 
 CONFIG = {
     "moods_on": True,                     # the whole feature
@@ -275,6 +275,17 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     live = {str(m.get("unit_id")) for m in _l(_d(s.get("moods")).get("list")) if isinstance(m, dict)}
     if isinstance(e.get("fell"), dict):
         e["fell"] = {u: t for u, t in e["fell"].items() if u in live or u == "kit"}
+
+
+def asked_by_moods(s: dict, kind: str, but=None) -> int:
+    """(cross round) How many of a kind the crafting moods still wait for (the
+    request `but` left out): one mood's orders don't eat another's material."""
+    n = 0
+    for m in _l(_d(s.get("moods")).get("list")):
+        if isinstance(m, dict) and m.get("craft"):
+            n += sum(max(1, _kit_int(x.get("quantity")) or 1) for x in _l(m.get("missing"))
+                     if isinstance(x, dict) and x is not but and mood_kind(x) == kind)
+    return n
 
 
 def scarce(s: dict, x: dict, cfg: dict | None = None) -> bool:

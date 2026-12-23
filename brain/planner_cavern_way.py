@@ -424,6 +424,15 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 return
         if not on:
             return
+        if state == "door_building" and w.get("bridge_linked") and w.get("bridge_up"):
+            # (0.106) a danger raised the drawbridge before the door stood: lowered for its builder once it is safe
+            why = way_danger(s, cfg, w, None)[0]
+            if why:
+                notes.append(f"the cavern way's door waits behind its raised drawbridge: {why}")
+                return
+            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                      "the cavern way's drawbridge lowered for its door's builder", 6))
+            return
         if state in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
             return
         if breach_held(w):

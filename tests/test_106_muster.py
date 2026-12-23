@@ -487,6 +487,89 @@ def _():
         assert kinds(props) == [("squad_orders", 1)] and props[0].rule == "wild_hunt", kinds(props)
 
 
+def rec_of(m, sid, rule, a, at=1000.0):
+    sent(m, Proposal(rule, a, "x", 0), at)
+    assert SO.owners(m)[str(sid)]["rule"] == rule
+
+
+@test("cross: a gathered squad that took the gate, or another rule's post on the same tile, isn't the muster's to send or clear")
+def _():
+    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "outside": True, "distance_outside": 30}
+    m = Memory()
+    p, _n = cycle(m, [squad(1), squad(2)], [], 1000.0, wild=[moose], rule="wild_hunt")
+    at = {k: p[0].action[k] for k in "xyz"}
+    # A holds the gate now, the rule picks B: A's guard order isn't replaced, B gathers
+    guard = squad(1, ai_orders=1, orders=1, guarding=True)
+    p, _n = cycle(m, [squad(2), guard], [], 1014.0, wild=[moose], rule="wild_hunt")
+    assert kinds(p) and all(k[1] == 2 for k in kinds(p)), kinds(p)
+    # an old target that no longer qualifies isn't carried along
+    m = Memory()
+    p, _n = cycle(m, [squad(1)], [], 1000.0, wild=[moose], rule="wild_hunt")
+    on = squad(1, ai_orders=1, orders=1, sheltering=True, stationed=at)
+    far, new = dict(moose, distance_outside=400), dict(moose, id=62)
+    p, _n = cycle(m, [on], [], 1028.0, wild=[far, new], rule="wild_hunt", kill=[62])
+    assert [x.action["kill"] for x in p if x.action["type"] == "squad_orders"] == [[62]], [x.action for x in p]
+    # the cavern hunt posts the squad on the very tile the muster used: the muster's end leaves it there
+    m = Memory()
+    cycle(m, [squad(1)], [FAR], 1000.0)
+    rec_of(m, 1, "beast_hunt", dict(at, type="squad_station", squad_id=1, what="the cavern door"), 1005.0)
+    for t in (1014.0, 1050.0, 1090.0):
+        s, props = fort([on], wall=t), []
+        MU.muster_filter(s, m, CFG, props, [])
+        assert props == [], (t, kinds(props))
+    assert MU.mustering(m) == set()
+
+
+@test("cross: `near` counts only for squads on the muster's own spot; a dead or spared target is no fight to wait for")
+def _():
+    m, sq = Memory(), [squad(1), squad(2)]
+    p, _n = cycle(m, sq, [FAR], 1000.0)
+    at = {k: p[0].action[k] for k in "xyz"}
+    sec = {"1": {"n": 10, "near": 10}, "2": {"n": 10, "near": 10}}
+    on = squad(1, ai_orders=1, orders=1, sheltering=True, stationed=at)
+    other = squad(2, ai_orders=1, orders=1, sheltering=True, stationed=dict(at, x=at["x"] + 9))
+    p, _n = cycle(m, [on, other], [FAR], 1010.0, sec=sec)
+    assert not [x for x in p if x.action["type"] == "squad_orders"], kinds(p)
+    for gone in ({"kill_dead": [FAR["id"]]}, {"kill_spared": [FAR["id"]]}, {}):
+        m = Memory()
+        MU._book(m)["m"] = {"attack": {"t": 900.0, "at": at, "stage": "out", "squads": [1], "kill": [FAR["id"]]}}
+        out = squad(2, ai_orders=1, orders=1, kill_ids=[FAR["id"]], **gone)
+        got = []
+        for t in (1014.0, 1050.0):
+            props = []
+            MU.muster_filter(fort([on, out], wall=t), m, CFG, props, [])
+            got += kinds(props)
+        assert got == ([("squad_orders", 1)] if gone else []), (gone, got)
+
+
+@test("cross: a thirsty gate guard goes to drink though a siege stands outside, and isn't put straight back")
+def _():
+    gob = {"id": 90, "name": "goblin", "invader": True, "can_reach_dwarves": False, "layer": "upper_levels", "size": 6000}
+    m = Memory()
+    q = squad(3, ai_orders=1, orders=1, guarding=True)
+    assert recall(fort([q], [gob]), m)[0] == set()
+    dry = fort([dict(q, parched=4)], [gob])
+    assert recall(dry, m)[0] == {3} and recall(dry, m, OFF)[0] == set()
+    ext = {}
+    SO.rest_filter(dry, ext, CFG, [], [])
+    p = [Proposal("gate_guard", {"type": "guard_gate", "x": 1, "y": 1, "z": 1, "squads": [3, 4]}, "g", 0)]
+    SO.rest_filter(fort([squad(3), squad(4)], [gob], wall=1030.0), ext, CFG, p, [])
+    assert p[0].action["squads"] == [4], p[0].action
+
+
+@test("cross: the hunt's station taken off the squad is sent again; one not shown yet, or refused to the thirsty, waits")
+def _():
+    import planner_beast_commit as BC
+    at, h = {"x": 1, "y": 2, "z": 3}, {}
+    BC.note_sent({"wall_time": 1000.0}, h, 7, at)
+    q = squad(7)
+    assert not BC.station_due({"wall_time": 1014.0}, h, q, at, CFG)
+    assert BC.station_due({"wall_time": 1030.0}, h, q, at, CFG)
+    assert not BC.station_due({"wall_time": 1030.0}, h, dict(q, stationed=at), at, CFG)
+    assert not BC.station_due({"wall_time": 1030.0}, h, dict(q, parched=2), at, CFG)
+    assert not BC.station_due({"wall_time": 1030.0, "_errors": {"military": "x"}}, h, q, at, CFG)
+
+
 @test("the strength scale, on the 5 Dec run's squad fights: 6,000 for DWARF_SIZE would refuse won fights and hide from a dozen goblins")
 def _():
     import planner_military_threats as PT
@@ -631,6 +714,59 @@ def _():
     assert r.ok and r.stay == members - 1 and n_(sq7.orders) == 1 and count(sq7) == members - 1, dict(r)
     r = env.orders(7, lt([900]), False)                           # no stay_at: as before
     assert r.ok and r.stay is None
+
+
+KILL_FAKES = """local env = ...
+    local sq = env.df.squad.find(7)
+    sq.orders:erase(0)
+    env.kill_target_ok = function() return true end
+    env.UNITS[900] = {id = 900}
+    env.df.squad_order_kill_listst.new = function() return {kills = true, units = env.VEC(), delete = function() end} end
+    env.dfhack.maps.getTileFlags = function() return {outside = false} end"""
+
+
+@test("lua, cross: the stay mark not saved: the squad keeps the station it had; DF's copies of that station don't hide the unarmed")
+def _():
+    lua, env, f, sq7, count, members = lua_side()
+    lua.execute(KILL_FAKES, env)
+    size, lt = lua.eval("function(v) return #v end"), lua.table_from
+    at = lt({"x": 10, "y": 20, "z": 100})
+    assert env.station(7, 10, 20, 100, False).ok
+    lua.execute("""local env = ...
+        for _, p in env.ipairs(env.df.squad.find(7).positions) do
+            if p.occupant ~= -1 then p.orders:insert('#', env.MOVEST(10, 20, 100)) end end
+        local U = env.reqscript('ai-util')
+        env.REAL_PUT = U.site_put
+        U.site_put = function(k, v) if k == 'ai-overseer/muster-stay' then return false, 'disk full' end return env.REAL_PUT(k, v) end""", env)
+    r = env.orders(7, lt([900]), False, at)
+    assert not r.ok and "disk full" in r.error, dict(r)
+    assert size(sq7.orders) == 1 and env.station_of(sq7.orders[0], 7) is not None and count(sq7) == members
+    lua.execute("local env = ...; env.reqscript('ai-util').site_put = env.REAL_PUT", env)
+    r = env.orders(7, lt([900]), False, at)
+    assert r.ok and r.stay == members - 1 and r.stay_error is None, dict(r)
+    assert size(sq7.orders) == 1 and count(sq7) == members - 1, count(sq7)
+
+
+@test("lua, cross: no stay beside a berserk dwarf of the fort's; removed from a live map, the feature lifts its stays")
+def _():
+    lua, env, f, sq7, count, members = lua_side()
+    lua.execute(KILL_FAKES, env)
+    lua.execute("""local env = ...
+        env.berserk_at = function(x, y, z) return x == 10 end
+        for _, id in ipairs(env.IDS) do env.UNITS[id].x = 50 end""", env)
+    lt = lua.table_from
+    r = env.orders(7, lt([900]), False, lt({"x": 10, "y": 20, "z": 100}))
+    xs = lua.eval("""function(env) local out = {}
+        for _, p in env.ipairs(env.df.squad.find(7).positions) do
+            for j = 0, #p.orders - 1 do out[#out + 1] = p.orders[j].pos.x end end return out end""")
+    assert r.ok and list(xs(env).values()) == [50] * (members - 1), (dict(r), list(xs(env).values()))
+    f.FEATURE.on_unload("map")
+    assert count(sq7) == members - 1                              # the save keeps them, and the next load watches them
+    f.FEATURE.on_load()
+    f.FEATURE.on_unload("removed")
+    assert count(sq7) == 0 and f.WATCH.token is None
+    src = (ROOT / "lua" / "ai-bridge-features.lua").read_text(encoding="utf-8")
+    assert "pcall(on.feature.on_unload, reason)" in src and "feature_off(name, 'removed')" in src
 
 
 @test("the feature files hold to the contract")
