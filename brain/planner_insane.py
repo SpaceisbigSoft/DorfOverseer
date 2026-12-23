@@ -50,9 +50,9 @@ reaches `insane_water_thirst` (DF: dehydrated 50000, dead 75000) and the
 hunger timer once it reaches `insane_water_hunger` (hungry 50000, starving
 75000). A direct change of the game's numbers, not a DF job: the reason
 line says so plainly, and `insane_water` False turns it off. Never a
-berserk dwarf (DF's, and the soldiers'), never a catatonic one (left to the
-player: the same would keep them alive, staring), never a sane one; the
-bridge checks each itself. The insane are never killed by the AI. Each
+berserk dwarf here (one shut away is fed in the cell: lua/ai-feat-weres.lua,
+ai-killers.lua), never a sane one; a catatonic one too since 0.107.1
+(`safety_catatonic_on`: nothing waits for the player); the bridge checks each itself. The insane are never killed by the AI. Each
 row's thirst and hunger, and how often the AI has watered them, are in the
 `insane` section and said in the note.
 
@@ -68,7 +68,7 @@ from digest import _d, _l
 from planner_core import EMERGENCY, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, STEER_PROTECTED, Proposal, abs_tick
 
 __all__ = ["INSANE_KINDS", "insane_rows", "insane_risk", "insane_kin", "hazard_words", "_insane_rule",
-           "water_due", "WATER_RULE"]
+           "water_due", "watered_kinds", "WATER_RULE"]
 
 # (item7) water for the insane: a life each, so an emergency rule (no action
 # limit, cooldown or strategist hold), as the thirst rule is
@@ -76,6 +76,12 @@ WATER_RULE = "insane_water"
 for _s in (EMERGENCY, NO_COOLDOWN, LIMIT_EXEMPT, STEER_PROTECTED, MULTI_PER_CYCLE):
     _s.add(WATER_RULE)
 WATERED = ("melancholy", "raving")       # the kinds watered (lua/ai-insane.lua WATERED)
+
+
+def watered_kinds(cfg: dict) -> tuple:
+    return WATERED + (("catatonic",) if cfg.get("safety_catatonic_on", False) else ())
+
+
 DEHYDRATED = 50000
 STARVING = 75000
 
@@ -246,7 +252,7 @@ def water_due(s: dict, cfg: dict) -> list:
     out, seen = [], set()
     more = [r for r in _l(_d(s.get("insane")).get("water_more")) if isinstance(r, dict)]
     for r in insane_rows(s) + more:
-        if r.get("kind") not in WATERED or not isinstance(r.get("id"), int) or r["id"] in seen:
+        if r.get("kind") not in watered_kinds(cfg) or not isinstance(r.get("id"), int) or r["id"] in seen:
             continue
         seen.add(r["id"])
         t, h = _num(r.get("thirst")), _num(r.get("hunger"))
@@ -314,8 +320,11 @@ def _insane_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                          + _needs_words(r, s, cfg)
                          + _kin_words(r, cfg) + tail)
         elif kind == "catatonic":
-            notes.append(f"{name} is catatonic{where}: insane for good; they stare into space until they starve, "
-                         "and DF lets nobody feed them: nothing the AI can do" + _kin_words(r, cfg) + tail)
+            fed = "catatonic" in watered_kinds(cfg) and _num(r.get("thirst")) is not None
+            notes.append(f"{name} is catatonic{where}: insane for good; they stare into space"
+                         + (_needs_words(r, s, cfg) if fed else
+                            " until they starve, and DF lets nobody feed them: nothing the AI can do")
+                         + _kin_words(r, cfg) + tail)
         elif kind == "berserk":
             notes.append(f"{name} has gone berserk{where}: insane for good; the squads are sent after them and "
                          "the civilian alarm keeps the others in (the military rules)" + _kin_words(r, cfg))
@@ -333,12 +342,16 @@ def _insane_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         who = "; ".join(
             f"{r.get('name') or 'a dwarf'} ({r.get('kind')}, thirst {r.get('thirst')}, hunger {r.get('hunger')})"
             for r in due[:4]) + (f" and {len(due) - 4} more" if len(due) > 4 else "")
-        proposals.append(Proposal(WATER_RULE, {"type": "insane_water", "units": [r["id"] for r in due]},
+        act = {"type": "insane_water", "units": [r["id"] for r in due]}
+        cat = "catatonic" in watered_kinds(cfg)
+        if any(r.get("kind") == "catatonic" for r in due):
+            act["catatonic"] = True
+        proposals.append(Proposal(WATER_RULE, act,
                                   f"{len(due)} insane dwarf(s) nearing death of thirst or hunger: {who}; DF lets no "
                                   "insane dwarf drink or eat, so the AI sets their thirst timer (from "
                                   f"{th}) and hunger timer (from {hu}) back to 0 directly through DFHack, as "
                                   "DFHack's full-heal does: a cheat the player can turn off (insane_water False); "
-                                  "never a berserk, catatonic or sane dwarf", 0))
+                                  "never a berserk" + ("" if cat else ", catatonic") + " or sane dwarf", 0))
     risk = _breaking(s, cfg)
     if risk:
         total = len(risk)

@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -94,18 +94,59 @@ end
 -- dig designation with its job: each such tile is designated again at `level`
 -- (a dig priority 1-7, or '' for the default). Returns how many were taken.
 -- (R37 1b) one helper for prioritize_project's renewal and free_dig_jobs.
+-- (0.107.1) and the staircase down to the level (p.stairs), a well's stairs and
+-- gallery: they lie outside the level's own tiles, so neither the raise nor the
+-- renewal ever touched them. Night of 23 Dec, six forts: every level under the
+-- main stair stood 14 to 55 days at "0 of 212 dug" with one job, the staircase,
+-- at priority 4, while each raise answered "210 tiles" (tiles nobody could reach yet).
+-- A shaft's step or a gallery tile not designated may be held on purpose: left out.
+function way_tiles(p)
+    local out = {}
+    local function add(x, y, z, key, done, held)
+        if not (x and y and z) then return end
+        local t = tile_info(x, y, z)
+        if t and not done(t.shape) and not (held and not t.designated) then
+            table.insert(out, {x = x, y = y, z = z, key = key})
+        end
+    end
+    if type(p.stair) == 'table' then
+        for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
+            local key = c.text == 'u' and 'u' or 'i'
+            add(p.stair.x, p.stair.y, c.z, key, function(sh)
+                return sh == 'STAIR_UPDOWN' or (key == 'u' and sh == 'STAIR_UP')
+            end)
+        end
+    end
+    for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
+        local want = STAIR_SHAPES and STAIR_SHAPES[c.key]
+        if want then add(c.x, c.y, c.z, c.key, function(sh) return sh == want or sh == 'STAIR_UPDOWN' end, true) end
+    end
+    for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
+        add(g.x, g.y, p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
+    end
+    -- (0.107.4) a winter cistern's chamber, one level down: with the hole open its stalled dig jobs were in nobody's reach
+    for _, c in ipairs(type(p.chamber) == 'table' and p.chamber or {}) do
+        add(c.x, c.y, c.z, 'd', function(sh) return sh ~= 'WALL' end)
+    end
+    return out
+end
+
 function renew_dig_jobs(p, level)
     local anchor, at = anchor_of(p), {}
-    for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
-        for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
+    if p.dig_done ~= 'open' then
+        for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
+            for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+        end
     end
+    for _, c in ipairs(way_tiles(p)) do at[c.x .. ',' .. c.y .. ',' .. c.z] = c.key end
     local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
     while link do
         local j, nxt = link.item, link.next
-        if j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+        local key = j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z]
+        if key then
             local okw, w = pcall(dfhack.job.getWorker, j)
             if okw and not w then        -- (R37 1b) an unreadable worker is left alone
-                local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z}
+                local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z, key = key}
                 if pcall(dfhack.job.removeJob, j) then
                     gone = gone + 1
                     table.insert(cleared, pos)
@@ -116,8 +157,8 @@ function renew_dig_jobs(p, level)
     end
     for _, c in ipairs(cleared) do
         local t = tile_info(c.x, c.y, c.z)
-        if t and t.shape == 'WALL' and not t.designated then
-            pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. tostring(level or '')}}, c.z, c.x, c.y)
+        if t and not t.designated and (c.key ~= 'd' or t.shape == 'WALL') then
+            pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. tostring(level or '')}}, c.z, c.x, c.y)
         end
     end
     return gone
@@ -140,15 +181,16 @@ function free_dig_jobs(id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
     local renewed = 0
-    if p.dig_done ~= 'open' then
+    do
         local level = p.dig_pri or (type(p.params) == 'table' and p.params.pri) or ''
-        local okr, gone = pcall(renew_dig_jobs, p, level)
+        local okr, gone = pcall(renew_dig_jobs, p, level)      -- (0.107.1) of a channel level only the way to it
         renewed = okr and gone or 0
     end
     local anchor, tiles = anchor_of(p), {}
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do tiles[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
     end
+    for _, c in ipairs(way_tiles(p)) do tiles[c.x .. ',' .. c.y .. ',' .. c.z] = true end
     local freed = 0
     local link = df.global.world.jobs.list.next
     while link do
@@ -193,15 +235,21 @@ function prioritize_project(id, pri, dry_run)
             if t and t.shape == 'WALL' then table.insert(cells, {x = x, y = y, text = 'd' .. pri}) end
         end
     end
-    if #cells == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
-    if dry_run then return {ok = true, dry_run = true, tiles = #cells, priority = pri} end
-    local s = quickfort_apply('dig', cells, p.z, anchor.x, anchor.y)
-    local n = stat(s, 'dig_designated')
+    local way = way_tiles(p)                 -- (0.107.1) the staircase down to it first of all
+    if #cells == 0 and #way == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
+    if dry_run then return {ok = true, dry_run = true, tiles = #cells, way = #way, priority = pri} end
+    local n, nway = 0, 0
+    if #cells > 0 then n = stat(quickfort_apply('dig', cells, p.z, anchor.x, anchor.y), 'dig_designated') end
+    for _, c in ipairs(way) do
+        local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. pri}}, c.z, c.x, c.y)
+        nway = nway + (okq and stat(st, 'dig_designated') or 0)
+    end
+    n = n + nway
     if n == 0 then return {ok = false, error = 'the game took none of the tiles at the new priority'} end
     p.dig_pri = pri
     save_projects(data)
     local okr, gone = pcall(renew_jobs, pri)
-    return {ok = true, tiles = n, priority = pri, renewed = okr and gone or 0}
+    return {ok = true, tiles = n, way = nway > 0 and nway or nil, priority = pri, renewed = okr and gone or 0}
 end
 
 -- (0.105.35) A tile's marker-only (blueprint) dig designation made a real
@@ -345,7 +393,8 @@ function well_refused(data, p, results, qf_build)
                 where, p.well_refusals, diag.text)}
 end
 
-function furnish_project(id, buildingplan_on, stalled)
+HOSPITAL_ZONE_TRIES = 3
+function furnish_project(id, buildingplan_on, stalled, fill_now)
     OFFSET = elevation_offset()
     local data = load_projects()
     local p = find(data, id)
@@ -373,16 +422,44 @@ function furnish_project(id, buildingplan_on, stalled)
     end
     -- (item28) a winter cistern: the well over it and its pond zone (which fills
     -- it) only once nobody stands in the chamber (B: its miner was sealed in)
-    if p.kind == 'well' and type(p.chamber) == 'table' and type(filled_well_occupant) == 'function' then
+    if p.kind == 'well' and type(p.chamber) == 'table' then
         local okw, who = pcall(filled_well_occupant, p)
-        if okw and who then
+        if not okw then      -- (0.107.4) not known is not empty: no water on a miner nobody could look for
+            return {ok = false, rejected = true, occupied_unknown = true,
+                    error = 'could not read whether a dwarf is still in the winter cistern\'s chamber: '
+                        .. 'the pond zone and the well over it wait'}
+        end
+        if who then
             return {ok = false, rejected = true, occupied = true,
                     error = ('a dwarf is still in the winter cistern\'s chamber (x%d y%d elevation %d): '
                         .. 'the well and its pond zone wait until they are out'):format(who.x, who.y, ez(who.z))}
         end
     end
+    -- (0.107.2 y2) a winter cistern filled before its well is built: first the pond
+    -- zone alone, then the well once it holds enough (ai-builder-wells-place)
+    local filled_zone = false
+    if p.kind == 'well' and p.fill_first == true and type(filled_well_filling) == 'function' then
+        local f = filled_well_filling(p)
+        if not f then
+            local okz, sz = pcall(quickfort_apply, 'zone', cells_of(p, 'zone'), p.z, anchor_of(p).x, anchor_of(p).y)
+            if okz and stat(sz, 'zone_designated') >= 1 then
+                local n = filled_well_keep_filling(p)
+                p.filling = {year = now_tick() // 403200, tick = now_tick() % 403200}
+                if not save_projects(data) then return {ok = false, error = 'could not save the project with the fort'} end
+                return {ok = true, project_id = p.id, filling = true, pond = n}
+            end
+            p.fill_first = nil               -- no zone on the hole: the well and its zone together, as before
+        elseif not filled_well_ready(f, fill_now) then
+            return {ok = false, rejected = true, filling = f,
+                    error = ('the winter cistern is filling (%d/7 after %d days): its well waits'):format(f.depth, f.days)}
+        else
+            filled_zone = true
+        end
+    end
     local results, qf_build = {}, nil
-    for _, mode in ipairs({'build', 'place', 'zone'}) do
+    local modes = filled_zone and {'build', 'place'} or {'build', 'place', 'zone'}
+    if p.zone_tries then modes = {'zone'} end      -- (0.107.4) its furniture is placed: only the zone again
+    for _, mode in ipairs(modes) do
         local cells = cells_of(p, mode)
         if #cells > 0 then
             local ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
@@ -432,6 +509,17 @@ function furnish_project(id, buildingplan_on, stalled)
     -- (automatic burial was found off on free tombs twice in B)
     if p.kind == 'tombs' then
         pcall(function() results.burial = reqscript('ai-welfare').open_tombs(own_areas(p)).opened end)
+    end
+    -- (0.107.4) a hospital whose zone the game did not take is a room with beds and no
+    -- hospital: nothing asked for the zone again, and the brain dug a second hospital
+    -- level. The zone alone again on the next asks, HOSPITAL_ZONE_TRIES in all.
+    if p.kind == 'hospital' and #cells_of(p, 'zone') > 0 and (tonumber(results.zone) or 0) < 1
+            and (tonumber(p.zone_tries) or 0) + 1 < HOSPITAL_ZONE_TRIES then
+        p.zone_tries = (tonumber(p.zone_tries) or 0) + 1
+        save_projects(data)
+        return {ok = false, retry = true, project_id = id, placed = results,
+                error = ('the game did not take the hospital\'s zone (try %d of %d): asked again')
+                    :format(p.zone_tries, HOSPITAL_ZONE_TRIES)}
     end
     p.phase = 'furnish'
     p.furnish_started = {year = now_tick() // 403200, tick = now_tick() % 403200}

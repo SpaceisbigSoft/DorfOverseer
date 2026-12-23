@@ -412,13 +412,16 @@ local function taken_zones(d)
     return taken
 end
 
--- a jail zone, else a free bedroom; the nearest to pos, never one taken
-function cell_room(pos, taken)
+-- a jail zone, else a free bedroom; the nearest to pos, never one taken (doors:
+-- only one with a door to lock and nobody in it, for a berserk dwarf put in: hold_mad)
+function cell_room(pos, taken, doors)
     local best, bd, kind
     local function try(z, k)
         if taken[z.id] then return end
         local dd = math.abs(z.x1 - pos.x) + math.abs(z.y1 - pos.y) + 3 * math.abs(z.z - pos.z)
-        if not bd or dd < bd then best, bd, kind = z, dd, k end
+        if bd and dd >= bd then return end
+        if doors and (next(zone_doors(z)) == nil or other_in_zone(z, -1)) then return end
+        best, bd, kind = z, dd, k
     end
     pcall(function() for _, z in ipairs(df.global.world.buildings.other.ZONE_DUNGEON) do try(z, 'jail') end end)
     if best then return best, kind end
@@ -474,6 +477,15 @@ end
 local function let_out(uid, c, u, t, dry, memo)
     if not c.locked or not u then return false end
     local th, hu = need(u)
+    if mood_name(u) == 'Berserk' then
+        -- (0.107.1) never let out: a berserk dwarf eats and drinks nothing outside either.
+        -- Watered as the other insane are (ai-insane water), so the cell is not their death
+        if not dry then
+            pcall(function() if th >= THIRST_OUT then u.counters2.thirst_timer = 0 end end)
+            pcall(function() if hu >= HUNGER_OUT then u.counters2.hunger_timer = 0 end end)
+        end
+        return false
+    end
     local tl, hl = THIRST_OUT, HUNGER_OUT
     pcall(function() tl, hl = out_levels(c, memo, t) end)
     if urgent_now(c, u, t) then tl, hl = THIRST_LAST, HUNGER_LAST end   -- (0.105.114) not calm: the last resort only
@@ -1082,7 +1094,7 @@ PART_LOCALS = {U = U, assign = assign, burrow_named = burrow_named, changed = ch
 PARTS = {'cell'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-killers'] = '0.106.5'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-killers'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

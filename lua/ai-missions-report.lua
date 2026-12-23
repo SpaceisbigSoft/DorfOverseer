@@ -7,7 +7,7 @@
 -- short, int, ...) are in reach.
 
 if not MISSIONS_PART_LOCALS then qerror('ai-missions-report is a part of ai-missions; run ai-missions') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-missions-report'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-missions-report'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- (r9) the hub's and earlier parts' locals used here
 local new_reader, short, name_of, int, fort_ids, fort_squads, controllers, army_members, waiting_people, reports, spoils, sites, world_screen, screen, walk, link_type = MISSIONS_PART_LOCALS.new_reader, MISSIONS_PART_LOCALS.short, MISSIONS_PART_LOCALS.name_of, MISSIONS_PART_LOCALS.int, MISSIONS_PART_LOCALS.fort_ids, MISSIONS_PART_LOCALS.fort_squads, MISSIONS_PART_LOCALS.controllers, MISSIONS_PART_LOCALS.army_members, MISSIONS_PART_LOCALS.waiting_people, MISSIONS_PART_LOCALS.reports, MISSIONS_PART_LOCALS.spoils, MISSIONS_PART_LOCALS.sites, MISSIONS_PART_LOCALS.world_screen, MISSIONS_PART_LOCALS.screen, MISSIONS_PART_LOCALS.walk, MISSIONS_PART_LOCALS.link_type
@@ -169,7 +169,9 @@ function report()
     for i, c in ipairs(ctl) do
         local own = (group ~= nil and c.entity_id == group)
         for _, sid in ipairs(c.squads) do if fort_sq[sid] then own = true end end
-        order[c] = {own and 0 or 1, i}
+        -- (0.106 missions) an empty one a stopped run left goes last: they pile up and never push a mission out
+        local empty = #c.squads == 0 and c.epp == 0 and not c.army_members and c.departed ~= true
+        order[c] = {empty and 2 or own and 0 or 1, i}
     end
     table.sort(ctl, function(a, b)
         local oa, ob = order[a], order[b]

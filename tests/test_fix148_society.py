@@ -65,8 +65,8 @@ def _():
     _record_any_outcome(rel[0].action, {"ok": True, "released": [], "errors": [STAYS_UP], "no_effect": True},
                         s, m, abs_tick(s))
     rec = m.repeat_book["moon_release"]["plain"]
-    # a game day, and at least 15 real minutes at 100 fps (90,000 ticks)
-    assert rec["n"] == 1 and rec["until"] - abs_tick(s) >= 100 * 60 * 15, rec
+    # a game day, and at least 15 real minutes; (0.107.2) at 100 fps those are 75 game days: 15 at most
+    assert rec["n"] == 1 and rec["until"] - abs_tick(s) == 15 * TPD, rec
     s2 = were_fort(fps=100, tick_add=2 * TPD)       # two game days later: the real floor still holds
     rel, notes = releases(s2, m)
     assert not rel, [p.reason for p in rel]
@@ -87,7 +87,7 @@ def _():
     assert rel, "asked again once the hold is over"
     _record_any_outcome(a, {"ok": True, "released": [], "kept": ["Litast"]}, later, m, abs_tick(later))
     rec = m.repeat_book["moon_release"]["plain"]
-    assert rec["n"] == 2 and rec["until"] - abs_tick(later) >= 2 * u1 - 2, rec
+    assert rec["n"] == 2 and rec["until"] - abs_tick(later) == 28 * TPD, rec   # (0.107.2) a month at most
     assert rec["why"] == "kept: Litast", rec
     _record_any_outcome(a, {"ok": True, "released": ["Litast"]}, later, m, abs_tick(later))
     assert "plain" not in m.repeat_book["moon_release"]
@@ -227,12 +227,12 @@ def join_state(fps=None, tick=50000):
     return s
 
 
-@test("X5: join_levels waits its game days and, with an fps reading, 10 real minutes (60 once all seen)")
+@test("X5: join_levels waits its game days and, with an fps reading, 10 real minutes, 28 game days at most (60, 84 once all seen)")
 def _():
     from planner_growth import _join_rule
     cfg = dict(PLANNER_CONFIG)
-    for fps, wait_days, after, want in ((None, 2, 3, True), (100, 2, 3, False), (100, 2, 60, True),
-                                        (100, 14, 100, False), (100, 14, 300, True)):
+    for fps, wait_days, after, want in ((None, 2, 3, True), (100, 2, 3, False), (100, 2, 30, True),
+                                        (100, 14, 80, False), (100, 14, 90, True)):
         m = Memory()
         m.join_wait_days = wait_days
         s = join_state(fps)

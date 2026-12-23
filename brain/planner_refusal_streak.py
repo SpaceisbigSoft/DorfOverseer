@@ -489,7 +489,7 @@ def _urgent_water_wait(memory, p, state, now: int, cfg):
         rec = got[1]
         mins = float(_d(cfg).get("fix148_urgent_water_hold_minutes", URGENT_WATER_HOLD_MINUTES)
                      or URGENT_WATER_HOLD_MINUTES)
-        cap = real_ticks(state, mins) or max(1, int(SHORT_CAP_DAYS * TICKS_PER_DAY))
+        cap = real_ticks(state, mins, days=3) or max(1, int(SHORT_CAP_DAYS * TICKS_PER_DAY))
         until = min(rec["u"], rec["at"] + cap)
         if now >= until:
             return None

@@ -111,10 +111,13 @@ def refusal_key(p: Proposal) -> str:
     keys += ("office",) if p.rule == "office_free" else ()     # (r14 m1) one stale post's refusal isn't another's
     # (0.106.2) "all restricted already" is said of that water: a later survey's other water is asked at
     # once, not a year on (fort B, 23 Dec: held 313 days while 16 new tiles by the ice lay open)
-    keys += ("levels", "x", "y") if a.get("type") == "restrict_water" else ()
+    # (0.107.3) nor of the ponds past its radius: the month's 60 tiles met is not the ice's 120
+    keys += ("levels", "x", "y", "radius") if a.get("type") == "restrict_water" else ()
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")
-    return p.rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},
+    # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record
+    rule = "water_traffic" if a.get("type") == "restrict_water" else p.rule
+    return rule + ":" + json.dumps({k: _key_value(a.get(k)) for k in keys if k in a},
                                      sort_keys=True, default=str)
 
 
@@ -240,6 +243,20 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         record_attempt(memory, p, r, now, state)
     except Exception:  # noqa: BLE001  (the ledger never stops the back-offs here)
         pass
+    if r.get("ok") is True and p.action.get("type") == "restrict_water" and not r.get("dry_run"):
+        # (0.107.1) every tile over that water is restricted now, just done or long since: rested
+        from planner_upkeep import cfg_of
+        rest = int(cfg_of(PLANNER_CONFIG, "upkeep_water_rest_days"))
+        if rest > 0:
+            memory.refusals[key] = {"n": 0, "at": now, "until": now + rest * TICKS_PER_DAY, "met": True,
+                                    "why": "the tiles over that water are all restricted"}
+            from planner_water_facts import open_water
+            n_ = open_water(state)
+            if n_ is not None:
+                memory.refusals[key]["water"] = n_
+            if bridge:
+                memory.refusals[key]["v"] = str(bridge)
+            return
     if r.get("ok") is True:
         # (0.104.138) a success halves the count rather than wiping it: one
         # success among many refusals began the back-off again at a day

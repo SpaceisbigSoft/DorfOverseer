@@ -526,7 +526,8 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
     reason, uid = r["reason"], r["id"]
     timer = int(r.get("timer") or 0)
     if reason == "insane":
-        if r.get("insane") in ("melancholy", "raving") and cfg.get("insane_water", True):
+        from planner_insane import watered_kinds
+        if r.get("insane") in watered_kinds(cfg) and cfg.get("insane_water", True):
             # (item7) DF lets no insane dwarf drink: the insane rule sets their thirst back (DFHack)
             return None, (f"{r.get('insane')}: DF lets no insane dwarf drink; the insane rule sets their thirst "
                           f"back to 0 directly through DFHack from {int(cfg.get('insane_water_thirst', 40000))} "
@@ -785,11 +786,14 @@ def _release_held(b: dict, s: dict, now: int) -> set:
     rel = b.get("release")
     if not isinstance(rel, dict):
         return set()
+    from real_hold import hold_s
+    release_s = hold_s(RELEASE_HOLD_S, s, days=3)     # (0.107.2) thirst kills in days
     wall, held = _wall(s), set()
     for k in list(rel):
         v = _d(rel.get(k))
         w, tk = v.get("wall"), v.get("tick")
-        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < RELEASE_HOLD_S
+        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w \
+            and release_s.left(wall - w, now - tk if isinstance(tk, int) and not isinstance(tk, bool) else None) > 0
         in_game = isinstance(tk, int) and not isinstance(tk, bool) and 0 <= now - tk < RELEASE_HOLD_TICKS
         if not (in_wall or in_game):
             rel.pop(k, None)

@@ -7,9 +7,9 @@
 -- reqscript('ai-mission-send').name and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-mission-send-steps is a part of ai-mission-send; run ai-mission-send') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-steps'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-steps'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local id_of, click, press = PART_LOCALS.id_of, PART_LOCALS.click, PART_LOCALS.press   -- (r9) the hub's and earlier parts' locals
+local id_of, click, press, newm_name = PART_LOCALS.id_of, PART_LOCALS.click, PART_LOCALS.press, PART_LOCALS.newm_name   -- (r9) the hub's and earlier parts' locals
 
 -- ---------------------------------------------------------------------------
 -- (0.105.47) the screen's words: a button is pressed where its label is read
@@ -58,6 +58,7 @@ end
 SCREEN_DUMP_ROWS = 70
 function screen_dump(rows)
     local out = {rows = {}, letters = 0, glyphless = 0, top_of_text = 0, blank = 0}
+    pcall(function() out.w, out.h = df.global.gps.dimx, df.global.gps.dimy end)
     for y = 0, SCREEN_DUMP_ROWS * 2 do
         local r = type(rows) == 'table' and rows[y] or nil
         if type(r) == 'string' and r:find('%a') and #out.rows < SCREEN_DUMP_ROWS then
@@ -207,6 +208,251 @@ end
 local function contains(list, x)
     for _, v in ipairs(list or {}) do if v == x then return true end end
     return false
+end
+
+-- ---------------------------------------------------------------------------
+-- (0.106 missions) Ticking a person or a squad without "Done assigning".
+-- All 29 runs of 5 Dec that reached Mission details stopped looking for those
+-- words BEFORE anyone was ticked, and the recording only ever saw them
+-- pressed after a tick. So now: the row is found by its own text (the
+-- messenger's name; the squad's name, or its "No specific orders" line), a
+-- spot in that row is clicked, and the game's own data says whether it took
+-- (assigned_epp_epp_id / assigned_squads hold the id). Spots, in order: beside
+-- "Done assigning" where it shows (as recorded), the column that worked last
+-- time, what stands out from the row's background, then the row swept left to
+-- right. Never past the right panel (its rows are Raze, Conquer...), never near
+-- "Remove"; a click that changes the goal's choice, or the screen, stops the run.
+-- ROW_TICKS false (the brain's missions_rows, action mission_opts): as before.
+if ROW_TICKS == nil then ROW_TICKS = true end
+TICK_WAIT_FRAMES = 6        -- frames a click has to show in the data
+TICK_CLICKS = 18            -- clicks at one row, at most
+TICK_STEP_FRAMES = 260      -- the whole step, at most
+SWEEP_WIDTH = 54            -- tiles right of the row's text looked at (recorded: the box 24 right of a panel 54 wide)
+TICK_X = TICK_X or nil      -- the column that took the last tick (this DF session)
+
+-- Pure: text as screen_rows gives it: letters outside plain ASCII are blanks there
+function fold(t)
+    if type(t) ~= 'string' then return nil end
+    t = t:gsub('[^\32-\126]', ' '):gsub('%s+$', ''):gsub('^%s+', '')
+    return #t:gsub('[^%a]', '') >= 3 and t or nil
+end
+
+-- Pure: where the right panel begins (its rows' own words), or nil when none is read
+RIGHT_WORDS = {'Make contact', 'Make peace', 'Raid', 'Pillage', 'Raze', 'Demand', 'Conquer', 'Explore'}
+function right_edge(rows, from)
+    local x
+    for _, w in ipairs(RIGHT_WORDS) do
+        for _, m in ipairs(find_words(rows, w)) do
+            if m.x > from + 10 and (x == nil or m.x < x) then x = m.x end
+        end
+    end
+    return x
+end
+
+-- Pure: a list's row by its own text: the first of `names` read as whole
+-- words, the leftmost and topmost match. {x, x_end, y, name} or nil.
+function name_row(rows, names)
+    for _, w in ipairs(names or {}) do
+        local best
+        for _, m in ipairs(find_words_ci(rows, w)) do
+            -- a panel's title can carry a name too: the list is on the left
+            if not best or m.x < best.x - 20 or (math.abs(m.x - best.x) <= 20 and m.y < best.y) then best = m end
+        end
+        if best then best.name = w; return best end
+    end
+end
+
+-- Pure: the squad list's row `idx`: by the squad's name, else by its place
+-- among the "No specific orders" lines, ROW_STEP apart (which squad that was
+-- is checked in the data after the tick). nil and why when its line says
+-- something else.
+IDLE_WORDS = 'No specific orders'
+function squad_row(rows, names, idx)
+    local idle = find_words(rows, IDLE_WORDS)
+    local m = name_row(rows, names)
+    if m then
+        for _, i in ipairs(idle) do
+            if math.abs(i.y - m.y) < ROW_STEP and i.x < m.x_end + 40 then m.x_end = math.max(m.x_end, i.x_end); return m end
+        end
+        if #idle == 0 then return m end                    -- other words in this version: the data decides
+        return nil, 'its row doesn\'t read "' .. IDLE_WORDS .. '"'
+    end
+    if #idle == 0 then return nil, 'neither its name nor "' .. IDLE_WORDS .. '" is on the screen' end
+    local y = (idle[1].y - 1) % ROW_STEP + 1 + ROW_STEP * idx   -- the first row at the screen's top (recorded: y1-3)
+    for _, i in ipairs(idle) do
+        if i.y == y then return {x = i.x, x_end = i.x_end, y = y, name = IDLE_WORDS, by_place = true} end
+    end
+    return nil, 'row ' .. (idx + 1) .. ' doesn\'t read "' .. IDLE_WORDS .. '"'
+end
+
+-- The spots {x, y} to try in a row, best first (see above): on the line where
+-- the box was recorded (y2 for the top row), then on the text's own line.
+local function tick_spots(rows, m, idx, done)
+    local out, had = {}, {}
+    if not right_edge(rows, m.x_end) then return out end    -- where the mission's own buttons begin isn't known: no click
+    local y0 = 2 + ROW_STEP * idx
+    if math.abs(y0 - m.y) > 1 then y0 = m.y end
+    local edge = right_edge(rows, m.x_end)
+    local last = math.min(m.x + SWEEP_WIDTH, edge - 6, #(rows[m.y] or '') - 1)
+    local bad = {}
+    for _, w in ipairs({'Remove', 'Done assigning'}) do
+        for _, r in ipairs(find_words_ci(rows, w)) do
+            if math.abs(r.y - m.y) <= 2 then
+                for x = r.x - 5, r.x_end + 5 do bad[x] = true end
+            end
+        end
+    end
+    local function add(x)
+        if x and x > m.x_end and x <= last and not bad[x] and not had[x] and #out < TICK_CLICKS then
+            had[x] = true
+            table.insert(out, {x, y0})
+        end
+    end
+    if done then add(done.cx + TICK_DX) end
+    add(TICK_X)
+    -- the tiles that differ from the row's most common one: a box is 2-6 wide
+    local sig, count, common = {}, {}, nil
+    for x = m.x_end + 2, last do
+        local ok, t = pcall(function() return dfhack.screen.readTile(x, m.y) end)
+        local k = ok and t and (tostring(tonumber(t.tile) or 0) .. '/' .. tostring(tonumber(t.ch) or 0)) or '?'
+        sig[x] = k
+        count[k] = (count[k] or 0) + 1
+        if common == nil or count[k] > count[common] then common = k end
+    end
+    local x = m.x_end + 2
+    while x <= last do
+        local e = x
+        while e <= last and sig[e] ~= common do e = e + 1 end
+        if e - x >= 2 and e - x <= 6 then add(x + (e - x) // 2) end
+        x = math.max(e, x) + 1
+    end
+    -- the sweep: the box is 4 wide (recorded clicks x83-86), so every third column
+    for xx = m.x_end + 3, last, 3 do add(xx) end
+    if y0 ~= m.y then
+        for i = 1, #out do table.insert(out, {out[i][1], m.y}) end
+    end
+    return out
+end
+
+-- A run's ticks. `jobs`: each {id, idx (its place in the screen's list), what,
+-- want (its row's words, beside "Done assigning"), find(rows), place(id)};
+-- held(st): the ids the controller holds. tick_start finds every row before
+-- anything is pressed; tick_poll (the step's check) clicks on, one spot at a time.
+local function tick_click(run)
+    local T = run.tick
+    local job = T.jobs[T.at]
+    local p = job.spots[job.try]
+    T.waited, T.settle = 0, nil
+    T.intent, T.topics = T.st.intent, table.concat(T.st.topics or {}, ',')
+    T.before = T.held(T.st) or {}
+    T.clicks = T.clicks + 1
+    local ok, err = pcall(click, p[1], p[2])
+    if not ok then return false, 'the click failed: ' .. tostring(err):sub(1, 160) end
+    return true
+end
+
+local function tick_start(run, st, jobs, held)
+    local rows = screen_rows()
+    if not rows then return false, 'unreadable', TEXT_WHY end
+    local done = done_anchor(rows)
+    for _, j in ipairs(jobs) do
+        local m, why, x, y
+        if done or not ROW_TICKS then                       -- as recorded, where the words show
+            x, y = tick_spot(rows, done, j.idx, j.want)
+            if x then m = {x = done.cx - PANEL_HALF, x_end = x - 1, y = y, name = 'Done assigning'} else why = y end
+        end
+        if not m and ROW_TICKS then m, why = j.find(rows) end
+        if not m then return false, 'not_found', j.what .. ': ' .. tostring(why or 'its row is not on the screen') end
+        j.y, j.by, j.x_end = m.y, m.name, m.x_end
+        j.spots = ROW_TICKS and tick_spots(rows, m, j.idx, done) or {}
+        if x and not (j.spots[1] and j.spots[1][1] == x) then table.insert(j.spots, 1, {x, y}) end
+        if #j.spots == 0 then return false, 'not_found', j.what .. ': no safe spot right of its name (the right panel\'s words unread, or no room)' end
+        j.try = 1
+    end
+    run.tick = {jobs = jobs, at = 1, st = st, held = held, clicks = 0}
+    run.ticked, run.ticked_ids = {}, {}
+    local ok, err = tick_click(run)
+    if not ok then return false, 'click_failed', err end
+    return true
+end
+
+local function same(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do if a[i] ~= b[i] then return false end end
+    return true
+end
+
+-- After a click: 'ok' when every job's id is held, 'wait', or 'bad', why, reason.
+local function tick_poll(st, run)
+    local T = run.tick
+    if not T then return 'ok' end                           -- on the mission already
+    T.st = st
+    local job = T.jobs[T.at]
+    local p = job.spots[job.try] or job.last
+    local now = T.held(st)
+    if now == nil then return 'bad', 'the controller\'s list can\'t be read to check the tick' end
+    if st.intent ~= T.intent or table.concat(st.topics or {}, ',') ~= T.topics then
+        return 'bad', 'the click at x' .. p[1] .. ' y' .. p[2] .. ' changed the mission\'s choice, not the tick', 'stray_click'
+    end
+    if contains(now, job.id) then
+        table.insert(run.ticked, p)
+        table.insert(run.ticked_ids, job.id)
+        TICK_X = p[1]
+        run.tick_by = run.tick_by or {}
+        table.insert(run.tick_by, {id = job.id, x = p[1], y = p[2], by = job.by, tries = job.try, moved = job.moved})
+        T.at = T.at + 1
+        local nxt = T.jobs[T.at]
+        if not nxt then return 'ok' end
+        -- the same column, at the same height in its row, for the next one
+        local y = p[2] + ROW_STEP * (nxt.idx - job.idx)
+        if math.abs(y - nxt.y) < ROW_STEP and p[1] > nxt.x_end then table.insert(nxt.spots, 1, {p[1], y}) end
+        local ok, err = tick_click(run)
+        if not ok then return 'bad', err, 'click_failed' end
+        return 'wait', 'ticking ' .. nxt.what
+    end
+    T.waited = T.waited + POLL_FRAMES
+    if not same(now, T.before) then
+        if T.settle and T.waited < TICK_WAIT_FRAMES then return 'wait', 'another\'s tick being taken off' end
+        -- another row's box: its tick taken off again; whose row it was says where ours is
+        local other
+        for _, id in ipairs(now) do if not contains(T.before, id) then other = id end end
+        local place = other and job.place(other)
+        local ours = place and p[2] + ROW_STEP * (job.idx - place) or -1     -- the same column of boxes, our row
+        if ours < 0 or place == job.idx or job.moved then
+            if other then table.insert(run.ticked, p); table.insert(run.ticked_ids, other) end   -- (stop takes it off)
+            return 'bad', 'the box in the row of ' .. job.what .. ' ticks another (' .. tostring(other) .. ')', 'wrong_row'
+        end
+        pcall(click, p[1], p[2])
+        job.moved, job.last, job.try = true, p, 0
+        job.spots = {{p[1], ours}}
+        T.waited, T.settle = 0, true
+        return 'wait', 'the box in the row of ' .. job.what .. ' was another\'s: moved'
+    end
+    if T.waited < TICK_WAIT_FRAMES then return 'wait', job.what .. ' is not on the controller yet' end
+    job.try = job.try + 1
+    if not job.spots[job.try] then
+        return 'bad', job.what .. ' is not on the controller after ' .. T.clicks .. ' click(s) in its row (y' .. job.y .. ')'
+    end
+    local ok, err = tick_click(run)
+    if not ok then return 'bad', err, 'click_failed' end
+    return 'wait', job.what .. ' is not on the controller after ' .. (T.clicks - 1) .. ' click(s)'
+end
+
+-- the names a figure's or a squad's row may show, longest first, as the screen's text gives them
+local function shown_names(name, more)
+    local out = {}
+    local function add(t) t = fold(t); if t and not contains(out, t) then table.insert(out, t) end end
+    for _, english in ipairs({true, false}) do
+        pcall(function() add(tostring(dfhack.translation.translateName(name, english))) end)
+    end
+    for _, t in ipairs(more or {}) do add(t) end
+    return out
+end
+
+-- a list's scroll position (rows above the screen's top), 0 when it can't be read
+local function scrolled(scr, field)
+    local ok, v = pcall(function() return scr[field] end)
+    return ok and type(v) == 'number' and v > 0 and math.tointeger(v) or 0
 end
 
 -- ---------------------------------------------------------------------------
@@ -523,6 +769,42 @@ STEP_DEFS.make_contact = {name = 'make_contact', read_retry = true,
         return 'ok'
     end}
 
+-- (0.106 missions, never seen live: only with ENVOY_GOALS on) 53.13's other
+-- errands of the messenger: the topic DF calls OKAY for the site
+-- (diplomacy_topic), its row pressed by its word in the right panel, and read
+-- back on the controller. A topic that declares war is never kept.
+STEP_DEFS.topic = {name = 'topic', read_retry = true,
+    expect = function(st, run) return on_details(st, run, 'DIPLOMACY') end,
+    act = function(run)
+        local G = GOALS[run.goal] or {}
+        local scr, st = world_screen(), read_state(run)
+        run.topics = st.topics
+        if st.topics == nil then return false, 'unreadable_data', 'the topics can\'t be read' end
+        if #st.topics == 1 and st.topics[1] == G.topic then left(run, 'topic: ' .. G.topic .. ' already'); return true end
+        local okt, may = pcall(function() return newm_name(scr.diplomacy_topic[df.meeting_topic[G.topic]]) end)
+        if not okt or may ~= 'OKAY' then
+            return false, 'unavailable', G.topic .. ' is ' .. tostring(okt and may or 'unread') .. ' for this site, not OKAY'
+        end
+        local rows = screen_rows()
+        if not rows then return false, 'unreadable', TEXT_WHY end
+        local x0 = right_edge(rows, #(rows[0] or '') // 4)
+        for _, w in ipairs(x0 and G.topic_words or {}) do
+            local ok, m = press_word(w, {rows = rows, area = {x0 = x0}, not_followed = ' at'})
+            if ok then run.topic_pressed = w; return true end
+            if m ~= 'not_found' then return false, m, 'the click failed' end
+        end
+        return false, 'not_found', 'none of ' .. table.concat(G.topic_words, ' / ') .. ' is on Mission details'
+    end,
+    check = function(st, run)
+        local ok, why = on_details(st, run)
+        if not ok then return 'bad', why end
+        run.topics = st.topics
+        if st.topics == nil then return 'bad', 'the topics can\'t be read' end
+        if contains(st.topics, 'DeclareWar') or contains(st.topics, 'DemandSurrender') then return 'bad', 'the press chose ' .. table.concat(st.topics, ', ') end
+        if contains(st.topics, (GOALS[run.goal] or {}).topic) then return 'ok' end
+        return 'wait', 'the topics read ' .. table.concat(st.topics, ', ') .. ' after pressing ' .. tostring(run.topic_pressed)
+    end}
+
 -- The messenger: ticked in the left panel (recorded: the top row, "Led
 -- Glidedgorges ... On this mission", the box at x83-86 y2-3). Its row is the
 -- messenger's place in the screen's messenger_epp list; the box is pressed
@@ -530,7 +812,7 @@ STEP_DEFS.make_contact = {name = 'make_contact', read_retry = true,
 -- ("No messengers available", recorded before one was appointed): stopped,
 -- the planner appoints one. Checked on the controller's messengers
 -- (assigned_epp_epp_id; DF's own field, not seen in the recording).
-STEP_DEFS.messenger = {name = 'messenger', read_retry = true,
+STEP_DEFS.messenger = {name = 'messenger', read_retry = true, wait = TICK_STEP_FRAMES,
     expect = function(st, run) return on_details(st, run, 'DIPLOMACY') end,
     act = function(run)
         local st = read_state(run)
@@ -544,25 +826,32 @@ STEP_DEFS.messenger = {name = 'messenger', read_retry = true,
         local idx = run.messenger_hf and index_of(scr.messenger_epp, run.messenger_hf, 'histfig')
         if not idx then return false, 'no_messenger', 'the fort\'s messenger isn\'t on Mission details\' list' end
         pcall(function() run.messenger_flag_before = scr.messenger_flag[idx].LOCKED_IN end)
-        local rows = screen_rows()
-        if not rows then return false, 'unreadable', TEXT_WHY end
-        local want = {run.messenger_name}
-        local x, y = tick_spot(rows, done_anchor(rows), idx, want)
-        if not x then return false, 'not_found', y end
-        local ok, err = pcall(click, x, y)
-        if not ok then return false, 'click_failed', 'the click failed: ' .. tostring(err):sub(1, 160) end
-        run.ticked = {{x, y}}
-        return true
+        -- (0.106 missions) the row by the messenger's own name, the tick by the data
+        local a = scr.messenger_epp[idx]
+        run.messenger_epp = id_of(a)
+        if run.messenger_epp == nil or st.ac_epp == nil then
+            return false, 'unreadable_data', 'the messenger\'s id or the controller\'s messengers can\'t be read'
+        end
+        local hf = df.historical_figure.find(run.messenger_hf)
+        local names = shown_names(hf and hf.name, {run.messenger_name})
+        local place = idx - scrolled(scr, 'scroll_position_messenger')
+        if place < 0 then return false, 'not_found', 'the messenger is above what the list shows' end
+        return tick_start(run, st, {{id = run.messenger_epp, idx = place, what = 'the messenger (' .. tostring(run.messenger_name) .. ')',
+            want = {run.messenger_name},
+            find = function(rows)
+                local m = name_row(rows, names)
+                if m then return m end
+                return nil, 'none of ' .. table.concat(names, ' / ') .. ' is on the screen'
+            end,
+            place = function(id)
+                local i = index_of(scr.messenger_epp, id)
+                return i and i - scrolled(scr, 'scroll_position_messenger')
+            end}}, function(x) return x.ac_epp end)
     end,
     check = function(st, run)
         local ok, why = on_details(st, run)
         if not ok then return 'bad', why end
-        if st.ac_epp == nil then
-            run.messenger_unverified = true
-            return 'ok'
-        end
-        if #st.ac_epp > 0 then return 'ok' end
-        return 'wait', 'the controller has no messenger after the tick'
+        return tick_poll(st, run)
     end}
 
 -- (0.105.47) Does a squad hold a raid order for the site? true / false, or
@@ -605,8 +894,10 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
         local rows = screen_rows()
         if not rows then return false, 'unreadable', TEXT_WHY end
         local done = done_anchor(rows)
-        if not done then return false, 'not_found', '"Done assigning" is not on the screen' end
-        local ok, r, why = press_word(G.intent_word, {rows = rows, area = {x0 = done.cx + PANEL_HALF}})
+        -- (0.106 missions) before anyone is ticked "Done assigning" may not show: the right panel by its own rows
+        local x0 = done and done.cx + PANEL_HALF or ROW_TICKS and right_edge(rows, #(rows[0] or '') // 4) or nil
+        if not x0 then return false, 'not_found', '"Done assigning" is not on the screen' end
+        local ok, r, why = press_word(G.intent_word, {rows = rows, area = {x0 = x0}})
         if not ok then return false, r, why end
         run.intent_pressed = true
         return true
@@ -625,49 +916,41 @@ STEP_DEFS.intent = {name = 'intent', read_retry = true,
 -- the controller's squads 0 -> 1 as the top row's box was ticked). A
 -- squad's row is its place in the screen's squad list; every box is found
 -- and its row read ("No specific orders") before any is pressed.
-STEP_DEFS.squads = {name = 'squads', read_retry = true,
+STEP_DEFS.squads = {name = 'squads', read_retry = true, wait = TICK_STEP_FRAMES,
     expect = function(st, run) return on_details(st, run, 'SITE_INVASION') end,
     act = function(run)
         local st = read_state(run)
         local scr = world_screen()
         if not scr then return false, 'gone', 'the World screen closed' end
-        local spots, rows, done, ids = {}, nil, nil, {}
+        if st.ac_squads == nil then return false, 'unreadable_data', 'the controller\'s squads can\'t be read' end
+        local top = scrolled(scr, 'scroll_position_squad')
+        local jobs = {}
         for _, sid in ipairs(run.squad_ids or {}) do
             if not contains(st.ac_squads, sid) then
                 local idx = index_of(scr.squad, sid)
                 if not idx then return false, 'not_found', 'squad ' .. sid .. ' isn\'t on Mission details\' list' end
-                if not rows then
-                    rows = screen_rows()
-                    if not rows then return false, 'unreadable', TEXT_WHY end
-                    done = done_anchor(rows)
-                end
-                local x, y = tick_spot(rows, done, idx, {'No specific orders'})
-                if not x then return false, 'not_found', 'squad ' .. sid .. ': ' .. y end
-                table.insert(spots, {x, y})
-                table.insert(ids, sid)
+                idx = idx - top
+                if idx < 0 then return false, 'not_found', 'squad ' .. sid .. ' is above what the list shows' end
+                -- (0.106 missions) the row by the squad's own name, the tick by the data
+                local alias, sq
+                pcall(function() sq = df.squad.find(sid); alias = sq.alias end)
+                local names = shown_names(sq and sq.name, {})
+                if fold(alias) then table.insert(names, 1, fold(alias)) end
+                table.insert(jobs, {id = sid, idx = idx, what = 'squad ' .. sid, want = {IDLE_WORDS},
+                    find = function(rows) return squad_row(rows, names, idx) end,
+                    place = function(id)
+                        local i = index_of(scr.squad, id)
+                        return i and i - top
+                    end})
             end
         end
-        if #spots == 0 then left(run, 'squads: on the mission already'); return true end
-        run.ticked, run.ticked_ids = {}, {}
-        for i, p in ipairs(spots) do
-            local ok, err = pcall(click, p[1], p[2])
-            if not ok then return false, 'click_failed', 'the click failed: ' .. tostring(err):sub(1, 160) end
-            -- (r9) kept as pressed, so a run that stops later unticks them (stop)
-            table.insert(run.ticked, p)
-            table.insert(run.ticked_ids, ids[i])
-        end
-        return true
+        if #jobs == 0 then left(run, 'squads: on the mission already'); return true end
+        return tick_start(run, st, jobs, function(x) return x.ac_squads end)
     end,
     check = function(st, run)
         local ok, why = on_details(st, run)
         if not ok then return 'bad', why end
-        if st.ac_squads == nil then return 'bad', 'the controller\'s squads can\'t be read' end
-        for _, sid in ipairs(run.squad_ids or {}) do
-            if not contains(st.ac_squads, sid) then
-                return 'wait', 'squad ' .. sid .. ' is not on the controller after the tick (' .. #st.ac_squads .. ' there)'
-            end
-        end
-        return 'ok'
+        return tick_poll(st, run)
     end}
 
 -- The side orders (free captives, loot...): left as DF set them (recorded).
@@ -683,7 +966,15 @@ STEP_DEFS.details = {name = 'details',
 -- no other confirmation: Done assigning is the confirm.)
 STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
     expect = function(st, run) return on_details(st, run) end,
-    act = function(run) return press_word('Done assigning') end,
+    act = function(run)
+        local ok, r, why = press_word('Done assigning')
+        if ok or r ~= 'not_found' then return ok, r, why end
+        local m = pick_word(find_words_ci(screen_rows(), 'Done assigning'))     -- (0.106 missions) the words in capitals
+        if not m then return ok, r, why end
+        local okc, err = pcall(click, m.cx, m.y)
+        if not okc then return false, 'click_failed', 'the click failed: ' .. tostring(err):sub(1, 160) end
+        return true
+    end,
     check = function(st, run)
         if not st.world then return 'bad', 'the World screen closed' end
         if st.mode == 'MISSION_DETAILS' then return 'wait', 'still on Mission details after Done assigning' end
@@ -713,7 +1004,7 @@ STEP_DEFS.confirm = {name = 'confirm', read_retry = true,
                 if has == nil then run.order_unverified = true end
             end
         end
-        if run.goal == 'make_contact' and st.ac_epp ~= nil and #st.ac_epp == 0 then
+        if G.envoy and st.ac_epp ~= nil and #st.ac_epp == 0 then
             return 'bad', 'the mission has no messenger after Done assigning'
         end
         if G.intent and st.intent ~= nil and st.intent ~= G.intent then
@@ -729,6 +1020,9 @@ RECIPES = {
     make_contact     = {'open', 'site', 'goal', 'make_contact', 'messenger', 'confirm'},
     rescue           = {'open', 'site', 'goal', 'target', 'squads', 'details', 'confirm'},
     recover_artifact = {'open', 'site', 'goal', 'target', 'squads', 'details', 'confirm'},
+    open_trade       = {'open', 'site', 'goal', 'topic', 'messenger', 'confirm'},
+    improve_trade    = {'open', 'site', 'goal', 'topic', 'messenger', 'confirm'},
+    request_peace    = {'open', 'site', 'goal', 'topic', 'messenger', 'confirm'},
     explore = INVASION, raid = INVASION, pillage = INVASION, tribute = INVASION, conquer = INVASION,
 }
 -- the steps recorded (seen, with an act in STEP_DEFS), per goal. (0.105.39
@@ -748,6 +1042,9 @@ RECORDED.make_contact = {'open', 'site', 'goal', 'make_contact', 'messenger', 'c
 for _, g in ipairs({'raid', 'pillage', 'tribute', 'conquer', 'explore'}) do
     RECORDED[g] = {'open', 'site', 'goal', 'intent', 'squads', 'details', 'confirm'}
 end
+
+-- (0.106 missions) the messenger's other errands: their topic's row was never seen pressed (ENVOY_GOALS)
+for _, g in ipairs({'open_trade', 'improve_trade', 'request_peace'}) do RECORDED[g] = RECIPES[g] end
 
 -- a goal's steps: the recorded ones from STEP_DEFS, the rest bare (no act)
 function steps_for(goal)

@@ -31,10 +31,12 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
 from util import conf_soft as _c
+from real_hold import hold_s
 
 __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOURS", "rescue_key", "rescue_no_way",
            "fact_kind", "fact_spot", "map_fact_held", "note_water_facts", "WATER_SURVEY_REAL_HOURS",
-           "WATER_SURVEY_BOOK", "survey_real_wait", "survey_hours", "WATER_TRAFFIC_RADIUS", "within_traffic"]
+           "WATER_SURVEY_BOOK", "survey_real_wait", "survey_hours", "WATER_TRAFFIC_RADIUS", "within_traffic",
+           "CISTERN_AGAIN_BOOK", "cistern_again_why"]
 
 RESCUE_BOOK = "well_rescue_no_way"     # Memory.repeat_book[...]: {key: {tick, wall, why}}
 RESCUE_KEEP = 40
@@ -172,6 +174,7 @@ def note_water_facts(p, r, state: dict, memory, now: int) -> None:
     if memory is None or not isinstance(r, dict):
         return
     _note_rescue(p, r, state, memory, now)
+    _note_cistern_again(p, state, memory)
     _note_fact(p, r, state, memory, now)
 
 
@@ -207,6 +210,53 @@ def survey_hours(cfg: dict | None) -> float:
     return float(hours) if isinstance(hours, (int, float)) and not isinstance(hours, bool) else WATER_SURVEY_REAL_HOURS
 
 
+# --- (0.106 built) the cistern alone planned again, without the whole-map scan -----------------
+
+CISTERN_AGAIN_BOOK = "cistern_again"   # Memory.repeat_book[...]: {plan (its tick), bottom, wall (last asked)}
+CISTERN_CUT = "search cut short"       # the bridge's words for a search its time budget ended
+
+
+def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
+    """Why the cistern alone is planned again now, or "" (5 Dec run: judged once,
+    in the first year with 7 dwarves, and "ran out of time" kept for five years):
+      * the search ran out of time, a season (`built_cistern_days`) ago; or
+      * no site was found and the fort has reached deeper since, a week ago.
+    Never within `built_cistern_real_minutes` of the last ask, nor with a cistern
+    built or being built."""
+    w = _d(s.get("water"))
+    c = _d(w.get("cistern"))
+    if memory is None or not _c(cfg, "built_cistern_again") or _c(cfg, "built_on") is False or not c.get("none") or w.get("scanning") \
+            or isinstance(w.get("cistern_status"), dict):
+        return ""
+    at = w.get("cistern_tick") if isinstance(w.get("cistern_tick"), int) else w.get("tick")
+    if not isinstance(at, int):
+        return ""
+    bottom = _d(_d(s.get("map")).get("dwarves")).get("z_bottom")
+    book = _book(memory, CISTERN_AGAIN_BOOK)
+    if book.get("plan") != at:
+        known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
+        book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
+    wall, last = _wall(s), book.get("wall")
+    if isinstance(last, (int, float)) and 0 <= wall - last < hold_s(float(_c(cfg, "built_cistern_real_minutes") or 0) * 60, s):
+        return ""
+    days = (_now(s) - at) / TICKS_PER_DAY
+    why = ""
+    if str(c.get("why") or "").startswith(CISTERN_CUT):
+        if days >= float(_c(cfg, "built_cistern_days") or 84):
+            why = "the last search ran out of time"
+    elif isinstance(bottom, int) and isinstance(book.get("bottom"), int) and bottom < book["bottom"] and days >= 7:
+        why = f"the fort has reached {book['bottom'] - bottom} level(s) deeper since"
+    return why
+
+
+def _note_cistern_again(p, state: dict, memory) -> None:
+    """The ask is booked when it was sent, not when it was only proposed."""
+    a = _d(getattr(p, "action", None))
+    if a.get("type") == "survey_water" and a.get("cistern") is True and not a.get("dry_run"):
+        _book(memory, CISTERN_AGAIN_BOOK).update(
+            {"wall": _wall(state), "asked": _d(_d(state.get("map")).get("dwarves")).get("z_bottom")})
+
+
 # --- water/ice_traffic: the bridge's radius (planner_wells_water._water_traffic_rule) ----------
 
 WATER_TRAFFIC_RADIUS = 60     # the bridge's restrict_water looks this far round (x, y) (lua/ai-bridge-actions-civic.lua)
@@ -220,3 +270,23 @@ def within_traffic(b: dict, mid: dict) -> bool:
     if not (isinstance(n.get("x"), int) and isinstance(n.get("y"), int) and isinstance(mid.get("y"), int)):
         return True
     return max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])) <= WATER_TRAFFIC_RADIUS
+
+
+def open_water(state) -> int | None:
+    """(0.107.4) Tiles of water under the sky the survey knows, None when it says nothing."""
+    rows = _d(_d(state).get("water")).get("waters")
+    if not isinstance(rows, list):
+        return None
+    return sum(int(b.get("tiles") or 0) for b in rows if isinstance(b, dict) and b.get("kind") != "cavern"
+               and isinstance(b.get("tiles"), (int, float)))
+
+
+def water_grew(memory, p, state) -> bool:
+    """(0.107.4) The rest of a restrict_water done is over: the survey sees more water than
+    then (a pond the rain filled, a channel dug), and those tiles are not restricted."""
+    if _d(p.action).get("type") != "restrict_water":
+        return False
+    from planner_core import refusal_key
+    r = _d(_d(memory.refusals).get(refusal_key(p)))
+    now = open_water(state)
+    return bool(r.get("met")) and now is not None and isinstance(r.get("water"), int) and now > r["water"]

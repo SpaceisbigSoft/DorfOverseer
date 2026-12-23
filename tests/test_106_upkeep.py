@@ -28,7 +28,7 @@ from planner import PLANNER_CONFIG, Memory, record, select  # noqa: E402
 from planner_core import EMERGENCY, Proposal, TICKS_PER_DAY, TICKS_PER_YEAR  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
-CFG = dict(PLANNER_CONFIG, **U.DEFAULTS)
+CFG = dict(PLANNER_CONFIG, **U.DEFAULTS, years_slots=False)      # (three slots: the size's own are test_1072_years')
 OFF = dict(CFG, upkeep_on=False)
 CHEAP = {"type": "kitchen_cheap", "ban": True, "min_value": 3, "keep": 31}
 
@@ -119,11 +119,11 @@ def _():
 
 @test("lanes: upkeep takes no slot from work or survival; work keeps its three; the rest is as before")
 def _():
-    ups = [prop("meal_cheap", CHEAP, 3), prop("recreation", {"type": "recreation", "max": 8}, 3),
+    ups = [prop("traffic_audit", {"type": "paint_traffic"}, 3), prop("recreation", {"type": "recreation", "max": 8}, 3),
            prop("needs_trinkets", {"type": "give_trinkets", "max": 9}, 3)]
     work = [prop(f"job{i}", {"type": "noop", "n": i}, 5) for i in range(5)]
     old = [p.rule for p in select(ups + work, fort(), Memory(), OFF)[0]]
-    assert old == ["meal_cheap", "recreation", "needs_trinkets"], old       # the old fault
+    assert old == ["traffic_audit", "recreation", "needs_trinkets"], old       # the old fault
     new = [p.rule for p in select(ups + work, fort(), Memory(), CFG)[0]]
     assert new[:3] == ["job0", "job1", "job2"] and len(new) == 4 and new[3] in {p.rule for p in ups}, new
     assert len(select(ups, fort(), Memory(), CFG)[0]) == 3               # nobody else wants the slots
@@ -140,8 +140,10 @@ def _():
     s = fort(wall)
     urgent, food = prop("food", {"type": "noop"}, 2), prop("drink", {"type": "noop"}, 5)
     pr = lambda p: p.priority  # noqa: E731
-    got = [p.rule for p in U.Slots(m, s, CFG, lambda p: p.rule).order([old, late, food, urgent], pr)]
+    got = [p.rule for p in U.Slots(m, s, dict(CFG, upkeep_first_on=False), lambda p: p.rule).order([old, late, food, urgent], pr)]
     assert got == ["food", "dairy", "drink", "polish"], got
+    got = [p.rule for p in U.Slots(m, s, CFG, lambda p: p.rule).order([old, late, food, urgent], pr)]
+    assert got == ["food", "drink", "dairy", "polish"], got          # (0.107.3) drink before what waited in the dairy
     got = [p.rule for p in U.Slots(m, s, OFF, lambda p: p.rule).order([old, late, food, urgent], pr)]
     assert got == ["food", "drink", "dairy", "polish"], got
 
@@ -241,7 +243,7 @@ def _():
 def _():
     cfg, m = dict(CFG, upkeep_slots=0), Memory()
     work = [prop(f"job{i}", {"type": "noop", "n": i}, 3) for i in range(3)]
-    ups = [prop("meal_cheap", CHEAP, 8), prop("recreation", {"type": "recreation", "max": 8}, 8)]
+    ups = [prop("traffic_audit", {"type": "paint_traffic"}, 8), prop("recreation", {"type": "recreation", "max": 8}, 8)]
     went = []
     for c in range(100):
         s = fort(1000 + 14 * c)
@@ -254,7 +256,7 @@ def _():
         sl.close()
         assert len(got) <= 4, got
         went += got
-    assert {"meal_cheap", "recreation"} <= set(went)
+    assert {"traffic_audit", "recreation"} <= set(went)
 
 
 @test("review: an older save loaded: its waits are gone; a step the day's order limit holds does not wait")

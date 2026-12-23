@@ -423,12 +423,14 @@ def grief_on(s: dict, cfg: dict, memory) -> bool:
         return False
 
 
-def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory=None) -> None:
+def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory=None, skip=frozenset()):
     """(0.102.4) A dwarf breaking down gets what the AI can give (DF wiki,
     Keeping your dwarves unstressed): out of the squad (not its leader, not
     while threats can reach the fort; stronger Welfare acts on the very
     unhappy too), and a bedroom of their own if one is free. Monastery's
-    performer stumbled about 4 times in two months, went mad and died."""
+    performer stumbled about 4 times in two months, went mad and died.
+    (0.106 homes) `skip`: the ids already seen to this cycle; returns the id of
+    the dwarf the proposal is for, or None (_stress_cases)."""
     if proposals is None:
         return
     welfare = _traits(s).get("welfare", 0) or 0
@@ -445,13 +447,20 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
     # listed dwarf, not only those the insane section names: the very
     # unhappy whose stress has built for years count as in crisis too
     lt_min = int(cfg.get("insane_risk_longterm", 50000))
-    worst = [x for x in worst if not x.get("child")]
+    worst = [x for x in worst if not x.get("child") and x.get("id") not in skip]
+    from planner_comfort import leaving, on, release_room
+    if on(cfg, "homes_stress"):      # (0.106 homes) long-term stress counts sooner (B's worst: 22,040)
+        lt_min = min(lt_min, int(cfg["homes_risk_longterm"]))
+    # (0.107.2 minds) and the very unhappy are seen to from a season or two of it, not
+    # after seven (C's Kosoth: 0 stress cares in the run); "near breaking" keeps lt_min
+    import planner_minds as pm
+    care_min = min(lt_min, int(cfg["homes_minds_longterm"])) if pm.on(cfg) else lt_min
 
     def _lt(x) -> int:
         v = x.get("longterm")
         return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
     crisis = [x for x in worst if x.get("id") is not None
-              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= lt_min))]
+              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= care_min))]
     crisis.sort(key=lambda x: (x.get("stress") != "miserable", -_lt(x)))
     # (0.105.51) a fort unhappy past unhappy_wide_share: the rest of the
     # unhappy band (very unhappy, plain unhappy) get a bedroom and what they
@@ -465,7 +474,8 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
     # first, at a higher priority; one the needs list left out comes from the
     # insane section's own row (no squad release for them: their longing to
     # fight isn't read there). Without that section: as before.
-    risk = [r for r in insane_risk(s, cfg) if not r.get("child")]
+    risk = [r for r in insane_risk(s, dict(cfg, insane_risk_longterm=lt_min))
+            if not r.get("child") and r["id"] not in skip]
     risk_ids = {r["id"] for r in risk} | {x["id"] for x in crisis if _lt(x) >= lt_min}
     if risk:
         have = {x.get("id") for x in crisis}
@@ -498,14 +508,18 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
         # training squad; the rest, once released, are never drafted again
         # (planner_training: memory.never_draft)
         if (x.get("squad") and not x.get("leader") and quiet and player_rules(s)["fill_squads"]
-                and not longs_to_train(x)):
+                and not longs_to_train(x)
+                # (0.106 homes) several a cycle: never under three soldiers together (the first
+                # alone is the never list's to judge, guard_in_every_fort)
+                and (not leaving(proposals) or release_room(s, cfg, proposals))):
             proposals.append(p)
-            return
+            return x["id"]
         into = stress_train(s, cfg, x, memory)
         if into is not None:
             proposals.append(into)
-            return
+            return x["id"]
     free = int(_d(_d(s.get("noble_rooms")).get("free")).get("bedroom") or 0)
+    free -= sum(1 for p in proposals if p.rule == "stress_care" and p.action.get("type") == "give_room")
     for x in crisis + mild:
         if x.get("bedroom") is False and free > 0:
             near = x["id"] in risk_ids
@@ -513,7 +527,7 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
                                       f"{x.get('name')} is {str(x.get('stress')).replace('_', ' ')}"
                                       + (" with long-term stress near breaking (insanity comes next)" if near else "")
                                       + " and has no room of their own: give them a free bedroom", 2 if near else 3))
-            return
+            return x["id"]
     # (0.105.47, I7b) bedroom and squad aren't the trouble: the dwarf's top
     # unmet need, with the actions that exist (B's last stress care was in
     # summer 260: every stressed dwarf had a bedroom and no squad)
@@ -523,7 +537,19 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
         p = _need_care(s, cfg, x, x["id"] in risk_ids, proposals, memory, now)
         if p is not None and (memory is None or _refused_wait(memory, p, now) is None):
             proposals.append(p)
+            return x["id"]
+
+
+def _stress_cases(s: dict, cfg: dict, worst: list, proposals: list | None, memory=None) -> None:
+    """(0.106 homes) The stress care for up to homes_stress_cases dwarves a cycle
+    (one with the switch off, as before)."""
+    from planner_comfort import on
+    seen: set = set()
+    for _ in range(int(cfg["homes_stress_cases"]) if on(cfg, "homes_stress") else 1):
+        uid = _stress_care(s, cfg, worst, proposals, memory, frozenset(seen))
+        if uid is None:
             return
+        seen.add(uid)
 
 
 # (0.105.47, I7b) needs stress care answers with an action of its own, worst first
@@ -629,7 +655,7 @@ def _needs_notes(s: dict, cfg: dict, notes: list, proposals: list | None = None,
     # (0.105.51) the list holds the plain unhappy too: the notes keep to the very unhappy or worse
     worst = [x for x in listed if x.get("stress") != "unhappy"]
     miserable = [x for x in worst if x.get("stress") == "miserable"]
-    _stress_care(s, cfg, listed, proposals, memory)
+    _stress_cases(s, cfg, listed, proposals, memory)
     _soldier_swap(s, cfg, proposals, memory)
     _recreation_rule(s, cfg, listed, proposals, memory)
     from planner_leisure import war_leisure_rule   # (0.105.119 item35) a militant fort's squads rest by turns too
@@ -774,9 +800,12 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         waiting = int(_d(_d(cl.get("free_shoes_detail")).get("place")).get("workshop") or 0)
         pairs = barefoot - (max(0, free_shoes - boots) + waiting) // 2
         recipe = None
-        if int(st.get("leather") or 0) >= 10 and _has_shop(b, "Leatherworks"):
+        # (0.106 homes) shoes from the first few pieces: B, 53 barefoot, never had 10
+        from planner_comfort import on
+        low = int(cfg["homes_shoes_min"]) if on(cfg, "homes_clothes") else 10
+        if int(st.get("leather") or 0) >= low and _has_shop(b, "Leatherworks"):
             recipe, what = "leather_shoes", "leather shoes"
-        elif int(st.get("cloth") or 0) >= 10 and _has_shop(b, "Clothiers"):
+        elif int(st.get("cloth") or 0) >= low and _has_shop(b, "Clothiers"):
             recipe, what = "cloth_shoes", "cloth shoes"
         if pairs <= 0:
             notes.append(f"{barefoot} citizens are barefoot though {free_shoes} shoes lie free in store")
@@ -785,6 +814,8 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                          "clothier's) to make shoes")
         elif not queued(s, {"leather_shoes", "cloth_shoes"}):
             n = min(cfg["shoes_batch"], pairs)
+            if low < 10:
+                n = min(n, max(1, int(st.get("leather" if recipe == "leather_shoes" else "cloth") or 0)))
             upset = _cause_citizens(s, "NoShoes")
             proposals.append(Proposal("comfort", {"type": "work_order", "recipe": recipe, "amount": n},
                                       f"{barefoot} of {citizens} citizens are barefoot"
@@ -865,7 +896,14 @@ def _cups_home_rule(cl: dict, cupless: int, proposals: list, notes: list) -> Non
                      + "; ".join(part(k, v) for k, v in sorted(why.items(), key=lambda kv: -kv[1])))
     refused = sum(why.get(k, 0) for k in ("pile_refuses", "pile_refuses_material", "pile_refuses_quality"))
     forbidden = int(cd.get("forbidden_in_halls") or 0)
-    if refused:
+    # (0.107.1) no pile it could set: not asked (23 Dec, six forts: 30 of 30 asks refused so;
+    # the storage level makes such a pile, and then it is)
+    piles = _d(cd.get("piles"))
+    room = piles.get("open", piles.get("finished_goods"))
+    if refused and not forbidden and isinstance(room, int) and room == 0:
+        notes.append(f"{refused} loose cup(s) wait for a finished goods pile of the fort's own with room "
+                     "(a storage level brings one)")
+    elif refused:
         proposals.append(Proposal("cups_home", {"type": "accept_cups"},
                                   f"{refused} loose cup(s) no finished goods pile takes"
                                   + (f" ({cupless} citizens drank without a cup lately)" if cupless else "")
@@ -947,7 +985,8 @@ def _people_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     # Teacheroar, 136 of 150 disgusted: meat rotting by a stair, z160-162)
     hz = _d(s.get("hazards"))
     spots = [c for c in _l(hz.get("miasma_spots")) if isinstance(c, dict)]
-    if spots:
+    from planner_syndromes import miasma_home
+    if spots and miasma_home(s) != 0:        # (0.107.1) not the caverns' (said once, by the hazards' rule)
         c = spots[0]
         rot = {str(k): int(v) for k, v in _d(c.get("rotting")).items() if isinstance(v, int)}
         what = ", ".join(f"{n} {k.lower().replace('_', ' ')}" for k, n in sorted(rot.items(), key=lambda kv: -kv[1]))

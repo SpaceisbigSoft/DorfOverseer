@@ -6,7 +6,7 @@
 -- and the names defined there and in the parts before it are in reach.
 
 if not SOCIETY_PART_LOCALS then qerror('ai-society-posts is a part of ai-society; run ai-society') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-posts'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-posts'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units = SOCIETY_PART_LOCALS.U, SOCIETY_PART_LOCALS.report_citizens, SOCIETY_PART_LOCALS.report_units   -- (r8) the hub's locals
 
@@ -58,6 +58,9 @@ end
 
 local function can_staff(u, T, ledger)
     if not dfhack.units.isAdult(u) or u.military.squad_id ~= -1 then return false end
+    -- (0.107.2 y2) never a were-cursed one: every full moon a beast among the patients
+    local okc0, cursed = pcall(function() return reqscript('ai-threats').were_cursed(u) end)
+    if okc0 and cursed then return false end
     -- (0.105.47, R2 item 3, I7c) never a dwarf very unhappy or worse, in a
     -- tantrum, with one in the last 28 days or 3+ this year: E made miserable
     -- chronic tantrum dwarves doctor, surgeon, bone doctor and tavern keeper

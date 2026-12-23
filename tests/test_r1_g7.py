@@ -49,6 +49,7 @@ try:
 except ImportError:
     LuaRuntime = None
 
+PLANNER_CONFIG["homes_citizens_only"] = False   # (0.106 homes) the closings by cause alone; citizens only in every fort: test_106_homes
 CFG = dict(PLANNER_CONFIG)
 LUA_DIR = ROOT / "lua"
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))

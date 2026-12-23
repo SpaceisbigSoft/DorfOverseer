@@ -131,12 +131,12 @@ WX_CFG = dict(PLANNER_CONFIG, weather_alarm_max_days=10_000)
 LET_OUT = {"type": "weather_burrow", "on": False}
 
 
-def wx(m, w, weather):
+def wx(m, w, weather, short=False):
     s = copy.deepcopy(BASE)
     s["date"]["tick"] = 200000 + int(w / DAY_S * TICKS_PER_DAY)
     s["civ_alert"], s["civ_alert_ready"], s["weather"], s["wall_time"] = False, True, weather, w
     SW.note_switches(s, m)
-    props, notes = plan(s, m, WX_CFG)
+    props, notes = plan(s, m, dict(WX_CFG, alarm_weather_on=short))      # (0.107: short is the default)
     b = [p for p in props if p.action.get("type") == "weather_burrow"]
     if b:
         record([(b[0], {"ok": True, "on": b[0].action["on"]})], s, m)
@@ -167,6 +167,11 @@ def _():
     outs = 0
     for i in range(60):
         b, _ = wx(m, i * 24.0, CLOUD if i % 2 == 0 else CALM)
+        outs += sum(1 for p in b if p.action == LET_OUT)
+    assert outs == 0
+    m = Memory()
+    for i in range(60):                          # (0.107) nor with the short timing
+        b, _ = wx(m, i * 24.0, CLOUD if i % 2 == 0 else CALM, short=True)
         outs += sum(1 for p in b if p.action == LET_OUT)
     assert outs == 0
 

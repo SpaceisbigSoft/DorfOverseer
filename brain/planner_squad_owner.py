@@ -32,6 +32,7 @@ Off (squadown_on False): the recall as before."""
 from __future__ import annotations
 
 from digest import _d, _l
+from real_hold import hold_s
 
 CONFIG = {
     "squadown_on": True,          # the general recall asks the squad's owner first
@@ -192,7 +193,7 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
         rec["seen"] = now
         return "a target of theirs is alive near the dwarves"
     age = now - float(rec.get("seen") or rec.get("t") or 0)
-    if 0 <= age < float(conf(cfg, "squadown_quiet_s")):
+    if 0 <= age < hold_s(conf(cfg, "squadown_quiet_s"), s, days=3):
         return "a target of theirs is alive and was near the dwarves a moment ago"
     return ""
 
@@ -349,7 +350,7 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         return
     now = _wall(s)
     rest = {k: t for k, t in _d(ext.get("rest")).items()
-            if isinstance(t, (int, float)) and 0 <= now - t < float(conf(cfg, "squadown_rest_s"))}
+            if isinstance(t, (int, float)) and 0 <= now - t < hold_s(conf(cfg, "squadown_rest_s"), s, days=3)}
     for q in _l(_d(s.get("military")).get("squads")):
         if isinstance(q, dict) and isinstance(q.get("parched"), int) and q["parched"] > 0:
             rest[str(q.get("id"))] = now

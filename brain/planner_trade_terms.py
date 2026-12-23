@@ -24,11 +24,12 @@ dwarf in store.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, player_rules
+from planner_core import Proposal, TICKS_PER_DAY, abs_tick, player_rules
 from util import num_or_none as _num
 
 __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
-           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "take_back", "note_trade", "trade_journal"]
+           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "dealt",
+           "goods_wait", "first_goods_rule", "first_goods_filter", "take_back", "note_trade", "trade_journal"]
 
 DEFAULTS = {
     "trade_on": True,
@@ -49,6 +50,10 @@ DEFAULTS = {
     "trade_seeds_min": 40,              # seeds bought under this many
     "trade_leather_min": 15,            # leather kept (moods, bags, armour)
     "trade_wood_reach_min": 20,         # wood bought when fewer logs than this can be reached
+    "trade_stop_after_deal": True,      # (0.107) no more goods hauled out once this visit's deal is made
+    "trade_goods_wait_days": 3,         # (0.107) the deal waits this long for goods still on their way (0: never)
+    "trade_first_goods": 30,            # (0.107) goods to sell the fort has ready for the autumn caravan (0: no such rule)
+    "trade_first_arms": 3,              # (0.107) soldiers armed before cloth and leather are bought
 }
 
 STEPS = (1.5, 2.0)                      # lua/ai-feat-trade.lua RETRY_STEPS
@@ -163,6 +168,8 @@ def note_trade(s: dict, memory, cfg: dict) -> None:
     done for the visit anyway, and the next one's screen opened with the deal
     still held would stand open, the game's time stopped."""
     ref = getattr(memory, "refusals", None)
+    if not _d(_d(s.get("trade")).get("trader")).get("at_depot") and "wait_since" in ext(memory):
+        ext(memory).pop("wait_since", None)          # (0.107) nobody waits to trade: the next wait is its own
     if enabled(cfg) and isinstance(ref, dict) and not _d(_d(s.get("trade")).get("screen")).get("open"):
         for k in [k for k in ref if str(k).startswith("trade_deal:")]:
             ref.pop(k, None)
@@ -240,6 +247,12 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
             want(w["key"], min(w["count"], KIT_MAX) if w["key"] in ("SKIN_TANNED", "WOOD") else w["count"])
     for key, line, have in reversed(meals):
         short(key, line, have)
+    # (0.107) the first few soldiers with bare hands: a weapon each before metal and cloth
+    ge_duty, ge_armed = _count(gear, "on_duty"), _count(gear, "armed")
+    if ge_duty and ge_armed is not None and player_rules(s).get("make_gear", True):
+        spare_w = _count(_d(gear.get("spare")), "weapons")
+        if spare_w is not None:
+            want("WEAPON:METAL", min(int(conf(cfg, "trade_first_arms")), ge_duty) - ge_armed - spare_w)
     for key, n in metal_trade_wants(s, cfg, traits):
         want(key, n)
     short("CLOTH", max(cfg["cloth_min"], citizens * cfg["cloth_per_dwarf"]), _count(st, "cloth"))
@@ -286,7 +299,7 @@ def fallback_wants(cfg: dict, wants: list) -> list[dict]:
 
 # --- what to sell -----------------------------------------------------------------------------
 
-def surplus(s: dict, cfg: dict) -> dict:
+def surplus(s: dict, cfg: dict, memory=None) -> dict:
     """{meals, helms, armor, shields}: what the fort can sell besides its
     crafts, over what it keeps; 0 where a count isn't known."""
     out = {"meals": 0, "helms": 0, "armor": 0, "shields": 0}
@@ -295,6 +308,9 @@ def surplus(s: dict, cfg: dict) -> dict:
     meals = [n for n in (_count(st, "prepared_meals"), _count(su, "meal_servings")) if n is not None]
     if conf(cfg, "trade_sell_meals") and citizens and meals:
         over = min(meals) - citizens * int(conf(cfg, "trade_meals_keep_per_dwarf"))
+        from planner_farms_supply import meals_cap          # the farms' own surplus: none in an alarm or a crisis
+        cap = meals_cap(memory, cfg)
+        over = over if cap is None else min(over, cap)
         out["meals"] = max(0, min(int(conf(cfg, "trade_meals_max")), over // 25 * 25))
     gear = _d(_d(s.get("military")).get("gear"))
     duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
@@ -326,7 +342,7 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
         if w["key"] not in must:
             must.append(w["key"])
     return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
-            **(surplus(s, cfg) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
+            **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
             "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12]}
 
 
@@ -373,3 +389,113 @@ def trade_terms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     proposals.append(Proposal("trade_terms", {"type": "trade_terms", **want},
                               f"a caravan is about: a refused offer is made again up to {want['cap']:g} times the "
                               "price" + (", and " + ", ".join(sells) + " are for sale" if sells else ""), 1))
+
+
+# --- the visit's hauling, and something to sell (0.107) ------------------------------------
+
+def dealt(tr: dict, cs: list, cfg: dict) -> bool:
+    """The caravan at the depot has been dealt with and no other is about: what
+    goes out to the depot now only comes back (5 Dec: 380 hauls after the
+    deal in the six forts, some 1700 goods out and in again)."""
+    return (enabled(cfg) and bool(conf(cfg, "trade_stop_after_deal")) and len(cs) == 1
+            and str(cs[0].get("state")) == "AtDepot" and _d(tr.get("trader")).get("fresh") is False)
+
+
+def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
+    """Why the trade screen isn't opened yet, or "": the goods that pay for the
+    deal are still on their way (B, Malachite 253: an alarm's three weeks indoors,
+    the trader first at the depot, "none of the fort's crafts are at the depot",
+    and 66 of them there the next days; a visit gives one deal), at most
+    trade_goods_wait_days; with nothing there at all and nothing coming, the
+    screen stays shut (it would only use the visit up)."""
+    days = float(conf(cfg, "trade_goods_wait_days"))
+    here, coming = _count(tr, "at_depot"), _count(tr, "goods_coming")
+    if not enabled(cfg) or days <= 0 or here is None or coming is None:
+        return ""                    # an older bridge, or unread: as before
+    e = ext(memory, True)
+    now = abs_tick(s)
+    since = _num(e.get("wait_since"))
+    if since is None or not 0 <= now - since < 40 * TICKS_PER_DAY:
+        since = e["wait_since"] = now
+    if here == 0 and coming == 0:
+        return "none of the fort's goods are at the depot, and none on the way"
+    if coming > here and now - since < days * TICKS_PER_DAY:
+        return f"{coming} of the fort's goods are still on their way to the depot ({here} there)"
+    return ""
+
+
+FIRST_WINDOW = (201_600 - 70 * TICKS_PER_DAY, 201_600 + 12 * TICKS_PER_DAY)     # before the home caravan (Limestone)
+FIRST_ORDER = 12                # orders of rock mugs (each makes several)
+FIRST_AGAIN = 21                # days between two of them, two a year
+
+
+def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """Rock mugs for the autumn caravan. The six forts met their first one with
+    0-31 goods worth 0-440 (a young fort made none to sell: planner_trade's
+    crafts wait for idle hands and a fed fort), and F, with none, bought nothing.
+    Mugs, not rings and figurines: those stay home while dwarves want a trinket."""
+    cfg, memory = ctx.cfg, ctx.memory
+    want = int(conf(cfg, "trade_first_goods"))
+    d = _d(s.get("date"))
+    tick, year = d.get("tick"), d.get("year")
+    if not enabled(cfg) or want <= 0 or not isinstance(tick, int) or not FIRST_WINDOW[0] <= tick < FIRST_WINDOW[1]:
+        return
+    if _shut(s, memory):
+        return
+    from planner_core import _has_shop, food_per_dwarf, queued, stone_short
+    pop = _count(_d(s.get("dwarves")), "total") or 0
+    drink = _count(_d(s.get("stocks")), "drink")
+    if (pop < 5 or not _has_shop(_d(s.get("buildings")), "Craftsdwarfs") or stone_short(s, FIRST_ORDER + 10)
+            or food_per_dwarf(s) < 4 or drink is None or drink < 4 * pop):
+        return
+    tr = _d(s.get("trade"))
+    # without a depot the goods aren't counted yet: the year's two orders bound it
+    if (_count(tr, "goods") or 0) + (_count(tr, "at_depot") or 0) >= want:
+        return
+    # (0.107.3) the dwarves' own trinkets (stone_crafts) stay home: they are no goods, and never in the way
+    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs"}) \
+            or any(_d(p.action).get("recipe") == "stone_mugs" for p in proposals):
+        return
+    e = ext(memory, True)
+    had = [t for t in _l(e.get("first_goods")) if isinstance(t, int) and 0 <= abs_tick(s) - t < 200 * TICKS_PER_DAY]
+    if len(had) >= 2 or (had and abs_tick(s) - had[-1] < FIRST_AGAIN * TICKS_PER_DAY):
+        return
+    proposals.append(Proposal("first_goods", {"type": "work_order", "recipe": "stone_mugs", "amount": FIRST_ORDER},
+                              f"the autumn caravan is due and the fort has {_count(tr, 'goods') or 0} goods to sell: "
+                              f"{FIRST_ORDER} orders of rock mugs", 5, True))
+
+
+def first_goods_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.107.3) One craftsdwarf's shop, and the mugs for the autumn caravan on order: no new
+    trinkets beside them (six forts, 250: 20 stone and 15 wooden crafts, 20 pots and 10 mugs
+    at one shop took some 80 days, 16 of 20 crafts left after 56)."""
+    d, cfg = _d(s.get("date")), ctx.cfg
+    tick = d.get("tick")
+    if not enabled(cfg) or int(conf(cfg, "trade_first_goods")) <= 0 or not isinstance(tick, int) \
+            or not FIRST_WINDOW[0] <= tick < FIRST_WINDOW[1]:
+        return
+    from planner_core import queued, shop_count
+    e = ext(ctx.memory)
+    lately = any(isinstance(t, int) and 0 <= abs_tick(s) - t < 82 * TICKS_PER_DAY for t in _l(e.get("first_goods")))
+    if not (any(p.rule == "first_goods" for p in proposals) or (lately and queued(s, {"stone_mugs"}))) \
+            or shop_count(_d(s.get("buildings")), "Craftsdwarfs") > 1:
+        return
+    kept = [p for p in proposals if p.rule not in ("trinket_orders", "needs_finery")]
+    if len(kept) < len(proposals):
+        proposals[:] = kept
+        notes.append("no new trinkets while the one craftsdwarf's shop makes the goods for the autumn caravan")
+
+
+def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
+    """The order is counted once the bridge took it (its rule isn't in the
+    action: the recipe and the season say it)."""
+    a = _d(action)
+    if a.get("type") == "cancel_work_order" and a.get("sale") == "stone_mugs" and _d(reply).get("cancelled"):
+        # (0.107.4) taken off for something needed (planner_work_clash.sale_yields): not made, asked again
+        e = ext(memory, True)
+        e["first_goods"] = _l(e.get("first_goods"))[:-1]
+        return
+    if a.get("type") == "work_order" and a.get("recipe") == "stone_mugs" and a.get("of", a.get("amount")) == FIRST_ORDER \
+            and _d(reply).get("ok") and not _d(reply).get("dry_run"):
+        e = ext(memory, True)
+        e["first_goods"] = [t for t in _l(e.get("first_goods")) if isinstance(t, int)][-3:] + [now]

@@ -68,11 +68,12 @@
 -- report watches for the controller's army (ai-missions `departed`).
 -- The buttons are found by their words read off the screen
 -- (dfhack.screen.readTile, as lua/ai-screen-buttons.lua): "Attack",
--- "Diplomacy", "Done assigning"; a tick box from the recorded spot beside
--- "Done assigning" (24 tiles right, 37 rows up, 3 rows a row), pressed only
--- where its row reads the messenger's name / a squad's "No specific orders".
--- A word not found (or text that can't be read) stops the run: never a
--- blind click. Only Diplomacy may still fall back to its calibrated place
+-- "Diplomacy", "Done assigning"; a tick box in the row that reads the
+-- messenger's or the squad's own name (0.106: DF seems to show "Done
+-- assigning" only once someone is ticked; ai-mission-send-steps ROW_TICKS),
+-- the tick checked in the controller's own data.
+-- A word not found (or text that can't be read) stops the run, the screen's
+-- text kept in mission-send.json (`screen`). Only Diplomacy may still fall back to its calibrated place
 -- when the screen's text can't be read (as before).
 --
 --   start(a)        a = {site_id, goal = 'make_contact', squad_ids, hf_id,
@@ -109,7 +110,15 @@ BUTTON_ANCHORS = {World = 'left-bottom', Diplomacy = 'centre', Rescue = 'centre'
 -- where their row is read, and checked on the controller after);
 -- `default_intent`: left as DF chose it (recorded)
 GOALS = {
-    make_contact     = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}},
+    make_contact     = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true},
+    -- (0.106 missions) 53.13's other errands of the messenger, only with ENVOY_GOALS on
+    -- (their rows' words are DF's release notes', never read off a screen)
+    open_trade       = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'OpenTrade',
+                        topic_words = {'Open trade', 'Establish trade'}},
+    improve_trade    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'ImproveTrade',
+                        topic_words = {'Improve trade'}},
+    request_peace    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'RequestPeace',
+                        topic_words = {'Make peace', 'Request peace'}},
     rescue           = {df = 'RESCUE_HF', button = 'Rescue', target = 'hf_id', squads = true},
     recover_artifact = {df = 'RECOVER_ARTIFACT', button = 'Recover', target = 'artifact_id', squads = true},
     explore          = {df = 'SITE_INVASION', intent = 'EXPLORE', button = 'Attack', squads = true,
@@ -144,6 +153,9 @@ CLOSE_WAIT_MS = 30 * 1000                    -- waiting for the World screen to 
 CLOSE_WAIT_POLLS = 300                       -- ... in polls, without a clock
 MESSENGER_LABEL = 'the Rules tab\'s "Send the messenger by the World screen"'
 MAX_SQUADS = 20
+
+RUN_MS = 90 * 1000                           -- (0.106 missions) ... and by the wall clock, however slow the frames
+if ENVOY_GOALS == nil then ENVOY_GOALS = false end   -- (0.106 missions) the messenger's goals besides Make contact (action mission_opts)
 
 RUN = RUN or nil                             -- the run under way (one at a time)
 
@@ -189,15 +201,18 @@ end
 -- ones that weren't there then
 BEFORE_KEEP = 64
 
+-- (every id: a controller older than the last BEFORE_KEEP, picked on the screen,
+-- is not the run's; `complete`: all of them could be read)
 function controller_ids_now()
     local out = {n = 0, ids = {}}
     pcall(function()
-        local all = df.global.world.army_controllers.all
+        local all, missed = df.global.world.army_controllers.all, false
         out.n = #all
-        for i = math.max(0, out.n - BEFORE_KEEP), out.n - 1 do
+        for i = 0, out.n - 1 do
             local id = id_of(all[i])
-            if id then out.ids[id] = true end
+            if id then out.ids[id] = true else missed = true end
         end
+        out.complete = not missed
     end)
     return out
 end
@@ -444,6 +459,8 @@ local function ids_of(vec, cap)
     return out
 end
 
+local UNION_OF = {DIPLOMACY = 'goal_diplomacy', SITE_INVASION = 'goal_site_invasion',
+                  RECOVER_ARTIFACT = 'goal_recover_artifact', RESCUE_HF = 'goal_rescue_hf', MAKE_REQUEST = 'goal_make_request'}
 function details(st)
     local scr = world_screen()
     if not scr then return nil end
@@ -472,14 +489,13 @@ function details(st)
         if ac then
             d.ac = fields_of(ac, 40)
             pcall(function() d.ac.goal_name = enum_name(df.army_controller_goal_type, ac.goal) end)
-            local okd, data = pcall(function() return ac.data end)
-            if okd and data ~= nil then
-                d.ac_data = {}
+            -- `data` is a union of pointers: only the member of DF's own goal is
+            -- followed (another's is read as what it isn't, and no pcall stops the crash)
+            local member = d.ac and UNION_OF[d.ac.goal_name or '']
+            if member then
                 pcall(function()
-                    for k, v in pairs(data) do
-                        local tv = type(v)
-                        if tv == 'userdata' or tv == 'table' then d.ac_data[tostring(k)] = fields_of(v, 30) end
-                    end
+                    local v = ac.data[member]
+                    if v ~= nil then d.ac_data = {[member] = fields_of(v, 30)} end
                 end)
             end
         end
@@ -603,12 +619,13 @@ end
 
 -- (r9) this file's locals the later parts use (each takes back the ones it
 -- uses as locals of its own): all functions and fixed values, set once here
-PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = focus_string, id_of = id_of, seen = seen, click = click, press = press}
+PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = focus_string, id_of = id_of, seen = seen, click = click, press = press, newm_name = newm_name}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the sender lives in parts beside this file
 -- (ai-mission-send-<part>.lua): steps (the screen's words read and pressed,
--- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED) and run
+-- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED), data (the
+-- messenger written on the mission in DF's own lists, the screens kept) and run
 -- (the log and the outcomes kept, the run's state machine and its stops,
 -- the Rules, start(), leave_world(), status()). Each runs in this module's
 -- own environment, so its names stay reqscript('ai-mission-send').name for
@@ -618,10 +635,10 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 -- ai-mission-send.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'steps', 'run'}
+PARTS = {'steps', 'data', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-mission-send'] = '0.106.5'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-mission-send'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

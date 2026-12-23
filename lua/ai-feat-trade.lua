@@ -12,7 +12,7 @@
 -- here answers "as before". ai-trade finds this file with reqscript.
 --@module = true
 
-PART_VERSION = '0.106.5'
+PART_VERSION = '0.107.0'
 
 local U = reqscript('ai-util')
 

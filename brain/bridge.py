@@ -127,7 +127,8 @@ BATCH_NEVER = frozenset({
     "found_fort", "survey_water", "scan_entrances", "place_well", "restrict_water",
     "cistern_step",
     "open_meeting",    # (0.105.47)
-    "close_world"})    # (0.105.48, K9)
+    "close_world",     # (0.105.48, K9)
+    "send_envoy"})     # (0.106 missions) as send_mission
 
 
 class BridgeError(DFHackError):

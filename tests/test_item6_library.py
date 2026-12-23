@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 from planner import PLANNER_CONFIG, TICKS_PER_DAY, Memory, abs_tick, record  # noqa: E402
 from planner_visitors import _location_access_rule, note_heists, visitor_danger  # noqa: E402
 import planner_missions as PM  # noqa: E402
+PLANNER_CONFIG["homes_citizens_only"] = False   # (0.106 homes) the closings by cause alone; citizens only in every fort: test_106_homes
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 BOTH = ["VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"]

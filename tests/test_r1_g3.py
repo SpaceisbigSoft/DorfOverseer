@@ -23,6 +23,10 @@ sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish, skip  # noqa: E402
 from planner import PLANNER_CONFIG, Memory, Proposal  # noqa: E402
+
+# (0.107.2) a fort under water_filled_first_pop digs the small winter cistern before any of these
+# (tests/test_1072_water.py): 0 here, so the cavern well's and the big cistern's own order is what is tested
+PLANNER_CONFIG = dict(PLANNER_CONFIG, water_filled_first_pop=0)
 from planner import record  # noqa: E402
 import planner_wells  # noqa: E402
 import planner_shelter  # noqa: E402
@@ -89,6 +93,7 @@ def winter_props(s, m=None, cfg=None):
 @test("B: no well, its brook freezing in late autumn: a cavern well (a shaft) before the winter, not an inside drop")
 def _():
     s = b_fort()
+    s["env_hazards"]["frost"]["surface_temp"] = 10002      # (0.107.2) 15 over is not yet ice: no hurry then
     m = memory()
     # the well rule as before: only an inside drop (refused 78 times in B)
     p, n = [], []
@@ -204,6 +209,7 @@ def _():
 def _():
     from planner import plan
     s = b_fort()
+    s["dwarves"]["total"] = 45                      # (0.107.2) over water_filled_first_pop
     props, notes = plan(s, memory())
     ww = [x for x in props if x.rule == "winter_water"]
     assert ww and ww[0].action.get("cavern"), [x.rule for x in props]

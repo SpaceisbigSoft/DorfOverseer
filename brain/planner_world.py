@@ -31,7 +31,7 @@ agreement's flag (not known to make the visitor a citizen).
 
 from __future__ import annotations
 
-from digest import _d, _l
+from digest import _d, _l, game_text
 from planner_core import (PLANNER_CONFIG, Proposal, TICKS_PER_DAY, TICKS_PER_YEAR, abs_tick, ask_player,
                           player_rules, queued, reachable_threats, young_fort, _traits)
 
@@ -511,12 +511,13 @@ def _messenger_out(ms: dict) -> list:
     messenger's stopped run left behind (its id in the outcome's left_ids):
     a leftover never blocks Make contact for good."""
     from planner_missions import last_of_goal
+    from planner_messenger import not_out       # (0.106) any run's leftover, by what the controller holds
     left = set(_l(last_of_goal(_d(_d(ms).get("send")), "make_contact").get("left_ids")))
     return [c for c in _l(_d(ms).get("controllers")) if isinstance(c, dict) and c.get("goal") == "DIPLOMACY"
-            and c.get("id") not in left]
+            and not not_out(c, left)]
 
 
-def _contact_site(s: dict, memory) -> dict | None:
+def _contact_site(s: dict, memory, stopped_at: int | None = None) -> dict | None:
     """The site to name for Make contact now, or None: the switch on, the
     messenger home (no Diplomacy mission out), no threat, siege, alarm,
     crisis or World screen of the player's, and the site the contact plan
@@ -545,6 +546,9 @@ def _contact_site(s: dict, memory) -> dict | None:
     now = abs_tick(s)
     gap = int(plan_.get("gap_days") or 14) * TICKS_PER_DAY
     said = _seen(memory).get("contact_said")
+    # (0.106 missions) `stopped_at`: the send that stamped it stopped at the screen then, and its own wait is over
+    if isinstance(said, int) and stopped_at is not None and said <= stopped_at:
+        said = None
     if isinstance(said, int) and 0 < now - said < gap:     # (named this cycle: said)
         return None
     from planner_contact import last_sent_tick
@@ -575,7 +579,8 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
     if not rules["make_contact"]:
         return
     ms = _d(s.get("missions"))
-    from planner_missions import last_of_goal, interrupted, retry_ticks, retry_words, click_missed
+    from planner_missions import last_of_goal, interrupted, retry_ticks, retry_words, click_missed, way_out_gate
+    from planner_messenger import envoy_plan, on
     out = _messenger_out(ms)      # (0.105.39 review 2) a leftover of a stopped run isn't the messenger out
     if out:
         c = out[0]
@@ -637,6 +642,12 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         if blocked:
             notes.append("the messenger's last send was interrupted by the player; " + retry_words(last, SEND_RETRY_TICKS))
             return
+    elif rules["send_messenger"] and last.get("result") in ("stopped", "error") and on("missions_retry", cfg):
+        # (0.106 missions) logged and tried again by itself, a day later, then further apart; nothing for the player
+        if blocked:
+            notes.append(f"the messenger's last send stopped at the World screen's \"{last.get('step')}\" step "
+                         f"({game_text(last.get('why') or last.get('reason'), 100)}); {retry_words(last, SEND_RETRY_TICKS)}")
+            return
     elif rules["send_messenger"] and recent and last.get("result") in ("stopped", "error"):
         # said once a season (the same cooldown as the site's name)
         if _contact_site(s, memory) is not None:
@@ -649,10 +660,19 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                               "itself): the messenger stays home and the AI tries again in a year; a mission sent "
                               "while python brain\\probe_missions.py --watch runs records the steps for it")
         return
-    site = _contact_site(s, memory)
+    site = _contact_site(s, memory, last_tick if on("missions_retry", cfg) and last.get("result") in ("stopped", "error")
+                         and last.get("reason") not in ("inaccessible", "unavailable") else None)
     if site is None:
         # (r10 p3) why the messenger stays home (the character, nothing to do)
         held = contact_plan(s, memory, cfg).get("held")
+        e = envoy_plan(s, memory, cfg) if held and rules["send_messenger"] and send.get("other_goals") is True \
+            and isinstance(_d(ms.get("way_out")).get("messenger_blocked"), bool) else None
+        if e and way_out_gate(s, cfg, 1 if _d(ms.get("way_out")).get("messenger_blocked") else 0,
+                              f"{e['goal'].replace('_', ' ')} with {e['site'].get('name')}", f"envoy {e['site']['id']}",
+                              proposals, notes, memory):
+            proposals.append(Proposal("envoy", {"type": "send_envoy", "goal": e["goal"], "site_id": e["site"]["id"]},
+                                      f"send the messenger to {game_text(e['site'].get('name') or 'a site', 40)} "
+                                      f"({e['goal'].replace('_', ' ')}): {e['why']}", 6))
         if held:
             notes.append(f"contact: {held}")
         return
@@ -671,7 +691,6 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         if last.get("result") == "sent" and recent and now - last_tick < int(site.get("_gap") or TICKS_PER_YEAR // 4):
             return          # sent within the plan's gap: its controller shows in `missions` soon
         # (0.105.47, live 17:09) the messenger must be able to walk off the map
-        from planner_missions import way_out_gate
         if not way_out_gate(s, cfg, 1 if _d(ms.get("way_out")).get("messenger_blocked") else 0,
                             f"Make contact with {name}", f"make_contact {site.get('id')}", proposals, notes, memory):
             return

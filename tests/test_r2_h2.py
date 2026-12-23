@@ -106,9 +106,13 @@ def _():
     p, n = winter(s)
     c = cistern_props(p)
     assert c, ([(x.rule, x.action) for x in p], n)
-    assert c[0].action == {"type": "place_well", "filled": True}, c[0].action      # early autumn: not urgent
-    assert "3x3 chamber in solid rock" in c[0].reason and "flowing river or brook" not in c[0].reason, c[0].reason
-    assert "open water on the surface" in c[0].reason and "no cistern site" in c[0].reason, c[0].reason
+    # early autumn: not urgent; (0.107.2) three tiles, filled before its well stands
+    assert c[0].action == {"type": "place_well", "filled": True, "tiles": 3, "fill_first": True}, c[0].action
+    assert "a chamber of 3 tiles in solid rock" in c[0].reason and "flowing river or brook" not in c[0].reason, c[0].reason
+    assert "open water on the surface" in c[0].reason, c[0].reason
+    p, n = winter(s, cfg=dict(PLANNER_CONFIG, water_cistern_tiles=0, water_filled_first_pop=0))     # as before 0.107.2
+    c = cistern_props(p)
+    assert c[0].action == {"type": "place_well", "filled": True} and "3x3 chamber" in c[0].reason, c
     # it opens nothing: no cavern action of any kind
     assert not [x for x in p if x.action.get("cavern") or x.action.get("open_caverns")], [x.action for x in p]
 
@@ -138,8 +142,12 @@ def _():
     m.filled_well_failure_at = abs_tick(s) - 40 * TICKS_PER_DAY
     p, n = winter(s, m)
     assert cistern_props(p), [x.action for x in p]
-    # a found cavern (the shaft opens nothing new): the cavern well, as round 1 had it
+    # a found cavern (the shaft opens nothing new): the cavern well, as round 1 had it, for a big
+    # fort; (0.107.2) under water_filled_first_pop the small cistern first
     s["map"]["layers"][0]["discovered"] = True
+    p, n = winter(s)
+    assert cistern_props(p), [x.action for x in p]
+    s["dwarves"]["total"] = 45
     p, n = winter(s)
     assert p and p[0].action.get("cavern") and not cistern_props(p), [x.action for x in p]
 
@@ -198,6 +206,7 @@ def _():
     s["buildings"]["other"]["Well"] = 1
     s["supplies"]["buckets"] = 0
     s["stocks"]["wood"] = 30
+    s["buildings"]["zones"]["WaterSource"] = 1        # (0.107.2) it is filled from there: no zone asked
     well = {"id": 90, "x": 108, "y": 152, "z": 166, "water": "dry", "pond": True}
     s["env_hazards"]["frost"]["wells"] = [well]
     p, n = winter(s, m)
@@ -410,7 +419,7 @@ if LuaRuntime is not None:
         assert B.filled_well_occupant(p) is None
         src = (ROOT / "lua" / "ai-builder-projects-finish.lua").read_text(encoding="utf-8")
         i = src.index("function furnish_project(")
-        assert src.index("filled_well_occupant", i) < src.index("for _, mode in ipairs({'build', 'place', 'zone'})", i)
+        assert src.index("filled_well_occupant", i) < src.index("{'build', 'place', 'zone'}", i)
 
     @test("bridge: the well's frost reading carries the depth of its water (hazards well_water)")
     def _():

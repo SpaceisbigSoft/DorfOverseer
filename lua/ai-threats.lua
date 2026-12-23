@@ -577,8 +577,10 @@ local function undead_report(cit, groups, txt)
                 local okg, gid = pcall(function() return f.guide_id end)
                 if okg and gid and gid ~= -1 and outside_at(f.pos.x, f.pos.y, f.pos.z) then
                     out.clouds = out.clouds + 1
-                    local dd = dist_to(f.pos, cit)
-                    local od = dist_to(f.pos, cit, true)
+                    -- (0.106 speed) its place read once, not at every citizen
+                    local p = {x = f.pos.x, y = f.pos.y, z = f.pos.z}
+                    local dd = dist_to(p, cit)
+                    local od = dist_to(p, cit, true)
                     if dd and (not out.cloud_near or dd < out.cloud_near) then out.cloud_near = dd end
                     if od and (not out.cloud_outside_near or od < out.cloud_outside_near) then out.cloud_outside_near = od end
                     if not out.cloud_material then
@@ -1185,7 +1187,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 PARTS = {'survey', 'actions', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-threats'] = '0.106.5'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-threats'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

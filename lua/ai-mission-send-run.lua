@@ -7,7 +7,7 @@
 -- reqscript('ai-mission-send').name and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-mission-send-run is a part of ai-mission-send; run ai-mission-send') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-run'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-run'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, now_tick, log_path, focus_string, id_of, seen, click, first_name, contains = PART_LOCALS.U, PART_LOCALS.now_tick, PART_LOCALS.log_path, PART_LOCALS.focus_string, PART_LOCALS.id_of, PART_LOCALS.seen, PART_LOCALS.click, PART_LOCALS.first_name, PART_LOCALS.contains   -- (r9) the hub's and earlier parts' locals
 
@@ -41,6 +41,11 @@ local function save_log(run)
                             messenger_flag_before = run.messenger_flag_before,
                             order_unverified = run.order_unverified,
                             screen = run.screen, pressed = run.pressed,      -- (0.105.74)
+                            tick_by = run.tick_by, clicks = run.tick and run.tick.clicks or nil,   -- (0.106 missions)
+                            -- (0.107) each screen passed and its values, the messenger by the data or why not
+                            shots = run.shots, data = run.data, data_why = run.data_why, confirm_by = run.confirm_by,
+                            held = mission_values(run),
+                            removed = run.removed, pause_restored = run.pause_restored, stops = run.stops,
                             -- (R29) each step's result, DF's help window, the World screen's close
                             results = run.results, popup = run.popup, popup_closed = run.popup_closed,
                             site_clicks = run.site_clicks, dismissed = run.dismissed, close_presses = run.close_presses})
@@ -62,7 +67,10 @@ local function small(o)
             sent_ac = o.sent_ac, intent_mismatch = o.intent_mismatch, messenger_unverified = o.messenger_unverified,
             order_unverified = o.order_unverified,
             -- (R29) each step's result ({step, result, frame, why}), DF's help window, the close
-            results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed}
+            results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed,
+            -- (0.106 missions) stops in a row (the planner's waits), whether the screen's text was kept, who was ticked where
+            stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed,
+            data_why = o.data_why, data_lost = o.data_lost, confirm_by = o.confirm_by}      -- (0.107)
 end
 
 -- the per-goal outcomes of a saved record; an old save (no by_goal) has its
@@ -88,6 +96,8 @@ function save_tag()
     return tostring(dir) .. '/' .. tostring(site)
 end
 
+NO_STOP = {player_busy = true, halted = true, timeout = true, stale = true, no_messenger = true,
+           inaccessible = true, unavailable = true}
 local function save_outcome(run)
     local out = {goal = run.goal, site_id = run.site_id, site = run.site, result = run.result, step = run.stopped_at,
                  reason = run.reason, why = run.why, tick = now_tick(), closed = run.closed,
@@ -98,8 +108,15 @@ local function save_outcome(run)
                  untick_failed = run.untick_failed,      -- (r9) squads a stopped run couldn't take off
                  results = run.results, popup = run.popup, popup_closed = run.popup_closed,   -- (R29)
                  dismissed = run.dismissed}
+    out.dump = run.screen and true or nil
+    out.tick_by, out.removed = run.tick_by, run.removed
+    out.data_why, out.data_lost, out.confirm_by = run.data_why, run.data_lost, run.confirm_by
     local okp, old = pcall(function() return last_outcome() end)
     local by = by_goal_of(okp and old or nil)
+    -- (0.106 missions) the goal's stops in a row; an interruption or DF's own "no" is none
+    local n = tonumber((by[run.goal or 'make_contact'] or {}).stops) or 0
+    if run.result ~= 'sent' then out.stops = n + (NO_STOP[run.reason or ''] and 0 or 1) end
+    run.stops = out.stops
     by[run.goal or 'make_contact'] = small(out)
     out.by_goal = by
     LAST, LAST_TAG = out, save_tag()
@@ -126,6 +143,26 @@ end
 -- the run
 
 local finish     -- (below) the run's end once the screen is shut
+
+-- (0.106 missions) the game paused or running as it was before the run opened
+-- the World screen (never when the player changed it, nor under a screen
+-- still open: PAUSE_DUE, set back once leave_world has shut it)
+PAUSE_DUE = PAUSE_DUE or nil
+function restore_pause(run, closed)
+    if type(run) ~= 'table' or run.pause0 == nil or not run.pressed_world or run.reason == 'player_busy' then return end
+    if not closed then PAUSE_DUE = {pause = run.pause0, tag = save_tag()}; return end
+    PAUSE_DUE = nil
+    if df.global.pause_state ~= run.pause0 then
+        df.global.pause_state = run.pause0
+        run.pause_restored = true
+    end
+end
+local function pause_due(closed)
+    local d = PAUSE_DUE
+    if not closed or not d then return end
+    PAUSE_DUE = nil
+    if d.tag == save_tag() then df.global.pause_state = d.pause end
+end
 
 local function later(n, fn)
     dfhack.timeout(n, 'frames', function()
@@ -253,8 +290,13 @@ end
 -- error while stopping (or in the callback once the screen shut) never
 -- leaves a run stuck that start() would wait on for ever.
 finish = function(run, closed)
+    pcall(restore_pause, run, closed)
     pcall(function()
         run.closed = closed
+        -- (0.107) the mission a second time, with the screen shut: gone, or empty, is no "sent"
+        local lost = run.result == 'sent' and envoy_lost(run)
+        if lost and run.data then run.data_lost = true; data_take(run) end      -- (no half of it left)
+        if lost then run.result, run.reason, run.why, run.stopped_at = 'stopped', 'lost', lost, 'confirm' end
         local after = read_state(run)
         run.controllers = {before = run.controllers_before, after = after.controllers}
         -- a new army controller left behind once the screen shut (DF's own
@@ -293,6 +335,38 @@ finish = function(run, closed)
     pcall(save_log, run)
     if not run.key_failed then pcall(save_outcome, run) end   -- (r12 v5) a failed World key books no outcome
     if RUN == run then RUN = nil end
+end
+
+-- (0.106 missions) The empty mission a stopped run would leave (every one of
+-- the 29 did: they pile up on DF's missions list): DF's own "Remove" on Mission
+-- details, pressed only while that screen shows the run's own new controller,
+-- read with nobody on it, and the word stands there once; the controller gone
+-- from the world is the check (run.removed). Anything else: left, and forgiven
+-- by the planner (planner_messenger is_leftover).
+REMOVE_POLLS = 6
+local function remove_empty(run, done)
+    local pressed = false
+    pcall(function()
+        if not ROW_TICKS or not run.ac_id or run.ac_before.ids[run.ac_id] or not world_on_top() then return end
+        local st = read_state(run)
+        if st.mode ~= 'MISSION_DETAILS' or st.ac_id ~= run.ac_id or st.ac_squads == nil or #st.ac_squads > 0
+                or st.ac_epp == nil or #st.ac_epp > 0 then return end
+        local at = find_words(screen_rows(), 'Remove')
+        if #at ~= 1 then return end
+        click(at[1].cx, at[1].y)
+        pressed = true
+    end)
+    if not pressed then return done() end
+    local polls = 0
+    local function look()
+        polls = polls + 1
+        local there = true
+        pcall(function() there = df.army_controller.find(run.ac_id) ~= nil end)
+        if there and polls < REMOVE_POLLS then return later(POLL_FRAMES, look) end
+        run.removed = not there
+        done()
+    end
+    later(POLL_FRAMES, look)
 end
 
 function stop(run, result, reason)
@@ -350,6 +424,12 @@ function stop(run, result, reason)
         run.probe = probe()
         -- (0.105.39) on Mission details: all it holds, for the steps to come
         if st.mode == 'MISSION_DETAILS' then run.details = details(st) end
+        -- (0.106 missions) the screen's text at every step that fails (29 runs
+        -- stopped on Mission details without a word of what it showed)
+        if result ~= 'sent' and st.world then
+            run.screen = screen_dump(screen_rows())
+            run.screen.step = run.step_name
+        end
         trail(run, 'stop', st)
     end)
     if not ok then run.why = (run.why and run.why .. '; ' or '') .. 'while stopping: ' .. tostring(err):sub(1, 120) end
@@ -377,32 +457,43 @@ function stop(run, result, reason)
     if result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' and run.ticked_ids and #run.ticked_ids > 0 then
         pcall(function()
             local st = read_state(run)
-            if st.mode ~= 'MISSION_DETAILS' or (run.ac_id and st.ac_id ~= run.ac_id) or st.ac_squads == nil then return end
+            local on = run.tick and run.tick.held(st)      -- (0.106 missions) the squads', or the messengers'
+            if st.mode ~= 'MISSION_DETAILS' or (run.ac_id and st.ac_id ~= run.ac_id) or on == nil then return end
             for i, sid in ipairs(run.ticked_ids) do
                 local p = run.ticked[i]
-                if p and contains(st.ac_squads, sid) then
+                if p and contains(on, sid) then
                     local okk = pcall(click, p[1], p[2])
                     if okk then table.insert(again, sid) end
                 end
             end
         end)
     end
-    if #again == 0 then return shut() end
+    -- (0.107) a messenger written on the mission: taken off again the same way
+    if result ~= 'sent' and reason ~= 'player_busy' and run.data then
+        local d = run.data
+        if data_take(run) then run.unticked = {d.epp} else run.untick_failed = {d.epp} end
+    end
+    local close = shut
+    if result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' then
+        close = function() remove_empty(run, shut) end
+    end
+    if #again == 0 then return close() end
     later(POLL_FRAMES, function()
         pcall(function()
             local st = read_state(run)
             local still = {}
+            local on = run.tick.held(st)
             for _, sid in ipairs(again) do
-                if st.ac_squads == nil or contains(st.ac_squads, sid) then table.insert(still, sid) end
+                if on == nil or contains(on, sid) then table.insert(still, sid) end
             end
             if #still == 0 then run.unticked = again
             else
                 run.untick_failed = still
-                run.why = (run.why and run.why .. '; ' or '') .. 'squad(s) ' .. table.concat(still, ', ') ..
+                run.why = (run.why and run.why .. '; ' or '') .. (GOALS[run.goal].envoy and 'the messenger ' or 'squad(s) ') .. table.concat(still, ', ') ..
                           ' still on the mission after unticking'
             end
         end)
-        shut()
+        close()
     end)
 end
 
@@ -454,6 +545,11 @@ local function tick(run)
         run.why = 'the run took longer than ' .. RUN_FRAMES .. ' frames'
         return stop(run, 'stopped', 'timeout')
     end
+    local t = ms_now()
+    if ROW_TICKS and t and run.started_ms and t - run.started_ms > RUN_MS then      -- (0.106 missions) by the clock too
+        run.why = 'the run took longer than ' .. RUN_MS // 1000 .. ' s'
+        return stop(run, 'stopped', 'timeout')
+    end
     local step = run.steps[run.step]
     -- (R29) DF's help window over the World screen (POPUP_WORLD): closed
     if world_screen() then
@@ -489,6 +585,8 @@ local function tick(run)
         end
         trail(run, 'ok', st)
         step_result(run, 'ok')
+        -- (0.107) what a step that worked led to (the messenger's own: in ai-mission-send-data)
+        if step.name == 'squads' or step.name == 'confirm' then shot(run, step.name) end
         if st.world then run.world_seen = true end
         run.step, run.acted, run.waited = run.step + 1, false, 0
         run.read_waited, run.read_tries = 0, nil
@@ -615,6 +713,11 @@ function goal_allowed(goal, s, levels)
         return true
     end
     if not GOALS[goal] then return false, 'unknown goal ' .. tostring(goal) end
+    if GOALS[goal].envoy then              -- (0.106 missions) the messenger's other errands: his switches, and theirs
+        if ENVOY_GOALS ~= true then return false, 'the messenger\'s goals besides Make contact are off (missions_other_goals)' end
+        if goal == 'request_peace' and s.peace == 'refuse' then return false, 'the Rules refuse peace' end
+        return goal_allowed('make_contact', s)
+    end
     if type(levels) ~= 'table' then return false, 'the Rules\' mission goals (ai-overseer-settings) could not be read' end
     local m = s.missions
     if m == nil then m = MISSIONS_DEFAULT end
@@ -730,7 +833,8 @@ function start(a)
             save_outcome(old)
         end)
         -- its World screen shut (only while on top: the player's windows stay)
-        pcall(close_world, nil, 0, function() end)
+        pcall(restore_pause, old, false)
+        pcall(close_world, nil, 0, function(closed) pcall(pause_due, closed) end)
     end
     if RUN then
         return {ok = false, waiting = true, error = 'a mission is being sent already (step ' .. tostring(RUN.step_name) .. ')'}
@@ -740,7 +844,7 @@ function start(a)
     local busy = player_busy()
     if busy then return {ok = false, waiting = true, error = 'the player is using the game: ' .. busy} end
     local mid
-    if goal == 'make_contact' then
+    if G.envoy then
         local why
         mid, why = messenger_home()
         if not mid then return {ok = false, rejected = true, error = why} end
@@ -771,7 +875,10 @@ function start(a)
     -- (0.105.47, live 17:09) the travellers must be able to walk off the
     -- map: the messenger, every member of the squads (lua/ai-mission-way.lua;
     -- the planner opens one of the AI's gates first). Unknown: not refused.
-    local way = travellers_way(goal == 'make_contact' and {mid} or nil, G.squads and squad_ids or nil)
+    local way = travellers_way(G.envoy and {mid} or nil, G.squads and squad_ids or nil)
+    if G.envoy and goal ~= 'make_contact' and not (way and way.known and type(way.blocked) == 'table') then
+        return {ok = false, waiting = true, error = 'whether the messenger can walk off the map could not be read'}
+    end
     if way and way.known and #way.blocked > 0 then
         return {ok = false, waiting = true, no_way_out = true, blocked = way.blocked,
                 error = #way.blocked .. ' traveller(s) can\'t walk off the map (a gate shut?): the mission waits'}
@@ -826,6 +933,7 @@ function leave_world(dry_run)
     if RUN then
         local old = RUN
         RUN = nil
+        pcall(restore_pause, old, false)
         pcall(function()
             old.why = 'dropped: the World screen was left by the overseer (nobody at the game)'
             old.result, old.reason, old.stopped_at = 'error', 'stale', old.step_name
@@ -834,7 +942,7 @@ function leave_world(dry_run)
     end
     LEAVE = {started = ms_now()}
     local leave = LEAVE
-    close_world(nil, 0, function(closed) leave.closed = closed end)
+    close_world(nil, 0, function(closed) leave.closed = closed; pcall(pause_due, closed) end)
     return {ok = true, screen = true, closing = true, on_top = world_on_top()}
 end
 
@@ -853,6 +961,7 @@ function status()
     end
     out.buttons = sorted_buttons()
     out.on = switch_on('make_contact') == true
+    out.row_ticks, out.other_goals, out.data_tick = ROW_TICKS == true, ENVOY_GOALS == true, DATA_TICK == true     -- (0.106 missions) action mission_opts
     local known = buttons()
     out.goals = {}
     for g, G in pairs(GOALS) do
@@ -860,8 +969,10 @@ function status()
         -- found by its word); `all_recorded`: a run can go to the confirm
         local stops
         for _, st in ipairs(steps_for(g)) do if not st.act then stops = st.name break end end
-        out.goals[g] = {button = known[G.button] ~= nil or G.words ~= nil, recorded = last_recorded(g),
-                        words = G.words ~= nil or nil, all_recorded = stops == nil}
+        if g == 'make_contact' or not G.envoy or ENVOY_GOALS then
+            out.goals[g] = {button = known[G.button] ~= nil or G.words ~= nil, recorded = last_recorded(g),
+                            words = G.words ~= nil or nil, all_recorded = stops == nil}
+        end
     end
     return out
 end

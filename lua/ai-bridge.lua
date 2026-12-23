@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.106.5'
+BRIDGE_VERSION = '0.107.0'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -272,6 +272,7 @@ BRIDGE_MODULES = {
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }
 -- the split-off modules that carry a version mark of their own
@@ -656,6 +657,10 @@ local function cmd_status()
         ok = true, in_fort = true, paused = df.global.pause_state,
         date = get_date(), run_ticks_remaining = remaining,
         events_waiting = #EVENT_QUEUE,
+        watch = (function()      -- (0.107.2) enemies in sight, dwarves bleeding...: a rise starts a cycle at once
+            local ok, v = pcall(function() return reqscript('ai-pace-watch').counts() end)
+            return ok and type(v) == 'table' and v or nil
+        end)(),
         -- in-game controls: the halt switch, and your answers to the co-pilot
         halted = st.is_halted(),
         decisions = st.decisions(),
@@ -865,6 +870,7 @@ for _, name in ipairs({'send_mission', 'trade_deal', 'open_trade', 'close_trade'
 end
 BATCH_NEVER.open_meeting = true   -- (0.105.47) drives a screen
 BATCH_NEVER.close_world = true    -- (0.105.48, K9) drives a screen over later frames
+BATCH_NEVER.send_envoy = true     -- (0.106 missions) as send_mission
 
 function cmd_batch(args)
     if not in_fort() then return NOT_IN_FORT end

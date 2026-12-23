@@ -10,7 +10,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-fort is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.106.5'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-fort'] = '0.107.0'   -- bumped with BRIDGE_VERSION
 
 -- DFHack's own work-order libraries (conditioned orders, e.g. smelting
 -- whenever bars run low). Only these ones.
@@ -250,9 +250,14 @@ end
 
 -- (0.105.12) Who may come into a location (DF's location screen): visitors
 -- allowed or not, at the fort's own site only, never a hospital
+-- (0.106 homes) non_citizens (optional): residents too, DF's "citizens only";
+-- `was` = {[id] = {visitors, non-citizens}} as they stood just before
 function act_location_access(a)
     if type(a.visitors) ~= 'boolean' or type(a.ids) ~= 'table' then
         return reject('location_access needs ids and visitors true|false')
+    end
+    if a.non_citizens ~= nil and type(a.non_citizens) ~= 'boolean' then
+        return reject('location_access: non_citizens is true or false')
     end
     local want = {}
     for _, v in ipairs(a.ids) do
@@ -267,10 +272,17 @@ function act_location_access(a)
         if want[b.id] then
             local t = df.abstract_building_type[b:getType()]
             if t ~= 'HOSPITAL' then
-                local okf, cur = pcall(function() return b.flags.VISITORS_ALLOWED end)
-                if okf and cur ~= a.visitors then
-                    if not a.dry_run then b.flags.VISITORS_ALLOWED = a.visitors end
+                local okf, cur, non = pcall(function() return b.flags.VISITORS_ALLOWED, b.flags.NON_CITIZENS_ALLOWED end)
+                if okf and (cur ~= a.visitors or (a.non_citizens ~= nil and non ~= a.non_citizens)) then
+                    if not a.dry_run then
+                        b.flags.VISITORS_ALLOWED = a.visitors
+                        if a.non_citizens ~= nil then b.flags.NON_CITIZENS_ALLOWED = a.non_citizens end
+                    end
                     table.insert(out.changed, b.id)
+                    if a.non_citizens ~= nil then
+                        out.was = out.was or {}
+                        out.was[tostring(b.id)] = {cur, non}
+                    end
                 end
             end
         end
@@ -685,8 +697,11 @@ function act_set_farm_crops(a)
     if a.drink ~= nil and type(a.drink) ~= 'boolean' then return reject('set_farm_crops: drink is true or false') end
     if a.thread ~= nil and type(a.thread) ~= 'boolean' then return reject('set_farm_crops: thread is true or false') end
     if a.variety ~= nil and type(a.variety) ~= 'boolean' then return reject('set_farm_crops: variety is true or false') end
+    if a.thread_plots ~= nil and not (type(a.thread_plots) == 'number' and a.thread_plots >= 1 and a.thread_plots <= 10) then
+        return reject('set_farm_crops: thread_plots is 1 to 10')      -- (0.107)
+    end
     local r = reqscript('ai-builder').set_farm_crops({drink = a.drink == true, thread = a.thread == true,
-                                                      variety = a.variety == true},
+                                                      variety = a.variety == true, thread_plots = a.thread_plots},
                                                      a.dry_run == true)
     if r.ok and not a.dry_run and plugin_enabled('autofarm') then
         dfhack.run_command_silent('disable', 'autofarm')

@@ -102,6 +102,13 @@ def syndromes_report(s: dict) -> dict | None:
     return sec
 
 
+def miasma_home(s: dict) -> int | None:
+    """(0.107.1) Miasma tiles where the dwarves live (the caverns' beasts rot too); None: unread."""
+    m = miasma_report(s)
+    n = m.get("living") if m else None
+    return n if isinstance(n, int) and not isinstance(n, bool) else None
+
+
 def miasma_report(s: dict) -> dict | None:
     m = _d(s.get("miasma"))
     if m.get("error") or not isinstance(m.get("tiles"), int):

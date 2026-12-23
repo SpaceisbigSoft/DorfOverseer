@@ -8,7 +8,7 @@
 -- names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-killers-cell is a part of ai-killers; run ai-killers') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-killers-cell'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-killers-cell'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, assign, burrow_named, changed, citizen, count_rooms, dead, free, in_zone, larder_by_name, larder_check, larder_low, let_out, mood_name, name_of, need, now_tick, other_in_zone, resident, restocking, save, taken_zones, zone_by_id = PART_LOCALS.U, PART_LOCALS.assign, PART_LOCALS.burrow_named, PART_LOCALS.changed, PART_LOCALS.citizen, PART_LOCALS.count_rooms, PART_LOCALS.dead, PART_LOCALS.free, PART_LOCALS.in_zone, PART_LOCALS.larder_by_name, PART_LOCALS.larder_check, PART_LOCALS.larder_low, PART_LOCALS.let_out, PART_LOCALS.mood_name, PART_LOCALS.name_of, PART_LOCALS.need, PART_LOCALS.now_tick, PART_LOCALS.other_in_zone, PART_LOCALS.resident, PART_LOCALS.restocking, PART_LOCALS.save, PART_LOCALS.taken_zones, PART_LOCALS.zone_by_id   -- (0.105.113) the hub's locals
 
@@ -177,7 +177,7 @@ function cell(o, dry)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 if not z then
                     local kind
-                    z, kind = cell_room(u.pos, taken)
+                    z, kind = cell_room(u.pos, taken, mood_name(u) == 'Berserk')
                     if not z then
                         out.error = 'no jail zone or free bedroom for a cell'
                     elseif not dry then
@@ -247,6 +247,51 @@ function cell(o, dry)
     end
     if out.error and #out.placed + #out.locked == 0 and #out.waiting + #out.stocking == 0 then out.ok = false end
     return out
+end
+
+-- (0.107.1) A dwarf gone berserk put into a cell now (ai-feat-safety, when no were
+-- vault was free): no burrow leads the insane, so the cell above waited for them for
+-- ever. The room is one with a door and nobody in it; the move is DFHack's teleport,
+-- as the moon cells'; the doors are locked by cell() once they stand in it. The other
+-- cells' list goes along whole (one left out is let go). true, or nil and why not.
+function hold_mad(u)
+    if mood_name(u) ~= 'Berserk' or dead(u) then return nil, 'not berserk' end
+    local okc, bound = pcall(function() return u.flags1.caged or u.flags1.chained end)
+    if not okc or bound then return nil, 'caged or chained' end
+    local uid = tostring(u.id)
+    local function ask()
+        local ids = {u.id}
+        for id in pairs(state().cells) do if id ~= uid then table.insert(ids, tonumber(id)) end end
+        local r = cell({units = ids, urgent = {u.id}}, false)
+        local c = state().cells[uid]
+        return c, c and c.zone and zone_by_id(c.zone), r
+    end
+    local d = state()
+    local c = d.cells[uid]
+    local z = c and c.zone and zone_by_id(c.zone)
+    if z and c.locked then
+        if in_zone(z, u.pos.x, u.pos.y, u.pos.z) then return true end
+        c.locked = false                                   -- got out: in again
+        save(d)
+    end
+    if not z then
+        local r
+        c, z, r = ask()
+        if not z then return nil, r and r.error or 'no cell' end
+    end
+    if not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then
+        if other_in_zone(z, u.id) then return nil, 'someone else in the cell' end
+        local spot = reqscript('ai-threats').cell_spot(z)
+        if not spot then return nil, 'no floor in the cell to stand on' end
+        pcall(function() reqscript('makeown').remove_from_conflict(u) end)
+        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        local ok, done = pcall(dfhack.units.teleport, u, spot)
+        if not ok or done == false then return nil, 'the move was refused' end
+        pcall(function() reqscript('ai-threats').drop_path(u) end)
+    end
+    c = ask()
+    if c and c.locked then return true end
+    return nil, 'in the cell, its doors not locked yet'
 end
 
 -- --- the report --------------------------------------------------------------

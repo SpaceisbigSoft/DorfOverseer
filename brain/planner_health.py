@@ -104,6 +104,10 @@ def _doctor_patient_rule(s: dict, proposals: list) -> None:
     h = _d(s.get("health"))
     sick = {p.get("id"): p for p in _l(h.get("patients"))
             if isinstance(p, dict) and (p.get("in_hospital") or _l(p.get("needs")))}
+    # (0.107.2 y2) nor one with a were's curse (it lives in a cell, and beds beside it are its prey)
+    for w in _l(_d(_d(s.get("threats")).get("were")).get("list")):
+        if isinstance(w, dict) and w.get("id") is not None and w["id"] not in sick:
+            sick[w["id"]] = {"id": w["id"], "name": w.get("name"), "cursed": True, "in_hospital": True}
     if not sick:
         return
     # (item5) B, 24 Nov: the chief medical dwarf, both surgeons and the doctor
@@ -129,7 +133,8 @@ def _doctor_patient_rule(s: dict, proposals: list) -> None:
                 post = str(_d(st).get("post") or "post").lower().replace("_", " ")
                 proposals.append(Proposal("doctor_patient", {"type": "vacate_post", "location_id": hosp["id"],
                                                              "unit_id": uid},
-                                          f"the hospital's {post}, {p.get('name') or uid}, is a patient"
+                                          f"the hospital's {post}, {p.get('name') or uid}, "
+                                          + ("carries a werebeast's curse" if p.get("cursed") else "is a patient")
                                           + (f" (needs {', '.join(map(str, _l(p.get('needs'))[:3]))})"
                                              if _l(p.get("needs")) else "")
                                           + ": the post goes to a healthy dwarf", 2))
@@ -338,13 +343,15 @@ def scholars_wanted(s: dict, lib: dict, cfg: dict) -> int:
     `library_scholar_per` citizens up to `library_scholars_max`, none below
     `library_scholar_min_citizens` (a small fort needs its hands) or while
     the library has no blank paper to write on (they research meanwhile, but
-    the post costs a worker)."""
+    the post costs a worker). (0.106 built) One without paper: thinking and
+    talking a subject over need none, and paper was the last thing in every
+    queue (5 Dec run: libraries in five forts for up to 15 seasons, no scholar)."""
     citizens = int(_d(s.get("dwarves")).get("total") or 0)
     if citizens < int(cfg.get("library_scholar_min_citizens", 20)):
         return 0
     blank = int(_d(lib.get("have")).get("paper") or 0) or int(lib.get("blank") or 0)
     if blank <= 0:
-        return 0
+        return int(cfg.get("built_scholar_without_paper", 0) or 0) if cfg.get("built_on", True) else 0
     return max(1, min(int(cfg.get("library_scholars_max", 3)), citizens // max(1, int(cfg.get("library_scholar_per", 30)))))
 
 
@@ -441,11 +448,15 @@ def _staff_rule(s: dict, cfg: dict, proposals: list) -> None:
     for e in order:
         if e.get("type") not in STAFF_POSTS or e.get("id") is None:
             continue
-        if e["type"] == "LIBRARY" and not (e.get("books") or _d(e.get("have")).get("paper")):
-            continue
         kinds = STAFF_POSTS[e["type"]]
+        if e["type"] == "LIBRARY" and not (e.get("books") or _d(e.get("have")).get("paper")):
+            kinds = ()                 # (0.106 built) no scribe yet; a scholar needs neither
         if e["type"] == "LIBRARY":
-            kinds = kinds + (("SCHOLAR",) if scholars_wanted(s, e, cfg) else ())
+            scribe = _d(_d(e.get("jobs")).get("SCRIBE"))
+            vacant = int(scribe.get("filled") or 0) < min(int(scribe.get("posts") or 0), STAFF_MAX["SCRIBE"])
+            paper = _d(e.get("have")).get("paper") or e.get("blank")
+            # (0.106 built) a scholar with no paper comes after the scribes' vacant posts
+            kinds = kinds + (("SCHOLAR",) if scholars_wanted(s, e, cfg) and (paper or not vacant) else ())
         missing = [k for k in kinds if k not in _d(e.get("jobs"))]
         if missing:
             hosp = e["type"] == "HOSPITAL"

@@ -24,6 +24,7 @@ from planner_cleanup import CLEANUP_ACTIONS, cleanup_journal, cleanup_words
 from planner_thirst import thirst_journal
 from planner_recovery import recovery_journal
 from planner_shopslots import shop_level_action
+from planner_slot_order import free as free_step, on as slots_on, send_together
 from planner_never import never_step   # (F2d) the player's "never" rules, read last before dispatch
 from planner_floors import floor_action, floor_outcome, not_on_floor_words
 from planner_floors import journal_hint as floor_journal_hint
@@ -147,6 +148,9 @@ def _outcomes_step(state: dict, memory, key: str) -> None:
             journal({"kind": "calibration", "fort": key, "date": state["date"], **back})
 
 
+MODE_READ: dict = {}     # (0.107.4) fort key -> the mode its settings last said
+
+
 def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | None = None,
               mode_override: str | None = None, tier: str = "daily") -> None:
     if controls is None:
@@ -163,6 +167,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         state["fps_low"] = controls["fps_low"]     # measured by the main loop (unattended)
     if isinstance(controls.get("fps_seen"), dict):
         state["fps_seen"] = controls["fps_seen"]   # (r9, B8) and what it judged by (kept in the saved states)
+    if controls.get("urgent_pace"):
+        state["urgent_pace"] = list(controls["urgent_pace"])    # (0.107.2) a cycle between two days: danger's answers only
     # (0.105.48, K9) nobody at the game (--unattended, or the keeper's DFAI_PIN):
     # the planner answers DF's meeting screen only then (planner_world)
     state["unattended"] = bool(controls.get("unattended") or os.environ.get("DFAI_PIN"))
@@ -232,6 +238,10 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # (r1g9) a fallen fort (no citizens left, no migrant wave coming), read
         # from the report as it came (normalize makes a failed section 0): said,
         # marked and its last report kept once; nothing is planned while it stands
+        raw_ = state.get("settings")
+        settings_failed = raw_ not in (None, []) and (not isinstance(raw_, dict) or "error" in raw_)      # (0.107.4) not "missing": an older bridge has none
+        if isinstance(raw_, dict) and raw_.get("mode") in MODES:
+            MODE_READ[key] = raw_["mode"]
         fallen_now = bool(autopilot) and fallen.note(state, key, memstore.fort_dir(key), say, journal)
         normalize(state)      # (13c) once, in place: the steps below read the sections as they are
         # (0.105.33 fix, runs) the report's date failed (normalize made it year
@@ -395,7 +405,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                          "scores": {k: v[0] for k, v in season_mod.score_options(state, memory, cfg).items()}})
             except Exception as e:  # noqa: BLE001  (a season's choice never stops the fort)
                 say(f"Season: no scripted choice ({type(e).__name__}: {e})")
-        if backend is not None and not fallen_now:
+        # (0.107.4) not between the days: the plan waits for the strategist's answer (minutes),
+        # and only danger's answers go then; the day's own cycle asks it
+        if backend is not None and not fallen_now and not state.get("urgent_pace"):
             def _review():
                 outcome = maybe_review(state, memory, bank, backend, bridge.version or {}, notes, proposals=proposals)
                 for line in outcome.say:
@@ -433,6 +445,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         proposals, learned_notes = cycle_step(memory, state, "learning_apply",
                                               lambda: learning.apply(proposals, memory, abs_tick(state))) or (proposals, [])
         notes += [n for n in learned_notes if n not in notes]
+        if state.get("urgent_pace"):
+            from urgent_pace import only_urgent
+            proposals = only_urgent(proposals)
         # (0.105.48, K6) select() guards each proposal itself; failing whole, the
         # responses to danger still go (the limits' exempt rules), the rest wait
         allowed, held = cycle_step(memory, state, "select", lambda: select(proposals, state, memory, cfg)) or (
@@ -444,12 +459,20 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         decisions = _d(controls.get("decisions"))
         settings = _d(state["settings"])
         mode = settings.get("mode") if settings.get("mode") in MODES else "autopilot"
+        unread = False
+        if settings_failed:
+            # (0.107.4) the settings didn't come this time: the mode last read stands (the empty
+            # default read as "autopilot", so an advisor's fort was acted on). Never read since the
+            # start: nothing is done while somebody may be at the game who asked for advice only
+            mode = MODE_READ.get(key, "autopilot")
+            unread = key not in MODE_READ and not state.get("unattended")
         if mode_override in MODES:
-            mode = mode_override      # scenario runs play unattended: nobody to ask
-        acting = autopilot and not stopped and not halted and mode != "advisor"
+            mode, unread = mode_override, False      # scenario runs play unattended: nobody to ask
+        acting = autopilot and not stopped and not halted and mode != "advisor" and not unread
         to_save = autopilot           # a dry run never writes into the save
         why_not = ("halted in the game" if halted else "STOP file present" if stopped
-                   else "advisor mode: suggesting only" if mode == "advisor" else "")
+                   else "advisor mode: suggesting only" if mode == "advisor"
+                   else "your settings couldn't be read" if unread else "")
         say(f"{date_str(state)}: {len(proposals)} proposal(s), {len(allowed)} allowed"
             + (f" [{why_not}: not acting]" if autopilot and why_not else ""))
         todo = [n[len(NEEDS_YOU):] for n in notes if n.startswith(NEEDS_YOU)]
@@ -465,7 +488,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # (0.104.0) how long each Needs you and failing-rule line has stood (the run check)
         health_check.track_standing(key, todo, notes, abs_tick(state))
         show_changed(key, [f"  NEEDS YOU: {n}" for n in todo] + [f"  note: {n}" for n in notes]
-                     + [f"  held: {h}" for h in held])
+                     + [f"  held: {h}" for h in held],
+                     **({"keep": True} if state.get("urgent_pace") else {}))
 
         if acting:
             push_culture(bridge, state, memory)
@@ -476,11 +500,12 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         results = []
         looked: set = set()          # (0.105.33) the answers read this cycle (only these are acknowledged)
         no_answer = False            # (0.104.138) an action the game didn't answer: the rest wait
+        together = None              # (0.107.3) the settings' answers: one call for them all, at the first one's turn
         try:
             for p in allowed:
                 floor_forget_sent()           # (r3 V4) no hint left over from an earlier send that never reached its line
                 r = None
-                if no_answer and acting:
+                if no_answer and acting and id(p) not in (together or {}):
                     say(f"  held: {short(p.action)} (the game didn't answer the last action; next cycle)")
                     continue
                 if acting and mode == "copilot" and is_big(p.action):
@@ -530,7 +555,14 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         # was: r = bridge.act(shop_level_action(p.action, state))   (two tests look for that text)
                         # (0.105.54) a workshops level: a standing level first, a new one planned for several
                         # (layout B) every level with its floor hint; p.action itself stays the proposal's
-                        r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))
+                        if together is None and slots_on(cfg) and free_step(p):
+                            together = send_together(bridge, [q for q in allowed
+                                                              if not (mode == "copilot" and is_big(q.action))])
+                        r = (together or {}).get(id(p))
+                        if isinstance(r, DFHackError):
+                            raise r
+                        if r is None:
+                            r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))
                     except BridgeError as e:
                         r = {"ok": False, "error": str(e)}
                         r.update(refusal_target(getattr(e, "reply", None)))   # (F2b) its site: the attempt ledger
@@ -675,6 +707,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             f0 = _d(state.get("fort"))
             revive.write_last_fort((bridge.version or {}).get("df_path"), f0.get("save_dir"), key,
                                    world=f0.get("world"), run=f0.get("fort_run"))
+            memstore.keep_bridge_file((bridge.version or {}).get("df_path"), "mission-send.json", key)
         except Exception:  # noqa: BLE001
             pass
         if controls.get("unattended") and not controls.get("no_backup"):

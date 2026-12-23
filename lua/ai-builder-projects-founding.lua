@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-founding'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-founding'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local find = PROJECTS_PART_LOCALS.find
@@ -157,6 +157,45 @@ function has_staircase()
         return sh == 'STAIR_DOWN' or sh == 'STAIR_UPDOWN'
     end
     return false
+end
+
+-- (0.107 firstyear) The fort's own staircases when none is within 10 tiles of where the
+-- dwarves are (find_stairs): the AI's first shaft, a stair beside the wagon, the stairs its
+-- levels were dug from. F, 5 Dec: dwarves out gathering on day 15, then 26 days in the
+-- shelter west of the stairs, "no staircase found where the dwarves live" each time: its
+-- first workshops stood 65 days after the other forts'. Only a stair a dwarf can walk to
+-- (one walking area with a citizen). In find_stairs's shape, count 0; nil when none.
+function known_stairs(list)
+    local groups, by_z, busiest = {}, {}, nil
+    for _, p in ipairs(citizen_positions()) do
+        local g = walk_group(p.x, p.y, p.z)
+        if g > 0 then groups[g] = true end
+        by_z[p.z] = (by_z[p.z] or 0) + 1
+        if not busiest or by_z[p.z] > by_z[busiest] then busiest = p.z end
+    end
+    local out, seen = {}, {}
+    local function try(x, y, z)
+        x, y, z = math.tointeger(tonumber(x)), math.tointeger(tonumber(y)), math.tointeger(tonumber(z))
+        if not (x and y and z) or seen[x * 100000 + y] or not stair_shape(x, y, z) then return end
+        local zt, zb = stair_run(x, y, z)
+        for zz = zt, zb, -1 do
+            if groups[walk_group(x, y, zz)] then
+                seen[x * 100000 + y] = true
+                table.insert(out, {x = x, y = y, z_top = zt, z_bottom = zb, count = 0, len = zt - zb,
+                                   k = x * 100000 + y, citizen_z = busiest, bottom_shape = stair_shape(x, y, zb)})
+                return
+            end
+        end
+    end
+    local f = founded_site()
+    if f then try(f.x, f.y, f.z) end
+    local c = stair_near_center()
+    if c then try(c.x, c.y, c.z) end
+    for _, p in ipairs(list or {}) do
+        if #out >= STAIRS_TO_TRY then break end
+        if type(p) == 'table' and p.phase ~= 'cancelled' and type(p.stair) == 'table' then try(p.stair.x, p.stair.y, p.z) end
+    end
+    return #out > 0 and out or nil
 end
 
 function found_fort(dry_run, wide)

@@ -66,7 +66,7 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     keep_trinkets = acq >= cfg["needs_note_at"] and isinstance(nd.get("trinkets"), int) and nd["trinkets"] < acq
     # (0.106) goods_more: the surplus meals and spare armour the terms sell
     more = int(tr.get("goods_more") or 0) if TERMS.enabled(cfg) and not mood_only else 0
-    if cs and (tr.get("goods") or 0) + more > 0:
+    if cs and (tr.get("goods") or 0) + more > 0 and not TERMS.dealt(tr, cs, cfg):     # (0.107) one deal a visit
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only
@@ -137,9 +137,13 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     # unloading" (C 11, E 11 in 3.5 h)
     if (here and trader.get("at_depot") and not screen.get("open") and trader.get("can_open")
             and trader.get("fresh", True) and not trader.get("unloading")):
-        proposals.append(Proposal("open_trade", {"type": "open_trade"},
-                                  f"{'the broker' if not trader.get('anyone') else 'a trader'} is at the depot with "
-                                  f"the caravan from {cs[0].get('civ')}: open the trade screen", 2))
+        late = TERMS.goods_wait(s, tr, cfg, memory)          # (0.107) what pays for the deal is there first
+        if late:
+            notes.append(f"the caravan from {cs[0].get('civ')} waits at the depot: {late}")
+        else:
+            proposals.append(Proposal("open_trade", {"type": "open_trade"},
+                                      f"{'the broker' if not trader.get('anyone') else 'a trader'} is at the depot with "
+                                      f"the caravan from {cs[0].get('civ')}: open the trade screen", 2))
     if screen.get("ready") and (not hermit or mood_only):
         if mood_only:
             from planner_moods import mood_trade_wants

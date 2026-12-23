@@ -44,6 +44,7 @@ def watch_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on},
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
+    inside = [x for x in inside if not x.get("mad")]     # (0.107.1: berserk, in there for good)
     if not inside:
         return
     over = in_danger(phase_now(s)) is False or v.get("danger") is False      # (either one read)
@@ -80,8 +81,34 @@ def fight_filter(s, ctx, proposals, notes) -> None:
         were_fight_filter(s, ctx.cfg, proposals, notes)
 
 
+def journal(s, memory) -> list:
+    """(0.107.1) The game watcher's own log (who was walled in, let out, a wall or lock gone)
+    into the journal, each line once. It forgets on a restart of the game; here it stays."""
+    rows = [x for x in _l(watch_of(s).get("log")) if isinstance(x, dict) and isinstance(x.get("tick"), int)]
+    ext = getattr(memory, "ext", None)
+    if not rows or not isinstance(ext, dict):
+        return []
+    b = ext.setdefault("weres", {})
+    last, said = b.get("log_tick"), _l(b.get("log_said"))
+    top = max(x["tick"] for x in rows)
+    if not isinstance(last, int) or last > top + 100800:          # (an older save of the same fort: its own again)
+        last, said = -1, []
+    out = []
+    for x in rows:
+        key = f"{x.get('what')}|{str(x.get('text'))[:80]}"
+        if x["tick"] < last or (x["tick"] == last and key in said):
+            continue
+        out.append({"kind": "weres", "at": x["tick"], "phase": x.get("phase"), "what": x.get("what"),
+                    "text": str(x.get("text") or "")[:200]})
+    if out:
+        now = [f"{x['what']}|{x['text'][:80]}" for x in out if x["at"] == top]
+        b["log_tick"], b["log_said"] = top, ((said if top == last else []) + now)[-12:]
+    return out
+
+
 FEATURE = {
     "name": "weres",
+    "journal": journal,
     "config": CONFIG,
     "rules": [("safety", watch_rule), ("needs", vault_rule), ("filter", fight_filter)],
     "classes": {"weres_watch": "defence", "were_vault": "defence", "vault_open": "survival"},

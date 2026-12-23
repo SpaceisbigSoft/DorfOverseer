@@ -335,7 +335,7 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                                   f"({free} free)", 5, True))
     if kind == "mixed":
         weapons = n - (n + 1) // 2
-        have = int(kz.get("trap_weapons") or 0) + queued(s, {"metal_trap_blades"})
+        have = int(kz.get("trap_weapons") or 0) + queued(s, {"metal_trap_blades", "wooden_trap_balls"})
         if have < weapons:
             metal = _best_metal(s, weapons - have)
             if metal and _has_shop(_d(s.get("buildings")), "MetalsmithsForge"):

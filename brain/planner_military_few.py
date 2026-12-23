@@ -1,0 +1,170 @@
+"""planner_military_few (0.107 x3): what one or two armed soldiers are for.
+
+`min_squad_to_fight` (3) kept a small fort's guard out of everything but a lone
+intruder with nobody else about: four goblins behind the shut gate and the fifth
+inside among the dwarves (B on the bench, 23 Dec, run 2940: "1 enemies can reach
+the dwarves and no squad has 3+ armed soldiers to send"), and two armed soldiers
+went on training.
+
+- Enemies INSIDE (never a great danger, a flier, a fire breather, a destroyer):
+  the few go when the odds are even (planner_matchup's numbers, only weapons in
+  hand counted), or at `gear_few_rescue` while one stands on a dwarf: he dies if
+  nobody comes.
+- Otherwise they stand at the choke between the danger and the civilians' shelter
+  (planner_shelter's post), or in the shelter while the alarm is up: whoever comes
+  through meets them one at a time. They never go out.
+- The insane are no target here: only rows of others_on_map come in."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, player_rules
+from planner_gear_state import on
+
+__all__ = ["CONFIG", "few_rule", "guards_in", "guards_at_beast", "in_hand"]
+
+CONFIG = {
+    "gear_few_on": True,        # one or two armed soldiers fight inside at fair odds, else hold the choke
+    "gear_few_odds": 1.0,       # their strength against the enemies inside
+    "gear_few_rescue": 0.5,     # ...while one of these stands on a dwarf
+    "gear_few_near": 5,         # tiles to the nearest dwarf
+    "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
+}
+
+
+def in_hand(q: dict) -> int:
+    """Soldiers who can fight now (a weapon in hand; an older bridge: given)."""
+    from planner_muster import ready_n
+    return ready_n(q)
+
+
+def _near(t: dict, tiles) -> bool:
+    d = t.get("distance_to_nearest_dwarf")
+    return bool(t.get("attacking")) or (isinstance(d, (int, float)) and not isinstance(d, bool) and d <= tiles)
+
+
+def _plain(t) -> bool:
+    return isinstance(t, dict) and not any(t.get(k) for k in ("great_danger", "flier", "fire_breather", "destroyer"))
+
+
+def two_at_the_beast(s: dict, memory, cfg: dict, q: dict, ids: list, names: str, proposals: list) -> bool:
+    """One of the fort's own changed into a beast, among the civilians: every one it
+    bites is the next (13 dead in F). Two armed soldiers are sent, not the bare-handed
+    ones beside them, who would only be bitten. (Never the insane: `ids` are weres.)"""
+    if not on(cfg, "gear_few_on") or in_hand(q) < 2:
+        return False
+    from planner_muster import _spot
+    at = _spot(s, memory, cfg, proposals)
+    if not at:
+        return False
+    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids, "stay_at": at},
+                              f"{names}: the {in_hand(q)} armed of {q.get('name') or 'the squad'} go, the others stay "
+                              "at the post without a weapon", 0, guard=True))
+    return True
+
+
+def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recalled: set, proposals: list) -> None:
+    """(0.107.3) Enemies INSIDE while a siege stands outside: every squad able to fight
+    is on the gate guard's order (a burrow by the gate), and the kill orders skip a
+    guard: 52 soldiers stood at the shut gate while two goblins killed behind them
+    (A's fort of autumn 253, played on). The strongest guards go, as few as match the
+    ones inside beside the squads already on them; the others keep the gate, and
+    theirs is taken up again when the inside is clear (_gate_guard_rule)."""
+    from planner_matchup import matchup
+    from planner_military_threats import _players
+    if not on(cfg, "gear_guards_in_on") or not ins:
+        return
+    sent = {p.action.get("squad_id") for p in proposals if p.action.get("type") == "squad_orders"
+            and set(ins) & set(_l(p.action.get("kill")))}
+    there = [q for q in squads if q.get("id") in sent or (
+        q.get("ai_orders") and not q.get("guarding") and set(ins) & set(_l(q.get("kill_ids"))))]
+    rows = [threats[i] for i in ins]
+    names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
+    guards = sorted((q for q in squads if q.get("guarding") and q.get("id") not in recalled | sent
+                     and not _players(q) and not int(q.get("parched") or 0) and in_hand(q) > 0),
+                    key=lambda q: (-in_hand(q), -int(q.get("members") or 0), q["id"]))
+    for q in guards:
+        if there and matchup(rows, there, inside=True)[0] >= float(cfg.get("gear_few_odds", 1.0)):
+            return
+        there.append(q)
+        proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:50]},
+                                  f"{len(ins)} enemies inside the fort ({names}) behind the gate guard: "
+                                  f"{q.get('name') or 'the squad'} leaves the gate for them", 0))
+
+
+def guards_at_beast(cfg: dict, squads: list) -> list:
+    """(0.107.3) One of the fort's own changed into a beast inside and no other squad
+    free: the gate guards, all but one (the only one goes too). Never one with no
+    weapon in hand (only bitten); the parched last."""
+    from planner_military_threats import _players
+    if not on(cfg, "gear_guards_in_on"):
+        return []
+    g = [q for q in squads if q.get("guarding") and not _players(q)]
+    armed = sorted((q for q in g if in_hand(q) > 0),
+                   key=lambda q: (int(q.get("parched") or 0) > 0, -in_hand(q), q["id"]))
+    return armed[:max(1, len(g) - 1)]
+
+
+def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, inside: set,
+             proposals: list, notes: list) -> bool:
+    """No squad has `min_squad_to_fight` armed and `targets` can reach the
+    dwarves: what the few do. True: said here (no other note needed)."""
+    if not on(cfg, "gear_few_on"):
+        return False
+    from planner_military_threats import _players
+    few = [q for q in squads if q.get("id") is not None and in_hand(q) > 0 and not _players(q)
+           and not q.get("guarding") and not int(q.get("parched") or 0)]
+    # (0.107.3) one after a beast among the dwarves stays on it (_hazard_rules sent it): called to the choke
+    # here and sent back there, a cycle each
+    from planner_military_weres import live_kills, were_ids
+    beasts = were_ids(s)
+    if any(beasts & set(live_kills(s, q)) for q in few):
+        few = [q for q in few if not beasts & set(live_kills(s, q))]
+        if not few:
+            notes.append("the few armed are after the beast inside: nobody else to hold the choke")
+            return True
+    if not few:
+        return False
+    n = sum(in_hand(q) for q in few)
+    ins = [i for i in targets if i in inside and _plain(threats.get(i))]
+    # a great one or a flier among those inside: no fight of two men
+    if ins and not any(i in inside and i not in ins for i in targets):
+        from planner_matchup import matchup
+        from planner_muster import held_view
+        rows = [threats[i] for i in ins]
+        names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
+        ratio = matchup(rows, [held_view(q) for q in few], inside=True)[0]
+        # (0.107.3) or the few are on them already: a goblin stepping from 5 tiles to 6 off a dwarf turned
+        # them back to the choke, and at 5 out again
+        near = any(_near(t, cfg.get("gear_few_near", 5)) for t in rows) or any(
+            q.get("ai_orders") and set(ins) & set(_l(q.get("kill_ids"))) for q in few)
+        if ratio >= float(cfg.get("gear_few_rescue" if near else "gear_few_odds", 1.0)):
+            for q in few:
+                # on them already, and on nobody outside (one on the list too: it would go out after him)
+                have = set(live_kills(s, q))
+                if have and have <= set(ins) and (set(ins) <= have or len(have) >= 10):
+                    continue
+                proposals.append(Proposal(
+                    "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:10]},
+                    f"{names} inside the fort{' and close to a dwarf' if near else ''}: the {n} armed soldier(s) there "
+                    f"are go ({ratio:.1f} to 1), nobody waits for a full squad", 0))
+            return True
+    from planner_shelter import plan_ready, squad_station_spot
+    spot = squad_station_spot(s, cfg, proposals) if plan_ready(s) else None
+    at = {k: spot[k] for k in ("x", "y", "z")} if spot else None
+    if at:
+        go = [q["id"] for q in few if _d(q.get("stationed")) != at]
+    elif (s.get("civ_alert") is True and s.get("civ_alert_ready") is True
+          and player_rules(s).get("squads_shelter", True) and not plan_ready(s)):
+        go = [q["id"] for q in few if not q.get("sheltering")]
+    else:
+        return False
+    where = f"the choke at x{at['x']} y{at['y']} z{at['z']}" if at else "the shelter's way in"
+    if go:
+        proposals.append(Proposal("shelter_squads", dict({"type": "shelter_squads", "squads": go},
+                                                         **({"station": at} if at else {})),
+                                  f"{len(targets)} enemies can reach the dwarves, {n} soldier(s) armed: too few to go "
+                                  f"out, they hold {where} before the civilians", 0))
+    notes.append(f"{len(targets)} enemies can reach the dwarves and only {n} soldier(s) hold a weapon: they hold {where} "
+                 "(nobody goes out), the squads are filled and armed meanwhile")
+    return True

@@ -109,7 +109,7 @@ def _():
     assert PA.item_held(m, fort(44 * 1.05), ITEM)["k"] == "streak"
 
 
-@test("a fast fort (fps 15, a game day in 80 s): the first hold is an hour of real time at least")
+@test("a fast fort (fps 15, a game day in 80 s): the first hold is an hour of real time, a game month at most (0.107.2)")
 def _():
     m = Memory()
     asked = 0
@@ -118,7 +118,7 @@ def _():
         asked += len(allowed)
     assert asked == 3, asked
     rec = A.ledger_book(m)[A.attempt_key({"type": "display_artifact", "item_id": ITEM, "building_id": PED})]
-    assert rec["u"] - rec["at"] == 15 * 60 * 60, rec
+    assert rec["u"] - rec["at"] == 28 * 1200, rec
 
 
 @test("the ledger's own held line is not said beside the rule's (said once); the hold's line names the item")

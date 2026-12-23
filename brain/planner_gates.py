@@ -519,6 +519,16 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
                                               "2 mechanisms to link the AI gate lever to a drawbridge", 4,
                                               is_order=True))
                 continue
+            # (0.107.1) the report counts the free ones: none asked of the bridge while they are
+            # short (23 Dec: 18 of 28 links refused so in six forts)
+            free = _d(s.get("entrances")).get("free_mechanisms")
+            if isinstance(free, int) and not isinstance(free, bool) and free < 2:
+                if not queued(s, {"mechanisms"}):
+                    proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms",
+                                                             "amount": 2 - free},
+                                              f"{2 - free} mechanism(s) to link the AI gate lever to its gate "
+                                              f"({free} free)", 4, is_order=True))
+                return
             off = _d(s.get("map")).get("elevation_offset")
             elev = (e.get("z") or 0) + (off if isinstance(off, int) else 0)
             proposals.append(Proposal("gate_lever", {"type": "link_lever", "lever_id": lever["id"],

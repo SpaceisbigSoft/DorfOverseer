@@ -526,6 +526,14 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                       f"{hp['resting']} wounded dwarves resting and the hospitals have "
                                       f"{hp['have']} beds for {hp['citizens']} dwarves (the fort wants {hp['want']}): "
                                       f"another hospital with {hp['beds']} beds", 1))
+    # (0.107.2 y2) the first hospital of a small fort, before storage, barracks and halls
+    from planner_hospital_beds import first_hospital_due
+    if (can_use("stocks") and len(open_) < (pr.get("max_open") or 2)
+            and player_rules(s)["levels"].get("hospital", True) and first_hospital_due(s, cfg)):
+        beds = first_hospital_due(s, cfg)
+        proposals.append(Proposal("build", {"type": "start_project", "kind": "hospital", "beds": beds},
+                                  f"no hospital for {int(_d(s.get('dwarves')).get('total') or 0)} dwarves, every one "
+                                  f"with a bed: a small one with {beds} beds before the first wounded", 2))
     # (0.103.8) dwarves waiting for care with no hospital: a hospital with a
     # slot of its own (Enxah: the chief medical dwarf waited 252 days, 4
     # infected wounds, while a tomb level and a workshops level held both slots)

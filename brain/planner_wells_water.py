@@ -28,6 +28,15 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
     if not lids:
         return
     where = lambda x: f"x{x.get('x')} y{x.get('y')} elevation {x.get('elevation')}"
+    # (0.107.4) a shaft begun before the siege is not opened into its cavern during it,
+    # unless dwarves are dying of thirst with no other water
+    siege = ""
+    if any(x.get("held") for x in lids):
+        from planner_way_out import shut_in_by_enemies
+        siege = shut_in_by_enemies(s, PLANNER_CONFIG, memory)
+        thirst = int(_d(s.get("dwarves")).get("needs_medical_care") or 0) + int(_d(s.get("society")).get("parched") or 0)
+        if siege and thirst and not usable_wells(s) and not water_zones_usable(s):
+            siege = ""
     # the stair lid, where the gate can't be built
     # (K48-K4b, A4 12) an open lid over a shaft still being dug is left unlocked (the miners' way)
     todo = [x for x in lids if x.get("gate") == "none_possible" and x.get("state") in ("none", "open")
@@ -113,7 +122,11 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
             if x.get("held") and not (x.get("hatch_covers") or 0):
                 pool -= 2                    # (0.105.4 review) waits for a hatch cover (ordered above)
                 continue
-            if pool >= 2:
+            # (0.107.2 y2) once broken through, the hatch goes on whatever the mechanisms (23 Dec: they
+            # went to other work and the shaft stood open to Cavern1 for five weeks)
+            if x.get("held") and siege:
+                notes.append(f"the cavern well at {where(x)}: not opened into the cavern while the fort is shut in ({siege})")
+            elif pool >= 2 or not x.get("held"):
                 ok_gates.append(x)
                 pool -= 2
     build = [] if danger else ok_gates
@@ -142,6 +155,10 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
                 else:
                     why = "no danger near the cavern well now: open its shaft again"
             proposals.append(Proposal("well_shaft", {"type": "well_shaft", "close": bool(danger)}, why, 3))
+    if siege:                                # (0.107.4) a call for another well's gate doesn't break this one through
+        for p in proposals:
+            if _d(p.action).get("type") == "well_shaft":
+                p.action["hold_break"] = True
     mech = free_stock(s, "mechanisms")
     far_at = _d(s.get("stocks")).get("mechanisms_unwalkable_at")
     if far_at:                                                    # (0.104.156)
@@ -361,7 +378,13 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             act["tunnel"] = int(cfg["cistern_tunnel_max"])
         if "far_reach" in _far_args(cfg):   # (0.105.38; review: 0 sent too, far sources off)
             act["far_reach"] = _far_args(cfg)["far_reach"]
+        if cfg.get("built_cistern_again") is False or cfg.get("built_on") is False:   # (0.106 built) a level cut short passed over, as before
+            act["again"] = False
         return act
+    from planner_water_facts import cistern_again_why
+    due = w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]
+    # (0.106 built) the cistern alone, while the whole survey is not due or its real hours run
+    alone = "" if due and real_wait <= 0 else cistern_again_why(s, memory, cfg)
     if w.get("scanning"):
         act = survey()
         # (r2h1, A4 B3) a longer slice while the survey runs: a 288x288x194
@@ -369,13 +392,18 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         sl = cfg.get("h1_water_slice_seconds")
         if isinstance(sl, (int, float)) and not isinstance(sl, bool) and sl > 0:
             act["seconds"] = float(sl)
+        # (0.107.1) a new season's survey: upkeep, the last one's findings stand meanwhile
         proposals.append(Proposal("water", act,
-                                  "the water survey goes on (a slice a cycle, so the game doesn't stall)", 7))
-    elif (w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]) and real_wait > 0:
+                                  "the water survey goes on (a slice a cycle, so the game doesn't stall)",
+                                  8 if isinstance(tick, int) and not w.get("none") else 7))
+    elif alone:
+        proposals.append(Proposal("water", {**survey(), "cistern": True},
+                                  f"the cistern planned again on the last survey's water, a slice a cycle: {alone}", 7))
+    elif due and real_wait > 0:
         notes.append(f"the water survey is due by game time, but the last whole survey was under "
                      f"{survey_hours(cfg):g} real hours ago: the next in about {int(real_wait // 60) + 1} real "
                      "minutes (each survey stalls the game a little)")
-    elif w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]:
+    elif due:
         proposals.append(Proposal("water", survey(),
                                   "survey the water near the fort (rivers, pools, caverns, aquifer, magma)", 7))
     elif w.get("waters_pending") is True and (not isinstance(w.get("near_tick"), int)

@@ -8,7 +8,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-duty is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, gear, save_shelter_marks, order_tick, is_guard_order, is_ai_order = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.report_units, MILITARY_PART_LOCALS.gear, MILITARY_PART_LOCALS.save_shelter_marks, MILITARY_PART_LOCALS.order_tick, MILITARY_PART_LOCALS.is_guard_order, MILITARY_PART_LOCALS.is_ai_order   -- (r8) the hub's locals
 
@@ -233,6 +233,12 @@ end
 -- Not to sleep in: soldiers keep their bedrooms.
 BARRACKS_FLAGS = 2 + 4 + 8        -- squad_use_flags: train, indiv_eq, squad_eq
 
+-- (0.107 x3) the AI's training ground on a hall's floor (ai-feat-gear gear_drill_zone)
+local function is_drill(b)
+    local ok, yes = pcall(function() return b.name == 'AI drill' end)
+    return ok and yes or nil
+end
+
 function barracks_report()
     local out = {}
     local okl, list = pcall(function() return df.global.world.buildings.other.ZONE_BARRACKS end)
@@ -241,7 +247,7 @@ function barracks_report()
         pcall(function()
             for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
         end)
-        table.insert(out, {id = b.id, squads = squads})
+        table.insert(out, {id = b.id, squads = squads, drill = is_drill(b)})
     end
     if #out == 0 then
         -- (older DFHack: no ZONE_BARRACKS list) any civzone of the barracks type
@@ -250,7 +256,7 @@ function barracks_report()
                 if b.type == df.civzone_type.Barracks then
                     local squads = {}
                     for _, info in ipairs(b.squad_room_info) do table.insert(squads, info.squad_id) end
-                    table.insert(out, {id = b.id, squads = squads})
+                    table.insert(out, {id = b.id, squads = squads, drill = is_drill(b)})
                 end
             end
         end)
@@ -290,11 +296,12 @@ function assign_barracks(squad_id, zone_id, dry_run)
     end
     if dry_run then return {ok = true, dry_run = true} end
     -- an archery range: to train there only
-    local flags = range and 2 or BARRACKS_FLAGS
+    local only = range or is_drill(zone)       -- (0.107 x3) nor is gear kept on a training ground
+    local flags = only and 2 or BARRACKS_FLAGS
     local ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id, flags)
     if not ok then
         ok, err = pcall(dfhack.military.updateRoomAssignments, squad_id, zone_id,
-                        range and {train = true} or {train = true, indiv_eq = true, squad_eq = true})
+                        only and {train = true} or {train = true, indiv_eq = true, squad_eq = true})
     end
     if not ok then return {ok = false, error = 'the game refused: ' .. tostring(err):sub(1, 160)} end
     for _, info in ipairs(zone.squad_room_info) do

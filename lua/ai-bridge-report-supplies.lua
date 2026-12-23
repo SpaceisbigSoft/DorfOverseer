@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-supplies is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-supplies'] = '0.106.5'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-supplies'] = '0.107.0'   -- bumped with BRIDGE_VERSION
 
 local inc, usable = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.usable
 
@@ -339,9 +339,7 @@ function get_supplies()
     -- (0.104.80) nest boxes: built ones, and free ones to build
     out.nest_boxes, out.nest_box_items = 0, 0
     pcall(function()
-        for _, b in ipairs(df.global.world.buildings.all) do
-            if b:getType() == df.building_type.NestBox then out.nest_boxes = out.nest_boxes + 1 end
-        end
+        out.nest_boxes = #report_buildings(df.building_type.NestBox)      -- (0.106 speed) the report's one walk
     end)
     -- (13c) the tools, once: nest boxes, empty large pots, wheelbarrows and
     -- blank quires (no writing on them)

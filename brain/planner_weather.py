@@ -150,7 +150,7 @@ def _short(cfg) -> bool:
 
 def _hold(cfg, short: str, usual: str):
     """(0.106) The keep-in's hold in real seconds: `usual`, or with
-    `alarm_weather_on` (off by default) the `short` one: the weather is read
+    `alarm_weather_on` (on since 0.107) the `short` one: the weather is read
     each report, and one that shows no evil weather is a fact, not a silence
     (an unread one never gets here: _weather_rules)."""
     from feature_part import call
@@ -222,7 +222,8 @@ def _cap_run_out(wa: dict, s: dict, now, cfg: dict) -> bool:
         return False
     if (now - since) // TICKS_PER_DAY < _c(cfg, "weather_alarm_max_days"):
         return False
-    return wall_now(s) - sw_ >= _c(cfg, "weather_cap_min_s")
+    from real_hold import hold_s
+    return not hold_s(_c(cfg, "weather_cap_min_s"), s, days=8).left(wall_now(s) - sw_, now - since)
 
 
 def _spell(memory) -> dict:

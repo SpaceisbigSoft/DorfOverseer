@@ -122,6 +122,8 @@ LOOK = {
                       "precondition before proposing and back off (planner_refusal_streak)",
     "stalled_wait": "a step that answers 'waiting' with the very same message for a long time: it is stuck, "
                     "not progressing (the stuck sweep should see it), or it is asked too often while it waits",
+    "never_built": "a building ordered and still not standing, its blocker named: find the rule that should "
+                   "supply it, or stop ordering it where it can't be had",
     "quiet": "a target unmet while its rule stays quiet: find why the owning rule doesn't act "
              "(a guard, a cooldown, a missing report field)",
     "deaths": "citizens dying of one class: read the killers' lines and the rules that should have "
@@ -340,6 +342,8 @@ def detect_fort(fort: str, rows: list, keeper_lines: list | None = None) -> list
             hits.append(_hit("quiet", rule, target, f"{target[:110]} ({rule} quiet)", [t for t, _ in xs],
                              [f"{t.strftime('%Y-%m-%d %H:%M:%S')} | {fort} | {ln[:200]} | " for t, ln in xs[-EVIDENCE:]],
                              fort))
+    from built_inbox import inbox_hits           # (0.106 built) ordered and never built
+    hits += inbox_hits(fort, rows)
     return _combine(hits)
 
 

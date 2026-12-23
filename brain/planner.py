@@ -450,6 +450,11 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
                             notes.append("mandate for high boots: not enough weapon-grade metal bars (2 a boot): "
                                          "made once the smelters have them, else the mandate lapses")
                             continue
+                elif not recipe:
+                    from planner_years import mandate_recipe      # (0.107)
+                    recipe, metal = mandate_recipe(m, s, cfg, notes)
+                    if recipe == "":
+                        continue
                 if not recipe:
                     notes.append(f"mandate for {item} has no approved recipe yet")
                     continue

@@ -46,7 +46,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import AGENDA_THEMES, LOOP_EXEMPT, Proposal, player_rules
-from planner_labor import trees_this_year
+from planner_labor import trees_this_year, wood_need
 
 __all__ = ["_cavern_logging_rule", "_grove_rule", "caverns_watched", "forestry_line"]
 
@@ -67,15 +67,15 @@ def caverns_watched(s: dict) -> tuple[bool, str]:
     ops = [o for o in _l(_d(th.get("openings")).get("list")) if isinstance(o, dict)]
     if not ops:
         return False, "no known way into the caverns"
-    bare = [o for o in ops if o.get("building") not in ("Door", "Hatch") or o.get("built") is False]
+    bare = [o for o in ops if o.get("building") not in ("Door", "Hatch") or o.get("built") is not True]      # (0.106: unread is not built)
     if bare:
         return False, f"{len(bare)} way(s) into the caverns without a door or hatch"
     return True, ""
 
 
 def _wood_short(s: dict, cfg: dict, citizens: int) -> tuple[bool, int]:
-    wood = int(_d(s.get("stocks")).get("wood") or 0)
-    return wood < max(1, citizens) * cfg["wood_per_dwarf"], wood
+    wood, floor = wood_need(s, max(1, citizens), cfg)      # (0.106 wood) those a dwarf can walk to
+    return wood < floor, wood
 
 
 def _cavern_logging_rule(s: dict, memory, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
@@ -124,6 +124,10 @@ def _cavern_logging_rule(s: dict, memory, cfg: dict, citizens: int, proposals: l
     short, wood = _wood_short(s, cfg, citizens)
     if not short:
         return
+    if cfg.get("wood_on"):                    # (0.106 wood) nobody sent into the caverns under an alarm
+        from features.f_wood import calm
+        if not calm(s):
+            return
     felled, cap = trees_this_year(s, memory)
     room = None
     if cap:

@@ -35,6 +35,9 @@ from planner import PLANNER_CONFIG, Memory, Proposal, TICKS_PER_DAY, TICKS_PER_Y
 from planner_core import player_rules  # noqa: E402
 
 CFG = PLANNER_CONFIG
+# (0.106 missions) these cases hold the rules as they are with the missions feature off;
+# with it on (no raid at peace, a third away, one messenger first, no yearly wait): test_106_missions
+PLANNER_CONFIG["missions_on"] = False
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 PRESETS = TP.PRESETS
 

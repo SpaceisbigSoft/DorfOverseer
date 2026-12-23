@@ -9,7 +9,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 
@@ -347,6 +347,14 @@ function get_needs(txt_fn)
         return (tonumber(a.longterm) or 0) > (tonumber(b.longterm) or 0)
     end)
     while #out.stressed > 8 do table.remove(out.stressed) end
+    -- (0.107.2 minds) what weighs on each, by his own thoughts, and DF's short-term stress
+    for _, r in ipairs(out.stressed) do
+        pcall(function()
+            local u = df.unit.find(r.id)
+            r.stress_now = u.status.current_soul.personality.stress
+            r.why = reqscript('ai-society').own_causes(u, 3)
+        end)
+    end
     -- (0.105.47, I7b) the year each of the listed came to the fort (lua/ai-welfare.lua)
     pcall(function()
         local hfs = {}
@@ -547,11 +555,20 @@ function traders_goods(item)
     return ok and yes == true
 end
 
-local function usable(item)
-    local f = item.flags
+local function flags_usable(f)
     return not (f.forbid or f.garbage_collect or f.rotten or f.trader
         or f.hostile or f.removed or f.dump or f.on_fire or f.encased
         or f.spider_web or f.owned or f.in_building or f.construction)
+end
+-- (0.106 speed) asked once per distinct set of flags in a report (ai-util
+-- by_flags): the stocks and supplies read up to 13 flags of every item
+local function usable(item)
+    local c = REPORT_CTX
+    local U = c and c.util
+    if not (U and U.by_flags) then return flags_usable(item.flags) end
+    local kept = c.usable_by_flags
+    if not kept then kept = {}; c.usable_by_flags = kept end
+    return U.by_flags(kept, item.flags, flags_usable)
 end
 
 -- (13c) What one report reads more than once is read once: build_state sets
@@ -599,6 +616,18 @@ function report_units()
     local c = REPORT_CTX
     if c and c.util then return c.util.units_active() end
     return df.global.world.units.active
+end
+
+-- (0.106 speed) The buildings of one type, in the game's order: inside a
+-- report from the one walk of ai-util buildings_of, else a walk of its own.
+function report_buildings(btype)
+    local c = REPORT_CTX
+    if c and c.util and c.util.SPEED_ON == true and c.util.buildings_of then return c.util.buildings_of(btype) end
+    local out = {}
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if b:getType() == btype then out[#out + 1] = b end
+    end
+    return out
 end
 
 -- (13c) The loose boulders, walked once a report (the stocks, stone_types,

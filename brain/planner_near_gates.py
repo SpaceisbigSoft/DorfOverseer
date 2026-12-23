@@ -269,15 +269,19 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         book["last"], book["who"] = now, names[:120]
         book["last_wall"] = wall
     last, last_w = book.get("last"), book.get("last_wall")
-    hold_s = float(cfg.get("near_gates_hold_s", 900))
+    from real_hold import switch_hold_s
+    hold_s = switch_hold_s(cfg.get("near_gates_hold_s", 900), s, cfg, days=5)
     # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
     # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
     # (the danger's own burrow alone: the standing leash keeps its hold)
     if (not bad and _d(_d(call("arrivals", "section", None, s)).get("leash")).get("on") is not True
             and _all_quiet(s, memory, cfg)):
         hold_s = min(hold_s, float(cfg.get("near_gates_quiet_s", 30)))
+    age = wall - last_w if isinstance(last_w, (int, float)) else None
+    left = 0.0 if age is None or age < 0 else (
+        hold_s.left(age, now - last if isinstance(last, int) else None) if hasattr(hold_s, "left") else hold_s - age)
     held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
-                         or (isinstance(last_w, (int, float)) and 0 <= wall - last_w < hold_s)))
+                         or left > 0))
     want = bad or held
     on = sec.get("on") is True
     radius = int(cfg.get("near_gates_radius", 25))

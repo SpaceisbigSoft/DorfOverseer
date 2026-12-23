@@ -1082,7 +1082,7 @@ def _():
     for stage, fn in FEATURE["rules"]:
         assert stage in ("safety", "needs", "works", "late", "filter")
         fn(s, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=Memory(), traits={}), [], [])
-    json.dumps({k: v for k, v in FEATURE.items() if k != "rules"})
+    json.dumps({k: v for k, v in FEATURE.items() if k not in ("rules", "journal")})
 
 
 @test("(review) a beast in a courtyard, civilians near it (or not read): as indoors; half a count is no fitness; a squad still ordered at one changed back is called off")

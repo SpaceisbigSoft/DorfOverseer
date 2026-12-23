@@ -16,7 +16,7 @@ local function report_units(...) return U.report_units(...) end   -- (r6) ai-uti
 local S = reqscript('ai-society')   -- find_burrow, new_burrow
 -- (r9) the hub's and its parts' version marks; started afresh at each load, so a part
 -- that failed to load shows as unmarked (as ai-gates does)
-PART_VERSIONS = {['ai-society-burrows'] = '0.106.5'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-society-burrows'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- (0.104.78) the recreation burrow ----------------------------------------
 --
@@ -461,8 +461,15 @@ function in_mood(u)
     return ok and type(m) == 'number' and m >= 0
 end
 
+-- (0.107.2 minds) one on lighter days (lua/ai-feat-homes.lua mind_quiet) keeps his work, bed and hall
+local function on_quiet(u)
+    local ok, yes = pcall(function() return reqscript('ai-feat-homes').is_quiet(u.id) end)
+    return ok and yes == true
+end
+
 local function rec_base(u)
     if not dfhack.units.isAdult(u) or u.military.squad_id ~= -1 then return false end
+    if on_quiet(u) then return false end
     if in_mood(u) then return false end              -- (0.105.51) a mood claims its workshop outside
     if rec_noble(u) then return false end
     if killer_held(u) then return false end          -- (0.105.97) a held killer, never among the others
@@ -591,6 +598,7 @@ local function rec_keep(d, id, since, now, days, friend_days)
     end
     local u = df.unit.find(tonumber(id))
     if not (u and dfhack.units.isCitizen(u) and u.military.squad_id == -1) then return false, 'gone or drafted', u end
+    if on_quiet(u) then return false, 'lighter days', u end
     if rec_noble(u) then return false, 'a noble', u end      -- (0.104.168) a noble since moved in: out
     if killer_held(u) then return false, 'a held killer', u end   -- (0.105.97) out at once (B, 23 Nov)
     if in_mood(u) then return false, 'a mood', u end         -- (0.105.51) out at once: its workshop is outside

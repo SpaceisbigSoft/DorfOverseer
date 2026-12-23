@@ -169,7 +169,8 @@ def _():
 
 def forest_state(marked=0, unseen=()):
     return {
-        "stocks": {"wood": 3}, "settings": {}, "diplomacy": {}, "date": {"year": 5},
+        "civ_alert": False,          # (0.106) said by the report: unread counts as an alarm
+         "stocks": {"wood": 3}, "settings": {}, "diplomacy": {}, "date": {"year": 5},
         "threats": {"openings": {"list": [{"x": 1, "y": 1, "z": 10, "building": "Door", "built": True}]},
                     "sealed": {}},
         "deep": {"caverns": [], "dangers": [], "unseen": [dict(x) for x in unseen]},
@@ -190,6 +191,9 @@ def run_cave(s):
 def _():
     p, _ = run_cave(forest_state())
     assert len(p) == 1 and p[0].rule == "cavern_logging", p
+    s = forest_state()
+    del s["civ_alert"]                                                   # (0.106 wood) the alarm not read: nobody sent down
+    assert run_cave(s)[0] == []
     p, n = run_cave(forest_state(unseen=[KNOT]))
     assert p == [] and any("not yet seen" in x for x in n), (p, n)
     p, _ = run_cave(forest_state(marked=4, unseen=[KNOT]))

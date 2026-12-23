@@ -8,7 +8,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.106.5'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 
 ---------------------------------------------------------------------------
@@ -261,6 +261,13 @@ ORDER_RECIPES = {
 -- (0.105.45) giant axe blades at the forge for the kill zones' weapon traps (lua/ai-killzone.lua;
 -- vanilla's trap component token: needs an in-game look that DF takes the order)
 ORDER_RECIPES.metal_trap_blades = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_GIANTAXEBLADE', kind = 'metal'}
+-- (0.106 built) spiked balls of wood at the carpenter's, for the weapon traps
+-- behind the gates. Of vanilla's five components (GIANTAXEBLADE,
+-- ENORMOUSCORKSCREW, SPIKEDBALL, LARGESERRATEDDISC, MENACINGSPIKE) the
+-- corkscrew, the ball and the spike carry [WOOD]. One probe settles both
+-- recipes: work_order with amount 1, then order_id in the answer and the order
+-- "active" with a job at the Carpenters.
+ORDER_RECIPES.wooden_trap_balls = {job = 'MakeTrapComponent', item_subtype = 'ITEM_TRAPCOMP_SPIKEDBALL', material_category = {'wood'}}
 -- (0.105.47, J1) webs collected for silk thread at a Loom (DF's CollectWebs job; a
 -- strange mood's silk or the silk reserve: I7a, 20 moods died waiting on silk, no route)
 ORDER_RECIPES.collect_webs = {job = 'CollectWebs'}

@@ -667,6 +667,13 @@ def cavern_well_safe(s: dict, cfg: dict, urgent: bool = False, winter: str = "")
                     f"soldiers: {why}")
     if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
         return "enemies can reach the dwarves"
+    # (0.107.4) nor while the fort is shut in by them (none "can reach" it then). Only the ordinary
+    # well rule, with no well at all and dwarves dying of thirst, still may (urgent, not the winter's)
+    if winter or not urgent:
+        from planner_way_out import shut_in_by_enemies
+        shut = shut_in_by_enemies(s, cfg)
+        if shut:
+            return f"the fort is shut in ({shut}): no way into the caverns is dug now"
     d = _d(s.get("deep"))
     great = [x for x in _l(d.get("dangers")) if isinstance(x, dict) and not x.get("caged")]
     if great:

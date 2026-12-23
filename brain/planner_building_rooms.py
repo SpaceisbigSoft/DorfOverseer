@@ -326,7 +326,8 @@ def _well_dig_rule(s: dict, memory, cfg: dict, p: dict, rec: dict, days: int, no
     last = rec.get("renewed")
     if (renewable and days >= cfg["well_renew_days"]
             and (not isinstance(last, int) or now - last >= cfg["dig_raise_again_days"] * TICKS_PER_DAY)):
-        pri = 1 if p.get("urgent") else 2
+        # (0.107.1) renewed once for nothing: before all other digging (23 Dec: 7 renewals at 2, 53 days)
+        pri = 1 if p.get("urgent") or int(dig.get("renewed") or 0) >= 1 else 2
         proposals.append(Proposal("well_dig", {"type": "renew_well_dig", "project_id": p["id"], "priority": pri},
                                   f"the well level (project {p['id']}): its channel not dug in {days} days"
                                   + (f" ({chk.get('text')})" if chk.get("text") else "")
@@ -354,6 +355,19 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     seen = _d(memory.dig_seen)
     memory.dig_seen = seen
     live = set()
+    from planner_upkeep import cfg_of
+    yield_days = int(cfg_of(cfg, "upkeep_dig_yield_days"))
+    cursed = bool(((s.get("threats") or {}).get("were") or {}).get("list"))
+    dead_ = _d(s.get("dead"))
+    # (0.107.3) tombs before all else only for a body or a ghost (A, winter 250: nobody dead, and a tomb
+    # level dug at 2 with the workshops, the well and the beds at 4); the dead unread: as before
+    tombs_now = not yield_days or not dead_ or "error" in dead_ or bool(dead_.get("unburied") or dead_.get("ghosts"))
+
+    def rush(p):
+        """(0.107.3) Other levels that are urgent and still being dug."""
+        return [q for q in open_ if q is not p and q.get("phase") == "dig" and yield_days
+                and (q.get("urgent") or q.get("kind") == "hospital" or (q.get("kind") == "were_cells" and cursed))
+                and int(_d(q.get("dig")).get("dug") or 0) < int(_d(q.get("dig")).get("total") or 0)]
     for p in open_:
         if p.get("phase") != "dig" or not isinstance(p.get("id"), int):
             continue
@@ -368,6 +382,8 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
             seen[k] = {"dug": dug, "tick": now}
             if isinstance(rec, dict) and rec.get("raised_ok"):
                 seen[k]["raised_ok"] = rec["raised_ok"]    # (0.104.128) raised once is enough
+                if rec.get("raised_pri"):
+                    seen[k]["raised_pri"] = rec["raised_pri"]
             continue
         days = (now - int(rec.get("tick") or now)) // TICKS_PER_DAY
         what = f"the {p.get('kind')} level (project {p['id']})"
@@ -388,17 +404,36 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         # (fix148 B8) nor a way in: its tiles are stairs and channels at its own
         # priority (1 when cut off), no WALL tile under a 'd' that
         # prioritize_dig raises: "nothing left to dig" every cycle (12/h on F)
-        if (dug < total and (not raised or again)      # (0.104.129: 0.104.128's "raised" marked held ones too)
+        # (0.107.1) a level begun and then left: its last tiles lie furthest from the
+        # miners, who always take the nearest digging first (23 Dec: a barracks 87 of 159
+        # with none for 28 days, a storage level 123 of 136 with none for 57, all its
+        # jobs reachable, dry and cold): dug first after upkeep_dig_finish_days, first of all
+        # when that changed nothing for as long again
+        fin_days = int(cfg_of(cfg, "upkeep_dig_finish_days"))
+        begun = fin_days > 0 and 0 < dug < total and days >= fin_days
+        since = now - raised if isinstance(raised, int) else None
+        finish = begun and (since is None or since >= fin_days * TICKS_PER_DAY)
+        # (0.107.3) the miners are at an urgent level, where they belong: a level left for it isn't raised
+        # beside it (nor ever before it: priority 1) while that one gets on, yield_days at most
+        mine = p.get("urgent") or p.get("kind") == "hospital" or (p.get("kind") == "were_cells" and cursed)
+        first = [] if mine else rush(p)
+        if finish and first and days < yield_days and any(
+                now - int(_d(seen.get(str(q.get("id")))).get("tick") or now) < fin_days * TICKS_PER_DAY for q in first):
+            finish = False
+        if (dug < total and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
-                and (p.get("urgent") or p.get("kind") in DIG_FIRST_KINDS
+                and (p.get("urgent") or (p.get("kind") in DIG_FIRST_KINDS and (p.get("kind") != "tombs" or tombs_now))
                      # (R37 merge) an early (not urgent) were-cell level once anyone is cursed
                      or (p.get("kind") == "were_cells"
                          and bool((((s.get("threats") or {}).get("were") or {}).get("list"))))
+                     or finish
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
-            proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": 2},
+            pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
+            proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri},
                                       f"{what}: {dug} of {total} tiles dug"
                                       + (f", none for {days} days" if days else "")
-                                      + ": dig it before the rest (priority 2)", 3))
+                                      + f": dig it before the rest (priority {pri})",
+                                      4 if finish and not p.get("urgent") else 3))
             # (marked raised in planner.record, once the game took it: a
             # proposal held by the cycle's limits is asked again)
         jobs = "; ".join(str(w) for w in _l(dig.get("waiting"))[:3])
@@ -413,6 +448,8 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                                       f"{what}: {dug} of {total} tiles dug and none for {days} days"
                                       + (f" ({jobs})" if jobs else "") + ": furnish it without the last ones", 3))
         elif (days >= cfg["dig_stall_days"] and held + queued > 0 and not rec.get("freed")
+              # (0.107.1) a well's one channel tile is _well_dig_rule's: nothing here renews it
+              and not (p.get("kind") == "well" and total <= 1)
               and (not isinstance(tried, int) or now - tried >= cfg["dig_raise_again_days"] * TICKS_PER_DAY)):
             taken = (f"{held} are taken" if held else "") + (" and " if held and queued else "") \
                 + (f"{queued} wait for a miner" if queued else "")

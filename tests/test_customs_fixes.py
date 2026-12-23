@@ -93,6 +93,11 @@ def real(name, traits) -> dict:
     return s
 
 
+# (0.107.1) the bowyer's shop, the one level outside the ladder this fixture asks for, waits for 4
+# soldiers now (upkeep_bowyer_min_soldiers): asked for at once here, these tests are about the customs
+BOWYER = dict(pl.PLANNER_CONFIG, upkeep_bowyer_min_soldiers=0)
+
+
 def levels(props) -> list:
     return [p for p in props if p.action.get("type") == "start_project"]
 
@@ -119,7 +124,7 @@ class Patched:
 @test("fix 1: the Deep mine's workshop levels from bags, cloth, gems, bottleneck... all carry ore_piles")
 def _():
     s = real("region2-0.48-y52-spring.json", DEEP)
-    props = levels(plan(copy.deepcopy(s), memory(DEEP))[0])
+    props = levels(plan(copy.deepcopy(s), memory(DEEP), BOWYER)[0])
     shops = [p for p in props if p.action["kind"] == "workshops"]
     rules = {p.rule for p in shops}
     assert rules - {"build"}, rules                       # proposers outside _project_rules' ladder
@@ -185,12 +190,12 @@ def _():
     # (0.105.119 item39) cap_full_pass, after the customs, drops the new levels this
     # fixture's full cap would refuse: left out here, every level is counted
     with Patched(pb, pb, apply_customs=spy), Patched(pl, pl, cap_full_pass=lambda *a: None):
-        props = levels(plan(copy.deepcopy(s), memory(DEEP))[0])
+        props = levels(plan(copy.deepcopy(s), memory(DEEP), BOWYER)[0])
     assert len(calls) == len(props) and "workshops" in {k for k, _u in calls}, (calls, len(props))
     assert sum(1 for _k, u in calls if u) >= len(props) - 1, calls     # all but the ladder's level
     # without the pass, no proposal of these rules gets a custom
     with Patched(pl, pl, customs_pass=lambda *a: None):
-        bare = levels(plan(copy.deepcopy(s), memory(DEEP))[0])
+        bare = levels(plan(copy.deepcopy(s), memory(DEEP), BOWYER)[0])
     assert any(p.rule != "build" and "customs" not in p.action for p in bare)
 
 
