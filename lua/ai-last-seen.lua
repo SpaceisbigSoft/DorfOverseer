@@ -66,6 +66,8 @@ local function look(id, r, now)
         end)
         r.seen = ok and s or nil               -- a look that failed vouches for nothing
         if r.seen and (r.seen.dead or r.seen.away) then r.over = true end
+        -- (0.106.4) alive and off the map, still in the game's list: it left (dropped later, this stands)
+        if r.seen and r.seen.away and not r.seen.held then r.why = 'left' end
         return
     end
     if r.over and not (r.seen and r.seen.dead) then return end       -- judged already
@@ -135,7 +137,7 @@ function gone(id)
     if not r or not now or (SEEN.last and now < SEEN.last) then return nil end
     local ok, u = pcall(df.unit.find, id)
     if not ok or u then return nil end
-    pcall(look, id, r, now)
+    if not r.why then pcall(look, id, r, now) end
     return r.why
 end
 

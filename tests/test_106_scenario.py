@@ -217,6 +217,32 @@ def _():
     assert SD.judge(tr, GOOD)[0] == "fail"
 
 
+@test("(0.106.4) real, 23 Dec: stranded: one out by choice with the way open is no fail; no way, or a gate shut again, is")
+def _():
+    def run(reach, shut_at_end=False):
+        tr, b = track("stranded", staged=(1, 2))
+        tr.staged_reply["entrances"] = [1]
+        row = lambda i, **k: {"id": i, "citizen": True, "found": True, "outside": True, "reach": False, **k}  # noqa: E731
+        tr.update({**b, "tick": 1070, "entrances": [{"id": 1, "shut": True}], "staged": [row(1), row(2)]})
+        for d in range(1, 5):
+            tr.update({**b, "tick": 1070 + d * DAY, "entrances": [{"id": 1, "shut": shut_at_end and d > 2}],
+                       "staged": [row(1, outside=False), row(2, reach=reach)]})
+        return SD.judge(tr, GOOD, final=True)
+    assert run(True)[0] == "pass" and "by choice" in run(True)[1][0], run(True)
+    assert run(False)[0] == "fail" and run(None)[0] == "fail" and run(True, True)[0] == "fail"
+
+
+@test("(0.106.4) real, 23 Dec: the alarm is dated by the game's own note, not by the bench's look 300 ticks on")
+def _():
+    for at, want in ((1070, None), (1000 + DAY, "fail"), (900, "fail")):      # (900: before the staging: not this alarm's)
+        tr, b = track("ambush")
+        tr.update({**b, "tick": 1024, "staged": [goblin(reach=True)]})
+        tr.update({**b, "tick": 1000 + DAY + 1, "alarm": True, "alarm_at": {"year": b["year"], "tick": at},
+                   "staged": [goblin(reach=True)]})
+        got = SD.judge(tr, GOOD)
+        assert (got and got[0]) == want, (at, got)
+
+
 @test("were_inside needs both its moons: twelve days are void; a fate answer that leaves a name out is no pass")
 def _():
     assert SF.play("were_inside", days=12, log=quiet)["outcome"] == "void"
