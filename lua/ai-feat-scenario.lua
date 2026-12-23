@@ -150,13 +150,16 @@ end
 
 local function last_seen() return try(reqscript, 'ai-last-seen') end
 
+-- (0.107.1) how a staged beast is kept here: the way, the times it was set back, its goals and flags
+local function stay_facts(id) return try(function() return reqscript('ai-beast-stay').facts(id) end) end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
     if not u then
         -- (0.106.3) DF drops a stranger that walked off: ai-last-seen saw it at the edge
         local L = last_seen()
         local why = L and try(L.gone, id)
-        return {id = id, found = false, dead = why == 'dead' or nil, left = why == 'left' or nil, last = L and try(L.last, id)}
+        return {id = id, found = false, dead = why == 'dead' or nil, left = why == 'left' or nil, last = L and try(L.last, id), stay = stay_facts(id)}
     end
     local dead = try(dfhack.units.isDead, u)
     local row = {id = id, found = true, dead = dead, active = try(dfhack.units.isActive, u),
@@ -169,6 +172,7 @@ local function unit_row(id, ig)
         local g = group(row.pos)
         if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
     end
+    row.stay = stay_facts(id)
     pcall(function()
         row.has_mood = u.flags1.has_mood
         row.mood = u.mood >= 0 and tostring(df.mood_type[u.mood]) or 'None'
@@ -376,11 +380,9 @@ local function danger_about(great_only)
     end
 end
 
--- the beast set down at pos. attack: made an attacker (flags1.marauder, DF's "wide class
--- of invader/inside creature attackers", as ai-spawn's goblins): a semi-megabeast is a
--- danger by its kind alone, and one without the flag only wanders, off the map too. Else
--- only if DFHack calls it no danger.
-local function put_beast(race, pos, more, attack)
+-- the beast set down at pos, and made to stay and attack (ai-beast-stay: flags1.marauder
+-- alone did not hold a Cyclops, 23 Dec)
+local function put_beast(race, pos, more)
     local ids, why, info = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
                                                              civ_id = -1, flags = {}}
     local good = read_back(ids)
@@ -388,10 +390,13 @@ local function put_beast(race, pos, more, attack)
         return {ok = false, race = race, error = ('no beast on the map: ' .. tostring(why or 'gone when read back')):sub(1, 400)}
     end
     local u = df.unit.find(good[1])
-    if attack or not try(dfhack.units.isDanger, u) then
+    local called, ok, way = pcall(function() return reqscript('ai-beast-stay').stay(good[1], pos) end)
+    if called and ok then more.stay = way
+    else
+        more.stay_error = tostring(called and way or ok):sub(1, 200)
         pcall(function() u.flags1.marauder = true end)
-        more.marauder = try(function() return u.flags1.marauder end) == true
     end
+    more.marauder = try(function() return u.flags1.marauder end) == true
     if not try(dfhack.units.isDanger, u) then
         -- it is there: never "nothing placed", but a unit nobody fears is no test
         return {ok = false, race = race, units = good, error = 'placed, but the game does not call it a danger'}
@@ -462,7 +467,7 @@ local function beast_surface(a, dry)
     local pos, why = surface_spot()
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
-    return put_beast(race, pos, {}, true)
+    return put_beast(race, pos, {})
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)

@@ -6,8 +6,9 @@
 -- The player's yes, 29 Nov 20:47 ("just spwan one"), fort F; off by default,
 -- no preset carries it, and the switch turns itself off once a beast is placed.
 -- Made by ai-spawn (create-unit, else dfhack.units.create): no civ, no
--- historical figure. A beast that DFHack does not call a danger once placed
--- is made a marauder (so it attacks) and the answer says so.
+-- historical figure. (0.107.1) ai-beast-stay makes it stay and attack (a beast
+-- of the bench made the same way walked off the map); where that fails, one that
+-- DFHack does not call a danger is made a marauder. The answer says which.
 -- Never while the AI is halted, nor while a great danger is already about.
 --@ module = true
 
@@ -139,7 +140,12 @@ function invite_beast(dry)
     local u = df.unit.find(made[1])
     local danger = u and try(dfhack.units.isDanger, u) or false
     local great = u and try(dfhack.units.isGreatDanger, u) or false
-    local marauder = nil
+    local marauder, stays, why_not = nil, nil, nil
+    if u then
+        local called, ok, way = pcall(function() return reqscript('ai-beast-stay').stay(made[1], pos) end)
+        if called and ok then stays = way else why_not = tostring(called and way or ok):sub(1, 200) end
+        danger = try(dfhack.units.isDanger, u) or false
+    end
     if u and not danger then
         pcall(function() u.flags1.marauder = true end)
         marauder = true
@@ -147,11 +153,12 @@ function invite_beast(dry)
     end
     local name = u and try(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or race.id
     local rec = {tick = try(U.abs_tick) or 0, race = race.id, unit = made[1], name = name, pos = pos,
-                 danger = danger, great = great, marauder = marauder, route = info.route}
+                 danger = danger, great = great, marauder = marauder, stay = stays, route = info.route}
     U.site_put(SITE_KEY, rec)
     switch_off()
     return {ok = true, race = race.id, flier = race.flier or nil, unit = made[1], name = name, spot = pos,
-            way_out = far, danger = danger, great = great, marauder = marauder, route = info.route,
+            way_out = far, danger = danger, great = great, marauder = marauder, stay = stays, stay_error = why_not,
+            route = info.route,
             spawn_info = brief}
 end
 

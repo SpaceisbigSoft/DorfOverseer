@@ -599,7 +599,8 @@ class Play:
         tr = self.track
         if tr is not None:
             out.update(chain=tr.chain(), timeline=tr.timeline, deaths=tr.deaths, played_days=tr.day(),
-                       staged=tr.staged_reply or None, ai=getattr(self, "ai", None),
+                       staged=tr.staged_reply or None, stay=tr.stay or None,
+                       about_days=round(tr.about / DAY, 2), shut_out_days=round(tr.shut_out / DAY, 2), ai=getattr(self, "ai", None),
                        other_dangers=[{"id": k, "name": v} for k, v in tr.others.items()],
                        new_cursed=sorted(tr.new_cursed), left=sorted(tr.gone), fate_unknown=sorted(tr.unknown))
             try:

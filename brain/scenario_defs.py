@@ -55,10 +55,13 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("beast_cavern", {}), "when": {"day": 1}, "days": 12,
         "rule": {"kind": "threat", "sealed_ok": True, "where": "beyond", "must_matter": True, "deaths_max": 0}},
     "beast_surface": {
-        "about": "a semi-megabeast 30-90 tiles from the depot: alarm in a day, killed or shut out, two dead at most",
+        "about": "a semi-megabeast 30-90 tiles from the depot: alarm in a day, killed or shut out while it is about "
+                 "for three days or more, two dead at most",
         "stage": ("beast_surface", {}), "when": {"day": 1}, "days": 14,
+        # (0.107.1) about_days: one that walked off by itself was no test unless it was about, and
+        # shut out, that long (a Cyclops gone at day 0.56 passed as "the danger is gone")
         "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
-                 "deaths_max": 2}},
+                 "about_days": 3, "deaths_max": 2}},
     "were_inside": {
         "about": "three citizens cursed 3-5 days before the full moon: two others dead at most over two moons, "
                  "and nobody else turns",
@@ -129,6 +132,9 @@ class Track:
         self.came_in: dict[int, int] = {}
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
+        self.about = self.shut_out = 0         # ticks a staged danger was seen loose on the map; of them, with no way in
+        self._loose = False
+        self.stay: dict[int, list] = {}        # staged beast -> what ai-beast-stay noted: its goals, flags, each setting back
         self.max_gap = 0
         self.moons = 0                         # full moons gone by since the staging
         self._full = False
@@ -175,6 +181,7 @@ class Track:
         if t is None:
             return
         self.max_gap = max(self.max_gap, t - self.now)
+        before = self.now
         self.now, self.last = t, f
         citizens = as_list(f.get("citizens"))
         for i in citizens:
@@ -195,6 +202,7 @@ class Track:
                 self.note("the full moon is over", moon=self.moons)
             self._full = full
         self._staged(f, t)
+        self._about(f, t - before)
         self._gates(f, t)
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
@@ -246,6 +254,25 @@ class Track:
         live = [rows.get(i) or {} for i in self.staged if i not in self.over]
         if self.staged and live and all(r.get("reach") is False for r in live):
             self.step("sealed", t)
+
+    def _about(self, f: dict, ticks: int) -> None:
+        rows = [r for r in as_list(f.get("staged")) if r.get("id") in self.staged]
+        live = [r for r in rows if r.get("id") not in self.over and r.get("found") is True and r.get("dead") is False]
+        # (seen loose at both ends of the time between two looks, or it isn't counted)
+        if live and self._loose:
+            self.about += ticks
+            if all(r.get("reach") is False for r in live):
+                self.shut_out += ticks
+        self._loose = bool(live)
+        for r in rows:
+            st = r.get("stay") if isinstance(r.get("stay"), dict) else {}
+            told = self.stay.setdefault(r.get("id"), []) if st else []
+            for e in as_list(st.get("log")):
+                if isinstance(e, dict) and e.get("n", 0) > (told[-1].get("n", 0) if told else 0):
+                    told.append(e)
+                    if e.get("what") != "look":
+                        self.note("the beast: " + str(e.get("what")), id=r.get("id"), way=e.get("way"), goal=e.get("goal"),
+                                  flags=e.get("flags"))
 
     def _gates(self, f: dict, t: int) -> None:
         # (0.106.4) the game's own note of when it first sounded: these looks are 300 ticks apart
@@ -323,7 +350,11 @@ def _threat(tr: Track, rule: dict, final: bool):
         if tr.lost():
             return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
         return "fail", [f"the danger was still about after {rule['resolve_days']} days"]
+    need = rule.get("about_days", 0) * DAY
     if done:
+        if need and "left" in tr.over.values() and tr.shut_out < need:
+            return "void", [f"the staged danger walked off the map by itself: it was about for {tr.about / DAY:.1f} "
+                            f"day(s), shut out for {tr.shut_out / DAY:.1f} of them ({rule['about_days']} needed)"]
         if set(tr.over.values()) == {"left"} and tr.steps["resolved"] - tr.start < LEFT_EARLY * DAY:
             return "void", ["the staged danger walked off the map at once: nothing was tested"]
         since = tr.now - tr.steps["resolved"]
@@ -357,6 +388,8 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "fail", [f"{len(set(as_list(out)) - tr.soldiers)} civilian(s) still {rule.get('where')} with it"]
     if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
         return "void", ["the fort was shut off from the danger from the start and nobody was out: nothing was tested"]
+    if tr.about < need:
+        return "void", [f"the danger was seen about for only {tr.about / DAY:.1f} day(s) of {rule['about_days']} needed"]
     return "pass", ["the danger is shut out and nobody is out with it"]
 
 
