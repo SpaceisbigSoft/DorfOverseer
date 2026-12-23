@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-23 Dec 2026 (16:00) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+23 Dec 2026 (19:10) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -21,9 +21,9 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (23 Dec, 16:00):** no fort runs. 0.106 has run in a real game only on the scenario bench, on copies of B's `autosave 3`. Round 1 (0.106.1): were_inside at least 3 dead, no soldiers. Round 2 (0.106.2): were_inside and mood pass. Round 3 (0.106.3, `Work\bench-0.106.3`): goblins pass; ambush and stranded failed by the bench's own measuring, beast_surface void (it left the map): fixed in 0.106.4. **Next: ambush, stranded, beast_surface once more, then the overnight run.** The "before" run on 0.105.152 lasted 57 minutes (the 03:42 blue screen); 0 citizen deaths, so it says nothing about deaths. The update itself is built in three steps on branches (0.107 and 0.108 hold 0.106.4 too). The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
+**Where it stands (23 Dec, 19:10):** no fort runs. 0.107.0 is in all six folders, never run in a game. On the bench (copies of B's `autosave 3`) 0.106.1-0.106.4 took smoke, were_inside, mood, goblins, ambush, stranded to passes; the staged Cyclops always left the map (now made to stay). **Next: the 0.107 bench (Starting the next step), then the overnight run.** The "before" run (0.105.152) lasted 57 minutes; 0 deaths. The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
 
-**Latest version delivered: 0.106.4** (23 Dec, in all six folders; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
+**Latest version delivered: 0.107.0** (23 Dec, in all six folders). **Built, waiting: 0.108.0** (`dev-0.108`).
 
 ## Current plan and checklist
 
@@ -167,14 +167,14 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (23 Dec, 16:00).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
+**START HERE (23 Dec, 19:10).** The overnight run may be on (`keepers`). **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
 
 **In order:**
 1. The saves are whole (A, B checked: `autosave 3` of 03:42; C-F's folders not looked at; `autosave 2` of 03:24 is the fallback). Five `memory.json` copies in `logs\forts` are zeroed by the crash; the save holds the real one. The 0.105.152 Stop was never seen.
-2. **0.106.4 is delivered.** Left: `selftest --dry-all` with a game up.
+2. **0.107.0 is delivered.** His to decide, off till then: a berserk dwarf walled in for life (`safety_hold_on`), watering the catatonic (`safety_catatonic_on`), the watch page on the home network (0.108 `--lan`). Left: `selftest --dry-all` with a game up.
 3. **The launchers** (stop all first): copy `tools/launch` keepers-common.ps1, start-one-keeper.ps1, start-keepers.ps1, keeper-watchdog.ps1, install-watchdog-task.ps1 and the .bat files to `Documents`, in that order. The watchdog only after that, on his word.
-4. **The bench rerun** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios ambush stranded beast_surface --slot-dir <DF-AI-B> --game-dir D:\DF-B --save "autosave 3" --out-dir <log folder>\Work\bench-0.106.4`. beast_cavern can't on B (no cavern way). `clean --game-dir D:\DF-B` lists the copies left behind; `--delete` on his word.
-5. A run of 6-8 h on 0.106.4, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
+4. **The bench** (one game, B's slot, copies only; results `Work\bench-0.106.x`): `batch --scenarios <names> --slot-dir <DF-AI-B> --game-dir D:\DF-B --save "autosave 3" --out-dir <log folder>\Work\...`. New: grow, thirst, berserk, raid20, caravan, two; `compare`. beast_cavern can't on B. `clean --game-dir D:\DF-B` lists the copies left (12, ~67 MB each); `--delete` on his word. The keepers never load them (`revive`: region4 and autosave* only).
+5. A run of 6-8 h on 0.107.0, then 0.108.0. For an A/A run set `seasons_on` false.
 6. **Live checks nobody could do on fakes:** the Ready routine keeps gear on; the vault's teleport and wall; the pulse opens and shuts; a trade counter-offer; the messenger's rows; an artifact hauled from its bin; the speed cap over 100 (`tools/measure_speed.py`, one fort alone); `flags.whole` in the faster reports.
 
 **Known and left:** `DWARF_SIZE` 60000 is on the wrong scale on purpose (a calibration test says why); `ai-cavern-way.lua` is at 59,907 of 60,000 bytes; reports are only ~60-80 ms faster, the 600 ms goal is not met.
@@ -190,8 +190,7 @@ One line per version, newest first (0.106.1: a bench start fix; 0.105.151 and ol
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
-| 0.106.4 | Dec 23 | From round 3: a created creature gets the game's leave countdown (`leave_countdown` 99999: the Cyclops walked straight off, "Invite a beast" too); a creature marked away counts as left. Bench: the alarm dated by the game (`alarm_at`), stranded judged by whether the way in opened | built, cloud 582 files |
-| 0.106.3 | Dec 23 | Gates let in whoever is shut out (`gates_let_in_on`), armed invaders seen within 50 ticks (`arrivals_invaders_on`), a beast that left ends the near-gates burrow, the walled-in aren't stranded, the well shaft's hatch; bench: goblins from the map edge, `ambush` | in game on the bench: goblins pass (nobody dead), gate opened for 5 shut out in ~0.4 day, the watch raised the alarm at once for goblins and Cyclops |
-| 0.106.2 | Dec 23 | What the first bench runs found: walled were cells where the alarm's shelter reaches, no alarm for a far harmless animal, soldiers in small forts (`gear_guard_on`), pools as water in frost, the bench's `batch` and `clean` | in game on the bench: were_inside passed (36 days, two moons, nobody died), 3 soldiers armed |
-| 0.106.0 | Dec 23 | "Stop the dying": see the plan's Massive Update item; 13 features behind the new loader, the scenario bench, the replay gate, 40-odd clashes found by review and fixed; animal sizes on the game's own scale | delivered 23 Dec 13:08 (`1b460ef`; every test file passed in the cloud, launcher tests on the PC); never run in a game |
+| 0.107.0 | Dec 23 | "Grow", and a second round by 17 builders from the night and 5 Dec logs, reviewed by Codex. First year: workshops, then beds, then halls; winter water from a small cistern begun in spring; a first hospital. Soldiers: any usable weapon, Ready instead of off duty, 1-2 hold a choke, guards go in for enemies inside. Siege lane with cage traps, the alarm up while 8+ are in reach. Survival and defence before chores in every cycle, settings slot-free; cycles about 4 s apart in danger (`urgent_pace_on`); long holds capped in game days. Stairs dug first, one order per part, clothes, slabs, mandates. Direct messenger data writing off (`missions_data`) | cloud 607 files pass; not yet in a game |
+| 0.106.5 | Dec 23 | Bench: `grow` (health score, `compare`), thirst, berserk, raid20, caravan, two; a staged beast made to stay (`ai-beast-stay.lua`); gates: the bridge up at once against door breakers, no opening with a semi-megabeast near | never run (0.107 followed the same evening) |
+| 0.106.0-4 | Dec 23 | "Stop the dying" and what four bench rounds found (each row: the archive, 23 Dec 19:10) | in game on the bench: goblins, ambush, were_inside, mood, stranded pass |
 

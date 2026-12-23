@@ -244,6 +244,7 @@ local env = setmetatable({}, {__index = _G})
 NOW = 1000000
 local util = {site_get = function(k, d) return store[k] or d end, site_put = function(k, v) store[k] = v end,
               abs_tick = function() return NOW end}
+util.name_of_raw = util.name_of_raw or function(u) return tostring(u.id) end
 env.reqscript = function(n) assert(n == 'ai-util', n) return util end
 env.df = {unit = {find = function(i) return units[i] end}, unit_labor = {HAUL_BODY = 1, HAUL_REFUSE = 2, WEAVER = 3}}
 env.dfhack = {df2utf = function(s) return s end,
