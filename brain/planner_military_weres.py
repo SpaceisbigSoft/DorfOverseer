@@ -33,7 +33,7 @@ from digest import _d, _l
 from planner_core import Proposal, can_fight
 
 __all__ = ["were_name", "were_threat_rows", "were_beasts", "were_ids", "were_alert", "were_spare_rules",
-           "sealed_were_ids", "held_mad_ids", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
+           "sealed_were_ids", "held_mad_ids", "live_kills", "with_live", "done_order", "yield_clears", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
 
 # DF's readable name of a were in beast form: "<name>, Wereskink",
 # "<name>, Werellama Child", "<name>, Werepanther Bowman"
@@ -156,6 +156,39 @@ def were_spare_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                                        f"{who}'s target(s) are the fort's own in their own form now (a were "
                                        "changed back, or calm) or dead: never a target, the squad is called back "
                                        "(a were goes to their cell)"), 0))
+            proposals[-1].gives_way = not spared
+
+
+def live_kills(s: dict, q: dict) -> list:
+    """(0.107.3) The targets of a squad's AI kill order still about: on the map's list of
+    threats or a were in beast form, not dead, gone or spared."""
+    if not q.get("ai_orders"):
+        return []
+    here = {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)} | were_ids(s)
+    off = set(_l(q.get("kill_dead"))) | set(_l(q.get("kill_spared")))
+    return [x for x in _l(q.get("kill_ids")) if isinstance(x, int) and x in here and x not in off]
+
+
+def with_live(s: dict, q: dict, ids: list) -> list:
+    """(0.107.3) These targets and the ones the squad is on now still about: sent at a lone
+    intruder off a beast among the dwarves, and back at it, a cycle each."""
+    return list(dict.fromkeys(list(ids) + live_kills(s, q)))[:50]
+
+
+def done_order(q: dict) -> bool:
+    """(0.107.3) An AI kill order whose targets are all dead or gone: the squad is free."""
+    ids = {x for x in _l(q.get("kill_ids")) if isinstance(x, int)}
+    return bool(q.get("ai_orders") and ids and ids <= {x for x in _l(q.get("kill_dead")) if isinstance(x, int)}
+                and not q.get("guarding") and not q.get("sheltering") and not q.get("stationed"))
+
+
+def yield_clears(proposals: list) -> None:
+    """(0.107.3) The recall of a squad whose targets are dead gives way to the next order for
+    it this cycle (which takes the old one off itself): it went first, and the squad stood a
+    cycle, a game day at speed, with the next enemy among the dwarves."""
+    import actuator_claims
+    busy = {i for p in proposals if not _d(p.action).get("clear") for i in actuator_claims.ordered_squads(_d(p.action))}
+    proposals[:] = [p for p in proposals if not (getattr(p, "gives_way", False) and _d(p.action).get("squad_id") in busy)]
 
 
 def free_squads(s: dict, cfg: dict) -> list:

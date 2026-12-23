@@ -350,6 +350,8 @@ end
 -- very pieces it was parked for. Once one comes (or another goes missing) it is
 -- an ordinary level again and holds its slot. f: its furnish_progress, if known.
 function is_parked(p, f)
+    -- (0.107.2 y2) a winter cistern filling by bucket: nothing to build yet, no slot held
+    if type(p) == 'table' and p.phase == 'dig' and type(p.filling) == 'table' then return true end
     if type(p) ~= 'table' or p.phase ~= 'furnish' or type(p.parked) ~= 'table'
             or type(p.parked.sig) ~= 'string' or p.parked.sig == '' then
         return false
@@ -486,6 +488,10 @@ local function next_step(p, r)
     if p.kind == 'well' and p.phase == 'dig' and tonumber(p.well_retry_at) and now_tick() < p.well_retry_at then
         return false
     end
+    -- (0.107.2 y2) a winter cistern filling: its well once it holds enough
+    if p.phase == 'dig' and r.filling then
+        return type(filled_well_ready) == 'function' and filled_well_ready(r.filling) and 'furnish' or false
+    end
     -- (merge32) an emergency way in has nothing to build: finished once dug
     if p.kind == 'way_in' and p.phase == 'dig' and r.dig and r.dig.total > 0 and r.dig.dug == r.dig.total then
         return 'finish'
@@ -559,6 +565,9 @@ function projects_report()
             if p.kind == 'well' and p.well_refusals then
                 r.well_refused = {times = p.well_refusals, landing = p.landing,
                                   seen = type(p.well_diag) == 'table' and p.well_diag.text or nil}
+            end
+            if p.phase == 'dig' and type(p.filling) == 'table' and type(filled_well_filling) == 'function' then
+                r.filling = filled_well_filling(p)
             end
             r.next = next_step(p, r) or false
             table.insert(p.phase == 'decorate' and decorating or out, r)

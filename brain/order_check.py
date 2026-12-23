@@ -301,7 +301,8 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         key, per = n["input"]
         have = _gross(key, s)
         if have is not None:
-            free = have - _claimed(key, s, cfg, extra, exclude_id, asked=r)
+            from planner_years import anvil_first
+            free = have if anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id, asked=r)
             if free < per:
                 label = _label(key)
                 return {"ok": False, "missing": "inputs", "key": key, "have": have,
@@ -415,7 +416,9 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     extra = [q.action for q in allowed if q.action.get("type") == "work_order"]
     chk = order_feasible(recipe, s, a, cfg, extra=extra)
     if not chk["ok"]:
-        return f"{p.rule}: no {recipe} order: {chk['what']}"
+        from planner_minds import slab_goes       # (0.107.2 minds) a memorial's stone isn't the blocks'
+        if not slab_goes(s, cfg, a, chk):
+            return f"{p.rule}: no {recipe} order: {chk['what']}"
     if recipe == "prepare_lavish_meal" and p.rule != "food":
         # (0.107.1) cooked to be worth more: four of the worthier ingredients a meal (the bridge
         # counts them; 23 Dec: 2 to 6 in store, "needs unrotten cookable solid item" for 56 days)

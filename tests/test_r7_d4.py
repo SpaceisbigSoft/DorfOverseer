@@ -305,7 +305,9 @@ def _():
     for k in planner_wells_caverns.WELLS_CONFIG:
         assert k in planner_core.PLANNER_CONFIG, k
     src = (BRAIN / "planner_wells.py").read_text(encoding="utf-8")
-    assert "NO_COOLDOWN.add(CISTERN_SHUT_RULE)" in src and "STEER_PROTECTED.add(WINTER_WATER_RULE)" in src
+    assert "NO_COOLDOWN.add(CISTERN_SHUT_RULE)" in src
+    # (0.107.2) the winter water in a file of its own
+    assert "STEER_PROTECTED.add(WINTER_WATER_RULE)" in (BRAIN / "planner_wells_winter.py").read_text(encoding="utf-8")
 
 
 @test("each file is under its size limit")

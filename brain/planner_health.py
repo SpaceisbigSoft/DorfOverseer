@@ -104,6 +104,10 @@ def _doctor_patient_rule(s: dict, proposals: list) -> None:
     h = _d(s.get("health"))
     sick = {p.get("id"): p for p in _l(h.get("patients"))
             if isinstance(p, dict) and (p.get("in_hospital") or _l(p.get("needs")))}
+    # (0.107.2 y2) nor one with a were's curse (it lives in a cell, and beds beside it are its prey)
+    for w in _l(_d(_d(s.get("threats")).get("were")).get("list")):
+        if isinstance(w, dict) and w.get("id") is not None and w["id"] not in sick:
+            sick[w["id"]] = {"id": w["id"], "name": w.get("name"), "cursed": True, "in_hospital": True}
     if not sick:
         return
     # (item5) B, 24 Nov: the chief medical dwarf, both surgeons and the doctor
@@ -129,7 +133,8 @@ def _doctor_patient_rule(s: dict, proposals: list) -> None:
                 post = str(_d(st).get("post") or "post").lower().replace("_", " ")
                 proposals.append(Proposal("doctor_patient", {"type": "vacate_post", "location_id": hosp["id"],
                                                              "unit_id": uid},
-                                          f"the hospital's {post}, {p.get('name') or uid}, is a patient"
+                                          f"the hospital's {post}, {p.get('name') or uid}, "
+                                          + ("carries a werebeast's curse" if p.get("cursed") else "is a patient")
                                           + (f" (needs {', '.join(map(str, _l(p.get('needs'))[:3]))})"
                                              if _l(p.get("needs")) else "")
                                           + ": the post goes to a healthy dwarf", 2))

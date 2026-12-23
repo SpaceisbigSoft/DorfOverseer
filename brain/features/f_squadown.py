@@ -5,6 +5,8 @@ import planner_squad_owner as so
 
 
 def _filter(s, ctx, proposals, notes):
+    from planner_military_weres import yield_clears
+    yield_clears(proposals)
     ext = ctx.memory.ext.get("squadown") or {}
     so.rest_filter(s, ext, ctx.cfg, proposals, notes)
     if ext:

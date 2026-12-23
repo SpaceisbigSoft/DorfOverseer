@@ -347,7 +347,8 @@ def _join_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (fix148 X5) and a real-time floor: a game day passes in ~15-40 s, so the
     # 2-day look came every minute or so (9b7dbef0)
     from planner_backoff import real_ticks
-    wait = max(days * TICKS_PER_DAY, real_ticks(s, JOIN_FLOOR_MINUTES if days <= 2 else JOIN_FLOOR_LONG_MINUTES))
+    wait = max(days * TICKS_PER_DAY, real_ticks(s, JOIN_FLOOR_MINUTES if days <= 2 else JOIN_FLOOR_LONG_MINUTES,
+                                                     days=28 if days <= 2 else 84))   # (0.107.2) tidying: it takes an action's slot
     if last is not None and 0 <= now - last < wait:
         return
     proposals.append(Proposal("join_levels", {"type": "join_levels"},

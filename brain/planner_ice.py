@@ -129,9 +129,28 @@ def _ice_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
         # War-hold test took the only zone down while every cavern well was
         # shut (they "drew water" past their shut hatches)
         from planner_wells import usable_wells
+        # (0.107.2 y2) kept while a winter cistern is filled from it and the water is still well over
+        # freezing: at 15 degrees over (5 Sandstone) the zones went, 58 days before the ice came,
+        # and the cistern stood at 1/7 all winter
+        from planner_wells_winter import cistern_filling, fill_water_liquid
+        if (cfg.get("water_fill_zone", True) and not any(z.get("water") == "ice" for z in zones)
+                and cistern_filling(s) and fill_water_liquid(s, memory, cfg)):
+            notes.append(f"{why}: the AI's water zone(s) on surface water ({where}) stay while the winter cistern "
+                         "is filled from there; taken down before the ice")
+            zones = []
         other = usable_wells(s) > 0 or any(isinstance(z, dict) and z.get("outside") is not True
                                            and z.get("water") == "water" for z in _l(_frost(s).get("zones")))
-        if other or any(z.get("water") == "ice" for z in zones):
+        # (0.107.2 y2) and the only one goes too while nobody needs it (drink in store, nobody hurt or
+        # parched) once the water it filled the cistern with is near freezing: E's two drowned at a zone kept to the first ice
+        citizens = int(_d(s.get("dwarves")).get("total") or 0)
+        drink = _d(s.get("stocks")).get("drink")
+        spare = (cfg.get("water_fill_zone", True) and cistern_filling(s) and fill_water_liquid(s, memory, cfg) is False
+                 and _num(drink) is not None and drink >= 5 * max(1, citizens)
+                 and not int(_d(s.get("dwarves")).get("needs_medical_care") or 0)
+                 and not int(_d(s.get("society")).get("parched") or 0) and not _d(_d(s.get("justice")).get("punish")).get("prison"))
+        if not zones:
+            pass
+        elif other or spare or any(z.get("water") == "ice" for z in zones):
             proposals.append(Proposal("ice_zones", {"type": "retire_water_zones", "outside_only": True},
                                       f"{why}: the AI's water zone(s) on surface water ({where}) are taken down "
                                       "before the ice (E: two drowned at one on the first day of winter)", 2))

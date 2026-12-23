@@ -130,19 +130,19 @@ def _():
         assert rs.wait(m, q, s, now, CFG) is None, q.rule
 
 
-@test("J: an urgent place_well takes the ledger's hold, at most 10 real minutes")
+@test("J: an urgent place_well takes the ledger's hold, at most 10 real minutes or (0.107.2) 3 game days")
 def _():
-    s = fort(fps=100)                 # 10 real minutes: 60000 ticks
+    s = fort(fps=100)
     p = Proposal("well", {"type": "place_well", "urgent": True}, "x", 1)
     m = Memory()
     for i in range(3):
         refuse(p, s, m, "no open drop from a free floor inside the fort to clean water")
     rec = att.ledger_book(m)[att.attempt_key(p)]
-    assert rec["u"] - rec["at"] > 60000, rec          # the backstop: longer than the cap
+    assert rec["u"] - rec["at"] == 28 * TICKS_PER_DAY, rec          # the backstop: longer than the cap
     now = abs_tick(s)
     assert rs.wait(m, p, s, now + TICKS_PER_DAY, CFG) is not None
-    assert rs.wait(m, p, s, now + 59000, CFG) is not None
-    assert rs.wait(m, p, s, now + 60001, CFG) is None, "the cap: 10 real minutes"
+    assert rs.wait(m, p, s, now + 3 * TICKS_PER_DAY - 10, CFG) is not None
+    assert rs.wait(m, p, s, now + 3 * TICKS_PER_DAY + 1, CFG) is None, "the cap"
     assert rs.exempt(p, m, s, CFG), "still exempt from the streak's own long waits"
 
 

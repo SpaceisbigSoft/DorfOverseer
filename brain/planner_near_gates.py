@@ -269,7 +269,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         book["last"], book["who"] = now, names[:120]
         book["last_wall"] = wall
     last, last_w = book.get("last"), book.get("last_wall")
-    hold_s = float(cfg.get("near_gates_hold_s", 900))
+    from real_hold import switch_hold_s
+    hold_s = switch_hold_s(cfg.get("near_gates_hold_s", 900), s, cfg, days=5)
     # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
     # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
     # (the danger's own burrow alone: the standing leash keeps its hold)

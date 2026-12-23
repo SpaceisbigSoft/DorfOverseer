@@ -646,12 +646,14 @@ function act_place_well(a)
     -- (0.105.38) a far bank: up to the brain's water_far_reach, else the map's width
     far_reach_of(a)
     local map_w = math.max(100, map_width())
-    local half = whole_number(a.half)
+    local half, tiles = whole_number(a.half), whole_number(a.tiles)
     return reqscript('ai-builder').place_well({inside_only = a.inside_only == true, cavern = a.cavern == true,
                                                urgent = a.urgent == true,
                                                -- (r2 h2) the winter cistern: a chamber filled by bucket
                                                filled = a.filled == true and a.cavern ~= true or nil,
                                                half = half and math.max(1, math.min(half, 2)) or nil,
+                                               tiles = tiles and math.max(2, math.min(tiles, 4)) or nil,   -- (0.107.2 y2)
+                                               fill_first = a.fill_first == true or nil, replace = a.replace == true or nil,
                                                -- (0.105.4 review) a cavern nobody has found: the Rules tab's say
                                                open_caverns = a.open_caverns == true,
                                                gallery = gallery and math.max(0, math.min(gallery, 80)) or nil,
@@ -670,7 +672,8 @@ end
 function act_furnish_project(a)
     local id = project_id(a)
     if not id then return reject('project_id must be a whole number') end
-    return reqscript('ai-builder').furnish_project(id, plugin_enabled('buildingplan') == true, a.stalled == true)
+    return reqscript('ai-builder').furnish_project(id, plugin_enabled('buildingplan') == true, a.stalled == true,
+                                                    a.now == true)   -- (0.107.2 y2) a filling cistern's well at 3/7
 end
 
 -- (0.104.110) a stalled level's dig jobs let go of their workers

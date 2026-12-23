@@ -154,6 +154,10 @@ BENCH_JOBS = {
 -- unworked ones of orders that are not the AI's, waiting on what the bench
 -- jobs make; the order makes them again later
 BENCH_LIFT = {EngraveSlab = true}
+-- (0.107.2 minds) with `first` (a memorial's blank slab): the AI's own block jobs too, and
+-- the new jobs done before others. B, 5 Dec: the fort's one mason's shop full of
+-- blocks, the slab orders 28-98 days behind them, two dead over a year without one
+BENCH_LIFT_FIRST = {ConstructBlocks = true}
 BENCH_MAX = 5
 
 -- (0.104.34) Jobs at a workshop whose work order no longer exists: the AI
@@ -247,10 +251,12 @@ function act_bench_jobs(a)
         local mine = ai_orders().ids
         local lift = {}
         for _, j in ipairs(bench.jobs) do
-            if BENCH_LIFT[df.job_type[j.job_type]] and not dfhack.job.getWorker(j)
+            local ai = mine[tostring(j.order_id)]
+            if not dfhack.job.getWorker(j)
                     -- (0.105.33) only jobs of orders that are not the AI's: a
                     -- job with no order (the player's, added at the bench) stays
-                    and j.order_id ~= -1 and not mine[tostring(j.order_id)] then
+                    and j.order_id ~= -1 and ((BENCH_LIFT[df.job_type[j.job_type]] and not ai)
+                        or (a.first and ai and BENCH_LIFT_FIRST[df.job_type[j.job_type]])) then
                 table.insert(lift, j)
             end
         end
@@ -267,7 +273,10 @@ function act_bench_jobs(a)
     if n < 1 then return reject('the workshop\'s job list is full') end
     local wood = spec.shops[df.workshop_type[bench.type]] == 'wood'
     if a.dry_run then return {ok = true, dry_run = true, workshop = bench.id, count = n, lifted = lifted, material = wood and 'wood' or 'stone'} end
-    for _ = 1, n do bench_job(bench, jt, wood) end
+    for _ = 1, n do
+        local j = bench_job(bench, jt, wood)
+        if a.first then pcall(function() j.flags.do_now = true end) end
+    end
     return {ok = true, workshop = bench.id, count = n, lifted = lifted > 0 and lifted or nil,
             material = wood and 'wood' or 'stone'}
 end

@@ -104,6 +104,11 @@ def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list, memory=None)
     hosp = _location(s, "HOSPITAL")
     if hosp is not None:
         thread = max(0, thread - int(_d(hosp.get("have")).get("thread") or 0) // LOCATION_UNITS["thread"])
+    # (0.107.2 minds) only the thread this weave takes: silk or the hospital's counted
+    # here asked a weave that was held for years, and no fibre plant was processed (B)
+    from planner_minds import thread_free
+    free = thread_free(s, cfg, weave)
+    thread = free if free is not None else thread
     if thread < 3 and not thread_plants_here(s) and wool_route(s):
         sup = _d(s.get("supplies"))
         for recipe, n, what in (("shear_creature", min(5, int(sup.get("shearable") or 0)), "shear"),

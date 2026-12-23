@@ -28,7 +28,7 @@ from planner import PLANNER_CONFIG, Memory, record, select  # noqa: E402
 from planner_core import EMERGENCY, Proposal, TICKS_PER_DAY, TICKS_PER_YEAR  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
-CFG = dict(PLANNER_CONFIG, **U.DEFAULTS)
+CFG = dict(PLANNER_CONFIG, **U.DEFAULTS, years_slots=False)      # (three slots: the size's own are test_1072_years')
 OFF = dict(CFG, upkeep_on=False)
 CHEAP = {"type": "kitchen_cheap", "ban": True, "min_value": 3, "keep": 31}
 

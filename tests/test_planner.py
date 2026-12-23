@@ -289,11 +289,11 @@ def _():
 @test("mandate with a recipe gets queued; one without gets a note")
 def _():
     s = fort(mandates=[{"kind": "Make", "item": "STATUE", "remaining": 3, "total": 3, "days_left": 40},
-                       {"kind": "Make", "item": "GOBLET", "remaining": 3, "total": 3, "days_left": 59}])
+                       {"kind": "Make", "item": "TOY", "remaining": 3, "total": 3, "days_left": 59}])
     p, notes = plan(s, Memory())
     m = [x for x in p if x.rule == "mandate"]
     assert m and m[0].action == {"type": "work_order", "recipe": "stone_statue", "amount": 3}, m
-    assert any("GOBLET" in n for n in notes), notes
+    assert any("TOY" in n for n in notes), notes      # (goblets have one since 0.107)
 
 
 @test("Noble deference -100 ignores mandates")
@@ -327,7 +327,7 @@ def _():
     s = fort(stocks__drink=10, stocks__prepared_meals=10, stocks__wood=0, stocks__blocks=0)
     s["others_on_map"]["threats_that_can_reach_dwarves"] = 1
     p, _ = plan(s, Memory())
-    allowed, held = select(p, s, Memory())
+    allowed, held = select(p, s, Memory(), dict(PLANNER_CONFIG, years_slots=False))     # (more from 50 dwarves: test_1072_years)
     rules_ = [a.rule for a in allowed]
     from planner import LIMIT_EXEMPT
     assert rules_[0] == "threat_alert" and len([r for r in rules_ if r not in LIMIT_EXEMPT]) == 3, rules_
@@ -7240,8 +7240,11 @@ def _():
     s = fort()
     s["locations"] = {"count": {}, "total": 0}
     s["dwarves"]["total"] = 14
-    hosp = lambda st: [p for p in plan(st, Memory())[0] if p.action.get("kind") == "hospital"]
+    from planner import PLANNER_CONFIG as C
+    hosp = lambda st, c=dict(C, first_hospital_on=False): [
+        p for p in plan(st, Memory(), c)[0] if p.action.get("kind") == "hospital"]
     assert not hosp(s)
+    assert hosp(s, C)                                 # (0.107.2) planner_hospital_beds.first_hospital_due
     s["offices"] = {"offices": {"CHIEF_MEDICAL_DWARF": {"held": ["Onol"], "vacant": 0}}}
     assert hosp(s), [p.action for p in plan(s, Memory())[0] if p.action.get("type") == "start_project"]
 
@@ -8409,7 +8412,8 @@ def _():
     allowed, held = select(props, s, m)
     assert len(allowed) == 7, (len(allowed), held)          # all 7: 3 + 5 extra
     m2 = Memory()
-    assert len(select([Proposal(p.rule, p.action, "x", 4) for p in props], s, m2)[0]) == 3   # no crisis: 3
+    assert len(select([Proposal(p.rule, p.action, "x", 4) for p in props], s, m2,
+                      dict(PLANNER_CONFIG, years_slots=False))[0]) == 3   # no crisis: 3
     # clears only under the clear levels and after 14 days
     s["dwarves"]["stress"] = {"miserable": int(pop * 0.3), "content": pop - int(pop * 0.3)}   # 30%: above 25
     note_cycle(copy.deepcopy(s), m)
@@ -9198,7 +9202,7 @@ def _():
     a = {"project_id": 218, "x": 115, "y": 44, "z": 154, "elevation": 26, "state": "none", "gate": "unlinked",
          "gate_hatch_built": True, "gate_hatch_standing": True, "gate_mechanisms": 3, "gate_mechanisms_reachable": 2}
     b = {"project_id": 224, "x": 79, "y": 43, "z": 157, "elevation": 29, "state": "none", "gate": "no_hatch",
-         "gate_mechanisms": 3}
+         "gate_mechanisms": 3, "held": True, "hatch_covers": 2}       # (0.107.2) not yet broken through
     s["projects"]["well_lids"] = [a, b]
     s["stocks"]["mechanisms"], s["stocks"]["mechanisms_free"] = 3, 3
     s.setdefault("entrances", {})["parts"] = {"hatch_covers": 2}
@@ -9229,7 +9233,12 @@ def _():
     a["gate_mechanisms"] = b["gate_mechanisms"] = 4                      # one more made: 224's hatch can go in
     p, _ = run(s)
     step = [x for x in p if x.action.get("type") == "well_shaft"]
-    assert step and "hatch at the shaft's bottom" in step[0].reason, [x.reason for x in p]
+    assert step and "then the hatch on it at once" in step[0].reason, [x.reason for x in p]
+    # (0.107.2) already open into the cavern: its hatch now, whatever the mechanisms
+    b.pop("held")
+    a["gate_mechanisms"] = b["gate_mechanisms"] = 2
+    step = [x for x in run(s)[0] if x.action.get("type") == "well_shaft"]
+    assert step and "hatch at the shaft's bottom" in step[0].reason, step
 
 
 @test("well shaft (0.104.152): lever, hatch, link, open; shut while a danger is near (60 tiles), open past 80")
@@ -9252,7 +9261,8 @@ def _():
     lid["gate"] = "building"
     assert shaft(s) == []
     lid["gate"], lid["gate_mechanisms"] = "no_hatch", 1
-    assert shaft(s) == [{"type": "work_order", "recipe": "mechanisms", "amount": 2}] or shaft(s) == [], shaft(s)
+    # (0.107.2) the shaft is open: the hatch goes on without waiting for the link's mechanisms
+    assert shaft(s) == [{"type": "well_shaft", "close": False}], shaft(s)
     assert any(a.get("recipe") == "stone_hatch_cover" for a in lidr(s)), lidr(s)
     lid["gate_mechanisms"] = 2
     assert shaft(s) == [{"type": "well_shaft", "close": False}], shaft(s)

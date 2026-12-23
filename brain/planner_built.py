@@ -39,6 +39,7 @@ from digest import _d, _l
 from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
                           queued, stuck_hold_days)
 from planner_switch import wall_now
+from real_hold import hold_s
 from util import is_num
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
@@ -376,7 +377,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
         rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
-        rested = not 0 <= wall - float(rec.get("w") or 0) < float(cfg.get("built_real_seconds", 900))
+        rested = not 0 <= wall - float(rec.get("w") or 0) < hold_s(cfg.get("built_real_seconds", 900), s, days=14)
         by_tries: dict = {0: [], 1: []}
         for r in g["rows"]:
             n, last = (tried.get(str(r.get("id"))) or [0, 0])[:2]

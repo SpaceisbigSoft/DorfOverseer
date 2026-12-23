@@ -451,12 +451,16 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
     from planner_comfort import leaving, on, release_room
     if on(cfg, "homes_stress"):      # (0.106 homes) long-term stress counts sooner (B's worst: 22,040)
         lt_min = min(lt_min, int(cfg["homes_risk_longterm"]))
+    # (0.107.2 minds) and the very unhappy are seen to from a season or two of it, not
+    # after seven (C's Kosoth: 0 stress cares in the run); "near breaking" keeps lt_min
+    import planner_minds as pm
+    care_min = min(lt_min, int(cfg["homes_minds_longterm"])) if pm.on(cfg) else lt_min
 
     def _lt(x) -> int:
         v = x.get("longterm")
         return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
     crisis = [x for x in worst if x.get("id") is not None
-              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= lt_min))]
+              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= care_min))]
     crisis.sort(key=lambda x: (x.get("stress") != "miserable", -_lt(x)))
     # (0.105.51) a fort unhappy past unhappy_wide_share: the rest of the
     # unhappy band (very unhappy, plain unhappy) get a bedroom and what they

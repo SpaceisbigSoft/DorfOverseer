@@ -113,7 +113,9 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
             if x.get("held") and not (x.get("hatch_covers") or 0):
                 pool -= 2                    # (0.105.4 review) waits for a hatch cover (ordered above)
                 continue
-            if pool >= 2:
+            # (0.107.2 y2) once broken through, the hatch goes on whatever the mechanisms (23 Dec: they
+            # went to other work and the shaft stood open to Cavern1 for five weeks)
+            if pool >= 2 or not x.get("held"):
                 ok_gates.append(x)
                 pool -= 2
     build = [] if danger else ok_gates

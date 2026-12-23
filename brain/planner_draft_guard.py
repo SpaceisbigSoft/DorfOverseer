@@ -198,6 +198,10 @@ def may_train(s: dict, memory, cfg: dict, q: dict, many_idle: bool, militarism) 
     if not on(cfg, "gear_guard_on") or not many_idle or militarism <= cfg.get("gear_guard_min_militarism", -50):
         return False
     sid = q.get("id")
+    from planner_gear_state import is_ready, ready_rests
+    if is_ready(q.get("routine")) and sid in ready_rests(memory):
+        return True         # (0.107.3) on Ready by the AI's own order (train_rules counts its month): it read as
+        # "sent off duty by the player" and a small fort's squad never trained again however many sat idle
     if sid in (getattr(memory, "squads_trained", None) or []):
         if sid not in (getattr(memory, "squads_rested", None) or []) and sid not in off_orders(memory):
             return False                                # the player sent it off duty

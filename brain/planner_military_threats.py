@@ -613,6 +613,10 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         if changed:
             were_go = [q for q in squads if can_fight(q, cfg) and not _players(q) and not q.get("guarding")
                        and (not q.get("ai_orders") or q.get("sheltering")) and not just_sent(q)]
+            if not were_go and not busy:
+                # (0.107.3) all of them at the shut gate for a siege: the beast is behind them
+                from planner_military_few import guards_at_beast
+                were_go = [q for q in guards_at_beast(cfg, [q for q in squads if can_fight(q, cfg)]) if not just_sent(q)]
         for q in were_go:
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},
                                       f"{names}: a werebeast in beast form attacking others, a top threat: "
@@ -654,7 +658,9 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                              "armed first")
         elif weak is not None:
             q = weak
-            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},
+            from planner_military_weres import with_live
+            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                                       "kill": with_live(s, q, ids)},
                                       f"{names} gone berserk and no squad has {cfg['min_squad_to_fight']}+ armed: "
                                       f"send {q.get('name') or 'the squad'} ({_d(q.get('power')).get('armed')} armed)",
                                       0, guard=True))

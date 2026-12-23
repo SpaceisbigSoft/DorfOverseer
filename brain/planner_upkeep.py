@@ -35,6 +35,7 @@ import hold_classes as _hc
 from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
 from planner_switch import wall_now
+from real_hold import hold_s
 
 DEFAULTS = {
     "upkeep_on": True,
@@ -240,7 +241,7 @@ def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
     if _thin(a, r):
         most = min(most, float(cfg_of(cfg, "upkeep_noop_first_s")))
     first = max(float(cfg_of(cfg, "upkeep_noop_first_s")), NOOP_FIRST_S.get(a["type"], 0))
-    rec = {"n": n, "at": now, "w": int(wall), "s": int(min(most, first * 2 ** (n - 1)))}
+    rec = {"n": n, "at": now, "w": int(wall), "s": int(hold_s(min(most, first * 2 ** (n - 1)), state))}
     if inputs:
         rec["f"] = inputs
     if a["type"] == "recreation" and r.get("members") != 0:     # someone inside, or unknown
@@ -297,6 +298,14 @@ def waited(memory, key: str, wall: float) -> float:
     return max(0.0, wall - v[0])
 
 
+def no_slot(p) -> bool:
+    """Outside the limit: its rule is, or (0.107.3) the step only lets people go (a
+    burrow or keep-in lifted): the near-gates burrow stayed on the civilians five
+    cycles and more because its off, rank 4, never got one of the three slots."""
+    from planner_core_refusals import is_release
+    return limit_exempt(p.rule) or (is_release(_act(p)) and _hc.step_class(p) != _hc.EXPANSION)
+
+
 class Slots:
     """One cycle's action slots (planner_select.select)."""
 
@@ -304,6 +313,8 @@ class Slots:
         self.memory, self.cfg, self.key_of = memory, cfg, key_of
         self.on = on(cfg)
         self.wall = wall_now(state)
+        self.age_s = hold_s(cfg_of(cfg, "upkeep_age_s"), state, days=2, cycles=0)
+        self.overdue_s = hold_s(cfg_of(cfg, "upkeep_overdue_s"), state)
         self.ordinary = self.upkeep = 0
         self.extra = False
         if not self.on:
@@ -323,7 +334,7 @@ class Slots:
         return max(0, int(cfg_of(self.cfg, "upkeep_slots"))) + max(0, limit - self.ordinary) if limit > 0 else 0
 
     def _wait(self, p) -> float:
-        return 0.0 if limit_exempt(p.rule) else waited(self.memory, str(self.key_of(p)), self.wall)
+        return 0.0 if no_slot(p) else waited(self.memory, str(self.key_of(p)), self.wall)
 
     def order(self, proposals: list, prio) -> list:
         """The proposals in the order they are looked at. Without waits: by priority, as
@@ -331,7 +342,7 @@ class Slots:
         base = sorted(proposals, key=prio)
         if not self.on:
             return base
-        step = max(1.0, float(cfg_of(self.cfg, "upkeep_age_s")))
+        step = max(1.0, self.age_s)
         lanes: dict = {}
         for p in base:
             lanes.setdefault(lane(p), []).append(p)
@@ -347,7 +358,7 @@ class Slots:
 
     def full(self, p, limit: int, waits: bool = True) -> bool:
         """No slot for p this cycle. Its wait is booked, unless something else holds it too (waits False)."""
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return False
         used = self.ordinary + (self.upkeep if not self.on else 0)
         if self.on and is_upkeep(p):
@@ -357,7 +368,7 @@ class Slots:
         if not full or not self.on:
             return full
         if (limit > 0 and not self.extra
-                and self._wait(p) >= float(cfg_of(self.cfg, "upkeep_overdue_s"))):
+                and self._wait(p) >= self.overdue_s):
             return False
         if not waits:
             return True
@@ -368,7 +379,7 @@ class Slots:
         return True
 
     def take(self, p, limit: int) -> None:
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
         if self.on and is_upkeep(p):
             if self.upkeep >= self._upkeep_room(limit):

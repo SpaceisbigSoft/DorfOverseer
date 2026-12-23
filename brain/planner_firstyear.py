@@ -143,7 +143,9 @@ def missing_basics(s: dict) -> list:
     """The basic shops the fort lacks; a mechanic's while something waits for mechanisms."""
     from planner_building_stores import planned_wants
     names = list(BASICS)
-    if planned_wants(s).get("mechanism"):
+    # (0.107.2 y2) or for a well: A, 5 Dec: its winter cistern dug on 3 Timber, the well's
+    # mechanism 62 days late for want of the shop, the ice in between
+    if planned_wants(s).get("mechanism") or any(p.get("kind") == "well" for p in _open(s)):
         names.append("Mechanics")
     return _shops_lacking(s, names)
 
