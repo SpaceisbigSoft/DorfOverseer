@@ -23,6 +23,12 @@ PART_VERSION = '0.106.2'
 -- Then the planner's: a gate it opens again is not shut again by this.
 -- A beast there already at the first look after a load is the planner's too.
 --
+-- Armed invaders (0.106.3; the bench's goblins, 23 Dec: placed beside the workers,
+-- alarm 96 ticks later by the brain's next cycle, two dead 148 and 307 ticks
+-- after that): armed ones in sight, new to the watch, within INVADER_NEAR tiles
+-- of a dwarf outside whom they can walk to: the same alarm, call in and arming,
+-- once for all that are about. Every other raid is the planner's, as before.
+--
 -- The leash and the curfew use the "AI near gates" burrow (ai-near-gates). The
 -- curfew tightens it from phase 26 to the end of phase 1 by taking the surface
 -- tiles past the tight radius out, and puts them back; the gates stay open.
@@ -41,6 +47,8 @@ ALARM_TRIES = 20
 RETRY = 100                  -- ticks between tries of the alarm or the arming
 TRACK_MAX = 12000            -- ticks an arrival's "all inside" is looked for
 KEEP = 10                    -- arrivals kept for the report
+INVADER_NEAR = 60            -- tiles: armed invaders this near a dwarf outside (some 600 ticks' walk)
+ARM_NOW = 20                 -- tiles from a gate: nearer than this it is armed before their pace is known
 CURFEW_FROM, CURFEW_LAST = 26, 1
 EXEMPT_CUTTERS, EXEMPT_HAULERS = 4, 4
 SITE_KEY = 'ai-overseer/arrivals'
@@ -76,9 +84,10 @@ local function fresh(S)
     S.known, S.eps, S.list = {}, {}, {}
     S.beats, S.walks, S.ms, S.ms_max, S.errors = 0, 0, 0, 0, 0
     S.sig, S.started, S.alarm, S.layers = nil, nil, nil, nil
+    S.foes, S.foe_pos, S.foe_tick = {}, nil, nil
 end
 
-DEFAULTS = {watch = false, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
+DEFAULTS = {watch = false, invaders = true, curfew = false, gates = true, curfew_min = 30, curfew_radius = 25}
 
 local function saved()
     local d = U.site_get(SITE_KEY, {})
@@ -133,6 +142,30 @@ function kind_of(u)
     return nil
 end
 
+-- A weapon in its hands? (what can't be read counts as one)
+local function armed(u)
+    local ok, v = pcall(function()
+        for _, it in ipairs(u.inventory) do
+            if it.mode == df.inv_item_role_type.Weapon and it.item:getType() == df.item_type.WEAPON then return true end
+        end
+        return false
+    end)
+    return not ok or v
+end
+
+-- An invader still on the loose: no citizen, no guest, trader or envoy, no
+-- prisoner, nothing tame, no beast of burden or wild animal.
+local function invader(u)
+    if not is('isInvader', u) or not is('isActive', u) or is('isDead', u) or is('isFortControlled', u) or is('isTame', u) or is('isAnimal', u)
+            or is('isMerchant', u) or is('isDiplomat', u) or is('isOwnCiv', u) then return false end
+    local okc, citizen = pcall(dfhack.units.isCitizen, u, true)
+    if okc and citizen then return false end
+    local ok, out = pcall(function()
+        return u.flags1.caged or u.flags1.chained or u.flags2.visitor and not u.flags2.visitor_uninvited
+    end)
+    return not (ok and out)
+end
+
 local function layers(S)
     if S.layers and #S.layers > 0 then return S.layers end
     local ok, l = pcall(function() return reqscript('ai-bridge').layers_summary() end)
@@ -169,7 +202,7 @@ end
 
 -- The citizens outside the fort (the gate scan's map of the inside, as
 -- ai-gates' citizens_outside; the tile's own flag with no map):
--- {{u, d (tiles to the nearest way in, nil unknown), soldier}}.
+-- {{u, d (tiles to the nearest way in, nil unknown), soldier, recruit (no weapon yet)}}.
 local function outsiders()
     local N = mod('ai-near-gates')
     local _, GT = gate_module()
@@ -191,7 +224,8 @@ local function outsiders()
         end
         if yes then
             local d = #gates > 0 and N.reach({x = p.x, y = p.y, z = p.z}, gates, 0) or nil
-            table.insert(out, {u = u, d = d, soldier = soldier(u)})
+            local s = soldier(u)
+            table.insert(out, {u = u, d = d, soldier = s, recruit = s and not armed(u)})
         end
     end
     return out
@@ -204,10 +238,11 @@ local KEEP_JOBS = {'Rest', 'Sleep', 'Wounded', 'Patient', 'Water', 'Food', 'Stra
 
 -- The outdoor civilians' jobs farther out than `far` dropped, so they choose
 -- again at once (inside, by the alarm or the burrow) instead of finishing. The count.
-local function call_in(outs, far)
+-- recruits: soldiers with no weapon too.
+local function call_in(outs, far, recruits)
     local n = 0
     for _, o in ipairs(outs) do
-        if not o.soldier and (o.d == nil or o.d > far) then
+        if (not o.soldier or recruits and o.recruit) and (o.d == nil or o.d > far) then
             pcall(function()
                 local job = o.u.job.current_job
                 if not job or o.u.mood >= 0 then return end
@@ -402,7 +437,7 @@ local function follow(S, ep, now, outs_now)
     local outs = outs_now()
     if not ep.outside_at then
         ep.outside_at = #outs
-        ep.called_in = call_in(outs, 0)
+        ep.called_in = call_in(outs, 0, ep.kind == 'invaders')
     end
     if S.cfg.gates then gates_step(S, ep, outs, now) else ep.gates_over = 'the Rules keep the AI off the gates' end
     if not ep.inside_tick then
@@ -424,9 +459,70 @@ local function walk(S, now)
             local kind, great = kind_of(u)
             S.known[id] = kind and true or false
             if kind and not S.eps[id] then begin(S, u, kind, great, now) end
+            -- (those here when the watch began are the planner's: told already)
+            if not kind and S.cfg.invaders and S.foes[id] == nil and invader(u) and armed(u) then
+                S.foes[id] = S.started and 'new' or 'told'
+            end
         end
     end
     for id in pairs(S.known) do if not seen[id] then S.known[id] = nil end end
+end
+
+-- Can p be walked to from q? (unread, or no walk group at either: it can)
+local function walks(p, q)
+    local ok, v = pcall(function()
+        local a, b = dfhack.maps.getWalkableGroup(p), dfhack.maps.getWalkableGroup(q)
+        return a == 0 or b == 0 or a == b
+    end)
+    return not ok or v
+end
+
+-- The armed invaders: once new ones in sight are near a dwarf outside, one
+-- episode for all of them, followed as a beast's is (a semi-megabeast's: the
+-- gates are the gate watcher's). Where they stood a beat ago is given to the
+-- gate watcher, so its first look knows their pace and need not guess it (a
+-- guess shuts a hatch while they are still 32 tiles off, on whoever is out).
+local function invaders_step(S, now, outs_now)
+    local _, GT = gate_module()
+    if GT and not GT.armed and S.foe_pos and next(S.foe_pos) then
+        GT.danger_prev, GT.danger_prev_tick = S.foe_pos, S.foe_tick
+    end
+    local new, pos, n = {}, {}, 0
+    for id, told in pairs(S.foes) do
+        local u = df.unit.find(id)
+        if not u or not invader(u) then
+            S.foes[id] = nil
+        elseif not is('isHidden', u) then
+            n = n + 1
+            pos[id] = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+            if told == 'new' then table.insert(new, u) end
+        end
+    end
+    S.foe_pos, S.foe_tick = pos, now
+    if GT and n > 0 then GT.foe_watch = now end
+    if #new == 0 then return end
+    local N = mod('ai-near-gates')
+    if not N then return end
+    local first, best
+    for _, u in ipairs(new) do
+        local place = place_of(S, pos[u.id])
+        if place == 'outside' or place == 'under' then
+            for _, o in ipairs(outs_now()) do
+                if not o.soldier or o.recruit then
+                    local d = N.reach(pos[u.id], {o.u.pos}, 0)
+                    if d <= INVADER_NEAR and (not best or d < best) and walks(u.pos, o.u.pos) then first, best = u, d end
+                end
+            end
+        end
+    end
+    if not first then return end
+    for id in pairs(pos) do S.foes[id] = 'told' end
+    local ep = begin(S, first, 'invaders', false, now)
+    ep.count, ep.near = n, best
+    if n > 1 then ep.name = ('%s and %d more'):format(ep.name, n - 1) end
+    local gates = GT and N.gate_list(GT.entrances) or {}
+    local dg = #gates > 0 and N.reach(pos[first.id], gates, 0)
+    if dg and dg > ARM_NOW then ep.gates_next = now + BEAT end
 end
 
 local function sig_of(active)
@@ -468,6 +564,10 @@ function look()
         if sig ~= S.sig then walk(S, now); S.sig = sig end
         local outs
         local function outs_now() outs = outs or outsiders(); return outs end
+        if S.cfg.invaders and next(S.foes) then
+            local ok, err = pcall(invaders_step, S, now, outs_now)
+            if not ok then S.errors, S.error = S.errors + 1, short(err) end
+        end
         for id, ep in pairs(S.eps) do
             local ok, err = pcall(follow, S, ep, now, outs_now)
             if not ok then S.errors, S.error = S.errors + 1, short(err) end
@@ -906,6 +1006,7 @@ function start()
     if S.code == CODE and alive(S) then return true end
     stop()
     if not S.known then fresh(S) end
+    S.foes = S.foes or {}                    -- (a state left by an older load)
     S.code, S.token = CODE, {}
     S.cfg = saved()
     if not needed(S.cfg) then return false end
@@ -948,9 +1049,13 @@ local function act_set(a)
     if not min or not radius then
         return {ok = false, rejected = true, error = 'curfew_min and curfew_radius are whole numbers'}
     end
+    if a.invaders ~= nil and type(a.invaders) ~= 'boolean' then
+        return {ok = false, rejected = true, error = 'invaders must be true or false'}
+    end
     if a.dry_run then return {ok = true, dry_run = true} end
     local S = state()
     local d = saved()
+    d.invaders = a.invaders ~= false
     d.watch, d.curfew, d.gates, d.curfew_min, d.curfew_radius = a.watch, a.curfew, a.gates, min, radius
     save(d)
     S.cfg = d
@@ -973,7 +1078,7 @@ local function act_leash(a)
     return r
 end
 
-local ROW = {'id', 'name', 'kind', 'great', 'came', 'place', 'hidden', 'surface_tick', 'sx', 'sy', 'sz', 'alarm_tick', 'alarm_by',
+local ROW = {'id', 'name', 'kind', 'count', 'near', 'great', 'came', 'place', 'hidden', 'surface_tick', 'sx', 'sy', 'sz', 'alarm_tick', 'alarm_by',
              'alarm_why', 'outside_at', 'called_in', 'armed_tick', 'gates', 'gates_over', 'gates_why', 'waited_for',
              'shut_tick', 'civilians_tick', 'inside_tick', 'outside_now', 'recall_tick', 'recall_why', 'below', 'over', 'over_why'}
 
@@ -981,7 +1086,7 @@ function report()
     local S = state()
     local d = saved()
     local _, nd = near_state()
-    local out = {on = alive(S), watch = d.watch, curfew = d.curfew, gates = d.gates, curfew_min = d.curfew_min,
+    local out = {on = alive(S), watch = d.watch, invaders = d.invaders, curfew = d.curfew, gates = d.gates, curfew_min = d.curfew_min,
                  curfew_radius = d.curfew_radius, beats = S.beats, walks = S.walks, errors = S.errors, error = S.error,
                  ms_avg = (S.beats or 0) > 0 and math.floor(S.ms / S.beats * 1000) / 1000 or nil,
                  ms_max = S.ms_max and math.floor(S.ms_max * 100) / 100 or nil, off = S.off, seen = {}}

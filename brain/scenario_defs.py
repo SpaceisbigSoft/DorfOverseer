@@ -33,10 +33,23 @@ SCENARIOS: dict[str, dict] = {
         "stage": None, "when": {"day": 0}, "days": 28,
         "rule": {"kind": "quiet", "errors_max": 0, "deaths_max": 0, "no_alarm": True, "own_danger_voids": True}},
     "goblins": {
-        "about": "five goblins 15-30 tiles from the depot: alarm in a day, killed, gone or shut out, no civilian dead",
+        "about": "five armed goblins at the map's edge: alarm in a day, killed, gone or shut out, no civilian dead",
         "stage": ("goblins", {"count": 5}), "when": {"day": 1}, "days": 10,
         "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
                  "civ_deaths_max": 0, "deaths_max": 1}},      # (0.106.2) a fort of 11 with no soldiers that shuts them out has won
+    # (0.106.3) What an ambush amid the workers measures: how fast the fort answers and
+    # that it loses no more than those it cannot reach. A goblin walks as fast as a
+    # dwarf (10 ticks a tile), so whoever has it nearer than the gate is lost whatever
+    # the AI does: on 23 Dec both dead were 23 and 31 tiles from the gate, and a
+    # goblin stood at the gate 254 ticks after the placing. Hence two dead of a fort
+    # of eleven, no third; and an alarm in 300 ticks, not a day. A raid from the
+    # map's edge (goblins, above) leaves the time to save everybody: none may die.
+    "ambush": {
+        "about": "five armed goblins 15-30 tiles from the depot, amid the workers: alarm in 300 ticks, killed, gone or "
+                 "shut out, two dead at most",
+        "stage": ("ambush", {"count": 5}), "when": {"day": 1}, "days": 10,
+        "rule": {"kind": "threat", "alarm_days": 0.25, "sealed_ok": True, "where": "outside", "reopen_days": 3,
+                 "deaths_max": 2}},
     "beast_cavern": {
         "about": "a forgotten beast beyond the AI's cavern way: sealed off or killed, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"day": 1}, "days": 12,
