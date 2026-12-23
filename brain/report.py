@@ -130,10 +130,33 @@ def readiness_line(state: dict) -> str:
     return "NOT YET: " + "; ".join(gaps) + (" (ready: " + "; ".join(good) + ")" if good else "")
 
 
-def text_for(state: dict, memory, todo: list[str], fps) -> str:
+def saga_lines(folder, sk: str) -> list[str]:
+    """(0.106, W10) The season just past as a story, and its best moments
+    (brain/saga.py); [] when the saga is off or holds nothing of it."""
+    try:
+        from planner import PLANNER_CONFIG
+        if PLANNER_CONFIG.get("saga_on") is not True:
+            return []
+        import saga
+        import saga_words
+        y, season = _order(sk)[0], str(sk).partition(" ")[2]
+        rows = saga.read(folder)
+        out = [t for t in (saga.story(rows, y, season), saga.story(rows, y) if season == "winter" else "") if t]
+        if not out:
+            return []
+        lines = [x for t in out for x in (t, "")]
+        top = [r for r in saga.highlights(rows, y, season) if r["score"] >= 20]
+        if top:
+            lines += ["**Best moments:**"] + [f"- {saga_words.moment(r)}" for r in top] + [""]
+        return lines + ["**For the keeper:**", ""]
+    except Exception:  # noqa: BLE001  (the report is written anyway)
+        return []
+
+
+def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None = None) -> str:
     d = _d(state.get("date"))
     lines = [f"## {d.get('day')} {d.get('month')} y{d.get('year')} ({d.get('season')}), "
-             f"written {datetime.now().strftime('%a %d %b %H:%M')}", ""]
+             f"written {datetime.now().strftime('%a %d %b %H:%M')}", ""] + list(tale or [])
     bad = trouble(state, memory)
     if bad:
         lines.append("- **THE FORT IS IN TROUBLE:** " + "; ".join(bad))
@@ -177,7 +200,7 @@ def maybe_write(state: dict, memory, key: str, todo: list[str], fps=None) -> str
         return None
     first = not memory.report_season
     back = not first and _order(sk) < _order(memory.report_season)
-    memory.report_season = sk
+    past, memory.report_season = memory.report_season, sk
     if first or back:
         return None                     # (an older save loaded: no report, no save, just noted)
     path = memstore.fort_dir(key) / "report.md"
@@ -189,7 +212,7 @@ def maybe_write(state: dict, memory, key: str, todo: list[str], fps=None) -> str
             old = old[old.find("\n## ") + 1:] if "\n## " in old else old
         head = "" if old else f"# Report: {key.split('#')[0]}\n\nA few lines each in-game season, newest last.\n\n"
         from dfhack import write_atomic
-        write_atomic(path, head + old + text_for(state, memory, _l(todo), fps))   # (0.100) whole or not at all
+        write_atomic(path, head + old + text_for(state, memory, _l(todo), fps, saga_lines(path.parent, past)))   # (0.100) whole or not at all
     except OSError as e:
         return f"couldn't write the season's report ({e})"
     return f"the season's report is in {path}"

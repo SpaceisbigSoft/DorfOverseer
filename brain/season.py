@@ -159,6 +159,8 @@ def apply(choice: dict, state: dict, memory, adjust: dict | None = None) -> list
     if choice.get("why"):
         kept["why"] = choice["why"]
     c["season_choice"] = kept
+    if key:      # (0.106) what came first in the last seasons: pick() varies by it
+        c["season_past"] = [p for p in _past(memory) if p[0] != key][-(PAST_KEPT - 1):] + [[key, kept["choice"]]]
     return said
 
 
@@ -402,10 +404,67 @@ def score_options(state: dict, memory, cfg: dict | None = None) -> dict:
     return {k: (round(v[0], 3), v[1]) for k, v in out.items()}
 
 
+PAST_KEPT = 8
+
+
+def _past(memory) -> list:
+    """[[season key, choice]], oldest first."""
+    c = getattr(memory, "culture", None)
+    past = c.get("season_past") if isinstance(c, dict) else None
+    return [p for p in past if isinstance(p, list) and len(p) == 2 and all(isinstance(x, str) for x in p)] \
+        if isinstance(past, list) else []
+
+
+def _ordinal(key: str) -> int | None:
+    y, _, sn = str(key).partition("-")
+    return int(y) * 4 + SEASONS.index(sn) if y.isdigit() and sn in SEASONS else None
+
+
+def varied(state: dict, memory, scores: dict, cfg: dict | None = None) -> tuple[dict, dict]:
+    """(0.106, W10 1.2) The scores with each option's recent turns weighed in:
+    ({option: [score, reasons]}, {option: turns}). Barracks came first in 113
+    of 124 seasons of the 5 Dec run: each choice was made as if it were the
+    first. An option counts `seasons_repeat_factor` for each time it came
+    first in the last `seasons_repeat_window` seasons. The fort's character is
+    respected: what its sliders and quirks push for loses less for a repeat
+    (up to `seasons_character_ease` more of its score kept each time), so a
+    War-hold still raises barracks more often than anything else."""
+    from planner import PLANNER_CONFIG
+    cfg = cfg or PLANNER_CONFIG
+
+    def num(k, d):
+        v = cfg.get(k, PLANNER_CONFIG.get(k, d))
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else d
+    now = _ordinal(season_key(state) or "")
+    if now is None or cfg.get("seasons_on", PLANNER_CONFIG.get("seasons_on")) is not True:
+        return scores, {}
+    window = int(num("seasons_repeat_window", 4))
+    turns: dict = {}
+    for key, choice in _past(memory):
+        o = _ordinal(key)
+        if o is not None and 0 < now - o <= window:
+            turns[choice] = turns.get(choice, 0) + 1
+    if not turns:
+        return scores, {}
+    pushes = slider_pushes(state, memory, cfg)
+    held = set(_d(_d(getattr(memory, "culture", None)).get("quirks")))
+    out = {}
+    for opt, (v, why) in scores.items():
+        n = turns.get(opt, 0)
+        if n and v > 0:
+            push = sum(c for _, _, c in pushes.get(opt, [])) + sum(w for q in held for o, w in QUIRKS.get(q, ()) if o == opt)
+            ease = num("seasons_character_ease", 0.05) * max(0.0, min(1.0, push / 0.3))
+            keep = max(0.0, min(1.0, num("seasons_repeat_factor", 0.45) + ease))
+            v = round(v * keep ** n, 3)
+        out[opt] = (v, why)
+    return out, turns
+
+
 def pick(state: dict, memory, cfg: dict | None = None) -> dict:
     """The script's choice for this season, in the same shape as the AI's."""
     import hashlib
-    scores = score_options(state, memory, cfg)
+    raw = score_options(state, memory, cfg)
+    scores, turns = varied(state, memory, raw, cfg)
     key = season_key(state) or ""
     fort = str(_d(state.get("fort")).get("site_id") or "")
 
@@ -422,6 +481,9 @@ def pick(state: dict, memory, cfg: dict | None = None) -> dict:
         return {"choice": best, "why": game_text(first["why"], 160), "line": game_text(line, LINE_MAX), "by": "script"}
     crisis = in_crisis(memory)
     best = max(scores, key=lambda o: scores[o][0] + tie(o), default=None)
+    if turns and best is not None and scores[best][0] < KEEP_BELOW:
+        scores = raw                            # a repeat only gives way to something that presses
+        best = max(scores, key=lambda o: scores[o][0] + tie(o))
     if best is None or scores[best][0] < KEEP_BELOW:
         why = ("the fort is in crisis (" + "; ".join(crisis[:2]) + ") and nothing it needs presses"
                if crisis else "nothing presses this season")
@@ -439,6 +501,10 @@ def pick(state: dict, memory, cfg: dict | None = None) -> dict:
         parts = ([f"the sliders tipped it ({named})"] + parts[:1]) if tipped else (parts + [f"leaned by {named}"])
     if crisis:
         parts = [f"in crisis ({crisis[0]}): needs alone choose"] + parts
+    usual = max(raw, key=lambda o: raw[o][0] + tie(o))
+    if usual != best and turns.get(usual):
+        n = turns[usual]
+        parts = [f"{WORDS[usual]} came first {'last season' if n == 1 else f'{n} times'} of late: another's turn"] + parts
     why = "; ".join(parts) or "the fort's leanings"
     kind, _, what = best.partition(":")
     line = (f"{when}: the fort set its heart on {WORDS[best]}." if kind == "raise"
