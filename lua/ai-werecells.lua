@@ -703,3 +703,126 @@ end
 function side_zone(key, rec)
     return {id = key, x1 = rec.x, y1 = rec.y, x2 = rec.x, y2 = rec.y, z = rec.z, side = true}
 end
+
+-- (0.106 cross round) The let-out of last resort for the walled-in (ai-feat-weres'
+-- vaults), from the save's record alone. ai-bridge-features' own frame timer
+-- calls it on every loaded fort, so a watcher whose timer failed, whose file
+-- did not load after an update, or which is gone, seals nobody in for good. While
+-- the watcher's beats come (its last one under VAULT_FRESH ticks ago) this
+-- does nothing, but for someone over VAULT_FRESH ticks past the limit. The watcher's
+-- own rules: out when the danger is known to be over (phase 2 to 25) or
+-- on the sixth day; never in beast form; an unread moon lets nobody out before the
+-- limit. A move refused: the wall marked for removal, both tried again next time.
+-- Whoever stands in a walled vault unrecorded: the cursed (or one who can't be
+-- read) is put on record, so the limit runs; anyone else is out at once.
+-- Returns how many came out. Tests replace VAULT_DO.
+VAULT_KEY = 'ai-overseer/were-vault'
+VAULT_STAY, VAULT_FRESH, VAULT_REMOVE_AGAIN = 7200, 1200, 1200
+VAULT_DO = {
+    tick = function() return df.global.cur_year * 403200 + df.global.cur_year_tick end,
+    phase = function()
+        local okf, f = pcall(function() return math.floor(df.global.cur_year_tick * 364 / 403200) % 28 end)
+        local okr, r = pcall(function() return df.global.world.world_data.moon_phase end)
+        f, r = okf and f or nil, okr and tonumber(r) or nil
+        if f and r and (f - r) % 28 > 1 and (f - r) % 28 < 27 then return r end    -- far apart: DF's own number
+        return f or r
+    end,
+    unit = function(id) return df.unit.find(id) end,
+    citizens = function() return dfhack.units.getCitizens(false, true) end,
+    teleport = function(u, p) return dfhack.units.teleport(u, xyz2pos(p.x, p.y, p.z)) end,
+    remove = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end,
+}
+
+local function vault_changed(u)
+    local ok, yes = pcall(function() return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race end)
+    return ok and yes == true
+end
+
+local function vault_at(u, v) return u.pos.x == v.x and u.pos.y == v.y and u.pos.z == v.z end
+
+-- u out of v onto the corridor, or the wall marked for removal: true when u is out
+local function vault_move(u, v, t)
+    local spot
+    for r = 0, 3 do
+        for dy = -r, r do
+            for dx = -r, r do
+                local x, y = v.out.x + dx, v.out.y + dy
+                if not spot and not vault_at({pos = {x = x, y = y, z = v.z}}, v) and not (x == v.door.x and y == v.door.y)
+                        and shape_at(x, y, v.z) == 'FLOOR' and walk_group(x, y, v.z) then spot = {x = x, y = y, z = v.z} end
+            end
+        end
+    end
+    if spot then
+        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(VAULT_DO.teleport, u, spot)
+        if vault_at(u, spot) then
+            pcall(function() reqscript('ai-threats').drop_path(u) end)
+            return true
+        end
+    end
+    if shape_at(v.door.x, v.door.y, v.z) == 'WALL' and not (tonumber(v.removing) and t - v.removing < VAULT_REMOVE_AGAIN) then
+        local ok, done = pcall(VAULT_DO.remove, {x = v.door.x, y = v.door.y, z = v.z})
+        if ok and done then v.phase, v.removing = 'open', t end
+    end
+    return false
+end
+
+function vault_rescue()
+    local U = reqscript('ai-util')
+    local d = U.site_get(VAULT_KEY, {})
+    if type(d.vaults) ~= 'table' or next(d.vaults) == nil then return 0 end
+    d.inside = type(d.inside) == 'table' and d.inside or {}
+    local t = VAULT_DO.tick()
+    local S = rawget(_G, 'ai_weres_watch')
+    local last = type(S) == 'table' and tonumber(S.last) or nil
+    local fresh = last ~= nil and t >= last and t - last <= VAULT_FRESH
+    local okp, p = pcall(VAULT_DO.phase)
+    local over = okp and p ~= nil and p >= 2 and p < 26
+    local n, dirty, known = 0, false, {}
+    for uid, r in pairs(d.inside) do
+        local v, u = d.vaults[r.key], VAULT_DO.unit(tonumber(uid))
+        for _, id in ipairs(type(r.babies) == 'table' and r.babies or {}) do known[id] = true end
+        known[tonumber(uid)] = true
+        local tick = tonumber(r.tick)
+        if not tick or tick > t then tick, r.tick, dirty = t, t, true end        -- (unread, or a clock gone back: from now)
+        local gone = not u or dfhack.units.isDead(u)
+        local stay = t - tick
+        if v and not (u and not gone and vault_changed(u)) and
+                (stay >= VAULT_STAY + VAULT_FRESH or not fresh and (gone or over or stay >= VAULT_STAY)) then
+            local out = true
+            if not gone and vault_at(u, v) then out = vault_move(u, v, t) end
+            for _, id in ipairs(type(r.babies) == 'table' and r.babies or {}) do
+                local b = VAULT_DO.unit(id)
+                if b and not dfhack.units.isDead(b) and vault_at(b, v) and not vault_move(b, v, t) then out = false end
+            end
+            if out then d.inside[uid], n = nil, n + 1 end
+            dirty = true
+        end
+    end
+    if not fresh then
+        local okc, list = pcall(VAULT_DO.citizens)
+        for _, u in ipairs(okc and list or {}) do
+            for key, v in pairs(d.vaults) do
+                if not known[u.id] and vault_at(u, v) and shape_at(v.door.x, v.door.y, v.z) == 'WALL' then
+                    local okw, cursed = pcall(function() return #u.syndromes.active >= 0 and reqscript('ai-threats').were_cursed(u) end)
+                    if vault_changed(u) or ((not okw or cursed) and not over) then
+                        d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
+                    elseif vault_move(u, v, t) then
+                        n = n + 1
+                    end
+                    dirty = true
+                end
+            end
+        end
+    end
+    if dirty then U.site_put(VAULT_KEY, d) end
+    if not fresh then pcall(function()               -- the cells' record the other rules read
+        local th = reqscript('ai-threats')
+        local td, cut = th.load_state(), false
+        for uid, c in pairs(td.cells) do
+            if type(c) == 'table' and c.kind == 'vault' and not d.inside[uid] then td.cells[uid], cut = nil, true end
+        end
+        if cut then U.site_put(th.STATE_KEY, td) end
+    end) end
+    return n
+end

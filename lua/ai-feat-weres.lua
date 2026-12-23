@@ -397,13 +397,20 @@ function put_in(d, uid, u, list, t)
     local key = nearest_ready(d, u)
     if not key then return nil, 'no vault ready' end
     local v = d.vaults[key]
-    pcall(function() if u.military.squad_id ~= -1 then dfhack.military.removeFromSquad(u.id) end end)
-    feed(u)
-    -- the record first: a move that half worked is then let out by the next beat
+    -- the record first, and read back: it alone gets them out again if this watcher
+    -- stops (ai-werecells vault_rescue). Not written: nobody goes in
     local rec = {key = key, tick = t, babies = {}}
     local from = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
     d.inside[uid] = rec
-    save_state(d)
+    local put = save_state(d)
+    local back = put == true and load_state().inside[uid]
+    if not (type(back) == 'table' and back.key == key and back.tick == t) then
+        d.inside[uid] = nil
+        say('no_record', unit_name(u) .. ': the vault\'s record could not be saved: not put in')
+        return nil, 'the vault\'s record could not be saved'
+    end
+    pcall(function() if u.military.squad_id ~= -1 then dfhack.military.removeFromSquad(u.id) end end)
+    feed(u)
     local ok, err = move(u, v)
     if not ok then
         d.inside[uid] = nil
@@ -935,7 +942,13 @@ function on_load()
     if not dfhack.isMapLoaded() then return end
     rawset(_G, WATCH_KEY, fresh())
     watch().on = load_state().enabled ~= false      -- off stays off over a reload (kept in the save); never told: on
-    arm()
+    ensure()
+end
+
+-- the timer running, or an error the loader reports and tries again (ai-bridge-features
+-- calls this from a frame timer of its own: a beat that failed to book its next is no end)
+function ensure()
+    if not alive() and not arm() then error(watch().error or 'the watcher\'s timer did not start') end
 end
 
 function on_unload()
@@ -1065,4 +1078,5 @@ FEATURE = {
     pulse = {'werewatch'},
     on_load = on_load,
     on_unload = on_unload,
+    ensure = ensure,
 }

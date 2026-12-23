@@ -633,6 +633,93 @@ def _():
     assert not w.held(4) and w.F.report().free == 0
 
 
+def guard_world():
+    """one_inside, with ai-werecells' last-resort let-out wired to the small world, called as the bridge's frame timer does."""
+    w = World()
+    u = one_inside(w)
+    w.x("""local D = E.W.VAULT_DO
+        D.tick, D.phase = F.GAME.tick, F.phase_now
+        D.unit = function(id) return G.cit[id] end
+        D.citizens = F.GAME.citizens
+        D.teleport = function(u, p) return F.GAME.teleport(u, p) end
+        D.remove = function(p) return F.GAME.remove_wall(p) end""")
+    return w, u
+
+
+def rescue(w, t):
+    w.run(t)
+    return w.E.W.vault_rescue()
+
+
+@test("(cross) the watcher gone (its file missing, its timer dead) with someone walled in: out when the danger is over, or on day six; never at an unread or full moon")
+def _():
+    need_lua()
+    w, u = guard_world()
+    assert rescue(w, DANGER + 700) == 0 and w.held(4)           # its beats come: nothing to do
+    w.F.on_unload()                                             # the feature taken out; no timer, no vault_open
+    for t in (DANGER + 1500, 311000, 312300):
+        assert rescue(w, t) == 0 and w.held(4), t
+    assert rescue(w, 312500) == 1 and int(u.pos.y) == 50 and not list(w.state().inside.keys())
+    assert not list(w.G.saved["th"].cells.keys())
+    # the moon unread: only the six days
+    w, u = guard_world()
+    w.F.on_unload()
+    w.G.no_moon = True
+    assert rescue(w, DANGER + 7000) == 0 and w.held(4)
+    assert rescue(w, DANGER + 7400) == 1 and int(u.pos.y) == 50
+    # in beast form: kept, then out once changed back
+    w, u = guard_world()
+    w.F.on_unload()
+    u.enemy.normal_race, u.race = 1, 2
+    assert rescue(w, DANGER + 9000) == 0 and int(u.pos.y) != 50
+    u.enemy.normal_race, u.race = -1, 1
+    assert rescue(w, DANGER + 9100) == 1
+
+
+@test("(cross) the watcher gone and the move refused: the wall marked for removal; a mason or a cursed dwarf in there unrecorded is not forgotten")
+def _():
+    need_lua()
+    w, u = guard_world()
+    w.F.on_unload()
+    w.x("G.refuse = function() return true end")
+    assert rescue(w, 312500) == 0 and w.G.removals == 1
+    assert rescue(w, 312700) == 0 and w.G.removals == 1        # the job is on its way
+    w.x("G.refuse = nil")
+    assert rescue(w, 312900) == 1 and int(u.pos.y) == 50
+    w, u = guard_world()
+    w.F.on_unload()
+    w.x("F.load_state().inside['4'] = nil")
+    assert rescue(w, DANGER + 900) == 0 and w.state().inside["4"] is not None     # cursed, the danger on: recorded
+    w.x("F.load_state().inside['4'] = nil; G.cit[4].cursed = false; G.cit[4].syndromes = {active = {}}")
+    assert rescue(w, DANGER + 1000) == 1 and int(u.pos.y) == 50                  # a mason: out at once
+
+
+@test("(cross) the record can't be saved, or doesn't read back: nobody goes in; a timer that fails to start is an error, and ensure starts it")
+def _():
+    need_lua()
+    for how in ("function() return false, 'disk' end", "function() return true end"):
+        w = World()
+        w.start(1, 280400)
+        w.run(300000)
+        w.x("G.unit(4, 'Cursed', 30, {cursed = true, military = {squad_id = 7}})")
+        # (a store that hands out copies, as DFHack's does)
+        w.x("""local U = E.reqscript('ai-util'); local get = U.site_get
+            local function copy(v) if type(v) ~= 'table' then return v end local o = {} for k, x in pairs(v) do o[k] = copy(x) end return o end
+            U.site_get = function(k, d) return copy(get(k, d)) end; U.site_put = %s""" % how)
+        w.run(DANGER + 300)
+        assert int(w.G.cit[4].pos.y) == 50 and w.G.cit[4].military.squad_id == 7 and w.log("no_record"), w.log()
+    w = World()
+    w.x("G.real, E.dfhack.timeout = E.dfhack.timeout, function() return nil end")
+    assert w.lua.eval("function(f) return (pcall(f)) end")(w.F.on_load) is False
+    w.x("E.dfhack.timeout = G.real")
+    assert not w.F.alive()
+    w.F.ensure()
+    assert w.F.alive()
+    n = len(w.G.timers)
+    w.F.ensure()
+    assert len(w.G.timers) == n
+
+
 # ---- the real ai-threats ------------------------------------------------------------------------
 
 def real_threats():
