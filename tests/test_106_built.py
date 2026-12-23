@@ -114,6 +114,16 @@ def _():
         pb._links_short = was
 
 
+@test("logs behind a shut gate are none to spare: the last ones in reach stay for beds and moods")
+def _():
+    s = state(planned=waiting(4), wood=291)
+    s["supplies"] = {**s.get("supplies", {}), "wood_reach": 12}
+    p, n = run(pb.parts_rule, s, ctx())
+    assert not p and any("no logs to spare" in x for x in n), (p, n)
+    s["supplies"]["wood_reach"] = 60
+    assert run(pb.parts_rule, s, ctx())[0][0].action["recipe"] == "wooden_trap_balls"
+
+
 @test("the recipe: a wooden spiked ball at the carpenter's, known to the order check and the shop table")
 def _():
     from order_check import order_needs

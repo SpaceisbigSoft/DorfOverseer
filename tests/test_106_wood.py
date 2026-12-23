@@ -402,6 +402,38 @@ def _():
     assert not call(lua, feat.focus, on=True).ok                          # everybody cuts: nobody marked
 
 
+@test("lua: a cutter whose labours another rule recomputed while he was marked gets everybody's work back with the mark")
+def _():
+    lua, env, w, feat, labor, _f = fort()
+    lua.execute("""
+      local env, W = ...
+      local df = env.df
+      df.unit_labor.PLANT = df.unit_labor.PLANT or 19
+      df.unit_labor[df.unit_labor.PLANT] = 'PLANT'
+      W.PLANT = df.unit_labor.PLANT
+      df.work_detail_mode.EverybodyDoesThis, df.work_detail_mode.OnlySelectedDoesThis = 1, 3
+      W.detail.assigned_units = {1}
+      table.insert(df.global.plotinfo.labor_info.work_details,
+                   {name = 'Planters', icon = -1, flags = {mode = 3}, allowed_labors = {[W.PLANT] = true}, assigned_units = {}})
+      -- the game: "everybody" but for a marked one; "only selected": the members
+      env.dfhack.units.setAutomaticProfessions = function(u)
+        u.status.labors = {}
+        for _, d in ipairs(df.global.plotinfo.labor_info.work_details) do
+          local on = d.flags.mode == 1 and not u.flags4.only_do_assigned_jobs
+          for _, id in ipairs(d.assigned_units) do if d.flags.mode == 3 and id == u.id then on = true end end
+          if on then for l in pairs(d.allowed_labors) do u.status.labors[l] = true end end
+        end
+      end
+      W.site['ai-overseer/narrowed'] = {farming = true}""", env, w)
+    a = w.dwarf(1, lua.table_from(["CUTWOOD", "PLANT"]))
+    assert call(lua, feat.focus, on=True).ok
+    r = labor.widen("farming", False)                                     # the free-time rule: everybody plants again
+    assert r.ok, dict(r)
+    assert a.status.labors[21] and not a.status.labors[w.PLANT]           # (on felling alone: as meant)
+    assert call(lua, feat.focus, on=False).ok
+    assert a.status.labors[21] and a.status.labors[w.PLANT], "left with felling alone for good"
+
+
 @test("lua: the report: jobs open, taken and near; axes held, claimed, free; no training or great axe")
 def _():
     lua, env, w, feat, labor, _f = fort()

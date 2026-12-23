@@ -223,10 +223,14 @@ end
 -- the still's own tiles and one round it, and where its plants, barrels and pots lie
 local function still_spots(b)
     local out, seen = {}, {}
+    -- never a tile under the open sky (the shelter's own rule): the evil weather's
+    -- keep-in uses this burrow too, and plants just gathered lie on the grass
     local function add(x, y, z)
         local k = x .. ',' .. y .. ',' .. z
         if not seen[k] and #out < SPOTS_MAX then
             seen[k] = true
+            local ok, d = pcall(dfhack.maps.getTileFlags, xyz2pos(x, y, z))
+            if not ok or not d or d.outside ~= false then return end
             table.insert(out, {x = x, y = y, z = z})
         end
     end
@@ -244,6 +248,26 @@ local function still_spots(b)
         end
     end
     return out
+end
+
+-- When the shelter was last drawn afresh (ai-society SHELTER_DRAWN_KEY).
+local function drawn_at()
+    local d = U.site_get('ai-overseer/shelter-drawn', {})
+    return type(d) == 'table' and tonumber(d.tick) or 0
+end
+
+-- A shelter drawn afresh since cleared every tile added here; what of them it
+-- holds now it chose itself, and is no longer this file's to take out.
+local function forget_redrawn(S)
+    if #S.tiles == 0 then return end
+    local at, left = drawn_at(), {}
+    for _, t in ipairs(S.tiles) do
+        if t.d == nil or t.d == at then table.insert(left, t) end
+    end
+    if #left < #S.tiles then
+        S.tiles = left
+        U.site_put(TILE_KEY, left)
+    end
 end
 
 -- Where the dangers stand, or nil when the units can't be read
@@ -271,6 +295,7 @@ function brew_now(a)
     local out = {ok = true, dry_run = dry or nil, stills = 0, first = 0, already = 0, tiles = 0, near_danger = 0}
     local b = a.shelter == true and shelter() or nil
     local spots = b and dangers() or nil
+    if b and not dry then forget_redrawn(S) end
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
         for _, j in ipairs(w.jobs) do
@@ -292,7 +317,7 @@ function brew_now(a)
                     if not inside(b, t.x, t.y, t.z) then
                         table.insert(add, t)
                         if not dry and not have[b.id .. ',' .. t.x .. ',' .. t.y .. ',' .. t.z] then
-                            table.insert(S.tiles, {b = b.id, x = t.x, y = t.y, z = t.z})
+                            table.insert(S.tiles, {b = b.id, x = t.x, y = t.y, z = t.z, d = drawn_at()})
                         end
                     end
                 end
@@ -319,6 +344,7 @@ end
 -- A danger come near the tiles put in the shelter for the stills: out again.
 local function watch_tiles()
     local S = state()
+    forget_redrawn(S)
     if #S.tiles == 0 then return end
     if not any_near(dangers(), S.tiles) then return end
     local left = {}
