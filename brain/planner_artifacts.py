@@ -59,7 +59,12 @@ different displays. Each hold lasts the longer of its game days and its real
 minutes (a game day passes in 15-40 real seconds), doubling per hold to the caps;
 it ends at its time, never on a toggle (a side cause's hold is flat: the
 report says it each cycle; the streak's doubles). An artifact the report marks so is
-skipped the same cycle, before any hold."""
+skipped the same cycle, before any hold.
+
+(0.106) With the feature artifacts on (artifacts_on, brain/features/f_artifacts.py)
+the display part of the rule is the feature's: the artifact is assigned to the
+display as the game's menu does, from a bin too. Only the secrets and the claims
+are this rule's then. Everything above about jobs and holds is the switch off."""
 
 from __future__ import annotations
 
@@ -342,6 +347,8 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
         break
     if not rules_.get("display_artifacts", True):
         return
+    if cfg.get("artifacts_on"):
+        return                                          # (0.106) f_artifacts shows them
     loose = [r for r in arts if r.get("mine") and r.get("state") == "loose" and _id(r.get("item_id")) is not None]
     waiting = [r for r in loose if _pending(r)]       # (item5) its job waits: not asked again
     loose = [r for r in loose if not _pending(r)]
