@@ -6,13 +6,20 @@
 
 PART_VERSION = '0.105.152'
 
-local function util() return reqscript('ai-util') end
+local UNAVAILABLE = 'speed tuning unavailable: ai-util is of another version'
+-- ai-util, or nil when it has no switch (an older file beside this one)
+local function util()
+    local U = reqscript('ai-util')
+    if type(U.SPEED_ON) ~= 'boolean' or type(U.speed_set) ~= 'function' then return nil end
+    return U
+end
 
 -- decoded/kept: the save's records decoded, and handed out again as the text
 -- was the same; saved/same: written, and not written as nothing had changed;
 -- lua_kb: the memory DFHack's Lua holds; pace: each sliced walk's ms a report now
 function speed_section()
     local U = util()
+    if not U then return {error = UNAVAILABLE} end
     local n = U.SPEED_N or {}
     local out = {on = U.SPEED_ON == true, decoded = n.decoded, kept = n.kept, saved = n.saved, same = n.same, pace = {}}
     U.SPEED_N = {decoded = 0, kept = 0, saved = 0, same = 0}
@@ -25,8 +32,10 @@ end
 
 function speed_tuning(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'on must be true or false'} end
+    local U = util()
+    if not U then return {ok = false, rejected = true, error = UNAVAILABLE} end
     if a.dry_run then return {ok = true, dry_run = true, on = a.on} end
-    return {ok = true, on = util().speed_set(a.on)}
+    return {ok = true, on = U.speed_set(a.on)}
 end
 
 FEATURE = {

@@ -2,10 +2,11 @@
 
 lua/ai-util.lua keeps the save's decoded records and an item's flags while they
 stay the same, walks a few lists once a report, and gives the sliced walks
-smaller slices. `speed_reads` False puts every read back as it was: this rule
-tells the bridge (speed_tuning) when its `speed` section says otherwise. The
-bridge starts with them on and forgets a switch when the game restarts, so the
-two are compared at each full report. (`speed_on` False only stops this rule.)
+smaller slices. A game starts with all of it off; this rule turns it on
+(speed_tuning) when the `speed` section says it is off. `speed_on` False: this
+rule never runs, so a game started since reads as before 0.106, and one running
+does from its next restart. `speed_reads` False: turned off in the running game
+at the next full report.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ FEATURE = {
     "name": "speed",
     "config": {"speed_on": True, "speed_reads": True},
     "rules": [("late", _reads_rule)],
+    "limit_exempt": ["speed"],
     "sections": {"speed": {}},
     "classes": {"speed": "expansion", "speed_tuning": "expansion"},
     "words": {"speed_tuning": "the report's shared reads switched"},

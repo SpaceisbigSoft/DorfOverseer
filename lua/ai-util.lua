@@ -627,9 +627,9 @@ end
 -- wrapped), the buildings sorted by type once a report, and the report's sliced
 -- walks on smaller slices.
 
--- The one switch (the brain's speed_on, by the bridge's speed_tuning action):
--- false = every read as before 0.106. Counters for the report's `speed` section.
-SPEED_ON = SPEED_ON ~= false
+-- The one switch: false = every read as before 0.106. A game starts with it off;
+-- the brain turns it on (speed_on and speed_reads, by the speed_tuning action). Counters for the report's `speed` section.
+SPEED_ON = SPEED_ON == true
 SPEED_N = SPEED_N or {decoded = 0, kept = 0, saved = 0, same = 0}
 
 -- --- the save's records --------------------------------------------------------------
@@ -778,19 +778,6 @@ function buildings_of(btype)
     return by[btype] or {}
 end
 
--- What a gate scan found, as a key for things worked out from it: another scan
--- that found the same entrances gives the same key (its tick alone does not
--- change it). G: ai-gates' GATES.
-function gate_scan_key(G)
-    G = G or {}
-    local out = {tostring(G.scanned == true), tostring(G.inside_tiles)}
-    for _, e in ipairs(G.entrances or {}) do
-        out[#out + 1] = ('%s@%s,%s,%s%s%s'):format(tostring(e.kind), tostring(e.x), tostring(e.y), tostring(e.z),
-                                                  e.sealed == true and 's' or '', e.gatehouse and tostring(e.gatehouse) or '')
-    end
-    return table.concat(out, ';')
-end
-
 -- --- the report's sliced walks -------------------------------------------------------
 --
 -- Each of these walks took its own slice every report, whatever the others
@@ -805,7 +792,7 @@ PACE = {
     {'ai-forestry', 'CENSUS_SLICE_MS', 20},      -- was 50
     {'ai-industry', 'SLICE_MS', 40},             -- was 60
 }
-PACE_WAS = {}                 -- 'module.name' -> its own budget
+PACE_WAS = PACE_WAS or {}     -- 'module.name' -> its own budget (kept when this file is loaded again)
 
 function pace_slices()
     for _, p in ipairs(PACE) do

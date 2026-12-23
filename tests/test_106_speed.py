@@ -91,6 +91,8 @@ def util():
     L = LuaRuntime(unpack_returned_tuples=True)
     W, env = L.execute(WORLD)
     L.execute("local src, env = ...; assert(load(src, 'ai-util', 't', env))()", UTIL_SRC, env)
+    assert env.SPEED_ON is False            # a game starts with the old reads
+    env.speed_set(True)
     return L, W, env
 
 
@@ -192,20 +194,6 @@ def _():
     assert W.get_type == 180
 
 
-@test("gate scan key: the same entrances scanned again keep it (the kill zones' plans were walked anew each scan); a change does not")
-def _():
-    L, W, U = util()
-    g = L.eval("{scanned = true, scanned_tick = 1, inside_tiles = 50, entrances = {{id = 1, kind = 'surface', x = 1, y = 2, z = 3}}}")
-    k = U.gate_scan_key(g)
-    g.scanned_tick = 2401
-    assert U.gate_scan_key(g) == k
-    for change in ("g.entrances[1].sealed = true", "g.entrances[2] = {kind = 'cavern', x = 5, y = 5, z = 5}",
-                   "g.inside_tiles = 51"):
-        before = U.gate_scan_key(g)
-        L.execute("local g = ...; " + change, g)
-        assert U.gate_scan_key(g) != before, change
-
-
 @test("sliced walks: smaller slices from the first report on, never raised, put back when switched off")
 def _():
     L, W, U = util()
@@ -216,6 +204,9 @@ def _():
     U.report_end()
     assert U.HAZARD_SLICE_MS == 15 and W.mods["ai-cleanup"].BUDGET_MS == 24
     assert W.mods["ai-cavern-scan"].SCAN_MS == 1e9 and W.mods["ai-forestry"].CENSUS_SLICE_MS == 5
+    # ai-util loaded again while the others stay (DFHack keeps its globals)
+    L.execute("local src, env = ...; assert(load(src, 'ai-util', 't', env))()", UTIL_SRC, U)
+    assert U.SPEED_ON is True
     U.speed_set(False)
     U.report_begin(None)
     U.report_end()
@@ -279,15 +270,22 @@ def plain(v):
     return v
 
 
-def _hazards(src):
-    L = LuaRuntime(unpack_returned_tuples=True)
-    env, C, _i = L.execute(REPORT, src, None, 2000, 100)
+def _hazards(src, on=None):
+    L, W, U = util()
+    U.dfhack.units.getCitizens = None
+    env, C, _i = L.execute(REPORT, src, U if on is not None else None, 2000, 100)
+    U.dfhack.units = env.dfhack.units
+    if on is not None:
+        U.speed_set(on)
+        env.report_ctx_begin()
     return plain(env.get_hazards()), C.abs
 
 
 @test("hazards: the same section; only fire and clouds are measured against the citizens, not each miasma flow")
 def _():
-    out, n = _hazards(bridge_part_src("ai-bridge-report"))
+    out, n = _hazards(bridge_part_src("ai-bridge-report"), True)
+    off, k = _hazards(bridge_part_src("ai-bridge-report"), False)
+    assert off == out and k > 20 * n, (k, n)       # switched off: measured as before
     assert out["miasma"] > 1500 and out["fires"] > 0 and out["clouds"] > 0, out
     assert out["fire_near"] is not None and out["cloud_near"] is not None and out["miasma_spots"], out
     assert n <= 3 * 100 * (out["fires"] + out["clouds"]), n
@@ -298,6 +296,21 @@ def _():
     assert was == out
     assert m > 20 * n, (m, n)                      # fails on the old code: every flow, every citizen
     print(f"  (work: distances {m // 3} before, {n // 3} after)")
+
+
+@test("buildings of a type: walked once a report when on, for each reader when off; the same ones")
+def _():
+    for on, walks in ((True, 40), (False, 120)):
+        L, W, U = util()
+        U.speed_set(on)
+        env, _c, _i = L.execute(REPORT, bridge_part_src("ai-bridge-report"), U, 0, 0)
+        L.execute("local W, a, b = ...; for i = 1, 40 do local x = {id = i, getType = function() "
+                  "W.get_type = W.get_type + 1; return i % 4 end}; a[i], b[i] = x, x end",
+                  W, env.df["global"].world.buildings.all, U.df["global"].world.buildings.all)
+        env.report_ctx_begin()
+        for t in (1, 2, 3):
+            assert [b.id for b in env.report_buildings(t).values()] == [i for i in range(1, 41) if i % 4 == t]
+        assert W.get_type == walks, (on, W.get_type)
 
 
 @test("stocks: the same count for a stock list inside a report, with a third of the flag reads or fewer")
@@ -360,6 +373,8 @@ def _():
     assert act(L.table_from({"on": False, "dry_run": True})).ok and U.SPEED_ON is True
     assert act(L.table_from({"on": "no"})).rejected and U.SPEED_ON is True
     assert act(L.table_from({"on": False})).on is False and F.sections.speed().on is False
+    U.speed_set = None                                        # an older ai-util beside this file
+    assert F.sections.speed().error and act(L.table_from({"on": True, "dry_run": True})).rejected
 
 
 if __name__ == "__main__":

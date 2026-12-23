@@ -614,7 +614,7 @@ end
 -- report from the one walk of ai-util buildings_of, else a walk of its own.
 function report_buildings(btype)
     local c = REPORT_CTX
-    if c and c.util and c.util.buildings_of then return c.util.buildings_of(btype) end
+    if c and c.util and c.util.SPEED_ON == true and c.util.buildings_of then return c.util.buildings_of(btype) end
     local out = {}
     for _, b in ipairs(df.global.world.buildings.all) do
         if b:getType() == btype then out[#out + 1] = b end
