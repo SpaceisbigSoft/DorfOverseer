@@ -22,4 +22,13 @@ def journal(s, memory) -> list:
              "longest_wait_s": waits.get(top, 0), "longest_wait": top}]
 
 
-FEATURE = {"name": "upkeep", "config": dict(_u.DEFAULTS), "journal": journal}
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """(0.107.1) The kept cook's kitchen opened because his orders stood: no new trainee for a while."""
+    if (action.get("type") == "train_cook" and action.get("stuck") is True and not action.get("dry_run")
+            and isinstance(reply, dict) and reply.get("ok") is True):
+        from planner_config import PLANNER_CONFIG
+        from planner_core_base import TICKS_PER_DAY
+        _u.book(memory)["cook_open"] = now + int(_u.cfg_of(PLANNER_CONFIG, "upkeep_cook_open_days")) * TICKS_PER_DAY
+
+
+FEATURE = {"name": "upkeep", "config": dict(_u.DEFAULTS), "journal": journal, "record": record}

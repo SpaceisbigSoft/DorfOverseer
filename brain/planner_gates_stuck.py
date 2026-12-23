@@ -93,6 +93,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     them or the gate. True when a gate is being unstuck (the gate watcher
     isn't armed that cycle)."""
     from planner_gate_rescue import outside_rescue, top_step as _top_step   # (item11)
+    from planner_upkeep import cfg_of
     from planner_gates_open import cure_failed      # (0.105.153) the game's split watch gave it up
     pieces = split_pieces(s)
     rows_by = stuck_rows(s)
@@ -104,6 +105,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     now = abs_tick(s)
     hour = TICKS_PER_DAY // 24
     step_ticks = int(cfg.get("gate_stuck_step_hours", 6)) * hour
+    unstuck_rest = int(cfg_of(cfg, "upkeep_unstuck_rest_hours")) * hour      # (0.107.1)
     near_d = cfg.get("stranded_danger_near", 30)
     scanned = ent.get("scanned_tick") if isinstance(ent.get("scanned_tick"), int) else None
     # (merge32 review) a siege: the lever pulled shut and open, the gate taken
@@ -161,6 +163,11 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             elif (rec.get("ok") is False and last_step == 2 and "no lever" in str(rec.get("done") or "")
                   and since >= step_ticks):
                 step = 3                         # (merge32 review) an older bridge's "no lever" refusal: on to step 3
+            elif (rec.get("ok") is False and rec.get("split_after") is False
+                  and (not fresh or since < unstuck_rest)):
+                # (0.107.1) the game itself said both sides walk together: nothing to unstick; the
+                # report is older than that, or reads it apart for a moment (asked again a day on)
+                notes.append(f"{name}: the game's walk map joins its two sides again: nothing to unstick")
             elif rec.get("ok") is False and since >= step_ticks:
                 step = last_step                 # refused (a reason given): the same step again
             elif still and since >= step_ticks:
@@ -198,6 +205,9 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
             # open: each step in turn, as for the stranded, not once a day
             if not last_step or since is None:
                 step = 1
+            elif (rec.get("ok") is False and rec.get("split_after") is False
+                  and since < unstuck_rest):
+                pass                             # (0.107.1) joined by the game's own word
             elif rec.get("ok") is False and since >= step_ticks and last_step < 3:
                 step = last_step
             elif last_step < 3 and since >= step_ticks and rec.get("split_after") is not False:
@@ -458,7 +468,7 @@ def note_gate_stuck(p, r: dict, state: dict, memory, now: int) -> None:
             rec["prevent"] = now
             rec["prevent_n"] = int(rec.get("prevent_n") or 0) + 1      # (0.105.48, K2) the back-off's count
         memory.gate_unstick[str(a["id"])] = rec
-        if r.get("ok") is not False:
+        if r.get("ok") is not False or r.get("split_after") is False:   # (0.107.1) joined already: the map is out of date
             memory.rescan_entrances = True
     elif t == "dig_way_in" and a.get("second") is True:
         # (0.105.33) the second way to the surface: tried (ok or refused); the

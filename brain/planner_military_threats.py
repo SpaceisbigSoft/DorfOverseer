@@ -704,7 +704,17 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                                       f"{full} cage trap(s) to load again and {h.get('free_cages') or 0} empty "
                                       "cages: make more", 4, True))
     if (h.get("miasma") or 0) >= cfg["miasma_note"]:
-        notes.append(f"miasma in {h['miasma']} places: rot lying indoors (a refuse pile outside takes it)")
+        # (0.107.1) the caverns' dead are nobody's to haul (23 Dec: 112 clouds by a dead giant olm
+        # at z115, 50 levels under the fort, called "rot lying indoors")
+        from planner_syndromes import miasma_home
+        home = miasma_home(s)
+        if home is None or home > 0:
+            notes.append(f"miasma in {h['miasma']} places"
+                         + (f", {home} of them where the dwarves live" if home is not None else "")
+                         + ": rot lying indoors (a refuse pile outside takes it)")
+        else:
+            notes.append(f"miasma in {h['miasma']} places, none where the dwarves live (the caverns' own dead): "
+                         "left alone")
 
 
 def no_melee_great(threats: dict, reach: list, policy: str) -> set:

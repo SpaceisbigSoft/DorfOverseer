@@ -362,6 +362,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
             rec = memory.dig_seen.setdefault(str(a.get("project_id")), {"dug": None, "tick": now})
             if isinstance(rec, dict):
                 rec["raised_ok"] = now
+                rec["raised_pri"] = _d(r).get("priority") or a.get("priority")     # (0.107.1) what it stands at
         # (0.105.33) a stalled level's jobs freed, a well's channel renewed:
         # marked here, once done (plan() marked them, so one held by the
         # cycle's limits was never asked again)
