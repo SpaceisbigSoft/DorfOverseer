@@ -52,7 +52,7 @@ def falcon(i=7001, **kw):
 
 def wolf(i=7002, **kw):
     t = {"id": i, "name": "wolf", "animal": True, "agitated": True, "invader": False, "great_danger": False,
-         "flier": False, "size": 50000, "can_reach_dwarves": True, "layer": "Cavern1",
+         "flier": False, "size": 4000, "can_reach_dwarves": True, "layer": "Cavern1",
          "distance_to_nearest_dwarf": 12, "levels_from_nearest_dwarf": 0, "pos": {"x": 50, "y": 50, "z": 120}}
     t.update(kw)
     return t
@@ -103,7 +103,7 @@ def _():
     assert reachable_threats(s, {}, CFG) == [8000], reachable_threats(s, {}, CFG)
     assert wildlife_threat(falcon(), CFG) and wildlife_threat(wolf(), CFG)
     assert not held_off_threats(fort([falcon(can_reach_dwarves=False)]))
-    big = wolf(size=5000000, name="elephant")
+    big = wolf(size=500000, name="elephant")
     war = wolf(invader=True, name="war wolf")
     old = {k: v for k, v in wolf().items() if k not in ("animal", "agitated")}
     beast = wolf(kinds=["NightCreature"])
@@ -369,9 +369,9 @@ if LuaRuntime is not None:
             env._units = units
             return env""", src)
         rows = [{"id": 1, "danger": True, "animal": True, "size": 129},
-                {"id": 2, "danger": True, "animal": True, "size": 5000000},
+                {"id": 2, "danger": True, "animal": True, "size": 500000},
                 {"id": 3, "danger": True, "animal": True, "invader": True, "size": 129},
-                {"id": 4, "danger": True, "invader": True, "size": 60000}]
+                {"id": 4, "danger": True, "invader": True, "size": 6000}]
         for r in rows:
             u = T(lua, {"id": r["id"], "danger": r.get("danger"), "animal": r.get("animal"),
                         "invader": r.get("invader"), "flags1": {}, "pos": {"x": 1, "y": 1, "z": 1},
@@ -379,8 +379,8 @@ if LuaRuntime is not None:
             M._units[len(M._units) + 1] = u
         if M.visible_dangers is None:
             raise AssertionError("visible_dangers not loaded")
-        seen = M.visible_dangers()
-        assert len(seen) == 3, len(seen)
+        seen, unread = M.visible_dangers()       # (0.106 gates) the rows, and how many could not be read
+        assert len(seen) == 3 and unread == 0, (len(seen), unread)
         assert M.small_wildlife(M._units[1]) is True and M.small_wildlife(M._units[2]) is False
 
     @test("the bridge's threat rows say animal and agitated (DFHack isAnimal / isAgitated)")

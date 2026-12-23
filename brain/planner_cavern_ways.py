@@ -113,14 +113,12 @@ def hunt_keeps_seal(s: dict, memory, cfg: dict) -> None:
 
 
 def no_hunt_opening(s: dict, ctx, proposals: list, notes: list) -> None:
-    """The last word: a kill plan's opening of the seal, and its squads sent
-    through it, leave the list (a beast first met this very cycle)."""
+    """The last word: a kill plan's opening of the seal, its squads' posts at
+    the door and their orders leave the list (a beast first met this very cycle)."""
     if not switched(ctx.cfg, "caverns_hunt_keeps_seal"):
         return
-    opens = [p for p in proposals if p.rule == "beast_hunt" and p.action.get("type") == "seal_cavern"
-             and p.action.get("open")]
-    if not opens:
-        return
+    if not any(p.rule == "beast_hunt" for p in proposals):
+        return                      # (its posts too: on a beast's first cycle squads were sent to a door that stays shut)
     proposals[:] = [p for p in proposals if p.rule != "beast_hunt"]
     _hold_hunt(ctx.memory, abs_tick(s))
     notes.append("the ways into the caverns stay sealed: no hunt opens them (the beast is left below)")

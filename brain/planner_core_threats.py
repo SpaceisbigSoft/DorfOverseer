@@ -148,7 +148,7 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
         rows = wild_rows(s, cfg)
     except Exception:   # noqa: BLE001  a malformed section: no pack (as before)
         return out
-    big = [r for r in rows if _num_(r.get("size")) and r["size"] >= cfg.get("wild_pack_member_size", 10000)]
+    big = [r for r in rows if _num_(r.get("size")) and r["size"] >= cfg.get("wild_pack_member_size", 2500)]
     out["rows"] = big
     if not big:
         return out
