@@ -40,7 +40,7 @@ TRAPS = {StoneFallTrap = 'Ts', WeaponTrap = 'Tw', CageTrap = 'Tc'}
 
 local function builder() return reqscript('ai-builder') end
 
-function now_tick() return df.global.cur_year * 403200 + df.global.cur_year_tick end
+function now_tick() return U.now_tick() end
 
 function load_state()
     local d = U.site_get(KEY, {})

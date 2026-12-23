@@ -53,7 +53,7 @@ def _():
 
 @test("attack everything: an ordinary enemy is still attacked at once")
 def _():
-    s = fort("all", {"name": "goblin", "kinds": ["Goblin"], "invader": True, "size": 60_000})
+    s = fort("all", {"name": "goblin", "kinds": ["Goblin"], "invader": True, "size": 6000})
     assert by_rule(plan(s, Memory())[0], "squad_attack")
 
 

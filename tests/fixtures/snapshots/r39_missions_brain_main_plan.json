@@ -61,7 +61,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:7491ce2d94b12d706c156ac6",
+   "props": "sha256:6d00496401497889074f2836",
    "rules": [
     "build",
     "hospital",
@@ -71,6 +71,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -79,8 +80,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -99,7 +102,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:4f20a3e0a86f9b2c60d2995f",
+   "props": "sha256:dde435e85c6e0ae3b7e861a9",
    "rules": [
     "build",
     "hospital",
@@ -109,6 +112,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -117,8 +121,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -136,7 +142,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:7491ce2d94b12d706c156ac6",
+   "props": "sha256:56224dd6c39595b2e8b337be",
    "rules": [
     "build",
     "hospital",
@@ -146,6 +152,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -154,8 +161,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -176,7 +185,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:7491ce2d94b12d706c156ac6",
+   "props": "sha256:6d00496401497889074f2836",
    "rules": [
     "build",
     "hospital",
@@ -186,6 +195,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -194,8 +204,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -214,7 +226,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:4f20a3e0a86f9b2c60d2995f",
+   "props": "sha256:dde435e85c6e0ae3b7e861a9",
    "rules": [
     "build",
     "hospital",
@@ -224,6 +236,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -232,8 +245,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -251,7 +266,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:7491ce2d94b12d706c156ac6",
+   "props": "sha256:56224dd6c39595b2e8b337be",
    "rules": [
     "build",
     "hospital",
@@ -261,6 +276,7 @@
     "soap",
     "crossbow_shop",
     "pop_cap",
+    "stress_danger",
     "labor",
     "labor",
     "recreation",
@@ -269,8 +285,10 @@
     "mandate",
     "well",
     "needs_meal",
+    "staff",
     "temple_chest",
     "instrument_orders",
+    "homes_temple",
     "train",
     "train",
     "unstick_uniforms",
@@ -639,7 +657,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -664,6 +682,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -674,7 +693,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:74bcabcacbe54c1596160d6b",
+   "props": "sha256:57f6d571840f3d40b4ea5702",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -699,6 +718,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -708,7 +728,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -733,6 +753,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -745,7 +766,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -770,6 +791,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -780,7 +802,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:74bcabcacbe54c1596160d6b",
+   "props": "sha256:57f6d571840f3d40b4ea5702",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -805,6 +827,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -814,7 +837,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -839,6 +862,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",

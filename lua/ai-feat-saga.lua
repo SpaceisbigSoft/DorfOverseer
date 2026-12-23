@@ -15,7 +15,7 @@ LEGENDS_MAX = 80         -- dwarves named in the report
 
 local U = reqscript('ai-util')
 
-local function name_of(u) return dfhack.df2utf(dfhack.units.getReadableName(u)) end
+local function who_is(u) return dfhack.df2utf(dfhack.units.getReadableName(u)) end
 
 -- The skill a dwarf is best known for: the highest, a craft before a fighter's or a talker's.
 local function legend_of(u)
@@ -44,12 +44,12 @@ function report()
         local ok = pcall(function()
             local sp = assert(tonumber(u.relationship_ids.Spouse), 'no spouse id')   -- -1: unmarried
             if sp > u.id and by[sp] then
-                table.insert(out.couples, {a = u.id, b = sp, a_name = name_of(u), b_name = name_of(by[sp])})
+                table.insert(out.couples, {a = u.id, b = sp, a_name = who_is(u), b_name = who_is(by[sp])})
             end
             local skill, craft = legend_of(u)
             if skill then
                 if #out.legends < LEGENDS_MAX then
-                    table.insert(out.legends, {id = u.id, name = name_of(u), skill = skill, craft = craft or nil})
+                    table.insert(out.legends, {id = u.id, name = who_is(u), skill = skill, craft = craft or nil})
                 else
                     out.left_out = out.left_out + 1
                 end

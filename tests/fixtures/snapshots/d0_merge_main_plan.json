@@ -184,10 +184,11 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:5ccbb95344c3ad81bce5df9f",
+   "props": "sha256:4fd7d110e9b41a7c085273ac",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -209,9 +210,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "explore",
     "build",
     "alerts",
@@ -223,10 +226,11 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:72bd04f0a163ecbe327374eb",
+   "props": "sha256:fa4a52f8846acd9022ac77d7",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -248,9 +252,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "explore",
     "build",
     "alerts",
@@ -261,10 +267,11 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:5ccbb95344c3ad81bce5df9f",
+   "props": "sha256:508f92eba6ff1da06affc3a5",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -286,9 +293,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "explore",
     "build",
     "alerts",
@@ -302,10 +311,11 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:1d54210acc6c22f89675941f",
-   "props": "sha256:efcc83a13d8adbea93a944a0",
+   "props": "sha256:2c5703a1fb738c74eb660514",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -328,9 +338,11 @@
     "farms",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "keep",
     "garden_court",
@@ -343,10 +355,11 @@
   },
   {
    "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:253fce510f07cfb57a186d76",
+   "props": "sha256:4c41b87c8c9bee035816f37f",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -369,9 +382,11 @@
     "farms",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "keep",
     "garden_court",
@@ -383,10 +398,11 @@
   },
   {
    "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:efcc83a13d8adbea93a944a0",
+   "props": "sha256:87f78f5c51b3200dcf0667c4",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -409,9 +425,11 @@
     "farms",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "keep",
     "garden_court",
@@ -426,10 +444,11 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:d8737d8cf05b896b10570ad3",
-   "props": "sha256:46996bf2e90470761ea1d3c4",
+   "props": "sha256:4145e9cfbe1489a84db9624f",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -451,9 +470,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -463,10 +484,11 @@
   },
   {
    "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:48c4ff58e354b67e6e77c77e",
+   "props": "sha256:020868152d3038763b7cb283",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -488,9 +510,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -499,10 +523,11 @@
   },
   {
    "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:46996bf2e90470761ea1d3c4",
+   "props": "sha256:64e9fc14bca7bd057afb27be",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -524,9 +549,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -538,10 +565,11 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:a67e39d50a50b92f215c9892",
-   "props": "sha256:83404fe5ee63cc9c01003b57",
+   "props": "sha256:202aaed7740f83c4d0024c21",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -563,9 +591,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "reserve_storage",
     "hall",
@@ -578,10 +608,11 @@
   },
   {
    "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:772794cff7195941dddc8b08",
+   "props": "sha256:3aad8c1bbd91dc831f3fd767",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -603,9 +634,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "reserve_storage",
     "hall",
@@ -617,10 +650,11 @@
   },
   {
    "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:83404fe5ee63cc9c01003b57",
+   "props": "sha256:cee4b49a5798e9c9b560d9e7",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -642,9 +676,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "reserve_storage",
     "hall",
@@ -659,10 +695,11 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:0825f5818f727f9c3aa6a770",
-   "props": "sha256:65a32583ba18966654bd8799",
+   "props": "sha256:bdc067a360bbb5f81e2fcfed",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -682,6 +719,7 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
@@ -696,10 +734,11 @@
   },
   {
    "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:720c8fc18de5f7e2dcd2dd64",
+   "props": "sha256:3e8467fcff0d27db269fdce9",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -719,6 +758,7 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
@@ -732,10 +772,11 @@
   },
   {
    "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:65a32583ba18966654bd8799",
+   "props": "sha256:6a099dd670e7170abe7b589a",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -755,6 +796,7 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
@@ -771,10 +813,11 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:8b663b55d962e247c281516d",
-   "props": "sha256:1a54b7cfb0da996f8a3fb8f9",
+   "props": "sha256:0a727fda885bb61df6f16809",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -795,9 +838,11 @@
     "well",
     "burial_others",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -807,10 +852,11 @@
   },
   {
    "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:552824430499650431697a0c",
+   "props": "sha256:4f258150654cc55944eac6fd",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -831,9 +877,11 @@
     "well",
     "burial_others",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -842,10 +890,11 @@
   },
   {
    "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:1a54b7cfb0da996f8a3fb8f9",
+   "props": "sha256:d9ff8e8dd70904a26f635a12",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -866,9 +915,11 @@
     "well",
     "burial_others",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -880,10 +931,11 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:6e7642b956e7d9d8311bd393",
+   "props": "sha256:d57776739cb3012bb35b38b9",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -905,9 +957,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -918,10 +972,11 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:f1672c4d96414af5113e32c3",
+   "props": "sha256:674c9540bccde7d2aa4823ec",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -943,9 +998,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -955,10 +1012,11 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:6e7642b956e7d9d8311bd393",
+   "props": "sha256:1197800ffef349d893534ea7",
    "rules": [
     "build",
     "hospital",
+    "stress_danger",
     "cistern",
     "water_traffic",
     "build",
@@ -980,9 +1038,11 @@
     "burial_others",
     "squad_trim",
     "needs_meal",
+    "staff",
     "pair_chairs",
     "temple_chest",
     "library_chest",
+    "homes_temple",
     "build",
     "alerts",
     "meal_drink",
@@ -2252,7 +2312,7 @@
  "region2-0.83-y62-spring.json:Deep mine": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:43d62f99db95d81de65113eb",
+   "props": "sha256:0b1c2140b6a7896cf32de7c2",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2277,6 +2337,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2287,7 +2348,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:033ce7b22a4d9fde171feb1c",
+   "props": "sha256:ffd33ce3220118607aeeab1e",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2312,6 +2373,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2321,7 +2383,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:43d62f99db95d81de65113eb",
+   "props": "sha256:0b1c2140b6a7896cf32de7c2",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2346,6 +2408,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2358,7 +2421,7 @@
  "region2-0.83-y62-spring.json:Garden fort": [
   {
    "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:54a1f85c5374327719c56b24",
+   "props": "sha256:8dd94311859a713945838136",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2384,6 +2447,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "keep",
     "garden_court",
     "polish",
@@ -2395,7 +2459,7 @@
   },
   {
    "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:59cf424925b7256d66ed6cb2",
+   "props": "sha256:922fe82fd45c30d72c52b0de",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2421,6 +2485,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "keep",
     "garden_court",
     "polish",
@@ -2431,7 +2496,7 @@
   },
   {
    "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:54a1f85c5374327719c56b24",
+   "props": "sha256:8dd94311859a713945838136",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2457,6 +2522,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "keep",
     "garden_court",
     "polish",
@@ -2470,7 +2536,7 @@
  "region2-0.83-y62-spring.json:Hermit hold": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:3fd8d6d4b5d346c102d88c72",
+   "props": "sha256:23052c7bc9fc7801b789a25b",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2496,6 +2562,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2504,7 +2571,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:08e0ee7010760849f3e34490",
+   "props": "sha256:d47025081a87320e1cbacb9e",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2530,6 +2597,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap"
@@ -2537,7 +2605,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:3fd8d6d4b5d346c102d88c72",
+   "props": "sha256:23052c7bc9fc7801b789a25b",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2563,6 +2631,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2573,7 +2642,7 @@
  "region2-0.83-y62-spring.json:Merchant city": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:4ccff2719501371d4bc6bc0c",
+   "props": "sha256:c4f9396ca8ebbb702b9bf52e",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2599,6 +2668,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "reserve_storage",
     "hall",
     "polish",
@@ -2610,7 +2680,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:23024a97fb9a123911f0b561",
+   "props": "sha256:601823b69710d43d5528fdb5",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2636,6 +2706,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "reserve_storage",
     "hall",
     "polish",
@@ -2646,7 +2717,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:4ccff2719501371d4bc6bc0c",
+   "props": "sha256:c4f9396ca8ebbb702b9bf52e",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2672,6 +2743,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "reserve_storage",
     "hall",
     "polish",
@@ -2685,7 +2757,7 @@
  "region2-0.83-y62-spring.json:Monastery": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:56fd634b79dc4bc3b188c7bf",
+   "props": "sha256:ee7c41aef95730e5ae2d9d31",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2707,6 +2779,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2716,7 +2789,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:91d1eb50d64d8eecf1c92221",
+   "props": "sha256:fd21c1f469661f8cf72eb14b",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2738,6 +2811,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2746,7 +2820,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:56fd634b79dc4bc3b188c7bf",
+   "props": "sha256:ee7c41aef95730e5ae2d9d31",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2768,6 +2842,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2779,7 +2854,7 @@
  "region2-0.83-y62-spring.json:War-hold": [
   {
    "notes": "sha256:8350a73451ec265e076fd581",
-   "props": "sha256:cd2f3cd98022aa4b8f1e4b40",
+   "props": "sha256:6f8c33287789b139e51c5b60",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2803,6 +2878,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2812,7 +2888,7 @@
   },
   {
    "notes": "sha256:8350a73451ec265e076fd581",
-   "props": "sha256:b55651831340fee88cbf1f7e",
+   "props": "sha256:05097bbd4d51f578026fb5f7",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2836,6 +2912,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2844,7 +2921,7 @@
   },
   {
    "notes": "sha256:8350a73451ec265e076fd581",
-   "props": "sha256:cd2f3cd98022aa4b8f1e4b40",
+   "props": "sha256:6f8c33287789b139e51c5b60",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2868,6 +2945,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "mechanisms",
     "polish",
     "meal_drink",
@@ -2879,7 +2957,7 @@
  "region2-0.83-y62-spring.json:own": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2904,6 +2982,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2913,7 +2992,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:74bcabcacbe54c1596160d6b",
+   "props": "sha256:57f6d571840f3d40b4ea5702",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2938,6 +3017,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",
@@ -2946,7 +3026,7 @@
   },
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:aee2b65f107f02379bd12f36",
+   "props": "sha256:0d1996497f8165ca6c8b4707",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2971,6 +3051,7 @@
     "feeder",
     "water_traffic",
     "build",
+    "homes_slabs",
     "polish",
     "meal_drink",
     "meal_cheap",

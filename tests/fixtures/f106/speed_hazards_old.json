@@ -1,0 +1,61 @@
+{
+ "about": "get_hazards of commit 0e7504e on test_106_speed's fake (2000 flows, 100 citizens)",
+ "distances": 181900,
+ "section": {
+  "animal_piles": 0,
+  "berserk": {},
+  "burning": {},
+  "cage_traps": 0,
+  "cage_traps_full": 0,
+  "caged": 0,
+  "cloud_near": 0,
+  "clouds": 21,
+  "fire_near": 5,
+  "fires": 37,
+  "free_cages": 0,
+  "miasma": 1748,
+  "miasma_spots": {
+   "1": {
+    "n": 20,
+    "outside": false,
+    "rotting": {},
+    "x": 7,
+    "y": 19,
+    "z": 101
+   },
+   "2": {
+    "n": 20,
+    "outside": false,
+    "rotting": {},
+    "x": 54,
+    "y": 28,
+    "z": 100
+   },
+   "3": {
+    "n": 19,
+    "outside": false,
+    "rotting": {},
+    "x": 12,
+    "y": 34,
+    "z": 100
+   },
+   "4": {
+    "n": 19,
+    "outside": false,
+    "rotting": {},
+    "x": 22,
+    "y": 44,
+    "z": 101
+   },
+   "5": {
+    "n": 19,
+    "outside": false,
+    "rotting": {},
+    "x": 47,
+    "y": 29,
+    "z": 102
+   }
+  },
+  "wet": {}
+ }
+}

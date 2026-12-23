@@ -220,7 +220,7 @@ def _():
 # --- 2. the reach alarm's cap -------------------------------------------------------------------
 
 def enemy(i=6001, **kw):
-    t = {"id": i, "name": "a goblin lasher", "great_danger": False, "kinds": [], "size": 60000, "invader": True,
+    t = {"id": i, "name": "a goblin lasher", "great_danger": False, "kinds": [], "size": 6000, "invader": True,
          "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 150,
          "levels_from_nearest_dwarf": 0, "pos": {"x": 10, "y": 10, "z": 170}}
     t.update(kw)

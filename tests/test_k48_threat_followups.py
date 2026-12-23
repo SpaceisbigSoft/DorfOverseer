@@ -36,7 +36,7 @@ BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(enc
 
 
 def goblin(i=8000, **kw):
-    t = {"id": i, "name": "goblin", "invader": True, "great_danger": False, "flier": False, "size": 60000,
+    t = {"id": i, "name": "goblin", "invader": True, "great_danger": False, "flier": False, "size": 6000,
          "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 40,
          "levels_from_nearest_dwarf": 0, "pos": {"x": 60, "y": 60, "z": 170}}
     t.update(kw)
