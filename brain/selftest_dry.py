@@ -614,6 +614,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "fell_near": lambda f: {"count": 1},
     "wood_focus": lambda f: [{"on": True}, {"on": False}],
     "wood_crew": lambda f: {"want": 2},
+    "wood_axe_back": lambda f: {},
     "wood_opts": lambda f: [{"on": True}, {"on": False}],
     "mood_place_shop": lambda f: [{"kind": "WoodFurnace"}, {"kind": "Farmers"}],
     "mood_opts": lambda f: {"careful": True},

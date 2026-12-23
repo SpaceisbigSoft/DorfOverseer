@@ -63,20 +63,21 @@ local function uses(zone, squad_id)
     return false
 end
 
--- can the squad get there: a standing member walks to some tile of the zone
-local function reachable(sq, zone)
+-- can the squad get there: a member on the map walks to some tile of the zone (of the box x1..y2 in it;
+-- 0.107.4: any member, not the first alone, and the zone's own tiles, not its bounding box)
+local function reachable(sq, zone, x1, y1, x2, y2)
     for _, pos in ipairs(sq.positions) do
         local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
         local u = hf and df.unit.find(hf.unit_id)
         local x, y, z
         if u then x, y, z = dfhack.units.getPosition(u) end
         if x then
-            for zx = zone.x1, zone.x2 do
-                for zy = zone.y1, zone.y2 do
-                    if dfhack.maps.canWalkBetween(xyz2pos(x, y, z), xyz2pos(zx, zy, zone.z)) then return true end
+            for zx = x1 or zone.x1, x2 or zone.x2 do
+                for zy = y1 or zone.y1, y2 or zone.y2 do
+                    if dfhack.buildings.containsTile(zone, zx, zy)
+                            and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), xyz2pos(zx, zy, zone.z)) then return true end
                 end
             end
-            return false
         end
     end
     return false
@@ -148,7 +149,8 @@ function drill_spot(sq)
                         end
                         -- two thirds of it open: tables and statues leave no room to spar
                         if ok and free * 3 >= size * size * 2
-                                and (not best or size > best.size or (size == best.size and free > best.free)) then
+                                and (not best or size > best.size or (size == best.size and free > best.free))
+                                and reachable(sq, b, x, y, x + size - 1, y + size - 1) then
                             best = {x = x, y = y, z = b.z, size = size, free = free}
                         end
                     end
@@ -164,7 +166,16 @@ function drill_zone(a)
     local M = reqscript('ai-military')
     local sq = sid and M.fort_squad(sid)
     if not sq then return reject('gear_drill_zone needs a squad of this fort') end
-    if #M.barracks_report() > 0 then return reject('the fort has a barracks zone') end
+    local mine
+    for _, b in ipairs(M.barracks_report()) do
+        if not b.drill then return reject('the fort has a barracks zone') end
+        mine = mine or b.id
+    end
+    if mine then                                     -- (0.107.4) made, and the assignment failed (or its squad is gone)
+        local z = df.building.find(mine)
+        if not z or not reachable(sq, z) then return reject('the squad cannot walk to the training ground') end
+        return M.assign_barracks(sid, mine, a.dry_run == true)
+    end
     local s = drill_spot(sq)
     if not s then return reject('no meeting or dining hall inside with 3x3 open floor the squad can walk to') end
     if a.dry_run then return {ok = true, dry_run = true, x = s.x, y = s.y, z = s.z, size = s.size} end
@@ -175,7 +186,11 @@ function drill_zone(a)
     for _, b in ipairs(M.barracks_report()) do if b.drill then zone = b.id end end
     if not zone then return {ok = false, error = 'the game made no training ground' .. (ok and '' or ': ' .. tostring(stats):sub(1, 120))} end
     local r = M.assign_barracks(sid, zone, false)
-    return {ok = true, zone_id = zone, squad_id = sid, assigned = r and r.ok or false, x = s.x, y = s.y, z = s.z, size = s.size}
+    if not (r and r.ok) then
+        return {ok = false, zone_id = zone, error = 'the training ground stands, the squad did not get it: '
+                                                    .. tostring(r and r.error)}
+    end
+    return {ok = true, zone_id = zone, squad_id = sid, assigned = true, x = s.x, y = s.y, z = s.z, size = s.size}
 end
 
 -- the config's gear_on, for the bridge's own part (ai-military gear_mode)

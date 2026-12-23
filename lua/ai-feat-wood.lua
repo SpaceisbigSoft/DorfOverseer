@@ -25,6 +25,7 @@ PART_VERSION = '0.107.0'
 --                      a pick nor a hunt (DF lets a dwarf have one of these
 --                      tools); a cutter who is mad, caged, or a miner or
 --                      hunter as well is taken off once another is on it.
+--   wood_axe_back      one axe from a soldier's place back to the woodcutters, who have none.
 --   wood_opts          {on}: the brain's wood_on, for ai-labor and ai-forestry;
 --                      off gives the focused cutters back too.
 
@@ -433,6 +434,18 @@ function crew(a)
     return {ok = true, added = added, taken_off = off, fit = fit + #added, dry_run = a.dry_run or nil}
 end
 
+-- (0.107.4) No axe left for the woodcutters and the fort can't make one (the brain's to know): one of
+-- the soldiers' given back, never in an alarm, nor while the cutters have one or a free one lies in reach.
+function axe_back(a)
+    if alarmed() then return {ok = false, rejected = true, error = 'the alarm is up (or can\'t be read): the soldiers keep the axes'} end
+    local civil = cutters()
+    local from = walker(civil)
+    local ax = axes(from, civil)
+    if ax.unread then return {ok = false, rejected = true, error = 'the equipment lists could not be read'} end
+    if ax.held + ax.free > 0 then return {ok = false, rejected = true, error = 'the woodcutters have an axe'} end
+    return reqscript('ai-military-gear').release_axe(a.dry_run == true, L().cutting_axe, from)
+end
+
 function opts(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'wood_opts needs on: true or false'} end
     local back
@@ -443,8 +456,9 @@ end
 
 FEATURE = {
     name = 'wood',
-    actions = {fell_near = fell_near, wood_focus = focus, wood_crew = crew, wood_opts = opts},
-    dry_ok = {'fell_near', 'wood_focus', 'wood_crew', 'wood_opts'},
+    actions = {fell_near = fell_near, wood_focus = focus, wood_crew = crew, wood_opts = opts,
+               wood_axe_back = axe_back},
+    dry_ok = {'fell_near', 'wood_focus', 'wood_crew', 'wood_opts', 'wood_axe_back'},
     halted_ok = {},
     sections = {wood = function() return report() end},
     pulse = {},

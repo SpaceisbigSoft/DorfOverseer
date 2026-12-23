@@ -204,14 +204,21 @@ def drill_ground(s, ctx, proposals, notes) -> None:
         q = next((q for q in squads if q["id"] in used), None)
         if q and not any(p.action.get("type") == "gear_barracks_move" for p in proposals):
             old = next(b for b in drills if q["id"] in _l(b.get("squads")))
-            new = min((b for b in zones if not b.get("drill")), key=lambda b: len(_l(b.get("squads"))))
+            bad, now = _d(gear_mem(ctx.memory).get("bad_zone")), abs_tick(s)
+            days = int(ctx.cfg.get("gear_barracks_bad_days", 56)) * TICKS_PER_DAY
+            real = [b for b in zones if not b.get("drill")               # (0.107.4) not one the bridge refused lately
+                    and not (isinstance(bad.get(str(b.get("id"))), int) and 0 <= now - bad[str(b.get("id"))] < days)]
+            if not real:
+                return
+            new = min(real, key=lambda b: len(_l(b.get("squads"))))
             if q["id"] not in _l(new.get("squads")):
                 proposals.append(Proposal("gear_barracks", {"type": "gear_barracks_move", "squad_id": q["id"],
                                                             "from": old["id"], "to": new["id"]},
                                           f"the barracks stands: {q.get('name') or 'a squad'} leaves its training "
                                           "ground in the hall for it", 4))
         return
-    if (zones or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
+    # (0.107.4) a training ground no squad uses (the assignment failed, or its squad is gone) is none
+    if (any(not b.get("drill") or _l(b.get("squads")) for b in zones) or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
             or s.get("civ_alert") is True or not squads):
         return
     train = [q for q in squads if "training" in str(q.get("routine") or "").lower() and not is_ranged(q)]

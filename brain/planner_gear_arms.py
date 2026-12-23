@@ -83,6 +83,38 @@ def _spare_weapons(gear: dict, rules_: dict, squads: list | None = None) -> int:
     return int(_d(gear.get("spare")).get("weapons") or 0)
 
 
+def axes_only(q: dict) -> bool:
+    """A squad whose uniform takes the AI's own weapon and no other."""
+    return "|weapon:" in str(q.get("ai_uniform") or "") or (not q.get("ai_uniform") and q.get("uniform") is not False)
+
+
+def _open_places(q: dict) -> int:
+    return min(9, int(q.get("size") or 0) - 1) - max(0, int(q.get("members") or 0) - (1 if q.get("leader") else 0))
+
+
+def spare_split(gear: dict, rules_: dict, squads: list, empty: int, due: int = 0) -> dict:
+    """The spare weapons against the `empty` melee places, by what each squad's uniform
+    takes (0.107.4; one squad that takes any weapon made three maces count for the empty
+    places of a squad that takes axes only). `lack`: places nothing spare fits;
+    `own` / `other`: what is left over of the AI's kind (`due` more on order), of the rest."""
+    own = _spare_weapons(gear, rules_)
+    other = max(0, _spare_weapons(gear, rules_, []) - own) if isinstance(gear.get("spare_weapons"), dict) else 0
+    melee = [q for q in squads if (q.get("members") or 0) > 0 and not is_ranged(q)
+             and not (q.get("training") or q.get("training_squad"))]
+    if not any_melee(squads):
+        other = 0
+    # (a squad whose arms weren't read: its places count as before, for any weapon)
+    fixed = sum(max(0, int(q["members"]) - _n(_d(q.get("power")).get("armed"))) for q in melee
+                if axes_only(q) and _n(_d(q.get("power")).get("armed")) is not None)
+    if all(axes_only(q) for q in melee) and melee:
+        fixed = empty
+    fixed = min(max(0, empty), fixed)
+    free, own = empty - fixed, own + due             # (free below 0: more given than soldiers, room as before)
+    left = max(0, free - other)                      # places of any kind the other weapons don't fill
+    return {"lack": max(0, fixed + left - own), "own": max(0, own - fixed - left), "other": max(0, other - free),
+            "fixed": fixed}
+
+
 def _melee_given(s: dict, gear: dict) -> int:
     """Melee soldiers with a weapon given (or in hand). A pick in hand is none;
     one given fills the place (another axe wouldn't be handed out: the uniform
@@ -166,14 +198,22 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         given = min(given, need)
         order = queued(s, {recipe})
         empty = need - given
+        over = 0
+        if kind == "weapons" and taken is not None:
+            split = spare_split(gear, rules_, squads, empty)
+            if split["lack"]:                         # what no empty place takes is no spare for them
+                free, over = min(free, empty - split["lack"]), split["other"]
         missing = empty - free // pair - order
         target = need
         if kind == "weapons" and on(cfg, "gear_any_weapon_on"):
             # (0.107 x3) places whose every free weapon lies where nobody can walk: those are no spares for them
             far = _unreachable(s, memory, gear)
-            missing = max(missing, min(far, empty) - order) if far else missing
+            again = min(far, empty) - order
+            if isinstance(gear_mem(memory).get("far"), dict):
+                gear_mem(memory)["far"]["due"] = far if again > max(0, missing) else 0    # (book_release)
+            missing = max(missing, again) if far else missing
         if kind == "weapons" and ahead:
-            missing, target = missing + ahead, need + ahead
+            missing, target = missing + max(0, ahead - over), need + ahead
         rows.append({"kind": kind, "recipe": recipe, "words": words, "need": need, "given": given, "held": held,
                      "spare": free, "order": order, "empty": empty, "target": target, "missing": max(0, missing)})
     by = {r["kind"]: r for r in rows}
@@ -215,8 +255,9 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
 
 def _unreachable(s: dict, memory, gear: dict) -> int:
     """Places that have had no weapon within walking reach for a week (a pile outside
-    the gate or at a trap): made for them once a month at most, whatever lies there.
-    While their soldiers are outside with an alarm on, nothing (they come home)."""
+    the gate or at a trap): made for them once a month at most, whatever lies there,
+    and (0.107.4) not again, for a year, while as many are still without: the new ones came
+    to lie on the wrong side too (a batch every 28 days). While their soldiers are outside with an alarm on, nothing (they come home)."""
     n, m, now = _d(gear.get("weapon_gaps_why")).get("unreachable"), gear_mem(memory), abs_tick(s)
     if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
         m.pop("far", None)
@@ -226,7 +267,9 @@ def _unreachable(s: dict, memory, gear: dict) -> int:
         rec = m["far"] = {"tick": now}
     if s.get("civ_alert") is True or now - rec["tick"] < 7 * TICKS_PER_DAY:
         return 0
-    made = rec.get("made")
+    made, got = rec.get("made"), rec.get("ordered_for")
+    if isinstance(got, int) and n >= got:
+        return 0
     return n if not isinstance(made, int) or not 0 <= now - made < 28 * TICKS_PER_DAY else 0
 
 
@@ -312,8 +355,9 @@ def book_release(action: dict, reply: dict, memory, now: int) -> None:
     the limits held back, uses up nothing)."""
     m = gear_mem(memory)
     if (isinstance(m.get("far"), dict) and action.get("type") == "work_order" and not action.get("dry_run")
-            and action.get("recipe") in set(GEAR_WEAPONS.values()) and _d(reply).get("ok") is not False):
-        m["far"]["made"] = now
+            and action.get("recipe") in set(GEAR_WEAPONS.values()) and _d(reply).get("ok") is True
+            and m["far"].get("due")):                 # (an order made for them, not the squads' ordinary one)
+        m["far"].update(made=now, ordered_for=m["far"].pop("due"))
     for kind, r in list(_d(m.get("release")).items()):
         if (action.get("type") == "work_order" and action.get("recipe") == r.get("recipe")
                 and not action.get("dry_run") and _d(reply).get("ok") is not False):
@@ -327,11 +371,12 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
     The first kind there are no bars for keeps its bars: nothing lower takes them."""
     gear = _d(_d(s.get("military")).get("gear"))
     bars = {m: int(_d(gear.get("bars")).get(m) or 0) for m in GEAR_METALS}
+    bars_in = dict(bars)
     # (0.106.3) a metal the order check would hold the order for (its last bars claimed by open orders)
     # is passed over: the last steel bar, the helms' order's, was chosen for the third soldier's axe
     # with iron in store, and nothing was ordered (B, 23 Dec)
     from order_check import _claimed
-    unclaimed = {m: bars[m] - _claimed(f"bars:{m}", s, cfg) for m in GEAR_METALS}
+    taken = {m: 0 for m in GEAR_METALS}               # by this cycle's orders here
     done, waits = 0, ""
     fighting = any(k in ("weapons",) + CORE for k, *_ in short)
     for key, recipe, what, n in short:
@@ -344,7 +389,11 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
         keep = 0 if prime else int(cfg.get("gear_bars_keep", 4))
         # steel for weapons, shirts and helms; for the rest only once those are made
         metals = GEAR_METALS if prime else [m for m in GEAR_METALS if m != "STEEL"] + ([] if fighting else ["STEEL"])
-        got = [(m, (bars[m] - keep) // cost) for m in metals if unclaimed[m] >= cost]
+        # (0.107.4) the whole batch from bars nobody claims (the first was enough: 12 steel, 11 claimed,
+        # read as steel for three axes, and the order check held it beside free iron)
+        got = [(m, min(bars[m] - keep, bars_in[m] - taken[m] - _claimed(f"bars:{m}", s, cfg, asked=recipe)) // cost)
+               for m in metals]
+        got = [(m, c) for m, c in got if c > 0]
         metal, can = next(((m, c) for m, c in got if c >= want), max(got, key=lambda x: x[1], default=("", 0)))
         if can < max(1, least):
             waits = waits or f"soldiers lack {what}: waiting for {max(1, least) * cost + keep} bars of weapon-grade metal"
@@ -353,6 +402,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
             continue
         amount = min(want, can)
         bars[metal] -= amount * cost
+        taken[metal] += amount * cost
         r = truth["rows"][key]
         done += 1
         p = Proposal(
@@ -432,6 +482,14 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     fighters = max(0, sum(int(q.get("members") or 0) for q in squads) - shooters - train_n)
     room = {False: max(0, melee + axes_due - fighters), True: max(0, bows + bows_due - shooters),
             "guard": floor}
+    if on(cfg, "gear_any_weapon_on"):
+        # (0.107.4) a mace arms nobody in a squad that takes axes only
+        left = spare_split(gear, rules_, squads, fighters - _melee_given(s, gear), axes_due)
+        foot = [q for q in squads if not is_ranged(q) and not (q.get("training") or q.get("training_squad"))]
+        fixed = [q for q in foot if axes_only(q) and _open_places(q) > 0]
+        anyone = any(not axes_only(q) and _open_places(q) > 0 for q in foot) or not fixed
+        room["axes"] = left["own"]
+        room[False] = left["own"] + (left["other"] if anyone else 0)
     pace = max(floor, shooters + fighters + train_n + room[False] + room[True])
     return pace, (f"{melee + bows} weapon(s) in hand and {coming} on order: more are drafted as the weapons come"
                   + (f" (a guard of {floor} stands whatever the arms)" if floor else "")), room

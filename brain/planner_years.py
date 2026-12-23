@@ -143,6 +143,8 @@ def mandate_recipe(m: dict, s: dict, cfg: dict, notes: list) -> tuple:
     recipe = SUBTYPES.get(str(m.get("subtype") or "")) or MANDATES.get(item)
     if item in JEWELLERY and token.startswith("INORGANIC:") and not m.get("material_is_stone"):
         return f"metal_{item.lower()}", token
+    if recipe == "wooden_crossbow" and token.startswith("INORGANIC:") and not m.get("material_is_stone"):
+        recipe = "metal_crossbow"                    # (0.107.4) an iron one was asked, a wooden one doesn't meet it
     if not recipe or not recipe.startswith("metal_"):
         return recipe, None
     metal = _best_metal(s, _n(m.get("remaining")) or 1, token or None)

@@ -574,7 +574,7 @@ base.dfhack = {persistent = {getSiteData = function(k, d) return site[k] or d en
         getNoblePositions = function() return {} end, getStressCategory = function(u) return u.stress end,
         getReadableName = function(u) return 'd' .. u.id end, getPosition = function(u) return 1, 1, 1 end,
         getNominalSkill = function(u, k) return u.skill[k] or 0 end},
-    maps = {canWalkBetween = function(a, b) return b.x < 50 end},
+    maps = {canWalkBetween = function(a, b) return b.x < 50 end}, buildings = {containsTile = function() return true end},
     military = {addToSquad = function(id) table.insert(added, id); return true end,
         updateRoomAssignments = function(sid, zid, flags)
             local v = zones[zid].squad_room_info

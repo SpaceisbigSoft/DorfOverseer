@@ -51,12 +51,16 @@ def keep_one_ready(squads: list, proposals: list, cfg: dict) -> None:
         proposals[:] = [p for p in proposals if p is not best]
 
 
-def _tools_clash(s: dict, cfg: dict) -> bool:
+def _tools_clash(s: dict, cfg: dict, sid=None) -> bool:
     """A soldier is one of the last miners or woodcutters: DF dresses him for the pick
     or for the squad, so such a squad stays off duty (f_gear.tool_soldiers takes the
-    work off the soldiers once enough others do it)."""
+    work off the soldiers once enough others do it). (0.107.4) `sid`: only for the
+    squad he is in (the bridge's `soldier_squads`; an older one doesn't say: every squad)."""
     jobs = _d(_d(s.get("labor")).get("jobs"))
-    return any(int(_d(jobs.get(j)).get("soldiers") or 0) > 0
+    def his(r):
+        ids = r.get("soldier_squads")
+        return sid is None or not isinstance(ids, list) or sid in ids
+    return any(int(_d(jobs.get(j)).get("soldiers") or 0) > 0 and his(_d(jobs.get(j)))
                and int(_d(jobs.get(j)).get("doing") or 0) < int(cfg.get("gear_tools_keep", 2))
                for j in ("mining", "woodcutting"))
 
@@ -108,7 +112,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         small_ids = gear_mem(memory).setdefault("small", [])
         for q in manned if easy else ():
             if (is_off(q.get("routine")) and q["id"] in mine and not players(q) and not q.get("ai_orders")
-                    and not q.get("training") and not _tools_clash(s, cfg)):
+                    and not q.get("training") and not _tools_clash(s, cfg, q["id"])):
                 if q["id"] not in small_ids:
                     small_ids.append(q["id"])
                 proposals.append(_put(q, easy, f"{_name(q)} works in uniform ({easy}: no training, the weapon on "
@@ -124,7 +128,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
                                       f"({train_to.lower()})"))
         for q in squads if off and not keeps_training(s, memory, cfg, many_idle) else ():
             if q["id"] in trained and q["id"] not in rested and not q.get("ai_orders") and not is_off(q.get("routine")):
-                if easy and (is_ready(q.get("routine")) or not _tools_clash(s, cfg)):
+                if easy and (is_ready(q.get("routine")) or not _tools_clash(s, cfg, q["id"])):
                     if not is_ready(q.get("routine")):
                         if q["id"] not in small_ids:
                             small_ids.append(q["id"])

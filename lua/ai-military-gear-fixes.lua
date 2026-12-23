@@ -94,6 +94,57 @@ local function stale_places(dry_run)
     return n
 end
 
+-- (0.107.4) One axe off a soldier's place and back on DF's free list, for the woodcutters: in an alarm
+-- the reserve goes to the soldiers (axes_owed), and in a fort that can't forge another nothing gave it
+-- back: no tree was felled again. The hand-out (assign_weapons) then keeps it back as theirs. Which: one
+-- nobody holds first, then of a place that takes any weapon (a mace or a sword does for it), then the
+-- least skilled soldier's. `cuts(item)`: can it fell a tree; `from`: where the woodcutters are.
+function release_axe(dry_run, cuts, from)
+    if not M.gear_mode() then return {ok = false, rejected = true, error = 'the gear rules are off: no axe would be kept'} end
+    local eq = equipment_lists()
+    if not eq then return {ok = false, rejected = true, error = 'this DF keeps its equipment lists elsewhere'} end
+    local best
+    for _, sq in ipairs(fort_squads()) do
+        for _, pos in ipairs(sq.positions) do
+            local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+            local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
+            local fixed = {}                         -- id -> its entry asks for one kind of weapon
+            for _, id in ipairs(pos.equipment.assigned_items) do fixed[id] = false end
+            for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+                for _, id in ipairs(spec.assigned) do fixed[id] = spec.item_subtype ~= -1 end
+            end
+            for id, one_kind in pairs(fixed) do
+                local it = df.item.find(id)
+                if it and df.item_type.WEAPON == it:getType() and cuts(it) and not it.flags.artifact and not it.flags.forbid
+                        and not it.flags.in_job then
+                    local h = dfhack.items.getHolderUnit(it)
+                    local x, y, z = dfhack.items.getPosition(it)
+                    if (not h or (u and h.id == u.id)) and x and from and dfhack.maps.canWalkBetween(from, xyz2pos(x, y, z)) then
+                        local rank = (h and 200 or 0) + (one_kind and 100 or 0)
+                            + (u and dfhack.units.getNominalSkill(u, df.job_skill.AXE, true) or 0)
+                        if not best or rank < best.rank or (rank == best.rank and id < best.id) then
+                            best = {rank = rank, id = id, it = it, pos = pos, sid = sq.id, held = h ~= nil, at = xyz2pos(x, y, z)}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if not best then return {ok = false, rejected = true, error = 'no soldier has an axe the woodcutters could walk to'} end
+    if dry_run then return {ok = true, dry_run = true, item = best.id, squad_id = best.sid} end
+    -- out of his hands first: if that fails nothing else has changed
+    if best.held and not dfhack.items.moveToGround(best.it, best.at) then
+        return {ok = false, error = 'the soldier\'s axe could not be put down'}
+    end
+    for _, spec in ipairs(best.pos.equipment.uniform[df.uniform_category.weapon]) do vec_remove(spec.assigned, best.id) end
+    vec_remove(best.pos.equipment.assigned_items, best.id)
+    vec_remove(eq.items_assigned.WEAPON, best.id)
+    vec_add(eq.items_unassigned.WEAPON, best.id)
+    AW_LEDGER[best.id] = nil
+    -- (no equipment update asked of DF here: it would hand the axe to the place just emptied)
+    return {ok = true, item = best.id, squad_id = best.sid, was_held = best.held}
+end
+
 local function loosen_material(dry_run)
     local fort = U.fort_entity()
     local eq = equipment_lists()

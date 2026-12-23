@@ -120,7 +120,7 @@ def _():
     assert axes(40, kit=short) == [], "shirts first"
 
 
-@test("weapons nobody can walk to are no spares: after a week made anew, once a month, not in an alarm")
+@test("weapons nobody can walk to are no spares: after a week made anew, once, not in an alarm")
 def _():
     g = dict(spare_weapons={"ITEM_WEAPON_AXE_BATTLE": 2}, weapon_gaps=1, weapon_gaps_why={"unreachable": 1},
              kit={"body": {"entries": 0, "given": 0}, "helms": {"entries": 0, "given": 0}}, melee_given=1)
@@ -134,7 +134,7 @@ def _():
     assert missing(0)[0] == 0
     assert missing(8, alarm=True)[0] == 0 and missing(8)[0] == 1 and missing(8, off("gear_any_weapon_on"))[0] == 0
     GA.book_release({"type": "work_order", "recipe": "metal_battle_axe"}, {"ok": True}, m, abs_tick(missing(8)[1]))
-    assert missing(10)[0] == 0 and missing(40)[0] == 1
+    assert missing(10)[0] == 0 and missing(40)[0] == 0     # (0.107.4: was every 28 days, for as many without)
 
 
 @test("free weapons and armour beside bare soldiers: at once in a danger, after a day in peace (a week, 3 days before)")
@@ -335,6 +335,7 @@ local r = act({squad_id = 7, dry_run = true})
 assert(r.dry_run and r.size == 4 and r.x == 11 and r.y == 20, tostring(r.x))
 assert(act({squad_id = 7}).zone_id == 44 and asked[1] == 7 and asked[2] == 44)
 assert(ran.data[5][20][11] == 'B{name="AI drill"}(4x4)' and ran.mode == 'zone', ran.data[5][20][11])
+barracks = {{id = 45, squads = {}}}
 assert(act({squad_id = 7}).rejected, 'a barracks stands')
 barracks, outside = {}, true
 assert(act({squad_id = 7}).rejected, 'no hall under the sky')

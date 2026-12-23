@@ -407,7 +407,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         if room is not None:
             # (106 gear) axes fill the melee squads and crossbows the crossbow squad; the guard goes anywhere
             guard = room["guard"] - have
-            open_ = [(q, min(n, max(room[is_ranged(q)], guard))) for q, n in open_]
+            from planner_gear_arms import axes_only
+            open_ = [(q, min(n, max(room["axes"] if "axes" in room and not is_ranged(q) and axes_only(q)
+                                    else room[is_ranged(q)], guard))) for q, n in open_]
             open_ = [(q, n) for q, n in open_ if n > 0]
         if open_:
             q, n = open_[0]
