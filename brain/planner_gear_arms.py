@@ -391,7 +391,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
         metals = GEAR_METALS if prime else [m for m in GEAR_METALS if m != "STEEL"] + ([] if fighting else ["STEEL"])
         # (0.107.4) the whole batch from bars nobody claims (the first was enough: 12 steel, 11 claimed,
         # read as steel for three axes, and the order check held it beside free iron)
-        got = [(m, min(bars[m] - keep, bars_in[m] - taken[m] - _claimed(f"bars:{m}", s, cfg, asked=recipe)) // cost)
+        got = [(m, min(bars[m] - keep, bars_in[m] - taken[m] - _claimed(f"bars:{m}", s, cfg)) // cost)
                for m in metals]
         got = [(m, c) for m, c in got if c > 0]
         metal, can = next(((m, c) for m, c in got if c >= want), max(got, key=lambda x: x[1], default=("", 0)))
