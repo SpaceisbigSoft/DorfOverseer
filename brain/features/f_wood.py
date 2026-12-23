@@ -46,6 +46,7 @@ CONFIG = {
     "wood_fuel_low": 10,
     "wood_floor_mood": 3,            # ...and a mood's
     "wood_near_marks": 3,            # near trees kept marked while wood is short
+    "wood_near_all": 12,             # ...and never more open near the fort than this, those near a danger or cut off counted
     "wood_focus_off": 1.5,           # the cutters freed for other work at this many floors
     "wood_focus_max_days": 28,       # ...or after this long with no tree felled
     "wood_focus_rest_days": 28,
@@ -203,6 +204,8 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if room is not None:
         lack = min(lack, room)
     lack = min(lack, int(w.get("near_trees") or 0))
+    if _int(w.get("near_all")) is not None:          # (0.107) marks are never lifted: they mustn't pile up
+        lack = min(lack, cfg["wood_near_all"] - w["near_all"])
     if lack > 0:
         proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack},
                                   f"{wood} logs in reach, {floor} wanted, and {w.get('near_open') or 0} of the "

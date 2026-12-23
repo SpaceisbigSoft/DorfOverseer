@@ -620,7 +620,8 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 ---------------------------------------------------------------------------
 -- (r9) The rest of the sender lives in parts beside this file
 -- (ai-mission-send-<part>.lua): steps (the screen's words read and pressed,
--- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED) and run
+-- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED), data (the
+-- messenger written on the mission in DF's own lists, the screens kept) and run
 -- (the log and the outcomes kept, the run's state machine and its stops,
 -- the Rules, start(), leave_world(), status()). Each runs in this module's
 -- own environment, so its names stay reqscript('ai-mission-send').name for
@@ -630,7 +631,7 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 -- ai-mission-send.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'steps', 'run'}
+PARTS = {'steps', 'data', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-mission-send'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

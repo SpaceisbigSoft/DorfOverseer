@@ -42,6 +42,9 @@ local function save_log(run)
                             order_unverified = run.order_unverified,
                             screen = run.screen, pressed = run.pressed,      -- (0.105.74)
                             tick_by = run.tick_by, clicks = run.tick and run.tick.clicks or nil,   -- (0.106 missions)
+                            -- (0.107) each screen passed and its values, the messenger by the data or why not
+                            shots = run.shots, data = run.data, data_why = run.data_why, confirm_by = run.confirm_by,
+                            held = mission_values(run),
                             removed = run.removed, pause_restored = run.pause_restored, stops = run.stops,
                             -- (R29) each step's result, DF's help window, the World screen's close
                             results = run.results, popup = run.popup, popup_closed = run.popup_closed,
@@ -66,7 +69,8 @@ local function small(o)
             -- (R29) each step's result ({step, result, frame, why}), DF's help window, the close
             results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed,
             -- (0.106 missions) stops in a row (the planner's waits), whether the screen's text was kept, who was ticked where
-            stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed}
+            stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed,
+            data_why = o.data_why, data_lost = o.data_lost, confirm_by = o.confirm_by}      -- (0.107)
 end
 
 -- the per-goal outcomes of a saved record; an old save (no by_goal) has its
@@ -106,6 +110,7 @@ local function save_outcome(run)
                  dismissed = run.dismissed}
     out.dump = run.screen and true or nil
     out.tick_by, out.removed = run.tick_by, run.removed
+    out.data_why, out.data_lost, out.confirm_by = run.data_why, run.data_lost, run.confirm_by
     local okp, old = pcall(function() return last_outcome() end)
     local by = by_goal_of(okp and old or nil)
     -- (0.106 missions) the goal's stops in a row; an interruption or DF's own "no" is none
@@ -288,6 +293,10 @@ finish = function(run, closed)
     pcall(restore_pause, run, closed)
     pcall(function()
         run.closed = closed
+        -- (0.107) the mission a second time, with the screen shut: gone, or empty, is no "sent"
+        local lost = run.result == 'sent' and envoy_lost(run)
+        if lost and run.data then run.data_lost = true end
+        if lost then run.result, run.reason, run.why, run.stopped_at = 'stopped', 'lost', lost, 'confirm' end
         local after = read_state(run)
         run.controllers = {before = run.controllers_before, after = after.controllers}
         -- a new army controller left behind once the screen shut (DF's own
@@ -459,6 +468,11 @@ function stop(run, result, reason)
             end
         end)
     end
+    -- (0.107) a messenger written on the mission: taken off again the same way
+    if result ~= 'sent' and reason ~= 'player_busy' and run.data then
+        local d = run.data
+        if data_take(run) then run.unticked = {d.epp} else run.untick_failed = {d.epp} end
+    end
     local close = shut
     if result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' then
         close = function() remove_empty(run, shut) end
@@ -571,6 +585,8 @@ local function tick(run)
         end
         trail(run, 'ok', st)
         step_result(run, 'ok')
+        -- (0.107) what a step that worked led to (the messenger's own: in ai-mission-send-data)
+        if step.name == 'squads' or step.name == 'confirm' then shot(run, step.name) end
         if st.world then run.world_seen = true end
         run.step, run.acted, run.waited = run.step + 1, false, 0
         run.read_waited, run.read_tries = 0, nil
@@ -945,7 +961,7 @@ function status()
     end
     out.buttons = sorted_buttons()
     out.on = switch_on('make_contact') == true
-    out.row_ticks, out.other_goals = ROW_TICKS == true, ENVOY_GOALS == true     -- (0.106 missions) action mission_opts
+    out.row_ticks, out.other_goals, out.data_tick = ROW_TICKS == true, ENVOY_GOALS == true, DATA_TICK == true     -- (0.106 missions) action mission_opts
     local known = buttons()
     out.goals = {}
     for g, G in pairs(GOALS) do

@@ -286,6 +286,7 @@ function report()
     local jobs = fell_jobs()
     if jobs then
         out.open, out.taken, out.suspended, out.near_open, out.far_open = #jobs, 0, 0, 0, 0
+        out.near_all = 0                    -- (0.107) every one within NEAR_TILES, whatever keeps it from being cut
         for _, j in ipairs(jobs) do
             if j.taken then out.taken = out.taken + 1 end
             if j.suspended then out.suspended = out.suspended + 1 end
@@ -294,6 +295,7 @@ function report()
             if not j.suspended and where == 'surface' and dangers and good_tree(j, sp, from, grove, dangers) then
                 out.near_open = out.near_open + 1
             end
+            if d and d <= NEAR_TILES and where == 'surface' then out.near_all = out.near_all + 1 end
             if d and d > FAR_TILES then out.far_open = out.far_open + 1 end
         end
     end
