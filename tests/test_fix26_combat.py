@@ -19,8 +19,6 @@ from lua_modules_util import module_src, split_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 from planner import Memory, PLANNER_CONFIG, plan, TICKS_PER_DAY  # noqa: E402
-from planner_core import PLANNER_CONFIG as _PC  # noqa: E402
-_PC["muster_on"] = False      # who is sent and why; that they gather first: tests/test_106_muster.py
 from planner_core import abs_tick  # noqa: E402
 from planner_military import threat_power  # noqa: E402
 

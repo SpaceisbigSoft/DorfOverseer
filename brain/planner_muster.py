@@ -17,7 +17,7 @@ lie in a bin (squads on staggered training held 39% of theirs).
     seconds are over (`muster_hurry_s` when a dwarf is being attacked or the
     enemy is close to one). A cycle too slow for that: they go at once. A
     squad without `min_squad_to_fight` soldiers ready stays at the spot.
-  * no waiting for an enemy inside the fort, one near the spot already, a
+  * no waiting for an enemy not seen to be outside, a thief, one near the spot already, a
     berserk or changed dwarf (no threat row), a small animal, or for squads
     already out.
   * the unarmed soldiers of a squad that goes stay behind (muster_stay,
@@ -39,7 +39,8 @@ CONFIG = {
     "muster_hurry_tiles": 25,
     "muster_were_tiles": 5,        # a were in beast form this close to a dwarf (inside or not isn't always said): no waiting
     "muster_near_tiles": 15,       # an enemy this close to the spot: no waiting
-    "muster_small_power": 6.0,     # enemies weaker than this together (threat_power): no waiting
+    "muster_small_power": 3.0,     # enemies weaker than this together (threat_power; 3 is about a dwarf's
+                                   # size as DF counts it, ~6,000): no waiting
     "muster_there_share": 0.7,     # of the soldiers standing at the spot: they set out
     "muster_off_s": 30,            # the fight no longer wanted for this long: the squads go home (real seconds)
     "muster_unarmed_stay": True,   # the unarmed soldiers of a squad that goes stay at the spot
@@ -169,8 +170,14 @@ def _rows(s: dict) -> dict:
 
 
 def _outdoor(s: dict, ids: list, rows: dict, ins: set) -> bool:
+    """All of them seen out under the open sky: the bridge's `muster.outside`,
+    or the field watch's own mark. Not said (an older bridge, a section that
+    failed): taken as inside, where nobody waits (B's Len Karaura, a visitor
+    turned killer in the halls, has no mark of being inside in his row)."""
     from planner_inside_beast import beast_inside
-    return bool(ids) and all(i in rows and i not in ins and not beast_inside(s, rows[i])
+    out = set(_nums(_d(s.get("muster")).get("outside")))
+    return bool(ids) and all(i in rows and (i in out or rows[i].get("outside") is True)
+                             and i not in ins and not beast_inside(s, rows[i])
                              and not str(rows[i].get("layer") or "").startswith("Cavern") for i in ids)
 
 
@@ -210,6 +217,13 @@ def _were_at_grips(s: dict, rows: list, cfg: dict) -> bool:
     lim = float(conf(cfg, "muster_were_tiles"))
     return any(t.get("id") in weres and isinstance(t.get("distance_to_nearest_dwarf"), (int, float))
                and t["distance_to_nearest_dwarf"] <= lim for t in rows)
+
+
+def _no_sortie(q: dict, rows: list) -> bool:
+    """Crossbows at a beast no melee may face: they shoot from inside the
+    walls (planner_firebreath, _no_melee_beasts), nobody walks out."""
+    from planner_matchup import melee_bar, shoots
+    return shoots(q) and all(t.get("fire_breather") or melee_bar(t) for t in rows)
 
 
 def _small(rows: list, cfg: dict) -> bool:
@@ -267,7 +281,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
 def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     if memory is None or not conf(cfg, "muster_on"):
         return
-    from planner_core import Proposal
+    from planner_core import Proposal, thief_ids
     from planner_holdfast import _inside_ids
     now = _wall(s)
     ext = getattr(memory, "ext", None)
@@ -277,6 +291,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     squads = {q["id"]: q for q in _l(_d(s.get("military")).get("squads"))
               if isinstance(q, dict) and _int(q.get("id")) is not None}
     rows, ins = _rows(s), _inside_ids(s)
+    thieves = thief_ids(s)
 
     def out_now(q):
         return bool(q.get("ai_orders") and _nums(q.get("kill_ids")))
@@ -287,7 +302,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         q = squads.get(a.get("squad_id"))
         ids = _nums(a.get("kill"))
         if (p.rule not in RULES or a.get("type") != "squad_orders" or a.get("clear") or q is None or out_now(q)
-                or int(q.get("orders") or 0) > int(q.get("ai_orders") or 0) or not _outdoor(s, ids, rows, ins)):
+                or int(q.get("orders") or 0) > int(q.get("ai_orders") or 0) or not _outdoor(s, ids, rows, ins)
+                or all(i in thieves for i in ids)          # a thief runs: whoever is sent goes now
+                or _no_sortie(q, [rows[i] for i in ids])):
             continue
         groups.setdefault(RULES[p.rule], []).append((p, q, ids))
 
@@ -338,11 +355,13 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         rs = [rows[i] for i in kill]
         at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
         limit = float(conf(cfg, "muster_hurry_s" if _hurry(rs, cfg) else "muster_limit_s"))
-        go = (not at or _small(rs, cfg) or _were_at_grips(s, rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
+        # an animal at grips with a dwarf, and one squad that beats it: it runs to him now
+        rescue = key != "attack" and any(t.get("attacking") for t in rs) and not any(t.get("great_danger") for t in rs)
+        go = (not at or rescue or _small(rs, cfg) or _were_at_grips(s, rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
               or (isinstance(r, dict) and r.get("stage") == "out"))
         names = ", ".join(sorted({str(t.get("name") or "?") for t in rs}))[:60]
         qs = [q for _p, q, _i in ps]
-        why = "they are close or weak: no waiting" if at else "no spot inside known to gather at"
+        why = "close, weak or on a dwarf: no waiting" if at else "no spot inside known to gather at"
         if not go:
             if not isinstance(r, dict):
                 if gap > limit:
