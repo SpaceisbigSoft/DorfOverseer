@@ -311,6 +311,19 @@ def _civ_relation(s: dict, cid, row: dict | None = None):
     return _d(row).get("relation")
 
 
+def _at_peace(s: dict, r: dict) -> bool:
+    """The site's civ or owner is at peace with the fort, or (not hostile, not
+    bandits) its standing wasn't read."""
+    rels = {_civ_relation(s, _int(r.get(k)), r) for k in ("civ_id", "owner_id") if _int(r.get(k)) is not None}
+    if not rels:
+        rels = {r.get("relation")}
+    if any(x not in HOSTILE and x not in (None, "unknown", "NoContact") for x in rels):
+        return True                  # Peace, an alliance, tribute: any standing but war
+    if rels & set(HOSTILE) or r.get("hostile") or r.get("at_war") or r.get("bandit"):
+        return False
+    return not rels - {None, "unknown"}
+
+
 def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None, extra=None) -> tuple[list, list, str]:
     """(candidates best first, words on what was passed over, the stance).
     A candidate: the row with goal, policy, why, need, ratio."""
@@ -359,6 +372,15 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
         if kept:
             passed.append("the civ the fort is making contact with is never raided ("
                           + ", ".join(f"civ {k}" for k in list(contact)[:3]) + ")")
+    # (0.106 missions) never a people at peace with the fort's (a raid can bring
+    # war with all of it), nor one whose standing isn't known; whatever the stance
+    from planner_messenger import on
+    if on("missions_peace", cfg):
+        kept = [r for r in rows if _at_peace(s, r)]
+        rows = [r for r in rows if r not in kept]
+        if kept:
+            passed.append(f"{len(kept)} site(s) of peoples at peace with the fort, or of unknown standing, never raided ("
+                          + ", ".join(_site_words(r) for r in kept[:2]) + ")")
     if stance == "aggressive":
         friends = raid_friends(s, memory, cfg)
         greedy = _trait(s, "greed") >= cfg.get("raid_greed_rich", 60)

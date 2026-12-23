@@ -267,7 +267,13 @@ When a run stops, the next try waits (`retry_ticks`):
   the click on the site or the goal's word.
 - `STUCK_RETRY_DAYS` (7 days) once that miss has happened more than 3
   times in the same DF session.
-- A year for a step nobody has recorded (Needs you says where it stopped).
+- 1, 3, 7, 28, then 84 days (by its stops in a row) when a later step
+  failed. The screen's text is kept in `mission-send.json` (`screen`), the
+  empty mission is taken away with DF's own Remove button when that can be
+  read, and nothing is asked of the player.
+- A year for a step nobody has recorded.
+
+Until one messenger has gone out and come home, only Make contact is sent.
 
 The notes give this wait as "tried again in N days".
 
