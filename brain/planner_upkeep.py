@@ -295,6 +295,14 @@ def waited(memory, key: str, wall: float) -> float:
     return max(0.0, wall - v[0])
 
 
+def no_slot(p) -> bool:
+    """Outside the limit: its rule is, or (0.107.3) the step only lets people go (a
+    burrow or keep-in lifted): the near-gates burrow stayed on the civilians five
+    cycles and more because its off, rank 4, never got one of the three slots."""
+    from planner_core_refusals import is_release
+    return limit_exempt(p.rule) or (is_release(_act(p)) and _hc.step_class(p) != _hc.EXPANSION)
+
+
 class Slots:
     """One cycle's action slots (planner_select.select)."""
 
@@ -323,7 +331,7 @@ class Slots:
         return max(0, int(cfg_of(self.cfg, "upkeep_slots"))) + max(0, limit - self.ordinary) if limit > 0 else 0
 
     def _wait(self, p) -> float:
-        return 0.0 if limit_exempt(p.rule) else waited(self.memory, str(self.key_of(p)), self.wall)
+        return 0.0 if no_slot(p) else waited(self.memory, str(self.key_of(p)), self.wall)
 
     def order(self, proposals: list, prio) -> list:
         """The proposals in the order they are looked at. Without waits: by priority, as
@@ -347,7 +355,7 @@ class Slots:
 
     def full(self, p, limit: int, waits: bool = True) -> bool:
         """No slot for p this cycle. Its wait is booked, unless something else holds it too (waits False)."""
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return False
         used = self.ordinary + (self.upkeep if not self.on else 0)
         if self.on and is_upkeep(p):
@@ -368,7 +376,7 @@ class Slots:
         return True
 
     def take(self, p, limit: int) -> None:
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
         if self.on and is_upkeep(p):
             if self.upkeep >= self._upkeep_room(limit):

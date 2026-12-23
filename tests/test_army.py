@@ -293,8 +293,8 @@ def _():
 def _():
     s = titan(10)
     assert planner_army.hiding(s, Memory(), PLANNER_CONFIG) == (True, [])
-    s["settings"]["attack_policy"] = "all"
-    assert planner_army.hiding(s, Memory(), PLANNER_CONFIG) == (False, [900])
+    s["settings"]["attack_policy"] = "all"        # (0.107.3) no squad is sent at one past them under it either
+    assert planner_army.hiding(s, Memory(), PLANNER_CONFIG) == (True, [])
     s["others_on_map"]["threats"].append({"id": 901, "name": "goblin", "can_reach_dwarves": True})
     s["settings"]["attack_policy"] = "ordinary"
     assert planner_army.hiding(s, Memory(), PLANNER_CONFIG) == (False, [901])   # a goblin to fight: no hiding

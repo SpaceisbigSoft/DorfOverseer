@@ -322,8 +322,15 @@ def hiding(s: dict, memory, cfg: dict) -> tuple[bool, list]:
         # too (_military_rules): with nothing else to fight, the dwarves hide
         from planner_military import called_off_ids
         off = called_off_ids(s, memory)
-        targets = [i for i in reach if i not in off]
-        return any(i in off and threats[i].get("great_danger") for i in reach) and not targets, targets
+        # (0.107.3) nor is a great danger past the squads fought under it since 0.105.137 (_military_rules):
+        # read here as fought, the squads neither went nor held the choke (all six forts are on `all`)
+        from planner_inside_beast import safety_cuts
+        fire, cloud, g_in = safety_cuts(s, cfg, memory, threats, reach, policy)
+        great = [i for i in reach if threats[i].get("great_danger") and i not in fire and i not in cloud and i not in off]
+        fight = fight_judged(s, memory, cfg, [threats[i] for i in great], able, inside=set(great) <= g_in)[0] if great else False
+        targets = [i for i in reach if i not in off and i not in fire and i not in cloud
+                   and (not threats[i].get("great_danger") or fight)]
+        return any(threats[i].get("great_danger") or i in fire for i in reach if i not in targets) and not targets, targets
     # (0.105.40b) a fire breather is hidden from like an unfought great danger
     # (0.105.54 merge) and any beast melee can't close on (fire, gas, dust,
     # webs: planner_matchup.melee_bar), as the military rules judge it
@@ -480,6 +487,11 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
                                   f"{stale} entrance(s) shut when the shelter was made are open now (a gate lost): "
                                   "the shelter is made again away from them", 0))
     if hide:
+        # (0.107.3) not the squads after a werebeast loose inside: called in here and sent back at it, a cycle each
+        from planner_military_weres import live_kills, were_ids
+        beasts = were_ids(s)
+        if beasts:
+            squads = [q for q in squads if not beasts & set(live_kills(s, q))]
         if not player_rules(s).get("squads_shelter", True):
             return
         if s.get("civ_alert_ready") is not True and not s.get("civ_alert"):
