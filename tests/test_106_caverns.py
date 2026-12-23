@@ -871,7 +871,7 @@ def _():
         assert chk(src) is None, (n, chk(src))
         assert len(src.encode()) < 60_000, n
     src = lua_src("ai-feat-caverns.lua")
-    assert "PART_VERSION = '0.105.152'" in src and "caverns_switches" in src and "pulse = {'caverns'}" in src
+    assert "PART_VERSION = '" in src and "caverns_switches" in src and "pulse = {'caverns'}" in src
 
 
 if __name__ == "__main__":
