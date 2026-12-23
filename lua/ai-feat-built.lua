@@ -220,6 +220,10 @@ function replan_key(b, as)
     local j, down = job_of(b)
     if down then return nil, 'it is being taken down' end
     if j and dfhack.job.getWorker(j) then return nil, 'a dwarf is on it' end
+    -- DFHack's deconstruct (Buildings.cpp) takes only stage 0 off at once; one
+    -- begun gets a dwarf's job to take it down, and still stands when the new one is placed
+    local oks, stage = pcall(function() return b:getBuildStage() end)
+    if not oks or stage ~= 0 then return nil, 'it is begun: a dwarf has worked on it' end
     if tostring(b.name or '') ~= '' then return nil, 'it has a name' end
     if not own(b) then return nil, 'the AI has no record of planning it' end
     local kind, trap = kind_of(b), nil

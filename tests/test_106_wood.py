@@ -379,6 +379,43 @@ def _():
     assert feat.report().near_open == 0
 
 
+@test("lua: a tree with an open felling job (its tile's mark cleared by DF) is not picked again: the next one is marked")
+def _():
+    lua, env, w, feat, _l, forestry = fort()
+    w.dwarf(1, lua.table_from(["CUTWOOD"]))
+    for x in (12, 14, 20):
+        tree(lua, w, x)
+    lua.execute("""local env, w = ...                    -- Designations.cpp, 53.17-r1: a mark or a job on the tile
+      local D, plain = env.dfhack.designations, env.dfhack.designations.markPlant
+      function D.canMarkPlant(p)
+        if w.tiles[('%d,%d,%d'):format(p.pos.x, p.pos.y, p.pos.z)].dig ~= 'No' then return false end
+        local l = env.df.global.world.jobs.list.next
+        while l do if l.item.pos.x == p.pos.x and l.item.pos.y == p.pos.y then return false end l = l.next end
+        return true
+      end
+      function D.markPlant(p) if not D.canMarkPlant(p) then return false end plain(p) return true end""", env, w)
+    w.job(12, 5, None)
+    w.job(14, 5, None)
+    assert feat.report().near_open == 2 and feat.report().near_trees == 1
+    r = call(lua, feat.fell_near, count=1)
+    assert r.ok and list(r.trees.values()) == ["20,5,10"], dict(r)
+    r = call(lua, feat.fell_near, count=1)
+    assert not r.ok and "no unmarked tree" in r.error, dict(r)
+
+
+@test("lua: cavern logging goes past the nearest trees when they take no mark")
+def _():
+    lua, env, w, _feat, _l, forestry = fort()
+    w.dwarf(1, lua.table_from([]))
+    for x in (12, 14, 20):
+        tree(lua, w, x, subterranean=True, outside=False)
+    lua.execute("""local env = ...
+      local D, plain = env.dfhack.designations, env.dfhack.designations.markPlant
+      function D.markPlant(p) if p.pos.x < 20 then return false end plain(p) return true end""", env)
+    r = forestry.cavern_logging(1, False)
+    assert r.ok and r.marked == 1 and w.tiles["20,5,10"].dig == "Default", dict(r)
+
+
 @test("lua: focus marks only the fit cutters and gives back only those")
 def _():
     lua, env, w, feat, _l, _f = fort()
