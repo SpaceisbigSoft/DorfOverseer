@@ -7,14 +7,16 @@
 -- stops at a tile count, and calls a door or a hatch "closed", which a
 -- forgotten beast breaks. Here, before the last tile is marked:
 --   * every block of the cavern's levels, the whole map across, is walked:
---     a tile the fort walks, or ANY dug stair (a locked hatch above it cuts
---     its walk group off), beside open cavern is a way (survey, in slices
---     each report, whole again at the marking itself);
+--     a tile the fort walks, or ANY stair, beside open cavern is a way; so is
+--     any other floor beside it from which the fort can be reached THROUGH
+--     doors and hatches (locked ones cut DF's walk groups, not a beast's way);
+--     in slices each report, whole again, in one go, at the marking itself;
 --   * a door, hatch, floodgate, grate or bars beside open cavern is a way
 --     too, never a barrier; a wall is one (then nothing touches), and a
 --     raised drawbridge (its tile can't be walked: nothing touches);
 --   * a cavern well's shaft (a one-tile hole over its lake) counts shut when
---     its hatch is built and linked to its lever (`shafts`: said); so does a
+--     its hatch is built, linked to its lever and shut, or open with its
+--     watcher running (it shuts it as a danger nears: `shafts`, said); so does a
 --     rescue stair with only open air beside it (the walls round its foot
 --     built) under a hatch built and locked: only a flier reaches either;
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
@@ -30,7 +32,8 @@
 
 SWITCH_KEY = 'ai-overseer/caverns-switches'
 SLICE_S = 0.06            -- a report's slice
-FINAL_S = 4               -- the whole walk at the marking (about 1 s in a 192x192 fort)
+FINAL_S = 6               -- the whole walk at the marking (guessed 1-2 s in a 192x192 fort)
+FLOOD_MAX = 3000          -- tiles followed behind a door: more counts as reaching the fort
 PASS_OLD = 1200           -- a pass begun longer ago than this is begun again
 REFRESH = 7 * 1200        -- a finished pass looked at again after
 CONTACTS_MAX = 60
@@ -85,17 +88,24 @@ function map_blocks()
     return df.global.world.map.x_count_block, df.global.world.map.y_count_block
 end
 
--- visit(x, y, g) for each walkable tile of a block
+local STAIR_TT = {}
+local function stair_tt(tt)
+    local v = STAIR_TT[tt]
+    if v == nil then v = STAIR[J().shape_of(tt) or ''] == true; STAIR_TT[tt] = v end
+    return v
+end
+
+-- visit(x, y, g) for each walkable tile of a block, and each stair
 function each_walkable(bx, by, z, visit)
     if CELLS_FN then return CELLS_FN(bx, by, z, visit) end
     local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
     if not b then return end
-    local w = b.walkable
+    local w, tts = b.walkable, b.tiletype
     for lx = 0, 15 do
-        local row = w[lx]
+        local row, tr = w[lx], tts[lx]
         for ly = 0, 15 do
             local g = row[ly]
-            if g ~= 0 then visit(bx * 16 + lx, by * 16 + ly, g) end
+            if g ~= 0 or stair_tt(tr[ly]) then visit(bx * 16 + lx, by * 16 + ly, g) end
         end
     end
 end
@@ -127,6 +137,12 @@ function well_shafts()
     if SHAFTS_FN then return SHAFTS_FN() end
     local WS, Bm = reqscript('ai-well-safety'), B()
     local out = {tiles = {}, list = {}}
+    local watching = false
+    pcall(function()
+        local w = Bm.SHAFT_WATCH
+        watching = w.on == true and w.timer ~= nil and not w.halted
+            and (type(dfhack.timeout_active) ~= 'function' or dfhack.timeout_active(w.timer) ~= nil)
+    end)
     for _, p in ipairs(Bm.load_projects().list or {}) do
         if WS.is_cavern_well(p) then
             local g = WS.geom(p)
@@ -134,7 +150,7 @@ function well_shafts()
             if Bm.shaft_bottom_open(p) then
                 local st = Bm.shaft_gate_state(p).state
                 out.list[#out.list + 1] = {project_id = p.id, x = g.x, y = g.y, z = g.hz, state = st,
-                                           ok = st == 'open' or st == 'closed' or st == 'pulling'}
+                                           ok = st == 'closed' or (st == 'open' and watching)}
             end
         end
     end
@@ -174,6 +190,59 @@ function touches(read, x, y, z, t, own)
     return air
 end
 
+-- a built, raised drawbridge on a lever: the one building nothing gets through
+function raised_bridge(x, y, z)
+    if RAISED_FN then return RAISED_FN(x, y, z) end
+    local ok, yes = pcall(function()
+        local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+        if not b or b:getType() ~= df.building_type.Bridge or b:getBuildStage() < b:getMaxBuildStage() then return false end
+        return CW().bridge_up(b) and next(reqscript('ai-gates').lever_links()[b.id] or {}) ~= nil
+    end)
+    return ok and yes == true
+end
+
+-- Can the fort's walk (groups) be reached from x, y, z over the fort's side of
+-- the rock, whatever door, hatch or other building stands on it? memo: tiles
+-- known already ({[key] = bool}). Too far to tell: yes.
+function reaches_fort(read, x, y, z, groups, memo)
+    local k0 = okey(x, y, z)
+    if memo[k0] ~= nil then return memo[k0] end
+    local seen, queue, head, hit = {[k0] = true}, {{x, y, z}}, 1, false
+    local function through(nx, ny, nz, t)
+        local k = okey(nx, ny, nz)
+        if seen[k] or not t or t.cave or t.shape == 'WALL' or t.shape == 'FORTIFICATION' then return end
+        if t.shape == 'EMPTY' and t.g == 0 then return end
+        seen[k] = true
+        if t.g == 0 and raised_bridge(nx, ny, nz) then return end
+        queue[#queue + 1] = {nx, ny, nz}
+    end
+    while queue[head] do
+        local p = queue[head]
+        head = head + 1
+        local t = read(p[1], p[2], p[3])
+        if (t and groups[t.g]) or head > FLOOD_MAX or memo[okey(p[1], p[2], p[3])] then hit = true; break end
+        local ramp = t and t.shape == 'RAMP'
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                if dx ~= 0 or dy ~= 0 then
+                    through(p[1] + dx, p[2] + dy, p[3], read(p[1] + dx, p[2] + dy, p[3]))
+                    if ramp then through(p[1] + dx, p[2] + dy, p[3] + 1, read(p[1] + dx, p[2] + dy, p[3] + 1)) end
+                    local n = read(p[1] + dx, p[2] + dy, p[3] - 1)
+                    if n and n.shape == 'RAMP' then through(p[1] + dx, p[2] + dy, p[3] - 1, n) end
+                end
+            end
+        end
+        if t and STAIR[t.shape or ''] then
+            for _, dz in ipairs({-1, 1}) do
+                local n = read(p[1], p[2], p[3] + dz)
+                if n and STAIR[n.shape or ''] then through(p[1], p[2], p[3] + dz, n) end
+            end
+        end
+    end
+    for k in pairs(seen) do memo[k] = hit end
+    return hit
+end
+
 local function key_of(d) return tostring(d.layer) .. '|' .. tostring(d.z_bottom) .. '|' .. tostring(d.z_top) .. '|' .. tostring(d.started) end
 
 local function own_tiles(d, shafts)
@@ -191,23 +260,26 @@ local function new_pass(d)
     if n == 0 then error('no citizen\'s walk could be read') end
     local own = own_tiles(d, well_shafts())
     return {z1 = z1 - 1, z2 = z2 + 2, z = z1 - 1, bx = 0, by = 0, nx = nx, ny = ny, groups = groups, own = own,
-            contacts = {}, at = now(), blocks = 0}
+            contacts = {}, at = now(), blocks = 0, memo = {}}
 end
 
 -- blocks until max_s is over; true once the pass is whole
 local function walk(p, max_s)
     local t0 = os.clock()
     local read = make_reader()
+    local nxt, nyt = p.nx * 16, p.ny * 16
+    local raw = read
+    read = function(x, y, z)          -- a tile of the map that can't be read: the survey is not whole
+        local t = raw(x, y, z)
+        if not t and x >= 0 and y >= 0 and x < nxt and y < nyt then p.unread = okey(x, y, z) end
+        return t
+    end
     while p.z <= p.z2 do
         each_walkable(p.bx, p.by, p.z, function(x, y, g)
             if #p.contacts >= CONTACTS_MAX or p.own[okey(x, y, p.z)] then return end
-            local t
-            if not p.groups[g] then
-                t = read(x, y, p.z)
-                if not (t and STAIR[t.shape or '']) then return end
-            end
-            t = t or read(x, y, p.z)
-            if t and not t.cave and touches(read, x, y, p.z, t, p.own) then
+            local t = read(x, y, p.z)
+            if t and not t.cave and touches(read, x, y, p.z, t, p.own)
+                    and (p.groups[g] or STAIR[t.shape or ''] or reaches_fort(read, x, y, p.z, p.groups, p.memo)) then
                 p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or 'floor'}
             end
         end)
@@ -236,14 +308,13 @@ function advance(d, max_s, fresh)
     local S = SURVEY
     local ok, err = pcall(function()
         if S.pass and (t - S.pass.at > PASS_OLD or t < S.pass.at) and not fresh then S.pass = nil end
-        if fresh and not (S.pass and S.pass.fresh and t - S.pass.at <= PASS_OLD and t >= S.pass.at) then S.pass = nil end
+        if fresh then S.pass = nil end       -- whole in one go: nothing is dug behind its back
         if not S.pass then
             if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
             S.pass = new_pass(d)
-            S.pass.fresh = fresh or nil
         end
         if walk(S.pass, max_s) then
-            S.done = {contacts = S.pass.contacts, cut = S.pass.cut, at = S.pass.at, blocks = S.pass.blocks}
+            S.done = {contacts = S.pass.contacts, cut = S.pass.cut, unread = S.pass.unread, groups = S.pass.groups, at = S.pass.at, blocks = S.pass.blocks}
             S.pass = nil
         end
     end)
@@ -265,12 +336,14 @@ function verdict(d)
     local ok, err = pcall(function()
         local shafts = well_shafts()
         local own, read = own_tiles(d, shafts), make_reader()
-        local seen = {}
+        local seen, memo = {}, {}
         for _, c in ipairs(S.done.contacts) do
             local t = read(c.x, c.y, c.z)
             local k = okey(c.x, c.y, c.z)
             local how = not t and 'open' or (not t.cave and t.shape ~= 'WALL' and touches(read, c.x, c.y, c.z, t, own)) or nil
             if seen[k] then how = nil end
+            if how and t and c.kind == 'floor' and not S.done.groups[t.g]
+                    and not reaches_fort(read, c.x, c.y, c.z, S.done.groups, memo) then how = nil end
             if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then
                 seen[k], how = true, nil
                 out.capped = (out.capped or 0) + 1
@@ -291,7 +364,8 @@ function verdict(d)
         end
     end)
     if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
-    out.complete = not S.done.cut
+    if S.done.unread then out.why = 'a tile of the map could not be read (' .. S.done.unread .. ')' end
+    out.complete = not S.done.cut and not S.done.unread
     out.closed = out.complete and out.n_open == 0
     return out
 end
@@ -320,7 +394,9 @@ function breach_gate(d, st, set_pieces, dry_run)
     end
     advance(d, FINAL_S, true)
     local S = SURVEY
-    if not S or S.pass then return wait('the ways between the cavern and the fort are still being surveyed') end
+    if not S or S.pass or not S.done or S.done.at ~= now() then
+        return wait(S and S.error and ('the survey failed: ' .. S.error) or 'the ways between the cavern and the fort could not be surveyed in one go')
+    end
     local v = verdict(d)
     if not v.closed then return wait(words(v), v) end
     if not st.bridge_up then

@@ -143,6 +143,10 @@ def _():
     assert len(p) == 1 and p[0].action["recall_only"] is True and (p[0].action["z1"], p[0].action["z2"]) == (123, 146), p
     W.way_recall(s, ctx(), p, n)
     assert len(p) == 1
+    # a hunt's opening of the seal is no recall (the filter takes it off the list later)
+    p = [Proposal("beast_hunt", {"type": "seal_cavern", "layer": "all caverns", "open": True}, "x", 1)]
+    W.way_recall(s, ctx(), p, n)
+    assert len(p) == 2 and p[1].action["recall_only"] is True, p
     for other in (dict(w, beyond=0), dict(w, dangers=[]), dict(w, gate="closed")):
         p = []
         W.way_recall(dict(s, cavern_way=other), ctx(), p, n)
@@ -255,6 +259,7 @@ env.dfhack = {constructions = {designateRemove = function(p) W.removed[#W.remove
 env.df = {global = {cur_year = 0, cur_year_tick = 0}}
 local stub = {['ai-util'] = U, ['ai-builder'] = B,
               ['ai-threats'] = {load_state = function() return {sealed = W.sealed} end},
+              ['ai-status'] = {is_halted = function() if W.halted == 'unread' then error('x') end return W.halted == true end},
               ['ai-lure'] = {great_beasts = function() return W.beasts end},
               ['ai-cavern-junctions'] = {JSTATE = {}},
               ['ai-cavern-way'] = {plan_cells = function(plan) return plan.cells or {} end,
@@ -296,6 +301,8 @@ C.CELLS_FN = function(bx, by, z, visit)
     end
 end
 C.GROUPS_FN = function() return {[1] = true}, W.nobody and 0 or 1 end
+C.RAISED_FN = function(x, y, z) return W.raised and W.raised[k(x, y, z)] == true end
+B.SHAFT_WATCH = {on = true, timer = 1}
 C.BREAK_FN = function() return W.breakable or {} end
 return W
 """
@@ -355,6 +362,19 @@ def ll(t):
     return list(t.values())
 
 
+def wall_all(w):
+    """Every wall the module places built as it is asked, the watcher after each; the places in their order."""
+    order = []
+    for _i in range(4):
+        w.F.step(None, False)
+        w.F.watch(w.B.load_projects())
+        new = [k for k in ll(w.placed) if k not in order]
+        order += new
+        build(w, [k for k in new if k.endswith(",137")])
+    w.F.watch(w.B.load_projects())
+    return order
+
+
 def build(w, keys):
     for k in keys:
         x, y, z = (int(v) for v in k.split(","))
@@ -372,16 +392,32 @@ def _():
     assert len(rows) == 1 and rows[0].closed is False and rows[0].due == "walls" and rows[0].walls_left == 6, dict(rows[0])
     assert "feet" in ll(w.WS.report().todo)
     dry = w.F.step(None, True)
-    assert dry.walls == 6 and not ll(w.placed)
+    assert dry.walls == 5 and not ll(w.placed)
     r = w.WS.step(False)
-    assert r.ok and r.feet.placed == 6 and r.feet.unlocked is True, dict(r)
+    assert r.ok and r.feet.placed == 5 and r.feet.unlocked is True, dict(r)
     want = {f"{134 + dx},{131 + dy},137" for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) not in NO_FLOOR}
-    assert set(k for k in ll(w.placed) if k.endswith(",137")) == want, ll(w.placed)
+    first = {k for k in ll(w.placed) if k.endswith(",137")}
+    assert len(first) == 5 and first < want, ll(w.placed)
+    last = (want - first).pop()
+    assert last in ("133,131,137", "134,130,137", "134,132,137"), last      # square to the foot
     hatch = w.bld["134,131,143"]
     w.WS.step(False)
     assert hatch.locked is False, "locked on its builders"
     assert w.F.holding_open(26) is True
-    build(w, want)
+    # two gaps never close together: the last wall only once the five stand and nobody is below
+    build(w, sorted(first)[:-1])
+    w.F.watch(w.B.load_projects())
+    assert last not in ll(w.placed)
+    build(w, first)
+    w.cits = T(L, [{"id": 3, "name": "Onol", "x": 132, "y": 131, "z": 137}])
+    w.set(132, 131, 137, "FLOOR", True)
+    w.F.watch(w.B.load_projects())
+    w.F.step(None, False)
+    assert last not in ll(w.placed)
+    w.cits = T(L, [])
+    w.F.watch(w.B.load_projects())
+    assert last in ll(w.placed)
+    build(w, [last])
     assert w.F.watch(w.B.load_projects()).done == 1 and hatch.locked is True and w.F.holding_open(26) is False
     assert ll(w.F.report())[0].closed is True and w.F.step(None, False) is None
     assert w.get(135, 131, 142).shape == "EMPTY" and w.get(135, 131, 143).shape == "EMPTY"
@@ -418,24 +454,36 @@ def _():
     assert due()[0] is None and w.F.step(None, False) is None
 
 
-@test("(lupa) the last gap waits while its builder stands on the cavern side or someone is below; a danger at the "
-      "foot locks the hatch at once; open too long: locked, begun again later")
+@test("(lupa) the last wall's job is held as long as its builder or anyone is on the cavern side (no cap), let go "
+      "after, not while the AI is halted; a job the player suspended is left; a danger at the foot locks the hatch at "
+      "once; open too long: locked, begun again later")
 def _():
     L, w = e_world()
     w.env_t = T(L, {"material": "CONSTRUCTION"})
     w.F.step(None, False)
-    keys = sorted(ll(w.placed))
-    build(w, keys[:-1])
-    last = keys[-1]
-    L.globals().row = T(L, {"suspended": False, "worker": {"x": 133, "y": 129, "z": 137}})
-    L.execute("row.set = function(v) row.suspended = v end")
-    w.jobs[last] = L.globals().row
+    build(w, ll(w.placed))
+    w.F.watch(w.B.load_projects())
+    last = ll(w.placed)[-1]
+    row = L.eval("function() local r = {id = 41, suspended = false} r.set = function(v) r.suspended = v end return r end")()
+    w.jobs[last] = row
     w.set(133, 129, 137, "FLOOR", True)
-    w.cits = T(L, [{"id": 1, "name": "Urist", "x": 133, "y": 129, "z": 137}])
-    assert w.F.watch(w.B.load_projects()).held == 1 and L.globals().row.suspended is True
+    out = T(L, [{"id": 1, "name": "Urist", "x": 133, "y": 129, "z": 137}])
+    w.cits = out
+    data = w.B.load_projects()
+    assert w.F.watch(data).held == 1 and row.suspended is True
+    for _i in range(6):
+        w.F.watch(data)
+        assert row.suspended is True
     w.cits = T(L, [])
-    L.globals().row.worker = None
-    assert w.F.watch(w.B.load_projects()).resumed == 1 and L.globals().row.suspended is False
+    for h in (True, "unread"):
+        w.halted = h
+        w.F.watch(data)
+        assert row.suspended is True, h
+    w.halted = False
+    assert w.F.watch(data).resumed == 1 and row.suspended is False
+    row.suspended = True                       # someone else's
+    w.F.watch(data)
+    assert row.suspended is True and w.F.active() is True
     w.dangers = T(L, [{"name": "a troll", "x": 140, "y": 131, "z": 137}])
     hatch = w.bld["134,131,143"]
     assert hatch.locked is False
@@ -452,11 +500,20 @@ def _():
 def _():
     L, w = e_world()
     w.env_t = T(L, {"material": "CONSTRUCTION"})
-    w.F.step(None, False)
-    build(w, ll(w.placed))
-    w.F.watch(w.B.load_projects())
+    # the player's own wall in the same place is never touched, nor any with the switch off
+    build(w, ["133,131,137"])
     w.set(132, 131, 137, "FLOOR", True)
     w.groups["132,131,137"] = 8
+    p26 = w.list[1]
+    assert w.F.open_for(p26, 8, False) is None and not ll(w.removed)
+    L, w = e_world()
+    w.env_t = T(L, {"material": "CONSTRUCTION"})
+    wall_all(w)
+    w.set(132, 131, 137, "FLOOR", True)
+    w.groups["132,131,137"] = 8
+    w.C.set_switches(T(L, {"feet": False}), False)
+    assert w.F.open_for(w.list[1], 8, False) is None
+    w.C.set_switches(T(L, {}), False)
     r = w.WS.rescue(132, 131, 137, 26, False)
     assert r.ok and r.unwall.x == 133 and len(ll(w.removed)) == 1 and w.bld["134,131,143"].locked is False, dict(r)
     L, w = e_world()
@@ -467,11 +524,11 @@ def _():
     # E: the well's own drop runs down beside the stair (x135 z137-142): left open, the hatch must be locked for it
     L, w = e_world()
     w.env_t = T(L, {"material": "CONSTRUCTION"})
-    w.F.step(None, False)
-    build(w, ll(w.placed))
+    wall_all(w)
+    w.bld["134,131,143"].locked = False
     row = ll(w.F.report())[0]
     assert row.air == 6 and row.closed is False and "hatch is not locked" in row.why, dict(row)
-    w.F.watch(w.B.load_projects())
+    w.bld["134,131,143"].locked = True
     assert ll(w.F.report())[0].closed is True
 
 
@@ -501,8 +558,10 @@ def _():
     assert gate(L, w, d, st).ok is False
     w.env_t = T(L, {"material": "CONSTRUCTION"})
     build(w, ll(w.placed))
-    assert gate(L, w, d, st).ok is False                      # the hatch still open over the drop's air
-    w.F.watch(w.B.load_projects())
+    wall_all(w)
+    w.bld["134,131,143"].locked = False
+    assert gate(L, w, d, st).ok is False                      # the hatch open over the drop's air
+    w.bld["134,131,143"].locked = True
     r = gate(L, w, d, st)
     assert r.ok and r.stage == "raise_for_breach" and st.bridge_up is True, dict(r)
     assert gate(L, w, d, st) is None
@@ -541,6 +600,37 @@ def _():
     w.groups["50,50,137"] = 1
     assert "a floor at x50" in gate(L, w, d, st).error
     w.groups["50,50,137"] = None
+    # a tunnel's end beside open cavern, a LOCKED door two tiles in: DF's walk is cut there, a beast's is not
+    w.set(51, 50, 137, "FLOOR", True)
+    for x in (47, 48, 49):
+        w.set(x, 50, 137, "FLOOR")
+    w.groups["50,50,137"], w.groups["49,50,137"], w.groups["47,50,137"] = 7, 7, 1        # the door at x48: none
+    assert "a floor at x50" in gate(L, w, d, st).error
+    w.raised = T(L, {"48,50,137": True})                       # a raised drawbridge there instead: shut
+    assert gate(L, w, d, st) is None
+    w.raised = None
+    w.set(47, 50, 137, "WALL")                                 # a pocket that leads nowhere: no way
+    w.groups["47,50,137"] = None
+    assert gate(L, w, d, st) is None
+    w.set(47, 50, 137, "FLOOR")
+    w.groups["47,50,137"] = 1
+    # a pass begun an hour ago is not gone on with at the marking; a tile unread: not whole
+    w.C.advance(d, 0, False)
+    w.now = w.now + 50
+    assert "a floor at x50" in gate(L, w, d, st).error and w.C.SURVEY.done.at == w.now
+    for x in range(47, 51):
+        w.tiles[w.k(x, 50, 137)] = None
+        w.groups[w.k(x, 50, 137)] = None
+    w.tiles["51,50,137"] = None
+    L.globals().NOREAD = None
+    w.C.READER_FN = L.eval("function(old) return function() local r = old() return function(x, y, z) "
+                           "if x .. ',' .. y .. ',' .. z == NOREAD then return nil end return r(x, y, z) end end end")(w.C.READER_FN)
+    w.set(50, 50, 137, "FLOOR")
+    w.groups["50,50,137"] = 1
+    assert gate(L, w, d, st) is None
+    L.globals().NOREAD = "51,50,137"
+    assert "could not be read" in gate(L, w, d, st).error
+    L.globals().NOREAD = None
     w.C.CONTACTS_MAX = 0
     r = gate(L, w, d, st)
     assert r.ok is False and "more than" in r.error, dict(r)
@@ -560,6 +650,12 @@ def _():
     assert "a shaft at x135" in gate(L, w, d, st).error
     w.list[1].gate_state = "closed"
     assert gate(L, w, d, st) is None
+    w.list[1].gate_state = "pulling"
+    assert "a shaft at x135" in gate(L, w, d, st).error
+    w.list[1].gate_state = "open"                              # as it stands for the bucket: its watcher shuts it
+    assert gate(L, w, d, st) is None
+    w.B.SHAFT_WATCH.on = False
+    assert "a shaft at x135" in gate(L, w, d, st).error
     w.C.set_switches(T(L, {"breach": False}), False)
     w.list[1].gate_state = "unlinked"
     assert gate(L, w, d, st) is None
@@ -578,7 +674,8 @@ def _():
         dig.reqscript = wrap(dig.reqscript)
         L.execute("function mk(w) w.env.dfhack.buildings.deconstruct = function(b) w.gone[#w.gone + 1] = b.kind end end")
         L.globals().mk(w)
-        w.mk("Trap", 12, 10, 20, T(L, {"trap_type": "Lever"}))
+        lv = w.mk("Trap", 12, 10, 20, T(L, {"trap_type": "Lever"}))
+        w.site[I16.SITE].lever_id = lv.id
         w.set(6, 10, 5, "WALL")
         return ST, L, w, dig
 
@@ -597,6 +694,10 @@ def _():
     w.bad = T(L, {"10,10,12": True})
     r = ST.py(w.env.build_step(T(L, {}), False))
     assert r.get("given_up") is True and r["refusals"] == 1 and dig.blocked(10, 10, 12), r
+    # another building where its lever stood (not the id on record): left alone
+    ST, L, w, dig = world()
+    w.site[I16.SITE].lever_id = 999
+    assert dig.take_down(w.site[I16.SITE]) == 0 and not ll(w.gone)
     # switched off: as before, never given up with a lever
     ST, L, w, dig = world()
     for x in range(2, 10):
@@ -624,6 +725,16 @@ def _():
     assert plug.no_job(good, "hunt", no) is None and "sealed" in plug.no_job(good, "hunt", yes)
     assert plug.no_job(good, "lure", yes) is None
     assert "plug is not built" in plug.no_job(bare, "silk", no) and plug.no_job(bare, "stranded", no) is None
+
+
+@test("(lupa) a junction's stair open with no well left to watch: the watcher goes on (todo 'watch')")
+def _():
+    L, w = e_world()
+    w.F.step(None, False)
+    assert w.F.active() is True
+    w.list = T(L, [])
+    w.WS.STATE.on, w.WS.STATE.timer = False, None
+    assert "watch" in ll(w.WS.report().todo)
 
 
 @test("the Lua files compile and stay under 60,000 bytes; the feature file names its section and action")

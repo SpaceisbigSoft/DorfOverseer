@@ -24,6 +24,16 @@ from util import load_json
 
 PENDING = Path(os.environ.get("DFAI_LOG_DIR") or PROJECT_ROOT / "logs") / "scenario-pending.json"
 PENDING_MAX = 20
+COPY_FILE = "ai-scenario.json"      # (f106) in a copy's own folder: which folder it is, and its run
+
+
+def write_copy_file(folder: Path, run_id: str, **more) -> None:
+    """(f106) What binds the mark to the copy: lua/ai-feat-scenario.lua stages
+    nothing unless the loaded save's folder holds this file, naming that folder.
+    A real save has none; one copied along into another folder names the wrong one."""
+    folder = Path(folder)
+    (folder / COPY_FILE).write_text(json.dumps({"copy": folder.name, "run_id": run_id, **more}, indent=1),
+                                    encoding="utf-8")
 
 
 def _read() -> dict:
