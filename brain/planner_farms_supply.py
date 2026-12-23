@@ -68,20 +68,20 @@ def _read(memory) -> dict:
     return _d(_d(getattr(memory, "ext", None)).get("farms"))
 
 
-def _num(d, k):
+def _num_at(d, k):
     v = _d(d).get(k)
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def _citizens(s) -> int:
-    return max(1, int(_num(s.get("dwarves"), "total") or 1))
+    return max(1, int(_num_at(s.get("dwarves"), "total") or 1))
 
 
 def drink_pd(s: dict) -> float | None:
     """Drinks a dwarf, or None when the report doesn't say."""
     if "stocks" in _d(s.get("_errors")):
         return None
-    n = _num(s.get("stocks"), "drink")
+    n = _num_at(s.get("stocks"), "drink")
     return None if n is None else n / _citizens(s)
 
 
@@ -92,8 +92,8 @@ def store_kinds(s: dict, action: str) -> list[str]:
     if action == "kitchen_drinks":
         return sorted(str(k) for k, n in _d(_d(s.get("supplies")).get("drink_by_kind")).items() if n)
     st = _d(s.get("stocks"))
-    out = [k for k in ("eggs", "fish", "plant_growths", "seeds") if _num(st, k)]
-    out += [str(k) for k, c in _d(_d(s.get("farms")).get("crops")).items() if _num(c, "stock")]
+    out = [k for k in ("eggs", "fish", "plant_growths", "seeds") if _num_at(st, k)]
+    out += [str(k) for k, c in _d(_d(s.get("farms")).get("crops")).items() if _num_at(c, "stock")]
     return sorted(out)[:KINDS_KEEP]
 
 
@@ -106,7 +106,7 @@ def ban_due(s: dict, memory, cfg: dict, action: str, banned: bool, keep: int = 0
     if not farms_on(cfg) or memory is None:
         return True
     k = _d(s.get("farms_kitchen"))
-    new, kept = _num(k, "cheap_new" if action == "kitchen_cheap" else "drinks_new"), _num(k, "cheap_kept")
+    new, kept = _num_at(k, "cheap_new" if action == "kitchen_cheap" else "drinks_new"), _num_at(k, "cheap_kept")
     if new is not None and (action != "kitchen_cheap" or kept is not None):
         if action == "kitchen_cheap" and kept < keep:
             return banned
@@ -172,9 +172,9 @@ def surplus_meals(s: dict, memory, cfg: dict) -> int:
     alarm is up (cooking stops with it) or the fort is in a crisis."""
     if "stocks" in _d(s.get("_errors")) or "supplies" in _d(s.get("_errors")) or s.get("civ_alert") is not False:
         return 0
-    if _num(s.get("dwarves"), "total") is None or _d(getattr(memory, "crisis", None)).get("since"):
+    if _num_at(s.get("dwarves"), "total") is None or _d(getattr(memory, "crisis", None)).get("since"):
         return 0
-    n = [_num(s.get("stocks"), "prepared_meals"), _num(s.get("supplies"), "meal_servings")]
+    n = [_num_at(s.get("stocks"), "prepared_meals"), _num_at(s.get("supplies"), "meal_servings")]
     if None in n:
         return 0
     over = int(min(n)) - _citizens(s) * int(conf(cfg, "farms_meals_keep"))
@@ -196,25 +196,25 @@ def brew_plants_low(s: dict, cfg: dict) -> bool:
     if not farms_on(cfg) or pd is None or pd >= conf(cfg, "farms_brewable_line"):
         return False
     sup = _d(s.get("supplies"))
-    if "supplies" in _d(s.get("_errors")) or None in (_num(sup, "brewable_plants"), _num(sup, "brewable_growths")):
+    if "supplies" in _d(s.get("_errors")) or None in (_num_at(sup, "brewable_plants"), _num_at(sup, "brewable_growths")):
         return False
     return sum(brewable_counts(s)) < _citizens(s)
 
 
 def _kept_in(s: dict) -> bool:
     wk = _d(_d(s.get("society")).get("weather_keep_in"))
-    return s.get("civ_alert") is True or bool(_num(wk, "members"))
+    return s.get("civ_alert") is True or bool(_num_at(wk, "members"))
 
 
 def brew_rule(s, ctx, proposals, notes) -> None:
     """Drink under farms_brew_line a dwarf and brews waiting with nobody on them: they go
     first, and with the civilians kept in the shelter a still outside it is put in."""
     pd, w = drink_pd(s), _d(s.get("farms_watch"))
-    if not farms_on(ctx.cfg) or pd is None or pd >= conf(ctx.cfg, "farms_brew_line") or not _num(w, "stills"):
+    if not farms_on(ctx.cfg) or pd is None or pd >= conf(ctx.cfg, "farms_brew_line") or not _num_at(w, "stills"):
         return
-    waiting = int(_num(w, "brew_waiting") or 0)
-    late = int(_num(w, "brew_not_first") or 0)
-    out = int(_num(w, "stills_outside") or 0) if _kept_in(s) else 0
+    waiting = int(_num_at(w, "brew_waiting") or 0)
+    late = int(_num_at(w, "brew_not_first") or 0)
+    out = int(_num_at(w, "stills_outside") or 0) if _kept_in(s) else 0
     if not late and not out:
         return
     a = {"type": "farms_brew_now"}
@@ -235,7 +235,7 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     pd, sup, st = drink_pd(s), _d(s.get("supplies")), _d(s.get("stocks"))
     if not farms_on(ctx.cfg) or pd is None or "supplies" in _d(s.get("_errors")) or not isinstance(sup.get("empty_barrels"), int):
         return
-    if any(p.rule == "containers" for p in proposals) or not _num(_d(_d(s.get("buildings")).get("workshops")), "Still"):
+    if any(p.rule == "containers" for p in proposals) or not _num_at(_d(_d(s.get("buildings")).get("workshops")), "Still"):
         return
     cfg, per = ctx.cfg, ctx.cfg["drinks_per_job"]
     opened = brew_jobs_open(s)
@@ -245,8 +245,8 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     short = more - max(0, free) - queued(s, CONTAINER_RECIPES)
     if more <= 0 or short < 5:
         return
-    wood = int(_num(sup, "wood_reach") if _num(sup, "wood_reach") is not None else _num(st, "wood") or 0)
-    recipe, what, n = _dry_containers(s, cfg, None, "", min(20, short), wood, int(_num(st, "boulders") or 0))
+    wood = int(_num_at(sup, "wood_reach") if _num_at(sup, "wood_reach") is not None else _num_at(st, "wood") or 0)
+    recipe, what, n = _dry_containers(s, cfg, None, "", min(20, short), wood, int(_num_at(st, "boulders") or 0))
     if recipe is None:
         return
     proposals.append(Proposal("farms_containers", {"type": "work_order", "recipe": recipe, "amount": n},
@@ -268,7 +268,7 @@ def mode_rule(s: dict, cfg: dict, proposals: list) -> None:
 def journal(s: dict, memory) -> list[dict]:
     """A line for each dwarf newly freed of what he could not put down."""
     w, b = _d(s.get("farms_watch")), book(memory)
-    n = _num(w, "freed")
+    n = _num_at(w, "freed")
     if n is None or n == b.get("freed"):
         return []
     b["freed"] = n
