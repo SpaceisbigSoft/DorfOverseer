@@ -185,7 +185,7 @@ def _():
 def _():
     src = (ROOT / "lua" / "ai-trade.lua").read_text(encoding="utf-8")
     assert "ON_SALE_KEYS = 4" in src and "on_sale[w.key] = n" in src
-    assert src.count("on_sale = on_sale") == 2
+    assert src.count("on_sale = on_sale") == 3
 
 
 finish()
