@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-23 Dec 2026 (13:20) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+23 Dec 2026 (14:20) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -21,7 +21,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (23 Dec, 13:20):** nothing runs; 0.106.0 is installed in all six folders and has never run in a game. The "before" run on 0.105.152 (02:45, War-hold) lasted 57 minutes: the PC blue-screened about 03:42 (0x0A), seconds after a 28-worker test run was started on top of the six games. In it: 0 citizen deaths, no revives, forts at 11-21 dwarves near the end of year one; no enemy to speak of, so it says nothing about deaths. The update itself is built and merged in three steps on branches, never yet run in a game. The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
+**Where it stands (23 Dec, 14:20):** no fort runs. 0.106 has run in a real game only on the scenario bench (0.106.1, copies of B's `autosave 3`, 13:20-13:40): smoke passed; goblins failed (all alive behind shut gates, no soldiers ever); were_inside failed (three cursed changed loose inside, at least 3 of 11 dead); stranded, beast_surface and mood never started (bench faults). 0.106.2 fixes all of it, tested in the cloud only. **Next: the rerun (Starting the next step).** The "before" run on 0.105.152 lasted 57 minutes (the 03:42 blue screen); 0 citizen deaths, so it says nothing about deaths. The update itself is built in three steps on branches (0.107 and 0.108 hold 0.106.2 too). The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
 
 **Latest version delivered: 0.106.2** (23 Dec, in all six folders; first bench rerun waits; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
 
@@ -167,14 +167,14 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (23 Dec, 13:20).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
+**START HERE (23 Dec, 14:20).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
 
 **In order:**
 1. The saves are whole (A, B checked: `autosave 3` of 03:42; C-F's folders not looked at; `autosave 2` of 03:24 is the fallback). Five `memory.json` copies in `logs\forts` are zeroed by the crash; the save holds the real one. The 0.105.152 Stop was never seen.
-2. **0.106.0 is delivered** (`1b460ef`). Left: `selftest --dry-all` with a game up (skipped at the release, no game ran), and the smoke test.
+2. **0.106.2 is delivered** (164 files a folder, 0 differ). Left: `selftest --dry-all` with a game up.
 3. **The launchers** (stop all first): copy `tools/launch` keepers-common.ps1, start-one-keeper.ps1, start-keepers.ps1, keeper-watchdog.ps1, install-watchdog-task.ps1 and the .bat files to `Documents`, in that order. The watchdog only after that, on his word.
-4. **Smoke test, then staged dangers** on marked copies, one game at a time, in B's slot (the owner pastes the line; results in the log folder's `Work\bench-2026-12-23`): `python brain\scenario_bench.py list`; first plan: smoke, goblins, stranded, mood, were_inside, beasts. Never on a real fort.
-5. A run of 6-8 h on 0.106.0, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
+4. **The bench rerun** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios goblins were_inside stranded mood beast_surface --slot-dir <DF-AI-B> --game-dir D:\DF-B --save "autosave 3" --out-dir <log folder>\Work\bench-0.106.2`. beast_cavern can't on B (no cavern way). `clean --game-dir D:\DF-B` lists the copies left behind; `--delete` on his word.
+5. A run of 6-8 h on 0.106.2, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
 6. **Live checks nobody could do on fakes:** the Ready routine keeps gear on; the vault's teleport and wall; the pulse opens and shuts; a trade counter-offer; the messenger's rows; an artifact hauled from its bin; the speed cap over 100 (`tools/measure_speed.py`, one fort alone); `flags.whole` in the faster reports.
 
 **Known and left:** `DWARF_SIZE` 60000 is on the wrong scale on purpose (a calibration test says why); `ai-cavern-way.lua` is at 59,907 of 60,000 bytes; reports are only ~60-80 ms faster, the 600 ms goal is not met.
