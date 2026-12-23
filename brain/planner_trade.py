@@ -7,6 +7,7 @@ from __future__ import annotations
 from quirks import has_rule
 from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
+import planner_trade_terms as TERMS     # (0.106) the margin learned, what is bought and sold
 
 __all__ = ["_trade_rules", "PRECIOUS_METALS", "precious_metal", "trade_wants", "metal_trade_wants", "metal_buy_scale", "IRON_ORES", "trade_margin_for", "keeps_treasures", "KEEP_TREASURES_GREED"]
 
@@ -18,6 +19,12 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     the AI (0.105.35: a Needs you only when it can't open the screen);
     crafts made in quiet times so there is something to sell."""
     tr = _d(s.get("trade"))
+    if not TERMS.enabled(cfg) and isinstance(tr.get("terms"), dict):
+        # (0.106) switched off: the bridge's terms taken back first (the loader
+        # runs none of the feature's own rules then), and nothing traded by them
+        TERMS.take_back(tr, proposals)
+        if not _d(tr.get("screen")).get("open"):     # an open screen stops time: that deal is finished
+            return
     if not tr.get("depot"):
         return
     cs = [c for c in _l(tr.get("caravans")) if isinstance(c, dict)]
@@ -57,7 +64,9 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     # something to own and there aren't free ones for each (Enxah: 16 wanted,
     # every craft went to the depot, 163 there after the caravan left)
     keep_trinkets = acq >= cfg["needs_note_at"] and isinstance(nd.get("trinkets"), int) and nd["trinkets"] < acq
-    if cs and (tr.get("goods") or 0) > 0:
+    # (0.106) goods_more: the surplus meals and spare armour the terms sell
+    more = int(tr.get("goods_more") or 0) if TERMS.enabled(cfg) and not mood_only else 0
+    if cs and (tr.get("goods") or 0) + more > 0:
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only
@@ -71,12 +80,14 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         per = cfg["bring_goods_full"] if full else max(10, min(120, round(40 * factor(traits or _traits(s), "trade"))))
         if mood_only:
             per = int(cfg.get("g6_mood_trade_goods", 10))      # (R1 g6) enough to pay for a mood's goods
-        proposals.append(Proposal("trade", {"type": "bring_goods", "count": min(per, tr["goods"])}
+        n_goods = max(1, min(per, int(tr.get("goods") or 0)))      # (0.106) 0 crafts: the meals and armour alone
+        proposals.append(Proposal("trade", {"type": "bring_goods", "count": n_goods}
                                   | ({"keep_treasures": True} if keep else {})
                                   | ({"keep_trinkets": True} if keep_trinkets else {}),
                                   f"a caravan from {cs[0].get('civ')} is "
                                   f"{ {'AtDepot': 'at the depot', 'Approaching': 'coming'}.get(str(cs[0].get('state')), 'coming') }: "
-                                  f"take up to {min(per, tr['goods'])} crafts to the depot"
+                                  f"take up to {min(per, int(tr.get('goods') or 0))} crafts to the depot"
+                                  + (f", and {more} loads of surplus meals and spare armour" if more else "")
                                   + (" (the goods piles are full)" if full else ""), 3))
     trader = _d(tr.get("trader"))
     here = any(str(c.get("state")) == "AtDepot" for c in cs)
@@ -134,7 +145,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
             from planner_moods import mood_trade_wants
             wants = mood_trade_wants(s)                       # (R1 g6) the mood's goods, nothing else
         else:
-            wants = trade_wants(s, cfg, citizens, traits or _traits(s))
+            wants = (TERMS.lacks(s, cfg, citizens, traits or _traits(s), memory) if TERMS.enabled(cfg)
+                     else trade_wants(s, cfg, citizens, traits or _traits(s)))
         # (r2 h5) what any fort can use, bought when nothing the fort needs is
         # on sale (or it needs nothing): a fort with crafts at the depot sells
         # to every caravan (the screen was closed on "needs nothing", the deal
@@ -143,6 +155,8 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         extra = [] if mood_only else [{"key": k, "count": int(n)}
                                       for k, n in (cfg.get("h5_trade_fallback_wants") or {}).items()
                                       if int(n) > 0 and not any(w["key"] == k for w in wants)]
+        if extra and TERMS.enabled(cfg):
+            extra = TERMS.fallback_wants(cfg, wants)          # (0.106) food and drink last
         if not wants and extra:
             wants, extra = extra, []
         if not wants and screen.get("by_ai"):
@@ -151,9 +165,14 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         if wants and not screen.get("by_ai"):
             notes.append("the trade screen you opened is yours: the AI leaves the deal to you")
         elif wants:
+            margin = trade_margin_for(traits or _traits(s), cfg)
+            civ = screen.get("civ")
+            if TERMS.enabled(cfg) and civ is not None:
+                margin = TERMS.civ_margin(memory, civ, margin, cfg)     # (0.106) learned from this civ's refusals
             proposals.append(Proposal("trade_deal", {"type": "trade_deal", "wants": wants,
-                                                     "margin": trade_margin_for(traits or _traits(s), cfg),
+                                                     "margin": margin,
                                                      "press": True, "close": True}
+                                      | ({"civ": civ} if civ is not None and TERMS.enabled(cfg) else {})
                                       | ({"extra": extra} if extra else {}),
                                       "the trade screen is open and the merchants are ready: buy "
                                       + ", ".join(f"{w['count']} {w['key'].lower()}" for w in wants[:4])

@@ -260,7 +260,7 @@ def raise_rule_kinds() -> tuple[dict, list]:
     global _CACHE
     if _CACHE is None:
         exact, patterns = {}, []
-        for f in sorted(BRAIN.glob("*.py")):
+        for f in sorted(BRAIN.glob("*.py")) + sorted((BRAIN / "features").glob("f_*.py")):
             try:
                 text = f.read_text(encoding="utf-8")
                 if "Proposal(" not in text:

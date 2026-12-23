@@ -130,7 +130,7 @@ def _():
     out = trim_plan(s, e_memory(s), CFG, 39, 13, {"present": 50.0, "real": 50.0}, False, False)
     assert not out.get("count") and "threat is on the map" in out["note"], out
     # an invader that can't reach them yet is real too
-    gob = {"id": 9, "name": "goblin", "invader": True, "can_reach_dwarves": False, "size": 60000, "kinds": []}
+    gob = {"id": 9, "name": "goblin", "invader": True, "can_reach_dwarves": False, "size": 6000, "kinds": []}
     s = fort_e(threats=[gob])
     assert DF.defence_floor(s, e_memory(s), CFG, 100)["real"] > 0
     assert not trims(plan(s, e_memory(s))[0])

@@ -80,6 +80,7 @@ PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER
 
 TICKS_PER_MONTH = 28 * TICKS_PER_DAY
 GOVERNED = ("fire", "cloud", "cavern", "intruder", "weather")
+FACTS_WHY = "every enemy it was up for is gone"      # (0.106) features/f_alarm.facts_over's lowering
 ON = {"type": "civ_alert", "on": True}
 OFF = {"type": "civ_alert", "on": False}
 
@@ -137,6 +138,8 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     g = _gov(memory)
     on = g.get("on") if isinstance(g.get("on"), dict) else {}
     alert_on = s.get("civ_alert") is True
+    # 0. (0.106) every enemy it was raised for dead, caged or gone, and no other danger: down
+    facts = _facts_off(s, memory, cfg, proposals, notes, alert_on)
     # 1. the minimum time on
     offs = [p for p in proposals if p.action == OFF]
     if offs and alert_on and getattr(memory, "ai_alert_raised", False) and _int(on.get("tick")):
@@ -154,10 +157,33 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     # 2b. (fix149) a lower whose reason doesn't cover the raise's cause waits for that cause to end
     _cause_holds(s, memory, cfg, proposals, notes, alert_on)
     # 3. (F2a) the planner's one Switch: the alarm flips at most once a hold
-    _alarm_switch(s, memory, cfg, proposals, notes, alert_on)
+    _alarm_switch(s, memory, cfg, proposals, notes, alert_on, facts)
 
 
-def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool) -> None:
+def _facts_off(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool):
+    """(0.106) True when the alarm's own enemies are known to be gone and
+    nothing else threatens (features/f_alarm.facts_over): the lowering is
+    proposed if no rule did, and waits only `alarm_facts_hold_s`. A raise
+    wanted this cycle is another danger. Else why they aren't known to be
+    gone, for the hold's note ("": nothing to say). 5 Dec: 28-52 game days of alarm
+    after an enemy dead on the first."""
+    if not alert_on or any(p.action == ON for p in proposals):
+        return ""
+    from feature_part import call
+    over, why = call("alarm", "facts_over", (False, ""), s, memory, cfg)
+    offs = [p for p in proposals if p.action == OFF]
+    if not over:
+        return why if offs else ""
+    if offs:
+        offs[0].reason = why + ": the alarm comes down"
+    else:
+        from planner_core import Proposal
+        proposals.append(Proposal("threat_alert", dict(OFF), why + ": the alarm comes down", 0))
+    return True
+
+
+def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool,
+                  facts=False) -> None:
     """(F2a) The alarm on the planner's one Switch (planner_switch), looked at
     every cycle: up or down at most once a hold (real seconds and planner
     cycles; the minimum time on above is game ticks, and a game day now
@@ -179,7 +205,9 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     near = enemy_within(s, _c(cfg, "switch_emergency_tiles"))
     urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
                  for p in ons)
-    sw = Switch(memory, "alarm", cfg=cfg, hold_s=_c(cfg, "alarm_off_hold_s") if signal is False else None)
+    # (0.106) its enemies known to be gone: the short hold
+    off_s = _facts_hold(cfg) if facts is True else _c(cfg, "alarm_off_hold_s")
+    sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
         return
@@ -195,7 +223,13 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     gone = ons if signal else offs
     proposals[:] = [p for p in proposals if p not in gone]
     notes.append(f"the alarm stays {'down' if alert_on is False else 'up'} a while yet: it changed a moment ago "
-                 f"({sw.held_words()}); it would have gone {'up' if signal else 'down'}: {gone[0].reason[:80]}")
+                 f"({sw.held_words()}); it would have gone {'up' if signal else 'down'}: {gone[0].reason[:80]}"
+                 + (f"; not known to be over: {facts[:80]}" if isinstance(facts, str) and facts else ""))
+
+
+def _facts_hold(cfg) -> float:
+    from feature_part import call
+    return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_facts_hold_s")
 
 
 def _reach_ids(s: dict) -> list:
@@ -225,6 +259,10 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
     least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
+    # (0.106) an alarm that came down early (its enemies gone) is held down as
+    # long as if it had stood its `alarm_off_hold_s`: no shorter protection
+    if _num(last.get("facts_age")):
+        least_s += max(0, _c(cfg, "alarm_off_hold_s") - last["facts_age"])
     t_short = age_t is not None and 0 <= age_t < least_t
     s_short = age_s is not None and 0 <= age_s < least_s
     if not t_short and not s_short:
@@ -236,7 +274,7 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
         return ""                                   # a real emergency: at once
     return (f"{ons[0].reason.split(':')[0][:80]}, none within {_c(cfg, 'reach_alarm_near_tiles')} tiles of a "
             f"dwarf or inside: the alarm stays down a while yet (lowered "
-            f"{int(age_s) if age_s is not None else '?'} s / {(age_t or 0) // 50} game hour(s) ago; raised again "
+            f"{int(now_s - off_s) if age_s is not None else '?'} s / {(age_t or 0) // 50} game hour(s) ago; raised again "
             f"after {int(least_s) // 60} min and {least_t // TICKS_PER_DAY} game days, or at once for one that comes "
             "near); the gates still shut on them and the squads still go")
 
@@ -513,16 +551,19 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
             "tiles of a dwarf, inside the fort, or a new one)")
 
 
-def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
+def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None) -> None:
     """record(): the AI's alarm went up or came down (the game said so).
     wall: the cycle's wall clock (planner_switch.wall_now), for the cavern
-    beast's real-time cooldown (fix148 S1)."""
+    beast's real-time cooldown (fix148 S1). raiser: {id, name} when it is known
+    apart from the reports (0.106: the game's own watch)."""
     if memory is None or not _int(now):
         return
     g = dict(_gov(memory))
     if on:
         cause, key = alarm_cause(reason)
         g["on"] = {"tick": now, "cause": cause, "key": key, "why": str(reason or "")[:100]}
+        if _num(wall):
+            g["on"]["wall"] = float(wall)
         if cause == "cavern":
             # (fix149) the beast and its layer kept: the alarm comes down when they no longer hold
             g["on"]["beast"], g["on"]["layer"] = _cavern_who(reason)
@@ -548,11 +589,17 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
         g["off_wall"] = dict(sorted(((k, v) for k, v in ow.items() if _num(v)), key=lambda kv: kv[1])[-20:])
         g["on"] = {}
         g["last_off"] = {"tick": now, "wall": float(wall) if _num(wall) else None}   # (item15) _rehold
+        # (0.106) how long it had been up: _rehold adds what was left of the long hold
+        up_s = wall - on_["wall"] if _num(wall) and _num(on_.get("wall")) else None
+        if str(reason or "").startswith(FACTS_WHY) and up_s is not None and up_s >= 0:
+            g["last_off"]["facts_age"] = up_s
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
     if on:
         g.pop("reach_capped", None)
     memory.alarm_gov = g
+    from feature_part import call
+    call("alarm", "on_change", None, memory, now, on, reason, wall, raiser)       # (0.106) who raised it, what became of them
 
 
 # --- (0.105.48, K16) a snatcher keeps the civilians in ---------------------------------

@@ -308,7 +308,7 @@ def _():
 
 
 def quiet_state():
-    return {"military": {"soldiers": 20}, "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0},
+    return {"military": {"soldiers": 20, "squads": []}, "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0},
             "date": {"year": 5, "tick": 1000}}
 
 
@@ -338,7 +338,13 @@ def _():
     m = Memory()
     plain = {"id": 1, "kinds": ["ForgottenBeast"], "great_danger": True, "size": 1000000}
     _note_fight(quiet_state(), m, [plain])
-    _fight_outcome(quiet_state(), m, CFG)               # nobody lost: weaker
+    _fight_outcome(quiet_state(), m, CFG)               # (0.106) no squad seen on it: nothing learned
+    assert not m.fight_factor, m.fight_factor
+    _note_fight(quiet_state(), m, [plain])
+    m.fight["sq"] = {"1": [10, 0, 10]}
+    s = quiet_state()
+    s["military"] = dict(s.get("military") or {}, squads=[{"id": 1, "members": 10}])
+    _fight_outcome(s, m, CFG)                           # a squad fought it, nobody lost: weaker
     assert m.fight_factor == {"ForgottenBeast": 0.9}, m.fight_factor     # as before
     assert learned_factor(m.fight_factor, plain) == 0.9
     assert learned_factor(m.fight_factor, CRAWLEDACE) == 1.0             # not carried to a beast with traits
@@ -352,8 +358,7 @@ def _():
     assert m2.fight_factor == {"Titan": 0.9}, m2.fight_factor
 
 
-@test("learning: a beast killed by one citizen (no squad fight on) is a 'weaker' lesson for its traits")
-def _():
+def _lone_lessons():
     m = Memory()
     ev = dict(DEATHLOBSTER, kind="death", great=True, hostile=True, killer_kind="citizen",
               killer="Urist the militia captain", name='"Deathlobster"')
@@ -367,6 +372,19 @@ def _():
     assert ff.get("ForgottenBeast|breath:disable#n") == 1
     m.fight = {"tick": 1, "keys": ["ForgottenBeast"], "soldiers": 20}
     assert note_lone_kills(quiet_state(), m, [ev]) == []
+
+
+@test("learning: a beast killed by one citizen teaches nothing (0.106); with muster_lone_kill_teaches on, 'weaker' as before")
+def _():
+    ev0 = dict(DEATHLOBSTER, kind="death", great=True, hostile=True, killer_kind="citizen", killer="Urist")
+    m0 = Memory()
+    assert note_lone_kills(quiet_state(), m0, [ev0]) == [] and not m0.fight_factor, m0.fight_factor
+    from planner_core import PLANNER_CONFIG
+    PLANNER_CONFIG["muster_lone_kill_teaches"] = True
+    try:
+        _lone_lessons()
+    finally:
+        PLANNER_CONFIG["muster_lone_kill_teaches"] = False
 
 
 @test("the military rule judges with learned_factor (kind x traits)")

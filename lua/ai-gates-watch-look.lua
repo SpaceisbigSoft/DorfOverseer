@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -447,8 +447,8 @@ end
 -- (no invader or great danger in sight, nothing within WIDE): opened now.
 -- The cavern seal's and the lure's stay. Returns how many.
 function lift_restored()
-    local okv, vis = pcall(visible_dangers)
-    if not okv then return 0 end
+    local okv, vis, unread = pcall(visible_dangers)
+    if not okv or ((unread or 0) > 0 and gates_feat()) then return 0 end      -- (0.105.153) unread: the looks decide
     local invaders, great = 0, 0
     for _, d in ipairs(vis) do
         if d.invader then invaders = invaders + 1 end

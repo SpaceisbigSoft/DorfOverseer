@@ -34,6 +34,7 @@ from planner import PLANNER_CONFIG, Memory, plan  # noqa: E402
 from planner_core import EMERGENCY, STEER_PROTECTED, LIMIT_EXEMPT, Proposal  # noqa: E402
 import crisis  # noqa: E402
 import hold_classes as H  # noqa: E402
+import features  # noqa: E402  (hooks) the feature files' names are classed there: tests/test_features.py checks them
 import planner_recovery as R  # noqa: E402
 
 CFG = PLANNER_CONFIG
@@ -80,7 +81,8 @@ def planner_rules() -> set:
     known_dynamic = {("planner_cleanup.py", "f'cleanup_{kind}_dry'"), ("planner_cleanup.py", "f'cleanup_{kind}'"),
                      ("planner_locations.py", "'quick_' + kind"), ("planner_water.py", "f'waterworks_{kind}'"),
                      ("planner_select.py", "p.rule"), ("planner_holdfast.py", "first.rule"),
-                     ("planner_industry.py", "p.rule"), ("review.py", "rule")}
+                     ("planner_industry.py", "p.rule"), ("review.py", "rule"),
+                     ("planner_muster.py", "str(r.get('rule') or key)")}
     new = sorted(set(dynamic) - known_dynamic)
     assert not new, f"a rule name made at run time this test doesn't know: {new}"
     return names
@@ -104,7 +106,7 @@ def _():
         for n in names:
             assert n not in seen, f"{n} is both {seen[n]} and {cls}"
             seen[n] = cls
-    stale = sorted(set(H.RULE_CLASS) - rules)
+    stale = sorted(set(H.RULE_CLASS) - rules - set(features.ADDED.get("classes", {})))
     assert not stale, f"classed names no Proposal makes: {stale}"
 
 
@@ -119,7 +121,7 @@ def _():
         for n in names:
             assert n not in seen, f"{n} is both {seen[n]} and {cls}"
             seen[n] = cls
-    stale = sorted(set(H.ACTION_CLASS) - acts)
+    stale = sorted(set(H.ACTION_CLASS) - acts - set(features.ADDED.get("classes", {})))
     assert not stale, f"classed action kinds the bridge doesn't have: {stale}"
 
 

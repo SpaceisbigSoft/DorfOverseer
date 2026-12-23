@@ -23,9 +23,9 @@ from planner_core_base import abs_tick, TICKS_PER_DAY
 GREAT_LIKE_KINDS = {"ForgottenBeast", "Titan", "Megabeast", "Demon", "SemiMegabeast", "NightCreature", "Undead"}
 
 
-def wildlife_threat(t: dict, cfg: dict | None = None) -> bool:
+def wildlife_threat(t: dict, cfg: dict | None = None, any_size: bool = False) -> bool:
     """(0.105.48, K1) Is this others_on_map.threats row wildlife (see above)?
-    Rows from an older bridge (no `animal`) never are."""
+    Rows from an older bridge (no `animal`) never are. any_size: however big."""
     if not isinstance(t, dict) or t.get("animal") is not True:
         return False
     if t.get("invader") or t.get("great_danger") or t.get("fire_breather") or t.get("destroyer"):
@@ -33,8 +33,8 @@ def wildlife_threat(t: dict, cfg: dict | None = None) -> bool:
     if set(_l(t.get("kinds"))) & GREAT_LIKE_KINDS:
         return False
     size = t.get("size")
-    lim = (cfg or PLANNER_CONFIG).get("wildlife_alarm_size", 2000000)
-    return isinstance(size, (int, float)) and not isinstance(size, bool) and 0 < size < lim
+    lim = (cfg or PLANNER_CONFIG).get("wildlife_alarm_size", 200000)
+    return isinstance(size, (int, float)) and not isinstance(size, bool) and 0 < size and (any_size or size < lim)
 
 
 def wildlife_threats(s: dict, cfg: dict | None = None) -> list:
@@ -94,7 +94,9 @@ def wild_rows(s: dict, cfg: dict | None = None) -> list:
         if t.get("region") == "cavern" or _is_cavern(t.get("layer")):
             continue
         r = dict(t, animal=True, inside=(t.get("region") == "inside") or None)
-        if not wildlife_threat(r, cfg):
+        # (0.106) any size: E, y254 (5 Dec): three grown dralthas (~250,000) attacking dwarves were too big for
+        # `wildlife_alarm_size`, stood in no threats row, and so counted nowhere
+        if not wildlife_threat(r, cfg, any_size=True):
             continue
         if r.get("distance_to_nearest_dwarf") is None and int(t.get("near_workers") or 0) > 0:
             r["distance_to_nearest_dwarf"] = 0     # by working dwarves (the hunt's count within its near)
@@ -110,7 +112,7 @@ def wild_rows(s: dict, cfg: dict | None = None) -> list:
              "flier": w.get("flier"), "fire_breather": w.get("fire_breather"), "invader": w.get("invader"),
              "great_danger": w.get("great"), "attacking": w.get("attacking"), "can_reach_dwarves": True,
              "layer": "upper_levels", "distance_to_nearest_dwarf": w.get("distance")}
-        if wildlife_threat(r, cfg):
+        if wildlife_threat(r, cfg, any_size=True):
             add(r)
     out = []
     for i in order:
@@ -148,7 +150,7 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
         rows = wild_rows(s, cfg)
     except Exception:   # noqa: BLE001  a malformed section: no pack (as before)
         return out
-    big = [r for r in rows if _num_(r.get("size")) and r["size"] >= cfg.get("wild_pack_member_size", 10000)]
+    big = [r for r in rows if _num_(r.get("size")) and r["size"] >= cfg.get("wild_pack_member_size", 2500)]
     out["rows"] = big
     if not big:
         return out

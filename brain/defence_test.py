@@ -10,6 +10,9 @@ AI that reacts. This script only makes the threat and watches, every 3
 seconds, until the threat is gone or 15 minutes pass: threats on the map and
 whether they can reach the dwarves, the AI gate lever, squads' kill orders,
 citizens alive. Everything goes to logs/defence-test.json, with a short verdict.
+
+(f106) brain/scenario_bench.py plays the same raid unattended, on a copy it
+makes, with a pass or fail; this one is for watching by hand.
 """
 
 from __future__ import annotations
@@ -60,14 +63,23 @@ def main(argv: list[str]) -> int:
               f"{r.get('count')} {r.get('race')} at x{r['spot']['x']} y{r['spot']['y']} z{r['spot']['z']} "
               f"(enemy civilisation {r.get('civ')})")
         return 0
-    print("This makes REAL enemies that can kill dwarves. Use a test save (or a copy of yours).")
+    # (f106) only on a marked test copy (brain/scenario_mark.py), asked of the game itself
+    def scenario(**q):
+        return b.df.run_json("ai-feat-scenario", json.dumps(q, separators=(",", ":")))
+    mark = scenario(op="check").get("mark")
+    if not mark:
+        print("This fort is no marked test copy (made by brain/scenario.py prepare or brain/scenario_bench.py, "
+              "and played once by the overseer): no enemies are made on it.")
+        return 1
+    print("This makes REAL enemies that can kill dwarves.")
     if input("Type YES to go on: ").strip() != "YES":
         print("Stopped; nothing made.")
         return 1
     start = snapshot(b)
-    r = b._call(*args)
-    if r.get("refused") or not r.get("ok"):
-        print("not made:", r.get("refused") or r.get("error"))
+    # the mark is checked again in the very call that makes them: another fort may be loaded by now
+    r = scenario(op="goblins", run=mark, args={"count": n, "race": race})
+    if not r.get("ok"):
+        print("not made:", r.get("error"))
         return 1
     print(f"{r.get('count')} {r.get('race')} set down at x{r['spot']['x']} y{r['spot']['y']} z{r['spot']['z']}. "
           "Watching (Ctrl-C stops watching; the enemies stay)...")

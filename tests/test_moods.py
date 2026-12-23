@@ -52,6 +52,7 @@ local other_id = {IN_PLAY = 'IN_PLAY', CLOTH = 'CLOTH', ROUGH = 'ROUGH', CORPSEP
                   BAR = 'BAR', SKIN_TANNED = 'SKIN_TANNED'}
 env.df = {item_type = item_type, items_other_id = other_id,
           global = {cur_year = 100, cur_year_tick = 1000, world = {items = {other = other}}},
+          item = {find = function(id) return W.items[id] end},
           unit = {find = function(id) return W.units[id] end}}
 env.dfhack = {
     matinfo = {decode = function(t, i) return {toString = function() return t == 0 and i < 0 and 'rock' or 'iron' end} end},
@@ -222,6 +223,12 @@ def _():
     a = M.mood_report(j, u)[1].avail
     assert a.reach == 0
     bone.flags.forbid = False                                      # (0.105.31) no list grew
+    # (0.105.152 moods) the item a count rests on is looked at each time: freed, counted again at once
+    assert M.mood_report(j, u)[1].avail.reach == 1
+    bone.flags.forbid = True
+    M.set_careful(False)                                           # the old counting: kept
+    assert M.mood_report(j, u)[1].avail.reach == 0
+    bone.flags.forbid = False
     assert M.mood_report(j, u)[1].avail.reach == 0                # cached
     M.df["global"].cur_year_tick = M.df["global"].cur_year_tick + 700
     assert M.mood_report(j, u)[1].avail.reach == 1                # half a day on: counted again

@@ -277,7 +277,7 @@ def _():
     assert jobs[key]["suspended"] is False and r["resumed"] == 1, r     # nobody below: let go
 
 
-@test("#5: a wall removed once is never built again (build_gate refuses it, the report says it refused); a "
+@test("#5: a wall removed once is not built again for 28 days (0.106 caverns: it was for good, an open way for good; build_gate refuses it, the report says it refused); a "
       "second walled-out dwarf beside it: not removed again; with a hostile near: the wall stays")
 def _():
     lua, w, row, st = FX.jworld()
@@ -303,11 +303,19 @@ def _():
     w.set(rx, ry, rz, "WALL", False, 0)
     e = FX.Env(lua, cits=cit, groups={out: 7})
     r = py(w.env.hold_walls(st, 1100 + 2400, w.read, e.table()))
-    assert e.removed == [] and "removed once already" in r["walled_out"]["why"], r
-    # the brain's build of it: refused for good
+    assert e.removed == [] and "removed lately" in r["walled_out"]["why"], r
+    # the brain's build of it: refused for 28 days, then taken
     w.set(rx, ry, rz, "FLOOR", False, 1)
-    res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"})))
+    res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"}), None, 3500))
     assert res["ok"] is False and res.get("removed") is True, res
+    res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"}), None, 1100 + 28 * 1200))
+    assert res.get("removed") is None, res
+    # (0.106 caverns) switched off: for good, as before
+    real = w.env.reqscript
+    w.env.reqscript = lua.eval("function() return {switch = function() return false end} end")
+    res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"}), None, 1100 + 90 * 1200))
+    assert res.get("removed") is True, res
+    w.env.reqscript = real
 
 
 if __name__ == "__main__":

@@ -9,7 +9,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-draft is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, COMBAT_SKILLS, wants_fight, fight_focus = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.COMBAT_SKILLS, MILITARY_PART_LOCALS.wants_fight, MILITARY_PART_LOCALS.fight_focus   -- (r8) the hub's locals
 
@@ -263,11 +263,84 @@ end
 -- squads who does one is never drafted. {n = {labour = holders}, of = {unit
 -- id = {labours}}}.
 KEEP_LABORS = {'PLANT', 'BREWER'}
+KEEP_TOOLS = {'MINE', 'CUTWOOD', 'HUNT'}
+-- (106 gear) of the miners the last two stay outside the squads, of the
+-- woodcutters the last three (106 wood: F had up to nine cutters drafted)
+KEEP_HANDS = {MINE = 2, CUTWOOD = 3}
+-- (106 gear) Work done in a uniform of its own (a pick, an axe, a crossbow in
+-- hand): DF dresses a soldier for one or the other, and the tool goes with him.
+-- Such workers are drafted after everyone else, and lose the work when drafted.
+TOOL_LABORS = {'MINE', 'CUTWOOD', 'HUNT'}
+function tool_worker(u)
+    for _, tok in ipairs(TOOL_LABORS) do
+        local ok, yes = pcall(function() return u.status.labors[df.unit_labor[tok]] end)
+        if ok and yes == true then return true end
+    end
+    return false
+end
+
+-- A soldier off the miners', woodcutters' and hunters' work details (the way
+-- DF keeps labours: ai-labor's take_labors). The tokens taken.
+function drop_tools(u, tokens)
+    local ok, off = pcall(function() return reqscript('ai-labor').take_labors(u, tokens or TOOL_LABORS) end)
+    return ok and off or {}
+end
+
+-- The draft's order: pick_soldiers' own, those with a tool's work last. Where
+-- more than half the candidates have it (a detail everybody does) it says nothing.
+function draft_order(cands, count, avoid, shoots)
+    local free, tool = {}, {}
+    for _, c in ipairs(cands) do table.insert(tool_worker(c.unit) and tool or free, c) end
+    if #tool * 2 > #cands then return pick_soldiers(cands, count, avoid, shoots) end
+    local out = pick_soldiers(free, count, avoid, shoots)
+    if #out < count then
+        for _, c in ipairs(pick_soldiers(tool, count - #out, avoid, shoots)) do table.insert(out, c) end
+    end
+    return out
+end
+
+-- (106 gear) The soldiers who are never swapped or trimmed while others can
+-- be: a leader, a melee skill of SKILL_FLOOR (a crossbow squad's shot:
+-- SHOT_FLOOR), and the best SQUAD_BEST of each squad. Unit ids. (Six forts,
+-- y254: 27-48 of ~60 soldiers swapped in a year, Axe Lords among them.)
+SKILL_FLOOR, SHOT_FLOOR, SQUAD_BEST = 6, 4, 3
+MELEE_SKILLS = {'AXE', 'SWORD', 'SPEAR', 'MACE', 'HAMMER', 'PIKE', 'WHIP', 'DAGGER'}
+function skilled_soldiers()
+    local out, fort = {}, U.fort_entity()
+    local function lvl(u, name)
+        local ok, v = pcall(dfhack.units.getNominalSkill, u, df.job_skill[name], true)
+        return ok and tonumber(v) or 0
+    end
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq, row = df.squad.find(sid), {}
+        for i, pos in ipairs(sq and sq.positions or {}) do
+            local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+            local u = hf and df.unit.find(hf.unit_id)
+            if u and not dfhack.units.isDead(u) then
+                local best = 0
+                for _, k in ipairs(MELEE_SKILLS) do
+                    if df.job_skill[k] ~= nil then best = math.max(best, lvl(u, k)) end
+                end
+                local shot = lvl(u, 'CROSSBOW')
+                table.insert(row, {id = u.id, s = math.max(best, shot),
+                                   keep = i == 0 or best >= SKILL_FLOOR or shot >= SHOT_FLOOR})
+            end
+        end
+        table.sort(row, function(a, b) if a.s ~= b.s then return a.s > b.s end return a.id < b.id end)
+        for i, r in ipairs(row) do
+            if r.keep or (i <= SQUAD_BEST and r.s > 0) then table.insert(out, r.id) end
+        end
+    end
+    table.sort(out)
+    return out
+end
 function last_hands()
     local out = {n = {}, of = {}}
     for _, u in ipairs(report_citizens(true)) do
         if dfhack.units.isAdult(u) and u.military.squad_id == -1 then
-            for _, tok in ipairs(KEEP_LABORS) do
+            local toks = {table.unpack(KEEP_LABORS)}
+            for _, tok in ipairs(gear_mode() and KEEP_TOOLS or {}) do table.insert(toks, tok) end
+            for _, tok in ipairs(toks) do
                 local l = df.unit_labor[tok]
                 if l and u.status.labors[l] then
                     out.n[tok] = (out.n[tok] or 0) + 1
@@ -387,13 +460,14 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
     local kept = 0
     -- (r2h4) a crossbow squad's places go to those who shoot best
     local okr, shoots = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(squad_id)]) end)
-    for _, c in ipairs(pick_soldiers(cands, count, avoid, okr and shoots or nil)) do
+    local tools_kept = gear_mode()
+    for _, c in ipairs((tools_kept and draft_order or pick_soldiers)(cands, count, avoid, okr and shoots or nil)) do
         tried = tried + 1
         local place = places[k]
         local mine = hands and hands.of[c.id]
         local last = false
         for _, tok in ipairs(mine or {}) do
-            if (hands.n[tok] or 0) <= 1 then last = true end
+            if (hands.n[tok] or 0) <= (KEEP_HANDS[tok] or 1) then last = true end
         end
         local healer = care and hospital_hand(c.unit)
         if last then
@@ -402,6 +476,7 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
             bar(c, post_bar(c.unit, care) or 'a hospital hand')    -- (item4) the healers drafted this call left too few
         elseif place and dfhack.military.addToSquad(c.id, squad_id, place) then
             table.insert(added, {unit_id = c.id, name = txt(dfhack.units.getReadableName(c.unit))})
+            if tools_kept and not training and tool_worker(c.unit) then drop_tools(c.unit) end     -- (106 gear)
             k = k + 1
             for _, tok in ipairs(mine or {}) do hands.n[tok] = (hands.n[tok] or 0) - 1 end
             if healer then care.hands = care.hands - 1 end
@@ -411,7 +486,7 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
         return seated and {ok = true, added = {}, leader_seated = true, leader_appointed = appointed_leader}
             or {ok = false, error = ('no suitable dwarves could be added (%d candidate(s), %d tried, %d open place(s)%s%s%s)'):format(
                 #cands, tried, open, sq.positions[0] and sq.positions[0].occupant == -1 and ', the leader\'s seat empty' or '',
-                kept > 0 and (', %d kept as the last farmer or brewer'):format(kept) or '',
+                kept > 0 and (', %d kept as the last farmer or brewer (or miner, woodcutter, hunter)'):format(kept) or '',
                 barred > 0 and (', %d kept out: %s'):format(barred, kept_words(by_why)) or ''),
             kept_out = barred > 0 and by_why or nil, kept_names = barred > 0 and kept_names or nil}
     end
@@ -475,7 +550,12 @@ function trim(count, dry_run, txt)
             end
         end
     end
+    local oks, sk = false, nil
+    if gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
+    local keep = {}
+    for _, id in ipairs(oks and sk or {}) do keep[id] = true end
     table.sort(list, function(a, b)
+        if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
         if a.misery ~= b.misery then return a.misery > b.misery end   -- (0.105.97) the unhappiest first
         if a.score ~= b.score then return a.score < b.score end
         return a.u.id < b.u.id

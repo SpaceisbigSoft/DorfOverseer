@@ -148,6 +148,7 @@ class Memory:
     idle_hands: bool = False                             # many idle adults: every squad trains (0.83)
     idle_avg: float | None = None                        # running average of the idle share (0.84)
     refusals: dict = field(default_factory=dict)         # action key -> {"n": times refused in a row, "until": tick}
+    ext: dict = field(default_factory=dict)              # (hooks) {feature name: its own dict}: the feature files' memory (brain/features), a size cap each
     switches: dict = field(default_factory=dict)         # (F2a) {name[:id]: {on, at, n, tick, seen, by}}: each on/off decision's state and its last flip (planner_switch)
     quiet_rules: dict = field(default_factory=dict)      # (0.105.147) {target: {since, told}}: a target unmet while its rule stays quiet (planner_quiet)
     repeat_book: dict = field(default_factory=dict)      # (item20) {rule: {...}}: what a rule tried, so it isn't asked again pointlessly (planner_backoff.repeat_book)
@@ -302,10 +303,19 @@ class Memory:
                     setattr(m, k, v)
             elif isinstance(v, type(default)):
                 setattr(m, k, v)
+        if m.ext:
+            __import__("features").loaded_ext(m)         # (hooks) each feature's part checked against its cap
         return m
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        ext, self.ext = self.ext, {}
+        try:
+            d = asdict(self)
+        finally:
+            self.ext = ext
+        if ext:                                          # (hooks) capped and JSON-safe, each feature's part on its own
+            d["ext"] = __import__("features").saved_ext(self)
+        return d
 
 
 def _stuck_again_rule(s: dict, memory, cfg: dict, proposals: list) -> None:

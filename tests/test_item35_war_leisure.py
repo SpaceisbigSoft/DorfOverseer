@@ -70,7 +70,7 @@ def _():
     p, m = rests(s)
     assert len(p) == 1 and p[0].rule == "war_leisure", p
     a = p[0].action
-    assert a == {"type": "squad_routine", "squad_id": 12, "routine": "Off duty"}, a
+    assert a == {"type": "squad_routine", "squad_id": 12, "routine": "Ready"}, a       # (106 gear) in uniform
     assert "another squad trains" in p[0].reason and "Militarism 150" in p[0].reason, p[0].reason
 
 
@@ -126,7 +126,7 @@ def _():
     assert not rests(s)[0]                                # 2 left training: under the guard
 
 
-@test("the record books the rest month; planner_military leaves the rested squad off duty that month")
+@test("the record books the rest month; planner_military leaves the rested squad alone that month")
 def _():
     import planner_record
     s = war_fort()
@@ -134,19 +134,20 @@ def _():
     m.squads_trained = [q["id"] for q in s["military"]["squads"]]
     sid = p[0].action["squad_id"]
     planner_record.record([(p[0], {"ok": True})], s, m)
-    assert sid in m.squads_rested and str(sid) in m.rested_at, (m.squads_rested, m.rested_at)
     s2 = copy.deepcopy(s)
     for q in s2["military"]["squads"]:
         if q["id"] == sid:
-            q["routine"] = "Off duty"
+            q["routine"] = "Ready"
     import planner_military
     from planner_core import _traits
     props, notes = [], []
     planner_military._military_rules(s2, m, CFG, _traits(s2), s2["dwarves"]["total"], props, notes, gate_rules=False)
     back = [x for x in props if x.action.get("type") == "squad_routine" and x.action.get("squad_id") == sid]
     assert not back, [x.reason for x in back]
+    from planner_gear_state import gear_mem, ready_rests
+    assert ready_rests(m) == {sid: abs_tick(s)}, m.ext           # (106 gear: the AI's own rest, booked on the answer)
     # a month later it trains again
-    m.rested_at[str(sid)] -= 29 * TICKS_PER_DAY
+    gear_mem(m)["rested_at"][str(sid)] -= 29 * TICKS_PER_DAY
     props = []
     planner_military._military_rules(s2, m, CFG, _traits(s2), s2["dwarves"]["total"], props, notes, gate_rules=False)
     back = [x for x in props if x.action.get("type") == "squad_routine" and x.action.get("squad_id") == sid]

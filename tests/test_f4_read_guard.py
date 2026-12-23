@@ -315,7 +315,7 @@ def _():
     br.state(include_units=False)
     assert len(br.log.lines) == 1, br.log.lines
     br._call = make("0.0.1", "pulse")
-    assert "_bridge_stale" not in br.state(include_units=False, tier="pulse")
+    assert "0.0.1" in br.state(include_units=False, tier="pulse")["_bridge_stale"]     # (0.106) a pulse too
     br._call = make(want, "daily")
     assert "_bridge_stale" not in br.state(include_units=False)
 

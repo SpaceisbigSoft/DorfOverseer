@@ -3,15 +3,18 @@
 # Run by Task Scheduler every 5 minutes in the player's own logged-in session
 # (Steam needs it; install-watchdog-task.ps1 registers it). Each run, once:
 #   - each of the six forts whose keeper isn't running (its logs\keeper.lock
-#     free and no keeper.py python process for it) is started exactly as the
+#     free and no python process with that fort's own keeper.py path: another
+#     fort's keeper never counts, whatever its preset) is started exactly as the
 #     keepers' window starts it (keepers-common.ps1 Start-KeeperProcess: hidden,
 #     --revive --preset ...), 3 s apart, unless an owner-stop marker holds it
-#     (<fort>\logs\keeper-owner-stop.json, or DF-AI\logs\keeper-owner-stop.json
-#     for all six; the window's S and K write them, R and opening it clear them)
+#     (<fort>\logs\keeper-owner-stop.json, fort A's keeper-owner-stop-A.json: the
+#     window's S and K write them, R and opening it clear them;
+#     DF-AI\logs\keeper-owner-stop.json holds all six)
 #   - the hourly status (watch_tests.py --status-once) when
 #     results\status\status-latest.txt is older than 55 minutes, so the status
 #     doesn't die with the keepers' window
-# One line per action in DF-AI\logs\watchdog.log. Nothing here stops anything.
+# One line per action in DF-AI\logs\watchdog.log. Nothing here stops a keeper;
+# an overseer whose keeper is gone is ended before the new start.
 #   -DryRun  says what it would do (in the log and on screen), starts nothing
 
 param([switch]$DryRun)
@@ -59,8 +62,6 @@ try {
         $dir = Get-Folder $f
         if (-not (Test-Path $dir)) { continue }      # a fort not set up on this PC: nothing to say each run
         if (Test-Running $f) { continue }
-        $procs = @(Get-KeeperProcesses $f)
-        if ($procs.Count) { continue }               # starting or handing over (a fresh start): its lock comes
         $hold = Get-OwnerStop $f
         if ($hold) {
             # said once, the first run after the marker was written (not every 5 minutes)
@@ -69,11 +70,24 @@ try {
             }
             continue
         }
+        # its keeper is there without the lock: starting, or handing over (a fresh start)
+        $procs = @(Get-KeeperProcesses $f)
+        if ($procs.Count) {
+            $old = @($procs | Where-Object { $_.CreationDate -lt (Get-Date).AddMinutes(-10) })
+            if ($old.Count -eq $procs.Count) {
+                Write-WatchLog "$($f.L): its keeper (process $($procs[0].ProcessId)) runs without its lock for over 10 min: left alone (the window's K ends it)"
+            }
+            continue
+        }
         if (-not $first) { Start-Sleep -Seconds 3 }  # the games load one at a time, as the window does
         $first = $false
         if ($DryRun) { Write-WatchLog "$($f.L) $($f.Preset): not running: would start it"; continue }
-        if (Start-KeeperProcess $f) { Write-WatchLog "$($f.L) $($f.Preset): not running: started its keeper" }
-        else { Write-WatchLog "$($f.L) $($f.Preset): not running and could not be started" }
+        $did = Start-KeeperProcess $f '' $true
+        if ($did -eq 'started') { Write-WatchLog "$($f.L) $($f.Preset): not running: started its keeper" }
+        elseif ($did -eq 'unknown') { Write-WatchLog "$($f.L): not running, but not started: an old overseer of it may still run ($StartNote): tried again next run" }
+        elseif ($did -eq 'held') { Write-WatchLog "$($f.L): left stopped (the owner stopped it meanwhile)" }
+        elseif ($did -ne 'running' -and $did -ne 'starting') { Write-WatchLog "$($f.L): not running and could not be started ($did)" }
+        if ($PresetNote) { Write-WatchLog $PresetNote }
     }
 
     # --- the hourly status

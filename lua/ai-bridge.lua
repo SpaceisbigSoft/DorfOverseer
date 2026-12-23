@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.105.152'
+BRIDGE_VERSION = '0.106.0'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -162,17 +162,20 @@ end
 
 -- (r8) The hub's own tables, each in a file beside this one: run in this
 -- environment like the parts above, but each where its lines stood in this
--- file (run_hub_part below): ai-bridge-catalog (ACTIONS, DRY_OK, DISPLAY_ONLY,
--- RELEASE_WHILE_HALTED) right after the parts, ai-bridge-sections (SECTIONS,
--- the tiers, the section cache) after the version and modules commands.
-HUB_PARTS = {'ai-bridge-catalog', 'ai-bridge-sections'}
+-- file (run_hub_part below): ai-bridge-catalog (ACTIONS, DRY_OK) and (0.106)
+-- ai-bridge-halted (DISPLAY_ONLY, RELEASE_WHILE_HALTED) right after the parts,
+-- ai-bridge-sections (SECTIONS, the tiers, the section cache) after the version
+-- and modules commands, then (0.106) ai-bridge-features, which merges the
+-- feature files (lua/ai-feat-<name>.lua) into all of them.
+HUB_PARTS = {'ai-bridge-catalog', 'ai-bridge-halted', 'ai-bridge-sections', 'ai-bridge-features'}
 function run_hub_part(name)
     local path = bridge_part_path(name)
     if not path then error(('ai-bridge: %s.lua is missing (it goes beside ai-bridge.lua)'):format(name)) end
     part_chunk(path)()
 end
 
-run_hub_part('ai-bridge-catalog')   -- (r8) ACTIONS, DRY_OK, DISPLAY_ONLY, RELEASE_WHILE_HALTED
+run_hub_part('ai-bridge-catalog')   -- (r8) ACTIONS, DRY_OK
+run_hub_part('ai-bridge-halted')    -- (0.106) DISPLAY_ONLY, RELEASE_WHILE_HALTED
 
 ---------------------------------------------------------------------------
 -- Time control. Globals (not locals) so they survive between script runs.
@@ -211,6 +214,9 @@ function version_info()
         workshops = sorted_keys(reqscript('ai-layouts').WORKSHOPS),
         -- (0.105.26) parts whose version mark isn't BRIDGE_VERSION (nil: none)
         stale_parts = (function() local s = stale_parts(); return #s > 0 and s or nil end)(),
+        -- (0.106) the feature files merged, and the ones left out ({name, error}; nil: none)
+        features = feature_names(),
+        features_failed = #FEATURES_FAILED > 0 and FEATURES_FAILED or nil,
         -- (D0) ai-blueprints' limits and legend items, for brain/blueprint.py's mirror check
         blueprint_limits = (blueprint_mirror()),
         blueprint_items = select(2, blueprint_mirror()),
@@ -239,6 +245,8 @@ BRIDGE_MODULES = {
     'ai-recovery',   -- (0.105.46, I4)
     'ai-floorplan',   -- (layout B) the hallway-first floor plans
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
+    'ai-cavern-feet', 'ai-cavern-ways',   -- (0.106) the caverns' foot walls and the survey of ways
+    'ai-mood-animals',
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
@@ -356,6 +364,7 @@ function stale_parts()
         if ok then check(m, M.PART_VERSIONS)
         else table.insert(out, m .. ' (does not load: ' .. tostring(M):sub(1, 160) .. ')') end
     end
+    for _, s in ipairs(stale_features()) do table.insert(out, s) end   -- (0.106)
     return out
 end
 
@@ -379,6 +388,9 @@ local function cmd_modules()
         end
         if not ok then table.insert(failed, {name = m, error = tostring(err):sub(1, 300)}) end
     end
+    -- (0.106) the feature files, loaded with the bridge
+    loaded = loaded + #FEATURES
+    for _, f in ipairs(FEATURES_FAILED) do table.insert(failed, {name = 'ai-feat-' .. f.name, error = f.error}) end
     local parts = {}
     for _, n in ipairs(BRIDGE_PARTS) do table.insert(parts, n) end
     for _, n in ipairs(HUB_PARTS) do table.insert(parts, n) end
@@ -402,6 +414,7 @@ local function cmd_modules()
 end
 
 run_hub_part('ai-bridge-sections')   -- (r8) safe, fort_key, SECTIONS, the tiers, the section cache
+run_hub_part('ai-bridge-features')   -- (0.106) the feature files merged; stale_parts and features in the report
 
 -- tier: 'pulse' (PULSE_SECTIONS only), or 'daily' / 'survey' (everything;
 -- survey is the same as daily for now). Default daily.
@@ -783,9 +796,10 @@ function run_action(action)
     -- (0.105.148 B3) an action on an entrance carries its spot: run on the
     -- entrance at that spot now (a rescan may have numbered them anew);
     -- the id the brain sent when no entrance stands there
-    if type(action.entrance_spot) == 'string' and action.entrance_id ~= nil then
-        local okid, id = pcall(function() return reqscript('ai-gates').entrance_id_at(action.entrance_spot) end)
-        if okid and math.tointeger(id) then action.entrance_id = id end
+    if type(action.entrance_spot) == 'string' then      -- (0.106) checked: refused when it can't be told
+        local okp, no = pcall(function() return reqscript('ai-gates').pin_entrance(action) end)
+        if not okp then no = {ok = false, rejected = true, waiting = true, error = 'entrance could not be checked'} end
+        if no then no.action = action.type return no end
     end
     local result = fn(action)
     result.action = action.type
@@ -1061,7 +1075,11 @@ local function main(args)
         return {ok = false, error = ('unknown command: %s (known: %s)'):format(
             tostring(name), table.concat(sorted_keys(COMMANDS), ', '))}
     end
+    -- (0.106) the features' on_load, once a map load or a reload of their file:
+    -- before a command that runs their code, else after (mapload: the gates first)
+    if name == 'act' or name == 'batch' or name == 'state' then features_sync() end
     local ok, result = xpcall(fn, debug.traceback, args)
+    features_sync()
     if not ok then
         return {ok = false, error = tostring(result)}
     end

@@ -28,7 +28,7 @@ PARTS = ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-supplie
     "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-fort", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic",
     "ai-bridge-probes", "ai-bridge-design"]   # (D0); (r6) report and actions split by theme
 # (r8) the hub's own two files (ACTIONS, DRY_OK...; SECTIONS and the cache), run by it where their lines stood
-HUB_PARTS = ["ai-bridge-catalog", "ai-bridge-sections"]
+HUB_PARTS = ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"]
 
 HARNESS = r"""
 local src, lua_dir = ...

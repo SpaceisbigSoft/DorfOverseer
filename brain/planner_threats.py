@@ -59,7 +59,7 @@ THREAT_CONFIG = {
     "surface_danger_near": 40,               # a great danger this close to a dwarf out there
     "reanimate_corpses": 5,                  # bodies lying out in a reanimating land: rotted away
     "reanimation_cooldown_ticks": 7 * 1200,
-    "moon_days": 25.5,                       # (R37) DF's moon: ~30,600 ticks (25.5 days) from one full moon to the next
+    "moon_days": 25.85,                      # (0.106 weres) DF's moon: 403,200 / 13 = 31,015 ticks from one full moon to the next
     "moon_before_days": 3,                   # in the cell this long before the expected change...
     "moon_after_days": 2,                    # ...and this long after
     "moon_cell_cooldown_ticks": 300,
@@ -623,6 +623,11 @@ def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
             notes.append(f"{len(rows)} werebeast citizen(s): their cells behind drawbridges are being built; "
                          "until then a jail or a free bedroom (a changed werebeast can break its door)")
         return
+    from planner_moon import vault_places, watch_alive, weres_on
+    if weres_on(cfg) and watch_alive(s) and vault_places(s, rows) >= len(rows):
+        notes.append(f"{len(rows)} werebeast citizen(s): walled cells ready or being dug for them "
+                     f"({_int(_d(s.get('werewatch')).get('ready'))} ready), no drawbridge level needed")
+        return
     want = min(8, max(2, len(rows) + 1) if have == 0 else len(rows) - have, int(cfg["were_cells_max"]) - n)
     if want <= 0 or (have > 0 and len(rows) <= have):
         return
@@ -653,16 +658,29 @@ def _were_cells_early(s, cfg, wc, n, proposals) -> None:
     if pop < int(_c(cfg, "were_cells_min_pop")) or young_fort(s, {**PLANNER_CONFIG, **cfg}):
         return
     pr = _d(s.get("projects"))
+    from planner_moon import watch_of, weres_on
+    k = int(_c(cfg, "were_cells_early"))
+    if weres_on(cfg):
+        # (0.106 weres) the walled cells (features/f_weres) are the early ones: no
+        # building slot, 2 tiles each. Without the watcher in the game this level is,
+        # on a slot of its own (urgent) and dug first: F waited 173 days for its first cell
+        # (none either where no rock is found for a walled cell, or the watcher's beats fail)
+        ww = watch_of(s)
+        if not ww or ww.get("no_site") is True or ww.get("fails"):
+            proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": k,
+                                                     "urgent": True},
+                                      f"no werebeast cells yet and {pop} dwarves: dig {k} cells, each behind a "
+                                      "drawbridge on a lever, first of all, before anyone is cursed", 3))
+        return
     if len(_l(pr.get("open"))) >= (_int(pr.get("max_open")) or 2):
         return
-    k = int(_c(cfg, "were_cells_early"))
     proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": k},
                               f"no werebeast cells yet and {pop} dwarves: dig {k} cells, each behind a "
                               "drawbridge on a lever, before anyone is cursed (a changed werebeast breaks "
                               "doors; a raised drawbridge holds it)", 6))
 
 
-def _were_reserve(rows, proposals) -> bool:
+def _were_reserve(rows, proposals, vault_free: int = 0) -> bool:
     """(0.105.119 item31) A cell for each cursed citizen as soon as the curse
     is known, not at the moon. A, 25 Nov: bitten at 16:27:43 by a wild
     werepanther, changed at 16:33 (the next full moon, ~5 real minutes on)
@@ -670,8 +688,8 @@ def _were_reserve(rows, proposals) -> bool:
     room (a were cell, a jail, a bedroom, an office, a tomb, else digs a side
     cell) and holds it for them; nobody is moved or locked until the moon."""
     need = [x for x in rows if not x.get("changed") and not x.get("cell")]
-    if not need:
-        return False
+    if not need or vault_free >= len(need):
+        return False                    # (0.106 weres) a walled cell is ready for each: no room taken for them
     ids = [x["id"] for x in rows if not x.get("changed") or x.get("cell")]
     proposals.append(Proposal("moon_cell", {"type": "moon_cell", "ids": ids, "reserve": True},
                               f"{', '.join(str(x.get('name')) for x in need[:3])}: werebeast-cursed and no cell yet: "
@@ -777,6 +795,11 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     wcfg = dict(cfg, moon_before_days=max(_c(cfg, "moon_before_days"), WERE_LEAD_PHASES))
     due = moon_phase_due(_l(w.get("changes")), w.get("moon_phase"), wcfg)    # (0.105.76) by DF's phase
     phase_due = due
+    # (0.106 weres) by the formula: in the cells from phase 26 to 1, no change needed to learn it from
+    from planner_moon import moon_state, watch_alive, watch_of, weres_on
+    ms = moon_state(s, w) if weres_on(cfg) else None
+    if ms is not None and ms["phase"] is not None:
+        due = phase_due = ms["due"]
     if due is None:
         due = moon_due(_l(w.get("changes")), abs_tick(s), wcfg)
     # (0.105.76, verifier) a curse found by its syndrome before any change was
@@ -791,7 +814,10 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     live_cells = [c for c in cells if c.get("unit_id") in living and not c.get("dead") and not c.get("reserved")]
     _were_cell_notes(cfg, rows, notes)                         # (0.105.119 item31/34)
     if not rules["moon_cells"]:
-        if cells:
+        if cells and ms is not None and not ms["past"]:
+            # (0.106 weres) switched off with the moon up or unread: nobody let out into it
+            notes.append(f"moon cells are off on the Rules tab: the cells are opened once the full moon is past (phase {ms['phase']})")
+        elif cells:
             # (r33a) all: the reserved cells too (a release keeps a living cursed one's reserved cell)
             act = {"type": "moon_cell", "ids": [], "release": True, "all": True}
             if not _moon_release_waits(s, memory, act, notes):         # (fix148 X1)
@@ -805,10 +831,36 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     # and lock them again cycle after cycle
     beast = [x for x in rows if x.get("changed")]
     fighting = [x for x in rows if x.get("fighting")]
-    past = (not due and phase_due is False and moon_clearly_past(_l(w.get("changes")), w.get("moon_phase"), wcfg)
+    past = (not due and phase_due is False
+            and (ms["past"] if ms is not None and ms["phase"] is not None else
+                 moon_clearly_past(_l(w.get("changes")), w.get("moon_phase"), wcfg))
             and not beast and not fighting)
+    # (0.106 weres) the watcher in the game puts them in and out itself, every 100
+    # ticks; here only the rooms made ready before the moon and the dead's cells
+    if ms is not None and watch_alive(s):
+        ww = watch_of(s)
+        for x in _l(ww.get("waiting"))[:3]:
+            notes.append(f"{_d(x).get('name')}: cursed and not in a cell yet ({_d(x).get('why')}): tried again at every beat")
+        inside = [x for x in _l(ww.get("inside")) if isinstance(x, dict)]
+        if inside:
+            notes.append(f"{len(inside)} cursed walled in over the full moon (phase {ms['phase']}): out in phase 2, "
+                         "or on the sixth day at the latest")
+        if not due:
+            free = ww.get("free")
+            _were_to_bridge(w, rows, proposals)
+            if not _were_reserve(rows, proposals, int(free) if _num(free) else 0) and not live_cells \
+                    and _num(w.get("dead_cells")) and w["dead_cells"] > 0:
+                act = {"type": "moon_cell", "ids": [], "release": True, "dead_only": True}
+                if not _moon_release_waits(s, memory, act, notes):
+                    proposals.append(Proposal("moon_cell", act,
+                                              "the cells of dead werebeasts: unlock their doors and drop them", 3))
+        return
     from planner_switch import Switch
-    sw = Switch(memory, "moon_cell", cfg=cfg)
+    # (0.106 weres) the phase by formula doesn't flap: a danger over is a fact, no hold on the
+    # let-out (120 s were ~10 phases: those bitten at a full moon sat till phase 12-14)
+    # Only the formula's own phase: DF's number standing in for it (the two far apart) may flap, and is held
+    sure = ms is not None and ms["phase"] is not None and ms["by_formula"]
+    sw = Switch(memory, "moon_cell", cfg=cfg, hold_s=0 if sure else None, hold_cycles=0 if sure else None)
     sw.decide(False if past else None, s, observed=bool(live_cells), emergency=True if due else None)
     if not due and not (past and live_cells):
         _were_to_bridge(w, rows, proposals)                    # (R37) out of a door room before the moon
@@ -825,7 +877,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
             # (0.105.115 item18) the change close: anyone not inside yet is moved in now.
             # (0.105.119 item34) and well before it: moved in at the first call of the
             # lead (F, 25 Nov: Besmar moved in the last minutes, was out at the change)
-            close = moon_change_close(_l(w.get("changes")), w.get("moon_phase"), wcfg)
+            close = (ms["close"] if ms is not None and ms["phase"] is not None else
+                     moon_change_close(_l(w.get("changes")), w.get("moon_phase"), wcfg))
             act["move_in"] = True
             sw.expect("moon_cell", {"type": "moon_cell", "move_in": True})    # record() books the lock
             proposals.append(Proposal("moon_cell", act,

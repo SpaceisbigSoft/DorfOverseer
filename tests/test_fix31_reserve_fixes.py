@@ -37,7 +37,7 @@ from harness import test, finish, skip  # noqa: E402
 from lua_modules_util import module_src, bridge_part_src  # noqa: E402
 from planner import PLANNER_CONFIG, Memory, plan, select, record  # noqa: E402
 from planner_core import Proposal, TICKS_PER_DAY, TICKS_PER_YEAR  # noqa: E402
-from planner_moods import _mood_reserve_rule, RESERVE_BATCH  # noqa: E402
+from planner_moods import _mood_reserve_rule, note_reserve_order, RESERVE_BATCH  # noqa: E402
 from planner_army import _flask_rule  # noqa: E402
 
 try:
@@ -47,6 +47,10 @@ except ImportError:
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 CFG = PLANNER_CONFIG
+
+# (0.105.152 moods) this file holds the reserves as they were before the standing kit, which is what
+# `moods_on` False must still give; the kit's own numbers: tests/test_106_moods.py
+CFG["moods_on"] = False
 
 
 def _const(path: str, name: str) -> str:
@@ -65,7 +69,10 @@ def base() -> dict:
 
 def reserve(s, memory=None):
     props, notes = [], []
-    _mood_reserve_rule(s, memory if memory is not None else Memory(), CFG, props, notes)
+    m = memory if memory is not None else Memory()
+    _mood_reserve_rule(s, m, CFG, props, notes)
+    for p in props:                                   # placed: record() books what each is judged against
+        note_reserve_order(p, {"ok": True}, s, m)
     return props, notes
 
 

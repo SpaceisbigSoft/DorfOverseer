@@ -93,6 +93,7 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
     them or the gate. True when a gate is being unstuck (the gate watcher
     isn't armed that cycle)."""
     from planner_gate_rescue import outside_rescue, top_step as _top_step   # (item11)
+    from planner_gates_open import cure_failed      # (0.105.153) the game's split watch gave it up
     pieces = split_pieces(s)
     rows_by = stuck_rows(s)
     if not pieces and not rows_by:
@@ -164,6 +165,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
                 step = last_step                 # refused (a reason given): the same step again
             elif still and since >= step_ticks:
                 step = last_step + 1
+            if last_step < 3 and cure_failed(pc, cfg):
+                step = 3                         # (0.105.153) pulled shut and open for nothing already: taken down now
             why = (f"{len(rows)} citizen(s) can't get back in ({', '.join(str(r.get('name') or 'a dwarf') for r in rows[:3])}"
                    + (f" and {len(rows) - 3} more" if len(rows) > 3 else "")
                    + f"): {name} reads open, but the game's walk map holds it shut")
@@ -199,6 +202,8 @@ def _gate_stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, o
                 step = last_step
             elif last_step < 3 and since >= step_ticks and rec.get("split_after") is not False:
                 step = last_step + 1
+            if last_step < 3 and cure_failed(pc, cfg):
+                step = 3
             if step in (2, 3) and siege:
                 notes.append(f"the fort is sealed in at {name}, but "
                              + (f"{reach} enemy(ies) can reach the dwarves" if reach else "the gate watcher is armed")
@@ -339,6 +344,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     line; refused `way_in_max_refusals` times, the AI goes on trying every
     8 days (it never stops for the player)."""
     status = status if isinstance(status, dict) else {}
+    from planner_gates_open import up_tree          # (0.105.153) no stair brings one down a tree
     ent = _d(s.get("entrances"))
     done = gate_exhausted(s, memory, cfg)
     explained, given_up = set(), set()
@@ -349,7 +355,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     rows = [r for r in _l(ent.get("stranded")) if isinstance(r, dict) and id(r) not in explained
             and (id(r) in given_up or ((r.get("cause") == "no_path" or player_gate_row(r))
                                        and (r.get("out_ticks") or 0) >= after))
-            and not r.get("in_cavern")
+            and not r.get("in_cavern") and not up_tree(r, cfg)
             and all(isinstance(r.get(k), int) for k in ("x", "y", "z"))]
     if len(rows) < max(1, int(cfg.get("way_in_min_stranded", 1))):
         status["when"] = (f"once they've been out {int(cfg.get('way_in_after_days', 2))} day(s) "
@@ -748,6 +754,7 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
     # shut while it is within `one_enemy_gate_tiles`, the citizens let in by
     # another gate far from it (planner_holdfast)
     from planner_holdfast import one_enemy_hold, other_gate as far_gate
+    from planner_gates_open import tree_notes, with_spot     # (0.105.153)
     # (open_entrance keeps the watcher armed, which shuts it again at the
     # gates' close distance: each gate is judged at that; the hold's own
     # distance is for open_gates, which disarms it, and for the other gate)
@@ -806,7 +813,7 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                 if alt is not None and alt["id"] not in opening_ids and alt["id"] not in alt_done:
                     alt_done.add(alt["id"])
                     # (0.105.47) let in by another gate, far from the enemy
-                    proposals.append(Proposal("stranded", {"type": "open_entrance", "id": alt["id"]},
+                    proposals.append(Proposal("stranded", with_spot({"type": "open_entrance", "id": alt["id"]}, alt, cfg),
                                               f"{len(rs)} citizen(s) shut outside for {days(rs)} at the gate at {at} "
                                               f"({', '.join(where(r) for r in rs[:3])}), an enemy {near} tiles from "
                                               f"it: open the gate at x{alt.get('x')} y{alt.get('y')} instead, far "
@@ -816,7 +823,7 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                              f"({', '.join(where(r) for r in rs[:3])}), an enemy {near} tiles from it: the AI keeps "
                              "it shut and opens it for them once the enemy is farther off")
                 continue
-            act = {"type": "open_entrance", "id": eid}
+            act = with_spot({"type": "open_entrance", "id": eid}, e, cfg)
             if e.get("kind") == "cavern" or any(r.get("in_cavern") for r in rs):
                 act["cavern_ok"] = True
             _stranded_relook(memory, Proposal("stranded", act, "", 0), s, cfg)
@@ -913,6 +920,7 @@ def _stranded_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None
                      "it once it knows it")
         if memory is not None:
             memory.rescan_entrances = True
+    nopath = tree_notes(nopath, notes, cfg, where, days)
     if nopath:
         way = way_new or (_way_in_doing(s, memory, second=False) if memory is not None else "")
         head = (f"{len(nopath)} citizen(s) stranded outside for {days(nopath)} with no way back in "

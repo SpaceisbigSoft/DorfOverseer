@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, pull, DAY_TICKS = U, key, unkey, pull, DAY_TICKS   -- (13e) the hub's and earlier parts' locals
 
@@ -389,6 +389,10 @@ function stranded_citizens()
             STRANDED_SINCE[u.id] = STRANDED_SINCE[u.id] or now
             local g = wgroup(p.x, p.y, p.z)
             local cause, w, stuck = stranded_cause(g, interior and interior.group or nil, ways, splits)
+            -- (0.105.153) out for a while and on no walkable ground (up a tree, in
+            -- the water): no walk group, so no way in either (was not reported)
+            local F = gates_feat()
+            if F and not cause and g == 0 and now - STRANDED_SINCE[u.id] >= 200 then cause = 'no_path' end
             if cause then
                 total = total + 1
                 if #list < STRANDED_MAX then
@@ -397,6 +401,10 @@ function stranded_citizens()
                                  out_ticks = t, out_days = t // DAY_TICKS, group = g}
                     if on_cavern_tile(p) then row.in_cavern = true end
                     if stuck then row.stuck_gate = stuck.id end           -- (0.105.32)
+                    if F and cause == 'no_path' then
+                        local okp, how = pcall(F.perch, _ENV, p, g)
+                        row.perch = okp and how or nil
+                    end
                     local near = math.huge
                     for _, d in ipairs(vis) do
                         near = math.min(near, math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))

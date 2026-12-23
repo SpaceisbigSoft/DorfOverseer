@@ -126,7 +126,8 @@ def _():
     r["by_ai"] = True
     props, notes = [], []
     pg._stranded_rule(s, CFG, props, notes, Memory())
-    assert [p.action for p in props if p.rule == "stranded"] == [{"type": "open_entrance", "id": 4,
+    assert [{k: v for k, v in p.action.items() if k != "entrance_spot"}
+            for p in props if p.rule == "stranded"] == [{"type": "open_entrance", "id": 4,
                                                                   "cavern_ok": True}], props
 
 
@@ -338,13 +339,18 @@ def berserk_sends(s, m):
     return [p for p in props if p.rule == "squad_attack"], notes
 
 
-@test("bug 5: a weak squad already on the berserk dwarf isn't re-sent; one sent isn't re-sent within the cooldown")
+# (0.106, the owner) our own berserk dwarf is never attacked: the sends are proven on a
+# citizen changed into a werebeast, and on two armed of two (too few to fight, all armed)
+@test("bug 5: a weak squad already on the changed citizen isn't re-sent; one sent isn't re-sent within the cooldown")
 def _():
-    s = berserk_state()
+    for armed, members in ((1, 8), (2, 2), (8, 8)):
+        sent, _n = berserk_sends(berserk_state(armed=armed, members=members), Memory())
+        assert not sent, sent                      # a plain berserk dwarf: nobody, ever
+    s = berserk_state(changed=True, armed=2, members=2)
     s["military"]["squads"][0].update(ai_orders=1, kill_ids=[900])
     sent, notes = berserk_sends(s, Memory())
     assert not sent and any("is after them" in n for n in notes), (sent, notes)
-    s = berserk_state()
+    s = berserk_state(changed=True, armed=2, members=2)
     m = Memory()
     sent, _n = berserk_sends(s, m)
     assert [p.action for p in sent] == [{"type": "squad_orders", "squad_id": 11, "kill": [900]}] and sent[0].guard
@@ -367,7 +373,7 @@ def _():
 
 @test("bug 5: the loop guard counts the berserk sends (guard), and still not other squad_attack")
 def _():
-    s = berserk_state()
+    s = berserk_state(changed=True, armed=2, members=2)
     m = Memory()
     sent, _n = berserk_sends(s, m)
     now = abs_tick(s)

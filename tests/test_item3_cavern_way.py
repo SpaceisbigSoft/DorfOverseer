@@ -86,7 +86,7 @@ def _():
     cat = lua("ai-bridge-catalog.lua")
     assert "cavern_way = function(a)" in cat and "reqscript('ai-cavern-way')" in cat
     assert "'cavern_way',     -- (item3)" in cat
-    assert "cavern_way = 'release_only'" in cat
+    assert "cavern_way = 'release_only'" in lua("ai-bridge-halted.lua")
     sec = lua("ai-bridge-sections.lua")
     assert "cavern_way = function() return safe(function() return reqscript('ai-cavern-way').report(get_layers())" in sec
     pulse = sec[sec.index("PULSE_SECTIONS = {"):]
@@ -197,7 +197,8 @@ def _():
 @test("build: each next step proposed; a step under way (digging, linking...) waits; a danger shuts an open gate")
 def _():
     for st in ("dig", "lever", "hatch", "link", "breach", "door"):
-        props, _ = run(state(way(state=st, gate=None)))
+        # (0.106 caverns) the breach only with every other way surveyed and shut
+        props, _ = run(state(way(state=st, gate=None, ways={"complete": True, "closed": True, "n_open": 0})))
         assert [p.action.get("step") for p in props] == ["build"], (st, props)
     for st in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
         assert not run(state(way(state=st, gate=None)))[0], st

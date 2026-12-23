@@ -815,7 +815,8 @@ def _():
     import re
     lua = "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "lua").glob("ai-bridge*.lua")))
     acts = set(re.findall(r"(\w+)\s*=\s*act_\w+", lua)) | set(re.findall(r"^\s+(\w+) = function\(a\)", lua, re.M))
-    missing = set(overseer.SHORT_WORDS) - acts
+    import features                                 # (0.106) the feature files' own actions live in ai-feat-*.lua
+    missing = set(overseer.SHORT_WORDS) - acts - set(features.ADDED.get("words", {}))
     # (only G6's three new actions may be missing from the bridge, before the merge)
     assert missing <= set(want), missing
 

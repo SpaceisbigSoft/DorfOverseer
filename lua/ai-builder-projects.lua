@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 
@@ -762,7 +762,8 @@ function start_project(params, now, dry_run)
         bowyer_shop = bowyer_shop and n < MOOD_SHOP_OPEN_MAX
         mood_shop = mood_shop or bowyer_shop
     end
-    if not mood_shop and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0)) then
+    if not mood_shop and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
+        + (kind == 'were_cells' and 2 or 0) then
         return {ok = false, rejected = true,
                 error = ('already %d unfinished building projects'):format(#open)}
     end

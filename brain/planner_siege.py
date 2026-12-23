@@ -93,8 +93,8 @@ SIEGE_CONFIG = {
     "caravan_guard_tiles": 12,          # a hostile this near a merchant: the caravan is under attack
     "wild_near_tiles": 15,              # a hostile wild animal this near a dwarf outside is hunted
     "wild_reach_tiles": 25,             # ...or this near any dwarf it can walk to
-    "wild_big_size": 2000000,           # a body this big (a dwarf is ~60,000) is hunted only by...
-    # (0.105.48, K1) was 12, under every armed squad of both forts (filtered nothing): a 2,000,000
+    "wild_big_size": 200000,            # a body this big (a dwarf is ~6,000 as DF counts it) is hunted only by...
+    # (0.105.48, K1) was 12, under every armed squad of both forts (filtered nothing): a 200,000
     # body scores ~20 (planner_military.threat_power), and squads go at fight_ratio (2) times that
     "wild_big_power": 40,               # ...a squad of this power (lua/ai-military squad_power)
     # cooldowns (select(): <rule>_cooldown_ticks)

@@ -8,7 +8,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-duty is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, gear, save_shelter_marks, order_tick, is_guard_order, is_ai_order = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.report_units, MILITARY_PART_LOCALS.gear, MILITARY_PART_LOCALS.save_shelter_marks, MILITARY_PART_LOCALS.order_tick, MILITARY_PART_LOCALS.is_guard_order, MILITARY_PART_LOCALS.is_ai_order   -- (r8) the hub's locals
 
@@ -25,13 +25,58 @@ function set_routine(squad_id, name)
     return {ok = false, rejected = true, error = 'no schedule named ' .. tostring(name)}
 end
 
+-- (0.106) One of the fort's own gone insane: never a target, whatever else they
+-- are (the owner's rule; no switch). The insane are no citizens to DFHack's
+-- isCitizen without its second argument. A mood that can't be read counts as insane.
+INSANE_MOODS = {'Melancholy', 'Raving', 'Berserk', 'Traumatized'}
+
+function insane_own(u)
+    local U = dfhack.units
+    local mad = false
+    local okm = pcall(function()
+        for _, m in ipairs(INSANE_MOODS) do
+            if df.mood_type[m] ~= nil and u.mood == df.mood_type[m] then mad = true end
+        end
+    end)
+    if okm and not mad then return false end
+    for _, f in ipairs({function() return U.isCitizen(u, true) end, function() return U.isOwnGroup(u) end,
+                        function() return u.civ_id ~= nil and u.civ_id == df.global.plotinfo.civ_id end}) do
+        local ok, own = pcall(f)
+        if ok and own then return true end
+    end
+    return false
+end
+
+-- (0.106) a berserk dwarf of the fort's within reach of a post: the soldiers
+-- standing there would kill them
+STATION_CLEAR = 3
+
+function berserk_at(x, y, z)
+    local found = false
+    pcall(function()
+        for _, u in ipairs(df.global.world.units.active) do
+            -- each on its own: one that can't be read hides no other
+            local ok, near = pcall(function()
+                return u.pos.z == z and math.abs(u.pos.x - x) <= STATION_CLEAR and math.abs(u.pos.y - y) <= STATION_CLEAR
+                    and not dfhack.units.isDead(u) and insane_own(u)
+            end)
+            if ok and near then
+                local okm, mood = pcall(function() return u.mood end)
+                if not okm or mood == df.mood_type.Berserk then found = true break end
+            end
+        end
+    end)
+    return found
+end
+
 -- (0.100, security pass) whom a kill order may name: what the report calls a
--- threat (DFHack's isDanger, or an invader) or a dwarf gone berserk, never a
--- merchant, a diplomat, a tame animal or a sane citizen. The rules only send
+-- threat (DFHack's isDanger, or an invader) or an outsider gone berserk, never a
+-- merchant, a diplomat, a tame animal or a citizen, sane or (0.106) insane. The rules only send
 -- these; this keeps a bad id from turning a squad on the fort.
 function kill_target_ok(u)
     local U = dfhack.units
     local function is(f) local ok, v = pcall(f, u); return ok and v end
+    if insane_own(u) then return false end
     if u.mood == df.mood_type.Berserk then return true end
     -- (0.104.140) a citizen changed into a beast (a werebeast) for now
     local okc, changed = pcall(function()
@@ -88,7 +133,10 @@ end
 
 -- Kill orders against the given units (only ones actually on the map), or
 -- clear the orders the AI gave before. The player's own orders are kept.
-function orders(squad_id, kill, clear)
+-- (0.106 muster) stay_at {x, y, z}: the soldiers without a weapon in hand stay
+-- inside by an order of their own (ai-feat-muster); when they can't be kept,
+-- the squad is not sent.
+function orders(squad_id, kill, clear, stay_at)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     -- (0.105.24) off the soldiers' own order lists too (drop_orders)
@@ -124,15 +172,32 @@ function orders(squad_id, kill, clear)
     if n == 0 then
         o:delete()
         return {ok = false, rejected = true, refused = refused,
-                error = refused > 0 and 'none of those units is a threat (a dangerous creature, an invader or a berserk dwarf)'
+                error = refused > 0 and 'none of those units is a threat (a dangerous creature or an invader; the fort\'s insane are never killed)'
                     or 'none of those units is on the map and alive'}
     end
+    local stays
+    if type(stay_at) == 'table' and tonumber(stay_at.x) and tonumber(stay_at.y) and tonumber(stay_at.z) then
+        local okm, r, why = pcall(function() return reqscript('ai-feat-muster').stays_for(sq, squad_id, stay_at) end)
+        if not okm or not r then
+            o:delete()
+            return {ok = false, rejected = true,
+                    error = 'its unarmed soldiers cannot be kept inside: ' .. tostring(okm and why or r):sub(1, 160)}
+        end
+        stays = r
+    end
     local removed = drop()
+    local stay_error
+    if stays then
+        -- after the drop: it takes the soldiers' own copies of the old station order off too.
+        -- Nothing is refused from here on: a squad is never left with no order at all
+        local okp, put, why = pcall(stays.put)
+        if not okp or not put then stay_error = tostring(okp and why or put):sub(1, 160) end
+    end
     o.title = AI_ORDER_TITLE
     -- stamped with today's date where the order has one (DF ages orders)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
-    return {ok = true, targets = n, replaced = removed}
+    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil, stay_error = stay_error}
 end
 
 -- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one
@@ -633,6 +698,9 @@ function station(squad_id, x, y, z, dry_run)
         return shape ~= 'WALL' and shape ~= 'EMPTY' and shape ~= 'NONE' and dfhack.maps.getWalkableGroup({x = x, y = y, z = z}) ~= 0
     end)
     if not (okw and walk) then return {ok = false, rejected = true, error = ('x%d y%d z%d is no place to stand'):format(x, y, z)} end
+    if berserk_at(x, y, z) then
+        return {ok = false, rejected = true, error = 'a berserk dwarf of the fort is at that spot: no squad is posted at them'}
+    end
     for _, o in ipairs(sq.orders) do
         if not is_ai_order(o, squad_id) then return {ok = false, rejected = true, error = 'the squad is on your orders'} end
         local st = station_of(o, squad_id)

@@ -8,7 +8,7 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-layouts-kinds is a part of ai-layouts; run ai-layouts') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-kinds'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-kinds'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local clamp, new_layout, dig_rect, dig_rect_except, mark, corners_of, add, rot_rect, virtual_slot, hall_open, own_pillar, hall_statues, hall_close, finish = PART_LOCALS.clamp, PART_LOCALS.new_layout, PART_LOCALS.dig_rect, PART_LOCALS.dig_rect_except, PART_LOCALS.mark, PART_LOCALS.corners_of, PART_LOCALS.add, PART_LOCALS.rot_rect, PART_LOCALS.virtual_slot, PART_LOCALS.hall_open, PART_LOCALS.own_pillar, PART_LOCALS.hall_statues, PART_LOCALS.hall_close, PART_LOCALS.finish   -- (r9) the hub's and earlier parts' locals
 
@@ -325,37 +325,23 @@ end
 -- A plain corridor (no cross or ring arms): the lever stays in front.
 -- (R37 item2) No bed: the changed beast smashes it, and F (5 Dec) parked
 -- the level 30 days on "Bed:2" and finished it with 2 pieces unbuilt.
--- Only what holds it, bridge and lever first (L.build's order is the
--- placing order), then (R37 item3) a cage trap (one mechanism; the beast
--- form is TRAPAVOID, but it is often caught as it turns back, and so is
--- an unconscious victim) on the corridor tile in front of the cell's
--- other column: never the lever's or the bridge's tile, and the tile on
--- the bridge's other side (the corridor tile before the cell) is left
--- free, so the cursed one walks onto the bridge past no building at all
--- (the fort's own never spring its traps). rooms_at: werecageN.
+-- Only what holds it: bridge and lever. (0.106 weres) The cage trap R37 put
+-- beside the lever is gone: it wanted a mechanism and an empty cage the
+-- cells' own links were waiting for, and kept the level open for them. Older
+-- levels keep theirs (ai-werecells still reads werecageN).
 function were_cells(p)
     local n = clamp(p.cells, 1, 8)
     local L = new_layout('were_cells', p)
     local slots = corridor_rooms(L, n, 2)
-    local cage_traps = 0
     for i, s in ipairs(slots) do
         local out_y = s.side == 'N' and s.door.y + 1 or s.door.y - 1
         add(L, 'build', s.door.x, s.door.y, s.side == 'N' and 'gw(1x1)' or 'gx(1x1)', 'Bridge')
         add(L, 'build', s.door.x, out_y, 'Tl', 'Lever')
-        local traps = 0
-        for x = s.x, s.x + s.size - 1 do
-            if x ~= s.door.x and traps < 2 then
-                add(L, 'build', x, out_y, 'Tc', 'CageTrap')
-                add(L, 'rooms_at', x, out_y, 'werecage' .. i)
-                traps = traps + 1
-            end
-        end
-        cage_traps = cage_traps + traps
         add(L, 'rooms_at', s.x, s.y, ('were%d(%dx%d)'):format(i, s.size, s.size))
         add(L, 'rooms_at', s.door.x, s.door.y, 'werebridge' .. i)
         add(L, 'rooms_at', s.door.x, out_y, 'werelever' .. i)
     end
-    L.summary = {cells = #slots, cage_traps = cage_traps}
+    L.summary = {cells = #slots}
     return finish(L)
 end
 

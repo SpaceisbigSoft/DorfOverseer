@@ -112,7 +112,10 @@ def _():
     del s["stocks"]["leather_free"]                       # an older bridge
     assert PM.mood_reserve_counts(s)["leather"] == 4
     s["orders"] = [ai_order(625, "leather_waterskin", 2)]
-    room = PM.reserve_room(s, CFG)["leather_quiver"]
+    # (0.105.152 moods) the standing kit keeps 5 from 40 citizens; off, the old reserve
+    import planner_mood_kit as MK
+    assert PM.reserve_room(s, CFG)["leather_quiver"][0] == 4 - 2 - MK.kit_want(s, CFG, "leather", 2)
+    room = PM.reserve_room(s, dict(CFG, moods_on=False))["leather_quiver"]
     assert room[0] == 4 - 2 - CFG["reserve_leather"] and "claimed" in room[1], room
     allowed, held = select([order("arms", "leather_quiver", 2)], s, Memory())
     assert not allowed and any("would use up" in h for h in held), held
@@ -216,6 +219,13 @@ def _():
 
 # ---- (4) shear / spin fruitless counter --------------------------------------------------------
 
+def placed_reserve(s, m, props, notes):
+    """The reserve rule, each order taken by the bridge (record books what it is judged against)."""
+    PM._mood_reserve_rule(s, m, CFG, props, notes)
+    for p in props:
+        PM.note_reserve_order(p, {"ok": True}, s, m)
+
+
 def yarn_fort(cloth: int) -> dict:
     s = fort()
     s["supplies"]["cloth_kinds"]["yarn"] = cloth
@@ -235,7 +245,7 @@ def _():
     placed, said = 0, []
     for _ in range(8):                                    # each order done, no yarn ever seen
         props, notes = [], []
-        PM._mood_reserve_rule(s, m, CFG, props, notes)
+        placed_reserve(s, m, props, notes)
         placed += sum(1 for p in props if p.action.get("recipe") == "spin_thread")
         said += notes
         s["date"]["tick"] += 100
@@ -246,7 +256,7 @@ def _():
     assert Memory.from_dict(m.to_dict()).reserve_process == m.reserve_process
     s["date"]["tick"] += 29 * TICKS_PER_DAY
     props = []
-    PM._mood_reserve_rule(s, m, CFG, props, [])
+    placed_reserve(s, m, props, [])
     assert "spin_thread" in [p.action.get("recipe") for p in props], props
 
 
@@ -259,7 +269,7 @@ def _():
     s = yarn_fort(want)
     for i in range(6):
         props = []
-        PM._mood_reserve_rule(s, m, CFG, props, [])
+        placed_reserve(s, m, props, [])
         s["supplies"]["cloth_kinds"]["yarn"] = want       # the woven cloth used up elsewhere
         s["supplies"]["thread_kinds"]["yarn"] = 0
         s["date"]["tick"] += 100

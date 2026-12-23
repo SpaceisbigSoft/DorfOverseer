@@ -6,9 +6,9 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-trade-screen is a part of ai-trade; run ai-trade') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-trade-screen'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-trade-screen'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, report_units, depot, GOOD_TYPE, is_artifact, goods, trade_screen, perceived, ready, clear = PART_LOCALS.U, PART_LOCALS.report_units, PART_LOCALS.depot, PART_LOCALS.GOOD_TYPE, PART_LOCALS.is_artifact, PART_LOCALS.goods, PART_LOCALS.trade_screen, PART_LOCALS.perceived, PART_LOCALS.ready, PART_LOCALS.clear   -- (r9) the hub's locals
+local U, report_units, depot, GOOD_TYPE, is_artifact, goods, trade_screen, perceived, ready, clear, ban_check = PART_LOCALS.U, PART_LOCALS.report_units, PART_LOCALS.depot, PART_LOCALS.GOOD_TYPE, PART_LOCALS.is_artifact, PART_LOCALS.goods, PART_LOCALS.trade_screen, PART_LOCALS.perceived, PART_LOCALS.ready, PART_LOCALS.clear, PART_LOCALS.ban_check   -- (r9) the hub's locals
 
 -- --- pressing the screen's buttons --------------------------------------------------
 
@@ -234,7 +234,9 @@ end
 -- Press the Trade button on the open screen (where calibrate put it). It
 -- refuses unless something is ticked on both sides; afterwards it reads the
 -- merchants' answer (DF's talk line) and whether the ticked goods left.
-function press(name, txt)
+-- (0.106) With trade terms set, an offer the merchants refuse is made again at
+-- a better margin (press_again below): `hold` keeps the screen open for it.
+local function press_once(name, txt, hold)
     name = name or 'Trade'
     local trade = trade_screen()
     if not trade.open then return {ok = false, rejected = true, error = 'the trade screen is not open'} end
@@ -299,20 +301,26 @@ function press(name, txt)
     local counter
     if talk == 'CounterOffer' or trade.counter_offer then
         local mer, extra, value, only_crafts = trade.mer, {}, 0, true
+        local F = trade_terms()
+        local banned = F and ban_check()
         for i = 0, #trade.goodflag[FORT] - 1 do
             if trade.goodflag[FORT][i].selected and not fort_before[i] then
                 local it = trade.good[FORT][i]
                 table.insert(extra, i)
                 value = value + perceived(it, mer)
-                if not (GOOD_TYPE[it:getType()] and trade_material(it)) or is_artifact(it) then
+                local ours = GOOD_TYPE[it:getType()] and trade_material(it) or false
+                -- (0.106) nor a banned good, nor wood to elves
+                if F then ours = ours and F.may_give(it, ours, F.objects_to(mer)) and not banned(it) end
+                if not ours or is_artifact(it) then
                     only_crafts = false     -- (0.100) an artifact asked for: the counter-offer isn't taken
                 end
             end
         end
         local buy, give = ticked_value(trade, MERCHANT), ticked_value(trade, FORT) - value
         counter = {items = #extra, value = value, only_crafts = only_crafts, buy = buy, give = give}
-        if #extra > 0 and only_crafts and value <= buy / 2 + 30 then
-            if buy > 0 then save_margin((give + value) / buy * 1.05) end
+        if #extra > 0 and only_crafts and value <= buy / 2 + 30
+                and (not F or (buy > 0 and F.fair(give + value, buy, F.TERMS.cap))) then
+            if buy > 0 and not trade_terms() then save_margin((give + value) / buy * 1.05) end   -- (0.106) else the brain's
             pcall(function() trade.counter_offer = false end)
             without_confirm('trade-confirm-trade', click, x, y)
             talk = df.talk_line_type[trade.talkline] or tostring(trade.talkline)
@@ -355,7 +363,10 @@ function press(name, txt)
     -- DFHack's "leave the screen?" question wouldn't come up anyway)
     local closed
     local heavy = WEIGHT_REPLIES[talk] == true and not traded
-    if (traded or moved or talk ~= 'NONE') and not heavy then
+    local F = trade_terms()                  -- (0.106)
+    local refused = F ~= nil and F.was_refused(talk, traded, counter) or false
+    local held = refused and hold == true and not F.FINAL[talk]
+    if (traded or moved or talk ~= 'NONE') and not heavy and not held then
         without_confirm('trade-cancel', function()
             require('gui').simulateInput(dfhack.gui.getDFViewscreen(true), 'LEAVESCREEN')
         end)
@@ -365,17 +376,61 @@ function press(name, txt)
     -- (a click that got no answer at all, e.g. a dialog in the way, isn't a refusal)
     -- (0.105.48, K9) the screen closed after the press: this caravan done for the
     -- visit (before, a miss on Greet closed it unmarked: open, press, close each cycle)
-    if not heavy and (traded or moved or (talk ~= 'NONE' and talk ~= 'Greet' and talk ~= 'HarshGreet') or closed) then
+    if not heavy and not held and (traded or moved or (talk ~= 'NONE' and talk ~= 'Greet' and talk ~= 'HarshGreet') or closed) then
         mark_done(trade.mer)
     end
     local wrong_line = WRONG_REPLIES[talk] == true
     return {ok = not wrong_line, pressed = name, at = {x, y}, answer = talk, answer_before = talk_before,
             traded = traded, traded_by = traded_by, moved = moved, too_heavy = heavy or nil,
+            refused = refused or nil, held = held or nil,
             bought_now = bought_n, sold_now = sold_n, screen_now = focus, guessed = (how == 'guess') or nil, how = how, verdict = verdict,
             error = wrong_line and ('the merchants answered "' .. tostring(talk) .. '": not a trade') or nil,
             counter = counter, closed = closed,
             counter_offer = trade.counter_offer or nil,
             before = before, after = after}
+end
+
+-- (0.106) Press Trade, and when the merchants refuse, tick the deal again at
+-- the next margin (ai-feat-trade RETRY_STEPS: 1.5, then 2.0, never past the
+-- terms' cap) and press again, in the same visit. The deal's own answer (the
+-- table deal() gave, LAST_DEAL.r) is kept up to date: what was ticked last,
+-- `tries` (each refused offer), and ok = false with `refused` when the
+-- merchants took none of them. Without terms: one press, as before.
+function press(name, txt)
+    local F, d = trade_terms(), LAST_DEAL
+    LAST_DEAL = nil                          -- only the deal just ticked, never an older one
+    if not F or not d then return press_once(name, txt) end
+    local left, tries = F.TERMS.retries, d.r.tries or {}
+    local function hold() return left > 0 and F.next_margin(d.r.margin, F.TERMS.cap) ~= nil end
+    local p = press_once(name, txt, hold())
+    while p.refused do
+        local okh, fails = pcall(function() return trade_screen().mer.haggle_fail_count end)
+        fails = okh and tonumber(fails) or 0
+        table.insert(tries, {margin = d.r.margin, answer = p.answer, buy_value = d.r.buy_value,
+                             give_value = d.r.give_value, haggle_fails = fails})
+        d.r.tries = tries
+        if not p.held or fails >= F.HAGGLE_MAX then break end
+        clear(trade_screen())
+        local r2 = deal(d.wants, F.next_margin(d.r.margin, F.TERMS.cap), false, txt, d.extra, d.max_weight)
+        if not r2.ok or r2.waiting then
+            tries[#tries].next_error = r2.error
+            break
+        end
+        for k in pairs(d.r) do d.r[k] = nil end
+        for k, v in pairs(r2) do d.r[k] = v end
+        d.r.tries = tries
+        LAST_DEAL = nil
+        left = left - 1
+        p = press_once(name, txt, hold())
+    end
+    if p.held and p.refused then p.closed = close_screen().closed end     -- marks the caravan done
+    p.held = nil
+    if p.refused then
+        d.r.ok, d.r.refused = false, true
+        d.r.error = ('the merchants refused the offer (%s) at %s times its price'):format(tostring(p.answer),
+                                                                                       tostring(tries[#tries].margin))
+    end
+    return p
 end
 
 -- (0.105.113 item10) after a Weight1/Weight2 answer (r: the deal's ticks,
@@ -395,6 +450,7 @@ function press_lighter(r, p, wants, margin, txt, extra)
         -- nothing heavier on the fort's side, or the merchants' patience wearing thin
         if net <= 0 or fails >= WEIGHT_HAGGLE_MAX then break end
         clear(trade_screen())
+        if trade_terms() then margin = math.max(margin or 0, r.margin or 0) end     -- (0.106) not under what was tried
         local r2 = deal(wants, margin, false, txt, extra, net * (WEIGHT_CUT[p.answer] or 0.5))
         if not r2.ok or r2.rejected or r2.waiting then
             tries[#tries].next_error = r2.error
@@ -406,6 +462,9 @@ function press_lighter(r, p, wants, margin, txt, extra)
     if p and p.too_heavy then
         local c = close_screen()          -- marks the caravan done
         p.closed = c.closed
+        if trade_terms() then                 -- (0.106) nothing traded is not ok
+            r.ok, r.refused, r.error = false, true, 'the merchants can\'t carry any offer the fort can make'
+        end
     end
     if #tries > 0 then r.weight_tries = tries end
     return r, p

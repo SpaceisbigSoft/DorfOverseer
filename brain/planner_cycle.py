@@ -399,4 +399,6 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 memory.gear_spare_since.pop("kit_gaps", None)
 
     _step(gear_seen)
+    import features                                             # (hooks) local: planner's names stay
+    notes += _step(features.note_cycle, s, memory, cfg, now) or []   # the feature files' bookkeeping, each on its own
     return notes

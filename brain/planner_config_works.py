@@ -79,14 +79,17 @@ PART = {
     "lone_intruder_max": 2,             # this many ordinary enemies already inside, or fewer: no shut gates for them
     "lone_intruder_alert_ticks": 600,   # ...and the alarm held for them at most half a day
     # (0.105.48, K1) threat triage (planner_core.reachable_threats): wildlife smaller than this
-    # (a dwarf is ~60,000; a falcon 129, a wolf ~50,000) never sounds the alarm or shuts the gates
-    "wildlife_alarm_size": 2000000,
+    # never sounds the alarm or shuts the gates. Sizes are the game's own (`size_cur`), a TENTH of the raws'
+    # BODY_SIZE: giant dingo raws 341,800, 9 real ones read 28,227-46,174; cave crocodile 600,000 -> 42,855-56,661;
+    # draltha 2,500,000 -> 250,646-278,751; titan 10,000,000 -> 1,000,000. So a dwarf ~6,000, a wolf ~4,000, an
+    # elephant ~500,000, a falcon 129. (0.106: was 2,000,000, the raws' number: not even a titan was that big)
+    "wildlife_alarm_size": 200000,
     # (0.105.51) ...but wildlife is small only alone or weak: `wild_pack_min` animals of
     # `wild_pack_member_size` or more that can reach the dwarves (C, winter 251: 9 giant dingoes
     # killed 10 of 14 with no alarm), one inside, two or more the free squads don't beat at
     # fight_ratio, or a lone one at grips with a dwarf and no squad that beats it: the alarm
     "wild_pack_min": 3,
-    "wild_pack_member_size": 10000,     # a dwarf ~60,000, a giant dingo ~30,000; a falcon 129, a kea ~400
+    "wild_pack_member_size": 2500,      # wolves (~4,000) and up; not a coyote, a kea or a falcon (0.106: was 10,000)
     # (0.105.48, K1) the "can reach" alarm's maximum time (War-hold: up 30 days for a falcon): after
     # this long with no enemy near a dwarf or inside, it comes down, and is not raised again for the
     # same enemies until one comes near or a new one comes

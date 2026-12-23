@@ -943,7 +943,7 @@ WERE_LIST_MAX = 60
 -- is linked) holds a changed werebeast; any other (a jail, bedroom, office, tomb,
 -- side cell: a door) is a fallback it breaks out of (BUILDINGDESTROYER:2)
 function cell_fallback(c)
-    return type(c) == 'table' and c.kind ~= nil and c.kind ~= 'were' and c.kind ~= 'were_open'
+    return type(c) == 'table' and c.kind ~= nil and c.kind ~= 'were' and c.kind ~= 'were_open' and c.kind ~= 'vault'
 end
 
 -- (R37) a cell's place {x, y, z}: the middle of its box (a were cell's key, a
@@ -954,6 +954,34 @@ local function cell_pos(c)
         return z and {x = (z.x1 + z.x2) // 2, y = (z.y1 + z.y2) // 2, z = z.z} or nil
     end)
     return ok and p or nil
+end
+
+-- (0.106 weres) up to GUARD_BACK steps from the door along free floor, not on
+-- the tile beside it: who stands there is bitten first (F, 5 Dec: 4 of the 6
+-- later cursed were soldiers sent in). No such way: the tile beside it.
+GUARD_BACK = 4
+function guard_back(p, dx, dy)
+    local seen, ring, best = {[dx .. ',' .. dy] = true, [p.x .. ',' .. p.y] = true}, {p}, p
+    pcall(function()
+        for _ = 1, GUARD_BACK - 1 do
+            local nxt = {}
+            for _, q in ipairs(ring) do
+                for _, d in ipairs({{0, -1}, {0, 1}, {-1, 0}, {1, 0}}) do
+                    local x, y = q.x + d[1], q.y + d[2]
+                    local k, pos = x .. ',' .. y, xyz2pos(x, y, p.z)
+                    if not seen[k] and dfhack.maps.getWalkableGroup(pos) ~= 0
+                            and dfhack.maps.getWalkableGroup(pos) == dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z))
+                            and not dfhack.buildings.findAtTile(pos) then
+                        table.insert(nxt, {x = x, y = y, z = p.z})
+                    end
+                    seen[k] = true
+                end
+            end
+            if #nxt == 0 then break end
+            ring, best = nxt, nxt[1]
+        end
+    end)
+    return best
 end
 
 -- (R37 merge) where a guard can stand: a walkable tile next to the cell's door,
@@ -971,7 +999,7 @@ local function guard_pos(c)
                         local gx, gy = x + d[1], y + d[2]
                         if not inbox(gx, gy) and dfhack.maps.getWalkableGroup(xyz2pos(gx, gy, z.z)) ~= 0
                                 and not dfhack.buildings.findAtTile(xyz2pos(gx, gy, z.z)) then
-                            return {x = gx, y = gy, z = z.z}
+                            return guard_back({x = gx, y = gy, z = z.z}, x, y)
                         end
                     end
                 end
@@ -1157,7 +1185,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 PARTS = {'survey', 'actions', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-threats'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-threats'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

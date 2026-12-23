@@ -315,8 +315,9 @@ end
 function cause(G)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
-    local okv, vis = pcall(G.visible_dangers)
+    local okv, vis, unread = pcall(G.visible_dangers)
     if not okv or type(vis) ~= 'table' then vis, out.unknown = {}, true end
+    if type(unread) == 'number' and unread > 0 and G.gates_feat and G.gates_feat() then out.unknown = true end   -- (0.105.153)
     local nearest = math.huge
     for _, d in ipairs(vis) do
         out.seen = out.seen + 1
@@ -418,12 +419,35 @@ function open_way(id, o)
         return {ok = false, rejected = true, error = 'map the entrances first'}
     end
     local GT = G.GATES
-    local e = find_entrance(GT, id)
+    -- (0.105.153) ai-feat-gates: the entrance by its spot, and dangers or
+    -- distances that can't be read refuse (they counted as none)
+    local F = G.gates_feat and G.gates_feat() or nil
+    local e
+    if F then
+        local no
+        e, no = F.entrance_for(id, o.spot)
+        if not e then return no end
+        id = e.id
+    else
+        e = find_entrance(GT, id)
+    end
     if not e then return {ok = false, rejected = true, error = 'no entrance ' .. tostring(id)} end
     if e.kind == 'cavern' then
         return {ok = false, rejected = true, error = 'a cavern entrance is not a way off the map'}
     end
     local okv, vis = pcall(G.visible_dangers)
+    if F then
+        local why
+        vis, why = F.read_dangers()
+        for _, d in ipairs(vis or {}) do
+            local okd, dd = pcall(G.distance_to, e, d.pos)
+            if not okd or type(dd) ~= 'number' then vis, why = nil, 'the distance to the gate could not be read' break end
+        end
+        if not vis then
+            return {ok = false, rejected = true, waiting = true, unknown = true, error = why .. ': not opened, looked at again soon'}
+        end
+        okv = true
+    end
     local nearest = math.huge
     for _, d in ipairs(okv and vis or {}) do
         if d.great and not o.leaving then
@@ -455,7 +479,7 @@ function open_way(id, o)
     end
     local okl, levers = pcall(G.lever_links)
     levers = okl and levers or {}
-    local pulled = {}
+    local pulled, later = {}, {}
     for _, g in ipairs(pieces_of(e)) do
         local okb, b = pcall(df.building.find, g.id)
         local st = okb and b and piece_now(g, b) or nil
@@ -475,13 +499,16 @@ function open_way(id, o)
                     -- civilians burrowed; or open_all's own) is no wait: the
                     -- instant pull takes it away first (pull_instant)
                     if o.instant and not st.moving then pending = false end
-                    local okoc, occ = pcall(G.bridge_occupied, b)
+                    -- (0.106) judged as the watcher's own pull is: also one beside it or
+                    -- about to step on it (a pull at once came down on them)
+                    local okoc, occ = pcall(G.bridge_hold, b, false)
                     if busy or (okq and pending) then
                         out.waiting = out.waiting + 1
                         table.insert(out.did, where .. ': already moving or a pull is on its way')
-                    elseif okoc and occ then
+                    elseif not okoc or occ then
                         out.waiting = out.waiting + 1
-                        table.insert(out.did, where .. ': someone stands where it comes down')
+                        table.insert(out.did, where .. ': someone stands where it comes down, or is about to')
+                        if o.leaving and not o.dry_run then table.insert(later, g.id) end
                     elseif o.dry_run then
                         table.insert(out.did, ('would pull lever %d%s to lower %s'):format(lid,
                             o.instant and ' at once' or '', where))
@@ -509,6 +536,7 @@ function open_way(id, o)
                             if okp and done then
                                 out.opened = out.opened + 1
                                 table.insert(out.did, ('lever %d pulled at once (%s)'):format(lid, where))
+                                if G.watch_open then pcall(G.watch_open, g, b) end    -- (0.105.153) its two sides looked at after
                             else
                                 out.waiting = out.waiting + 1
                                 table.insert(out.did, ('lever %d would not be pulled (%s)'):format(lid, where))
@@ -544,6 +572,13 @@ function open_way(id, o)
                                            x = g.x or b.x1, y = g.y or b.y1, z = g.z or b.z})
             end
         end
+    end
+    -- (the AI stopping looks only once: booked, so that the gates' own reopen
+    -- timer tries it again, leave_gates)
+    for _, gid in ipairs(later) do
+        GT.closed = GT.closed or {}
+        GT.mine = type(GT.mine) == 'table' and GT.mine or {}
+        GT.closed[e.id], GT.mine[gid], out.later = true, true, true
     end
     if not o.dry_run then
         if GT.closed and GT.closed[e.id] and out.waiting == 0 and out.kept == 0 then GT.closed[e.id] = nil end
@@ -613,10 +648,12 @@ local function leave_gates(dry_run)
         local okr, r = pcall(G.open_all)       -- disarmed; what it booked opened
         if okr and type(r) == 'table' then out.watcher_opened = r.opened end
     end
+    local again = false
     for _, e in ipairs(GT.entrances) do
         if e.kind ~= 'cavern' then
             local r = open_way(e.id, {dry_run = dry_run, instant = true, leaving = true})
             -- (round 2, A5 #12) waiting is a count (0 is truthy in Lua), or true on a refusal
+            again = again or r.later == true
             local waits = r.waiting == true or (type(r.waiting) == 'number' and r.waiting > 0)
             if r.ok or waits then
                 table.insert(out.entrances, {id = e.id, opened = r.opened, waiting = waits and r.waiting or nil,
@@ -627,6 +664,8 @@ local function leave_gates(dry_run)
             end
         end
     end
+    -- (0.106) a bridge left up for whoever stands by it: its reopen timer started
+    if again then pcall(G.open_all) end
     if not dry_run then
         local okt, t = pcall(U.abs_tick)
         GT.left_open = {tick = okt and t or nil, opened = out.opened}

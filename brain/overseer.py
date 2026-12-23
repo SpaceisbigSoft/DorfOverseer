@@ -518,6 +518,7 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
     orders, projects, gates, moods, military, settings) merged over the last
     full one when that is under a day old; otherwise, or if the bridge can't,
     the full report."""
+    from bridge_safety import drop_stale
     import report_keep                      # (F3a) here: overseer's names are counted (tests/test_r7_d1.py)
     if tier == "pulse" and LAST_FULL.get("state"):
         stale = report_keep.stale(LAST_FULL)    # (F3a) the sections the last actions changed
@@ -530,6 +531,8 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
                      else bridge.state(include_units=False, tier="pulse"))
         except (TypeError, BridgeError):
             pulse = None                    # an older bridge (or a fake one): the full report
+        if drop_stale(pulse, LAST_FULL):
+            return pulse
         full = LAST_FULL["state"]
         if (isinstance(pulse, dict) and pulse.get("tier") == "pulse" and pulse.get("fort") == full.get("fort")
                 and report_keep.has_sections(pulse, stale)
@@ -560,6 +563,8 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
             report_keep.read_full(LAST_FULL, pulse, time.monotonic())    # (item7)
             return pulse
     state = bridge.state(include_units=False)
+    if drop_stale(state, LAST_FULL):
+        return state
     if state.get("tier") in (None, "daily", "survey"):
         LAST_FULL["state"] = json.loads(json.dumps({k: v for k, v in state.items() if k != "_errors"}))
         LAST_FULL.pop("stale", None)        # (F3a) all read afresh
@@ -788,8 +793,9 @@ def check_pin(bridge) -> None:
         return
     try:
         import pin
-        f = _d(_d(bridge.state(include_units=False, tier="pulse")).get("fort"))
-        if not f.get("world") or f.get("site_id") is None:
+        rep = _d(bridge.state(include_units=False, tier="pulse"))
+        f = _d(rep.get("fort"))
+        if rep.get("_bridge_stale") or not f.get("world") or f.get("site_id") is None:
             PIN_SEEN["failed_at"] = nowm
             return
         refused = pin.refusal(f.get("world"), f.get("site_id"),
@@ -949,6 +955,13 @@ def rules_request(bridge: Bridge, autopilot: bool) -> None:
     if not autopilot:
         say(f"Rules: would set {rules} (dry run: nothing changed).")
         return
+    from bridge_safety import on
+    if not r.get("ok") and r.get("halted") and on("safety_rules_keep_on"):
+        if RULES_REQUEST not in WARNED:      # (0.106) kept, not used up
+            WARNED.add(RULES_REQUEST)
+            say(f"Rules: {RULES_REQUEST} waits: the AI is halted in the game; tried again each cycle.")
+        return
+    WARNED.discard(RULES_REQUEST)
     if r.get("ok"):
         ch = _d(r.get("changed"))
         words = ", ".join(f"{k} {_onoff(_d(v).get('new'))}" for k, v in sorted(ch.items())) or "nothing to change"
@@ -1008,7 +1021,8 @@ def apply_preset(bridge: Bridge, state: dict, key: str, autopilot: bool) -> None
     applied to its settings (the bridge's apply_preset, as the window's Load
     preset), when preset_due says so. The cycle then plans with it."""
     name = PRESET
-    if not name or key in PRESET_DONE:
+    from bridge_safety import preset_refused, preset_waits
+    if not name or key in PRESET_DONE or preset_waits(key):
         return
     st = _d(state.get("settings"))
     why = preset_due(key, name, st.get("preset"), world_of(state))
@@ -1023,10 +1037,13 @@ def apply_preset(bridge: Bridge, state: dict, key: str, autopilot: bool) -> None
     except (BridgeError, DFHackError) as e:
         say(f"Preset: couldn't apply {name} ({e}); trying again next cycle.")
         return
-    PRESET_DONE.add(key)
     if not r.get("ok"):
-        say(f"Preset: {name} not applied: {r.get('error')}")
+        # (0.106) marked done only once the game took it
+        if not preset_refused(key, name, r.get("error"), say):
+            PRESET_DONE.add(key)
+            say(f"Preset: {name} not applied: {r.get('error')}")
         return
+    PRESET_DONE.add(key)
     traits = _d(r.get("traits"))
     shown = " ".join(f"{k}:{v:+d}" for k, v in sorted(traits.items(), key=lambda kv: -abs(kv[1])) if isinstance(v, int))
     rules = _d(r.get("rules"))

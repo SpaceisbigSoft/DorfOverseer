@@ -50,6 +50,16 @@ def dry_ok_actions(path: Path = CATALOG) -> list[str]:
     return [n for n in out if not (n in seen or seen.add(n))]
 
 
+def feature_dry_ok(folder: Path = CATALOG.parent) -> list[str]:
+    """(hooks) The names in the feature files' own `dry_ok = {...}` (lua/ai-feat-<name>.lua)."""
+    out: list[str] = []
+    for p in sorted(Path(folder).glob("ai-feat-*.lua")):
+        text = re.sub(r"--[^\n]*", "", p.read_text(encoding="utf-8"))
+        for m in re.finditer(r"\bdry_ok\s*=\s*\{(.*?)\}", text, re.S):
+            out += [n for n in re.findall(r"['\"]([A-Za-z_][A-Za-z_0-9]*)['\"]", m.group(1)) if n not in out]
+    return out
+
+
 def catalog_actions(path: Path = CATALOG) -> set[str]:
     """The names in the catalog's ACTIONS table: its entries stand at four
     spaces' indent (`name = act_name,` or `name = function(a)`, a few side
@@ -581,10 +591,38 @@ ARGS: dict[str, Builder] = {
 }
 
 
+# (hooks) the feature files' own actions (`dry_ok` in lua/ai-feat-<name>.lua), in the
+# shape their planner rules send; a name whose file isn't in this build is no error
+FEATURE_ARGS: dict[str, Builder] = {
+    "spare_insane": lambda f: {},
+    "alarm_watch": lambda f: {"ids": [f.target]},
+    "alarm_work_in": lambda f: {"clear": 20},
+    "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
+    "arrivals_leash": lambda f: {"on": True, "radius": 20, "wood": True},
+    "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},
+    "gates_fell_tree": lambda f: {"unit_id": f.unit},
+    "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
+    "gear_mode": lambda f: {"on": False},
+    "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
+    "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
+    "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],
+    "mood_rush": lambda f: {},
+    "mood_place_shop": lambda f: [{"kind": "WoodFurnace"}, {"kind": "Farmers"}],
+    "mood_opts": lambda f: {"careful": True},
+    "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
+    "trade_terms": lambda f: [{"retries": 1, "cap": 2.0, "meals": 10, "helms": 0, "armor": 0, "shields": 0,
+                               "keep_gems": 0, "must": []}, {"off": True}],
+    "weres_watch": lambda f: {"on": True},
+    "were_vault": lambda f: {"want": 1},
+    "vault_open": lambda f: {"force": True},
+}
+
+
 def build_actions(name: str, fort: Fort) -> list[dict]:
     """The dry-run actions for one action type: its builder's argument sets,
-    each with "type" and "dry_run": true. KeyError when it has no builder."""
-    got = ARGS[name](fort)
+    each with "type" and "dry_run": true. KeyError when it has no builder
+    (ARGS, or FEATURE_ARGS for a feature file's own action)."""
+    got = (ARGS[name] if name in ARGS else FEATURE_ARGS[name])(fort)
     sets = got if isinstance(got, list) else [got]
     out = []
     for args in sets:
@@ -628,7 +666,7 @@ def run_dry_all(bridge, state: dict, out: Callable[[str], None] = print, only: l
     action the bridge doesn't know or won't dry-run), else 0."""
     from dfhack import DFHackError, GameNotRunning
     fort = Fort(state)
-    names = names if names is not None else dry_ok_actions()
+    names = names if names is not None else dry_ok_actions() + feature_dry_ok()
     if only:
         names = [n for n in names if n in only]
     counts = {"ok": 0, "refused": 0, "lua": 0, "bad": 0, "timeout": 0, "builder": 0}

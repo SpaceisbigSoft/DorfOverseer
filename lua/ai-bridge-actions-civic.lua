@@ -11,7 +11,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-civic is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-civic'] = '0.105.152'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-civic'] = '0.106.0'   -- bumped with BRIDGE_VERSION
 
 local string_list = ACTIONS_PART_LOCALS.string_list
 
@@ -661,7 +661,10 @@ function act_squad_routine(a)
     if not id or type(a.routine) ~= 'string' then return reject('squad_routine needs squad_id and routine') end
     local r = reqscript('ai-military').set_routine(id, a.routine)
     -- (0.105.97) back on duty: its soldiers in the recreation burrow let out now
-    if r and r.ok and not a.routine:lower():find('off duty', 1, true) then squad_rec_release(id, r) end
+    -- (106 gear) resting on Ready: they stay there
+    local rests = a.routine:lower():find('off duty', 1, true)
+        or (a.routine:lower() == 'ready' and reqscript('ai-military').gear_mode() == true)
+    if r and r.ok and not rests then squad_rec_release(id, r) end
     return r
 end
 
@@ -678,7 +681,7 @@ function act_squad_orders(a)
         if not n then return reject('kill must list unit ids') end
         table.insert(ids, n)
     end
-    local r = reqscript('ai-military').orders(id, ids, false)
+    local r = reqscript('ai-military').orders(id, ids, false, a.stay_at)
     -- (0.105.97, verifier) a kill order lets its soldiers on leave out of the recreation burrow too
     if type(r) == 'table' and r.ok then squad_rec_release(id, r) end
     return r

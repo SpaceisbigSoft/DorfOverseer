@@ -36,6 +36,14 @@ TRINKET_TYPES = {FIGURINE = true, AMULET = true, BRACELET = true, EARRING = true
                  SCEPTER = true}
 NO_TRINKETS = false
 
+-- (0.106) ai-feat-trade with the brain's trade terms set, or nil: everything
+-- below is as before while there are none
+function trade_terms()
+    local ok, F = pcall(reqscript, 'ai-feat-trade')
+    if ok and type(F) == 'table' and F.TERMS then return F end
+    return nil
+end
+
 local function depot()
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
         if b:getBuildStage() >= b:getMaxBuildStage() then return b end
@@ -158,12 +166,25 @@ end
 local function goods(dep, limit)
     local out, value, count, bins = {}, 0, 0, {}
     BANNED, BANNED_KEPT = ban_checker(), 0
+    local F, reserved, gems = trade_terms(), {}, 0      -- (0.106) the mood kit's cut gems stay home
+    if F and (F.TERMS.keep_gems or 0) > 0 then          -- before the walk: a bin with one in it stays too
+        for _, item in ipairs(df.global.world.items.other.SMALLGEM or {}) do
+            if gems >= F.TERMS.keep_gems then break end
+            if U.item_free(item, HELD_OK) then
+                gems, reserved[item.id] = gems + 1, true
+                local c = dfhack.items.getContainer(item)
+                if c then bins[c.id] = false end
+            end
+        end
+    end
     for _, name in ipairs(GOODS) do
         local list = not (NO_TRINKETS and TRINKET_TYPES[name]) and df.global.world.items.other[name] or nil
         if list then
             for _, item in ipairs(list) do
                 if count >= limit then return out, value, count end
-                if not item.flags.in_inventory then
+                if reserved[item.id] then
+                    -- kept home
+                elseif not item.flags.in_inventory then
                     if sellable(item) and reachable(item, dep) then
                         table.insert(out, item)
                         value = value + dfhack.items.getValue(item)
@@ -185,6 +206,21 @@ local function goods(dep, limit)
         end
     end
     return out, value, count
+end
+
+-- (0.106) the meals and spare armour the terms sell as well (ai-feat-trade)
+local function more_goods(dep)
+    local F = trade_terms()
+    if not F then return {}, {} end
+    local strict = false
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        local bad = F.objects_to(c)
+        if bad.wood or bad.animal then strict = true end
+    end
+    BANNED = ban_checker()
+    return F.extra_goods(dep, function(it)
+        return U.item_free(it) and not is_artifact(it) and not banned_now(it) and reachable(it, dep)
+    end, strict)
 end
 
 -- (r2 h5) A caravan that stays past its leaving: B's y251 caravan said "will
@@ -307,10 +343,35 @@ function depot_busy_seen(ids)
     return busy, stuck
 end
 
+-- (0.106) The caravan of the fort's own civilisation: 'here' (coming, at the
+-- depot, or any of its people still on the map) or 'gone'. An error when it
+-- can't be read, so the report has no answer: never taken for gone.
+function home_caravan()
+    local civ = df.global.plotinfo.civ_id
+    if type(civ) ~= 'number' or civ < 0 then error('no civilisation') end
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        if c.entity == civ and not c.flags.tribute then
+            local state = df.caravan_state.T_trade_state[c.trade_state]
+            if state == 'Approaching' or state == 'AtDepot' then return 'here' end
+            for _, u in ipairs(report_units()) do
+                if u.flags1.merchant and u.civ_id == civ and not u.flags1.inactive and not dfhack.units.isDead(u) then
+                    return 'here'
+                end
+            end
+        end
+    end
+    return 'gone'
+end
+
 -- The report's "trade" section.
 function survey(txt)
     local dep = depot()
     local out = {depot = dep ~= nil, caravans = caravans(txt)}
+    pcall(function() out.home_caravan = home_caravan() end)
+    pcall(function()       -- (0.106) the terms in force, for the brain; false: none set
+        local F = reqscript('ai-feat-trade')
+        out.terms = F.TERMS or false
+    end)
     -- (0.105.41, item 8) the nobles' export bans in force (lua/ai-bans.lua)
     pcall(function()
         local B = reqscript('ai-bans')
@@ -321,6 +382,10 @@ function survey(txt)
         local ok, list, value, count = pcall(goods, dep, 500)
         if ok then out.goods, out.goods_value, out.loads = count, value, #list end
         if BANNED_KEPT > 0 then out.banned_kept = BANNED_KEPT end      -- (0.105.41, item 8)
+        if #out.caravans > 0 and trade_terms() then                     -- (0.106)
+            local okx, list2 = pcall(more_goods, dep)
+            if okx and #list2 > 0 then out.goods_more = #list2 end
+        end
         -- (r2 h5) the fort's goods only: the merchants' own (flags.trader) sat
         -- in the count, so a fort that never traded (D, Trade -100) and B,
         -- whose y251 caravan never left (325 "of the fort's goods"), asked to
@@ -427,6 +492,7 @@ function survey(txt)
             out.screen = {open = true, ready = t.havetalker == 1 and t.stillunloading == 0 and not t.counter_offer,
                           unloading = t.stillunloading ~= 0,
                           calibrated = buttons().Trade ~= nil, by_ai = opened_by_ai()}
+            pcall(function() out.screen.civ = tonumber(t.mer.entity) end)      -- (0.106) whose margin
         end
     end)
     return out
@@ -471,6 +537,13 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets)
         n = n + #k.items
         for _, x in ipairs(k.items) do value = value + dfhack.items.getValue(x) end
     end
+    -- (0.106) surplus meals and spare armour besides (their own limits)
+    local okx, more, more_counts = pcall(more_goods, dep)
+    if not okx or #more == 0 then more, more_counts = {}, nil end
+    for _, it in ipairs(more) do
+        table.insert(list, it)
+        n, value = n + 1, value + dfhack.items.getValue(it)
+    end
     if #list == 0 then
         return {ok = false, rejected = true, error = 'no crafts of stone, metal or gems the dwarves can carry there'}
     end
@@ -481,10 +554,10 @@ function bring(count, dry_run, txt, keep_treasures, keep_trinkets)
             if okm and r ~= false then marked = marked + 1 end
         end
         if marked == 0 then return {ok = false, error = 'the game took none of the goods to the depot'} end
-        return {ok = true, items = n, loads = marked, value = value, caravan = cs[1].civ,
+        return {ok = true, items = n, loads = marked, value = value, caravan = cs[1].civ, more = more_counts,
                 banned_kept = BANNED_KEPT > 0 and BANNED_KEPT or nil}
     end
-    return {ok = true, dry_run = true, items = n, loads = #list, value = value, caravan = cs[1].civ,
+    return {ok = true, dry_run = true, items = n, loads = #list, value = value, caravan = cs[1].civ, more = more_counts,
             banned_kept = BANNED_KEPT > 0 and BANNED_KEPT or nil}
 end
 
@@ -536,7 +609,8 @@ function category(item)
         if ok and tostring(k):find('^GLASS') then return 'ROUGH:GLASS' end
     end
     if SIMPLE[tname] then return tname end
-    return nil
+    local F = trade_terms()                  -- (0.106) WEAPON:METAL, ARMOR:METAL, HELM:METAL
+    return F and F.gear_category(item) or nil
 end
 
 -- (0.105.113 item10) a stone's use to the smelter: BOULDER:ORE_IRON (iron's
@@ -765,9 +839,20 @@ local function sides(trade, txt)
     -- the fort: crafts of stone, metal or gems (never wood or animal goods,
     -- which some caravans refuse), loose or one by one out of their bins;
     -- never anything the nobles ban
+    local F = trade_terms()                  -- (0.106) and meals and spare armour; no wood to elves
+    local bad = F and F.objects_to(mer)
+    local left = {}                          -- what the terms still let go of each kind
+    for k, v in pairs(F and F.TERMS or {}) do left[k] = v end
     for i, item in ipairs(trade.good[FORT]) do
-        if GOOD_TYPE[item:getType()] and trade_material(item) and not is_container(item)
-                and not banned(item) and not is_artifact(item) then
+        local craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
+        if F then craft = F.may_give(item, craft, bad) end
+        craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)
+        local kind = craft and F and F.sold_as(item) or nil
+        if kind then
+            local n = kind == 'meals' and stack(item) or 1
+            if n <= (left[kind] or 0) then left[kind] = left[kind] - n else craft = false end
+        end
+        if craft then
             table.insert(offers, {idx = i, value = perceived(item, mer), weight = weight_of(item),
                                   name = (txt or tostring)(dfhack.items.getDescription(item, 0, true))})
         end
@@ -785,6 +870,45 @@ local function clear(trade)
     end
 end
 
+-- (0.106) The purchase filled up when the smallest payment the fort's goods
+-- can make is far over its price (5 Dec: a 400 good given for 30 of food, 418
+-- for 40), and given up when it stays past the terms' cap; a deal with one of
+-- the `must` goods in it (a strange mood's) is made whatever it costs.
+-- Returns buys, spent and, when there is to be no deal, why.
+function fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weight, fallback)
+    local buy_w, used = 0, {}
+    for _, b in ipairs(buys) do buy_w, used[b.idx] = buy_w + (b.weight or 0), true end
+    local function pays() return select(2, pick_offers(offers, math.ceil(spent * margin), max_weight and (max_weight + buy_w) or nil)) end
+    local paid = pays()
+    if paid > spent * margin * 1.1 + 10 then
+        local rest = {}
+        for _, c in ipairs(cands) do if not used[c.idx] then table.insert(rest, c) end end
+        for _, ask in ipairs({fallback and {} or wants or {}, extra or {}}) do
+            local still = {}                 -- less what is bought already
+            for _, w in ipairs(ask) do
+                local n = w.count
+                for _, b in ipairs(buys) do if want_matches(w.key, b) then n = n - b.n end end
+                if n > 0 then table.insert(still, {key = w.key, count = n}) end
+            end
+            local more, cost = pick_buys(rest, still, math.floor(paid / margin) - spent)
+            for _, b in ipairs(more) do
+                table.insert(buys, b); used[b.idx] = true
+                buy_w = buy_w + (b.weight or 0)
+            end
+            spent = spent + cost
+            local left = {}
+            for _, c in ipairs(rest) do if not used[c.idx] then table.insert(left, c) end end
+            rest = left
+        end
+        paid = pays()
+    end
+    if F.fair(paid, spent, F.TERMS.cap) then return buys, spent end
+    for _, key in ipairs(F.TERMS.must) do
+        for _, b in ipairs(buys) do if want_matches(key, b) then return buys, spent end end
+    end
+    return buys, spent, ('the fort\'s goods at the depot are too dear for what is on sale: %d for %d'):format(paid, spent)
+end
+
 -- Tick a deal on the open trade screen. wants {{key, count}} in order of
 -- need. Returns what was ticked; dry_run ticks nothing. (0.105.113 item10)
 -- max_weight: the most the fort's goods may outweigh the bought ones (after
@@ -799,7 +923,9 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
         return {ok = false, rejected = true,
                 error = 'the merchants turned down the AI\'s last offer: this caravan\'s trade is yours'}
     end
-    margin = math.max(margin or MARGIN, learned_margin())
+    local F = trade_terms()                  -- (0.106) the brain learns the margin, by civilisation
+    margin = math.max(margin or MARGIN, F and 0 or learned_margin())
+    if F then margin = math.min(margin, F.TERMS.cap) end
     local cands, offers = sides(trade, txt)
     local have = 0
     for _, o in ipairs(offers) do have = have + o.value end
@@ -829,6 +955,13 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
         return {ok = false, rejected = true, error = 'the merchants have nothing the fort wants that its goods can pay for',
                 offer_value = have, merchant_goods = #cands, on_sale = on_sale}
     end
+    if F then                                -- (0.106) more bought, or no deal, before the fort overpays
+        local why
+        buys, spent, why = fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weight, fallback)
+        if why then
+            return {ok = false, rejected = true, error = why, offer_value = have, merchant_goods = #cands, on_sale = on_sale}
+        end
+    end
     local buy_w = 0
     for _, b in ipairs(buys) do buy_w = buy_w + (b.weight or 0) end
     local pays, paid = pick_offers(offers, math.ceil(spent * margin), max_weight and (max_weight + buy_w) or nil)
@@ -842,17 +975,20 @@ function deal(wants, margin, dry_run, txt, extra, max_weight)
         for _, b in ipairs(buys) do trade.goodflag[MERCHANT][b.idx].selected = true end
         for _, o in ipairs(pays) do trade.goodflag[FORT][o.idx].selected = true end
     end
-    return {ok = true, dry_run = dry_run or nil, on_sale = on_sale, buy_value = spent, give_value = paid, bought = bought, margin = margin,
-            fallback = fallback, max_weight = max_weight,
+    local r = {ok = true, dry_run = dry_run or nil, on_sale = on_sale, buy_value = spent, give_value = paid, bought = bought, margin = margin,
+            fallback = fallback, max_weight = max_weight, civ = F and tonumber(trade.mer.entity) or nil,
             give_weight = math.floor(give_w * 10 + 0.5) / 10, buy_weight = math.floor(buy_w * 10 + 0.5) / 10,
             given = #given, given_sample = {table.unpack(given, 1, math.min(8, #given))},
             calibrated = buttons().Trade ~= nil,
             can_search = UNREADABLE ~= true}      -- (r2 h5) the Trade button looked for by its word
+    -- (0.106) kept for press(): a refused offer made again at a better margin
+    if not dry_run then LAST_DEAL = {r = r, wants = wants, extra = extra, max_weight = max_weight} end
+    return r
 end
 
 -- (r9) this file's locals the later parts use (each takes back the ones it
 -- uses as locals of its own): all functions and fixed values, set once here
-PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
+PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the trade lives in parts beside this file
@@ -870,7 +1006,7 @@ PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot 
 PARTS = {'unload', 'screen', 'depot'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-trade'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-trade'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

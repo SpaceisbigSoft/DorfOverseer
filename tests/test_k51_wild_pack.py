@@ -53,7 +53,7 @@ def sq(i, power, members=7, **kw):
     return q
 
 
-def target(i, name="Giant Dingo", size=35000, region="surface", **kw):
+def target(i, name="Giant Dingo", size=34000, region="surface", **kw):
     t = {"id": i, "name": name, "why": "hostile_wild", "can_reach_dwarves": True, "size": size,
          "region": region, "layer": "upper_levels" if region != "cavern" else "Cavern1",
          "great_danger": False, "fire_breather": False, "flier": False, "kinds": [], "near_workers": 0}
@@ -61,7 +61,7 @@ def target(i, name="Giant Dingo", size=35000, region="surface", **kw):
     return t
 
 
-def wild(i, name="Giant Coyote", size=40000, **kw):
+def wild(i, name="Giant Coyote", size=30600, **kw):
     w = {"id": i, "name": name, "wild": True, "outside": True, "reach": True, "size": size,
          "distance": 10, "distance_outside": 10}
     w.update(kw)
@@ -85,6 +85,28 @@ def fort(targets=(), field=(), squads=(), threats=(), alert=False) -> dict:
 
 def alarm_on(props):
     return [p for p in props if p.action == {"type": "civ_alert", "on": True}]
+
+
+def gathers_then_goes(s, m):
+    """(0.106 muster) A squad sent at a pack outside gathers inside first: the next
+    cycle, 14 s on, the same squad has the kill order. Its target ids."""
+    s = dict(s, wall_time=1000.0)
+    props, _ = plan(s, m)
+    st = [p.action for p in props if p.action.get("type") == "squad_station" and p.action.get("what") == "the muster"]
+    assert st and not sorties(props), [(p.rule, p.action) for p in props if "squad" in p.rule or "wild" in p.rule]
+    s2 = copy.deepcopy(dict(s, wall_time=1014.0))
+    for q in s2["military"]["squads"]:
+        if q["id"] == st[0]["squad_id"]:
+            q.update(ai_orders=1, orders=1, sheltering=True, stationed={k: st[0][k] for k in "xyz"})
+    went = [p.action for p in sorties(plan(s2, m)[0]) if p.action["squad_id"] == st[0]["squad_id"]]
+    assert went, "the gathered squad never went"
+    return went[0]["kill"]
+
+
+def going(props):
+    """A squad on its way: the kill order, or (0.106 muster) sent to gather inside first."""
+    return sorties(props) or [p for p in props if p.action.get("type") == "squad_station"
+                              and p.action.get("what") == "the muster"]
 
 
 def sorties(props):
@@ -117,13 +139,12 @@ def _():
     # the alarm isn't up yet this cycle (raised by this plan): the next cycle, with it up, a squad goes
     s2 = fort([target(1), target(2), target(3)], [wild(1, "Giant Dingo", 35000), wild(2, "Giant Dingo", 35000)],
               [sq(10, 200.0), sq(11, 150.0)], alert=True)
-    props2, _ = plan(s2, Memory(ai_alert_raised=True))
-    assert sorties(props2), [(p.rule, p.reason) for p in props2 if "squad" in p.rule or "wild" in p.rule]
+    assert gathers_then_goes(s2, Memory(ai_alert_raised=True))
 
 
 @test("two wild animals: stronger than the free squads, the alarm (no sortie); beaten by them, the hunt only")
 def _():
-    two = [target(1, "Giant Coyote", 40000), target(2, "Giant Coyote", 40000)]
+    two = [target(1, "Giant Coyote", 30600), target(2, "Giant Coyote", 30600)]
     field = [wild(1), wild(2)]
     weak = fort(two, field, [sq(10, 4.9)])
     assert wild_pack(weak, CFG)["danger"] and reachable_threats(weak, {}, CFG) == [1, 2]
@@ -132,12 +153,13 @@ def _():
     strong = fort(two, field, [sq(10, 200.0)])
     assert not wild_pack(strong, CFG)["danger"] and reachable_threats(strong, {}, CFG) == []
     props, _ = plan(strong, Memory())
-    assert not alarm_on(props) and [p for p in props if p.rule == "wild_hunt"]
+    assert not alarm_on(props)
+    assert set(gathers_then_goes(strong, Memory())) == {1, 2}
 
 
 @test("one inside the fort: the alarm; a pack in the caverns or small animals (falcons) count for nothing here")
 def _():
-    s = fort([target(1, "Giant Coyote", 40000, region="inside")], squads=[sq(10, 200.0)])
+    s = fort([target(1, "Giant Coyote", 30600, region="inside")], squads=[sq(10, 200.0)])
     assert wild_pack(s, CFG)["danger"] and reachable_threats(s, {}, CFG) == [1]
     cav = fort([target(i, region="cavern") for i in (1, 2, 3, 4)])
     assert not wild_pack(cav, CFG)["danger"] and reachable_threats(cav, {}, CFG) == []
@@ -151,12 +173,27 @@ def _():
 @test("an agitated pack in the threats rows (DF's danger): kept in reach, not dropped as wildlife")
 def _():
     rows = [{"id": i, "name": "wolf", "animal": True, "agitated": True, "invader": False, "great_danger": False,
-             "flier": False, "size": 50000, "can_reach_dwarves": True, "layer": "upper_levels",
+             "flier": False, "size": 4000, "can_reach_dwarves": True, "layer": "upper_levels",
              "distance_to_nearest_dwarf": 30, "levels_from_nearest_dwarf": 0,
              "pos": {"x": 50, "y": 50, "z": 170}} for i in (71, 72, 73)]
     s = fort(threats=rows)
     assert reachable_threats(s, {}, CFG) == [71, 72, 73]
     assert reachable_threats(fort(threats=rows[:1]), {}, CFG) == []         # a lone wolf: no lockdown
+
+
+@test("E, y254 (5 Dec, a real report): 3 grown dralthas (~250,000, over the wildlife size) and 4 calves attacking: all "
+      "are the pack, the alarm sounds; the grown ones alone too")
+def _():
+    import gzip
+    s = json.load(gzip.open(ROOT / "tests" / "fixtures" / "f106" / "states" / "e-y254-spring.json.gz", "rt"))
+    wp = wild_pack(s, CFG)
+    assert wp["danger"] and len(wp["ids"]) == 7 and max(r["size"] for r in wp["rows"]) > CFG["wildlife_alarm_size"], wp
+    s["field_watch"]["wild"] = [w for w in s["field_watch"]["wild"] if w["name"] == "Draltha"]
+    assert wild_pack(s, CFG)["danger"] and len(wild_pack(s, CFG)["ids"]) == 3
+    # a dwarf attacked by one of them and no squad to beat it: the alarm
+    s["field_watch"]["wild"] = s["field_watch"]["wild"][:1]
+    s["military"]["squads"] = []
+    assert wild_pack(s, CFG)["danger"]
 
 
 # --- 3. a lone animal ---------------------------------------------------------------------------
@@ -172,8 +209,8 @@ def _():
     assert alarm_on(plan(none, Memory())[0])
     strong = fort(field=[wild(5, attacking=True)], squads=[sq(10, 200.0)])
     props, _ = plan(strong, Memory())
-    assert not alarm_on(props) and [p for p in props if p.rule == "wild_hunt"]
-    wolf = fort([target(6, "Wolf", 50000)], [wild(6, "Wolf", 50000)], squads=[])
+    assert not alarm_on(props) and going(props)
+    wolf = fort([target(6, "Wolf", 4000)], [wild(6, "Wolf", 4000)], squads=[])
     props, _ = plan(wolf, Memory())
     assert not alarm_on(props) and not [p for p in props if p.action.get("type") == "arm_gates"]
     falcon = fort(field=[wild(7, "Peregrine Falcon", 129, flier=True, attacking=True)], squads=[])
@@ -183,7 +220,7 @@ def _():
 # --- 2. the reach alarm's cap -------------------------------------------------------------------
 
 def enemy(i=6001, **kw):
-    t = {"id": i, "name": "a goblin lasher", "great_danger": False, "kinds": [], "size": 60000, "invader": True,
+    t = {"id": i, "name": "a goblin lasher", "great_danger": False, "kinds": [], "size": 6000, "invader": True,
          "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 150,
          "levels_from_nearest_dwarf": 0, "pos": {"x": 10, "y": 10, "z": 170}}
     t.update(kw)
@@ -200,7 +237,7 @@ def capped(s):
       "near_threat_tiles; an ordinary one far off: lowered as before")
 def _():
     assert capped(fort(threats=[enemy()], alert=True))
-    titan = enemy(name="Hill Titan", great_danger=True, kinds=["Titan"], size=9000000, invader=False,
+    titan = enemy(name="Hill Titan", great_danger=True, kinds=["Titan"], size=1000000, invader=False,
                   distance_to_nearest_dwarf=180)
     assert not capped(fort(threats=[titan], alert=True))
     # a titan on the map held off (not in reach) and a goblin in reach far off: not lowered either
@@ -216,7 +253,7 @@ def _():
 @test("reach cap: after a cap, a titan's alarm is raised again (never held), and the pack's own rows "
       "(not in the threats rows) near a dwarf keep the alarm up")
 def _():
-    titan = enemy(name="Hill Titan", great_danger=True, kinds=["Titan"], size=9000000, invader=False)
+    titan = enemy(name="Hill Titan", great_danger=True, kinds=["Titan"], size=1000000, invader=False)
     s = fort(threats=[titan])
     m = Memory()
     t0 = abs_tick(s)
@@ -292,14 +329,16 @@ def ids_of(t):
 def _():
     lua, M = gates_env([{"id": i, "predator": True} for i in (1, 2, 3)])
     assert ids_of(M.wild_pack_ids()) == [1, 2, 3]
-    assert len(M.visible_dangers()) == 3
+    seen, unread = M.visible_dangers()        # (0.106 gates) the rows, and how many could not be read
+    assert len(seen) == 3 and unread == 0, (len(seen), unread)
     lua, M = gates_env([{"id": 1, "predator": True}, {"id": 2, "predator": True},
                         {"id": 3, "predator": True, "z": 40}, {"id": 4, "predator": True, "fort": True},
                         {"id": 5, "danger": True, "size": 129}, {"id": 6, "predator": True, "tame": True},
                         {"id": 7, "size": 35000}])
     lua.execute("local M = ...; M.FLAGS[40] = {feature_local = true}", M)
     assert ids_of(M.wild_pack_ids()) == []
-    assert len(M.visible_dangers()) == 0
+    seen, unread = M.visible_dangers()
+    assert len(seen) == 0 and unread == 0, (len(seen), unread)
     # an agitated one (DF's danger) with two large predators: a pack
     lua, M = gates_env([{"id": 1, "predator": True}, {"id": 2, "predator": True}, {"id": 3, "danger": True}])
     assert ids_of(M.wild_pack_ids()) == [1, 2, 3]

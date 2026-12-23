@@ -22,13 +22,16 @@ from harness import test, finish  # noqa: E402
 
 import planner  # noqa: E402
 import planner_cycle  # noqa: E402
+import planner_plan_parts  # noqa: E402
 import planner_record  # noqa: E402
 import planner_select  # noqa: E402
 
 PARTS = {planner_select: ("SHOPS_RETRY_DAYS", "SHOPS_RETRY_MAX", "SQUAD_ORDER_KEYS", "SQUAD_WHOLE", "_is_kill",
                           "free_squad_for", "ordered_squads", "select", "squad_claim"),
          planner_record: ("ACTION_LOG_MAX", "RECORD_STEPS", "record"),
-         planner_cycle: ("ASKED_TICKS", "GATE_PULL_SEEN_DAYS", "note_cycle", "note_gate_lever")}
+         planner_cycle: ("ASKED_TICKS", "GATE_PULL_SEEN_DAYS", "note_cycle", "note_gate_lever"),
+         planner_plan_parts: ("IDLE_CRAFTS", "IDLE_STOCK_FURNITURE", "_idle_at_cap", "_set_adopted")}   # (hooks)
+OWN = {planner_plan_parts: ("threat_alert",)}     # called by plan() with a local import: not a name of planner
 # names the tests patch on `planner` that the moved code calls: looked up through planner at call time
 LATE = {planner_select: ("mood_blocked", "order_gate", "reserve_room"),
         planner_record: ("note_gate_stuck", "note_holdfast", "note_way_out")}
@@ -190,7 +193,7 @@ def _():
     for mod in PARTS:
         late = LATE.get(mod, ())
         for k, v in vars(mod).items():
-            if k.startswith("__") or k == "_late" or k in PARTS[mod]:
+            if k.startswith("__") or k == "_late" or k in PARTS[mod] or k in OWN.get(mod, ()):
                 continue
             if k in late:
                 if v is getattr(planner, k) or v.__name__ != k:
@@ -225,11 +228,15 @@ def _():
 @test("the parts and planner import cleanly in a fresh interpreter, in any order")
 def _():
     mods = ["planner", "planner_select", "planner_record", "planner_cycle"]
+    singles = ["planner_plan_parts", "features"]
     progs = []
     for order in itertools.permutations(mods):
         progs.append("import sys; sys.path.insert(0, %r); " % str(ROOT / "brain")
                      + "; ".join(f"import {m}" for m in order)
                      + "; assert planner.select is planner_select.select and planner.note_cycle is planner_cycle.note_cycle")
+    for m in singles:
+        progs.append("import sys; sys.path.insert(0, %r); " % str(ROOT / "brain")
+                     + f"import {m}, planner; assert planner.plan and not __import__('features').ERRORS")
     for p in progs:
         r = subprocess.run([sys.executable, "-c", p], capture_output=True, text=True, cwd=str(ROOT))
         assert r.returncode == 0, (p[-160:], r.stderr[-600:])

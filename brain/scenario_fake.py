@@ -1,0 +1,151 @@
+"""A made-up slot for `scenario_bench.py dry-run` and the tests: no game, no
+files, no processes. It answers what lua/ai-feat-scenario.lua would, by a small
+script of what happens to each staged danger ("pass", "fail" or "void")."""
+
+from __future__ import annotations
+
+from scenario_defs import DAY, SCENARIOS, YEAR
+
+TICKS_PER_S = 100            # DF's usual cap
+MOON_TICKS = 30600 / 28      # a phase
+
+
+class FakeSlot:
+    """`script` changes the story: a dict of the keys used below."""
+
+    def __init__(self, name: str, play: str = "pass", script: dict | None = None):
+        self.name, self.kind, self.play = name, SCENARIOS[name]["rule"]["kind"], play
+        self.s = {"alarm": 0.3, "shut": 0.4, "gone": 2.0, "open": 2.5, "in": 1.0, "turn": True, "mood_days": 4,
+                  "die": [], "refuse": 0, "own_danger": None, "blind": None, "ai_dies": None, "errors": 0,
+                  "sealed": name == "beast_cavern", "place": True, "cycles": True, "fate_known": True}
+        if play == "fail":
+            self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
+                           "stranded": {"in": 99}, "goblins": {"gone": 99},
+                           "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99}}
+                          .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
+        elif play == "void":
+            self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
+                           "mood": {"place": False}}.get(
+                name, {"turn": False} if self.kind == "were" else {"place": False}))
+        self.s.update(script or {})
+        self.t = 0.0                      # real seconds
+        self.zero = 250 * YEAR + 1000     # the game's date at t = 0
+        self.stage_at = None
+        self.staged: list[int] = []
+        self.info = {"run_id": "fake", "copy": "(none: a dry run)"}
+        self.calls: list[str] = []
+
+    # time
+    def clock(self) -> float:
+        return self.t
+
+    def sleep(self, s: float) -> None:
+        self.t += s
+
+    def abs(self) -> int:
+        return int(self.zero + self.t * TICKS_PER_S)
+
+    def gone_days(self) -> float:
+        return -1.0 if self.stage_at is None else (self.abs() - self.stage_at) / DAY
+
+    def past(self, key) -> bool:
+        v = self.s.get(key)
+        return v is not None and self.stage_at is not None and self.gone_days() >= v
+
+    # the slot's steps
+    def _do(self, what):
+        self.calls.append(what)
+
+    def prepare(self): self._do("prepare")
+    def launch(self): self._do("launch")
+    def load(self): self._do("load")
+    def ready(self): self._do("ready")
+    def start_ai(self): self._do("start_ai")
+    def stop_ai(self): self._do("stop_ai")
+    def close(self): self._do("close")
+    def saves_after(self): self._do("saves_after")
+    def release(self): self._do("release")
+    def ours(self): pass
+
+    def ai_alive(self) -> bool:
+        return self.s["ai_dies"] is None or not self.past("ai_dies")
+
+    def cycles(self) -> int:
+        n = int(self.t // 12)
+        # ("cycles": False: the overseer falls silent after its first)
+        return n if self.s["cycles"] else min(n, 1)
+
+    def errors(self):
+        return self.s["errors"]
+
+    def restarts(self) -> int:
+        return 0
+
+    def journal(self) -> list:
+        return []
+
+    # the game's side
+    def ask(self, op: str, **q) -> dict:
+        if op == "watch":
+            return self.watch()
+        if op == "fate":
+            return {"ok": True, "rows": [
+                {"id": i, "found": True, "dead": True, "name": f"dwarf {i}", "cause": "STRUCK_DOWN"}
+                if self.s["fate_known"] else {"id": i, "found": False} for i in q["ids"]]}
+        self.calls.append(op)
+        if self.s["refuse"] > 0:
+            self.s["refuse"] -= 1
+            return {"ok": False, "rejected": True, "error": "there is already a threat on the map"}
+        if not self.s["place"]:
+            return {"ok": False, "error": "none is on the map when read back"}
+        self.stage_at = self.abs()
+        n = int((q.get("args") or {}).get("count") or 1)
+        citizen = op in ("were_attach", "strand", "mood")
+        self.staged = [(1 if citizen else 900) + i for i in range(n)]
+        return {"ok": True, "units": self.staged, "name": "the staged", "artifacts": 4,
+                **({"entrances": [1]} if op == "strand" else {})}
+
+    def dead(self) -> set:
+        return {i for day, i in self.s["die"] if self.stage_at is not None and self.gone_days() >= day}
+
+    def watch(self) -> dict:
+        if self.past("blind"):
+            raise RuntimeError("no answer")
+        t, dead = self.abs(), self.dead()
+        phase = int((t - self.zero) / MOON_TICKS + 15) % 28
+        over = self.kind == "threat" and self.past("gone")
+        living = [i for i in range(1, 41) if i not in dead]
+        out_now = [i for i in self.staged if i < 900 and self.kind == "strand" and not self.past("in")]
+        turned = self.kind == "were" and self.s["turn"] and phase in (27, 0) and bool(self.staged)
+        reach = not (self.s["sealed"] and self.past("shut"))
+        mood_over = self.kind == "mood" and self.past("mood_days")
+        rows = [{"id": i, "found": True, "dead": i in dead or (over and i >= 900), "active": not over or i < 900,
+                 "hidden": False, "danger": i >= 900, "citizen": i < 900, "reach": reach, "outside": i in out_now or i >= 900,
+                 "changed": turned, "has_mood": self.kind == "mood" and not mood_over,
+                 "mood": "None" if mood_over and not self.s.get("mood_mad") else
+                         "Melancholy" if mood_over else "Fey" if self.kind == "mood" else "None",
+                 "sane": not (mood_over and self.s.get("mood_mad"))} for i in self.staged]
+        shut = self.past("shut") and self.kind in ("threat", "strand") and not (self.kind == "threat" and self.past("open"))
+        alarm = self.kind == "threat" and self.past("alarm") and not over
+        if self.s.get("alarm_alone") is not None and self.past_start(self.s["alarm_alone"]):
+            alarm = True
+        own = self.s["own_danger"] is not None and self.past_start(self.s["own_danger"])
+        curse = self.staged if self.kind == "were" else []
+        return {"ok": True, "year": t // YEAR, "tick": t % YEAR, "halted": False, "phase": phase, "alarm": alarm,
+                "artifacts": 4 + int(mood_over and not self.s.get("mood_mad")), "citizens": living,
+                "soldiers": list(range(35, 41)), "outside": out_now, "beyond": [], "cursed": curse,
+                "changed": self.staged if turned else [], "staged": rows,
+                "dangers": [{"id": 555, "name": "a real one"}] if own else [],
+                "entrances": [{"id": 1, "kind": "stair", "shut": shut}]}
+
+    def past_start(self, days: float) -> bool:
+        return (self.abs() - self.zero) / DAY >= days
+
+
+def play(name: str, how: str = "pass", days: float | None = None, args: dict | None = None,
+         script: dict | None = None, log=print) -> dict:
+    import scenario_bench
+    slot = FakeSlot(name, how, script)
+    res = scenario_bench.Play(slot, name, days, args, clock=slot.clock, sleep=slot.sleep, log=log).run()
+    res["dry_run"] = True
+    return res

@@ -35,6 +35,8 @@ DAY = 1200
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 
 
+# (0.106) size 60,000: a body of ten dwarves, strength 10 (a real goblin is ~6,000 and scores about 3):
+# kept here for the round numbers the cases are built on
 def goblin(i=8000, x=60, y=60, **kw):
     t = {"id": i, "name": "goblin", "invader": True, "great_danger": False, "flier": False, "size": 60000,
          "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 40,
@@ -404,7 +406,16 @@ def _():
         m = Memory()
         note_cycle(s, m)
         props, _ = plan(s, m)
-        return [p for p in props if p.rule == "wild_hunt"]
+        # (0.106 muster) seen outside: the squad gathers inside first, then goes at the moose
+        st = [p.action for p in props if p.action.get("what") == "the muster"]
+        assert not [p for p in props if (p.action.get("kill") or []) == [7100]]
+        if not st:
+            return []
+        s = dict(copy.deepcopy(s), wall_time=float(m.ext["muster"]["m"]["wild_hunt"]["t"]) + 14)
+        s["military"]["squads"][0].update(ai_orders=1, orders=1, sheltering=True,
+                                          stationed={k: st[0][k] for k in "xyz"})
+        note_cycle(s, m)
+        return [p for p in plan(s, m)[0] if p.rule == "wild_hunt" and p.action.get("kill") == [7100]]
     assert case(25), "a squad of 25 hunts it"
     assert not case(15)
 

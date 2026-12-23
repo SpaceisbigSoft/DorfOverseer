@@ -129,10 +129,47 @@ def _():
 
 @test("B3 the bridge runs an action that carries entrance_spot on the entrance at that spot")
 def _():
+    # (0.106) the bridge's own lines, run with the real gates module: refused when
+    # no entrance is at the spot (it was run on whatever had the number)
+    need_lua()
     src = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
     body = src[src.index("function run_action(action)"):]
-    body = body[:body.index("local result = fn(action)")]
-    assert "entrance_spot" in body and "entrance_id_at(action.entrance_spot)" in body, body[-600:]
+    body = body[body.index("if type(action.entrance_spot) == 'string'"):body.index("local result = fn(action)")]
+    lua, M, W = gates()
+    scan = lambda: M.find_entrances(lua.table_from({1: lua.table_from({"x": 20, "y": 8, "z": 0})}), W.buildings)[0]  # noqa: E731
+    M.GATES = lua.table_from({"scanned": True, "entrances": scan()})
+    run = lua.execute("""local M, body, feat = ...
+        local F = setmetatable({}, {__index = _G})
+        F.reqscript = function(n) return n == 'ai-gates' and M or M.U end
+        assert(load(feat, 'ai-feat-gates', 't', F))()
+        M.reqscript = function(n) if n == 'ai-feat-gates' then return F end error(n) end
+        local env = setmetatable({reqscript = function() return M end}, {__index = _G})
+        return assert(load('return function(action) ' .. body .. ' return {ok = true, ran = action.entrance_id} end',
+                           'run_action', 't', env))()""", M, body,
+                      (LUA_DIR / "ai-feat-gates.lua").read_text(encoding="utf-8"))
+    act = lambda ty, spot, **kw: lua.table_from(dict({"type": ty, "entrance_id": 1, "entrance_spot": spot}, **kw))  # noqa: E731
+    es = M.GATES.entrances
+    last = es[len(es)]
+    spot = f"{last.x},{last.y},{last.z}"
+    makers = ("build_gate_doors", "fortify_entrance", "build_gatehouse", "place_gate_lever", "place_traps",
+              "cut_entrance", "build_killzone", "free_gate_jobs", "build_wings")
+    assert len(es) > 1 and not len(last.equipment)                        # an open entrance: no gate there yet
+    for ty in makers:
+        r = run(act(ty, spot))
+        assert r.ok and r.ran == last.id, (ty, dict(r))                   # by the spot, not the number it came with
+        r = run(act(ty, "1,1,1"))
+        assert r.ok is False and r.moved and r.waiting and r.action == ty and not r.ran, (ty, dict(r))
+    # not for ever: the refusal asks for the report again, and the spot that names is accepted
+    assert r.stale[1] == "entrances" and not M.GATES.rescan
+    for _i in range(3):
+        M.GATES.entrances = scan()
+        for i in range(1, len(es) + 1):
+            e = M.GATES.entrances[i]
+            assert run(act("fortify_entrance", f"{e.x},{e.y},{e.z}")).ran == e.id
+    # the check itself failing refuses too
+    M.pin_entrance = lua.eval("function() error('x') end")
+    r = run(act("build_gate_doors", spot))
+    assert r.ok is False and r.waiting and not r.ran, dict(r)
 
 
 # --- B3: the brain --------------------------------------------------------------------------

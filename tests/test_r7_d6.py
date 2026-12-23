@@ -12,6 +12,10 @@ _society, _works, _features, _rounds), applied in their old order. This proves:
 - every file is under the size limit, and the modules import cleanly in a
   fresh interpreter in any order.
 
+The feature files' keys (brain/features) are no part of the pin: only importing
+planner merges them, and tests/test_features.py checks them (each new, none over a
+base key).
+
     python tests/test_r7_d6.py
 """
 
@@ -94,7 +98,7 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # "done" each day while every tunnel was still being dug): 26 Nov
 # (F2c actuator claims) re-pinned after three deliberate keys: claim_expiry_cycles,
 # claim_expiry_seconds, claim_persist_kinds (planner_config_rounds): 27 Nov
-DUMP_6298B4A = "7d602b77ed292b6791f53c3ca99127b3654af831912467989671d4fc08960cfd"
+DUMP_6298B4A = "ecccb7aae9bd5b70840997c47eb3d92d3e7dd78eed2b3cbd221fb878ccd1f2a8"   # (0.106: animal sizes on the game's scale)
 KEYS_6298B4A = "3830d640cb7f4f3f53e2b4c007e2b83690224f6d23f7e9e7327db94a223e72e3"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
 COUNT_6298B4A = 1371

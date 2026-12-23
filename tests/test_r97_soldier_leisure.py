@@ -180,8 +180,9 @@ def _():
 @test("many idle hands don't put every squad on training while the soldiers miss drink (company_short)")
 def _():
     import planner_military
-    src = (ROOT / "brain" / "planner_military.py").read_text(encoding="utf-8")
-    assert "not company_short(s, cfg)" in src
+    for name in ("planner_gear_train.py", "planner_military_training.py"):       # (106 gear) moved there
+        src = (ROOT / "brain" / name).read_text(encoding="utf-8")
+        assert "not company_short(s, cfg)" in src, name
     assert planner_military  # imported cleanly
 
 
@@ -289,6 +290,19 @@ def _lua_tests():
         assert "dwarf 3 (soldier off duty)" in added, added
         st = env.recreation_status()
         assert st.for_soldiers == 1 and st.squads["7"].short == 1 and st.squads["7"].short_np == 1, dict(st)
+
+    @test("bridge (lupa, 106 gear): a squad resting on Ready counts as off duty; not with the gear switch off")
+    def _():
+        for mode in (True, False):
+            lua, env, units, assigned = world()
+            lua.execute("""local env, mode = ...
+              env.df.global.plotinfo.alerts.routines[0].name = 'Ready'
+              local real = env.reqscript
+              env.reqscript = function(n)
+                  if n == 'ai-military' then return {gear_mode = function() return mode end} end
+                  return real(n) end""", env, mode)
+            env.recreation_tick(1, 28, False, None, 0, 7, False, False, 2, 5)
+            assert bool(assigned[3]) == mode, (mode, dict(assigned))
 
     @test("bridge (lupa): the squad back on duty or under an order: its soldier let out (report and squad_routine)")
     def _():

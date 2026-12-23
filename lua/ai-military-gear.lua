@@ -531,6 +531,34 @@ function weapon_fits(spec, it)
     return true
 end
 
+-- (106 gear) The woodcutters' axes. DF keeps the tools its workers hold on
+-- `work_weapons` (never handed to a soldier); while fewer than AXES_KEPT axes
+-- are on it, that many of the free ones stay out of the hand-out's pool (six
+-- forts, y252: 2-10 axes outside the squads, 18-28 in them, no logs for a year).
+AXES_KEPT = 2
+local function is_axe(it)
+    local ok, yes = pcall(function() return it.subtype.skill_melee == df.job_skill.AXE end)
+    return ok and yes == true
+end
+
+-- how many of the free axes (a list of items) stay with the woodcutters
+function axes_owed(work)
+    if not M.gear_mode() then return 0 end
+    local n = 0
+    for _, it in ipairs(gear_items('WEAPON')) do
+        if work[it.id] and is_axe(it) then n = n + 1 end
+    end
+    return math.max(0, AXES_KEPT - n)
+end
+
+function keep_axes(pool, work)
+    local owed = axes_owed(work)
+    for i = #pool, 1, -1 do
+        if owed <= 0 then return end
+        if is_axe(pool[i].it) then table.remove(pool, i); owed = owed - 1 end
+    end
+end
+
 function assign_weapons(dry_run, limit)
     local eq = equipment_lists()
     if not eq then return {ok = false, rejected = true, error = "this DF keeps its equipment lists elsewhere"} end
@@ -550,6 +578,7 @@ function assign_weapons(dry_run, limit)
             if x then table.insert(pool, {it = it, sub = it:getSubtype(), pos = xyz2pos(x, y, z)}) end
         end
     end
+    keep_axes(pool, work)          -- (106 gear) never the woodcutters' last axes
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
@@ -631,7 +660,12 @@ gear_report_body = function()        -- (the local declared above gear_report)
     local out = {soldiers = 0, on_duty = 0, armed = 0, armored = 0, helmed = 0, squads_with_uniform = 0,
                  legged = 0, gloved = 0, booted = 0, shielded = 0, ranged_armed = 0,
                  spare_crossbows = 0, bolts = 0, crossbows_total = 0,   -- (0.105.46, I3) crossbows_total
-                 squads = 0, spare = {}, bars = {}, forges = 0}
+                 squads = 0, spare = {}, bars = {}, forges = 0,
+                 -- (106 gear) `held`: the same counts over EVERY soldier, dressed this month or not (what the
+                 -- army could lift its hands and show; the given pieces are kit, shields, melee_given)
+                 held = {armed = 0, armored = 0, helmed = 0, legged = 0, gloved = 0, booted = 0, shielded = 0,
+                         ranged_armed = 0}}
+    out.mode = M.gear_mode()
     local routines = M.routine_names()
     local fort = U.fort_entity()
     if fort then
@@ -641,7 +675,10 @@ gear_report_body = function()        -- (the local declared above gear_report)
                 out.squads = out.squads + 1
                 local okr, idx = pcall(function() return sq.cur_routine_idx end)
                 local routine = okr and routines[idx + 1] or ''
-                local on_duty = not tostring(routine):lower():find('off duty', 1, true)
+                -- (106 gear) a squad in its staggered months off is in civilian clothes too: read
+                -- from this month of its schedule (unreadable: on duty, as before)
+                local on_duty = not tostring(routine):lower():find('off duty', 1, true) 
+                    and not (out.mode and month_dressed(sq) == false)
                 local uniform = false
                 for _, pos in ipairs(sq.positions) do
                     if M.uniform_set(pos) then uniform = true end
@@ -651,8 +688,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
                         if u then
                             out.soldiers = out.soldiers + 1
                         end
-                        if u and on_duty then
-                            out.on_duty = out.on_duty + 1
+                        if u then
+                            if on_duty then out.on_duty = out.on_duty + 1 end
                             local w, a, h, p, g, b, sh = false, false, false, false, false, false, false
                             for _, inv in ipairs(u.inventory) do
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
@@ -671,16 +708,19 @@ gear_report_body = function()        -- (the local declared above gear_report)
                             for _, inv in ipairs(u.inventory) do
                                 if inv.item:getType() == df.item_type.WEAPON and inv_mode_name(inv.mode) == 'Weapon' then
                                     local okc, id = pcall(function() return inv.item.subtype.id end)
-                                    if okc and id == 'ITEM_WEAPON_CROSSBOW' then out.ranged_armed = out.ranged_armed + 1 end
+                                    if okc and id == 'ITEM_WEAPON_CROSSBOW' then
+                                        out.held.ranged_armed = out.held.ranged_armed + 1
+                                        if on_duty then out.ranged_armed = out.ranged_armed + 1 end
+                                    end
                                 end
                             end
-                            if w then out.armed = out.armed + 1 end
-                            if a then out.armored = out.armored + 1 end
-                            if h then out.helmed = out.helmed + 1 end
-                            if p then out.legged = out.legged + 1 end
-                            if g then out.gloved = out.gloved + 1 end
-                            if b then out.booted = out.booted + 1 end
-                            if sh then out.shielded = out.shielded + 1 end
+                            for key, yes in pairs({armed = w, armored = a, helmed = h, legged = p, gloved = g,
+                                                   booted = b, shielded = sh}) do
+                                if yes then
+                                    out.held[key] = out.held[key] + 1
+                                    if on_duty then out[key] = out[key] + 1 end
+                                end
+                            end
                         end
                     end
                 end
@@ -699,6 +739,10 @@ gear_report_body = function()        -- (the local declared above gear_report)
     if st then out.stray = {n = st.n, orphan = st.orphan, unlisted = st.unlisted} end
     -- (0.104.60) soldiers' places whose weapon entry DF left empty
     pcall(function() out.weapon_gaps, out.melee_given = weapon_gaps() end)
+    -- (106 gear) the free axes the hand-out leaves to the woodcutters are not spare
+    local okx, owed = pcall(axes_owed, st and st.work or {})
+    owed = okx and st and owed or 0
+    if owed > 0 then out.axes_kept = 0 end
     for key, list_name in pairs(GEAR_LISTS) do
         local n = 0
         local una = st and st.unassigned[list_name]
@@ -719,6 +763,9 @@ gear_report_body = function()        -- (the local declared above gear_report)
             end
             if listed and not held and U.item_free(it, SPARE_OK) then
                 local m = metal_token(it)
+                if key == 'weapons' and owed > 0 and is_axe(it) then
+                    owed, out.axes_kept, m = owed - 1, out.axes_kept + 1, nil
+                end
                 if m and grade[m] then
                     n = n + 1
                     if key == 'weapons' then
@@ -836,7 +883,7 @@ PARTS = {'why', 'ammo', 'fixes', 'kit'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
-PART_VERSIONS = {['ai-military-gear'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-military-gear'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

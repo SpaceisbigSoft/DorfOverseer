@@ -164,7 +164,9 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     planner_military leaves it off duty a month, then trains it again, and
     sends it back at once if enemies can reach the dwarves); while it rests,
     the recreation rule gives its soldiers places among the taverns and
-    temples. At least two squads and 3 soldiers (the guard) keep training.
+    temples. (106 gear) Where DF has its "Ready" routine the month is spent on
+    it (no orders, the uniform stays on), and the squad trains on Constant
+    after it, no more on Staggered. At least two squads and 3 soldiers (the guard) keep training.
     Config keys read with defaults (PLANNER_CONFIG is pinned by r7 d6)."""
     if proposals is None or memory is None:
         return
@@ -193,7 +195,10 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))):
         return
     mil = _d(s.get("military"))
-    off = next((r for r in mil.get("routines") or [] if isinstance(r, str) and "off duty" in r.lower()), None)
+    # (106 gear) rested on DF's "Ready" where it exists: the uniform stays on
+    from planner_gear_state import (armed_of, in_uniform, is_ready, note_rest, off_orders, on, ready_rests, rest_routine,
+                                    resting as rests)
+    off = rest_routine(mil.get("routines") or [], cfg)
     if not off:
         return
     squads = [q for q in mil.get("squads") or [] if isinstance(q, dict) and q.get("id") is not None]
@@ -203,7 +208,8 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
             and not _int(q.get("orders")) and not q.get("sheltering")]
     if len(mine) < int(cfg.get("war_leisure_min_squads", 3)):
         return
-    resting = [q for q in mine if "off duty" in str(q.get("routine") or "").lower()]
+    note_rest(s, memory, squads)
+    resting = [q for q in mine if rests(q)]
     training = [q for q in mine if q not in resting]
     now = abs_tick(s)
     book = getattr(memory, "war_leisure", None)
@@ -215,7 +221,7 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
             pass
     again = int(cfg.get("war_leisure_again_days", 56)) * TICKS_PER_DAY
     month = int(cfg.get("train_rotate_days", 28)) * TICKS_PER_DAY
-    rested = set(getattr(memory, "squads_rested", None) or [])
+    rested = set(getattr(memory, "squads_rested", None) or []) | set(ready_rests(memory)) | off_orders(memory)
     for q in resting:                                 # the month off begins when it is seen off duty
         t = book.get(str(q["id"]))
         if q["id"] in rested and not (isinstance(t, int) and 0 <= now - t < month):
@@ -240,10 +246,16 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     for q in cands:
         if still - _int(q.get("members")) < 3:
             continue
+        # (106 gear) off duty takes the uniform off: never the last armed squad's
+        if (on(cfg, "gear_ready_on") and not is_ready(off)
+                and not any(x["id"] != q["id"] and in_uniform(x)
+                            and armed_of(x) >= int(cfg.get("min_squad_to_fight", 3)) for x in squads)):
+            continue
         n_tr = len(training) - 1
         proposals.append(Proposal(
             "war_leisure", {"type": "squad_routine", "squad_id": q["id"], "routine": off},
-            f"{q.get('name') or 'a squad'} rests a month off duty while another squad trains ({n_tr} of "
+            f"{q.get('name') or 'a squad'} rests a month {'in uniform (Ready)' if is_ready(off) else 'off duty'} "
+            f"while another squad trains ({n_tr} of "
             f"{len(mine)} squads train; Militarism {mil_} trains them all, but {short} soldiers badly miss "
             f"friends, drink or prayer, {share(q)} of its {_int(q.get('members'))}): its soldiers to the "
             "taverns and temples, back to training in a month (at once if enemies come)", 4))

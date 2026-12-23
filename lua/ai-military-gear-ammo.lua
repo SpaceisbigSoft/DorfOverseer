@@ -8,7 +8,7 @@
 -- and a name swapped there reaches this file.
 
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-ammo is a part of ai-military-gear; run ai-military-gear') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-ammo'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-ammo'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, M, fort_squads, memo, eq_ids, gear_items, vec_remove, vec_add, is_ranged_spec = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.M, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.memo, GEAR_PART_LOCALS.eq_ids, GEAR_PART_LOCALS.gear_items, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.is_ranged_spec   -- (r8) handed on by the files before
 
@@ -205,6 +205,22 @@ local function month_duty(sq, pi)
         return r
     end)
     return ok and r or nil
+end
+
+-- (106 gear) Does this month of the squad's routine put it in uniform? false:
+-- civilian clothes (df.squad.xml: squad_schedule_entry.uniform_mode, None -1,
+-- Regular 0, Civilian 1: "Staggered training" has blocks of such months, "Off
+-- duty" all twelve); true: the uniform; nil: unreadable.
+CIVILIAN_MODE = 1
+function month_dressed(sq)
+    local ok, mode = pcall(function()
+        local month = math.floor(df.global.cur_year_tick / 33600)
+        return sq.schedule.routine[sq.cur_routine_idx].month[month].uniform_mode
+    end)
+    if not ok or mode == nil then return nil end
+    if type(mode) == 'string' then return mode ~= 'Civilian' end
+    if type(mode) ~= 'number' then return nil end
+    return mode ~= CIVILIAN_MODE
 end
 
 function ranged_report()

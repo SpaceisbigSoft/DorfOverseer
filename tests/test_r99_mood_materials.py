@@ -62,14 +62,15 @@ def edzul(s, thirst=30000, stalled=41):
     return props, notes
 
 
-@test("B's Edzul: the bars on hand are not smelted again while the cloth and leather lack")
+@test("B's Edzul: the bars he looks for first, on hand and never fetched, are made again (was: not while cloth lacked)")
 def _():
     s = fort()
     s["industry"] = {"ore_stock_by": {"TETRAHEDRITE": {"n": 5, "metals": ["COPPER"]}}}
     s["supplies"]["fuel"] = 50
     s["buildings"].setdefault("furnaces", {})["Smelter"] = 1
     props, notes = edzul(s)
-    assert not any(p.action.get("recipe") == "smelt_ore" for p in props), [p.action for p in props]
+    # (0.105.152 moods) the old test held the fault: moods fetch in order, so the first request is the blocker
+    assert any(p.action.get("recipe") == "smelt_ore" for p in props), [p.action for p in props]
 
 
 @test("B's Edzul: the trader's cloth and the hospital's thread are said; thirsty: priority 0, said")

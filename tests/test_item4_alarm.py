@@ -323,7 +323,12 @@ def _():
 @test("the weather gone weather_lift_hours: the civilians let out; an alarm for enemies meanwhile isn't held by the weather")
 def _():
     m = Memory()
-    plan(fort(weather=CLOUD), m)
+    props, _ = plan(fort(weather=CLOUD), m)
+    k = [p for p in props if p.action.get("type") == "weather_burrow"][0]
+    record([(k, {"ok": True, "on": True, "added": 30})], fort(weather=CLOUD), m)     # (0.106) kept in once it went
+    from planner_switch import note_switches
+    for _i in range(PLANNER_CONFIG["switch_hold_cycles"]):      # ...so its Switch's hold counts: cycles too
+        note_switches({}, m)
     lift = PLANNER_CONFIG["weather_lift_hours"] * HOUR
     props, _ = plan(fort(weather=CALM, tick=200000 + lift - 10), m)
     assert not [p for p in props if p.action.get("type") == "weather_burrow"]

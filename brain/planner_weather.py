@@ -140,7 +140,21 @@ def _keep_in_mode(wa: dict, now, cfg: dict) -> bool:
 
 def _burrow_sw(memory, cfg):
     from planner_switch import Switch
-    return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_c(cfg, "weather_burrow_hold_s"))
+    return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_hold(cfg, "alarm_weather_hold_s", "weather_burrow_hold_s"))
+
+
+def _short(cfg) -> bool:
+    from feature_part import call
+    return call("alarm", "_c", False, cfg, "alarm_weather_on") is True
+
+
+def _hold(cfg, short: str, usual: str):
+    """(0.106) The keep-in's hold in real seconds: `usual`, or with
+    `alarm_weather_on` (off by default) the `short` one: the weather is read
+    each report, and one that shows no evil weather is a fact, not a silence
+    (an unread one never gets here: _weather_rules)."""
+    from feature_part import call
+    return call("alarm", "_c", _c(cfg, usual), cfg, short) if _short(cfg) else _c(cfg, usual)
 
 
 def _burrow_rec(memory, cfg) -> dict:
@@ -178,6 +192,9 @@ def note_keep_in(memory, now, action: dict, ok) -> None:
     if action.get("on") and ok is False:
         wa.pop("kept_in", None)
         wa["keep_in_failed"] = now if isinstance(now, int) else 0
+    elif action.get("on"):
+        if ok is True:                      # (0.106) kept in once it went, not once it was proposed
+            wa["kept_in"] = now if isinstance(now, int) else 0
     elif not action.get("on"):
         if ok is False:
             wa["kept_in"] = now if isinstance(now, int) else 0      # still in: let out again next cycle
@@ -237,6 +254,8 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         return
     w = weather_of(s)
     if not w:
+        if "calm_wall" in _spell(memory):               # (0.106) unread is not calm
+            memory.weather_alarm = {k: v for k, v in _spell(memory).items() if k != "calm_wall"}
         # (fix41-ff) the weather unread this cycle (failed, or missing) while
         # its spell still holds the alarm: nothing lowers it meanwhile
         held = weather_held(s, memory, cfg)
@@ -269,6 +288,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
             wa["since_wall"] = wall_now(s)              # (fix149) the spell's start on the wall clock
         wa["seen"], wa["why"] = now, why[:160]
         wa["seen_wall"] = wall_now(s)                   # (fix148 S2) and on the wall clock
+        wa.pop("calm_wall", None)
     elif isinstance(wa.get("seen"), int):
         if not _num(wa.get("since_wall")):
             wa["since_wall"] = wall_now(s)              # (fix149) an older memory's spell: its wall clock from now
@@ -276,8 +296,10 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         # (fix148 S2) six game hours pass in ~6 real seconds: the cloud must also
         # have been gone `weather_out_absent_s` real seconds
         sw_ = wa.get("seen_wall")
+        if _short(cfg):                                 # (0.106) from the first report that showed it gone
+            sw_ = wa["calm_wall"] = wa["calm_wall"] if _num(wa.get("calm_wall")) else wall_now(s)
         gone_s = wall_now(s) - sw_ if _num(sw_) else None
-        absent = _c(cfg, "weather_out_absent_s")
+        absent = _hold(cfg, "alarm_weather_absent_s", "weather_out_absent_s")
         if (gone < 0 or gone >= lift * TICKS_PER_HOUR) and (gone_s is None or gone_s < 0 or gone_s >= absent):
             bsw = _burrow_switch(s, memory, cfg, False, notes) if _kept(wa) else None
             if bsw is not None and bsw.held:
@@ -330,7 +352,9 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     # civilians out under a cloud still on the map
     if _cap_run_out(wa, s, now, cfg):
         mins = int((wall_now(s) - wa["since_wall"]) // 60)
-        if _kept(wa) or (_kept_members(s) and not wa.get("capped")):
+        if not _kept(wa) and _kept_members(s) and not wa.get("capped"):
+            wa["kept_in"] = now             # members the memory lost: let out like any other
+        if _kept(wa):                       # (0.106) till the letting-out went (note_keep_in clears it)
             bsw = _burrow_switch(s, memory, cfg, False, notes)
             if bsw.held:
                 memory.weather_alarm = wa
@@ -340,7 +364,6 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
                                       "for it; let out (the fort can't stay indoors for ever); the weather is "
                                       "still watched", 0))
             bsw.expect("threat_alert", dict(LET_OUT))
-            wa.pop("kept_in", None)
         if not wa.get("capped"):
             notes.append(f"{why}: the alarm has been held {days} days ({mins} real minutes) for it; the AI no "
                          "longer holds it (the fort can't stay indoors for ever); the weather is still watched")
@@ -359,7 +382,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
             # Switch when it is a flip (not each re-send), so letting out waits its hold
             if not _kept(wa) or _burrow_rec(memory, cfg).get("on") is not True:
                 _burrow_switch(s, memory, cfg, True, None).expect("threat_alert", dict(KEEP_IN))
-            wa["kept_in"] = now
+            # (0.106) kept_in is booked by note_keep_in: near-gates lets go of its burrow on it
         else:
             notes.append(f"the civilians stay inside for {why} (no alarm: the work inside goes on)")
         memory.weather_alarm = wa

@@ -48,7 +48,14 @@ REFUSED_TICKS = 1200       -- a refused hatch or door asked again after a day
 BUILDER_HOLDS_MAX = 3      -- (fixway) a level's last wall held back this often for its builder on the cavern side
 REMOVE_WAIT_TICKS = 600    -- (fixway) one of our walls marked for removal at most this often a cavern
 REMOVE_HOSTILE_TILES = 15  -- (fix2way) no removal with any hostile this near the wall (3 levels)
-REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed once for a walled-out dwarf, never built again
+REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed for a walled-out dwarf
+REMOVED_FOR = 28 * 1200    -- (0.106 caverns) ...not for this long: never again left an open way for good
+local function removed_at(k, now)
+    local at = tonumber(REMOVED[k])
+    local ok, on = pcall(function() return reqscript('ai-cavern-ways').switch('feet') end)
+    if ok and on == false then return at ~= nil end      -- (switched off: for good, as before)
+    return at ~= nil and not (now and now - at >= REMOVED_FOR)
+end
 local REMOVED_KEY = 'ai-overseer/junction-walls-removed'   -- (verifier 141) kept in the save
 local function removed_load()
     -- per fort: a script's globals outlive a map change, so the list is loaded per site
@@ -774,7 +781,7 @@ local function refresh(found, bldg, st, now, read)
                     end
                 end
                 g.blocked = (gb and not g.done and not g.planned) and tostring(gb.type) or nil
-                g.refused = (refused_at(st.refused, now, g.x, g.y, g.z) or REMOVED[okey(g.x, g.y, g.z)]) and true or nil
+                g.refused = (refused_at(st.refused, now, g.x, g.y, g.z) or removed_at(okey(g.x, g.y, g.z), now)) and true or nil
                 if not g.done then all = false end
             end
             j.closed = all
@@ -951,8 +958,8 @@ function hold_walls(st, now, read, env)
                     why = 'a great beast is about: the wall stays'
                 elseif env.hostile_near and env.hostile_near(hit.g.x, hit.g.y, hit.g.z) then
                     why = 'a hostile is near the wall: it stays for now'        -- (fix2way, #5)
-                elseif REMOVED[okey(hit.g.x, hit.g.y, hit.g.z)] then
-                    why = 'its wall was removed once already and is not built again'   -- (fix2way, #5)
+                elseif removed_at(okey(hit.g.x, hit.g.y, hit.g.z), now) then
+                    why = 'its wall was removed lately and is not built again yet'   -- (fix2way, #5)
                 elseif env.remove(hit.g.x, hit.g.y, hit.g.z) then
                     st.refused = st.refused or {}
                     st.refused[okey(hit.g.x, hit.g.y, hit.g.z)] = now
@@ -960,7 +967,7 @@ function hold_walls(st, now, read, env)
                     removed_save()
                     st.removed_tick = now
                     why = 'its wall at x' .. hit.g.x .. ' y' .. hit.g.y .. ' z' .. hit.g.z
-                        .. ' marked for removal (not built again)'
+                        .. ' marked for removal (not built again for 28 days)'
                 else
                     why = 'the game would not remove its wall'
                 end
@@ -1153,7 +1160,9 @@ function build_gate(a, place, now)
         end
     end
     if not g then return {ok = false, rejected = true, error = 'no cavern junction gate on record there (the deep report finds them)'} end
-    if REMOVED[okey(x, y, z)] then          -- (fix2way, #5) no build, remove, rebuild loop
+    local tb = now
+    if not tb then pcall(function() tb = df.global.cur_year * 403200 + df.global.cur_year_tick end) end
+    if removed_at(okey(x, y, z), tb) then   -- (fix2way, #5) no build, remove, rebuild loop
         return {ok = false, rejected = true, removed = true,
                 error = 'this wall was removed once to let a walled-out dwarf back: not built again'}
     end

@@ -196,7 +196,7 @@ def _():
 
 @test("never attack: ordinary enemies inside the walls (more than the lone-intruder few) are fought too")
 def _():
-    gobs = [{"id": 8000 + i, "name": "goblin", "invader": True, "great_danger": False, "size": 60000,
+    gobs = [{"id": 8000 + i, "name": "goblin", "invader": True, "great_danger": False, "size": 6000,
              "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 10,
              "levels_from_nearest_dwarf": 0, "pos": {"x": 60 + i, "y": 60, "z": 170}, "inside": True}
             for i in range(8)]

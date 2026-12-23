@@ -16,7 +16,7 @@ local function report_units(...) return U.report_units(...) end   -- (r6) ai-uti
 local S = reqscript('ai-society')   -- find_burrow, new_burrow
 -- (r9) the hub's and its parts' version marks; started afresh at each load, so a part
 -- that failed to load shows as unmarked (as ai-gates does)
-PART_VERSIONS = {['ai-society-burrows'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-society-burrows'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- (0.104.78) the recreation burrow ----------------------------------------
 --
@@ -535,7 +535,11 @@ local function squad_free(sid)
         local sq = df.squad.find(sid)
         if not sq or #sq.orders > 0 then return false end
         local r = df.global.plotinfo.alerts.routines[sq.cur_routine_idx]
-        return r ~= nil and tostring(r.name):lower():find('off duty', 1, true) ~= nil
+        if r == nil then return false end
+        local name = tostring(r.name):lower()
+        if name:find('off duty', 1, true) then return true end
+        -- (106 gear) a rest on DF's "Ready" (the uniform on, no orders)
+        return name == 'ready' and reqscript('ai-military').gear_mode() == true
     end)
     return ok and yes == true
 end

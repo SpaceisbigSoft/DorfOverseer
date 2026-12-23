@@ -1,32 +1,71 @@
-# DF AI Overseer: what the keepers' window (start-keepers.ps1) and the
-# watchdog (keeper-watchdog.ps1) share, so the two never drift (F5a, 27 Nov 2026).
-# Dot-sourced by both: . (Join-Path $PSScriptRoot 'keepers-common.ps1')
+# DF AI Overseer: what the keepers' window (start-keepers.ps1), the single start
+# (start-one-keeper.ps1) and the watchdog (keeper-watchdog.ps1) share, so they
+# never drift (F5a, 27 Nov 2026; keepers matched by their path 23 Dec 2026).
+# Dot-sourced by all three: . (Join-Path $PSScriptRoot 'keepers-common.ps1')
 # Lives beside them in Documents (each fort's folder is Documents\<Dir>).
 #
+# A fort's keeper is the python process whose command line holds that fort's
+# full path <fort>\brain\keeper.py, and nothing else (the presets may all be the
+# same). Every start here gives the full path; brain\keeper.py's own restarts
+# and the overseer it starts carry it too.
+#
 # Markers, each JSON {"by": ..., "why": ..., "at": ISO time}:
-#   <fort>\logs\keeper-stop               asks that fort's keeper to stop (it logs by/why)
-#   <fort>\logs\keeper-owner-stop.json    the owner stopped it: the watchdog won't start it
-#   DF-AI\logs\keeper-owner-stop.json     the same for all six
+#   <fort>\logs\keeper-stop                 asks that fort's keeper to stop (it logs by/why)
+#   <fort>\logs\keeper-owner-stop.json      the owner stopped it: the watchdog won't start it
+#   DF-AI\logs\keeper-owner-stop-A.json     fort A's own (B-F: the line above)
+#   DF-AI\logs\keeper-owner-stop.json       holds all six, as it always did (made by hand)
+# The preset, one for all six: the first line of DF-AI\logs\aa-preset.txt (a
+# line starting with # is a remark), else War-hold.
 
 $Docs = $PSScriptRoot
 if (-not $Docs) { $Docs = Split-Path -Parent $MyInvocation.MyCommand.Path }
 $Forts = @(
-    @{ L = 'A'; Dir = 'DF-AI';   Preset = 'War-hold' },
-    @{ L = 'B'; Dir = 'DF-AI-B'; Preset = 'Monastery' },
-    @{ L = 'C'; Dir = 'DF-AI-C'; Preset = 'Merchant city' },
-    @{ L = 'D'; Dir = 'DF-AI-D'; Preset = 'Hermit hold' },
-    @{ L = 'E'; Dir = 'DF-AI-E'; Preset = 'Deep mine' },
-    @{ L = 'F'; Dir = 'DF-AI-F'; Preset = 'Garden fort' }
+    @{ L = 'A'; Dir = 'DF-AI' },
+    @{ L = 'B'; Dir = 'DF-AI-B' },
+    @{ L = 'C'; Dir = 'DF-AI-C' },
+    @{ L = 'D'; Dir = 'DF-AI-D' },
+    @{ L = 'E'; Dir = 'DF-AI-E' },
+    @{ L = 'F'; Dir = 'DF-AI-F' }
 )
 $Dashboard = Join-Path $Docs 'DF-AI\_stage\testrunner\dashboard.py'
 $Runner = Join-Path $Docs 'DF-AI\_stage\testrunner\watch_tests.py'
 $StatusLatest = Join-Path $Docs 'DF-AI\_stage\testrunner\results\status\status-latest.txt'
 $MainLogs = Join-Path $Docs 'DF-AI\logs'
 $GlobalOwnerStop = Join-Path $MainLogs 'keeper-owner-stop.json'
+$PresetFile = Join-Path $MainLogs 'aa-preset.txt'
+$DefaultPreset = 'War-hold'
+$StartNote = ''         # what a start by hand went on without knowing
+$PresetNote = ''        # why the preset file wasn't used, when it is there
 
 function Get-Folder($f) { Join-Path $Docs $f.Dir }
+function Get-KeeperPath($f) { Join-Path (Get-Folder $f) 'brain\keeper.py' }
+function Get-OverseerPath($f) { Join-Path (Get-Folder $f) 'brain\overseer.py' }
 function Get-StopFile($f) { Join-Path (Get-Folder $f) 'logs\keeper-stop' }
-function Get-OwnerStopFile($f) { Join-Path (Get-Folder $f) 'logs\keeper-owner-stop.json' }
+function Get-OwnerStopFile($f) {
+    # fort A's folder also holds the marker for all six: its own has another name
+    $name = if ($f.L -eq 'A') { 'keeper-owner-stop-A.json' } else { 'keeper-owner-stop.json' }
+    Join-Path (Join-Path (Get-Folder $f) 'logs') $name
+}
+
+# A name that is safe inside the start command's quotes
+function Test-PresetName([string]$name) { $name -match '^[^\-"%\\\x00-\x1f][^"%\\\x00-\x1f]{0,59}$' }
+
+# The preset for all six (read at each start, so a changed file counts at once)
+function Get-SharedPreset {
+    $script:PresetNote = ''
+    if (-not (Test-Path -LiteralPath $PresetFile)) { return $DefaultPreset }
+    try {
+        $name = @([System.IO.File]::ReadAllLines($PresetFile) | ForEach-Object { $_.Trim() } |
+                  Where-Object { $_ -and -not $_.StartsWith('#') })[0]
+    } catch {
+        $script:PresetNote = "aa-preset.txt could not be read: $DefaultPreset used"
+        return $DefaultPreset
+    }
+    if ($name -and (Test-PresetName $name)) { return $name }
+    $script:PresetNote = "aa-preset.txt holds no usable preset name: $DefaultPreset used"
+    return $DefaultPreset
+}
+foreach ($f in $Forts) { $f.Preset = Get-SharedPreset }
 
 # A keeper holds a lock on logs\keeper.lock while it runs (brain\util.py
 # folder_lock), in the window's way, the watchdog's or an old console window.
@@ -47,27 +86,142 @@ function Test-Running($f) {
     }
 }
 
-# The keepers' python processes (and the hidden cmd around each), found by
-# their command line: keeper.py and the fort's preset (the command line holds
-# no folder: the keeper is started in it). Used by K and by the watchdog.
-function Get-KeeperProcesses($f) {
-    $procs = @(Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe' OR Name='py.exe'" `
-                   -ErrorAction SilentlyContinue)
-    @($procs | Where-Object { $_.CommandLine -like '*keeper.py*' -and
-                              ($_.CommandLine -like "*$($f.Preset)*" -or $_.CommandLine -like "*$(Get-Folder $f)\*") })
+# Every python process (not an editor such as pycharm64.exe), in one look. Ok is
+# $false when Windows didn't answer, or hid the command line of one in this
+# session (it may be a keeper): then "none found" means unknown, not gone. List
+# holds what could be read either way; Why says what was missing.
+function Get-PythonSnapshot {
+    try {
+        $all = @(Get-CimInstance Win32_Process -ErrorAction Stop `
+                     -Filter "Name LIKE 'python%.exe' OR Name = 'py.exe' OR Name = 'pyw.exe'")
+        $mine = [System.Diagnostics.Process]::GetCurrentProcess().SessionId
+        $hidden = @($all | Where-Object { -not $_.CommandLine -and $_.SessionId -eq $mine })
+        $why = if ($hidden.Count) { "the command line of python process $($hidden[0].ProcessId) can't be read" } else { '' }
+        return @{ Ok = ($hidden.Count -eq 0); List = @($all | Where-Object { $_.CommandLine }); Why = $why }
+    } catch {
+        return @{ Ok = $false; List = @(); Why = 'Windows did not list the processes' }
+    }
 }
 
-# The command the window and the watchdog both start a keeper with: hidden,
-# through cmd so an error before the keeper's own log (a bad delivery, a crash
-# at start) lands in logs\keeper-console.txt. Returns $false with no folder.
-function Start-KeeperProcess($f) {
+# The same, looked at again for a few seconds while the answer isn't whole
+# (a process that is just ending has no command line for a moment)
+function Get-PythonSnapshotSure {
+    $snap = Get-PythonSnapshot
+    for ($i = 0; $i -lt 3 -and -not $snap.Ok; $i++) {
+        Start-Sleep -Seconds 2
+        $snap = Get-PythonSnapshot
+    }
+    return $snap
+}
+
+# This python runs this very script: the program, its own options (-u, -X utf8),
+# then the full path, literally, letter case aside. A path given to another
+# script as an argument doesn't count.
+function Test-RunsScript([string]$line, [string]$path) {
+    $p = [regex]::Escape($path)
+    $line -match ('^\s*(?:"[^"]+"|[^"\s]+)(?:\s+-[XW]\s+\S+|\s+-[^\s"]+)*\s+(?:"' + $p + '"|' + $p + ')(?=\s|$)')
+}
+
+# This fort's keeper processes, by its keeper.py's full path only (more than one
+# for a moment while a fresh start hands over).
+function Get-KeeperProcesses($f, $snap = $null) {
+    if ($null -eq $snap) { $snap = Get-PythonSnapshot }
+    $path = Get-KeeperPath $f
+    @($snap.List | Where-Object { Test-RunsScript $_.CommandLine $path })
+}
+
+# The overseer this fort's keeper started (brain\keeper.py command(): the full
+# path and --unattended; a dry run by hand has no --unattended and is left alone).
+function Get-OverseerProcesses($f, $snap = $null) {
+    if ($null -eq $snap) { $snap = Get-PythonSnapshot }
+    $path = Get-OverseerPath $f
+    @($snap.List | Where-Object { (Test-RunsScript $_.CommandLine $path) -and
+                                  ($_.CommandLine -match '\s--unattended(?=\s|$)') })
+}
+
+# Ends one process of a snapshot, only if it is still that very process: its
+# handle is held first (Windows can't give its number to another meanwhile), then
+# its creation time and command line are read again.
+# Returns 'ended', 'gone', 'another process now' or 'could not be ended'.
+function Stop-SameProcess($p) {
+    $h = $null
+    try { $h = [System.Diagnostics.Process]::GetProcessById([int]$p.ProcessId) } catch { return 'gone' }
+    try {
+        if ($null -eq $h.Handle) { return 'could not be ended' }
+        $now = Get-CimInstance Win32_Process -Filter "ProcessId = $($p.ProcessId)" -ErrorAction Stop
+        if ($null -eq $now) { return 'gone' }
+        if (($null -eq $now.CreationDate) -or ($now.CreationDate -ne $p.CreationDate) -or
+            ($now.CommandLine -ne $p.CommandLine)) { return 'another process now' }
+        $h.Kill()
+        if ($h.WaitForExit(5000)) { return 'ended' }
+        return 'could not be ended'
+    } catch {
+        return 'could not be ended'
+    } finally {
+        $h.Dispose()
+    }
+}
+
+# K: this fort's keeper ended, then its overseer (that order: a live keeper starts
+# its overseer again), looked at again until none is left. No other fort's is touched.
+# While its lock is still held the overseer waits: a keeper that has no path (an old
+# console one) is alive, and would only start another.
+# Returns @{ Clear = none left; Known = every process could be seen; Why; Lines = what was done }.
+function Stop-KeeperTree($f) {
+    $lines = @()
+    for ($round = 0; $round -lt 6; $round++) {
+        if ($round) { Start-Sleep -Milliseconds 500 }
+        $snap = Get-PythonSnapshot
+        $keepers = @(Get-KeeperProcesses $f $snap)
+        $overseers = @(Get-OverseerProcesses $f $snap)
+        if ($snap.Ok -and ($keepers.Count + $overseers.Count) -eq 0) {
+            return @{ Clear = $true; Known = $true; Why = ''; Lines = $lines }
+        }
+        foreach ($p in $keepers) { $lines += "keeper (process $($p.ProcessId)): $(Stop-SameProcess $p)" }
+        if (Test-Running $f) { continue }
+        foreach ($p in $overseers) { $lines += "its overseer (process $($p.ProcessId)): $(Stop-SameProcess $p)" }
+    }
+    return @{ Clear = $false; Known = $snap.Ok; Why = $snap.Why; Lines = $lines }
+}
+
+# Starts one fort's keeper: hidden, through cmd so an error before the keeper's
+# own log (a bad delivery, a crash at start) lands in logs\keeper-console.txt.
+# Not when it runs or is starting (or handing over: its lock comes). An overseer
+# left over from a keeper that is gone is ended first: two would fight over the fort.
+# When the processes can't all be seen, even after a few seconds: a start by hand
+# goes on and says so ($StartNote); the watchdog's ($watchdog) does not.
+# Returns 'started', 'running', 'starting', 'no folder', 'launch failed', 'old
+# overseer still running', or for the watchdog only 'unknown' and 'held' (the
+# owner stopped it meanwhile).
+function Start-KeeperProcess($f, [string]$preset = '', [bool]$watchdog = $false) {
+    $script:StartNote = ''
     $dir = Get-Folder $f
-    if (-not (Test-Path $dir)) { return $false }
+    if (-not (Test-Path -LiteralPath $dir)) { return 'no folder' }
+    if (Test-Running $f) { return 'running' }
+    $snap = Get-PythonSnapshotSure
+    if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
+    if (@(Get-KeeperProcesses $f $snap).Count) { return 'starting' }
+    if (-not $snap.Ok) {
+        $script:StartNote = $snap.Why
+        if ($watchdog) { return 'unknown' }
+    }
+    if (Test-Running $f) { return 'running' }      # it may have come while this looked
+    foreach ($p in @(Get-OverseerProcesses $f $snap)) {
+        if ((Stop-SameProcess $p) -eq 'could not be ended') { return 'old overseer still running' }
+    }
+    if (-not $preset) { $preset = Get-SharedPreset }
+    $f.Preset = $preset
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'logs') | Out-Null
-    $line = "python brain\keeper.py --revive --preset `"$($f.Preset)`" 2>> logs\keeper-console.txt"
-    Start-Process -FilePath 'cmd.exe' -WorkingDirectory $dir -WindowStyle Hidden `
-        -ArgumentList @('/d', '/c', $line) | Out-Null
-    return $true
+    # a stop asked of the keeper that is gone would stop the new one
+    if (-not $watchdog) { Clear-StopFile $f }
+    $line = "python `"$(Get-KeeperPath $f)`" --revive --preset `"$preset`" 2>> logs\keeper-console.txt"
+    # S may have been pressed since the first look
+    if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }
+    try {
+        Start-Process -FilePath 'cmd.exe' -WorkingDirectory $dir -WindowStyle Hidden `
+            -ArgumentList @('/d', '/c', $line) -ErrorAction Stop | Out-Null
+    } catch { return 'launch failed' }
+    return 'started'
 }
 
 # the hourly status, hidden, in the background (it takes a few seconds)
@@ -92,6 +246,10 @@ function Write-NoteFile([string]$path, [string]$json) {
 
 function Write-StopFile($f, [string]$by, [string]$why) { Write-NoteFile (Get-StopFile $f) (New-StopNote $by $why) }
 function Set-OwnerStop($f, [string]$by, [string]$why) { Write-NoteFile (Get-OwnerStopFile $f) (New-StopNote $by $why) }
+
+# A stop request left for a keeper that no longer runs (only the owner's own
+# starts and K take it away; the watchdog never does)
+function Clear-StopFile($f) { Remove-Item -LiteralPath (Get-StopFile $f) -Force -ErrorAction SilentlyContinue }
 
 # R and the window's start: the owner wants them running again
 function Clear-OwnerStop {

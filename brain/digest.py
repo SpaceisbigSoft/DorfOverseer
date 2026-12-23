@@ -110,6 +110,8 @@ SECTION_DEFAULTS = {
                 "needs_medical_care": 0, "professions": {}, "stress": {}},
     "date": {"year": 0, "tick": 0, "day": 1, "month": "Granite", "season": "spring"},
     "paused": False,
+    "stale_parts": [],        # (0.106.0) ai-bridge parts of another version; none
+    "features": {},           # (0.106.0) the feature files loaded, and any that failed
     "stocks": {},
     "buildings": {"workshops": {}, "furnaces": {}, "zones": {}, "other": {}, "stockpiles": 0,
                   "under_construction": 0, "workshop_jobs_queued": 0},

@@ -1,0 +1,343 @@
+--@module = true
+PART_VERSION = '0.106.0'
+-- ai-feat-muster (0.106): what the muster (brain/planner_muster.py) needs from
+-- the game.
+--   section `muster`   for each fort squad on an AI order: its soldiers, how
+--                      many hold a weapon, how many of them shoot with bolts
+--                      in the quiver, how many stand within NEAR tiles of the
+--                      squad's station (the gathering spot).
+--                      `outside`: the dangers standing under the open sky.
+--   action muster_stay the soldiers of a squad sent out who hold no weapon (a
+--                      crossbow without bolts) get a station order of their
+--                      own at the spot inside; the squad's order stands.
+--   watcher            every WATCH_TICKS: a stay order ends when the squad's
+--                      AI kill order is gone, the soldier is thirsty or
+--                      hungry, or after STAY_MAX_TICKS. It only takes the
+--                      AI's own marked orders away, so it runs while halted.
+-- Not seen in a game yet: that a soldier's own order goes before the squad's.
+
+local M = reqscript('ai-military')
+local U = reqscript('ai-util')
+
+NEAR = 6
+WATCH_TICKS = 100
+STAY_MAX_TICKS = 7 * 1200
+STAY_KEY = 'ai-overseer/muster-stay'     -- site data: squad id -> {at, year, tick, rows} (sweep)
+
+WATCH = WATCH or {given = 0, ended = 0, errors = 0}
+
+local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
+
+local function occupant(pos)
+    if pos.occupant == -1 then return nil end
+    local hf = df.historical_figure.find(pos.occupant)
+    local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
+    if not u or dfhack.units.isDead(u) then return nil end
+    return u
+end
+
+-- held: a real weapon in hand (no pick, no training weapon); ranged; bolts in the quiver
+function soldier_state(u)
+    local held, ranged, bolts = false, false, 0
+    for _, inv in ipairs(u.inventory) do
+        local it = inv.item
+        local ty = it:getType()
+        if ty == df.item_type.WEAPON then
+            local def = M.weapon_def(it)
+            local id = def and def.id or ''
+            if id ~= 'ITEM_WEAPON_PICK' and not id:find('_TRAINING', 1, true) then
+                held = true
+                if M.weapon_is_ranged(def) then ranged = true end
+            end
+        elseif ty == df.item_type.QUIVER then
+            for _, a in ipairs(dfhack.items.getContainedItems(it)) do
+                if a:getType() == df.item_type.AMMO then bolts = bolts + (a.stack_size or 1) end
+            end
+        end
+    end
+    return {held = held, ranged = ranged, bolts = bolts, ready = held and (not ranged or bolts > 0)}
+end
+
+local function kill_order(sq)
+    for _, o in ipairs(sq.orders) do
+        if df.squad_order_kill_listst:is_instance(o) and M.ai_order(o, sq.id) then return true end
+    end
+    return false
+end
+
+local function needy(u)
+    local c = u.counters2
+    return c.thirst_timer >= M.SHELTER_THIRST or c.hunger_timer >= M.SHELTER_HUNGER
+end
+
+-- (review) an order is the AI's only at the marked place in the squad, on the
+-- marked tile and with the marked date: a player's own move order there stays.
+local function is_mine(o, r, mark)
+    return df.squad_order_movest:is_instance(o) and o.pos.x == r.x and o.pos.y == r.y and o.pos.z == r.z
+        and o.year == mark.year and o.year_tick == mark.tick
+end
+
+local function place(sq, i)
+    local ok, pos = pcall(function() return sq.positions[i] end)
+    return ok and pos or nil
+end
+
+-- the stay order of mark row r taken off its place. Returns how many (0: gone or replaced)
+local function lift(sq, r, mark)
+    local pos = place(sq, r.i)
+    local n = 0
+    for j = (pos and #pos.orders or 0) - 1, 0, -1 do
+        local o = pos.orders[j]
+        if is_mine(o, r, mark) then
+            pos.orders:erase(j)
+            o:delete()
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- One pass over the marks: {x, y, z, year, tick, at, rows = {{i = place, unit, x, y, z}}}.
+-- all: every stay order ends. Returns how many stay.
+function sweep(all)
+    local marks = U.site_get(STAY_KEY, {})
+    local changed, left = false, 0
+    local keys = {}
+    for key in pairs(marks) do table.insert(keys, key) end
+    for _, key in ipairs(keys) do
+        local mark = marks[key]
+        local sq = df.squad.find(tonumber(key) or -1)
+        local age = now() - (tonumber(mark.at) or 0)
+        local over = all or not sq or not kill_order(sq) or age < 0 or age > STAY_MAX_TICKS
+        local keep = {}
+        for _, r in ipairs(mark.rows or {}) do
+            local pos = place(sq, r.i)
+            local u = pos and occupant(pos)
+            local stands = false
+            for j = 0, (pos and #pos.orders or 0) - 1 do
+                if is_mine(pos.orders[j], r, mark) then stands = true end
+            end
+            if not stands then
+                changed = true                       -- gone or replaced: no longer ours
+            elseif over or not u or u.id ~= r.unit or needy(u) then
+                WATCH.ended = WATCH.ended + lift(sq, r, mark)
+                changed = true
+            else
+                table.insert(keep, r)
+            end
+        end
+        if #keep == 0 then
+            marks[key] = nil
+            changed = true
+        else
+            mark.rows = keep
+            left = left + #keep
+        end
+    end
+    if changed then U.site_put(STAY_KEY, marks) end
+    return left
+end
+
+local function beat_of(token)
+    local beat
+    beat = function()
+        if WATCH.token ~= token then return end        -- a newer one runs
+        WATCH.timer = nil
+        local ok, left = pcall(sweep)
+        if not ok then
+            WATCH.errors, WATCH.error, left = WATCH.errors + 1, tostring(left):sub(1, 200), 1
+        end
+        if left == 0 then WATCH.token = nil; return end        -- nothing to watch: armed again by the next stay
+        WATCH.timer = dfhack.timeout(WATCH_TICKS, 'ticks', beat)
+    end
+    return beat
+end
+
+function disarm()
+    if WATCH.timer then pcall(dfhack.timeout_active, WATCH.timer, nil) end
+    WATCH.token, WATCH.timer = nil, nil
+end
+
+-- one timer only: a watch that runs is left to run (not put off by each new stay)
+function arm()
+    if WATCH.token and WATCH.timer then
+        local ok, on = pcall(dfhack.timeout_active, WATCH.timer)
+        if not ok or on then return end
+    end
+    disarm()
+    WATCH.token = {}
+    WATCH.timer = dfhack.timeout(WATCH_TICKS, 'ticks', beat_of(WATCH.token))
+end
+
+-- a place to stand, with no berserk dwarf of the fort's beside it (as station() asks)
+local function walkable(x, y, z)
+    return dfhack.maps.getWalkableGroup({x = x, y = y, z = z}) ~= 0 and not M.berserk_at(x, y, z)
+end
+
+-- Does the soldier have an order of his own? The copies DF hands out of the
+-- squad's AI orders don't count: a new order takes them off.
+local function has_own_order(sq, pos)
+    if #pos.orders == 0 then return false end
+    local sigs = {}
+    for _, o in ipairs(sq.orders) do
+        local s = M.ai_order(o, sq.id) and M.order_sig(o)
+        if s then sigs[s] = true end
+    end
+    for j = 0, #pos.orders - 1 do
+        local s = M.order_sig(pos.orders[j])
+        if not s or not sigs[s] then return true end
+    end
+    return false
+end
+
+-- The squad's unarmed soldiers and where each stays: the spot; where that is
+-- no place to stand now (a hatch just shut), the tile he is on when that is
+-- inside. nil, why: one of them has no such place.
+local function plan_stays(sq, at)
+    local rows, spot = {}, walkable(at.x, at.y, at.z)
+    for i, pos in ipairs(sq.positions) do
+        local u = occupant(pos)
+        -- a soldier with an order of his own already (the player's): left to it
+        if u and not has_own_order(sq, pos) and not needy(u) and not soldier_state(u).ready then
+            local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
+            if not spot then
+                local x, y, z = dfhack.units.getPosition(u)
+                local f = x and dfhack.maps.getTileFlags(x, y, z)
+                if not f or f.outside or not walkable(x, y, z) then
+                    return nil, ('x%d y%d z%d is no place to stand, and soldier %d is not inside'):format(at.x, at.y, at.z, u.id)
+                end
+                r.x, r.y, r.z = x, y, z
+            end
+            table.insert(rows, r)
+        end
+    end
+    return rows
+end
+
+-- The stay orders made ready (rows of plan_stays): the mark saved and the
+-- orders made, nothing on the squad yet. What can fail fails here. Returns
+-- put(), which puts them on (after the squad's old orders are off); or nil, why.
+local function ready_stays(sq, id, rows)
+    if #rows == 0 then return function() return true end end
+    local marks = U.site_get(STAY_KEY, {})
+    local key = tostring(id)
+    local old = marks[key]
+    local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows}
+    local made = {}
+    local ok, why = pcall(function()
+        for i, r in ipairs(rows) do
+            local o = df.squad_order_movest:new()
+            made[i] = o
+            o.pos.x, o.pos.y, o.pos.z = r.x, r.y, r.z
+            o.point_id = -1
+            o.year, o.year_tick = mark.year, mark.tick
+        end
+    end)
+    -- marked first: an order without its mark would never be taken off
+    marks[key] = mark
+    if ok then ok, why = U.site_put(STAY_KEY, marks) end
+    if not ok then
+        for _, o in pairs(made) do pcall(function() o:delete() end) end
+        marks[key] = old
+        return nil, 'the stay orders could not be made ready: ' .. tostring(why):sub(1, 160)
+    end
+    return function()
+        local okp, err = pcall(function()
+            for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end
+            for i, r in ipairs(rows) do sq.positions[r.i].orders:insert('#', made[i]) end
+        end)
+        WATCH.given = WATCH.given + #rows
+        arm()                                  -- its sweep drops the marks of any that did not go on
+        return okp, err
+    end
+end
+
+-- For ai-military orders(): the stays of a kill order about to go, all but put on. nil, why: not possible.
+function stays_for(sq, id, at)
+    local rows, why = plan_stays(sq, at)
+    if not rows then return nil, why end
+    local put, no = ready_stays(sq, id, rows)
+    if not put then return nil, no end
+    return {n = #rows, put = put}
+end
+
+function stay(a)
+    local function reject(e) return {ok = false, rejected = true, error = e} end
+    local id, x, y, z = tonumber(a.squad_id), tonumber(a.x), tonumber(a.y), tonumber(a.z)
+    if not (id and x and y and z) then return reject('muster_stay needs squad_id, x, y, z') end
+    local sq = M.fort_squad(id)
+    if not sq then return reject('no such squad in this fort') end
+    if not kill_order(sq) then return reject('the squad is on no kill order of the AI') end
+    local mark = U.site_get(STAY_KEY, {})[tostring(id)]
+    if mark and #(mark.rows or {}) > 0 and not a.dry_run then
+        return {ok = true, stay = 0, already = #mark.rows}       -- given with the kill order
+    end
+    local rows, why = plan_stays(sq, {x = x, y = y, z = z})
+    if not rows then return reject(why) end
+    if a.dry_run then return {ok = true, dry_run = true, stay = #rows} end
+    local put, no = ready_stays(sq, id, rows)
+    if not put then return {ok = false, error = no} end
+    local ok, err = put()
+    if not ok then return {ok = false, error = tostring(err):sub(1, 200)} end
+    return {ok = true, stay = #rows}
+end
+
+function report()
+    local out, marks = {}, M.station_marks()
+    local fort = U.fort_entity()
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = df.squad.find(sid)
+        local ai = false
+        for _, o in ipairs(sq and sq.orders or {}) do if M.ai_order(o, sid) then ai = true end end
+        if ai then
+            local at = marks[tostring(sid)]
+            local r = {n = 0, held = 0, ready = 0, near = at and 0 or nil}
+            for _, pos in ipairs(sq.positions) do
+                local u = occupant(pos)
+                if u then
+                    local st = soldier_state(u)
+                    r.n = r.n + 1
+                    if st.held then r.held = r.held + 1 end
+                    if st.ready then r.ready = r.ready + 1 end
+                    if at then
+                        local x, y, z = dfhack.units.getPosition(u)
+                        if x and math.abs(x - at.x) <= NEAR and math.abs(y - at.y) <= NEAR and math.abs(z - at.z) <= 1 then
+                            r.near = r.near + 1
+                        end
+                    end
+                end
+            end
+            out[tostring(sid)] = r
+        end
+    end
+    -- the dangers out under the open sky (a threat row doesn't say): only at these is there time to gather
+    local outside = {}
+    for _, u in ipairs(U.report_units()) do
+        local ok, yes = pcall(function()
+            if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u) then return false end
+            if not (dfhack.units.isDanger(u) or dfhack.units.isInvader(u)) then return false end
+            local x, y, z = dfhack.units.getPosition(u)
+            local f = x and dfhack.maps.getTileFlags(x, y, z)
+            return f and f.outside == true
+        end)
+        if ok and yes and #outside < 300 then table.insert(outside, u.id) end
+    end
+    return {squads = out, outside = outside, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
+                                  watching = WATCH.token ~= nil}}
+end
+
+FEATURE = {
+    name = 'muster',
+    actions = {muster_stay = stay},
+    dry_ok = {'muster_stay'},
+    sections = {muster = report},
+    pulse = {'muster'},
+    on_load = function()
+        -- a stay order from before the save: watched again, never left standing
+        if next(U.site_get(STAY_KEY, {})) ~= nil then arm() end
+    end,
+    on_unload = function(reason)
+        if reason == 'removed' then pcall(sweep, true) end      -- nobody would lift the stays any more
+        disarm()
+    end,
+}

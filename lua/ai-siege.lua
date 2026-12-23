@@ -856,8 +856,8 @@ end
 MOOD_SHOP_KEYS = {Smelter = 'es', MetalsmithsForge = 'wf', Jewelers = 'wj', Leatherworks = 'we',
                   Clothiers = 'wk', GlassFurnace = 'eg', Craftsdwarfs = 'wr', Carpenters = 'wc',
                   Masons = 'wm', Bowyers = 'wb', Mechanics = 'wt', Butchers = 'wu', Tanners = 'wn',
-                  Loom = 'wo'}
-local MOOD_SHOP_TYPES = {Smelter = 'Smelter', GlassFurnace = 'GlassFurnace'}   -- furnaces; the rest workshops
+                  Loom = 'wo', Still = 'wl', Kitchen = 'wz', Farmers = 'ww', WoodFurnace = 'ew'}
+local MOOD_SHOP_TYPES = {Smelter = 'Smelter', GlassFurnace = 'GlassFurnace', WoodFurnace = 'WoodFurnace'}   -- furnaces; the rest workshops
 
 local function shop_unfinished(kind)
     local n = 0
@@ -1077,7 +1077,7 @@ PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
 PARTS = {'invite'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-siege'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-siege'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local info = debug and debug.getinfo and debug.getinfo(1, 'S')

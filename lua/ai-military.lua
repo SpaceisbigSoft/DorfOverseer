@@ -105,6 +105,19 @@ function pick_soldiers(cands, n, avoid, ranged)
 end
 
 
+-- (106 gear) The config's `gear_on`, on the bridge's side (the action
+-- gear_mode sets it, the report says it back in gear.mode): off, the draft,
+-- the trim, the axes and the duty count are 0.105.152's.
+GEAR_MODE_KEY = 'ai-overseer/gear-mode'
+function gear_mode()
+    local ok, d = pcall(U.site_get, GEAR_MODE_KEY, {})
+    return not (ok and type(d) == 'table' and d.off == true)
+end
+
+function set_gear_mode(on)
+    return U.site_put(GEAR_MODE_KEY, {off = not on})
+end
+
 function routine_names()
     local out = {}
     for i, r in ipairs(df.global.plotinfo.alerts.routines) do out[i + 1] = r.name end
@@ -523,6 +536,9 @@ local function soldier_facts(u, pos)
             end
         end
     end)
+    -- (106 gear) in hand now, apart from given (the brain's planner_muster
+    -- held_view cuts the odds by it; y254: 1024 of 1033 read as armed, 458 held one)
+    f.in_hand = f.has_weapon or false
     if not f.has_weapon then
         pcall(function()
             for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
@@ -543,6 +559,7 @@ local function r1(x) return math.floor(x * 10 + 0.5) / 10 end
 function squad_power(sq)
     local melee, ranged, armored, skill_sum, n, armed = 0, 0, 0, 0, 0, 0
     local shooters, cover, weapons, wounded, tired = 0, 0, {}, 0, 0
+    local in_hand = 0
     for _, pos in ipairs(sq.positions) do
         local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
         local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id)
@@ -553,6 +570,7 @@ function squad_power(sq)
             skill_sum = skill_sum + math.max(f.skill, f.rskill)
             if f.slots.body then armored = armored + 1 end
             if f.has_weapon then armed = armed + 1 end
+            if f.in_hand then in_hand = in_hand + 1 end
             if f.ranged and f.ammo > 0 then shooters = shooters + 1 end
             if f.wclass then weapons[f.wclass] = (weapons[f.wclass] or 0) + 1 end
             if f.wounded then wounded = wounded + 1 end
@@ -561,7 +579,7 @@ function squad_power(sq)
         end
     end
     return {power = r1(melee + ranged), melee_power = r1(melee), ranged_power = r1(ranged),
-            armored = armored, armed = armed,
+            armored = armored, armed = armed, in_hand = in_hand,
             skill = n > 0 and r1(skill_sum / n) or 0,
             ranged = shooters, coverage = n > 0 and math.floor(cover / n * 100 + 0.5) / 100 or 0,
             weapons = next(weapons) and weapons or nil,
@@ -679,6 +697,9 @@ function report(txt)
         out.draft_pool = #ids
         if #ids <= DRAFT_IDS_MAX then out.draft_ids = ids end
     end)
+    -- (106 gear) the soldiers never swapped out: a floor of skill, each squad's best (skilled_soldiers)
+    local oks, sk = pcall(skilled_soldiers)
+    if oks then out.skilled_ids = sk end
     -- (0.104.159) soldiers with a baby (drafted before it came): {id, name, leader}
     pcall(function()
         local mothers = nursing_mothers()
@@ -710,7 +731,7 @@ MILITARY_PART_LOCALS = {U = U, report_citizens = report_citizens, COMBAT_SKILLS 
 PARTS = {'draft', 'uniforms', 'duty'}
 -- each part marks the version it came with (started afresh at each load, so a
 -- part that failed to load shows as unmarked)
-PART_VERSIONS = {['ai-military'] = '0.105.152'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-military'] = '0.106.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
@@ -748,6 +769,7 @@ for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_we
                        'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report',
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out
                        'split_bolts',   -- (item2) a combat-only reserve
+                       'month_dressed', 'keep_axes', 'axes_owed',   -- (106 gear)
                        'ranged_report'}) do   -- (0.105.151 item14) where each ranged place's crossbow and quiver are
     _ENV[name] = function(...) return gear()[name](...) end
 end

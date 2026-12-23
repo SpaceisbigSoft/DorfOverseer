@@ -349,9 +349,9 @@ def _():
         st = copy.deepcopy(s)
         st["date"]["tick"] = d * DAY
         planner.note_cycle(st, m)
-    snap = json.dumps(m.to_dict(), sort_keys=True, default=str)
+    snap = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str)
     planner.plan(copy.deepcopy(s), m)
-    assert json.dumps(m.to_dict(), sort_keys=True, default=str) == snap
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str) == snap
     assert m.pop_cap_hold.get("regime") and m.outside.get("leaving"), (m.pop_cap_hold, m.outside)
 
 

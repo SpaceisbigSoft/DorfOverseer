@@ -356,6 +356,8 @@ def _first_cavern_unfound(s: dict) -> bool:
 
 
 def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
+    from planner_cavern_ways import switches_rule
+    switches_rule(s, cfg, proposals)                  # (0.106) the bridge's copy of the cavern switches
     w = cavern_way(s)
     if w is None:
         return
@@ -422,6 +424,15 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 return
         if not on:
             return
+        if state == "door_building" and w.get("bridge_linked") and w.get("bridge_up"):
+            # (0.106) a danger raised the drawbridge before the door stood: lowered for its builder once it is safe
+            why = way_danger(s, cfg, w, None)[0]
+            if why:
+                notes.append(f"the cavern way's door waits behind its raised drawbridge: {why}")
+                return
+            proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                      "the cavern way's drawbridge lowered for its door's builder", 6))
+            return
         if state in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
             return
         if breach_held(w):
@@ -430,6 +441,12 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
             return
         if _parts_wait(s, w, state, proposals, notes):
             return
+        if state == "breach":
+            from planner_cavern_ways import breach_waits      # (0.106) every other way shut first
+            why = breach_waits(s, cfg, w)
+            if why:
+                notes.append(f"the cavern way's last tile into the cavern waits: {why}")
+                return
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                   f"the cavern way's next step ({state.replace('_', ' ')})", 6))
         return
@@ -472,6 +489,16 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                      "stands guarded by its door only (a forgotten beast breaks a door), tried again later")
     # --- built: the gate --------------------------------------------------------------
     jobs = way_jobs(s, cfg, memory, w) if on else ({"stranded": "a citizen is beyond the gate"} if beyond else {})
+    from planner_cavern_ways import unguarded
+    if unguarded(cfg, w):
+        # (0.106) a plug only planned (or none) shuts nothing: opened to let someone back in, for no job
+        jobs = {k: v for k, v in jobs.items() if k == "stranded"}
+        if gate == "open" and not beyond and w.get("open_for") not in ("build", "plug"):
+            shut("no working drawbridge, and its plug is not built yet", 1)
+            return
+        if gate == "closed" and not jobs:
+            notes.append("the cavern way stays shut: it has no working drawbridge and its plug is not built yet")
+            return
     rest = _d(m.get("rest"))
     hunt_ids = set()
     if "hunt" in jobs:

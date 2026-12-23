@@ -682,7 +682,7 @@ def field(caravan=(), wild=(), merchants=3):
 
 GOB = {"id": 60, "name": "goblin", "distance": 6, "invader": True, "outside": True}
 BEAR = {"id": 70, "name": "grizzly bear", "wild": True, "distance_outside": 8, "distance": 8, "outside": True,
-        "reach": True, "size": 250000}
+        "reach": True, "size": 20000}          # as DF counts it: a tenth of the raws' 200,000
 
 
 @test("caravan: a hostile by the merchants: a free squad (melee first) sent at it; a fire breather or a great "
@@ -715,7 +715,7 @@ def _():
     assert p and p[0].action == {"type": "squad_orders", "squad_id": 2, "kill": [70]}, props
     far = dict(BEAR, distance_outside=30, distance=30)
     assert "wild_hunt" not in rules(run(fort(fw=field(wild=[far]), squads=[squad(2)]))[0])
-    big = dict(BEAR, size=5000000)
+    big = dict(BEAR, size=4000000)           # a giant elephant (raws 40,000,000)
     assert "wild_hunt" not in rules(run(fort(fw=field(wild=[big]), squads=[squad(2)]))[0])
     # (0.105.48, K1) wild_big_power on the squads' scale (40, was 12): a squad of 20 is not enough
     assert "wild_hunt" not in rules(run(fort(fw=field(wild=[big]), squads=[squad(3, power={"armed": 5, "power": 20})]))[0])
