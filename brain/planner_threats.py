@@ -624,7 +624,7 @@ def were_cells_rule(s, cfg, w, rows, rules, proposals, notes):
                          "until then a jail or a free bedroom (a changed werebeast can break its door)")
         return
     from planner_moon import vault_places, watch_alive, weres_on
-    if weres_on(cfg) and watch_alive(s) and vault_places(s) >= len(rows):
+    if weres_on(cfg) and watch_alive(s) and vault_places(s, rows) >= len(rows):
         notes.append(f"{len(rows)} werebeast citizen(s): walled cells ready or being dug for them "
                      f"({_int(_d(s.get('werewatch')).get('ready'))} ready), no drawbridge level needed")
         return
@@ -664,7 +664,9 @@ def _were_cells_early(s, cfg, wc, n, proposals) -> None:
         # (0.106 weres) the walled cells (features/f_weres) are the early ones: no
         # building slot, 2 tiles each. Without the watcher in the game this level is,
         # on a slot of its own (urgent) and dug first: F waited 173 days for its first cell
-        if not watch_of(s):
+        # (none either where no rock is found for a walled cell, or the watcher's beats fail)
+        ww = watch_of(s)
+        if not ww or ww.get("no_site") is True or ww.get("fails"):
             proposals.append(Proposal("were_cells", {"type": "start_project", "kind": "were_cells", "cells": k,
                                                      "urgent": True},
                                       f"no werebeast cells yet and {pop} dwarves: dig {k} cells, each behind a "
@@ -812,7 +814,10 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     live_cells = [c for c in cells if c.get("unit_id") in living and not c.get("dead") and not c.get("reserved")]
     _were_cell_notes(cfg, rows, notes)                         # (0.105.119 item31/34)
     if not rules["moon_cells"]:
-        if cells:
+        if cells and ms is not None and not ms["past"]:
+            # (0.106 weres) switched off with the moon up or unread: nobody let out into it
+            notes.append(f"moon cells are off on the Rules tab: the cells are opened once the full moon is past (phase {ms['phase']})")
+        elif cells:
             # (r33a) all: the reserved cells too (a release keeps a living cursed one's reserved cell)
             act = {"type": "moon_cell", "ids": [], "release": True, "all": True}
             if not _moon_release_waits(s, memory, act, notes):         # (fix148 X1)
