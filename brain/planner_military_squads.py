@@ -671,6 +671,13 @@ def _one_enemy_hold(s: dict, cfg: dict, memory, traits) -> bool:
     return bool(one_enemy_hold(s, cfg, memory, traits))
 
 
+def _with_live(s: dict, q: dict, ids: list) -> list:
+    """(0.107.3) These targets and the ones the squad is on now still about: sent at a lone
+    intruder off a beast among the dwarves, and back at it, a cycle each."""
+    from planner_military_weres import live_kills
+    return list(dict.fromkeys(list(ids) + live_kills(s, q)))[:50]
+
+
 def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict,
                 proposals: list, notes: list) -> None:
     """One armed squad goes after the lone intruders (whatever the Rules
@@ -696,7 +703,8 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         # armed goes (a lone intruder, not a siege), else said what the AI does
         q = weak_squad(squads)
         if q is not None:
-            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                                       "kill": _with_live(s, q, lone[:10])},
                                       f"only {names} left, inside the fort, and no squad has "
                                       f"{cfg['min_squad_to_fight']}+ armed: send {q.get('name') or 'the squad'} "
                                       f"({_d(q.get('power')).get('armed')} armed; the gates stay open)", 0))
@@ -707,6 +715,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         return
     q = max(able, key=lambda q: (not q.get("ai_orders") or bool(q.get("sheltering")),
                                  int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
-    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                               "kill": _with_live(s, q, lone[:10])},
                               f"only {names} left, inside the fort: send {q.get('name') or 'the squad'} "
                               "(one squad; the gates stay open)", 0))
