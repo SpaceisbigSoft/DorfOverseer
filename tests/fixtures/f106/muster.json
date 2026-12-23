@@ -1,0 +1,1227 @@
+{
+"source": "5 Dec 2026 run (0.105.150), six forts: squads recalled for 'no more threats' within 2 minutes of being sent (journals); B 253-summer's and C 252-winter's threat rows and C's squads (states)",
+"reversals": [
+{
+"fort": "A",
+"sent": "18:32:20",
+"gap": 3,
+"squad": 181,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 181,
+"kill": [
+17572
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:34:30",
+"gap": 24,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:34:57",
+"gap": 103,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:37:26",
+"gap": 42,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:38:54",
+"gap": 38,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:40:04",
+"gap": 39,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:41:16",
+"gap": 43,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:42:29",
+"gap": 28,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:43:22",
+"gap": 26,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:44:10",
+"gap": 25,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:44:58",
+"gap": 11,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:45:18",
+"gap": 10,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:45:54",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:46:36",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:47:16",
+"gap": 79,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:48:56",
+"gap": 21,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:49:37",
+"gap": 19,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:50:01",
+"gap": 28,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:50:50",
+"gap": 20,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:51:32",
+"gap": 41,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:52:33",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:53:15",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:53:57",
+"gap": 21,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:54:38",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:55:19",
+"gap": 41,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:56:22",
+"gap": 20,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:57:07",
+"gap": 19,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:57:50",
+"gap": 22,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "18:58:33",
+"gap": 20,
+"squad": 204,
+"rule": "archer_post",
+"action": {
+"type": "archer_post",
+"squads": [
+204
+],
+"entrance_id": 1
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "19:48:28",
+"gap": 26,
+"squad": 211,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 211,
+"x": 108,
+"y": 149,
+"z": 170,
+"what": "main stair"
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:01",
+"gap": 24,
+"squad": 182,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 182,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:13",
+"gap": 12,
+"squad": 204,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 204,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:13",
+"gap": 12,
+"squad": 205,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 205,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:13",
+"gap": 12,
+"squad": 206,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 206,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:13",
+"gap": 12,
+"squad": 211,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 211,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:07:13",
+"gap": 12,
+"squad": 212,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 212,
+"kill": [
+15094
+]
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:17:32",
+"gap": 48,
+"squad": 205,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 205,
+"x": 108,
+"y": 149,
+"z": 170,
+"what": "main stair"
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:25:59",
+"gap": 28,
+"squad": 205,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 205,
+"x": 108,
+"y": 149,
+"z": 170,
+"what": "main stair"
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:26:13",
+"gap": 14,
+"squad": 211,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 211,
+"x": 113,
+"y": 163,
+"z": 168,
+"what": "artifact The Champion of Helping the thief named"
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:52:16",
+"gap": 34,
+"squad": 206,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 206,
+"x": 108,
+"y": 149,
+"z": 170,
+"what": "main stair"
+},
+"dead": []
+},
+{
+"fort": "B",
+"sent": "20:52:16",
+"gap": 34,
+"squad": 212,
+"rule": "intruder_guard",
+"action": {
+"type": "squad_station",
+"squad_id": 212,
+"x": 113,
+"y": 163,
+"z": 168,
+"what": "artifact The Champion of Helping the thief named"
+},
+"dead": []
+},
+{
+"fort": "C",
+"sent": "20:06:52",
+"gap": 28,
+"squad": 182,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 182,
+"kill": [
+17738
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "16:27:24",
+"gap": 14,
+"squad": 184,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 184,
+"kill": [
+17313
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "16:29:10",
+"gap": 6,
+"squad": 184,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 184,
+"kill": [
+17313
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "18:16:32",
+"gap": 5,
+"squad": 184,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 184,
+"kill": [
+17664
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:23",
+"gap": 62,
+"squad": 184,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 184,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 200,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 200,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 204,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 204,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 207,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 207,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 212,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 212,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 215,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 215,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "D",
+"sent": "20:40:24",
+"gap": 61,
+"squad": 217,
+"rule": "squad_attack",
+"action": {
+"type": "squad_orders",
+"squad_id": 217,
+"kill": [
+17806
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:39:22",
+"gap": 27,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17847
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:40:29",
+"gap": 14,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17774
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:42:23",
+"gap": 15,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17575
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:43:06",
+"gap": 13,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17680,
+17848
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:45:35",
+"gap": 56,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17679,
+17847
+]
+},
+"dead": [
+17679
+]
+},
+{
+"fort": "E",
+"sent": "19:46:09",
+"gap": 22,
+"squad": 202,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 202,
+"kill": [
+17680
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:46:22",
+"gap": 9,
+"squad": 206,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 206,
+"kill": [
+17677,
+17574,
+17848
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "19:45:56",
+"gap": 35,
+"squad": 215,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 215,
+"kill": [
+17575,
+17576,
+17775,
+17777
+]
+},
+"dead": [
+17777
+]
+},
+{
+"fort": "E",
+"sent": "20:11:27",
+"gap": 8,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17575
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "20:13:10",
+"gap": 14,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17775
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "20:14:32",
+"gap": 14,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17574
+]
+},
+"dead": []
+},
+{
+"fort": "E",
+"sent": "20:15:00",
+"gap": 13,
+"squad": 183,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 183,
+"kill": [
+17999
+]
+},
+"dead": []
+},
+{
+"fort": "F",
+"sent": "17:03:18",
+"gap": 4,
+"squad": 181,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 181,
+"kill": [
+17500
+]
+},
+"dead": []
+},
+{
+"fort": "F",
+"sent": "17:11:26",
+"gap": 12,
+"squad": 181,
+"rule": "wild_hunt",
+"action": {
+"type": "squad_orders",
+"squad_id": 181,
+"kill": [
+17553
+]
+},
+"dead": []
+}
+],
+"titan": {
+"abilities": 3,
+"breath": [
+"fire",
+"web"
+],
+"can_reach_dwarves": false,
+"depot_distance": 151,
+"destroyer": true,
+"distance_to_nearest_dwarf": 82,
+"facts": 1,
+"facts_v": 2,
+"fire_breather": true,
+"fire_how": "fireball",
+"flier": false,
+"great_danger": true,
+"hostile": true,
+"id": 16485,
+"immune_fire": true,
+"invader": false,
+"kills": 174,
+"kinds": [
+"Titan"
+],
+"layer": "upper_levels",
+"levels_from_nearest_dwarf": 3,
+"name": "Smangba Rengsmöxog Aro Sluslör \"Scalyvalley the Whisker of Ferns\", Hill Titan",
+"no_exert": true,
+"no_pain": true,
+"no_stun": true,
+"not_living": true,
+"pos": {
+"x": 73,
+"y": 62,
+"z": 162
+},
+"size": 1000000,
+"strength": 886,
+"trap_avoid": true,
+"visitor": true,
+"webs": true,
+"wounds": 0
+},
+"cyclops": {
+"abilities": 2,
+"attacks": {
+"best": "edged",
+"count": 7,
+"edge": 3,
+"latch": 1,
+"main": 2
+},
+"blood_lost": 0.05,
+"breath": [
+"spit"
+],
+"can_reach_dwarves": true,
+"depot_distance": 142,
+"destroyer": true,
+"distance_to_nearest_dwarf": 24,
+"facts": 1,
+"facts_v": 2,
+"flier": false,
+"great_danger": false,
+"hostile": true,
+"id": 16456,
+"invader": false,
+"kills": 52,
+"kinds": [
+"SemiMegabeast"
+],
+"layer": "upper_levels",
+"levels_from_nearest_dwarf": 1,
+"name": "èto Venevutaveve Itheÿi \"Carminewandered the Prestigious\", Cyclops",
+"pos": {
+"x": 138,
+"y": 90,
+"z": 161
+},
+"size": 805988,
+"strength": 1741,
+"visitor": true,
+"wounds": 1
+},
+"c_squads": [
+{
+"id": 182,
+"members": 10,
+"size": 10,
+"ai_orders": 1,
+"orders": 1,
+"ai_uniform": "Melee, leather armor",
+"power": {
+"armed": 10,
+"armored": 6,
+"coverage": 0.42,
+"melee_power": 21.7,
+"power": 21.7,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 1.9,
+"weapons": {
+"copper": 1,
+"iron": 7,
+"steel": 2
+}
+},
+"routine": "Constant training",
+"kill_ids": [
+16456
+],
+"parched": 9
+},
+{
+"id": 198,
+"members": 10,
+"size": 10,
+"ai_orders": 1,
+"orders": 1,
+"ai_uniform": "Crossbows, metal armor",
+"power": {
+"armed": 10,
+"armored": 10,
+"coverage": 0.85,
+"melee_power": 4.4,
+"power": 20.7,
+"ranged": 8,
+"ranged_power": 16.3,
+"skill": 1.0,
+"weapons": {
+"copper": 1,
+"wood": 9
+}
+},
+"routine": "Constant training",
+"kill_ids": [
+16456
+],
+"parched": 3
+},
+{
+"id": 204,
+"members": 9,
+"size": 10,
+"ai_orders": 1,
+"orders": 1,
+"ai_uniform": "Melee, metal armor",
+"power": {
+"armed": 9,
+"armored": 8,
+"coverage": 0.74,
+"melee_power": 18.7,
+"power": 18.7,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 1.6,
+"weapons": {
+"copper": 2,
+"iron": 2,
+"steel": 5
+}
+},
+"routine": "Constant training",
+"kill_ids": [
+16456
+],
+"parched": 9
+},
+{
+"id": 206,
+"members": 10,
+"size": 10,
+"ai_orders": 1,
+"orders": 1,
+"ai_uniform": "Melee, metal armor",
+"power": {
+"armed": 9,
+"armored": 9,
+"coverage": 0.78,
+"melee_power": 15.7,
+"power": 15.7,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 0.0,
+"weapons": {
+"iron": 3,
+"steel": 6
+}
+},
+"routine": "Staggered training",
+"kill_ids": [
+16456
+],
+"parched": 10
+},
+{
+"id": 211,
+"members": 1,
+"size": 10,
+"ai_orders": 0,
+"orders": 0,
+"ai_uniform": "Melee, metal armor",
+"power": {
+"armed": 0,
+"armored": 0,
+"coverage": 0.0,
+"melee_power": 1.1,
+"power": 1.1,
+"ranged": 0,
+"ranged_power": 0.0,
+"skill": 5.0
+},
+"routine": "Staggered training"
+}
+]
+}

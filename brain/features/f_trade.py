@@ -12,12 +12,12 @@ def _record(action, reply, memory, now):
 
 FEATURE = {
     "name": "trade",
-    "config": {**DEFAULTS, **CALL_DEFAULTS,
-               "trade_terms_cooldown_ticks": 300},
+    "config": {**DEFAULTS, **CALL_DEFAULTS},
     "rules": [("needs", trade_terms_rule)],
     "classes": {"trade_terms": "survival", "migrant_call": "survival"},
     "words": {"trade_terms": "set the terms the fort trades by"},
     "themes": {"trade_terms": "trade with the caravans", "migrant_call": "call for migrants"},
+    "no_cooldown": ["trade_terms"],     # time stands still while the trade screen is open
     "limit_exempt": ["trade_terms"],
     "note_cycle": note_trade,
     "record": _record,

@@ -315,8 +315,9 @@ end
 function cause(G)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
-    local okv, vis = pcall(G.visible_dangers)
+    local okv, vis, unread = pcall(G.visible_dangers)
     if not okv or type(vis) ~= 'table' then vis, out.unknown = {}, true end
+    if type(unread) == 'number' and unread > 0 and G.gates_feat and G.gates_feat() then out.unknown = true end   -- (0.105.153)
     local nearest = math.huge
     for _, d in ipairs(vis) do
         out.seen = out.seen + 1
@@ -418,12 +419,35 @@ function open_way(id, o)
         return {ok = false, rejected = true, error = 'map the entrances first'}
     end
     local GT = G.GATES
-    local e = find_entrance(GT, id)
+    -- (0.105.153) ai-feat-gates: the entrance by its spot, and dangers or
+    -- distances that can't be read refuse (they counted as none)
+    local F = G.gates_feat and G.gates_feat() or nil
+    local e
+    if F then
+        local no
+        e, no = F.entrance_for(id, o.spot)
+        if not e then return no end
+        id = e.id
+    else
+        e = find_entrance(GT, id)
+    end
     if not e then return {ok = false, rejected = true, error = 'no entrance ' .. tostring(id)} end
     if e.kind == 'cavern' then
         return {ok = false, rejected = true, error = 'a cavern entrance is not a way off the map'}
     end
     local okv, vis = pcall(G.visible_dangers)
+    if F then
+        local why
+        vis, why = F.read_dangers()
+        for _, d in ipairs(vis or {}) do
+            local okd, dd = pcall(G.distance_to, e, d.pos)
+            if not okd or type(dd) ~= 'number' then vis, why = nil, 'the distance to the gate could not be read' break end
+        end
+        if not vis then
+            return {ok = false, rejected = true, waiting = true, unknown = true, error = why .. ': not opened, looked at again soon'}
+        end
+        okv = true
+    end
     local nearest = math.huge
     for _, d in ipairs(okv and vis or {}) do
         if d.great and not o.leaving then
@@ -509,6 +533,7 @@ function open_way(id, o)
                             if okp and done then
                                 out.opened = out.opened + 1
                                 table.insert(out.did, ('lever %d pulled at once (%s)'):format(lid, where))
+                                if G.watch_open then pcall(G.watch_open, g, b) end    -- (0.105.153) its two sides looked at after
                             else
                                 out.waiting = out.waiting + 1
                                 table.insert(out.did, ('lever %d would not be pulled (%s)'):format(lid, where))
