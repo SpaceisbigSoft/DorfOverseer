@@ -526,7 +526,8 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
     reason, uid = r["reason"], r["id"]
     timer = int(r.get("timer") or 0)
     if reason == "insane":
-        if r.get("insane") in ("melancholy", "raving") and cfg.get("insane_water", True):
+        from planner_insane import watered_kinds
+        if r.get("insane") in watered_kinds(cfg) and cfg.get("insane_water", True):
             # (item7) DF lets no insane dwarf drink: the insane rule sets their thirst back (DFHack)
             return None, (f"{r.get('insane')}: DF lets no insane dwarf drink; the insane rule sets their thirst "
                           f"back to 0 directly through DFHack from {int(cfg.get('insane_water_thirst', 40000))} "

@@ -268,7 +268,7 @@ end
 -- a floor tile of the cell a dwarf can stand on (no building but the zone
 -- and its bed, chest or cabinet), the zone's own walk group: nil if none
 local CELL_FURNITURE = {Bed = true, Box = true, Cabinet = true, Chair = true, Table = true}
-local function cell_spot(z)
+function cell_spot(z)
     local best
     for y = z.y1, z.y2 do
         for x = z.x1, z.x2 do
