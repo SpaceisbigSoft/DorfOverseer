@@ -84,13 +84,14 @@ def vault_places(s: dict, rows: list) -> int:
 
 
 def moon_state(s: dict, w: dict) -> dict:
-    """{phase, due, past, close}: due: the cursed belong in their cells now;
+    """{phase, due, past, close, by_formula}: due: the cursed belong in their cells now;
     past: the danger is over; close: anyone still out is moved in. All False with the
     phase unread (nobody let out, nobody taken)."""
     p = phase_now(s, w)
     lead = 0 if watch_alive(s) else LEAD_NO_WATCHER
     due = in_danger(p, lead) is True
-    return {"phase": p, "due": due, "past": p is not None and not due, "close": in_danger(p) is True}
+    return {"phase": p, "due": due, "past": p is not None and not due, "close": in_danger(p) is True,
+            "by_formula": p is not None and p == phase_of_tick(_d(s.get("date")).get("tick"))}
 
 
 def loose_rows(s: dict) -> list:

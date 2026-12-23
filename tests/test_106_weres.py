@@ -764,6 +764,12 @@ def _():
             outs.append(ph)
     assert locks == [0, 1, 24, 25, 26, 27], locks
     assert outs == list(range(2, 24)), outs
+    # DF's number far from the formula's (here 10 against 1): not sure of it, the let-out held as before
+    m = Memory()
+    m.switches = {"moon_cell": {"on": True, "at": 1000.0, "c": 0, "by": "rule"}}
+    s = fort([dict(CURSED, cell=True, locked=True)], 250000, cells=[{"unit_id": 4, "locked": True}], wall_time=1005.0)
+    s["threats"]["were"]["moon_phase"] = 10
+    assert PM.phase_of_tick(250000) not in (9, 10, 11) and not any(a.get("release") for a in moon(plan(s, m)[0]))
 
 
 @test("the watcher alive: no lock and no release from the planner; a vault free: no room taken; a stale or halted one: the planner's again")
