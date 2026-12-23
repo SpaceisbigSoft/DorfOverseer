@@ -68,11 +68,12 @@
 -- report watches for the controller's army (ai-missions `departed`).
 -- The buttons are found by their words read off the screen
 -- (dfhack.screen.readTile, as lua/ai-screen-buttons.lua): "Attack",
--- "Diplomacy", "Done assigning"; a tick box from the recorded spot beside
--- "Done assigning" (24 tiles right, 37 rows up, 3 rows a row), pressed only
--- where its row reads the messenger's name / a squad's "No specific orders".
--- A word not found (or text that can't be read) stops the run: never a
--- blind click. Only Diplomacy may still fall back to its calibrated place
+-- "Diplomacy", "Done assigning"; a tick box in the row that reads the
+-- messenger's or the squad's own name (0.106: DF seems to show "Done
+-- assigning" only once someone is ticked; ai-mission-send-steps ROW_TICKS),
+-- the tick checked in the controller's own data.
+-- A word not found (or text that can't be read) stops the run, the screen's
+-- text kept in mission-send.json (`screen`). Only Diplomacy may still fall back to its calibrated place
 -- when the screen's text can't be read (as before).
 --
 --   start(a)        a = {site_id, goal = 'make_contact', squad_ids, hf_id,
@@ -109,7 +110,15 @@ BUTTON_ANCHORS = {World = 'left-bottom', Diplomacy = 'centre', Rescue = 'centre'
 -- where their row is read, and checked on the controller after);
 -- `default_intent`: left as DF chose it (recorded)
 GOALS = {
-    make_contact     = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}},
+    make_contact     = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true},
+    -- (0.106 missions) 53.13's other errands of the messenger, only with ENVOY_GOALS on
+    -- (their rows' words are DF's release notes', never read off a screen)
+    open_trade       = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'OpenTrade',
+                        topic_words = {'Open trade', 'Establish trade'}},
+    improve_trade    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'ImproveTrade',
+                        topic_words = {'Improve trade'}},
+    request_peace    = {df = 'DIPLOMACY', button = 'Diplomacy', words = {'Diplomacy'}, envoy = true, topic = 'RequestPeace',
+                        topic_words = {'Make peace', 'Request peace'}},
     rescue           = {df = 'RESCUE_HF', button = 'Rescue', target = 'hf_id', squads = true},
     recover_artifact = {df = 'RECOVER_ARTIFACT', button = 'Recover', target = 'artifact_id', squads = true},
     explore          = {df = 'SITE_INVASION', intent = 'EXPLORE', button = 'Attack', squads = true,
@@ -144,6 +153,9 @@ CLOSE_WAIT_MS = 30 * 1000                    -- waiting for the World screen to 
 CLOSE_WAIT_POLLS = 300                       -- ... in polls, without a clock
 MESSENGER_LABEL = 'the Rules tab\'s "Send the messenger by the World screen"'
 MAX_SQUADS = 20
+
+RUN_MS = 90 * 1000                           -- (0.106 missions) ... and by the wall clock, however slow the frames
+if ENVOY_GOALS == nil then ENVOY_GOALS = false end   -- (0.106 missions) the messenger's goals besides Make contact (action mission_opts)
 
 RUN = RUN or nil                             -- the run under way (one at a time)
 
@@ -603,7 +615,7 @@ end
 
 -- (r9) this file's locals the later parts use (each takes back the ones it
 -- uses as locals of its own): all functions and fixed values, set once here
-PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = focus_string, id_of = id_of, seen = seen, click = click, press = press}
+PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = focus_string, id_of = id_of, seen = seen, click = click, press = press, newm_name = newm_name}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the sender lives in parts beside this file

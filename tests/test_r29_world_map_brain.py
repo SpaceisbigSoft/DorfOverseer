@@ -146,7 +146,10 @@ def _():
     for o in (site4, goal7):
         assert PM.stuck_click(o) and PM.click_missed(o), o
         assert PM.retry_ticks(o, TICKS_PER_YEAR) == 7 * TICKS_PER_DAY
-    assert not PM.stuck_click(other) and PM.retry_ticks(other, TICKS_PER_YEAR) == TICKS_PER_YEAR
+    # (0.106 missions) a stop on Mission details: a day, then further apart (was a year: the screen's fault, not a step
+    # nobody recorded)
+    assert not PM.stuck_click(other) and PM.retry_ticks(other, TICKS_PER_YEAR) == TICKS_PER_DAY
+    assert PM.retry_ticks(dict(other, stops=3), TICKS_PER_YEAR) == 7 * TICKS_PER_DAY
     # the next-day ones are unchanged
     new = {"result": "stopped", "step": "site", "reason": "click_missed", "why": "still on world/NORMAL after 4 click(s)"}
     assert PM.retry_ticks(new, TICKS_PER_YEAR) == TICKS_PER_DAY

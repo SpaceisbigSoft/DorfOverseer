@@ -169,7 +169,9 @@ function report()
     for i, c in ipairs(ctl) do
         local own = (group ~= nil and c.entity_id == group)
         for _, sid in ipairs(c.squads) do if fort_sq[sid] then own = true end end
-        order[c] = {own and 0 or 1, i}
+        -- (0.106 missions) an empty one a stopped run left goes last: they pile up and never push a mission out
+        local empty = #c.squads == 0 and c.epp == 0 and not c.army_members and c.departed ~= true
+        order[c] = {empty and 2 or own and 0 or 1, i}
     end
     table.sort(ctl, function(a, b)
         local oa, ob = order[a], order[b]

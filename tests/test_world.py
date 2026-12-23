@@ -632,7 +632,8 @@ def _():
                                "controller_left": True})
     props, notes = plan(mk(send_=stopped), Memory())
     assert not by_rule(props, "contact")
-    assert any("stopped at the World screen's \"make_contact\" step" in n and "army controller was left" in n
+    # (0.106 missions) said in the notes, no longer a "Needs you" (a failure is the AI's to try again)
+    assert any("stopped at the World screen's \"make_contact\" step" in n and not n.startswith("[you]")
                for n in notes), notes
     old = dict(send, last=dict(stopped["last"], tick=now - W.TICKS_PER_YEAR - 1))
     assert by_rule(plan(mk(send_=old), Memory())[0], "contact")

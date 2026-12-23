@@ -29,6 +29,9 @@ import digest  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 CFG = PLANNER_CONFIG
+# (0.106 missions) these cases hold the rules as they are with the missions feature off;
+# with it on (no raid at peace, a third away, one messenger first, no yearly wait): test_106_missions
+PLANNER_CONFIG["missions_on"] = False
 YEAR = 148
 NOW = YEAR * TICKS_PER_YEAR + 332256
 
