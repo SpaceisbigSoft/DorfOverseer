@@ -276,6 +276,8 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     if not t_short and not s_short:
         return ""
     ids = _reach_ids(s)
+    if ids and siege_party(s, cfg, ids):
+        return ""                                   # a siege that can walk in is no far lone enemy
     near = reach_near(s, cfg, ids) if ids else []
     big = reach_never_capped(s, cfg, ids) if ids else ""
     if near or big or enemy_within(s, _c(cfg, "reach_alarm_near_tiles")):
@@ -469,6 +471,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
 # none of them is near a dwarf or inside the fort; it is not raised again for
 # the same enemies until one comes near or a new one comes.
 REACH_CAP_WHY = "the alarm has been up"
+SIEGE_CAP_WHY = "a siege party among them"          # ...in its reason when it came down with one in reach
 
 
 def reach_near(s: dict, cfg: dict, ids) -> list:
@@ -531,9 +534,13 @@ def siege_party(s: dict, cfg: dict, ids) -> int:
     sieges stand at the map's edge for days: after three the cap lowered the alarm
     and the dwarves went out to work with twenty goblins in reach. Not with the
     store empty of drink: shut in with none is no safety either."""
-    least = _c(cfg, "reach_alarm_siege_min")
-    st, o = s.get("stocks"), s.get("others_on_map")
-    if not least or not isinstance(o, dict) or (isinstance(st, dict) and st.get("drink") == 0):
+    st = s.get("stocks")
+    return 0 if isinstance(st, dict) and st.get("drink") == 0 else _siege_size(s, cfg, ids)
+
+
+def _siege_size(s: dict, cfg: dict, ids) -> int:
+    least, o = _c(cfg, "reach_alarm_siege_min"), s.get("others_on_map")
+    if not least or not isinstance(o, dict):
         return 0
     want = set(ids)
     n = sum(1 for t in o.get("threats") or [] if isinstance(t, dict) and t.get("id") in want
@@ -556,17 +563,21 @@ def reach_alarm_over(s: dict, memory, cfg: dict, ids) -> str:
         return ""
     return (f"{REACH_CAP_WHY} {days} days and none of the {len(ids)} enemy/enemies that can reach the dwarves "
             f"has come within {_c(cfg, 'reach_alarm_near_tiles')} tiles of one or into the fort: it comes down "
-            "(the gates still close when one comes near; it sounds again for one that comes near or a new one)")
+            "(the gates still close when one comes near; it sounds again for one that comes near or a new one)"
+            + (f"; {SIEGE_CAP_WHY}" if _siege_size(s, cfg, ids) else ""))
 
 
 def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
     """Why the alarm isn't raised again for enemies in reach ("" if it may
     be): the AI lowered it for its maximum time, no new enemy came since, and
-    none of them is near."""
+    none of them is near. Not for a siege party that came into reach since
+    (known all along, out of reach, or too few of them when it came down)."""
     if memory is None or not ids:
         return ""
     capped = _gov(memory).get("reach_capped")
     if not _int(capped):
+        return ""
+    if siege_party(s, cfg, ids) and not _gov(memory).get("reach_capped_siege"):
         return ""
     from planner_gates import _lockdown
     new = _lockdown(memory).get("new")
@@ -621,8 +632,10 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
             g["last_off"]["facts_age"] = up_s
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
+            g["reach_capped_siege"] = SIEGE_CAP_WHY in str(reason)
     if on:
         g.pop("reach_capped", None)
+        g.pop("reach_capped_siege", None)
     memory.alarm_gov = g
     from feature_part import call
     call("alarm", "on_change", None, memory, now, on, reason, wall, raiser)       # (0.106) who raised it, what became of them

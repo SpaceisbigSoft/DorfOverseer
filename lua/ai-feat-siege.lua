@@ -79,16 +79,22 @@ end
 
 -- Does this open tile still walk to the map's edge with `blocked` standing?
 -- The tiles nearest an edge are walked first: open ground is a short walk.
-local function to_edge(G, x, y, z, blocked)
+-- known: tiles that do (a walk that comes to one is there; the ones walked are added).
+local function to_edge(G, x, y, z, blocked, known)
     local W, H = G.map_size()
     local function off(cx, cy) return math.max(0, math.min(cx, cy, W - 1 - cx, H - 1 - cy)) end
     local seen, by, low, n = {[key(x, y, z)] = true}, {}, off(x, y), 1
+    local walked = {}
     by[low] = {{x, y, z}}
     while n > 0 do
         while not (by[low] and #by[low] > 0) do low = low + 1 end
         local c = table.remove(by[low])
         n = n - 1
-        if low == 0 then return true end
+        walked[#walked + 1] = key(c[1], c[2], c[3])
+        if low == 0 or (known and known[walked[#walked]]) then
+            for _, k in ipairs(known and walked or {}) do known[k] = true end
+            return true
+        end
         local t = G.T(c[1], c[2], c[3])
         if t then
             G.moves(c[1], c[2], c[3], t, function(nx, ny, nz)
@@ -106,6 +112,37 @@ local function to_edge(G, x, y, z, blocked)
         end
     end
     return false
+end
+
+-- Do these walls leave everybody a way off the map: the lane's end, and every
+-- tile beside a wall still to be built that has one now (a wall in the one gap
+-- of a pocket shuts in whoever is there)? True, or nil and why. Not by the
+-- bridge: that is the way in.
+function ways_kept(G, L, len, walls)
+    local bx, by = L.at(L.len + 1, 0)
+    local before = {[key(bx, by, L.z)] = true}
+    local after = {[key(bx, by, L.z)] = true}
+    for _, w in ipairs(walls) do after[key(w[1], w[2], w[3])] = true end
+    local ex, ey = L.at(L.len + 2 + len, 0)
+    local known, looked, bad = {}, {}, nil
+    if not to_edge(G, ex, ey, L.z, after, known) then return nil, 'its walls would close the way off the map' end
+    for _, w in ipairs(walls) do
+        local wt = G.T(w[1], w[2], w[3])
+        if wt and wt.shape ~= 'WALL' then
+            G.moves(w[1], w[2], w[3], wt, function(x, y, z)
+                local k = key(x, y, z)
+                if bad or looked[k] or after[k] then return end
+                looked[k] = true
+                local t = G.T(x, y, z)
+                if not (t and t.walk and not t.hidden) then return end
+                if not to_edge(G, x, y, z, after, known) and to_edge(G, x, y, z, before) then
+                    bad = ('its wall at x%d y%d would close the way out of x%d y%d'):format(w[1], w[2], x, y)
+                end
+            end)
+        end
+        if bad then return nil, bad end
+    end
+    return true
 end
 
 -- The longest lane that fits: {len, walls = {{x, y, z}}, floor = {...}, piles} or nil and why.
@@ -158,16 +195,12 @@ function plan_lane(G, e, L)
             if bad then break end
         end
         if not bad then
-            local blocked = {}
-            for _, w in ipairs(p.walls) do blocked[key(w[1], w[2], w[3])] = true end
-            local bx, by = L.at(L.len + 1, 0)
-            blocked[key(bx, by, L.z)] = true              -- (the way round, not in by the bridge)
-            local ex, ey = L.at(L.len + 2 + n, 0)
-            if to_edge(G, ex, ey, L.z, blocked) then
+            local ok, w = ways_kept(G, L, n, p.walls)
+            if ok then
                 p.piles = piles
                 return p
             end
-            bad = 'its walls would close the way off the map'
+            bad = w
         end
         why = why or bad
     end
@@ -188,6 +221,12 @@ function trap_floor(L, rec)
     end
     for _, t in ipairs(rec and rec.floor or {}) do out[#out + 1] = t end
     return out
+end
+
+-- Ground that takes a trap now (the survey's count and the act's own look: the same).
+local function trap_ground(G, f)
+    local t = G.T(f[1], f[2], f[3])
+    return t ~= nil and G.DOOR_GROUND[t.shape] == true and not t.liquid
 end
 
 -- Traps planned, not begun, beside the foot of a stair that goes on down.
@@ -233,7 +272,7 @@ function lane_row(G, e, recs)
         if b and b.kind == 'Trap' then
             traps.planned = traps.planned + 1
             if b.built then traps.built = traps.built + 1 end
-        elseif not b then free = free + 1 end
+        elseif not b and trap_ground(G, f) then free = free + 1 end
     end
     row.floor, row.traps, row.free = #floor, traps, free
     row.idle = #idle_traps(G, L)
@@ -309,8 +348,7 @@ function act(a)
         out.traps = 0
         for _, f in ipairs(trap_floor(L, rec)) do
             if out.traps >= n then break end
-            local t = G.T(f[1], f[2], f[3])
-            if t and G.DOOR_GROUND[t.shape] and not t.liquid and not building_on(f[1], f[2], f[3]) then
+            if trap_ground(G, f) and not building_on(f[1], f[2], f[3]) then
                 if a.dry_run or place('Tc', f[1], f[2], f[3]) then out.traps = out.traps + 1 end
             end
         end
@@ -334,6 +372,10 @@ function act(a)
                                                 .. tostring(okm and said or moved):sub(1, 120)}
                 end
             end
+        end
+        if rec then                                 -- again: the ground may have changed since it was planned
+            local kept, w = ways_kept(G, L, len, walls)
+            if not kept then return {ok = false, rejected = true, error = w} end
         end
         out.length, out.walls = len, 0
         for _, w in ipairs(walls) do

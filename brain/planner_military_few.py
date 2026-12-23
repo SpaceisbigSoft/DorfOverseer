@@ -81,7 +81,7 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
     rows = [threats[i] for i in ins]
     names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
     guards = sorted((q for q in squads if q.get("guarding") and q.get("id") not in recalled | sent
-                     and not _players(q) and not int(q.get("parched") or 0)),
+                     and not _players(q) and not int(q.get("parched") or 0) and in_hand(q) > 0),
                     key=lambda q: (-in_hand(q), -int(q.get("members") or 0), q["id"]))
     for q in guards:
         if there and matchup(rows, there, inside=True)[0] >= float(cfg.get("gear_few_odds", 1.0)):
@@ -94,12 +94,15 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
 
 def guards_at_beast(cfg: dict, squads: list) -> list:
     """(0.107.3) One of the fort's own changed into a beast inside and no other squad
-    free: the gate guards, all but one (the only one goes too)."""
+    free: the gate guards, all but one (the only one goes too). Never one with no
+    weapon in hand (only bitten); the parched last."""
     from planner_military_threats import _players
     if not on(cfg, "gear_guards_in_on"):
         return []
-    g = sorted((q for q in squads if q.get("guarding") and not _players(q)), key=lambda q: (-in_hand(q), q["id"]))
-    return g[:max(1, len(g) - 1)]
+    g = [q for q in squads if q.get("guarding") and not _players(q)]
+    armed = sorted((q for q in g if in_hand(q) > 0),
+                   key=lambda q: (int(q.get("parched") or 0) > 0, -in_hand(q), q["id"]))
+    return armed[:max(1, len(g) - 1)]
 
 
 def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, inside: set,
@@ -137,7 +140,9 @@ def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, ins
             q.get("ai_orders") and set(ins) & set(_l(q.get("kill_ids"))) for q in few)
         if ratio >= float(cfg.get("gear_few_rescue" if near else "gear_few_odds", 1.0)):
             for q in few:
-                if q.get("ai_orders") and set(ins) <= set(_l(q.get("kill_ids"))):
+                # on them already, and on nobody outside (one on the list too: it would go out after him)
+                have = set(live_kills(s, q))
+                if have and have <= set(ins) and (set(ins) <= have or len(have) >= 10):
                     continue
                 proposals.append(Proposal(
                     "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ins[:10]},

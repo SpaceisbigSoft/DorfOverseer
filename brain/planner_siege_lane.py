@@ -157,20 +157,20 @@ def cage_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     # the traps still to be built want one too, so it is ready when they are
     coming = sum(max(0, int(_d(r.get("traps")).get("planned") or 0) - int(_d(r.get("traps")).get("built") or 0))
                  for r in lane_rows(s) if r.get("state") in ("standing", "building"))
-    lack = c["empty"] + (coming if c["traps"] or c["empty"] else 0) - c["free"]
+    lack = c["empty"] + coming - c["free"]
     if lack <= 0 or queued(s, {"wooden_cage"}) or any(_d(p.action).get("recipe") == "wooden_cage" for p in proposals):
         return
     from planner_core import _has_shop
     from planner_moods import reach_wood
     logs = min(int(_d(s.get("stocks")).get("wood") or 0), reach_wood(s)) - cfg["siege_wood_keep"]
     if logs < 1 or not _has_shop(_d(s.get("buildings")), "Carpenters"):
-        notes.append(f"{c['empty']} cage trap(s) have no cage in them and catch nothing: "
+        notes.append(f"{c['empty'] + coming} cage trap(s) built or on their way have no cage and catch nothing: "
                      + ("no logs to spare" if logs < 1 else "no carpenter's workshop"))
         return
     n = min(lack, logs, 10)
     proposals.append(Proposal("siege_cages", {"type": "work_order", "recipe": "wooden_cage", "amount": n},
-                              f"{c['empty']} built cage trap(s) have no cage in them and catch nothing, {c['free']} empty "
-                              f"cage(s) in store: {n} made", 5, is_order=True))
+                              f"{c['empty']} built cage trap(s) have no cage in them and catch nothing, {coming} more "
+                              f"on their way, {c['free']} empty cage(s) in store: {n} made", 5, is_order=True))
 
 
 def foyer_filter(s: dict, ctx, proposals: list, notes: list) -> None:
