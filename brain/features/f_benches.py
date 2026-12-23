@@ -65,7 +65,9 @@ def record(action, reply, memory, now) -> None:
     a = _d(action if isinstance(action, dict) else getattr(action, "action", None))
     m = _d(_d(getattr(memory, "ext", None)).get(NAME))
     t = m.get("t")
-    if a.get("type") not in ("start_project", "place_mood_shop") or not isinstance(t, int):
+    if not isinstance(t, int) or not (a.get("type") == "place_mood_shop"
+                                      or a.get("type") == "start_project" and a.get("join") is False):
+        # (an ordinary level is no other way tried: it must not put one off)
         return
     line = C.CONFIG["benches_overdue_days"]
     for shop in set(_l(a.get("shops")) + [a.get("kind")]):

@@ -274,6 +274,8 @@ local function gates_step(S, ep, outs, now)
     ep.closed_once = ep.closed_once or {}
     for _, e in ipairs(GT.entrances or {}) do
         local unread = false
+        -- being opened: it still reads shut, the pull that opens it on its way
+        local opening = GT.opening and GT.opening[e.id]
         local skip = e.kind ~= 'surface' or #(e.equipment or {}) == 0
         if not skip and next(lure) then
             for id in pairs(G.entrance_gate_ids(e)) do if lure[id] then skip = true end end
@@ -287,12 +289,13 @@ local function gates_step(S, ep, outs, now)
             left = left + 1                                       -- who goes out by it can't be read: looked at again
         elseif ep.closed_once[e.id] then
             -- shut once for this beast: opened since, that was the planner's word
-        elseif skip or G.open_pieces(e) == 0 then
+        elseif skip or not opening and G.open_pieces(e) == 0 then
             -- nothing of this entrance to shut
-        elseif not GT.closed[e.id] then
+        elseif opening or not GT.closed[e.id] then
             local db = N.reach({x = ep.x, y = ep.y, z = ep.z}, {{x = e.x, y = e.y, z = e.z}}, 0)
             if may_shut(outs, db, now - ep.surface_tick) then
-                G.set_entrance(e, true)
+                if opening then GT.opening[e.id] = nil end
+                G.set_entrance(e, true, opening)                  -- (its opening pull taken away)
                 if GT.closed[e.id] then
                     shut = shut + 1
                     ep.closed_once[e.id] = true
@@ -605,20 +608,30 @@ local function burrow_ours(d, nd)
     return leash_live(d, nd) or (d.cur ~= nil and d.cur.mode == 'own')
 end
 
+-- Who the moon's ring took in though the list has them free (the wood cutters):
+-- unit id (text) -> true. Let go as the members are.
+local function ring_guests(d, nd)
+    return leash_live(d, nd) and d.cur and type(d.cur.temp) == 'table' and d.cur.temp or {}
+end
+
 -- These out of the near-gates burrow and its list, if it is this file's. How many.
 free_from_leash = function(units)
     local N, nd = near_state()
-    if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return 0 end
-    if not burrow_ours(state().cfg, nd) then return 0 end
+    if not N or type(nd.members) ~= 'table' then return 0 end
+    local d = state().cfg
+    if not burrow_ours(d, nd) then return 0 end
+    local guests, sent = ring_guests(d, nd), false
     local b, n = burrow_of(N), 0
     for _, u in ipairs(b and units or {}) do
         local id = tostring(u.id)
-        if nd.members[id] and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+        if (nd.members[id] or guests[id]) and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+            if guests[id] then guests[id], sent = nil, true end
             nd.members[id] = nil
             n = n + 1
         end
     end
     if n > 0 then U.site_put(N.STATE_KEY, nd) end
+    if sent then save(d) end
     return n
 end
 
@@ -631,14 +644,15 @@ end
 -- over the leash (days later) takes them back.
 sweep = function(S)
     local N, nd = near_state()
-    if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return end
-    if not burrow_ours(S.cfg, nd) then return end
+    if not N or type(nd.members) ~= 'table' or not burrow_ours(S.cfg, nd) then return end
+    local guests = ring_guests(S.cfg, nd)
+    if next(nd.members) == nil and next(guests) == nil then return end
     local b = burrow_of(N)
     if not b then return end
     local A, T = mod('ai-society'), mod('ai-tantrums')
     local out = {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if nd.members[tostring(u.id)] then
+        if nd.members[tostring(u.id)] or guests[tostring(u.id)] then
             local free = false
             pcall(function()
                 free = u.mood >= 0
@@ -759,12 +773,12 @@ local function curfew_begin(S, d, now)
         cur.mode = 'as it is'                                    -- a danger holds them nearer already
     elseif b then
         cur.mode, cur.from, cur.gates = 'ring', nd.radius, gates
-        cur.sig = nd.sig
+        cur.sig, cur.temp = nd.sig, {}
         ring(N, b, gates, nd.radius, d.curfew_radius, false)
         each_box_tile(b, d.leash.boxes, false, {gates, d.curfew_radius})
         for _, id in ipairs(leash_live(d, nd) and d.leash.exempt or {}) do
             local u = df.unit.find(id)
-            if u then pcall(dfhack.burrows.setAssignedUnit, b, u, true) end
+            if u and pcall(dfhack.burrows.setAssignedUnit, b, u, true) then cur.temp[tostring(id)] = true end
         end
     else
         local r = N.set(true, d.curfew_radius, false)
@@ -893,9 +907,22 @@ function start()
     return S.timer ~= nil
 end
 
+-- The file taken away (or broken) on a live map: nothing would end the curfew or
+-- let the sick out of the leash any more, so both are let go, a moment later,
+-- unless a newer load of the file has taken over by then.
 local function unload()
+    local S = state()
     stop()
     rawset(_G, G_KEY, nil)
+    if not dfhack.isMapLoaded() then return end          -- the save keeps them for the next load
+    local function gone()
+        local now = rawget(_G, G_KEY)
+        if type(now) == 'table' and now.code or not dfhack.isMapLoaded() then return end
+        S.cfg, S.eps, S.last = saved(), S.eps or {}, now_tick()
+        let_go(S, 'the feature was taken away')
+    end
+    local ok, id = pcall(dfhack.timeout, BEAT, 'ticks', function() pcall(gone) end)
+    if not ok or not id then gone() end
 end
 
 -- --- the bridge's side -----------------------------------------------------------
@@ -951,7 +978,7 @@ function report()
                  ms_avg = (S.beats or 0) > 0 and math.floor(S.ms / S.beats * 1000) / 1000 or nil,
                  ms_max = S.ms_max and math.floor(S.ms_max * 100) / 100 or nil, off = S.off, seen = {}}
     out.moon = {phase = moon_phase(df.global.cur_year_tick), on = d.cur ~= nil, now = d.cur and
-                {since = d.cur.since, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
+                {since = d.cur.since, radius = d.cur.radius, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
                  all_near = d.cur.all_near} or nil, last = S.last_curfew, why = S.curfew_why}
     local live = nd and leash_live(d, nd) or false
     out.leash = {on = live, radius = live and d.leash.radius or nil, wood = live and d.leash.wood or false,

@@ -374,6 +374,66 @@ def _():
     assert not getattr(m, "ext", None), m.ext
 
 
+@test("cross: the last rough gem another mood waits for is not cut, nor its last log burnt; spare ones are")
+def _():
+    s = fort()
+    s["buildings"]["workshops"]["Jewelers"] = 1
+    s["trade"] = {"rough_gem": {"n": 1, "token": "INORGANIC:AGATE"}}
+    cut = {"item": "SMALLGEM", "quantity": 1, "flags": [], "avail": {}}
+    one = lambda i, item: {"unit_id": i, "craft": True, "missing": [                                  # noqa: E731
+        {"item": item, "quantity": 1, "flags": [], "avail": {"free": 1, "reach": 1}}]}
+    s["moods"] = {"list": [one(8, "ROUGH"), {"unit_id": 9, "craft": True, "missing": [cut]}]}
+    make = lambda x, k: [a.get("recipe") for a, _ in PM._mood_make(s, x, k, Memory(), CFG,             # noqa: E731
+                                                                  mood={"name": "Kib", "unit_id": 9})[0]]
+    s["mood_stock"]["rough"] = 1
+    assert "cut_gems" not in make(cut, "cut_gem")
+    s["mood_stock"]["rough"] = s["trade"]["rough_gem"]["n"] = 2
+    assert "cut_gems" in make(cut, "cut_gem")
+    s["moods"]["list"][0] = one(8, "WOOD")
+    s["buildings"]["furnaces"], s["supplies"]["fuel"] = {"Smelter": 1, "WoodFurnace": 1}, 0
+    s["supplies"]["wood_reach"], s["stocks"]["wood"] = 1, 1
+    assert "make_charcoal" not in make(bar(), "bar")
+    s["supplies"]["wood_reach"], s["stocks"]["wood"] = 2, 2
+    assert "make_charcoal" in make(bar(), "bar")
+
+
+@test("cross: under the alarm iron weapons are forged though a mood waits on an iron bar; crafts and furniture wait")
+def _():
+    s = fort()
+    s["moods"] = {"list": [{"unit_id": 7, "craft": True, "missing": [dict(bar(), material="iron")]}]}
+
+    def goes(recipe):
+        p = Proposal("arms", {"type": "work_order", "recipe": recipe, "amount": 1, "material": "INORGANIC:IRON"},
+                     "x", 4, True)
+        return bool(select([p], s, Memory())[0])
+    assert not goes("metal_battle_axe")
+    s["civ_alert"] = True
+    assert goes("metal_battle_axe") and not goes("metal_crafts") and not goes("metal_table")
+
+
+@test("cross: reserve orders proposed and never placed (slots full) are no failures; placed and fruitless ones are")
+def _():
+    s = fort()
+    s["mood_stock"].update(plant=1, yarn=9)
+    s["supplies"].update(thread_plants=30, thread_brewable_plants=0, brewable_plants=500,
+                         thread_kinds={"plant": 0, "silk": 0, "yarn": 0})
+    s["buildings"]["workshops"].update(Farmers=1, Loom=1)
+    m = Memory()
+
+    def ask():
+        ps = []
+        PM._mood_reserve_rule(s, m, CFG, ps, [])
+        return [p for p in ps if p.action.get("recipe") == "process_plants"]
+    for _ in range(6):
+        assert ask(), m.reserve_process                            # held each time: asked again, nothing judged
+    assert not m.reserve_process.get("fruitless") and "paused_until" not in m.reserve_process
+    for _ in range(3):
+        MH.note_mood_help(ask()[0], {"ok": True}, s, m, abs_tick(s))
+    MH.note_mood_help(Proposal("mood_reserve", {"type": "work_order", "recipe": "process_plants"}, "", 5),
+                      {"ok": False, "error": "no"}, s, m, abs_tick(s))
+    assert not ask() and isinstance(m.reserve_process.get("paused_until"), int), m.reserve_process
+
+
 def lua():
     from harness import need_lua
     need_lua()
@@ -616,7 +676,20 @@ def _():
     n = len(list(W.marked.values()))
     assert fell(table(L, {})).ok and list(W.marked.values())[n:] == [60]      # only near the gates
     W.env.dfhack.burrows.isAssignedTile = L.eval("function() return false end")
+    W.trees = table(L, [{"x": 30, "y": 1, "z": 1, "where": "surface"}])
     assert "near the gates" in fell(table(L, {})).error
+    # (cross round) the leash let a cutter go for scarce wood: the far tree is felled; not under the curfew
+    W.env.df.unit_labor = table(L, {"CUTWOOD": 10})
+    W.env.dfhack.units.isDead = L.eval("function() return false end")
+    W.units[44] = L.eval("{id = 44, burrows = {}, status = {labors = {[10] = true}}}")
+    arr = L.eval("{leash = {on = true, wood = true, exempt = {44}}, moon = {on = true}}")
+    W.mods["ai-feat-arrivals"] = table(L, {"report": L.eval("function(a) return function() return a end end")(arr)})
+    assert not fell(table(L, {})).ok
+    arr.moon.on = False
+    W.units[44].burrows = table(L, [1])
+    assert not fell(table(L, {})).ok
+    W.units[44].burrows = table(L, [])
+    assert fell(table(L, {})).ok and list(W.marked.values())[-1] == 30
     W.trees = table(L, [])
     assert fell(table(L, {})).rejected
 

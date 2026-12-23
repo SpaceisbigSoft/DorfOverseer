@@ -149,6 +149,8 @@ G.pull_instant = function(lid)
 end
 G.lever_pull_pending = function() return false end
 G.bridge_occupied = function() return false end
+HOLD = false                -- (0.106) one of the fort's own on it, beside it or about to step on it
+G.bridge_hold = function() return HOLD, 'own near' end
 G.lock_gate = function(b, v) local c = b.door_flags.forbidden ~= v; b.door_flags.forbidden = v; return c, true end
 G.open_entrance = function(id) table.insert(OPENED_E, id); G.GATES.closed[id] = nil; return {ok = true, opened = 0} end
 G.gates_persist = function() end
@@ -275,6 +277,22 @@ def _():
     assert r.ok and L.eval("OPEN_ALL") == 1 and sorted(lst(L.eval("PULLS"))) == [90, 91] and r.opened == 2
     assert L.eval("B[9].door_flags.forbidden") is True
     assert env.EDGE.report is None                 # the edge groups read again at the next report
+
+
+@test("(0.106) a dwarf about to step under the raised bridge: not pulled at once onto them; the AI stopping books it "
+      "for the gates' own reopen timer")
+def _():
+    L, env = way_world()
+    L.execute("HOLD = true")
+    r = env.open_way(1, L.eval("{instant = true}"))
+    assert 91 not in lst(L.eval("PULLS")) and L.eval("B[8].gate_flags.raised") is True and r.waiting == 1, r.did
+    assert not L.eval("G.GATES.closed[1]")                 # (the brain asks again)
+    L.execute("HOLD = nil; G.bridge_hold = function() error('unread') end")
+    env.open_way(1, L.eval("{instant = true}"))
+    assert 91 not in lst(L.eval("PULLS"))                  # who stands there unread: not lowered either
+    r = env.leave(False)
+    assert r.ok and 91 not in lst(L.eval("PULLS")) and L.eval("G.GATES.closed[1]") is True
+    assert L.eval("OPEN_ALL") == 2                         # booked, and open_all asked again: its timer tries on
 
 
 # --- the in-game watcher -------------------------------------------------------------

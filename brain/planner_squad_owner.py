@@ -325,7 +325,9 @@ def recall_rule(s: dict, memory, cfg: dict, squads: list, proposals: list, notes
     on = bool(conf(cfg, "squadown_on"))
     stay: dict = {}
     for q in squads:
-        if q.get("id") in kept or not q.get("ai_orders"):
+        # a gate guard that is thirsty or hungry goes to eat, enemies outside the shut gates or not
+        rest = on and q.get("guarding") and isinstance(q.get("parched"), int) and q["parched"] > 0
+        if not q.get("ai_orders") or (q.get("id") in kept and not rest):
             continue
         if on:
             why = owner_holds(s, memory, cfg, q)
@@ -341,7 +343,7 @@ def recall_rule(s: dict, memory, cfg: dict, squads: list, proposals: list, notes
 # --- a squad called off to eat isn't posted again at once -----------------------------------
 
 def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> None:
-    """The archer post takes no squad that is thirsty or hungry now, or was
+    """The archer post and the gate guard take no squad that is thirsty or hungry now, or was
     within squadown_rest_s real seconds: called off to drink, it went straight back."""
     if not conf(cfg, "squadown_on"):
         return
@@ -355,7 +357,7 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         ext["rest"] = rest
     for p in list(proposals):
         a = p.action if isinstance(p.action, dict) else {}
-        if p.rule != "archer_post" or a.get("type") != "archer_post":
+        if not (p.rule == "archer_post" and a.get("type") == "archer_post") and a.get("type") != "guard_gate":
             continue
         go = [i for i in _l(a.get("squads")) if str(i) not in rest]
         if go == _l(a.get("squads")):
@@ -364,4 +366,4 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
             p.action = dict(a, squads=go)
         else:
             proposals.remove(p)
-            notes.append("the crossbow squad eats and drinks before it goes back to its post")
+            notes.append("the squad eats and drinks before it goes back to its post")

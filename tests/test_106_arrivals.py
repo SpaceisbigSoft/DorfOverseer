@@ -163,20 +163,20 @@ env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.df = {
   unit = {find = function(id) for _, u in ipairs(W.units) do if u.id == id then return u end end end},
   building = {find = function(id) return W.b[id] end},
-  building_type = {TradeDepot = 5}, job_type = {[1] = 'GatherPlants', [2] = 'Rest'}, unit_labor = {CUTWOOD = 'cut', HAUL_WOOD = 'haul'},
+  building_type = {TradeDepot = 5}, job_type = {[1] = 'GatherPlants', [2] = 'Rest', PullLever = 9}, unit_labor = {CUTWOOD = 'cut', HAUL_WOOD = 'haul'},
   global = {cur_year = 252, cur_year_tick = 0, plotinfo = {alerts = {civ_alert_idx = 0}},
             world = {units = {active = W.units}, buildings = {all = {}}, items = {other = {CORPSE = {}, WOOD = W.wood}}}}}
 W.b = {[7] = {id = 7, door_flags = {closed = false, forbidden = false}, jobs = {}}}
 local function k(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 env.dfhack = {
-  isMapLoaded = function() return true end,
+  isMapLoaded = function() return W.unloaded ~= true end,
   timeout = function(n, _, f) table.insert(W.timers, {at = env.df.global.cur_year_tick + n, f = f}); return #W.timers end,
   timeout_active = function(id, ...)
     if select('#', ...) > 0 and W.timers[id] then W.timers[id].f = nil end
     return W.timers[id] and W.timers[id].f or nil
   end,
   gui = {showAnnouncement = function() end},
-  job = {removeWorker = function(j) W.dropped = W.dropped + 1; return true end},
+  job = {removeJob = function(j) j.gone = true; return true end, removeWorker = function(j) W.dropped = W.dropped + 1; return true end},
   run_command_silent = function(...) table.insert(W.cmds, table.concat({...}, ' ')); return '', 0 end,
   persistent = {getSiteData = function(key, d) local v = W.site[key]; if v == nil then return d end return v end,
                 saveSiteData = function(key, v) W.site[key] = v end},
@@ -555,7 +555,9 @@ def _():
     W.arm(L.table_from({"watch": False}))
     assert W.live() == 0
     assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).ok and W.live() == 1
+    W.unloaded = True
     W.F.FEATURE.on_unload()
+    W.unloaded = False
     W.reload()
     assert W.live() == 1
     a.sick = True
@@ -603,6 +605,87 @@ def _():
     assert run(st(near=near, a={**SET, "watch": False, "curfew": False, "on": False, "leash": {"on": False}},
                   others_on_map={"threats": [t]}), cfg={**CFG, "arrivals_on": False})[0] == []
     assert FA.leash_radius({**CFG, "arrivals_leash_radius": 25}) == 26
+
+
+@test("a titan comes while the watcher is opening a bridge (still up, the pull on its way): the pull is taken away and the gate "
+      "stays shut; with a dwarf near the way in the opening goes on until she is in")
+def _():
+    for near in (False, True):
+        L, W, unit = world(1000)
+        pull = L.eval("{job_type = 9}")
+        W.b[20] = L.eval("function(j) return {id = 20, jobs = {j}} end")(pull)
+        W.b[8] = L.eval("{id = 8, x1 = 108, x2 = 108, y1 = 149, y2 = 149, z = 170, jobs = {}, "
+                        "gate_flags = {raised = true, raising = false, lowering = false}}")
+        W.G.piece_shut = L.eval("function(g, b) return b.gate_flags.raised end")
+        W.G.GATES.entrances[1].equipment = L.eval("{{id = 8, kind = 'bridge', lever_id = 20}}")
+        W.G.GATES.armed = True
+        W.G.GATES.closed[1] = W.G.GATES.opening[1] = True
+        W.G.GATES.mine = L.table_from({8: True})
+        her = unit(id=1, citizen=True, x=128, y=149, z=170) if near else None
+        W.arm()
+        W.run(1100)
+        titan(unit)
+        W.run(1200)
+        if near:
+            assert not pull.gone and W.G.GATES.opening[1]
+            W.home(her)
+            W.run(1300)
+        assert pull.gone and W.G.GATES.closed[1] and not W.G.GATES.opening[1] and rep(W).seen[1].shut_tick
+
+
+@test("the cutters the moon's ring took in are let go like the members: one in a mood, one below under a great beast")
+def _():
+    L, W, unit = world(276000)
+    cut = [unit(id=i, citizen=True, cut=True, x=108, y=149, z=170) for i in (1, 2, 3)]
+    W.arm(L.table_from({"curfew": True}))
+    r = W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40, "wood": True}))
+    assert r.exempt == 3
+    W.run(277200)
+    assert rep(W).moon.on and [len(c.burrows) for c in cut] == [1, 1, 1]
+    cut[1].mood = 0
+    W.run(277500)
+    assert [len(c.burrows) for c in cut] == [1, 0, 1]
+    W.below = 1
+    unit(id=60, isForgottenBeast=True, isGreatDanger=True, isDanger=True, isHidden=True, x=5, y=5, z=116)
+    W.run(277600)
+    assert W.recalls == 1 and [len(c.burrows) for c in cut] == [0, 0, 1]
+    W.run(281500)
+    assert not rep(W).moon.on and [len(c.burrows) for c in cut] == [0, 0, 0]
+
+
+@test("the file taken away on a live map: the curfew's tiles back, the leash let go; a new load of it keeps both; a map unload too")
+def _():
+    for how in ("gone", "replaced", "unloaded"):
+        L, W, unit = world(276000)
+        a = unit(id=1, citizen=True, x=108, y=149, z=170)
+        W.arm(L.table_from({"curfew": True}))
+        W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))
+        W.run(277200)
+        assert rep(W).moon.on
+        W.unloaded = how == "unloaded"
+        W.F.FEATURE.on_unload()
+        if how == "replaced":
+            W.reload()
+        W.run(277400)
+        kept = how != "gone"
+        assert (len(a.burrows) == 1) == kept and (W.site["ai-overseer/arrivals"].cur is not None) == kept, how
+        assert bool(W.site["ai-overseer/near-gates"].on) == kept, how
+
+
+@test("a danger under the full moon: its burrow no wider than the curfew's, drawn out to its own when the moon is over")
+def _():
+    t = {"id": 9, "name": "Titan", "kinds": ["Titan"], "great_danger": True, "layer": "upper_levels",
+         "size": 1000000, "can_reach_dwarves": True, "pos": {"x": 1, "y": 1, "z": 170}}
+    o = {"others_on_map": {"threats": [t]}}
+    cfg = {**CFG, "arrivals_curfew_radius": 15}
+    moon = {"phase": 27, "on": True, "now": {"since": 1, "radius": 15}}
+    a = arr(curfew_radius=15, moon=moon, leash={"on": True, "radius": 40})
+    at = lambda r: {"on": True, "radius": r, "far": []}  # noqa: E731
+    assert run(st(near=at(40), a=a, **o), cfg=cfg)[0] == [{"type": "near_gates", "on": True, "radius": 15}]
+    assert run(st(near={"on": False, "radius": 25, "far": []}, a=a, **o), cfg=cfg)[0][0]["radius"] == 15
+    a = arr(curfew_radius=15, moon=moon)
+    assert run(st(near=at(15), a=a, **o), cfg=cfg)[0] == []
+    assert run(st(near=at(15), a=arr(curfew_radius=15), **o), cfg=cfg)[0] == [{"type": "near_gates", "on": True, "radius": 25}]
 
 
 @test("cost: a look over 600 quiet units is a small part of a millisecond")

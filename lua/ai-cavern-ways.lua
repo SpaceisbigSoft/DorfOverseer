@@ -411,6 +411,26 @@ function breach_gate(d, st, set_pieces, dry_run)
     return nil
 end
 
+-- The door is being built with the drawbridge up (a danger shut the way first):
+-- lowered for its builder once it is safe, as the breach.
+function open_for_door(d, st, set_pieces, dry_run, sealed)
+    local function wait(why)
+        return {ok = false, rejected = true, waiting = true, nothing_to_do = true, error = 'the way\'s door waits: ' .. why}
+    end
+    if sealed() then return wait('the caverns are sealed against a great beast') end
+    local ok, why = pcall(function() return reqscript('ai-way-guard').blocked(st) end)
+    if not ok or why then return wait(ok and why or 'the great beasts could not be read') end
+    local near = CW().dangers_near(d.plan.out, CW().BREACH_CLEAR)
+    if #near > 0 then return wait(tostring(near[1].name) .. ' is near the cavern side') end
+    if dry_run then return {ok = true, dry_run = true, stage = 'open_for_door'} end
+    local r = set_pieces(st, false, false)
+    if not r.ok then return wait(r.waits or 'its drawbridge would not come down') end
+    d.open_for, d.opened_tick = 'build', now()
+    U().site_put(CW().SITE_KEY, d)
+    CW().watch_start()
+    return {ok = true, stage = 'open_for_door'}
+end
+
 local WANTED = {breach = true, breaching = true, bridge_link = true, bridge_linking = true, bridge_lever = true,
                 bridge_lever_building = true}
 function report(out, d, st)

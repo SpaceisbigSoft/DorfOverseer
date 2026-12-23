@@ -514,10 +514,20 @@ def overdue(s: dict, cfg: dict, memory) -> list[dict]:
     return sorted(out, key=lambda x: -x["days"])
 
 
+def starts_held(memory, shop: str, have: int) -> bool:
+    """select() holds new levels for this shop: started twice or more, none seen
+    built since (its own re-starts come 56 days apart, three at most)."""
+    return (_as_int(_d(getattr(memory, "shops_started", None)).get(shop)) >= 2
+            and _d(getattr(memory, "shops_seen", None)).get(shop) == have)
+
+
 def overdue_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """An overdue bench said for the suggestion inbox (its "quiet rule" lines)
     and tried another way: placed on free floor inside, else a small level of
-    its own as urgent; by turns, the waits doubling."""
+    its own as urgent; by turns, the waits doubling.
+    (cross round, slots 1) While select() holds the shop's levels, the placing
+    goes whatever level is proposed: that level would only be held again, and a
+    fort short of drink kept its one still for good."""
     from planner_core import _refused_wait
     from planner_moods import PLACE_MOOD_SHOPS
     late = overdue(s, cfg, memory)
@@ -529,12 +539,23 @@ def overdue_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
         shop = x["shop"]
         if not x["due"] or shop not in wanted:
             continue
-        if any(shop in _l(_d(p.action).get("shops")) or _d(p.action).get("kind") == shop for p in proposals):
+        held = starts_held(memory, shop, wanted[shop].have)
+        if not held and any(shop in _l(_d(p.action).get("shops")) or _d(p.action).get("kind") == shop for p in proposals):
             continue
         why = f"{shop} wanted for {x['days']} days ({wanted[shop].why}) and {x['stage']}: "
         place = Proposal("bottleneck", {"type": "place_mood_shop", "kind": shop}, why + "place one on free floor inside", 3)
-        if shop in PLACE_MOOD_SHOPS and x["tries"] % 2 == 0 and _refused_wait(memory, place, abs_tick(s)) is None:
+        if (shop in PLACE_MOOD_SHOPS | {"WoodFurnace"} and (held or x["tries"] % 2 == 0)
+                and _refused_wait(memory, place, abs_tick(s)) is None):
+            if held:                     # the same rule acts once a cycle: its level goes without this shop
+                for p in [p for p in proposals if p.rule == "bottleneck" and shop in _l(_d(p.action).get("shops"))]:
+                    rest = [y for y in p.action["shops"] if y != shop]
+                    p.action = dict(p.action, shops=rest)
+                    p.priority = max(p.priority, place.priority + 1)
+                    if not rest:
+                        proposals.remove(p)
             proposals.append(place)
+        elif held:
+            continue                     # no floor for it now: a level comes when select() lets one through
         else:
             proposals.append(Proposal("bottleneck", {"type": "start_project", "kind": "workshops", "shops": [shop],
                                                      "urgent": True, "join": False},
