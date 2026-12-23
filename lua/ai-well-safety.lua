@@ -858,7 +858,7 @@ local function tick()
             if type(B.watch_projects_saved) == 'function' then B.watch_projects_saved(STATE, data) end
         end
         feet('watch', data)
-        if r.wells == 0 then STATE.on = false end
+        if r.wells == 0 and not feet('active') then STATE.on = false end
     end)
     STATE.error = (not ok) and tostring(err):sub(1, 160) or nil
     if STATE.on then STATE.timer = dfhack.timeout(WATCH_TICKS, 'ticks', tick) end
@@ -952,6 +952,7 @@ function step(dry_run)
     local any, changed = false, false
     local fw = feet('step', data, dry_run)      -- (0.106 caverns) the feet walled, a stair a step
     if fw then any, out.feet = true, fw end
+    if feet('active') then any = true end
     for _, p in ipairs(data.list or {}) do
         if traffic_back_due(p) then                     -- (r9, A4 24) dug, done or given up
             local n = release_column(p, dry_run)
@@ -1060,7 +1061,7 @@ function report(opts)
         if traffic_back_due(p) then todo.traffic_back = true end
     end
     local alive = watch_alive()
-    if any and not alive then todo.watch = true end
+    if (any or feet('active')) and not alive then todo.watch = true end
     local fr = feet('report', data)             -- (0.106 caverns)
     for _, f in ipairs(fr or {}) do if f.due then todo.feet = true end end
     local tl = {}

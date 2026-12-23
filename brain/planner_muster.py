@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from util import paced_age          # (0.106 fps) the squads' walk is game time: by its pace at a raised cap
+from util import int_or_none as _int
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
 
 CONFIG = {
@@ -51,10 +52,6 @@ RULES = {"squad_attack": "attack", "wild_hunt": "wild_hunt", "caravan_guard": "c
 def conf(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     return CONFIG[k] if v is None else v
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 # --- who can fight now ----------------------------------------------------------------------

@@ -821,7 +821,7 @@ end
 -- animal (no invader, no great danger, no night creature or undead) under
 -- WILD_GATE_SIZE (the brain's wildlife_alarm_size) is left to the hunting
 -- squads (War-hold: a falcon kept the gates armed for 30 days).
-WILD_GATE_SIZE = 2000000
+WILD_GATE_SIZE = 200000
 function small_wildlife(u)
     local ok, yes = pcall(function()
         if not dfhack.units.isAnimal(u) or dfhack.units.isInvader(u) or dfhack.units.isGreatDanger(u)

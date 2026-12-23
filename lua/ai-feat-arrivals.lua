@@ -59,10 +59,7 @@ local function is(name, u)
     return ok and v == true
 end
 
-local function now_tick()
-    local ok, t = pcall(U.abs_tick)
-    return ok and t or nil
-end
+local function now_tick() return U.now_tick(nil) end
 
 local function short(e) return tostring(e):sub(1, 160) end
 
@@ -98,14 +95,14 @@ local function save(d) return U.site_put(SITE_KEY, d) end
 function moon_phase(year_tick) return (year_tick * 364) // 403200 % 28 end
 function curfew_phase(p) return p >= CURFEW_FROM or p <= CURFEW_LAST end
 
+-- Why nothing may be begun (nil: nothing in the way), and whether that could be read.
 local function ai_off()
-    local G = mod('ai-gates')
-    if not G then return nil end
-    local okh, h = pcall(G.ai_halted)
-    if okh and h then return 'the AI is halted' end
-    local oka, a = pcall(G.brain_away)
-    if oka and a then return 'the overseer is away' end
-    return nil
+    local okh, h = pcall(function() return reqscript('ai-status').is_halted() end)    -- (ai-gates' own reads a failure as no)
+    if not okh or type(h) ~= 'boolean' then return nil, false end
+    if h then return 'the AI is halted', true end
+    local oka, a = pcall(function() return reqscript('ai-gates').brain_away() end)
+    if not oka or type(a) ~= 'boolean' then return nil, false end
+    return a and 'the overseer is away' or nil, true
 end
 
 -- --- who and where ---------------------------------------------------------------
@@ -241,10 +238,13 @@ local function sound(S, ep, now)
 end
 
 -- Pure: may a gate shut on a beast db tiles from it now? outs: {{d}}, waited:
--- ticks since the beast came. false while one of the fort's own can still get in.
+-- ticks since the beast came. false while one of the fort's own can still get in,
+-- or while a distance is unknown (the gate watcher still shuts at 12 tiles).
 function may_shut(outs, db, waited)
+    if type(db) ~= 'number' then return false end
     for _, o in ipairs(outs) do
-        if o.d and o.d + MARGIN < db and (o.d <= CLOSE or waited <= WAIT_FAR) then return false end
+        if type(o.d) ~= 'number' then return false end
+        if o.d + MARGIN < db and (o.d <= CLOSE or waited <= WAIT_FAR) then return false end
     end
     return true
 end
@@ -271,7 +271,9 @@ local function gates_step(S, ep, outs, now)
     local N = mod('ai-near-gates')
     local lure = G.lure_holds()
     local left, shut = 0, 0
+    ep.closed_once = ep.closed_once or {}
     for _, e in ipairs(GT.entrances or {}) do
+        local unread = false
         local skip = e.kind ~= 'surface' or #(e.equipment or {}) == 0
         if not skip and next(lure) then
             for id in pairs(G.entrance_gate_ids(e)) do if lure[id] then skip = true end end
@@ -279,8 +281,13 @@ local function gates_step(S, ep, outs, now)
         if not skip then
             local okh, held = pcall(function() return reqscript('ai-mission-way').mission_held(e.id) end)
             if okh and held == true then skip = true end          -- travellers going out: the gate watcher's 12 tiles
+            unread = not okh
         end
-        if skip or G.open_pieces(e) == 0 then
+        if unread then
+            left = left + 1                                       -- who goes out by it can't be read: looked at again
+        elseif ep.closed_once[e.id] then
+            -- shut once for this beast: opened since, that was the planner's word
+        elseif skip or G.open_pieces(e) == 0 then
             -- nothing of this entrance to shut
         elseif not GT.closed[e.id] then
             local db = N.reach({x = ep.x, y = ep.y, z = ep.z}, {{x = e.x, y = e.y, z = e.z}}, 0)
@@ -288,6 +295,7 @@ local function gates_step(S, ep, outs, now)
                 G.set_entrance(e, true)
                 if GT.closed[e.id] then
                     shut = shut + 1
+                    ep.closed_once[e.id] = true
                     table.insert(ep.gates, {id = e.id, tick = now, beast = db, outside = #outs})
                 else
                     left = left + 1
@@ -356,6 +364,7 @@ local function follow(S, ep, now, outs_now)
     local u = df.unit.find(ep.id)
     if not u or is('isDead', u) then ep.over, ep.over_why = now, u and 'dead' or 'gone'; return end
     if u.flags1.caged or u.flags1.chained then ep.over, ep.over_why = now, 'held'; return end
+    if is('isTame', u) or is('isFortControlled', u) then ep.over, ep.over_why = now, 'no longer hostile'; return end
     ep.x, ep.y, ep.z = u.pos.x, u.pos.y, u.pos.z
     local place = place_of(S, ep)
     ep.place = place or ep.place
@@ -415,6 +424,13 @@ local function sig_of(active)
     return n * 1000003 + (ok and last or 0)
 end
 
+local function near_state()
+    local N = mod('ai-near-gates')
+    if not N then return nil end
+    local d = U.site_get(N.STATE_KEY, {})
+    return N, type(d) == 'table' and d or {}
+end
+
 local curfew_step, let_go, sweep            -- below
 
 -- One look. Returns nothing; what it did stands in the report.
@@ -425,7 +441,9 @@ function look()
     if S.last and now < S.last then fresh(S) end                 -- an older save loaded
     S.last = now
     S.beats = S.beats + 1
-    S.off = ai_off()
+    local off, readable = ai_off()
+    if not readable then S.off = "can't read whether the AI is halted: nothing done"; return end
+    S.off = off
     if S.off then let_go(S, S.off); return end
     local phase = moon_phase(df.global.cur_year_tick)
     S.phase = phase
@@ -449,17 +467,18 @@ function look()
         S.started = true
     end
     curfew_step(S, phase, now)
-    if S.beats % 4 == 0 and (S.cfg.leash.on or S.cfg.cur) then sweep(S) end
+    if S.beats % 4 == 0 and (S.cfg.leash.on or S.cfg.cur) then
+        local N, nd = near_state()
+        if N and S.cfg.leash.on and not S.cfg.cur and nd.on ~= true then
+            S.cfg.leash = {}                                     -- let go by the planner's near_gates
+            save(S.cfg)
+        else
+            sweep(S)
+        end
+    end
 end
 
 -- --- the leash -------------------------------------------------------------------
-
-local function near_state()
-    local N = mod('ai-near-gates')
-    if not N then return nil end
-    local d = U.site_get(N.STATE_KEY, {})
-    return N, type(d) == 'table' and d or {}
-end
 
 local function burrow_of(N)
     local A = mod('ai-society')
@@ -569,21 +588,28 @@ function logs_near(radius)
             if not x then return end
             local des = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
             local _, near = N.reach({x = x, y = y, z = z}, gates, radius)
-            if near or (des and not des.outside) then n = n + it:getStackSize() end
+            if near or (des and not des.outside and not des.light) then n = n + it:getStackSize() end
         end)
     end
     return n
 end
 
--- Is the leash what the burrow holds now? (the planner's danger leash redraws it)
+-- Is the leash what the burrow holds now? (the planner's danger leash redraws it;
+-- the brain keeps the two radii apart)
 local function leash_live(d, nd)
     return d.leash.on == true and nd.on == true and nd.radius == d.leash.radius
 end
 
--- These out of the near-gates burrow and its list. How many.
+-- Is the burrow this file's: the leash, or a curfew's own? (never the danger's)
+local function burrow_ours(d, nd)
+    return leash_live(d, nd) or (d.cur ~= nil and d.cur.mode == 'own')
+end
+
+-- These out of the near-gates burrow and its list, if it is this file's. How many.
 free_from_leash = function(units)
     local N, nd = near_state()
     if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return 0 end
+    if not burrow_ours(state().cfg, nd) then return 0 end
     local b, n = burrow_of(N), 0
     for _, u in ipairs(b and units or {}) do
         local id = tostring(u.id)
@@ -606,6 +632,7 @@ end
 sweep = function(S)
     local N, nd = near_state()
     if not N or type(nd.members) ~= 'table' or next(nd.members) == nil then return end
+    if not burrow_ours(S.cfg, nd) then return end
     local b = burrow_of(N)
     if not b then return end
     local A, T = mod('ai-society'), mod('ai-tantrums')
@@ -774,7 +801,8 @@ local function curfew_end(S, d, now, why)
     elseif cur.mode == 'own' then
         local danger = false
         for _, ep in pairs(S.eps or {}) do if ep.surface_tick then danger = true end end
-        if not danger or why then N.set(false, nil, false) end    -- (a danger: the planner's to let go)
+        -- (a danger, or a burrow the planner has drawn anew since: the planner's to let go)
+        if nd.on and nd.radius == cur.radius and (not danger or why) then N.set(false, nil, false) end
     end
     S.last_curfew = {since = cur.since, till = now, mode = cur.mode, outside = cur.outside,
                      called_in = cur.called_in, all_near = cur.all_near, why = why,
@@ -823,6 +851,9 @@ local function alive(S)
     return ok and active ~= nil and active ~= false
 end
 
+-- Is there anything to beat for?
+local function needed(d) return (d.watch or d.curfew or d.cur or d.leash.on) and true or false end
+
 local function make_beat(token)
     local beat
     beat = function()
@@ -834,6 +865,7 @@ local function make_beat(token)
         if not ok then S.errors, S.error = S.errors + 1, short(err) end
         local ms = (os.clock() - c0) * 1000
         S.ms, S.ms_max = S.ms + ms, math.max(S.ms_max, ms)
+        if not needed(S.cfg) then return end                     -- switched off and the leash let go
         local okt, id = pcall(dfhack.timeout, BEAT, 'ticks', beat)
         S.timer = okt and id or nil
     end
@@ -854,7 +886,7 @@ function start()
     if not S.known then fresh(S) end
     S.code, S.token = CODE, {}
     S.cfg = saved()
-    if not (S.cfg.watch or S.cfg.curfew or S.cfg.cur) then return false end
+    if not needed(S.cfg) then return false end
     local ok, id = pcall(dfhack.timeout, BEAT, 'ticks', make_beat(S.token))
     S.timer = ok and id or nil
     if not ok then S.error = short(id) end
@@ -899,7 +931,10 @@ local function act_leash(a)
     local radius = whole(a.radius or 40, 5, 60)
     if not radius then return {ok = false, rejected = true, error = 'radius 5-60'} end
     local r = leash(a.on, radius, a.wood == true, a.dry_run == true)
-    if not a.dry_run then state().cfg = saved() end
+    if not a.dry_run then
+        state().cfg = saved()
+        if state().cfg.leash.on then start() end                 -- (the leash alone needs the looks too)
+    end
     return r
 end
 

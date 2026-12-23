@@ -203,7 +203,7 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
 
 
 def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
-    from features.f_arrivals import curfew_on, leash_wanted, settings_step
+    from features.f_arrivals import curfew_on, leash_wanted, section, settings_step
     settings_step(s, cfg, proposals)
     if not cfg.get("near_gates", True):
         return
@@ -281,7 +281,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   "(the AI near gates burrow), so the alarm finds them near home "
                                   "(C's fishers 60-200 tiles out died before they got in)", 1))
         sw.expect("near_gates", {"type": "near_gates", "on": True})
-    elif want and on and isinstance(sec.get("radius"), int) and sec["radius"] > radius:
+    elif (want and on and isinstance(sec.get("radius"), int) and sec["radius"] > radius
+          and _d(_d(section(s)).get("leash")).get("on") is True):        # only the leash is drawn in
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": True, "radius": radius},
                                   f"{names or book.get('who') or 'a great danger'}: the work leash of {sec['radius']} "
                                   f"tiles drawn in to {radius}", 1))

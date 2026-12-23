@@ -617,7 +617,7 @@ function cook_skip_burrows()
     local out = {}
     pcall(function()
         local S = reqscript('ai-society')
-        for _, name in ipairs({'AI recreation', 'AI shelter'}) do
+        for _, name in ipairs({'AI recreation', 'AI shelter', 'AI near gates'}) do
             local b = S.find_burrow(name)
             if b then out[b.id] = true end
         end
