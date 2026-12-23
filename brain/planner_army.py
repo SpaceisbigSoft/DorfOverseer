@@ -200,7 +200,9 @@ def _flask_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
     bags, fuel = int(sup.get("sand_bags") or 0), int(sup.get("fuel") or 0)
     # (0.105.31 reserve fixes) leather kept for strange moods isn't spare:
     # glass vials whenever only the reserve (or less) is left, not only at 0
-    keep = int(cfg.get("reserve_leather") or 0) if isinstance(_d(s.get("stocks")).get("leather"), int) else 0
+    from planner_mood_kit import kit_want      # (0.106) the mood kit's leather, else the old reserve
+    keep = kit_want(s, cfg, "leather", int(cfg.get("reserve_leather") or 0)) \
+        if isinstance(_d(s.get("stocks")).get("leather"), int) else 0
     spare = leather - keep
     if spare > 0 and _has_shop(b, "Leatherworks"):
         n = min(short, spare, cfg["max_quiver_order"])

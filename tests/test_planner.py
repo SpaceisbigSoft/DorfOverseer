@@ -552,10 +552,11 @@ def _():
 @test("plan() never changes memory")
 def _():
     m = Memory(tools_enabled_by_ai=["seedwatch"])
-    before = json.dumps(m.to_dict(), sort_keys=True)
+    kept = lambda: json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True)
+    before = kept()                 # (0.106) `ext` is the feature files' own notebook: they write it as they plan
     plan(fort(tools__seedwatch=True), m)
     plan(threat(fort()), m)
-    assert json.dumps(m.to_dict(), sort_keys=True) == before
+    assert kept() == before
 
 
 @test("strategist adjustments change the planner's targets (within its config keys only)")
@@ -1650,7 +1651,7 @@ def _():
     assert select([q], s, m, dict(PLANNER_CONFIG))[0]
 
 
-@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf gets the squad; a flood shuts the cistern")
+@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf of ours is never attacked (0.106); a flood shuts the cistern")
 def _():
     s = fort()
     s["civ_alert"], s["civ_alert_ready"] = False, True
@@ -1662,7 +1663,7 @@ def _():
     s["hazards"] = {"berserk": [{"id": 9, "name": "Kib"}]}
     s["military"]["squads"] = [{"id": 3, "members": 6, "name": "Axes"}]
     k = [p for p in plan(s, Memory())[0] if p.rule == "squad_attack"]
-    assert k and k[0].action == {"type": "squad_orders", "squad_id": 3, "kill": [9]}, k
+    assert not k, k                                 # the owner's rule: insane dwarves are never killed
     s["hazards"] = {"wet": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]}
     s["water"] = {"cistern_status": {"v": 2, "stage": "done", "gate": "open", "depth": 6}}
     props, notes = plan(s, Memory())
@@ -6318,7 +6319,7 @@ def _():
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Still": 1, "Kitchen": 1}
     p = by_rule(plan(s, Memory())[0], "well_parts")
     shop = [x for x in p if x.action["type"] == "start_project"]
-    assert shop and shop[0].action["shops"] == ["Mechanics", "Clothiers"], p
+    assert shop and shop[0].action["shops"] == ["Loom", "Mechanics", "Clothiers"], p   # (0.106) with the loom it needs
     s = well_fort()                                                       # no cloth, no thread: say so
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Mechanics": 1}
     _, notes = plan(s, Memory())

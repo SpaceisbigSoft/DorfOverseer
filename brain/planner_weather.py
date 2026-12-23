@@ -140,7 +140,16 @@ def _keep_in_mode(wa: dict, now, cfg: dict) -> bool:
 
 def _burrow_sw(memory, cfg):
     from planner_switch import Switch
-    return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_c(cfg, "weather_burrow_hold_s"))
+    return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_hold(cfg, "alarm_weather_hold_s", "weather_burrow_hold_s"))
+
+
+def _hold(cfg, short: str, usual: str):
+    """(0.106) The keep-in's hold in real seconds: `usual`, or with
+    `alarm_weather_on` (off by default) the `short` one: the weather is read
+    each report, and one that shows no evil weather is a fact, not a silence
+    (an unread one never gets here: _weather_rules)."""
+    from features.f_alarm import _c as conf
+    return conf(cfg, short) if conf(cfg, "alarm_weather_on") is True else _c(cfg, usual)
 
 
 def _burrow_rec(memory, cfg) -> dict:
@@ -277,7 +286,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         # have been gone `weather_out_absent_s` real seconds
         sw_ = wa.get("seen_wall")
         gone_s = wall_now(s) - sw_ if _num(sw_) else None
-        absent = _c(cfg, "weather_out_absent_s")
+        absent = _hold(cfg, "alarm_weather_absent_s", "weather_out_absent_s")
         if (gone < 0 or gone >= lift * TICKS_PER_HOUR) and (gone_s is None or gone_s < 0 or gone_s >= absent):
             bsw = _burrow_switch(s, memory, cfg, False, notes) if _kept(wa) else None
             if bsw is not None and bsw.held:

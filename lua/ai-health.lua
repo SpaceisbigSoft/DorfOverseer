@@ -458,7 +458,7 @@ function rest_infected(max, dry_run, txt, cap, keep_free)
         local okd, dry = pcall(function()
             return u.counters2.thirst_timer >= REST_THIRST or u.counters2.hunger_timer >= REST_HUNGER
         end)
-        if okd and dry then goto next_pick end
+        if (okd and dry) or were_patient(u) then goto next_pick end
         -- (0.105.94) a heavy infection at work: its job given up first (as
         -- DF's own interruptions do), else it is passed over
         if u.job.current_job and not dry_run then
@@ -876,6 +876,16 @@ local function bed_tend(d, t, dry_run)
     return out
 end
 
+-- (0.106 weres) a werebeast-cursed dwarf, or one in beast form: no hospital bed
+-- (F, 5 Dec 18:04:18: Vabok, changed, was sent to one among the patients); can't tell: no
+function were_patient(u)
+    local ok, yes = pcall(function()
+        if u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race then return true end
+        return reqscript('ai-threats').were_cursed(u)
+    end)
+    return ok and yes == true
+end
+
 local function bed_cand(u, zones, staff, d, t)
     local c = {id = u.id, unit = u, rq = rq_list(u), load = load_of(u), infected = infected(u)}
     pcall(function() c.care = u.health ~= nil and u.health.flags.needs_healthcare == true end)
@@ -898,12 +908,13 @@ local function bed_cand(u, zones, staff, d, t)
     pcall(function() c.diagnoser = u.status.labors[df.unit_labor.DIAGNOSE] == true end)
     pcall(function() c.skill = dfhack.units.getNominalSkill(u, df.job_skill.DIAGNOSE, true) end)
     c.staff = staff[u.id] == true
+    c.cursed = were_patient(u)
     return c
 end
 
 -- Pure: the kind of bed rest a citizen waits for ('treat', 'rediag') or nil;
 -- with a kind, the bar that keeps him from it (nil if none).
-BED_BARS = {'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown'}
+BED_BARS = {'cursed', 'resting', 'sent', 'down', 'soldier', 'mood', 'tantrum', 'insane', 'restrained', 'thirsty', 'cooldown'}
 function bed_kind(c, rediag)
     local kind
     if #(c.rq or {}) > 0 then kind = 'treat'
