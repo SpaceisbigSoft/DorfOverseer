@@ -35,7 +35,7 @@ from digest import _d, _l
 
 CONFIG = {
     "squadown_on": True,          # the general recall asks the squad's owner first
-    "squadown_quiet_s": 60,       # a living target nobody has seen near the dwarves for this long (real seconds) is let go
+    "squadown_quiet_s": 90,       # a living target nobody has seen near the dwarves for this long (real seconds) is let go
     "squadown_rest_s": 60,        # a crossbow squad called off its post to eat isn't posted again within (real seconds)
 }
 
