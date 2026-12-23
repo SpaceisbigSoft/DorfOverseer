@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.106.4'
+BRIDGE_VERSION = '0.106.5'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -271,6 +271,7 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
+    'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }
 -- the split-off modules that carry a version mark of their own

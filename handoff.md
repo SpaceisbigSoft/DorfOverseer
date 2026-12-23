@@ -23,7 +23,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **Where it stands (23 Dec, 16:30):** 0.106.4 is in all six folders; on the scenario bench (copies of B's `autosave 3`) smoke, were_inside, mood, goblins, ambush and stranded pass, each with its last fix. **beast_surface "passed" hollow: the Cyclops left the map within half a day again, `leave_countdown` set or not; no real test of a great beast yet.** **Next: the overnight run on War-hold, from the forts' `autosave 3` (spring 251).** The "before" run (0.105.152) lasted 57 minutes; 0 deaths. The update itself is built in three steps on branches (0.107 and 0.108 hold 0.106.4). The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
 
-**Latest version delivered: 0.106.4** (23 Dec, in all six folders; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
+**Latest version delivered: 0.106.5** (23 Dec, in all six folders; 0.106.0 was `1b460ef`). **Built, waiting: 0.107.0** (`dev-0.107`), then **0.108.0** (`dev-0.108`); every test file of both passed in the cloud on 23 Dec.
 
 ## Current plan and checklist
 
@@ -190,8 +190,9 @@ One line per version, newest first (0.106.1: a bench start fix; 0.105.151 and ol
 
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
+| 0.106.5 | Dec 23 | Bench: `grow` (health score, `compare`), thirst, berserk, raid20, caravan, two; a staged beast made to stay (`ai-beast-stay.lua`); gates: the bridge up at once against door breakers, no opening with a semi-megabeast near | built |
 | 0.106.4 | Dec 23 | From round 3: a created creature gets the game's leave countdown (`leave_countdown` 99999: the Cyclops walked straight off, "Invite a beast" too); a creature marked away counts as left. Bench: the alarm dated by the game (`alarm_at`), stranded judged by whether the way in opened | in game on the bench: ambush and stranded pass; the Cyclops still left |
 | 0.106.3 | Dec 23 | Gates let in whoever is shut out (`gates_let_in_on`), armed invaders seen within 50 ticks (`arrivals_invaders_on`), a beast that left ends the near-gates burrow, the walled-in aren't stranded, the well shaft's hatch; bench: goblins from the map edge, `ambush` | in game on the bench: goblins pass (nobody dead), gate opened for 5 shut out in ~0.4 day, the watch raised the alarm at once for goblins and Cyclops |
 | 0.106.2 | Dec 23 | What the first bench runs found: walled were cells where the alarm's shelter reaches, no alarm for a far harmless animal, soldiers in small forts (`gear_guard_on`), pools as water in frost, the bench's `batch` and `clean` | in game on the bench: were_inside passed (36 days, two moons, nobody died), 3 soldiers armed |
-| 0.106.0 | Dec 23 | "Stop the dying": see the plan's Massive Update item; 13 features behind the new loader, the scenario bench, the replay gate, 40-odd clashes found by review and fixed; animal sizes on the game's own scale | delivered 23 Dec 13:08 (`1b460ef`; every test file passed in the cloud, launcher tests on the PC); never run in a game |
+| 0.106.0 | Dec 23 | "Stop the dying": see the plan's Massive Update item; the scenario bench, the replay gate, animal sizes on the game's own scale | `1b460ef` |
 
