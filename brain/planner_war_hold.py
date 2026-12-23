@@ -464,7 +464,8 @@ def army_danger(s: dict, memory, cfg: dict) -> str:
 
 
 def _off(r) -> bool:
-    return "off duty" in str(r or "").lower()
+    from planner_gear_state import is_ready      # (106 gear) a rest on Ready too
+    return "off duty" in str(r or "").lower() or is_ready(r)
 
 
 def war_hold_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:

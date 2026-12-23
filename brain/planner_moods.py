@@ -691,7 +691,7 @@ def _mood_shop(s: dict, needs, acts: list, mood: dict | None, what: str, memory=
 
 # (0.105.116 item27) the mood workshops lua/ai-siege.lua place_mood_shop can place as one building
 PLACE_MOOD_SHOPS = {"Smelter", "MetalsmithsForge", "Jewelers", "Leatherworks", "Clothiers", "GlassFurnace",
-                    "Craftsdwarfs", "Carpenters", "Masons", "Bowyers", "Mechanics", "Butchers", "Tanners", "Loom"}
+                    "Craftsdwarfs", "Carpenters", "Masons", "Bowyers", "Mechanics", "Butchers", "Tanners", "Loom", "Still", "Kitchen"}
 SHOP_PLACED_DAYS = 20      # a placed shop counts as coming this long (its building job done first)
 
 

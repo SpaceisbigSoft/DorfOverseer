@@ -552,10 +552,11 @@ def _():
 @test("plan() never changes memory")
 def _():
     m = Memory(tools_enabled_by_ai=["seedwatch"])
-    before = json.dumps(m.to_dict(), sort_keys=True)
+    kept = lambda: json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True)
+    before = kept()                 # (0.106) `ext` is the feature files' own notebook: they write it as they plan
     plan(fort(tools__seedwatch=True), m)
     plan(threat(fort()), m)
-    assert json.dumps(m.to_dict(), sort_keys=True) == before
+    assert kept() == before
 
 
 @test("strategist adjustments change the planner's targets (within its config keys only)")
@@ -1650,7 +1651,7 @@ def _():
     assert select([q], s, m, dict(PLANNER_CONFIG))[0]
 
 
-@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf gets the squad; a flood shuts the cistern")
+@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf of ours is never attacked (0.106); a flood shuts the cistern")
 def _():
     s = fort()
     s["civ_alert"], s["civ_alert_ready"] = False, True
@@ -1662,7 +1663,7 @@ def _():
     s["hazards"] = {"berserk": [{"id": 9, "name": "Kib"}]}
     s["military"]["squads"] = [{"id": 3, "members": 6, "name": "Axes"}]
     k = [p for p in plan(s, Memory())[0] if p.rule == "squad_attack"]
-    assert k and k[0].action == {"type": "squad_orders", "squad_id": 3, "kill": [9]}, k
+    assert not k, k                                 # the owner's rule: insane dwarves are never killed
     s["hazards"] = {"wet": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]}
     s["water"] = {"cistern_status": {"v": 2, "stage": "done", "gate": "open", "depth": 6}}
     props, notes = plan(s, Memory())
@@ -4035,7 +4036,7 @@ def _():
     s = fort()
     s["military"]["squads"][0]["routine"] = "Off duty"
     t = by_rule(plan(s, Memory())[0], "train")
-    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Staggered training"}, t
+    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Constant training"}, t    # (106 gear) never staggered
     s["others_on_map"]["threats_that_can_reach_dwarves"] = 1
     t = by_rule(plan(s, Memory())[0], "train")
     assert t and t[0].action["squad_id"] == 11 and "enemies" in t[0].reason, t
@@ -4220,7 +4221,7 @@ def _():
     assert not [p for p in by_rule(plan(s, Memory())[0], "barracks_assign") if p.action["zone_id"] == 950]
 
 
-@test("constant training (0.104.59): many badly wanting to train, idle hands: the AI's staggered squads train constantly")
+@test("constant training (0.104.59): many badly wanting to train, idle hands: the AI's staggered squads train constantly; (106 gear) and with nobody keen")
 def _():
     from planner import update_idle
     s = fort()
@@ -4234,19 +4235,24 @@ def _():
     m.squads_trained = list(ids[:-1])                               # the last squad is yours
     def moves(state):
         return {p.action["squad_id"]: p.action["routine"] for p in by_rule(plan(state, m)[0], "train")}
-    assert not moves(s), moves(s)                                   # nobody keen: staggered is fine
+    # (106 gear) nobody keen: staggered puts the kit away for months, so constant all the same
+    assert moves(s) == {sid: "Constant training" for sid in ids[:-1]}, moves(s)
     s.setdefault("needs", {}).setdefault("needs", {})["MartialTraining"] = {"badly": 31, "distracted": 54}
     got = moves(s)
     assert got == {sid: "Constant training" for sid in ids[:-1]}, got  # never your squad
     s["military"]["squads"][-1]["ai_uniform"] = "Melee, metal armor"  # ...unless it wears the AI's uniform
     assert moves(s) == {sid: "Constant training" for sid in ids}, moves(s)
-    # (0.104.72) training met, no keen civilians, soldiers starved of the rest: back to staggered
+    # (0.104.72) training met, no keen civilians, soldiers starved of the rest: (106 gear) never back to
+    # staggered: one of several squads rests by turns (the rotation), a lone one a month on Ready
     for q in s["military"]["squads"]:
         q["routine"] = "Constant training"
     s["needs"]["needs"]["MartialTraining"] = {"badly": 1, "distracted": 5}
     s["needs"]["keen_civilians"] = 1
     s["needs"]["starved_soldiers"] = [{"id": i, "unmet": ["CraftObject", "BeWithFriends"]} for i in range(4)]
-    assert moves(s) == {sid: "Staggered training" for sid in ids}, moves(s)
+    assert "Staggered training" not in moves(s).values(), moves(s)
+    lone = copy.deepcopy(s)
+    lone["military"]["squads"] = lone["military"]["squads"][:1]
+    assert moves(lone) == {ids[0]: "Ready"}, moves(lone)
     s["needs"]["keen_civilians"] = 9                                  # civilians keen: the swap first, no change
     assert not moves(s), moves(s)
 
@@ -4265,14 +4271,14 @@ def _():
         return {p.action["squad_id"]: p.action["routine"] for p in by_rule(plan(state, m)[0], "train")}
     s["settings"]["militarism"] = 0
     moved = moves(s)
-    # (0.100) half go off duty; the squads on their turn move from staggered to constant training
-    first = {sid: r for sid, r in moved.items() if r == "Off duty"}
+    # (0.100) half rest, (106 gear) on Ready; the squads on their turn move from staggered to constant training
+    first = {sid: r for sid, r in moved.items() if r == "Ready"}
     assert first and len(first) == len(ids) // 2, moved
     assert all(r == "Constant training" for sid, r in moved.items() if sid not in first), moved
     # (0.104.53) many badly wanting to train: every squad trains, none goes off duty
     keen = copy.deepcopy(s)
     keen.setdefault("needs", {}).setdefault("needs", {})["MartialTraining"] = {"badly": 40, "distracted": 60}
-    assert not [r for r in moves(keen).values() if r == "Off duty"], moves(keen)
+    assert not [r for r in moves(keen).values() if r == "Ready"], moves(keen)
     # (0.105.80) B: the keen are civilians (1 soldier of 40): the squads still take turns
     def fresh_moves(state):
         mf = Memory()
@@ -4280,12 +4286,12 @@ def _():
         return {p.action["squad_id"]: p.action["routine"] for p in by_rule(plan(state, mf)[0], "train")}
     civ = copy.deepcopy(keen)
     civ["needs"]["needs"]["MartialTraining"]["badly_soldiers"] = 1
-    assert len([r for r in fresh_moves(civ).values() if r == "Off duty"]) == len(ids) // 2, fresh_moves(civ)
+    assert len([r for r in fresh_moves(civ).values() if r == "Ready"]) == len(ids) // 2, fresh_moves(civ)
     civ["needs"]["needs"]["MartialTraining"]["badly_soldiers"] = 40
-    assert not [r for r in fresh_moves(civ).values() if r == "Off duty"], fresh_moves(civ)
+    assert not [r for r in fresh_moves(civ).values() if r == "Ready"], fresh_moves(civ)
     later = copy.deepcopy(s)                                   # a month on: the others' turn
     for q in later["military"]["squads"]:
-        q["routine"] = "Off duty" if q["id"] in first else "Constant training"
+        q["routine"] = "Ready" if q["id"] in first else "Constant training"
     m.squads_rested = list(first)
     later["date"]["tick"] += 28 * 1200
     second = moves(later)
@@ -4294,7 +4300,7 @@ def _():
     old_r = copy.deepcopy(later)
     old_r["military"]["routines"] = ["Off duty", "Staggered training", "Ready"]
     for q in old_r["military"]["squads"]:
-        q["routine"] = "Off duty" if q["id"] in first else "Staggered training"
+        q["routine"] = "Ready" if q["id"] in first else "Staggered training"
     third = moves(old_r)
     assert set(third) == set(ids) and all((r == "Staggered training") == (sid in first) for sid, r in third.items()), third
     # a squad you put off duty yourself (trained before, not rested by the AI) stays out of it
@@ -4321,14 +4327,14 @@ def _():
         return {p.action["squad_id"]: p.action["routine"] for p in by_rule(plan(state, m)[0], "train")}
     # all train, the need under the 15% (24) but over 7% (11): nobody sent off duty
     mt["MartialTraining"] = {"badly": 18, "distracted": 60}
-    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Off duty"], moves(s)
+    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Ready"], moves(s)
     # under 7%: half go back to work
     mt["MartialTraining"] = {"badly": 8, "distracted": 30}
-    assert [r for r in moves(copy.deepcopy(s)).values() if r == "Off duty"], moves(s)
+    assert [r for r in moves(copy.deepcopy(s)).values() if r == "Ready"], moves(s)
     # half resting and 18 keen: not enough to call them all back (under 15%)
     first = sorted(q["id"] for q in sq)[: len(sq) // 2]
     for q in sq:
-        q["routine"] = "Off duty" if q["id"] in first else "Constant training"
+        q["routine"] = "Ready" if q["id"] in first else "Constant training"
     m.squads_rested = list(first)
     mt["MartialTraining"] = {"badly": 18, "distracted": 60}
     got = moves(copy.deepcopy(s))
@@ -6313,7 +6319,7 @@ def _():
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Still": 1, "Kitchen": 1}
     p = by_rule(plan(s, Memory())[0], "well_parts")
     shop = [x for x in p if x.action["type"] == "start_project"]
-    assert shop and shop[0].action["shops"] == ["Mechanics", "Clothiers"], p
+    assert shop and shop[0].action["shops"] == ["Loom", "Mechanics", "Clothiers"], p   # (0.106) with the loom it needs
     s = well_fort()                                                       # no cloth, no thread: say so
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Mechanics": 1}
     _, notes = plan(s, Memory())
@@ -6692,7 +6698,7 @@ def _():
     assert not by_rule(plan(s, m)[0], "train")
     s["dwarves"]["total"] = 20                                           # grown: it trains again
     t = by_rule(plan(s, m)[0], "train")
-    assert t and t[0].action["routine"] == "Staggered training", t
+    assert t and t[0].action["routine"] == "Constant training", t
     record([(t[0], {"ok": True})], s, m)
     assert m.squads_rested == [] and 11 in m.squads_trained
     assert not by_rule(plan(s, m)[0], "train")                           # you send it off duty now: your call
@@ -9632,19 +9638,19 @@ def _():
     def moves(state):
         return {p.action["squad_id"]: p.action["routine"] for p in by_rule(plan(state, m)[0], "train")}
     mt["MartialTraining"] = {"badly": 30, "distracted": 80}            # all train (first seen: no hold)
-    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Off duty"]
+    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Ready"]
     assert m.train_mode.get("all") is True
     # the need drops under 7% two days later (as Teacheroar's did): still all training
     s["date"]["tick"] += 2 * TICKS_PER_DAY
     mt["MartialTraining"] = {"badly": 4, "distracted": 20}
     m.train_mode = {"all": True, "tick": abs_tick(s) - 2 * TICKS_PER_DAY}   # all since two days
-    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Off duty"], "held: all train 14 days"
+    assert not [r for r in moves(copy.deepcopy(s)).values() if r == "Ready"], "held: all train 14 days"
     s["date"]["tick"] += 13 * TICKS_PER_DAY                             # 15 days in: half rest
-    off = [sid for sid, r in moves(copy.deepcopy(s)).items() if r == "Off duty"]
+    off = [sid for sid, r in moves(copy.deepcopy(s)).items() if r == "Ready"]
     assert off and m.train_mode == {"all": False, "tick": abs_tick(s)}, (off, m.train_mode)
     # half resting; the need back over 15% three days later: held another four days
     for q in sq:
-        q["routine"] = "Off duty" if q["id"] in off else "Constant training"
+        q["routine"] = "Ready" if q["id"] in off else "Constant training"
     m.squads_rested = list(off)
     s["date"]["tick"] += 3 * TICKS_PER_DAY
     mt["MartialTraining"] = {"badly": 40, "distracted": 90}

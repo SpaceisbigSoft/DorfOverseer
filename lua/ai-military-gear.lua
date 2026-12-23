@@ -531,6 +531,27 @@ function weapon_fits(spec, it)
     return true
 end
 
+-- (106 gear) The woodcutters' axes. DF keeps the tools its workers hold on
+-- `work_weapons` (never handed to a soldier); while fewer than AXES_KEPT axes
+-- are on it, that many of the free ones stay out of the hand-out's pool (six
+-- forts, y252: 2-10 axes outside the squads, 18-28 in them, no logs for a year).
+AXES_KEPT = 2
+local function is_axe(it)
+    local ok, yes = pcall(function() return it.subtype.skill_melee == df.job_skill.AXE end)
+    return ok and yes == true
+end
+
+function keep_axes(pool, work)
+    local n = 0
+    for _, it in ipairs(gear_items('WEAPON')) do
+        if work[it.id] and is_axe(it) then n = n + 1 end
+    end
+    for i = #pool, 1, -1 do
+        if n >= AXES_KEPT then return end
+        if is_axe(pool[i].it) then table.remove(pool, i); n = n + 1 end
+    end
+end
+
 function assign_weapons(dry_run, limit)
     local eq = equipment_lists()
     if not eq then return {ok = false, rejected = true, error = "this DF keeps its equipment lists elsewhere"} end
@@ -550,6 +571,7 @@ function assign_weapons(dry_run, limit)
             if x then table.insert(pool, {it = it, sub = it:getSubtype(), pos = xyz2pos(x, y, z)}) end
         end
     end
+    keep_axes(pool, work)          -- (106 gear) never the woodcutters' last axes
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
@@ -631,7 +653,11 @@ gear_report_body = function()        -- (the local declared above gear_report)
     local out = {soldiers = 0, on_duty = 0, armed = 0, armored = 0, helmed = 0, squads_with_uniform = 0,
                  legged = 0, gloved = 0, booted = 0, shielded = 0, ranged_armed = 0,
                  spare_crossbows = 0, bolts = 0, crossbows_total = 0,   -- (0.105.46, I3) crossbows_total
-                 squads = 0, spare = {}, bars = {}, forges = 0}
+                 squads = 0, spare = {}, bars = {}, forges = 0,
+                 -- (106 gear) `held`: the same counts over EVERY soldier, dressed this month or not (what the
+                 -- army could lift its hands and show; the given pieces are kit, shields, melee_given)
+                 held = {armed = 0, armored = 0, helmed = 0, legged = 0, gloved = 0, booted = 0, shielded = 0,
+                         ranged_armed = 0}}
     local routines = M.routine_names()
     local fort = U.fort_entity()
     if fort then
@@ -641,7 +667,9 @@ gear_report_body = function()        -- (the local declared above gear_report)
                 out.squads = out.squads + 1
                 local okr, idx = pcall(function() return sq.cur_routine_idx end)
                 local routine = okr and routines[idx + 1] or ''
-                local on_duty = not tostring(routine):lower():find('off duty', 1, true)
+                -- (106 gear) a squad in its staggered months off is in civilian clothes too: read
+                -- from this month of its schedule (unreadable: on duty, as before)
+                local on_duty = not tostring(routine):lower():find('off duty', 1, true) and month_dressed(sq) ~= false
                 local uniform = false
                 for _, pos in ipairs(sq.positions) do
                     if M.uniform_set(pos) then uniform = true end
@@ -651,8 +679,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
                         if u then
                             out.soldiers = out.soldiers + 1
                         end
-                        if u and on_duty then
-                            out.on_duty = out.on_duty + 1
+                        if u then
+                            if on_duty then out.on_duty = out.on_duty + 1 end
                             local w, a, h, p, g, b, sh = false, false, false, false, false, false, false
                             for _, inv in ipairs(u.inventory) do
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
@@ -671,16 +699,19 @@ gear_report_body = function()        -- (the local declared above gear_report)
                             for _, inv in ipairs(u.inventory) do
                                 if inv.item:getType() == df.item_type.WEAPON and inv_mode_name(inv.mode) == 'Weapon' then
                                     local okc, id = pcall(function() return inv.item.subtype.id end)
-                                    if okc and id == 'ITEM_WEAPON_CROSSBOW' then out.ranged_armed = out.ranged_armed + 1 end
+                                    if okc and id == 'ITEM_WEAPON_CROSSBOW' then
+                                        out.held.ranged_armed = out.held.ranged_armed + 1
+                                        if on_duty then out.ranged_armed = out.ranged_armed + 1 end
+                                    end
                                 end
                             end
-                            if w then out.armed = out.armed + 1 end
-                            if a then out.armored = out.armored + 1 end
-                            if h then out.helmed = out.helmed + 1 end
-                            if p then out.legged = out.legged + 1 end
-                            if g then out.gloved = out.gloved + 1 end
-                            if b then out.booted = out.booted + 1 end
-                            if sh then out.shielded = out.shielded + 1 end
+                            for key, yes in pairs({armed = w, armored = a, helmed = h, legged = p, gloved = g,
+                                                   booted = b, shielded = sh}) do
+                                if yes then
+                                    out.held[key] = out.held[key] + 1
+                                    if on_duty then out[key] = out[key] + 1 end
+                                end
+                            end
                         end
                     end
                 end

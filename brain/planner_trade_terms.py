@@ -28,7 +28,7 @@ from planner_core import Proposal, player_rules
 from util import num_or_none as _num
 
 __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
-           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "note_trade", "trade_journal"]
+           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "take_back", "note_trade", "trade_journal"]
 
 DEFAULTS = {
     "trade_on": True,
@@ -64,6 +64,7 @@ KIND_KEYS = {
     "cut_gems": "SMALLGEM", "gem": "SMALLGEM", "gem_cut": "SMALLGEM", "stone": "BOULDER", "boulder": "BOULDER",
     "block": "BLOCKS", "blocks": "BLOCKS", "anvil": "ANVIL", "seeds": "SEEDS",
 }
+KIT_MAX = 5             # leather and logs of the mood kit (planner_mood_kit) asked before metal and cloth
 KEY_HEADS = {"CLOTH", "THREAD", "SKIN_TANNED", "BAR", "WOOD", "ROUGH", "SMALLGEM", "BOULDER", "BLOCKS", "ANVIL",
              "SEEDS", "SOAP", "TALLOW", "FOOD", "DRINK"}
 
@@ -193,7 +194,7 @@ def asked_wants(memory) -> list[dict]:
             key = kind.upper()
         if key and key not in seen and n and n >= 1:
             seen.add(key)
-            out.append({"key": key, "count": min(int(n), 50)})
+            out.append({"key": key, "count": min(int(n), KIT_MAX if key in ("SKIN_TANNED", "WOOD") else 50)})
     return out[:12]
 
 
@@ -210,10 +211,8 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
 
     def want(key: str, n) -> None:
         n = int(n or 0)
-        for w in out:
-            if w["key"] == key:                      # asked twice: the larger, at the earlier place
-                w["count"] = min(max(w["count"], n), 500)
-                return
+        # asked before (the mood kit's 5 logs, then the fort's 50): the rest of it, at this place
+        n -= sum(w["count"] for w in out if w["key"] == key)
         if n > 0:
             out.append({"key": key, "count": min(n, 500)})
 
@@ -235,7 +234,8 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
         eat()                                        # hunger or thirst near: before the mood kit
     for w in reserve_trade_wants(s, cfg):
         if w["key"] != "SEEDS":
-            want(w["key"], w["count"])
+            # the kit's leather and logs only; the fort's own come at their places below
+            want(w["key"], min(w["count"], KIT_MAX) if w["key"] in ("SKIN_TANNED", "WOOD") else w["count"])
     eat()
     for key, n in metal_trade_wants(s, cfg, traits):
         want(key, n)
@@ -318,8 +318,8 @@ def _shut(s: dict, memory) -> bool:
 def terms_for(s: dict, cfg: dict, memory) -> dict:
     """The terms the bridge should deal by now."""
     from planner_moods import mood_trade_wants
-    must = []
-    for w in mood_trade_wants(s) + asked_wants(memory):
+    must = []                       # a waiting mood's goods alone: the kit's (asked_wants) are bought within the cap
+    for w in mood_trade_wants(s):
         if w["key"] not in must:
             must.append(w["key"])
     return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
@@ -342,20 +342,23 @@ def _same(now: dict, want: dict) -> bool:
     return True
 
 
+def take_back(tr: dict, proposals: list) -> None:
+    """trade_on is off and the bridge still has terms: the plain deal again."""
+    proposals.append(Proposal("trade_terms", {"type": "trade_terms", "off": True},
+                              "the trade's new terms are switched off: back to the plain deal", 1))
+
+
 def trade_terms_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """The terms sent when a caravan is about and they differ from those in
     force (trade.terms: false none, absent: a bridge without them)."""
     tr = _d(s.get("trade"))
-    if "terms" not in tr or not tr.get("depot"):
+    if "terms" not in tr:
         return
     now = tr.get("terms")
     now = now if isinstance(now, dict) else None
     if not enabled(ctx.cfg):
-        if now is not None:
-            proposals.append(Proposal("trade_terms", {"type": "trade_terms", "off": True},
-                                      "the trade's new terms are switched off: back to the plain deal", 1))
-        return
-    if not [c for c in _l(tr.get("caravans")) if isinstance(c, dict)]:
+        return                                       # planner_trade takes them back
+    if not tr.get("depot") or not [c for c in _l(tr.get("caravans")) if isinstance(c, dict)]:
         return
     want = terms_for(s, ctx.cfg, ctx.memory)
     if not want["must"] and _shut(s, ctx.memory):

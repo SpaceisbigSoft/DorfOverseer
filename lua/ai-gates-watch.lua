@@ -444,7 +444,8 @@ local function set_bridge(g, b, close, pulled)
         return false
     end
     pulled[g.lever_id] = true
-    local done = pull(g.lever_id) or false
+    -- (0.105.153) a gate opened briefly and shut again: at once, no dwarf sent to the lever
+    local done = (GATES.pull_now and pull_instant or pull)(g.lever_id) or false
     -- (0.105.48, K2) a close pull is a dwarf's job: the bridge reads down until
     -- it is done, which is not "found open" (the watcher's own pull on its way)
     if done and close then
@@ -640,7 +641,10 @@ local function set_entrance(e, close, was_opening)
             elseif g.lever_driven then
                 if set_lever_door(g, b, close, pulled) then done = done + 1 end
             else
-                if lock_gate(b, close) then done = done + 1 end
+                if lock_gate(b, close) then
+                    done = done + 1
+                    if not close then pcall(watch_open, g, b) end      -- (0.105.153)
+                end
             end
         end
     end
@@ -817,7 +821,7 @@ end
 -- animal (no invader, no great danger, no night creature or undead) under
 -- WILD_GATE_SIZE (the brain's wildlife_alarm_size) is left to the hunting
 -- squads (War-hold: a falcon kept the gates armed for 30 days).
-WILD_GATE_SIZE = 2000000
+WILD_GATE_SIZE = 200000
 function small_wildlife(u)
     local ok, yes = pcall(function()
         if not dfhack.units.isAnimal(u) or dfhack.units.isInvader(u) or dfhack.units.isGreatDanger(u)
@@ -868,10 +872,12 @@ function wild_pack_ids(list)
     return out
 end
 
+-- (0.105.153) also how many creatures could not be read (never taken as "no
+-- danger" by ai-feat-gates; the watcher goes on with the ones it can read)
 function visible_dangers()
-    local out = {}
+    local out, unread = {}, 0
     local okp, pack = pcall(wild_pack_ids)
-    if not okp or type(pack) ~= 'table' then pack = {} end
+    if not okp or type(pack) ~= 'table' then pack, unread = {}, 1 end
     for _, u in ipairs(df.global.world.units.active) do
         local ok, yes = pcall(function()
             if pack[u.id] then return true end
@@ -880,14 +886,16 @@ function visible_dangers()
                 and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u))
                 and not small_wildlife(u)
         end)
+        if not ok then unread = unread + 1 end
         if ok and yes then
             local oki, inv = pcall(dfhack.units.isInvader, u)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)      -- (0.105.4 review)
             -- (R32 d) id: the watcher's look reads each one's step since the last
             table.insert(out, {id = u.id, pos = u.pos, invader = oki and inv or false, great = okg and great or false})
+            if not okg then unread = unread + 1 end
         end
     end
-    return out
+    return out, unread
 end
 
 -- (0.105.3) A gate the watcher shut opens again (the watcher stays armed and

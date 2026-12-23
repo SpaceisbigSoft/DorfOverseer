@@ -75,14 +75,14 @@ def on(cfg) -> bool:
     return bool(conf(cfg, "benches_on"))
 
 
-def _int(v) -> int:
+def _as_int(v) -> int:
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
 
 
 def standing(b: dict, shop: str) -> int:
     """How many of a kind stand, under any of its names (a count that isn't a number is none)."""
     places = {**_d(b.get("workshops")), **_d(b.get("furnaces"))}
-    return sum(_int(places.get(k)) for k in SHOP_ALIASES.get(shop, (shop,)))
+    return sum(_as_int(places.get(k)) for k in SHOP_ALIASES.get(shop, (shop,)))
 
 
 def has(b: dict, shop: str) -> bool:
@@ -126,7 +126,7 @@ def room_for(s: dict, shops, cfg: dict) -> bool:
     if any(coming(s, x) for x in set(shops)):
         return False
     busy = [p for p in _open(s) if p.get("kind") == "workshops"
-            and _int(_d(p.get("furnish")).get("days")) < STALE_PROJECT_DAYS
+            and _as_int(_d(p.get("furnish")).get("days")) < STALE_PROJECT_DAYS
             and not (level_shops(p) and set(level_shops(p)) <= CRAFT_ONLY)]
     return len(busy) < int(conf(cfg, "benches_levels_max"))
 
@@ -156,13 +156,13 @@ def waiting_work(s: dict, cfg: dict) -> dict:
     """{shop: {"jobs", "late", "oldest"}}: the orders' jobs still to do, those
     of orders at least benches_old_days old, and the oldest order's age (from
     the report's `stuck` list; an age it doesn't give is not known, so not late)."""
-    ages = {str(x.get("key")): _int(x.get("age_days")) for x in _l(_d(s.get("stuck")).get("list"))
+    ages = {str(x.get("key")): _as_int(x.get("age_days")) for x in _l(_d(s.get("stuck")).get("list"))
             if isinstance(x, dict)}
     out: dict = {}
     for o in _l(s.get("orders")):
         if not isinstance(o, dict):
             continue
-        n, shop = _int(o.get("amount_left")), order_shop(o)
+        n, shop = _as_int(o.get("amount_left")), order_shop(o)
         if n <= 0 or not shop:
             continue
         w = out.setdefault(shop, {"jobs": 0, "late": 0, "oldest": 0})
@@ -176,25 +176,25 @@ def waiting_work(s: dict, cfg: dict) -> dict:
 
 def pieces_waiting(s: dict) -> int:
     """Stone furniture the open levels wait for (ordered or not yet)."""
-    return sum(_int(n) for p in _open(s) for k, n in _d(_d(p.get("furnish")).get("waiting")).items() if k in FURNITURE)
+    return sum(_as_int(n) for p in _open(s) for k, n in _d(_d(p.get("furnish")).get("waiting")).items() if k in FURNITURE)
 
 
 def weapon_bars(s: dict) -> int:
     bars = _d(_d(_d(s.get("military")).get("gear")).get("bars"))
-    return sum(_int(bars.get(m)) for m in WEAPON_BARS)
+    return sum(_as_int(bars.get(m)) for m in WEAPON_BARS)
 
 
 def fuel_in_reach(s: dict) -> bool:
     """Something the smelter can burn: fuel in stock, coal dug, or a few logs a dwarf can walk to."""
     from planner_moods import reach_wood
     eco = _d(_d(s.get("stone_use")).get("economic"))
-    return (_int(_d(s.get("supplies")).get("fuel")) > 0 or reach_wood(s) >= 5
-            or any(_int(_d(eco.get(k)).get("n")) > 0 for k in ("COAL_BITUMINOUS", "LIGNITE")))
+    return (_as_int(_d(s.get("supplies")).get("fuel")) > 0 or reach_wood(s) >= 5
+            or any(_as_int(_d(eco.get(k)).get("n")) > 0 for k in ("COAL_BITUMINOUS", "LIGNITE")))
 
 
 def ore_in_reach(s: dict) -> bool:
     ind = _d(s.get("industry"))
-    return _int(ind.get("ore_stock")) > 0 or any(_int(_d(v).get("tiles")) > 0 for v in _d(ind.get("ores")).values())
+    return _as_int(ind.get("ore_stock")) > 0 or any(_as_int(_d(v).get("tiles")) > 0 for v in _d(ind.get("ores")).values())
 
 
 def fed(s: dict, shop: str, cfg: dict) -> bool:
@@ -208,26 +208,26 @@ def fed(s: dict, shop: str, cfg: dict) -> bool:
         from planner_moods import reach_wood
         return reach_wood(s) >= 10
     if shop == "Masons":
-        return _int(st.get("boulders")) >= 10
+        return _as_int(st.get("boulders")) >= 10
     if shop == "Smelter":
-        return _int(_d(s.get("industry")).get("ore_stock")) > 0 and fuel_in_reach(s)
+        return _as_int(_d(s.get("industry")).get("ore_stock")) > 0 and fuel_in_reach(s)
     if shop == "MetalsmithsForge":
         return weapon_bars(s) >= conf(cfg, "benches_forge_bars")
     if shop == "Loom":
-        return _int(st.get("thread")) >= 10
+        return _as_int(st.get("thread")) >= 10
     if shop == "Clothiers":
-        return _int(st.get("cloth")) >= 20
+        return _as_int(st.get("cloth")) >= 20
     if shop == "Kitchen":
-        n = _int(_d(s.get("dwarves")).get("total"))
-        return (_int(st.get("prepared_meals")) < n * cfg["meals_per_dwarf"]
-                and _int(st.get("plants")) + _int(st.get("meat")) + _int(st.get("fish")) >= 20 and "fuel" in sup)
+        n = _as_int(_d(s.get("dwarves")).get("total"))
+        return (_as_int(st.get("prepared_meals")) < n * cfg["meals_per_dwarf"]
+                and _as_int(st.get("plants")) + _as_int(st.get("meat")) + _as_int(st.get("fish")) >= 20 and "fuel" in sup)
     return False
 
 
 # --- drink ---------------------------------------------------------------------------
 
 def drink_per(s: dict) -> float | None:
-    drink, n = _d(s.get("stocks")).get("drink"), _int(_d(s.get("dwarves")).get("total"))
+    drink, n = _d(s.get("stocks")).get("drink"), _as_int(_d(s.get("dwarves")).get("total"))
     return drink / n if _known(drink) and n > 0 else None
 
 
@@ -282,7 +282,7 @@ def staff_room(s: dict, cfg: dict) -> int:
 
 def holders(s: dict, shop: str) -> int | None:
     """Dwarves with the labour of the jobs waiting at a shop, or None when not reported."""
-    seen = [_int(_d(o.get("jobs")).get("holders")) for o in _l(s.get("orders")) if isinstance(o, dict)
+    seen = [_as_int(_d(o.get("jobs")).get("holders")) for o in _l(s.get("orders")) if isinstance(o, dict)
             and _known(_d(o.get("jobs")).get("holders")) and order_shop(o) == shop]
     return max(seen) if seen else None
 
@@ -306,7 +306,7 @@ def wants(s: dict, cfg: dict, memory=None) -> list[Want]:
     b = _d(s.get("buildings"))
     if "error" in b or not (_d(b.get("workshops")) or _d(b.get("furnaces"))):
         return []
-    n = _int(_d(s.get("dwarves")).get("total"))
+    n = _as_int(_d(s.get("dwarves")).get("total"))
     young = young_fort(s, cfg)
     out: list[Want] = []
     if not young:
@@ -327,7 +327,7 @@ def wants(s: dict, cfg: dict, memory=None) -> list[Want]:
             continue
         w = work.get(shop, {"jobs": 0, "late": 0, "oldest": 0})
         jobs = max(w["jobs"], pieces_waiting(s)) if shop == "Masons" else w["jobs"]
-        by_pop = 1 + n // int(per[shop]) if _int(per.get(shop)) > 0 else 0
+        by_pop = 1 + n // int(per[shop]) if _as_int(per.get(shop)) > 0 else 0
         cap = max(by_pop, shops_max(cfg, n))
         late = w["late"] / have
         if have >= cap or not fed(s, shop, cfg):
@@ -347,7 +347,7 @@ def wants(s: dict, cfg: dict, memory=None) -> list[Want]:
             more.append(Want(shop, have, have + 1, f"{why}, {have} for {n} dwarves", 0 if dry else 2))
             continue
         if shop == "Smelter":
-            ore = _int(_d(s.get("industry")).get("ore_stock"))
+            ore = _as_int(_d(s.get("industry")).get("ore_stock"))
             short = weapon_bars(s) < cfg["smelt_when_bars_below"]
             if have < by_pop and short and ore >= conf(cfg, "benches_ore_waiting") * have:
                 more.append(Want(shop, have, have + 1, f"{ore} ore wait and only {weapon_bars(s)} bars", 3))
@@ -394,7 +394,7 @@ def capacity_rule(s: dict, cfg: dict, proposals: list, memory=None) -> bool:
     if (forge and needs_anvil(s, forge.shop) and not coming(s, forge.shop) and not queued(s, {"metal_anvil"})
             and not any(p.rule == "anvil" for p in proposals)):
         bars = _d(_d(_d(s.get("military")).get("gear")).get("bars"))
-        metal = next((m for m in ("IRON", "STEEL") if _int(bars.get(m)) >= 4), None)    # (DF: iron or steel only)
+        metal = next((m for m in ("IRON", "STEEL") if _as_int(bars.get(m)) >= 4), None)    # (DF: iron or steel only)
         if metal:
             proposals.append(Proposal("anvil", {"type": "work_order", "recipe": "metal_anvil", "amount": 1,
                                                 "material": f"INORGANIC:{metal}"},
@@ -428,7 +428,7 @@ def trio_missing(s: dict) -> list:
 def trio_ready(s: dict, cfg: dict) -> bool:
     """Ore and something to burn in reach, and the shops a fort lives by standing."""
     b = _d(s.get("buildings"))
-    return (_int(_d(s.get("dwarves")).get("total")) >= conf(cfg, "benches_metal_min_pop")
+    return (_as_int(_d(s.get("dwarves")).get("total")) >= conf(cfg, "benches_metal_min_pop")
             and ore_in_reach(s) and fuel_in_reach(s)
             and all(has(b, x) for x in ("Still", "Kitchen", "Carpenters", "Masons")))
 
@@ -443,7 +443,7 @@ def trio_rule(s: dict, cfg: dict, proposals: list, notes: list) -> bool:
         ask.remove("MetalsmithsForge")
         notes.append("no forge yet: it is built around an anvil and the fort has none (a caravan brings one)")
     if ask and room_for(s, ask, cfg):
-        ore = _int(_d(s.get("industry")).get("ore_stock"))
+        ore = _as_int(_d(s.get("industry")).get("ore_stock"))
         proposals.append(Proposal("industry", {"type": "start_project", "kind": "workshops", "shops": ask,
                                                "urgent": True},
                                   f"ore ({ore} dug) and fuel are in reach: {', '.join(ask)} together, so the first bar "
@@ -509,8 +509,8 @@ def overdue(s: dict, cfg: dict, memory) -> list[dict]:
         began = _d(_d(lv).get("started"))              # a level begun lately gets its time before another way
         fresh = (_known(began.get("year")) and _known(began.get("tick"))
                  and 0 <= now - abs_tick({"date": began}) < conf(cfg, "benches_overdue_days") * TICKS_PER_DAY)
-        out.append({"shop": shop, "days": days, "tries": _int(rec.get("tries")), "stage": stage,
-                    "due": now >= _int(rec.get("next")) and not fresh})
+        out.append({"shop": shop, "days": days, "tries": _as_int(rec.get("tries")), "stage": stage,
+                    "due": now >= _as_int(rec.get("next")) and not fresh})
     return sorted(out, key=lambda x: -x["days"])
 
 
