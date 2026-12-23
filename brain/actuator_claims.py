@@ -15,8 +15,9 @@ claim_expiry_seconds of real time, the first to come). Another rule's
 proposal on an owned key is dropped unless it ranks strictly higher (then
 it takes the claim). Squads keep their per-cycle rules (squad_claim: kill
 orders merge, a list loses the squads taken) and are held across cycles
-only when "squad" is in claim_persist_kinds (not by default: the recall's
-exceptions in planner_military still say when a squad stays out).
+only when "squad" is in claim_persist_kinds (not by default). (0.106) Who
+sent each squad, why and until when is kept beside them (Memory.claims
+["squads"], planner_squad_owner): the general recall asks it.
 """
 
 from __future__ import annotations
@@ -221,6 +222,11 @@ def claims_commit(p, claims: dict, used: dict, now_tick, cfg) -> None:
     if ent is None:
         return
     own, n = claims.setdefault("own", {}), claims.get("n") or 0
+    # (0.106 muster) each squad order: its owner, purpose and end condition, written as it goes
+    sq = ordered_squads(a)
+    if sq:
+        from planner_squad_owner import note_order
+        note_order(claims, p.rule, a, now_tick, sq)
     for k in actuator_keys(a):
         ck = _ckey(k)
         used.setdefault(ck, p)

@@ -1,0 +1,18 @@
+"""Each squad order's owner and end condition (brain/planner_squad_owner.py)."""
+from __future__ import annotations
+
+import planner_squad_owner as so
+
+
+def _filter(s, ctx, proposals, notes):
+    ext = ctx.memory.ext.setdefault("squadown", {})
+    so.rest_filter(s, ext, ctx.cfg, proposals, notes)
+
+
+FEATURE = {
+    "name": "squadown",
+    "config": dict(so.CONFIG),
+    "rules": [("filter", _filter)],
+    "note_cycle": lambda s, memory, cfg: so.tidy(s, memory),
+    "record": lambda action, reply, memory, now: so.note_answer(memory, action, reply),
+}
