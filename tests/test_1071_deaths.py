@@ -31,8 +31,12 @@ from harness import test, finish, need_lua  # noqa: E402
 import f_safety as FS  # noqa: E402
 import f_weres as FW  # noqa: E402
 import planner_insane as PI  # noqa: E402
-from planner import Memory, PLANNER_CONFIG as CFG, plan  # noqa: E402
+from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
 from planner_military_weres import loose_berserk  # noqa: E402
+
+# both off until the owner says yes (23 Dec); on in these tests
+assert PLANNER_CONFIG["safety_hold_on"] is False and PLANNER_CONFIG["safety_catatonic_on"] is False
+CFG = dict(PLANNER_CONFIG, safety_hold_on=True, safety_catatonic_on=True)
 
 DATA = json.loads((ROOT / "tests" / "fixtures" / "f106" / "deaths_5dec.json").read_text(encoding="utf-8"))
 MAD = 17580
@@ -326,6 +330,8 @@ def _():
         F.mad_look()
         m = F.report().mad
         return dict(m[1]) if m else None
+    assert row() is None and F.report().mad_on is False                 # off until the brain says on
+    F.act_hold(lua.table_from({"on": True}))
     assert row()["held"] == "vault" and G.asked == 0
     G.vault = False
     r = row()

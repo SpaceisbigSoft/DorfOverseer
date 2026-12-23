@@ -85,7 +85,7 @@ end
 -- Whoever is berserk shut away: S.mad = {{id, name, held = 'vault'|'cell', why}}.
 function mad_look()
     local S = state()
-    if S.mad_off then S.mad = nil return end
+    if not S.mad_go then S.mad = nil return end      -- (off until the brain says on: the owner's choice)
     local V = reqscript('ai-feat-weres')
     local got = V.mad_look()
     if next(got) == nil then S.mad = nil return end
@@ -135,19 +135,19 @@ function stop()
     S.gen = S.gen + 1
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
     S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own
-    S.mad, S.room, S.mad_off = nil, nil, nil
+    S.mad, S.room, S.mad_go = nil, nil, nil
 end
 
 function report()
     local S = state()
     return {orders = S.orders, units = S.units, year = S.year, tick = S.tick, watching = S.timer ~= nil, error = S.error,
-            mad = S.mad, mad_on = not S.mad_off}
+            mad = S.mad, mad_on = S.mad_go == true}
 end
 
 -- berserk_hold{on}: whoever goes berserk shut away at once, or not
 function act_hold(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_hold needs on = true or false'} end
-    if a.dry_run ~= true then state().mad_off = not a.on or nil end
+    if a.dry_run ~= true then state().mad_go = a.on == true or nil end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
