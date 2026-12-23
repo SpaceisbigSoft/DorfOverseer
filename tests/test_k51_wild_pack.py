@@ -217,6 +217,25 @@ def _():
     assert not alarm_on(plan(falcon, Memory())[0])
 
 
+@test("(0.106.2, B 23 Dec, from its journal row) a lone grazer whose last target was a dwarf, 39 tiles from the nearest: no alarm, no "
+      "gates; near one, a predator, agitated, unread, two of them, inside the fort: the alarm as before")
+def _():
+    marmot = wild(17098, "Giant Hoary Marmot", 27932, attacking=True, grazer=True, distance=39, distance_outside=39)
+    s = fort(field=[marmot])
+    assert reachable_threats(s, {}, CFG) == [] and not wild_pack(s, CFG)["danger"]
+    props, _ = plan(s, Memory())
+    assert not alarm_on(props) and not [p for p in props if p.action.get("type") == "arm_gates"]
+    assert reachable_threats(s, {}, dict(CFG, alarm_grips_tiles=0)) == [17098]                   # switched off
+    for kw in ({"distance": 25}, {"distance": None}, {"grazer": None}):
+        assert reachable_threats(fort(field=[dict(marmot, **kw)]), {}, CFG) == [17098], kw
+    for t in (target(17098, "Giant Hoary Marmot", 27932), target(17098, "x", 27932, region="inside")):
+        assert reachable_threats(fort([t], [marmot]), {}, CFG) == [17098]     # the hunt's: a predator or agitated
+    row = {"id": 17098, "name": "Giant Hoary Marmot", "animal": True, "agitated": True, "size": 27932, "invader": False,
+           "great_danger": False, "can_reach_dwarves": True, "layer": "upper_levels", "distance_to_nearest_dwarf": 39}
+    assert reachable_threats(fort(field=[marmot], threats=[row]), {}, CFG) == [17098]
+    assert reachable_threats(fort(field=[marmot, dict(marmot, id=2)]), {}, CFG) == [17098, 2]
+
+
 # --- 2. the reach alarm's cap -------------------------------------------------------------------
 
 def enemy(i=6001, **kw):

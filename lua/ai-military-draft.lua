@@ -9,7 +9,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-draft is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.106.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, COMBAT_SKILLS, wants_fight, fight_focus = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.COMBAT_SKILLS, MILITARY_PART_LOCALS.wants_fight, MILITARY_PART_LOCALS.fight_focus   -- (r8) the hub's locals
 
@@ -749,6 +749,24 @@ function drop_post(fort, a)
     pcall(function() a:delete() end)
 end
 
+-- (0.106.2) a holder who may never lead (werebeast-cursed, a held killer: seat_leader's
+-- bars): his office makes no squad. It was made without a leader, and nobody could be
+-- added to it (the bench, 23 Dec: the militia commander among the cursed)
+function barred_holder(histfig)
+    if histfig == nil or histfig == -1 then return false end
+    local ok, yes = pcall(function()
+        for _, u in ipairs(report_citizens(true)) do
+            if u.hist_figure_id == histfig then
+                local okw, cursed = pcall(function() return reqscript('ai-threats').were_cursed(u) end)
+                local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
+                return (okw and cursed == true) or (okk and held == true)
+            end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- (0.105.47) `opts.training`: the training squad (lua/ai-training-squad.lua):
 -- only a vacant captain's office (the militia commander stays for the
 -- fort's own guard), its leader a volunteer who badly wants to fight or
@@ -763,7 +781,8 @@ function make_squad(dry_run, txt, opts)
             for _, p in ipairs(fort.positions.own) do
                 local rank = LEAD_OFFICES[p.code]
                 if training and rank == 1 then rank = nil end
-                if p.id == a.position_id and rank and p.squad_size > 0 and (not best_rank or rank < best_rank) then
+                if p.id == a.position_id and rank and p.squad_size > 0 and (not best_rank or rank < best_rank)
+                        and not barred_holder(a.histfig) then
                     best, best_rank, best_idx, best_pos = a, rank, idx, p
                 end
             end

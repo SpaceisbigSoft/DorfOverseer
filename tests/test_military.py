@@ -601,6 +601,7 @@ if native then
     end
 end
 local spawn_env
+env.H_LIST = function(...) return {...} end
 env.reqscript = function(name)
     if name == 'ai-spawn' then       -- (item1) the real module, over this fake game
         if not spawn_env then
@@ -652,6 +653,11 @@ def _():
     us = [env.UNITS[i] for i in range(1, len(env.UNITS) + 1)]
     assert len(us) == 3 and all(u.civ_id == 7 and u.flags1.active_invader and u.flags1.marauder and u.pos.z == 10
                                 for u in us)
+    # (0.106.2) gear asked for (the scenario bench's goblins), none to be had in this fake: placed all the same
+    env = _defence("yes")
+    gear = env.H_LIST("ITEM_WEAPON_SWORD_SHORT:INORGANIC:IRON", "ITEM_ARMOR_MAIL_SHIRT:INORGANIC:IRON")
+    r = env.spawn_test_threat(3, None, False, gear)
+    assert r.ok and r.count == 3 and r.spawn_info.equipped is False and r.spawn_info.equip_error, dict(r.spawn_info)
     env = _defence("fail")
     r = env.spawn_test_threat(3, None, False)
     assert r.ok is False and "create-unit: " in r.error and "native: no unit in this fake" in r.error, r.error
@@ -682,11 +688,12 @@ end
 local positions = vec({{id = 1, code = 'MILITIA_COMMANDER', squad_size = 10, number = 1, responsibilities = {}},
                        {id = 2, code = 'MILITIA_CAPTAIN', squad_size = 10, number = spec.number or -1,
                         responsibilities = {}}})
-local assignments = vec({{id = 50, position_id = 1, histfig = spec.commander and 900 or -1, squad_id = 32,
+local assignments = vec({{id = 50, position_id = 1, histfig = spec.commander and 900 or -1, squad_id = spec.free and -1 or 32,
                           flags = {active = true}}})
 local fort = {id = 77, squads = vec({32}), positions = {own = positions, assignments = assignments,
               next_assignment_id = 60}, assignments_by_type = vec({vec()})}   -- (0.104.138) on the entity
 local made = {}
+local holder = {id = 9, hist_figure_id = 900, military = {squad_id = -1, squad_position = -1}}
 local env = setmetatable({ipairs = ipairs0}, {__index = _G})
 env.df = {
     entity_position_assignment = {new = function() return {flags = {}, delete = function() end} end},
@@ -697,7 +704,8 @@ env.df = {
     squad = {find = function() return nil end},
 }
 env.dfhack = {
-    units = {getCitizens = function() return {} end, getReadableName = function() return 'Urist' end},
+    units = {getCitizens = function() return spec.free and {holder} or {} end,
+             getReadableName = function(u) return u == holder and 'Commander' or 'Urist' end},
     military = {makeSquad = function(aid)
         if spec.no_squad then return nil end
         local sq = {id = 40, positions = vec({{occupant = -1}}), ammo = {update = {}}}
@@ -707,7 +715,8 @@ env.dfhack = {
     persistent = {getSiteData = function(_, d) return d end},
 }
 env.reqscript = function() return {write_appointment = function(f, a, idx, p, u) made.idx = idx; a.histfig = 901; return true end,
-                                   undo_appointment = function(a) a.histfig = -1 end} end
+                                   undo_appointment = function(a) a.histfig = -1 end,
+                                   were_cursed = function(u) return u == holder and spec.cursed == true end} end
 assert(load(src, 'ai-military', 't', env))()
 env.candidates = nil
 -- one fighter to lead (pick_soldiers takes candidates() rows)
@@ -737,6 +746,17 @@ def _():
     a = fort.positions.assignments[1]
     assert a.id == 60 and a.position_id == 2 and a.squad_id == -1 and a.histfig == 901 and a.flags.active is True
     assert fort.positions.next_assignment_id == 61 and made.aid == 60 and made.idx == 1
+
+
+@test("(0.106.2) a werebeast-cursed militia commander leads no squad: another office does, not a squad with no leader")
+def _():
+    lua, (env, fort, made) = post_env(commander=True, free=True)
+    d = env.make_squad(True, None)
+    assert d.ok and d.office == "militia commander" and d.leader == "9", dict(d)          # (the holder)
+    lua, (env, fort, made) = post_env(commander=True, free=True, cursed=True)
+    assert env.barred_holder(900) is True and env.barred_holder(901) is False and env.barred_holder(-1) is False
+    r = env.make_squad(False, None)
+    assert r.ok and r.office == "militia captain" and r.leader == "5" and made.aid == 60, dict(r)
 
 
 @test("a captain's post is taken back when the squad can't be made")

@@ -633,7 +633,8 @@ local function side_planned()
     return out
 end
 
-function side_site(pos, taken)
+-- skip(x, y, z): a place not wanted (0.106.2)
+function side_site(pos, taken, skip)
     taken = taken or {}
     local planned = side_planned()
     local best, bd
@@ -657,7 +658,7 @@ function side_site(pos, taken)
                         if o.z == z and math.abs(o.x - Rx) <= 2 and math.abs(o.y - Ry) <= 2 then ok = false end
                     end
                     local r = {x = Rx, y = Ry, z = z}
-                    if ok and not taken[side_key(r)] and (not bd or dd < bd) then
+                    if ok and not taken[side_key(r)] and (not bd or dd < bd) and not (skip and skip(Rx, Ry, z)) then
                         r.door = {x = Dx, y = Dy, z = z}
                         best, bd = r, dd
                     end

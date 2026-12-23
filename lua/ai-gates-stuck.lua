@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.106.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile = U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile   -- (13e) the hub's and earlier parts' locals
 
@@ -557,6 +557,31 @@ end
 -- the gates of this entrance; the watcher stays armed and shuts it again if
 -- danger comes within IMMINENT. Refused while a visible danger (or any great
 -- danger in sight) is within IMMINENT of it, or the cavern seal holds it.
+-- (0.106.2) The shut out called in as their gate opens, with the alarm on: the
+-- AI shelter had a patch where they stood (ai-society cover_cut_off), and it
+-- was drawn again in the very cycle the gate opened, before DF's walk map
+-- joined its two sides (100 ticks later). The one let in stayed in the patch,
+-- the gate opened for nobody, twice in three days with goblins 15 tiles off
+-- (fort B, 23 Dec). For LET_IN_TICKS they get no patch, and the shelter is
+-- drawn again now without it; after that once more, so one still shut out has
+-- a patch again whatever the brain does. Returns how many were called, or nil.
+LET_IN_TICKS = 600
+function call_in(ids)
+    local function alarm_on() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end
+    local ok, on = pcall(alarm_on)
+    if #ids == 0 or not (ok and on) then return nil end
+    local now = U.abs_tick()
+    GATES.let_in = {}
+    for _, id in ipairs(ids) do GATES.let_in[id] = now + LET_IN_TICKS end
+    pcall(function()
+        dfhack.timeout(LET_IN_TICKS + 1, 'ticks', function()
+            pcall(function() if alarm_on() then reqscript('ai-society').refresh_shelter() end end)
+        end)
+    end)
+    local okr, r = pcall(function() return reqscript('ai-society').refresh_shelter() end)
+    return okr and type(r) == 'table' and r.refreshed and #ids or nil
+end
+
 -- (0.105.35) cavern_ok: the brain read the caverns and found no great danger
 -- there (its cavern_great, deep_read): a cavern entrance opens too, for
 -- citizens shut out on its far side (the seal and a great danger in sight
@@ -642,6 +667,13 @@ function open_entrance(id, dry_run, cavern_ok, spot)
         return {ok = true, dry_run = true, entrance = id, nearest = nearest < math.huge and nearest or nil,
                 brief = judged and judged.pulse or nil}
     end
+    -- (0.106.2) who is shut out at this entrance, read while it is still shut
+    local out_ids = {}
+    pcall(function()
+        for _, r in ipairs((stranded_citizens() or {}).list or {}) do
+            if r.entrance and r.entrance.id == e.id then table.insert(out_ids, r.id) end
+        end
+    end)
     local done
     if judged and judged.pulse then
         -- (kept in the save before the gate opens: a load in between shuts it again)
@@ -654,7 +686,8 @@ function open_entrance(id, dry_run, cavern_ok, spot)
         done = set_entrance(e, false)
     end
     pcall(gates_persist)
-    return {ok = true, entrance = id, opened = done, brief = judged and judged.pulse or nil, still_shut = GATES.closed[e.id] and true or nil,
+    local let = (tonumber(done) or 0) > 0 and call_in(out_ids) or nil
+    return {ok = true, entrance = id, opened = done, let_in = let, brief = judged and judged.pulse or nil, still_shut = GATES.closed[e.id] and true or nil,
             nearest = nearest < math.huge and nearest or nil}
 end
 

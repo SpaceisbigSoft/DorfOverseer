@@ -8,7 +8,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-duty is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.106.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, gear, save_shelter_marks, order_tick, is_guard_order, is_ai_order = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.report_units, MILITARY_PART_LOCALS.gear, MILITARY_PART_LOCALS.save_shelter_marks, MILITARY_PART_LOCALS.order_tick, MILITARY_PART_LOCALS.is_guard_order, MILITARY_PART_LOCALS.is_ai_order   -- (r8) the hub's locals
 
@@ -347,7 +347,8 @@ local function enemy_civ()
     return nil
 end
 
-function spawn_test_threat(count, race, dry_run)
+-- (0.106.2) equip: ai-spawn's equipment strings for each (the scenario bench's); nil: unarmed
+function spawn_test_threat(count, race, dry_run, equip)
     count = math.max(1, math.min(10, count or 3))
     race = race or 'GOBLIN'
     for _, u in ipairs(report_units()) do
@@ -366,7 +367,7 @@ function spawn_test_threat(count, race, dry_run)
         return {ok = false, error = 'no ai-spawn module: ' .. tostring(SP):sub(1, 120)}
     end
     local made, why, info = SP.spawn_units{race = race, count = count, pos = spot, spread = 2, civ_id = civ or -1,
-                                           flags = {'marauder', 'active_invader', 'invader_origin'}}
+                                           flags = {'marauder', 'active_invader', 'invader_origin'}, equip = equip}
     info = type(info) == 'table' and info or {}
     local brief = SP.brief and SP.brief(info) or {route = info.route}
     if not made or #made == 0 then

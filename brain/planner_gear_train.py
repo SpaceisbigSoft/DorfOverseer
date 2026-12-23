@@ -90,7 +90,14 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
     if small:
         # a small fort needs every pair of hands: a squad the AI put on
         # training goes back to work until the fort has grown (yours stay)
-        for q in squads if off else ():
+        # (0.106.2) not days after a danger, nor while many hands are idle
+        from planner_draft_guard import keeps_training, may_train
+        for q in manned if train_to else ():
+            if (is_off(q.get("routine")) and not q.get("ai_orders") and not q.get("training")
+                    and may_train(s, memory, cfg, q, many_idle, mil)):
+                proposals.append(_put(q, train_to, f"many hands are idle: {_name(q)} trains meanwhile "
+                                      f"({train_to.lower()})"))
+        for q in squads if off and not keeps_training(s, memory, cfg, many_idle) else ():
             if q["id"] in trained and q["id"] not in rested and not q.get("ai_orders") and not is_off(q.get("routine")):
                 proposals.append(_put(q, off, f"{_name(q)}: only {citizens} dwarves, every pair of hands is needed: "
                                       f"off duty until the fort has {cfg['train_min_citizens']}"))

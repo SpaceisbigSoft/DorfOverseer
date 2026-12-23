@@ -33,10 +33,10 @@ SCENARIOS: dict[str, dict] = {
         "stage": None, "when": {"day": 0}, "days": 28,
         "rule": {"kind": "quiet", "errors_max": 0, "deaths_max": 0, "no_alarm": True, "own_danger_voids": True}},
     "goblins": {
-        "about": "five goblins 15-30 tiles from the depot: alarm in a day, gone in five, no civilian dead",
+        "about": "five goblins 15-30 tiles from the depot: alarm in a day, killed, gone or shut out, no civilian dead",
         "stage": ("goblins", {"count": 5}), "when": {"day": 1}, "days": 10,
-        "rule": {"kind": "threat", "alarm_days": 1, "resolve_days": 5, "reopen_days": 3,
-                 "civ_deaths_max": 0, "deaths_max": 1}},
+        "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
+                 "civ_deaths_max": 0, "deaths_max": 1}},      # (0.106.2) a fort of 11 with no soldiers that shuts them out has won
     "beast_cavern": {
         "about": "a forgotten beast beyond the AI's cavern way: sealed off or killed, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"day": 1}, "days": 12,

@@ -197,6 +197,16 @@ def _():
     assert soldiers_wanted(s, 16, CFG, memory=m) == 4          # 16 - 12 civilians
 
 
+@test("(0.106.2) real: B's 11 dwarves with goblins at the gate: the floor's 3 stand past the civilian cap; no danger near, 0")
+def _():
+    s = fort(mil=0, adults=11)
+    s["others_on_map"] = {"threats_that_can_reach_dwarves": 5, "threats": []}
+    assert soldiers_wanted(s, 11, CFG, floor={"soldiers": 3}) == 3
+    s["others_on_map"]["threats_that_can_reach_dwarves"] = 0
+    # (the standing guard of a small fort apart: tests/test_1062_draft.py)
+    assert soldiers_wanted(s, 11, {**CFG, "gear_guard_soldiers": 0}, floor={"soldiers": 3}) == 0
+
+
 def _mil_rule(peaceful, squads, made):
     props = []
     s = fort(mil=-50 if peaceful else 0)
