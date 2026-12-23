@@ -252,6 +252,16 @@ def pace_reset() -> None:
     _PACE.update(raised=False, last=None, marks=[])
 
 
+def _paced_on() -> bool:
+    return bool(_planner_config().get("fps_on", True))
+
+
+def pace_behind(tick) -> bool:
+    """The game is before the last tick noted: an older save was loaded."""
+    last = _PACE["last"]
+    return last is not None and is_num(tick) and tick < last[1]
+
+
 def pace_note(wall, tick, cap) -> None:
     """The clock and the game's tick now, and DF's cap in force (None: not known,
     counted as the default: the holds then last their real seconds, the longer)."""
@@ -293,7 +303,9 @@ def _pace_extra(wall) -> float:
 def paced_age(since, now) -> float:
     """The seconds from `since` to `now` (wall clock) as a hold counts them: the
     real ones, and at a raised cap the game's ticks at HOLD_TPS when that is more."""
-    return (now - since) + (_pace_extra(now) - _pace_extra(since) if now > since else 0.0)
+    if now <= since or not _PACE["marks"] or not _paced_on():
+        return now - since
+    return (now - since) + (_pace_extra(now) - _pace_extra(since))
 
 
 def paced_hold(seconds, since, now, least=0.0) -> float:
@@ -308,7 +320,7 @@ def paced_hold(seconds, since, now, least=0.0) -> float:
 def hold_fps(fps):
     """The ticks a second a wait in real minutes is turned into game ticks at:
     the measured ones, but at a raised cap never more than HOLD_TPS."""
-    return min(fps, HOLD_TPS) if _PACE["raised"] and is_num(fps) else fps
+    return min(fps, HOLD_TPS) if _PACE["raised"] and is_num(fps) and _paced_on() else fps
 
 
 def pace_saved(n: int = 24) -> dict:

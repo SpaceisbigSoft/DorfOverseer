@@ -232,6 +232,11 @@ def _forgotten(b: dict, now: int, wall: float) -> bool:
             or wall < w)
 
 
+def _unseeing(s: dict) -> bool:
+    """(0.106 fps) The report's look at the map failed: a beast not in it is not gone."""
+    return "others_on_map" in _d(s.get("_errors")) or "error" in _d(s.get("others_on_map"))
+
+
 def _dead_ids(mem: dict) -> set:
     return {i for i in _l(_d(mem).get("dead")) if isinstance(i, int)}
 
@@ -254,7 +259,7 @@ def _remembered(s: dict, live: list, layer_of: dict, by_layer: dict, mem: dict, 
     for key, b in sorted(_d(mem.get("beasts")).items()):
         if not isinstance(b, dict) or not isinstance(b.get("seen"), int):
             continue
-        if _forgotten(b, now, wall) or b.get("id") in _dead_ids(mem):
+        if (_forgotten(b, now, wall) and not _unseeing(s)) or b.get("id") in _dead_ids(mem):
             continue
         layer = str(b.get("layer") or "")
         if not layer.startswith("Cavern"):
@@ -333,7 +338,7 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
         b = beasts[k]
         if not isinstance(b.get("wall"), (int, float)) or isinstance(b.get("wall"), bool):
             b["wall"] = wall             # a record from before the wall clock: its real-time clear starts now
-        if b.get("id") in dead_all or _forgotten(b, now, wall):
+        if b.get("id") in dead_all or (_forgotten(b, now, wall) and not _unseeing(s)):
             beasts.pop(k)
     rec = {"beasts": beasts, "held": held, "dead": dead_list[-SHAFT_DEAD_KEEP:]}
     guard = shaft_layer_guard(s, gates, mem=dict(rec, held={}))

@@ -7,8 +7,10 @@ at speed caps 100, 200, 300 and 500, in about 15 minutes.
     python tools/measure_speed.py --caps 100,300 --seconds 120
 
 It plays the fort as the autopilot does (a report and a plan each game day), so it
-runs ONLY on a test copy marked by `scenario.py prepare`; there is no way round
-that. It takes the folder's lock, so not beside a keeper. Each cap's row is
+runs ONLY on a test copy: marked by `scenario.py prepare` and named as a test ("AI
+Run ...", or with the word "test"); there is no way round that. The game is asked
+for the copy's mark again before every change and every cycle: another save loaded
+in the middle stops it, untouched. DF's autosave is off until DF is restarted. It takes the folder's lock, so not beside a keeper. Each cap's row is
 written at once to <logs>/speed/<time>-<save>.json; Ctrl-C keeps the rows so far.
 At the end DF's own cap is back and the game is paused.
 
@@ -67,11 +69,18 @@ def game_mb(exe: str | None, run=None) -> float | None:
     return None
 
 
+class NotTheCopy(RuntimeError):
+    """The save loaded now is not the marked copy this run began on."""
+
+
 def marked_copy(bridge, state: dict) -> str | None:
-    """The copy's run id when the loaded save is a marked test copy, else None. A
-    copy just prepared gets its mark now; no other save ever does."""
+    """The copy's run id when the loaded save is a marked test copy with a test's
+    name, else None. A copy just prepared gets its mark now; no other save ever does."""
     import scenario_mark
+    from scenario import looks_like_test
     fort = state.get("fort") if isinstance(state.get("fort"), dict) else {}
+    if not looks_like_test(str(fort.get("save_dir") or "")):
+        return None
     if not fort.get("run_id"):
         scenario_mark.mark(bridge, state, say)
     rid = fort.get("run_id")
@@ -79,22 +88,41 @@ def marked_copy(bridge, state: dict) -> str | None:
 
 
 class Measure:
-    def __init__(self, bridge, overseer, exe=None, clock=time.monotonic, sleep=time.sleep, memory=game_mb):
-        self.bridge, self.ov, self.exe = bridge, overseer, exe
+    def __init__(self, bridge, overseer, run_id, exe=None, clock=time.monotonic, sleep=time.sleep, memory=game_mb):
+        self.bridge, self.ov, self.run_id, self.exe = bridge, overseer, run_id, exe
         self.clock, self.sleep, self.memory = clock, sleep, memory
         self.last_plan = None
+
+    def ask(self, op: str) -> dict:
+        """lua/ai-feat-scenario.lua: it acts on nothing but a save with this run's mark."""
+        r = self.bridge.df.run_json("ai-feat-scenario", json.dumps({"op": op, "run": self.run_id}))
+        return r if isinstance(r, dict) else {}
+
+    def check(self) -> None:
+        r = self.ask("check")
+        if not self.run_id or r.get("mark") != self.run_id or r.get("refused"):
+            raise NotTheCopy(f"the save loaded is not the copy (mark {r.get('mark')}, not {self.run_id})")
+
+    def act(self, action: dict) -> dict:
+        self.check()
+        return self.bridge.act(action)
 
     def set_cap(self, cap: int) -> dict:
         """Asked with `low` at the default, so a danger still lowers it by itself."""
         import game_speed
         try:
-            r = self.bridge.act({"type": "game_speed", "cap": cap, "low": min(cap, game_speed.DANGER_CAP),
-                                 "known": game_speed.LAST["known"]})
+            r = self.act({"type": "game_speed", "cap": cap, "low": min(cap, game_speed.DANGER_CAP),
+                          "sealed": game_speed.LAST["sealed"]})
+            if r.get("ok") and cap > game_speed.DANGER_CAP and r.get("watching") is not True:
+                r = {"ok": False, "error": "the game's danger watcher did not start"}
+        except NotTheCopy:
+            raise
         except Exception as e:  # noqa: BLE001
             r = {"ok": False, "error": str(e)}
         return r if isinstance(r, dict) else {"ok": False, "error": "no answer"}
 
     def _cycle(self, st: dict) -> None:
+        self.check()
         self.ov.one_cycle(self.bridge, True, None,
                           {"halted": False, "decisions": st.get("decisions") or {}, "unattended": True},
                           mode_override="autopilot")
@@ -117,13 +145,15 @@ class Measure:
             tick = date_tick(st.get("date"))
             if first is None:
                 first = last = tick
+            if tick < last:
+                raise NotTheCopy("the game's date went back: another save was loaded")
             if tick != last:
                 last, moved = tick, now
             elif now - moved >= STILL_S:
                 still += now - moved
                 moved = now
                 if not st.get("saving"):
-                    self.bridge.act({"type": "unpause", "unstick": True})     # a popup, or DF paused itself
+                    self.act({"type": "unpause", "unstick": True})     # a popup, or DF paused itself
             if isinstance(st.get("fps"), (int, float)):
                 fps.append(st["fps"])
             if now - t0 >= seconds:
@@ -192,13 +222,12 @@ def measure(m: Measure, caps, seconds: float, head: dict, path: Path) -> dict:
         doc["stopped"] = f"{type(e).__name__}: {str(e)[:200]}"
     finally:
         try:
-            doc["cap_restored"] = m.bridge.act({"type": "game_speed", "restore": True}).get("ok") is True
-        except Exception as e:  # noqa: BLE001
-            doc["cap_restored"] = f"no: {str(e)[:160]}"
-        try:
+            # (another save loaded: the game's own part gave DF's cap back as the copy was left)
+            doc["cap_restored"] = m.act({"type": "game_speed", "restore": True}).get("ok") is True
+            m.check()
             m.bridge.pause()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            doc.setdefault("cap_restored", f"no: {str(e)[:160]}")
         keep()
     return doc
 
@@ -242,17 +271,26 @@ def main(argv=None) -> int:
             say(f'The loaded save "{fort.get("save_dir")}" is not a marked test copy: nothing done. Make one with '
                 'python brain/scenario.py prepare --name "AI Run speed", load it, and start this again.')
             return 1
-        overseer.UNATTENDED = True
-        bridge.act({"type": "quiet_announcements"})
-        game_speed.note_report(state)
         exe = read_config().get("df_launch")
+        m = Measure(bridge, overseer, rid, exe if isinstance(exe, str) else None)
+        try:
+            m.check()
+            guard = m.ask("guard")
+            if guard.get("ok") is not True:
+                raise NotTheCopy(f"DF's autosave could not be turned off ({guard.get('error')})")
+        except (NotTheCopy, DFHackError) as e:
+            say(f"Nothing done: {e}.")
+            return 1
+        overseer.UNATTENDED = True
+        m.act({"type": "quiet_announcements"})
+        game_speed.note_report(state)
         name = "".join(c if c.isalnum() or c in "-_" else "-" for c in str(fort.get("save_dir")))
         path = LOG_DIR / "speed" / f"{datetime.now():%Y%m%d-%H%M%S}-{name}.json"
         head = {"made": datetime.now().isoformat(timespec="seconds"), "save_dir": fort.get("save_dir"), "run_id": rid,
                 "bridge_version": info.get("bridge_version"), "date": state.get("date"),
                 "own_cap": game_speed.LAST["cap"]}
-        bridge.act({"type": "unpause"})
-        doc = measure(Measure(bridge, overseer, exe if isinstance(exe, str) else None), caps, args.seconds, head, path)
+        m.act({"type": "unpause"})
+        doc = measure(m, caps, args.seconds, head, path)
         say(f"Written: {path}" + (f" (stopped: {doc['stopped']})" if doc.get("stopped") else ""))
         return 0 if doc.get("done") else 1
     finally:

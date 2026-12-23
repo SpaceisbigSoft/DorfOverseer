@@ -44,6 +44,8 @@ FPS_CONFIG = {
     "fps_calm_s": 60,            # calm this many real seconds (and a game day) before the cap goes up
 }
 
+READ = ("others_on_map", "civ_alert", "threats", "world", "hazards", "tantrums", "military")   # what danger() goes by
+
 LAST: dict = {}                  # the last report's word (note_report)
 
 
@@ -51,7 +53,7 @@ def reset() -> None:
     """For the tests, and when another fort is loaded."""
     LAST.clear()
     LAST.update(at=None, why="no report yet", calm_at=None, calm_tick=None, calm_n=0, tick=None,
-                cap=None, ours=False, owner=False, have=False, pop=None, known=[], calm_s=FPS_CONFIG["fps_calm_s"])
+                cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"])
 
 
 reset()
@@ -80,7 +82,11 @@ def configured_cap(cfg: dict | None = None) -> tuple[int | None, str]:
 
 def _were_near(s: dict) -> str:
     """A cursed dwarf not shut in a cell, with the change close (or a moon not read)."""
-    w = _d(_d(s.get("threats")).get("were"))
+    w = _d(s.get("threats")).get("were")
+    if w == []:                      # (Lua's empty table)
+        return ""
+    if not isinstance(w, dict) or not (isinstance(w.get("list"), list) or w.get("list") == {}):
+        return "the cursed could not be read"
     rows = [x for x in _l(w.get("list")) if isinstance(x, dict) and not (x.get("sealed") is True and x.get("locked"))]
     if not rows:
         return ""
@@ -101,6 +107,13 @@ def danger(s: dict, memory=None) -> str:
         return "the threats on the map could not be read"
     if not isinstance(s.get("civ_alert"), bool):
         return "the civilian alarm could not be read"
+    # (a section that failed is an empty default by now: digest.normalize)
+    bad = [k for k in READ if k in _d(s.get("_errors")) or "error" in _d(s.get(k))]
+    if bad:
+        return f"the report's {bad[0]} could not be read"
+    sieges = _d(s.get("world")).get("sieges")        # (none at all: the field is left out)
+    if sieges is not None and not isinstance(sieges, list) and sieges != {}:
+        return "the sieges could not be read"
     from fresh_start import calm_verdict
     from planner_military_weres import were_beasts
     if were_beasts(s):
@@ -108,7 +121,7 @@ def danger(s: dict, memory=None) -> str:
     why, _threat = calm_verdict(s, memory)
     if why:
         return why[0]
-    if any(isinstance(e, dict) and e.get("active") for e in _l(_d(s.get("world")).get("sieges"))):
+    if any(isinstance(e, dict) and e.get("active") for e in _l(sieges)):
         return "a siege"
     return _were_near(s)
 
@@ -116,23 +129,23 @@ def danger(s: dict, memory=None) -> str:
 def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None = None) -> None:
     """Each cycle's report: calm or not, the cap in force, the population."""
     now = time.monotonic() if now is None else now
-    tick = date_tick(s.get("date"))
+    d = _d(s.get("date"))
+    dated = all(util.is_int(d.get(k)) for k in ("year", "tick"))
+    tick = date_tick(d) if dated else 0
     try:
-        why = danger(s, memory)
+        why = danger(s, memory) if dated else "the date could not be read"
     except Exception as e:  # noqa: BLE001  (a report that can't be judged is not calm)
         why = f"the danger could not be judged ({type(e).__name__})"
     g = _d(s.get("game_speed"))
-    known = [t["id"] for t in _l(_d(s.get("others_on_map")).get("threats"))
-             if isinstance(t, dict) and util.is_int(t.get("id"))][:60]
     try:                             # (a were sealed in its cell turns every moon: no danger)
         from planner_military_weres import sealed_were_ids
-        known += sorted(sealed_were_ids(s))[:20]
+        sealed = sorted(sealed_were_ids(s))[:30]
     except Exception:  # noqa: BLE001
-        pass
-    seen = _d(g.get("danger"))       # the game's watcher sees one the report does not know
-    if not why and seen and seen.get("id") not in known:
+        sealed = []
+    seen = _d(g.get("danger"))       # the game's watcher still sees one
+    if not why and seen:
         why = f"{seen.get('why') or 'a danger'} seen in the game"
-    if why or (LAST["tick"] or 0) > tick:
+    if why or (LAST["tick"] or 0) > tick or LAST["at"] is None or now - LAST["at"] > STALE_S:
         LAST.update(calm_at=None, calm_tick=None, calm_n=0)
     if not why:
         if LAST["calm_at"] is None:
@@ -140,7 +153,7 @@ def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None
         LAST["calm_n"] += 1
     pop = _d(s.get("dwarves")).get("total")
     calm_s = _d(cfg).get("fps_calm_s")
-    LAST.update(at=now, why=why, tick=tick, known=known, have=_num(g.get("cap")),
+    LAST.update(at=now, why=why, tick=tick, sealed=sealed, have=_num(g.get("cap")),
                 cap=g["cap"] if _num(g.get("cap")) else None, ours=g.get("ours") is True,
                 owner=g.get("owner") is True, pop=pop if util.is_int(pop) else None,
                 calm_s=calm_s if _num(calm_s) else FPS_CONFIG["fps_calm_s"])
@@ -148,8 +161,14 @@ def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None
 
 # --- the cap --------------------------------------------------------------------------------
 
+def calm_ready(now: float) -> bool:
+    """Calm for long enough that the cap may go up: fresh, two reports, the time, a game day."""
+    return (LAST["at"] is not None and now - LAST["at"] <= STALE_S and not LAST["why"] and LAST["calm_n"] >= 2
+            and now - LAST["calm_at"] >= LAST["calm_s"] and LAST["tick"] - LAST["calm_tick"] >= util.DAY_TICKS)
+
+
 def wanted(cap: int, now: float) -> tuple[int, str]:
-    """(the cap to have now, why). A change up waits; a change down never does."""
+    """(the cap to have now, why). step() lets a change up wait for calm_ready, whatever this says."""
     low = min(cap, DANGER_CAP)
     if LAST["at"] is None or now - LAST["at"] > STALE_S:
         return low, "no fresh report"
@@ -157,9 +176,7 @@ def wanted(cap: int, now: float) -> tuple[int, str]:
         return low, LAST["why"]
     if _num(LAST["cap"]) and LAST["ours"] and LAST["cap"] > low:
         return cap, "calm"
-    calm = (LAST["calm_n"] >= 2 and now - LAST["calm_at"] >= LAST["calm_s"]
-            and LAST["tick"] - LAST["calm_tick"] >= util.DAY_TICKS)
-    return (cap, "calm") if calm else (low, "calm, but not for long enough yet")
+    return (cap, "calm") if calm_ready(now) else (low, "calm, but not for long enough yet")
 
 
 class Governor:
@@ -194,9 +211,10 @@ class Governor:
         return r
 
     def step(self, bridge, st: dict, now: float, may: bool = True) -> None:
-        if not _d(st).get("in_fort"):
+        if not _d(st).get("in_fort"):        # (also a closed game: another save may come)
             if LAST["at"] is not None:
                 reset()
+                util.pace_reset()            # the fort's memory has its own copy of the clock
             return
         if not may or not LAST["have"]:
             return
@@ -214,8 +232,10 @@ class Governor:
             return
         if not LAST["ours"] and cap < self.cap:
             return                       # DF's own cap, never raised by us yet: nothing to lower
+        if cap > LAST["cap"] and not calm_ready(now):
+            return                       # never up on a danger, nor on the first calm report
         r = self._act(bridge, {"type": "game_speed", "cap": cap, "low": min(self.cap, DANGER_CAP),
-                               "known": LAST["known"]}, now)
+                               "sealed": LAST["sealed"]}, now)
         if r and r.get("ok"):
             self._tell(f"Game speed: the cap is {cap} ticks a second now ({why}).")
 

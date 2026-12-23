@@ -1,12 +1,13 @@
 --@module = true
 -- ai-feat-fps: DF's speed cap (0.106 fps; the brain's side: brain/game_speed.py).
---   action game_speed {cap, low, known}: DFHack's setfps; `low` the cap in danger,
---     `known` the ids of the dangers the brain has judged (out of reach);
+--   action game_speed {cap, low, sealed}: DFHack's setfps; `low` the cap in danger,
+--     `sealed` the ids of the fort's own weres shut in their cells;
 --   action game_speed {restore = true}: DF's own cap back;
 --   section game_speed: the cap in force, whose it is, what the watcher saw.
 -- While the AI's cap is above `low`, a watcher looks every WATCH_TICKS: a danger
--- the brain doesn't know lowers it at once; the overseer silent for AWAY_S, or the
--- AI halted, gives DF's own cap back. It only ever lowers. A cap that is not the
+-- that can walk to the dwarves (or nobody can say it can't) lowers it at once; the
+-- overseer silent for AWAY_S, or the AI halted, gives DF's own cap back, or `low`
+-- when that is less. It only ever lowers. A cap that is not the
 -- one set last was changed by the owner: never touched again until DF restarts.
 -- The state is kept in _G: DF's cap, too, outlives a reload of this file and the map.
 PART_VERSION = '0.105.152'
@@ -64,15 +65,20 @@ local function stop(S)
     S.timer, S.token = nil, nil
 end
 
--- DF's own cap back (nothing when the AI never set it, or the owner has since)
+-- DF's own cap back (nothing when the AI never set it, or the owner has since).
+-- only_lower: never above `low`; the cap then stays the AI's, to be given back later
 function restore(why, only_lower)
     local S = state()
-    stop(S)
-    if not S.set or owners(S) then return true end
-    if only_lower and S.base and S.base > S.set then return true end
-    local ok, err = setfps(S, S.base)
+    if not S.set or owners(S) then
+        stop(S)
+        return true
+    end
+    local target = only_lower and math.min(S.base, S.low or S.base) or S.base
+    local ok, err = setfps(S, target)
     if not ok then return false, err end
-    S.set, S.base, S.back = nil, nil, why
+    stop(S)
+    S.back = why
+    if same(target, S.base) then S.set, S.base = nil, nil end
     return true
 end
 
@@ -80,34 +86,54 @@ end
 -- The watcher
 ---------------------------------------------------------------------------
 
-local function unit_danger(u, known)
+-- The walk groups the citizens stand in.
+local function own_groups()
+    local out = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local g = dfhack.maps.getWalkableGroup({x = u.pos.x, y = u.pos.y, z = u.pos.z})
+        if g and g ~= 0 then out[g] = true end
+    end
+    return out
+end
+
+-- As the report's can_reach_dwarves: false only when DF's walk groups say it can't
+-- walk to them (in water, in the air or on a tile unread: nobody can say). Looked at
+-- each time: a hatch broken or a wall dug through changes it without a new unit.
+local function out_of_reach(u, ctx)
+    ctx.groups = ctx.groups or own_groups()
+    local g = dfhack.maps.getWalkableGroup({x = u.pos.x, y = u.pos.y, z = u.pos.z})
+    return g ~= nil and g ~= 0 and not ctx.groups[g]
+end
+
+local function unit_danger(u, ctx)
     local U = dfhack.units
     if U.isDead(u) or not U.isActive(u) or u.flags1.caged or u.flags1.chained then return nil end
     if u.civ_id == df.global.plotinfo.civ_id then
         if u.mood == df.mood_type.Berserk then return 'a berserk dwarf' end
         local e = u.enemy
         if e.normal_race ~= -1 and e.normal_race ~= u.race and (e.were_race == -1 or e.were_race == u.race)
-                and not known[u.id] then
+                and not ctx.sealed[u.id] then
             return "one of the fort's cursed in beast form"
         end
         return nil
     end
-    if known[u.id] then return nil end
     if U.isInvader(u) then return 'an invader' end
-    if U.isGreatDanger(u) then return 'a great beast' end
-    if U.isNightCreature(u) then return 'a night creature' end
+    local why = U.isGreatDanger(u) and 'a great beast' or U.isNightCreature(u) and 'a night creature'
+        or U.isDanger(u) and 'a dangerous creature' or nil
+    if why and not out_of_reach(u, ctx) then return why end
     return nil
 end
 
--- the first danger the brain doesn't know of: {why, id}, or nil. What can't be read is one.
-function look(known)
+-- the first danger: {why, id}, or nil. What can't be read is one.
+function look(sealed)
+    local ctx = {sealed = sealed or {}}
     local oka, alarm = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
     if not oka then return {why = 'the alarm could not be read'} end
     if alarm then return {why = 'the civilian alarm'} end
     local found
     local ok = pcall(function()
         for _, u in ipairs(df.global.world.units.active) do
-            local oku, why = pcall(unit_danger, u, known)
+            local oku, why = pcall(unit_danger, u, ctx)
             if not oku then why = 'a unit that could not be read' end
             if why then
                 found = {why = why, id = u.id}
@@ -124,7 +150,8 @@ local function halted_or_away()
         local st = reqscript('ai-status')
         if st.is_halted() then return 'halted' end
         local seen = st.LAST_SEEN
-        if type(seen) == 'number' and os.time() - seen > AWAY_S then return 'the overseer is silent' end
+        local age = type(seen) == 'number' and os.time() - seen or nil
+        if not age or age < 0 or age > AWAY_S then return 'the overseer is silent' end
     end)
     if not ok then return "the overseer's state could not be read" end
     return why
@@ -135,11 +162,8 @@ function watch()
     local S = state()
     if not S.set or not S.low or S.set <= S.low or owners(S) then return false end
     local gone = halted_or_away()
-    if gone then
-        restore(gone, true)
-        return false
-    end
-    local d = look(S.known or {})
+    if gone then return restore(gone, true) ~= true end      -- (failed: tried again at the next look)
+    local d = look(S.sealed)
     if not d then return true end
     if not setfps(S, S.low) then return true end     -- tried again at the next look
     S.lowered = {why = d.why, id = d.id, year = df.global.cur_year, tick = df.global.cur_year_tick}
@@ -181,26 +205,26 @@ function act_game_speed(a)
     end
     if a.dry_run then return answer(S, {ok = true, dry_run = true}) end
     low = low and math.min(low, cap) or math.min(cap, 100)
-    local known = {}
-    for _, id in ipairs(type(a.known) == 'table' and a.known or {}) do
-        if type(id) == 'number' then known[id] = true end
+    local sealed = {}
+    for _, id in ipairs(type(a.sealed) == 'table' and a.sealed or {}) do
+        if type(id) == 'number' then sealed[id] = true end
     end
     if cap > low then
         local gone = halted_or_away()
         if gone then return answer(S, {ok = false, error = 'not raised: ' .. gone}) end
-        local d = look(known)
+        local d = look(sealed)
         if d then return answer(S, {ok = false, error = 'not raised: ' .. d.why, danger = d}) end
     end
     local ok, err = setfps(S, cap)
     if not ok then return answer(S, {ok = false, error = err}) end
-    S.low, S.known = low, known
+    S.low, S.sealed = low, sealed
     if cap > low then
         S.lowered = nil
         start(S)
     else
         stop(S)
     end
-    return answer(S, {ok = true})
+    return answer(S, {ok = true, watching = S.timer ~= nil})
 end
 
 function game_speed_section()
@@ -209,7 +233,7 @@ function game_speed_section()
     local r = answer(S, {low = S.low, base = S.base, lowered = S.lowered, watching = S.timer ~= nil, back = S.back})
     if not r.cap then return {error = "DF's cap could not be read"} end
     -- after the watcher lowered it: is a danger it sees still there?
-    if S.lowered and r.ours then r.danger = look(S.known or {}) end
+    if S.lowered and r.ours then r.danger = look(S.sealed) end
     return r
 end
 

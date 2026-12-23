@@ -90,6 +90,7 @@ ROOM_WORDS = {"TEMPLE": "temple", "LIBRARY": "library", "INN_TAVERN": "tavern", 
 
 
 from util import int_or_none as _id  # noqa: E402  (r6 c2) was a copy here
+from util import paced_age  # noqa: E402
 
 
 def artifact_rooms(a: dict, cfg: dict) -> list:
@@ -158,9 +159,16 @@ def item_held(memory, s: dict, item_id):
     now = abs_tick(s)
     tu, wu = rec.get("tu"), rec.get("wu")
     if (isinstance(now, int) and isinstance(tu, int) and now < tu) or \
-            (isinstance(wu, (int, float)) and wall_now(s) < wu):
+            (isinstance(wu, (int, float)) and _until(rec, wall_now(s)) < wu):
         return rec
     return None
+
+
+def _until(rec: dict, wall: float) -> float:
+    """(0.106 fps) The clock its real-time end is held against: from its start by the
+    game's pace at a raised speed cap (a hold booked before that: the plain clock)."""
+    w0 = rec.get("w0")
+    return w0 + paced_age(w0, wall) if isinstance(w0, (int, float)) else wall
 
 
 def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None:
@@ -183,7 +191,7 @@ def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None
     from planner_core import TICKS_PER_DAY
     rec = {"tu": now + int(min(days * f, ITEM_MAX_DAYS) * TICKS_PER_DAY),
            "wu": wall_now(s) + 60.0 * min(mins * f, ITEM_MAX_MINUTES), "n": n, "k": kind, "why": str(why)[:60],
-           "at": now}
+           "at": now, "w0": wall_now(s)}
     book[k] = rec
     if len(book) > ITEM_KEEP:                        # the ones ended first go, then the oldest
         order = sorted(book, key=lambda x: (item_held(memory, s, x) is not None, _d(book[x]).get("at") or 0))

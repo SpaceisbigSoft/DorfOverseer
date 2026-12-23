@@ -199,7 +199,7 @@ def survey_real_wait(s: dict, memory, cfg: dict | None) -> float:
     if book.get("tick") != tick or not isinstance(book.get("wall"), (int, float)) or book["wall"] > now:
         book.clear()
         book.update({"tick": tick, "wall": now})
-    return max(0.0, survey_hours(cfg) * 3600 - paced_age(book["wall"], now))
+    return max(0.0, survey_hours(cfg) * 3600 - (now - book["wall"]))
 
 
 def survey_hours(cfg: dict | None) -> float:

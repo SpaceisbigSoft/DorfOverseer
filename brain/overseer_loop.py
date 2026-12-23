@@ -419,6 +419,7 @@ def _run(args) -> int:
                 say("Dwarf Fortress isn't running. Waiting for it...")
             waiting_msg = "not running"
             bridge = None
+            speed.step(None, {}, time.monotonic())      # (0.106 fps) the next game starts afresh
             time.sleep(10)
             continue
         except (DFHackError, BridgeError) as e:

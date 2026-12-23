@@ -59,7 +59,8 @@ def at(s: dict, ticks: int, wall: float, cap=None, **over) -> dict:
 
 
 CALM = {"date": {"year": 250, "tick": 0}, "dwarves": {"total": 40}, "civ_alert": False,
-        "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0}, "game_speed": {"cap": 100.0}}
+        "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 0},
+        "threats": {"were": {"list": [], "moon_phase": 3}}, "world": {}, "game_speed": {"cap": 100.0}}
 
 
 # --- the danger -------------------------------------------------------------------------------
@@ -87,6 +88,14 @@ def _():
     assert gs.danger({**CALM, "others_on_map": {"threats": [{**beast, "can_reach_dwarves": None}]}})
     cursed = {"list": [{"id": 9}], "changes": []}
     assert "moon is not known" in gs.danger({**CALM, "threats": {"were": cursed}})
+    for k in ("threats", "world", "hazards", "military"):          # failed, then normalized to an empty default
+        assert "could not be read" in gs.danger({**CALM, "_errors": {k: "boom"}}), k
+    for w in (None, {"error": "x"}, {"list": {"error": "x"}}):
+        assert "could not be read" in gs.danger({**CALM, "threats": {"were": w}}), w
+    assert gs.danger({**CALM, "threats": {"were": []}}) == "" and gs.danger({**CALM, "world": {"sieges": []}}) == ""
+    assert "could not be read" in gs.danger({**CALM, "world": {"sieges": {"error": "x"}}})
+    gs.note_report({**CALM, "date": {"year": "unknown", "tick": 0}}, None, CFG, 5.0)
+    assert "date" in gs.LAST["why"] and gs.LAST["calm_n"] == 0
     held = {"list": [{"id": 9, "sealed": True, "locked": True, "changed": True}]}
     assert gs.danger({**CALM, "threats": {"were": held}}) == ""
 
@@ -191,6 +200,26 @@ def _():
     g = gs.Governor(say=said.append, cap=300)
     drive(g, b, 40, 0.0, 0, 5.0)
     assert 2 <= len(b.acts) <= 10 and len(said) == 1, (len(b.acts), said)
+
+
+@test("governor: the owner's 60 is not raised by an alarm; a cap of ours goes up only after calm; a silent gap starts it anew")
+def _():
+    b = Bridge(60.0)
+    g = gs.Governor(say=lambda x: None, cap=100)
+    now, tick = drive(g, b, 5, 0.0, 0, **ALARM)
+    assert b.acts == [], b.acts
+    drive(g, b, 10, now, tick)
+    assert b.cap == 100
+    gs.reset()
+    b = Bridge()
+    b.cap, b.ours = 200.0, True                          # raised by an overseer before this one
+    g = gs.Governor(say=lambda x: None, cap=500)
+    now, tick = drive(g, b, 1, 0.0, 0)
+    assert b.cap == 200, b.acts
+    now, tick = drive(g, b, 10, now, tick)
+    assert b.cap == 500
+    gs.note_report(b.report(tick + DAY), None, CFG, now + gs.STALE_S + 50)
+    assert gs.LAST["calm_n"] == 1 and not gs.calm_ready(now + gs.STALE_S + 50)
 
 
 # --- the slow game ------------------------------------------------------------------------------
@@ -309,7 +338,6 @@ def _():
             {"release": {"4": {"tick": 0, "wall": T0, "refused": True}}}, st(t, w, v), t),
         "cistern pull": lambda t, w, v: CP._paced(st(t, w, v), CP_BOOK, t),
         "station": lambda t, w, v: BC.station_due(st(t, w, v), h, {"id": 7}, {"x": 1, "y": 2, "z": 3}, CFG),
-        "survey": lambda t, w, v: WF.survey_real_wait(st(t, w, v), m, {"water_survey_real_hours": 0.5}) == 0,
         "care": lambda t, w, v: t >= care_cap_ticks(st(t, w, v), DAY),
     }
     for name, fn in cases.items():
@@ -325,6 +353,158 @@ def _():
             got = play(speed, 400, lambda t, w: fn(t, w, speed), cap=100)
             old.append(got.index(True) if True in got else None)
         assert old[0] == days[0] and old[1] != old[0], (name, old)
+
+
+@test("an older save loaded: what was played since does not count; fps_on off: the plain clock at once; a survey's hours are real")
+def _():
+    import planner_water_facts as WF
+    s0, m = real("d-y250-summer"), Memory()
+    for d in range(10):
+        planner.note_cycle(at(s0, d * DAY, T0 + d * 4, 300.0), m)
+        if d == 3:
+            saved = json.loads(json.dumps(m.to_dict()))
+    assert util.paced_age(T0, T0 + 36) > 100
+    CFG["fps_on"] = False
+    try:
+        assert util.paced_age(T0, T0 + 36) == 36 and util.hold_fps(300) == 300
+    finally:
+        CFG["fps_on"] = True
+    planner.note_cycle(at(s0, 3 * DAY, T0 + 60, 300.0), Memory.from_dict(saved))
+    assert abs(util.paced_age(T0, T0 + 60) - (60 + 24)) < 0.5, util.paced_age(T0, T0 + 60)     # 3 days' worth, not 9's
+    m = Memory()
+    got = play(300.0, 800, lambda t, w: WF.survey_real_wait({"water": {"tick": 0}, "wall_time": w}, m,
+                                                            {"water_survey_real_hours": 0.5}) == 0)
+    assert got.index(True) == 450                                       # 1800 real seconds: each one stalls the game
+
+
+@test("a remembered shaft beast is not forgotten in a report that could not see the map")
+def _():
+    from planner_shaft_guard import remember_shaft_beasts
+    for errors, kept in (({"others_on_map": "boom"}, True), ({}, False)):
+        m = Memory()
+        m.shaft_beasts = {"beasts": {"5": {"id": 5, "name": "x", "layer": "Cavern2", "seen": 0, "wall": T0}}}
+        s = {"date": {"year": 0, "tick": 300 * DAY}, "wall_time": T0 + 9000, "others_on_map": {"threats": []}, "_errors": errors}
+        assert bool(remember_shaft_beasts(s, m)["beasts"]) is kept, errors
+
+
+@test("the other features' holds: weather, upkeep, the alarm's rehold, farms, artifacts, squad owners")
+def _():
+    import planner_alarm as AL
+    import planner_artifacts as AR
+    import planner_provisions as PV
+    import planner_squad_owner as SO
+    import planner_upkeep as UP
+    import planner_weather as WE
+    from planner_switch import Switch
+    m = Memory()
+
+    def st(t, w, **kw):
+        return {"date": {"year": 0, "tick": t}, "wall_time": w, **kw}
+
+    def weather(t, w):
+        if t == 0:
+            m.switches = {"weather_burrow": {"on": True, "at": T0, "c": 0, "by": "rule"}, "_cycle": {"n": 0}}
+        m.switches["_cycle"]["n"] += 1
+        return WE._burrow_switch(st(t, w), m, CFG, False, []).state is False
+
+    def rehold(t, w):
+        m.switches = {"alarm": {"on": False, "at": T0, "c": 0, "by": "rule"}}
+        m.alarm_gov = {"last_off": {"tick": 0, "wall": T0}}
+        p = planner.Proposal("threat_alert", {"type": "alert", "on": True}, "1 threat(s) can reach the dwarves", 0)
+        return not AL._rehold(st(t, w), m, CFG, Switch(m, "alarm", cfg=CFG), [p])
+
+    def artifact(t, w):
+        if t == 0:
+            AR.hold_item(m, st(0, T0), 5, "side")
+        return AR.item_held(m, st(t, w), 5) is None
+
+    def farm(t, w):
+        return not PV._cavern_farm_refused(st(t, w), {"refused_at": {"x": 1, "y": 2, "z": 3}} if t == 0 else {}, m)
+
+    def upkeep(t, w):
+        if t == 0:
+            UP.book(m)["wait"]["k"] = [int(T0), int(T0)]
+        ok = UP.waited(m, "k", w) >= 240
+        UP.book(m)["wait"]["k"][1] = int(w)
+        return ok
+
+    def quiet(t, w):
+        q = {"id": 1, "kill_ids": [9], "ai_orders": 1}
+        return not SO._kill_holds(st(t, w, others_on_map={"threats": []}), CFG, q, {"t": T0, "seen": T0})
+    for name, fn in (("weather", weather), ("rehold", rehold), ("artifact", artifact), ("farm", farm), ("upkeep", upkeep),
+                     ("quiet", quiet)):
+        days = []
+        for speed, cap in ((100.0, None), (300.0, None), (300.0, 100)):
+            m = Memory()
+            got = play(speed, 6000, fn, cap=cap)
+            days.append(got.index(True))
+        assert days[0] == days[1] < days[2], (name, days)
+
+
+@test("near gates: the burrow comes off on the same game day at 100 and 300, never within the Switch's own 120 s")
+def _():
+    import planner_near_gates as NG
+    import planner_switch
+    titan = {"id": 9, "name": "a hill titan", "great_danger": True, "kinds": ["Titan"], "layer": "Surface",
+             "can_reach_dwarves": True, "distance_to_nearest_dwarf": 80}
+
+    def day_off(speed, cap=None):
+        m = Memory()
+
+        def fn(t, w):
+            s = {"date": {"year": 0, "tick": t}, "wall_time": w, "near_gates": {"on": t > 0, "far": []},
+                 "military": {"squads": []}, "others_on_map": {"threats": [titan] if t == 0 else []}}
+            planner_switch.note_switches(s, m)
+            props = []
+            NG._near_gates_rule(s, m, CFG, props, [])
+            props = [p for p in props if p.rule == "near_gates"]
+            for p in props:
+                planner_switch.note_switch(p, {"ok": True}, s, m)
+            return any(p.action["on"] is False for p in props)
+        return play(speed, 300, fn, cap=cap).index(True)
+    assert day_off(100.0) == day_off(300.0) == 75 and day_off(300.0, cap=100) == 225
+    assert day_off(1000.0) == 100                                   # 120 real seconds
+
+
+@test("muster: the squads wait for each other as many game days at 300 as at 100 (30 s at 100)")
+def _():
+    import planner_muster as MU
+    fx = json.loads((ROOT / "tests" / "fixtures" / "f106" / "muster.json").read_text(encoding="utf-8"))
+    base = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
+    power = {"power": 60, "melee_power": 60, "ranged_power": 0, "armed": 10, "armored": 10, "coverage": 0.8, "ranged": 0,
+             "weapons": {"iron": 10}}
+    foe = dict(fx["cyclops"], distance_to_nearest_dwarf=90)
+
+    def leaves(speed, cap=None):
+        m = Memory()
+
+        def fn(t, w):
+            s = copy.deepcopy(base)
+            s["military"]["squads"] = [{"id": i, "members": 10, "size": 10, "ai_orders": 0, "orders": 0,
+                                        "power": dict(power)} for i in (1, 2)]
+            s["others_on_map"]["threats"] = [foe]
+            s["entrances"] = {"scanned": True, "entrances": [{"id": 3, "kind": "surface", "lid": True, "sealed": True,
+                                                               "x": 108, "y": 149, "z": 170}]}
+            s["wall_time"] = w
+            props = [planner.Proposal("squad_attack", {"type": "squad_orders", "squad_id": i, "kill": [foe["id"]]},
+                                      "enemies outside", 0) for i in (1, 2)]
+            MU.muster_filter(s, m, CFG, props, [])
+            return any(p.action["type"] == "squad_orders" for p in props)
+        return play(speed, 40, fn, cap=cap).index(True)
+    slow = leaves(100.0)
+    assert slow >= 1 and leaves(300.0) == slow < leaves(300.0, cap=100), (slow, leaves(300.0), leaves(300.0, cap=100))
+
+
+@test("perf.jsonl: each row names the cap in force")
+def _():
+    import perf
+    clock = [0.0]
+    meter = perf.Meter(write=False, clock=lambda: clock[0])
+    meter.note("k", 0, 0.0)
+    clock[0] = 4.0
+    assert meter.note("k", DAY, 100.0, state=at(CALM, 0, T0, 300.0))["cap"] == 300.0
+    clock[0] = 8.0
+    assert meter.note("k", 2 * DAY, 200.0, state={})["cap"] is None
 
 
 @test("the shaft guard's Switch: the same game day, but never under the Switch's own 120 real seconds")
@@ -473,14 +653,16 @@ local G = {timers = {}, now = 1000, halted = false, seen = 1000, map = true, ran
 local E = {fps = 100.0, gfps = 50.0, fps_per_gfps = 2.0}      -- (not in df_fields; df.g_src.enabler.xml: fps, gfps, fps_per_gfps are s-float)
 G.E, G.units = E, {}
 local U = {}
-for _, n in ipairs({'isDead', 'isInvader', 'isGreatDanger', 'isNightCreature'}) do
+for _, n in ipairs({'isDead', 'isInvader', 'isGreatDanger', 'isNightCreature', 'isDanger'}) do
   U[n] = function(u) return G.is[u.id] ~= nil and G.is[u.id][n] == true end
 end
 U.isActive = function() return true end
+U.getCitizens = function() return {{pos = {x = 1, y = 1, z = 1}}} end
+G.group = {[1] = 7, [2] = 7, [3] = 8, [4] = 0}      -- by x: the dwarves' group, theirs too, another, none (water, air)
 G.is = {}
 local env = setmetatable({}, {__index = _G})
 env._G = env
-env.dfhack = {units = U, isMapLoaded = function() return G.map end,
+env.dfhack = {units = U, maps = {getWalkableGroup = function(p) return G.group[p.x] end}, isMapLoaded = function() return G.map end,
   run_command_silent = function(c, n) table.insert(G.ran, n) if not G.broken then E.fps = tonumber(n) + 0.0 end return '', 0 end,
   timeout = function(n, unit, fn) G.timers[#G.timers + 1] = fn return #G.timers end,
   timeout_active = function(id, v) if v == nil then G.timers[id] = false end end}
@@ -494,6 +676,8 @@ function G.unit(id, is, f)
   f = f or {}
   f.id, f.flags1, f.enemy = id, f.flags1 or {}, f.enemy or {normal_race = -1, were_race = -1}
   f.civ_id, f.race, f.mood = f.civ_id or 2, f.race or 3, f.mood or -1
+  f.pos = {x = f.x or 2, y = 1, z = 1}
+  f.x = nil
   G.is[id] = is or {}
   table.insert(G.units, H.strict('unit', f))
 end
@@ -514,8 +698,8 @@ def lua_game():
     G = L.execute(GAME, H, (ROOT / "lua" / "ai-feat-fps.lua").read_text(encoding="utf-8"))
 
     def act(**a):
-        if "known" in a:
-            a["known"] = L.table_from(a["known"])
+        if "sealed" in a:
+            a["sealed"] = L.table_from(a["sealed"])
         return dict(G.F.actions.game_speed(L.table_from(a)))
 
     def lua(code):
@@ -541,7 +725,7 @@ def _():
     assert act(cap=300, low=100)["ok"] and G.E.fps == 300
 
 
-@test("lua: the alarm, a were of the fort, a berserk, an unreadable unit lower it; a known beast does not")
+@test("lua: the alarm, a were of the fort, a berserk, an unreadable unit lower it; one shut off does not until its way opens")
 def _():
     for code in ("G.alerts.alerts.civ_alert_idx = 1",
                  "G.unit(2, {}, {civ_id = 1, race = 9, enemy = {normal_race = 3, were_race = 9}})",
@@ -553,11 +737,17 @@ def _():
         G.beat()
         assert G.E.fps == 100, code
     G, act, lua = lua_game()
-    lua("G.unit(4, {isGreatDanger = true}) G.unit(6, {}, {civ_id = 1})")
-    assert not act(cap=300, low=100)["ok"]
-    assert act(cap=300, low=100, known=[4])["ok"]
+    lua("G.unit(4, {isGreatDanger = true}, {x = 3}) G.unit(6, {}, {civ_id = 1})")
+    assert act(cap=300, low=100)["ok"]                          # in a cavern no dwarf can walk to
     G.beat()
     assert G.E.fps == 300
+    lua("G.group[3] = 7")                                       # a hatch broken: the same beast, now in reach
+    G.beat()
+    assert G.E.fps == 100 and G.F.sections.game_speed().danger.id == 4
+    lua("G.group[3] = 0")                                       # in the water: nobody can say
+    assert not act(cap=300, low=100)["ok"]
+    lua("G.group[3] = 8 G.unit(2, {}, {civ_id = 1, race = 9, enemy = {normal_race = 3, were_race = 9}})")
+    assert not act(cap=300, low=100)["ok"] and act(cap=300, low=100, sealed=[2])["ok"]
 
 
 @test("lua: a silent overseer or a halt gives DF's own cap back; so does leaving the map; dry runs change nothing")
@@ -571,6 +761,20 @@ def _():
         G.beat()
         assert G.E.fps == 60 and G.live() == 0, code
         assert not act(cap=300, low=100)["ok"] and G.E.fps == 60
+    G, act, lua = lua_game()                                    # the owner's own cap was 500: not left at 300, nor raised
+    lua("G.E.fps = 500.0")
+    act(cap=300, low=100)
+    lua("G.halted = true G.broken = true")
+    G.beat()
+    assert G.E.fps == 300 and G.live() == 1                     # it failed: tried again at the next look
+    lua("G.broken = false")
+    G.beat()
+    assert G.E.fps == 100 and G.live() == 0
+    G.F.on_unload()
+    assert G.E.fps == 500
+    G, act, lua = lua_game()
+    lua("G.seen = nil")                                         # no check-in at all: not known to be there
+    assert not act(cap=300, low=100)["ok"]
     G, act, lua = lua_game()
     act(cap=300, low=100)
     G.F.on_unload()
@@ -615,7 +819,16 @@ class Speed(Loop):
 
     def __init__(self, clock, fort):
         super().__init__(clock)
-        self.fort, self.paused = fort, False
+        self.fort, self.paused, self.mark, self.df = fort, False, "r", self
+        self.asked = 0
+
+    def run_json(self, name, text):
+        self.asked += 1
+        assert name == "ai-feat-scenario" and json.loads(text)["run"] == "r"
+        return {"ok": True, "mark": self.mark}
+
+    def act(self, a):
+        return {**super().act(a), "watching": True}
 
     def status(self):
         cap, self.cap = self.cap, min(self.cap, 260.0)
@@ -629,7 +842,7 @@ class Speed(Loop):
         self.paused = True
 
 
-def measured(clock, game, alarm_at=None):
+def measured(clock, game, alarm_at=None, swap_at=None):
     import bridge as bridge_mod
     import measure_speed as ms
 
@@ -638,11 +851,13 @@ def measured(clock, game, alarm_at=None):
 
         def one_cycle(self, bridge, autopilot, backend, controls, **kw):
             self.n += 1
+            if self.n == swap_at:
+                game.mark = None                              # another save loaded
             clock[0] += 0.4                                   # the game stands still for the report
             game.t = clock[0]
             bridge_mod.note_call_ms(400.0)
             gs.note_report(game.report(int(game.tick), civ_alert=self.n == alarm_at), None, CFG, clock[0])
-    m = ms.Measure(game, Ov(), "D:/A/Dwarf Fortress.exe", clock=lambda: clock[0],
+    m = ms.Measure(game, Ov(), "r", "D:/A/Dwarf Fortress.exe", clock=lambda: clock[0],
                    sleep=lambda s: clock.__setitem__(0, clock[0] + s), memory=lambda exe: 2100.0)
     path = Path(tempfile.mkdtemp()) / "speed" / "x.json"
     doc = ms.measure(m, [100, 200, 300, 500], 170.0, {"run_id": "r"}, path)
@@ -671,6 +886,15 @@ def _():
     doc = measured(clock, Speed(clock, {}), alarm_at=60)
     assert [bool(r["spoiled"]) for r in doc["rows"]].count(True) == 1, doc["rows"]
 
+    # another save loaded in the middle: stopped, that fort neither paused nor touched
+    clock = [1000.0]
+    game = Speed(clock, {})
+    acts = []
+    game.act = lambda a, act=game.act: acts.append((game.mark, a)) or act(a)
+    doc = measured(clock, game, swap_at=30)
+    assert "not the copy" in doc["stopped"] and not game.paused and "done" not in doc, doc
+    assert acts and all(mark == "r" for mark, _a in acts)
+
     class B:
         acts = []
 
@@ -678,7 +902,8 @@ def _():
             self.acts.append(a)
             return {"ok": True}
     assert ms.marked_copy(B(), {"fort": {"save_dir": "region4"}}) is None and B.acts == []
-    assert ms.marked_copy(B(), {"fort": {"save_dir": "x", "run_id": "2026-ab"}}) == "2026-ab"
+    assert ms.marked_copy(B(), {"fort": {"save_dir": "region4", "run_id": "2026-ab"}}) is None    # a mark alone is not enough
+    assert ms.marked_copy(B(), {"fort": {"save_dir": "AI Run 2", "run_id": "2026-ab"}}) == "2026-ab"
     import scenario_mark
     rid = scenario_mark.new_run("AI Run speed")
     assert ms.marked_copy(B(), {"fort": {"save_dir": "AI Run speed"}}) == rid and B.acts[-1]["type"] == "mark_run"

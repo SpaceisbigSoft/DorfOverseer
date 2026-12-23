@@ -29,6 +29,7 @@ stage gather|out, miss}. Off (muster_on False): every order as it was."""
 from __future__ import annotations
 
 from digest import _d, _l
+from util import paced_age          # (0.106 fps) the squads' walk is game time: by its pace at a raised cap
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
 
 CONFIG = {
@@ -230,7 +231,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     from planner_holdfast import _inside_ids
     e, now = _book(memory), _wall(s)
     last = e.get("last")
-    gap = now - last if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
+    gap = paced_age(last, now) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
     e["last"] = now
     book = e.get("m") if isinstance(e.get("m"), dict) else {}
     e["m"] = book
@@ -305,7 +306,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                                      "why": (ps[0][0].reason if ps else "")[:160]}
             else:
                 r["limit"] = min(float(r.get("limit") or limit), limit)
-                age = now - float(r.get("t") or 0)
+                age = paced_age(float(r.get("t") or 0), now)
                 if age < 0 or age + gap > r["limit"]:
                     go, why = True, f"{max(0, age):.0f} s of at most {r['limit']:.0f} s waited"
                 elif _there(s, qs, cfg):
@@ -371,7 +372,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
             r.pop("miss", None)
             continue
         miss = r.setdefault("miss", now)
-        if 0 <= now - miss < float(conf(cfg, "muster_off_s")):
+        if 0 <= paced_age(miss, now) < float(conf(cfg, "muster_off_s")):
             continue
         for i in _nums(r.get("squads")):
             q = squads.get(i)

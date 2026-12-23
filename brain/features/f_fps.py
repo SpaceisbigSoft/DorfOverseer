@@ -14,9 +14,14 @@ import util
 def _note_cycle(s, memory, cfg):
     from planner_switch import wall_now
     game_speed.note_report(s, memory, cfg)
-    own = memory.ext["fps"]
+    own, d = memory.ext["fps"], util.as_dict(s.get("date"))
+    if not (util.is_int(d.get("year")) and util.is_int(d.get("tick"))):
+        return []
+    tick = util.date_tick(d)
+    if util.pace_behind(tick):       # an older save: what was played since is undone, its own clock holds
+        util.pace_reset()
     util.pace_loaded(own.get("pace"))
-    util.pace_note(wall_now(s), util.date_tick(s.get("date")), game_speed.LAST["cap"])
+    util.pace_note(wall_now(s), tick, game_speed.LAST["cap"])
     pace = util.pace_saved()
     if pace:
         own["pace"] = pace

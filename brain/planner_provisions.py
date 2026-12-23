@@ -56,6 +56,7 @@ FIXED_MODES = ("EverybodyDoesThis", "NobodyDoesThis")
 
 
 from util import int_or_zero as _int  # noqa: E402  (r6 c2) was a copy here
+from util import paced_age  # noqa: E402
 
 
 def provisions(s: dict) -> dict | None:
@@ -357,7 +358,8 @@ def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
     now, wall = abs_tick(s), wall_now(s)
     if not isinstance(now, int):
         return {here} if here else set()
-    spots = [r for r in spots if now < int(r.get("tu") or 0) or wall < float(r.get("wu") or 0)]
+    held = 60.0 * CAVERN_FARM_REFUSED_MINUTES         # (0.106 fps) from its start, by the game's pace
+    spots = [r for r in spots if now < int(r.get("tu") or 0) or paced_age(float(r.get("wu") or 0) - held, wall) < held]
     if here:
         spots = [r for r in spots if tuple(r["at"]) != here]
         spots.append({"at": list(here), "tu": now + CAVERN_FARM_REFUSED_DAYS * TICKS_PER_DAY,

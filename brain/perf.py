@@ -234,7 +234,9 @@ class Meter:
                "ai_share": round(ms / (wall * 1000), 3) if _num(wall) and wall >= 1 else None,
                "sections": [[k, round(v, 1)] for k, v in top],
                # (F3a) game ticks a real second over the row, every stall included
-               "tps": tps(gt, b.get("game_tick"), tick, b["tick"], wall)}
+               "tps": tps(gt, b.get("game_tick"), tick, b["tick"], wall),
+               # (0.106 fps) DF's speed cap in force: rows at different caps are not to be compared
+               "cap": _d(st.get("game_speed")).get("cap")}
         self._reset(key, tick, call_ms, calls, gt)
         self.recent.setdefault(key, deque(maxlen=RECENT_ROWS)).append(row)
         if self.write and folder is not None:

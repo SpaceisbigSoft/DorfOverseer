@@ -89,7 +89,7 @@ from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 
 
 from util import is_int as _int  # noqa: E402  (r6 c2) was a copy here
-from util import is_num as _num  # noqa: E402
+from util import is_num as _num, paced_age  # noqa: E402
 from planner_switch import wall_now, enemy_within  # noqa: E402  (fix148 S1)
 
 
@@ -256,7 +256,7 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     last = _gov(memory).get("last_off") if isinstance(_gov(memory).get("last_off"), dict) else {}
     now_t, now_s = abs_tick(s), wall_now(s)
     off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
-    age_s = now_s - off_s if _num(off_s) else None
+    age_s = paced_age(off_s, now_s) if _num(off_s) else None      # (0.106 fps) by the game's pace
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
     least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
     # (0.106) an alarm that came down early (its enemies gone) is held down as
@@ -431,7 +431,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
             # (fix148 S1) and in real seconds: two game days pass in about a minute
             wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
             cool_s = _c(cfg, "alarm_cavern_cooldown_s")
-            age_s = wall_now(s) - wl if _num(wl) else None
+            age_s = paced_age(wl, wall_now(s)) if _num(wl) else None
             if age_s is not None and 0 <= age_s < cool_s:
                 dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "
                                    f"not raised again for it within {int(cool_s)} s"))
