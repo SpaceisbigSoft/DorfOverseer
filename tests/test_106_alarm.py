@@ -226,7 +226,7 @@ def _():
     assert ask(Memory()) == [[]]
 
 
-@test("a long alarm: the indoor food work let in from day 3 (day 1 when dry), once a day and after each redraw")
+@test("a long alarm: the indoor food work let in from day 3 (day 1 when dry), once a day while not all is in, and after each redraw")
 def _():
     def ask(m, day, **kw):
         out = []
@@ -245,6 +245,42 @@ def _():
     m.shelter_supply = {"tick": day(0), "no_water": "none"}
     assert ask(m, 1) is not None
     assert ask(m, 1, civ_alert_shelter="player") is None
+
+
+@test("(0.106.2, B 23 Dec, real replies) all of the food work in: not again until a redraw or a new pile; not all in, daily; "
+      "none while a changed citizen is loose")
+def _():
+    day = lambda d: R.abs_tick(fort(d * TICKS_PER_DAY / 100))
+    piles = {"workshops": {"Still": 1, "Kitchen": 1}, "stockpiles": 6}
+    act = {"type": "alarm_work_in", "clear": 40}
+
+    def ask(m, d, **kw):
+        out = []
+        kw.setdefault("buildings", piles)
+        F.work_rule(fort(d * TICKS_PER_DAY / 100, **kw), SimpleNamespace(memory=m, cfg=CFG), out, [])
+        return bool(out)
+
+    def done(m, d, **kw):
+        F.record(act, {"ok": True, "added": 40, "already": 95, "near_enemy": 0, "outside": 25, **kw}, m, day(d))
+    m = raised()
+    assert ask(m, 3)
+    done(m, 3)
+    assert not any(ask(m, d) for d in (4, 5, 6, 7, 8, 9, 10)), "nothing new to let in"
+    assert not ask(m, 10, buildings={"workshops": {}, "stockpiles": 0}), "not in this report: nothing known to be new"
+    m.shelter_supply = {"tick": day(10.5)}
+    F.record({"type": "refresh_shelter"}, {"ok": True, "tiles": 1361}, m, day(10.5))
+    assert ask(m, 11)                                   # redrawn (13:39:32): its tiles dropped (added 40 again)
+    done(m, 11)
+    assert not ask(m, 12.5) and ask(m, 12.5, buildings=dict(piles, stockpiles=9))       # 3 new piles (13:39:51: 47)
+    done(m, 12.5, added=47)
+    assert not ask(m, 14, buildings=dict(piles, stockpiles=9))
+    F.record({"type": "shelter_pick", "clear": True}, {"ok": True}, m, day(14))         # drawn afresh, no fill on record
+    assert ask(m, 14, buildings=dict(piles, stockpiles=9))
+    for bad in ({"near_enemy": 3}, {"added": 1500}, {"error": "x"}, {"ok": False}, {"ok": None}):
+        done(m, 15, **bad)
+        assert not ask(m, 15.5, buildings=dict(piles, stockpiles=9)) and ask(m, 16, buildings=dict(piles, stockpiles=9)), bad
+    beast = {"berserk": [{"id": 5, "name": "Zasit", "changed": True}]}
+    assert not ask(m, 16, hazards=beast) and ask(m, 16, hazards={"berserk": [{"id": 5, "name": "Zasit"}]})
 
 
 @test("the weather keep-in: its 600 s as before; with alarm_weather_on let out soon after the cloud is gone")

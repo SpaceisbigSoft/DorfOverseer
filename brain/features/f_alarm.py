@@ -18,7 +18,7 @@ alarm had come down at the end of the old hold (planner_alarm._rehold).
 
 memory.ext["alarm"]:
   cand  this cycle's enemies, for the raise that may follow
-  up    {t, w, cause, why, raiser, foes: {id: [name, fate]}, blind, clear: {w, n}, work}
+  up    {t, w, cause, why, raiser, foes: {id: [name, fate]}, blind, clear: {w, n}, work, work_sig, work_full}
   log   the last raises: {t, cause, by, off_t, off_why, fates}
   out   journal lines not written yet
 """
@@ -42,11 +42,15 @@ CONFIG = {
     "alarm_work_days": 3,              # ...an alarm up this many game days
     "alarm_work_dry_days": 1,          # ...or this many with no drink in the shelter
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
+    "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
+                                       # it only this near one (planner_core.wild_pack; 0: at any distance)
 }
 GONE = ("dead", "caged", "left")
 SIGN = {"others_on_map": "threats", "hazards": "berserk", "threats": "thieves", "alarm_foes": "n"}   # always written
 FOES_MAX = 40                          # the bridge watches this many
 LOG_KEEP = 6
+WORK_TILES = 1500                      # the bridge adds this many a call: fewer, and it was all of them
+REDRAWS = ("refresh_shelter", "setup_shelter", "shelter_pick", "civ_alert")    # the shelter drawn afresh: the work tiles dropped
 
 
 def _c(cfg, k):
@@ -301,10 +305,21 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                                   "the alarm is down: its enemies are no longer watched", 6))
 
 
+def _work_sig(s: dict):
+    """[stills, kitchens, stockpiles] of the fort; None when not in this report."""
+    b = _d(s.get("buildings"))
+    w = _d(b.get("workshops"))
+    return [w.get("Still") or 0, w.get("Kitchen") or 0, b.get("stockpiles") or 0] if w or b.get("stockpiles") else None
+
+
 def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """A long alarm: the stills, kitchens and stores under the roof, left out of
     the shelter only for standing near the way in, let in while no enemy is
-    near them (the bridge looks at every enemy, hidden ones too)."""
+    near them (the bridge looks at every enemy, hidden ones too). (0.106.2) Once
+    all of it is in, only again after a redraw of the shelter or with another
+    still, kitchen or stockpile (B, 23 Dec: ten times, seven of them for nothing);
+    and not while one of the fort's own is a beast in there (the bridge's enemies
+    don't count a changed citizen)."""
     m, cfg = ctx.memory, ctx.cfg
     up = _ext(m).get("up")
     if (not _c(cfg, "alarm_work_on") or not isinstance(up, dict) or s.get("civ_alert") is not True
@@ -319,9 +334,14 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if any(p.action == {"type": "civ_alert", "on": False} for p in proposals) \
             or enemy_within(s, _c(cfg, "alarm_work_clear_tiles")):
         return
-    last, drawn = up.get("work"), sup.get("tick")
-    if _int(last) and 0 <= now - last < TICKS_PER_DAY and not (_int(drawn) and drawn > last):
+    if any(isinstance(b, dict) and b.get("changed") is True for b in _l(_d(s.get("hazards")).get("berserk"))):
         return
+    last, drawn, sig = up.get("work"), sup.get("tick"), _work_sig(s)
+    if _int(last) and now >= last and not (_int(drawn) and drawn > last):
+        if now - last < TICKS_PER_DAY or (up.get("work_full") and (sig is None or sig == up.get("work_sig"))):
+            return
+    if sig is not None:
+        up["work_sig"] = sig
     proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles")},
                               f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens "
                               "and stores under the roof are let into the shelter, so eating, brewing and cooking go on"
@@ -331,7 +351,12 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply, memory, now) -> None:
     up = _ext(memory).get("up")
     if action.get("type") == "alarm_work_in" and isinstance(up, dict) and _int(now):
-        up["work"] = now                    # done or refused: again in a day, or after the shelter is redrawn
+        up["work"] = now                    # not all in, or refused: again in a day, or after the shelter is redrawn
+        r = _d(reply)
+        up["work_full"] = (r.get("ok") is True and not r.get("error") and r.get("near_enemy") == 0
+                           and _int(r.get("added")) and r["added"] < WORK_TILES)
+    elif action.get("type") in REDRAWS and isinstance(up, dict):
+        up.pop("work_full", None)
 
 
 FEATURE = {
