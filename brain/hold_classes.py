@@ -92,7 +92,6 @@ _DEFENCE_RULES = {
 }
 
 _SURVIVAL_RULES = {
-    "trade_terms", "migrant_call",      # (0.106) a caravan's terms; a call for more dwarves
     # water and wells
     "water", "water_traffic", "water_zone", "well", "well_dig", "well_lid", "well_parts", "well_rescue",
     "well_safety", "well_shaft", "cistern", "cistern_parts", "cistern_shut", "frost_water_zone", "frost_well",
