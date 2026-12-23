@@ -121,6 +121,9 @@ class Game:
         self.T, self.py = self.ns["T"], self.ns["py"]
         self.lua, self.env, self.w = self.ns["world"]()
         self.lua.execute(DF, self.env, self.w, None)
+        self.env.danger_spots = self.lua.eval("function() return {} end")
+        self.env.citizen_groups = self.lua.eval("function() return {[1] = true} end")
+        self.env.walk_group = self.lua.eval("function() return 1 end")
         self.cfg = cfg or CFG
         self.ns["first"](self.env, self.w, self.lua, 0)
         kind = room if room in PA.ARTIFACT_LOCATIONS else "TEMPLE"
@@ -188,6 +191,8 @@ def _():
     for fort, d in REAL.items():
         s = copy.deepcopy(BASE)
         s["date"], s["artifacts"] = d["date"], copy.deepcopy(d["artifacts"])
+        for r in s["artifacts"]["rooms"]:
+            r.setdefault("outside", False)                         # the old bridge left a roofed room's false out
         s.setdefault("settings", {})["traits"] = d["traits"]
         s = digest.normalize(s)
         loose = [r for r in s["artifacts"]["artifacts"] if r["state"] == "loose"]
@@ -294,6 +299,7 @@ def _():
     assert py(env.takeout_artifact(o, False))["ok"] and a.bin is None
     a.flags.in_job, a.job = True, T(g.lua, {"job_type": "StoreItemInBin"})
     assert "another job" in py(env.unshow_artifact(o, False))["error"] and env.assigned_to(a) is not None
+    assert not py(env.unshow_artifact(o, False)).get("gone")
     a.job = T(g.lua, {"job_type": "PutItemOnDisplay"})
     assert py(env.unshow_artifact(o, False))["ok"] and env.assigned_to(a) is None and g.w.removed == 1
     a.flags.in_job = False
@@ -308,7 +314,7 @@ def ctx(m, traits=None, cfg=None):
 
 
 def sect(arts, rooms, displays=(), free=None):
-    return {"artifacts": {"artifacts": arts, "rooms": rooms, "displays": list(displays),
+    return {"civ_alert": False, "artifacts": {"artifacts": arts, "rooms": rooms, "displays": list(displays),
                           "free": free or {"pedestal": 1, "case": 1}, "read_at": 5}}
 
 
@@ -352,15 +358,150 @@ def _():
     assert asked(s, cfg=dict(CFG, artifacts_open_halls=False))[0] is None
     s["artifacts"]["rooms"][0]["visitors"] = True
     assert asked(s)[0] is None
+    # doors not asked for: still no claimed one in an open room; a roof or a wall unread is no roof, no wall
+    s = sect([loose(1, claimed_by=["the Elves"])], [room(1, "DiningHall", secure=False)])
+    nodoors = dict(CFG, artifact_display_need_doors=False, artifacts_open_halls=False)
+    assert asked(s, cfg=nodoors)[0] is None
+    s["artifacts"]["artifacts"] = [loose(3)]
+    assert asked(s, cfg=nodoors)[0]["type"] == "place_display"
+    del s["artifacts"]["rooms"][0]["outside"]
+    assert asked(s)[0] is None
+    s = sect([loose(3)], [dict(room(1, "DiningHall"), unread=True)])
+    assert asked(s)[0] is None
 
 
 @test("nothing new while the alarm is on; the Rules switch off; an unread section: nothing judged, the job kept")
 def _():
     s = sect([loose(1)], [room(1, "DiningHall")])
-    assert asked(dict(s, civ_alert=True))[0] is None
+    assert asked(dict(s, civ_alert=True))[0] is None and asked(dict(s, _errors={"civ_alert": "x"}))[0] is None
     m = Memory()
     FA.ext(m)["job"] = {"item": 1, "b": 2, "at": 0, "wu": 0.0, "name": "X"}
     assert FA.note_cycle({"date": BASE["date"]}, m, CFG) == [] and FA.ext(m)["job"]["item"] == 1
+
+
+# --- the review's cases -------------------------------------------------------------------
+
+@test("a fort upgraded with a full AI pedestal and an artifact on it: the next one gets furniture (the memory empty)")
+def _():
+    ped = {"id": 9, "zone_id": 1, "kind": "pedestal", "items": 1, "ai": True, "built": True}
+    on = {"id": 7, "item_id": 7, "mine": True, "state": "displayed", "building_id": 9}
+    assert asked(sect([on, loose(1)], [room(1, "TEMPLE")], [ped]))[0]["type"] == "place_display"
+    assert asked(sect([loose(1)], [room(1, "TEMPLE")], [ped]))[0] is None       # full, none seen shown: wait
+
+
+@test("a step decided but not taken is not sent once the alarm is on or the report is stale")
+def _():
+    m = Memory()
+    s = sect([loose(1)], [room(1, "TEMPLE")])
+    job = FA.ext(m)["job"] = {"item": 1, "b": 9, "at": 100, "wu": 0.0, "name": "X", "do": "takeout"}
+    props = []
+    FA.show_rule(dict(s, civ_alert=True), ctx(m), props, [])
+    assert not props
+    FA.show_rule(s, ctx(m), props, [])
+    assert props[0].action == {"type": "takeout_artifact", "item_id": 1, "building_id": 9}
+    FA.note_cycle(dict(s, date=BASE["date"]), m, CFG)                # read at 5, older than the step at 100
+    assert "do" not in job
+
+
+@test("Lua: dangers or the reach unread, or the display gone: nobody is sent, nothing leaves its bin")
+def _():
+    g = Game()
+    a = g.art(1)
+    o = g.T(g.lua, {"item_id": a.id, "building_id": g.shows[0].id})
+    good_d, good_g = g.env.danger_spots, g.env.citizen_groups
+    bad_d, bad_g = g.lua.eval("function() error('x') end"), g.lua.eval("function() return nil end")
+    for d, gr in ((bad_d, good_g), (good_d, bad_g)):
+        g.env.danger_spots, g.env.citizen_groups = d, gr
+        r = g.py(g.env.show_artifact(o, False))
+        assert r["rejected"] and "could not be read" in r["error"] and g.env.assigned_to(a) is None, r
+    g.env.danger_spots, g.env.citizen_groups = good_d, good_g
+    assert g.py(g.env.show_artifact(o, False))["ok"]
+    g.env.danger_spots = bad_d
+    assert g.py(g.env.takeout_artifact(o, False))["rejected"] and a.bin is not None
+    g.env.danger_spots = good_d
+    g.w.displays[1] = None
+    assert g.py(g.env.takeout_artifact(o, False))["rejected"] and a.bin is not None
+
+
+@test("the player's own assignment to the AI's pedestal: never adopted, moved or taken back; the AI's is, after a lost memory")
+def _():
+    g = Game()
+    g.w.never = True
+    a = g.art(1)
+    bid = g.shows[0].id
+    o = g.T(g.lua, {"item_id": a.id, "building_id": bid})
+    g.py(g.env.show_artifact(o, False))
+    row = g.py(g.env.report())["artifacts"][0]
+    assert row["assigned_by_ai"] is True
+    g.run(2)                                                         # no record in the memory: taken up
+    assert g.m.ext["artifacts"]["job"]["item"] == a.id
+    reg = g.env.registry()
+    reg.shows[str(a.id)] = None                                      # as if the player had made it
+    g.w.site["ai-overseer/artifacts"] = reg
+    assert not g.py(g.env.report())["artifacts"][0].get("assigned_by_ai")
+    r = g.py(g.env.unshow_artifact(o, False))
+    assert r["rejected"] and r["gone"] and g.env.assigned_to(a) == bid, r
+    assert "the player" in g.py(g.env.show_artifact(o, False))["error"]
+    g.m = Memory()
+    g.asked.clear()
+    g.run(12)
+    assert not g.asked and "job" not in g.m.ext["artifacts"], g.asked
+
+
+@test("an unshow refused by another job, a row missing from the report, an unshow that did not take: no failure counted, "
+      "the job kept; released once the report shows the assignment gone")
+def _():
+    m = Memory()
+    st = FA.ext(m)
+    d0 = abs_tick({"date": BASE["date"]})
+    job = st["job"] = {"item": 1, "b": 9, "at": d0 - 9 * TICKS_PER_DAY, "wu": WALL0 - 9e5, "name": "X", "do": "unshow"}
+    act = {"type": "unshow_artifact", "item_id": 1, "building_id": 9}
+
+    def cyc(rows, after):
+        s = sect(rows, [room(1, "TEMPLE")])
+        t = d0 + after * TICKS_PER_DAY
+        s["date"] = {"year": t // TICKS_PER_YEAR, "tick": t % TICKS_PER_YEAR}
+        s["artifacts"]["read_at"], s["wall_time"] = t, WALL0 + after * 3600
+        return FA.note_cycle(s, m, CFG)
+    FA.record(act, {"ok": False, "rejected": True, "error": "another job"}, m, d0)
+    cyc([loose(1, assigned=9)], 1)
+    assert st["job"] is job and not st.get("fails") and "undone" not in job
+    cyc([], 2)
+    assert st["job"] is job and not st.get("fails")
+    cyc([], 8)
+    assert job["do"] == "unshow"                                     # the game is asked
+    FA.record(act, {"ok": True}, m, d0 + 8 * TICKS_PER_DAY)
+    cyc([loose(1, assigned=9)], 9)                                   # said undone, still standing
+    assert st["job"] is job and not st.get("fails")
+    FA.record(act, {"ok": False, "rejected": True, "gone": True}, m, d0 + 13 * TICKS_PER_DAY)
+    cyc([loose(1)], 14)
+    assert "job" not in st and st["fails"] == 1
+
+
+@test("a display that refuses: the pair waits, the next display is tried")
+def _():
+    m = Memory()
+    peds = [{"id": i, "zone_id": 1, "kind": "pedestal", "items": 0, "ai": True, "built": True} for i in (8, 9)]
+    s = dict(sect([loose(1)], [room(1, "TEMPLE")], peds), date=BASE["date"], wall_time=WALL0)
+    got = []
+    for _i in range(3):
+        props = []
+        FA.show_rule(s, ctx(m), props, [])
+        got.append(props[0].action["building_id"] if props else None)
+        if props:
+            FA.record(props[0].action, {"ok": False, "rejected": True, "error": "reach"}, m, abs_tick(s))
+    assert got == [8, 9, None], got
+
+
+@test("switched off after failed trials: the old rule finds no hold of the new one's in its book")
+def _():
+    g = Game()
+    g.w.never = True
+    for i in range(4):
+        g.art(i + 1)
+    g.run(80)
+    assert g.m.ext["artifacts"]["holds"] and "rest" in g.m.ext["artifacts"]
+    assert PA._item_book(g.m) == {}
 
 
 # --- the camera ---------------------------------------------------------------------------
@@ -554,6 +695,23 @@ def _():
     assert env.status().history[1].label == "A death: Tobul" and env.CAM.slew["100"] == "the titan"
 
 
+@test("the camera off (the AI halted): a death notes nothing; the map unloaded: both callbacks gone")
+def _():
+    lua, env, w = cam()
+    CAM["citizens"](lua, w, [(5, 5, 5)])
+    lua.execute("SC_MAP_UNLOADED = 7")
+    env.ensure()
+    w.halted = True
+    env.step()
+    w.handlers.death["ai-camera"](100)
+    assert len(env.CAM.queue) == 0 and env.CAM.blood_at == 0
+    env.dfhack.onStateChange["ai-camera"](7)
+    assert w.handlers.death["ai-camera"] is None and w.handlers.active["ai-camera"] is None
+    w.halted = False
+    env.ensure()
+    assert w.handlers.death["ai-camera"] is not None
+
+
 @test("the bridge file: its three actions pass the ids and the dry run on, refuse without them; the shots section")
 def _():
     from lupa.lua53 import LuaRuntime
@@ -567,9 +725,10 @@ def _():
         assert(load(src, 'feat', 't', env))()
         return env, seen""", src)
     A = env.FEATURE.actions
-    assert A.show_artifact(lua.table_from({"item_id": 3})).rejected and A.takeout_artifact(lua.table_from({})).rejected
+    assert A.show_artifact(lua.table_from({"item_id": 3})).rejected
+    assert A.takeout_artifact(lua.table_from({"item_id": 3})).rejected
     assert A.show_artifact(lua.table_from({"item_id": 3, "building_id": 4, "dry_run": True})).ok
-    assert A.unshow_artifact(lua.table_from({"item_id": 3})).ok
+    assert A.unshow_artifact(lua.table_from({"item_id": 3, "building_id": 4})).ok
     assert list(seen[1].values()) == ["show", 3, 4, True] and seen[2][1] == "unshow" and seen[2][4] is False
     assert env.FEATURE.sections.camera_shots().run == 1
     for n in ("ai-artifacts", "ai-camera", "ai-feat-artifacts"):

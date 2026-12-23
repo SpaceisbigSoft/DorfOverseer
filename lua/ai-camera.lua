@@ -110,6 +110,9 @@ dfhack.onStateChange[KEY] = function(sc)
         local brain = CAM.brain
         CAM = fresh()
         CAM.brain = brain
+        pcall(function()                                     -- (0.106) hooked again by ensure()
+            eventful.onUnitDeath[KEY], eventful.onUnitNewActive[KEY] = nil, nil
+        end)
     end
 end
 
@@ -342,7 +345,9 @@ local function hook_events()
         eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10)
         eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50)
     end)
+    -- (0.106) nothing is noted while the camera is off (the AI halted, no keeper)
     eventful.onUnitDeath[KEY] = function(id)
+        if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
         local u = df.unit.find(id)
         if not u or not dfhack.units.isCitizen(u, true) and not dfhack.units.isDanger(u) then return end
         local p = pos_of(u)
@@ -369,6 +374,7 @@ local function hook_events()
         end
     end
     eventful.onUnitNewActive[KEY] = function(id)
+        if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
         local u = df.unit.find(id)
         if not u then return end
         local p = pos_of(u)

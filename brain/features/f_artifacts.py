@@ -44,7 +44,9 @@ CONFIG = {
     "artifact_unshow_cooldown_ticks": 1200,
 }
 NAME = "artifacts"
-REST = "_all"                            # the whole rule's hold, beside the items' (PA.ITEM_BOOK holds those)
+REST = "_all"                            # the whole rule's hold (ext "rest"); the items' are ext "holds"
+HOLDS_KEEP, NO_KEEP = 12, 12
+NO_DAYS, NO_MINUTES = 7, 60              # a refused pair (artifact, display) waits both
 # the place each trait would show its treasures in; the hall where all eat is a war-hold's
 TASTE = {"TEMPLE": ("piety",), "INN_TAVERN": ("outsiders",), "LIBRARY": ("engineering",), "GUILDHALL": ("deference",),
          "DiningHall": ("militarism", "grandeur"), "MeetingHall": ("militarism", "grandeur")}
@@ -79,11 +81,12 @@ def taste(room: dict, traits) -> float:
 
 def rooms_for(a: dict, cfg: dict, traits) -> tuple[list, bool]:
     """(the rooms fit to show in, best first; whether they are shut in by doors)."""
-    rooms, shut = PA.artifact_rooms(a, cfg), True
-    if not rooms and opt(cfg, "artifacts_open_halls"):
+    rooms = [r for r in PA.artifact_rooms(a, dict(cfg, artifact_display_need_doors=True)) if not r.get("unread")]
+    shut = True
+    if not rooms and (opt(cfg, "artifacts_open_halls") or not cfg.get("artifact_display_need_doors", True)):
         shut = False
         rooms = [r for r in PA.artifact_rooms(a, dict(cfg, artifact_display_need_doors=False))
-                 if r.get("visitors") is False and not r.get("outside")]
+                 if r.get("visitors") is False and r.get("outside") is False and not r.get("unread")]
     rooms.sort(key=lambda r: (bool(r.get("visitors")), bool(r.get("outside")), -taste(r, traits),
                               int(r.get("displays") or 0), r["zone_id"]))
     return rooms, shut
@@ -99,7 +102,26 @@ def _name(r) -> str:
 
 
 def _danger(s) -> bool:
-    return _d(s).get("civ_alert") is True
+    """The alarm is on, or could not be read."""
+    s = _d(s)
+    return s.get("civ_alert") is not False or "civ_alert" in (s.get("_errors") or ())
+
+
+def _holds(memory) -> dict:
+    return ext(memory).setdefault("holds", {})
+
+
+def _pair(item, building) -> str:
+    return f"{item}:{building}"
+
+
+def _refused(st, s, item, building) -> bool:
+    from planner_switch import wall_now
+    rec = _d(_d(st.get("no")).get(_pair(item, building)))
+    if not rec:
+        return False
+    now, at, wu = abs_tick(s), rec.get("at"), rec.get("wu")
+    return (0 <= now - at < NO_DAYS * TICKS_PER_DAY) or wu is None or 0 <= wall_now(s) - wu < 60 * NO_MINUTES
 
 
 # --- the job followed --------------------------------------------------------------------
@@ -112,18 +134,24 @@ def note_cycle(s: dict, memory, cfg) -> list:
     """The assignment under way judged by the report alone, and what comes next (job["do"])."""
     from planner_switch import wall_now
     st, a, now = ext(memory), _d(_d(s).get("artifacts")), abs_tick(s)
+    job = st.get("job") if isinstance(st.get("job"), dict) else None
+    if job is not None:
+        job.pop("do", None)                             # decided anew from this report, or not at all
+    for rec in _d(st.get("no")).values():               # record() has no wall clock of the cycle's
+        if rec.get("wu") is None:
+            rec["wu"] = wall_now(s)
     if not a or not isinstance(now, int):
         return []                                       # nothing read: nothing known
     out: list = []
     rows = {r["item_id"]: r for r in _rows(s)}
-    job = st.get("job") if isinstance(st.get("job"), dict) else None
     if job is None:                                     # an assignment of the AI's with no record here (a lost memory)
         mine = {d.get("id") for d in _l(a.get("displays")) if isinstance(d, dict) and d.get("ai")}
-        r = next((r for r in rows.values() if r.get("state") == "loose" and r.get("assigned") in mine), None)
+        r = next((r for r in rows.values() if r.get("state") == "loose" and r.get("assigned") in mine
+                  and r.get("assigned_by_ai") is True), None)
         if r is None:
             return out
         job = st["job"] = {"item": r["item_id"], "b": r["assigned"], "at": now, "wu": wall_now(s), "name": _name(r)}
-    if job.get("wu") is None:                           # record() has no wall clock of the cycle's
+    if job.get("wu") is None:
         job["wu"] = wall_now(s)
     if job["at"] > now:                                 # an older save loaded
         job.update(at=now, wu=wall_now(s))
@@ -136,15 +164,18 @@ def note_cycle(s: dict, memory, cfg) -> list:
         st["shown"] = int(st.get("shown") or 0) + 1
         st["fails"] = 0
         st.pop("job")
-        PA._item_book(memory).pop(REST, None)
+        st.pop("rest", None)
         _line(st, what="shown", item=job["item"], building=job["b"], artifact=name, from_bin=job.get("bin") is not None,
               taken_out=bool(job.get("took")), days=round((now - job["at"]) / TICKS_PER_DAY, 1))
         return [f"artifacts: {name} is on display"]
-    if job.get("undone") or r is None:                  # taken back (or gone from the map): held, the next one's turn
+    if job.get("undone") and r is not None and r.get("assigned") == job["b"]:
+        job.pop("undone")                               # said undone, still standing: waited for and asked again
+        job.update(at=now, wu=wall_now(s))
+    if job.get("undone"):                               # taken back: held, the next one's turn
         st.pop("job")
         st["fails"] = int(st.get("fails") or 0) + 1
         why = "never shown, taken out of its bin too" if job.get("took") else "never shown"
-        PA.hold_item(memory, s, job["item"], "streak", why)
+        PA.hold_item(memory, s, job["item"], "streak", why, _holds(memory), HOLDS_KEEP)
         _line(st, what="given up", item=job["item"], building=job["b"], artifact=name, why=why,
               state=_d(r).get("state") or "not on the map", why_not=_l(_d(r).get("why_not"))[:4])
         out.append(f"artifacts: {name} would not go on display ({why}); it waits a week at least")
@@ -156,9 +187,10 @@ def note_cycle(s: dict, memory, cfg) -> list:
     if _danger(s):                                      # everyone is inside: the wait starts anew
         job.update(at=now, wu=wall_now(s))
         return out
-    loose = r.get("state") == "loose"
+    state = _d(r).get("state") or "not listed"          # no row (a cut list, off the map): the game is asked by unshow
+    loose = state == "loose"
     if not loose and not job.get("held"):               # a hauler has it: the wait starts anew, once
-        job.update(at=now, wu=wall_now(s), held=r.get("state"))
+        job.update(at=now, wu=wall_now(s), held=state)
         return out
     if (now - job["at"] < opt(cfg, "artifacts_wait_days") * TICKS_PER_DAY
             or 0 <= wall_now(s) - job["wu"] < 60 * opt(cfg, "artifacts_wait_minutes")):
@@ -169,9 +201,9 @@ def note_cycle(s: dict, memory, cfg) -> list:
 
 def rest(memory, s, cfg) -> None:
     from planner_switch import wall_now
-    PA._item_book(memory)[REST] = {"tu": abs_tick(s) + opt(cfg, "artifacts_rest_days") * TICKS_PER_DAY,
+    ext(memory)["rest"] = {REST: {"tu": abs_tick(s) + opt(cfg, "artifacts_rest_days") * TICKS_PER_DAY,
                                    "wu": wall_now(s) + 60.0 * opt(cfg, "artifacts_rest_minutes"), "n": 1, "k": "streak",
-                                   "why": "none ever shown", "at": abs_tick(s)}
+                                   "why": "none ever shown", "at": abs_tick(s)}}
 
 
 def record(action, reply, memory, now) -> None:
@@ -184,11 +216,11 @@ def record(action, reply, memory, now) -> None:
         if ok:
             st["job"] = {"item": a.get("item_id"), "b": a.get("building_id"), "at": now, "wu": None,
                          "name": game_text(r.get("name") or "an artifact", 40), "bin": r.get("in_container")}
-        else:                                           # refused: tried again on a later day, others first
+        else:                                           # refused: this pair waits, another display or artifact first
             book = st.setdefault("no", {})
-            book[str(a.get("item_id"))] = now
-            while len(book) > 12:
-                del book[min(book, key=book.get)]
+            book[_pair(a.get("item_id"), a.get("building_id"))] = {"at": now, "wu": None}
+            while len(book) > NO_KEEP:
+                del book[min(book, key=lambda k: book[k]["at"])]
         return
     job = st.get("job")
     if not isinstance(job, dict) or job.get("item") != a.get("item_id"):
@@ -199,8 +231,10 @@ def record(action, reply, memory, now) -> None:
         job.update(at=now, wu=None)
     elif ok and r.get("shown"):
         job.update(at=now)                              # it is there after all: the next report says so
-    else:                                               # refused too: another job or the player has it; let go
-        job.update(at=now, undone=1)
+    elif ok or r.get("gone") is True:                   # taken back, or no longer the AI's: the next report confirms
+        job.update(at=now, wu=None, undone=1)
+    else:                                               # refused (another job holds it): asked again after the wait
+        job.update(at=now, wu=None)
 
 
 # --- the rule ----------------------------------------------------------------------------
@@ -212,25 +246,25 @@ def show_rule(s, ctx, proposals, notes) -> None:
         return
     st = ext(memory)
     job = st.get("job")
+    if _danger(s):
+        return
     if isinstance(job, dict):
         name = job.get("name") or "an artifact"
         if job.get("do") == "takeout":
-            proposals.append(Proposal("artifact_takeout", {"type": "takeout_artifact", "item_id": job["item"]},
+            proposals.append(Proposal("artifact_takeout", {"type": "takeout_artifact", "item_id": job["item"],
+                                                              "building_id": job["b"]},
                                       f"no hauler fetched {name} from its bin for its display: laid on the floor "
                                       "beside it", 7))
         elif job.get("do") == "unshow":
-            proposals.append(Proposal("artifact_unshow", {"type": "unshow_artifact", "item_id": job["item"]},
+            proposals.append(Proposal("artifact_unshow", {"type": "unshow_artifact", "item_id": job["item"],
+                                                             "building_id": job["b"]},
                                       f"{name} never reached its display: the assignment is taken back", 7))
         return                                          # one at a time
-    if _danger(s) or PA.item_held(memory, s, REST) is not None:
+    if PA.item_held(memory, s, REST, _d(st.get("rest"))) is not None:
         return
-    now = ctx.now
-    no = _d(st.get("no"))
     loose = [r for r in _rows(s) if r.get("state") == "loose" and r.get("assigned") is None
              and not any(c in ("unreachable", "near_danger", "written") for c in _l(r.get("why_not")))
-             and PA.item_held(memory, s, r["item_id"]) is None
-             and not (isinstance(no.get(str(r["item_id"])), int)
-                      and 0 <= now - no[str(r["item_id"])] < 7 * TICKS_PER_DAY)]
+             and PA.item_held(memory, s, r["item_id"], _holds(memory)) is None]
     if not loose:
         return
     rooms, shut = rooms_for(a, cfg, traits)
@@ -247,8 +281,13 @@ def show_rule(s, ctx, proposals, notes) -> None:
             and d.get("zone_id") in ok]
     left = sorted((d for d in mine if d.get("built") and int(d.get("items") or 0) < PA._holds(d, cfg)),
                   key=lambda d: (ok[d["zone_id"]], int(d.get("items") or 0), d["id"]))
+    ids = {d["id"] for d in mine}
+    proved = bool(st.get("shown")) or any(r.get("state") == "displayed" and r.get("building_id") in ids for r in _rows(s))
     if left:
-        d, art = left[0], loose[0]
+        pair = next(((d, r) for r in loose for d in left if not _refused(st, s, r["item_id"], d["id"])), None)
+        if pair is None:
+            return                                      # each refused lately: they wait
+        d, art = pair
         room = rooms[ok[d["zone_id"]]]
         why = f"{_name(art)} goes on display in the {PA.display_room(room)}" + (" (behind doors)" if shut else "")
         if art.get("in_container") is not None or "in_container" in _l(art.get("why_not")):
@@ -260,7 +299,7 @@ def show_rule(s, ctx, proposals, notes) -> None:
         return
     if any(not d.get("built") for d in mine):
         return                                          # one is being built
-    if mine and not st.get("shown"):
+    if mine and not proved:
         return                                          # one full display and none ever shown: no second one yet
     room, free = rooms[0], _d(a.get("free"))
     proud = _num(_d(traits).get("grandeur")) > 0 or _num(_d(traits).get("caution")) >= 50
@@ -273,7 +312,7 @@ def show_rule(s, ctx, proposals, notes) -> None:
         return
     if queued(s, {"stone_pedestal"}) or stone_short(s, cfg["artifact_pedestal_stone_min"]):
         return
-    n = max(1, min(cfg["artifact_pedestals_max"], len(loose))) if st.get("shown") else 1     # one, until one works
+    n = max(1, min(cfg["artifact_pedestals_max"], len(loose))) if proved else 1     # one, until one works
     proposals.append(Proposal("artifact_pedestals", {"type": "work_order", "recipe": "stone_pedestal", "amount": n},
                               f"{len(loose)} of the fort's artifacts wait in store and no pedestal is free: "
                               "make stone pedestals to show them on", 8, True))
