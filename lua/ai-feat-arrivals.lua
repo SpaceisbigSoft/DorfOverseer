@@ -59,10 +59,7 @@ local function is(name, u)
     return ok and v == true
 end
 
-local function now_tick()
-    local ok, t = pcall(U.abs_tick)
-    return ok and t or nil
-end
+local function now_tick() return U.now_tick(nil) end
 
 local function short(e) return tostring(e):sub(1, 160) end
 
