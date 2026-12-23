@@ -26,7 +26,7 @@ import time
 from collections import deque
 from pathlib import Path
 
-from util import as_dict as _d
+from util import as_dict as _d, as_list as _l
 
 SCHEMA = 1
 FILE = "thinking.json"
@@ -49,10 +49,6 @@ def reset() -> None:
 
 
 reset()
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
 
 
 def _n(v):
