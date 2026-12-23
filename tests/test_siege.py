@@ -34,8 +34,6 @@ from lua_modules_util import module_src, split_src  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, Proposal, plan  # noqa: E402
-from planner_core import PLANNER_CONFIG as _PC  # noqa: E402
-_PC["muster_on"] = False      # who is sent and why; that they gather first: tests/test_106_muster.py
 import planner_siege as PS  # noqa: E402
 import digest  # noqa: E402
 
