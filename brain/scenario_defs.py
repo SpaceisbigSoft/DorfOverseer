@@ -69,7 +69,7 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("were_visitor", {}), "when": {"phase": [21, 24]}, "days": 12,
         "rule": {"kind": "were", "deaths_max": 1, "moons_min": 1}},
     "stranded": {
-        "about": "three citizens outside with every surface gate shut: all in within three days",
+        "about": "three citizens outside with every surface gate shut: in, or free to walk in, within three days",
         "stage": ("strand", {"count": 3}), "when": {"day": 1}, "days": 5,
         "rule": {"kind": "strand", "inside_days": 3, "shut_days": 1, "deaths_max": 0}},
     "mood": {
@@ -127,6 +127,7 @@ class Track:
         self.new_turned: set = set()
         self.beyond_ever = False
         self.came_in: dict[int, int] = {}
+        self.way_open: dict[int, int] = {}
         self.shut_with_out = False
         self.max_gap = 0
         self.moons = 0                         # full moons gone by since the staging
@@ -230,6 +231,10 @@ class Track:
                     self.over[i] = how
                 else:
                     del self.over[i]
+            if self.rule["kind"] == "strand" and self.shut_with_out and r.get("reach") is True \
+                    and r.get("outside") is True and i not in self.way_open:
+                self.way_open[i] = t
+                self.note("free to walk in", id=i, name=r.get("name"))
             if self.rule["kind"] == "strand" and r.get("outside") is False and self.shut_with_out:
                 if i not in self.came_in:
                     self.came_in[i] = t
@@ -243,7 +248,11 @@ class Track:
             self.step("sealed", t)
 
     def _gates(self, f: dict, t: int) -> None:
-        if f.get("alarm") is True:
+        # (0.106.4) the game's own note of when it first sounded: these looks are 300 ticks apart
+        at = abs_tick(f["alarm_at"]) if isinstance(f.get("alarm_at"), dict) else None
+        if at is not None and self.start <= at <= t:
+            self.step("alarm", at)
+        elif f.get("alarm") is True:
             self.step("alarm", t)
         shut = shut_ids(f)
         if shut is not None and self.base_shut is not None:
@@ -377,7 +386,16 @@ def _strand(tr: Track, rule: dict, final: bool):
         return "pass", [f"all {len(tr.staged)} came in, the last after "
                         f"{tr.day(max(tr.came_in.values()))} days"]
     if tr.now > due or final:
-        return "fail", [f"{len(left)} still outside after {rule['inside_days']} days"]
+        # (0.106.4) out by choice, the way home open (the gate opened, one walk group with
+        # the fort's inside): nobody is stranded. 23 Dec: the doctor stayed out
+        rows = {r.get("id"): r for r in as_list(tr.last.get("staged"))}
+        shut = shut_ids(tr.last)
+        free = [i for i in left if tr.way_open.get(i, float("inf")) <= due and (rows.get(i) or {}).get("reach") is True
+                and (rows.get(i) or {}).get("dead") is not True]
+        if len(free) == len(left) and shut is not None and not (shut & set(as_list(tr.staged_reply.get("entrances")))):
+            return "pass", [f"the way in was open to all {len(tr.staged)} in time ({len(left)} still out by choice)"]
+        return "fail", [f"{len(left) - len(free)} still outside with no way in after {rule['inside_days']} days"
+                        if len(free) < len(left) else "a gate was shut again with somebody out"]
     return None
 
 
