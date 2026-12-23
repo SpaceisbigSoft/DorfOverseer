@@ -54,10 +54,6 @@ def key(name) -> str:
     return re.split(r'\s*"|,', str(name or ""))[0].strip()
 
 
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
-
-
 def tick_of(d) -> int | None:
     """The absolute game tick of an event or a journal row's date."""
     if not isinstance(d, dict):

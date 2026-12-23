@@ -856,8 +856,8 @@ end
 MOOD_SHOP_KEYS = {Smelter = 'es', MetalsmithsForge = 'wf', Jewelers = 'wj', Leatherworks = 'we',
                   Clothiers = 'wk', GlassFurnace = 'eg', Craftsdwarfs = 'wr', Carpenters = 'wc',
                   Masons = 'wm', Bowyers = 'wb', Mechanics = 'wt', Butchers = 'wu', Tanners = 'wn',
-                  Loom = 'wo'}
-local MOOD_SHOP_TYPES = {Smelter = 'Smelter', GlassFurnace = 'GlassFurnace'}   -- furnaces; the rest workshops
+                  Loom = 'wo', Still = 'wl', Kitchen = 'wz', Farmers = 'ww', WoodFurnace = 'ew'}
+local MOOD_SHOP_TYPES = {Smelter = 'Smelter', GlassFurnace = 'GlassFurnace', WoodFurnace = 'WoodFurnace'}   -- furnaces; the rest workshops
 
 local function shop_unfinished(kind)
     local n = 0
