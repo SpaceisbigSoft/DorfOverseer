@@ -217,7 +217,10 @@ def _water_zone_rule(s: dict, proposals: list, notes: list, cfg: dict | None = N
     # half-month of autumn (planner_ice retires the ones there): underground
     # or cavern water only
     if _ice_now(s, None, cfg):
-        bodies = [b for b in bodies if b.get("underground") or b.get("kind") == "cavern"]
+        # (0.106.2) the near survey's rows name underground water by kind alone
+        # ("pool"; only the whole map's rows carry `underground`): fort B, 23 Dec,
+        # a pool 10 tiles off was passed over for a cavern lake never opened
+        bodies = [b for b in bodies if b.get("underground") or b.get("kind") in ("pool", "cavern")]
     # (0.105.7 review) the nearest first (the survey's distance, levels
     # counted double), fresh before stagnant; not surface-always-first
     # (K48-K4b, A4 15) cavern water after any other (the docstring's order; it
