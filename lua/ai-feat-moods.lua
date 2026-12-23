@@ -151,6 +151,23 @@ local function near_gates()
     return ok and b or nil, ok
 end
 
+-- (cross round) A woodcutter the leash let go for scarce wood (lua/ai-feat-arrivals.lua):
+-- an adult cutter on its list, in no burrow now, no full moon curfew: the trees
+-- farther out can be felled. Not read: nobody.
+local function cutter_free()
+    local ok, yes = pcall(function()
+        local a = reqscript('ai-feat-arrivals').report()
+        if a.leash.on ~= true or a.leash.wood ~= true or a.moon.on ~= false then return false end
+        for _, id in ipairs(a.leash.exempt or {}) do
+            local u = df.unit.find(id)
+            if u and #u.burrows == 0 and u.status.labors[df.unit_labor.CUTWOOD] == true
+                    and not dfhack.units.isDead(u) then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 local function alarm_down()
     local ok, idx = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
     return ok and idx == 0
@@ -181,16 +198,17 @@ function act_fell(a)
     end
     local b, read = near_gates()
     if not read then return {ok = false, rejected = true, error = 'mood_fell: the burrows could not be read'} end
-    local rows = {}
+    local rows, free = {}, b ~= nil and cutter_free()
     for _, t in ipairs(trees) do
         local kept = true                -- surface work kept near the gates: no tree farther out
         if b then
             local oki, inside = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(t.x, t.y, t.z))
             kept = oki and inside == true
         end
-        if kept then table.insert(rows, {t = t, d = math.abs(t.x - x) + math.abs(t.y - y) + 3 * math.abs(t.z - z)}) end
+        if kept or free then table.insert(rows, {t = t, out = kept and 0 or 1, d = math.abs(t.x - x) + math.abs(t.y - y) + 3 * math.abs(t.z - z)}) end
     end
     table.sort(rows, function(p, q)
+        if p.out ~= q.out then return p.out < q.out end          -- near the gates first
         if p.d ~= q.d then return p.d < q.d end
         if p.t.x ~= q.t.x then return p.t.x < q.t.x end
         return p.t.y < q.t.y
