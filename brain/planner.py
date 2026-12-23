@@ -95,6 +95,7 @@ from planner_wells import _winter_water_rule  # noqa: E402  (r1 g3) water that w
 from planner_wellsafe import _well_safety_rule  # noqa: E402  (0.105.47) cavern wells made safe, the stranded under one let out
 from planner_recovery import _migrants_rule, note_recovery, recovery_apply  # noqa: E402  (0.105.46, I4) collapse recovery
 import planner_refusal_streak as refusal_streak  # noqa: E402  (r5 p3) repeated refusals backed off
+import planner_firstyear as firstyear  # noqa: E402,F401  (0.107) the first year (planner_record asks it which refusals pass)
 from planner_outside import _drought_rule, note_outside  # noqa: E402  (r2 h9) the migrant drought, a caravan that never left
 from planner_growth import note_pop_cap  # noqa: E402  (r2 h9) the population cap's hold booked
 from planner_visitors import note_residency  # noqa: E402  (r2 h9) petitions to stay first seen
