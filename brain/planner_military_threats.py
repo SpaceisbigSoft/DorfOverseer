@@ -44,10 +44,11 @@ GREAT_FLIER = 1.5
 # (0.106) DWARF_SIZE is NOT a dwarf's size as the game counts it (~6,000, a
 # tenth of the raws): it is the size that scores BASE_DWARF, and it stays, by
 # the 5 Dec run's 62 squad fights. As it is a goblin scores ~3.2, against 2.5
-# for the average armed soldier: 49 targets killed, and the only soldiers lost
-# below 2x were an unarmed squad's. At 6,000 a goblin scored 10 (four
-# soldiers): six forts of 52-62 soldiers would hide from 11-24 goblins, and
-# no lost fight would have been called (tests/test_106_muster.py).
+# for the average armed soldier: the fort killed 49 of the 62 targets, and the
+# only deaths at odds below 2x were a squad's with one weapon among ten (the
+# muster keeps that one home). At 6,000 a goblin would score 10 (four
+# soldiers): six forts of 52-62 soldiers would hide from 11-24 goblins. No
+# goblin siege was in that run (tests/test_106_muster.py).
 DWARF_SIZE = 60000
 BASE_DWARF = GREAT_BASE + 2.0
 SMALL_FLOOR = 0.3
