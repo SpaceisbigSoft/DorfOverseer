@@ -1042,9 +1042,17 @@ function cover_cut_off(b)
     end)
     if not ok or not any then return 0, 0 end
     local added, people, how, spots = 0, 0, {}, nil
+    -- (0.106.2) whoever a gate was just opened for walks in: no patch (ai-gates-stuck call_in)
+    local okl, let_in = pcall(function() return reqscript('ai-gates').GATES.let_in end)
+    let_in = okl and type(let_in) == 'table' and let_in or {}
+    local function called(u)
+        local t = u.id and let_in[u.id]
+        local left = t and t - U.abs_tick()
+        return left and left > 0 and left <= 1200
+    end
     for _, u in ipairs(dfhack.units.getCitizens()) do
         local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-        if okg and g and g > 0 and not groups[g] then
+        if okg and g and g > 0 and not groups[g] and not called(u) then
             people = people + 1
             -- (item19) and a drink source of theirs, else free to roam (ai-society-burrows cut_off_drink)
             if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end
