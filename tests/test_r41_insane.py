@@ -607,8 +607,11 @@ def _():
     s = state({"list": [], "at_risk": [{"id": 9, "name": "Far", "longterm": 40000, "stress": "miserable",
                                         "bedroom": False}]}, noble_rooms={"free": {"bedroom": 1}})
     props = []
-    PS._stress_care(s, PLANNER_CONFIG, [], props, Memory())
+    PS._stress_care(s, dict(PLANNER_CONFIG, homes_stress=False), [], props, Memory())
     assert props == [], props
+    # (0.106 homes) near breaking from 20,000 on (homes_risk_longterm)
+    PS._stress_care(s, dict(PLANNER_CONFIG, homes_on=True, homes_stress=True), [], props, Memory())
+    assert [p.action["unit_id"] for p in props] == [9], props
 
 
 @test("brain: the near-breaking said with what the AI does; plan() sends the guard through select()")

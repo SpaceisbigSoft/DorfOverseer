@@ -35,6 +35,7 @@ from planner_core import abs_tick, reachable_threats, thief_ids, thief_rows, cro
 from planner_threats import lone_sneaker  # noqa: E402
 from planner_visitors import _location_access_rule, note_locations  # noqa: E402
 
+PLANNER_CONFIG["homes_citizens_only"] = False   # (0.106 homes) the closings by cause alone; citizens only in every fort: test_106_homes
 CFG = dict(PLANNER_CONFIG)
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 ON = {"type": "civ_alert", "on": True}

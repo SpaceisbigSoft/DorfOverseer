@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 import planner  # noqa: E402
 from planner import (PLANNER_CONFIG, Memory, effective_config, factor, game_day, note_cycle,  # noqa: E402
                      plan, record, select, abs_tick, TICKS_PER_DAY)
+PLANNER_CONFIG["homes_citizens_only"] = False   # (0.106 homes) the closings by cause alone; citizens only in every fort: test_106_homes
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 

@@ -915,8 +915,23 @@ def note_locations(s: dict, memory, cfg: dict) -> None:
     if not locs:
         return
     mine = [i for i in (memory.locations_closed or []) if isinstance(i, int)]
-    yours = {e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" in e["flags"]
+    # (0.106 homes) one made citizens-only: opened to residents again is yours too; with that
+    # rule off, one that lets residents in as it did before is as you had it
+    from planner_comfort import access_book, on
+    acc, ours = access_book(memory), on(cfg, "homes_citizens_only")
+    yours = {e["id"] for e in locs if e["id"] in mine
+             and ("VISITORS_ALLOWED" in e["flags"]
+                  or (ours and str(e["id"]) in acc and "NON_CITIZENS_ALLOWED" in e["flags"]))
              and not location_stale(s, memory, cfg, e["id"])}
+    for e in locs:
+        was = acc.get(str(e["id"]))
+        if was and e["id"] in yours:
+            del acc[str(e["id"])]
+        elif was and not ours and not location_stale(s, memory, cfg, e["id"]) \
+                and ("NON_CITIZENS_ALLOWED" in e["flags"]) == was[1]:
+            del acc[str(e["id"])]
+            if not was[0]:                  # visitors were shut out by you: not the AI's to open
+                memory.locations_closed = mine = [i for i in mine if i != e["id"]]
     if yours:
         memory.locations_closed = [i for i in mine if i not in yours]
         memory.locations_yours = sorted(set(memory.locations_yours or []) | yours)
@@ -984,14 +999,18 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
         return
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     closed = outsider_orders(traits)["closed"]
+    # (0.106 homes; the player, 26 Nov 20:32, in place of "libraries open") citizens only in
+    # every fort: a location you opened again stays yours, but for a theft since (the lockout)
+    from planner_comfort import access_book, on
+    ours = on(cfg, "homes_citizens_only")
     lock = None if closed else heist_lockout(s, memory, cfg)
     was = dict(memory.visitor_shut) if isinstance(getattr(memory, "visitor_shut", None), dict) else {}
     was = was if isinstance(was.get("until"), int) else {}
-    swamp = None if closed else visitor_shut(s, memory, cfg)
-    wary = None if closed else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
-    claimed = None if closed else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
+    swamp = None if closed or ours else visitor_shut(s, memory, cfg)
+    wary = None if closed or ours else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
+    claimed = None if closed or ours else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
     danger = None if closed else visitor_danger(s, memory, cfg)    # (item6) the library's one reason
-    lib_shut = bool(closed or danger)
+    lib_shut = bool(closed or ours or danger)
     now = abs_tick(s)
     mine = [i for i in (memory.locations_closed or []) if isinstance(i, int)]
     # (item6) a library the AI shut, opened again unless the fort keeps to itself or a killer visitor holds
@@ -1002,8 +1021,26 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     # note_locations; one that reads open in a report older than the AI's own
     # shut is that old report: neither yours nor shut again
     stale = {i for i in mine if location_stale(s, memory, cfg, i)}
-    yours = {e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" in e["flags"] and e["id"] not in stale}
-    if closed or lock or swamp or wary or claimed:
+    acc = access_book(memory)
+    yours = {e["id"] for e in locs if e["id"] in mine and e["id"] not in stale
+             and ("VISITORS_ALLOWED" in e["flags"]
+                  or (ours and str(e["id"]) in acc and "NON_CITIZENS_ALLOWED" in e["flags"]))}
+    if not ours:
+        # (0.106 homes) the rule switched off: each location lets in again exactly whom it did
+        # (visitors not while a cause above still shuts them out)
+        cause = bool(closed or lock or swamp or wary or claimed)
+        back = [(e["id"], bool(acc[str(e["id"])][0] and not cause)) for e in locs
+                if str(e["id"]) in acc and acc[str(e["id"])][1] and e["id"] in mine and e["id"] not in stale
+                and "NON_CITIZENS_ALLOWED" not in e["flags"]]
+        if back:
+            vis = back[0][1]
+            ids = [i for i, v in back if v == vis]
+            proposals.append(Proposal("location_access", {"type": "location_access", "ids": ids, "visitors": vis,
+                                                          "non_citizens": True},
+                                      f"locations are no longer for citizens only: {_location_words(locs, set(ids))} "
+                                      f"let residents{' and visitors' if vis else ''} in again, as before", 6))
+            return
+    if closed or ours or lock or swamp or wary or claimed:
         # (review) one the AI shut and you opened again is yours: forgotten, never shut again
         left_open = set(memory.locations_yours or []) | yours
         if lock and not closed:
@@ -1012,7 +1049,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
             # y251 and stayed open through every theft; only the guildhall shut, and
             # three tavern fights followed (~26 visitors drawn in)
             left_open -= {i for i in left_open if i not in yours and yours_since(memory, i) < lock[0]}
-        shut = [e["id"] for e in locs if e.get("type") in CLOSABLE_LOCATIONS and "VISITORS_ALLOWED" in e["flags"]
+        let_in = {"VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"} if ours else {"VISITORS_ALLOWED"}
+        shut = [e["id"] for e in locs if e.get("type") in CLOSABLE_LOCATIONS and let_in & set(e["flags"])
                 and e["id"] not in left_open and e["id"] not in stale
                 and (lib_shut or e.get("type") not in LIBRARY_OPEN)]
         lock_left = (heist_lockout_days(s, cfg) - (now - lock[0]) // TICKS_PER_DAY) if lock else 0
@@ -1047,6 +1085,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
         if shut:
             if closed:
                 why = f"this fort keeps to itself (Outsiders {traits.get('outsiders', 0)})"
+            elif ours and not lock:
+                why = "taverns, temples and libraries are for the citizens (artifact hunters, spies and hidden weres come as visitors)"
             elif lock and lock_left >= max(swamp_left, wary_left):
                 why = (f"a thief or a violent visitor ({lock[1]}) struck: visitors kept out "
                        f"for {max(1, lock_left)} more day(s) (thieves came as guests)")
@@ -1063,15 +1103,20 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
                        f"meetings; {swamp.get('unheard')} citizens couldn't lodge a complaint): visitors kept "
                        f"out for {max(1, swamp_left)} day(s) so the citizens are heard")
             action = {"type": "location_access", "ids": shut, "visitors": False}
+            if ours:                 # DF's "citizens only": residents out too
+                action["non_citizens"] = False
+                action["ours"] = [i for i in shut if i in mine]
             if swamp and swamp.get("new") and not closed:
                 # (0.105.26) the mayor's rest, kept by record() when the shut goes through
                 action["visitor_shut"] = {k: v for k, v in swamp.items() if k != "new"}
             proposals.append(Proposal("location_access", action,
                                       f"{why}: {_location_words(locs, set(shut))} ({len(shut)} location(s)) "
-                                      "closed to visitors (residents still welcome)",
+                                      + ("for the citizens only" if ours else
+                                         "closed to visitors (residents still welcome)"),
                                       3 if lock or wary or claimed else 5 if swamp and not closed else 6))
         return
-    reopen = [e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" not in e["flags"]]
+    reopen = [e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" not in e["flags"]
+              and acc.get(str(e["id"]), [True])[0]]
     if not reopen:
         return                                    # (0.105.26) nothing held: note_locations forgets the mayor's rest
     rules_ = player_rules(s) if isinstance(s.get("settings"), dict) else {}
