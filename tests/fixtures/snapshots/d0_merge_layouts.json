@@ -1,4 +1,7 @@
 {
+ "{\"asked\": {\"badly\": 31, \"temples\": 1}, \"by_need\": \"prayer\", \"kind\": \"temple\", \"size\": \"shrine\", \"style\": {\"spacing\": -30}, \"type\": \"start_project\"}": "sha256:7c044b510d3694e5dfdc7814",
+ "{\"asked\": {\"badly\": 31, \"temples\": 1}, \"by_need\": \"prayer\", \"kind\": \"temple\", \"size\": \"shrine\", \"style\": {\"spacing\": -60}, \"type\": \"start_project\"}": "sha256:7c044b510d3694e5dfdc7814",
+ "{\"asked\": {\"badly\": 31, \"temples\": 1}, \"by_need\": \"prayer\", \"kind\": \"temple\", \"size\": \"shrine\", \"type\": \"start_project\"}": "sha256:7c044b510d3694e5dfdc7814",
  "{\"beds\": 13, \"kind\": \"hospital\", \"style\": {\"spacing\": -30}, \"type\": \"start_project\", \"urgent\": true}": "sha256:d48fced8887d5d23b43572b4",
  "{\"beds\": 13, \"kind\": \"hospital\", \"style\": {\"spacing\": -60}, \"type\": \"start_project\", \"urgent\": true}": "sha256:d48fced8887d5d23b43572b4",
  "{\"beds\": 13, \"kind\": \"hospital\", \"type\": \"start_project\", \"urgent\": true}": "sha256:d48fced8887d5d23b43572b4",
