@@ -509,6 +509,11 @@ def _():
     props, notes = [], []
     W._contact_rule(s3, CFG, props, notes, m)
     assert [p.rule for p in props] == ["contact"], notes
+    W.note_contact_sent(p, {"ok": True, "sending": True}, s3, m)      # sent again, its outcome not in the report yet: once
+    s3["date"]["tick"] += 100
+    props = []
+    W._contact_rule(s3, CFG, props, [], m)
+    assert props == [], props
     # the book's "gave up" for a stop on Mission details is taken back
     m = Memory()
     m.world_seen = {"contacts": {"sites": {"9": {"st": "failed", "tries": 3, "k": "initial", "ot": now - 5 * day, "t": now - 5 * day,
