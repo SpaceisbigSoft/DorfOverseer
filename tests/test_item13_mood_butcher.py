@@ -234,7 +234,7 @@ def _():
     act = bridge_part_src("ai-bridge-actions")
     i = act.index("function act_slaughter_one")
     body = act[i:act.index("\nend\n", i)]
-    assert "if reach(u) then marked = marked + 1 else stuck = stuck + 1 end" in body
+    assert "if not reach(u) then stuck = stuck + 1" in body and "then marked = marked + 1 end" in body
     assert "if not reach(u) then return false end" in body
     assert "H.kept_save(kind, ids)" in body
     sup = (LUA / "ai-bridge-report-supplies.lua").read_text(encoding="utf-8")

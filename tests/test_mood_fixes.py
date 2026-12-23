@@ -87,7 +87,7 @@ def _():
     sl = [p for p in mood_props(props) if p.action.get("type") == "slaughter_one"]
     assert len(sl) == 1, [p.action for p in mood_props(props)]
     # (R1 g6) `mood`: the bridge takes any spare animal for a mood
-    assert sl[0].action == {"type": "slaughter_one", "oldest": True, "mood": True, "mood_unit": 5}, sl[0].action
+    assert sl[0].action == {"type": "slaughter_one", "oldest": True, "mood": True, "big": True, "mood_unit": 5}, sl[0].action
     assert "the fort's Beast-friends ban is set aside to save Logem's mood" in sl[0].reason, sl[0].reason
     assert "one animal only" in sl[0].reason, sl[0].reason
     # no "no bone", no contradictory pair
@@ -191,7 +191,8 @@ def _():
     asks = [n for n in notes if "Åblel" in n and "fetched nothing" in n]
     assert len(asks) == 1, asks
     assert "fetched nothing for 8 days" in asks[0] and "1 bone: 3 free (3 in walk)" in asks[0], asks
-    assert any(p.action.get("type") == "mood_free_items" for p in props), [p.action for p in props]
+    # (0.105.152 moods) nothing counted forbidden or dumped: nothing to free, not asked for (it was refused)
+    assert not any(p.action.get("type") == "mood_free_items" for p in props), [p.action for p in props]
     assert PLANNER_CONFIG["mood_stall_days"] == 7
 
 

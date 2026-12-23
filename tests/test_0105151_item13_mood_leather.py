@@ -112,7 +112,10 @@ def _():
     del s["stocks"]["leather_free"]                       # an older bridge
     assert PM.mood_reserve_counts(s)["leather"] == 4
     s["orders"] = [ai_order(625, "leather_waterskin", 2)]
-    room = PM.reserve_room(s, CFG)["leather_quiver"]
+    # (0.105.152 moods) the standing kit keeps 5 from 40 citizens; off, the old reserve
+    import planner_mood_kit as MK
+    assert PM.reserve_room(s, CFG)["leather_quiver"][0] == 4 - 2 - MK.kit_want(s, CFG, "leather", 2)
+    room = PM.reserve_room(s, dict(CFG, moods_on=False))["leather_quiver"]
     assert room[0] == 4 - 2 - CFG["reserve_leather"] and "claimed" in room[1], room
     allowed, held = select([order("arms", "leather_quiver", 2)], s, Memory())
     assert not allowed and any("would use up" in h for h in held), held

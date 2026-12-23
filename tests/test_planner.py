@@ -2780,8 +2780,10 @@ def _():
     assert not any("without claiming" in n for n in notes)
     s["date"]["tick"] += 3 * 1200
     note_cycle(s, mem)
-    _, notes = plan(s, mem)
-    assert any("3 days without claiming" in n for n in notes), notes
+    props, notes = plan(s, mem)
+    # (0.105.152 moods) at the cap too, another is placed on free floor (was: a note only)
+    said = [p.reason for p in props if p.action.get("type") == "place_mood_shop"]
+    assert any("3 days without claiming" in n for n in said), (said, notes)
     s["moods"] = {"list": [mood(workshop="Jewelers", items_have=1, items_needed=3)]}
     _, notes = plan(s, mem)
     assert any("gathering materials (1/3)" in n for n in notes), notes
@@ -6436,7 +6438,7 @@ def _():
     o = [p.action for p in by_rule(props, "mood")]
     assert {"type": "work_order", "recipe": "stone_blocks", "amount": 2} in o, o
     # (0.105.24) a bone: one spare tame animal to the butcher; iron with no iron ore: named
-    assert {"type": "slaughter_one", "oldest": True, "mood": True, "mood_unit": 5} in o, o     # (0.105.30) the oldest, one a mood; (R1 g6) any spare
+    assert {"type": "slaughter_one", "oldest": True, "mood": True, "big": True, "mood_unit": 5} in o, o     # (0.105.30) the oldest, one a mood; (R1 g6) any spare
     assert any("1 bar of iron" in n for n in notes), notes
     # (0.103.8) on day 4 the dwarf may still be fetching it: a note; Needs you from day 7
     assert not any(n.startswith(planner.NEEDS_YOU) and "still lacks" in n for n in notes), notes
@@ -6486,7 +6488,7 @@ def _():
     assert {"type": "mood_free_items", "unit_id": 5, "max": 10} in o, o
     assert not any(a.get("recipe") in ("wooden_bed",) or a.get("type") == "slaughter_one" for a in o), o   # bone freed, log on hand
     first = [p for p in by_rule(props, "mood") if p.action.get("recipe") == "weave_yarn_cloth"][0]
-    assert "the one it is fetching now" in first.reason and first.priority == 1, first
+    assert "the one it is fetching now" in first.reason and first.priority == 0, first   # (0.105.152 moods) the blocker first
     assert not any(n.startswith(planner.NEEDS_YOU) and "Urist" in n for n in notes), notes
     # the rule may act several times a cycle, and again a quarter day on
     allowed, _held = select(props, s, m)
@@ -6775,9 +6777,10 @@ def _():
     assert d and d[0].action["type"] == "trade_deal" and d[0].action["press"] is True, d
     keys = [w["key"] for w in d[0].action["wants"]]
     # (0.105.113 item10) the smelter's pig iron and flux after the steel (metal_trade_wants)
-    assert keys[0] == "BAR:STEEL" and "CLOTH" in keys and "BAR:IRON" not in keys and "WOOD" not in keys \
+    # (0.105.152 moods) the moods' kit (no leather here) before the metal
+    assert keys[:2] == ["SKIN_TANNED", "BAR:STEEL"] and "CLOTH" in keys and "BAR:IRON" not in keys and "WOOD" not in keys \
         and "FOOD" not in keys and "DRINK" not in keys, keys
-    assert d[0].action["wants"][0]["count"] == 30           # 60 wanted, 6 had: capped at 30 a visit
+    assert d[0].action["wants"][1]["count"] == 30           # 60 wanted, 6 had: capped at 30 a visit
     assert not any("open the trade screen" in n for n in notes)
     s["trade"]["screen"]["ready"] = False
     props, notes = plan(s, Memory())
