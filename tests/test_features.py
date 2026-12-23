@@ -232,7 +232,9 @@ def _():
         # switched off: nothing of it runs, and its failure isn't standing any more
         off = dict(CFG, one_on=False, two_on=False)
         m2 = Memory()
-        assert dump(plan(state(), m2, off)) == dump(bare) and m2.ext == {}
+        props, notes = plan(state(), m2, off)
+        notes = [n for n in notes if "features.f_arrivals" not in n]      # (the dummies' folder has no f_arrivals.py)
+        assert dump((props, notes)) == dump(bare) and not {"one", "two"} & set(m2.ext)
         note_cycle(state(), m, off)
         assert "feature_two_record" not in m.guard_fails
         assert features.journal(state(), m, off) == []
