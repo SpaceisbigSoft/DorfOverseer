@@ -66,7 +66,7 @@ def _():
     assert why and "citizen" in why, why
 
 
-@test("never_kill_citizen: an invader, a berserk citizen, a were changed, and a recall pass")
+@test("never_kill_citizen: an invader, a were changed and a recall pass; (0.106) a berserk citizen never")
 def _():
     s = fort()
     s["hazards"]["berserk"] = [{"id": 601}]
@@ -74,7 +74,7 @@ def _():
     s["units"].append({"id": 700})
     m = Memory()
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [900]}, s, m) is None
-    assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [601]}, s, m) is None
+    assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [601]}, s, m)
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [700]}, s, m) is None
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "clear": True}, s, m) is None
 
