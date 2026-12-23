@@ -447,8 +447,8 @@ end
 -- (no invader or great danger in sight, nothing within WIDE): opened now.
 -- The cavern seal's and the lure's stay. Returns how many.
 function lift_restored()
-    local okv, vis = pcall(visible_dangers)
-    if not okv then return 0 end
+    local okv, vis, unread = pcall(visible_dangers)
+    if not okv or ((unread or 0) > 0 and gates_feat()) then return 0 end      -- (0.105.153) unread: the looks decide
     local invaders, great = 0, 0
     for _, d in ipairs(vis) do
         if d.invader then invaders = invaders + 1 end
