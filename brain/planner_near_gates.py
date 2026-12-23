@@ -202,8 +202,8 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
 
 
 def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
-    from features.f_arrivals import curfew_on, leash_wanted, section, settings_step
-    settings_step(s, cfg, proposals)
+    from feature_part import call
+    call("arrivals", "settings_step", None, s, cfg, proposals)
     if not cfg.get("near_gates", True):
         return
     sec = _section(s)
@@ -246,7 +246,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # they are let out, a danger puts it back on at once (the emergency).
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
     from planner_weather import keep_in_active
-    leash = leash_wanted(s, cfg, book, danger, on)
+    leash = call("arrivals", "leash_wanted", "", s, cfg, book, danger, on)
     if (want or leash) and keep_in_active(memory):
         if on:
             sw.decide(False, s, observed=on, emergency=False)
@@ -255,7 +255,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                       "burrow lets them go to it", 2))
             sw.expect("near_gates", {"type": "near_gates", "on": False})
         return
-    if not want and curfew_on(s):
+    # (the game's curfew runs without the feature's Python file: read here then)
+    if not want and call("arrivals", "curfew_on", _d(_d(s.get("arrivals")).get("moon")).get("on") is True, s):
         notes.append("near gates: the full moon's curfew holds the civilians near the gates")
         return
     sw.decide(want or bool(leash), s, observed=on, emergency=True if bad else None)
@@ -279,7 +280,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   "(C's fishers 60-200 tiles out died before they got in)", 1))
         sw.expect("near_gates", {"type": "near_gates", "on": True})
     elif (want and on and isinstance(sec.get("radius"), int) and sec["radius"] > radius
-          and _d(_d(section(s)).get("leash")).get("on") is True):        # only the leash is drawn in
+          and _d(_d(s.get("arrivals")).get("leash")).get("on") is True):        # only the leash is drawn in
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": True, "radius": radius},
                                   f"{names or book.get('who') or 'a great danger'}: the work leash of {sec['radius']} "
                                   f"tiles drawn in to {radius}", 1))

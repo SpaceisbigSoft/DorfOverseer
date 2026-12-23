@@ -169,8 +169,8 @@ def _facts_off(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_o
     after an enemy dead on the first."""
     if not alert_on or any(p.action == ON for p in proposals):
         return ""
-    from features.f_alarm import facts_over
-    over, why = facts_over(s, memory, cfg)
+    from feature_part import call
+    over, why = call("alarm", "facts_over", (False, ""), s, memory, cfg)
     offs = [p for p in proposals if p.action == OFF]
     if not over:
         return why if offs else ""
@@ -228,8 +228,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
 
 
 def _facts_hold(cfg) -> float:
-    from features.f_alarm import CONFIG, _c as conf
-    return conf(cfg, "alarm_facts_hold_s") if isinstance(cfg, dict) else CONFIG["alarm_facts_hold_s"]
+    from feature_part import call
+    return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_facts_hold_s")
 
 
 def _reach_ids(s: dict) -> list:
@@ -597,8 +597,8 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
     if on:
         g.pop("reach_capped", None)
     memory.alarm_gov = g
-    from features.f_alarm import on_change
-    on_change(memory, now, on, reason, wall)       # (0.106) who raised it, what became of them
+    from feature_part import call
+    call("alarm", "on_change", None, memory, now, on, reason, wall)       # (0.106) who raised it, what became of them
 
 
 # --- (0.105.48, K16) a snatcher keeps the civilians in ---------------------------------

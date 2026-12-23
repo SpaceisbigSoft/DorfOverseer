@@ -233,7 +233,6 @@ def _():
         off = dict(CFG, one_on=False, two_on=False)
         m2 = Memory()
         props, notes = plan(state(), m2, off)
-        notes = [n for n in notes if "features.f_arrivals" not in n]      # (the dummies' folder has no f_arrivals.py)
         assert dump((props, notes)) == dump(bare) and not {"one", "two"} & set(m2.ext)
         note_cycle(state(), m, off)
         assert "feature_two_record" not in m.guard_fails
