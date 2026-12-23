@@ -33,7 +33,7 @@ from digest import _d, _l
 from planner_core import Proposal, can_fight
 
 __all__ = ["were_name", "were_threat_rows", "were_beasts", "were_ids", "were_alert", "were_spare_rules",
-           "sealed_were_ids", "held_mad_ids", "live_kills", "done_order", "yield_clears", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
+           "sealed_were_ids", "held_mad_ids", "live_kills", "with_live", "done_order", "yield_clears", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
 
 # DF's readable name of a were in beast form: "<name>, Wereskink",
 # "<name>, Werellama Child", "<name>, Werepanther Bowman"
@@ -167,6 +167,12 @@ def live_kills(s: dict, q: dict) -> list:
     here = {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)} | were_ids(s)
     off = set(_l(q.get("kill_dead"))) | set(_l(q.get("kill_spared")))
     return [x for x in _l(q.get("kill_ids")) if isinstance(x, int) and x in here and x not in off]
+
+
+def with_live(s: dict, q: dict, ids: list) -> list:
+    """(0.107.3) These targets and the ones the squad is on now still about: sent at a lone
+    intruder off a beast among the dwarves, and back at it, a cycle each."""
+    return list(dict.fromkeys(list(ids) + live_kills(s, q)))[:50]
 
 
 def done_order(q: dict) -> bool:

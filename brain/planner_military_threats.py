@@ -658,9 +658,9 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                              "armed first")
         elif weak is not None:
             q = weak
-            from planner_military_squads import _with_live
+            from planner_military_weres import with_live
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
-                                                       "kill": _with_live(s, q, ids)},
+                                                       "kill": with_live(s, q, ids)},
                                       f"{names} gone berserk and no squad has {cfg['min_squad_to_fight']}+ armed: "
                                       f"send {q.get('name') or 'the squad'} ({_d(q.get('power')).get('armed')} armed)",
                                       0, guard=True))
