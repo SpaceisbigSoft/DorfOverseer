@@ -147,7 +147,7 @@ def _():
 def _():
     for s in (state(others_on_map={"error": "x"}), state(others_on_map=None), dict(state(), _errors=["others_on_map"])):
         d = T.danger(s)
-        assert not d["known"] and d["level"] == 2, d
+        assert not d["known"] and d["level"] == 0 and d["why"], d
     v = T.vitals(state(stocks={"error": "x"}, military={"error": "x"}))
     assert v["drink_each"] is None and v["armed"] is None and v["people"] == 50
     d = T.danger(state(others_on_map={"threats": [{"name": "Goblin", "can_reach_dwarves": True}], "threats_that_can_reach_dwarves": 3}))
@@ -262,6 +262,104 @@ def _():
     for here in ("DF-AI", "DF-AI-D"):
         got = W.default_forts(Path("/x") / here)
         assert [p.name for p in got] == want and [W.letter_of(p, i) for i, p in enumerate(got)] == list("ABCDEF")
+
+
+@test("review: an empty or half threat section, and a feeder that is off, are unknown; a berserk dwarf shows all the same")
+def _():
+    assert not T.danger(state(others_on_map={}))["known"]
+    assert not T.danger(state(others_on_map={"threats": [{"name": "Troll"}]}))["known"]
+    assert T.danger(state(others_on_map={"threats": {}, "threats_that_can_reach_dwarves": 0}))["known"]
+    d = T.danger(state(others_on_map={"threats": [{"name": "Troll"}], "threats_that_can_reach_dwarves": 0}))
+    assert d["level"] == 2 and "isn't known" in d["why"][0], d
+    d = T.danger(state(others_on_map={"error": "x"}, hazards={"berserk": [{"id": 1}]}))
+    f = {**W._BLANK, "letter": "A", "state": "running", "danger": d}
+    assert d["level"] == 3 and "berserk" in W.danger_html(f) and W.drama(f, 0)[0] >= 80
+    with tempfile.TemporaryDirectory() as tmp:
+        p = fort(tmp, calm={})
+        t = p / "logs/forts/region4-1430/timeline.csv"
+        rows = t.read_text().splitlines()
+        i = rows[0].split(",").index("threats")
+        last = rows[-1].split(",")
+        last[i] = ""
+        t.write_text("\n".join(rows[:-1] + [",".join(last)]) + "\n")
+        w = W.Watch([p])
+        page = w.page(NOW + 60)
+        assert "No danger" not in page and "All is quiet" not in page and "Danger unknown" in page
+    assert T.vitals(state(military=[]))["soldiers"] is None
+
+
+@test("review: a snapshot of an odd shape costs that fort its thoughts or its card, never the whole page")
+def _():
+    with tempfile.TemporaryDirectory() as tmp:
+        base = T.build(state(), Memory(), NOW - 3)
+        a = fort(tmp, "a", {}, {**base, "danger": {"known": True}})
+        b = fort(tmp, "b", {}, {**base, "moods": ["x"]})
+        w = W.Watch([a, b, fort(tmp, "c", {})])
+        w.said.add("B: AttributeError: 'str' object has no attribute 'get'")
+        page = w.page(NOW)
+        assert page.count("<article") == 3 and page.count("fort error") == 1
+
+
+@test("review: a new run's first file holds nothing of the old run's plan")
+def _():
+    T.reset()
+    T.note_plan(state(), Memory(), [Proposal("build", {"type": "start_project"}, "old", 1)], 1000)
+    assert T.build(state(), Memory())["goals"]
+    assert T.build(state(fort={"name": "T", "world": "W", "fort_run": "r2"}), Memory())["goals"] == []
+
+
+@test("review: an older save after events without a decision, and a journal cut back in place, take the events back")
+def _():
+    def death(n, year):
+        return json.dumps({"kind": "event", "time": END, "event": {"kind": "death", "own_civ": True, "cause": "DROWN", "unit_id": n,
+                                                                    "year": year, "tick": 1000, "name": f"Urist{n} Bim, Miner"}})
+
+    def decision(year):
+        return json.dumps({"kind": "decision", "time": END, "rule": "food", "reason": "x", "action": {"type": "work_order"},
+                           "date": {"year": year, "tick": 2000, "day": 1, "month": "Granite"}})
+    with tempfile.TemporaryDirectory() as tmp:
+        p = fort(tmp, calm={})
+        j = p / "logs/forts/region4-1430/journal.jsonl"
+        j.write_text("\n".join([decision(252), death(1, 253), death(2, 255)]) + "\n")
+        r = D.FortReader("C", p)
+        assert r.read(NOW)["died"] == 2
+        with j.open("a") as fh:
+            fh.write(decision(254) + "\n")
+        assert r.read(NOW)["died"] == 1
+        j.write_text("\n".join([decision(252), death(1, 253)]) + "\n")
+        assert r.read(NOW)["died"] == 1 and len(r.did) == 1, r.did
+        j.write_text(decision(252) + "\n")
+        assert r.read(NOW)["died"] == 0
+
+
+@test("review: --as-of is refused when a fort went on after that time")
+def _():
+    with tempfile.TemporaryDirectory() as tmp:
+        p = fort(tmp, calm={})
+        when = D.datetime.fromtimestamp(NOW - 3600).isoformat()
+        try:
+            W.main(["--forts", str(p), "--out", str(Path(tmp) / "x.html"), "--as-of", when])
+            raise AssertionError("shown")
+        except SystemExit as e:
+            assert e.code == 2
+
+
+@test("review: the overseer's cycle passes select()'s real holds on, after the last line before dispatch, by the switch")
+def _():
+    from planner_select import select
+    T.reset()
+    s, m = state(), Memory()
+    from planner_core import abs_tick, cooldown_key
+    p = Proposal("build", {"type": "start_project", "kind": "archery"}, "another range", 4)
+    m.last_fired[cooldown_key(p)] = abs_tick(s) - 1
+    T.note_plan(s, m, [p], abs_tick(s))
+    _allowed, held = select([p], s, m, PLANNER_CONFIG)
+    assert held
+    T.note_held(held)
+    assert "build" in T.LIVE["held"], held
+    src = (ROOT / "brain" / "overseer_cycle.py").read_text(encoding="utf-8")
+    at = src.index("never_step(allowed, held, state")
+    assert at < src.index('if cfg.get("sixpage_on", True):') < src.index(".note_held(held)") < src.index("for p in allowed:", at)
 
 
 if __name__ == "__main__":

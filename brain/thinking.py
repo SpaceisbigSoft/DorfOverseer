@@ -246,7 +246,7 @@ def vitals(s: dict) -> dict:
         for k in ("soldiers", "armed", "on_duty"):
             out[k] = _n(g.get(k))
         if out["soldiers"] is None:
-            out["soldiers"] = _n(s["military"].get("soldiers"))
+            out["soldiers"] = _n(_d(s["military"]).get("soldiers"))
     return out
 
 
@@ -256,9 +256,13 @@ def danger(s: dict) -> dict:
     why: list[tuple[int, str]] = []
     known = not _bad(s, "others_on_map")
     o = _d(s.get("others_on_map")) if known else {}
-    threats = [t for t in _l(o.get("threats")) if isinstance(t, dict)]
+    listed = [] if o.get("threats") == {} else o.get("threats")          # an empty Lua table can come as {}
+    threats = [t for t in _l(listed) if isinstance(t, dict)]
+    count = _n(o.get("threats_that_can_reach_dwarves"))
+    known = (known and isinstance(listed, list) and len(threats) == len(listed)
+             and (count is not None or all(isinstance(t.get("can_reach_dwarves"), bool) for t in threats)))
     reach = [t for t in threats if t.get("can_reach_dwarves") is True]
-    n = max(len(reach), int(_n(o.get("threats_that_can_reach_dwarves")) or 0))
+    n = max(len(reach), int(count or 0))
 
     def who(ts):
         names: list[str] = []
@@ -279,7 +283,7 @@ def danger(s: dict) -> dict:
     if s.get("civ_alert") is True:
         why.append((2, "the alarm is up: everyone inside"))
     if not known:
-        why.append((2, "the report's threats couldn't be read"))
+        why.append((0, "the report's threats couldn't be read"))
     t = _d(s.get("tantrums"))
     berserk = _l(_d(s.get("hazards")).get("berserk"))
     if berserk or _n(t.get("berserk")):
@@ -289,7 +293,10 @@ def danger(s: dict) -> dict:
     if _n(_d(s.get("hazards")).get("fires")):
         why.append((2, "something is burning"))
     rest = [x for x in others if x not in inv and x not in great]
-    if rest and not n:
+    unsure = [t for t in rest if t.get("can_reach_dwarves") is not False]
+    if unsure and not n:
+        why.append((2, f"{who(unsure)} about: whether it can reach the dwarves isn't known"))
+    elif rest and not n:
         why.append((1, f"{who(rest)} about, kept off for now"))
     why.sort(key=lambda x: -x[0])
     return {"known": known, "level": max([x[0] for x in why], default=0), "why": [x[1] for x in why][:4]}
@@ -358,6 +365,8 @@ def _views() -> tuple[list, list, list]:
 
 def build(s: dict, memory, now_s: float | None = None) -> dict:
     f, d = _d(s.get("fort")), _d(s.get("date"))
+    if (f.get("fort_run") or f.get("world")) != LIVE.get("run"):
+        reset()                          # another run's plan and answers are not this one's
     goals, holds, nxt = _views()
     return {"v": SCHEMA, "written": time.time() if now_s is None else now_s, "fort": f.get("name"),
             "world": f.get("world"), "run": f.get("fort_run"),

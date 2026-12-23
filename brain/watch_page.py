@@ -6,7 +6,8 @@
 Without --forts: this project's folder and its neighbours (DF-AI, DF-AI-B .. DF-AI-F).
 Without --out: logs/fort-watch.html. The file is written again every few seconds until
 Ctrl-C; open it in a browser and leave it, it renews itself. --serve also gives the page
-on http://127.0.0.1:8787 (this PC only). --as-of shows a finished run as it stood then.
+on http://127.0.0.1:8787 (this PC only). --as-of shows a finished run as it
+stood at its end (refused when a fort has later entries: the files hold only the last state).
 
 It reads the forts' logs folders (brain/dashboard_data.FortReader) and writes the one
 file: nothing in the game, nothing in the forts' logs, nothing sent anywhere, and the
@@ -61,7 +62,7 @@ def drama(f: dict, now: float) -> tuple[float, list[str]]:
         return 0.0, []
     parts: list[tuple[float, str]] = []
     d = f["danger"]
-    if d["level"] and d["why"] and d.get("known", True):
+    if d["level"] and d["why"]:
         parts.append(({3: 80, 2: 30, 1: 10}[d["level"]] + 5 * min(3, len(d["why"]) - 1), "; ".join(d["why"][:2])))
     for m in f["moods"]:
         parts.append((6, f"{first_name(m['name'])} has gone mad") if m.get("mad") else
@@ -217,7 +218,7 @@ def danger_html(f: dict) -> str:
         lead, cls = {"fallen": ("The fort has fallen", "d3"), "stopped": ("Not running", "off"), "stale": ("No news", "d1"),
                      "starting": ("Starting", "d1")}[f["state"]]
         return f'<p class="now {cls}"><b>{lead}</b><span>{E(f["state_why"])}</span></p>'
-    if not d.get("known"):
+    if not d.get("known") and not d["level"]:
         return '<p class="now d1"><b>Danger unknown</b><span>The last report could not say</span></p>'
     if d["level"] == 0:
         extra = ""
@@ -317,6 +318,10 @@ def pointer_html(p: dict | None, forts: list[dict]) -> str:
         words = ", ".join(f"{v} {STATES[k].lower()}" for k, v in n.items() if v)
         return f'<div class="watch none"><p class="lead">No fort is running</p><p class="why">{E(cap(words))}.</p></div>'
     if not p["why"] or p["score"] < 8:
+        blind = [f["letter"] for f in forts if f["state"] in ("running", "paused") and not f["danger"].get("known")]
+        if blind:
+            return ('<div class="watch calm"><p class="lead">Danger unknown</p>'
+                    f'<p class="why">The last word from {E(", ".join(blind))} could not say whether anything threatens it.</p></div>')
         return ('<div class="watch calm"><p class="lead">All is quiet</p>'
                 f'<p class="why">{E("Most going on in " + p["letter"] + ": " + p["why"][0]) if p["why"] else "Nothing out of the ordinary in any fort."}</p></div>')
     nxt = f'<p class="also">Then {E(p["next"]["letter"])}: {E(p["next"]["why"])}</p>' if p["next"] else ""
@@ -402,7 +407,7 @@ def render(forts: list[dict], pointer: dict | None, now: float, every: float = 5
            note: str = "") -> str:
     clock = datetime.fromtimestamp(now)
     running = sum(1 for f in forts if f["state"] == "running")
-    title = (f"Watch {pointer['letter']}" if pointer and pointer["why"] and pointer["score"] >= 8 else "All quiet") if pointer else "No fort running"
+    title = (f"Watch {pointer['letter']}" if pointer and pointer["why"] and pointer["score"] >= 8 else "Fort Watch") if pointer else "No fort running"
     banner = f'<p class="past">{E(note)}</p>' if note else ""
     cards = "".join(card(f, now, bool(pointer and pointer["score"] >= 8 and pointer["letter"] == f["letter"])) for f in forts)
     js = JS % {"written": int(now), "every": max(2, int(every)), "past": "true" if past else "false"}
@@ -437,7 +442,10 @@ class Watch:
         out = []
         for r in self.readers:
             try:
-                out.append(r.read(now))
+                f = r.read(now)
+                drama(f, now)                    # a part of an odd shape shows here, not in the whole page
+                card(f, now, False)
+                out.append(f)
             except Exception as e:  # noqa: BLE001  (one fort's odd file never blanks the page)
                 line = f"{r.letter}: {type(e).__name__}: {e}"
                 if line not in self.said:
@@ -489,13 +497,17 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--every", type=float, default=5, help="seconds between two pages")
     ap.add_argument("--once", action="store_true", help="write the page once and end")
     ap.add_argument("--open", action="store_true", help="open the page in the browser")
-    ap.add_argument("--as-of", help="show the logs as they stood at this time (2026-12-05T21:07:30)")
+    ap.add_argument("--as-of", help="show a finished run as at its last moment (2026-12-05T21:07:30)")
     ap.add_argument("--note", default="", help="a line at the top of the page")
     a = ap.parse_args(argv)
     every = max(2.0, a.every)
     past = datetime.fromisoformat(a.as_of).timestamp() if a.as_of else None
     note = a.note or (f"Showing the past: {a.as_of.replace('T', ' ')}" if past else "")
     watch = Watch(a.forts or default_forts())
+    if past:
+        late = [f["letter"] for f, r in zip(watch.forts(past), watch.readers) if r.later_than(f, past)]
+        if late:
+            ap.error(f"--as-of {a.as_of}: {', '.join(late)} went on after it; the files hold only the last state")
     a.out.parent.mkdir(parents=True, exist_ok=True)
     page = {"html": watch.page(past or time.time(), every, bool(past), note)}
     write_atomic(a.out, page["html"])

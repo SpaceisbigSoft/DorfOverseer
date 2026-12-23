@@ -439,6 +439,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             [p for p in proposals if limit_exempt(p.rule)],
             [f"{p.rule}: the limits' check failed this cycle; it waits" for p in proposals if not limit_exempt(p.rule)])
         allowed, held = never_step(allowed, held, state, memory, key, say, journal)   # (F2d) the last line before dispatch
+        if cfg.get("sixpage_on", True):      # what was held back and why, for logs/thinking.json (the six-fort page)
+            cycle_step(memory, state, "thinking", lambda: __import__("thinking").note_held(held))
         stopped = _ov.STOP_FILE.exists()
         halted = controls.get("halted") is True
         decisions = _d(controls.get("decisions"))

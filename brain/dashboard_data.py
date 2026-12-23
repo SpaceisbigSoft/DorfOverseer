@@ -406,7 +406,7 @@ class Tail:
             return False, []
         sig = head.split(b"\n")[0]
         rows: list[dict] = []
-        fresh = self.first
+        fresh, rolled = self.first, False
         if self.first:
             for n in range(12, 0, -1):
                 try:
@@ -418,10 +418,11 @@ class Tail:
             try:                                   # rolled: the end of the old one first
                 old = read_bytes(self._rolled(1))
                 if self.sig and old[:160].split(b"\n")[0] == self.sig:
+                    rolled = True
                     rows += self._lines(old[self.pos:])
             except OSError:
                 pass
-            fresh = not rows and sig == self.sig      # cut back, not rolled: all of it again
+            fresh = not rolled and sig == self.sig      # cut back, not rolled: all of it again
             self.pos = 0
         self.sig = sig
         try:
@@ -484,18 +485,23 @@ class FortReader:
 
     def _journal(self) -> None:
         fresh, rows = self.journal.new()
-        last = game_tick(self.date)
+        if fresh:
+            self.events, self.did, self.choice, self.date = [], [], None, None
+        # the newest moment known, an event's too: a date well before it is an older save loaded
+        last = max([game_tick(self.date) or 0] + [e.get("tick") or 0 for e in self.events])
         for d in rows:
             when = _time(d.get("time"))
             if d.get("kind") in ("decision", "season"):
                 t = game_tick(d.get("date"))
                 if t is not None:
-                    if last is not None and t < last - 2 * DAY_TICKS:       # an older save was loaded: later things never were
+                    if t < last - 2 * DAY_TICKS:       # an older save was loaded: later things never were
                         self.events = [e for e in self.events if (e.get("tick") or 0) <= t]
                         self.did = [e for e in self.did if (e.get("tick") or 0) <= t]
                     last, self.date = t, d["date"]
             if d.get("kind") == "event" and isinstance(d.get("event"), dict):
                 e = story_of(d["event"])
+                if e:
+                    last = max(last, e["tick"] or 0)
                 if e and not any(x["text"] == e["text"] and x["kind"] == e["kind"]
                                  and (e["kind"] in ("death", "slain") or x["tick"] == e["tick"])
                                  for x in self.events[-60:]):
@@ -634,7 +640,8 @@ class FortReader:
             self._clear(fort)
         calm = read_json(logs / "calm.json") or {}
         th = read_json(logs / T.FILE)
-        if th and th.get("v") != T.SCHEMA:
+        if th and (th.get("v") != T.SCHEMA or not isinstance(th.get("danger"), dict)
+                   or th["danger"].get("level") not in (0, 1, 2, 3)):
             th = None
         speed = {}
         if fort:
@@ -673,7 +680,7 @@ class FortReader:
             reach = day.get("threats") or 0
             if reach and not why:
                 why = [f"{reach} enem{'y' if reach == 1 else 'ies'} can reach the dwarves"]
-            danger = {"known": bool(calm) or "threats" in day, "level": 3 if any("can reach" in x for x in why) else 2 if why else 0,
+            danger = {"known": bool(why) or isinstance(day.get("threats"), (int, float)), "level": 3 if any("can reach" in x for x in why) else 2 if why else 0,
                       "why": why}
             if self.choice:
                 season = {"goal": "", "why": T.plain(self.choice.get("why"), 170), "line": self.choice.get("line")}
@@ -689,6 +696,12 @@ class FortReader:
             out["fort"] = out["fort"].get("name")
         out["story"] = [x for x in self.saga[::-1] if x["points"] >= 20][:5] or [e for e in self.events[::-1] if e["points"] >= 6][:5]
         return out
+
+    def later_than(self, f: dict, at: float) -> bool:
+        """Anything written after this moment: the folder can't show how it stood then."""
+        logs, _old = self.logs()
+        times = [f.get("word"), _mtime(logs / "fallen.json") if logs else None] + [e.get("at") for e in self.events + self.did]
+        return any(isinstance(t, (int, float)) and t > at + 1 for t in times)
 
     def _did(self, T) -> list[dict]:
         """What it just did, from the journal (a keeper that writes no thoughts yet)."""
