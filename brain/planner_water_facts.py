@@ -34,7 +34,8 @@ from util import conf_soft as _c
 
 __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOURS", "rescue_key", "rescue_no_way",
            "fact_kind", "fact_spot", "map_fact_held", "note_water_facts", "WATER_SURVEY_REAL_HOURS",
-           "WATER_SURVEY_BOOK", "survey_real_wait", "survey_hours", "WATER_TRAFFIC_RADIUS", "within_traffic"]
+           "WATER_SURVEY_BOOK", "survey_real_wait", "survey_hours", "WATER_TRAFFIC_RADIUS", "within_traffic",
+           "CISTERN_AGAIN_BOOK", "cistern_again_why"]
 
 RESCUE_BOOK = "well_rescue_no_way"     # Memory.repeat_book[...]: {key: {tick, wall, why}}
 RESCUE_KEEP = 40
@@ -205,6 +206,47 @@ def survey_real_wait(s: dict, memory, cfg: dict | None) -> float:
 def survey_hours(cfg: dict | None) -> float:
     hours = _c(cfg, "water_survey_real_hours")
     return float(hours) if isinstance(hours, (int, float)) and not isinstance(hours, bool) else WATER_SURVEY_REAL_HOURS
+
+
+# --- (0.106 built) the cistern alone planned again, without the whole-map scan -----------------
+
+CISTERN_AGAIN_BOOK = "cistern_again"   # Memory.repeat_book[...]: {plan (its tick), bottom, wall (last asked)}
+CISTERN_CUT = "search cut short"       # the bridge's words for a search its time budget ended
+
+
+def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
+    """Why the cistern alone is planned again now, or "" (5 Dec run: judged once,
+    in the first year with 7 dwarves, and "ran out of time" kept for five years):
+      * the search ran out of time, a season (`built_cistern_days`) ago; or
+      * no site was found and the fort has reached deeper since, a week ago.
+    Never within `built_cistern_real_minutes` of the last ask, nor with a cistern
+    built or being built."""
+    w = _d(s.get("water"))
+    c = _d(w.get("cistern"))
+    if memory is None or not _c(cfg, "built_cistern_again") or not c.get("none") or w.get("scanning") \
+            or isinstance(w.get("cistern_status"), dict):
+        return ""
+    at = w.get("cistern_tick") if isinstance(w.get("cistern_tick"), int) else w.get("tick")
+    if not isinstance(at, int):
+        return ""
+    bottom = _d(_d(s.get("map")).get("dwarves")).get("z_bottom")
+    book = _book(memory, CISTERN_AGAIN_BOOK)
+    if book.get("plan") != at:
+        known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
+        book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
+    wall, last = _wall(s), book.get("wall")
+    if isinstance(last, (int, float)) and 0 <= wall - last < float(_c(cfg, "built_cistern_real_minutes") or 0) * 60:
+        return ""
+    days = (_now(s) - at) / TICKS_PER_DAY
+    why = ""
+    if str(c.get("why") or "").startswith(CISTERN_CUT):
+        if days >= float(_c(cfg, "built_cistern_days") or 84):
+            why = "the last search ran out of time"
+    elif isinstance(bottom, int) and isinstance(book.get("bottom"), int) and bottom < book["bottom"] and days >= 7:
+        why = f"the fort has reached {book['bottom'] - bottom} level(s) deeper since"
+    if why:
+        book["wall"], book["asked"] = wall, bottom
+    return why
 
 
 # --- water/ice_traffic: the bridge's radius (planner_wells_water._water_traffic_rule) ----------

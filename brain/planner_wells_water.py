@@ -358,7 +358,10 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             act["tunnel"] = int(cfg["cistern_tunnel_max"])
         if "far_reach" in _far_args(cfg):   # (0.105.38; review: 0 sent too, far sources off)
             act["far_reach"] = _far_args(cfg)["far_reach"]
+        if cfg.get("built_cistern_again") is False:   # (0.106 built) a level cut short passed over, as before
+            act["again"] = False
         return act
+    from planner_water_facts import cistern_again_why
     if w.get("scanning"):
         act = survey()
         # (r2h1, A4 B3) a longer slice while the survey runs: a 288x288x194
@@ -383,6 +386,9 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         # that fails to start is not asked for every cycle)
         proposals.append(Proposal("water", survey(),
                                   "the water survey of the whole map was cut off: begun again", 7))
+    elif why := cistern_again_why(s, memory, cfg):    # (0.106 built)
+        proposals.append(Proposal("water", {**survey(), "cistern": True},
+                                  f"the cistern planned again on the last survey's water, a slice a cycle: {why}", 7))
     if not w.get("none"):
         elev = int(_d(s.get("map")).get("elevation_offset") or 0)
         notes.append("water near the fort: " + water_summary(w, elev, s.get("map")))

@@ -126,8 +126,15 @@ function occupants(box)
 end
 
 -- (13c) the builder's: every cell in the dry run, then for real
-function designate(cells, z, mode)
-    local ok, r = pcall(function() return reqscript('ai-builder').designate(cells, z, mode) end)
+-- (0.106 built) joined: cells Quickfort makes one building of when they touch
+-- (farm plots): it counts buildings, so one designated is enough, not one a
+-- cell (F, year 252: 7 wet tiles, "the game would not place the farm plots" x3)
+function designate(cells, z, mode, joined)
+    local ok, r = pcall(function()
+        local B = reqscript('ai-builder')
+        if joined then return (B.qf_try(mode, cells, z, 0, 0, false, 1)) end
+        return B.designate(cells, z, mode)
+    end)
     return ok and r == true
 end
 
@@ -342,6 +349,20 @@ function place_windmill(x, y, z)
                                                    width = 3, height = 3})
     end)
     return ok and b ~= nil
+end
+
+-- (0.106 built) a magma workshop placed, centred on (x, y), one of its outer tiles
+-- over the open pit. Not through quickfort: its tile test wants a floor on every
+-- tile (build.lua is_valid_tile_generic, 53.17-r1), so a shop over a pit was
+-- always refused; DFHack's own test (Buildings::checkFreeTiles) lets open space by.
+function place_magma_shop(x, y, z, shop)
+    local ok, b = pcall(function()
+        local forge = shop == 'MagmaForge'
+        return dfhack.buildings.constructBuilding({type = forge and df.building_type.Workshop or df.building_type.Furnace,
+            subtype = forge and df.workshop_type.MagmaForge or df.furnace_type[shop],
+            x = x - 1, y = y - 1, z = z, width = 3, height = 3})
+    end)
+    return ok and b ~= nil and b ~= false
 end
 
 -- a hatch locked (DFHack forbids it, as the gates do): nothing walks through

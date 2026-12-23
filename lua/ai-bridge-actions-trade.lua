@@ -103,11 +103,20 @@ end
 -- slices: each call scans for at most ~0.15 s and says "done = false" until
 -- the survey is finished; then the cistern plan, one fort level a call
 -- (the lag pass: the whole survey froze the game ~1.4 s, the plan up to 3 s).
+-- (0.106 built) A level whose cistern search ran out of time is gone on with
+-- (CISTERN_AGAIN_SECONDS a call, from the site it stopped at), at most
+-- CISTERN_AGAIN_MAX calls a level; it was passed over, and "ran out of time"
+-- stood as the answer for five years in four of the six forts of 5 Dec.
+-- `cistern`: only the cistern planned again, on the last survey's water (no
+-- scan). `again = false`: as before.
 WATER_PLAN = WATER_PLAN or nil
+CISTERN_AGAIN_MAX = 15
+CISTERN_AGAIN_SECONDS = 1
 function act_survey_water(a)
     if a.dry_run then return {ok = true, dry_run = true} end
     local W = reqscript('ai-water')
     local now = abs_tick()
+    if not WATER_PLAN and a.cistern == true and not W.scanning() and W.last() then WATER_PLAN = {i = 1, only = true} end
     if not WATER_PLAN then
         -- (r2h1) the brain's slice length while scanning (capped in ai-water)
         local r = W.scan_step(now, W.slice_seconds and W.slice_seconds(a.seconds) or nil)
@@ -127,7 +136,19 @@ function act_survey_water(a)
     local nlev = B.CISTERN_LEVELS or 6
     local last_i = i
     if i > nlev then last_i = nlev + (B.CISTERN_RIVER_LEVELS or 10) end
-    local okp, plan, why = pcall(B.plan_cistern, i, last_i, {tunnel = tun and math.max(2, math.min(tun, map_width())) or nil})
+    local again = a.again ~= false
+    WATER_PLAN.rs = again and (WATER_PLAN.rs or {}) or nil
+    local okp, plan, why, cut = pcall(B.plan_cistern, i, last_i, {
+        tunnel = tun and math.max(2, math.min(tun, map_width())) or nil,
+        resume = WATER_PLAN.rs, seconds = (WATER_PLAN.cuts or 0) > 0 and CISTERN_AGAIN_SECONDS or nil})
+    if again and okp and not plan and cut then
+        WATER_PLAN.cuts = (WATER_PLAN.cuts or 0) + 1
+        if WATER_PLAN.cuts <= CISTERN_AGAIN_MAX then
+            return {ok = true, done = false, planning = true, level = i, again = WATER_PLAN.cuts}
+        end
+        WATER_PLAN.cut_why, why = WATER_PLAN.cut_why or why, nil
+    end
+    WATER_PLAN.cuts, WATER_PLAN.rs = nil, nil
     if okp and plan and (not WATER_PLAN.best or plan.score < WATER_PLAN.best.score) then WATER_PLAN.best = plan end
     if okp and not plan and why then WATER_PLAN.why = WATER_PLAN.why or why end
     if not okp then WATER_PLAN.why = tostring(plan):sub(1, 160) end
@@ -141,7 +162,8 @@ function act_survey_water(a)
         return {ok = true, done = false, planning = true, level = i}
     end
     local r = W.last() or {ok = true}
-    r.cistern = WATER_PLAN.best or {none = true, why = WATER_PLAN.why or 'no still, fresh water on the level under a fort level'}
+    r.cistern = WATER_PLAN.best or {none = true, why = WATER_PLAN.cut_why or WATER_PLAN.why or 'no still, fresh water on the level under a fort level'}
+    if WATER_PLAN.only then r.cistern_tick = now end
     WATER_PLAN = nil
     pcall(dfhack.persistent.saveSiteData, 'ai-overseer/water', r)
     local kinds = {}

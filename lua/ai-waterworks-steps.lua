@@ -590,8 +590,14 @@ function step(kind, opts)
         for x = r.x1, r.x2 do for y = r.y1, r.y2 do if depth_at({x = x, y = y, z = r.z}) > 0 then wet = wet + 1 end end end
         wk.wet = wet
         if wet > 0 then
+            -- (0.106 built) the days count from the last drop in the wet tiles: a floor
+            -- still drying is no leak (F: 4 tiles wet at 28 days, dry soon after)
+            if not wk.dry_low or wet < wk.dry_low then
+                if wk.dry_low then wk.dry_low_at = now() end
+                wk.dry_low = wet
+            end
             -- (0.105.0 review) not waited on for ever: held, with why
-            if now() - (wk.since or now()) > IRR_DRY_DAYS * DAY then
+            if now() - math.max(wk.dry_low_at or 0, wk.since or now()) > IRR_DRY_DAYS * DAY then
                 wk.slow = true
                 shut_now(gate_of(p))
                 return hold(('the farm room is still wet after %d days (%d tile(s)): water is still getting in '
@@ -615,7 +621,7 @@ function step(kind, opts)
             end end
             if muddy == 0 then return hold('the floor dried without mud: the AI retires it') end
             if dry then return {ok = true, dry_run = true, stage = 'done', muddy = muddy} end
-            if not designate_all(cells, 'build') then return {ok = false, error = 'the game would not place the farm plots'} end
+            if not designate(cells, r.z, 'build', true) then return {ok = false, error = 'the game would not place the farm plots'} end
             return advance('done', {muddy = muddy})
         end
         if p.kind == 'magma' then
@@ -624,7 +630,7 @@ function step(kind, opts)
             if b and b.built then return advance('done') end
             if b then return wait('the ' .. p.shop .. ' is being built') end
             if dry then return {ok = true, dry_run = true, stage = 'finishing'} end
-            if not designate_all(p.finish, 'build') then return {ok = false, error = 'the game would not place the ' .. p.shop} end
+            if not (place_magma_shop(f.x, f.y, f.z, p.shop) or designate_all(p.finish, 'build')) then return {ok = false, error = 'the game would not place the ' .. p.shop} end
             save()
             return wait('the ' .. p.shop .. ' is placed over the magma')
         end
