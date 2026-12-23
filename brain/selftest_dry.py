@@ -600,6 +600,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
     "arrivals_leash": lambda f: {"on": True, "radius": 20, "wood": True},
     "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},
+    "drop": lambda f: [{"step": "build", "shaft": False, "bait": "animal"}, {"step": "arm"}, {"step": "keep"}],
+    "drop_disarm": lambda f: {"why": "the self-test"},
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
     "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},

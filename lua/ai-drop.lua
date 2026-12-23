@@ -442,87 +442,11 @@ function GAME.set_gate(open, why) return CW().set_gate(open, why, false) end
 
 -- == The bait: a spare tame animal, else a table ==
 
-local function pen_of(u)
-    return try(function()
-        local r = dfhack.units.getGeneralRef(u, df.general_ref_type.BUILDING_CIVZONE_ASSIGNED)
-        return r and df.building.find(r.building_id)
-    end)
-end
-
-local function unpen(u, z)
-    pcall(function()
-        for i = #z.assigned_units - 1, 0, -1 do if z.assigned_units[i] == u.id then z.assigned_units:erase(i) end end
-        for i = #u.general_refs - 1, 0, -1 do
-            local r = u.general_refs[i]
-            if r:getType() == df.general_ref_type.BUILDING_CIVZONE_ASSIGNED and r.building_id == z.id then
-                u.general_refs:erase(i)
-                r:delete()
-            end
-        end
-    end)
-end
-
-local function pen(u, z)
-    require('utils').insert_sorted(z.assigned_units, u.id)
-    local ref = df.general_ref_building_civzone_assignedst:new()
-    ref.building_id = z.id
-    u.general_refs:insert('#', ref)
-end
-
--- An animal nobody would miss: grown, tame, no dwarf's pet, not trained, no milk
--- or wool beast (a grazer starves down there), one of the most numerous kind.
-function GAME.find_animal()
-    local D, by, best = dfhack.units, {}, nil
-    for _, u in ipairs(df.global.world.units.active) do
-        local ok, good = pcall(function()
-            return D.isAlive(u) and D.isTame(u) and D.isOwnCiv(u) and D.isAnimal(u) and D.isAdult(u)
-                and not D.isPet(u) and not D.isGrazer(u) and not D.isWar(u) and not D.isHunter(u)
-                and not D.isMarkedForSlaughter(u) and not u.flags1.caged and not u.flags1.chained
-                and not u.flags1.rider and not u.flags1.ridden
-        end)
-        if ok and good then
-            by[u.race] = by[u.race] or {}
-            table.insert(by[u.race], u)
-        end
-    end
-    for _, l in pairs(by) do if #l >= 3 and (not best or #l > #best) then best = l end end
-    if not best then return nil end
-    for _, u in ipairs(best) do if D.isMale(u) then return u.id end end
-    return best[1].id
-end
-
--- The animal set on the bait's tile in a pen of its own, so it stays: {id, from, pen} or nil and why
-function GAME.set_animal(id, p)
-    local u = df.unit.find(id)
-    if not u then return nil, 'the animal is gone' end
-    local back = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
-    local zone
-    for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(p.x, p.y, p.z)) or {}) do
-        if z.name == BAIT_ZONE then zone = z end
-    end
-    if not zone then
-        GAME.build(('n{name="%s"}(1x1)'):format(BAIT_ZONE), p, 'zone')
-        for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(p.x, p.y, p.z)) or {}) do
-            if z.name == BAIT_ZONE then zone = z end
-        end
-    end
-    if not zone then return nil, 'the game would not make its pen' end
-    local old = pen_of(u)
-    if not dfhack.units.teleport(u, xyz2pos(p.x, p.y, p.z)) then return nil, 'the animal could not be moved' end
-    if old then unpen(u, old) end
-    if not old or old.id ~= zone.id then pen(u, zone) end
-    return {id = id, from = back, pen = old and old.id ~= zone.id and old.id or nil}
-end
-function GAME.return_animal(b)
-    local u = df.unit.find(b.id)
-    if not u or dfhack.units.isDead(u) then return false end
-    local z = pen_of(u)
-    if not dfhack.units.teleport(u, xyz2pos(b.from.x, b.from.y, b.from.z)) then return false end
-    if z then unpen(u, z) end
-    local old = b.pen and df.building.find(b.pen)
-    if old then pcall(pen, u, old) end
-    return true
-end
+-- (its handling in the game: ai-feat-drop, for this file's size)
+local function F() return reqscript('ai-feat-drop') end
+function GAME.find_animal() return F().find_animal() end
+function GAME.set_animal(id, p) return F().set_animal(id, p, BAIT_ZONE, GAME.build) end
+function GAME.return_animal(b) return F().return_animal(b) end
 -- true / false; an error or a unit no longer known: the caller counts it as alive
 function GAME.beast_dead(id) return dfhack.units.isDead(df.unit.find(id)) end
 -- a floor tile by the top of the way's stair: where the squads wait, behind the hatch and B1
@@ -568,7 +492,7 @@ local function places(s)
             end
         end
     end
-    for _, c in ipairs(p.tunnel) do if c.i > 1 then at[okey(c.x, c.y, c.z)] = 'zone' end end
+    for _, c in ipairs(p.tunnel) do at[okey(c.x, c.y, c.z)] = 'zone' end
     for _, l in ipairs({p.deck, p.upper}) do for _, c in ipairs(l) do at[okey(c.x, c.y, c.z)] = 'room' end end
     for _, c in ipairs(p.slab) do at[okey(c.x, c.y, c.z)] = 'slab' end
     for _, c in ipairs(p.kill) do at[okey(c.x, c.y, c.z)] = 'kill' end
@@ -645,6 +569,13 @@ local function layer_beast(way)
     return best
 end
 
+-- the lever and the support as they were armed, the lever working nothing else
+local function as_armed(d, a)
+    local ok, b = pcall(standing, d, {})
+    return ok and b.support == 'built' and b.support_id == a.support and b.lever == 'built' and b.lever_id == a.lever
+        and b.linked == true and #b.targets == 1
+end
+
 local function bait_table(s)
     local t = GAME.building(parts(s).bait, 'Table')
     return t and t.built and t or nil
@@ -719,12 +650,37 @@ end
 
 -- The way's door as the Drop left it (locked) given back once no beast is about
 function free_door(d, way, st)
-    if not d.door_held or d.armed or d.table_open then return false end
+    if not d.door_held or d.armed or d.table_open or not st then return false end
     if layer_beast(way) or try(GAME.sealed) ~= false then return false end
     if st.door then try(GAME.lock_door, st.door.id, false) end
     d.door_held = nil
     GAME.save(d)
     return true
+end
+
+-- Citizens behind the built walls: the walls come down and, B1 being up and no seal on, the
+-- hatch is opened whatever is near (never sealed in). nil: nobody is; else whether anything was done.
+local function let_out(d, dry)
+    if type(d.site) ~= 'table' or d.armed then return nil end
+    local who = look(d.site)
+    if not who.ok or who.room == 0 then return nil end
+    local shut, done = false, false
+    for _, c in ipairs(parts(d.site).lids) do
+        local tl = GAME.read(c.x, c.y, c.z)
+        if kind_of(tl) == 'built_wall' then
+            shut = true
+            if not tl.designated then done = dry or GAME.unbuild(c) or done end
+        end
+    end
+    if not shut then return nil end
+    local way, st = way_ready()
+    if way and st.hatch_closed and try(GAME.reached, cell(d.site, 0, 0, 1)) == false and barrier(way) == true
+            and try(GAME.sealed) == false then
+        if dry then done = true
+        elseif GAME.pull_hatch(way) then d.hatch, done = {tick = GAME.tick()}, true end
+    end
+    if done and not dry then log(d, 'let out'); GAME.save(d); watch_start() end
+    return done
 end
 
 local DIG = {dig = 'd', ring = 'h', shaft = 'h'}
@@ -737,8 +693,17 @@ function step(a, dry)
     local t = GAME.tick()
     if d.armed then return wait('it is armed') end
     if d.fired and not d.fired.done then return wait('it has just fallen') end
+    local out = let_out(d, dry)
+    if out ~= nil then
+        if out then return {ok = true, dry_run = dry or nil, stage = 'open_lids'} end
+        return wait('the wall is coming down for whoever is in the room')
+    end
     if d.fired and t - d.fired.done < CLEAN_AFTER then return wait('it fell: nobody goes in for a while') end
     if (d.misses or 0) >= MISSES_MAX then
+        if not dry then
+            local w, ws = way_ready()
+            if w then free_door(d, w, ws) end
+        end
         return {ok = false, rejected = true, given_up = true, error = d.misses .. ' falls killed nothing: no more are built'}
     end
     local way, st = way_ready()
@@ -758,13 +723,15 @@ function step(a, dry)
         GAME.save(d)
         return {ok = true, stage = 'site', site = s}
     end
-    free_door(d, way, st)
+    if not dry and t - (d.asked or 0) >= DAY // 2 then d.asked = t; GAME.save(d) end
     d.shaft, d.bait_kind = a.shaft == true or nil, a.bait == 'table' and 'table' or nil
     local f = facts(d, way)
     local job = f.job
     if not dry and d.stage ~= job.stage then d.stage, d.since = job.stage, t; GAME.save(d) end
     if job.stage == 'unread' then return wait('the site or its units could not be read') end
     if job.stage == 'ready' then
+        -- (not before: with the tunnel's roof open the way's door is what lets the builders in)
+        if not dry then free_door(d, way, st) end
         if f.bait and not d.table_open then
             if not dry and d.hatch and close_hatch(d, way, st, f.who) then GAME.save(d) end
             return {ok = false, rejected = true, nothing_to_do = true, error = 'it is built'}
@@ -821,7 +788,9 @@ function step(a, dry)
         return {ok = false, stage = job.stage, error = why or ('the game would not take its ' .. job.stage:gsub('_', ' '))}
     end
     log(d, job.stage)
+    if job.stage == 'lid' then d.lidded = t end
     GAME.save(d)
+    if d.lidded then watch_start() end
     return {ok = true, stage = job.stage}
 end
 
@@ -830,17 +799,9 @@ end
 function bait_step(d, way, st, f, dry)
     local s = d.site
     local t = GAME.building(parts(s).bait, 'Table')
-    if d.table_open and (st.closed or not t or t.built) then
-        if t and t.built and not st.closed and f.who.folk == 0 then
-            if dry then return {ok = true, dry_run = true, stage = 'bait_done'} end
-            local r = GAME.set_gate(false, 'the Drop\'s bait is set')
-            if not r.ok then return r end
-            d.table_open = nil
-            GAME.save(d)
-            return {ok = true, stage = 'bait_done'}
-        end
-        if st.closed and not dry then d.table_open = nil; GAME.save(d) end
-    end
+    if d.table_open and t then return wait('the bait\'s table is being set') end      -- (the watcher shuts the gate)
+    if not d.table_open and not st.closed then return wait('the way is open: the bait waits') end
+    if GAME.tick() < (d.bait_rest or 0) then return wait('the bait\'s table was not built in days: it waits a while') end
     if try(GAME.sealed) ~= false or f.beast then return wait('no bait, and none is set with a beast in the caverns') end
     local near = try(GAME.dangers, way.plan.door)
     if not near or #near > 0 then return wait('a danger is near the way: the bait waits') end
@@ -848,11 +809,13 @@ function bait_step(d, way, st, f, dry)
     if dry then return {ok = true, dry_run = true, stage = 'bait'} end
     if st.closed then
         if not (st.door and st.door.built) then return wait('the way\'s door is not built: the bait waits') end
-        GAME.lock_door(st.door.id, true)
+        try(GAME.lock_door, st.door.id, true)
+        if GAME.door_locked(st.door.id) ~= true then return wait('the way\'s door did not lock: the bait waits') end
         local r = GAME.set_gate(true, 'lure')
         if not r.ok then return r end
         d.table_open, d.door_held = GAME.tick(), true
         GAME.save(d)
+        watch_start()
     end
     if not t and not GAME.build('t', parts(s).bait) then return {ok = false, error = 'the game would not place the bait\'s table'} end
     return {ok = true, stage = 'bait'}
@@ -881,7 +844,8 @@ end
 
 function arm(dry)
     local d = GAME.load()
-    if d.armed then return keep() end
+    if d.armed then return dry and {ok = true, dry_run = true} or keep() end
+    if d.table_open then return wait('its bait is being set') end
     if type(d.site) ~= 'table' then return {ok = false, rejected = true, error = 'it is not built'} end
     if d.fired and (not d.fired.done or GAME.tick() - d.fired.done < CLEAN_AFTER) then return wait('it has just fallen') end
     local way, st = way_ready()
@@ -949,7 +913,7 @@ local function fired_look(d, t)
         -- the pull did not take: once more (DFHack's instant pull gives the lever's state, 0 then 1),
         -- then the support's own bit, each only while the beast is still under it and nobody else is
         local w = look(s, a.bait and a.bait.id)
-        if w.ok and w.on and w.folk == 0 then
+        if w.ok and w.on and w.folk == 0 and try(GAME.halted) == false and as_armed(d, a) then
             if a.pulls == 1 and t - a.tick >= 10 then
                 a.pulls = 2; GAME.pull(a.lever)
             elseif a.pulls == 2 and t - a.tick >= 20 then
@@ -984,12 +948,19 @@ function beat(S)
     if d.fired and not d.fired.done then
         fired_look(d, t)
         GAME.save(d)
-        return d.fired.done and (d.hatch and FAR_BEAT) or NEAR_BEAT
+        return NEAR_BEAT
     end
     local way = GAME.way()
     if type(way) ~= 'table' or type(way.plan) ~= 'table' then return nil end
     if d.armed then
         local a = d.armed
+        local over = (t < a.renewed or t - a.renewed >= RENEW_TICKS) and 'the brain no longer asks for it'
+            or d.way ~= way.started and 'the cavern way is another one now'
+        if over then
+            stand_down(d, over)
+            GAME.save(d)
+            return FAR_BEAT
+        end
         -- halted: nothing falls. The barrier stands without us
         if try(GAME.halted) ~= false then S.held = 'the AI is halted'; return FAR_BEAT end
         local w = look(d.site, a.bait and a.bait.id)
@@ -997,6 +968,9 @@ function beat(S)
         local v, why = verdict({barrier = barrier(way), ok = w.ok, folk = w.folk, on = w.on,
                                 support = sup ~= nil and sup.built})
         S.near, S.held = w.near, v == 'hold' and why or nil
+        if v == 'pull' and not as_armed(d, a) then
+            v, why = 'disarm', 'its lever or its support is not the one that was armed'
+        end
         if v == 'pull' then
             local ok = GAME.pull(a.lever)
             d.armed = nil
@@ -1012,7 +986,6 @@ function beat(S)
             why = nil
             if not sup or not sup.built then why = 'the support is gone'
             elseif v == 'hold' then why = nil
-            elseif t - a.renewed >= RENEW_TICKS or t < a.renewed then why = 'the brain no longer asks for it'
             elseif not w.near and t - a.tick >= ARMED_MAX then why, rest = 'nothing came', REST
             elseif not S.slow or t - S.slow >= SLOW_EVERY or t < S.slow then
                 S.slow = t
@@ -1032,7 +1005,7 @@ function beat(S)
         if why then
             stand_down(d, why, rest)
             GAME.save(d)
-            return d.hatch and FAR_BEAT or nil
+            return FAR_BEAT
         end
         return (w.near or not w.ok) and NEAR_BEAT or FAR_BEAT
     end
@@ -1044,7 +1017,40 @@ function beat(S)
         if st.hatch_closed or long or barrier(way) ~= true or not near or #near > 0 then
             if close_hatch(d, way, st, who, long and 'long' or 'danger') then GAME.save(d) end
         end
-        return d.hatch and FAR_BEAT or nil
+    end
+    if d.table_open then
+        -- set (or not, in WORK_MAX): the gate shut on nobody
+        local st = GAME.way_status(way)
+        if st.closed or (way.open_for and way.open_for ~= 'lure') then
+            d.table_open = nil
+            GAME.save(d)
+        else
+            local set = bait_table(d.site) ~= nil
+            if set or t - d.table_open >= WORK_MAX then
+                local w = look(d.site, nil, way.plan.top.z)
+                if w.ok and w.folk == 0 and w.stair == 0 and try(GAME.below) == 0 then
+                    if not set then d.bait_rest = t + WORK_REST; GAME.save(d) end
+                    GAME.set_gate(false, 'the Drop\'s bait')
+                end
+            end
+        end
+    end
+    if d.lidded then
+        -- its walls just ordered: whoever built them from inside is let out
+        if let_out(d, false) == nil then
+            local n = 0
+            for _, c in ipairs(parts(d.site).lids) do
+                if kind_of(GAME.read(c.x, c.y, c.z)) == 'built_wall' then n = n + 1 end
+            end
+            local w = look(d.site)
+            if (n == 2 and w.ok and w.room == 0) or t - d.lidded >= STALL_DAYS * DAY then d.lidded = nil; GAME.save(d) end
+        end
+    end
+    if d.hatch or d.table_open or d.lidded then return FAR_BEAT end
+    if d.door_held then
+        -- given back by the next steps; by the watcher when the brain no longer asks for any
+        if t - (d.asked or 0) >= RENEW_TICKS and try(GAME.halted) == false then free_door(d, way, GAME.way_status(way)) end
+        return d.door_held and DAY or nil
     end
     return nil
 end
@@ -1080,7 +1086,7 @@ end
 
 function resume()
     local d = GAME.load()
-    if d.armed or d.hatch or (d.fired and not d.fired.done) then watch_start() end
+    if d.armed or d.hatch or d.table_open or d.lidded or d.door_held or (d.fired and not d.fired.done) then watch_start() end
 end
 
 -- == What others read ==
@@ -1103,6 +1109,10 @@ function report()
                  door_held = d.door_held and true or false, post = d.post, log = {}, kill = parts(s).kill, bait_tile = parts(s).bait,
                  mechanisms = try(GAME.mechanisms), given_up = (d.misses or 0) >= MISSES_MAX or nil}
     for i = math.max(1, #(d.log or {}) - 5), #(d.log or {}) do table.insert(out.log, d.log[i]) end
+    local who = look(s)
+    for _, c in ipairs(who.ok and who.room > 0 and not d.armed and parts(s).lids or {}) do
+        if kind_of(GAME.read(c.x, c.y, c.z)) == 'built_wall' then out.trapped = true end
+    end
     local S = dfhack[WATCH_KEY]
     if type(S) == 'table' then out.watch = {beats = S.beats, last = S.last, near = S.near, held = S.held, error = S.error} end
     local f = d.fired
@@ -1113,6 +1123,10 @@ function report()
         if t - f.done < CLEAN_AFTER then out.state = 'resting'; return out end
     end
     local way, st = way_ready()
+    if way and d.way ~= way.started and not (d.armed or d.hatch or d.table_open) then
+        out.state = 'none'             -- the way is a new one: a new place is looked for
+        return out
+    end
     if not way or d.way ~= way.started then
         out.state, out.why = 'waiting', way and 'the cavern way is another one now' or st
         if not d.armed then return out end

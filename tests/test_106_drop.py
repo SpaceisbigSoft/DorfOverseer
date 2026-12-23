@@ -595,15 +595,81 @@ def _():
     W["animals"] = False
     assert do(W, lua)["stage"] == "bait" and W["up"] is False and W["doors"][9] is True
     W["work"]()
-    u = place(W, lua, "dwarf", 2, uid=2)
-    do(W, lua)
-    assert W["up"] is False                       # never shut on the builder
-    u["dead"] = True
-    assert do(W, lua)["stage"] == "bait_done" and W["up"] is True and W["hatch_closed"] is True
+    for at in ((2, 0, 0), (1, 0, 0), (0, 0, 5)):          # in the tunnel, on B1, on the stair: never shut on him
+        u = place(W, lua, "dwarf", *at, uid=2)
+        W["pass"](120)
+        assert W["up"] is False and W["store"]["table_open"], at
+        u["dead"] = True
+    W["pass"](120)
+    assert W["up"] is True and W["hatch_closed"] is True and not W["store"]["table_open"]
     do(W, lua)
     assert W["doors"][9] is False                 # the way's door given back
     place(W, lua, "beast", 14, uid=50)
     assert do(W, lua, "arm")["bait"] == "table"
+
+
+@test("the bait animal in the game: a spare male of the commonest kind, never a pet, a grazer, a war beast or a "
+      "caged one; moved into a pen of its own, and back into its old one")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    out = lua.execute(r"""
+local src = ...
+local zones, units = {}, {}
+local function vec(t)
+    return setmetatable(t, {__index = {erase = function(s, i) table.remove(s, i + 1) end,
+                                       insert = function(s, _, v) table.insert(s, v) end}})
+end
+-- DF's vectors count from 0
+local function vec0(list)
+    local d = list
+    return setmetatable({}, {__len = function() return #d end, __index = function(_, i)
+        if type(i) == 'number' then return d[i + 1] end
+        if i == 'erase' then return function(_, n) table.remove(d, n + 1) end end
+        if i == 'insert' then return function(_, _, v) table.insert(d, v) end end
+        if i == 'list' then return d end
+    end})
+end
+local function unit(id, race, x)
+    local u = {id = id, race = race, pos = {x = 1, y = id, z = 160}, flags1 = {}, general_refs = vec0({}), x = x or {}}
+    units[#units + 1] = u
+    return u
+end
+local env = setmetatable({}, {__index = _G})
+local function is(k, no) return function(u) return (u.x[k] or false) ~= (no or false) end end
+env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
+env.require = function() return {insert_sorted = function(v, id) v:insert('#', id) end} end
+local REF = 7
+env.df = {general_ref_type = {BUILDING_CIVZONE_ASSIGNED = REF}, global = {world = {units = {active = units}}},
+    unit = {find = function(id) for _, u in ipairs(units) do if u.id == id then return u end end end},
+    building = {find = function(id) return zones[id] end},
+    general_ref_building_civzone_assignedst = {new = function() return {getType = function() return REF end, delete = function() end} end}}
+env.dfhack = {units = {isAlive = is('dead', true), isTame = is('wild', true), isOwnCiv = is('foreign', true), isAnimal = is('person', true),
+    isAdult = is('young', true), isPet = is('pet'), isGrazer = is('grazer'), isWar = is('war'), isHunter = is('hunter'),
+    isMarkedForSlaughter = is('knife'), isMale = is('male'), isDead = is('dead'),
+    getGeneralRef = function(u, ty) for _, r in ipairs(u.general_refs.list) do if r:getType() == ty then return r end end end,
+    teleport = function(u, p) u.pos = p return true end},
+    buildings = {findCivzonesAt = function(p) for _, z in pairs(zones) do if z.x == p.x then return {z} end end end}}
+env.reqscript = function() error('not here') end
+assert(load(src, 'f', 't', env))()
+for i = 1, 5 do unit(i, 1, {grazer = true}) end
+unit(10, 2, {pet = true}); unit(11, 2, {war = true}); unit(12, 2); unit(13, 2); unit(14, 2, {male = true})
+unit(15, 2, {male = true}).flags1.caged = true
+unit(20, 3); unit(21, 3)
+local id = env.find_animal()
+zones[1] = {id = 1, x = 500, name = 'the pasture', assigned_units = vec0({14})}
+local u = env.df.unit.find(14)
+local r = env.df.general_ref_building_civzone_assignedst.new(); r.building_id = 1; u.general_refs:insert('#', r)
+local b = env.set_animal(id, {x = 40, y = 2, z = 9}, 'AI drop bait', function(text, p, mode)
+    zones[2] = {id = 2, x = p.x, name = text:match('name="([^"]+)"'), assigned_units = vec0({})} assert(mode == 'zone') return true end)
+local mid = {u.pos.x, #zones[1].assigned_units, #zones[2].assigned_units, #u.general_refs, u.general_refs[0].building_id}
+env.return_animal(b)
+return {id = id, mid = mid, last = {u.pos.y, #zones[1].assigned_units, #zones[2].assigned_units, #u.general_refs, u.general_refs[0].building_id}}
+""", (ROOT / "lua" / "ai-feat-drop.lua").read_text(encoding="utf-8"))
+    assert out["id"] == 14
+    assert list(out["mid"].values()) == [40, 0, 1, 1, 2], list(out["mid"].values())
+    assert list(out["last"].values()) == [14, 1, 0, 1, 1], list(out["last"].values())
 
 
 # --- the fall, and after -------------------------------------------------------------------
@@ -656,7 +722,7 @@ def _():
     r = do(W, lua)
     assert r["waiting"] and "stays walled" in r["error"], r["error"]
     W["no_door"] = None
-    W["doors"][9] = True
+    assert W["store"]["door_held"] and W["doors"][9] is True      # (as the fall left it, never touched below)
     W["mech"] = 5
     stages = []
     for _ in range(60):
@@ -667,13 +733,123 @@ def _():
         stages.append(r["stage"])
         W["work"]()
         W["tick"] += 100
-        W["doors"][9] = True
+    assert W["doors"][9] is False                 # built again: the way's door given back
     assert stages == ["open_lids"] + ["deck"] * 4 + ["gap_floor"] + ["slab"] * 4 + ["support", "link", "cut", "lid"], stages
     p = W["env"]["parts"](W["store"]["site"])
     for c in p["slab"].values():
         assert holds(W, xyz(c)) and not holds(W, xyz(c), support=False)
     place(W, lua, "beast", 14, uid=51, name="Crawledace")
     assert do(W, lua, "arm")["ok"]
+
+
+@test("(review) the bait's table: not with the way open already, nor when its door does not lock; a table never "
+      "built does not keep the gate open, a load in between or not")
+def _():
+    W, lua, _s = built()
+    W["animals"] = False
+    W["up"] = False
+    assert "way is open" in do(W, lua)["error"] and not W["store"]["table_open"]
+    W["up"] = True
+    lock = W["env"]["GAME"]["lock_door"]
+    W["env"]["GAME"]["lock_door"] = lambda i, on: None
+    W["doors"][9] = False
+    assert "did not lock" in do(W, lua)["error"] and W["up"] is True and W["hatch_closed"] is True
+    W["env"]["GAME"]["lock_door"] = lock
+    assert do(W, lua)["stage"] == "bait" and W["up"] is False
+    W["FEATURE"]["on_unload"]()
+    W["FEATURE"]["on_load"]()
+    W["pass"](3 * DAY + 200)
+    assert W["up"] is True and not W["store"]["table_open"] and W["store"]["bait_rest"] > W["tick"]
+
+
+@test("(review) the lever linked to something more, or another support in its place: not pulled, stood down; nor a "
+      "second pull then, nor while halted; the barrier down with the beast under the slab, it is pulled")
+def _():
+    def under(change, take=1, late=None):
+        W, lua, beast = ready()
+        W["take_pull"] = take
+        assert do(W, lua, "arm")["ok"]
+        beast["x"], beast["y"], beast["z"] = xyz(W["env"]["cell"](W["store"]["site"], 4, 0, 0))
+        change(W, lua)
+        W["pass"](7)
+        if late:
+            late(W, lua)
+        W["pass"](100)
+        return W
+    more = lambda W, lua: W.__setitem__("targets", lua.table_from([*W["targets"].values(), 5]))     # noqa: E731
+
+    def other(W, lua):
+        p = W["env"]["parts"](W["store"]["site"])["support"]
+        W["bld"][",".join(map(str, xyz(p)))]["id"] = 999
+    for change in (more, other):
+        W = under(change)
+        assert W["pulls"] == 0 and not W["store"]["armed"] and W["doors"][9] is True
+    none = lambda W, lua: None     # noqa: E731
+    halt = lambda W, lua: W.__setitem__("halted", True)     # noqa: E731
+    for late in (more, other, halt):
+        W = under(none, 50, late)
+        assert W["pulls"] == 1 and not W["triggered"]
+    assert under(lambda W, lua: W.__setitem__("up", False))["pulls"] == 1
+
+
+@test("(review) a lapsed arming never fires, even as the last thing that held it goes; a dry arm renews nothing")
+def _():
+    W, lua, beast = ready()
+    do(W, lua, "arm")
+    beast["x"], beast["y"], beast["z"] = xyz(W["env"]["cell"](W["store"]["site"], 4, 0, 0))
+    u = place(W, lua, "dwarf", 6, uid=2)
+    then = W["store"]["armed"]["renewed"]
+    W["pass"](DAY)
+    assert W["store"]["armed"] and do(W, lua, "arm", dry_run=True)["ok"] and W["store"]["armed"]["renewed"] == then
+    W["pass"](2 * DAY + 60)
+    assert not W["store"]["armed"]
+    u["dead"] = True
+    W["pass"](200)
+    assert W["pulls"] == 0
+
+
+@test("(review) one behind the walls is let out: by the watcher after the walls are ordered, by the step with a danger "
+      "near, after a fall or with the drawbridge broken; the hatch opened for him while B1 is up")
+def _():
+    W, lua, _s = built(stop="lid")
+    W["work"]()
+    W["reached"], W["hatch_closed"] = False, True
+    place(W, lua, "dwarf", 2, 0, 1, uid=2)
+    assert W["FEATURE"]["sections"]["drop"]()["trapped"]
+    W["pass"](120)
+    assert [x["what"] for x in W["log"].values()][-3:] == ["unbuild", "unbuild", "hatch open"]
+    for kind in ("fall", "bridge"):
+        W, lua, _s = built()
+        W["pass"](200)
+        place(W, lua, "dwarf", 2, 0, 1, uid=2)
+        if kind == "fall":
+            W["store"]["fired"] = lua.table_from({"tick": W["tick"], "done": W["tick"]})
+        else:
+            W["env"]["GAME"]["way_status"] = lambda *_a: lua.table_from({"state": "bridge"})
+        assert W["FEATURE"]["sections"]["drop"]()["trapped"]
+        assert do(W, lua)["stage"] == "open_lids", kind
+
+
+@test("(review) the way's door is given back when the brain is gone, and when it is given up; a new way starts anew")
+def _():
+    for how in ("gone", "given up"):
+        W, lua, beast = ready()
+        do(W, lua, "arm")
+        W["FEATURE"]["actions"]["drop_disarm"](lua.table())
+        assert W["doors"][9] is True
+        if how == "gone":
+            W["pass"](2 * DAY)
+            beast["dead"] = True
+            W["pass"](4 * DAY)
+        else:
+            beast["dead"] = True
+            W["store"]["misses"] = 3
+            assert do(W, lua, dry_run=True)["given_up"] and W["doors"][9] is True
+            do(W, lua)
+        assert W["doors"][9] is False, how
+    W["wayrec"]["started"] = 78
+    W["store"]["misses"] = 0
+    assert W["FEATURE"]["sections"]["drop"]()["state"] == "none"
 
 
 @test("after a load the watcher takes up an armed trap again, once; an unload stops it; a disarm works while halted")
@@ -775,6 +951,11 @@ def _():
         p, _n = run(PD.build, s)
         assert [x.rule for x in p] == ["drop_parts"] and p[0].action["amount"] == 1
         assert not run(PD.build, st({"state": "armed"}))[0]
+        # (review) one shut in: asked first of all, in a small fort with an enemy about too
+        for state in ("building", "resting", "waiting"):
+            p, _n = run(PD.build, st({"state": state, "trapped": True}, dwarves={"total": 9}, others_on_map={
+                "threats_that_can_reach_dwarves": [{"id": 1}]}))
+            assert [x.priority for x in p] == [0], state
     finally:
         PD.young_fort = young
 

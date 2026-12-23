@@ -80,9 +80,15 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
         step["shaft"] = True
     if _c(cfg, "drop_bait") == "table":
         step["bait"] = "table"
+    if d.get("trapped"):
+        # whoever is behind its walls first: whatever else is about, in a fort of any size
+        proposals.append(Proposal("drop_build", step, "someone is shut in the Drop's rooms: let out", 0))
+        return
     if state in SPRUNG or state == "resting":
         return
     if d.get("given_up"):
+        if d.get("door_held") and not d.get("beast"):
+            proposals.append(Proposal("drop_build", step, "the Drop is given up: the cavern way's door given back", 5))
         notes.append(f"the Drop: {d.get('misses')} falls killed nothing, no more are built")
         return
     if state == "waiting":
@@ -117,15 +123,14 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
                                           f"{d['mechanisms']} free", 5, True))
             if stage != "support":
                 return
-    urgent = bool(d.get("in_room")) and stage == "open_lids"
-    if d.get("wait") and not urgent:
+    if d.get("wait"):
         # under way: asked again now and then (the hatch may have to be opened for its builders again)
         last = m.get("asked")
         if _int(last) and 0 <= now - last < TICKS_PER_DAY:
             return
     m["asked"] = now
     proposals.append(Proposal("drop_build", step, f"the Drop's next step ({stage.replace('_', ' ')})",
-                              1 if urgent else 5))
+                              5))
 
 
 def arm(s: dict, ctx, proposals: list, notes: list) -> None:
