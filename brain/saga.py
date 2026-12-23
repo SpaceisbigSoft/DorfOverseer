@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 
 from util import DAY_TICKS, YEAR_TICKS, date_tick
+from util import is_int as _int
 
 FORMAT = 1
 MONTHS = ("Granite", "Slate", "Felsite", "Hematite", "Malachite", "Galena", "Limestone", "Sandstone", "Timber",
@@ -58,10 +59,6 @@ def _d(x) -> dict:
 
 def _l(x) -> list:
     return x if isinstance(x, list) else []
-
-
-def _int(x) -> bool:
-    return isinstance(x, int) and not isinstance(x, bool)
 
 
 # --- dates --------------------------------------------------------------------------
