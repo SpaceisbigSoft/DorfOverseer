@@ -237,6 +237,11 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
     The first kind there are no bars for keeps its bars: nothing lower takes them."""
     gear = _d(_d(s.get("military")).get("gear"))
     bars = {m: int(_d(gear.get("bars")).get(m) or 0) for m in GEAR_METALS}
+    # (0.106.3) a metal the order check would hold the order for (its last bars claimed by open orders)
+    # is passed over: the last steel bar, the helms' order's, was chosen for the third soldier's axe
+    # with iron in store, and nothing was ordered (B, 23 Dec)
+    from order_check import _claimed
+    unclaimed = {m: bars[m] - _claimed(f"bars:{m}", s, cfg) for m in GEAR_METALS}
     done, waits = 0, ""
     fighting = any(k in ("weapons",) + CORE for k, *_ in short)
     for key, recipe, what, n in short:
@@ -249,7 +254,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
         keep = 0 if prime else int(cfg.get("gear_bars_keep", 4))
         # steel for weapons, shirts and helms; for the rest only once those are made
         metals = GEAR_METALS if prime else [m for m in GEAR_METALS if m != "STEEL"] + ([] if fighting else ["STEEL"])
-        got = [(m, (bars[m] - keep) // cost) for m in metals]
+        got = [(m, (bars[m] - keep) // cost) for m in metals if unclaimed[m] >= cost]
         metal, can = next(((m, c) for m, c in got if c >= want), max(got, key=lambda x: x[1], default=("", 0)))
         if can < max(1, least):
             waits = waits or f"soldiers lack {what}: waiting for {max(1, least) * cost + keep} bars of weapon-grade metal"
