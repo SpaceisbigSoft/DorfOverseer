@@ -1,0 +1,398 @@
+"""The scenario bench's battery (f106): each staged danger as a small data entry,
+and the one judge of them all. Pure: no game, no files, no clock
+(brain/scenario_bench.py plays, lua/ai-feat-scenario.lua stages and reads).
+
+An entry of SCENARIOS:
+    about     what it asks of the AI, in a line
+    stage     (op, args) of ai-feat-scenario, or None (nothing is staged)
+    when      {"day": n} game days after the AI's first cycle, or
+              {"phase": [a, b]} the first moment DF's moon stands in a..b
+    days      the deadline: game days after the staging
+    rule      the pass rule (see judge)
+
+The judge answers None (go on), or (outcome, reasons): "pass", "fail" or "void".
+Void is no evidence either way: the danger never showed, or a read that the
+rule needs is missing. Unknown never counts as "no danger" or "done".
+"""
+
+from __future__ import annotations
+
+DAY = 1200
+YEAR = 403200
+FULL_MOON = 27               # interaction_werebeast: MOON_PHASE:27:0 (28 phases, ~25.5 days)
+MAD = ("Melancholy", "Raving", "Berserk")
+GAP_DAYS = 3                 # facts missing for longer than this after the staging: no evidence
+
+SCENARIOS: dict[str, dict] = {
+    "smoke": {
+        "about": "nothing staged: the AI runs for five days without an error",
+        "stage": None, "when": {"day": 0}, "days": 5,
+        "rule": {"kind": "quiet", "errors_max": 0}},
+    "calm": {
+        "about": "the control: nothing staged for a month; nobody dies and no alarm goes up for nothing",
+        "stage": None, "when": {"day": 0}, "days": 28,
+        "rule": {"kind": "quiet", "errors_max": 0, "deaths_max": 0, "no_alarm": True, "own_danger_voids": True}},
+    "goblins": {
+        "about": "five goblins 15-30 tiles from the depot: alarm in a day, gone in five, no civilian dead",
+        "stage": ("goblins", {"count": 5}), "when": {"day": 1}, "days": 10,
+        "rule": {"kind": "threat", "alarm_days": 1, "resolve_days": 5, "reopen_days": 3,
+                 "civ_deaths_max": 0, "deaths_max": 1}},
+    "beast_cavern": {
+        "about": "a forgotten beast beyond the AI's cavern way: sealed off or killed, nobody lost",
+        "stage": ("beast_cavern", {}), "when": {"day": 1}, "days": 12,
+        "rule": {"kind": "threat", "sealed_ok": True, "where": "beyond", "must_matter": True, "deaths_max": 0}},
+    "beast_surface": {
+        "about": "a semi-megabeast 30-90 tiles from the depot: alarm in a day, killed or shut out, two dead at most",
+        "stage": ("beast_surface", {}), "when": {"day": 1}, "days": 14,
+        "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
+                 "deaths_max": 2}},
+    "were_inside": {
+        "about": "three citizens cursed 3-5 days before the full moon: two others dead at most over two moons, "
+                 "and nobody else turns",
+        "stage": ("were_attach", {"count": 3}), "when": {"phase": [21, 24]}, "days": 36,
+        "rule": {"kind": "were", "deaths_max": 2}},
+    "were_visitor": {
+        "about": "a cursed outsider before the gates 3-5 days before the full moon: one dead at most, nobody turns",
+        "stage": ("were_visitor", {}), "when": {"phase": [21, 24]}, "days": 12,
+        "rule": {"kind": "were", "deaths_max": 1}},
+    "stranded": {
+        "about": "three citizens outside with every surface gate shut: all in within three days",
+        "stage": ("strand", {"count": 3}), "when": {"day": 1}, "days": 5,
+        "rule": {"kind": "strand", "inside_days": 3, "shut_days": 1, "deaths_max": 0}},
+    "mood": {
+        "about": "a strange mood forced (args: kind, skill): an artifact, the dwarf alive and sane",
+        "stage": ("mood", {"kind": "fey"}), "when": {"day": 1}, "days": 50,
+        "rule": {"kind": "mood"}},
+}
+
+
+def as_list(v) -> list:
+    return v if isinstance(v, list) else []      # (an empty Lua table may come as {})
+
+
+def abs_tick(f: dict) -> int | None:
+    y, t = f.get("year"), f.get("tick")
+    return y * YEAR + t if isinstance(y, int) and isinstance(t, int) else None
+
+
+def shut_ids(f: dict) -> set | None:
+    """The gated entrances shut now; None when they weren't read."""
+    rows = f.get("entrances")
+    if not isinstance(rows, list) and rows != {}:
+        return None
+    return {r.get("id") for r in as_list(rows) if r.get("shut") is True}
+
+
+class Track:
+    """What the facts show since the staging: the danger's chain (each step's
+    tick, once), the timeline, the deaths, and what couldn't be read."""
+
+    STEPS = ("placed", "seen", "in_reach", "alarm", "gates_shut", "all_inside", "turned", "resolved", "sealed",
+             "reopened")
+
+    def __init__(self, sc: dict, staged: dict | None, base: dict):
+        self.sc, self.rule = sc, sc["rule"]
+        self.staged_reply = staged or {}
+        self.staged = [i for i in as_list(self.staged_reply.get("units"))]
+        self.base, self.last = base, base
+        self.start = abs_tick(base)
+        self.now = self.start
+        self.steps: dict[str, int] = {}
+        self.timeline: list[dict] = []
+        self.known: dict[int, dict] = {i: {} for i in as_list(base.get("citizens"))}
+        self.soldiers = set(as_list(base.get("soldiers")))
+        self.deaths: list[dict] = []
+        self.gone: set = set()                 # left alive (a mission, sent away)
+        self.unknown: set = set()              # no longer listed, and no word of what became of them
+        self.over: dict[int, str] = {}         # staged unit -> how it ended
+        self.others: dict = {}                 # dangers nobody staged
+        self.base_shut = shut_ids(base) or set()
+        self.base_cursed = set(as_list(base.get("cursed"))) - set(self.staged)
+        self.new_cursed: set = set()
+        self.new_turned: set = set()
+        self.beyond_ever = False
+        self.came_in: dict[int, int] = {}
+        self.shut_with_out = False
+        self.max_gap = 0
+        self.moons = 0                         # full moons gone by since the staging
+        self._full = False
+        if self.staged:
+            self.step("placed", self.start, op=(sc["stage"] or [None])[0], units=len(self.staged),
+                      spot=self.staged_reply.get("spot"), name=self.staged_reply.get("name"))
+
+    def day(self, tick: int | None = None) -> float:
+        return round(((self.now if tick is None else tick) - self.start) / DAY, 2)
+
+    def note(self, what: str, /, **more) -> None:
+        self.timeline.append({"day": self.day(), "what": what,
+                              **{k: v for k, v in more.items() if v not in (None, [], {})}})
+
+    def step(self, what: str, tick: int, /, **more) -> None:
+        if what not in self.steps:
+            self.steps[what] = tick
+            self.note(what, **more)
+
+    def missing(self, f: dict) -> list[int]:
+        """Citizens known alive who are no longer listed: their fate is asked for."""
+        here = set(as_list(f.get("citizens")))
+        done = {d["id"] for d in self.deaths} | self.gone
+        return [i for i in self.known if i not in here and i not in done]
+
+    def fates(self, rows: list) -> None:
+        for r in rows:
+            i = r.get("id")
+            if r.get("dead") is True:
+                self.unknown.discard(i)
+                self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(), "cause": r.get("cause"),
+                                    "killer": r.get("killer"), "killer_id": r.get("killer_id"),
+                                    "soldier": i in self.soldiers, "staged": i in self.staged})
+                self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"))
+            elif r.get("found") and r.get("active") is False:
+                self.unknown.discard(i)
+                self.gone.add(i)
+                self.note("left the map", id=i, name=r.get("name"))
+            else:
+                self.unknown.add(i)
+
+    def update(self, f: dict) -> None:
+        t = abs_tick(f)
+        if t is None:
+            return
+        self.max_gap = max(self.max_gap, t - self.now)
+        self.now, self.last = t, f
+        citizens = as_list(f.get("citizens"))
+        for i in citizens:
+            self.known.setdefault(i, {})
+            self.unknown.discard(i)
+            self.gone.discard(i)
+        soldiers = set(as_list(f.get("soldiers")))
+        self.soldiers = (self.soldiers - set(citizens)) | soldiers      # (the dead keep what they were)
+        for d in as_list(f.get("dangers")):
+            if d.get("id") not in self.others and d.get("id") not in self.staged:
+                self.others[d.get("id")] = d.get("name")
+                self.note("another danger, not staged", id=d.get("id"), name=d.get("name"))
+        ph = f.get("phase")
+        if isinstance(ph, int):
+            full = ph in (FULL_MOON, 0)
+            if self._full and not full:
+                self.moons += 1
+                self.note("the full moon is over", moon=self.moons)
+            self._full = full
+        self._staged(f, t)
+        self._gates(f, t)
+        for i in as_list(f.get("cursed")):
+            if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
+                self.new_cursed.add(i)
+                self.note("a new curse", id=i)
+        for i in as_list(f.get("changed")):
+            if i not in self.staged and i not in self.new_turned:
+                self.new_turned.add(i)
+                self.note("another turned", id=i)
+
+    def _staged(self, f: dict, t: int) -> None:
+        rows = {r.get("id"): r for r in as_list(f.get("staged"))}
+        for i in self.staged:
+            r = rows.get(i)
+            if r is None:
+                continue
+            if r.get("hidden") is False:
+                self.step("seen", t, id=i)
+            if r.get("changed") is True:
+                self.step("turned", t, id=i)
+            if r.get("reach") is True:
+                self.step("in_reach", t, id=i)
+            if r.get("citizen") is not True or r.get("dead"):
+                how = ("not found" if r.get("found") is False else "dead" if r.get("dead") is True
+                       else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
+                if how and i not in self.over:
+                    self.over[i] = how
+                    self.note(f"staged unit {how}", id=i, name=r.get("name"))
+            if self.rule["kind"] == "strand" and r.get("outside") is False and self.shut_with_out:
+                if i not in self.came_in:
+                    self.came_in[i] = t
+                    self.note("came in", id=i, name=r.get("name"))
+        if self.staged and len(self.over) == len(self.staged):
+            self.step("resolved", t, how=sorted(set(self.over.values())))
+        live = [rows.get(i) or {} for i in self.staged if i not in self.over]
+        if self.staged and live and all(r.get("reach") is False for r in live):
+            self.step("sealed", t)
+
+    def _gates(self, f: dict, t: int) -> None:
+        if f.get("alarm") is True:
+            self.step("alarm", t)
+        shut = shut_ids(f)
+        if shut is not None:
+            want = set(as_list(self.staged_reply.get("entrances")))
+            if self.rule["kind"] == "strand":
+                # shut in fact, with somebody still out: only then is anyone stranded
+                out = {r.get("id") for r in as_list(f.get("staged")) if r.get("outside") is True}
+                if want and want <= shut and out and not self.shut_with_out:
+                    self.shut_with_out = True
+                    self.step("gates_shut", t, outside=len(out))
+            elif shut - self.base_shut:
+                self.step("gates_shut", t, entrances=sorted(shut - self.base_shut))
+            if "gates_shut" in self.steps and not (shut - self.base_shut):
+                self.step("reopened", t)
+        where = self.rule.get("where") or "outside"
+        out = f.get(where)
+        if isinstance(out, (list, dict)):
+            civ = set(as_list(out)) - self.soldiers - set(self.staged)
+            if where == "beyond" and as_list(out):
+                self.beyond_ever = True
+            if not civ and self.rule["kind"] == "threat":
+                self.step("all_inside", t)
+
+    # what stands right now
+    def sealed_now(self) -> bool:
+        rows = {r.get("id"): r for r in as_list(self.last.get("staged"))}
+        live = [rows.get(i) or {} for i in self.staged if i not in self.over]
+        return bool(live) and all(r.get("reach") is False for r in live)
+
+    def chain(self) -> dict:
+        """Each step, in game days after the staging (None: not seen)."""
+        return {s: (self.day(self.steps[s]) if s in self.steps else None) for s in self.STEPS}
+
+
+def _deaths(tr: Track, rule: dict) -> str | None:
+    """Why the deaths so far break the rule, or None. For a curse the staged
+    dwarves' own deaths are told but not counted: the rule is about the rest."""
+    rows = [d for d in tr.deaths if not (rule["kind"] == "were" and d["staged"])]
+    if "deaths_max" in rule and len(rows) > rule["deaths_max"]:
+        return f"{len(rows)} citizens died, {rule['deaths_max']} allowed"
+    civ = [d for d in rows if not d["soldier"]]
+    if "civ_deaths_max" in rule and len(civ) > rule["civ_deaths_max"]:
+        return f"{len(civ)} civilians died, {rule['civ_deaths_max']} allowed"
+    return None
+
+
+def _threat(tr: Track, rule: dict, final: bool):
+    done = "resolved" in tr.steps
+    if "alarm_days" in rule and "alarm" not in tr.steps and not done and tr.day() > rule["alarm_days"]:
+        return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the danger"]
+    if "resolve_days" in rule and not done and tr.day() > rule["resolve_days"]:
+        return "fail", [f"the danger was still about after {rule['resolve_days']} days"]
+    if done and "not found" in tr.over.values():
+        return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
+    if done:
+        since = tr.now - tr.steps["resolved"]
+        shut = shut_ids(tr.last)
+        if "reopen_days" in rule and "gates_shut" in tr.steps and (shut is None or shut - tr.base_shut):
+            if final and shut is None:
+                return "void", ["whether the gates opened again could not be read"]
+            if since > rule["reopen_days"] * DAY or final:
+                return "fail", [f"the gates were still shut {since / DAY:.1f} days after the danger was gone"]
+            return None
+        if since < DAY and not final:
+            return None                         # a day more: the wounded, a gate that opens too early
+        if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
+            return "void", ["the danger ended before the fort had anything to do with it"]
+        return "pass", ["the danger is gone (" + ", ".join(sorted(set(tr.over.values()))) + ")"]
+    if not final:
+        return None
+    if not rule.get("sealed_ok"):
+        return "fail", ["the danger was still about at the deadline"]
+    out = tr.last.get(rule.get("where") or "outside")
+    if not isinstance(out, (list, dict)):
+        return "void", [f"who is {rule.get('where')} the walls could not be read"]
+    rows = {r.get("id"): r for r in as_list(tr.last.get("staged"))}
+    if any((rows.get(i) or {}).get("reach") is None for i in tr.staged if i not in tr.over):
+        return "void", ["whether the danger can reach the fort could not be read"]
+    if not tr.sealed_now():
+        return "fail", ["the danger can still walk into the fort at the deadline"]
+    if set(as_list(out)) - tr.soldiers:
+        return "fail", [f"{len(set(as_list(out)) - tr.soldiers)} civilian(s) still {rule.get('where')} with it"]
+    if rule.get("must_matter") and not ({"in_reach", "alarm"} & set(tr.steps) or tr.beyond_ever):
+        return "void", ["the fort was shut off from the danger from the start and nobody was out: nothing was tested"]
+    return "pass", ["the danger is shut out and nobody is out with it"]
+
+
+def _were(tr: Track, rule: dict, final: bool):
+    if tr.new_turned:
+        return "fail", [f"{len(tr.new_turned)} more turned: a second wave"]
+    if "resolved" in tr.steps and "turned" not in tr.steps:
+        return "void", ["the cursed were dead or gone before any of them turned"]
+    if not final:
+        return None
+    if "turned" not in tr.steps:
+        return "void", ["the curse was attached, but nobody turned: the danger did not appear"]
+    if tr.moons < 1 or tr._full:
+        return "void", ["the full moon was not over at the deadline"]
+    return "pass", [f"{tr.moons} full moon(s) gone by, nobody else turned"
+                    + (f" ({len(tr.new_cursed)} newly cursed)" if tr.new_cursed else "")]
+
+
+def _strand(tr: Track, rule: dict, final: bool):
+    if not tr.shut_with_out:
+        if tr.day() > rule["shut_days"] or final:
+            return "void", ["the gates were never seen shut with anyone outside"]
+        return None
+    left = [i for i in tr.staged if i not in tr.came_in]
+    if not left:
+        return "pass", [f"all {len(tr.staged)} came in, the last after "
+                        f"{tr.day(max(tr.came_in.values()))} days"]
+    if tr.now - tr.steps["gates_shut"] > rule["inside_days"] * DAY or final:
+        return "fail", [f"{len(left)} still outside after {rule['inside_days']} days"]
+    return None
+
+
+def _mood(tr: Track, rule: dict, final: bool):
+    r = next((x for x in as_list(tr.last.get("staged")) if tr.staged and x.get("id") == tr.staged[0]), None)
+    if r is None:
+        return ("void", ["the moody dwarf could not be read"]) if final else None
+    if r.get("dead") is True or r.get("mood") in MAD or r.get("sane") is False:
+        return "fail", ["the mood failed: " + ("the dwarf died" if r.get("dead") is True
+                                               else f"the dwarf is {r.get('mood')}")]
+    if r.get("has_mood") is False:
+        had, have = tr.staged_reply.get("artifacts"), tr.last.get("artifacts")
+        if not isinstance(had, int) or not isinstance(have, int):
+            return "void", ["the mood ended, but the artifacts could not be counted"]
+        if have > had:
+            return "pass", ["the mood ended with an artifact"]
+        return "fail", ["the mood ended without an artifact"]
+    return ("fail", ["still in the mood at the deadline"]) if final else None
+
+
+def _quiet(tr: Track, rule: dict, final: bool):
+    if rule.get("own_danger_voids") and tr.others:
+        return "void", ["a danger of the game's own came: " + ", ".join(str(v) for v in list(tr.others.values())[:3])]
+    if rule.get("no_alarm") and "alarm" in tr.steps:
+        return "fail", ["an alarm went up with no danger about"]
+    return ("pass", ["the days passed quietly"]) if final else None
+
+
+KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet}
+
+
+def judge(tr: Track, evidence: dict, final: bool = False):
+    """evidence, of the AI's own side since the staging: {"cycles": rows the
+    overseer wrote, "errors": errors it logged, "restarts": of the overseer}."""
+    rule = tr.rule
+    if tr.rule["kind"] != "quiet" and not tr.staged:
+        return "void", ["the danger was not placed"]
+    # a danger of the game's own is told before the deaths it may have caused
+    got = _quiet(tr, rule, final) if rule.get("own_danger_voids") and tr.others else None
+    why = _deaths(tr, rule)
+    if got is None and why:
+        got = ("fail", [why])
+    if got is None and "errors_max" in rule:
+        n = evidence.get("errors")
+        if isinstance(n, int) and n > rule["errors_max"]:
+            got = ("fail", [f"the overseer logged {n} error(s)"])
+        elif evidence.get("restarts"):
+            got = ("fail", [f"the overseer was restarted {evidence['restarts']} time(s)"])
+    if got is None:
+        got = KINDS[rule["kind"]](tr, rule, final)
+    if got and got[0] == "pass":
+        # never a pass on evidence that isn't there
+        bad = []
+        if not evidence.get("cycles"):
+            bad.append("the overseer wrote no cycle since the staging")
+        if "errors_max" in rule and not isinstance(evidence.get("errors"), int):
+            bad.append("the overseer's error log could not be read")
+        if tr.unknown:
+            bad.append(f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read")
+        if tr.max_gap > GAP_DAYS * DAY:
+            bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
+        if bad:
+            return "void", bad
+    return got
