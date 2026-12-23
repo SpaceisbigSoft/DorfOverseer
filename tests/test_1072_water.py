@@ -195,7 +195,8 @@ def _():
         x = {"project_id": 19, "x": 134, "y": 131, "elevation": 37, "gate": "no_hatch", "gate_mechanisms": 0,
              "hatch_covers": 1, **k}
         p, n = [], []
-        planner_wells_water._well_lid_rule({"projects": {"well_lids": [x]}, "stocks": {"mechanisms": 0}, "orders": []}, p, n)
+        planner_wells_water._well_lid_rule({"projects": {"well_lids": [x]}, "stocks": {"mechanisms": 0}, "orders": [],
+                                            "settings": {}, "others_on_map": {}, "date": {"year": 1, "tick": 0}}, p, n)
         return by(p, "well_shaft")
     assert ask() and not ask(held=True) and not ask(breaking=True)
 

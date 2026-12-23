@@ -28,6 +28,15 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
     if not lids:
         return
     where = lambda x: f"x{x.get('x')} y{x.get('y')} elevation {x.get('elevation')}"
+    # (0.107.4) a shaft begun before the siege is not opened into its cavern during it,
+    # unless dwarves are dying of thirst with no other water
+    siege = ""
+    if any(x.get("held") for x in lids):
+        from planner_way_out import shut_in_by_enemies
+        siege = shut_in_by_enemies(s, PLANNER_CONFIG, memory)
+        thirst = int(_d(s.get("dwarves")).get("needs_medical_care") or 0) + int(_d(s.get("society")).get("parched") or 0)
+        if siege and thirst and not usable_wells(s) and not water_zones_usable(s):
+            siege = ""
     # the stair lid, where the gate can't be built
     # (K48-K4b, A4 12) an open lid over a shaft still being dug is left unlocked (the miners' way)
     todo = [x for x in lids if x.get("gate") == "none_possible" and x.get("state") in ("none", "open")
@@ -115,7 +124,9 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
                 continue
             # (0.107.2 y2) once broken through, the hatch goes on whatever the mechanisms (23 Dec: they
             # went to other work and the shaft stood open to Cavern1 for five weeks)
-            if pool >= 2 or not x.get("held"):
+            if x.get("held") and siege:
+                notes.append(f"the cavern well at {where(x)}: not opened into the cavern while the fort is shut in ({siege})")
+            elif pool >= 2 or not x.get("held"):
                 ok_gates.append(x)
                 pool -= 2
     build = [] if danger else ok_gates
@@ -144,6 +155,10 @@ def _well_lid_rule(s: dict, proposals: list, notes: list, memory=None) -> None:
                 else:
                     why = "no danger near the cavern well now: open its shaft again"
             proposals.append(Proposal("well_shaft", {"type": "well_shaft", "close": bool(danger)}, why, 3))
+    if siege:                                # (0.107.4) a call for another well's gate doesn't break this one through
+        for p in proposals:
+            if _d(p.action).get("type") == "well_shaft":
+                p.action["hold_break"] = True
     mech = free_stock(s, "mechanisms")
     far_at = _d(s.get("stocks")).get("mechanisms_unwalkable_at")
     if far_at:                                                    # (0.104.156)

@@ -124,6 +124,10 @@ function way_tiles(p)
     for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
         add(g.x, g.y, p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
     end
+    -- (0.107.4) a winter cistern's chamber, one level down: with the hole open its stalled dig jobs were in nobody's reach
+    for _, c in ipairs(type(p.chamber) == 'table' and p.chamber or {}) do
+        add(c.x, c.y, c.z, 'd', function(sh) return sh ~= 'WALL' end)
+    end
     return out
 end
 
@@ -389,6 +393,7 @@ function well_refused(data, p, results, qf_build)
                 where, p.well_refusals, diag.text)}
 end
 
+HOSPITAL_ZONE_TRIES = 3
 function furnish_project(id, buildingplan_on, stalled, fill_now)
     OFFSET = elevation_offset()
     local data = load_projects()
@@ -417,9 +422,14 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     end
     -- (item28) a winter cistern: the well over it and its pond zone (which fills
     -- it) only once nobody stands in the chamber (B: its miner was sealed in)
-    if p.kind == 'well' and type(p.chamber) == 'table' and type(filled_well_occupant) == 'function' then
+    if p.kind == 'well' and type(p.chamber) == 'table' then
         local okw, who = pcall(filled_well_occupant, p)
-        if okw and who then
+        if not okw then      -- (0.107.4) not known is not empty: no water on a miner nobody could look for
+            return {ok = false, rejected = true, occupied_unknown = true,
+                    error = 'could not read whether a dwarf is still in the winter cistern\'s chamber: '
+                        .. 'the pond zone and the well over it wait'}
+        end
+        if who then
             return {ok = false, rejected = true, occupied = true,
                     error = ('a dwarf is still in the winter cistern\'s chamber (x%d y%d elevation %d): '
                         .. 'the well and its pond zone wait until they are out'):format(who.x, who.y, ez(who.z))}
@@ -447,7 +457,9 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
         end
     end
     local results, qf_build = {}, nil
-    for _, mode in ipairs(filled_zone and {'build', 'place'} or {'build', 'place', 'zone'}) do
+    local modes = filled_zone and {'build', 'place'} or {'build', 'place', 'zone'}
+    if p.zone_tries then modes = {'zone'} end      -- (0.107.4) its furniture is placed: only the zone again
+    for _, mode in ipairs(modes) do
         local cells = cells_of(p, mode)
         if #cells > 0 then
             local ok, s = pcall(quickfort_apply, mode, cells, p.z, anchor_of(p).x, anchor_of(p).y)
@@ -497,6 +509,17 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     -- (automatic burial was found off on free tombs twice in B)
     if p.kind == 'tombs' then
         pcall(function() results.burial = reqscript('ai-welfare').open_tombs(own_areas(p)).opened end)
+    end
+    -- (0.107.4) a hospital whose zone the game did not take is a room with beds and no
+    -- hospital: nothing asked for the zone again, and the brain dug a second hospital
+    -- level. The zone alone again on the next asks, HOSPITAL_ZONE_TRIES in all.
+    if p.kind == 'hospital' and #cells_of(p, 'zone') > 0 and (tonumber(results.zone) or 0) < 1
+            and (tonumber(p.zone_tries) or 0) + 1 < HOSPITAL_ZONE_TRIES then
+        p.zone_tries = (tonumber(p.zone_tries) or 0) + 1
+        save_projects(data)
+        return {ok = false, retry = true, project_id = id, placed = results,
+                error = ('the game did not take the hospital\'s zone (try %d of %d): asked again')
+                    :format(p.zone_tries, HOSPITAL_ZONE_TRIES)}
     end
     p.phase = 'furnish'
     p.furnish_started = {year = now_tick() // 403200, tick = now_tick() % 403200}

@@ -785,7 +785,7 @@ function act_well_shaft(a)
             if id then keep[id] = true end
         end
     end
-    return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep)
+    return reqscript('ai-builder').well_shaft_step(a.close == true, a.dry_run == true, dry, keep, a.hold_break == true)
 end
 
 function act_finish_project(a)

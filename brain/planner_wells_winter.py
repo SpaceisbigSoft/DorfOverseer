@@ -72,7 +72,11 @@ def winter_wells(s: dict) -> tuple[int, int] | None:
 
 def _cistern_works(s: dict) -> bool:
     st = _d(s.get("water")).get("cistern_status")
-    return isinstance(st, dict) and st.get("stage") == "done" and not st.get("retired") and not st.get("leak")
+    if not isinstance(st, dict) or st.get("stage") != "done" or st.get("retired") or st.get("leak"):
+        return False
+    # (0.107.4) too low to draw from, its floodgate shut and no lever on it: nothing refills it
+    # (the cistern rule only says so), and it kept every other winter water away for good
+    return not (st.get("lever_linked") is False and st.get("gate") != "open" and (st.get("depth") or 0) < WELL_MIN_DEPTH)
 
 
 def _cistern_coming(s: dict) -> bool:
@@ -332,20 +336,27 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     if not need:
         return
     from planner_ice import _frost
+    from planner_way_out import shut_in_by_enemies
     if (memory is not None and not getattr(memory, "climate_freezes", False)
             and any(isinstance(x, dict) and x.get("water") == "ice"
                     for x in _l(_frost(s).get("wells")) + _l(_frost(s).get("zones")))):
         memory.climate_freezes = True     # ice seen: the climate freezes (the cistern's prefs read it)
     pr = _d(s.get("projects"))
     open_ = [p for p in _l(pr.get("open")) if isinstance(p, dict)]
+    fills = filling_projects(s)
+    open_ = [p for p in open_ if p not in fills]      # (0.107.4) one that only fills holds no slot (the bridge's is_parked)
     coming = [p for p in open_ if p.get("kind") == "well" and not _d(p.get("summary")).get("shore")]
     patients = int(_d(s.get("dwarves")).get("needs_medical_care") or 0)
     parched = int(_d(s.get("society")).get("parched") or 0)
-    if filling_projects(s):
+    if fills:
         thirsty = " and ".join(x for x in (f"{patients} injured" if patients else "", f"{parched} parched" if parched else "",
                                            f"{jailed(s)} jailed" if jailed(s) else "") if x)
         _filling_step(s, memory, cfg, proposals, notes, need, thirsty)
-        return
+        # (0.107.4) the ice came with it under 3/7: no water from it before spring, so the other
+        # sources below are looked at too (was: nothing else until the bridge's 112 days were up)
+        if (fill_water_liquid(s, memory, cfg) is not False
+                or any(int(p["filling"].get("depth") or 0) >= WELL_MIN_DEPTH for p in fills)):
+            return
     if coming:
         what = "the winter cistern" if _d(coming[0].get("summary")).get("filled") else "a well off the surface water"
         notes.append(f"{need}: {what} is being made (project {coming[0].get('id')})")
@@ -382,7 +393,7 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     threat = bool(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"))
     # (r2 h2) the winter cistern may be asked for: switched on, water works
     # allowed, none filling already, no recent refusal, no threat abroad
-    cistern_wait = ("one is being filled" if filling and not slow else _winter_cistern_wait(s, memory, cfg)
+    cistern_wait = ("one is being filled" if fills or (filling and not slow) else _winter_cistern_wait(s, memory, cfg)
                     or ("" if rules_.get("water_works", True) else "water works are off in the Rules tab")
                     or ("enemies can reach the dwarves" if threat else ""))
     # (y2) a small fort (or one whose cavern nobody has found): the winter cistern first, before
@@ -430,7 +441,9 @@ def _winter_water_rule(s: dict, memory, cfg: dict, proposals: list, notes: list,
     w = _d(s.get("water"))
     plan = _d(w.get("cistern"))
     if (plan and not plan.get("none") and rules_.get("water_works", True) and not cfg.get("cistern_hold")
-            and not isinstance(w.get("cistern_status"), dict) and not threat):
+            and not isinstance(w.get("cistern_status"), dict) and not threat
+            # (0.107.4) a tunnel to cavern water is a way into the caverns too
+            and not ("cavern" in str(plan.get("source") or "").lower() and shut_in_by_enemies(s, cfg, memory))):
         dangers = [x for x in _l(_d(s.get("deep")).get("dangers")) if isinstance(x, dict) and not x.get("caged")]
         step = {"type": "cistern_step", "prefs": {"freezes": True, "cavern_danger": any(
             "cavern" in str(x.get("layer") or "").lower() for x in dangers)}}
