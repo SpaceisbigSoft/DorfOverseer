@@ -46,7 +46,7 @@ local function reject(why, more)
     return r
 end
 
-local function name_of(u)
+local function plain_name(u)
     -- (plain letters only: the console between the game and Python can't carry the rest)
     local n = try(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or ('unit ' .. tostring(u.id))
     return (tostring(n):gsub('[\128-\255]+', '?'))
@@ -152,7 +152,7 @@ local function unit_row(id, ig)
     if not u then return {id = id, found = false} end
     local dead = try(dfhack.units.isDead, u)
     local row = {id = id, found = true, dead = dead, active = try(dfhack.units.isActive, u),
-                 name = name_of(u), hidden = try(dfhack.units.isHidden, u), danger = try(dfhack.units.isDanger, u),
+                 name = plain_name(u), hidden = try(dfhack.units.isHidden, u), danger = try(dfhack.units.isDanger, u),
                  held = try(function() return u.flags1.caged or u.flags1.chained end),
                  citizen = try(dfhack.units.isCitizen, u), cursed = were_cursed(u), changed = changed(u)}
     pcall(function() row.pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z} end)
@@ -215,7 +215,7 @@ function watch(units)
             elseif not mine[u.id] and try(dfhack.units.isActive, u) and try(dfhack.units.isDanger, u)
                     and not try(function() return u.flags1.caged or u.flags1.chained end)
                     and not try(dfhack.units.isHidden, u) and #out.dangers < 10 then
-                table.insert(out.dangers, {id = u.id, name = name_of(u)})
+                table.insert(out.dangers, {id = u.id, name = plain_name(u)})
             end
         end
     end
@@ -229,7 +229,7 @@ function fate(ids)
         local u = df.unit.find(id)
         local row = {id = id, found = u ~= nil}
         if u then
-            row.name, row.dead = name_of(u), try(dfhack.units.isDead, u)
+            row.name, row.dead = plain_name(u), try(dfhack.units.isDead, u)
             row.active, row.citizen = try(dfhack.units.isActive, u), try(dfhack.units.isCitizen, u)
             row.changed = changed(u)
             pcall(function()
@@ -238,7 +238,7 @@ function fate(ids)
                 row.cause = df.death_type[inc.death_cause]
                 row.killer_id = inc.criminal ~= -1 and inc.criminal or nil
                 local k = row.killer_id and df.unit.find(row.killer_id)
-                if k then row.killer = name_of(k) end
+                if k then row.killer = plain_name(k) end
             end)
         end
         table.insert(rows, row)
@@ -327,7 +327,7 @@ local function put_beast(race, pos, more)
         -- it is there: never "nothing placed", but a unit nobody fears is no test
         return {ok = false, race = race, units = good, error = 'placed, but the game does not call it a danger'}
     end
-    more.ok, more.race, more.units, more.name, more.spot = true, race, good, name_of(u), pos
+    more.ok, more.race, more.units, more.name, more.spot = true, race, good, plain_name(u), pos
     more.route = type(info) == 'table' and info.route or nil
     return more
 end
@@ -341,7 +341,7 @@ end
 local function beast_cavern(a, dry)
     local BI = reqscript('ai-beast-invite')
     local g = danger_about(true)
-    if g then return reject('a great danger is already about (' .. name_of(g) .. ')') end
+    if g then return reject('a great danger is already about (' .. plain_name(g) .. ')') end
     local race
     for _, r in ipairs(BI.beast_races()) do
         if a.race == nil and (a.flier == nil or a.flier == r.flier) or a.race == r.id then race = r break end
@@ -379,7 +379,7 @@ SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
 
 local function beast_surface(a, dry)
     local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local race
     for _, id in ipairs(a.race and {a.race} or SURFACE_RACES) do
         if creature(id) then race = id break end
@@ -445,7 +445,7 @@ end
 
 local function were_visitor(a, dry)
     local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local race = a.race or 'HUMAN'
     if not creature(race) then return reject('no creature ' .. tostring(race)) end
     if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
@@ -461,7 +461,7 @@ local function were_visitor(a, dry)
     if not syn or not curse_unit(u, syn) then
         return {ok = false, units = good, error = 'the outsider is there, but the curse does not read back on it'}
     end
-    return {ok = true, units = good, name = name_of(u), race = race, spot = pos, syndrome = syn.id}
+    return {ok = true, units = good, name = plain_name(u), race = race, spot = pos, syndrome = syn.id}
 end
 
 -- citizens put outside, and every surface gate shut behind them
@@ -469,7 +469,7 @@ local function strand(a, dry)
     local n = count_of(a.count, 3, 10)
     if not n then return reject('strand: count 1-10') end
     local g = danger_about(false)
-    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local G = gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
     local shut, kinds = {}, {}
@@ -504,7 +504,7 @@ local function strand(a, dry)
     for i, u in ipairs(pick) do
         local t = tiles[i]
         if not dfhack.units.teleport(u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
-            return {ok = false, units = ids, error = ('%s could not be put outside'):format(name_of(u))}
+            return {ok = false, units = ids, error = ('%s could not be put outside'):format(plain_name(u))}
         end
     end
     for _, e in ipairs(shut) do G.set_entrance(e, true) end
@@ -524,7 +524,7 @@ local function mood(a, dry)
     if not MOOD_TYPES[kind] then return reject('mood: kind fey, secretive, possessed, fell or macabre') end
     if a.skill ~= nil and not MOOD_SKILLS[a.skill] then return reject('mood: no skill ' .. tostring(a.skill)) end
     local m = moody()
-    if m then return reject(name_of(m) .. ' is in a mood already') end
+    if m then return reject(plain_name(m) .. ' is in a mood already') end
     if dry then return {ok = true, dry_run = true, kind = kind, skill = a.skill} end
     local args = {'strangemood', '--force', '--type', kind}
     if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
@@ -534,7 +534,7 @@ local function mood(a, dry)
     if rv ~= CR_OK or not u then
         return reject('no mood began: ' .. tostring(out):gsub('%s+$', ''):sub(1, 200))
     end
-    return {ok = true, units = {u.id}, name = name_of(u), kind = tostring(df.mood_type[u.mood]), skill = a.skill,
+    return {ok = true, units = {u.id}, name = plain_name(u), kind = tostring(df.mood_type[u.mood]), skill = a.skill,
             artifacts = before}
 end
 

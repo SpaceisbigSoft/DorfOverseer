@@ -73,7 +73,7 @@ def peek(memory) -> dict:
     return _d(_d(getattr(memory, "ext", None)).get("moods"))
 
 
-def _int(v):
+def _kit_int(v):
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
@@ -94,22 +94,22 @@ def kit_count(s: dict, k: str, old):
     """What of a kit material a mood could take now: the bridge's own count,
     else (an older bridge) the old one with coal, coke, soap and ash out of the
     bars and only the logs a dwarf can walk to."""
-    n = _int(stock(s).get(STOCK_KEYS.get(k, "")))
+    n = _kit_int(stock(s).get(STOCK_KEYS.get(k, "")))
     if n is not None:
         return n
     if old is None:
         return None
     su = _d(s.get("supplies"))
     if k == "bars":
-        return max(0, old - sum(_int(su.get(x)) or 0 for x in ("fuel", "soap", "ash")))
+        return max(0, old - sum(_kit_int(su.get(x)) or 0 for x in ("fuel", "soap", "ash")))
     if k == "logs":
-        reach = _int(su.get("wood_reach"))
+        reach = _kit_int(su.get("wood_reach"))
         return old if reach is None else min(old, max(0, reach))
     return old
 
 
 def _citizens(s: dict) -> int:
-    return _int(_d(s.get("dwarves")).get("total")) or 0
+    return _kit_int(_d(s.get("dwarves")).get("total")) or 0
 
 
 def kit_want(s: dict, cfg: dict, k: str, base: int) -> int:
@@ -166,7 +166,7 @@ def blocks_more(s: dict, kind: str, cfg: dict | None = None) -> tuple:
 
 def clock_days(s: dict, unit_id) -> float | None:
     """Days left on DF's own mood clock (unit.job.mood_timeout), None when not read."""
-    v = _int(_d(stock(s).get("clocks")).get(str(unit_id)))
+    v = _kit_int(_d(stock(s).get("clocks")).get(str(unit_id)))
     return None if v is None or v < 0 else round(v / TICKS_PER_DAY, 1)
 
 
@@ -212,7 +212,7 @@ def free_worth(missing: list) -> bool:
     or dumped one (or was not counted at all)."""
     for x in missing:
         av = x.get("avail")
-        if not isinstance(av, dict) or any(_int(av.get(k)) for k in ("forbidden", "forbidden_reach", "dump")):
+        if not isinstance(av, dict) or any(_kit_int(av.get(k)) for k in ("forbidden", "forbidden_reach", "dump")):
             return True
     return False
 
@@ -243,7 +243,7 @@ def stock_wants(s: dict, cfg: dict) -> list[dict]:
         n = want - have
         if k in more:                 # the fort's ordinary want of it, under the same key
             ckey, skey = more[k]
-            n = max(n, int(cfg.get(ckey) or 0) - (_int(st.get(skey)) or 0))
+            n = max(n, int(cfg.get(ckey) or 0) - (_kit_int(st.get(skey)) or 0))
         out.append({"key": key, "count": int(n)})
     return out
 
@@ -289,7 +289,7 @@ def scarce(s: dict, x: dict, cfg: dict | None = None) -> bool:
         key = mood_want(x)["fibre"] + "_cloth"
     if key not in MOOD_RESERVES or mood_on_hand(x) is not True:
         return False
-    if (_int(_d(x.get("avail")).get("held")) or 0) > 0:
+    if (_kit_int(_d(x.get("avail")).get("held")) or 0) > 0:
         return False
     have = mood_reserve_counts(s, cfg).get(key)
-    return have is not None and have <= max(1, _int(x.get("quantity")) or 1) + 2
+    return have is not None and have <= max(1, _kit_int(x.get("quantity")) or 1) + 2

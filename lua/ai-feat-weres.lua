@@ -172,7 +172,7 @@ local function say(what, text)
     while #S.log > LOG_KEEP do table.remove(S.log, 1) end
 end
 
-local function name_of(u)
+local function unit_name(u)
     local ok, n = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
     if not ok then ok, n = pcall(function() return dfhack.units.getReadableName(u) end) end
     return ok and tostring(n) or ('unit ' .. tostring(u and u.id))
@@ -321,7 +321,7 @@ local function feed(u)
         if u.counters2.thirst_timer >= FEED_THIRST then u.counters2.thirst_timer = 0; fed = true end
         if u.counters2.hunger_timer >= FEED_HUNGER then u.counters2.hunger_timer = 0; fed = true end
     end)
-    if fed then say('fed', name_of(u) .. ': fed and watered for the stay') end
+    if fed then say('fed', unit_name(u) .. ': fed and watered for the stay') end
 end
 
 -- the cell record the other rules read (ai-threats d.cells), set or dropped
@@ -409,7 +409,7 @@ function put_in(d, uid, u, list, t)
         d.inside[uid] = nil
         save_state(d)
         watch().counts.refused = watch().counts.refused + 1
-        say('refused_in', name_of(u) .. ': ' .. tostring(err))
+        say('refused_in', unit_name(u) .. ': ' .. tostring(err))
         return nil, err
     end
     for _, b in ipairs(babies_of(u.id, list)) do       -- (a carried one came along; one crawling beside her is brought)
@@ -424,7 +424,7 @@ function put_in(d, uid, u, list, t)
     mirror(uid, key, t, u, d)
     save_state(d)
     watch().counts.put_in = watch().counts.put_in + 1
-    say('in', name_of(u) .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
+    say('in', unit_name(u) .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
     return true
 end
 
@@ -450,7 +450,7 @@ function let_out(d, uid, why, t)
     end
     if not out then
         watch().counts.refused = watch().counts.refused + 1
-        say('refused_out', (u and name_of(u) or uid) .. ': ' .. tostring(err) .. ': the wall comes down')
+        say('refused_out', (u and unit_name(u) or uid) .. ': ' .. tostring(err) .. ': the wall comes down')
         wall_down(v, 'a move out was refused')
         return false
     end
@@ -458,7 +458,7 @@ function let_out(d, uid, why, t)
     d.inside[uid] = nil
     mirror(uid, nil)
     watch().counts.let_out = watch().counts.let_out + 1
-    say('out', (u and name_of(u) or ('unit ' .. uid)) .. ' out of ' .. r.key .. ': ' .. tostring(why))
+    say('out', (u and unit_name(u) or ('unit ' .. uid)) .. ' out of ' .. r.key .. ': ' .. tostring(why))
     return true
 end
 
@@ -484,7 +484,7 @@ local function watch_inside(d, p, t)
             let_out(d, uid, why, t)
         elseif not v or not at(u, v) then
             say(v and v.phase == 'open' and 'walked_out' or 'escaped',
-                name_of(u) .. ': on record in ' .. tostring(r.key) .. ', found outside it')
+                unit_name(u) .. ': on record in ' .. tostring(r.key) .. ', found outside it')
             d.inside[uid] = nil
             mirror(uid, nil)
         else
@@ -495,7 +495,7 @@ local function watch_inside(d, p, t)
                     table.remove(r.bring, i)
                 elseif not changed(u) and move(b, v) then
                     table.insert(r.babies, table.remove(r.bring, i))
-                    say('in', name_of(b) .. ' to the mother in ' .. r.key)
+                    say('in', unit_name(b) .. ' to the mother in ' .. r.key)
                 end
             end
             local ok, ws = shut(v)
@@ -523,12 +523,12 @@ local function strays(d, list, p, t)
                             local read = pcall(function() return #u.syndromes.active end)
                             if (changed(u) or ((cursed(u) or not read) and danger(p) ~= false)) and not user_of(d, key) then
                                 d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
-                                say('adopted', name_of(u) .. ' found in ' .. key .. ' with the curse: kept')
+                                say('adopted', unit_name(u) .. ' found in ' .. key .. ' with the curse: kept')
                             elseif not changed(u) then
                                 local out = way_out_tile(v)
                                 local ok, err = false, 'no corridor tile'
                                 if out then ok, err = move(u, out) end
-                                say('builder', name_of(u) .. ' was walled in ' .. key .. (ok and ': put out' or (': ' .. tostring(err))))
+                                say('builder', unit_name(u) .. ' was walled in ' .. key .. (ok and ': put out' or (': ' .. tostring(err))))
                                 if not ok then wall_down(v, 'someone walled in could not be moved') end
                             end
                         end
@@ -698,7 +698,7 @@ function lock_watch(t)
                     end)
                     local inside
                     pcall(function() inside = T().cell_has(c, u) end)
-                    say('lock_lost', ('door %s of %s (%s): %s; by %s; flags: %s; the dwarf is %s'):format(k, u and name_of(u) or uid,
+                    say('lock_lost', ('door %s of %s (%s): %s; by %s; flags: %s; the dwarf is %s'):format(k, u and unit_name(u) or uid,
                         tostring(c.kind), state, who, #fl > 0 and table.concat(fl, '+') or 'none',
                         inside == nil and 'unread' or inside and 'inside' or 'outside'))
                 end
@@ -724,7 +724,7 @@ function loose_beasts()
         if changed(u) and not is(dfhack.units.isDead, u) then
             local okc, held = pcall(function() return u.flags1.caged or u.flags1.chained end)
             if not (okc and held) and not holds(u.id, u) then
-                local row = {id = u.id, name = name_of(u), own = is(dfhack.units.isCitizen, u), x = u.pos.x, y = u.pos.y, z = u.pos.z}
+                local row = {id = u.id, name = unit_name(u), own = is(dfhack.units.isCitizen, u), x = u.pos.x, y = u.pos.y, z = u.pos.z}
                 -- the fort's own who aren't soldiers within 10 tiles: a beast in a courtyard is no beast far off
                 local okn, near = pcall(function()
                     local n = 0
@@ -758,7 +758,7 @@ local function note_suspects(d, beasts, list, t)
             end)
             if hit and not ids[u.id] and not d.suspects[tostring(u.id)] then
                 d.suspects[tostring(u.id)] = t
-                say('suspect', name_of(u) .. ': fought or was hit by a werebeast, watched for the curse')
+                say('suspect', unit_name(u) .. ': fought or was hit by a werebeast, watched for the curse')
             end
         end
     end
@@ -850,7 +850,7 @@ function pass()
                 local ok, why = put_in(d, uid, u, list, t)
                 if not ok then
                     table.insert(rest, u)
-                    table.insert(S.waiting, {id = u.id, name = name_of(u), why = why})
+                    table.insert(S.waiting, {id = u.id, name = unit_name(u), why = why})
                 end
             end
             save_state(d)
@@ -989,10 +989,10 @@ function act_open(a)
     for uid in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         local r = d.inside[uid]
-        if u and changed(u) then table.insert(out.kept, name_of(u) .. ' (in beast form)')
-        elseif not due(r) then table.insert(out.kept, (u and name_of(u) or uid) .. ' (the full moon is up)')
-        elseif let_out(d, uid, 'asked for', t) then table.insert(out.released, u and name_of(u) or uid)
-        else table.insert(out.kept, (u and name_of(u) or uid) .. ' (the wall is coming down)') end
+        if u and changed(u) then table.insert(out.kept, unit_name(u) .. ' (in beast form)')
+        elseif not due(r) then table.insert(out.kept, (u and unit_name(u) or uid) .. ' (the full moon is up)')
+        elseif let_out(d, uid, 'asked for', t) then table.insert(out.released, u and unit_name(u) or uid)
+        else table.insert(out.kept, (u and unit_name(u) or uid) .. ' (the wall is coming down)') end
     end
     save_state(d)
     return out
@@ -1037,7 +1037,7 @@ function report()
                  no_site = S.no_site, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
-        table.insert(out.inside, {id = tonumber(uid), name = u and name_of(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,
+        table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,
                                   babies = #(r.babies or {}), changed = u and changed(u) or nil, shut = holds(uid, u)})
     end
     for key, v in pairs(d.vaults) do
