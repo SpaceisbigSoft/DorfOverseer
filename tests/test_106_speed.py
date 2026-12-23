@@ -8,16 +8,16 @@ records (JSON) decoded at each call, an item's flags read one by one, every
 miasma flow measured against every citizen, the buildings walked again for each
 type, and each sliced walk with a slice of its own.
 
-"Old" is the code of commit 0e7504e where this clone has it; without it those
-comparisons are made against the same code with the reads switched off.
+"Old" is the same code with the reads switched off, and for the hazards what the
+code of commit 0e7504e gave, recorded in tests/fixtures/f106/speed_hazards_old.json.
 
     python tests/test_106_speed.py
 """
 
 from __future__ import annotations
 
+import json
 import random
-import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,13 +25,12 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
-from harness import finish, need_lua, skip, test  # noqa: E402
+from harness import finish, need_lua, test  # noqa: E402
 
 need_lua()
 from lupa.lua53 import LuaRuntime  # noqa: E402
-from lua_modules_util import UTIL_SRC, bridge_later_parts, bridge_part_src  # noqa: E402
+from lua_modules_util import UTIL_SRC, bridge_part_src  # noqa: E402
 
-BASE = "0e7504e"
 FLAG_NAMES = ["on_ground", "in_job", "hostile", "in_inventory", "removed", "in_building", "dead_dwarf", "rotten",
               "spider_web", "construction", "encased", "murder", "foreign", "trader", "owned", "garbage_collect",
               "artifact", "forbid", "dump", "on_fire", "melt"]
@@ -215,16 +214,6 @@ def _():
 
 # --- the bridge's own readers ------------------------------------------------------------
 
-def _old_report() -> str | None:
-    out = ""
-    for n in ["ai-bridge-report"] + bridge_later_parts("ai-bridge-report"):
-        r = subprocess.run(["git", "show", f"{BASE}:lua/{n}.lua"], cwd=ROOT, capture_output=True)
-        if r.returncode:
-            return None
-        out += "\n" + r.stdout.decode("utf-8")
-    return out
-
-
 REPORT = r"""
 local src, U, n_flows, n_cit = ...
 local C = {pos = 0, abs = 0}
@@ -289,10 +278,9 @@ def _():
     assert out["miasma"] > 1500 and out["fires"] > 0 and out["clouds"] > 0, out
     assert out["fire_near"] is not None and out["cloud_near"] is not None and out["miasma_spots"], out
     assert n <= 3 * 100 * (out["fires"] + out["clouds"]), n
-    old = _old_report()
-    if old is None:
-        skip(f"the old section to compare with ({BASE}) is not in this clone")
-    was, m = _hazards(old)
+    old = json.loads((ROOT / "tests" / "fixtures" / "f106" / "speed_hazards_old.json").read_text(encoding="utf-8"))
+    was, m = old["section"], 3 * old["distances"]
+    out = json.loads(json.dumps(out))              # as the recording: every key a string
     assert was == out
     assert m > 20 * n, (m, n)                      # fails on the old code: every flow, every citizen
     print(f"  (work: distances {m // 3} before, {n // 3} after)")
