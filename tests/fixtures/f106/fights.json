@@ -1,0 +1,575 @@
+{
+"source": "5 Dec 2026 run, six forts: squads sent (journals) with their power at that season's report (states); sizes from the reports where given, else about the creature's; lost = the fort's own the target killed after the order",
+"fights": [
+{
+"fort": "A",
+"date": "spring 253",
+"target": "attacking a dwarf",
+"size": 500,
+"semi": false,
+"power": 17,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "A",
+"date": "winter 253",
+"target": "rsearches the Fair Color\", Cyclops",
+"size": 805988,
+"semi": true,
+"power": 133,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "A",
+"date": "autumn 254",
+"target": "anemen \"Heavensrighteous\", Cyclops",
+"size": 805988,
+"semi": true,
+"power": 173,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "A",
+"date": "autumn 252",
+"target": "sug \"Creedtire\", Weregiraffe Child",
+"size": 8000,
+"semi": false,
+"power": 51,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "autumn 253",
+"target": "Yeartangled\", Weregiraffe Axeman",
+"size": 8000,
+"semi": false,
+"power": 74,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "spring 254",
+"target": "thief",
+"size": 7000,
+"semi": false,
+"power": 91,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "spring 254",
+"target": "thief",
+"size": 6000,
+"semi": false,
+"power": 91,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "summer 254",
+"target": "thili \"Pathdistinct\", Human Axeman",
+"size": 7000,
+"semi": false,
+"power": 20,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "winter 254",
+"target": "ilsho \"Ashenbowel\", Weremole Child",
+"size": 8000,
+"semi": false,
+"power": 111,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "B",
+"date": "winter 254",
+"target": "ajeth \"Showgriffon\", Human Maceman",
+"size": 7000,
+"semi": false,
+"power": 24,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "C",
+"date": "autumn 252",
+"target": "wandered the Prestigious\", Cyclops",
+"size": 805988,
+"semi": true,
+"power": 51,
+"killed": true,
+"lost": 4
+},
+{
+"fort": "C",
+"date": "autumn 253",
+"target": "Shortcobra the Rosy\", Weregiraffe",
+"size": 8000,
+"semi": false,
+"power": 109,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "C",
+"date": "winter 253",
+"target": "limax the Saffron Mouth\", Giantess",
+"size": 800000,
+"semi": true,
+"power": 122,
+"killed": true,
+"lost": 1
+},
+{
+"fort": "C",
+"date": "spring 254",
+"target": "Coati",
+"size": 500,
+"semi": false,
+"power": 20,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "C",
+"date": "summer 254",
+"target": "Coati",
+"size": 500,
+"semi": false,
+"power": 20,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "C",
+"date": "summer 251",
+"target": "Coati",
+"size": 500,
+"semi": false,
+"power": 6,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "C",
+"date": "autumn 252",
+"target": "ushul \"Channeledrealm\", Werejackal",
+"size": 8000,
+"semi": false,
+"power": 51,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "D",
+"date": "spring 253",
+"target": "koderar \"Glazedleads\", Woodcrafter",
+"size": 6000,
+"semi": false,
+"power": 16,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "D",
+"date": "winter 253",
+"target": "Coati",
+"size": 500,
+"semi": false,
+"power": 33,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "D",
+"date": "autumn 254",
+"target": "Gremlin",
+"size": 2000,
+"semi": false,
+"power": 235,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "D",
+"date": "summer 251",
+"target": "attacking a dwarf",
+"size": 31000,
+"semi": false,
+"power": 7,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "D",
+"date": "winter 252",
+"target": "Coati",
+"size": 500,
+"semi": false,
+"power": 18,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "summer 253",
+"target": "Yeartangled\", Weregiraffe Axeman",
+"size": 8000,
+"semi": false,
+"power": 118,
+"killed": true,
+"lost": 1
+},
+{
+"fort": "E",
+"date": "autumn 253",
+"target": "Gremlin",
+"size": 2000,
+"semi": false,
+"power": 122,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha",
+"size": 255000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Shortcobra the Rosy\", Weregiraffe",
+"size": 8000,
+"semi": false,
+"power": 127,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha",
+"size": 10000,
+"semi": false,
+"power": 17,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 17,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha",
+"size": 10000,
+"semi": false,
+"power": 19,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 38,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 22,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 253",
+"target": "Draltha Child",
+"size": 10000,
+"semi": false,
+"power": 22,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "spring 254",
+"target": "attacking a dwarf",
+"size": 100,
+"semi": false,
+"power": 41,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "summer 254",
+"target": "Cave Crocodile",
+"size": 45000,
+"semi": false,
+"power": 33,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "summer 254",
+"target": "Giant Olm",
+"size": 20000,
+"semi": false,
+"power": 17,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "autumn 254",
+"target": "Cave Crocodile",
+"size": 45000,
+"semi": false,
+"power": 22,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "autumn 254",
+"target": "Giant Olm",
+"size": 20000,
+"semi": false,
+"power": 11,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 254",
+"target": "Cave Crocodile",
+"size": 45000,
+"semi": false,
+"power": 25,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "E",
+"date": "winter 254",
+"target": "Giant Olm",
+"size": 20000,
+"semi": false,
+"power": 22,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "winter 252",
+"target": "il \"Bridgewet\", Weregiraffe Miller",
+"size": 8000,
+"semi": false,
+"power": 63,
+"killed": true,
+"lost": 3
+},
+{
+"fort": "F",
+"date": "winter 252",
+"target": "Splashtomb\", Weregiraffe Fisherman",
+"size": 8000,
+"semi": false,
+"power": 63,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "winter 252",
+"target": "dbasement\", Weregiraffe Gem Cutter",
+"size": 8000,
+"semi": false,
+"power": 63,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "winter 252",
+"target": "kedim \"Whipray\", Weregiraffe Miner",
+"size": 8000,
+"semi": false,
+"power": 63,
+"killed": true,
+"lost": 1
+},
+{
+"fort": "F",
+"date": "spring 253",
+"target": "ometmirrored\", Weregiraffe Planter",
+"size": 8000,
+"semi": false,
+"power": 50,
+"killed": true,
+"lost": 1
+},
+{
+"fort": "F",
+"date": "spring 253",
+"target": "Meshcopper\", Weregiraffe Surgeon",
+"size": 8000,
+"semi": false,
+"power": 50,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "autumn 254",
+"target": "e Courage of Directions\", Giantess",
+"size": 800000,
+"semi": true,
+"power": 105,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "winter 251",
+"target": "attacking a dwarf",
+"size": 35000,
+"semi": false,
+"power": 5,
+"killed": false,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "spring 252",
+"target": "attacking a dwarf",
+"size": 30000,
+"semi": false,
+"power": 10,
+"killed": false,
+"lost": 2
+},
+{
+"fort": "F",
+"date": "autumn 252",
+"target": "Yeartangled\", Weregiraffe Axeman",
+"size": 8000,
+"semi": false,
+"power": 54,
+"killed": true,
+"lost": 0
+},
+{
+"fort": "F",
+"date": "winter 252",
+"target": "tceiling\", Weregiraffe Wood Burner",
+"size": 8000,
+"semi": false,
+"power": 63,
+"killed": true,
+"lost": 1
+}
+]
+}

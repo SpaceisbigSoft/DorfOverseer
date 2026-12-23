@@ -48,7 +48,7 @@ def sq(i, members=10, power=20):
 def swordsman(i=10771, **kw):
     """B's hidden hero: a thief in the tavern among guests (the crowd rule's case)."""
     t = {"id": i, "name": NAME, "can_reach_dwarves": True, "great_danger": False, "flier": False,
-         "invader": True, "layer": "upper_levels", "size": 70000, "hostile": True, "hidden": True,
+         "invader": True, "layer": "upper_levels", "size": 7000, "hostile": True, "hidden": True,
          "visitor": True, "thief": "thief", "crowd": 4, "location": "INN_TAVERN",
          "pos": {"x": 113, "y": 145, "z": 171}, "distance_to_nearest_dwarf": 1, "levels_from_nearest_dwarf": 0}
     t.update(kw)

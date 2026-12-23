@@ -86,7 +86,7 @@ def base_state(invite: bool = False, ready: bool = True, power: float = 500.0) -
 def army(n: int, dist: int, reach: bool = True) -> list:
     """n goblins in a line west of the gate, `dist` tiles off (dist 60: the map edge)."""
     return [{"id": 7000 + i, "name": f"Snodub Ostuthsmata, goblin lasher {i}", "invader": True,
-             "great_danger": False, "can_reach_dwarves": reach, "layer": "upper_levels", "size": 60000,
+             "great_danger": False, "can_reach_dwarves": reach, "layer": "upper_levels", "size": 6000,
              "pos": {"x": max(0, GATE["x"] - dist), "y": GATE["y"] + (i % 3) - 1, "z": GATE["z"]},
              "distance_to_nearest_dwarf": dist, "levels_from_nearest_dwarf": 0} for i in range(n)]
 

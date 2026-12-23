@@ -46,6 +46,8 @@ def acts(props, typ=None, rule=None):
     return [p for p in props if (typ is None or p.action.get("type") == typ) and (rule is None or p.rule == rule)]
 
 
+# (0.106) size 60,000: a body of ten dwarves, strength 10 (a real goblin is ~6,000 and scores about 3):
+# kept here for the round numbers the cases are built on
 def goblin(i=6000, x=31, y=135, z=173, **kw):
     t = {"id": i, "name": "Rakfil the goblin hammerman", "can_reach_dwarves": True, "great_danger": False,
          "invader": False, "layer": "surface", "size": 60000, "pos": {"x": x, "y": y, "z": z},
