@@ -75,6 +75,10 @@ ALARM_CONFIG = {
     # up and down 4 times an hour, each raise for one far enemy
     "alarm_rehold_ticks": 2 * TICKS_PER_DAY,
     "alarm_rehold_s": 1800,
+    # (0.107.2) a siege party in reach: this many armed invaders that can walk to the dwarves are
+    # no far lone enemy the alarm's cap (reach_alarm_max_days, 3) is for. 0: off
+    "reach_alarm_siege_min": 8,
+    "reach_alarm_siege_days": 56,       # ...the alarm stays up for them this long at most
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -517,6 +521,22 @@ def reach_never_capped(s: dict, cfg: dict, ids) -> str:
     return ""
 
 
+def siege_party(s: dict, cfg: dict, ids) -> int:
+    """(0.107.2) The invaders among these when they are a siege party
+    (`reach_alarm_siege_min` or more that can walk to the dwarves), else 0. DF's
+    sieges stand at the map's edge for days: after three the cap lowered the alarm
+    and the dwarves went out to work with twenty goblins in reach. Not with the
+    store empty of drink: shut in with none is no safety either."""
+    least = _c(cfg, "reach_alarm_siege_min")
+    st, o = s.get("stocks"), s.get("others_on_map")
+    if not least or not isinstance(o, dict) or (isinstance(st, dict) and st.get("drink") == 0):
+        return 0
+    want = set(ids)
+    n = sum(1 for t in o.get("threats") or [] if isinstance(t, dict) and t.get("id") in want
+            and t.get("invader") is True and t.get("can_reach_dwarves") is True)
+    return n if n >= least else 0
+
+
 def reach_alarm_over(s: dict, memory, cfg: dict, ids) -> str:
     """Why the AI's alarm comes down for its maximum time ("" if not): up
     `reach_alarm_max_days` or more, enemies in reach, none near."""
@@ -526,6 +546,8 @@ def reach_alarm_over(s: dict, memory, cfg: dict, ids) -> str:
     if not _int(now) or not isinstance(on, dict) or not _int(on.get("tick")):
         return ""
     days = (now - on["tick"]) // TICKS_PER_DAY
+    if siege_party(s, cfg, ids) and days < _c(cfg, "reach_alarm_siege_days"):
+        return ""
     if days < _c(cfg, "reach_alarm_max_days") or reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids):
         return ""
     return (f"{REACH_CAP_WHY} {days} days and none of the {len(ids)} enemy/enemies that can reach the dwarves "
