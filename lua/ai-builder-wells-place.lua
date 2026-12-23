@@ -263,12 +263,65 @@ function filled_well_why(x, y, z, h, reserved)
     return nil
 end
 
+-- (0.107.2 y2) The small chamber (params.tiles, 2 to 4): the tile under the well,
+-- the one across from the digger's way out, then those beside it. Why: 3x3 tiles
+-- filled by one dwarf's bucket (DF: one a pond zone) from a pond 41 tiles off held
+-- 0-2/7 for five years in five forts of six (water one deep dries up as fast as it
+-- comes); 3 tiles need 9 buckets to 3/7. Every tile round them (corners too) and
+-- under them whole rock, their roof whole. {exit, cells} or nil, why.
+FILLED_WELL_TILES_MAX = 4
+function filled_well_small(x, y, z, reserved, tiles)
+    local n = math.max(2, math.min(FILLED_WELL_TILES_MAX, tiles))
+    local why = 'no floor over a side of the chamber for its digger\'s way out'
+    for _, e in ipairs({{0, -1}, {1, 0}, {0, 1}, {-1, 0}}) do
+        local up = tile_info(x + e[1], y + e[2], z)
+        if up and up.shape == 'FLOOR' and not up.building and not up.designated and not up.liquid
+                and not building_at(x + e[1], y + e[2], z) then
+            local all = {{0, 0}, {-e[1], -e[2]}, {e[2], e[1]}, {-e[2], -e[1]}}
+            local inner, bad = {}, nil
+            for i = 1, n do inner[all[i][1] .. ',' .. all[i][2]] = true end
+            for i = 1, n do
+                local cx, cy = x + all[i][1], y + all[i][2]
+                if not filled_rock(tile_info(cx, cy, z - 2)) then bad = 'no solid rock under the chamber' break end
+                if i > 1 then
+                    local r = tile_info(cx, cy, z)
+                    if not r or r.outside or r.liquid or r.designated or not (r.shape == 'FLOOR' or r.shape == 'WALL') then
+                        bad = 'the chamber\'s roof is not whole' break
+                    end
+                end
+                for dy = -1, 1 do
+                    for dx = -1, 1 do
+                        local t = tile_info(cx + dx, cy + dy, z - 1)
+                        if inside_any(reserved, cx + dx, cy + dy, z - 1) or inside_any(reserved, cx + dx, cy + dy, z - 2) then
+                            bad = 'another project is dug there'
+                        elseif not filled_rock(t) then
+                            bad = t and (t.aquifer or t.liquid) and 'water or an aquifer beside the chamber'
+                                or inner[(all[i][1] + dx) .. ',' .. (all[i][2] + dy)] and 'no solid rock for the chamber'
+                                or 'the chamber would not be closed all round'
+                        end
+                        if bad then break end
+                    end
+                    if bad then break end
+                end
+                if bad then break end
+            end
+            if not bad then
+                local cells = {}
+                for i = 2, n do table.insert(cells, {x = x + all[i][1], y = y + all[i][2], z = z - 1}) end
+                return {exit = {x = x + e[1], y = y + e[2], z = z - 1}, cells = cells}
+            end
+            why = bad
+        end
+    end
+    return nil, why
+end
+
 -- The best spot for a winter cistern: {x, y, z, half, zone}, or nil, why,
 -- cut (the search ran out of time). A free natural floor inside the fort, on
 -- a level the dwarves are on, with solid rock under it (see above), a floor
 -- beside it for the well's builder; in a dining or meeting hall first, then
 -- near the middle of the fort.
-function find_filled_well_spot(reserved, half)
+function find_filled_well_spot(reserved, half, tiles)
     local h = math.max(1, math.min(FILLED_WELL_HALF_MAX, math.floor(tonumber(half) or FILLED_WELL_HALF)))
     local area = fort_scan_area(WELL_SCAN_MARGIN)
     if not area then return nil, 'no citizens' end
@@ -296,19 +349,22 @@ function find_filled_well_spot(reserved, half)
                             + math.abs(x - area.cx) + math.abs(y - area.cy)
                         if ok_zone and (not best_score or score < best_score)
                                 and well_floor_beside(x, y, z) then
-                            local why = filled_well_why(x, y, z, h, reserved)
+                            local small, why                 -- (0.107.2 y2) a chamber of `tiles`
+                            if tiles then small, why = filled_well_small(x, y, z, reserved, tiles)
+                            else why = filled_well_why(x, y, z, h, reserved) end
                             local st = not why and filled_well_stair_near(x, y, z, h, stair_memo) or nil
                             if st then
                                 why = ('a staircase within %d tiles of the chamber'):format(FILLED_WELL_STAIR_APART)
                             end
-                            local exit = not why and filled_well_exit(x, y, z) or nil
+                            local exit = small and small.exit or not why and filled_well_exit(x, y, z) or nil
                             if not why and not exit then
                                 why = 'no floor over a side of the chamber for its digger\'s way out'
                             end
                             if why then
                                 why_not[why] = true
                             else
-                                best, best_score = {x = x, y = y, z = z, half = h, zone = liked, exit = exit}, score
+                                best, best_score = {x = x, y = y, z = z, half = h, zone = liked, exit = exit,
+                                                    cells = small and small.cells or nil}, score
                             end
                         end
                     end
@@ -320,14 +376,15 @@ function find_filled_well_spot(reserved, half)
     local reasons = {}
     for w in pairs(why_not) do table.insert(reasons, w) end
     table.sort(reasons)
-    return nil, (cut and 'search cut short: ' or '') .. ('no floor inside the fort over %dx%d tiles of solid rock '
-        .. 'for a winter cistern'):format(2 * h + 1, 2 * h + 1)
+    return nil, (cut and 'search cut short: ' or '') .. ('no floor inside the fort over %s of solid rock '
+        .. 'for a winter cistern'):format(tiles and tiles .. ' tiles in a row or an L' or ('%dx%d tiles'):format(2 * h + 1, 2 * h + 1))
         .. (#reasons > 0 and (' (' .. table.concat(reasons, '; ') .. ')') or ''), cut
 end
 
 -- The chamber's tiles (z - 1) but the one under the well (the channel makes it
 -- a ramp) and its way out (spot.exit, left rock beside the ramp: item28).
 function filled_well_chamber(spot)
+    if type(spot.cells) == 'table' then return spot.cells end      -- (0.107.2 y2)
     local out = {}
     local e = type(spot.exit) == 'table' and spot.exit or {}
     for dy = -spot.half, spot.half do
@@ -373,6 +430,45 @@ function filled_well_keep_filling(p)
     return n
 end
 
+-- (0.107.2 y2) A winter cistern filled before its well is built (p.fill_first):
+-- the pond zone on the open hole as soon as the chamber is dug, the well over it
+-- at FILL_FULL, or at FILL_MIN when the brain asks for it now (somebody needs the
+-- water, or the ice comes), or after FILL_DAYS_MAX as it is. With the well there
+-- first the dwarves filled it from itself once it stood at 3/7 (the nearest water
+-- to it: F and A stood at 3/7 for years), and it never held more.
+FILL_FULL, FILL_MIN, FILL_DAYS_MAX = 6, 3, 112
+function filled_well_filling(p)
+    if type(p) ~= 'table' or type(p.filling) ~= 'table' then return nil end
+    local a = anchor_of(p)
+    local t = tile_info(a.x, a.y, p.z - 1)
+    local depth = t and t.liquid and not t.magma and tonumber(t.depth) or 0
+    local since = tonumber(p.filling.year) and p.filling.year * 403200 + (tonumber(p.filling.tick) or 0)
+    return {depth = depth, days = since and math.max(0, (now_tick() - since) // 1200) or 0,
+            tiles = (type(p.chamber) == 'table' and #p.chamber or 0) + 1, x = a.x, y = a.y, z = p.z - 1}
+end
+
+function filled_well_ready(f, now)
+    return f.depth >= FILL_FULL or (now == true and f.depth >= FILL_MIN) or f.days >= FILL_DAYS_MAX
+end
+
+-- A cistern that never filled, given up for a new one: its pond zone no longer
+-- kept filled (one hauler's trips for nothing, for years), its well left alone.
+function filled_well_stop_old()
+    local n = 0
+    pcall(function()
+        for _, b in ipairs(df.global.world.buildings.other.ANY_ZONE) do
+            if b.type == df.civzone_type.Pond and b.name == FILLED_WELL_ZONE and b.zone_settings.pond.flag.keep_filled then
+                local t = tile_info(b.centerx, b.centery, b.z - 1)
+                if not t or not t.liquid or (tonumber(t.depth) or 0) < FILL_MIN then
+                    b.zone_settings.pond.flag.keep_filled = false
+                    n = n + 1
+                end
+            end
+        end
+    end)
+    return n
+end
+
 function place_well(params, now, dry_run)
     OFFSET = elevation_offset()
     local data = load_projects()
@@ -389,6 +485,8 @@ function place_well(params, now, dry_run)
     -- (0.104.13) dug first while the injured wait (quickfort's priority digit:
     -- 1 is the highest; 4, the game's default, otherwise)
     local pri = params.urgent == true and '1' or ''
+    -- (0.107.2 y2) 4 tiles to dig: before the levels (C, 5 Dec: 7 tiles waited 160 days at the default)
+    if params.filled and params.tiles and pri == '' then pri = '2' end
     local reserved = {}
     for _, p in ipairs(open) do table.insert(reserved, p.area) end
     -- (0.105.31) nor where a well was given up as out of reach lately: E's
@@ -447,7 +545,7 @@ function place_well(params, now, dry_run)
         end
     elseif params.filled then
         -- (r2 h2) the winter cistern: a chamber in solid rock filled by bucket
-        spot, why, cut = find_filled_well_spot(reserved, params.half)
+        spot, why, cut = find_filled_well_spot(reserved, params.half, params.tiles)
         if not spot then return {ok = false, filled = true, error = why, timed_out = cut or nil} end
         spot.filled = true
     else
@@ -623,6 +721,8 @@ function place_well(params, now, dry_run)
         started = now, designated = 1,
     }
     p.summary.filled = spot.filled         -- (r2 h2) the winter cistern
+    p.fill_first = spot.filled and params.fill_first == true or nil       -- (0.107.2 y2)
+    if spot.filled and params.replace == true then where.stopped = filled_well_stop_old() end
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
     if not save_projects(data) then

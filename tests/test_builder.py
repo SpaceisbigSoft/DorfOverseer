@@ -1562,7 +1562,13 @@ def _():
         assert B.well_lids(False)[1].gate == "no_hatch"
         mech(1)
         s = B.well_shaft_step(False, False)
-        assert not s.ok and s.wells[1].stage == "waiting_mechanisms", dict(s.wells[1])   # the well stays open meanwhile
+        # (0.107.2) open into the cavern: the hatch goes on at once (it waited here, 5 weeks on 23 Dec)
+        assert s.ok and s.wells[1].stage == "hatch_placed", dict(s.wells[1])
+        bottom = W.get(70, 58, 63).shape
+        W.set(70, 58, 63, LUA.table_from({"shape": "WALL"}))
+        s = B.well_shaft_step(False, False)
+        assert not s.ok and s.wells[1].stage == "waiting_mechanisms", dict(s.wells[1])   # not dug through: it waits
+        W.set(70, 58, 63, LUA.table_from({"shape": bottom}))
         mech(2)
         before = len(W.placed)
         s = B.well_shaft_step(False, False)

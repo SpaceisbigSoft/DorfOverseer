@@ -109,3 +109,35 @@ def hospital_beds_rule(s: dict, traits: dict, cfg: dict, proposals: list, notes:
     n = min(BED_ORDER_MAX, want - have)
     proposals.append(Proposal("hospital_beds", {"type": "work_order", "recipe": "wooden_bed", "amount": n},
                               f"{why} and no bed is free: make {n} at the carpenter's", 5, True))
+
+
+def first_hospital_due(s: dict, cfg: dict) -> int:
+    """(0.107.2 y2) The beds of a small fort's first hospital, 0 when it isn't due. None of the
+    11 forts of 5 and 23 Dec had one in its first year (the ladder wants 20 dwarves, or 10 and
+    farms, food and drink "established"; food was 17-26 and drink 8-25 a dwarf, and storage and
+    barracks were dug): the first wounded lay with no doctor, 14 months to three years. 4 beds,
+    a table and two chests, about 60 tiles: once everybody has a bed and the first shops stand."""
+    if not cfg.get("first_hospital_on", True) or {"buildings", "projects", "dwarves", "locations", "stocks"} & set(_d(s.get("_errors"))):
+        return 0
+    locs, pr = _d(s.get("locations")), _d(s.get("projects"))
+    pop = _d(s.get("dwarves")).get("total")
+    if not isinstance(locs.get("count"), (dict, list)) or not isinstance(pr.get("open"), list) or not isinstance(pop, int):
+        return 0
+    if _d(locs.get("count")).get("HOSPITAL") or pop < int(cfg.get("first_hospital_pop", 8)):
+        return 0
+    if any(isinstance(p, dict) and p.get("kind") == "hospital" for p in pr["open"]):
+        return 0
+    if int(_d(s.get("others_on_map")).get("threats_that_can_reach_dwarves") or 0) > 0:
+        return 0
+    from planner_capacity import has
+    from planner_core import SURVIVAL_SHOPS
+    b = _d(s.get("buildings"))
+    if any(not has(b, w) for w in SURVIVAL_SHOPS):
+        return 0
+    from planner_core import care_waiting
+    hurt = care_waiting(s) > 0 or int(_d(s.get("dwarves")).get("needs_medical_care") or 0) > 0
+    beds = int(_d(b.get("other")).get("Bed") or 0)
+    drink = _d(s.get("stocks")).get("drink")
+    if not hurt and (beds < pop or not isinstance(drink, (int, float)) or drink < 5 * pop):
+        return 0
+    return max(4, min(20, -(-pop // 20) + 2))

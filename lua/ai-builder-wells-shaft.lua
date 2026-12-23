@@ -316,9 +316,13 @@ function well_shaft_step(want_closed, dry_run, dry, keep)
                 r.stage = 'breaking_through'      -- (0.105.4 review) the hatch once the last level is dug
             elseif g.state == 'no_hatch' then
                 -- rv 6: only with the lever up and 2 mechanisms free for the link
+                -- (0.107.2 y2) but once the shaft is open into the cavern the hatch goes
+                -- on at once: shut and unlinked it keeps the cavern out (the bucket waits
+                -- for the link). 23 Dec, well 19: broken through on 5 Slate, the 2
+                -- mechanisms gone to other work, an open shaft for the 5 weeks left
                 local mech = free_mechanism_count()
                 local near = own_hit(p)                                 -- (K48-K4b)
-                if mech < 2 then
+                if mech < 2 and not shaft_bottom_open(p) then
                     r.stage, r.mechanisms = 'waiting_mechanisms', mech
                 elseif near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
