@@ -15,6 +15,7 @@ FEATURE = {
     "name": "muster",
     "config": dict(mu.CONFIG),
     "rules": [("filter", _filter)],
+    "note_cycle": mu.note_cycle,
     "classes": {"muster": "defence", "muster_stay": "defence"},
     "sections": {"muster": {}},
     "words": {"muster_stay": "keep a squad's unarmed soldiers inside"},

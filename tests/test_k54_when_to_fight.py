@@ -24,6 +24,8 @@ from harness import test, finish  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 from planner import Memory, PLANNER_CONFIG, plan, note_cycle  # noqa: E402
+from planner_core import PLANNER_CONFIG as _PC  # noqa: E402
+_PC["muster_on"] = False      # who is sent and why; that they gather first: tests/test_106_muster.py
 from planner_core import abs_tick, wild_pack  # noqa: E402
 import planner_holdfast as HF  # noqa: E402
 import planner_matchup as PM  # noqa: E402

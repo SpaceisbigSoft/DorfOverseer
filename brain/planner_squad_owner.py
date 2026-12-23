@@ -87,8 +87,12 @@ def note_order(claims: dict, rule: str, a: dict, now_tick, squads: list) -> None
         book = claims["squads"] = {}
     typ = a.get("type")
     if typ == "hunt_recall" or (typ == "squad_orders" and a.get("clear")):
-        for i in squads:
-            book.pop(str(i), None)
+        for i in squads:                 # the owner's until the game has taken the order off (note_answer)
+            old = _d(book.get(str(i)))
+            if old:
+                book[str(i)] = old if old.get("what") == "clearing" else {
+                    "rule": rule, "what": "clearing", "end": "the game answers", "t": _clock(), "tick": now_tick,
+                    "prev": {k: v for k, v in old.items() if k != "prev"}}
         return
     what = SENDS.get(typ)
     if what is None:
@@ -105,6 +109,8 @@ def note_order(claims: dict, rule: str, a: dict, now_tick, squads: list) -> None
             rec["at"] = _xyz(a)
         elif typ == "shelter_squads" and a.get("station"):
             rec["at"] = _xyz(a.get("station"))
+        if old.get("what") == "clearing":
+            old = _d(old.get("prev"))
         if old:
             rec["prev"] = {k: v for k, v in old.items() if k != "prev"}
         book[str(i)] = rec
@@ -113,7 +119,8 @@ def note_order(claims: dict, rule: str, a: dict, now_tick, squads: list) -> None
 def note_answer(memory, a: dict, reply) -> None:
     """The feature's record(): an order the game refused gives the squad back
     to the owner it had (its order still stands in the game)."""
-    if not isinstance(a, dict) or a.get("type") not in SENDS or not isinstance(reply, dict):
+    if (not isinstance(a, dict) or a.get("type") not in (*SENDS, "hunt_recall") or not isinstance(reply, dict)
+            or not isinstance(reply.get("ok"), bool)):       # no answer: not known either way
         return
     import actuator_claims
     book = owners(memory)
@@ -127,6 +134,8 @@ def note_answer(memory, a: dict, reply) -> None:
                 book[str(i)] = prev
             else:
                 book.pop(str(i), None)
+        elif rec.get("what") == "clearing":
+            book.pop(str(i), None)
 
 
 def tidy(s: dict, memory) -> None:
@@ -172,10 +181,12 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
         return bad
     rows = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
     # held off by the gates: that enemy is the gates' and the posts', not a squad's walk out
-    live = [i for i in live if not (i in rows and rows[i].get("can_reach_dwarves") is not True
-                                    and (rows[i].get("great_danger") or rows[i].get("invader")))]
+    foes = {i for i in live if i in rows and (rows[i].get("great_danger") or rows[i].get("invader"))}
+    live = [i for i in live if not (i in foes and rows[i].get("can_reach_dwarves") is False)]
     if not live:
         return ""
+    if any(rows[i].get("can_reach_dwarves") is None for i in foes & set(live)):
+        return "whether their target can reach the dwarves isn't known"
     now = _wall(s)
     if set(live) & _near_ids(s, cfg):
         rec["seen"] = now
@@ -233,11 +244,18 @@ def owner_holds(s: dict, memory, cfg: dict, q: dict) -> str:
     """Why the squad's owner still wants it out ("" when its condition has
     ended, or nobody owns it)."""
     rec = owners(memory).get(str(q.get("id")))
-    if not isinstance(rec, dict) or not q.get("ai_orders") or not _in_force(q, rec):
+    if isinstance(rec, dict) and rec.get("what") == "clearing":
+        rec = rec.get("prev")        # called back, and the game never said it took the order off
+    if not isinstance(rec, dict) or not q.get("ai_orders"):
         return ""
     parched = q.get("parched")
     if isinstance(parched, int) and parched > 0:
         return ""                    # they eat and drink: no owner keeps them out
+    if (rec.get("what") == "kill" and not isinstance(q.get("kill_ids"), list)
+            and not (q.get("stationed") or q.get("guarding") or q.get("sheltering"))):
+        return "its targets couldn't be read"
+    if not _in_force(q, rec):
+        return ""
     what = rec.get("what")
     if what == "kill":
         return _kill_holds(s, cfg, q, rec)
@@ -333,7 +351,8 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
     for q in _l(_d(s.get("military")).get("squads")):
         if isinstance(q, dict) and isinstance(q.get("parched"), int) and q["parched"] > 0:
             rest[str(q.get("id"))] = now
-    ext["rest"] = rest
+    if rest or ext.get("rest"):
+        ext["rest"] = rest
     for p in list(proposals):
         a = p.action if isinstance(p.action, dict) else {}
         if p.rule != "archer_post" or a.get("type") != "archer_post":

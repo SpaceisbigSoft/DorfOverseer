@@ -133,7 +133,10 @@ end
 
 -- Kill orders against the given units (only ones actually on the map), or
 -- clear the orders the AI gave before. The player's own orders are kept.
-function orders(squad_id, kill, clear)
+-- (0.106 muster) stay_at {x, y, z}: the soldiers without a weapon in hand stay
+-- inside by an order of their own (ai-feat-muster); when they can't be kept,
+-- the squad is not sent.
+function orders(squad_id, kill, clear, stay_at)
     local sq = fort_squad(squad_id)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     -- (0.105.24) off the soldiers' own order lists too (drop_orders)
@@ -172,12 +175,31 @@ function orders(squad_id, kill, clear)
                 error = refused > 0 and 'none of those units is a threat (a dangerous creature or an invader; the fort\'s insane are never killed)'
                     or 'none of those units is on the map and alive'}
     end
+    local stays
+    if type(stay_at) == 'table' and tonumber(stay_at.x) and tonumber(stay_at.y) and tonumber(stay_at.z) then
+        local okm, r, why = pcall(function() return reqscript('ai-feat-muster').stays_for(sq, squad_id, stay_at) end)
+        if not okm or not r then
+            o:delete()
+            return {ok = false, rejected = true,
+                    error = 'its unarmed soldiers cannot be kept inside: ' .. tostring(okm and why or r):sub(1, 160)}
+        end
+        stays = r
+    end
     local removed = drop()
+    if stays then
+        -- after the drop: it takes the soldiers' own copies of the old station order off too
+        local okp, put, why = pcall(stays.put)
+        if not okp or not put then
+            o:delete()
+            return {ok = false, replaced = removed,
+                    error = 'its unarmed soldiers could not be kept inside: ' .. tostring(okp and why or put):sub(1, 160)}
+        end
+    end
     o.title = AI_ORDER_TITLE
     -- stamped with today's date where the order has one (DF ages orders)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
-    return {ok = true, targets = n, replaced = removed}
+    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil}
 end
 
 -- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one
