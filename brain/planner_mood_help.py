@@ -325,7 +325,7 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
         uid = str(a["unit_id"])
         none = dict(_d(mh.get("free_none")))
         err = str(_d(r).get("error") or "")
-        if _d(r).get("ok") is not True and ("nothing forbidden" in err or (MK.on() and "left alone" in err)):
+        if _d(r).get("ok") is not True and "nothing forbidden" in err:
             for m in _l(_d(state.get("moods")).get("list")):
                 if isinstance(m, dict) and str(m.get("unit_id")) == uid:
                     none[uid] = free_items_sig([x for x in _l(m.get("missing")) if isinstance(x, dict)])

@@ -591,7 +591,8 @@ function act_slaughter_one(a)
         for _, c in ipairs(cands) do is_cand[c.id] = true end
         for _, u in ipairs(df.global.world.units.active) do
             pcall(function()
-                if is_cand[u.id] or u.flags1.caged or not dfhack.units.isAnimal(u)
+                if is_cand[u.id] or u.flags1.caged or (A and u.flags2.slaughter)   -- (a marked one breeds no more)
+                        or not dfhack.units.isAnimal(u)
                         or not dfhack.units.isFortControlled(u) or dfhack.units.isDead(u) then return end
                 table.insert(mates, mate_row(u))
             end)

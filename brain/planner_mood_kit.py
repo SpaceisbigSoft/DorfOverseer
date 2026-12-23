@@ -23,7 +23,7 @@ import zlib
 from digest import _d, _l
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, mood_kind, mood_on_hand
 
-__all__ = ["CONFIG", "on", "opt", "ext", "stock", "kit_want", "kit_count", "first_request", "clock_days",
+__all__ = ["CONFIG", "on", "opt", "ext", "stock", "kit_want", "kit_count", "first_request", "clock_days", "peek",
            "kit_uses", "blocks_more", "shop_action", "NEW_SHOPS", "stock_wants", "note_cycle", "herd_mark",
            "marked_stale", "free_worth", "add_stalled", "scarce"]
 
@@ -66,6 +66,11 @@ def ext(memory) -> dict:
     if not isinstance(memory.ext.get("moods"), dict):
         memory.ext["moods"] = {}
     return memory.ext["moods"]
+
+
+def peek(memory) -> dict:
+    """The same, only read: plan() never changes memory ({} when there is none)."""
+    return _d(_d(getattr(memory, "ext", None)).get("moods"))
 
 
 def _int(v):
@@ -197,7 +202,7 @@ def herd_mark(s: dict) -> int:
 def marked_stale(s: dict, memory, cfg: dict) -> bool:
     """An animal has been marked for the butcher for days and none came of it
     (B's Zutthan: nothing went for 21 days)."""
-    since = ext(memory).get("marked_since")
+    since = peek(memory).get("marked_since")
     return (isinstance(since, int)
             and abs_tick(s) - since >= opt(cfg, "moods_marked_stale_days") * TICKS_PER_DAY)
 
