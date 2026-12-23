@@ -37,6 +37,7 @@ CONFIG = {
     "muster_limit_s": 30,          # the longest a fight outside waits for the squads to gather (real seconds)
     "muster_hurry_s": 20,          # the same with a dwarf attacked, or the enemy this close to one:
     "muster_hurry_tiles": 25,
+    "muster_were_tiles": 5,        # a were in beast form this close to a dwarf (inside or not isn't always said): no waiting
     "muster_near_tiles": 15,       # an enemy this close to the spot: no waiting
     "muster_small_power": 6.0,     # enemies weaker than this together (threat_power): no waiting
     "muster_there_share": 0.7,     # of the soldiers standing at the spot: they set out
@@ -203,6 +204,14 @@ def _hurry(rows: list, cfg: dict) -> bool:
     return False
 
 
+def _were_at_grips(s: dict, rows: list, cfg: dict) -> bool:
+    from planner_military_weres import were_ids
+    weres = were_ids(s)
+    lim = float(conf(cfg, "muster_were_tiles"))
+    return any(t.get("id") in weres and isinstance(t.get("distance_to_nearest_dwarf"), (int, float))
+               and t["distance_to_nearest_dwarf"] <= lim for t in rows)
+
+
 def _small(rows: list, cfg: dict) -> bool:
     from planner_military_threats import threat_power
     return (not any(t.get("great_danger") or t.get("invader") for t in rows)
@@ -329,7 +338,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         rs = [rows[i] for i in kill]
         at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
         limit = float(conf(cfg, "muster_hurry_s" if _hurry(rs, cfg) else "muster_limit_s"))
-        go = (not at or _small(rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
+        go = (not at or _small(rs, cfg) or _were_at_grips(s, rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
               or (isinstance(r, dict) and r.get("stage") == "out"))
         names = ", ".join(sorted({str(t.get("name") or "?") for t in rs}))[:60]
         qs = [q for _p, q, _i in ps]

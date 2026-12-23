@@ -266,6 +266,9 @@ def _():
     assert kinds(cycle(Memory(), sq, [dict(FAR, inside=True)], 1000.0)[0]) == both
     assert kinds(cycle(Memory(), sq, [dict(FAR, pos={"x": 110, "y": 145, "z": 170})], 1000.0)[0]) == both
     assert kinds(cycle(Memory(), sq, [], 1000.0, kill=[777])[0]) == both          # no threat row
+    skink = {"id": 70, "name": "Urist, Wereskink", "transformed": True, "kinds": ["NightCreature"], "size": 300000,
+             "can_reach_dwarves": True, "distance_to_nearest_dwarf": 1, "pos": {"x": 10, "y": 10, "z": 171}}
+    assert kinds(cycle(Memory(), sq, [skink], 1000.0)[0]) == both            # a were among them, not said to be inside
     rat = {"id": 60, "name": "Rat", "size": 2000, "distance_outside": 30, "attacking": True}
     p, _n = cycle(Memory(), sq, [], 1000.0, wild=[rat], rule="wild_hunt")
     assert [(x.rule, x.action["type"]) for x in p] == [("wild_hunt", "squad_orders")]
