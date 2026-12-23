@@ -24,7 +24,7 @@ from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick
 from util import is_int as _int, is_num as _num
 
-__all__ = ["CONFIG", "FEATURE", "leash_wanted", "wood_free", "leash_radius", "settings_step", "section", "curfew_on",
+__all__ = ["CONFIG", "FEATURE", "leash_wanted", "wood_free", "leash_radius", "settings_step", "section", "curfew_on", "curfew_radius",
            "adopt_alarm", "journal"]
 
 CONFIG = {
@@ -62,6 +62,12 @@ def section(s: dict) -> dict | None:
 
 def curfew_on(s: dict) -> bool:
     return _d(_d(section(s)).get("moon")).get("on") is True
+
+
+def curfew_radius(s: dict) -> int | None:
+    """The radius the full moon's curfew holds now, None without one."""
+    v = _d(_d(_d(section(s)).get("moon")).get("now")).get("radius") if curfew_on(s) else None
+    return v if _int(v) else None
 
 
 def settings_step(s: dict, cfg: dict, proposals: list) -> None:
@@ -143,7 +149,8 @@ def adopt_alarm(s: dict, memory) -> bool:
     memory.quiet_cycles = 0
     note_alarm_change(memory, al["tick"], True,
                       f"1 threat(s) can reach the dwarves ({al.get('name') or al.get('kind')}: the game's own watch)",
-                      wall=wall_now(s))
+                      wall=wall_now(s),
+                      raiser={"id": al["id"], "name": str(al.get("name") or "?")} if _int(al.get("id")) else None)
     return True
 
 

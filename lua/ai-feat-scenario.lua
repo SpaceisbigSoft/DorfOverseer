@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.105.152'
+PART_VERSION = '0.106.0'
 
 local U = reqscript('ai-util')
 

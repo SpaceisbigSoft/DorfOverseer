@@ -18,7 +18,12 @@
 --     its hatch is built, linked to its lever and shut, or open with its
 --     watcher running (it shuts it as a danger nears: `shafts`, said); so does a
 --     rescue stair with only open air beside it (the walls round its foot
---     built) under a hatch built and locked: only a flier reaches either;
+--     built) under a hatch built and locked: only a flier reaches either. The
+--     wiki (v50, Building destroyer): a locked hatch is out of reach from below
+--     unless another way leads to its own level, which the well's shaft gate
+--     and the way's bridge keep shut. Not seen in 53.17: a hatch once locked
+--     and then gone is reported (`hatch_lost`), counts open and is set again;
+--     a new rescue stair is dug clear of the drop, so walls alone shut it;
 --   * a survey not whole (cut, unread, too many ways) counts NOT closed;
 --   * the way's own drawbridge is built, linked and RAISED first.
 --
@@ -34,7 +39,6 @@ SWITCH_KEY = 'ai-overseer/caverns-switches'
 SLICE_S = 0.06            -- a report's slice
 FINAL_S = 6               -- the whole walk at the marking (guessed 1-2 s in a 192x192 fort)
 FLOOD_MAX = 3000          -- tiles followed behind a door: more counts as reaching the fort
-PASS_OLD = 1200           -- a pass begun longer ago than this is begun again
 REFRESH = 7 * 1200        -- a finished pass looked at again after
 CONTACTS_MAX = 60
 SURVEY = SURVEY or nil    -- {key, pass, done}
@@ -307,7 +311,8 @@ function advance(d, max_s, fresh)
     if not SURVEY or SURVEY.key ~= key then SURVEY = {key = key} end
     local S = SURVEY
     local ok, err = pcall(function()
-        if S.pass and (t - S.pass.at > PASS_OLD or t < S.pass.at) and not fresh then S.pass = nil end
+        -- (however long the slices take: a report comes every ~1,300 ticks, and the marking walks it whole again)
+        if S.pass and t < S.pass.at then S.pass = nil end
         if fresh then S.pass = nil end       -- whole in one go: nothing is dug behind its back
         if not S.pass then
             if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
@@ -409,6 +414,26 @@ function breach_gate(d, st, set_pieces, dry_run)
         return {ok = true, stage = 'raise_for_breach'}
     end
     return nil
+end
+
+-- The door is being built with the drawbridge up (a danger shut the way first):
+-- lowered for its builder once it is safe, as the breach.
+function open_for_door(d, st, set_pieces, dry_run, sealed)
+    local function wait(why)
+        return {ok = false, rejected = true, waiting = true, nothing_to_do = true, error = 'the way\'s door waits: ' .. why}
+    end
+    if sealed() then return wait('the caverns are sealed against a great beast') end
+    local ok, why = pcall(function() return reqscript('ai-way-guard').blocked(st) end)
+    if not ok or why then return wait(ok and why or 'the great beasts could not be read') end
+    local near = CW().dangers_near(d.plan.out, CW().BREACH_CLEAR)
+    if #near > 0 then return wait(tostring(near[1].name) .. ' is near the cavern side') end
+    if dry_run then return {ok = true, dry_run = true, stage = 'open_for_door'} end
+    local r = set_pieces(st, false, false)
+    if not r.ok then return wait(r.waits or 'its drawbridge would not come down') end
+    d.open_for, d.opened_tick = 'build', now()
+    U().site_put(CW().SITE_KEY, d)
+    CW().watch_start()
+    return {ok = true, stage = 'open_for_door'}
 end
 
 local WANTED = {breach = true, breaching = true, bridge_link = true, bridge_linking = true, bridge_lever = true,

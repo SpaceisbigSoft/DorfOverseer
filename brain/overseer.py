@@ -518,7 +518,7 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
     orders, projects, gates, moods, military, settings) merged over the last
     full one when that is under a day old; otherwise, or if the bridge can't,
     the full report."""
-    from features.f_safety import drop_stale
+    from bridge_safety import drop_stale
     import report_keep                      # (F3a) here: overseer's names are counted (tests/test_r7_d1.py)
     if tier == "pulse" and LAST_FULL.get("state"):
         stale = report_keep.stale(LAST_FULL)    # (F3a) the sections the last actions changed
@@ -955,7 +955,7 @@ def rules_request(bridge: Bridge, autopilot: bool) -> None:
     if not autopilot:
         say(f"Rules: would set {rules} (dry run: nothing changed).")
         return
-    from features.f_safety import on
+    from bridge_safety import on
     if not r.get("ok") and r.get("halted") and on("safety_rules_keep_on"):
         if RULES_REQUEST not in WARNED:      # (0.106) kept, not used up
             WARNED.add(RULES_REQUEST)
@@ -1021,7 +1021,7 @@ def apply_preset(bridge: Bridge, state: dict, key: str, autopilot: bool) -> None
     applied to its settings (the bridge's apply_preset, as the window's Load
     preset), when preset_due says so. The cycle then plans with it."""
     name = PRESET
-    from features.f_safety import preset_refused, preset_waits
+    from bridge_safety import preset_refused, preset_waits
     if not name or key in PRESET_DONE or preset_waits(key):
         return
     st = _d(state.get("settings"))

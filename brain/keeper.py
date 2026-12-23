@@ -748,7 +748,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         pass
     EXTRAS["start_ts"], EXTRAS["pinned"] = time.time(), None
     port_note()
-    from features.f_safety import keeper_versions
+    from bridge_safety import keeper_versions
     keeper_versions(log)                         # (0.106) DF and DFHack for each other, said loudly if not
     if args.revive:
         try:

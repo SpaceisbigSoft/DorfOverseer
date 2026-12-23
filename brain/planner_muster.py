@@ -234,8 +234,11 @@ def _small(rows: list, cfg: dict) -> bool:
             and sum(threat_power(t) for t in rows) < float(conf(cfg, "muster_small_power")))
 
 
-def _there(s: dict, squads: list, cfg: dict) -> bool:
-    """The bridge counts enough of these squads' soldiers at the spot."""
+def _there(s: dict, squads: list, cfg: dict, at: dict) -> bool:
+    """The bridge counts enough of these squads' soldiers at the spot (each
+    squad on the station there: `near` is counted from its own station)."""
+    if any(_xyz(q.get("stationed")) != at for q in squads):
+        return False
     sec = _d(_d(s.get("muster")).get("squads"))
     n = near = 0
     for q in squads:
@@ -265,6 +268,17 @@ def _still_wanted(s: dict, cfg: dict, key: str, ids: list, rows: dict) -> bool:
     return bool(wp.get("danger") and wp.get("fight") and set(wp.get("ids") or []) & set(ids))
 
 
+def _gathered(memory, q: dict | None, at) -> bool:
+    """The squad stands at the spot by the muster's own order (not a gate
+    guard's, nor another rule's post on the very same tile)."""
+    from planner_squad_owner import owners
+    if q is None or q.get("guarding") or _nums(q.get("kill_ids")) or _xyz(q.get("stationed")) != at:
+        return False
+    if int(q.get("orders") or 0) > int(q.get("ai_orders") or 0):
+        return False
+    return _d(owners(memory).get(str(q.get("id")))).get("what") in (None, "muster")
+
+
 def _name(q: dict) -> str:
     return str(q.get("name") or f"squad {q.get('id')}")
 
@@ -284,6 +298,8 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         return
     from planner_core import Proposal, thief_ids
     from planner_holdfast import _inside_ids
+    if "military" in _d(s.get("_errors")) or not isinstance(_d(s.get("military")).get("squads"), list):
+        return                                       # not read this cycle: nothing begins or ends by it
     now = _wall(s)
     ext = getattr(memory, "ext", None)
     e = _d(_d(ext).get("muster"))            # (a quiet cycle writes nothing)
@@ -336,25 +352,26 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     for key, r in book.items():
         if r.get("stage") == "gather" and key != "attack" and key not in groups:
             ids = [i for i in _nums(r.get("kill")) if i in rows]
-            if ids and _outdoor(s, ids, rows, ins) and _still_wanted(s, cfg, key, ids, rows):
+            if (ids and _outdoor(s, ids, rows, ins) and _still_wanted(s, cfg, key, ids, rows)
+                    and any(_gathered(memory, squads.get(i), r.get("at")) for i in _nums(r.get("squads")))):
                 groups[key] = []
 
     for key, ps in groups.items():
         r = book.get(key)
         kill = list(dict.fromkeys(i for _p, _q, ids in ps for i in ids))
-        if key != "attack" and isinstance(r, dict) and r.get("stage") == "gather":
+        mine = [i for i in _nums(_d(r).get("squads")) if _gathered(memory, squads.get(i), _d(r).get("at"))]
+        if key != "attack" and _d(r).get("stage") == "gather" and mine:
             # the squads it gathered go, not the other one the rule picked now
-            old = [i for i in _nums(r.get("kill")) if i in rows and _outdoor(s, [i], rows, ins)]
+            old = [i for i in _nums(r.get("kill")) if i in rows and _outdoor(s, [i], rows, ins)
+                   and _still_wanted(s, cfg, key, [i], rows)]
             kill = list(dict.fromkeys(old + kill))
             drop([p for p, _q, _i in ps])
             ps = []
-            for i in _nums(r.get("squads")):
-                q = squads.get(i)
-                if q is not None and not out_now(q) and int(q.get("orders") or 0) <= int(q.get("ai_orders") or 0):
-                    p = Proposal(str(r.get("rule") or key), {"type": "squad_orders", "squad_id": i, "kill": kill[:10]},
-                                 str(r.get("why") or "enemies outside"), int(r.get("pri") or 0))
-                    proposals.append(p)
-                    ps.append((p, q, kill))
+            for i in mine:
+                p = Proposal(str(r.get("rule") or key), {"type": "squad_orders", "squad_id": i, "kill": kill[:10]},
+                             str(r.get("why") or "enemies outside"), int(r.get("pri") or 0))
+                proposals.append(p)
+                ps.append((p, squads[i], kill))
         rs = [rows[i] for i in kill]
         at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
         limit = float(conf(cfg, "muster_hurry_s" if _hurry(rs, cfg) else "muster_limit_s"))
@@ -377,7 +394,7 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                 age = paced_age(float(r.get("t") or 0), now)
                 if age < 0 or age + gap > r["limit"]:
                     go, why = True, f"{max(0, age):.0f} s of at most {r['limit']:.0f} s waited"
-                elif _there(s, qs, cfg):
+                elif _there(s, qs, cfg, at):
                     go, why = True, "they stand together"
         able = [(p, q) for p, q, _i in ps if may_go(q, cfg)]
         left = [(p, q) for p, q, _i in ps if not may_go(q, cfg)]
@@ -440,15 +457,17 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     for key in [k for k in book if k not in groups]:
         r = book[key]
         want = set(_nums(r.get("kill")))
-        if r.get("stage") == "out" and any(want & set(_nums(q.get("kill_ids"))) for q in squads.values()):
+        if r.get("stage") == "out" and any(want & (set(_nums(q.get("kill_ids"))) - set(_nums(q.get("kill_dead")))
+                                                   - set(_nums(q.get("kill_spared")))) for q in squads.values()):
             r.pop("miss", None)
             continue
         miss = r.setdefault("miss", now)
         if 0 <= paced_age(miss, now) < float(conf(cfg, "muster_off_s")):
             continue
+        others = {i for k, o in book.items() if k != key for i in _nums(_d(o).get("squads"))}
         for i in _nums(r.get("squads")):
             q = squads.get(i)
-            if q is not None and i not in ordered and _xyz(q.get("stationed")) == _d(r.get("at")):
+            if i not in ordered and i not in others and _gathered(memory, q, _d(r.get("at"))):
                 proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": i, "clear": True},
                                           f"the fight outside is off: {_name(q)} leaves the gathering spot", 1))
         del book[key]

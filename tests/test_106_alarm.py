@@ -243,12 +243,61 @@ def _():
             PW._weather_rules(s, m, cfg, ps, [])
             for p in ps:
                 SW.note_switch(p, {"ok": True}, s, m)
+                PW.note_keep_in(m, R.abs_tick(s), p.action, True)
                 if p.action == PW.LET_OUT:
                     return w
     assert out_at(CFG) >= 600
     on = dict(CFG, alarm_weather_on=True)
     assert 60 <= out_at(on) <= 100
     assert out_at(on, range(40, 80)) >= 78 + F.CONFIG["alarm_weather_absent_s"], "unread time is not calm time"
+
+
+@test("the keep-in counts only once it went: near-gates keeps its burrow till then; at the cap a skipped let-out is tried again")
+def _():
+    from planner import record
+    cloud = {"evil_cloud": 50, "material": "rock"}
+
+    def go(m, w, **kw):
+        s = fort(w, up=False, weather=cloud, **kw)
+        SW.note_switches(s, m)
+        ps = []
+        PW._weather_rules(s, m, CFG, ps, [])
+        return s, [p for p in ps if p.action.get("type") == "weather_burrow"]
+    m = Memory()
+    s, ps = go(m, 0)
+    assert ps[0].action == PW.KEEP_IN and not PW.keep_in_active(m), "proposed is not done"
+    s, ps = go(m, 13)
+    assert ps and ps[0].action == PW.KEEP_IN, "skipped: asked again"
+    record([(ps[0], {"ok": True})], s, m)
+    assert PW.keep_in_active(m) and not go(m, 13.5)[1]
+    s, ps = go(m, 2000)
+    assert ps[0].action == PW.LET_OUT and PW.keep_in_active(m)
+    s, ps = go(m, 2013)
+    assert ps and ps[0].action == PW.LET_OUT, "skipped at the cap: asked again"
+    record([(ps[0], {"ok": True})], s, m)
+    held = {"society": {"weather_keep_in": {"members": 7}}}
+    assert not PW.keep_in_active(m) and not go(m, 2026, **held)[1], "done: an old count of members asks nothing more"
+    m = Memory()                                # the keep-in forgotten (memory lost), its members in the report
+    m.weather_alarm = {"since": R.abs_tick(fort(0)), "since_wall": fort(0)["wall_time"], "seen": 0, "why": "x"}
+    assert go(m, 2000, **held)[1] and go(m, 2013, **held)[1][0].action == PW.LET_OUT
+
+
+@test("the alarm the game's own watch raised: its beast is the raiser, though no report ever listed it")
+def _():
+    from features import f_arrivals as FA
+
+    def adopted(threats=()):
+        m = Memory()
+        s = fort(0, threats=threats, arrivals={"watch": True, "alarm": {"tick": 5, "id": 9, "name": "Kad, Werejackal"}})
+        F.note_cycle(s, m, CFG)
+        assert FA.adopt_alarm(s, m)
+        return m
+    m = adopted()
+    assert F.journal({}, m)[0]["by"][0]["id"] == 9
+    assert cycles(m, STEPS)[0] is not None
+    m = adopted([dict(WERE, id=12, name="Bo, Cyclops")])
+    foes = {"watch": {"12": "dead", "9": "here"}, "n": 2, "lurk": 0}
+    assert cycles(m, STEPS, alarm_foes=foes)[0] is None, "another enemy's death doesn't answer for the beast"
 
 
 @test("5 Dec, all 30 alarms: far fewer days, none down with its enemy about that the old rule would have kept")

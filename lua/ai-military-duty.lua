@@ -8,7 +8,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-duty is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.106.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, gear, save_shelter_marks, order_tick, is_guard_order, is_ai_order = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.report_units, MILITARY_PART_LOCALS.gear, MILITARY_PART_LOCALS.save_shelter_marks, MILITARY_PART_LOCALS.order_tick, MILITARY_PART_LOCALS.is_guard_order, MILITARY_PART_LOCALS.is_ai_order   -- (r8) the hub's locals
 
@@ -186,20 +186,18 @@ function orders(squad_id, kill, clear, stay_at)
         stays = r
     end
     local removed = drop()
+    local stay_error
     if stays then
-        -- after the drop: it takes the soldiers' own copies of the old station order off too
+        -- after the drop: it takes the soldiers' own copies of the old station order off too.
+        -- Nothing is refused from here on: a squad is never left with no order at all
         local okp, put, why = pcall(stays.put)
-        if not okp or not put then
-            o:delete()
-            return {ok = false, replaced = removed,
-                    error = 'its unarmed soldiers could not be kept inside: ' .. tostring(okp and why or put):sub(1, 160)}
-        end
+        if not okp or not put then stay_error = tostring(okp and why or put):sub(1, 160) end
     end
     o.title = AI_ORDER_TITLE
     -- stamped with today's date where the order has one (DF ages orders)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
-    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil}
+    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil, stay_error = stay_error}
 end
 
 -- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one

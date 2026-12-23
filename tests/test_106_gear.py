@@ -111,6 +111,32 @@ def _():
     assert not m.ext["gear"]["rested_at"]
 
 
+@test("a small fort's guard sent off duty by the AI, the answer lost: woken by enemies and once the fort has grown")
+def _():
+    from planner_record import record
+    for reply in ({"ok": True}, {"ok": None, "error": "timed out"}):
+        s = state("A 254-winter")
+        q = s["military"]["squads"][0]
+        s["military"]["squads"], q["routine"] = [q], "Constant training"
+        m = mem(s)
+        s["dwarves"]["total"] = 12
+        p = [x for x in run(s, NEW, m)[0] if x.action.get("type") == "squad_routine"]
+        assert [x.action["routine"] for x in p] == ["Off duty"], p
+        record([(p[0], reply)], s, m)
+        q["routine"] = "Off duty"
+        grown = copy.deepcopy(s)
+        grown["dwarves"]["total"] = 40
+        assert routines(run(grown, NEW, copy.deepcopy(m))[0]) == {q["id"]: "Constant training"}, reply
+        raid = copy.deepcopy(s)
+        raid["others_on_map"].update(threats_that_can_reach_dwarves=1, threats=[
+            {"id": 9, "name": "goblin", "invader": True, "can_reach_dwarves": True}])
+        assert routines(run(raid, NEW, copy.deepcopy(m))[0]) == {q["id"]: "Constant training"}, reply
+    # refused, or never the AI's order: the player's own off duty is left alone
+    m = mem(s)
+    record([(p[0], {"ok": False, "error": "no"})], s, m)
+    assert routines(run(grown, NEW, m)[0]) == {}
+
+
 @test("a squad the player puts back on Staggered after the AI moved it stays there")
 def _():
     s, m = state("A 254-winter"), None
