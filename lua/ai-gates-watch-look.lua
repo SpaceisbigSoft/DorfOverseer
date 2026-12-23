@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.106.2'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.106.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -123,7 +123,7 @@ LEAD_LOOKS = 2
 -- It still shuts with more than IMMINENT tiles between (d - step > IMMINENT now:
 -- more than IMMINENT at the next look too). The bench's goblins, 23 Dec: the
 -- hatch shut at the arming, two dwarves out, the goblins some 15 tiles off.
-FOE_WATCH_TICKS = 3 * CHECK_TICKS
+FOE_WATCH_TICKS = 300
 function shuts_at_once(e)
     if #(e.equipment or {}) == 0 then return false end
     for _, g in ipairs(e.equipment) do if g.kind == 'bridge' then return false end end
