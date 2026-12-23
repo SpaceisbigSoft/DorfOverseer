@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.106.3'
+PART_VERSION = '0.106.4'
 
 local U = reqscript('ai-util')
 
@@ -177,6 +177,25 @@ local function unit_row(id, ig)
     return row
 end
 
+-- (0.106.4) when the alarm first sounded after a staging, by the game's clock: the bench
+-- looks only every few seconds (300 ticks and more at full speed) and called one late
+ALARM = ALARM or {}
+ALARM_LOOK, ALARM_LOOKS = 20, 1200         -- ticks between looks; how many (20 days)
+local function alarm_on() return try(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end) end
+local function mark_alarm()
+    local token = {}
+    ALARM = {token = token}
+    if alarm_on() ~= false then return end                  -- up already, or unread: no first moment to give
+    local left = ALARM_LOOKS
+    local function look()
+        if ALARM.token ~= token or ALARM.year then return end
+        if alarm_on() then ALARM.year, ALARM.tick = df.global.cur_year, df.global.cur_year_tick return end
+        left = left - 1
+        if left > 0 then pcall(dfhack.timeout, ALARM_LOOK, 'ticks', look) end
+    end
+    pcall(dfhack.timeout, ALARM_LOOK, 'ticks', look)
+end
+
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
     local ig = interior_group()
@@ -186,7 +205,7 @@ function watch(units)
     local out = {ok = true, year = df.global.cur_year, tick = df.global.cur_year_tick,
                  paused = df.global.pause_state, halted = halted(),
                  phase = try(function() return df.global.world.world_data.moon_phase end),
-                 alarm = try(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end),
+                 alarm = alarm_on(), alarm_at = ALARM.year and {year = ALARM.year, tick = ALARM.tick} or nil,
                  artifacts = try(function() return #df.global.world.artifacts.all end),
                  citizens = {}, soldiers = {}, outside = {}, cursed = {}, changed = {}, staged = {}, dangers = {},
                  entrances = entrances()}
@@ -693,6 +712,7 @@ function handle(q)
         end
         if ok and r.ok and not dry then
             -- (for the report section: the bench's own JSON is the record)
+            pcall(mark_alarm)
             r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
         end
     end

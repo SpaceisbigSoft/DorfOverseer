@@ -388,6 +388,11 @@ local function finish(units, o, native)
     for _, f in ipairs(o.flags or {}) do flags[f] = true end
     -- no historical figure (as gui/sandbox's hostile units): marauder makes them attack
     if native and flags.active_invader then flags.marauder = true end
+    -- (0.106.4) the game's countdown to leaving the map: 0 on a new unit, so a Cyclops walked
+    -- straight off, twice (the bench, 23 Dec). create-unit sets the same number
+    if native then
+        for _, u in ipairs(units) do pcall(function() u.animal.leave_countdown = 99999 end) end
+    end
     for _, u in ipairs(units) do
         pcall(function()
             if o.civ_id and o.civ_id >= 0 then u.civ_id = o.civ_id end
