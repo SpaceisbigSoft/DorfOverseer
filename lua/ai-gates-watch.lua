@@ -842,7 +842,7 @@ end
 -- are all dangers here (the brain's wild_pack sounds the alarm for them).
 -- {[id] = true}. `list`: the units (all active ones by default).
 WILD_PACK_MIN = 3
-WILD_PACK_SIZE = 10000
+WILD_PACK_SIZE = 2500           -- a wolf is ~4,000, a dwarf ~6,000 (size_cur: a tenth of the raws' size)
 function wild_pack_ids(list)
     list = list or df.global.world.units.active
     local hw

@@ -1,0 +1,112 @@
+--@module = true
+PART_VERSION = '0.105.152'
+-- ai-feat-drop: the Drop's action and section (all the work: ai-drop.lua).
+-- drop {step = 'build' | 'arm' | 'keep' | 'disarm', shaft, bait}. Disarming also works while halted.
+
+local function D() return reqscript('ai-drop') end
+local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
+
+-- == The bait animal in the game (called by ai-drop) ==
+
+local function pen_of(u)
+    return try(function()
+        local r = dfhack.units.getGeneralRef(u, df.general_ref_type.BUILDING_CIVZONE_ASSIGNED)
+        return r and df.building.find(r.building_id)
+    end)
+end
+
+local function unpen(u, z)
+    pcall(function()
+        for i = #z.assigned_units - 1, 0, -1 do if z.assigned_units[i] == u.id then z.assigned_units:erase(i) end end
+        for i = #u.general_refs - 1, 0, -1 do
+            local r = u.general_refs[i]
+            if r:getType() == df.general_ref_type.BUILDING_CIVZONE_ASSIGNED and r.building_id == z.id then
+                u.general_refs:erase(i)
+                r:delete()
+            end
+        end
+    end)
+end
+
+local function pen(u, z)
+    require('utils').insert_sorted(z.assigned_units, u.id)
+    local ref = df.general_ref_building_civzone_assignedst:new()
+    ref.building_id = z.id
+    u.general_refs:insert('#', ref)
+end
+
+-- An animal nobody would miss: grown, tame, no dwarf's pet, not trained, no milk
+-- or wool beast (a grazer starves down there), one of the most numerous kind.
+function find_animal()
+    local D, by, best = dfhack.units, {}, nil
+    for _, u in ipairs(df.global.world.units.active) do
+        local ok, good = pcall(function()
+            return D.isAlive(u) and D.isTame(u) and D.isOwnCiv(u) and D.isAnimal(u) and D.isAdult(u)
+                and not D.isPet(u) and not D.isGrazer(u) and not D.isWar(u) and not D.isHunter(u)
+                and not D.isMarkedForSlaughter(u) and not u.flags1.caged and not u.flags1.chained
+                and not u.flags1.rider and not u.flags1.ridden
+        end)
+        if ok and good then
+            by[u.race] = by[u.race] or {}
+            table.insert(by[u.race], u)
+        end
+    end
+    for _, l in pairs(by) do if #l >= 3 and (not best or #l > #best) then best = l end end
+    if not best then return nil end
+    for _, u in ipairs(best) do if D.isMale(u) then return u.id end end
+    return best[1].id
+end
+
+-- The animal set on the bait's tile in a pen of its own, so it stays: {id, from, pen} or nil and why
+function set_animal(id, p, zone_name, build)
+    local u = df.unit.find(id)
+    if not u then return nil, 'the animal is gone' end
+    local back = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+    local zone
+    for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(p.x, p.y, p.z)) or {}) do
+        if z.name == zone_name then zone = z end
+    end
+    if not zone then
+        build(('n{name="%s"}(1x1)'):format(zone_name), p, 'zone')
+        for _, z in ipairs(dfhack.buildings.findCivzonesAt(xyz2pos(p.x, p.y, p.z)) or {}) do
+            if z.name == zone_name then zone = z end
+        end
+    end
+    if not zone then return nil, 'the game would not make its pen' end
+    local old = pen_of(u)
+    if not dfhack.units.teleport(u, xyz2pos(p.x, p.y, p.z)) then return nil, 'the animal could not be moved' end
+    if old then unpen(u, old) end
+    if not old or old.id ~= zone.id then pen(u, zone) end
+    return {id = id, from = back, pen = old and old.id ~= zone.id and old.id or nil}
+end
+function return_animal(b)
+    local u = df.unit.find(b.id)
+    if not u or dfhack.units.isDead(u) then return false end
+    local z = pen_of(u)
+    if not dfhack.units.teleport(u, xyz2pos(b.from.x, b.from.y, b.from.z)) then return false end
+    if z then unpen(u, z) end
+    local old = b.pen and df.building.find(b.pen)
+    if old then pcall(pen, u, old) end
+    return true
+end
+
+-- == The feature ==
+
+local function act_drop(a)
+    local dry = a.dry_run == true
+    if a.step == 'build' then return D().step(a, dry) end
+    if a.step == 'arm' then return D().arm(dry) end
+    if a.step == 'keep' then return dry and {ok = true, dry_run = true} or D().keep() end
+    return {ok = false, rejected = true, error = 'drop: step is build, arm or keep'}
+end
+
+FEATURE = {
+    name = 'drop',
+    actions = {drop = act_drop, drop_disarm = function(a) return D().disarm(a.why, a.dry_run == true) end},
+    dry_ok = {'drop', 'drop_disarm'},
+    halted_ok = {'drop_disarm'},
+    sections = {drop = function() return D().report() end},
+    pulse = {'drop'},
+    on_load = function() D().resume() end,
+    on_unload = function() D().watch_stop() end,
+}
