@@ -793,7 +793,8 @@ class Saga:
         f = sec("fort") or {}
         if f.get("name"):
             self.st["fort"] = str(f["name"])[:60]
-            self.st["seed"] = f"{f['name']}|{f.get('fort_run') or ''}"[:120]     # six forts of one name do not talk alike
+            # six forts of one name do not talk alike; kept, or the wordings would lose their turn
+            self.st.setdefault("seed", f"{f['name']}|{f.get('fort_run') or ''}"[:120])
         nob = sec("nobles", list)
         if nob is not None:
             now = {}

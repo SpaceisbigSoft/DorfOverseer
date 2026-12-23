@@ -85,4 +85,4 @@ New kinds may come; the version `v` changes only if a field changes its meaning.
 
 ## What it does not know
 Fights nobody died in, who bit whom (a curse's rows say only who fought and killed whom before), and anything the overseer was not running for.
-Weddings, legends, notable migrants, offices and landmarks need the game's own report: they are not in rows made from old journals.
+Weddings, legends, notable migrants, offices and landmarks are dated by the report that first showed them. They need the game's own report: they are not in rows made from old journals.

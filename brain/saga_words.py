@@ -224,7 +224,7 @@ def _spree(t: Teller, q: dict, hits: list, end: dict | None) -> list[str]:
             line += f"{' and' if hits else ''} bled to death from wounds {t.who(k)} had dealt" if k else " died of old wounds"
         elif k:
             by = t.who(k, True)
-            still = f", still {were(end['people'][0]['role'])}," if not hits and were(end["people"][0].get("role") or "") else ""
+            still = ", still turned," if not hits and were(end["people"][0].get("role") or "") else ""
             line = f"{line}; {by} put an end to it" if hits else f"{by} killed {line}{still}"
             if day(end) and not hits:
                 line += f" on {day(end)}"
@@ -321,7 +321,7 @@ def _small(t: Teller, rows: list, quiet: bool) -> list[str]:
                                             f"A {c} was born to {p} on {day(r)}." if c in ("boy", "girl")
                                             else f"{p} bore {c} on {day(r)}."]))
             elif r["kind"] == "work":
-                out.append(t.pick("work", [f"{r['what']} on {day(r)}. It stands.", f"{r['what']} on {day(r)}."]))
+                out.append(t.pick("work", [f"{r['what']} on {day(r)}.", f"On {day(r)} {r['what']}."]))
             else:
                 out.append(f"{r['what']}." if r["kind"] == "office" else f"{r['what']} on {day(r)}.")
     if quiet:
