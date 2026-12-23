@@ -675,6 +675,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             f0 = _d(state.get("fort"))
             revive.write_last_fort((bridge.version or {}).get("df_path"), f0.get("save_dir"), key,
                                    world=f0.get("world"), run=f0.get("fort_run"))
+            memstore.keep_bridge_file((bridge.version or {}).get("df_path"), "mission-send.json", key)
         except Exception:  # noqa: BLE001
             pass
         if controls.get("unattended") and not controls.get("no_backup"):

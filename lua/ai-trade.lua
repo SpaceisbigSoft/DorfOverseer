@@ -402,6 +402,12 @@ function survey(txt)
             end
         end
         out.at_depot = at
+        -- (0.107) the goods still on their way (dfhack.items.markForTrade's jobs, on the depot)
+        pcall(function()
+            local n = 0
+            for _, j in ipairs(dep.jobs) do if j.job_type == df.job_type.BringItemToDepot then n = n + 1 end end
+            out.goods_coming = n
+        end)
         if theirs > 0 then out.merchant_goods = theirs end
         -- (item4) of those, the ones on a job (a hauler's, carrying them out):
         -- unload leaves them and answers "being hauled out". B (24 Nov): the

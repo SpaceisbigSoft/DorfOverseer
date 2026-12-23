@@ -619,7 +619,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "farms_free_hands": lambda f: {},
     "stress_release": lambda f: {"unit_id": f.unit},
     "built_replan": lambda f: [{"ids": [f.building], "as": "stonefall"}, {"ids": [f.building], "as": "again"}],
-    "mission_opts": lambda f: {"row_ticks": True, "other_goals": False},
+    "mission_opts": lambda f: {"row_ticks": True, "other_goals": False, "data_tick": True},
     "send_envoy": lambda f: {"goal": "make_contact", "site_id": 1},
     "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
     "speed_tuning": lambda f: [{"on": True}, {"on": False}],
