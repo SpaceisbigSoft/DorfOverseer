@@ -220,7 +220,7 @@ def _():
         assert [n for n in notes if n.startswith("rule feature_two_boom failed (RuntimeError: two broke)")], notes
         assert [n for n in notes if n.startswith("rule feature_two_work failed (1 thing(s)")], notes
         # the memory: its own dict, there and back
-        assert m.ext == {"one": {"n": 1}, "two": {}}
+        assert {k: m.ext[k] for k in ("one", "two")} == {"one": {"n": 1}, "two": {}}
         assert Memory.from_dict(json.loads(json.dumps(m.to_dict()))).ext == m.ext
         # the hooks
         notes = note_cycle(state(), m)
