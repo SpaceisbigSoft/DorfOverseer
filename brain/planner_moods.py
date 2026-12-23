@@ -16,6 +16,7 @@ import planner_farms
 from planner_insane import INSANE_MOODS, insane_ids, insane_present  # (0.105.40b)
 from planner_mood_help import (mood_want, dead_order, usable_thread, silk_route, webs_reach, free_items_skip,  # (0.105.47, J1)
                                TRADE_IF, request_detail)
+import planner_mood_kit as MK  # (0.105.152 moods) the kit, the counts, the clock; off with moods_on
 
 __all__ = ["MOOD_WORKSHOPS", "_mood_rules", "mood_item_text", "MOOD_CONSUMERS", "MOOD_TRADE_KEYS", "_mood_make", "_mood_slaughter", "_mood_materials", "mood_counts_text", "mood_journal", "mood_trade_wants", "MOOD_BLOCKS", "mood_blocked", "MOOD_RESERVES", "mood_reserve_counts", "reserve_room", "RESERVE_BATCH", "note_reserve_swap", "_mood_reserve_rule", "reserve_trade_wants", "reserve_words", "MOOD_SHOP_KINDS", "mood_shops_missing",
            "mood_hospital_rule", "stitch_waiting", "mood_urgency"]   # (item2)
@@ -142,7 +143,16 @@ def _mood_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
             # level at a time, never past the AI's cap for the kind)
             citizens = int(_d(s.get("dwarves")).get("total") or 0)
             what = f"{name} has been in a {mood.lower()} mood for {days} days without claiming a workshop"
-            if need in BUILDABLE_SHOPS and not coming and shop_count(b, need) < shops_max(cfg, citizens):
+            if MK.on(cfg) and need in BUILDABLE_SHOPS and placing_now(s, memory, need):
+                # (0.105.152 moods) on free floor at once, the cap set aside: a level takes about the
+                # mood's whole 40 days
+                proposals.append(Proposal(
+                    "mood", {"type": "place_mood_shop", "kind": need},
+                    f"{what}: the fort's {need} may be in use or out of the dwarf's walk, so another is placed on "
+                    "free floor in the fort, its building done first; without one they go insane", 0))
+            elif MK.on(cfg) and need and shop_placed(s, memory, need):
+                notes.append(f"{what}; another {need} is placed and waits to be built (its job first)")
+            elif need in BUILDABLE_SHOPS and not coming and shop_count(b, need) < shops_max(cfg, citizens):
                 proposals.append(Proposal(
                     "mood", {"type": "start_project", "kind": "workshops", "shops": [need], "urgent": True, "mood": True},
                     f"{what}: the fort's {need} may be in use or out of the dwarf's walk, so another is "
@@ -261,6 +271,12 @@ def mood_blocks_of(x: dict) -> list:
     return list(MOOD_BLOCKS.get(kind, ()))
 
 
+def _blocks_now(s: dict, x: dict) -> list:
+    """(0.105.152 moods) mood_blocks_of and every other AI recipe that eats it (gear from the only bar)."""
+    out = mood_blocks_of(x)
+    return out + [r for r in MK.blocks_more(s, mood_kind(x)) if r not in out]
+
+
 def mood_blocked(s: dict) -> tuple[dict, dict]:
     """(0.105.26) What the fort's crafting moods wait for and don't have
     within reach, as ({recipe: what}, {material token: what}): the AI's
@@ -273,10 +289,11 @@ def mood_blocked(s: dict) -> tuple[dict, dict]:
         for x in _l(m.get("missing")):
             # (0.105.151 item13) leather even "on hand": the AI's order takes it before the dwarf does
             if not isinstance(x, dict) or (mood_on_hand(x) is True and not (
-                    mood_kind(x) == "leather" and int(_d(x.get("avail")).get("held") or 0) <= 0)):
+                    (mood_kind(x) == "leather" and int(_d(x.get("avail")).get("held") or 0) <= 0)
+                    or (MK.on() and MK.scarce(s, x)))):      # (0.105.152 moods) every material nearly gone
                 continue
             kind, what = mood_kind(x), mood_item_text(x)
-            for r in mood_blocks_of(x):
+            for r in _blocks_now(s, x):
                 recipes.setdefault(r, what)
             mat = str(x.get("material") or "").upper().replace(" ", "_")
             if kind == "bar" and mat and mat != "ROCK":
@@ -312,6 +329,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     acts: list = []
     stuck = int(_d(mood).get("stalled") or 0) >= cfg.get("mood_stall_days", 7) or bool(_d(mood).get("urgent"))
     unwoven = ""
+    kit = MK.on(cfg)                      # (0.105.152 moods)
+    also = kit and bool(mood) and MK.add_stalled(cfg, _d(mood).get("stalled"))   # an order alone isn't waited for
     dead: list[str] = []          # (0.105.47) the routes DF keeps cancelling, in words
 
     def order(recipe, amount, why, material=None):
@@ -339,6 +358,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
 
     def yarn_route():
         # shorn, then spun: dead when the shearing fails, or the spinning with no shearing left to wait on
+        if kit and int(MK.stock(s).get("wool") or 0) > 0 and _has_shop(b, "Farmers"):
+            return not dead_order(s, "spin_thread", cfg)      # shorn already: spun
         if not wool_route(s):
             return False
         if dead_order(s, "shear_creature", cfg):
@@ -348,6 +369,22 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
             dead.append(dead_order(s, "spin_thread", cfg))
             return False
         return True
+
+    def order_yarn(then):
+        # (0.105.152 moods) spinning only once there is wool (ordered with the shearing DF cancelled it:
+        # "Needs hair/wool", which then read as a dead route)
+        wool = MK.stock(s).get("wool") if kit else None
+        if isinstance(wool, int):
+            return (order("spin_thread", 1, "spin the wool into yarn") if wool > 0 else
+                    order("shear_creature", 1, f"shear an animal for wool (then {then})"))
+        return (order("shear_creature", 1, f"shear an animal for wool (then {then})")
+                and order("spin_thread", 1, "spin the wool into yarn"))
+
+    def farmers_first(k):
+        # (0.105.152 moods) plants to process, or an animal in wool, and no farmer's workshop
+        ready = thread_plants_here(s) if k == "plant" else int(su.get("shearable_ready") or 0) > 0
+        return bool(kit and k in ("plant", "yarn") and ready and not _has_shop(b, "Farmers")
+                    and _mood_shop(s, ("Farmers",), acts, mood, f"{k} thread made", memory=memory))
 
     if kind == "cloth":
         # (0.105.47, J1) the thread DF will weave (a kind whose weaving is
@@ -386,9 +423,10 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
                 if order("process_plants", 3, "process plants for thread (then weave it)"):
                     return acts, None
             if k == "yarn" and yarn_route():
-                if (order("shear_creature", 1, "shear an animal for wool (then spin and weave it)")
-                        and order("spin_thread", 1, "spin the wool into yarn")):
+                if order_yarn("spin and weave it"):
                     return acts, None
+            if farmers_first(k):
+                return acts, None
             if k == "silk" and silk_route(s, cfg):
                 if order("collect_webs", cfg.get("mood_webs_collect", 5),
                          f"collect spider webs for silk thread ({webs_reach(s)} within a weaver's reach; then "
@@ -412,9 +450,10 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
                 if order("process_plants", 3, "process plants for thread"):
                     return acts, None
             if k == "yarn" and yarn_route():
-                if (order("shear_creature", 1, "shear an animal for wool (then spin it)")
-                        and order("spin_thread", 1, "spin the wool into yarn")):
+                if order_yarn("spin it"):
                     return acts, None
+            if farmers_first(k):
+                return acts, None
             if k == "silk" and silk_route(s, cfg):
                 if order("collect_webs", cfg.get("mood_webs_collect", 5), "collect spider webs for silk thread"):
                     return acts, None
@@ -427,7 +466,7 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     if kind == "leather":
         hides = raw_hides(s)
         if hides > 0 and _has_shop(b, "Tanners"):
-            if order("tan_hide", q, "tan a hide"):
+            if order("tan_hide", q, "tan a hide") and not also:   # (moods) an order that brings none: an animal too
                 return acts, None
         why = "no hide to tan" + ("" if _has_shop(b, "Tanners") else " and no tanner's")
         # (R1 g6) the butcher's and the tanner's a mood's leather needs, built past the cap
@@ -454,6 +493,18 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
     if kind == "bar":
         furnaces = _d(b.get("furnaces"))
         magma = bool(furnaces.get("MagmaSmelter"))
+        if kit and mood and not magma and int(su.get("fuel") or 0) <= 0 and reach_wood(s) > 0 and any(
+                isinstance(v, dict) and int(v.get("n") or 0) > 0
+                for v in _d(_d(s.get("industry")).get("ore_stock_by")).values()):
+            # (0.105.152 moods) the fuel at the same time as the smelter. B, 5 Dec: Udib's bar, 16
+            # hematite, 24 logs in reach, the smelter placed on day 0, no wood furnace ever: no
+            # fuel, no bar, mad on day 42
+            if not _has_shop(b, "WoodFurnace"):
+                if _mood_shop(s, ("WoodFurnace",) + (() if furnaces.get("Smelter") else ("Smelter",)), acts, mood,
+                              "wood burnt for fuel, ore smelted into a bar", memory=memory):
+                    return acts, None
+            elif not furnaces.get("Smelter"):
+                order("make_charcoal", min(2, reach_wood(s)), "burn wood into charcoal (fuel to smelt the bar)")
         if not (furnaces.get("Smelter") or magma):
             ores = any(isinstance(v, dict) and int(v.get("n") or 0) > 0
                        for v in _d(_d(s.get("industry")).get("ore_stock_by")).values())
@@ -532,6 +583,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
             return acts, f"no jeweller's workshop to cut the fort's {rough} rough gems" + dead_words()
         return acts, "no rough gem to cut" + dead_words()
     if kind == "block" and not x.get("material") and not flags & {"metal", "glass", "wood"}:
+        if kit and _mood_shop(s, ("Masons",), acts, mood, "a stone cut into blocks", memory=memory):
+            return acts, None
         order("stone_blocks", q, "make stone blocks")
         return acts, None
     if kind == "rough":
@@ -542,6 +595,19 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         # (0.105.99) none within the dwarf's walk (D, 24 Nov: Nil's Fey mood counted 19 logs,
         # all where no dwarf walks, and went berserk on day 42): one of the fort's own
         # underground trees felled (the forestry's inside-only marking: no cavern, no surface)
+        near = int(_d(MK.stock(s).get("trees")).get("near") or 0)
+        if kit and mood and near > 0:
+            # (0.105.152 moods) the nearest trees of all, the surface's too (D's Zas and F's Thikut
+            # went mad for a log with 540 trees standing)
+            uid = mood.get("unit_id")
+            last = _d(MK.ext(memory).get("fell")).get(str(uid))
+            again = MK.opt(cfg, "moods_fell_again_days") * TICKS_PER_DAY
+            if not (isinstance(last, int) and 0 <= abs_tick(s) - last < again):       # else: marked lately, coming
+                a = {"type": "mood_fell", "limit": max(q, MK.opt(cfg, "moods_fell"))}
+                if uid is not None:
+                    a["unit_id"] = uid
+                acts.append((a, f"fell the nearest tree(s) in reach ({near} counted) for a log"))
+            return acts, None
         ins = _d(_d(s.get("forestry")).get("inside"))
         inside = int(ins.get("reachable") or 0)
         rm = ins.get("reach_marked")      # an older bridge: none, and the marked ones count
@@ -589,12 +655,12 @@ def _mood_shop(s: dict, needs, acts: list, mood: dict | None, what: str, memory=
         return False
     coming = [n for n in missing if _shop_coming(s, n) or shop_placed(s, memory, n)]
     want = [n for n in missing if n not in coming and n in BUILDABLE_SHOPS]
-    if any(a.get("type") in ("start_project", "place_mood_shop") for a, _ in acts):
+    if any(a.get("type") in ("start_project", "place_mood_shop", "mood_place_shop") for a, _ in acts):
         return bool(want or coming)
     # (0.105.119 item36) a level coming is too slow for a mood: placed on free floor meanwhile
     hurry = [n for n in coming if n in BUILDABLE_SHOPS and placing_now(s, memory, n)]
     for k in hurry:
-        acts.append(({"type": "place_mood_shop", "kind": k},
+        acts.append((MK.shop_action(k),
                      f"no {k} yet: a workshops level with one is being dug, too slow for a mood, so one is "
                      f"placed on free floor in the fort meanwhile ({what}), its building done first"))
     if not want:
@@ -604,7 +670,7 @@ def _mood_shop(s: dict, needs, acts: list, mood: dict | None, what: str, memory=
     # (0.105.116 item27) one building on free floor first, no level to dig (no project slot)
     place, level = split_placeable(s, memory, "mood", want)
     for k in place:
-        acts.append(({"type": "place_mood_shop", "kind": k},
+        acts.append((MK.shop_action(k),
                      f"no {k}: one is placed for it on free floor in the fort ({what}), no level dug, "
                      "its building done first, a life being at stake"))
     if not level:
@@ -638,7 +704,7 @@ def split_placeable(s: dict, memory, rule: str, shops) -> tuple[list, list]:
     from planner_core_refusals import _refused_wait, refusal_key
     place, level = [], []
     for k in shops:
-        act = {"type": "place_mood_shop", "kind": k}
+        act = MK.shop_action(k)
         p = Proposal("mood", act, "", 0) if rule == "mood" else Proposal("mood_reserve", act, "", 0)
         wait = None if memory is None else _refused_wait(memory, p, abs_tick(s))
         if wait is not None and rule == "mood" and search_going_on(memory, refusal_key(p)):
@@ -646,7 +712,7 @@ def split_placeable(s: dict, memory, rule: str, shops) -> tuple[list, list]:
             # at stake, it goes on next cycle (A, 25 Nov: Deler's forge "still looking" twice, the
             # back-off sent it to a level that was never dug in the mood's 40 days)
             wait = None
-        if k in PLACE_MOOD_SHOPS and wait is None:
+        if (k in PLACE_MOOD_SHOPS or (k in MK.NEW_SHOPS and MK.on())) and wait is None:
             place.append(k)
         else:
             level.append(k)
@@ -666,7 +732,7 @@ def placing_now(s: dict, memory, kind: str) -> bool:
     the mood's shop is still placed on free floor when it can be (a level is
     dug and built in more than the mood's 40 days in these forts: A, 25 Nov,
     Deler's forge level and Momuz's jeweller's level, both dead first)."""
-    return (kind in PLACE_MOOD_SHOPS and not shop_placed(s, memory, kind)
+    return ((kind in PLACE_MOOD_SHOPS or (kind in MK.NEW_SHOPS and MK.on())) and not shop_placed(s, memory, kind)
             and bool(split_placeable(s, memory, "mood", [kind])[0]))
 
 
@@ -730,7 +796,8 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         # Another after `g6_mood_slaughter_again_days` while it still waits
         # (D's Uvash: the one alpaca butchered, the mood still failed)
         last = _d(getattr(memory, "mood_slaughter", None)).get(str(uid))
-        again = int(cfg.get("g6_mood_slaughter_again_days", 8)) * TICKS_PER_DAY
+        again = int(MK.opt(cfg, "moods_slaughter_again_days") if MK.on(cfg)
+                    else cfg.get("g6_mood_slaughter_again_days", 8)) * TICKS_PER_DAY
         if not (isinstance(last, int) and 0 <= abs_tick(s) - last >= again):
             return True
         # (0.105.151 item13) the first animal is still being butchered or its hide tanned
@@ -753,7 +820,10 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         return False                      # (0.105.119 item36) refused for this very herd
     if any(a.get("type") == "slaughter_one" for a, _ in acts):
         return True
-    if mood and marked_waiting(s) > 0:
+    if mood and MK.on(cfg) and MK.ext(memory).get("no_animal") == MK.herd_mark(s):
+        return False                      # (0.105.152 moods) refused for this very herd (Udil: 5 times)
+    stale = bool(mood) and MK.on(cfg) and MK.marked_stale(s, memory, cfg)
+    if mood and marked_waiting(s) > 0 and not stale:
         # (0.105.113 item13) an animal already waits for the butcher (the bridge refuses
         # another: "N animal(s) already wait for the butcher", E 79 times, D 6): its bone and
         # hide are coming, nothing proposed again; the next step instead: a butcher if
@@ -769,11 +839,18 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         # small herd too), never a pet, a war or hunting animal, a named one, a
         # caged one or a kind's last breeding pair (R-AD: refused 93 times in D)
         a = {"type": "slaughter_one", "oldest": True, "mood": True}
+        if MK.on(cfg):
+            a["big"] = True               # by what the body gives; one of a last pair when nothing else does
+            if stale:
+                a["force"] = True         # the marked one has waited for days: another goes
         if uid is not None:
             a["mood_unit"] = uid
         who = mood.get("name") or "a dwarf"
         text = (f"a spare tame animal of the {tame} to the butcher (any kind, young too; never a pet, a war or "
                 f"hunting animal, a named one or a kind's last breeding pair): {why}")
+        if MK.on(cfg):
+            text = (f"the best of the {tame} tame animals to the butcher (a big one before a small one or a bird; "
+                    f"never a pet, a war or hunting animal or a named one): {why}")
         if banned:
             text = (f"the fort's {_ban_name(memory)} ban is set aside to save {who}'s mood: one animal only, "
                     + text)
@@ -887,7 +964,8 @@ def mood_counts_text(x: dict) -> str:
                  ("other", "in use"), ("held", "carried by the dwarf"),
                  # (0.105.99) a trader's goods and the hospital's, counted apart (they were "in use")
                  ("trader", "a trader's goods"), ("hospital", "the hospital's"),
-                 ("partial", "part-used (a mood takes whole cloth)")):
+                 ("partial", "part-used (a mood takes whole cloth)"),
+                 ("struck", "struck off (counted for days, never fetched)")):
         if n(k):
             bits.append(f"{n(k)} {w}")
     if av.get("capped"):
@@ -943,7 +1021,11 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
     # `mood_thirst_urgent`) or stalled `mood_urgent_days`, the mood's materials come first
     thirsty = (isinstance(thirst, int) and not isinstance(thirst, bool)
                and thirst >= int(cfg.get("mood_thirst_urgent", MOOD_THIRST_URGENT)))
-    urgent = thirsty or (stalled is not None and stalled >= int(cfg.get("mood_urgent_days", MOOD_URGENT_DAYS)))
+    kit = MK.on(cfg)                                   # (0.105.152 moods)
+    left = MK.clock_days(s, unit_id) if kit else None    # DF's own clock
+    short = left is not None and left <= MK.opt(cfg, "moods_urgent_left_days")
+    urgent = (thirsty or short
+              or (stalled is not None and stalled >= int(cfg.get("mood_urgent_days", MOOD_URGENT_DAYS))))
     who["urgent"] = urgent
     prio = 0 if urgent else 1
     # (0.105.99) the requests the fort has nothing free in the dwarf's walk for: the true
@@ -956,6 +1038,8 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
         kind = mood_kind(x)
         av = _d(x.get("avail"))
         here = mood_on_hand(x)
+        # (0.105.152 moods) the first unmet request is the one the dwarf looks for: its steps first
+        prio = 0 if urgent or (kit and i == 0) else 1
         if kind == "leather" and int(av.get("held") or 0) <= 0:
             # (0.105.151 item13) a mood that wants leather: the AI's own orders that use it up go
             # at once, on hand or not (D, 5 Dec: the quiver order took the leather in the dwarf's
@@ -974,8 +1058,10 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
             # DF will take (B, 8 Nov: 1 bone "free 1, in reach 1" for 40 days,
             # 33 tame animals and a butcher's, nothing tried; the dwarf went
             # raving). Make it as if missing; never "none" said for it.
-            if (i == 0 and stalled is not None and stalled >= cfg.get("mood_stall_days", 7)
-                    and not blockers):      # (0.105.99) another request lacks: that one first
+            # (0.105.152 moods) whatever a later request lacks: the dwarf gets there only after this one
+            if (MK.first_request(cfg, i, here, stalled) if kit else
+                    (i == 0 and stalled is not None and stalled >= cfg.get("mood_stall_days", 7)
+                     and not blockers)):      # (0.105.99) another request lacks: that one first
                 acts, _ = _mood_make(s, x, kind, memory, cfg, mood=who)
                 for a, how in acts:
                     if a.get("type") == "work_order" and any(p.action == a for p in proposals):
@@ -997,7 +1083,7 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
                 continue
         out_of_walk = counted and int(av.get("free") or 0) > int(av.get("reach") or 0)
         held_by_job = counted and int(av.get("job") or 0) > 0
-        if held_by_job or (counted and urgent):
+        if held_by_job or (counted and (urgent or (kit and i == 0))):
             # (0.105.99) urgent: the AI's orders that would use up what is made for the
             # mood go too, not only one holding the fort's last (B: the cloth woven for
             # the reserve went into clothing within minutes)
@@ -1005,9 +1091,10 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
             # while the mood waits (mood_blocked, mood_blocks_of): a plant-cloth mood's
             # cancel of the AI's silk or yarn bag order was placed again by the bag
             # rule, cancelled again, each cooldown (and a silk bag's job holds no plant cloth)
-            held_r = set(mood_blocks_of(x))
+            held_r = set(_blocks_now(s, x) if kit else mood_blocks_of(x))
+            eats = set(MOOD_CONSUMERS.get(kind, ())) | (set(MK.blocks_more(s, kind, cfg)) if kit else set())
             for o in _l(s.get("orders")):
-                if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in MOOD_CONSUMERS.get(kind, ())
+                if (isinstance(o, dict) and o.get("by_ai") and o.get("recipe") in eats
                         and o.get("id") is not None and o.get("id") not in taken
                         and o.get("recipe") in held_r):
                     taken.add(o.get("id"))
@@ -1015,7 +1102,9 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
                                               f"{name}'s {mood.lower()} mood waits for {mood_item_text(x)} and "
                                               + ("another job holds the fort's last" if held_by_job else
                                                  ("the dwarf is thirsty (no moody dwarf drinks)" if thirsty else
-                                                  f"has stalled {stalled} days") + "; this order would use it up")
+                                                  f"{left} days are left on its clock" if short else
+                                                  f"has stalled {stalled} days" if urgent else
+                                                  "it is the one the dwarf looks for now") + "; this order would use it up")
                                               + f": cancel the AI's {o['recipe']} order (its jobs let go of it)",
                                               prio))
                     if held_by_job:
@@ -1104,7 +1193,7 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
         else:
             # (0.105.35) the AI makes more of the first request (above) and frees
             # what lies forbidden in the dwarf's walk; DF says no more of why
-            if unit_id is not None:
+            if unit_id is not None and (not kit or MK.free_worth(missing)):
                 freeing = True
             stall_noted = True
             notes.append(f"{name}'s {mood.lower()} mood has fetched nothing for {stalled} days although the fort "
@@ -1126,6 +1215,8 @@ def _mood_materials(s: dict, name: str, mood: str, missing: list, days: int,
                      f"artifact is made): the mood's materials come first"
                      + (f"; the player's own orders use the same material ({players}): the AI cancels only its own"
                         if players else ""))
+    if short:
+        notes.append(f"{name}'s {mood.lower()} mood has {left} days left on DF's clock, waiting on {first}")
     if not lacking and not asks and not stall_noted and counted and (ordered or freeing):
         notes.append(f"{name}'s {mood.lower()} mood (day {days}): fetching {first}"
                      + (f"; ordered {', '.join(ordered)}" if ordered else "")
@@ -1257,7 +1348,8 @@ def mood_trade_wants(s: dict) -> list[dict]:
 
 
 MOOD_JOURNAL_KEYS = ("free", "reach", "forbidden", "forbidden_reach", "dump", "job", "other", "held",
-                     "trader", "hospital", "partial")      # (0.105.99) the last three apart
+                     "trader", "hospital", "partial",      # (0.105.99) the last three apart
+                     "struck")
 
 
 def mood_journal(s: dict, memory) -> list[dict]:
@@ -1287,6 +1379,11 @@ def mood_journal(s: dict, memory) -> list[dict]:
                 r["avail"] = {k: int(av[k]) for k in MOOD_JOURNAL_KEYS if isinstance(av.get(k), int) and av[k]}
                 if av.get("capped"):
                     r["avail"]["capped"] = True
+            if MK.on() and not reqs and not stalled_long:
+                # (0.105.152 moods) which item the first request counts on, and where, from day 1
+                spots = [sp for sp in _l(_d(av).get("spots")) if isinstance(sp, dict)]
+                if spots:
+                    r["spots"] = spots[:1]
             if stalled_long:
                 # (0.105.47, J1) after the stall: DF's flags and where the counted items lie (I7a 7)
                 r["flags"] = [str(f) for f in _l(x.get("flags"))][:12]
@@ -1303,6 +1400,9 @@ def mood_journal(s: dict, memory) -> list[dict]:
             e["day"] = (abs_tick(s) - seen) // TICKS_PER_DAY
         if isinstance(prog.get("since"), int):
             e["stalled"] = (abs_tick(s) - prog["since"]) // TICKS_PER_DAY
+        left = MK.clock_days(s, m.get("unit_id")) if MK.on() else None
+        if left is not None:
+            e["clock_days"] = left             # (0.105.152 moods) DF's own mood_timeout, in days
         # (0.105.99) DF's thirst counter: the digest can say "dying of thirst in a mood"
         th = m.get("thirst")
         if isinstance(th, int) and not isinstance(th, bool):
@@ -1387,8 +1487,14 @@ def reserve_spend(rooms: dict, action: dict) -> None:
             rooms[r] = (v[0] - n, v[1])
 
 
-def mood_reserve_counts(s: dict) -> dict:
-    """What the fort holds of each reserve's material (None: not reported)."""
+def mood_reserve_counts(s: dict, cfg: dict | None = None) -> dict:
+    """What the fort holds of each reserve's material (None: not reported).
+    (0.105.152 moods) only what a mood could take: planner_mood_kit.kit_count."""
+    out = _reserve_counts_all(s)
+    return {k: MK.kit_count(s, k, v) for k, v in out.items()} if MK.on(cfg) else out
+
+
+def _reserve_counts_all(s: dict) -> dict:
     su, st, nd = _d(s.get("supplies")), _d(s.get("stocks")), _d(s.get("needs"))
     ck = su.get("cloth_kinds")
     ck = ck if isinstance(ck, dict) else None
@@ -1426,9 +1532,10 @@ def reserve_room(s: dict, cfg: dict) -> dict:
     reserve's material lie over its line (0 or less: the order is held, else
     its amount is capped at it). Reserves turned off or not reported: absent."""
     out = {}
-    counts = mood_reserve_counts(s)
+    counts = mood_reserve_counts(s, cfg)
     for k, (key, words, recipes) in MOOD_RESERVES.items():
-        want, have = int(cfg.get(key) or 0), counts.get(k)
+        want, have = MK.kit_want(s, cfg, k, int(cfg.get(key) or 0)), counts.get(k)
+        recipes = tuple(recipes) + MK.kit_uses(s, cfg, k)
         if k == "leather" and want > 0 and have is not None:
             # (0.105.151 item13) net of what the AI's open leather orders will still take
             claimed = leather_claimed(s)
@@ -1515,16 +1622,20 @@ def reserve_trade_wants(s: dict, cfg: dict) -> list[dict]:
     here (no webs a weaver reaches; no animal to shear): cloth asked of the
     caravans too (R3: silk 0 all run in every fort, webs out of reach)."""
     out = []
-    counts = mood_reserve_counts(s)
+    counts = mood_reserve_counts(s, cfg)
+    if MK.on(cfg):
+        out += MK.stock_wants(s, cfg)          # (0.105.152 moods) the kit, asked before the food
     want, have = int(cfg.get("reserve_plant_cloth") or 0), counts["plant_cloth"]
     if want and have is not None and have < want and _plant_cloth_route(s) == "none":
-        out += [{"key": "CLOTH", "count": want - have}, {"key": "SEEDS", "count": 5}]
+        if not MK.on(cfg):               # (0.105.152 moods) the kit asks CLOTH:PLANT; CLOTH is the clothing's want
+            out.append({"key": "CLOTH", "count": want - have})
+        out.append({"key": "SEEDS", "count": 5})
     # (R1 g6) each fibre asked by its own key (CLOTH:SILK, CLOTH:YARN): a
     # silk reserve met by the merchants' cheapest cloth was no silk
     for k, made, key in (("silk_cloth", _silk_made_here(s, cfg), "CLOTH:SILK"),
                          ("yarn_cloth", _yarn_made_here(s, cfg), "CLOTH:YARN")):
         w, h = int(cfg.get(MOOD_RESERVES[k][0]) or 0), counts.get(k)
-        if w and h is not None and h < w and not made:
+        if w and h is not None and h < w and not made and not any(o["key"] == key for o in out):
             out.append({"key": key, "count": w - h})
     return out
 
@@ -1645,7 +1756,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     one step a cycle, plant cloth first (the commonest failed request)."""
     if young_fort(s, cfg):
         return
-    counts = mood_reserve_counts(s)
+    counts = mood_reserve_counts(s, cfg)
     su, b = _d(s.get("supplies")), _d(s.get("buildings"))
     FOR = "kept for strange moods, which can't wait for it to be grown or made"
 
@@ -1653,7 +1764,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         # (0.105.31 reserve fixes) at the line too, up to a batch over it:
         # the other orders wait at the line, so stopping there held them for good
         key = MOOD_RESERVES[k][0]
-        want, have = int(cfg.get(key) or 0), counts.get(k)
+        want, have = MK.kit_want(s, cfg, k, int(cfg.get(key) or 0)), counts.get(k)
         return (want + RESERVE_BATCH - have if want > 0 and have is not None and have <= want else 0), have, want
 
     def order(recipe, n, why, material=None):
@@ -1760,6 +1871,8 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     # tame animals, a butcher's, never a fort that bans it; never a young one,
     # a pet, a war or hunting animal, or one of the last two of a kind)
     bones, bones_min = counts.get("bones"), int(cfg.get("g6_reserve_bones_min", 2))
+    if int(cfg.get("reserve_bones") or 0) > 0:
+        bones_min = MK.kit_want(s, cfg, "bones", bones_min)       # (0.105.152 moods)
     if (bones is not None and bones < bones_min and _has_shop(b, "Butchers")
             and not _reserve_slaughter_recent(s, memory, cfg)):
         acts = []
