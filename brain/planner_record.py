@@ -6,7 +6,6 @@ re-exports every name."""
 from __future__ import annotations
 
 import masterplan
-import planner_firstyear as firstyear
 import planner_refusal_streak as refusal_streak
 from planner_core import (LOOP_EXEMPT, LOOP_LIMITS, LOOP_LIMIT_DEFAULT, PLANNER_CONFIG, TICKS_PER_DAY,
                           TICKS_PER_YEAR, _lever_state, _record_any_outcome, abs_tick, brief_timeout,
@@ -46,6 +45,11 @@ def _late(name):
 note_gate_stuck = _late('note_gate_stuck')
 note_holdfast = _late('note_holdfast')
 note_way_out = _late('note_way_out')
+
+
+def _momentary(p, r, cfg) -> bool:
+    from planner_firstyear import momentary      # (here: planner's own names are pinned, test_r7_d2)
+    return momentary(p, r, cfg)
 
 
 def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
@@ -450,7 +454,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_labor_given", note_labor_given, memory, p, r, now)              # (v35 fix) LABOR_CAPS
         _hook("record_outcome", _record_any_outcome, p.action, r, state, memory, now, brief=brief_timeout_now)
         # (0.107 firstyear) a level refused for the moment (where the dwarves stood, the slots full): an answer to wait
-        passing = bool(_hook("momentary", firstyear.momentary, p, r, cfg))
+        passing = bool(_hook("momentary", _momentary, p, r, cfg))
         _hook("note_refusal", note_refusal, memory, p, dict(r, waiting=True) if passing else r, now,
               state.get("bridge_version"), state=state)
         _hook("note_refusal_streak", refusal_streak.note, memory, p, r, state, now, cfg,
