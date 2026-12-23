@@ -437,6 +437,8 @@ end
 EXPEL_KEY, EXPEL_GAP_TICKS = 'ai-overseer/expel', 7 * 1200
 function act_expel_dwarf(a)
     local id = a.unit_id ~= nil and whole_number(a.unit_id) or nil
+    -- (0.106) somebody was named and can't be read: never another in their place
+    if a.unit_id ~= nil and not id then return reject('expel_dwarf: unit_id can\'t be read: nobody is sent away') end
     local now = abs_tick()
     local okg, last = pcall(dfhack.persistent.getSiteData, EXPEL_KEY, {})
     local tick = okg and type(last) == 'table' and tonumber(last.tick) or nil
@@ -814,8 +816,8 @@ local function migrate_kitchen_holds(holds, live)
     for _, k in ipairs(old_bans(KITCHEN_FAT_KEY)) do take(k, 'fat', true) end
     local seeds = old_bans(KITCHEN_SEED_KEY)
     local ids = {}
-    for id, added in pairs(seeds) do
-        id = tostring(id)
+    for key, added in pairs(seeds) do
+        local id = tostring(key)
         table.insert(ids, id)
         for _, k in ipairs(type(added) == 'table' and added or {}) do take(k, 'seed:' .. id, true) end
         -- the plant's keys the old reserve found excluded already (not recorded

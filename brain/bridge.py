@@ -82,6 +82,22 @@ def version_mismatch(state: dict, expected: str | None = None) -> str | None:
     return None
 
 
+def _safe(name: str) -> bool:
+    """(0.106) A switch of brain/features/f_safety.py (on when it can't be read)."""
+    try:
+        from features.f_safety import on
+        return on(name)
+    except ImportError:
+        return True
+
+
+def _nothing_ran(reply) -> bool:
+    """(0.106) A batch refused before any of it ran (cmd_batch's own checks, an
+    older bridge): only then may a real action in it be sent again."""
+    return isinstance(reply, dict) and reply.get("ok") is False and "results" not in reply and (
+        reply.get("rejected") is True or str(reply.get("error") or "").startswith("unknown command"))
+
+
 def batch_text(payloads: list) -> str:
     """The batch command's argument: the actions' JSON as a list."""
     return "[" + ",".join(payloads) + "]"
@@ -180,7 +196,7 @@ class Bridge:
         self.out_dir = path.parent          # where the game reads and writes our files
         state = json.loads(path.read_text(encoding="utf-8", errors="replace"))
         state["_meta"] = {"build_ms": reply.get("build_ms"), "file": str(path)}
-        if tier != "pulse":
+        if tier != "pulse" or _safe("safety_stale_on"):      # (0.106) a pulse too
             # (F4) Lua reloads at once, Python at the keeper's restart: a full
             # report from another bridge version (or with stale parts) is not acted on
             why = version_mismatch(state)
@@ -338,6 +354,9 @@ class Bridge:
         return self._act_one(action)
 
     def _act_one(self, action: dict) -> dict:
+        if action.get("type") == "expel_dwarf" and "unit_id" in action and type(action["unit_id"]) is not int:
+            # (0.106) null reaches Lua as "nobody named", and it would pick another dwarf
+            return {"ok": False, "rejected": True, "error": "expel_dwarf: unit_id can't be read: nobody is sent away"}
         payload = json.dumps(action, separators=(",", ":"))
         start = time.perf_counter()
         reply = self.df.run_json("ai-bridge", "act", payload)
@@ -462,9 +481,9 @@ class Bridge:
 
     def _batch_call(self, actions: list, has_host: bool):
         """One `batch` call: the replies in order, or None when it failed as a
-        whole and may be sent again action by action (refused, malformed, or
-        no answer while it held only bookkeeping), or the DFHackError when
-        no answer came and a real action was in it."""
+        whole and may be sent again action by action (refused; malformed or
+        no answer while it held only bookkeeping), or the DFHackError when no
+        answer or a malformed one came and a real action was in it."""
         payloads = [json.dumps(a, separators=(",", ":")) for a in actions]
         text = batch_text(payloads)
         start = time.perf_counter()
@@ -488,8 +507,12 @@ class Bridge:
         ms = (time.perf_counter() - start) * 1000
         note_call_ms(ms)        # (0.105.40) the batch's round trip counts as AI time too
         results = reply.get("results") if isinstance(reply, dict) else None
-        if not reply.get("ok") or not isinstance(results, list) or len(results) != len(actions) \
+        if not isinstance(reply, dict) or not reply.get("ok") or not isinstance(results, list) or len(results) != len(actions) \
                 or not all(isinstance(r, dict) for r in results):
+            if has_host and not _nothing_ran(reply) and _safe("safety_batch_on"):
+                self.log.error("batch of %d %s -> malformed answer %s (%.0f ms); not sent again", len(actions),
+                               text, json.dumps(reply), ms)
+                return DFHackError("malformed answer to batch: it may have run, so nothing is sent again")
             self.log.warning("batch of %d -> %s (%.0f ms); sent one by one", len(actions), json.dumps(reply), ms)
             return None
         times = reply.get("times") if isinstance(reply.get("times"), list) else []
