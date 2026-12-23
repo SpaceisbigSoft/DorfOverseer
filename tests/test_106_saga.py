@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -24,6 +25,7 @@ from harness import finish, need_lua, test  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 import chronicle  # noqa: E402
+import memstore  # noqa: E402
 import overseer  # noqa: E402
 import report  # noqa: E402
 import saga  # noqa: E402
@@ -39,11 +41,10 @@ Y = 403200
 
 def built(name: str) -> saga.Saga:
     s = saga.Saga(rows=[])
-    tmp = Path(tempfile.mkdtemp())
-    shutil.copy(FIX / name, tmp / "journal.jsonl")
-    for e in saga.new_lines(tmp / "journal.jsonl", s.st):
-        s.take(e)
-    shutil.rmtree(tmp)
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(FIX / name, Path(tmp) / "journal.jsonl")
+        for e in saga.new_lines(Path(tmp) / "journal.jsonl", s.st):
+            s.take(e)
     return s
 
 
@@ -138,10 +139,10 @@ def _():
     # a beast that is killed later by nobody we know of
     text = saga_words.season_story(s.rows, 300, "spring")
     assert "Oakfist" in text and "killed Urist" not in text, text
-    d = Path(tempfile.mkdtemp())
-    (d / saga.FILE).write_text(json.dumps(s.rows[0]) + '\n{"id": 5}\n[1]\n{"torn', encoding="utf-8")
-    assert len(saga.read(d)) == 1 and saga.read(d / "none") == []
-    shutil.rmtree(d)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        (d / saga.FILE).write_text(json.dumps(s.rows[0]) + '\n{"id": 5}\n[1]\n{"torn', encoding="utf-8")
+        assert len(saga.read(d)) == 1 and saga.read(d / "none") == []
 
 
 @test("an animal that killed one of ours and is killed itself closes the account; else it stays open")
@@ -181,28 +182,48 @@ def _():
 
 
 class Fort:
-    """The overseer's cycle as far as the saga sees it: its journal, its fort, note_cycle."""
+    """The overseer's cycle as far as the saga sees it: its journal, its fort, note_cycle.
+    Everything it writes is in a temporary folder of its own; nothing else is ever deleted."""
 
     def __init__(self, key="Saga#77"):
-        import memstore
         self.key, self.m = key, Memory()
         self.m.culture = {}
-        self.path = memstore.journal_path(key)
-        self.dir = self.path.parent
-        shutil.rmtree(self.dir, ignore_errors=True)
-        self.dir.mkdir(parents=True)
+        self.tmp = tempfile.TemporaryDirectory(prefix="dfai-saga-")
+        self.dir = Path(self.tmp.name)
+        self.path = self.dir / "journal.jsonl"
+        self.patches = [patch.object(memstore, "fort_dir", return_value=self.dir),
+                        patch.object(memstore, "journal_path", return_value=self.path),
+                        patch.object(overseer, "JOURNAL", self.path)]
+        for p in self.patches:
+            p.start()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        overseer.LAST_FORT.update(key=None, date=None)
+        for p in self.patches:
+            p.stop()
+        self.tmp.cleanup()
+
+    def state(self, t, **kw):
+        world, _, site = self.key.partition("#")
+        return state(t, fort={"name": "Sagafort", "world": world, "site_id": int(site), "save_dir": "region1"}, **kw)
 
     def cycle(self, t, events=(), cfg=None, **kw):
-        s = state(t, **kw)
+        s = self.state(t, **kw)
         overseer.LAST_FORT.update(key=self.key, date=s["date"])
         for e in events:
             overseer.journal(dict(e, fort=self.key))
         note_cycle(s, self.m, cfg or CFG)
+        assert not [k for k in self.m.guard_fails if "saga" in k], self.m.guard_fails
         return s
 
-    def close(self):
-        overseer.LAST_FORT.update(key=None, date=None)
-        shutil.rmtree(self.dir, ignore_errors=True)
+    def rows(self):
+        return saga.read(self.dir)
+
+    def told(self, kind="death"):
+        return [e for e in self.m.chronicle.get("entries") or [] if e["k"] == kind]
 
 
 KILL = dict(name='Urist Kol "Oakfist", Miner', own_civ=True, unit_id=1, cause="STRUCK_DOWN",
@@ -211,75 +232,165 @@ KILL = dict(name='Urist Kol "Oakfist", Miner', own_civ=True, unit_id=1, cause="S
 
 @test("live: a death reaches the file and the chronicle once, under its own date (the old code: nowhere); off: nothing at all")
 def _():
-    f = Fort()
-    t = 300 * Y + 5000
-    f.cycle(t)
-    f.cycle(t + 1300, [event(t + 100, **KILL)])
-    f.cycle(t + 1400)
-    rows = saga.read(f.dir)
-    assert [r["kind"] for r in rows] == ["death"], rows
-    es = [e for e in f.m.chronicle["entries"] if e["k"] == "death"]
-    assert len(es) == 1 and "Oakfist" in es[0]["t"] and es[0]["d"] == "5 Granite y300", es
-    assert "Oakfist" in " ".join(chronicle.lines(f.m, 4)) and "Oakfist" in " ".join(storyteller.told_from(f.m))
-    f.close()
-    f = Fort()
-    off = dict(CFG, saga_on=False)
-    f.cycle(t, cfg=off)
-    f.cycle(t + 1300, [event(t + 100, **KILL)], cfg=off)
-    assert not (f.dir / saga.FILE).exists() and not (f.dir / saga.STATE_FILE).exists() and not f.m.chronicle.get("entries")
-    f.close()
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        f.cycle(t + 1300, [event(t + 100, **KILL)])
+        f.cycle(t + 1400)
+        rows = saga.read(f.dir)
+        assert [r["kind"] for r in rows] == ["death"], rows
+        es = [e for e in f.m.chronicle["entries"] if e["k"] == "death"]
+        assert len(es) == 1 and "Oakfist" in es[0]["t"] and es[0]["d"] == "5 Granite y300", es
+        assert "Oakfist" in " ".join(chronicle.lines(f.m, 4)) and "Oakfist" in " ".join(storyteller.told_from(f.m))
+    with Fort() as f:
+        off = dict(CFG, saga_on=False)
+        f.cycle(t, cfg=off)
+        f.cycle(t + 1300, [event(t + 100, **KILL)], cfg=off)
+        assert not (f.dir / saga.FILE).exists() and not (f.dir / saga.STATE_FILE).exists() and not f.m.chronicle.get("entries")
 
 
 @test("live: the journal rotates between two looks and nothing is lost or told twice")
 def _():
-    f = Fort()
-    t = 300 * Y + 5000
-    f.cycle(t, [event(t, name='A B "Cee", Miner', own_civ=True, unit_id=11)])
-    overseer.journal(dict(event(t + 50, name='D E "Eff", Miner', own_civ=True, unit_id=12), fort=f.key))
-    f.path.replace(f.path.with_name("journal.1.jsonl"))
-    f.cycle(t + 1300, [event(t + 1250, name='G H "Eye", Miner', own_civ=True, unit_id=13)])
-    f.cycle(t + 2600)
-    assert [saga.person(r, "dead")["unit"] for r in saga.read(f.dir)] == [11, 12, 13]
-    f.close()
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t, [event(t, name='A B "Cee", Miner', own_civ=True, unit_id=11)])
+        overseer.journal(dict(event(t + 50, name='D E "Eff", Miner', own_civ=True, unit_id=12), fort=f.key))
+        f.path.replace(f.path.with_name("journal.1.jsonl"))
+        f.cycle(t + 1300, [event(t + 1250, name='G H "Eye", Miner', own_civ=True, unit_id=13)])
+        f.cycle(t + 2600)
+        assert [saga.person(r, "dead")["unit"] for r in saga.read(f.dir)] == [11, 12, 13]
 
 
 @test("live: an older save loaded: what came after it goes, and what comes instead is told")
 def _():
-    f = Fort()
-    t = 300 * Y + 5000
-    f.cycle(t)
-    f.cycle(t + 9000, [event(t + 8000, **KILL)])
-    f.cycle(t + 20000, [event(t + 19000, name=KILL["killer"], hostile=True, unit_id=9, cause="STRUCK_DOWN", kinds=["SemiMegabeast"],
-                              killer='Kol O "Early", Axedwarf', killer_kind="citizen", killer_id=2)])
-    rows = saga.read(f.dir)
-    assert len(rows) == 2 and any("Kol" in c["text"] for c in rows[0]["came"]), rows
-    f.cycle(t + 9500)                                 # back to before the cyclops died
-    rows = saga.read(f.dir)
-    assert len(rows) == 1 and rows[0]["kind"] == "death" and not rows[0]["came"], rows
-    f.cycle(t + 500, [event(t + 400, name='X Y "Zed", Miner', own_civ=True, unit_id=5)])
-    rows = saga.read(f.dir)
-    assert [saga.person(r, "dead")["unit"] for r in rows] == [5], rows
-    f.close()
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        f.cycle(t + 9000, [event(t + 8000, **KILL)])
+        f.cycle(t + 20000, [event(t + 19000, name=KILL["killer"], hostile=True, unit_id=9, cause="STRUCK_DOWN", kinds=["SemiMegabeast"],
+                                  killer='Kol O "Early", Axedwarf', killer_kind="citizen", killer_id=2)])
+        rows = saga.read(f.dir)
+        assert len(rows) == 2 and any("Kol" in c["text"] for c in rows[0]["came"]), rows
+        f.cycle(t + 9500)                                 # back to before the cyclops died
+        rows = saga.read(f.dir)
+        assert len(rows) == 1 and rows[0]["kind"] == "death" and not rows[0]["came"], rows
+        f.cycle(t + 500, [event(t + 400, name='X Y "Zed", Miner', own_civ=True, unit_id=5)])
+        rows = saga.read(f.dir)
+        assert [saga.person(r, "dead")["unit"] for r in rows] == [5], rows
 
 
 @test("live: the season turns: its story is in the file, the book, the chronicle's tale and report.md, before the keeper's lines")
 def _():
-    f = Fort()
-    t = 300 * Y + 95000
-    s = f.cycle(t)
-    report.maybe_write(s, f.m, f.key, [])
-    s = f.cycle(t + 1300, [event(t + 1200, **KILL)])
-    s = f.cycle(t + 7000)
-    assert report.maybe_write(s, f.m, f.key, ["look at this"])
-    text = (f.dir / "report.md").read_text(encoding="utf-8")
-    assert 0 < text.index("Oakfist") < text.index("**For the keeper:**") < text.index("**The fort:**"), text
-    assert "Best moments" in text and "Needs you" in text
-    assert "Oakfist" in (f.dir / saga.BOOK).read_text(encoding="utf-8")
-    tale = [e for e in f.m.chronicle["entries"] if e["k"] == "tale"]
-    assert len(tale) == 1 and tale[0]["d"] == "spring y300", tale
-    # longer than an entry: not in the panel's lines, nor paid for by the AI chronicle
-    assert not any(tale[0]["t"][:30] in x for x in chronicle.lines(f.m, 50) + storyteller.told_from(f.m))
-    f.close()
+    with Fort() as f:
+        t = 300 * Y + 95000
+        s = f.cycle(t)
+        report.maybe_write(s, f.m, f.key, [])
+        s = f.cycle(t + 1300, [event(t + 1200, **KILL)])
+        s = f.cycle(t + 7000)
+        assert report.maybe_write(s, f.m, f.key, ["look at this"])
+        text = (f.dir / "report.md").read_text(encoding="utf-8")
+        assert 0 < text.index("Oakfist") < text.index("**For the keeper:**") < text.index("**The fort:**"), text
+        assert "Best moments" in text and "Needs you" in text
+        assert "Oakfist" in (f.dir / saga.BOOK).read_text(encoding="utf-8")
+        tale = [e for e in f.m.chronicle["entries"] if e["k"] == "tale"]
+        assert len(tale) == 1 and tale[0]["d"] == "spring y300", tale
+        # longer than an entry: not in the panel's lines, nor paid for by the AI chronicle
+        assert not any(tale[0]["t"][:30] in x for x in chronicle.lines(f.m, 50) + storyteller.told_from(f.m))
+
+
+def zed(t, unit=5, **kw):
+    return event(t, **{**dict(name=f'X{unit} Y "Zed{unit}", Miner', own_civ=True, unit_id=unit, cause="BLEED"), **kw})
+
+
+@test("review: one of ours killed an enemy and the game gives no name: a row without a killer, and the journal goes on")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        f.cycle(t + 1300, [event(t + 100, name='Uthra C "Heavens", Cyclops', hostile=True, kinds=["SemiMegabeast"], unit_id=9,
+                                 cause="STRUCK_DOWN", killer_kind="citizen"), zed(t + 200)])
+        assert [r["kind"] for r in f.rows()] == ["other_death", "death"], f.rows()
+        assert len(f.rows()[0]["people"]) == 1
+        # whatever else a line may hold, the ones after it are read
+        with patch.object(saga.Saga, "report", side_effect=RuntimeError("odd")):
+            f.cycle(t + 2600, [report_line(t + 2500, "x", "Y", "z"), zed(t + 2550, 6)])
+        assert len(f.rows()) == 3
+        assert json.loads((f.dir / saga.STATE_FILE).read_text(encoding="utf-8"))["bad"][0] == 1
+
+
+@test("review: back to an older save, and the same dwarf dies another way before the first look: the new death stands, in both books")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        f.cycle(t + 9000, [zed(t + 8000, cause="THIRST")])
+        f.cycle(t + 1500, [zed(t + 1400, cause="DROWN")])
+        assert [(r["t"], r["cause"]) for r in f.rows()] == [(t + 1400, "drown")], f.rows()
+        assert [("drowned" in e["t"]) for e in f.told()] == [True], f.told()
+    with Fort() as f:          # the old line's last events journaled, never looked at, then the older save
+        f.cycle(t)
+        overseer.journal(dict(zed(t + 30000, 7), fort=f.key))
+        f.cycle(t + 1500, [zed(t + 1400, 7, cause="DROWN")])
+        f.cycle(t + 40000)
+        assert [r["t"] for r in f.rows()] == [t + 1400], f.rows()
+
+
+@test("review: the chronicle and the file agree after a reload within the year, and after a crash before the memory was saved")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        before = copy.deepcopy((f.m.chronicle, f.m.ext))
+        f.cycle(t + 1300, [zed(t + 1200)])
+        assert len(f.told()) == 1
+        f.m.chronicle, f.m.ext = before                    # the crash: the file has the row, the saved memory hasn't
+        f.cycle(t + 2600)
+        assert len(f.told()) == 1, f.m.chronicle
+        f.cycle(t + 3900)
+        assert len(f.told()) == 1
+        f.cycle(t + 600)                                   # an older save, the memory not read again
+        assert f.told() == [] and f.rows() == []
+
+
+@test("review: a half-written line at the file's end costs nothing after it")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 5000
+        f.cycle(t)
+        f.cycle(t + 1300, [zed(t + 1200)])
+        with (f.dir / saga.FILE).open("a", encoding="utf-8") as h:
+            h.write('{"v": 1, "id": "death:6", "t"')
+        f.cycle(t + 2600, [zed(t + 2500, 7)])
+        assert [saga.person(r, "dead")["unit"] for r in f.rows()] == [5, 7]
+        assert all(json.loads(x) for x in (f.dir / saga.FILE).read_text(encoding="utf-8").splitlines())
+
+
+@test("review: a death told a day late, after the season's story: the story is told again with it, the year's too, once each")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 4 * 100800 - 3000                    # the end of winter
+        f.cycle(t)
+        f.cycle(t + 1300, [zed(t + 1200)])
+        f.cycle(t + 3100)
+        assert "Zed5" in saga.story(f.rows(), 300, "winter") and "Zed6" not in saga.story(f.rows(), 300)
+        f.cycle(t + 4400, [zed(t + 2900, 6)])
+        for sn in ("winter", None):
+            text = saga.story(f.rows(), 300, sn)
+            assert "Zed5" in text and "Zed6" in text, (sn, text)
+        assert [r["id"] for r in f.rows() if r["kind"] == "story"].count("story:300") == 1
+        tales = f.told("tale")
+        assert len(tales) == 1 and "Zed6" in tales[0]["t"], tales
+
+
+@test("review: another fort's report of the same date writes nothing into this one's files")
+def _():
+    with Fort() as f:
+        t = 300 * Y + 5000
+        s = f.cycle(t)
+        size = (f.dir / saga.STATE_FILE).read_text(encoding="utf-8")
+        other = dict(copy.deepcopy(s), fort=dict(s["fort"], site_id=78), nobles=[{"name": "A B, king", "position": "MONARCH", "unit_id": 1}])
+        note_cycle(other, Memory(), CFG)
+        assert (f.dir / saga.STATE_FILE).read_text(encoding="utf-8") == size and f.rows() == []
 
 
 @test("the report's part: a wedding, a legend, an office; the first look and couples that came together tell nothing")
@@ -372,7 +483,7 @@ def played(cfg=None, traits=None):
     for i in range(20):
         s = fort(100 + i // 4, saga.SEASONS[i % 4], traits)
         c = season.pick(s, m, cfg)
-        season.apply(c, s, m, m.adjust)
+        season.apply(c, s, m, m.adjust, cfg)
         out.append(c["choice"])
     return out, m, c
 
@@ -380,8 +491,8 @@ def played(cfg=None, traits=None):
 @test("the season's push varies: a War-hold raises barracks most, not always; off: always, as before")
 def _():
     war = {"militarism": 150}
-    off, _, _ = played(dict(CFG, seasons_on=False), war)
-    assert off == ["raise:barracks"] * 20, off
+    off, m, _ = played(dict(CFG, seasons_on=False), war)
+    assert off == ["raise:barracks"] * 20 and "season_past" not in m.culture, off
     on, m, last = played(None, war)
     n = on.count("raise:barracks")
     assert 6 <= n <= 11 and n == max(on.count(x) for x in set(on)) and len(set(on)) >= 3, on
@@ -434,7 +545,7 @@ def _():
     run = lua.eval(r"""function(src, broken)
       local function u(id, sp, skills) return {id = id, relationship_ids = {Spouse = sp}, status = {current_soul = {skills = skills}}} end
       local units = {u(1, 2, {{id = 1, rating = 20}, {id = 2, rating = 15}}), u(2, 1, {{id = 1, rating = 14}}), u(3, 99, {{id = 1, rating = 15}}), u(4, -1, {})}
-      if broken then units[4].relationship_ids = nil end
+      if broken == 1 then units[4].relationship_ids = nil elseif broken == 2 then units[4].relationship_ids = {} end
       local env = setmetatable({
         df = {job_skill = {[1] = 'AXE', [2] = 'MASONRY', attrs = {[1] = {type = 'MilitaryWeapon', caption_noun = 'Axedwarf'}, [2] = {type = 'Normal', caption_noun = 'Mason'}}}},
         dfhack = {df2utf = function(s) return s end, units = {getReadableName = function(x) return 'N' .. x.id end}},
@@ -444,8 +555,8 @@ def _():
       return r.ok, #r.ids, #r.couples, r.couples[1].a .. '-' .. r.couples[1].b, #r.legends, r.legends[1].skill, r.legends[2].skill
     end""")
     src = (ROOT / "lua" / "ai-feat-saga.lua").read_text(encoding="utf-8")
-    assert tuple(run(src, False)) == (True, 4, 1, "1-2", 2, "mason", "axedwarf"), tuple(run(src, False))
-    assert run(src, True)[0] is False
+    assert tuple(run(src, 0)) == (True, 4, 1, "1-2", 2, "mason", "axedwarf"), tuple(run(src, 0))
+    assert run(src, 1)[0] is False and run(src, 2)[0] is False      # no container; a container without a spouse
 
 
 if __name__ == "__main__":

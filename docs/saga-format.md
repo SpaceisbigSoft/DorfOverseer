@@ -21,8 +21,8 @@ saga.latest(rows)                             # the newest row worth a line (sco
 saga.story(rows, year=252, season="winter")   # the text told; season None = the year's; "" when not told yet
 ```
 Without Python: read line by line, skip what doesn't parse, skip a `kind` you don't know, take any field as possibly missing.
-Lines are normally appended. When a consequence comes in later, or an older save was loaded, **the whole file is written again**
-(whole or not at all): follow the file by reading it again when its time or size changes, not by its end.
+**The whole file is written again at each change** (whole or not at all; a row can gain a consequence, a late event can come into
+the middle, an older save drops rows): follow the file by reading it again when its time or size changes, not by its end.
 All names are game text: escape them in HTML.
 
 ## A row

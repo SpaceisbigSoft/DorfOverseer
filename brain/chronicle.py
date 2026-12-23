@@ -81,7 +81,7 @@ def add(memory, state: dict, kind: str, text: str, when: dict | None = None) -> 
     else:
         e = {"y": year, "d": _date(state), "k": kind, "t": text}
         if when:
-            e.update(y=when["y"], d=f"{when['date'].rsplit(' ', 1)[0]} y{when['y']}")
+            e.update(y=when["y"], d=f"{when['date'].rsplit(' ', 1)[0]} y{when['y']}", n=when["t"])
         elif saga_on and kind == "trouble":
             e.update(s=date_tick(state.get("date")), w=[text])
     for old in c["entries"][-12:]:
@@ -171,8 +171,15 @@ def add_tale(memory, row: dict) -> None:
                                                    and (span == "year" or e.get("d") == f"{row['season']} y{row['y']}"))]
     if text:
         c["entries"].append({"y": row["y"], "d": f"y{row['y']}" if span == "year" else f"{row['season']} y{row['y']}",
-                             "k": TALE, "t": text})
+                             "k": TALE, "t": text, "n": row.get("t", 0)})
         _fit(c)
+
+
+def forget_after(memory, t: int) -> None:
+    """The saga's entries dated after now: an older save was loaded, they have not happened."""
+    c = _state(memory)
+    if any(isinstance(e.get("n"), int) and e["n"] > t for e in c["entries"]):
+        c["entries"] = [e for e in c["entries"] if not (isinstance(e.get("n"), int) and e["n"] > t)]
 
 
 def date_failed(state) -> bool:

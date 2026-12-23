@@ -43,6 +43,7 @@ def build(folder: Path, states: bool = True) -> saga.Saga:
             s.look(st)
             s.live = False
         s.take(e)
+    s.retell()
     return s
 
 

@@ -42,7 +42,7 @@ function report()
     for _, u in ipairs(units) do by[u.id] = u; table.insert(out.ids, u.id) end
     for _, u in ipairs(units) do
         local ok = pcall(function()
-            local sp = tonumber(u.relationship_ids.Spouse) or -1
+            local sp = assert(tonumber(u.relationship_ids.Spouse), 'no spouse id')   -- -1: unmarried
             if sp > u.id and by[sp] then
                 table.insert(out.couples, {a = u.id, b = sp, a_name = name_of(u), b_name = name_of(by[sp])})
             end

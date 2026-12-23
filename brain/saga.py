@@ -318,6 +318,7 @@ class Saga:
         self.fresh: list[dict] = []        # rows added since the last save
         self.changed = False               # an older row changed: the file is written whole
         self.batch: list[tuple] = []       # (id, t) since the last dated line
+        self.late: set = set()             # seasons already told that got a row since
         self.live = False                  # the state in hand is of now (places and heads counted)
         self.pop = None
         self.layers: list = []
@@ -414,7 +415,31 @@ class Saga:
         self.ids.add(rid)
         self.fresh.append(row)
         self.batch.append((rid, row["t"]))
+        told = self.st.get("told")
+        if kind != "story" and _int(told) and season_no(t) < told:
+            self.late.add(season_no(t))
         return row
+
+    def drop(self, rid: str) -> None:
+        self.rows[:] = [r for r in self.rows if r["id"] != rid]
+        self.fresh = [r for r in self.fresh if r["id"] != rid]
+        self.batch = [b for b in self.batch if b[0] != rid]
+        self.ids.discard(rid)
+        self.changed = True
+
+    def retell(self) -> None:
+        """A season's last event can come after its story was told: told again with it."""
+        told, late, self.late = self.st.get("told"), self.late, set()
+        for n in sorted(late):
+            if not _int(told) or n >= told:
+                continue
+            y, season = season_of(n)
+            for m, rid in ((n, f"story:{y}:{season}"), (y * 4 + 3, f"story:{y}")):
+                old = next((r for r in self.rows if r["id"] == rid), None)
+                if m >= told:
+                    continue
+                self.drop(rid)
+                self.tell(m, pop=(old or {}).get("pop"))
 
     def came(self, row: dict, t: int, text: str, rid: str | None = None) -> None:
         """What came of an earlier event."""
@@ -470,11 +495,11 @@ class Saga:
             self.tell(n)
         self.st["told"] = season_no(t)
 
-    def tell(self, n: int) -> None:
+    def tell(self, n: int, pop: int | None = None) -> None:
         import saga_words
         y, season = season_of(n)
         end = (n + 1) * SEASON_TICKS - 1
-        pop = self.pop if self.live else None
+        pop = pop if pop is not None or n + 1 < self.st.get("told", 0) else self.pop if self.live else None
         text = saga_words.season_story(self.rows, y, season, fort=self.st.get("seed") or "", pop=pop)
         if text:
             top = highlights(self.rows, y, season)
@@ -557,14 +582,17 @@ class Saga:
         enemy = bool(ev.get("animal")) or great or ev.get("hostile") is True or "NightCreature" in _l(ev.get("kinds"))
         n = parse(ev.get("name"))
         kk = str(ev.get("killer_kind") or "")
-        by_ours = kk == "citizen"
+        by_ours = kk == "citizen" and bool(ev.get("killer"))      # one of ours, but no name given: nobody is named
         if not ours and not by_ours and not great and not n["native"]:
             return                                        # a bobcat woman killed by a stranger: no one's story
         dead = self.person(ev.get("name"), "dead", "ours" if ours else "enemy" if enemy else "stranger", ev.get("unit_id"), t=t)
         uid = dead.get("unit") if _int(dead.get("unit")) else f"{key_of(n['native']) or n['role']}:{t}"
         for k in ("death", "slaying", "killing", "other_death"):
             if f"{k}:{uid}" in self.ids:
-                return
+                old = next((r for r in self.rows if r["id"] == f"{k}:{uid}"), None)
+                if old is None or old["t"] <= t + SLACK:
+                    return
+                self.drop(old["id"])       # dead later than now: that was the line of a save since loaded back
         cause = str(ev.get("cause") or "").replace("_", " ").strip().lower()
         verb = CAUSES.get(cause) or ("died" if cause in ("", "none", "unknown") else f"died ({cause})")
         killer = None
@@ -875,14 +903,10 @@ class Saga:
         if self.folder is None:
             return
         from dfhack import write_atomic
-        path = self.folder / FILE
-        if self.changed:
+        self.folder.mkdir(parents=True, exist_ok=True)
+        if self.changed or self.fresh:          # whole or not at all: a line half appended would spoil the next one too
             self.rows.sort(key=lambda r: r["t"])
-            write_atomic(path, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in self.rows))
-        elif self.fresh:
-            self.folder.mkdir(parents=True, exist_ok=True)
-            with path.open("a", encoding="utf-8") as f:
-                f.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in self.fresh))
+            write_atomic(self.folder / FILE, "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in self.rows))
         if self.changed or any(r["kind"] == "story" for r in self.fresh):
             import saga_words
             write_atomic(self.folder / BOOK, saga_words.book(self.rows, self.st.get("fort") or "the fort"))
@@ -979,15 +1003,25 @@ def note(state: dict, folder, journal, key: str | None = None) -> list[dict]:
     s = Saga(folder, st=load_json(folder / STATE_FILE, {}))
     first = not _int(s.st.get("now"))
     s.look_places(state)
+    if not first and now < s.st["now"]:
+        s.clock(now)                                      # a save loaded back: the dropped line goes before the new one is read
     for e in new_lines(journal, s.st):
-        if key is None or e.get("fort") in (None, key):
+        if key is not None and e.get("fort") not in (None, key):
+            continue
+        ev = _d(e.get("event"))
+        if ev and _int(ev.get("year")) and _int(ev.get("tick")) and ev["year"] * YEAR_TICKS + ev["tick"] > now + SLACK:
+            continue                                      # of a line dropped since: it has not happened
+        try:
             s.take(e)
+        except Exception as x:  # noqa: BLE001  (one strange line never stops the ones after it)
+            s.st["bad"] = [int(_l(s.st.get("bad"))[0]) + 1 if _l(s.st.get("bad")) else 1, f"{type(x).__name__}: {x}"[:120]]
     s.live = not first
     s.names(state)
     s.clock(now)
     s.live = True
     s.look(state)
     s.names(state)                                        # (again: a save loaded back forgot the list)
+    s.retell()
     new = list(s.fresh)
     s.save()
     return [] if first else new

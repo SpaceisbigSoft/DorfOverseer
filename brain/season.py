@@ -109,7 +109,7 @@ def check(obj) -> tuple[dict | None, list[str]]:
     return out, rej
 
 
-def apply(choice: dict, state: dict, memory, adjust: dict | None = None) -> list[str]:
+def apply(choice: dict, state: dict, memory, adjust: dict | None = None, cfg: dict | None = None) -> list[str]:
     """Keep the choice for the season; return what changed in words. `adjust`
     is the planner's current adjustment table (a focus multiplies today's value)."""
     from planner import ADJUST_BOUNDS, PLANNER_CONFIG, abs_tick
@@ -159,7 +159,7 @@ def apply(choice: dict, state: dict, memory, adjust: dict | None = None) -> list
     if choice.get("why"):
         kept["why"] = choice["why"]
     c["season_choice"] = kept
-    if key:      # (0.106) what came first in the last seasons: pick() varies by it
+    if key and (cfg or PLANNER_CONFIG).get("seasons_on") is True:      # (0.106) what came first in the last seasons: pick() varies by it
         c["season_past"] = [p for p in _past(memory) if p[0] != key][-(PAST_KEPT - 1):] + [[key, kept["choice"]]]
     return said
 
