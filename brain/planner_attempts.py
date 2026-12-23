@@ -55,12 +55,12 @@ LEDGER_BACKSTOP_DAYS = 28
 LEDGER_BACKSTOP_MAX_DAYS = 336
 LEDGER_BACKSTOP_MINUTES = 60
 LEDGER_BACKSTOP_MAX_MINUTES = 720
-LEDGER_KEEP = 24
+LEDGER_KEEP = 32          # (0.106 upkeep) was 24: with more steps sent a cycle a failing one was pushed out and began again
 LEDGER_WHY_MAX = 80
 LEDGER_FORGET_DAYS = 2 * 336
 # (item7) bounded by design, not by luck: the ledger's own text at most LEDGER_BYTES
 # (the working memory's 32 KB holds it beside the refusal streaks and the dead); each
-# record's strings capped (_fit), so LEDGER_KEEP records of the longest kind fit; one
+# record's strings capped (_fit), so LEDGER_KEEP records of the longest kind fit (0.106: 32 of the ordinary kind; the text cap decides); one
 # rule's settled records (done, or a hold over) at most LEDGER_RULE_SETTLED, so a
 # chatty rule doesn't push out the others' history. Pruned oldest first, settled
 # before open (a hold running, a streak counting); an open record goes only when the
@@ -241,8 +241,17 @@ def _skip(p) -> bool:
 
 def record_attempt(memory, p, r, now: int, state=None, cfg=None) -> dict | None:
     """(F2b) One attempt answered: the ledger's record for its key updated.
-    Returns the record (None when not counted)."""
-    if memory is None or not isinstance(now, int) or _skip(p):
+    Returns the record (None when not counted).
+    (0.106) An ok answer that says it changed nothing is booked in planner_upkeep's
+    own memory (real time, keyed without amounts), read by select()."""
+    if memory is None or not isinstance(now, int):
+        return None
+    try:
+        from planner_upkeep import note_answer
+        note_answer(memory, p, r, now, state, cfg)
+    except Exception:  # noqa: BLE001  (never stops the ledger)
+        pass
+    if _skip(p):
         return None
     out = outcome_of(r)
     if out is None:
