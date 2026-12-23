@@ -396,6 +396,19 @@ if LuaRuntime is not None:
         # one attacking with no squad that beats it sounds the alarm)
         assert wild[15].get("attacking") is True and wild[15]["wild"] is True
 
+    @test("field_watch: `grazer` only when an attacking animal is read as neither agitated nor a large predator")
+    def _():
+        for agit, pred, want in ((False, False, True), (True, False, None), (False, True, None), (None, False, None),
+                                 (False, None, None)):
+            lua, env, w = lua_world(SIEGE_FAKE, "ai-siege.lua")
+            env.df.creature_raw = T(lua, {"find": None})
+            env.df.creature_raw.find = lua.eval(
+                "function(p) return function() return {caste = {[0] = {flags = {LARGE_PREDATOR = p}}}} end end")(pred)
+            w.unit(T(lua, {"id": 1, "citizen": True}))
+            w.unit(T(lua, {"id": 10, "animal": True, "target": 1, "flags4": {"agitated_wilderness_creature": agit}}))
+            row = py(env.field_watch(None))["wild"][0]
+            assert row["attacking"] is True and row.get("grazer") is want, (agit, pred, row)
+
     @test("field_watch: wild_attacking reads the creature's last target only, in a pcall")
     def _():
         lua, env, w = lua_world(SIEGE_FAKE, "ai-siege.lua")
