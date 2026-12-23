@@ -102,8 +102,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:dde435e85c6e0ae3b7e861a9",
+   "props": "sha256:c3e54162398d3398c11b805f",
    "rules": [
+    "well",
     "build",
     "hospital",
     "build",
@@ -119,7 +120,6 @@
     "cistern",
     "water_traffic",
     "mandate",
-    "well",
     "needs_meal",
     "staff",
     "temple_chest",
@@ -141,8 +141,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:56224dd6c39595b2e8b337be",
+   "notes": "sha256:5170ee1b2a732c8a5bdeb958",
+   "props": "sha256:5460b21ac89b1698a5c9d97c",
    "rules": [
     "build",
     "hospital",
@@ -159,7 +159,6 @@
     "cistern",
     "water_traffic",
     "mandate",
-    "well",
     "needs_meal",
     "staff",
     "temple_chest",
@@ -226,8 +225,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:dde435e85c6e0ae3b7e861a9",
+   "props": "sha256:c3e54162398d3398c11b805f",
    "rules": [
+    "well",
     "build",
     "hospital",
     "build",
@@ -243,7 +243,6 @@
     "cistern",
     "water_traffic",
     "mandate",
-    "well",
     "needs_meal",
     "staff",
     "temple_chest",
@@ -265,8 +264,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:56224dd6c39595b2e8b337be",
+   "notes": "sha256:5170ee1b2a732c8a5bdeb958",
+   "props": "sha256:5460b21ac89b1698a5c9d97c",
    "rules": [
     "build",
     "hospital",
@@ -283,7 +282,6 @@
     "cistern",
     "water_traffic",
     "mandate",
-    "well",
     "needs_meal",
     "staff",
     "temple_chest",
@@ -309,8 +307,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -330,8 +329,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:55c2b7d3a45f5674e2f81f4e",
+   "props": "sha256:e5ede8e35e864074a35cad76",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -350,8 +350,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -373,8 +374,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -394,8 +396,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:55c2b7d3a45f5674e2f81f4e",
+   "props": "sha256:e5ede8e35e864074a35cad76",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -414,8 +417,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -437,11 +441,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -454,11 +457,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:0170bc53788f9d7806a9048b",
+   "props": "sha256:b8840fb88bfe734e3875f9c3",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -470,11 +472,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -489,11 +490,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -506,11 +506,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:0170bc53788f9d7806a9048b",
+   "props": "sha256:b8840fb88bfe734e3875f9c3",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -522,11 +521,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -541,10 +539,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -560,10 +558,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:8a34432ae435c6ca064d6dd6",
+   "props": "sha256:f59a992f784ee79e607d41d6",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -578,10 +576,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -599,10 +597,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -618,10 +616,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:8a34432ae435c6ca064d6dd6",
+   "props": "sha256:f59a992f784ee79e607d41d6",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -636,10 +634,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
