@@ -19,7 +19,9 @@ FEATURE = {
     "config": {
         "missions_on": True,
         "missions_rows": True,            # a tick box found by its row's own text and checked in the data
-        "missions_data": True,            # (0.107) the messenger written on the mission in DF's own lists, the box second
+        # (0.107) the messenger written on the mission in DF's own lists, the box second. Off: never seen in a
+        # game, and a crash of DF's own over it can't be caught. On only for a run somebody watches, on a copy
+        "missions_data": False,
         "missions_leftovers": True,       # an empty controller is never a messenger out
         "missions_stale_days": 84,        # a messenger set up and never sent by DF: forgiven after this
         "missions_retry": True,           # a run stopped by the screen: tried again by itself, no "Needs you"

@@ -13,6 +13,8 @@
 -- (ai-mission-send-steps). The mission stands without "Done assigning" too
 -- (5 Dec: every controller outlived the screen's Esc), so where those words
 -- never show, the screen is just left and the controller checked once more.
+-- (0.107.4) Only with missions_data on (off by itself, DATA_TICK below); whole or
+-- not at all, and where what is there isn't certain the run stops (data_stuck).
 -- Squads are still ticked on the screen: their tick also makes a raid order
 -- with a way off the map, which only DF can work out.
 --
@@ -23,7 +25,10 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-data'] = '0.
 
 local id_of, contains = PART_LOCALS.id_of, PART_LOCALS.contains
 
-if DATA_TICK == nil then DATA_TICK = true end   -- the brain's missions_data (action mission_opts)
+-- Off unless the brain's missions_data (action mission_opts) turns it on: DF was
+-- never seen to take a pair it didn't write itself, and a crash of DF's own can't
+-- be caught from here. Off: the row's box is clicked.
+if DATA_TICK == nil then DATA_TICK = false end
 DATA_SETTLE = 10            -- frames the pair must stay in the data before it counts
 SHOTS_MAX = 8               -- screens kept of one run
 SHOT_ROWS = 45              -- rows kept of each (a stopped run's last screen is kept whole, `screen`)
@@ -51,7 +56,8 @@ local function run_controller(run)
 end
 
 -- The values a messenger's (or squads') step stands on: the screen's lists and
--- the controller's, as they are now. A list that can't be read is left out.
+-- the controller's, as they are now. A list that can't be read is left out; `data`
+-- is a union of pointers: its Diplomacy member only while DF's own goal says so.
 function mission_values(run)
     local out = {}
     local scr = world_screen()
@@ -78,8 +84,10 @@ function mission_values(run)
         out.ac.squads = list(c.assigned_squads)
         pcall(function() out.ac.flag = c.flag.whole end)
         pcall(function()
+            local want = df.army_controller_goal_type.DIPLOMACY
+            if want == nil or out.ac.goal ~= want then return end
             local d = c.data.goal_diplomacy
-            if GOALS[run.goal].envoy and d then
+            if d then
                 out.ac.topic, out.ac.topic_id1, out.ac.topic_id2 = list(d.topic), list(d.topic_id1), list(d.topic_id2)
             end
         end)
@@ -111,79 +119,130 @@ end
 -- ---------------------------------------------------------------------------
 -- the pair of ids
 
--- Where the pair (entity, assignment) stands in the controller's two lists, or nil
-local function pair_at(c, ent, epp)
-    local ok, at = pcall(function()
-        for i = 0, #c.assigned_epp_epp_id - 1 do
-            if c.assigned_epp_epp_id[i] == epp and c.assigned_epp_entity_id[i] == ent then return i end
-        end
-        return nil
+-- What the run's controller holds of the pair: 'pair' (it and nobody else),
+-- 'none' (both lists empty), 'other' (anything else: one half, somebody more),
+-- 'gone' (no such controller), 'unread'.
+function data_state(run, d)
+    if not run.ac_id then return 'unread' end
+    local ok, r = pcall(function()
+        local c = df.army_controller.find(run.ac_id)
+        if c == nil then return 'gone' end
+        local epp, ent = c.assigned_epp_epp_id, c.assigned_epp_entity_id
+        if #epp == 0 and #ent == 0 then return 'none' end
+        if #epp == 1 and #ent == 1 and epp[0] == d.epp and ent[0] == d.ent then return 'pair' end
+        return 'other'
     end)
-    return ok and at or nil
+    return ok and r or 'unread'
 end
 
--- The run's messenger written on the run's own controller: true, or nil and why
--- (nothing written then). Only on a controller DF made in this run, for this
--- site, with nobody on it, and only one of the fort's own messengers that DF
--- itself lists and hasn't locked into another mission.
+-- Is the run's controller certainly the one DF made for this run, and the one
+-- its screen shows? True, or nil and why. Any reading that fails is a no.
+local function own_controller(run, scr, c)
+    local b = run.ac_before
+    if not b or not b.complete then return nil, 'the missions there before the run could not all be read' end
+    if b.ids[run.ac_id] or id_of(c) ~= run.ac_id then return nil, 'the controller is not this run\'s' end
+    local fresh = new_controllers(run)
+    if #fresh ~= 1 or id_of(fresh[1]) ~= run.ac_id then return nil, 'more than one new mission: not certain which is the run\'s' end
+    if c.goal ~= run.df_goal or c.goal ~= df.army_controller_goal_type.DIPLOMACY or c.site_id ~= run.site_id then
+        return nil, 'the controller is for something else'
+    end
+    local ours = fort_entities()
+    if not ours or not ours[c.entity_id] then return nil, 'the controller is not the fort\'s own' end
+    -- selected_ac as an index into the screen's list; as an id only where no such index is there
+    local sel, shown = scr.selected_ac, nil
+    if type(sel) == 'number' and sel >= 0 then
+        if sel < #scr.army_controller then shown = id_of(scr.army_controller[sel]) else shown = sel end
+    end
+    if shown ~= run.ac_id then return nil, 'the screen shows another controller' end
+    return true
+end
+
+-- The run's messenger written on the run's own controller: true, or nil and why.
+-- Only on a controller DF made in this run (own_controller), with nobody on it,
+-- and only one of the fort's own messengers that DF itself lists and hasn't
+-- locked into another mission. All is read before anything is written; both
+-- lists are read back whole, and anything but the pair is taken off again.
+-- run.data_stuck: that failed too, and nobody may press on.
 function data_put(run)
-    local scr, c = world_screen(), run_controller(run)
-    if not scr or not c then return nil, 'the World screen or the controller is gone' end
     local ok, r, why = pcall(function()
-        if run.ac_before.ids[run.ac_id] then return nil, 'the controller is not this run\'s' end
-        if c.goal ~= run.df_goal or c.site_id ~= run.site_id then return nil, 'the controller is for something else' end
+        local scr, c = world_screen(), run_controller(run)
+        if not scr or not c then return nil, 'the World screen or the controller is gone' end
+        local own, no = own_controller(run, scr, c)
+        if not own then return nil, no end
         if #c.assigned_epp_epp_id ~= 0 or #c.assigned_epp_entity_id ~= 0 then return nil, 'somebody is on the controller' end
-        if #scr.messenger_ent ~= #scr.messenger_epp then return nil, 'DF\'s two messenger lists differ in length' end
+        local n = #scr.messenger_epp
+        if #scr.messenger_ent ~= n or #scr.messenger_flag ~= n then return nil, 'DF\'s messenger lists differ in length' end
         local idx
-        for i = 0, #scr.messenger_epp - 1 do
+        for i = 0, n - 1 do
             if scr.messenger_epp[i].histfig == run.messenger_hf then idx = i; break end
         end
         if not idx then return nil, 'the messenger isn\'t on DF\'s list' end
-        if scr.messenger_flag[idx].LOCKED_IN then return nil, 'DF has the messenger locked into another mission' end
+        if scr.messenger_flag[idx].LOCKED_IN ~= false then return nil, 'DF has the messenger locked into another mission' end
         local epp, ent = id_of(scr.messenger_epp[idx]), id_of(scr.messenger_ent[idx])
         local ours = fort_entities()
         if not epp or not ent or not ours or not ours[ent] then return nil, 'the messenger\'s post is not the fort\'s own' end
-        run.data = {epp = epp, ent = ent}
-        c.assigned_epp_entity_id:insert('#', ent)
-        c.assigned_epp_epp_id:insert('#', epp)
-        return true
+        return {epp = epp, ent = ent, c = c}
     end)
-    if ok and r then
-        if pair_at(c, run.data.ent, run.data.epp) then return true end
-        why = 'the pair written is not read back'
-    elseif not ok then why = 'error: ' .. tostring(r):sub(1, 120) end
+    if not ok then return nil, 'error: ' .. tostring(r):sub(1, 120) end
+    if not r then return nil, why end
+    run.data = {epp = r.epp, ent = r.ent}
+    local okw, err = pcall(function()
+        r.c.assigned_epp_entity_id:insert('#', r.ent)
+        r.c.assigned_epp_epp_id:insert('#', r.epp)
+    end)
+    if okw and data_state(run, run.data) == 'pair' then return true end
+    why = okw and 'the pair written is not read back' or 'error: ' .. tostring(err):sub(1, 120)
     data_take(run)
     return nil, why
 end
 
--- The run's own pair taken off again (a stopped run, a half-written one): true when none is left
+-- The run's own pair, or the half of it that is there, taken off again. True
+-- only when both lists read empty after (or the controller is gone: nothing to
+-- mend); else run.data and run.data_stuck stay, and why is in run.data_why.
 function data_take(run)
-    local d, c = run.data, run_controller(run)
-    run.data = nil
-    if not d or not c then return true end
-    local i = pair_at(c, d.ent, d.epp)
-    pcall(function()
-        if i then
-            c.assigned_epp_entity_id:erase(i)
-            c.assigned_epp_epp_id:erase(i)
-        elseif #c.assigned_epp_entity_id > #c.assigned_epp_epp_id then       -- only the first half was written
-            local n = #c.assigned_epp_entity_id - 1
-            if c.assigned_epp_entity_id[n] == d.ent then c.assigned_epp_entity_id:erase(n) end
+    local d = run.data
+    if not d then return not run.data_stuck end
+    for _ = 1, 2 do
+        local st = data_state(run, d)
+        if st == 'none' or st == 'gone' then
+            run.data, run.data_stuck = nil, nil
+            return true
         end
-    end)
-    return pair_at(c, d.ent, d.epp) == nil
+        if st == 'unread' then break end
+        pcall(function()
+            local c = run_controller(run)
+            local epp, ent = c.assigned_epp_epp_id, c.assigned_epp_entity_id
+            -- (each on its own: one that fails doesn't keep the other half there; written on
+            -- empty lists, so the run's own are the only ones of these values)
+            for _, h in ipairs({{epp, d.epp}, {ent, d.ent}}) do
+                pcall(function()
+                    for i = #h[1] - 1, 0, -1 do if h[1][i] == h[2] then h[1]:erase(i); break end end
+                end)
+            end
+        end)
+    end
+    local st = data_state(run, d)
+    if st == 'none' or st == 'gone' then run.data, run.data_stuck = nil, nil; return true end
+    run.data_stuck, run.data_lost = true, true          -- (data_lost: the brain writes none again)
+    run.data_why = 'the messenger written on the mission could not be taken off again (' .. st .. ')'
+    return false
 end
 
 -- A sent messenger's mission looked at once the screen is shut: nil when it
--- stands, else what is wrong. What can't be read is no fault.
+-- stands, else what is wrong. What can't be read is no "sent".
 function envoy_lost(run)
     if not (GOALS[run.goal] or {}).envoy or not run.ac_id then return nil end
-    local ok, c = pcall(function() return df.army_controller.find(run.ac_id) end)
-    if not ok then return nil end
-    if c == nil then return 'the mission is gone once the World screen was shut' end
-    local epp = list(c.assigned_epp_epp_id)
-    if epp and #epp == 0 then return 'nobody is on the mission once the World screen was shut' end
-    return nil
+    local ok, why = pcall(function()
+        local c = df.army_controller.find(run.ac_id)
+        if c == nil then return 'the mission is gone once the World screen was shut' end
+        if #c.assigned_epp_epp_id == 0 then return 'nobody is on the mission once the World screen was shut' end
+        if c.site_id ~= run.site_id then return 'the mission is for another site once the World screen was shut' end
+        if run.data and (c.goal ~= run.df_goal or data_state(run, run.data) ~= 'pair') then
+            return 'the messenger written on the mission is not as written once the World screen was shut'
+        end
+    end)
+    if not ok then return 'the mission could not be read once the World screen was shut' end
+    return why
 end
 
 -- ---------------------------------------------------------------------------
@@ -206,6 +265,7 @@ M.act = function(run)
         if st.ac_epp ~= nil and #st.ac_epp == 0 then
             local ok, why = data_put(run)
             if ok then return true end
+            if run.data_stuck then return false, 'data_left', run.data_why end     -- (never a click on top of it)
             run.data_why = why
         end
     end
@@ -217,14 +277,17 @@ M.check = function(st, run)
     if not d then return click_check(st, run) end
     local ok, why = M.expect(st, run)
     if not ok then return 'bad', why end
-    if pair_at(run_controller(run) or {}, d.ent, d.epp) then
+    local held = data_state(run, d)
+    if held == 'pair' then
         if run.waited < DATA_SETTLE then return 'wait', 'the messenger written on the mission' end
         run.tick_by = {{id = d.epp, by = 'data'}}
         shot(run, 'messenger_on')
         return 'ok'
     end
-    -- DF took him off again: his row's box, as before
     run.data_lost = true
+    -- not known what is there: stopped, and the pair taken off (stop)
+    if held ~= 'none' then return 'bad', 'the messenger written on the mission reads ' .. held, 'data_left' end
+    -- DF took him off again: his row's box, as before
     run.data, run.data_off, run.data_why = nil, true, 'DF took the messenger off the mission again'
     local okc, reason, err = click_act(run)
     if not okc then return 'bad', err or reason, reason end
@@ -237,7 +300,7 @@ local done_act, done_check = C.act, C.check
 C.act = function(run)
     shot(run, 'confirm_before')
     local d = run.data
-    if d and not pair_at(run_controller(run) or {}, d.ent, d.epp) then      -- (DF took him off since)
+    if d and data_state(run, d) ~= 'pair' then      -- (DF took him off since)
         run.data_lost = true
         return false, 'lost', 'the messenger is no longer on the mission'
     end
@@ -250,9 +313,11 @@ C.act = function(run)
 end
 
 C.check = function(st, run)
-    if run.confirm_by ~= 'left' then return done_check(st, run) end
     local d = run.data
-    if d and pair_at(run_controller(run) or {}, d.ent, d.epp) then return 'ok' end
+    if run.confirm_by ~= 'left' then
+        local v, why, reason = done_check(st, run)
+        if v ~= 'ok' or not d or data_state(run, d) == 'pair' then return v, why, reason end
+    elseif d and data_state(run, d) == 'pair' then return 'ok' end
     run.data_lost = true
     return 'bad', 'the messenger is no longer on the mission'
 end

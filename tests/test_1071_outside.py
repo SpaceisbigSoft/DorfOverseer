@@ -65,7 +65,9 @@ end
 
 
 def world(setup=""):
-    return TM.world(DATA + setup)
+    env, G = TM.world(DATA + setup)
+    env.DATA_TICK = True                       # (0.107.4) off by itself: missions_data
+    return env, G
 
 
 def ids(v):
@@ -156,8 +158,9 @@ def _():
     p: list = []
     ME.opts_rule(s, CFG, p, Memory())
     assert p == []
+    on = {**CFG, "missions_data": True}            # (0.107.4: off in the config)
     s["missions"]["send"]["data_tick"] = True
-    ME.opts_rule(s, CFG, p, Memory())
+    ME.opts_rule(s, on, p, Memory())
     assert p == []
     m = Memory()
     m.missions_seen = {}
@@ -165,7 +168,7 @@ def _():
     s["missions"]["controllers"] = [{"id": 90, "goal": "DIPLOMACY", "departed": False, "epp": 1,
                                      "since": {"year": s["date"]["year"] - 1, "tick": 0}}]
     note_cycle(s, m)
-    ME.opts_rule(s, CFG, p, m)
+    ME.opts_rule(s, on, p, m)
     assert p[0].action["data_tick"] is False, p
     m = Memory()
     m.missions_seen = {}

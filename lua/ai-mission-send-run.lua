@@ -295,7 +295,7 @@ finish = function(run, closed)
         run.closed = closed
         -- (0.107) the mission a second time, with the screen shut: gone, or empty, is no "sent"
         local lost = run.result == 'sent' and envoy_lost(run)
-        if lost and run.data then run.data_lost = true end
+        if lost and run.data then run.data_lost = true; data_take(run) end      -- (no half of it left)
         if lost then run.result, run.reason, run.why, run.stopped_at = 'stopped', 'lost', lost, 'confirm' end
         local after = read_state(run)
         run.controllers = {before = run.controllers_before, after = after.controllers}
