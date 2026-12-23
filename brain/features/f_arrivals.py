@@ -1,0 +1,207 @@
+"""The watch for beasts that come, the standing work leash, the full moon's curfew.
+
+The watch and the curfew run in the game (lua/ai-feat-arrivals.lua); here:
+  * arrivals_set: the switches below given to the game once (kept in the save);
+  * the alarm the watch raised taken as the AI's own (note_cycle), so the
+    planner lowers it as it does one it raised itself;
+  * the journal: "seen at tick, alarm at tick, gates shut at tick, all inside at
+    tick" (kind arrival_watch), a line each time one of them is reached;
+  * the leash's judgement (leash_wanted, wood_free), used by planner_near_gates.
+
+The leash (R3 and W1, 5 Dec run): the great beasts killed people outside, not
+behind the gates; C's Cyclops four, 55 to 123 tiles out, the alarm already up. So
+outdoor work stays within arrivals_leash_radius of the gates once the fort has
+arrivals_leash_citizens or arrivals_leash_wealth, or for a season after a danger
+was on the surface. With few logs within reach of the leashed (or the count
+unread) the wood cutters and a few haulers go free: wood must never run out for it.
+
+The bridge without this feature reports no `arrivals`: nothing is proposed.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, TICKS_PER_DAY, abs_tick
+from util import is_int as _int, is_num as _num
+
+__all__ = ["CONFIG", "FEATURE", "leash_wanted", "wood_free", "leash_radius", "settings_step", "section", "curfew_on",
+           "adopt_alarm", "journal"]
+
+CONFIG = {
+    "arrivals_on": True,
+    "arrivals_watch_on": True,            # the game's own watch for beasts
+    "arrivals_curfew_on": True,           # civilians near the gates from moon phase 26 to 1
+    "arrivals_curfew_citizens": 30,       # ...in a fort of this many
+    "arrivals_curfew_radius": 25,
+    "arrivals_leash_on": True,
+    "arrivals_leash_radius": 40,
+    "arrivals_leash_citizens": 70,
+    "arrivals_leash_wealth": 80000,
+    "arrivals_leash_min_citizens": 20,    # never in a smaller fort: it needs every hand far and wide
+    "arrivals_leash_season_days": 84,     # this long after a danger on the surface
+    "arrivals_leash_refresh_days": 3,     # newcomers taken in, the reasons to go farther read again
+    "arrivals_leash_cooldown_ticks": 300,
+    "arrivals_set_cooldown_ticks": 300,
+    "arrivals_wood_low": 30,              # free logs within the leash: the cutters go free at this few...
+    "arrivals_wood_ok": 60,               # ...and are called back at this many
+}
+
+
+def _c(cfg, k):
+    v = cfg.get(k) if isinstance(cfg, dict) else None
+    return CONFIG[k] if v is None else v
+
+
+def section(s: dict) -> dict | None:
+    """The game's `arrivals` report, or None (an older bridge, or it failed)."""
+    a = s.get("arrivals")
+    if "arrivals" in _d(s.get("_errors")) or not isinstance(a, dict) or "watch" not in a or a.get("error") and not a.get("moon"):
+        return None
+    return a
+
+
+def curfew_on(s: dict) -> bool:
+    return _d(_d(section(s)).get("moon")).get("on") is True
+
+
+def settings_step(s: dict, cfg: dict, proposals: list) -> None:
+    """The game's switches as the config and the Rules have them."""
+    a = section(s)
+    if a is None:
+        return
+    from planner_core import player_rules
+    on = bool(_c(cfg, "arrivals_on"))
+    want = {"watch": on and bool(_c(cfg, "arrivals_watch_on")), "curfew": on and bool(_c(cfg, "arrivals_curfew_on")),
+            "gates": bool(player_rules(s).get("gate_lever")),
+            "curfew_min": int(_c(cfg, "arrivals_curfew_citizens")), "curfew_radius": int(_c(cfg, "arrivals_curfew_radius"))}
+    runs = want["watch"] or want["curfew"]
+    if all(a.get(k) == v for k, v in want.items()) and (a.get("on") is True or not runs):
+        return
+    if not runs and not a.get("watch") and not a.get("curfew"):
+        return                                    # off, and never switched on
+    proposals.append(Proposal("arrivals_set", {"type": "arrivals_set", **want},
+                              "the game's own watch for beasts that come and the full moon's curfew: "
+                              + ("set as the config has them" if runs else "switched off"), 1))
+
+
+def leash_radius(cfg: dict) -> int:
+    return int(_c(cfg, "arrivals_leash_radius"))
+
+
+def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False) -> str:
+    """Why the outdoor work stays near the gates now ("" if it need not). danger:
+    one is on the surface now (booked). on: the leash is on (a little slack below
+    the marks, so it doesn't flap)."""
+    now = abs_tick(s)
+    if danger and _int(now):
+        book["any_last"] = now
+    if not (_c(cfg, "arrivals_on") and _c(cfg, "arrivals_leash_on")) or section(s) is None:
+        return ""
+    pop = _d(s.get("dwarves")).get("total")
+    if not _int(pop) or pop < int(_c(cfg, "arrivals_leash_min_citizens")):
+        return ""
+    slack = 0.85 if on else 1.0
+    if pop >= _c(cfg, "arrivals_leash_citizens") * slack:
+        return f"{pop} citizens"
+    wealth = s.get("wealth")
+    if _num(wealth) and wealth >= _c(cfg, "arrivals_leash_wealth") * slack:
+        return f"the fort's wealth ({int(wealth)}) draws great beasts"
+    last = book.get("any_last")
+    if _int(last) and _int(now) and 0 <= now - last < int(_c(cfg, "arrivals_leash_season_days")) * TICKS_PER_DAY:
+        return f"a danger was on the surface {(now - last) // TICKS_PER_DAY} day(s) ago"
+    return ""
+
+
+def wood_free(s: dict, memory, cfg: dict):
+    """The Switch for the cutters' freedom, decided: .state True while free logs
+    within the leash are few or uncounted (at once: wood never waits for a hold)."""
+    from planner_switch import Switch
+    a = _d(section(s))
+    low, ok = int(_c(cfg, "arrivals_wood_low")), int(_c(cfg, "arrivals_wood_ok"))
+    n = a.get("logs_near")
+    n = n if _int(n) else None
+    leash = _d(a.get("leash"))
+    sw = Switch(memory, "arrivals_wood", on_at=low, off_at=max(ok, low + 1), cfg=cfg)
+    short = n is None or n <= low
+    sw.decide(True if n is None else n, s, observed=leash.get("wood") is True if leash.get("on") else None,
+              emergency=True if short else None)
+    if sw.state is None:
+        sw.state = n < ok                         # a new leash, between the marks: free until there is enough
+    return sw
+
+
+def adopt_alarm(s: dict, memory) -> bool:
+    """The alarm the game's watch raised is the AI's (the planner lowers it later)."""
+    al = _d(_d(section(s)).get("alarm"))
+    if memory is None or s.get("civ_alert") is not True or getattr(memory, "ai_alert_raised", False) or not _int(al.get("tick")):
+        return False
+    from planner_alarm import note_alarm_change
+    from planner_switch import wall_now
+    memory.ai_alert_raised = True
+    memory.quiet_cycles = 0
+    note_alarm_change(memory, al["tick"], True,
+                      f"1 threat(s) can reach the dwarves ({al.get('name') or al.get('kind')}: the game's own watch)",
+                      wall=wall_now(s))
+    return True
+
+
+def _note_cycle(s: dict, memory, cfg: dict):
+    if adopt_alarm(s, memory):
+        return ["the game's own watch raised the alarm for "
+                f"{_d(_d(section(s)).get('alarm')).get('name') or 'a danger'}: the AI's from here"]
+    return []
+
+
+STAGES = ("recall_tick", "alarm_tick", "armed_tick", "shut_tick", "civilians_tick", "inside_tick", "over")
+
+
+def journal(s: dict, memory) -> list:
+    """A line for each beast each time a stage was reached; one for each curfew ended."""
+    a = section(s)
+    if a is None or memory is None:
+        return []
+    ext = getattr(memory, "ext", None)
+    if not isinstance(ext, dict):
+        return []
+    book = ext.setdefault("arrivals", {})
+    said = _d(book.get("said"))
+    out, keep = [], {}
+    for r in _l(a.get("seen")):
+        if not isinstance(r, dict) or not _int(r.get("came")):
+            continue
+        key = f"{r.get('id')}:{r['came']}"
+        have = [k for k in STAGES if _int(r.get(k))]
+        why = r.get("alarm_why") or r.get("gates_why") or r.get("recall_why")
+        stamp = ",".join(have) + ("!" if why else "")
+        keep[key] = stamp
+        if said.get(key) == stamp:
+            continue
+        seen = r["surface_tick"] if _int(r.get("surface_tick")) else r["came"]
+        line = {"kind": "arrival_watch", "id": r.get("id"), "name": r.get("name"), "what": r.get("kind"),
+                "place": r.get("place"), "came": r["came"], "seen": seen,
+                "after": {k[:-5] if k.endswith("_tick") else k: r[k] - seen for k in have}}
+        for k in ("sx", "sy", "sz", "alarm_by", "outside_at", "outside_now", "called_in", "gates", "gates_over", "below", "over_why"):
+            if r.get(k) not in (None, [], {}):
+                line[k] = r[k]
+        if why:
+            line["why_not"] = str(why)[:160]
+        out.append(line)
+    book["said"] = keep
+    last = _d(_d(a.get("moon")).get("last"))
+    if _int(last.get("since")) and book.get("moon") != last["since"]:
+        book["moon"] = last["since"]
+        out.append({"kind": "moon_curfew", **{k: v for k, v in last.items() if v is not None}})
+    return out
+
+
+FEATURE = {
+    "name": "arrivals",
+    "config": CONFIG,
+    "sections": {"arrivals": {}},
+    "classes": {"arrivals_set": "defence", "arrivals_leash": "defence"},
+    "words": {"arrivals_set": "set the game's watch for beasts and the full moon's curfew",
+              "arrivals_leash": "keep the civilians' work outside near the gates (the standing leash)"},
+    "themes": {"arrivals_set": "watch for beasts", "arrivals_leash": "keep outdoor work near the gates"},
+    "note_cycle": _note_cycle,
+    "journal": journal,
+}

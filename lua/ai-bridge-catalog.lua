@@ -378,9 +378,11 @@ ACTIONS = {
     -- (item3) the guarded cavern way: built a step at a time, its gate opened for a job and shut
     -- (lua/ai-cavern-way.lua, brain/planner_cavern_way.py)
     cavern_way = function(a)
+        if a.release_only and a.step ~= 'shut' then   -- (0.106) the plug too: it walls
+            return {ok = false, rejected = true, halted = true, error = 'the AI is halted'}
+        end
         local CW = reqscript('ai-cavern-way')
         if a.step == 'build' then
-            if a.release_only then return {ok = false, rejected = true, halted = true, error = 'the AI is halted'} end
             return CW.build_step({caution = tonumber(a.caution), unfound_ok = a.unfound_ok == true}, a.dry_run == true,
                                  get_layers())
         elseif a.step == 'open' or a.step == 'shut' then

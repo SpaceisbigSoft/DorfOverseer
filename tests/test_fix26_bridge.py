@@ -49,6 +49,7 @@ for _p in sorted(LUA_DIR.glob("*.lua")) + sorted(LUA_DIR.glob("gui/*.lua")):   #
         _n = _p.relative_to(LUA_DIR).with_suffix("").as_posix()   # (r9) 'gui/ai-overseer'
         OTHER_SPLIT[_n] = [f"{_n}-{x}" for x in re.findall(r"'([\w-]+)'", _m.group(1))]
 OTHER_PARTS = [n for _mod, _parts in OTHER_SPLIT.items() for n in [_mod] + _parts]
+FEATURE_FILES = sorted(p.stem for p in LUA_DIR.glob("ai-feat-*.lua"))
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", HUB, re.M).group(1)
 
 # the stub DFHack of tests/test_hygiene_bridge.py, read from it (not copied)
@@ -97,8 +98,15 @@ def t(d):
     return d
 
 
+def features():
+    """(0.106) the hub merges every lua/ai-feat-*.lua there is: a whole, empty one for each"""
+    for n in FEATURE_FILES:
+        H.scripts[n] = t({"PART_VERSION": VERSION, "FEATURE": {"name": n[len("ai-feat-"):]}})
+
+
 def fresh():
     H.scripts = LUA.table()
+    features()
     H.halted = False
     H.mtimes = LUA.table()
     H.compiled = LUA.table()
@@ -140,9 +148,6 @@ def _():
 # --- 2. version marks and `modules` ------------------------------------------
 
 MARKED = BRIDGE_PARTS + HUB_PARTS + OTHER_PARTS + ["ai-builder"] + BUILDER_PARTS + ["ai-gates"] + GATES_PARTS + ["ai-military-gear", "ai-society-burrows", "ai-constructions", "ai-nobles-swap"]   # (r11 n1 fixes)
-# (0.106) the feature files: a module each, its mark PART_VERSION; loaded by name (FEATURE_NAMES), not in BRIDGE_MODULES
-FEATURE_FILES = sorted(p.stem for p in LUA_DIR.glob("ai-feat-*.lua"))
-
 
 @test("marks: every part carries one version mark, the same string as BRIDGE_VERSION")
 def _():
@@ -224,7 +229,7 @@ def _():
     r = H.rerun(M, "modules")
     assert r.ok and r.failed is None and r.stale_parts is None, dict(r)
     assert r.parts == (len(BRIDGE_PARTS) + len(HUB_PARTS) + len(BUILDER_PARTS) + len(GATES_PARTS)
-                       + sum(len(p) for p in OTHER_SPLIT.values())) and r.modules == len(lua_list(M.BRIDGE_MODULES)), dict(r)
+                       + sum(len(p) for p in OTHER_SPLIT.values())) and r.modules == len(lua_list(M.BRIDGE_MODULES)) + len(FEATURE_FILES), dict(r)
     H.scripts["ai-society"] = None                    # the harness's reqscript errors for it
     H.scripts["ai-builder"].PARTS = LUA.table_from(["sites", "nosuch"])
     r = H.rerun(M, "modules")

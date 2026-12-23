@@ -98,8 +98,8 @@ def heartbeat_age() -> float | None:
 
 def write_status(started: str, restarts: int, note: str) -> None:
     try:
-        STATUS.write_text(f"keeper started {started}\nrestarts: {restarts}\nlast: {stamp()} {note}\n",
-                          encoding="utf-8")
+        from dfhack import write_atomic         # (0.106) whole or not at all
+        write_atomic(STATUS, f"keeper started {started}\nrestarts: {restarts}\nlast: {stamp()} {note}\n")
     except OSError:
         pass
 
@@ -748,6 +748,8 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
         pass
     EXTRAS["start_ts"], EXTRAS["pinned"] = time.time(), None
     port_note()
+    from features.f_safety import keeper_versions
+    keeper_versions(log)                         # (0.106) DF and DFHack for each other, said loudly if not
     if args.revive:
         try:
             import revive

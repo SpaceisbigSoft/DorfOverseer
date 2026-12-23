@@ -38,7 +38,7 @@ def _():
     s = F.stranded_state({"invader": True, "pos": {"x": 10, "y": 150, "z": 173}})
     props, notes = F.plan(s, F.Memory())
     acts = [p.action for p in props if p.rule == "stranded"]
-    assert acts == [{"type": "open_entrance", "id": 2}], acts
+    assert acts == [{"type": "open_entrance", "id": 2, "entrance_spot": "150,20,173"}], acts   # (0.105.153) the spot too
     assert not [n for n in notes if n.startswith("NEEDS YOU") and "shut outside" in n], notes
 
 

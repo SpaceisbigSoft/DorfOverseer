@@ -39,6 +39,31 @@ local DOOR_FLAG_NAMES = {'forbidden', 'internal', 'taken_by_invaders', 'used_by_
                          'operated_by_mechanisms', 'pet_passable', 'accept_pets'}   -- read when pairs can't
 local BUILDING_FIELDS = {'close_timer'}        -- other fields a door or hatch may be held by
 
+-- (0.105.153) ai-feat-gates (a gate opened for citizens shut out, judged and
+-- looked after), when it is there and switched on; else nil: as before it.
+function gates_feat()
+    local ok, F = pcall(function() return reqscript('ai-feat-gates') end)
+    if ok and type(F) == 'table' and type(F.on) == 'function' and F.on() then return F end
+    return nil
+end
+
+-- A door or hatch just opened: its two sides read again as time runs.
+function watch_open(g, b)
+    local F = gates_feat()
+    if F then pcall(F.watch, g, b) end
+end
+
+-- (for the bridge) an action that carries entrance_spot: its entrance's number
+-- now, or the refusal ("entrance moved"); nil: go on.
+function pin_entrance(action)
+    local F = gates_feat()
+    if F then return F.pin_entrance(action) end
+    if action.entrance_id ~= nil then
+        action.entrance_id = entrance_id_at(action.entrance_spot) or action.entrance_id
+    end
+    return nil
+end
+
 local function stuck_key(x, y, z) return ('%d:%d:%d'):format(x, y, z) end
 
 function copy_stuck(t)
@@ -193,6 +218,9 @@ local function sides_now(kind, x, y, z)
     return ga ~= gc, a, c, ga, gc
 end
 
+-- (for ai-feat-gates) split now (true/false), nil when it can't be told
+function sides_split(kind, x, y, z) return (sides_now(kind, x, y, z)) end
+
 -- The split record of a gate piece, or nil (not split, not open, unread).
 function piece_split(e, g, interior_group)
     if g.kind ~= 'door' and g.kind ~= 'hatch' then return nil end
@@ -239,6 +267,9 @@ end
 function note_split_after_open(g, b)
     local kind = g.kind
     if kind ~= 'door' and kind ~= 'hatch' then return false end
+    -- (0.105.153) read here in the pull's own tick, before DF has redone its
+    -- map: the verdict that counts is the split watch's, some ticks on
+    watch_open(g, b)
     if not reads_open(b) then return false end
     local split = sides_now(kind, b.x1, b.y1, b.z)
     if not split then return false end
@@ -389,6 +420,7 @@ function unstick_gate(id, step, dry_run, cavern_ok, rescue)
             local split = sides_now(g.kind, x, y, z)
             out.split_after = split
             out.shut_after = door_shut(b)
+            watch_open(g, b)
         end
     end
     if step == 1 then
@@ -522,9 +554,21 @@ end
 -- there (its cavern_great, deep_read): a cavern entrance opens too, for
 -- citizens shut out on its far side (the seal and a great danger in sight
 -- still refuse it). (v35 fix) Only an entrance the AI shut (GATES.closed).
-function open_entrance(id, dry_run, cavern_ok)
+-- (0.105.153) With ai-feat-gates: spot ("x,y,z") says which entrance is meant;
+-- a great danger is judged by its distance and way here (judge), the gate then
+-- opened briefly for a citizen at it (pulse); dangers unread refuse; a gate
+-- that is gone refuses and maps the entrances again; refused for now, its
+-- waiter looks again within ticks.
+function open_entrance(id, dry_run, cavern_ok, spot)
+    local F = gates_feat()
     local e
-    for _, x in ipairs(GATES.entrances or {}) do if x.id == id then e = x end end
+    if F then
+        local no
+        e, no = F.entrance_for(id, spot)
+        if not e then return no end
+        id = e.id
+    end
+    for _, x in ipairs(not F and GATES.entrances or {}) do if x.id == id then e = x end end
     if not e then return {ok = false, rejected = true, error = 'no entrance ' .. tostring(id)} end
     if e.kind == 'cavern' and cavern_ok ~= true then
         return {ok = false, rejected = true, error = 'a cavern entrance stays as the cavern rules keep it'}
@@ -535,8 +579,27 @@ function open_entrance(id, dry_run, cavern_ok)
     if sealed_entrance(e) then
         return {ok = false, rejected = true, waiting = true, error = 'the cavern seal holds this entrance'}
     end
-    local okv, vis = pcall(visible_dangers)
-    local nearest = math.huge
+    local nearest, judged = math.huge, nil
+    if F then
+        local gone = F.missing_piece(e)
+        if gone then
+            GATES.rescan = true
+            return {ok = false, rejected = true, waiting = true, gone = gone, rescan = true,
+                    error = ('gate %d of this entrance is gone: the entrances are mapped again'):format(gone)}
+        end
+        local okj, j = pcall(F.judge, e)
+        if not okj or type(j) ~= 'table' then
+            j = {ok = false, rejected = true, waiting = true, unknown = true,
+                 error = 'the danger at this entrance could not be judged: ' .. tostring(j):sub(1, 100)}
+        end
+        if not j.ok then
+            if not dry_run then pcall(F.wait_for, e, j, cavern_ok) end
+            return j
+        end
+        judged, nearest = j, j.nearest or math.huge
+    end
+    local okv, vis = false, nil
+    if not F then okv, vis = pcall(visible_dangers) end
     for _, d in ipairs(okv and vis or {}) do
         if d.great then return {ok = false, rejected = true, waiting = true, error = 'a great danger is in sight'} end
         local okd, dd = pcall(distance_to, e, d.pos)
@@ -568,10 +631,19 @@ function open_entrance(id, dry_run, cavern_ok)
                 error = 'its gate was not shut by the AI: the AI does not open the player\'s gate'
                     .. (sh and (' (the player\'s lever %d works %d other thing(s))'):format(sh.lever, sh.others) or '')}
     end
-    if dry_run then return {ok = true, dry_run = true, entrance = id, nearest = nearest < math.huge and nearest or nil} end
-    local done = set_entrance(e, false)
+    if dry_run then
+        return {ok = true, dry_run = true, entrance = id, nearest = nearest < math.huge and nearest or nil,
+                brief = judged and judged.pulse or nil}
+    end
+    local done
+    if judged and judged.pulse then
+        done = F.set_now(_ENV, e, false)
+        F.opened(e, judged)
+    else
+        done = set_entrance(e, false)
+    end
     pcall(gates_persist)
-    return {ok = true, entrance = id, opened = done, still_shut = GATES.closed[e.id] and true or nil,
+    return {ok = true, entrance = id, opened = done, brief = judged and judged.pulse or nil, still_shut = GATES.closed[e.id] and true or nil,
             nearest = nearest < math.huge and nearest or nil}
 end
 
@@ -837,7 +909,10 @@ function summary()
         end
         pcall(gate_splits)        -- (0.105.32) each entrance's gates that read open but DF holds shut
     end
+    local F = gates_feat()
+    if F and GATES.scanned then pcall(F.note_report, _ENV) end
     local out = GATES_ORIG.summary()
+    pcall(function() out.gates_watch = reqscript('ai-feat-gates').section() end)   -- (0.105.153) also when switched off
     -- (0.105.26) citizens outside who can't walk back in (nil without a map of the inside)
     local oks, st = pcall(stranded_citizens)
     if oks and st then

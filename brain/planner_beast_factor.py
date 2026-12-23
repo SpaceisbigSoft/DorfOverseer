@@ -13,7 +13,7 @@ counts how many it has seen ("<kind>|<trait>#n"; shrunk toward 1: n / (n +
 TRAIT_SHRINK) of its lesson). The kind's own factor learns, as before, from
 fights with a beast of none; for a beast with traits it counts only when it
 says "stronger" (all the kind's beasts taught it). A beast killed by one of
-the fort's own (no squad fight on) is a "weaker" lesson too (note_lone_kills).
+the fort's own (no squad fight on) taught "weaker" too (note_lone_kills) until 0.106: off now.
 """
 
 from __future__ import annotations
@@ -156,6 +156,12 @@ def note_lone_kills(s: dict, memory, events) -> list:
     squad fight won. F's Deathlobster fell to one militia captain, E's
     Fishveiled to the queen consort. Returns what was learned, in words."""
     if memory is None:
+        return []
+    # (0.106 muster) no longer: one dwarf's finishing blow says nothing of the
+    # fight before it (a beast that killed twenty and bled out fell to a noble
+    # and was "weaker" for the next squads). The squads' own fights teach.
+    from planner_core import PLANNER_CONFIG
+    if not PLANNER_CONFIG.get("muster_lone_kill_teaches", False):
         return []
     out = []
     ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}

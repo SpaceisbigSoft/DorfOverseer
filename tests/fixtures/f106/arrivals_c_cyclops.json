@@ -1,0 +1,86 @@
+{
+ "source": "fort C, 5 Dec run, states/252-autumn.json (trimmed), and its journal's Cyclops",
+ "state": {
+  "date": {
+   "day": 1,
+   "month": "Limestone",
+   "season": "autumn",
+   "tick": 202647,
+   "year": 252
+  },
+  "wealth": 132621,
+  "dwarves": {
+   "total": 59
+  },
+  "near_gates": {
+   "far": [
+    {
+     "d": 114,
+     "id": 17019,
+     "name": "Doren Sokansigun \"Phrasetour\", Herbalist"
+    },
+    {
+     "d": 31,
+     "id": 17541,
+     "name": "\u00e4s Th\u00eekutoslan \"Bookwinds\", Clothier"
+    }
+   ],
+   "far_total": 2,
+   "gates": 1,
+   "members": 0,
+   "on": false,
+   "outside": 2,
+   "radius": 25
+  },
+  "stocks": {
+   "wood": 143
+  },
+  "others_on_map": {
+   "threats": []
+  },
+  "civ_alert": false
+ },
+ "gate": {
+  "x": 108,
+  "y": 149,
+  "z": 170
+ },
+ "cyclops": {
+  "id": 16456,
+  "tick": 281300,
+  "x": 287,
+  "y": 177,
+  "z": 161,
+  "first_decision": 281365
+ },
+ "victims": [
+  [
+   "Doren",
+   282474,
+   163,
+   100,
+   161
+  ],
+  [
+   "Oddom",
+   283183,
+   129,
+   67,
+   161
+  ],
+  [
+   "Tobul",
+   284271,
+   203,
+   107,
+   161
+  ],
+  [
+   "Moldath",
+   317645,
+   22,
+   26,
+   162
+  ]
+ ]
+}
