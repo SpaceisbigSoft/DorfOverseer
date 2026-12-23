@@ -12,6 +12,10 @@ _society, _works, _features, _rounds), applied in their old order. This proves:
 - every file is under the size limit, and the modules import cleanly in a
   fresh interpreter in any order.
 
+The feature files' keys (brain/features) are no part of the pin: only importing
+planner merges them, and tests/test_features.py checks them (each new, none over a
+base key).
+
     python tests/test_r7_d6.py
 """
 

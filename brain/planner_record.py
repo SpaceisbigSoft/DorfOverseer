@@ -479,6 +479,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_order_effect", _order_placed, p, r, memory, state, now)        # (fix148 O2) an AI order placed: judged when gone
         from planner_water_facts import note_water_facts as _water_facts   # (fix148) local: no new global
         _hook("note_water_facts", _water_facts, p, r, state, memory, now)            # (fix148 W4/W5) no way, map facts
+        import features                                             # (hooks) local, as above
+        _hook("features", features.record, p.action, r, memory, now, cfg)            # the feature files' record hooks, each on its own
         a = p.action if isinstance(p.action, dict) else {}
         _hook("squads", _squads, p, r, ok, a)
         _hook("booked", _booked, p, r, ok, a)      # the cooldown and the log, after the hooks as before
@@ -508,6 +510,7 @@ RECORD_STEPS = ("brief_timeout", "note_labor_given", "record_outcome", "note_ref
                 "note_captives", "note_order_loop", "note_mood_help", "note_syndromes", "note_food_level",
                 "note_training", "note_stuck", "note_holdfast", "note_contact_sent", "note_keep_in", "note_quarry_dug",
                 "note_zone_full", "note_design", "note_thirst", "note_caravan_try", "note_order_effect", "note_water_facts",
+                "features",
                 "squads", "booked", "starts", "asked", "done", "gate",
                 "done2", "alarm", "tools")
 

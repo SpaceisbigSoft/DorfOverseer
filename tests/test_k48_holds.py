@@ -34,6 +34,7 @@ from planner import PLANNER_CONFIG, Memory, plan  # noqa: E402
 from planner_core import EMERGENCY, STEER_PROTECTED, LIMIT_EXEMPT, Proposal  # noqa: E402
 import crisis  # noqa: E402
 import hold_classes as H  # noqa: E402
+import features  # noqa: E402  (hooks) the feature files' names are classed there: tests/test_features.py checks them
 import planner_recovery as R  # noqa: E402
 
 CFG = PLANNER_CONFIG
@@ -104,7 +105,7 @@ def _():
         for n in names:
             assert n not in seen, f"{n} is both {seen[n]} and {cls}"
             seen[n] = cls
-    stale = sorted(set(H.RULE_CLASS) - rules)
+    stale = sorted(set(H.RULE_CLASS) - rules - set(features.ADDED.get("classes", {})))
     assert not stale, f"classed names no Proposal makes: {stale}"
 
 
@@ -119,7 +120,7 @@ def _():
         for n in names:
             assert n not in seen, f"{n} is both {seen[n]} and {cls}"
             seen[n] = cls
-    stale = sorted(set(H.ACTION_CLASS) - acts)
+    stale = sorted(set(H.ACTION_CLASS) - acts - set(features.ADDED.get("classes", {})))
     assert not stale, f"classed action kinds the bridge doesn't have: {stale}"
 
 

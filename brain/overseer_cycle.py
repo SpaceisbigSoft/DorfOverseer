@@ -320,6 +320,12 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                 say(f"Siege: {str(e.get('text') or e.get('what'))[:400]}")
                 journal({"kind": "siege", "fort": key, "date": state["date"], **e})
         cycle_step(memory, state, "journals", _journals)
+
+        def _feature_journals():                      # (hooks) the feature files' lines, kind = the feature's name
+            import features
+            for e in features.journal(state, memory, PLANNER_CONFIG):
+                journal({"kind": "feature", "fort": key, "date": state["date"], **e})
+        cycle_step(memory, state, "feature_journals", _feature_journals)
         cycle_step(memory, state, "note_tantrums", lambda: note_tantrums(state, memory, events))   # (0.104.31) tantrums counted for the jail
         cycle_step(memory, state, "note_tantrum_book", lambda: note_tantrum_book(state, memory, events))   # (0.105.47) tantrum/berserk/possession reports
         cycle_step(memory, state, "note_heists", lambda: note_heists(state, memory, events))       # (0.105.24) heists and visitors' killings
