@@ -44,6 +44,9 @@ DEFAULTS = {
     "upkeep_age_s": 60,            # real seconds held by the limit for one rank up
     "upkeep_overdue_s": 1200,      # held this long: the cycle's one extra slot
     "upkeep_dig_finish_days": 7,   # (0.107.1) a level begun with no tile dug this long: its last tiles first (0: off)
+    "upkeep_dig_yield_days": 28,   # (0.107.3) those last tiles wait this long at most for an urgent level being dug (0: off)
+    "upkeep_one_order": True,      # (0.107.3) two rules' orders for one part in one cycle are one order
+    "upkeep_sale_yields": True,    # (0.107.3) crafts to sell hold no stone, wood or bars back from what is needed
     "upkeep_water_rest_days": 84,  # (0.107.1) the tiles over the water all restricted: that water left alone this long (0: off)
     "upkeep_unstuck_rest_hours": 24,   # (0.107.1) a gate the game says is not stuck: asked again after this at the soonest
     "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)

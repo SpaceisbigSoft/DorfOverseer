@@ -152,9 +152,13 @@ def basics_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     """The basic shops asked for in a level of their own when no other brings them."""
     if not _on(cfg, "firstyear_basics") or not _read(s) or _shops_lacking(s, SURVIVAL_SHOPS):
         return                                    # (none yet: the first workshops level's own rule)
+    # (0.107.3) only a start that can go: one the game refuses (held up to 300 days) brings them never
+    from planner_core import _refused_wait
+    now, v = abs_tick(s), s.get("bridge_version")
     if any(p.get("kind") == "workshops" and p.get("phase") == "dig" for p in _open(s)) or any(
             p.action.get("type") == "start_project" and p.action.get("kind") == "workshops"
-            and not p.action.get("crossbows") for p in proposals):
+            and not p.action.get("crossbows") and _refused_wait(memory, p, now, v) is None
+            for p in proposals):
         return
     lack = missing_basics(s)
     if lack:
@@ -202,7 +206,9 @@ def order_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
         elif a.get("kind") == "workshops" and not a.get("crossbows") and _on(cfg, "firstyear_basics"):
             shops = [str(w) for w in _l(a.get("shops"))]
             room = max(0, int(_c(cfg, "firstyear_shops_most")) - len(shops))
-            add = [w for w in missing_basics(s) if w not in shops][:room]
+            asked = {str(w) for q in proposals if q is not p and q.action.get("type") == "start_project"
+                     for w in _l(q.action.get("shops"))}           # (0.107.3) not twice in one cycle
+            add = [w for w in missing_basics(s) if w not in shops and w not in asked][:room]
             if add:
                 p.action = dict(a, shops=shops + add, added_shops=_l(a.get("added_shops")) + add)
                 p.reason += f" (and {', '.join(add)}, which the fort lacks)"

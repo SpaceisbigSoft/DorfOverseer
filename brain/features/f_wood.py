@@ -205,7 +205,12 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         lack = min(lack, room)
     lack = min(lack, int(w.get("near_trees") or 0))
     if _int(w.get("near_all")) is not None:          # (0.107) marks are never lifted: they mustn't pile up
-        lack = min(lack, cfg["wood_near_all"] - w["near_all"])
+        most = cfg["wood_near_all"]
+        # (0.107.3) all of them cut off or by a danger and no tree down for weeks: a second lot, or
+        # those marks nobody can cut end the felling near the fort for good
+        if not int(w.get("near_open") or 0) and stalled_days(s, memory) >= cfg["wood_stall_days"]:
+            most *= 2
+        lack = min(lack, most - w["near_all"])
     if lack > 0:
         proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack},
                                   f"{wood} logs in reach, {floor} wanted, and {w.get('near_open') or 0} of the "

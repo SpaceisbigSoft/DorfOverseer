@@ -29,7 +29,7 @@ from util import num_or_none as _num
 
 __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
            "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "dealt",
-           "goods_wait", "first_goods_rule", "take_back", "note_trade", "trade_journal"]
+           "goods_wait", "first_goods_rule", "first_goods_filter", "take_back", "note_trade", "trade_journal"]
 
 DEFAULTS = {
     "trade_on": True,
@@ -452,8 +452,9 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     # without a depot the goods aren't counted yet: the year's two orders bound it
     if (_count(tr, "goods") or 0) + (_count(tr, "at_depot") or 0) >= want:
         return
-    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs", "stone_crafts"}) \
-            or any(_d(p.action).get("recipe") in ("stone_mugs", "stone_crafts") for p in proposals):
+    # (0.107.3) the dwarves' own trinkets (stone_crafts) stay home: they are no goods, and never in the way
+    if not isinstance(s.get("orders"), list) or queued(s, {"stone_mugs"}) \
+            or any(_d(p.action).get("recipe") == "stone_mugs" for p in proposals):
         return
     e = ext(memory, True)
     had = [t for t in _l(e.get("first_goods")) if isinstance(t, int) and 0 <= abs_tick(s) - t < 200 * TICKS_PER_DAY]
@@ -462,6 +463,27 @@ def first_goods_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     proposals.append(Proposal("first_goods", {"type": "work_order", "recipe": "stone_mugs", "amount": FIRST_ORDER},
                               f"the autumn caravan is due and the fort has {_count(tr, 'goods') or 0} goods to sell: "
                               f"{FIRST_ORDER} orders of rock mugs", 5, True))
+
+
+def first_goods_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.107.3) One craftsdwarf's shop, and the mugs for the autumn caravan on order: no new
+    trinkets beside them (six forts, 250: 20 stone and 15 wooden crafts, 20 pots and 10 mugs
+    at one shop took some 80 days, 16 of 20 crafts left after 56)."""
+    d, cfg = _d(s.get("date")), ctx.cfg
+    tick = d.get("tick")
+    if not enabled(cfg) or int(conf(cfg, "trade_first_goods")) <= 0 or not isinstance(tick, int) \
+            or not FIRST_WINDOW[0] <= tick < FIRST_WINDOW[1]:
+        return
+    from planner_core import queued, shop_count
+    e = ext(ctx.memory)
+    lately = any(isinstance(t, int) and 0 <= abs_tick(s) - t < 82 * TICKS_PER_DAY for t in _l(e.get("first_goods")))
+    if not (any(p.rule == "first_goods" for p in proposals) or (lately and queued(s, {"stone_mugs"}))) \
+            or shop_count(_d(s.get("buildings")), "Craftsdwarfs") > 1:
+        return
+    kept = [p for p in proposals if p.rule not in ("trinket_orders", "needs_finery")]
+    if len(kept) < len(proposals):
+        proposals[:] = kept
+        notes.append("no new trinkets while the one craftsdwarf's shop makes the goods for the autumn caravan")
 
 
 def record_first_goods(action: dict, reply: dict, memory, now: int) -> None:
