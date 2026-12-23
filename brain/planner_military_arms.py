@@ -27,6 +27,13 @@ def gear_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
     # (106 gear) the pieces GIVEN to the whole army decide what is made (None:
     # switched off, or a bridge that doesn't count them: as before)
     truth = None
+    # the bridge follows the switch (its own part of this job: who is drafted
+    # first, the tools, the trim's order, the axes, the months counted on duty)
+    want_mode = bool(cfg.get("gear_on", True))
+    if isinstance(gear.get("mode"), bool) and gear["mode"] != want_mode:
+        proposals.append(Proposal("gear_mode", {"type": "gear_mode", "on": want_mode},
+                                  f"the army's gear rules are {'on' if want_mode else 'off'} in the config: the "
+                                  "bridge follows", 3))
     if cfg.get("gear_on", True) and cfg.get("gear_truth_on", True):
         from planner_gear_arms import arms_truth
         truth = arms_truth(s, memory, cfg, rules_, traits, citizens, squads, many_idle)

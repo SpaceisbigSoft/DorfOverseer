@@ -21,7 +21,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import Proposal, abs_tick
 from planner_gear_state import (MONTH, ai_squad_ids, armed_of, gear_mem, in_uniform, is_off, is_ready, note_rest,
-                                rest_routine, resting, routine_named)
+                                ready_rests, rest_routine, resting, routine_named)
 from planner_military_squads import _training_rotation, idle_hands
 
 __all__ = ["train_rules", "keep_one_ready"]
@@ -71,6 +71,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
     manned = [q for q in squads if (q.get("members") or 0) > 0]
     mine = ai_squad_ids(memory, squads)
     rested, trained = memory.squads_rested, memory.squads_trained
+    ready = ready_rests(memory)                        # the AI's own rests on Ready: {squad: since}
 
     def players(q):              # the AI trained it and the player sent it off duty: his call
         return is_off(q.get("routine")) and q["id"] in trained and q["id"] not in rested
@@ -97,9 +98,14 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
     first = len(proposals)
     rotating = set()
     if rest and not many_idle and mil < cfg["train_rotate_below_militarism"]:
-        # the monthly turns read "off duty": a squad on Ready is shown to them so
+        # the monthly turns read "off duty" and squads_rested: a squad the AI rests
+        # on Ready is shown to them so (the memory's own list is put back)
         view = [dict(q, routine="Off duty") if is_ready(q.get("routine")) else q for q in squads]
-        rotating = _training_rotation(s, memory, view, train_to, rest, cfg, proposals)
+        try:
+            memory.squads_rested = list(rested) + [i for i in ready if i not in rested]
+            rotating = _training_rotation(s, memory, view, train_to, rest, cfg, proposals)
+        finally:
+            memory.squads_rested = rested
     if mil <= -50:
         # a peaceful fort puts nobody on training, but one armed squad stands in uniform
         need = int(cfg.get("min_squad_to_fight", 3))
@@ -131,10 +137,10 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         if sid in rotating or q.get("training"):        # (0.105.47) the training squad is planner_training's
             continue
         if resting(q):
-            if players(q) or (is_ready(r) and sid not in mine):
-                continue
-            t = at.get(str(sid))
-            if (isinstance(t, int) and sid in rested and (len(squads) > 1 or is_ready(r))
+            if players(q) or (is_ready(r) and sid not in ready):
+                continue                                # the player's choice (off duty, or Ready)
+            t = ready.get(sid) if is_ready(r) else at.get(str(sid))
+            if (isinstance(t, int) and (is_ready(r) or (sid in rested and len(squads) > 1))
                     and 0 <= now - t < cfg.get("train_rest_month_ticks", MONTH)):
                 continue                                # its month's rest isn't over
             proposals.append(_put(q, train_to, f"{_name(q)} " + ("has rested its month: back to "

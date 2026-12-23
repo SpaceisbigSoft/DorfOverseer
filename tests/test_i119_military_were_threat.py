@@ -116,11 +116,11 @@ def _():
     assert all(17627 in p.action["kill"] for p in attacks(props, 17608))
 
 
-@test("a plain berserk dwarf (not changed): one squad as before")
+@test("a plain berserk dwarf (not changed): (0.106, the owner) never attacked")
 def _():
     b = [{"id": 900, "name": "Urist, Miner"}]
     props, _ = plan(fort(berserk=b, squads=[sq(186, power=60), sq(202, power=60)]), Memory())
-    assert len(attacks(props, 900)) == 1, attacks(props, 900)
+    assert not attacks(props, 900), attacks(props, 900)
 
 
 @test("a kill order naming a citizen back in dwarf form (kill_spared): given again without them, or cleared")

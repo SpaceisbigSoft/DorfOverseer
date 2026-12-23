@@ -10,8 +10,8 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
-from planner_gear_arms import readiness
-from planner_gear_state import gear_mem, on, resting
+from planner_gear_arms import book_release, readiness
+from planner_gear_state import book_rest, gear_mem, on, resting
 
 CONFIG = {
     "gear_on": True,                   # all of this job (off: 0.105.152's rules)
@@ -173,6 +173,8 @@ def even_barracks(s, ctx, proposals, notes) -> None:
 
 
 def record(action, reply, memory, now) -> None:
+    book_rest(action, reply, memory, now)
+    book_release(action, reply, memory, now)
     if _d(action).get("type") == "gear_barracks_move" and isinstance(now, int):
         if isinstance(reply, dict) and reply.get("ok") is not True:
             gear_mem(memory).setdefault("bad_zone", {})[str(action.get("to"))] = now
@@ -197,11 +199,13 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("needs", tool_soldiers), ("works", even_barracks), ("filter", swap_brakes), ("filter", quivers_first)],
     "classes": {"arms_kit": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
-                "gear_barracks_move": "defence"},
+                "gear_barracks_move": "defence", "gear_mode": "defence"},
     "words": {"gear_tools": "soldiers off the miners' and woodcutters' lists",
-              "gear_barracks_move": "a squad to an emptier barracks"},
+              "gear_barracks_move": "a squad to an emptier barracks",
+              "gear_mode": "the bridge's side of the gear switch"},
     "themes": {"arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
-               "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads"},
+               "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
+               "gear_mode": "arm and armour the soldiers"},
     "record": record,
     "journal": journal,
 }

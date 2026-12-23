@@ -219,7 +219,8 @@ def _():
                                  "power": {"armed": 8, "soldiers": 8, "power": 80}, "routine": "Staggered training"}]}
     props, notes = [], []
     T._hazard_rules(s, NS(kill_sent={}, kill_sent_at={}), dict(PLANNER_CONFIG), props, notes, {})
-    assert any(p.action.get("kill") == [7] for p in props), "the old rule still proposes it"
+    assert not any(p.action.get("kill") for p in props), "(106 gear) the hazard rule itself sends nobody now"
+    props.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": 1, "kill": [7]}, "another rule's", 0))
     run(s, props, notes)
     assert not any(p.action.get("kill") for p in props), props
     assert any(p.action == {"type": "civ_alert", "on": True} for p in props)

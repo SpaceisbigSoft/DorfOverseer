@@ -196,7 +196,8 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
         return
     mil = _d(s.get("military"))
     # (106 gear) rested on DF's "Ready" where it exists: the uniform stays on
-    from planner_gear_state import is_ready, note_rest, rest_routine, resting as rests
+    from planner_gear_state import (armed_of, in_uniform, is_ready, note_rest, on, ready_rests, rest_routine,
+                                    resting as rests)
     off = rest_routine(mil.get("routines") or [], cfg)
     if not off:
         return
@@ -220,7 +221,7 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
             pass
     again = int(cfg.get("war_leisure_again_days", 56)) * TICKS_PER_DAY
     month = int(cfg.get("train_rotate_days", 28)) * TICKS_PER_DAY
-    rested = set(getattr(memory, "squads_rested", None) or [])
+    rested = set(getattr(memory, "squads_rested", None) or []) | set(ready_rests(memory))
     for q in resting:                                 # the month off begins when it is seen off duty
         t = book.get(str(q["id"]))
         if q["id"] in rested and not (isinstance(t, int) and 0 <= now - t < month):
@@ -244,6 +245,11 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     still = sum(_int(q.get("members")) for q in training)
     for q in cands:
         if still - _int(q.get("members")) < 3:
+            continue
+        # (106 gear) off duty takes the uniform off: never the last armed squad's
+        if (on(cfg, "gear_ready_on") and not is_ready(off)
+                and not any(x["id"] != q["id"] and in_uniform(x)
+                            and armed_of(x) >= int(cfg.get("min_squad_to_fight", 3)) for x in squads)):
             continue
         n_tr = len(training) - 1
         proposals.append(Proposal(

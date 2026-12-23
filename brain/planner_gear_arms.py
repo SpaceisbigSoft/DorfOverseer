@@ -26,7 +26,7 @@ from planner_core import (GEAR_METALS, GEAR_WEAPONS, TICKS_PER_DAY, TICKS_PER_YE
                           is_ranged, player_rules, queued)
 from planner_gear_state import gear_mem, on
 
-__all__ = ["arms_truth", "spare_release", "arms_orders", "draft_pace", "readiness", "KINDS", "PAIRS"]
+__all__ = ["arms_truth", "spare_release", "arms_orders", "draft_pace", "book_release", "readiness", "KINDS", "PAIRS"]
 
 # kind -> (the report's worn count, the recipe, the words, the bridge's kit slot)
 KINDS = {"weapons": ("armed", None, "weapons", None), "body": ("armored", "metal_mail_shirt", "body armour", "body"),
@@ -191,6 +191,7 @@ def spare_release(s: dict, memory, cfg: dict, truth: dict, notes: list) -> list:
     year has gone by. Changes truth["short"]."""
     now, out = abs_tick(s), []
     since_all = getattr(memory, "gear_spare_since", None)
+    gear_mem(memory)["release"] = {}                  # what this cycle releases
     book = gear_mem(memory).setdefault("anyway", {})
     mine = gear_mem(memory).setdefault("spare_since", {})
     live = {w[0] for w in truth["waiting"]}
@@ -209,13 +210,25 @@ def spare_release(s: dict, memory, cfg: dict, truth: dict, notes: list) -> list:
         n = min(r["empty"] - r["order"], int(cfg.get("gear_anyway_max", 3)))
         if n <= 0 or r["missing"] > 0:
             continue
-        book[kind] = {"given": r["given"], "tick": now}
+        # (booked once the order has really gone in: planner_gear_arms.book_release)
+        gear_mem(memory).setdefault("release", {})[kind] = {"recipe": r["recipe"], "given": r["given"]}
         r["missing"] = n
         truth["short"].append((kind, r["recipe"], words, n))
         out.append(kind)
         notes.append(f"{r['spare']} spare {words} lie unused for a month beside {r['empty']} soldier(s) without: "
                      f"making {n} new")
     return out
+
+
+def book_release(action: dict, reply: dict, memory, now: int) -> None:
+    """The batch beside spares nobody takes was ordered (a refused order, or one
+    the limits held back, uses up nothing)."""
+    m = gear_mem(memory)
+    for kind, r in list(_d(m.get("release")).items()):
+        if (action.get("type") == "work_order" and action.get("recipe") == r.get("recipe")
+                and not action.get("dry_run") and _d(reply).get("ok") is not False):
+            m.setdefault("anyway", {})[kind] = {"given": int(r.get("given") or 0), "tick": now}
+            m["release"].pop(kind, None)
 
 
 def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals: list, notes: list) -> None:
@@ -260,7 +273,7 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
         return
     rules_ = player_rules(s)
     ores = _d(_d(s.get("industry")).get("ores"))
-    if (_has_shop(s["buildings"], "Smelter") and ores
+    if (_has_shop(_d(s.get("buildings")), "Smelter") and ores
             and ("smelting" in (memory.libraries_imported or []) or not rules_["import_smelting"]
                  or "ore_stock_by" in _d(s.get("industry")))):
         notes.append(f"{waits} (the ore is being mined and smelted)")
@@ -270,8 +283,24 @@ def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals:
                         "no ore of it uncovered yet: the AI smelts once the miners find some, or a caravan brings bars"))
 
 
-def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int, squads: list) -> tuple[int | None, str]:
-    """(the most soldiers the arms allow now, why). (None, "") when nothing
+GIVEN_SINCE = (0, 104, 60)             # the bridge that first counted the weapons given
+
+
+def _older_bridge(s: dict) -> bool:
+    """The report comes from a bridge from before the given weapons were counted
+    (a version that isn't said is no proof of it)."""
+    try:
+        return tuple(int(x) for x in str(s.get("bridge_version") or "").split(".")) < GIVEN_SINCE \
+            if s.get("bridge_version") else False
+    except ValueError:
+        return False
+
+
+def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
+               squads: list) -> tuple[int | None, str, dict | None]:
+    """(the most soldiers the arms allow now, why, {ranged?: places}): how many
+    more a melee squad may take for the axes there are, and a crossbow squad
+    for the crossbows (axes arm no shooter). (None, "", None) when nothing
     holds the drafting: the switch off, gear making off on the Rules tab, an
     older bridge, or an enemy about (the fort needs numbers then). The guard
     (`guard_min_soldiers` from `guard_min_adults` adults) never waits for arms.
@@ -279,28 +308,33 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int, squads: 
     W5 (six forts, summer 252): 27 soldiers with 3 weapons in fort D; half of
     each fort drafted before there were weapons, ~30 civilians left to work."""
     if not on(cfg, "gear_draft_on") or not rules_.get("make_gear", True):
-        return None, ""
+        return None, "", None
     from planner_war_hold import _cannot_make, _war_now
     if _war_now(s, memory, cfg):
-        return None, ""
+        return None, "", None
     gear = _d(_d(s.get("military")).get("gear"))
     adults = _n(_d(s.get("dwarves")).get("adults"))
     adults = citizens if adults is None else min(adults, citizens)
     floor = int(cfg.get("guard_min_soldiers", 3)) if adults >= int(cfg.get("guard_min_adults", 15)) else 0
-    if "error" in gear:
-        return floor, "the gear couldn't be read this cycle"
-    if _n(gear.get("melee_given")) is None:
-        return None, ""                               # an older bridge: no count to go by
+    none = {False: 0, True: 0, "guard": floor}
+    if "error" not in gear and _n(gear.get("melee_given")) is None and _older_bridge(s):
+        return None, "", None                         # no count to go by, and never was
+    if not gear or "error" in gear or _n(gear.get("melee_given")) is None:
+        return floor, "the soldiers' weapons couldn't be read this cycle", none
     ranged = [q for q in squads if is_ranged(q)]
     seats = sum(max(int(q.get("size") or 0), int(q.get("members") or 0)) for q in ranged)
     bows = min(seats, max(int(_n(gear.get("crossbows_total")) or 0), int(gear.get("ranged_armed") or 0)))
     melee = _melee_given(s, gear) + _spare_weapons(gear, rules_)
-    coming = 0
+    axes_due = bows_due = 0
     if not _cannot_make(s, memory, cfg, None):
-        coming = queued(s, {GEAR_WEAPONS[rules_["gear_weapon"]]})
-        if ranged:
-            coming += min(max(0, seats - bows), queued(s, CROSSBOWS))
-    arms = melee + bows + coming
-    pace = max(floor, arms + _training(squads))
+        axes_due = queued(s, {GEAR_WEAPONS[rules_["gear_weapon"]]})
+    if ranged:
+        bows_due = min(max(0, seats - bows), queued(s, CROSSBOWS))
+    coming, train_n = axes_due + bows_due, _training(squads)
+    shooters = sum(int(q.get("members") or 0) for q in ranged)
+    fighters = max(0, sum(int(q.get("members") or 0) for q in squads) - shooters - train_n)
+    room = {False: max(0, melee + axes_due - fighters), True: max(0, bows + bows_due - shooters),
+            "guard": floor}
+    pace = max(floor, shooters + fighters + train_n + room[False] + room[True])
     return pace, (f"{melee + bows} weapon(s) in hand and {coming} on order: more are drafted as the weapons come"
-                  + (f" (a guard of {floor} stands whatever the arms)" if floor else ""))
+                  + (f" (a guard of {floor} stands whatever the arms)" if floor else "")), room

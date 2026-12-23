@@ -372,7 +372,9 @@ def _recreation_rule(s: dict, cfg: dict, worst: list, proposals: list | None, me
     # defaults, as planner_leisure's keys: PLANNER_CONFIG is pinned by r7 d6)
     from planner_leisure import company_short
     short_sol = company_short(s, cfg)
-    resting = any((q.get("members") or 0) > 0 and "off duty" in str(q.get("routine") or "").lower()
+    from planner_gear_state import is_off, is_ready, on    # (106 gear) a rest on Ready is one too
+    resting = any((q.get("members") or 0) > 0
+                  and (is_off(q.get("routine")) or (on(cfg, "gear_ready_on") and is_ready(q.get("routine"))))
                   and not q.get("ai_orders") and not (q.get("orders") or 0)
                   for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict))
     soldiers = (min(10, max(int(cfg.get("recreation_soldiers", 4)), short_sol // 4))

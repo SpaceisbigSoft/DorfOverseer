@@ -19,7 +19,7 @@ from types import SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
-from harness import test, finish  # noqa: E402
+from harness import test, finish, have_lua, skip  # noqa: E402
 from lua_modules_util import module_src  # noqa: E402
 
 from digest import normalize  # noqa: E402
@@ -94,11 +94,21 @@ def _():
     assert routines(run(s, OLD, copy.deepcopy(m))[0]) == {q["id"]: "Staggered training"}
     assert routines(run(s, NEW, copy.deepcopy(m))[0]) == {q["id"]: "Constant training"}
     q["routine"] = "Ready"
-    m = mem(s)                                    # (planner_record books Ready as training: mended when seen)
+    m = mem(s)                                    # the player put it there: his for good
+    s["date"]["year"] += 1
+    m.rested_at = {str(q["id"]): 5}               # (an old off duty rest's date is not this one's)
     assert routines(run(s, NEW, m)[0]) == {}
-    assert q["id"] in m.squads_rested and m.rested_at[str(q["id"])] == abs_tick(s)
-    m.rested_at[str(q["id"])] -= 29 * TICKS_PER_DAY
+    order = {"type": "squad_routine", "squad_id": q["id"], "routine": "Ready"}
+    now = abs_tick(s)
+    FEATURE["record"](order, {"ok": False}, m, now)
+    assert routines(run(s, NEW, m)[0]) == {} and not m.ext["gear"]["rested_at"]
+    FEATURE["record"](order, {"ok": True}, m, now - 27 * TICKS_PER_DAY)
+    assert routines(run(s, NEW, m)[0]) == {}
+    assert q["id"] not in m.squads_rested, m.squads_rested
+    FEATURE["record"](order, {"ok": True}, m, now - 29 * TICKS_PER_DAY)
     assert routines(run(s, NEW, m)[0]) == {q["id"]: "Constant training"}
+    FEATURE["record"](dict(order, routine="Constant training"), {"ok": True}, m, now)
+    assert not m.ext["gear"]["rested_at"]
 
 
 @test("a squad the player puts back on Staggered after the AI moved it stays there")
@@ -152,6 +162,23 @@ def _():
     p = [Proposal("train", {"type": "squad_routine", "squad_id": sq[1]["id"], "routine": "Off duty"}, "x", 4)]
     keep_one_ready(sq, p, NEW)
     assert len(p) == 1
+    # the War-hold's leisure rule too: one armed squad short of company, two unarmed ones
+    s = state("A 254-winter")
+    s["military"]["routines"] = ["Off duty", "Staggered training", "Constant training"]
+    sq = s["military"]["squads"] = s["military"]["squads"][:3]
+    for q, armed in zip(sq, (10, 0, 0)):
+        q["routine"], q["members"], q["power"]["armed"] = "Constant training", 10, armed
+    s["dwarves"]["in_squads"] = 30
+    s["needs"]["needs"]["MartialTraining"] = {"badly": 0, "badly_soldiers": 0}
+    s["society"]["recreation"]["squads"] = {str(q["id"]): {"n": 10, "short": n, "short_np": n}
+                                            for q, n in zip(sq, (10, 7, 2))}
+
+    def rests(cfg):
+        out = []
+        PL.war_leisure_rule(s, cfg, out, mem(s))
+        return routines(out)
+    assert rests(OLD) == {sq[0]["id"]: "Off duty"}
+    assert rests(NEW) == {sq[1]["id"]: "Off duty"}
 
 
 @test("Militarism -60, every squad off duty: the best armed one stands on Ready; one ready: nothing more")
@@ -214,7 +241,16 @@ def _():
     def helms(day):
         s["date"]["year"], s["date"]["tick"] = divmod(start + day * TICKS_PER_DAY, 403200)
         truth = GA.arms_truth(s, m, NEW, player_rules(s), _traits(s), 100, s["military"]["squads"], False)
-        return "helms" in GA.spare_release(s, m, NEW, truth, [])
+        out = "helms" in GA.spare_release(s, m, NEW, truth, [])
+        if out and answer is not None:
+            FEATURE["record"]({"type": "work_order", "recipe": "metal_helm"}, {"ok": answer}, m, abs_tick(s))
+        return out
+    answer = None                                            # held back by the limits: the batch isn't used up
+    assert [helms(d) for d in (0, 29, 30)] == [False, True, True]
+    answer = False                                           # refused: nor then
+    assert helms(31) and helms(32)
+    answer = True
+    m.ext.clear()
     assert [helms(d) for d in (0, 10, 29, 30, 90, 200)] == [False, False, True, False, False, False]
     g["kit"]["helms"]["given"] = 52
     assert helms(210)
@@ -228,13 +264,16 @@ def _():
     g.update(melee_given=3, armed=3, ranged_armed=0, crossbows_total=0)
     g["spare_weapons"] = {}
     s["orders"] = []
-    pace, why = GA.draft_pace(s, mem(s), NEW, rules_, 50, sq)
-    assert pace == 3 and "weapon" in why, (pace, why)
+    pace, why, _room = GA.draft_pace(s, mem(s), NEW, rules_, 50, sq)
+    have = s["military"]["soldiers"]
+    assert pace == have and "3 weapon(s) in hand" in why, (pace, why)
     p, notes = run(s, NEW)
     assert not [x for x in p if x.action.get("type") in ("squad_fill", "make_squad")]
     s["orders"] = [{"id": 1, "recipe": "metal_battle_axe", "amount_left": 7, "amount_total": 7, "by_ai": True}]
     s["buildings"]["workshops"]["MetalsmithsForge"], s["supplies"]["fuel"] = 1, 20
-    assert GA.draft_pace(s, mem(s), NEW, rules_, 50, sq)[0] == 10
+    assert GA.draft_pace(s, mem(s), NEW, rules_, 50, sq)[0] == have      # they arm those there are
+    s["orders"][0].update(amount_left=have, amount_total=have)
+    assert have < GA.draft_pace(s, mem(s), NEW, rules_, 50, sq)[0] <= have + 13
     assert GA.draft_pace(s, mem(s), OLD, rules_, 50, sq)[0] is None
 
 
@@ -258,8 +297,35 @@ def _():
 @test("the gear couldn't be read: no draft beyond the guard on a guess")
 def _():
     s = state("A 254-winter")
-    s["military"]["gear"] = {"error": "timed out"}
-    assert GA.draft_pace(s, mem(s), NEW, player_rules(s), 100, s["military"]["squads"])[0] == 3
+    sq, rules_ = s["military"]["squads"], player_rules(s)
+    for g in ({"error": "timed out"}, {}, {"soldiers": 57, "armed": 40}):       # failed, missing, half read
+        s["military"]["gear"] = g
+        assert GA.draft_pace(s, mem(s), NEW, rules_, 100, sq)[0] == 3, g
+    s["bridge_version"] = "0.104.59"                       # (a bridge from before the count: as it was)
+    assert GA.draft_pace(s, mem(s), NEW, rules_, 100, sq)[0] is None
+
+
+@test("crossbows arm no melee squad: 3 axes for 3 fighters, 10 crossbows for an empty crossbow squad: only that one fills")
+def _():
+    s = state("A 254-winter")
+    base = s["military"]["squads"]
+    melee = dict(next(q for q in base if q["id"] == 181), members=3)
+    bows = dict(next(q for q in base if q["id"] == 203), members=1)
+    s["military"].update(squads=[melee, bows], soldiers=4)
+    s["military"]["gear"].update(soldiers=4, melee_given=3, armed=3, ranged_armed=0, crossbows_total=10,
+                                 spare_weapons={})
+    s["orders"] = []
+
+    def asks():
+        return [(x.action["type"], x.action.get("squad_id"), x.action.get("count"))
+                for x in run(s, NEW)[0] if x.action.get("type") in ("squad_fill", "make_squad")]
+    got = asks()
+    assert len(got) == 1 and got[0][:2] == ("squad_fill", 203), got
+    bows["members"], bows["size"], s["military"]["soldiers"] = 10, 10, 13
+    s["military"]["gear"]["soldiers"] = 13
+    assert asks() == []                                    # no axe, no free crossbow: nobody, and no new squad
+    s["military"]["gear"]["spare_weapons"] = {"ITEM_WEAPON_AXE_BATTLE": 2}
+    assert asks() == [("squad_fill", 181, 2)], asks()
 
 
 @test("the fill never puts the fort's soldiers in the training squad (the report's key is `training`)")
@@ -377,7 +443,7 @@ def _():
     assert FEATURE["journal"](s, m) == []
 
 
-@test("(safety) the fort's own insane occupy no squad where the safety feature is there; without it as before")
+@test("(safety) the fort's own insane are never attacked: not when who is insane can't be read either")
 def _():
     import types
     from planner_military_threats import _hazard_rules
@@ -390,8 +456,11 @@ def _():
         return [x for x in p if x.rule == "squad_attack"]
     had = sys.modules.get("features.f_safety")
     try:
-        sys.modules["features.f_safety"] = None                    # (an import of it fails)
+        sys.modules["features.f_safety"] = None                    # (an import of it fails: every berserk
+        assert not sent()                                          # citizen is spared)
+        s["hazards"]["berserk"][0]["changed"] = True               # (a were in beast form is no madman)
         assert sent()
+        s["hazards"]["berserk"][0].pop("changed")
         fake = types.ModuleType("features.f_safety")
         fake.insane_ids = lambda state_: {5}
         sys.modules["features.f_safety"] = fake
@@ -400,6 +469,40 @@ def _():
         sys.modules.pop("features.f_safety", None)
         if had is not None:
             sys.modules["features.f_safety"] = had
+
+
+@test("a report without its buildings: the orders are made or waited for, nothing raised")
+def _():
+    s = state("A 254-winter")
+    s["military"]["gear"]["bars"] = {"IRON": 1}
+    s.pop("buildings")
+    truth = GA.arms_truth(s, mem(s), NEW, player_rules(s), _traits(s), 100, s["military"]["squads"], False)
+    p, notes = [], []
+    GA.arms_orders(s, mem(s), NEW, truth, truth["short"], p, notes)
+    assert not p and "waiting for" in notes[0], notes
+
+
+@test("soldiers resting on Ready get recreation places, as those off duty do; with the switch off only the latter")
+def _():
+    from planner_society import _recreation_rule
+    s = state("A 254-winter")
+    s["military"]["squads"][0]["routine"] = "Ready"
+    s["society"]["recreation"].update(members=0, squads={str(q["id"]): {"n": 10, "short": 9, "short_np": 9}
+                                                         for q in s["military"]["squads"]})
+
+    def places(cfg):
+        p = []
+        _recreation_rule(s, cfg, [], p, mem(s))
+        return bool(p and p[0].action.get("soldiers"))
+    assert places(NEW) and not places(OLD)
+
+
+@test("the bridge is told the switch when it stands otherwise, and only then")
+def _():
+    s = state("A 254-winter")
+    for mode, cfg, want in ((True, NEW, []), (True, OLD, [False]), (False, OLD, []), (False, NEW, [True])):
+        s["military"]["gear"]["mode"] = mode
+        assert [x.action["on"] for x in run(s, cfg)[0] if x.rule == "gear_mode"] == want, (mode, want)
 
 
 # --- the bridge, in a real Lua engine -------------------------------------------------------
@@ -415,6 +518,7 @@ local function zipairs(t)
 end
 local LAB = {MINE = 1, CUTWOOD = 2, HUNT = 3, PLANT = 4, BREWER = 5}
 local units, hfs, squads, zones = {}, {}, {}, {}
+local site = {}
 local function dwarf(id, o)
     o = o or {}
     local labors = {}
@@ -435,7 +539,9 @@ base.df = {squad = {find = function(id) return squads[id] end}, unit = {find = f
     job_skill = {AXE = 'AXE', SWORD = 'SWORD', CROSSBOW = 'CROSSBOW'},
     global = {plotinfo = {group_id = 1}, cur_year = 100, cur_year_tick = 33600 * 4 + 5},
     historical_entity = {find = function() return {squads = zl(10)} end}}
-base.dfhack = {units = {getCitizens = function() local t = {}; for _, u in pairs(units) do t[#t + 1] = u end; return t end,
+local stuck = false
+base.dfhack = {persistent = {getSiteData = function(k, d) return site[k] or d end,
+                             saveSiteData = function(k, v) site[k] = v end}, units = {getCitizens = function() local t = {}; for _, u in pairs(units) do t[#t + 1] = u end; return t end,
         isAdult = function() return true end, isBaby = function() return false end, isDead = function() return false end,
         getNoblePositions = function() return {} end, getStressCategory = function(u) return u.stress end,
         getReadableName = function(u) return 'd' .. u.id end, getPosition = function(u) return 1, 1, 1 end,
@@ -444,6 +550,8 @@ base.dfhack = {units = {getCitizens = function() local t = {}; for _, u in pairs
     military = {addToSquad = function(id) table.insert(added, id); return true end,
         updateRoomAssignments = function(sid, zid, flags)
             local v = zones[zid].squad_room_info
+            if flags == 0 and stuck and zid == 1 then error('kept') end
+            if type(flags) == 'table' and stuck and zid == 1 then error('kept') end
             if flags == 0 then
                 local keep = {}
                 for _, i in zipairs(v) do if i.squad_id ~= sid then keep[#keep + 1] = i end end
@@ -501,8 +609,23 @@ zones[3] = {type = 1, squad_room_info = zl(), x1 = 80, x2 = 81, y1 = 5, y2 = 6, 
 r = A.gear_barracks_move({squad_id = 10, from = 1, to = 3})
 assert(r.rejected and r.error:find('walk', 1, true) and #zones[1].squad_room_info == 1)
 assert(A.gear_barracks_move({squad_id = 10, from = 1, to = 2, dry_run = true}).dry_run and #zones[2].squad_room_info == 0)
+stuck = true                                     -- the old one keeps it: out of the new again, and no 'ok'
+r = A.gear_barracks_move({squad_id = 10, from = 1, to = 2})
+assert(not r.ok and r.error:find('old barracks', 1, true) and #zones[2].squad_room_info == 0
+       and #zones[1].squad_room_info == 1, tostring(r.error))
+stuck = false
 r = A.gear_barracks_move({squad_id = 10, from = 1, to = 2})
 assert(r.ok and r.left_old and #zones[1].squad_room_info == 0 and zones[2].squad_room_info[0].squad_id == 10, r.error)
+
+-- the switch off, on the bridge too: miners drafted as anyone, their work kept, the skilled trimmed as before
+assert(MIL.gear_mode() and A.gear_mode({on = true}).rejected and A.gear_mode({on = false, dry_run = true}).ok)
+assert(MIL.gear_mode() and A.gear_mode({on = false}).ok and not MIL.gear_mode())
+units, hfs, added, dropped = {}, {}, {}, {}
+dwarf(1, {labors = {'MINE'}})
+squads[10].positions = zl({occupant = 99}, {occupant = -1})
+r = MIL.fill(10, 1, tostring)
+assert(r.ok and added[1] == 1 and next(dropped) == nil and MIL.tool_worker(units[1]))
+assert(A.gear_mode({on = true}).ok and MIL.gear_mode())
 return 'ok'
 """
 
@@ -511,7 +634,8 @@ local src = ...
 local env = setmetatable({}, {__index = _G})
 env.df = {global = {cur_year_tick = 33600 * 4 + 5, world = {items = {other = {}}}}, job_skill = {AXE = 9}}
 env.dfhack = {}
-env.reqscript = function(name) return {} end
+local mode = true
+env.reqscript = function(name) return {gear_mode = function() return mode end} end
 assert(load(src, 'ai-military-gear', 't', env))()
 local function squad(mode) return {cur_routine_idx = 1, schedule = {routine = {[1] = {month = {[4] = {uniform_mode = mode}}}}}} end
 assert(env.month_dressed(squad(0)) == true and env.month_dressed(squad(-1)) == true, 'dressed')
@@ -526,15 +650,18 @@ pool = {{it = axe(1)}, {it = axe(2)}}
 env.df.global.world.items.other.WEAPON = {axe(1), axe(2), axe(8), axe(9)}
 env.keep_axes(pool, {[8] = true, [9] = true})
 assert(#pool == 2, #pool)                                        -- two in the woodcutters' hands
+assert(env.axes_owed({}) == 2 and env.axes_owed({[8] = true}) == 1)
+mode = false                                                     -- the switch off: as before
+env.keep_axes(pool, {})
+assert(#pool == 2 and env.axes_owed({}) == 0)
 return 'ok'
 """
 
 
 def lua(case, *sources):
-    try:
-        from lupa.lua53 import LuaRuntime
-    except ImportError:
-        return "ok"
+    if not have_lua():
+        skip("lupa is not installed (pip install lupa)")
+    from lupa.lua53 import LuaRuntime
     return LuaRuntime(unpack_returned_tuples=True).execute(case, *sources)
 
 
