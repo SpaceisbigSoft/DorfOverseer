@@ -637,8 +637,12 @@ function open_entrance(id, dry_run, cavern_ok, spot)
     end
     local done
     if judged and judged.pulse then
+        -- (kept in the save before the gate opens: a load in between shuts it again)
+        if not F.begin(e, judged) then
+            return {ok = false, rejected = true, waiting = true,
+                    error = 'the brief opening could not be kept in the save: not opened'}
+        end
         done = F.set_now(_ENV, e, false)
-        F.opened(e, judged)
     else
         done = set_entrance(e, false)
     end
@@ -985,12 +989,13 @@ function saved_gates_danger(saved)
     end
     local out = {live = true, unknown = true, invaders = 0, great = 0, seen = 0}
     local ok = pcall(function()
-        local vis = visible_dangers()
+        local vis, unread = visible_dangers()
         for _, d in ipairs(vis) do
             out.seen = out.seen + 1
             if d.invader then out.invaders = out.invaders + 1 end
             if d.great then out.great = out.great + 1 end
         end
+        if (unread or 0) > 0 and gates_feat() then error('a creature that could not be read') end   -- (0.105.153)
         local spots = {}
         for _, g in ipairs(type(saved) == 'table' and saved.gates or {}) do
             local b = df.building.find(g.id)
