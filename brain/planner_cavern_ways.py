@@ -137,7 +137,8 @@ def way_recall(s: dict, ctx, proposals: list, notes: list) -> None:
     n = _d(w).get("beyond")
     if not w or w.get("gate") != "open" or not isinstance(n, int) or n <= 0:
         return
-    if any(p.action.get("type") == "seal_cavern" for p in proposals):
+    if any(p.action.get("type") == "seal_cavern" and p.action.get("recall") is True and not p.action.get("open")
+           for p in proposals):
         return                                   # the seal's own call (it calls them up itself)
     if any(isinstance(v, dict) for v in _d(_d(s.get("threats")).get("sealed")).values()):
         return
