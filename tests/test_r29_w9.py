@@ -225,6 +225,9 @@ def _():
     _req(w, {"on": True, "years": "one", "max_tokens": "lots", "season_tokens": -5, "event_reserve": 7})
     (w._dir() / ai_window.STATE_FILE).write_text("[]", encoding="utf-8")
     b, *_ = _run(w, _state())
+    assert b is None                            # (0.106) no readable ledger: closed, not a new allowance
+    (w._dir() / ai_window.STATE_FILE).unlink()
+    b, *_ = _run(w, _state())
     assert b is not None and w.state()["caps"] == {"max_tokens": ai_window.MAX_TOKENS_DEFAULT,
                                                     "season_tokens": 1, "event_reserve": 0.2}
     assert w.state()["until_tick"] - w.state()["start_tick"] == TICKS_PER_YEAR
