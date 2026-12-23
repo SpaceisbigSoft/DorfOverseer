@@ -46,6 +46,7 @@ def titan(power=244, goblin=False, soldiers=20):
     s["others_on_map"]["threats_that_can_reach_dwarves"] = len(th)
     for q in s["military"]["squads"]:
         q["power"] = {"power": power, "armored": 10, "skill": 10}
+        q["members"] = soldiers // len(s["military"]["squads"])      # (0.106) the losses are the squads' own
     s["military"]["soldiers"] = soldiers
     s["civ_alert_ready"] = True
     return s

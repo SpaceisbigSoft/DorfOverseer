@@ -109,7 +109,8 @@ def _():
     props, notes = run_way(s)
     assert not props and any("1 door(s) on order" in n for n in notes), (props, notes)
     # a door free: the breach asked for
-    props, _ = run_way(way_state("breach", doors_free=1))
+    props, _ = run_way(way_state("breach", doors_free=1,       # (0.106 caverns) and every other way shut
+                                 ways={"complete": True, "closed": True, "n_open": 0}))
     assert [p.action.get("step") for p in props] == ["build"], props
     # no mason's: the carpenter's wooden door
     s = way_state("breach", doors_free=0)

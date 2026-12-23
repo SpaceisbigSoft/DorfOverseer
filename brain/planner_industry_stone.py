@@ -123,7 +123,9 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     b = s["buildings"]
     missing = [w for w in INDUSTRY_SHOPS if not _has_shop(b, w)]
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
-    if missing and not _workshops_busy(open_):
+    import planner_capacity      # (0.106 benches) the three as one urgent step once ore and fuel are in reach
+    trio = bool(missing) and planner_capacity.on(cfg) and planner_capacity.trio_rule(s, cfg, proposals, notes)
+    if missing and not trio and not _workshops_busy(open_):
         best = next((m for m in GEAR_ORDER_METALS if m in ores), next(iter(ores)))
         proposals.append(Proposal("industry", {"type": "start_project", "kind": "workshops", "shops": missing},
                                   f"{ores[best]['tiles']} tiles of {best.lower()} ore uncovered near the fort: "

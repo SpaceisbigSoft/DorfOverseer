@@ -591,11 +591,37 @@ ARGS: dict[str, Builder] = {
 }
 
 
+# (hooks) the feature files' own actions (`dry_ok` in lua/ai-feat-<name>.lua), in the
+# shape their planner rules send; a name whose file isn't in this build is no error
+FEATURE_ARGS: dict[str, Builder] = {
+    "spare_insane": lambda f: {},
+    "alarm_watch": lambda f: {"ids": [f.target]},
+    "alarm_work_in": lambda f: {"clear": 20, "drink_outside": True},
+    "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
+    "arrivals_leash": lambda f: {"on": True, "radius": 20, "wood": True},
+    "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},
+    "gates_fell_tree": lambda f: {"unit_id": f.unit},
+    "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
+    "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
+    "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
+    "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],
+    "mood_rush": lambda f: {},
+    "mood_place_shop": lambda f: [{"kind": "WoodFurnace"}, {"kind": "Farmers"}],
+    "mood_opts": lambda f: {"careful": True},
+    "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
+    "trade_terms": lambda f: [{"retries": 1, "cap": 2.0, "meals": 10, "helms": 0, "armor": 0, "shields": 0,
+                               "keep_gems": 0, "must": []}, {"off": True}],
+    "weres_watch": lambda f: {"on": True},
+    "were_vault": lambda f: {"want": 1},
+    "vault_open": lambda f: {"force": True},
+}
+
+
 def build_actions(name: str, fort: Fort) -> list[dict]:
     """The dry-run actions for one action type: its builder's argument sets,
-    each with "type" and "dry_run": true. KeyError when it has no builder; a
-    feature file's action without one goes with no arguments (a clean refusal passes)."""
-    got = ARGS[name](fort) if name in ARGS or name not in feature_dry_ok() else {}
+    each with "type" and "dry_run": true. KeyError when it has no builder
+    (ARGS, or FEATURE_ARGS for a feature file's own action)."""
+    got = (ARGS[name] if name in ARGS else FEATURE_ARGS[name])(fort)
     sets = got if isinstance(got, list) else [got]
     out = []
     for args in sets:

@@ -18,7 +18,7 @@ from digest import _d, _l
 from planner_core import (GEAR_METALS, TICKS_PER_DAY, Proposal, _has_shop, abs_tick, order_job_state, stuck_days,
                           stuck_hold_days)
 
-__all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order"]
+__all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_split"]
 
 BOLT_RECIPES = ("metal_bolts", "wooden_bolts", "bone_bolts")
 
@@ -74,6 +74,25 @@ def bolts_held(recipe: str, action: dict, s: dict, memory, cfg: dict) -> str:
         return ""
 
 
+def reserve_split(s: dict, cfg: dict, proposals: list) -> None:
+    """(106 gear) Every crossbow squad keeps a combat-only reserve, in peace
+    too (planner_army splits it at war only): the bridge fills the reserve
+    first, so the range practises on what lies above it. D's stock fell from
+    500 to 133 bolts at the range in two years of peace."""
+    per = int(cfg.get("bolts_reserve_per_soldier") or 0)
+    for q in _l(_d(s.get("military")).get("squads")):
+        a = _d(_d(q).get("ammo"))
+        res, wanted = a.get("reserve"), int(a.get("wanted") or 0)
+        if q.get("id") is None or isinstance(res, bool) or res != 0:
+            continue                                    # none to split, split already, or a bridge that can't
+        n = min(int(q.get("members") or 0) * per, wanted // 2)
+        if n > 0 and not any(p.action.get("type") in ("split_bolts", "squad_bolts") for p in proposals):
+            proposals.append(Proposal("bolts", {"type": "split_bolts", "squad_id": q["id"], "reserve": n},
+                                      f"{q.get('name') or 'a crossbow squad'} keeps {n} of its {wanted} bolts for "
+                                      "combat only, filled before the range's (practice uses up the rest)", 3))
+            return
+
+
 def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: int, want: int, shop: bool,
                  wood: int) -> None:
     """Bolts for the crossbow squad. (item2) A, the War-hold (25 Nov): orders of
@@ -86,6 +105,9 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     next material that may go (metal at the forge, wood at the bowyer's, bone
     at the craftsdwarf's) is ordered beside it, and a recipe select would hold
     (stuck lately, no input, no workshop or worker) gives way to the next."""
+    from planner_gear_state import on
+    if on(cfg, "gear_bolts_on"):
+        reserve_split(s, cfg, proposals)
     moving, stalled = bolt_orders(s, memory, cfg)
     if moving > 0:
         return                                          # one order at a time: it is being worked
@@ -111,9 +133,14 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
         cands.append(("wooden_bolts", min(jobs, wood), {}, "of wooden bolts"))
     if wood_first and len(cands) == 2:
         cands.reverse()
+    # (106 gear) metal bolts for the combat reserve; what the range shoots away is wood, then bone
+    practice = on(cfg, "gear_bolts_on") and int(g.get("bolts") or 0) >= members * int(
+        cfg.get("bolts_reserve_per_soldier") or 0)
     if _has_shop(s["buildings"], "Craftsdwarfs") and bones >= 1 + bone_keep:
         # (r2h4) bone bolts at the craftsdwarf's: no forge bars, no bowyer's
         cands.append(("bone_bolts", min(jobs, bones - bone_keep), {}, "of bone bolts"))
+    if practice:
+        cands.sort(key=lambda c: c[0] == "metal_bolts")
     skipped = []
     for recipe, n, extra, words in cands:
         if n < 1:

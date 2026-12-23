@@ -185,7 +185,18 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
         reserve_recipes = {}
         failed_ = True
         guard_fail(memory, "select", e, now)
-    for p in sorted(proposals, key=lambda p: p.priority - (2 if (_steer(p) or {}).get("mode") == "raise" else 0)):
+    # (0.106 upkeep) the slots: upkeep in its own lane, waiting steps aged (planner_upkeep)
+    import planner_upkeep as upkeep      # local, as actuator_claims
+    def _prio(p):
+        return p.priority - (2 if (_steer(p) or {}).get("mode") == "raise" else 0)
+    slots = upkeep.Slots(memory, state, cfg, cooldown_key)
+    try:
+        ordered = slots.order(proposals, _prio)
+    except Exception as e:  # noqa: BLE001  (by priority alone, as before)
+        ordered = sorted(proposals, key=_prio)
+        failed_ = True
+        guard_fail(memory, "select", e, now)
+    for p in ordered:
         try:
             st_ = _steer(p)
             if p.rule == "strategist" and p.action.get("type") == "civ_alert" and not p.action.get("on"):
@@ -393,6 +404,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if rs is not None:
                 held.append(refusal_streak.held_line(p, *rs))
                 continue
+            why_no = upkeep.noop_held(memory, p, state, cfg)      # (0.106) its last answer changed nothing
+            if why_no:
+                held.append(why_no)
+                continue
             alt = free_squad_for(p, squads_claimed, state, cfg, proposed_sq, memory)
             if alt is not None:
                 taken_ = p.action["squad_id"]
@@ -418,23 +433,27 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             limit = cfg["max_actions_per_cycle"]
             if _d(getattr(memory, "crisis", None)).get("why") and crisis.is_recovery(p, cfg):   # (0.105.48, K5) cfg: the table switch
                 limit += cfg["crisis_extra_actions"]
-            if (not limit_exempt(p.rule)          # (0.105.48, K6) and every EMERGENCY rule, however late added
-                    and len([a for a in allowed if not limit_exempt(a.rule)]) >= limit):
+            kind = p.action.get("kind") if p.action.get("type") == "start_project" else None
+            kind_taken = kind in ONE_A_CYCLE and any(
+                a.action.get("type") == "start_project" and a.action.get("kind") == kind for a in allowed)
+            day_full = (p.is_order and p.rule not in ORDER_HOLD_EXEMPT
+                        and orders_today >= cfg["max_orders_per_game_day"])
+            # never a limit-exempt rule: every EMERGENCY one, however late added; (0.106) a step
+            # these two hold as well is not waiting for a slot
+            if slots.full(p, limit, waits=not (kind_taken or day_full)):
                 held.append(f"{p.rule}: action limit for this cycle reached")
                 continue
-            if (p.is_order and p.rule not in ORDER_HOLD_EXEMPT
-                    and orders_today >= cfg["max_orders_per_game_day"]):
+            if day_full:
                 held.append(f"{p.rule}: work-order limit for today reached")
                 continue
-            kind = p.action.get("kind") if p.action.get("type") == "start_project" else None
-            if kind in ONE_A_CYCLE and any(a.action.get("type") == "start_project" and a.action.get("kind") == kind
-                                           for a in allowed):
+            if kind_taken:
                 held.append(f"{p.rule}: one new {kind} level a cycle; this one waits its turn")
                 continue
             if p.action.get("type") == "work_order" and approve_on_place(memory, cfg, now):
                 # (0.105.46, I3) the manager doesn't get to the AI's orders: approved as placed
                 p.action = dict(p.action, approve=True)
             allowed.append(p)
+            slots.take(p, limit)
             if p.action.get("type") == "work_order" and reserve_recipes:
                 from planner_moods import reserve_spend      # (0.105.151 item13) the room left this cycle
                 reserve_spend(reserve_recipes, p.action)
@@ -454,6 +473,11 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             elif p not in allowed:
                 held.append(f"{p.rule}: the limits' check failed on it ({type(e).__name__}: {str(e)[:80]}); "
                             "it waits a cycle")
+    try:
+        slots.close()
+    except Exception as e:  # noqa: BLE001
+        failed_ = True
+        guard_fail(memory, "select", e, now)
     try:
         refusal_streak.said(memory)      # (r5 p3) the waits begun were in this cycle's notes
     except Exception:  # noqa: BLE001

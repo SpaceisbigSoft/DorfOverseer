@@ -1,0 +1,565 @@
+-- (0.105.152 f106) The scenario bench's half in the game (brain/scenario_bench.py):
+-- a danger staged on a MARKED TEST COPY, and the facts of how it went.
+--
+--   ai-feat-scenario {"op":"goblins","run":"<run id>","args":{"count":5}}
+--
+-- Run as a command of its own, never through the bridge's ACTIONS: neither
+-- the planner nor the strategist can name a staging as an action. Every op
+-- but `check` (which only reads) refuses a save whose mark (site data
+-- ai-overseer/run, brain/scenario_mark.py) is not the run id it was called
+-- with; the staging ops refuse while the AI is halted too. Each staging op
+-- reads back that the thing exists before it says ok; "dry":true says what it
+-- would do and changes nothing.
+--
+-- Staging: goblins, beast_cavern, beast_surface, were_attach, were_visitor,
+-- strand, mood. Reading: check, watch, fate. guard: DF's own autosave off in
+-- memory for this game (it writes over the other saves' "autosave N").
+--
+-- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
+-- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
+--@ module = true
+PART_VERSION = '0.105.152'
+
+local U = reqscript('ai-util')
+
+RUN_KEY = 'ai-overseer/run'
+STAGED_KEY = 'ai-overseer/scenario'
+SURFACE_MIN, SURFACE_MAX = 30, 90      -- tiles from the depot: the surface dangers
+MOOD_TYPES = {fey = 'Fey', secretive = 'Secretive', possessed = 'Possessed', fell = 'Fell', macabre = 'Macabre'}
+MOOD_SKILLS = {}
+for w in ([[miner carpenter engraver mason stonecutter stonecarver tanner weaver clothier weaponsmith
+            armorsmith metalsmith gemcutter gemsetter woodcrafter stonecrafter metalcrafter glassmaker
+            leatherworker bonecarver bowyer mechanic]]):gmatch('%a+') do MOOD_SKILLS[w] = true end
+
+local function try(f, ...)
+    local ok, v = pcall(f, ...)
+    if ok then return v end
+end
+
+local function reject(why, more)
+    local r = {ok = false, rejected = true, error = why}
+    for k, v in pairs(more or {}) do r[k] = v end
+    return r
+end
+
+local function name_of(u)
+    -- (plain letters only: the console between the game and Python can't carry the rest)
+    local n = try(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or ('unit ' .. tostring(u.id))
+    return (tostring(n):gsub('[\128-\255]+', '?'))
+end
+
+-- --- the mark --------------------------------------------------------------
+
+function run_mark()
+    local ok, d = pcall(dfhack.persistent.getSiteData, RUN_KEY, {})
+    return ok and type(d) == 'table' and type(d.id) == 'string' and d.id ~= '' and d.id or nil
+end
+
+-- why this fort may not be staged on, or nil
+function unmarked(run)
+    if not dfhack.isMapLoaded() then return 'no fort is loaded' end
+    local m = run_mark()
+    if not m then return 'this fort carries no scenario mark: nothing is staged on it' end
+    if type(run) ~= 'string' or run == '' then return 'no run id given' end
+    if m ~= run then return ('this fort is marked as run %s, not %s'):format(m, run) end
+end
+
+local function halted()
+    -- (unknown is unsafe: a halt that can't be read counts as halted)
+    local ok, h = pcall(function() return reqscript('ai-status').is_halted() end)
+    return not ok or h ~= false
+end
+
+-- --- reading ---------------------------------------------------------------
+
+local function outside(p)
+    local f = try(dfhack.maps.getTileFlags, p.x, p.y, p.z)
+    if not f then return nil end
+    return f.outside == true
+end
+
+local function group(p) return try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) or 0 end
+
+local function gates() return try(function() return reqscript('ai-gates') end) end
+
+local function interior_group()
+    local G = gates()
+    local i = G and try(function() return G.fort_interior() end)
+    return type(i) == 'table' and i.group or nil
+end
+
+local function were_cursed(u)
+    return try(function() return reqscript('ai-threats').were_cursed(u) end)
+end
+
+-- in the beast's form now (ai-threats' own test)
+local function changed(u)
+    return try(function() return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race end)
+end
+
+local function piece_shut(g)
+    local b = df.building.find(g.id)
+    if not b then return nil end
+    if g.kind == 'bridge' then return try(function() return b.gate_flags.raised end) end
+    if g.lever_driven then return try(function() return b.door_flags.closed end) end
+    return try(function() return b.door_flags.forbidden end)
+end
+
+-- each entrance with a gate: {id, kind, shut = true|false|nil (not read)}
+local function entrances()
+    local G = gates()
+    local GT = G and G.GATES
+    if type(GT) ~= 'table' or not GT.scanned then return nil end
+    local out = {}
+    for _, e in ipairs(GT.entrances or {}) do
+        if #(e.equipment or {}) > 0 then
+            local shut = true
+            for _, g in ipairs(e.equipment) do
+                local s = piece_shut(g)
+                if s == nil then shut = nil break end
+                if s == false then shut = false end
+            end
+            for _, g in ipairs(e.outer or {}) do if piece_shut(g) == true then shut = true end end
+            local row = {id = e.id, kind = e.kind, shut = shut}
+            if shut == nil then row.unread = true end
+            table.insert(out, row)
+        end
+    end
+    return out
+end
+
+local function unit_row(id, ig)
+    local u = df.unit.find(id)
+    if not u then return {id = id, found = false} end
+    local dead = try(dfhack.units.isDead, u)
+    local row = {id = id, found = true, dead = dead, active = try(dfhack.units.isActive, u),
+                 name = name_of(u), hidden = try(dfhack.units.isHidden, u), danger = try(dfhack.units.isDanger, u),
+                 held = try(function() return u.flags1.caged or u.flags1.chained end),
+                 citizen = try(dfhack.units.isCitizen, u), cursed = were_cursed(u), changed = changed(u)}
+    pcall(function() row.pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z} end)
+    if not dead and row.pos then
+        row.outside = outside(row.pos)
+        if ig then row.reach = group(row.pos) == ig end
+    end
+    pcall(function()
+        row.has_mood = u.flags1.has_mood
+        row.mood = u.mood >= 0 and tostring(df.mood_type[u.mood]) or 'None'
+        row.sane = dfhack.units.isSane(u)
+    end)
+    return row
+end
+
+-- the facts of this moment. units: the staged ones to follow (ids)
+function watch(units)
+    local ig = interior_group()
+    local G = gates()
+    local GT = G and G.GATES
+    local inside = type(GT) == 'table' and GT.scanned and GT.inside or nil
+    local out = {ok = true, year = df.global.cur_year, tick = df.global.cur_year_tick,
+                 paused = df.global.pause_state, halted = halted(),
+                 phase = try(function() return df.global.world.world_data.moon_phase end),
+                 alarm = try(function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end),
+                 artifacts = try(function() return #df.global.world.artifacts.all end),
+                 citizens = {}, soldiers = {}, outside = {}, cursed = {}, changed = {}, staged = {}, dangers = {},
+                 entrances = entrances()}
+    if inside then out.beyond = {} end
+    local mine = {}
+    for _, id in ipairs(units or {}) do
+        mine[id] = true
+        table.insert(out.staged, unit_row(id, ig))
+    end
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do      -- (no residents; the insane too)
+        table.insert(out.citizens, u.id)
+        if try(function() return u.military.squad_id ~= -1 end) then table.insert(out.soldiers, u.id) end
+        local p = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+        local sky = outside(p) ~= false                 -- (unread: not inside)
+        if sky then table.insert(out.outside, u.id) end
+        -- below the ground, past the fort's own gates: a cavern, a dig broken through
+        if inside and not sky and not inside[G.key(p.x, p.y, p.z)] then table.insert(out.beyond, u.id) end
+        local ch = changed(u)
+        if ch then table.insert(out.changed, u.id) end
+        if ch or were_cursed(u) then table.insert(out.cursed, u.id) end
+    end
+    -- a changed citizen may stop reading as a citizen: found among the active
+    local listed = {}
+    for _, id in ipairs(out.citizens) do listed[id] = true end
+    for _, u in ipairs(df.global.world.units.active) do
+        if not listed[u.id] and not try(dfhack.units.isDead, u) then
+            if changed(u) and try(dfhack.units.isOwnCiv, u) and try(dfhack.units.isOwnGroup, u) then
+                table.insert(out.citizens, u.id)
+                table.insert(out.changed, u.id)
+                table.insert(out.cursed, u.id)
+            elseif not mine[u.id] and try(dfhack.units.isActive, u) and try(dfhack.units.isDanger, u)
+                    and not try(function() return u.flags1.caged or u.flags1.chained end)
+                    and not try(dfhack.units.isHidden, u) and #out.dangers < 10 then
+                table.insert(out.dangers, {id = u.id, name = name_of(u)})
+            end
+        end
+    end
+    return out
+end
+
+-- what became of citizens no longer listed: dead (cause, killer), gone, or not found
+function fate(ids)
+    local rows = {}
+    for _, id in ipairs(ids or {}) do
+        local u = df.unit.find(id)
+        local row = {id = id, found = u ~= nil}
+        if u then
+            row.name, row.dead = name_of(u), try(dfhack.units.isDead, u)
+            row.active, row.citizen = try(dfhack.units.isActive, u), try(dfhack.units.isCitizen, u)
+            row.changed = changed(u)
+            pcall(function()
+                local inc = df.incident.find(u.counters.death_id)
+                if not inc then return end
+                row.cause = df.death_type[inc.death_cause]
+                row.killer_id = inc.criminal ~= -1 and inc.criminal or nil
+                local k = row.killer_id and df.unit.find(row.killer_id)
+                if k then row.killer = name_of(k) end
+            end)
+        end
+        table.insert(rows, row)
+    end
+    return {ok = true, rows = rows}
+end
+
+function check(run)
+    local loaded = dfhack.isMapLoaded()
+    return {ok = true, loaded = loaded, mark = loaded and run_mark() or nil, version = PART_VERSION,
+            save_dir = try(function() return df.global.world.cur_savegame.save_dir end),
+            df_path = try(dfhack.getDFPath), refused = unmarked(run)}
+end
+
+-- --- staging ----------------------------------------------------------------
+
+-- DF's autosave off in this game's memory (it is on again at the next start)
+local function guard(_, dry)
+    local f = df.global.d_init.feature
+    local was = f.autosave
+    if dry then return {ok = true, dry_run = true, was = tostring(df.d_init_autosave[was])} end
+    f.autosave = df.d_init_autosave.NONE
+    if df.global.d_init.feature.autosave ~= df.d_init_autosave.NONE then
+        return {ok = false, error = 'the autosave setting did not take'}
+    end
+    return {ok = true, was = tostring(df.d_init_autosave[was])}
+end
+
+-- the units read back: alive, on the map, among the active ones
+local function read_back(ids)
+    local good, active = {}, {}
+    for _, u in ipairs(df.global.world.units.active) do active[u.id] = true end
+    for _, id in ipairs(ids or {}) do
+        local u = df.unit.find(id)
+        if u and active[id] and dfhack.units.isActive(u) and not dfhack.units.isDead(u)
+                and dfhack.maps.isValidTilePos(u.pos.x, u.pos.y, u.pos.z) then
+            table.insert(good, id)
+        end
+    end
+    return good
+end
+
+local function count_of(v, default, max)
+    local n = math.tointeger(tonumber(v or default))
+    if not n or n < 1 or n > max then return nil end
+    return n
+end
+
+local function goblins(a, dry)
+    local n = count_of(a.count, 5, 10)
+    if not n then return reject('goblins: count 1-10') end
+    if a.race ~= nil and not tostring(a.race):match('^[A-Z_]+$') then return reject('goblins: a bad race') end
+    local r = reqscript('ai-military').spawn_test_threat(n, a.race or 'GOBLIN', dry)
+    if not r.ok or dry then return r end
+    r.units = read_back(r.units)
+    if #r.units == 0 then return {ok = false, error = 'set down, but none is on the map when read back'} end
+    r.placed = #r.units
+    return r
+end
+
+local function danger_about(great_only)
+    local d = dfhack.units
+    for _, u in ipairs(df.global.world.units.active) do
+        if d.isActive(u) and not d.isDead(u) and not u.flags1.caged and not u.flags1.chained
+                and (d.isGreatDanger(u) or (not great_only and d.isDanger(u) and not d.isHidden(u))) then
+            return u
+        end
+    end
+end
+
+-- the beast set down at pos, made to attack if DFHack calls it no danger
+local function put_beast(race, pos, more)
+    local ids, why, info = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
+                                                             civ_id = -1, flags = {}}
+    local good = read_back(ids)
+    if #good == 0 then
+        return {ok = false, race = race, error = ('no beast on the map: ' .. tostring(why or 'gone when read back')):sub(1, 400)}
+    end
+    local u = df.unit.find(good[1])
+    if not try(dfhack.units.isDanger, u) then
+        pcall(function() u.flags1.marauder = true end)
+        more.marauder = true
+    end
+    if not try(dfhack.units.isDanger, u) then
+        -- it is there: never "nothing placed", but a unit nobody fears is no test
+        return {ok = false, race = race, units = good, error = 'placed, but the game does not call it a danger'}
+    end
+    more.ok, more.race, more.units, more.name, more.spot = true, race, good, name_of(u), pos
+    more.route = type(info) == 'table' and info.route or nil
+    return more
+end
+
+local function creature(id)
+    for i, c in ipairs(df.global.world.raws.creatures.all) do
+        if c.creature_id == id then return i, c end
+    end
+end
+
+local function beast_cavern(a, dry)
+    local BI = reqscript('ai-beast-invite')
+    local g = danger_about(true)
+    if g then return reject('a great danger is already about (' .. name_of(g) .. ')') end
+    local race
+    for _, r in ipairs(BI.beast_races()) do
+        if a.race == nil and (a.flier == nil or a.flier == r.flier) or a.race == r.id then race = r break end
+    end
+    if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
+    local pos, why = BI.spot(reqscript('ai-spawn').standable)
+    if not pos then return reject(why) end
+    if dry then return {ok = true, dry_run = true, race = race.id, spot = pos, flier = race.flier} end
+    return put_beast(race.id, pos, {flier = race.flier})
+end
+
+-- open ground under the sky, far from the depot, with a way to it
+function surface_spot()
+    local dep
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do dep = b break end
+    if not dep then return nil, 'no trade depot to aim at' end
+    local SP = reqscript('ai-spawn')
+    local target = xyz2pos(dep.centerx, dep.centery, dep.z)
+    for r = SURFACE_MAX, SURFACE_MIN, -5 do
+        for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) do
+            local x, y = dep.centerx + d[1] * r, dep.centery + d[2] * r
+            for dz = 0, 6 do
+                for _, z in ipairs(dz == 0 and {dep.z} or {dep.z + dz, dep.z - dz}) do
+                    if SP.standable(x, y, z, true) and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), target) then
+                        return {x = x, y = y, z = z}
+                    end
+                end
+            end
+        end
+    end
+    return nil, ('no open ground %d-%d tiles from the depot with a path to it'):format(SURFACE_MIN, SURFACE_MAX)
+end
+
+SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
+
+local function beast_surface(a, dry)
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    local race
+    for _, id in ipairs(a.race and {a.race} or SURFACE_RACES) do
+        if creature(id) then race = id break end
+    end
+    if not race then return reject('no such creature in this world\'s raws') end
+    local pos, why = surface_spot()
+    if not pos then return reject(why) end
+    if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
+    return put_beast(race, pos, {})
+end
+
+-- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
+function curses()
+    local out = {}
+    for _, s in ipairs(df.global.world.raws.mat_table.syndromes.all) do
+        for _, c in ipairs(s.syn_class) do
+            local v = c
+            if type(c) ~= 'string' then v = try(function() return c.value end) end
+            if tostring(v) == 'WERECURSE' then table.insert(out, s) break end
+        end
+    end
+    return out
+end
+
+local function curse_unit(u, syn)
+    local SU = require('syndrome-util')
+    SU.infectWithSyndrome(u, syn, SU.ResetPolicy.DoNothing)
+    return were_cursed(u) == true
+end
+
+local function pick_curse(u, SU)
+    for _, s in ipairs(curses()) do
+        if SU.isValidTarget(u, s) then return s end
+    end
+end
+
+local function were_attach(a, dry)
+    local n = count_of(a.count, 3, 10)
+    if not n then return reject('were_attach: count 1-10') end
+    local SU = require('syndrome-util')
+    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
+    local pick = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if #pick < n and dfhack.units.isAdult(u) and not were_cursed(u) and not changed(u)
+                and not dfhack.units.isBloodsucker(u) and pick_curse(u, SU) then
+            table.insert(pick, u)
+        end
+    end
+    if #pick < n then return reject(('only %d citizen(s) can take the curse, %d asked'):format(#pick, n)) end
+    local ids = {}
+    for _, u in ipairs(pick) do table.insert(ids, u.id) end
+    if dry then return {ok = true, dry_run = true, units = ids} end
+    local good, syn = {}, nil
+    for _, u in ipairs(pick) do
+        syn = pick_curse(u, SU)
+        if curse_unit(u, syn) then table.insert(good, u.id) end
+    end
+    if #good < n then
+        return {ok = false, units = good, error = ('the curse reads back on %d of %d'):format(#good, n)}
+    end
+    return {ok = true, units = good, syndrome = syn.id}
+end
+
+local function were_visitor(a, dry)
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    local race = a.race or 'HUMAN'
+    if not creature(race) then return reject('no creature ' .. tostring(race)) end
+    if #curses() == 0 then return reject('no WERECURSE syndrome in this world') end
+    local pos, why = surface_spot()
+    if not pos then return reject(why) end
+    if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
+    local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
+                                                        civ_id = -1, flags = {}}
+    local good = read_back(ids)
+    if #good == 0 then return {ok = false, error = ('no outsider on the map: ' .. tostring(whyn)):sub(1, 400)} end
+    local u = df.unit.find(good[1])
+    local syn = pick_curse(u, require('syndrome-util'))
+    if not syn or not curse_unit(u, syn) then
+        return {ok = false, units = good, error = 'the outsider is there, but the curse does not read back on it'}
+    end
+    return {ok = true, units = good, name = name_of(u), race = race, spot = pos, syndrome = syn.id}
+end
+
+-- citizens put outside, and every surface gate shut behind them
+local function strand(a, dry)
+    local n = count_of(a.count, 3, 10)
+    if not n then return reject('strand: count 1-10') end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. name_of(g) .. ')') end
+    local G = gates()
+    if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
+    local shut, kinds = {}, {}
+    for _, e in ipairs(entrances() or {}) do
+        kinds[e.id] = e
+    end
+    for _, e in ipairs(G.GATES.entrances or {}) do
+        local row = kinds[e.id]
+        if e.kind ~= 'cavern' then
+            if not row then return reject(('entrance %s has no gate: nobody can be shut out'):format(tostring(e.id))) end
+            if row.shut ~= false then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
+            table.insert(shut, e)
+        end
+    end
+    if #shut == 0 then return reject('no gate to shut') end
+    local pos, why = surface_spot()
+    if not pos then return reject(why) end
+    local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
+                and outside(u.pos) == false then
+            table.insert(pick, u)
+        end
+    end
+    if #pick < n or #tiles < n then
+        return reject(('%d citizen(s) and %d tile(s) for %d'):format(#pick, #tiles, n))
+    end
+    local ids, eids = {}, {}
+    for _, u in ipairs(pick) do table.insert(ids, u.id) end
+    for _, e in ipairs(shut) do table.insert(eids, e.id) end
+    if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
+    for i, u in ipairs(pick) do
+        local t = tiles[i]
+        if not dfhack.units.teleport(u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
+            return {ok = false, units = ids, error = ('%s could not be put outside'):format(name_of(u))}
+        end
+    end
+    for _, e in ipairs(shut) do G.set_entrance(e, true) end
+    pcall(G.gates_persist)
+    -- (a bridge takes some ticks to rise: the bench waits to see every one shut)
+    return {ok = true, units = ids, entrances = eids, spot = pos}
+end
+
+local function moody()
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+        if u.flags1.has_mood then return u end
+    end
+end
+
+local function mood(a, dry)
+    local kind = a.kind or 'fey'
+    if not MOOD_TYPES[kind] then return reject('mood: kind fey, secretive, possessed, fell or macabre') end
+    if a.skill ~= nil and not MOOD_SKILLS[a.skill] then return reject('mood: no skill ' .. tostring(a.skill)) end
+    local m = moody()
+    if m then return reject(name_of(m) .. ' is in a mood already') end
+    if dry then return {ok = true, dry_run = true, kind = kind, skill = a.skill} end
+    local args = {'strangemood', '--force', '--type', kind}
+    if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
+    local before = try(function() return #df.global.world.artifacts.all end)
+    local out, rv = dfhack.run_command_silent(table.unpack(args))
+    local u = moody()
+    if rv ~= CR_OK or not u then
+        return reject('no mood began: ' .. tostring(out):gsub('%s+$', ''):sub(1, 200))
+    end
+    return {ok = true, units = {u.id}, name = name_of(u), kind = tostring(df.mood_type[u.mood]), skill = a.skill,
+            artifacts = before}
+end
+
+STAGE = {goblins = goblins, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
+         were_visitor = were_visitor, strand = strand, mood = mood}
+
+-- one request {op, run, args, dry, units, ids}. Never throws.
+function handle(q)
+    if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
+    if q.op == 'check' then return check(q.run) end
+    local why = unmarked(q.run)
+    if why then return reject(why, {unmarked = true}) end
+    local a, dry = type(q.args) == 'table' and q.args or {}, q.dry == true
+    local fn = STAGE[q.op]
+    local ok, r
+    if q.op == 'watch' then ok, r = pcall(watch, q.units)
+    elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
+    elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
+    elseif not fn then return reject('unknown op ' .. q.op)
+    elseif halted() then return reject('the AI is halted (or its switch can\'t be read): nothing is staged')
+    else
+        ok, r = pcall(fn, a, dry)
+        if ok and r.ok and not dry then
+            -- (for the report section: the bench's own JSON is the record)
+            r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
+        end
+    end
+    if not ok then return {ok = false, error = q.op .. ': ' .. tostring(r):sub(1, 400)} end
+    r.op = q.op
+    return r
+end
+
+FEATURE = {
+    name = 'scenario',
+    actions = {},        -- none, on purpose (see the top)
+    sections = {
+        -- {} on every fort but a marked copy
+        scenario = function()
+            local m = run_mark()
+            if not m then return {} end
+            return {run_id = m, staged = U.site_get(STAGED_KEY, nil)}
+        end,
+    },
+}
+
+if dfhack_flags.module then return end
+
+local json = require('json')
+local okj, q = pcall(json.decode, table.concat({...}, ' '))
+-- (through reqscript, so ai-util and the gates' state are the bridge's own)
+print(json.encode(okj and reqscript('ai-feat-scenario').handle(q) or reject('one JSON request expected'),
+                  {pretty = false}))

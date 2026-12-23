@@ -332,6 +332,21 @@ function reach(d)
         .. 'cannot get to it'
 end
 
+-- (0.106 caverns) Why the gate opens for no job now, or nil. sealed: a test.
+-- A plug only planned (or not placed) shuts nothing: with no working drawbridge
+-- the way opens only to let someone back in. No job (a hunt above all) opens a
+-- way the seal shut; the lure's builders work behind its locked door.
+function no_job(st, why, sealed)
+    local ok, on = pcall(function() return reqscript('ai-cavern-ways').switch('sealed') end)
+    if ok and on == false then return nil end
+    if why ~= 'lure' and sealed() then return 'the caverns are sealed against a great beast' end
+    if why ~= 'stranded' and st.breached and not held(st)
+            and not (type(st.plug) == 'table' and st.plug.built) then
+        return 'the way has no working drawbridge and its plug is not built: it opens for no job'
+    end
+    return nil
+end
+
 -- The section's plug fields (out: ai-cavern-way's report)
 function report(out, d, st, o)
     if type(out) ~= 'table' or type(st) ~= 'table' then return end

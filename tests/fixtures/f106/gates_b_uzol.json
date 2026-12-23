@@ -1,0 +1,146 @@
+[
+{
+"time": "2026-12-05T18:33:27",
+"date": {
+"day": 22,
+"month": "Slate",
+"season": "spring",
+"tick": 59364,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 12 hour(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x108 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+},
+{
+"time": "2026-12-05T18:34:23",
+"date": {
+"day": 26,
+"month": "Slate",
+"season": "spring",
+"tick": 64758,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 5 day(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x109 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+},
+{
+"time": "2026-12-05T18:34:26",
+"date": {
+"day": 27,
+"month": "Slate",
+"season": "spring",
+"tick": 65090,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 5 day(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x108 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+},
+{
+"time": "2026-12-05T18:34:38",
+"date": {
+"day": 28,
+"month": "Slate",
+"season": "spring",
+"tick": 66081,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 6 day(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x108 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+},
+{
+"time": "2026-12-05T18:34:47",
+"date": {
+"day": 28,
+"month": "Slate",
+"season": "spring",
+"tick": 66785,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 6 day(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x108 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+},
+{
+"time": "2026-12-05T18:35:09",
+"date": {
+"day": 1,
+"month": "Felsite",
+"season": "spring",
+"tick": 67993,
+"year": 253
+},
+"rule": "stranded",
+"reason": "1 citizen(s) shut outside for 7 day(s) at the gate at x108 y149 elevation 41 (Uzol Sazirakgos \"Bridgedclinches\", Marksdwarf (x109 y149 elevation 42)) while enemies are about elsewhere: open that gate alone to let them in (the watcher stays armed)",
+"action": {
+"type": "open_entrance",
+"id": 1
+},
+"result": {
+"action": "open_entrance",
+"error": "a great danger is in sight",
+"invalidates": [],
+"ok": false,
+"rejected": true,
+"waiting": true
+}
+}
+]

@@ -36,7 +36,7 @@ LUA = "".join(p.read_text(encoding="utf-8") for p in sorted((ROOT / "lua").glob(
 
 @test("DRY_OK is read from the catalog: every quoted name in its list, no comment text, no repeats")
 def _():
-    names = sd.dry_ok_actions()
+    names = sd.dry_ok_actions() + sd.feature_dry_ok()
     assert len(names) > 200, len(names)
     assert len(names) == len(set(names))
     for n in ("start_project", "farm_plots", "were_cells", "social_places", "fight_watch", "unforbid_dead"):
@@ -80,7 +80,7 @@ def _():
     assert [n for n in names if n not in sd.ARGS] == ["brand_new_thing"]
 
 
-@test("(hooks) the feature files' own dry_ok names are run too, without arguments when no builder is written")
+@test("(hooks) the feature files' own dry_ok names: read, none the catalog has, each with a builder; one without is caught")
 def _():
     import tempfile
     with tempfile.TemporaryDirectory() as d:
@@ -88,18 +88,18 @@ def _():
         assert sd.feature_dry_ok(Path(d)) == ["x_a", "x_b"]
     names = sd.feature_dry_ok()
     assert not set(names) & set(sd.dry_ok_actions()), "a feature's action the catalog has already"
-    real, sd.feature_dry_ok = sd.feature_dry_ok, lambda: ["x_a"]
-    try:
-        assert sd.build_actions("x_a", sd.Fort({})) == [{"type": "x_a", "dry_run": True}]
-    finally:
-        sd.feature_dry_ok = real
+    missing = [n for n in names if n not in sd.FEATURE_ARGS]
+    assert not missing, f"no builder in brain/selftest_dry.py FEATURE_ARGS for: {missing}"
+    assert not set(sd.FEATURE_ARGS) & set(sd.ARGS)
+    assert sd.build_actions("muster_stay", sd.Fort(FORTS["enxah"]))[0]["squad_id"] == \
+        FORTS["enxah"]["military"]["squads"][0]["id"]
 
 
 @test("every builder gives dry-run actions of its own type, as JSON, on a real fort and an empty report")
 def _():
     for label, st in FORTS.items():
         fort = sd.Fort(st)
-        for n in sd.dry_ok_actions():
+        for n in sd.dry_ok_actions() + sd.feature_dry_ok():
             acts = sd.build_actions(n, fort)
             assert acts, (label, n)
             for a in acts:
@@ -113,7 +113,7 @@ def _():
     # fields the planner sends for its own bookkeeping (the outcome reads them), the bridge not
     brain_only = {("farm_thresholds", "steer")}
     bad = []
-    for n in sd.dry_ok_actions():
+    for n in sd.dry_ok_actions() + sd.feature_dry_ok():
         for a in sd.build_actions(n, sd.Fort(FORTS["enxah"])):
             for k in a:
                 if k in ("type", "dry_run") or (n, k) in brain_only:
@@ -197,7 +197,7 @@ def _():
     rc = sd.run_dry_all(b, FORTS["enxah"], out=lines.append)
     assert rc == 0, lines[-3:]
     assert all(a["dry_run"] is True for a in b.df.sent)
-    names = sd.dry_ok_actions()
+    names = sd.dry_ok_actions() + sd.feature_dry_ok()
     assert {a["type"] for a in b.df.sent} == set(names)
     assert sum(1 for l in lines if l.startswith("[PASS]")) == len(b.df.sent)
     assert any(f"{len(names)} actions, {len(b.df.sent)} dry runs" in l and "0 Lua errors" in l for l in lines)
@@ -286,6 +286,15 @@ def _():
             assert selftest.main(["--dry-all"]) == 1
     finally:
         selftest.Bridge = keep
+
+
+@test("(hooks) a feature's action without a builder is said and failed, never sent empty")
+def _():
+    # no builder: said and failed, never sent empty (a refusal for the missing id would hide the handler's errors)
+    said = []
+    br = type("B", (), {"df": FakeDF(lambda a: {"ok": True, "dry_run": True})})()
+    assert sd.run_dry_all(br, FORTS["enxah"], said.append, names=["x_a"]) == 1
+    assert br.df.sent == [] and any("x_a: no arguments built" in x for x in said), said
 
 
 if __name__ == "__main__":

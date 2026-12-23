@@ -259,7 +259,11 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     now = abs_tick(s)
     limit = _c(cfg, "killzone_stage_days") * TICKS_PER_DAY
     building = []
-    for e in (r for r in rows if r.get("state") == "building"):
+    # (0.106 caverns) E, 5 Dec: a zone in the cavern way's own tunnel (5 cages, a channel for a bridge of its
+    # own): not gone on with, and it holds no other
+    from planner_cavern_ways import own_way_entrance, switched
+    no_cages = switched(cfg, "caverns_no_way_cages")
+    for e in (r for r in rows if r.get("state") == "building" and not (no_cages and own_way_entrance(s, r))):
         since = _d(e.get("drawbridge")).get("since")
         if not isinstance(since, int):
             since = e.get("since")
@@ -283,6 +287,11 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     if building:
         return
     wanted = [r for r in zone_reasons(s, memory, cfg, rows) if r[1].get("state") == "possible"]
+    # (0.106 caverns) no traps in a way into the caverns (forgotten beasts avoid them; D and E, 5 Dec: they
+    # stood on the lure's and the drawbridge's tiles): a drawbridge there at most, nothing in the AI's own way
+    if no_cages:
+        wanted = [r for r in wanted if r[1].get("kind") != "cavern"
+                  or (_d(r[1].get("drawbridge")).get("possible") and not own_way_entrance(s, r[1]))]
     if not wanted:
         for _, e, why in zone_reasons(s, memory, cfg, rows)[:1]:
             if e.get("state") == "none" and e.get("why"):
@@ -300,6 +309,8 @@ def _killzone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
          else _c(cfg, "killzone_traps"))
     n = max(0, min(n, int(e.get("trap_tiles") or n)))
     kind, n, kind_note = zone_kind(s, kz, e, cfg, n)
+    if no_cages and e.get("kind") == "cavern":
+        kind, n, kind_note = "cage", 0, "no traps in a way into the caverns: forgotten beasts avoid them"
     br = _d(e.get("drawbridge"))
     bridge = bool(br.get("possible"))
     if n == 0 and not bridge:

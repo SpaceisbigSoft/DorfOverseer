@@ -197,7 +197,8 @@ def _():
 @test("build: each next step proposed; a step under way (digging, linking...) waits; a danger shuts an open gate")
 def _():
     for st in ("dig", "lever", "hatch", "link", "breach", "door"):
-        props, _ = run(state(way(state=st, gate=None)))
+        # (0.106 caverns) the breach only with every other way surveyed and shut
+        props, _ = run(state(way(state=st, gate=None, ways={"complete": True, "closed": True, "n_open": 0})))
         assert [p.action.get("step") for p in props] == ["build"], (st, props)
     for st in ("digging", "lever_building", "hatch_building", "linking", "breaching", "door_building"):
         assert not run(state(way(state=st, gate=None)))[0], st

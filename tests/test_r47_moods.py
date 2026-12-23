@@ -504,12 +504,12 @@ def _():
     m = Memory()
     m.moods_seen = {"9": planner_core.abs_tick(s) - 7 * 1200}
     props, notes = [], []
-    planner_moods._mood_rules(s, m, CFG, props, notes)
+    planner_moods._mood_rules(s, m, dict(CFG, moods_on=False), props, notes)
     sp = [p for p in props if p.action.get("type") == "start_project"]
     assert sp and sp[0].action.get("mood_unit") == 9 and "past the cap" in sp[0].reason, (props, notes)
     MH.note_mood_help(sp[0], {"ok": True}, s, m, planner_core.abs_tick(s))
     props, notes = [], []
-    planner_moods._mood_rules(s, m, CFG, props, notes)
+    planner_moods._mood_rules(s, m, dict(CFG, moods_on=False), props, notes)
     assert not [p for p in props if p.action.get("type") == "start_project"], props
     assert any("no more to build" in n for n in notes), notes
 
