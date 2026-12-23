@@ -757,7 +757,7 @@ def _():
     assert r.ok is False and "posts are in use" in r.error, dict(r)
 
 
-@test("kill orders (0.100 security): only threats or berserk dwarves, never citizens, merchants or pets")
+@test("kill orders (0.100 security): only threats, never citizens (the insane neither), merchants or pets")
 def _():
     LUA.execute(r"""
     local M = ...
@@ -769,7 +769,8 @@ def _():
     ok = M.kill_target_ok
     t = lambda **kw: LUA.table_from(kw)
     assert ok(t(danger=True)) and ok(t(invader=True))
-    assert ok(t(citizen=True, mood=7))                          # a berserk dwarf
+    assert not ok(t(citizen=True, mood=7))      # (0.106) a berserk dwarf of the fort's: never (the owner's rule)
+    assert ok(t(mood=7))                                        # an outsider gone berserk
     assert not ok(t(citizen=True)) and not ok(t(citizen=True, danger=True))
     assert not ok(t(merchant=True)) and not ok(t(diplomat=True, invader=True)) and not ok(t(tame=True))
     assert not ok(t())                                          # a peaceful visitor

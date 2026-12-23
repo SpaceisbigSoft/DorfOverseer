@@ -1,0 +1,371 @@
+"""(0.106 upkeep) The per-cycle action slots, and "done, nothing changed" remembered.
+
+Six forts, 5 Dec: 71% of the cycles spent all 3 ordinary slots, 45-49% of them
+on upkeep (kitchen bans, trinkets, crops, recreation, traffic ...), and about
+2,400 sends answered ok with nothing changed (kitchen_cheap 1,193 of 1,322).
+Three parts, all switched by upkeep_on:
+
+1. No-change memory. An ok answer that itself says it changed nothing (NO_CHANGE:
+   one reader per action type, each on fields the bridge really sends) holds
+   the same request upkeep_noop_first_s real seconds, then doubled, up to the
+   action's own cap (NOOP_CAP_S). It ends early when what the request depends on
+   changes (_inputs), when a request on the same object did change something,
+   or when the game's time went back (an older save). Only the listed types can
+   ever be held; danger's rules are exempt whatever they send (exempt()). A field
+   that is missing is no proof of "nothing changed": not held.
+2. Lanes. Upkeep steps (is_upkeep) have upkeep_slots of their own and never use
+   an ordinary slot somebody else wants: they are looked at last and may use
+   only the slots left over.
+3. Ageing. A step held by the limit moves one rank up in its own class
+   (survival, defence, expansion, upkeep) per upkeep_age_s real seconds, never
+   above AGE_FLOOR: urgent steps (0-2) keep their place, and a step whose own
+   rank is as good goes first. One held upkeep_overdue_s gets the single extra
+   slot of the cycle, so no steady stream of better ranks can starve it.
+
+At most max_actions_per_cycle + upkeep_slots + 1 capped actions go in a cycle.
+State: memory.ext["upkeep"] = {"noop": {...}, "wait": {...}}, under 4 KB.
+Times are planner_switch.wall_now (real seconds; a replay's "wall_time")."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+import hold_classes as _hc
+from digest import _d, _l
+from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
+from planner_switch import wall_now
+
+DEFAULTS = {
+    "upkeep_on": True,
+    "upkeep_slots": 1,             # upkeep steps a cycle beside max_actions_per_cycle
+    "upkeep_noop_first_s": 120,    # the first hold after "nothing changed", real seconds (doubles)
+    "upkeep_noop_max_s": 1800,     # the longest one (an action's own cap may be lower: NOOP_CAP_S)
+    "upkeep_age_s": 60,            # real seconds held by the limit for one rank up
+    "upkeep_overdue_s": 1200,      # held this long: the cycle's one extra slot
+}
+AGE_FLOOR = 3            # ageing never lifts a step above this rank (0-2: urgent)
+WAIT_GAP_S = 300         # not held by the limit for this long: its wait is over
+NOOP_KEEP = 16
+WAIT_KEEP = 32
+FORGET_S = 4 * 3600      # a hold long over: its doubling is forgotten
+
+# Settings and tidying: nothing waits for them. Steps for drink, a letting go (a ban
+# lifted) or of an urgent rank are ordinary whatever their type (is_upkeep).
+UPKEEP_ACTIONS = frozenset({
+    "kitchen_cheap", "kitchen_drinks", "kitchen_fat", "kitchen_skill", "seed_reserve", "set_farm_crops",
+    "recreation", "give_trinkets", "paint_traffic", "relieve_haulers", "add_haulers", "pile_barrows",
+    "feeder_link", "narrow_detail", "trim_labor", "blueprint_sites", "accept_cups", "keep_mousers",
+    "pair_chairs", "sync_offices", "food_barrels", "herd_targets", "bench_caps", "social_places",
+    "idle_crafting"})
+
+
+def cfg_of(cfg, key):
+    v = _d(cfg).get(key)
+    return DEFAULTS[key] if v is None else v
+
+
+def on(cfg) -> bool:
+    return bool(cfg_of(cfg, "upkeep_on"))
+
+
+def switched_on(memory, cfg=None) -> bool:
+    """upkeep_on for a caller that may have no cfg: as select() last saw it."""
+    if isinstance(cfg, dict) and cfg.get("upkeep_on") is not None:
+        return on(cfg)
+    return not _d(_d(getattr(memory, "ext", None)).get("upkeep")).get("off")
+
+
+def book(memory) -> dict:
+    ext = getattr(memory, "ext", None)
+    if not isinstance(ext, dict):
+        ext = {}
+        memory.ext = ext
+    b = ext.get("upkeep")
+    if not isinstance(b, dict):
+        b = ext["upkeep"] = {}
+    for k in ("noop", "wait"):
+        if not isinstance(b.get(k), dict):
+            b[k] = {}
+    return b
+
+
+def _act(p) -> dict:
+    return _d(getattr(p, "action", None))
+
+
+# --- 1. nothing changed ------------------------------------------------------------------
+
+def _none(r: dict, *keys) -> bool:
+    """Every field was sent and is 0 or an empty list (Lua writes an empty table as {} or [])."""
+    return all(k in r and not isinstance(r[k], bool) and r[k] in (0, [], {}) for k in keys)
+
+
+def _ban(a, r):
+    # a ban let go for want of better food ("short") sends `lifted`, not `banned`
+    return _none(r, "lifted") if r.get("short") is True else _none(r, "banned")
+
+
+# action type -> did this ok answer say that nothing changed?
+NO_CHANGE = {
+    "kitchen_cheap": _ban,
+    "kitchen_drinks": _ban,
+    "kitchen_fat": _ban,
+    "seed_reserve": lambda a, r: _none(r, "banned", "lifted"),
+    "set_farm_crops": lambda a, r: _none(r, "changed"),
+    "recreation": lambda a, r: _none(r, "added", "released"),
+    "give_trinkets": lambda a, r: _none(r, "given"),
+    "paint_traffic": lambda a, r: a.get("audit") is True and _none(r, "repainted"),
+    "prioritize_dig": lambda a, r: r.get("already") is True and _none(r, "tiles", "renewed"),
+    "free_dig_jobs": lambda a, r: _none(r, "freed", "renewed"),
+    "assign_labor": lambda a, r: _none(r, "assigned", "repaired"),
+    # (`placed` is only sent when a room was placed: ai-homes.lua)
+    "house_dwarves": lambda a, r: _none(r, "housed", "freed", "merged", "upgraded") and not r.get("placed"),
+    # the switch still stands the other way: asking again at once does no more
+    "tool": lambda a, r: isinstance(r.get("enabled"), bool) and r["enabled"] is not a.get("enabled"),
+}
+# the longest hold, real seconds, where something may turn up that no input shows
+NOOP_CAP_S = {"recreation": 600, "prioritize_dig": 600, "free_dig_jobs": 600, "assign_labor": 300,
+              "set_farm_crops": 120, "house_dwarves": 600, "give_trinkets": 600, "tool": 600}
+# (review) the bridge lets its cheap-food ban go when the worthier food falls under `keep`: a store
+# that is not at least this many times `keep` (or not told) is looked at again after the first hold
+KEPT_MARGIN = 3
+# dwarves inside the recreation burrow are let out by the same call: never held longer
+RECREATION_MEMBER_DAYS = 5
+# what names the object of a request; a change to it makes every hold on it void
+_OBJECT = ("project_id", "job", "name")
+# parameters that are part of the request (amounts such as keep, max, count are not)
+_PARAMS = ("ban", "lift", "drink", "thread", "variety", "audit", "unhappy", "shields", "priority", "house",
+           "place", "upgrade", "enabled")
+
+
+def exempt(p) -> bool:
+    """Never held for "nothing changed": danger's own rules, whatever they send,
+    and every step that only lets go."""
+    import planner_refusal_streak as rs
+    from planner_core_refusals import is_release
+    a = _act(p)
+    rule = str(getattr(p, "rule", "") or "")
+    return (rule in EMERGENCY or rs.critical(p) or rule in rs.TRANSIENT_RULES
+            or (a.get("type") == "assign_labor" and rule != "labor")      # the care rules' own hands
+            or a.get("type") in rs.TRANSIENT_ACTIONS
+            or _hc.rule_class(rule) == _hc.DEFENCE or is_release(a) or a.get("ban") is False
+            or a.get("urgent") is True or a.get("drink") is True)
+
+
+def _object(a: dict) -> str:
+    return ":".join([str(a.get("type"))] + [str(a[k]) for k in _OBJECT if a.get(k) is not None])
+
+
+def request_key(a: dict) -> str:
+    """The object, then a digest of what is asked of it. Amounts aside; the places
+    asked for friends and soldiers count as asked or not."""
+    ask = {k: a[k] for k in _PARAMS if a.get(k) is not None}
+    if isinstance(ask.get("ban"), list):
+        ask["ban"] = sorted(map(str, ask["ban"]))
+    if isinstance(ask.get("lift"), list):
+        ask["lift"] = sorted(map(str, ask["lift"]))
+    if a.get("type") == "recreation":
+        ask.update({k: True for k in ("friends", "soldiers") if a.get(k)})
+    raw = json.dumps(ask, sort_keys=True, default=str)
+    return f"{_object(a)}|{hashlib.sha1(raw.encode()).hexdigest()[:6]}"
+
+
+def _inputs(a: dict, s) -> dict:
+    """What the answer rests on, as far as the report shows it. An unknown one is left out."""
+    s = _d(s)
+    t = a.get("type")
+    out = {"v": s.get("bridge_version")}
+    b = _d(s.get("buildings"))
+    if t in ("kitchen_cheap", "kitchen_drinks", "kitchen_fat"):
+        out["kitchens"] = _d(b.get("workshops")).get("Kitchen")
+    elif t in ("recreation", "assign_labor", "house_dwarves"):
+        out["adults"] = _d(s.get("dwarves")).get("adults")
+    elif t == "set_farm_crops":
+        out["season"] = _d(s.get("date")).get("season")
+        out["plots"] = _d(s.get("farms")).get("plots")
+    elif t in ("prioritize_dig", "free_dig_jobs"):
+        for p in _l(_d(s.get("projects")).get("open")):
+            if isinstance(p, dict) and p.get("id") == a.get("project_id"):
+                out["dug"] = _d(p.get("dig")).get("dug")
+    return {k: v for k, v in out.items() if isinstance(v, (int, str)) and not isinstance(v, bool)}
+
+
+def _same_inputs(old, new) -> bool:
+    """An input that came or went unknown counts as changed: asked again."""
+    return _d(old) == _d(new)
+
+
+def _thin(a: dict, r: dict) -> bool:
+    if a.get("type") != "kitchen_cheap" or r.get("short") is True:
+        return False
+    kept, keep = r.get("kept"), a.get("keep")
+    return not (isinstance(kept, int) and isinstance(keep, int) and kept >= KEPT_MARGIN * keep)
+
+
+def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
+    """An answer read: "none" (nothing changed, held), "changed", or None (not one of ours)."""
+    a, r = _act(p), _d(r)
+    said = NO_CHANGE.get(a.get("type"))
+    if memory is None or not switched_on(memory, cfg) or said is None or r.get("ok") is not True or a.get("dry_run") or r.get("dry_run"):
+        return None
+    holds = book(memory)["noop"]
+    if exempt(p) or not said(a, r):
+        obj = _object(a) + "|"
+        for k in [k for k in holds if k.startswith(obj)]:
+            del holds[k]
+        return "changed"
+    wall = wall_now(state)
+    key, inputs = request_key(a), _inputs(a, state)
+    old = _d(holds.get(key))
+    again = (old and _same_inputs(old.get("f"), inputs) and int(old.get("at") or 0) <= now
+             and 0 <= wall - float(old.get("w") or 0) < FORGET_S)
+    n = min(int(old.get("n") or 0) + 1, 20) if again else 1
+    most = min(float(cfg_of(cfg, "upkeep_noop_max_s")), NOOP_CAP_S.get(a["type"], float("inf")))
+    if _thin(a, r):
+        most = min(most, float(cfg_of(cfg, "upkeep_noop_first_s")))
+    rec = {"n": n, "at": now, "w": int(wall), "s": int(min(most, float(cfg_of(cfg, "upkeep_noop_first_s")) * 2 ** (n - 1)))}
+    if inputs:
+        rec["f"] = inputs
+    if a["type"] == "recreation" and r.get("members") != 0:     # someone inside, or unknown
+        rec["d"] = RECREATION_MEMBER_DAYS
+    holds[key] = rec
+    for k in sorted(holds, key=lambda k: holds[k].get("w", 0))[:-NOOP_KEEP]:
+        del holds[k]
+    return "none"
+
+
+def noop_held(memory, p, state, cfg=None) -> str | None:
+    """Why p is not sent again yet, or None. (No countdown in the words: the held
+    lines are printed when they change.)"""
+    a = _act(p)
+    if memory is None or not on(cfg) or a.get("type") not in NO_CHANGE or exempt(p):
+        return None
+    holds, key = book(memory)["noop"], request_key(a)
+    rec = holds.get(key)
+    if not isinstance(rec, dict):
+        return None
+    if not _same_inputs(rec.get("f"), _inputs(a, state)):
+        del holds[key]                  # over for good, also when the input changes back
+        return None
+    now, gone = abs_tick(state), wall_now(state) - float(rec.get("w") or 0)
+    if (now < int(rec.get("at") or 0) or not 0 <= gone < float(rec.get("s") or 0)
+            or (rec.get("d") and now - int(rec.get("at") or 0) >= rec["d"] * TICKS_PER_DAY)):
+        return None
+    return (f"{p.rule}: {str(a['type']).replace('_', ' ')} changed nothing last time (x{rec.get('n')}); "
+            "asked again when its inputs change or after a while")
+
+
+# --- 2 and 3. lanes and ageing -----------------------------------------------------------
+
+def is_upkeep(p) -> bool:
+    a = _act(p)
+    return (a.get("type") in UPKEEP_ACTIONS and p.priority >= AGE_FLOOR and not limit_exempt(p.rule)
+            and not exempt(p))
+
+
+def lane(p) -> str:
+    return "upkeep" if is_upkeep(p) else _hc.step_class(p)
+
+
+def waited(memory, key: str, wall: float) -> float:
+    """Real seconds this step has been held by the limit (0: it is not waiting)."""
+    v = book(memory)["wait"].get(key)
+    if not (isinstance(v, list) and len(v) == 2) or not 0 <= wall - v[1] <= WAIT_GAP_S:
+        return 0.0
+    return max(0.0, wall - v[0])
+
+
+class Slots:
+    """One cycle's action slots (planner_select.select)."""
+
+    def __init__(self, memory, state, cfg, key_of):
+        self.memory, self.cfg, self.key_of = memory, cfg, key_of
+        self.on = on(cfg)
+        self.wall = wall_now(state)
+        self.ordinary = self.upkeep = 0
+        self.extra = False
+        if not self.on:
+            if memory is not None:
+                book(memory)["off"] = True         # for the callers that have no cfg (switched_on)
+            return
+        b = book(memory)
+        b.pop("off", None)
+        now = abs_tick(state) if _d(state).get("date") else None
+        if now is not None:
+            if now < int(b.get("tick") or 0):      # an older save: nothing has waited in it
+                b["wait"].clear()
+            b["tick"] = now
+
+    def _upkeep_room(self, limit: int) -> int:
+        limit = min(limit, int(self.cfg["max_actions_per_cycle"]))      # a crisis' extra slots are recovery's
+        return max(0, int(cfg_of(self.cfg, "upkeep_slots"))) + max(0, limit - self.ordinary) if limit > 0 else 0
+
+    def _wait(self, p) -> float:
+        return 0.0 if limit_exempt(p.rule) else waited(self.memory, str(self.key_of(p)), self.wall)
+
+    def order(self, proposals: list, prio) -> list:
+        """The proposals in the order they are looked at. Without waits: by priority, as
+        ever, the upkeep last."""
+        base = sorted(proposals, key=prio)
+        if not self.on:
+            return base
+        step = max(1.0, float(cfg_of(self.cfg, "upkeep_age_s")))
+        lanes: dict = {}
+        for p in base:
+            lanes.setdefault(lane(p), []).append(p)
+
+        def rank(p):
+            own, w = prio(p), self._wait(p)
+            up = own if own <= AGE_FLOOR or not w else max(AGE_FLOOR, own - int(w // step))
+            return (up, up != own, -w)       # at one rank: its own first, then the longest wait
+        queues = {k: iter(sorted(v, key=rank)) for k, v in lanes.items()}
+        # each place of a class stays that class's: ageing moves nobody past another class
+        out = [next(queues[k]) for k in (lane(p) for p in base) if k != "upkeep"]
+        return out + sorted(lanes.get("upkeep", []), key=lambda p: (-self._wait(p), prio(p)))
+
+    def full(self, p, limit: int, waits: bool = True) -> bool:
+        """No slot for p this cycle. Its wait is booked, unless something else holds it too (waits False)."""
+        if limit_exempt(p.rule):
+            return False
+        used = self.ordinary + (self.upkeep if not self.on else 0)
+        if self.on and is_upkeep(p):
+            full = self.upkeep >= self._upkeep_room(limit)
+        else:
+            full = used >= limit
+        if not full or not self.on:
+            return full
+        if (limit > 0 and not self.extra
+                and self._wait(p) >= float(cfg_of(self.cfg, "upkeep_overdue_s"))):
+            return False
+        if not waits:
+            return True
+        waits = book(self.memory)["wait"]
+        key = str(self.key_of(p))
+        first = self.wall - waited(self.memory, key, self.wall)
+        waits[key] = [int(first), int(self.wall)]
+        return True
+
+    def take(self, p, limit: int) -> None:
+        if limit_exempt(p.rule):
+            return
+        if self.on and is_upkeep(p):
+            if self.upkeep >= self._upkeep_room(limit):
+                self.extra = True
+            self.upkeep += 1
+        elif self.on and self.ordinary >= limit:
+            self.extra = True
+        else:
+            self.ordinary += 1
+        if self.on:
+            book(self.memory)["wait"].pop(str(self.key_of(p)), None)
+
+    def close(self) -> None:
+        """The waits that ended are dropped; the newest go first when there are too many."""
+        if not self.on:
+            return
+        waits = book(self.memory)["wait"]
+        for k in [k for k in waits if not waited(self.memory, k, self.wall) and _l(waits[k])[1:] != [int(self.wall)]]:
+            del waits[k]
+        for k in sorted(waits, key=lambda k: waits[k][0])[WAIT_KEEP:]:
+            del waits[k]

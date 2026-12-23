@@ -51,7 +51,7 @@ def _():
     with tempfile.TemporaryDirectory() as d:
         f, log = _fort(Path(d))
         dg = RD.digest(f, log, since=datetime(2026, 11, 29, 21, 0))
-        assert dg["deaths"]["thirst"] == 1 and dg["deaths"]["great_beast"] == 1 and sum(dg["deaths"].values()) == 2
+        assert dg["deaths"]["thirst_inside"] == 1 and dg["deaths"]["great_beast"] == 1 and sum(dg["deaths"].values()) == 2
         assert dg["refused"] == [{"rule": "traps", "why": "no free floor # tiles", "n": 3}], dg["refused"]
         assert dg["loops"][0]["rule"] == "artifact_display" and dg["loops"][0]["max_per_hour"] == 12
         assert len(dg["quiet"]) == 1 and dg["quiet"][0].startswith("quiet rule: 0 bolts")
@@ -78,9 +78,9 @@ def _():
                 {"time": "2026-11-29T23:11:51", "kind": "event", "event": kulet}]
         (f / "journal.jsonl").write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
         dg = RD.digest(f, since=datetime(2026, 11, 29, 23, 11, 30))     # the beast's death before the window
-        assert dg["deaths"]["great_beast"] == 1 and dg["deaths"]["other"] == 0, dg["deaths"]
+        assert dg["deaths"]["great_beast"] == 1 and dg["deaths"]["unknown"] == 0, dg["deaths"]
         assert dg["killers"] == [{"class": "great_beast", "killer": "SUFFOCATE by The Acrid Beaches", "n": 1}]
-        assert dg["death_class_version"] == 2 and "(death_class v2)" in RD.markdown(dg)
+        assert dg["death_class_version"] == 3 and "(death_class v3)" in RD.markdown(dg)
         old = RD.digest(f, version=1)
         assert old["deaths"]["other"] == 1 and old["deaths"]["great_beast"] == 0
 

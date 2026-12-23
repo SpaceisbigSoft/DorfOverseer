@@ -248,6 +248,7 @@ def _():
     clash = ONE.replace('"name": "one"', '"name": "dup"').replace('"one_on"', '"dup_on"')
     over = 'FEATURE = {"name": "over", "config": {"drink_per_dwarf": 1, "over_on": True}, "classes": {"gates": "expansion"},' \
            ' "words": {"work_order": "x"}, "sections": {"dwarves": {}}, "emergency": ["build"]}'
+    features.reset(names=())               # the base alone: the real files' keys aren't there beside the dummies
     before = snap()
     with dummies(("bad", "one", "two", "dup", "over", "none", "gone"), bad="import nosuch_module\n", one=ONE, two=two,
                  dup=clash, over=over, none="X = 1\n", typo="FEATURE = {'name': 'typo'}\n") as d:
@@ -344,6 +345,98 @@ def _():
                     "assert PLANNER_CONFIG['late_on'] is True and not features.ERRORS, features.ERRORS\n")
             r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
             assert r.returncode == 0, (first, r.stderr[-600:])
+
+
+FAILS = '''
+from planner_core import Proposal
+GOT = []
+def shut(s, ctx, proposals, notes):
+    proposals.append(Proposal("bk_r", {"type": "bk_a", "on": True}, "the alarm", 0))
+def lower(s, ctx, proposals, notes):
+    for p in proposals:
+        if p.rule == "bk_r":
+            p.action["on"], p.priority = False, 9
+    proposals.append(Proposal("bk_r", {"type": "bk_a", "n": 2}, "its own step, made before it failed", 1))
+    del proposals[0]
+    s["no such section"]["x"]
+def empty(s, ctx, proposals, notes):
+    proposals.append(Proposal("bk_r", {}, "no type", 0))
+    proposals.append(Proposal("bk_r", {"type": "bk_a", "n": 3}, None, 0))
+def rec(action, reply, memory, now):
+    GOT.append(reply["ok"])
+FEATURE = {"name": "bk", "rules": [("safety", shut), ("STAGE", lower), ("late", empty)],
+           "classes": {"bk_r": "defence", "bk_a": "defence"}, "record": rec}
+'''
+
+
+@test("a rule that fails half way: the others' steps are as they were (a changed one, a dropped one); a filter's own go too")
+def _():
+    features.reset(names=())
+    bare = len(plan(state(), Memory())[0])
+    for stage, mine in (("filter", [None]), ("late", [None, 2])):
+        with dummies(("bk",), bk=FAILS.replace("STAGE", stage)):
+            assert not features.ERRORS, features.ERRORS
+            m = Memory()
+            props, notes = plan(state(), m)
+            got = [p for p in props if p.rule == "bk_r"]
+            assert [p.action.get("n") for p in got] == mine, (stage, [vars(p) for p in got])
+            assert got[0].action["on"] is True and got[0].priority == 0, vars(got[0])
+            assert len(props) == bare + len(mine)
+            assert [n for n in notes if n.startswith("rule feature_bk_lower failed (KeyError")], notes
+            # a step without an action type or a reason never reaches the dispatch
+            assert [n for n in notes if n.startswith("rule feature_bk_empty failed (2 thing(s)")], notes
+            # an answer without "ok" is unknown (None), and the hook can read it
+            record([(got[0], {"error": "incomplete"}), (got[0], {"ok": True}), (got[0], {"ok": "?"})], state(), m)
+            assert sys.modules["features.f_bk"].GOT == [None, True, None]
+        features.reset(names=())
+
+
+@test("a base rule gains no exemption through a feature, whatever class it repeats; a merge that fails changes nothing")
+def _():
+    rule = next(r for r in sorted(H.RULE_CLASS) if r not in base.NO_COOLDOWN and r not in base.LIMIT_EXEMPT
+                and r not in features.ADDED.get("classes", {}))
+    for table in ("no_cooldown", "limit_exempt", "emergency"):
+        got = features.check("x", {"name": "x", "classes": {rule: H.RULE_CLASS[rule]}, table: [rule]})
+        assert any("is a base rule" in b for b in got), (table, got)
+    src = '''
+class R:
+    __name__ = None
+    def __call__(self, s, ctx, proposals, notes):
+        raise ValueError("x")
+FEATURE = {"name": "x", "config": {"x_on": True}, "rules": [("late", R())], "classes": {"x_r": "survival"},
+           "no_cooldown": ["x_r"]}
+'''
+    with dummies(("x",), x=src):
+        assert not features.ERRORS and "x_r" in base.NO_COOLDOWN
+        assert any("rule feature_x_rule failed" in n for n in plan(state(), Memory())[1])
+    real, features._rule = features._rule, lambda *a: 1 / 0
+    try:
+        with dummies(("x",), x=src):
+            assert "x" in features.ERRORS and "x_on" not in CFG and "x_r" not in base.NO_COOLDOWN
+            assert "x_r" not in H.RULE_CLASS
+            features._rule = real                    # before the real files are loaded again
+    finally:
+        features._rule = real
+
+
+@test("a NaN in a feature's memory is no JSON: the last good copy is saved")
+def _():
+    m = Memory()
+    m.ext = {"one": {"a": 1.5}}
+    m.to_dict()
+    m.ext["one"]["a"] = float("nan")
+    assert m.to_dict()["ext"] == {"one": {"a": 1.5}}
+
+
+@test("a feature's switch can't differ between note_cycle's config and the plan's: effective_config never touches it")
+def _():
+    from planner_core import effective_config
+    import calibrate
+    with dummies(("one",), one=ONE):
+        assert "one_on" not in planner.ADJUST_BOUNDS
+        m = Memory()
+        cfg = effective_config({"one_on": 0, "drink_per_dwarf": 9}, calibration=calibrate.values(m))
+        assert cfg["one_on"] is CFG["one_on"] is True and cfg["drink_per_dwarf"] == 9
 
 
 if __name__ == "__main__":

@@ -424,7 +424,17 @@ def _migrants_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
     if int(mig.get("queued") or 0) > 0:
         notes.append(f"the fort is {who}: a migrant wave is on its way (DF's events)")
         return
+    # (0.106) after the caravan from home has gone, not before (A and F, 251:
+    # called with it still here, nobody came; the next call brought a wave)
+    import planner_migrant_calls as CALLS
+    out = _d(getattr(memory, "outside", None))
+    ok, wait_why = CALLS.call_window(out, now, cfg)
+    if not ok:
+        notes.append(f"the fort is {who}: no newcomer in {days} days; {wait_why}")
+        return
     calls = [t for t in _l(rec.get("calls")) if isinstance(t, int) and (not isinstance(rise, int) or t > rise)]
+    if CALLS.enabled(cfg) and isinstance(out.get("own_left"), int):
+        calls = [t for t in calls if t > out["own_left"]]       # a call before it left is no failed one
     if len(calls) >= int(_c(cfg, "recovery_migrants_max_calls")):
         ask_player(notes, f"the fort is {who} ({pop} dwarves): no newcomer in {days} days and {len(calls)} migrant "
                           "waves called brought nobody; DF sends migrants by the wealth the fort created (reported "

@@ -49,6 +49,7 @@ from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, Proposal, abs_tick, ask
 __all__ = ["note_outside", "stuck_caravans", "gone_caravans", "drought_cause", "_drought_rule",
            "note_caravan_try"]
 
+import planner_migrant_calls as CALLS      # (0.106) a wave is called after the own caravan has gone
 from util import conf_lookup as _c  # noqa: E402  (r6 c2) was a copy here
 
 
@@ -115,6 +116,7 @@ def note_outside(s: dict, memory, cfg: dict) -> dict:
     if isinstance(lf, int) and lf != o.get("free_seen") and lf <= now:
         o["free_seen"] = lf
         _book_try_seen(o, lf, cfg)
+    CALLS.note_calls(o, s, memory, cfg, now)
     # the drought (no wave h9_drought_days) and its cause, for the rule and the digest
     start = max(x for x in (o.get("first"), o.get("last_wave")) if isinstance(x, int))
     mode, _n = growth_mode(s, cfg) if isinstance(s.get("settings"), dict) else ("target", None)
@@ -377,7 +379,8 @@ def _drought_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     wait = int(_c(cfg, "h9_drought_days")) * TICKS_PER_DAY
     stuck = stuck_caravans(s, memory, cfg)
     gone = gone_caravans(s, memory, cfg)
-    if now - start < wait and not stuck and not gone:
+    due = CALLS.call_due(o, now, cfg)             # (0.106) the caravan has gone home: a wave is worth calling
+    if now - start < wait and not stuck and not gone and not due:
         return
     days = (now - start) // TICKS_PER_DAY
     kind, words, player = drought_cause(s, memory, cfg)
@@ -393,7 +396,7 @@ def _drought_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
     if stuck or gone:
         _caravan_step(s, memory, cfg, stuck, gone, proposals, notes)
         return
-    if not drought or kind != "unknown":
+    if not (drought or due) or kind != "unknown":
         return
     # nothing the AI can see in the way: a wave called, unless the recovery
     # calls them (a fallen or stalled fort): never two callers
@@ -413,6 +416,17 @@ def _drought_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         notes.append("a migrant wave is on its way (DF's events)")
         return
     calls = [t for t in _l(o.get("calls")) if isinstance(t, int) and t >= start]
+    if CALLS.enabled(cfg) and (o.get("own_here") or isinstance(o.get("own_left"), int)):
+        # (0.106) paced by the caravans, not by the season: the nine calls of
+        # 251 made before the autumn caravan had left brought nobody
+        ok, why = CALLS.call_window(o, now, cfg)
+        if not ok:
+            notes.append(f"no migrants in {days} days: {why}")
+            return
+        proposals.append(Proposal("migrant_call", {"type": "call_migrants"},
+                                  f"no migrants in {days} days and the caravan from home has gone back with word of "
+                                  f"the fort: call a wave (DFHack's {mig.get('force')} Migrants)", 6))
+        return
     if len(calls) >= int(_c(cfg, "h9_drought_max_calls")):
         notes.append(f"no migrants in {days} days and {len(calls)} wave(s) called brought nobody: the AI stops "
                      "calling; the fort grows by its births and goes on with what it has")
