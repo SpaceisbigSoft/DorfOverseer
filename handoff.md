@@ -1,6 +1,6 @@
 # DF AI Overseer: Handoff
 
-23 Dec 2026 (11:35) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
+23 Dec 2026 (11:25) · @Scott · the one doc to carry between chats: what this is, the plan, how to work, where things live and where to start. History and long lists live in local files (see "Files kept outside this note").
 
 ## Standing instructions
 
@@ -21,7 +21,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (23 Dec, 11:35):** nothing runs. The "before" run on 0.105.152 (02:45, War-hold) lasted 57 minutes: the PC blue-screened about 03:42 (0x0A), seconds after a 28-worker test run was started on top of the six games. In it: 0 citizen deaths, no revives, forts at 11-21 dwarves near the end of year one; no enemy to speak of, so it says nothing about deaths. The update itself is built and merged in three steps on branches, never yet run in a game. The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
+**Where it stands (23 Dec, 11:25):** nothing runs. The "before" run on 0.105.152 (02:45, War-hold) lasted 57 minutes: the PC blue-screened about 03:42 (0x0A), seconds after a 28-worker test run was started on top of the six games. In it: 0 citizen deaths, no revives, forts at 11-21 dwarves near the end of year one; no enemy to speak of, so it says nothing about deaths. The update itself is built and merged in three steps on branches, never yet run in a game. The 5 Dec run (0.105.150, ~6.4 h) had **32 citizen deaths** (A 0, B 4, C 9, D 2, E 1, F 16; earlier notes said 65: a tool counted them twice), by weres, great beasts, dwarves shut outside and failed moods; never sieges (none has come).
 
 **Latest version delivered: 0.105.152** (`2cde1ab`, in all six folders). **Built, waiting for delivery: 0.106.0** (branch `dev-0.106`), then **0.107.0** (`dev-0.107`), **0.108.0** (`dev-0.108`).
 
@@ -167,11 +167,11 @@ In the local log folder (`C:\Users\skulr\Documents\Claude Project Creation Logs\
 Inside the project folder: `DF-AI\docs\` (code-level design notes: building, military, culture, controls, testing, local-planner) and `DF-AI\logs\` (run logs, season reports, soak report).
 
 ## Starting the next step
-**START HERE (23 Dec, 11:35).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
+**START HERE (23 Dec, 11:25).** Nothing runs. **Never run the full test suite on the PC while the forts run** (the 03:42 blue screen; 19 since 22 Nov, CPU undervolt -0.180 V and RAM at 7000: the PC is not stable under full load). Full suites in the cloud (`python3 tests/run_all.py -j 2`) or on the PC with the forts stopped.
 
 **In order:**
 1. The saves are whole (A, B checked: `autosave 3` of 03:42; C-F's folders not looked at; `autosave 2` of 03:24 is the fallback). Five `memory.json` copies in `logs\forts` are zeroed by the crash; the save holds the real one. The 0.105.152 Stop was never seen.
-2. **0.106.0:** every test file passed in the cloud on `3d9e34f` (23 Dec 11:33). Squash to `main`, `release` with the forts stopped, `skip_tests` (his Windows Hello approval). Check that the new `brain/features` folder arrives (`verify`) and `selftest --dry-all` runs with the games up.
+2. **0.106.0:** every test file passed in the cloud on `3d9e34f` (23 Dec 11:24). Squash to `main`, `release` with the forts stopped, `skip_tests` (his Windows Hello approval). Check that the new `brain/features` folder arrives (`verify`) and `selftest --dry-all` runs with the games up.
 3. **The launchers** (stop all first): copy `tools/launch` keepers-common.ps1, start-one-keeper.ps1, start-keepers.ps1, keeper-watchdog.ps1, install-watchdog-task.ps1 and the .bat files to `Documents`, in that order. The watchdog only after that, on his word.
 4. **Smoke test, then staged dangers** on marked copies: `python brain\scenario_bench.py list`; first plan: smoke, goblins, stranded, mood, were_inside, beasts. Never on a real fort.
 5. A run of 6-8 h on 0.106.0, read against tonight's; then 0.107.0, then 0.108.0 the same way. For an A/A run set `seasons_on` false.
