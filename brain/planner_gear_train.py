@@ -21,7 +21,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import Proposal, abs_tick
 from planner_gear_state import (MONTH, ai_squad_ids, armed_of, gear_mem, in_uniform, is_off, is_ready, note_rest,
-                                ready_rests, rest_routine, resting, routine_named)
+                                off_orders, ready_rests, rest_routine, resting, routine_named)
 from planner_military_squads import _training_rotation, idle_hands
 
 __all__ = ["train_rules", "keep_one_ready"]
@@ -70,7 +70,9 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
     now = abs_tick(s)
     manned = [q for q in squads if (q.get("members") or 0) > 0]
     mine = ai_squad_ids(memory, squads)
-    rested, trained = memory.squads_rested, memory.squads_trained
+    # (the list itself is the memory's: a copy with the AI's off duty orders whose answer was lost)
+    booked, trained = memory.squads_rested, memory.squads_trained
+    rested = list(booked) + [i for i in sorted(off_orders(memory)) if i not in booked]
     ready = ready_rests(memory)                        # the AI's own rests on Ready: {squad: since}
 
     def players(q):              # the AI trained it and the player sent it off duty: his call
@@ -105,7 +107,7 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
             memory.squads_rested = list(rested) + [i for i in ready if i not in rested]
             rotating = _training_rotation(s, memory, view, train_to, rest, cfg, proposals)
         finally:
-            memory.squads_rested = rested
+            memory.squads_rested = booked
     if mil <= -50:
         # a peaceful fort puts nobody on training, but one armed squad stands in uniform
         need = int(cfg.get("min_squad_to_fight", 3))
