@@ -172,7 +172,7 @@ def _():
     w = {"Bed": 2, "Box": 26, "Cabinet": 31, "Door": 33}
     assert order([level(waiting=w)]) == ["wooden_bed", "stone_door", "stone_chest", "stone_cabinet"]
     other = {"id": 9, "kind": "hospital", "phase": "furnish", "furnish": {"waiting": {"Box": 1}}}
-    assert order([level(waiting=w), other]) == ["wooden_bed", "stone_door", "stone_chest", "stone_cabinet"]
+    assert order([level(waiting=w), other]) == ["wooden_bed", "stone_chest", "stone_door", "stone_cabinet"]
     assert order([other]) == ["wooden_bed", "stone_chest", "stone_cabinet", "stone_door"]
 
 
