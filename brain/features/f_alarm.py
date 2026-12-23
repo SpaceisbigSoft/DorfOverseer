@@ -18,7 +18,7 @@ alarm had come down at the end of the old hold (planner_alarm._rehold).
 
 memory.ext["alarm"]:
   cand  this cycle's enemies, for the raise that may follow
-  up    {t, w, cause, why, foes: {id: [name, fate]}, blind, clear: {w, n}, work}
+  up    {t, w, cause, why, raiser, foes: {id: [name, fate]}, blind, clear: {w, n}, work}
   log   the last raises: {t, cause, by, off_t, off_why, fates}
   out   journal lines not written yet
 """
@@ -44,6 +44,7 @@ CONFIG = {
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
 }
 GONE = ("dead", "caged", "left")
+SIGN = {"others_on_map": "threats", "hazards": "berserk", "threats": "thieves", "alarm_foes": "n"}   # always written
 FOES_MAX = 40                          # the bridge watches this many
 LOG_KEEP = 6
 
@@ -68,11 +69,15 @@ def _ext(memory, create=False) -> dict:
 
 
 def _unread(s: dict, *sections) -> str:
-    """The first of these sections not read this cycle ("" if all were)."""
+    """The first of these sections not read this cycle ("" if all were): failed,
+    or not in the report (normalize puts an empty default for a missing one, so
+    hazards and threats must hold what the bridge always writes in them)."""
     err = _d(s.get("_errors"))
     for k in sections:
         v = s.get(k)
-        if k in err or (isinstance(v, dict) and v.get("error")):
+        if k in err or not isinstance(v, bool if k == "civ_alert" else dict):
+            return k
+        if k != "civ_alert" and (v.get("error") or SIGN.get(k, "n") not in v):
             return k
     return ""
 
@@ -155,9 +160,13 @@ def _still(up: dict) -> str:
 
 def note_cycle(s: dict, memory, cfg: dict) -> None:
     """Each cycle before planning: who is about, and what became of them."""
-    if memory is None or "civ_alert" in _d(s.get("_errors")):
+    if memory is None:
         return
     e = _ext(memory, create=True)
+    if _unread(s, "civ_alert"):              # up or down isn't known: its enemies kept, the clear reports counted anew
+        _d(e.get("up")).pop("clear", None)
+        e.pop("cand", None)
+        return
     read = not _unread(s, "others_on_map") and isinstance(s.get("others_on_map"), dict)
     now = enemies_now(s, cfg) if read else {"reach": [], "named": [], "blind": True}
     up = e.get("up") if isinstance(e.get("up"), dict) else None
@@ -196,7 +205,7 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
     if not _c(cfg, "alarm_on") or s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False) \
             or not isinstance(up, dict):
         return False, ""
-    if not up.get("foes"):
+    if not up.get("raiser"):
         return False, ""                     # raised for no enemy it could name: the long hold
     if up.get("blind"):
         return False, "not every enemy could be told apart"
@@ -236,6 +245,7 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None) -> None:
     if cause != "reach" and not by:
         reach = []                           # raised for something no id stands for: never over on facts
     _add(up, by + reach)
+    up["raiser"] = bool(up["foes"])          # an enemy that only came later is no raiser (a fire's alarm)
     e["up"] = up
     rows = (by or reach)[:4]
     e["log"] = (_l(e.get("log")) + [{"t": now, "cause": cause, "by": [[r["id"], r["name"][:30]] for r in rows[:3]]}])[-LOG_KEEP:]
@@ -299,11 +309,10 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     last, drawn = up.get("work"), sup.get("tick")
     if _int(last) and 0 <= now - last < TICKS_PER_DAY and not (_int(drawn) and drawn > last):
         return
-    proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles"),
-                                             "drink_outside": dry},
+    proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles")},
                               f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens "
                               "and stores under the roof are let into the shelter, so eating, brewing and cooking go on"
-                              + (" (and the drink lying outside: the shelter holds none)" if dry else ""), 1))
+                              + (" (the shelter holds no drink)" if dry else ""), 1))
 
 
 def record(action: dict, reply, memory, now) -> None:

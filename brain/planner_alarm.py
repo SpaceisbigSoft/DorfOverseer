@@ -261,10 +261,10 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
     # (0.106) an alarm that came down early (its enemies gone) is held down as
     # long as if it had stood its `alarm_off_hold_s`: no shorter protection
-    if age_s is not None and age_s >= 0 and _num(last.get("early_s")):
-        age_s -= last["early_s"]
+    if _num(last.get("facts_age")):
+        least_s += max(0, _c(cfg, "alarm_off_hold_s") - last["facts_age"])
     t_short = age_t is not None and 0 <= age_t < least_t
-    s_short = age_s is not None and (0 <= age_s or _num(last.get("early_s"))) and age_s < least_s
+    s_short = age_s is not None and 0 <= age_s < least_s
     if not t_short and not s_short:
         return ""
     ids = _reach_ids(s)
@@ -588,10 +588,10 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
         g["off_wall"] = dict(sorted(((k, v) for k, v in ow.items() if _num(v)), key=lambda kv: kv[1])[-20:])
         g["on"] = {}
         g["last_off"] = {"tick": now, "wall": float(wall) if _num(wall) else None}   # (item15) _rehold
-        # (0.106) how much sooner than the long hold (_rehold)
+        # (0.106) how long it had been up: _rehold adds what was left of the long hold
         up_s = wall - on_["wall"] if _num(wall) and _num(on_.get("wall")) else None
-        if str(reason or "").startswith(FACTS_WHY) and up_s is not None and 0 <= up_s < ALARM_CONFIG["alarm_off_hold_s"]:
-            g["last_off"]["early_s"] = ALARM_CONFIG["alarm_off_hold_s"] - up_s
+        if str(reason or "").startswith(FACTS_WHY) and up_s is not None and up_s >= 0:
+            g["last_off"]["facts_age"] = up_s
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
     if on:
