@@ -55,6 +55,11 @@ def wildlife_threats(s: dict, cfg: dict | None = None) -> list:
 # or a lone one at grips with a dwarf (the field watch's `attacking`) is more
 # than they beat (no squad: the civilians in). A lone wolf or falcon that
 # attacks nobody stays the hunting squads' (no lockdown).
+# (0.106.2) `attacking` is DF's unit.opponent, the last one the animal went for,
+# and it stays set: B (23 Dec) shut 11 dwarves in for 12 days for one Giant Hoary
+# Marmot 39 tiles from the nearest of them. A lone animal the bridge knows to be
+# neither a large predator nor agitated (`grazer`) is at grips with a dwarf only
+# within `alarm_grips_tiles` of one; anything unread counts as at grips.
 def _is_cavern(layer) -> bool:
     return str(layer or "").startswith("Cavern")
 
@@ -110,7 +115,7 @@ def wild_rows(s: dict, cfg: dict | None = None) -> list:
             continue
         r = {"id": w.get("id"), "name": w.get("name"), "animal": True, "size": w.get("size"),
              "flier": w.get("flier"), "fire_breather": w.get("fire_breather"), "invader": w.get("invader"),
-             "great_danger": w.get("great"), "attacking": w.get("attacking"), "can_reach_dwarves": True,
+             "great_danger": w.get("great"), "attacking": w.get("attacking"), "grazer": w.get("grazer"), "can_reach_dwarves": True,
              "layer": "upper_levels", "distance_to_nearest_dwarf": w.get("distance")}
         if wildlife_threat(r, cfg, any_size=True):
             add(r)
@@ -162,7 +167,13 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
     out["ratio"], out["fight"] = round(ratio, 2), win
     name = str(big[0].get("name") or "a wild animal")
     inside = [r for r in big if r.get("inside")]
-    hit = [r for r in big if r.get("attacking")]
+    lim = cfg.get("alarm_grips_tiles", 25)   # (0.106.2) f_alarm's; 0: at grips at any distance, as before
+
+    def far_grazer(r: dict) -> bool:
+        d = r.get("distance_to_nearest_dwarf")
+        return bool(lim and r.get("grazer") is True and not r.get("agitated") and r.get("why") != "hostile_wild"
+                    and _num_(d) and d > lim)
+    hit = [r for r in big if r.get("attacking") and not far_grazer(r)]
     if inside:
         why = f"{inside[0].get('name') or 'a wild animal'} inside the fort"
     elif len(big) >= int(cfg.get("wild_pack_min", 3)):

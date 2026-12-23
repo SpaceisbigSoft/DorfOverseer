@@ -325,12 +325,15 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (Oathbound, Goblin-haunted) a quarter more on the slider's number;
         # (item8) never on the defence floor (E: the floor's 31 made 39)
         by_slider_q = soldiers_wanted(s, citizens, cfg, many_idle, None, {"soldiers": 0})
-        want = max(want, min(citizens, round(by_slider_q * 1.25)))
+        extra = min(citizens, round(by_slider_q * 1.25))
+        if cfg.get("gear_guard_on", True) and not any_reach and civilian_cap(s, cfg) is not None:
+            extra = min(extra, civilian_cap(s, cfg))        # (0.106.2) this quarter stays under the cap
+        want = max(want, extra)
     base_want = want
     want = keen_lift(s, memory, cfg, want, have, citizens, bool(any_reach))      # (0.104.168) the keen in a crisis
     cap = civilian_cap(s, cfg)                                                    # (0.105.2) enough left to work
     if cap is not None and not any_reach:
-        want = min(want, cap)
+        want = min(want, max(cap, base_want) if cfg.get("gear_guard_on", True) else cap)   # (0.106.2) soldiers_wanted capped it, the danger's few and the guard past it
     # (0.102) an army bigger than the fort wants (Militarism lowered, the fort
     # shrank) gives soldiers back to work a few at a time, while all is quiet.
     # Monastery kept 49 soldiers at Militarism -60 (it wanted ~10).
@@ -365,6 +368,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         elif trim.get("note"):
             notes.append(f"{have} soldiers, the fort wants {want}: {trim['note']}")
     from planner_gear_arms import draft_pace        # (106 gear) beyond the guard, no faster than the weapons
+    from planner_draft_guard import citizen_berserk
+    # (0.106.2) the first few before the chores while an enemy can come at the dwarves
+    first_few = 1 if any_reach and have < cfg.get("guard_min_soldiers", 3) and cfg.get("gear_guard_on", True) else 3
+    # (0.106.2) a werebeast loose is no brawl among the fort's own: the guard is drafted
+    draft_berserk = citizen_berserk(s, cfg) if cfg.get("gear_guard_on", True) else berserk_now
     pace, pace_why, room = draft_pace(s, memory, cfg, rules_, citizens, squads)
     if have < want and not rules_["fill_squads"]:
         notes.append(f"{have} soldiers, the fort wants {want}: raising and filling squads is off on the Rules tab, "
@@ -374,11 +382,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (0.104.139) no new soldiers mid-fight: the losses are read from the
         # soldier count after it (refills hid them, and the beast was learned as weaker)
         notes.append(f"{have} soldiers, the fort wants {want}: the squads are filled once the fight is over")
-    elif have < want and (berserk_now or tantrums_recent(s, memory, cfg["fill_tantrum_hold_days"])):
+    elif have < want and (draft_berserk or tantrums_recent(s, memory, cfg["fill_tantrum_hold_days"])):
         # (0.104.168, review) nobody armed while a dwarf is berserk or a tantrum
         # is under way (Teacheroar's spirals: soldiers among those who killed)
         notes.append(f"{have} soldiers, the fort wants {want}: no drafting while "
-                     + ("a dwarf is berserk" if berserk_now else "tantrums are under way"))
+                     + ("a dwarf is berserk" if draft_berserk else "tantrums are under way"))
     elif have < want and pace is not None and have >= pace:
         notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
     elif have < want and arm_why and (pace is None or have >= cfg.get("guard_min_soldiers", 3)):
@@ -427,7 +435,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           f"{have} soldiers, the fort wants {want}{floor_tag}"
                                           + (f" ({want - base_want} more for the civilians who badly want to train, "
                                              "while the fort is in crisis)" if want > base_want else "")
-                                          + f": add {count} to {q.get('name') or 'a squad'}", 3))
+                                          + f": add {count} to {q.get('name') or 'a squad'}", first_few))
         elif room is not None and room[False] <= 0 and room["guard"] <= have:
             notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
         else:
@@ -451,7 +459,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             proposals.append(Proposal("squad_make", {"type": "make_squad"},
                                       (f"the fort wants {want} soldiers{floor_tag} and has no squad" if not squads else
                                        f"{have} soldiers, the fort wants {want}{floor_tag}, and every squad is full")
-                                      + ": make a squad and appoint its leader", 3))
+                                      + ": make a squad and appoint its leader", first_few))
     g = _d(mil.get("gear"))
     templates = [t for t in _l(mil.get("uniform_templates")) if isinstance(t, str)]
     if rules_["make_gear"] and templates and proposals is not None:

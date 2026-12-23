@@ -749,6 +749,24 @@ function drop_post(fort, a)
     pcall(function() a:delete() end)
 end
 
+-- (0.106.2) a holder who may never lead (werebeast-cursed, a held killer: seat_leader's
+-- bars): his office makes no squad. It was made without a leader, and nobody could be
+-- added to it (the bench, 23 Dec: the militia commander among the cursed)
+function barred_holder(histfig)
+    if histfig == nil or histfig == -1 then return false end
+    local ok, yes = pcall(function()
+        for _, u in ipairs(report_citizens(true)) do
+            if u.hist_figure_id == histfig then
+                local okw, cursed = pcall(function() return reqscript('ai-threats').were_cursed(u) end)
+                local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
+                return (okw and cursed == true) or (okk and held == true)
+            end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- (0.105.47) `opts.training`: the training squad (lua/ai-training-squad.lua):
 -- only a vacant captain's office (the militia commander stays for the
 -- fort's own guard), its leader a volunteer who badly wants to fight or
@@ -763,7 +781,8 @@ function make_squad(dry_run, txt, opts)
             for _, p in ipairs(fort.positions.own) do
                 local rank = LEAD_OFFICES[p.code]
                 if training and rank == 1 then rank = nil end
-                if p.id == a.position_id and rank and p.squad_size > 0 and (not best_rank or rank < best_rank) then
+                if p.id == a.position_id and rank and p.squad_size > 0 and (not best_rank or rank < best_rank)
+                        and not barred_holder(a.histfig) then
                     best, best_rank, best_idx, best_pos = a, rank, idx, p
                 end
             end

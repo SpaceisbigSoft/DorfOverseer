@@ -288,15 +288,24 @@ local function count_of(v, default, max)
     return n
 end
 
+-- (0.106.2) What each staged goblin gets (ai-spawn's native route makes the items
+-- by dfhack.items.createItem and puts them on by moveToInventory; the weapon is
+-- swapped for one its civilisation makes).
+GOBLIN_GEAR = {'ITEM_WEAPON_SWORD_SHORT:INORGANIC:IRON', 'ITEM_ARMOR_MAIL_SHIRT:INORGANIC:IRON'}
+
 local function goblins(a, dry)
     local n = count_of(a.count, 5, 10)
     if not n then return reject('goblins: count 1-10') end
     if a.race ~= nil and not tostring(a.race):match('^[A-Z_]+$') then return reject('goblins: a bad race') end
-    local r = reqscript('ai-military').spawn_test_threat(n, a.race or 'GOBLIN', dry)
+    local r = reqscript('ai-military').spawn_test_threat(n, a.race or 'GOBLIN', dry,
+                                                            a.equip ~= false and GOBLIN_GEAR or nil)
     if not r.ok or dry then return r end
     r.units = read_back(r.units)
     if #r.units == 0 then return {ok = false, error = 'set down, but none is on the map when read back'} end
     r.placed = #r.units
+    -- (best effort: goblins without their gear are goblins all the same, and it is told)
+    local info = type(r.spawn_info) == 'table' and r.spawn_info or {}
+    r.equipped, r.armed, r.equip_error = info.equipped == true, info.armed, info.equip_error
     return r
 end
 
@@ -304,10 +313,11 @@ end
 -- and shut in ("Llama Brute", region4): no danger to a scenario. A hidden great
 -- beast elsewhere (a cavern's) is one for the cavern scenario alone.
 local function shut_below(u)
-    local fid = try(function() return dfhack.maps.getTileBlock(u.pos).global_feature end)
-    local names = try(function() return reqscript('ai-water').layer_names() end)
-    local l = names and fid and names[fid]
-    return l ~= nil and tostring(l.name):find('Underworld') ~= nil
+    return try(function()
+        local gid = dfhack.maps.getTileBlock(u.pos.x, u.pos.y, u.pos.z).global_feature
+        local W = reqscript('ai-water')
+        return W.feature_kind(gid, W.layer_names())
+    end) == 'underworld'                       -- (not read: a danger)
 end
 
 local function danger_about(great_only)
@@ -475,6 +485,39 @@ local function were_visitor(a, dry)
     return {ok = true, units = good, name = plain_name(u), race = race, spot = pos, syndrome = syn.id}
 end
 
+-- (0.106.2) Every one of these entrances shut at once by its own levers (no dwarf
+-- sent to them: with the rest of the day's work the bench gave up on the gates
+-- first), or the first that would not be; then those shut here are opened again.
+local function shut_all(G, list)
+    local tried, bad = {}, nil
+    local was = G.GATES.pull_now
+    G.GATES.pull_now = true
+    for _, e in ipairs(list) do
+        table.insert(tried, e)
+        pcall(G.set_entrance, e, true)
+        -- (rising counts: a bridge takes some ticks)
+        local shut = #(e.equipment or {}) > 0
+        local function is_shut(g)
+            local b = df.building.find(g.id)
+            return b and (G.piece_shut and try(G.piece_shut, g, b) or piece_shut(g)) == true
+        end
+        for _, g in ipairs(e.equipment or {}) do if not is_shut(g) then shut = false end end
+        for _, g in ipairs(e.outer or {}) do if is_shut(g) then shut = true end end
+        if not shut then bad = e break end
+    end
+    if bad then for _, e in ipairs(tried) do pcall(G.set_entrance, e, false) end end
+    G.GATES.pull_now = was
+    return bad
+end
+
+local function open_all_of(G, list)
+    local was = G.GATES.pull_now
+    G.GATES.pull_now = true
+    for _, e in ipairs(list) do pcall(G.set_entrance, e, false) end
+    G.GATES.pull_now = was
+    pcall(G.gates_persist)
+end
+
 -- citizens put outside, and every surface gate shut behind them
 local function strand(a, dry)
     local n = count_of(a.count, 3, 10)
@@ -491,6 +534,9 @@ local function strand(a, dry)
         local row = kinds[e.id]
         if e.kind ~= 'cavern' then
             if not row then return reject(('entrance %s has no gate: nobody can be shut out'):format(tostring(e.id))) end
+            if e.sealed == false then
+                return reject(('the gates of entrance %s do not shut it off: nobody can be shut out'):format(tostring(e.id)))
+            end
             if row.shut ~= false then return reject(('entrance %s is shut already, or not read'):format(tostring(e.id))) end
             table.insert(shut, e)
         end
@@ -499,35 +545,55 @@ local function strand(a, dry)
     local pos, why = surface_spot()
     if not pos then return reject(why) end
     local pick, tiles = {}, reqscript('ai-spawn').spawn_tiles(pos, 3)
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
-                and outside(u.pos) == false then
-            table.insert(pick, u)
+    -- (0.106.2) those inside first; in a small fort at work outside, those out already too
+    for _, out in ipairs({false, true}) do
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do
+            if #pick < n and dfhack.units.isAdult(u) and u.military.squad_id == -1 and not u.flags1.has_mood
+                    and not u.flags1.caged and not u.flags1.chained and outside(u.pos) == out then
+                table.insert(pick, u)
+            end
         end
     end
     if #pick < n or #tiles < n then
-        return reject(('%d citizen(s) and %d tile(s) for %d'):format(#pick, #tiles, n))
+        return reject(('%d citizen(s) free to go out and %d tile(s) for %d'):format(#pick, #tiles, n))
     end
     local ids, eids = {}, {}
     for _, u in ipairs(pick) do table.insert(ids, u.id) end
     for _, e in ipairs(shut) do table.insert(eids, e.id) end
     if dry then return {ok = true, dry_run = true, units = ids, entrances = eids, spot = pos} end
+    -- the gates first: one that will not shut (a dwarf on the bridge) leaves everybody
+    -- where they are, and the bench asks again
+    local bad = shut_all(G, shut)
+    if bad then
+        pcall(G.gates_persist)
+        return reject(('entrance %s did not shut (somebody on it, or no lever for it): nobody was put out'):format(tostring(bad.id)))
+    end
     for i, u in ipairs(pick) do
         local t = tiles[i]
-        if not dfhack.units.teleport(u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
+        if not try(dfhack.units.teleport, u, xyz2pos(t.x, t.y, t.z)) or outside(u.pos) ~= true then
+            open_all_of(G, shut)
             return {ok = false, units = ids, error = ('%s could not be put outside'):format(plain_name(u))}
         end
     end
-    for _, e in ipairs(shut) do G.set_entrance(e, true) end
     pcall(G.gates_persist)
     -- (a bridge takes some ticks to rise: the bench waits to see every one shut)
     return {ok = true, units = ids, entrances = eids, spot = pos}
 end
 
+-- (the sane only, as DFHack's strangemood asks: one gone mad may keep the flag)
 local function moody()
-    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
         if u.flags1.has_mood then return u end
     end
+end
+
+-- (0.106.2) The job taken off them: true when they have none. DFHack's removeWorker
+-- answers false for all but a building's own job (Job.cpp: no holder, or a special
+-- one), so a drink, a sleep or a haul is cancelled whole: a copy's fort.
+local function drop_job(u)
+    if u.job.current_job then pcall(dfhack.job.removeWorker, u.job.current_job, 0) end
+    if u.job.current_job then pcall(dfhack.job.removeJob, u.job.current_job) end
+    return not u.job.current_job
 end
 
 local function mood(a, dry)
@@ -537,28 +603,35 @@ local function mood(a, dry)
     local m = moody()
     if m then return reject(plain_name(m) .. ' is in a mood already') end
     if dry then return {ok = true, dry_run = true, kind = kind, skill = a.skill} end
-    -- (0.106.2) strangemood takes nobody at work, and picks blindly: the first
-    -- grown citizen without a job, else one whose worker is taken off (a copy's fort)
-    local free, busy
+    -- (0.106.2) strangemood takes nobody at work, nobody twice, and not every
+    -- profession: each grown civilian in turn, those without a job first
+    local free, busy = {}, {}
     for _, c in ipairs(dfhack.units.getCitizens(true)) do
-        if dfhack.units.isAdult(c) and c.military.squad_id == -1 then
-            if not c.job.current_job then free = free or c else busy = busy or c end
+        if dfhack.units.isAdult(c) and c.military.squad_id == -1 and not c.flags1.had_mood then
+            table.insert(c.job.current_job and busy or free, c)
         end
     end
-    local who = free or busy
-    if not who then return reject('no grown citizen for a mood') end
-    if not free then pcall(dfhack.job.removeWorker, who.job.current_job, 0) end
-    if who.job.current_job then return reject(plain_name(who) .. ' keeps his job') end
-    local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
-    if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
+    for _, c in ipairs(busy) do table.insert(free, c) end
+    if #free == 0 then return reject('no grown civilian who never had a mood') end
     local before = try(function() return #df.global.world.artifacts.all end)
-    local out, rv = dfhack.run_command_silent(table.unpack(args))
-    local u = moody()
-    if rv ~= CR_OK or not u then
-        return reject('no mood began: ' .. tostring(out):gsub('%s+$', ''):sub(1, 200))
+    local last
+    for _, who in ipairs(free) do
+        if drop_job(who) then
+            local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
+            if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
+            local out, rv = dfhack.run_command_silent(table.unpack(args))
+            if who.flags1.has_mood then
+                return {ok = true, units = {who.id}, name = plain_name(who), kind = tostring(df.mood_type[who.mood]),
+                        skill = a.skill, artifacts = before}
+            end
+            last = tostring(out):gsub('%s+$', ''):sub(1, 200)
+            -- (moods off in this game's settings: true of everybody)
+            if rv == CR_OK or last:find('not enabled') or last:find('disabled') then break end
+        else
+            last = plain_name(who) .. ' keeps his job'
+        end
     end
-    return {ok = true, units = {u.id}, name = plain_name(u), kind = tostring(df.mood_type[u.mood]), skill = a.skill,
-            artifacts = before}
+    return reject('no mood began: ' .. tostring(last))
 end
 
 STAGE = {goblins = goblins, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,

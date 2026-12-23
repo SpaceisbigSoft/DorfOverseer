@@ -316,6 +316,8 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     adults = _n(_d(s.get("dwarves")).get("adults"))
     adults = citizens if adults is None else min(adults, citizens)
     floor = int(cfg.get("guard_min_soldiers", 3)) if adults >= int(cfg.get("guard_min_adults", 15)) else 0
+    from planner_draft_guard import danger_soldiers
+    floor = max(floor, danger_soldiers(s, memory, cfg, citizens)[0])     # (0.106.2) nor the few for a danger just gone
     none = {False: 0, True: 0, "guard": floor}
     if "error" not in gear and _n(gear.get("melee_given")) is None and _older_bridge(s):
         return None, "", None                         # no count to go by, and never was
