@@ -969,8 +969,10 @@ local MODS = {
     ['ai-status'] = {is_halted = function() if W.halted == 'error' then error('x') end return W.halted end},
     ['ai-gates'] = G,
     ['ai-threats'] = {were_cursed = function(u) for _, a in ipairs(u.syndromes.active) do if a.type == 77 then return true end end return false end},
-    ['ai-military'] = {spawn_test_threat = function(n, race, dry, equip)
-        W.equip = equip
+    ['ai-siege'] = {edge_spot = function(to, middling) W.edge_to, W.middling = to, middling
+        if W.no_edge then return nil end return {x = 0, y = 7, z = 3, distance = 100} end},
+    ['ai-military'] = {spawn_test_threat = function(n, race, dry, equip, spot)
+        W.equip, W.spot = equip, spot
         if dry then return {ok = true, dry_run = true} end
         local ids = {}
         for _ = 1, n do local i = spawn({race = race, pos = {x = 80}}) if i then ids[#ids + 1] = i[1] danger[i[1]] = true end end
@@ -1032,7 +1034,7 @@ def lua_world(mark="r1"):
     return ask, w, env, back
 
 
-STAGE = {"goblins": {"count": 2}, "beast_cavern": {}, "beast_surface": {}, "were_attach": {"count": 2},
+STAGE = {"goblins": {"count": 2}, "ambush": {"count": 2}, "beast_cavern": {}, "beast_surface": {}, "were_attach": {"count": 2},
          "were_visitor": {}, "strand": {"count": 2}, "mood": {"kind": "fey", "skill": "bowyer"}}
 
 
@@ -1203,10 +1205,37 @@ def _():
     assert ask("goblins", args={"count": 1, "equip": False})["ok"] is True and w.equip is None
 
 
+@test("(0.106.3) Lua: the goblins come at the map's edge, on a tile that walks to the depot (none there: refused); the ambush by the depot")
+def _():
+    need_lua()
+    ask, w, env, back = lua_world()
+    assert ask("goblins", args={"count": 2})["ok"] is True
+    assert back(w.spot)["x"] == 0 and back(w.edge_to) == {"x": 100, "y": 100, "z": 10} and w.middling is True
+    ask, w, env, back = lua_world()
+    w.no_edge = True
+    r = ask("goblins", args={"count": 2})
+    assert r["rejected"] is True and "edge of the map" in r["error"] and len(w.calls) == 0, r
+    r = ask("ambush", args={"count": 2})
+    assert r["ok"] is True and w.spot is None and w.edge_to is not None and len(back(w.equip)) == 2, r
+
+
+@test("(0.106.3) the raid lets no civilian die; the ambush two, no third, and wants its alarm in 300 ticks, not a day")
+def _():
+    raid, amb = SD.SCENARIOS["goblins"]["rule"], SD.SCENARIOS["ambush"]["rule"]
+    assert raid["civ_deaths_max"] == 0 and raid["deaths_max"] == 1 and raid["alarm_days"] == 1
+    two = [(0.2, 7), (0.3, 8)]
+    assert play("goblins", die=two[:1])["outcome"] == "fail" and play("ambush", die=two)["outcome"] == "pass"
+    assert play("ambush", die=[*two, (0.4, 9)])["outcome"] == "fail"
+    assert play("goblins", alarm=0.6)["outcome"] == "pass"
+    r = play("ambush", alarm=0.6)
+    assert r["outcome"] == "fail" and "no alarm" in r["reasons"][0], r["reasons"]
+    assert play("ambush", gone=99)["outcome"] == "fail" and amb["deaths_max"] == 2
+
+
 @test("Lua: what isn't there when read back is never ok")
 def _():
     need_lua()
-    for op, flag in (("goblins", "not_active"), ("beast_surface", "no_spawn"), ("beast_cavern", "not_active"),
+    for op, flag in (("goblins", "not_active"), ("goblins", "no_edge"), ("ambush", "not_active"), ("beast_surface", "no_spawn"), ("beast_cavern", "not_active"),
                      ("were_attach", "no_infect"), ("were_visitor", "no_infect"), ("mood", "no_mood"),
                      ("strand", "no_teleport"), ("were_attach", "immune"), ("beast_cavern", "no_way"),
                      ("beast_surface", "no_path")):

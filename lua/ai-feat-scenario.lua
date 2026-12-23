@@ -14,7 +14,7 @@
 -- reads back that the thing exists before it says ok; "dry":true says what it
 -- would do and changes nothing.
 --
--- Staging: goblins, beast_cavern, beast_surface, were_attach, were_visitor,
+-- Staging: goblins (at the map's edge), ambush (goblins 15-30 tiles from the depot), beast_cavern, beast_surface, were_attach, were_visitor,
 -- strand, mood. Reading: check, watch, fate. guard: DF's own autosave off in
 -- memory for this game (it writes over the other saves' "autosave N").
 --
@@ -293,12 +293,27 @@ end
 -- swapped for one its civilisation makes).
 GOBLIN_GEAR = {'ITEM_WEAPON_SWORD_SHORT:INORGANIC:IRON', 'ITEM_ARMOR_MAIL_SHIRT:INORGANIC:IRON'}
 
-local function goblins(a, dry)
+-- (0.106.3) at the map's edge, as DF's raids come: a tile that walks to the depot
+-- (with no depot: to the fort's way in), midway between the nearest and the farthest
+local function edge_place()
+    local dep
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do dep = b break end
+    local at = reqscript('ai-siege').edge_spot(dep and {x = dep.centerx, y = dep.centery, z = dep.z} or nil, true)
+    if not at then return nil, 'no tile at the edge of the map with a way to the ' .. (dep and 'depot' or 'fort') end
+    return at
+end
+
+local function raid(a, dry, near)
     local n = count_of(a.count, 5, 10)
     if not n then return reject('goblins: count 1-10') end
     if a.race ~= nil and not tostring(a.race):match('^[A-Z_]+$') then return reject('goblins: a bad race') end
+    local spot, why
+    if not near then
+        spot, why = edge_place()
+        if not spot then return reject(why) end
+    end
     local r = reqscript('ai-military').spawn_test_threat(n, a.race or 'GOBLIN', dry,
-                                                            a.equip ~= false and GOBLIN_GEAR or nil)
+                                                            a.equip ~= false and GOBLIN_GEAR or nil, spot)
     if not r.ok or dry then return r end
     r.units = read_back(r.units)
     if #r.units == 0 then return {ok = false, error = 'set down, but none is on the map when read back'} end
@@ -308,6 +323,9 @@ local function goblins(a, dry)
     r.equipped, r.armed, r.equip_error = info.equipped == true, info.armed, info.equip_error
     return r
 end
+
+local function goblins(a, dry) return raid(a, dry, false) end
+local function ambush(a, dry) return raid(a, dry, true) end
 
 -- (0.106.2) The Underworld's demons are on every map with adamantine, unseen
 -- and shut in ("Llama Brute", region4): no danger to a scenario. A hidden great
@@ -634,7 +652,7 @@ local function mood(a, dry)
     return reject('no mood began: ' .. tostring(last))
 end
 
-STAGE = {goblins = goblins, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
+STAGE = {goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
 -- one request {op, run, args, dry, units, ids}. Never throws.
