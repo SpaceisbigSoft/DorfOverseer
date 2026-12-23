@@ -529,6 +529,12 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
             no_shelter(s, memory, why, proposals, notes)        # (0.105.35) the AI makes one
     from planner_military_weres import loose_berserk      # (R30b) a were sealed in their cell: no squad
     berserk = [b for b in loose_berserk(s) if isinstance(b, dict) and b.get("id") is not None]
+    try:                       # (106 safety) the fort's own insane are never killed: they occupy no squad here
+        from features.f_safety import insane_ids
+        mad = insane_ids(s)
+    except Exception:  # noqa: BLE001  (the safety feature isn't there: as before)
+        mad = set()
+    berserk = [b for b in berserk if b["id"] not in mad]
     mil = _d(s.get("military"))
     if berserk:
         squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict)]

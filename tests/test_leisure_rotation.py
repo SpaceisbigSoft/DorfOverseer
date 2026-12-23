@@ -63,7 +63,7 @@ def b_fort(short: bool):
     return s, [q["id"] for q in sq]
 
 
-@test("many idle hands: every squad keeps training unless the soldiers are short of leisure; then half go off duty")
+@test("many idle hands: every squad keeps training unless the soldiers are short of leisure; then half rest (106 gear: on Ready)")
 def _():
     for short in (False, True):
         s, ids = b_fort(short)
@@ -72,7 +72,7 @@ def _():
         m.idle_avg, m.idle_hands = 0.3, True                    # B: 20-34% truly idle
         moved = {p.action["squad_id"]: p.action["routine"] for p in plan(copy.deepcopy(s), m)[0]
                  if p.rule == "train"}
-        off = [i for i, r in moved.items() if r == "Off duty"]
+        off = [i for i, r in moved.items() if r == "Ready"]
         if short:
             assert len(off) == len(ids) // 2, (short, moved)
         else:

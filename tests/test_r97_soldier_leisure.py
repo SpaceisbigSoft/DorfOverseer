@@ -180,8 +180,9 @@ def _():
 @test("many idle hands don't put every squad on training while the soldiers miss drink (company_short)")
 def _():
     import planner_military
-    src = (ROOT / "brain" / "planner_military.py").read_text(encoding="utf-8")
-    assert "not company_short(s, cfg)" in src
+    for name in ("planner_gear_train.py", "planner_military_training.py"):       # (106 gear) moved there
+        src = (ROOT / "brain" / name).read_text(encoding="utf-8")
+        assert "not company_short(s, cfg)" in src, name
     assert planner_military  # imported cleanly
 
 
