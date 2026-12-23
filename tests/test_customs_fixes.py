@@ -136,7 +136,9 @@ def _():
 def _():
     s = real("region2-0.83-y62-spring.json", GARDEN)
     m = memory(GARDEN, soil=(55, 56))
-    fish = [p for p in levels(plan(copy.deepcopy(s), m)[0]) if p.rule == "fishery"]
+    # (0.106 benches) off: this fort now wants a bench by need too, and the fishery joins that level (_fishery_rule)
+    fish = [p for p in levels(plan(copy.deepcopy(s), m, dict(PLANNER_CONFIG, benches_on=False))[0])
+            if p.rule == "fishery"]
     assert fish, "the fixture proposes a fishery"
     a = fish[0].action
     assert a["customs"] == ["field_kitchens"] and a["plan"]["elev_target"] == 55, a

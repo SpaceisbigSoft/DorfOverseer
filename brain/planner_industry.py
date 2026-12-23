@@ -406,7 +406,13 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
 def _bottleneck_rule(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None:
     """One workshop with a long queue of the AI's orders while dwarves stand
     idle (region2's one smelter: coke, pig iron, steel and ore, 40% idle):
-    another workshop of that kind, through a workshops level."""
+    another workshop of that kind, through a workshops level.
+    (0.106 benches) First by need (planner_capacity: population, the waiting
+    orders' age and size, the hands to staff them); what follows is the old
+    idle rule, for the kinds and cases that one leaves."""
+    import planner_capacity
+    if planner_capacity.on(cfg) and planner_capacity.capacity_rule(s, cfg, proposals, memory):
+        return
     # (0.103.1) under the urgent drink line a second still comes young fort or
     # not, idle hands or not (Enxah: 18 dwarves, 1 still, 28 brews queued,
     # drink 0-8 for a year)
