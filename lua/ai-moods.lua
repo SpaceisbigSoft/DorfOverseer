@@ -554,8 +554,12 @@ function request_avail(ji, entry, unit, taken, free_claims)
             if (st == 'forbidden' or st == 'dump') and r then a.forbidden_reach = a.forbidden_reach + n end
             if claim and taken then taken[it.id] = true end
             if claim and st == 'free' and free_claims then free_claims[it.id] = true end
-            if (st == 'free' or st == 'forbidden' or st == 'dump') and #spots < SPOTS_MAX then
+            if (st == 'free' or st == 'forbidden' or st == 'dump')
+                    and (#spots < SPOTS_MAX or (claim and careful())) then
                 local sp = spot_of(it, st, r)
+                -- (0.105.152 moods) the one it counts on is always told (E, y254: six logs, the three
+                -- told all out of reach, the seventh the dwarf's)
+                if sp and #spots >= SPOTS_MAX then table.remove(spots) end
                 if sp then table.insert(spots, sp) end
             end
         end
@@ -631,8 +635,12 @@ local function claims_stand(c, unit, sizes, age)
     return true
 end
 
+local function avail_key(unit, entry)
+    return tostring(unit and unit.id) .. ':' .. tostring(entry.index) .. ':' .. tostring(entry.quantity)
+end
+
 local function cached_avail(ji, entry, unit, taken, fresh)
-    local key = tostring(unit and unit.id) .. ':' .. tostring(entry.index) .. ':' .. tostring(entry.quantity)
+    local key = avail_key(unit, entry)
     local now = now_tick()
     local c = AVAIL_CACHE[key]
     local sizes = list_sizes(entry)
@@ -696,11 +704,12 @@ function watch_first(unit, job, entry)
     local changed = w ~= nil and not same and next(w.out) ~= nil
     local window = alarm_on() and PASS_ALARM_TICKS or PASS_TICKS
     local ids = {}
-    for _, sp in ipairs(entry.avail.enough and entry.avail.spots or {}) do
-        if sp.id and sp.reach and sp.standing == 'free' then
-            local since = old[sp.id]
+    local c = AVAIL_CACHE[avail_key(unit, entry)]
+    for id, standing in pairs(entry.avail.enough and c and c.claimed or {}) do
+        if standing == 'free' then
+            local since = old[id]
             if not since or since > now then since = now end
-            if now - since >= window then out[sp.id] = true; changed = true else ids[sp.id] = since end
+            if now - since >= window then out[id] = true; changed = true else ids[id] = since end
         end
     end
     WATCH[unit.id] = {key = key, ids = ids, out = out}

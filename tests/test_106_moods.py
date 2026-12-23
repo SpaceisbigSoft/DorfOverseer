@@ -434,6 +434,8 @@ def moods_world():
 @test("lua, passed by: an item on hand three days and never fetched counts no more for that request; nothing saved")
 def _():
     L, W, M = moods_world()
+    for _ in range(3):
+        W.item(4, "iron", 150)                                   # the three first told, all out of reach
     W.item(4, "pig iron", 91)
     j = W.job(table(L, [{"t": 4, "q": 1}]), table(L, []))
     u = W.unit(5, j)
