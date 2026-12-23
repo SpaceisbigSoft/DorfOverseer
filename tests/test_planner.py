@@ -330,7 +330,9 @@ def _():
     allowed, held = select(p, s, Memory(), dict(PLANNER_CONFIG, years_slots=False))     # (more from 50 dwarves: test_1072_years)
     rules_ = [a.rule for a in allowed]
     from planner import LIMIT_EXEMPT
-    assert rules_[0] == "threat_alert" and len([r for r in rules_ if r not in LIMIT_EXEMPT]) == 3, rules_
+    from planner_slot_order import free       # (0.107.3) a setting that costs nothing uses no slot
+    capped = [a.rule for a in allowed if a.rule not in LIMIT_EXEMPT and not free(a)]
+    assert rules_[0] == "threat_alert" and len(capped) == 3, rules_
     assert any("limit" in h for h in held), held
 
 

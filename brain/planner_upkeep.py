@@ -21,8 +21,11 @@ Three parts, all switched by upkeep_on:
    above AGE_FLOOR: urgent steps (0-2) keep their place, and a step whose own
    rank is as good goes first. One held upkeep_overdue_s gets the single extra
    slot of the cycle, so no steady stream of better ranks can starve it.
+4. (0.107.3) Survival and defence before the fort's other work, and settings that cost
+   nothing outside the slots: planner_slot_order.
 
-At most max_actions_per_cycle + upkeep_slots + 1 capped actions go in a cycle.
+At most max_actions_per_cycle + upkeep_slots + 1 capped actions go in a cycle
+(and upkeep_free_max settings).
 State: memory.ext["upkeep"] = {"noop": {...}, "wait": {...}}, under 4 KB.
 Times are planner_switch.wall_now (real seconds; a replay's "wall_time")."""
 
@@ -32,6 +35,7 @@ import hashlib
 import json
 
 import hold_classes as _hc
+import planner_slot_order as _so
 from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
 from planner_switch import wall_now
@@ -50,6 +54,7 @@ DEFAULTS = {
     "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)
     "upkeep_cook_stuck_days": 7,   # (0.107.1) meals waiting this long at the one kept cook's kitchen open it to all (0: off)
     "upkeep_cook_open_days": 56,   # ... and it stays open this long
+    **_so.DEFAULTS,                # (0.107.3) who gets the slots first, and what needs none
 }
 AGE_FLOOR = 3            # ageing never lifts a step above this rank (0-2: urgent)
 WAIT_GAP_S = 300         # not held by the limit for this long: its wait is over
@@ -290,9 +295,17 @@ def lane(p) -> str:
 def waited(memory, key: str, wall: float) -> float:
     """Real seconds this step has been held by the limit (0: it is not waiting)."""
     v = book(memory)["wait"].get(key)
-    if not (isinstance(v, list) and len(v) == 2) or not 0 <= wall - v[1] <= WAIT_GAP_S:
+    if not (isinstance(v, list) and len(v) in (2, 3)) or not 0 <= wall - v[1] <= WAIT_GAP_S:
         return 0.0
     return max(0.0, wall - v[0])
+
+
+def waited_cycles(memory, key: str, wall: float) -> int:
+    """The cycles in a row the limit held it (none known of a save from before: one)."""
+    v = book(memory)["wait"].get(key)
+    if not (isinstance(v, list) and len(v) in (2, 3)) or not 0 <= wall - v[1] <= WAIT_GAP_S:
+        return 0
+    return int(v[2]) if len(v) == 3 else 1
 
 
 class Slots:
@@ -301,6 +314,9 @@ class Slots:
     def __init__(self, memory, state, cfg, key_of):
         self.memory, self.cfg, self.key_of = memory, cfg, key_of
         self.on = on(cfg)
+        self.first = self.on and _so.on(cfg)       # (0.107.3) survival and defence first
+        self.free = self.vital = 0
+        self.turn = None         # the other work whose turn the extra slot is
         self.wall = wall_now(state)
         self.age_s = hold_s(cfg_of(cfg, "upkeep_age_s"), state, days=2, cycles=0)
         self.overdue_s = hold_s(cfg_of(cfg, "upkeep_overdue_s"), state)
@@ -325,6 +341,12 @@ class Slots:
     def _wait(self, p) -> float:
         return 0.0 if limit_exempt(p.rule) else waited(self.memory, str(self.key_of(p)), self.wall)
 
+    def _cycles(self, p) -> int:
+        return 0 if limit_exempt(p.rule) else waited_cycles(self.memory, str(self.key_of(p)), self.wall)
+
+    def _is_free(self, p, limit: int) -> bool:
+        return self.first and limit > 0 and _so.free(p) and self.free < int(_so.cfg_of(self.cfg, "upkeep_free_max"))
+
     def order(self, proposals: list, prio) -> list:
         """The proposals in the order they are looked at. Without waits: by priority, as
         ever, the upkeep last."""
@@ -333,21 +355,30 @@ class Slots:
             return base
         step = max(1.0, self.age_s)
         lanes: dict = {}
+        # (0.107.3) survival and defence are one class here: a step that waited passes a noisy rule of either
+        def lane_(p):
+            return "vital" if self.first and not is_upkeep(p) and _so.vital(p) else lane(p)
         for p in base:
-            lanes.setdefault(lane(p), []).append(p)
+            lanes.setdefault(lane_(p), []).append(p)
+        long = int(_so.cfg_of(self.cfg, "upkeep_first_wait"))
 
         def rank(p):
             own, w = prio(p), self._wait(p)
             up = own if own <= AGE_FLOOR or not w else max(AGE_FLOOR, own - int(w // step))
+            if self.first and w and up == AGE_FLOOR and self._cycles(p) >= long and _so.vital(p):
+                return (up, -1, -w)
             return (up, up != own, -w)       # at one rank: its own first, then the longest wait
         queues = {k: iter(sorted(v, key=rank)) for k, v in lanes.items()}
         # each place of a class stays that class's: ageing moves nobody past another class
-        out = [next(queues[k]) for k in (lane(p) for p in base) if k != "upkeep"]
+        out = [next(queues[k]) for k in (lane_(p) for p in base) if k != "upkeep"]
+        if self.first:
+            out = _so.first(out)
+            self.turn = self._longest([p for p in out if not _so.vital(p)])
         return out + sorted(lanes.get("upkeep", []), key=lambda p: (-self._wait(p), prio(p)))
 
     def full(self, p, limit: int, waits: bool = True) -> bool:
         """No slot for p this cycle. Its wait is booked, unless something else holds it too (waits False)."""
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or self._is_free(p, limit):
             return False
         used = self.ordinary + (self.upkeep if not self.on else 0)
         if self.on and is_upkeep(p):
@@ -356,21 +387,35 @@ class Slots:
             full = used >= limit
         if not full or not self.on:
             return full
-        if (limit > 0 and not self.extra
-                and self._wait(p) >= self.overdue_s):
+        if limit > 0 and not self.extra and (self._wait(p) >= self.overdue_s or self._low_turn(p)):
             return False
         if not waits:
             return True
         waits = book(self.memory)["wait"]
         key = str(self.key_of(p))
         first = self.wall - waited(self.memory, key, self.wall)
-        waits[key] = [int(first), int(self.wall)]
+        waits[key] = [int(first), int(self.wall), waited_cycles(self.memory, key, self.wall) + 1]
         return True
+
+    def _longest(self, work: list):
+        """(0.107.3) The step the limit held longest, upkeep_low_wait cycles or more, up to the last
+        cycle that held any of them (one that something else holds since then is passed over)."""
+        waits = book(self.memory)["wait"]
+        long = {str(self.key_of(p)): (n, self._wait(p)) for p in work
+                if (n := self._cycles(p)) >= max(1, int(_so.cfg_of(self.cfg, "upkeep_low_wait")))}
+        last = max((waits[k][1] for k in long), default=None)
+        return max((k for k in long if waits[k][1] == last), key=long.get, default=None)
+
+    def _low_turn(self, p) -> bool:
+        """The extra slot is p's: its turn, and survival or defence has some of the others."""
+        return bool(self.first and self.vital and self.turn is not None and str(self.key_of(p)) == self.turn)
 
     def take(self, p, limit: int) -> None:
         if limit_exempt(p.rule):
             return
-        if self.on and is_upkeep(p):
+        if self._is_free(p, limit):
+            self.free += 1
+        elif self.on and is_upkeep(p):
             if self.upkeep >= self._upkeep_room(limit):
                 self.extra = True
             self.upkeep += 1
@@ -378,6 +423,7 @@ class Slots:
             self.extra = True
         else:
             self.ordinary += 1
+            self.vital += self.first and _so.vital(p)
         if self.on:
             book(self.memory)["wait"].pop(str(self.key_of(p)), None)
 
@@ -386,7 +432,7 @@ class Slots:
         if not self.on:
             return
         waits = book(self.memory)["wait"]
-        for k in [k for k in waits if not waited(self.memory, k, self.wall) and _l(waits[k])[1:] != [int(self.wall)]]:
+        for k in [k for k in waits if not waited(self.memory, k, self.wall) and _l(waits[k])[1:2] != [int(self.wall)]]:
             del waits[k]
         for k in sorted(waits, key=lambda k: waits[k][0])[WAIT_KEEP:]:
             del waits[k]

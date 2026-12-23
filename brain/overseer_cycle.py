@@ -24,6 +24,7 @@ from planner_cleanup import CLEANUP_ACTIONS, cleanup_journal, cleanup_words
 from planner_thirst import thirst_journal
 from planner_recovery import recovery_journal
 from planner_shopslots import shop_level_action
+from planner_slot_order import free as free_step, on as slots_on, send_together
 from planner_never import never_step   # (F2d) the player's "never" rules, read last before dispatch
 from planner_floors import floor_action, floor_outcome, not_on_floor_words
 from planner_floors import journal_hint as floor_journal_hint
@@ -482,11 +483,12 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         results = []
         looked: set = set()          # (0.105.33) the answers read this cycle (only these are acknowledged)
         no_answer = False            # (0.104.138) an action the game didn't answer: the rest wait
+        together = None              # (0.107.3) the settings' answers: one call for them all, at the first one's turn
         try:
             for p in allowed:
                 floor_forget_sent()           # (r3 V4) no hint left over from an earlier send that never reached its line
                 r = None
-                if no_answer and acting:
+                if no_answer and acting and id(p) not in (together or {}):
                     say(f"  held: {short(p.action)} (the game didn't answer the last action; next cycle)")
                     continue
                 if acting and mode == "copilot" and is_big(p.action):
@@ -536,7 +538,14 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         # was: r = bridge.act(shop_level_action(p.action, state))   (two tests look for that text)
                         # (0.105.54) a workshops level: a standing level first, a new one planned for several
                         # (layout B) every level with its floor hint; p.action itself stays the proposal's
-                        r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))
+                        if together is None and slots_on(cfg) and free_step(p):
+                            together = send_together(bridge, [q for q in allowed
+                                                              if not (mode == "copilot" and is_big(q.action))])
+                        r = (together or {}).get(id(p))
+                        if isinstance(r, DFHackError):
+                            raise r
+                        if r is None:
+                            r = bridge.act(floor_action(shop_level_action(p.action, state), state, memory))
                     except BridgeError as e:
                         r = {"ok": False, "error": str(e)}
                         r.update(refusal_target(getattr(e, "reply", None)))   # (F2b) its site: the attempt ledger

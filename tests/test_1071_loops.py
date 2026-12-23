@@ -342,7 +342,7 @@ def _():
     m = Memory()
     m.ext = {}
     ps = [Proposal("water", {"type": "survey_water"}, "", UP.SURVEY_AGAIN)]
-    ps += [Proposal(f"r{i}", {"type": "allow_stone", "stone": i}, "", 6) for i in range(4)]
+    ps += [Proposal(f"r{i}", {"type": "noop", "n": i}, "", 6) for i in range(4)]
     allowed, _held = planner.select(ps, {"date": day(1), "wall_time": 5000.0}, m)
     assert sum(p.rule.startswith("r") for p in allowed) == CFG["max_actions_per_cycle"], [p.rule for p in allowed]
     assert UP.is_upkeep(ps[0]) and not UP.is_upkeep(Proposal("water", {"type": "survey_water"}, "", 7))
