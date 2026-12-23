@@ -207,6 +207,9 @@ def _():
 @test("action words: every word and co-pilot question is a real bridge action; the planner's have words")
 def _():
     lua = "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "lua").glob("ai-bridge*.lua")))  # the bridge is split (13c)
+    for f in sorted((ROOT / "lua").glob("ai-feat-*.lua")):              # (0.106) the feature files' own actions
+        lua += "\n" + " ".join(f"{n} = act_x" for m in re.findall(r"(?s)actions\s*=\s*\{(.*?)\}", f.read_text(encoding="utf-8"))
+                               for n in re.findall(r"(\w+)\s*=", m))
     acts = set(re.findall(r"(\w+)\s*=\s*act_\w+", lua)) | set(re.findall(r"^\s+(\w+) = function\(a\)", lua, re.M))
     assert set(overseer.SHORT_WORDS) <= acts, set(overseer.SHORT_WORDS) - acts
     assert overseer.BIG_MOVES <= acts, overseer.BIG_MOVES - acts

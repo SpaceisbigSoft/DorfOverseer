@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 
+from util import int_or_none as _int
+
 CLASSES = ("were", "failed_mood", "stress_insanity", "drowned", "stranded", "thirst_inside", "great_beast",
            "semi_megabeast", "own_fight", "other_enemy", "unknown")
 DAY = 1200
