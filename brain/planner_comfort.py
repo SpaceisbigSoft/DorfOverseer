@@ -222,9 +222,7 @@ def furniture_order(s: dict, cfg: dict, proposals: list) -> None:
         r = str(p.action.get("recipe") or "")
         if p.rule != "furniture" or p.action.get("type") != "work_order":
             continue
-        if homes.get("Bed") and r in BED or homes.get("Door") and r in DOOR:
-            p.priority = min(p.priority, 2)
-        elif (homes.get("Bed") or homes.get("Door")) and (
+        if (homes.get("Bed") or homes.get("Door")) and (
                 r.endswith("_chest") and "Box" not in others or r.endswith("_cabinet") and "Cabinet" not in others):
             p.priority = max(p.priority, 4)
 
