@@ -10,7 +10,7 @@
 -- Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-sections is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-sections'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-sections'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- Run one section of the report; if it fails, keep the rest of the report
 -- and put the error where that section would have been.
@@ -461,6 +461,43 @@ SECTIONS = {   -- (0.100) a module field: the tests swap in their own
     -- the fallbacks (lua/ai-builder-floors.lua; reads the saved record only, no map tile)
     floors = function() return safe(function() return reqscript('ai-builder').floors_report() end) end,
 }
+
+-- (0.105.152) Is the loaded fort the one the sender means? expect: {world,
+-- site_id, df_path (may be left out)}, read as the report's `fort` section
+-- and `version` read them, in the command that acts (nothing can change in
+-- between). nil when it is; else the refusal (anything unread: refused).
+function wrong_fort(expect)
+    local function no(why)
+        return {ok = false, rejected = true, wrong_fort = true, error = why .. ': nothing done'}
+    end
+    if type(expect) ~= 'table' then return no('expect is not a table') end
+    local site = tonumber(expect.site_id)
+    if type(expect.world) ~= 'string' or expect.world == '' or not site then
+        return no('expect needs the world and the site_id')
+    end
+    local okf, f = pcall(SECTIONS.fort)
+    if not okf or type(f) ~= 'table' or type(f.world) ~= 'string' or not tonumber(f.site_id) then
+        return no('the loaded fort could not be read')
+    end
+    if f.world ~= expect.world or tonumber(f.site_id) ~= site then
+        return no(("another fort is loaded (world '%s', site %s; meant: '%s', site %s)"):format(
+            f.world, tostring(f.site_id), expect.world, tostring(expect.site_id)))
+    end
+    if expect.df_path ~= nil then
+        local function norm(p)
+            if type(p) ~= 'string' then return nil end
+            p = p:gsub('\\', '/'):gsub('/+$', ''):lower()
+            return p ~= '' and p or nil
+        end
+        local okp, path = pcall(dfhack.getDFPath)
+        local have, want = norm(okp and path or nil), norm(expect.df_path)
+        if not have or not want then return no("the game's folder could not be read") end
+        if have ~= want then
+            return no(("another game answers (%s; meant: %s)"):format(tostring(path), tostring(expect.df_path)))
+        end
+    end
+    return nil
+end
 
 -- The pulse: a small report for the frequent check between full ones.
 PULSE_SECTIONS = {

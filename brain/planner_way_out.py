@@ -40,6 +40,8 @@ gate_stuck rule (planner_gates) read too.
 
 from __future__ import annotations
 
+import os
+
 from digest import _d, _l
 from planner_core import (AGENDA_THEMES, EMERGENCY, NO_COOLDOWN, STEER_PROTECTED, PLANNER_CONFIG, Proposal,
                           abs_tick, ask_player)
@@ -337,8 +339,14 @@ def leave_open(bridge, say=print, check: bool = True) -> dict | None:
     fort than the keeper's pin: left as it is (the overseer checks these
     itself, check=False). (0.105.48, K3) Halted by the player: sent all the
     same (it passes the halt), and the game's leave also lowers the AI's own
-    alarm (no enemy in sight) and lets out its burrows (`stood_down`)."""
+    alarm (no enemy in sight) and lets out its burrows (`stood_down`).
+    (0.105.152) The keeper's fort must be shown to be its own (pin.stop_refusal:
+    world, site and game folder; not knowing leaves it as it is, said), and the
+    action carries that identity (`expect`), checked again by the game in the
+    same call: another fort may have been loaded in between."""
     try:
+        action = dict(LEAVE_ACTION)
+        import pin
         if check:
             st = bridge.status()
             st = st if isinstance(st, dict) else {}
@@ -346,14 +354,21 @@ def leave_open(bridge, say=print, check: bool = True) -> dict | None:
                 return None
             # (0.105.48, K3) halted: the leave still goes (it passes the halt:
             # it only opens the AI's gates, lowers its alarm, lets out its burrows)
-            try:
-                import pin
-                f = _d(_d(bridge.state(include_units=False, tier="pulse")).get("fort"))
-                if f.get("world") and f.get("site_id") is not None and pin.refusal(f.get("world"), f.get("site_id")):
-                    return None          # another fort than the run's: not the AI's to open
-            except ImportError:
-                pass
-        r = bridge.act(dict(LEAVE_ACTION))
+            f = _d(_d(bridge.state(include_units=False, tier="pulse")).get("fort"))
+            v = getattr(bridge, "version", None)
+            if not v and hasattr(bridge, "handshake"):
+                v = bridge.handshake()          # (the keeper's own bridge has asked for nothing yet)
+            why = pin.stop_refusal(f.get("world"), f.get("site_id"), df_path=_d(v).get("df_path"))
+            if why:
+                say(f"Leaving the fort open: not done, nothing sent to the game: {why}. Its gates and alarm stay "
+                    "as they are.")
+                return None
+            action["expect"] = pin.expected()
+        elif os.environ.get("DFAI_PIN"):
+            expect = pin.expected()
+            if expect:
+                action["expect"] = expect
+        r = bridge.act(action)
     except Exception as e:  # noqa: BLE001 - stopping must never fail on this
         say(f"Leaving the fort open failed: {type(e).__name__}: {str(e)[:120]}")
         return None
@@ -370,9 +385,15 @@ def leave_open(bridge, say=print, check: bool = True) -> dict | None:
     if r.get("ok"):
         say(f"Leaving the fort open: {int(r.get('opened') or 0)} gate piece(s) of the AI's opened, the gate "
             "watcher stood down.")
+    elif r.get("wrong_fort"):
+        say(f"Leaving the fort open: not done: {r.get('error') or 'another fort is loaded'}. Nothing was changed.")
+    elif r.get("unknown_danger"):
+        say(f"The fort's gates stay as they are: {r.get('error') or 'the game could not tell if an enemy is near'}.")
     elif r.get("enemy"):
-        say(f"The fort's gates stay as they are: {r.get('error') or 'an enemy is in reach'} (the in-game watcher "
-            "opens them itself once the danger is gone).")
+        # (0.105.152) with no map of the entrances the in-game watcher can't look after them
+        then = ("no map of the entrances yet: they are looked at again at the next load or start of the AI"
+                if r.get("unmapped") else "the in-game watcher opens them itself once the danger is gone")
+        say(f"The fort's gates stay as they are: {r.get('error') or 'an enemy is in reach'} ({then}).")
     else:
         say(f"Leaving the fort open: {r.get('error') or 'nothing done'}.")
     return r

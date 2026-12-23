@@ -10,7 +10,7 @@
 -- reqscript('ai-bridge').<name>). Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-catalog is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-catalog'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-catalog'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 ACTIONS = {
     join_levels = act_join_levels,
@@ -792,6 +792,9 @@ ACTIONS = {
         return reqscript('ai-way-out').open_way(id, {dry_run = a.dry_run == true, instant = a.instant == true})
     end,
     way_out_leave = function(a)
+        -- (0.105.152) expect: only the fort the keeper means
+        local wrong = a.expect ~= nil and wrong_fort(a.expect)
+        if wrong then return wrong end
         return reqscript('ai-way-out').leave(a.dry_run == true)
     end,
     -- (0.105.47, J17) a raid party's pets: let out of the AI's own zone for the

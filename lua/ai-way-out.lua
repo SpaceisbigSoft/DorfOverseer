@@ -310,20 +310,23 @@ function shut_by(G, levers)
 end
 
 -- The dangers in sight, as the watcher counts them: {invaders, great,
--- nearest (to any surface entrance), seen}.
+-- nearest (to any surface entrance), seen}. (0.105.152) unknown: true when
+-- the dangers, or how far one is, couldn't be read (never taken as none).
 function cause(G)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
     local okv, vis = pcall(G.visible_dangers)
+    if not okv or type(vis) ~= 'table' then vis, out.unknown = {}, true end
     local nearest = math.huge
-    for _, d in ipairs(okv and vis or {}) do
+    for _, d in ipairs(vis) do
         out.seen = out.seen + 1
         if d.invader then out.invaders = out.invaders + 1 end
         if d.great then out.great = out.great + 1 end
         for _, e in ipairs((G.GATES or {}).entrances or {}) do
             if e.kind ~= 'cavern' then
                 local okd, dd = pcall(G.distance_to, e, d.pos)
-                if okd and dd < nearest then nearest = dd end
+                if not okd or type(dd) ~= 'number' then out.unknown = true
+                elseif dd < nearest then nearest = dd end
             end
         end
     end
@@ -566,25 +569,45 @@ end
 -- the watcher's WIDE of a surface entrance), every surface entrance opened
 -- at once and the watcher disarmed. With one in reach, left as it is (the
 -- watcher keeps watching, and lifts its lockdown itself once the danger is gone).
+-- (0.105.152) The danger is judged before anything that can open a gate, with
+-- a map of the entrances or without one (then to the saved gates), and
+-- dangers that can't be read are a danger: unknown_danger, nothing opened.
+-- With one, only a saved lockdown still in force is brought back (armed).
+local function stay_shut(G, c, dry_run)
+    if not dry_run then pcall(G.restore_lockdown) end
+    if c.unknown and c.invaders == 0 and c.great == 0 then
+        return {ok = false, rejected = true, unknown_danger = true, cause = c,
+                error = 'the dangers in sight could not be read: the gates stay as they are'}
+    end
+    return {ok = false, rejected = true, enemy = true, cause = c,
+            error = ('an enemy is in reach (%d invader(s), %d great danger(s), nearest %s tiles): the gates '
+                     .. 'stay as the watcher keeps them'):format(c.invaders, c.great, tostring(c.nearest or '?'))}
+end
+
 local function leave_gates(dry_run)
     local G = gates()
     if not G or not G.GATES then return {ok = false, rejected = true, error = 'no gates module'} end
     -- (0.105.48 round 2, A1 #7) a dry run (it passes the halt) restores nothing:
     -- gates_restore may arm the watcher or open the saved gates
-    if not dry_run then pcall(G.gates_restore) end
     local GT = G.GATES
     if not GT.scanned or not GT.entrances then
+        local okd, d = pcall(G.saved_gates_danger)
+        if not okd or type(d) ~= 'table' then d = {live = true, unknown = true, invaders = 0, great = 0} end
+        if d.live then
+            local out = stay_shut(G, d, dry_run)
+            out.unmapped = true
+            return out
+        end
         -- no map of the entrances: the saved lockdown opened by its ids
         if dry_run then return {ok = true, dry_run = true, unmapped = true} end
         local okr, r = pcall(G.open_all)
         return {ok = okr, unmapped = true, opened = okr and type(r) == 'table' and r.opened or 0}
     end
     local c = cause(G)
-    if c.invaders > 0 or c.great > 0 or (c.nearest and c.nearest <= (G.WIDE or 60)) then
-        return {ok = false, rejected = true, enemy = true, cause = c,
-                error = ('an enemy is in reach (%d invader(s), %d great danger(s), nearest %s tiles): the gates '
-                         .. 'stay as the watcher keeps them'):format(c.invaders, c.great, tostring(c.nearest or '?'))}
+    if c.unknown or c.invaders > 0 or c.great > 0 or (c.nearest and c.nearest <= (G.WIDE or 60)) then
+        return stay_shut(G, c, dry_run)
     end
+    if not dry_run then pcall(G.gates_restore) end
     local out = {ok = true, dry_run = dry_run or nil, entrances = {}, opened = 0, cause = c}
     if not dry_run then
         local okr, r = pcall(G.open_all)       -- disarmed; what it booked opened
@@ -618,10 +641,13 @@ end
 -- member of its own burrows let out (lua/ai-society.lua stand_down; the
 -- player's alarm and burrows untouched), whatever the gates' answer. The
 -- gates' answer as before, with `stood_down` (what was let go) added.
+-- (0.105.152) The dangers unread: the alarm stays up (keep_alarm); the
+-- burrows are let out as with a known enemy (nobody is left to feed them).
 function leave(dry_run)
     local out = leave_gates(dry_run)
-    local ok, r = pcall(function() return reqscript('ai-society').stand_down({stopping = true, dry_run = dry_run}) end)
     if type(out) ~= 'table' then out = {ok = false, error = 'no answer from the gates'} end
+    local ok, r = pcall(function() return reqscript('ai-society').stand_down({stopping = true, dry_run = dry_run,
+        keep_alarm = out.unknown_danger}) end)
     if ok and type(r) == 'table' and (r.alarm or r.burrows) then out.stood_down = r end
     return out
 end

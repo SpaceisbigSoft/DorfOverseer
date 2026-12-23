@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, pull, DAY_TICKS = U, key, unkey, pull, DAY_TICKS   -- (13e) the hub's and earlier parts' locals
 
@@ -126,8 +126,11 @@ function open_saved_gates(saved)
 end
 
 -- After a load: the saved state read back once; once the entrances are
--- scanned, the watcher re-armed and the closed gates matched up.
-function gates_restore()
+-- scanned, the watcher re-armed and the closed gates matched up. hold
+-- (0.105.152, restore_lockdown): a saved lockdown armed as it was, no
+-- entrance opened on the way (one being opened when saved: shut, the
+-- watcher's looks open it).
+function gates_restore(hold)
     if not GATES_SAVE.restored then
         GATES_SAVE.restored = true
         local saved = saved_read()
@@ -143,7 +146,7 @@ function gates_restore()
     local ids, op = {}, {}
     for _, g in ipairs(saved.gates or {}) do
         ids[g.id] = true
-        if g.opening then op[g.id] = true end       -- (0.105.36, D2) being opened when saved
+        if g.opening and hold ~= true then op[g.id] = true end       -- (0.105.36, D2) being opened when saved
     end
     local closed, opening = {}, {}
     for _, e in ipairs(GATES.entrances) do
@@ -158,7 +161,8 @@ function gates_restore()
     for id in pairs(ids) do GATES.mine[id] = true end
     if saved.armed and not GATES.armed then
         -- (0.105.33) the closed entrances (and the peak) in place before the first look
-        pcall(GATES_ORIG.arm, {closed = closed, opening = opening, peak = saved.peak})
+        pcall(GATES_ORIG.arm, {closed = closed, opening = opening, peak = saved.peak,
+                                    hold = hold == true or nil})
     end
     GATES.closed = GATES.closed or {}
     GATES.opening = GATES.opening or {}
@@ -173,6 +177,17 @@ function gates_restore()
     end
     GATES_SAVE.restored_from_save = {armed = saved.armed == true, gates = #(saved.gates or {})}
     return GATES_SAVE.restored_from_save
+end
+
+-- (0.105.152) The AI stopping with a danger about (or the dangers unread):
+-- a saved lockdown still in force armed again, so the watcher goes on
+-- looking, with nothing opened. A saved state that is not armed is left in
+-- the save: bringing it back opens its gates (gates_restore's last step).
+function restore_lockdown()
+    local saved = GATES_SAVE.saved
+    if not GATES_SAVE.restored then saved = saved_read() end
+    if type(saved) ~= 'table' or saved.armed ~= true then return nil end
+    return gates_restore(true)
 end
 
 ---------------------------------------------------------------------------

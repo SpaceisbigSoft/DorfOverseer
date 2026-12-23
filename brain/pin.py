@@ -112,6 +112,44 @@ def foreign_game(df_path) -> str | None:
             "check dfhack_port in config.json")
 
 
+def stop_refusal(world, site, df_path=None) -> str | None:
+    """(0.105.152) The keeper stopping: why the fort in the game is not shown to
+    be this run's own (it is then left as it is), or None when it is. Unlike
+    refusal(), not knowing is a refusal: no pin, a game that names no world or
+    site, or (the six forts share both) one that doesn't name its folder though
+    this side knows which it should be. Only when neither config.json nor the
+    pin knows a folder does the world and site alone decide."""
+    p = current()
+    if not p:
+        return "this run has no pinned fort yet"
+    if not world or site is None or site == "":
+        return "the game did not say which fort is loaded"
+    why = refusal(world, site, df_path=df_path, always=True)
+    if why:
+        return why.rstrip(".")
+    from util import own_df_folder, same_path
+    live = df_path if isinstance(df_path, str) and df_path.strip() else None
+    pinned = p.get("df_path") if isinstance(p.get("df_path"), str) and p["df_path"].strip() else None
+    if live is None:
+        return "the game did not say which folder it runs from" if (pinned or own_df_folder()) else None
+    if pinned and not same_path(pinned, live):
+        return f"the game runs from {live}, the pinned fort's from {pinned}"
+    return None
+
+
+def expected() -> dict | None:
+    """(0.105.152) The pinned fort as the `expect` of an action the game checks
+    itself: {world, site_id, df_path?}, or None with no pin."""
+    p = current()
+    if not p:
+        return None
+    site = str(p["site"])
+    out = {"world": p["world"], "site_id": int(site) if site.lstrip("-").isdigit() else site}
+    if isinstance(p.get("df_path"), str) and p["df_path"].strip():
+        out["df_path"] = p["df_path"]
+    return out
+
+
 def run_id() -> str | None:
     """(0.105.48, K8) The pinned fort's run id: logs/last-fort.json's (the
     overseer writes it each cycle, only for the pinned fort) when it names the
@@ -135,15 +173,19 @@ def matches(world, site) -> bool:
     return str(world or "") == str(p["world"]) and str(site if site is not None else "") == str(p["site"])
 
 
-def refusal(world, site, df_path=None) -> str | None:
+def refusal(world, site, df_path=None, always: bool = False) -> str | None:
     """The overseer under the keeper: a line saying why it won't act on this
     fort, or None when it may (DFAI_PIN unset: the player's own run).
 
     (0.105.48, K17) With `df_path` (the live game's folder), also when that
     game is not this folder's own (config's df_launch): the six forts share
     world and site, so a config.json without its own dfhack_port drove
-    another keeper's game."""
-    if not os.environ.get("DFAI_PIN"):
+    another keeper's game.
+
+    (0.105.152) `always`: asked by the keeper itself. DFAI_PIN is set for the
+    overseer it starts, never for its own process, so its check as it stops
+    never refused anything."""
+    if not always and not os.environ.get("DFAI_PIN"):
         return None
     why = foreign_game(df_path)
     if why:

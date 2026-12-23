@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-stuck'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile = U, key, STAIR_UP, ref_ids, set_entrance, wgroup, on_cavern_tile   -- (13e) the hub's and earlier parts' locals
 
@@ -899,6 +899,39 @@ function live_danger(vis, nearest)
     return type(nearest) == 'number' and nearest <= WIDE
 end
 
+-- (0.105.152) The danger to the saved gates (no map of the entrances): {live
+-- (true: they stay as they are), unknown (the dangers or their places could
+-- not be read: unsafe, so live too), invaders, great, seen, nearest}. The one
+-- judge for a map load's re-check below and for the AI stopping (ai-way-out).
+function saved_gates_danger(saved)
+    if saved == nil then
+        saved = GATES_SAVE.saved
+        if saved == nil and not GATES_SAVE.restored then saved = U.site_get(GATES_SAVE_KEY, {}) end
+    end
+    local out = {live = true, unknown = true, invaders = 0, great = 0, seen = 0}
+    local ok = pcall(function()
+        local vis = visible_dangers()
+        for _, d in ipairs(vis) do
+            out.seen = out.seen + 1
+            if d.invader then out.invaders = out.invaders + 1 end
+            if d.great then out.great = out.great + 1 end
+        end
+        local spots = {}
+        for _, g in ipairs(type(saved) == 'table' and saved.gates or {}) do
+            local b = df.building.find(g.id)
+            if b then table.insert(spots, {x = b.x1, y = b.y1, z = b.z}) end
+        end
+        for _, d in ipairs(#spots > 0 and vis or {}) do
+            if not d.pos then error('a danger with no place') end
+        end
+        local near = nearest_to_spots(vis, spots)
+        out.nearest = near < math.huge and near or nil
+        out.live, out.unknown = live_danger(vis, near), nil
+    end)
+    if not ok then out.live, out.unknown = true, true end
+    return out
+end
+
 function on_map_loaded()
     if GATES_SAVE.onload_done then return {ok = true, already = true} end
     GATES_SAVE.onload_done = true
@@ -922,15 +955,10 @@ function on_map_loaded()
         out.lifted = GATES.restored_lifted
     else
         -- no map of the entrances: the saved gates by their ids
-        local spots = {}
-        for _, g in ipairs(saved.gates or {}) do
-            local okb, b = pcall(df.building.find, g.id)
-            if okb and b then table.insert(spots, {x = b.x1, y = b.y1, z = b.z}) end
-        end
-        local okv, vis = pcall(visible_dangers)
-        vis = okv and vis or {}
-        if live_danger(vis, nearest_to_spots(vis, spots)) then
+        local d = saved_gates_danger(saved)
+        if d.live then
             out.kept = true                   -- a danger near: the brain decides when it reports
+            out.unknown_danger = d.unknown    -- (0.105.152) or the dangers couldn't be read: not taken as none
         else
             local okr, r = pcall(open_all)
             out.opened = okr and type(r) == 'table' and r.opened or 0

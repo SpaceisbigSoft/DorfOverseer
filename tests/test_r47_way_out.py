@@ -570,7 +570,7 @@ class FakeBridge:
         return {"in_fort": self.in_fort, "halted": self.halted}
 
     def state(self, include_units=True, tier=None):
-        return {"fort": {}}
+        return {"fort": {"world": "W", "site_id": 5}}
 
     def act(self, a):
         self.acts.append(a)
@@ -582,10 +582,14 @@ class FakeBridge:
 def _():
     import planner_way_out as pw
     import keeper
+    import pin
+    # (0.105.152) only the run's own fort (tests/test_0105152_stop_target.py has the refusals)
+    pin.PIN_FILE.write_text('{"world": "W", "site": "5"}', encoding="utf-8")
+    leave = {"type": "way_out_leave", "expect": {"world": "W", "site_id": 5}}
     said = []
     b = FakeBridge()
     pw.leave_open(b, said.append)
-    assert b.acts == [{"type": "way_out_leave"}] and "3 gate piece(s)" in said[0]
+    assert b.acts == [leave] and "3 gate piece(s)" in said[0]
     b = FakeBridge(reply={"ok": False, "enemy": True, "error": "an enemy is in reach"})
     said = []
     pw.leave_open(b, said.append)

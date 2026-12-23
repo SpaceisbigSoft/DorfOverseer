@@ -182,7 +182,8 @@ def _():
     shutil.rmtree(backup.BACKUP_DIR, ignore_errors=True)
     d = backup.BACKUP_DIR / "autosave 1"
     for i, world in enumerate(["W", "W", "Other", "Other", "Other"]):
-        c = d / f"2026-11-0{i + 1} 0300"
+        # (0.105.152) dated from today, one a day: fixed dates aged out of choose_keep's weeks
+        c = d / time.strftime("%Y-%m-%d 0300", time.localtime(time.time() - (6 - i) * 86400))
         c.mkdir(parents=True)
         backup.fort_mark_path(c).write_text(json.dumps({"world": world, "site": "7"}))
     root = TMP / "df2" / "save"

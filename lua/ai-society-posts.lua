@@ -6,7 +6,7 @@
 -- and the names defined there and in the parts before it are in reach.
 
 if not SOCIETY_PART_LOCALS then qerror('ai-society-posts is a part of ai-society; run ai-society') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-posts'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-posts'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units = SOCIETY_PART_LOCALS.U, SOCIETY_PART_LOCALS.report_citizens, SOCIETY_PART_LOCALS.report_units   -- (r8) the hub's locals
 
@@ -554,14 +554,15 @@ end
 -- The AI's alarm lowered: o.force (halted: always), else only with no
 -- invader nor great danger in sight, or once o.away_ticks (how long the
 -- brain is away) passes AWAY_ALARM_MAX_TICKS. Returns 'lowered', 'kept'
--- (an enemy in sight), or nil (no alarm of the AI's).
+-- (an enemy in sight), or nil (no alarm of the AI's). (0.105.152)
+-- o.keep_alarm: the caller couldn't read the dangers: kept as with an enemy.
 function lower_ai_alarm(o)
     o = o or {}
     if not ai_alarm_mine() then return nil end
     if not o.force then
         local n = enemies_in_sight()
         local long = type(o.away_ticks) == 'number' and o.away_ticks >= AWAY_ALARM_MAX_TICKS
-        if (n == nil or n > 0) and not long then return 'kept' end
+        if (o.keep_alarm or n == nil or n > 0) and not long then return 'kept' end
     end
     if o.dry_run then return 'lowered' end
     local ok = pcall(function() reqscript('gui/civ-alert').clear_alarm() end)
@@ -584,7 +585,7 @@ function stand_down(o)
     local why = o.halted and 'the AI is halted' or o.stopping and 'the AI stopped'
         or 'the overseer is away'
     local out = {}
-    local oka, a = pcall(lower_ai_alarm, {force = o.halted == true, away_ticks = o.away_ticks,
+    local oka, a = pcall(lower_ai_alarm, {force = o.halted == true, away_ticks = o.away_ticks, keep_alarm = o.keep_alarm,
                                           dry_run = o.dry_run, why = why})
     if oka then out.alarm = a else out.alarm_error = tostring(a):sub(1, 120) end
     local okb, b = pcall(release_ai_burrows, o.dry_run == true)

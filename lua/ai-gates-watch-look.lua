@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.105.151'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -433,7 +433,8 @@ function arm(from_save)
         -- (0.105.47, J16) a lockdown restored from the save, re-validated now:
         -- an entrance with no invader, no great danger and nothing within WIDE
         -- in sight is opened at once (its cause is gone; a restore's peak is unknown)
-        if type(from_save) == 'table' and next(GATES.closed) ~= nil then
+        -- (0.105.152) hold: the AI stopping with a danger about: nothing opened here, the looks decide
+        if type(from_save) == 'table' and not from_save.hold and next(GATES.closed) ~= nil then
             pcall(lift_restored)
         end
         GATES.timer = dfhack.timeout(CHECK_TICKS, 'ticks', tick)
