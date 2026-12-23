@@ -13,7 +13,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-from util import as_dict as _d
+from util import as_dict as _d, as_list as _l
 
 STUCK_DAYS = 14          # planner_config order_stuck_days: an order that hasn't moved this long
 REPEAT_MIN = 5           # the same request answered "nothing changed", or refused, this often
@@ -38,10 +38,6 @@ ROWS = [
     ("ai_ms_day", "AI ms a game day (middle)", -1), ("tps", "game ticks a second (middle)", 1),
     ("errors", "errors logged", -1), ("cycles", "cycles", 0), ("minutes", "real minutes", 0),
 ]
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
 
 
 def _n(v):
