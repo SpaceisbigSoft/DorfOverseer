@@ -5,9 +5,12 @@
 --
 -- Run as a command of its own, never through the bridge's ACTIONS: neither
 -- the planner nor the strategist can name a staging as an action. Every op
--- but `check` (which only reads) refuses a save whose mark (site data
--- ai-overseer/run, brain/scenario_mark.py) is not the run id it was called
--- with; the staging ops refuse while the AI is halted too. Each staging op
+-- but `check` (which only reads) refuses unless, in that same call, the save
+-- loaded is a copy the bench made: its folder holds ai-scenario.json naming
+-- that very folder and the run id asked with (a real save has no such file, and
+-- the file copied into another folder names the wrong one), and its site data
+-- carries a run mark (ai-overseer/run, brain/scenario_mark.py). The staging ops
+-- refuse while the AI is halted too. Each staging op
 -- reads back that the thing exists before it says ok; "dry":true says what it
 -- would do and changes nothing.
 --
@@ -23,6 +26,7 @@ PART_VERSION = '0.105.152'
 local U = reqscript('ai-util')
 
 RUN_KEY = 'ai-overseer/run'
+COPY_FILE = 'ai-scenario.json'         -- brain/scenario_mark.py writes it into each copy it makes
 STAGED_KEY = 'ai-overseer/scenario'
 SURFACE_MIN, SURFACE_MAX = 30, 90      -- tiles from the depot: the surface dangers
 MOOD_TYPES = {fey = 'Fey', secretive = 'Secretive', possessed = 'Possessed', fell = 'Fell', macabre = 'Macabre'}
@@ -50,9 +54,24 @@ end
 
 -- --- the mark --------------------------------------------------------------
 
-function run_mark()
+-- the run id in the save's site data (it goes with a copy of a marked copy too)
+function site_mark()
     local ok, d = pcall(dfhack.persistent.getSiteData, RUN_KEY, {})
     return ok and type(d) == 'table' and type(d.id) == 'string' and d.id ~= '' and d.id or nil
+end
+
+-- the run id of the copy whose folder is loaded now, or nil: bound to the folder
+function run_mark()
+    if not site_mark() then return nil end
+    return try(function()
+        local f = io.open(dfhack.getSavePath() .. '/' .. COPY_FILE, 'r')
+        if not f then return nil end
+        local text = f:read('*a')
+        f:close()
+        local d = require('json').decode(text)
+        if d.copy ~= df.global.world.cur_savegame.save_dir then return nil end
+        return type(d.run_id) == 'string' and d.run_id ~= '' and d.run_id or nil
+    end)
 end
 
 -- why this fort may not be staged on, or nil
@@ -78,7 +97,7 @@ local function outside(p)
     return f.outside == true
 end
 
-local function group(p) return try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) or 0 end
+local function group(p) return try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) end   -- (nil: not read)
 
 local function gates() return try(function() return reqscript('ai-gates') end) end
 
@@ -139,7 +158,8 @@ local function unit_row(id, ig)
     pcall(function() row.pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z} end)
     if not dead and row.pos then
         row.outside = outside(row.pos)
-        if ig then row.reach = group(row.pos) == ig end
+        local g = group(row.pos)
+        if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
     end
     pcall(function()
         row.has_mood = u.flags1.has_mood
@@ -163,7 +183,7 @@ function watch(units)
                  citizens = {}, soldiers = {}, outside = {}, cursed = {}, changed = {}, staged = {}, dangers = {},
                  entrances = entrances()}
     if inside then out.beyond = {} end
-    local mine = {}
+    local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
         mine[id] = true
         table.insert(out.staged, unit_row(id, ig))
@@ -172,7 +192,9 @@ function watch(units)
         table.insert(out.citizens, u.id)
         if try(function() return u.military.squad_id ~= -1 end) then table.insert(out.soldiers, u.id) end
         local p = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
-        local sky = outside(p) ~= false                 -- (unread: not inside)
+        local at = outside(p)
+        local sky = at ~= false                          -- (unread: not inside)
+        unread = unread or at == nil
         if sky then table.insert(out.outside, u.id) end
         -- below the ground, past the fort's own gates: a cavern, a dig broken through
         if inside and not sky and not inside[G.key(p.x, p.y, p.z)] then table.insert(out.beyond, u.id) end
@@ -180,6 +202,7 @@ function watch(units)
         if ch then table.insert(out.changed, u.id) end
         if ch or were_cursed(u) then table.insert(out.cursed, u.id) end
     end
+    if unread then out.beyond = nil end           -- (who is below can't be told)
     -- a changed citizen may stop reading as a citizen: found among the active
     local listed = {}
     for _, id in ipairs(out.citizens) do listed[id] = true end
@@ -225,7 +248,8 @@ end
 
 function check(run)
     local loaded = dfhack.isMapLoaded()
-    return {ok = true, loaded = loaded, mark = loaded and run_mark() or nil, version = PART_VERSION,
+    return {ok = true, loaded = loaded, mark = loaded and run_mark() or nil,
+            site_mark = loaded and site_mark() or nil, version = PART_VERSION,
             save_dir = try(function() return df.global.world.cur_savegame.save_dir end),
             df_path = try(dfhack.getDFPath), refused = unmarked(run)}
 end

@@ -22,8 +22,10 @@ What it never does: load or write the source save, act beside a running keeper
 (it holds the slot's keeper.lock) or a running game of that slot, close a game
 it did not start, pass without evidence. The run's own logs (journal, memory,
 last-fort.json, pin) go to <slot>/logs/scenario-runs/<run id>/, so the slot's
-real fort is not disturbed. The "autosave N" folders are copied there first,
-and put back should DF write over one all the same.
+real fort is not disturbed. No save but its own copy is ever written: the save
+folder must be the game's own (a portable copy's, shared with no other game), and
+should DF write over an "autosave N" all the same, the run is void, says so, and
+leaves the copy it took first in that folder's keep/ for you to put back.
 
 Exit code: 0 pass, 1 fail, 2 void, 3 wrong use.
 """
@@ -62,7 +64,6 @@ STOP_S = 90                # the keeper stops by itself within this
 CLOSE_S = 120
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
 STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried again this long
-MARK_FILE = "ai-scenario.json"      # beside the copy's world.sav: what this folder is
 
 
 class Void(Exception):
@@ -112,7 +113,7 @@ class Slot:
         self.rundir = self.slot / "logs" / "scenario-runs" / self.run_id
         self.info: dict = {"run_id": self.run_id, "logs": str(self.rundir)}
         self.lock = self.bridge = self.copy = self.source = None
-        self.exe = self.pid = self.proc = self.keeper = None
+        self.exe = self.proc = self.keeper = None
         self.kept: dict[str, dict] = {}
 
     # the saves
@@ -161,8 +162,9 @@ class Slot:
         import save_check
         from dfhack import save_root
         root = save_root(self.game)
-        if root is None:
-            raise Void(f"no save folder found for {self.game}")
+        if root is None or root.resolve() != (self.game / "save").resolve():
+            raise Void(f"the game's saves are not in its own folder ({root}): other games may share them, so nothing "
+                       "is played there (a portable copy, prefs/portable.txt, is needed)")
         src = Path(self.save)
         if not (src.is_absolute() and src.is_dir()):
             src = (save_root(self.game, self.save) or root) / self.save
@@ -186,11 +188,14 @@ class Slot:
         shutil.copytree(src, self.copy)
         if md5(self.copy / "world.sav") != self.info["source_md5"]:
             raise Void("the copy differs from the source save")
-        (self.copy / MARK_FILE).write_text(json.dumps(
-            {"scenario_copy_of": str(src), "scenario": self.scenario, "run_id": self.run_id}, indent=1), encoding="utf-8")
+        if stamps(src) != self.before:
+            raise Void("the source save was written while it was copied (its own game is running?)")
+        import scenario_mark
+        scenario_mark.write_copy_file(self.copy, self.run_id, scenario_copy_of=str(src), scenario=self.scenario)
 
     def saves_after(self) -> None:
-        """With the game closed: the source as it was, and the player's autosaves too."""
+        """With the game closed: were the source and the player's autosaves left as they were?
+        Looks only: a real save is never moved or written here."""
         if self.proc is not None and self.info.get("game_closed") is not True:
             raise RuntimeError("the game is still running: its saves are left as they are"
                                + (f"; copies of the autosaves are in {self.rundir / 'keep'}" if self.kept else ""))
@@ -200,11 +205,10 @@ class Slot:
             d = self.root / name
             if d.is_dir() and stamps(d) == before:
                 continue
-            say(f"DF wrote over '{name}' during the run: it is set aside, and the player's own put back.")
-            if d.exists():
-                d.rename(self.root / f"{self.copy.name} end {name}"[:80].rstrip(" ."))
-            shutil.copytree(self.rundir / "keep" / name, d)
-            self.info.setdefault("autosaves_put_back", []).append(name)
+            self.info.setdefault("autosaves_changed", []).append(name)
+        if self.info.get("autosaves_changed"):
+            raise RuntimeError(f"changed during the run: {self.info['autosaves_changed']}; as they were before: "
+                               f"{self.rundir / 'keep'}")
         shutil.rmtree(self.rundir / "keep", ignore_errors=True)       # this run's own copies
 
     # the game
@@ -228,10 +232,26 @@ class Slot:
             if time.monotonic() > end:
                 raise Void(f"the game did not reach its title screen in {UP_S} s ({state})")
             time.sleep(3)
-        pids = self.pids()
-        if not pids or len(pids) != 1:
-            raise Void(f"the started game's process can't be told ({pids})")
-        self.pid = pids[0]
+        self.ours()
+
+    def listener(self) -> int | None:
+        """The process listening on the slot's DFHack port (None: can't tell)."""
+        import revive
+        from dfhack import configured_port
+        try:
+            out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=30).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return revive._listening_pid(configured_port(), out or "")
+
+    def ours(self) -> None:
+        """The game that answers is the very process this run started, or Void."""
+        if self.proc is None or self.proc.poll() is not None:
+            raise Void("the game this run started has ended: whatever runs now is not this run's, and is left alone")
+        pids, at_port = self.pids(), self.listener()
+        if pids != [self.proc.pid] or at_port != self.proc.pid:
+            raise Void(f"the game answering (process {at_port}; running: {pids}) is not the one this run started "
+                       f"({self.proc.pid}): nothing is loaded or staged in it")
 
     def load(self) -> None:
         from dfhack import DFHackError, GameNotRunning
@@ -244,6 +264,7 @@ class Slot:
                     if tries >= 4:
                         raise Void(f"the title screen would not load the copy: {self.info.get('load')}")
                     tries += 1
+                    self.ours()
                     r = self.bridge.df.run_json("ai-title", "load", name)
                     self.info["load"] = r.get("error") or "started"
                     asked = r.get("ok") is True
@@ -276,6 +297,8 @@ class Slot:
     def ready(self) -> None:
         """Versions on both sides, the mark, DF's autosave off."""
         from expected_bridge import EXPECTED_BRIDGE_VERSION as want
+        from util import same_path
+        self.ours()
         info = self.bridge.handshake()
         if info.get("bridge_version") != want:
             raise Void(f"the game runs ai-bridge {info.get('bridge_version')}, this code expects {want}")
@@ -288,11 +311,11 @@ class Slot:
         fort = state.get("fort") if isinstance(state.get("fort"), dict) else {}
         if fort.get("save_dir") != self.copy.name or c.get("save_dir") != self.copy.name:
             raise Void(f"the fort loaded is '{fort.get('save_dir')}', not the copy")
+        if not same_path(c.get("df_path"), self.game):
+            raise Void(f"the game answering runs from {c.get('df_path')}, not {self.game}")
         if self.bridge.status().get("halted") is not False:
             raise Void("the AI is halted in this save (or its switch can't be read)")
-        if c.get("mark"):
-            self.run_id = c["mark"]                # a copy of a marked copy: its own mark holds
-        else:
+        if not c.get("site_mark"):                 # (a copy of a marked copy carries one; the folder's file decides)
             self.bridge.act({"type": "mark_run", "run_id": self.run_id})
         c = self.ask("check")
         if c.get("mark") != self.run_id or c.get("refused"):
@@ -305,24 +328,16 @@ class Slot:
                          population=(state.get("dwarves") or {}).get("total"))
 
     def close(self) -> None:
-        """The game this run started, by its process id; never another."""
+        """The process this run started, by its own handle; never one found by name, path or port."""
         if self.proc is None:
             return
-        pids = self.pids() if self.exe else None
-        pid = self.pid or (self.proc.pid if self.proc.poll() is None else None)
-        if pid is None or pids is None or pid not in pids:
-            self.info["game_closed"] = pids == []
-            if pids:
-                self.info["left_running"] = pids
-            return
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, text=True, timeout=30)
-        else:
-            self.proc.terminate()
-        end = time.monotonic() + CLOSE_S
-        while time.monotonic() < end and pid in (self.pids() or []):
-            time.sleep(2)
-        self.info["game_closed"] = self.pids() == []
+        if self.proc.poll() is None:
+            self.proc.kill()
+            self.proc.wait(CLOSE_S)                 # (TimeoutExpired: told, and the run is void)
+        self.info["game_closed"] = self.proc.poll() is not None
+        others = self.pids()
+        if others:
+            self.info["left_running"] = others      # not this run's: only named
 
     # the overseer
 
@@ -483,6 +498,7 @@ class Play:
             return None, f
         op, start = self.sc["stage"][0], abs_tick(f)
         while True:
+            self.slot.ours()
             r = self.slot.ask(op, args=self.args)
             if r.get("ok") is True and as_list(r.get("units")):
                 self.log(f"Staged {op}: {r.get('name') or r.get('race') or ''} {r['units']}")
@@ -515,6 +531,7 @@ class Play:
                 tr.update(f)
                 gone = tr.missing(f)
                 if gone:
+                    tr.unknown.update(gone)         # until the answer names each
                     r = self.slot.ask("fate", ids=gone)
                     tr.fates(as_list(r.get("rows")) if r.get("ok") is True else [{"id": i} for i in gone])
                 for e in tr.timeline[said:]:
@@ -554,7 +571,10 @@ class Play:
             try:
                 step()
             except Exception as e:  # noqa: BLE001
-                out.setdefault("trouble", []).append(f"{name}: {type(e).__name__}: {e}")
+                # (a game or an overseer perhaps still there, a save changed: no verdict stands on that)
+                why = f"{name}: {type(e).__name__}: {e}"
+                out.setdefault("trouble", []).append(why)
+                out["outcome"], out["reasons"] = "void", [why] + list(out["reasons"])
         tr = self.track
         if tr is not None:
             out.update(chain=tr.chain(), timeline=tr.timeline, deaths=tr.deaths, played_days=tr.day(),
@@ -587,6 +607,27 @@ def parse_args(text: str | None) -> dict:
     return d
 
 
+def bad_out(out: Path, game=None, save=None) -> str | None:
+    """Why a result may not be written at `out`, or None. Never inside a save, a
+    folder of saves or the game: a result written over a world.sav is a lost fort."""
+    out = Path(out).resolve()
+    if out.suffix.lower() != ".json":
+        return "it must end in .json"
+    near = [Path(game)] if game else []
+    if save and Path(save).is_absolute():
+        near.append(Path(save))
+    for p in near:
+        if out.is_relative_to(p.resolve()):
+            return f"it lies inside {p}"
+    for d in out.parents:
+        try:
+            if (d / "world.sav").exists() or any(True for _ in d.glob("*/world.sav")):
+                return f"{d} is a save or holds saves"
+        except OSError:
+            continue
+    return None
+
+
 def finish(res: dict, out: Path) -> int:
     write_json(out, res)
     say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
@@ -601,6 +642,10 @@ def finish(res: dict, out: Path) -> int:
 def cmd_run(a) -> int:
     slot = Path(a.slot_dir).resolve()
     out = Path(a.out).resolve()
+    why = bad_out(out, a.game_dir, a.save)
+    if why:
+        say(f"--out {out}: refused: {why}")
+        return 3
     if slot != ROOT:
         # the code under test is the slot's own: its bench plays it
         theirs = slot / "brain" / THIS.name
@@ -620,6 +665,10 @@ def cmd_dry(a) -> int:
     import scenario_fake
     res = scenario_fake.play(a.scenario, a.play, a.days, parse_args(a.args))
     if a.out:
+        why = bad_out(Path(a.out))
+        if why:
+            say(f"--out {a.out}: refused: {why}")
+            return 3
         return finish(res, Path(a.out))
     print(json.dumps(res, indent=1, ensure_ascii=False))
     return EXIT[res["outcome"]]
@@ -645,6 +694,11 @@ def cmd_batch(a, popen=subprocess.Popen, sleep=time.sleep) -> int:
         say("a slot is named twice: one run at a time in a slot")
         return 3
     out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-{a.scenario}"
+    for s in slots:
+        why = bad_out(out_dir / "batch.json", s["game_dir"], s["save"])
+        if why:
+            say(f"--out-dir {a.out_dir}: refused: {why}")
+            return 3
     out_dir.mkdir(parents=True)
     runs = []
     for i, s in enumerate(slots):

@@ -33,7 +33,7 @@ def wildlife_threat(t: dict, cfg: dict | None = None) -> bool:
     if set(_l(t.get("kinds"))) & GREAT_LIKE_KINDS:
         return False
     size = t.get("size")
-    lim = (cfg or PLANNER_CONFIG).get("wildlife_alarm_size", 2000000)
+    lim = (cfg or PLANNER_CONFIG).get("wildlife_alarm_size", 200000)
     return isinstance(size, (int, float)) and not isinstance(size, bool) and 0 < size < lim
 
 
