@@ -208,6 +208,14 @@ def _():
 def _():
     lua = "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "lua").glob("ai-bridge*.lua")))  # the bridge is split (13c)
     acts = set(re.findall(r"(\w+)\s*=\s*act_\w+", lua)) | set(re.findall(r"^\s+(\w+) = function\(a\)", lua, re.M))
+    for f in sorted((ROOT / "lua").glob("ai-feat-*.lua")):      # (0.106) and the feature files' own actions
+        src = f.read_text(encoding="utf-8")
+        at = re.search(r"^\s+actions\s*=\s*\{", src, re.M)
+        depth, end = 1, at.end() if at else 0
+        while at and depth:
+            depth += {"{": 1, "}": -1}.get(src[end], 0)
+            end += 1
+        acts |= set(re.findall(r"(\w+)\s*=", src[at.end():end])) if at else set()
     assert set(overseer.SHORT_WORDS) <= acts, set(overseer.SHORT_WORDS) - acts
     assert overseer.BIG_MOVES <= acts, overseer.BIG_MOVES - acts
     for t in ("break_fights", "build_crossing", "remove_crossing", "free_dig_jobs", "trim_instrument_orders"):
