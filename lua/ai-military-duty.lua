@@ -347,7 +347,8 @@ local function enemy_civ()
     return nil
 end
 
-function spawn_test_threat(count, race, dry_run)
+-- (0.106.2) equip: ai-spawn's equipment strings for each (the scenario bench's); nil: unarmed
+function spawn_test_threat(count, race, dry_run, equip)
     count = math.max(1, math.min(10, count or 3))
     race = race or 'GOBLIN'
     for _, u in ipairs(report_units()) do
@@ -366,7 +367,7 @@ function spawn_test_threat(count, race, dry_run)
         return {ok = false, error = 'no ai-spawn module: ' .. tostring(SP):sub(1, 120)}
     end
     local made, why, info = SP.spawn_units{race = race, count = count, pos = spot, spread = 2, civ_id = civ or -1,
-                                           flags = {'marauder', 'active_invader', 'invader_origin'}}
+                                           flags = {'marauder', 'active_invader', 'invader_origin'}, equip = equip}
     info = type(info) == 'table' and info or {}
     local brief = SP.brief and SP.brief(info) or {route = info.route}
     if not made or #made == 0 then

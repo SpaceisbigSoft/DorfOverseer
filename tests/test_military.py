@@ -601,6 +601,7 @@ if native then
     end
 end
 local spawn_env
+env.H_LIST = function(...) return {...} end
 env.reqscript = function(name)
     if name == 'ai-spawn' then       -- (item1) the real module, over this fake game
         if not spawn_env then
@@ -652,6 +653,11 @@ def _():
     us = [env.UNITS[i] for i in range(1, len(env.UNITS) + 1)]
     assert len(us) == 3 and all(u.civ_id == 7 and u.flags1.active_invader and u.flags1.marauder and u.pos.z == 10
                                 for u in us)
+    # (0.106.2) gear asked for (the scenario bench's goblins), none to be had in this fake: placed all the same
+    env = _defence("yes")
+    gear = env.H_LIST("ITEM_WEAPON_SWORD_SHORT:INORGANIC:IRON", "ITEM_ARMOR_MAIL_SHIRT:INORGANIC:IRON")
+    r = env.spawn_test_threat(3, None, False, gear)
+    assert r.ok and r.count == 3 and r.spawn_info.equipped is False and r.spawn_info.equip_error, dict(r.spawn_info)
     env = _defence("fail")
     r = env.spawn_test_threat(3, None, False)
     assert r.ok is False and "create-unit: " in r.error and "native: no unit in this fake" in r.error, r.error

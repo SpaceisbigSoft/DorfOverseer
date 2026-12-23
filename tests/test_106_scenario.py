@@ -165,7 +165,8 @@ def _():
     for reach, out, want in ((False, [], "pass"), (True, [], "fail"), (False, [1], "fail")):
         tr, b = track("goblins", alarm=True)
         tr.update({**b, "tick": 1300, "staged": [goblin(reach=True)]})
-        tr.update({**b, "tick": 1000 + 10 * DAY, "outside": out, "staged": [goblin(reach=reach)]})
+        for day in range(1, 11):                           # (facts every day: a gap of days is no evidence)
+            tr.update({**b, "tick": 1000 + day * DAY, "outside": out, "staged": [goblin(reach=reach)]})
         assert SD.judge(tr, GOOD, final=True)[0] == want, (reach, out, SD.judge(tr, GOOD, final=True))
 
 
@@ -629,7 +630,7 @@ def _():
         if how:
             SB.write_json(out, SF.play("goblins", how, log=quiet))
         return FakeProc(1)
-    a = SimpleNamespace(slots=str(tmp / "slots.json"), out_dir=str(tmp / "out"), scenario="goblins", days=0, args=None,
+    a = SimpleNamespace(scenarios=None, slots=str(tmp / "slots.json"), out_dir=str(tmp / "out"), scenario="goblins", days=0, args=None,
                         stagger=0)
     assert SB.cmd_batch(a, popen=popen, sleep=quiet) == 1
     b = json.loads(next((tmp / "out").glob("*/batch.json")).read_text())
@@ -637,6 +638,210 @@ def _():
     (tmp / "slots.json").write_text(json.dumps(slots + slots[:1]))
     assert SB.cmd_batch(a, popen=popen, sleep=quiet) == 3
     shutil.rmtree(tmp)
+
+
+STUB = r"""
+import json, sys, time
+a = sys.argv
+name, out = a[a.index("--scenario") + 1], a[a.index("--out") + 1]
+print("stub", name, flush=True)
+r = {"scenario": name, "outcome": {"goblins": "fail", "mood": "void"}.get(name, "pass"), "reasons": ["because of " + name],
+     "deaths": [], "played_days": 2.5, "argv": a}
+try:
+    time.sleep(30 if name == "calm" else 0)
+except KeyboardInterrupt:
+    time.sleep(1.5)                          # the overseer stopped, the game closed
+    r.update(outcome="void", reasons=["stopped by hand"], closed=True)
+if name != "stranded":
+    open(out, "w", encoding="utf-8").write(json.dumps(r))
+"""
+
+
+@contextlib.contextmanager
+def stub_slot():
+    """A slot in a folder with spaces, whose own bench is a small script."""
+    tmp = Path(tempfile.mkdtemp(prefix="dfai scn b\u00e4tch "))
+    (tmp / "DF AI" / "brain").mkdir(parents=True)
+    (tmp / "DF AI" / "brain" / SB.THIS.name).write_text(STUB, encoding="utf-8")
+    cmd = [sys.executable, str(SB.THIS), "batch", "--slot-dir", str(tmp / "DF AI"), "--game-dir", str(tmp / "DF game"),
+           "--save", "region 4", "--out-dir", str(tmp / "the results"), "--scenarios"]
+    try:
+        yield tmp, cmd
+    finally:
+        shutil.rmtree(tmp, True)
+
+
+def batch_json(tmp):
+    return json.loads(next((tmp / "the results").glob("*/batch.json")).read_text(encoding="utf-8"))
+
+
+@test("(0.106.2) batch, for real: scenarios one after another, spaces in every path, a fail, a void and no result stop nothing; a table")
+def _():
+    import subprocess
+    with stub_slot() as (tmp, cmd):
+        r = subprocess.run([*cmd, "smoke,goblins", "stranded", "mood", "smoke", "--days", "3"], capture_output=True, timeout=60,
+                           env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+        text = r.stdout.decode("utf-8")                      # (into a pipe: UTF-8 whatever the code page)
+        assert r.returncode == 1, (r.returncode, text, r.stderr)
+        b = batch_json(tmp)
+        assert [(x["scenario"], x["outcome"]) for x in b["runs"]] == [
+            ("smoke", "pass"), ("goblins", "fail"), ("stranded", "void"), ("mood", "void"), ("smoke", "pass")], b
+        assert b["counts"] == {"pass": 2, "fail": 1, "void": 2}
+        end = text[text.index("scenario "):]
+        assert "b\u00e4tch" in text and "goblins   FAIL" in end and "because of goblins" in end and "no result was written" in end, end
+        assert "2 pass, 1 fail, 2 void" in end, end
+        argv = json.loads(Path(b["runs"][1]["result"]).read_text(encoding="utf-8"))["argv"]
+        assert argv[argv.index("--save") + 1] == "region 4" and argv[argv.index("--days") + 1] == "3.0", argv
+
+
+@test("(0.106.2) batch: Ctrl+C lets the run at work close its game, starts no other, and still gives the table")
+def _():
+    import signal
+    import subprocess
+    import time
+    if os.name == "nt":
+        from harness import skip
+        skip("a console Ctrl+C can't be sent to these alone")
+    with stub_slot() as (tmp, cmd):
+        p = subprocess.Popen([*cmd, "smoke", "calm", "mood"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+        for ln in p.stdout:
+            if b"stub calm" in ln:
+                break
+        time.sleep(0.3)
+        os.killpg(p.pid, signal.SIGINT)
+        time.sleep(0.5)
+        p.send_signal(signal.SIGINT)                         # (pressed again)
+        text = p.communicate(timeout=30)[0].decode("utf-8")
+        assert p.returncode == 2 and "Traceback" not in text, text
+        rows = batch_json(tmp)["runs"]
+        assert [x["outcome"] for x in rows] == ["pass", "void", "not run"], rows
+        assert json.loads(Path(rows[1]["result"]).read_text())["closed"] is True
+        assert "1 not run" in text and "NOT RUN" in text, text
+
+
+@test("(0.106.2) batch: wrong use; --args as PowerShell hands it on")
+def _():
+    base = ["batch", "--out-dir", "x"]
+    slot = ["--slot-dir", "a", "--game-dir", "b", "--save", "c"]
+    for bad in ([], ["--scenarios", "nope", *slot], ["--scenarios", "mood"], ["--scenario", "mood"],
+                ["--scenarios", "mood", "--slots", "s.json", *slot], ["--scenarios", "mood", "smoke", "--args", "count=3", *slot],
+                ["--scenario", "mood", "--slots", "no such.json"]):
+        assert SB.main(base + bad) == 3, bad
+    for text in ('{"count":3,"kind":"fell"}', "{count:3,kind:fell}", "count=3,kind=fell", " count=3 , kind=fell "):
+        assert SB.parse_args(text) == {"count": 3, "kind": "fell"}, text
+    assert SB.parse_args("flier=true") == {"flier": True} and SB.parse_args("{}") == {}
+    for text in ("[1]", "count", "count=3;x"):
+        try:
+            SB.parse_args(text)
+        except ValueError:
+            continue
+        raise AssertionError(text)
+
+
+@test("(0.106.2) a copy that broke off (Ctrl+C) is taken away again; the source stays")
+def _():
+    with World() as w:
+        old = SB.md5
+        def md5(p):
+            if "AI Run" in str(p):
+                raise KeyboardInterrupt
+            return old(p)
+        SB.md5 = md5
+        try:
+            r, _slot = w.run()
+        finally:
+            SB.md5 = old
+        assert r["outcome"] == "void" and r["reasons"] == ["stopped by hand"] and not w.cmds, r
+        assert sorted(p.name for p in (w.game / "save").iterdir()) == ["autosave 1", "region4"]
+
+
+@test("(0.106.2) clean: lists with sizes, deletes only on --delete, and only the bench's own marked copies")
+def _():
+    import scenario_clean as SC
+    import scenario_mark as SM
+    with World() as w:
+        r, _slot = w.run()
+        w.running = []
+        save = w.game / "save"
+        mine = Path(r["copy"])
+        assert json.loads((mine / "ai-scenario.json").read_text())["slot"] == str(w.slot.resolve())
+        (mine / "deep").mkdir()
+        (mine / "deep" / "ro.dat").write_bytes(b"x")
+        (mine / "deep" / "ro.dat").chmod(0o400)
+        outside = w.dir / "precious"
+        outside.mkdir()
+        (outside / "world.sav").write_bytes(b"fort")
+        with contextlib.suppress(OSError):               # (Windows lets not everybody make links)
+            (mine / "link").symlink_to(outside, target_is_directory=True)
+        keep = {"AI Run unmarked": None, "AI Run by hand": {"copy": mine.name, "run_id": "scn-1", "scenario": "mood"},
+                "AI Run A": {"copy": "AI Run A", "run_id": "202612230101-ab"}, "region5": {"copy": "region5", "run_id": "scn-1", "scenario": "x"},
+                "AI Run torn": "{", "ai run lower": {"copy": "ai run lower", "run_id": "scn-1", "scenario": "x"}}
+        for name, d in keep.items():
+            (save / name).mkdir()
+            (save / name / "world.sav").write_bytes(b"s")
+            if d is not None:
+                (save / name / "ai-scenario.json").write_text(d if isinstance(d, str) else json.dumps(d))
+        far = w.dir / "AI Run far"
+        far.mkdir()
+        SM.write_copy_file(far, "scn-1", scenario="x")
+        with contextlib.suppress(OSError):
+            (save / "AI Run far").symlink_to(far, target_is_directory=True)
+        there = lambda: sorted(p.name for p in save.iterdir())  # noqa: E731
+        all_of = there()
+
+        def clean(really=False):
+            out = []
+            return SC.main(w.game, really, out.append), "\n".join(out)
+        code, text = clean()
+        assert code == 0 and there() == all_of and f"0 MB  {mine.name}" in text and "1 copy, " in text, text
+        assert "Nothing was deleted" in text and "left alone: AI Run unmarked" in text and "region5" not in text, text
+        assert SB.main(["clean", "--game-dir", str(w.game)]) == 0 and there() == all_of
+        # the game runs, or it can't be told
+        w.running = [9]
+        code, text = clean(True)
+        assert code == 1 and "is running (process 9)" in text and there() == all_of, text
+        old, revive._exe_pids = revive._exe_pids, lambda exe, run: None
+        code, text = clean(True)
+        revive._exe_pids = old
+        assert code == 1 and "can't be told" in text and there() == all_of, text
+        w.running = []
+        # a run or keeper at work in its slot
+        lock = folder_lock(w.slot / "logs")
+        code, text = clean(True)
+        lock.close()
+        assert code == 1 and "at work in its slot" in text and there() == all_of, text
+        # a mark without its slot (older): not while it is new
+        d = json.loads((mine / "ai-scenario.json").read_text())
+        SM.write_copy_file(mine, d["run_id"], scenario="goblins")
+        assert clean(True)[0] == 1 and there() == all_of
+        os.utime(mine / "ai-scenario.json", (1, 1))
+        assert SB.main(["clean", "--game-dir", str(w.game), "--delete"]) == 0
+        assert there() == [n for n in all_of if n != mine.name]
+        assert (outside / "world.sav").read_bytes() == b"fort" and (far / "ai-scenario.json").exists()
+        assert (save / "region4" / "world.sav").exists()
+        assert SC.main(w.dir / "nowhere") == 3
+
+
+@test("(0.106.2) clean: a deletion that broke off keeps the mark, so it can be done again")
+def _():
+    import scenario_clean as SC
+    with World() as w:
+        r, _slot = w.run()
+        w.running = []
+        mine = Path(r["copy"])
+        (mine / "zz").mkdir()
+        old = SC._rmtree
+
+        def broke(p):
+            raise OSError("in use")
+        SC._rmtree = broke
+        try:
+            out = []
+            assert SC.main(w.game, True, out.append) == 1 and "in use" in out[0], out
+        finally:
+            SC._rmtree = old
+        assert (mine / "ai-scenario.json").exists()
+        assert SC.main(w.game, True, quiet) == 0 and not mine.exists()
 
 
 @test("exit codes: wrong use 3, a slot without this code void")
@@ -678,6 +883,12 @@ local function unit(id, x, o)
     return u
 end
 W.unit = unit
+W.set_job = function(i, holder, special) 
+    local j = S('job', {id = i})
+    W.jobs[j] = {who = i, holder = holder, special = special}
+    W.units[i].job.current_job = j
+end
+W.jobs = {}
 local active = {}
 W.active = active
 for i = 1, 5 do table.insert(active, unit(i, 10 + i, {squad = i == 5 and 3 or -1})) end
@@ -720,16 +931,27 @@ env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() r
              teleport = function(u, p) if W.no_teleport then return false end u.pos.x, u.pos.y, u.pos.z = p.x, p.y, p.z return true end},
     run_command_silent = function(...)
         table.insert(W.calls, table.concat({...}, ' '))
-        if W.no_mood then return 'No dwarves are available\n', 0 end
-        W.units[2].flags1.has_mood = true W.units[2].mood = 0
+        if W.no_mood then return 'ARTIFACTS are not enabled!\n', 1 end
+        local u = W.units[tonumber(table.concat({...}, ' '):match('%-%-id (%d+)'))]
+        if W.unmoodable == u.id then return 'Selected unit is not eligible to enter a strange mood!\n', 1 end
+        if u.job.current_job then return 'Chosen unit has active job, cannot start mood!\n', 1 end
+        u.flags1.has_mood, u.flags1.had_mood, u.mood = true, true, 0
         return '', 0
-    end}
+    end,
+    -- (as DFHack's Job.cpp: removeWorker is for a building's own job, never a special one)
+    job = {removeWorker = function(p) local j = W.jobs[p] if j.holder and not j.special then W.units[j.who].job.current_job = nil return true end return false end,
+           removeJob = function(p) if W.stuck_job then return false end W.units[W.jobs[p].who].job.current_job = nil return true end}}
 env.dfhack.getSavePath = function() return W.save_path end
 env.dfhack_flags = {module = true}
 local G = {GATES = {scanned = true, inside = {}, entrances = {{id = 1, kind = 'stair', equipment = {{id = 50, kind = 'bridge'}}},
                                                                {id = 2, kind = 'cavern', equipment = {}}}},
            key = function(x, y, z) return x end, fort_interior = function() return {group = 1} end,
-           set_entrance = function(e, c) W.bld.gate_flags.raised = c table.insert(W.calls, 'shut ' .. e.id) end,
+           set_entrance = function(e, c)
+               assert(W.G.GATES.pull_now == true, 'a dwarf sent to the lever')
+               if not (c and W.on_bridge) then W.bld.gate_flags.raising = c end
+               table.insert(W.calls, (c and 'shut ' or 'open ') .. e.id)
+           end,
+           piece_shut = function(g, b) return b.gate_flags.raised or b.gate_flags.raising end,
            gates_persist = function() end}
 for x = 0, 49 do G.GATES.inside[x] = true end
 W.G = G
@@ -747,17 +969,20 @@ local MODS = {
     ['ai-status'] = {is_halted = function() if W.halted == 'error' then error('x') end return W.halted end},
     ['ai-gates'] = G,
     ['ai-threats'] = {were_cursed = function(u) for _, a in ipairs(u.syndromes.active) do if a.type == 77 then return true end end return false end},
-    ['ai-military'] = {spawn_test_threat = function(n, race, dry)
+    ['ai-military'] = {spawn_test_threat = function(n, race, dry, equip)
+        W.equip = equip
         if dry then return {ok = true, dry_run = true} end
         local ids = {}
         for _ = 1, n do local i = spawn({race = race, pos = {x = 80}}) if i then ids[#ids + 1] = i[1] danger[i[1]] = true end end
-        return {ok = true, units = ids}
+        return {ok = true, units = ids, spawn_info = {route = 'native', equipped = not W.no_gear, armed = W.no_gear and 0 or n,
+                                                      equip_error = W.no_gear and 'no item' or nil}}
     end},
     ['ai-spawn'] = {spawn_units = spawn, standable = function(x) return x >= 50 end,
                     spawn_tiles = function(p) local o = {} for i = 0, 5 do o[#o + 1] = {x = p.x + i, y = p.y, z = p.z} end return o end},
     ['ai-beast-invite'] = {beast_races = function() return {{id = 'FORGOTTEN_BEAST_7', flier = false}, {id = 'FORGOTTEN_BEAST_3', flier = true}} end,
                            spot = function() if W.no_way then return nil, 'no AI cavern way planned' end return {x = 30, y = 5, z = 2} end}}
-MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}, [3] = {name = 'Cavern1'}} end}
+MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}, [3] = {name = 'Cavern1'}} end,
+    feature_kind = function(gid, names) return ({[7] = 'underworld', [3] = 'cavern'})[gid] end}
 env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end
 W.layer = function(g) W.gid = g end
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
@@ -868,6 +1093,11 @@ def _():
         r = ask(op, args=a)
         assert r["ok"] is True and r["units"] and r["recorded"] is True, (op, r)
         assert back(w.site["ai-overseer/scenario"])["op"] == op
+    # what isn't read is never the Underworld
+    ask, w, env, back = lua_world()
+    w.great[4], w.hidden[4] = True, True
+    env.dfhack.maps.getTileBlock = lambda *_a: None
+    assert "already about" in ask("beast_cavern")["error"]
     # what each made
     ask, w, env, back = lua_world()
     ask("beast_surface")
@@ -899,6 +1129,8 @@ def _():
     ask, w, env, back = lua_world()
     r = ask("strand", args={"count": 2})
     assert r["entrances"] == [1] and r["units"] == [2, 3], r
+    assert w.G.GATES.pull_now is None
+    w.bld.gate_flags.raised = True                       # (the bridge is up some ticks later)
     f = ask("watch", units=r["units"])
     assert f["outside"] == [2, 3] and f["entrances"] == [{"id": 1, "kind": "stair", "shut": True}], f
     assert [x["reach"] for x in f["staged"]] == [False, False]
@@ -908,6 +1140,67 @@ def _():
     ask, w, env, back = lua_world()
     w.G.GATES.entrances[1].equipment = None
     assert "no gate" in ask("strand", args={"count": 2})["error"] and w.units[2].pos.x == 12
+    ask, w, env, back = lua_world()
+    w.G.GATES.entrances[1].sealed = False
+    assert "do not shut it off" in ask("strand", args={"count": 2})["error"] and len(w.calls) == 0
+
+
+@test("(0.106.2) Lua: strand: a gate that will not shut: nobody moved, opened again, asked again later; those out already serve too")
+def _():
+    need_lua()
+    ask, w, env, back = lua_world()
+    w.on_bridge = True
+    r = ask("strand", args={"count": 2})
+    assert r["rejected"] is True and "did not shut" in r["error"] and w.units[2].pos.x == 12, r
+    assert list(w.calls.values()) == ["shut 1", "open 1"] and w.G.GATES.pull_now is None
+    ask, w, env, back = lua_world()
+    w.no_teleport = True
+    r = ask("strand", args={"count": 2})
+    assert r["ok"] is False and list(w.calls.values()) == ["shut 1", "open 1"], r
+    ask, w, env, back = lua_world()
+    w.units[2].pos.x = w.units[3].pos.x = 60             # at work outside: only one grown civilian is in
+    assert ask("strand", args={"count": 3})["units"] == [4, 2, 3]
+
+
+@test("(0.106.2) Lua: a mood in a small fort: everybody at a drink, a haul or a bench; one the game won't take; had one before")
+def _():
+    need_lua()
+    def busy(w, **k):
+        for i in (2, 3, 4):
+            w.set_job(i, *(k.get(x) for x in ("holder", "special")))
+    for kw in ({"holder": True}, {"special": True}, {}):
+        ask, w, env, back = lua_world()
+        busy(w, **kw)
+        r = ask("mood", args={"kind": "fey"})
+        assert r["ok"] is True and r["units"] == [2], (kw, r)
+        assert w.units[3].job.current_job, "only his own job is taken"
+    ask, w, env, back = lua_world()
+    w.set_job(2)
+    assert ask("mood")["units"] == [3]                   # one without a job first
+    ask, w, env, back = lua_world()
+    w.unmoodable, w.units[3].flags1.had_mood = 2, True
+    assert ask("mood")["units"] == [4]
+    ask, w, env, back = lua_world()
+    busy(w)
+    w.stuck_job = True
+    r = ask("mood")
+    assert r["rejected"] is True and "keeps his job" in r["error"] and len(w.calls) == 0, r
+
+
+@test("(0.106.2) Lua: the goblins get a weapon and a mail shirt; without them they are staged all the same, and it is told")
+def _():
+    need_lua()
+    ask, w, env, back = lua_world()
+    r = ask("goblins", args={"count": 2})
+    assert r["equipped"] is True and r["armed"] == 2 and "equip_error" not in r, r
+    eq = back(w.equip)
+    assert len(eq) == 2 and eq[0].startswith("ITEM_WEAPON_") and eq[1].startswith("ITEM_ARMOR_MAIL_SHIRT"), eq
+    ask, w, env, back = lua_world()
+    w.no_gear = True
+    r = ask("goblins", args={"count": 2})
+    assert r["ok"] is True and len(r["units"]) == 2 and r["equipped"] is False and r["equip_error"] == "no item", r
+    ask, w, env, back = lua_world()
+    assert ask("goblins", args={"count": 1, "equip": False})["ok"] is True and w.equip is None
 
 
 @test("Lua: what isn't there when read back is never ok")
