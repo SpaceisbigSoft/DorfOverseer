@@ -34,6 +34,8 @@ def fort(w, up=True, fate="dead", threats=(), **kw):
     s["others_on_map"] = {"threats": list(threats), "threats_that_can_reach_dwarves":
                           len([t for t in threats if t.get("can_reach_dwarves")])}
     s["alarm_foes"] = {"watch": {"9": fate} if fate else {}, "n": 1, "lurk": 0}
+    if "threats_" in kw:                        # the threats section (threats: the others_on_map rows)
+        s["threats"] = kw.pop("threats_")
     s.update(kw)
     return s
 
@@ -98,7 +100,8 @@ def _():
                {"_errors": {"threats": "x"}}, {"others_on_map": {"error": "x"}},
                {"alarm_foes": {"watch": {"9": "dead"}, "lurk": 1}},
                {"alarm_foes": {"watch": {"9": "dead"}, "lurk": 0, "lurk_unread": True}},
-               {"alarm_foes": {"watch": {"9": "dead"}}},
+               {"alarm_foes": {"watch": {"9": "dead"}}}, {"hazards": None}, {"hazards": {}}, {"threats_": None},
+               {"threats_": {}},
                {"threats": [other]}, {"threats": [dict(other, can_reach_dwarves=False, invader=True)]},
                {"hazards": {"berserk": [{"id": 5, "name": "Urist"}]}}):
         assert cycles(raised(), STEPS, **kw)[0] is None, kw
@@ -127,6 +130,24 @@ def _():
     assert m.ext["alarm"]["up"]["blind"] is True
 
 
+@test("raised for a fire, an enemy comes and dies meanwhile: still the old hold")
+def _():
+    m = raised(why="fire 5 tiles from the dwarves", threats=())
+    assert cycles(m, [13], threats=[WERE])[0] is None and m.ext["alarm"]["up"]["foes"]
+    assert cycles(m, STEPS[1:])[0] is None
+
+
+@test("the alarm itself unread (failed or missing): its enemies kept, the clear reports counted from the start")
+def _():
+    for kw in ({"_errors": {"civ_alert": "x"}}, {"civ_alert": None}):
+        m = raised()
+        cycles(m, [13])
+        assert m.ext["alarm"]["up"]["clear"]["n"] == 1
+        F.note_cycle(fort(26, **kw), m, CFG)
+        assert "clear" not in m.ext["alarm"]["up"] and m.ext["alarm"]["up"]["foes"], kw
+        assert cycles(m, [39])[0] is None and cycles(m, [52])[0] == 52
+
+
 @test("switched off: the old hold exactly")
 def _():
     off = dict(CFG, alarm_on=False)
@@ -136,7 +157,7 @@ def _():
 
 @test("down early: a far enemy is held off until the old hold's end and alarm_rehold_s; a near one raises it at once")
 def _():
-    def again(w, dist):
+    def again(w, dist, cfg=CFG):
         m = raised()
         cycles(m, STEPS)
         s, p = m.last
@@ -147,12 +168,13 @@ def _():
         for _i in range(3):
             SW.note_switches(x, m)
         ps = [Proposal("threat_alert", {"type": "civ_alert", "on": True}, WHY, 0)]
-        PA.govern_alarm(x, m, CFG, ps, [])
+        PA.govern_alarm(x, m, cfg, ps, [])
         return bool(ps)
     end = CFG["alarm_off_hold_s"] + CFG["alarm_rehold_s"]
     assert not again(end - 20, 90)
     assert again(end + 20, 90)
     assert again(200, 10)
+    assert not again(end + 20, 90, dict(CFG, alarm_off_hold_s=1200)), "the fort's own long hold counts"
 
 
 @test("who raised it and why it came down: in memory.ext and the journal; memory under 4 KB with 40 enemies")
@@ -194,7 +216,7 @@ def _():
         return out[0].action if out else None
     m = raised()
     day = lambda d: R.abs_tick(fort(d * TICKS_PER_DAY / 100))
-    assert ask(m, 2) is None and ask(m, 3)["drink_outside"] is False
+    assert ask(m, 2) is None and ask(m, 3) == {"type": "alarm_work_in", "clear": 40}
     assert ask(m, 3, threats=[dict(WERE, distance_to_nearest_dwarf=90)]) is not None and ask(m, 3, threats=[dict(WERE, distance_to_nearest_dwarf=20)]) is None
     F.record({"type": "alarm_work_in"}, {"ok": True}, m, day(3))
     assert ask(m, 3.5) is None and ask(m, 4) is not None
@@ -202,7 +224,7 @@ def _():
     assert ask(m, 3.5) is not None
     m = raised()
     m.shelter_supply = {"tick": day(0), "no_water": "none"}
-    assert ask(m, 1)["drink_outside"] is True
+    assert ask(m, 1) is not None
     assert ask(m, 1, civ_alert_shelter="player") is None
 
 
@@ -212,10 +234,10 @@ def _():
     cloud = {"evil_cloud": 50, "material": "rock"}
     calm = {"evil_cloud": 0}
 
-    def out_at(cfg):
+    def out_at(cfg, unread=range(0)):
         m = Memory()
         for w in range(0, 900, 13):
-            s = fort(w, up=False, weather=cloud if w < 40 else calm)
+            s = fort(w, up=False, weather=cloud if w < 40 else {"error": "x"} if w in unread else calm)
             SW.note_switches(s, m)
             ps = []
             PW._weather_rules(s, m, cfg, ps, [])
@@ -224,7 +246,9 @@ def _():
                 if p.action == PW.LET_OUT:
                     return w
     assert out_at(CFG) >= 600
-    assert 60 <= out_at(dict(CFG, alarm_weather_on=True)) <= 90
+    on = dict(CFG, alarm_weather_on=True)
+    assert 60 <= out_at(on) <= 100
+    assert out_at(on, range(40, 80)) >= 78 + F.CONFIG["alarm_weather_absent_s"], "unread time is not calm time"
 
 
 @test("5 Dec, all 30 alarms: far fewer days, none down with its enemy about that the old rule would have kept")
@@ -330,6 +354,10 @@ def _():
     assert dict(s.watch) == {"1": "dead", "2": "caged", "3": "left", "4": "here", "5": "here", "6": "unknown",
                              "77": "unknown"}
     assert s.lurk == 1 and s.lurk_unread is None
+    for flag in ("incoming", "caged", "chained", "inactive"):
+        L.execute("E.units[3].flags1 = {inactive = true, incoming = false, caged = false, chained = false}; "
+                  f"E.units[3].flags1.{flag} = nil")
+        assert f.sections.alarm_foes(None).watch["3"] == "unknown", flag
     L.execute("E.unit(8, {danger = true, broken = true})")
     assert f.sections.alarm_foes(None).lurk_unread is True
     assert f.actions.alarm_watch(L.table_from({"ids": L.table_from(["x"])})).ok is False
@@ -357,8 +385,8 @@ def _():
     assert r.added == 0 and r.outside > 0
     assert go("E.picked = {[9] = true}")[0].ok is False
     assert go("E.df.global.plotinfo.alerts.civ_alert_idx = 0")[0].ok is False
-    r, tiles = go("E.flags['50,50,10'] = {hidden = false, outside = true}", drink_outside=True)
-    assert r.drink_outside == 1 and tiles["50,50,10"] is True
+    r, tiles = go("E.unit(2, {danger = true, citizen = true, x = 21, y = 21})")
+    assert r.added == 0 and not tiles, "a berserk or changed citizen is a danger too"
 
 
 if __name__ == "__main__":

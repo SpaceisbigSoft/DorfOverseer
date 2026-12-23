@@ -25,13 +25,10 @@ sys.path.insert(0, str(ROOT / "brain"))
 import planner  # noqa: E402
 from planner import Memory, PLANNER_CONFIG, plan, record  # noqa: E402
 from planner_core import TICKS_PER_DAY, abs_tick  # noqa: E402
-import features  # noqa: E402
 from features import f_alarm as F  # noqa: E402
-from types import SimpleNamespace  # noqa: E402
 
 ALARMS = json.loads((ROOT / "tests/fixtures/f106/alarms_5dec.json").read_text(encoding="utf-8"))
 BASE = json.loads((ROOT / "tests/fixtures/test_fort.json").read_text(encoding="utf-8"))
-LOADED = "alarm" in getattr(features, "FEATURES", {})      # the loader runs note_cycle itself then
 PHANTOM = 900001
 T0, W0 = 100_000, 1_000_000.0
 
@@ -72,7 +69,7 @@ def state(a: dict, t: int, w: float, up: bool, watch: list) -> dict:
                          "great_danger": "Titan" in name or None})
     s["others_on_map"] = {"threats": rows, "threats_that_can_reach_dwarves": len(rows), "merchants": 0, "visitors": 0}
     s["hazards"] = {"fires": 0, "berserk": mad}
-    s["threats"] = {}
+    s["threats"] = {"thieves": {"list": []}}
     s["alarm_foes"] = {"watch": {str(i): fate.get(str(i), "unknown") for i in watch}, "n": len(watch), "lurk": 0}
     s.pop("_errors", None)
     return s
@@ -90,16 +87,13 @@ def play(a: dict, on: bool) -> dict:
         last = t
         s = state(a, t, w, up, watch)
         planner.note_cycle(s, m, cfg)
-        if not LOADED:
-            F.note_cycle(s, m, cfg)
         out["ext"] = max(out["ext"], len(json.dumps((getattr(m, "ext", None) or {}).get("alarm", {}))))
         if up and t == a["cycles"][-1][0]:
             break                               # the run lowered it here (for the thirsty, its cap or its hold)
         props, _ = plan(s, m, cfg)
-        mine = []
-        F.watch_rule(s, SimpleNamespace(memory=m, cfg=cfg), mine, [])
-        for p in mine:
-            watch = p.action["ids"]
+        for p in props:                         # the feature's own proposals, as plan() gives them
+            if p.action.get("type") == "alarm_watch":
+                watch = list(p.action["ids"])
         for p in props:
             if p.action.get("type") != "civ_alert" or p.action["on"] is up:
                 continue

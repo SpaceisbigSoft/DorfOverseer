@@ -143,13 +143,18 @@ def _burrow_sw(memory, cfg):
     return Switch(memory, "weather_burrow", cfg=cfg, hold_s=_hold(cfg, "alarm_weather_hold_s", "weather_burrow_hold_s"))
 
 
+def _short(cfg) -> bool:
+    from features.f_alarm import _c as conf
+    return conf(cfg, "alarm_weather_on") is True
+
+
 def _hold(cfg, short: str, usual: str):
     """(0.106) The keep-in's hold in real seconds: `usual`, or with
     `alarm_weather_on` (off by default) the `short` one: the weather is read
     each report, and one that shows no evil weather is a fact, not a silence
     (an unread one never gets here: _weather_rules)."""
     from features.f_alarm import _c as conf
-    return conf(cfg, short) if conf(cfg, "alarm_weather_on") is True else _c(cfg, usual)
+    return conf(cfg, short) if _short(cfg) else _c(cfg, usual)
 
 
 def _burrow_rec(memory, cfg) -> dict:
@@ -246,6 +251,8 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         return
     w = weather_of(s)
     if not w:
+        if "calm_wall" in _spell(memory):               # (0.106) unread is not calm
+            memory.weather_alarm = {k: v for k, v in _spell(memory).items() if k != "calm_wall"}
         # (fix41-ff) the weather unread this cycle (failed, or missing) while
         # its spell still holds the alarm: nothing lowers it meanwhile
         held = weather_held(s, memory, cfg)
@@ -278,6 +285,7 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
             wa["since_wall"] = wall_now(s)              # (fix149) the spell's start on the wall clock
         wa["seen"], wa["why"] = now, why[:160]
         wa["seen_wall"] = wall_now(s)                   # (fix148 S2) and on the wall clock
+        wa.pop("calm_wall", None)
     elif isinstance(wa.get("seen"), int):
         if not _num(wa.get("since_wall")):
             wa["since_wall"] = wall_now(s)              # (fix149) an older memory's spell: its wall clock from now
@@ -285,6 +293,8 @@ def _weather_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> 
         # (fix148 S2) six game hours pass in ~6 real seconds: the cloud must also
         # have been gone `weather_out_absent_s` real seconds
         sw_ = wa.get("seen_wall")
+        if _short(cfg):                                 # (0.106) from the first report that showed it gone
+            sw_ = wa["calm_wall"] = wa["calm_wall"] if _num(wa.get("calm_wall")) else wall_now(s)
         gone_s = wall_now(s) - sw_ if _num(sw_) else None
         absent = _hold(cfg, "alarm_weather_absent_s", "weather_out_absent_s")
         if (gone < 0 or gone >= lift * TICKS_PER_HOUR) and (gone_s is None or gone_s < 0 or gone_s >= absent):

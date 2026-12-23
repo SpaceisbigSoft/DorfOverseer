@@ -15,8 +15,7 @@
 --
 -- alarm_work_in puts into the AI shelter's burrow the indoor stills, kitchens
 -- and stockpiles that fill_shelter left out only for standing near an open
--- entrance, and (no drink inside at all) the drink lying outside; never a
--- tile with a live enemy within `clear` tiles of it, never while the shelter
+-- entrance; never a tile under the sky (evil weather, and the way there), nor one with a live enemy within `clear` tiles of it, never while the shelter
 -- is picked away from a danger. The next refresh of the shelter drops them.
 --@ module = true
 
@@ -25,13 +24,20 @@ PART_VERSION = '0.105.152'
 WATCH = WATCH or {}              -- the ids asked for (kept across commands)
 WATCH_MAX = 40
 WORK_TILES = 1500                -- tiles added a call at most
-WORK_DRINK_TILES = 20            -- outside drink tiles at most
 WORK_CLEAR = 40                  -- no live enemy this near a tile (a level counts 3)
 
 local function is(fn, u)
     local ok, v = pcall(fn, u)
-    if not ok then return nil end
-    return v and true or false
+    if not ok or type(v) ~= 'boolean' then return nil end      -- no answer is not "no"
+    return v
+end
+
+-- caged or chained; nil when either flag is unread
+local function contained(u)
+    local caged = is(function(x) return x.flags1.caged end, u)
+    local chained = is(function(x) return x.flags1.chained end, u)
+    if caged == nil or chained == nil then return nil end
+    return caged or chained
 end
 
 -- one enemy's state; anything unread is 'unknown'
@@ -41,7 +47,7 @@ function fate(id)
     local dead = is(dfhack.units.isDead, u)
     if dead == nil then return 'unknown' end
     if dead then return 'dead' end
-    local held = is(function(x) return x.flags1.caged or x.flags1.chained end, u)
+    local held = contained(u)
     local gone = is(function(x) return x.flags1.inactive end, u)
     local coming = is(function(x) return x.flags1.incoming end, u)
     if held == nil or gone == nil or coming == nil or coming then return 'unknown' end
@@ -53,15 +59,16 @@ local function units()
     return reqscript('ai-util').report_units()
 end
 
--- a live, free, hostile creature on the map; nil when it can't be told
+-- a live, free, dangerous creature on the map (a citizen gone berserk or
+-- changed too); nil when it can't be told
 local function live_enemy(u)
     local active, dead = is(dfhack.units.isActive, u), is(dfhack.units.isDead, u)
     if active == false or dead then return false end
-    local cit, danger = is(function(x) return dfhack.units.isCitizen(x, true) end, u), is(dfhack.units.isDanger, u)
-    if cit or danger == false then return false end
-    local held = is(function(x) return x.flags1.caged or x.flags1.chained end, u)
+    local danger = is(dfhack.units.isDanger, u)
+    if danger == false then return false end
+    local held = contained(u)
     if held then return false end
-    if active == nil or dead == nil or cit == nil or danger == nil or held == nil then return nil end
+    if active == nil or dead == nil or danger == nil or held == nil then return nil end
     return true
 end
 
@@ -136,14 +143,14 @@ local function shelter()
     local idx = df.global.plotinfo.alerts.civ_alert_idx
     if type(idx) ~= 'number' or idx == 0 then return nil end
     for _, id in ipairs(df.global.plotinfo.alerts.list[idx].burrows) do
-        if id == b.id then return b, S end
+        if id == b.id then return b end
     end
     return nil
 end
 
 function work_in(a)
     local clear = math.max(12, math.min(200, tonumber(a.clear) or WORK_CLEAR))
-    local okb, b, S = pcall(shelter)
+    local okb, b = pcall(shelter)
     if not okb or not b then
         return {ok = false, rejected = true, error = 'the alarm is not up, or its burrow is not the AI shelter'}
     end
@@ -168,12 +175,12 @@ function work_in(a)
         return true
     end
     -- one tile; true when it is in the burrow afterwards
-    local function put(x, y, z, sky_ok)
+    local function put(x, y, z)
         if r.added >= WORK_TILES then return false end
         local pos = xyz2pos(x, y, z)
         local okf, d = pcall(dfhack.maps.getTileFlags, pos)
         if not okf or not d or d.hidden then return false end
-        if d.outside and not sky_ok then r.outside = r.outside + 1; return false end
+        if d.outside ~= false then r.outside = r.outside + 1; return false end
         local oki, inside = pcall(dfhack.burrows.isAssignedTile, b, pos)
         if oki and inside then r.already = r.already + 1; return true end
         if not safe(x, y, z) then r.near_enemy = r.near_enemy + 1; return false end
@@ -190,7 +197,7 @@ function work_in(a)
         for x = bl.x1 - pad, bl.x2 + pad do
             for y = bl.y1 - pad, bl.y2 + pad do
                 local mine = pad > 0 or dfhack.buildings.containsTile(bl, x, y)
-                if mine and walkable(x, y, bl.z) and put(x, y, bl.z, false) then n = n + 1 end
+                if mine and walkable(x, y, bl.z) and put(x, y, bl.z) then n = n + 1 end
             end
         end
         return n > 0
@@ -213,19 +220,6 @@ function work_in(a)
         end
     end)
     if not okw then r.error = 'the buildings: ' .. tostring(werr):sub(1, 120) end
-    if a.drink_outside then
-        local n = 0
-        pcall(function()
-            local drink, units_at = S.shelter_supplies()
-            for k in pairs(units_at or {}) do
-                if n >= WORK_DRINK_TILES then break end
-                local x, y, z = k:match('^(%-?%d+),(%-?%d+),(%-?%d+)$')
-                x, y, z = tonumber(x), tonumber(y), tonumber(z)
-                if x and drink[k] == 'drink' and walkable(x, y, z) and put(x, y, z, true) then n = n + 1 end
-            end
-        end)
-        r.drink_outside = n
-    end
     return r
 end
 
