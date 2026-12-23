@@ -141,7 +141,7 @@ end
 W.walk_at = function(x, y, z) return W.walk_group(x, y, z) ~= nil end
 W.occupied = function(p) for _, u in pairs(G.cit) do if not u.dead and u.pos.x == p.x and u.pos.y == p.y and u.pos.z == p.z then return true end end return false end
 W.projects = function() return {list = {{phase = 'done', z = 10, anchor = {x = 20, y = 50}}}} end
-W.dig = function(cells, z) for _, c in ipairs(cells) do assert(c.text == 'd2')
+W.dig = function(cells, z) for _, c in ipairs(cells) do assert(c.text == 'd2' or c.text == 'd1') G.prio = c.text
     if not G.marked[k(c.x, c.y, z)] then G.marked[k(c.x, c.y, z)] = true; table.insert(G.jobs, {at = G.t + G.dig_after, what = 'dig', x = c.x, y = c.y, z = z}) end end return #cells end
 local F = setmetatable({}, {__index = e})
 assert(load(feat, 'ai-feat-weres', 't', F))()
@@ -533,6 +533,41 @@ def _():
     w.G.cit[4].cursed = True
     w.run(DANGER + 600)
     assert w.held(4) and not list(w.F.report().suspects.values())
+
+
+@test("(0.106.2) B's bench, 23 Dec: sites in the strip by an open entrance only where there is no other; one cursed: dug first, into the shelter, one late not counted")
+def _():
+    need_lua()
+    w = World()
+    w.x("G.sheltered = 0; F.GAME.margin = function() return function(x) return x < 24 end end")
+    w.x("F.GAME.to_shelter = function() G.sheltered = G.sheltered + 1 end")
+    w.start(2)
+    w.run(700)
+    vs = list(w.state().vaults.values())
+    assert len(vs) == 2 and all(v.x >= 24 and v.out.x >= 24 for v in vs), [(v.x, v.y) for v in vs]
+    assert w.G.prio == "d2" and w.G.sheltered == 0
+    w = World()                                      # nothing outside the strip: there after all
+    w.x("F.GAME.margin = function() return function() return true end end")
+    w.start(2)
+    w.run(700)
+    assert len(list(w.state().vaults.values())) == 2
+    w = World()                                      # its strip unread: as before
+    w.x("F.GAME.margin = function() error('x') end")
+    w.start(2)
+    w.run(700)
+    assert len(list(w.state().vaults.values())) == 2
+    # nobody can dig (the alarm): with someone cursed others are begun after two days, without none
+    for cursed in (True, False):
+        w = World()
+        w.x("G.dig_after = 10 ^ 9; G.sheltered = 0; F.GAME.to_shelter = function() G.sheltered = G.sheltered + 1 end")
+        w.start(2)
+        if cursed:
+            w.x("G.cit[1].cursed = true")
+        w.run(2000)
+        assert len(list(w.state().vaults.values())) == 2, w.log()
+        w.run(3600)
+        n = len(list(w.state().vaults.values()))
+        assert (n > 2 and w.G.prio == "d1" and w.G.sheltered > 0) if cursed else n == 2, (cursed, n)
 
 
 @test("the alarm's shelter takes the tiles of a vault still being made; the feature file's shape; sizes")

@@ -59,6 +59,7 @@ STAY_MAX = 7200                    -- 6 days
 FAIL_MAX = 5
 REDIG_TICKS, REWALL_TICKS = 1200, 300
 DIG_GIVE_UP = 60 * 1200            -- a site not dug in 60 days: another one
+DIG_LATE = 2 * 1200                -- someone cursed and a site still not dug: no longer counted on, another begun
 VAULT_MAX = 16
 SUSPECT_TICKS = 32000              -- one moon and a bit
 FEED_THIRST, FEED_HUNGER = 25000, 40000
@@ -95,6 +96,15 @@ end
 GAME.building = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
 GAME.remove_wall = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
 GAME.occupied = function(p) return W().occupied(p) end
+-- (0.106.2) f(x, y, z): in the strip by an entrance not shut, which the alarm's
+-- shelter leaves out (nobody digs there while it sounds)? nil: can't be told
+GAME.margin = function()
+    local S = reqscript('ai-society')
+    local open = S.open_entrances()
+    return function(x, y, z) return S.shelter_near_entrance(open, x, y, z) and true or false end
+end
+-- the cells' tiles into the shelter now, if the alarm is up on it
+GAME.to_shelter = function() return reqscript('ai-society').were_cells_to_shelter() end
 GAME.anchors = function()
     local out, data = {}, W().projects()
     for _, p in ipairs(type(data) == 'table' and data.list or {}) do
@@ -553,11 +563,14 @@ end
 -- --- digging and walling ----------------------------------------------------------------
 local function count(t) local n = 0; for _ in pairs(t) do n = n + 1 end return n end
 
--- vaults ready or on their way (not given up)
-function standing(d)
+-- vaults ready or on their way (not given up). late (a tick; someone is cursed):
+-- without those not dug DIG_LATE after they were begun. B on the bench, 23 Dec: four
+-- begun a week before the moon, three in the strip by the open entrance that the
+-- alarm kept everyone out of; counted as coming, no other was begun, 3 dead
+function standing(d, late)
     local n, ready, free = 0, 0, 0
     for key, v in pairs(d.vaults) do
-        if v.phase ~= 'bad' then n = n + 1 end
+        if v.phase ~= 'bad' and not (late and v.phase == 'dig' and late - (v.tick or late) >= DIG_LATE) then n = n + 1 end
         if v.phase == 'ready' then
             ready = ready + 1
             if not user_of(d, key) then free = free + 1 end
@@ -580,23 +593,36 @@ local function new_site(d, list, near)
     if near then table.insert(spots, {x = near.pos.x, y = near.pos.y, z = near.pos.z}) end
     local oka, anchors = pcall(GAME.anchors)
     for _, a in ipairs(oka and anchors or {}) do table.insert(spots, a) end
-    for _, pos in ipairs(spots) do
-        for _ = 1, 6 do
-            local s = W().side_site(pos, taken)
-            if not s then break end
-            taken[W().side_key(s)] = true
-            s.out = {x = 2 * s.door.x - s.x, y = 2 * s.door.y - s.y, z = s.z}
-            local up = GAME.shape(s.x, s.y, s.z + 1)
-            local okb, b = pcall(GAME.building, s.out)
-            if up and not OPEN_ABOVE[up] and okb and not b and GAME.group(s.out.x, s.out.y, s.z) == best then return s end
+    -- (0.106.2) first where the alarm's shelter reaches, then anywhere
+    local okm, margin = pcall(GAME.margin)
+    local function by_gate(x, y, z)
+        local ok, yes = pcall(margin, x, y, z)
+        return ok and yes == true
+    end
+    for _, skip in ipairs(okm and type(margin) == 'function' and {by_gate, false} or {false}) do
+        local seen = {}
+        for key in pairs(taken) do seen[key] = true end
+        for _, pos in ipairs(spots) do
+            for _ = 1, 6 do
+                local s = W().side_site(pos, seen, skip or nil)
+                if not s then break end
+                seen[W().side_key(s)] = true
+                s.out = {x = 2 * s.door.x - s.x, y = 2 * s.door.y - s.y, z = s.z}
+                local up = GAME.shape(s.x, s.y, s.z + 1)
+                local okb, b = pcall(GAME.building, s.out)
+                if up and not OPEN_ABOVE[up] and okb and not b and GAME.group(s.out.x, s.out.y, s.z) == best
+                    and not (skip and skip(s.out.x, s.out.y, s.z)) then return s end
+            end
         end
     end
     return nil
 end
 
-local function dig(v, t)
+local function dig(v, t, now)                                   -- now: someone is cursed, before all other digging
     v.dug = t
-    local ok, n = pcall(GAME.dig, {{x = v.door.x, y = v.door.y, text = 'd2'}, {x = v.x, y = v.y, text = 'd2'}}, v.z)
+    local text = now and 'd1' or 'd2'
+    local ok, n = pcall(GAME.dig, {{x = v.door.x, y = v.door.y, text = text}, {x = v.x, y = v.y, text = text}}, v.z)
+    if now then pcall(GAME.to_shelter) end                      -- (the alarm up: its miners may go there)
     return ok and (tonumber(n) or 0) or 0
 end
 
@@ -611,7 +637,7 @@ function build(d, list, want, near, t)
                 v.phase, v.why = 'bad', 'not dug in 60 days'
                 say('gave_up', key .. ': not dug in 60 days, another place')
             elseif t - (v.dug or 0) >= REDIG_TICKS then
-                dig(v, t)
+                dig(v, t, near ~= nil)
             end
         end
         if v.phase == 'open' and not user_of(d, key) then
@@ -646,14 +672,14 @@ function build(d, list, want, near, t)
             if ok == false then v.phase, v.why = 'wall', why end
         end
     end
-    local n = standing(d)
+    local n = standing(d, near and t)
     if n < math.min(want, VAULT_MAX) and count(d.vaults) < 3 * VAULT_MAX then
         local s = new_site(d, list, near)
         watch().no_site = not s or nil
         if s then
             local v = {x = s.x, y = s.y, z = s.z, door = s.door, out = s.out, tick = t, phase = 'dig'}
             d.vaults[key_of(v)] = v
-            say('dig', key_of(v) .. ': ' .. dig(v, t) .. ' tiles marked')
+            say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
         end
     else
         watch().no_site = nil
