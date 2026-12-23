@@ -43,6 +43,9 @@ def goblins(reach=True, n=5):
 
 def fort(threats=(), day=0, adults=11, mil=0, soldiers=0, bars=16, cursed=0, alarm=False):
     s = copy.deepcopy(REAL)
+    # (0.107 x3) the embark's mace and sword arm two by themselves now (test_1072_army.py): here the axes decide
+    for k in ("ITEM_WEAPON_MACE", "ITEM_WEAPON_SWORD_SHORT"):
+        s["military"]["gear"]["spare_weapons"].pop(k, None)
     t = 208 + day * 1200
     s["date"].update(year=251 + t // 403200, tick=t % 403200)
     s["others_on_map"].update(threats=list(threats), threats_that_can_reach_dwarves=sum(
@@ -169,13 +172,16 @@ def _():
     m.squads_made = [300]
     s = fort(soldiers=2)
     m.idle_avg, m.idle_hands = 0.0, False
-    assert not of(run(s, m)[0], "squad_routine")
+    assert [x.action["routine"] for x in of(run(s, m)[0], "squad_routine")] == ["Ready"]      # works, armed
     m.idle_avg, m.idle_hands = 0.5, True
+    s["military"]["squads"] = [squad(2, "Ready")]
+    m.ext["gear"]["rested_at"] = {"300": 251 * 403200}
     got = of(run(s, m)[0], "squad_routine")
     assert [x.action["routine"] for x in got] == ["Constant training"], got
     m.idle_avg, m.idle_hands, m.squads_trained = 0.0, False, [300]
     s["military"]["squads"] = [squad(2, "Constant training")]
-    assert [x.action["routine"] for x in of(run(s, m)[0], "squad_routine")] == ["Off duty"]
+    assert [x.action["routine"] for x in of(run(s, m)[0], "squad_routine")] == ["Ready"]      # (0.107 x3) not off duty: the axe stays on
+    assert [x.action["routine"] for x in of(run(s, m, dict(CFG, gear_small_ready_on=False))[0], "squad_routine")] == ["Off duty"]
     m.ext["gear"]["danger"] = {"tick": 251 * 403200, "why": "5 enemies"}
     assert not of(run(s, m)[0], "squad_routine")
 
@@ -240,13 +246,13 @@ def _():
     assert count == {"make_squad": 1, "squad_fill": 1, "set_uniform": 1, "work_order": 1, "squad_routine": 2}, log
     first = {t: min(x[0] for x in log if x[1] == t) for t in count}
     assert first["make_squad"] == 0 and first["squad_fill"] <= 2, log
-    assert [x for x in log if x[1] == "squad_routine"][1][0] >= 26, log     # off duty a week after the last goblin
+    assert [x for x in log if x[1] == "squad_routine"][1][0] >= 26, log     # training over a week after the last goblin
 
 
 @test("replay, real: peace, a marmot about: a guard of two, its axes ordered first, nothing after")
 def _():
     sq, axes, log = replay(70, lambda c: [MARMOT])
-    assert sq[0]["members"] == 2 and axes == 2 and len(log) == 4 and log[0][1] == "work_order", log
+    assert sq[0]["members"] == 2 and axes == 2 and len(log) == 5 and log[0][1] == "work_order", log
     assert max(x[0] for x in log) <= 4, log
 
 

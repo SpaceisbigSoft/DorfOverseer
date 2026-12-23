@@ -99,9 +99,13 @@ def weak_squad(squads: list) -> dict | None:
     rows = [q for q in squads if isinstance(q, dict) and q.get("id") is not None and (q.get("members") or 0) > 0]
     armed = [q for q in rows if isinstance(_d(q.get("power")).get("armed"), int)
              and not isinstance(_d(q.get("power")).get("armed"), bool) and _d(q.get("power"))["armed"] > 0]
+    # (0.107 x3) a weapon in a hand before one given and still lying in a bin; none in any hand: nobody goes
+    # (B, 2 Nov: four squads went at a thief with no weapon among them, and he lived)
+    from planner_military_few import in_hand
+    armed = [q for q in armed if in_hand(q) > 0]
     if not armed:
         return None
-    return max(armed, key=lambda q: (int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
+    return max(armed, key=lambda q: (in_hand(q), int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
 
 
 def soldier_share(s: dict, cfg: dict) -> float:

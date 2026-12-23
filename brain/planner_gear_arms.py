@@ -53,11 +53,33 @@ def _training(squads: list) -> int:
     return sum(int(q.get("members") or 0) for q in squads if q.get("training") or q.get("training_squad"))
 
 
-def _spare_weapons(gear: dict, rules_: dict) -> int:
-    """Free weapons of the AI's own kind (another may not suit the uniform)."""
+# no melee weapon a dwarf can use: tools, shooters, and what is too big for his hands
+NO_MELEE = ("ITEM_WEAPON_PICK", "CROSSBOW", "BLOWGUN", "ITEM_WEAPON_BOW", "_TRAINING", "SWORD_2H", "AXE_GREAT", "HALBERD",
+            "MAUL", "PIKE")
+
+
+def any_melee(squads: list) -> bool:
+    """Do the fort's melee squads take any melee weapon? The template's uniform does
+    until _uniform_weapon_rule asks for the AI's own kind; a squad to come does too."""
+    rows = [q for q in squads if (q.get("members") or 0) > 0 and not is_ranged(q)
+            and not (q.get("training") or q.get("training_squad"))]
+    return not rows or any(("|weapon:" not in str(q["ai_uniform"])) if q.get("ai_uniform") else q.get("uniform") is False
+                           for q in rows)
+
+
+def _spare_weapons(gear: dict, rules_: dict, squads: list | None = None) -> int:
+    """Free weapons for the melee squads: the AI's own kind, and (0.107 x3, `squads`
+    given) every sword, mace or spear while a squad's uniform takes any. Every
+    fort starts with an axe, a mace and a sword; "0 spare" was said beside them,
+    and the first soldiers waited for the first iron axe."""
     from planner_military_squads import WEAPON_IDS
-    if isinstance(gear.get("spare_weapons"), dict):
-        return int(gear["spare_weapons"].get(WEAPON_IDS.get(rules_["gear_weapon"])) or 0)
+    rows = gear.get("spare_weapons")
+    if isinstance(rows, dict):
+        own = int(rows.get(WEAPON_IDS.get(rules_["gear_weapon"])) or 0)
+        if squads is None or not any_melee(squads):
+            return own
+        return sum(int(v) for k, v in rows.items() if isinstance(v, (int, float)) and not isinstance(v, bool)
+                   and (k == WEAPON_IDS.get(rules_["gear_weapon"]) or not any(w in str(k) for w in NO_MELEE)))
     return int(_d(gear.get("spare")).get("weapons") or 0)
 
 
@@ -119,6 +141,7 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
                            int(cfg.get("gear_ahead", 5))))
     leather = [q for q in squads if "leather" in str(q.get("ai_uniform") or "").lower() and (q.get("members") or 0) > 0]
     metal_n = sum(int(q.get("members") or 0) for q in squads if "metal" in str(q.get("ai_uniform") or "").lower())
+    taken = squads if on(cfg, "gear_any_weapon_on") else None       # whose uniforms say which spare weapons count
     kinds = ["weapons", "body", "helms"]
     if "legged" in gear and metal_n:
         kinds += ["shields", "boots", "gloves", "pants"]   # (a leather uniform takes none of these)
@@ -129,7 +152,7 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         held = int(gear.get(worn) or 0)
         if kind == "weapons":
             recipe = GEAR_WEAPONS[rules_["gear_weapon"]]
-            need, given, free = max(0, soldiers - ranged), _melee_given(s, gear), _spare_weapons(gear, rules_)
+            need, given, free = max(0, soldiers - ranged), _melee_given(s, gear), _spare_weapons(gear, rules_, taken)
             held = max(0, held - int(gear.get("ranged_armed") or 0))
         else:
             slot = _slot(gear, kind)
@@ -145,11 +168,16 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         empty = need - given
         missing = empty - free // pair - order
         target = need
+        if kind == "weapons" and on(cfg, "gear_any_weapon_on"):
+            # (0.107 x3) places whose every free weapon lies where nobody can walk: those are no spares for them
+            far = _unreachable(s, memory, gear)
+            missing = max(missing, min(far, empty) - order) if far else missing
         if kind == "weapons" and ahead:
             missing, target = missing + ahead, need + ahead
         rows.append({"kind": kind, "recipe": recipe, "words": words, "need": need, "given": given, "held": held,
                      "spare": free, "order": order, "empty": empty, "target": target, "missing": max(0, missing)})
     by = {r["kind"]: r for r in rows}
+    _upgrade(s, cfg, rules_, gear, squads, by)
     if leather and gear.get("forges"):
         # the next squad to go from leather to metal: its shirts and helms lie
         # ready for all of it (planner_military dresses it once they do)
@@ -178,10 +206,69 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         if r["kind"] == "weapons":                    # those made ahead wait for the soldiers' own shirts and helms
             tier = 0 if r["empty"] > r["spare"] + r["order"] else 2
         else:
-            tier = 1 if r["kind"] in CORE and share < core else 3
+            # (0.107 x3) a shield next (it parries what armour only softens, for one bar), then the limbs
+            tier = 1 if r["kind"] in CORE and share < core else 3 if r["kind"] == "shields" and share < core else 4
         return tier, round(share, 3), list(KINDS).index(r["kind"])
     short = [(r["kind"], r["recipe"], r["words"], r["missing"]) for r in sorted(rows, key=rank) if r["missing"] > 0]
     return {"soldiers": soldiers, "ahead": ahead, "rows": by, "short": short, "waiting": waiting}
+
+
+def _unreachable(s: dict, memory, gear: dict) -> int:
+    """Places that have had no weapon within walking reach for a week (a pile outside
+    the gate or at a trap): made for them once a month at most, whatever lies there.
+    While their soldiers are outside with an alarm on, nothing (they come home)."""
+    n, m, now = _d(gear.get("weapon_gaps_why")).get("unreachable"), gear_mem(memory), abs_tick(s)
+    if not isinstance(n, int) or isinstance(n, bool) or n <= 0:
+        m.pop("far", None)
+        return 0
+    rec = m.get("far")
+    if not isinstance(rec, dict) or not isinstance(rec.get("tick"), int) or not 0 <= now - rec["tick"] <= TICKS_PER_YEAR:
+        rec = m["far"] = {"tick": now}
+    if s.get("civ_alert") is True or now - rec["tick"] < 7 * TICKS_PER_DAY:
+        return 0
+    made = rec.get("made")
+    return n if not isinstance(made, int) or not 0 <= now - made < 28 * TICKS_PER_DAY else 0
+
+
+def _upgrade(s: dict, cfg: dict, rules_: dict, gear: dict, squads: list, by: dict) -> None:
+    """(0.107 x3) Armed with what there was; once nothing else is short and bars lie
+    idle, the AI's own weapon for a whole squad (_uniform_weapon_rule hands them out
+    when they are all there), so an old copper mace is no weapon for good."""
+    w = by.get("weapons")
+    bars = sum(v for v in _d(gear.get("bars")).values() if isinstance(v, (int, float)))
+    if (not w or not on(cfg, "gear_any_weapon_on") or not gear.get("forges")
+            or bars < int(cfg.get("gear_ahead_bars", 20)) or any(r["missing"] > 0 for r in by.values())):
+        return
+    ns = [int(q.get("members") or 0) for q in squads if (q.get("members") or 0) > 0 and q.get("ai_uniform")
+          and not is_ranged(q) and "|weapon:" not in str(q["ai_uniform"])]
+    if ns:
+        n = min(ns) - _spare_weapons(gear, rules_) - w["order"]
+        if n > 0:
+            w["missing"], w["target"] = n, max(w["target"], w["need"] + n)
+
+
+def no_smelter(s: dict, cfg: dict, truth: dict, short: list, proposals: list) -> None:
+    """(0.107 x3) A forge, iron ore, and nothing that smelts it: 5 to 12 months in four of
+    six forts (C, 5 Dec: 53 ore in store, no bar until the next winter); or a smelter
+    and no fuel nor a furnace to char the first (B: the whole of 251)."""
+    from planner_core import _workshops_busy
+    b, ores = _d(s.get("buildings")), _d(_d(s.get("industry")).get("ores"))
+    gear = _d(_d(s.get("military")).get("gear"))
+    bars = sum(v for v in _d(gear.get("bars")).values() if isinstance(v, (int, float)))
+    need = int(cfg["gear_bars"][short[0][0]]) * int(short[0][3])
+    if (not on(cfg, "gear_smithy_on") or not truth["soldiers"] or bars >= need
+            or not any(ores.get(m) for m in ("IRON", "COPPER")) or "buildings" in _d(s.get("_errors"))):
+        return
+    open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
+    coming = {str(k) for p in open_ for k in _d(p.get("furniture"))}
+    shops = [x for x in ("WoodFurnace", "Smelter") if not _has_shop(b, x)]
+    if shops == ["WoodFurnace"] and (_d(s.get("supplies")).get("fuel") != 0 or _d(b.get("furnaces")).get("MagmaSmelter")):
+        return                                        # the smelter works: fuel there, or magma
+    if not shops or _workshops_busy(open_) or coming & set(shops):
+        return
+    proposals.append(Proposal("arms_forge", {"type": "start_project", "kind": "workshops", "shops": shops},
+                              f"soldiers lack {short[0][2]}, {int(bars)} bars for the forge and ore lies about: build "
+                              + " and ".join(shops) + " to smelt it", 4))
 
 
 def spare_release(s: dict, memory, cfg: dict, truth: dict, notes: list) -> list:
@@ -224,6 +311,9 @@ def book_release(action: dict, reply: dict, memory, now: int) -> None:
     """The batch beside spares nobody takes was ordered (a refused order, or one
     the limits held back, uses up nothing)."""
     m = gear_mem(memory)
+    if (isinstance(m.get("far"), dict) and action.get("type") == "work_order" and not action.get("dry_run")
+            and action.get("recipe") in set(GEAR_WEAPONS.values()) and _d(reply).get("ok") is not False):
+        m["far"]["made"] = now
     for kind, r in list(_d(m.get("release")).items()):
         if (action.get("type") == "work_order" and action.get("recipe") == r.get("recipe")
                 and not action.get("dry_run") and _d(reply).get("ok") is not False):
@@ -331,7 +421,7 @@ def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int,
     ranged = [q for q in squads if is_ranged(q)]
     seats = sum(max(int(q.get("size") or 0), int(q.get("members") or 0)) for q in ranged)
     bows = min(seats, max(int(_n(gear.get("crossbows_total")) or 0), int(gear.get("ranged_armed") or 0)))
-    melee = _melee_given(s, gear) + _spare_weapons(gear, rules_)
+    melee = _melee_given(s, gear) + _spare_weapons(gear, rules_, squads if on(cfg, "gear_any_weapon_on") else None)
     axes_due = bows_due = 0
     if not _cannot_make(s, memory, cfg, None):
         axes_due = queued(s, {GEAR_WEAPONS[rules_["gear_weapon"]]})

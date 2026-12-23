@@ -645,10 +645,13 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
                          f"({_d(weak.get('power')).get('armed')} armed) is after them")
         elif weak is not None and changed and int(_d(weak.get("power")).get("armed") or 0) < int(weak.get("members") or 0):
             # (v35 fix) a werebeast is not taken on by a squad only partly armed
-            notes.append(f"{names} gone berserk and no squad has {cfg['min_squad_to_fight']}+ armed: the best has "
-                         f"{_d(weak.get('power')).get('armed')} of {weak.get('members')} armed, too few against a "
-                         "changed beast; the alarm keeps the others in the shelter meanwhile, and the squads are "
-                         "armed first")
+            # (0.107 x3) two with a weapon in hand go, the bare-handed stay at the post: it is among the civilians
+            from planner_military_few import two_at_the_beast
+            if not two_at_the_beast(s, memory, cfg, weak, ids, names, proposals):
+                notes.append(f"{names} gone berserk and no squad has {cfg['min_squad_to_fight']}+ armed: the best has "
+                             f"{_d(weak.get('power')).get('armed')} of {weak.get('members')} armed, too few against a "
+                             "changed beast; the alarm keeps the others in the shelter meanwhile, and the squads are "
+                             "armed first")
         elif weak is not None:
             q = weak
             proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids},

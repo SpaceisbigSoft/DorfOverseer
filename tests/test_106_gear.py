@@ -120,6 +120,8 @@ def _():
         s["military"]["squads"], q["routine"] = [q], "Constant training"
         m = mem(s)
         s["dwarves"]["total"] = 12
+        # (0.107 x3: Ready since; off duty while a soldier is one of the last miners)
+        s["labor"]["jobs"] = {"mining": {"doing": 1, "soldiers": 1}}
         p = [x for x in run(s, NEW, m)[0] if x.action.get("type") == "squad_routine"]
         assert [x.action["routine"] for x in p] == ["Off duty"], p
         record([(p[0], reply)], s, m)

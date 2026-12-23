@@ -155,7 +155,8 @@ def _armable(s: dict, memory, cfg: dict, n: int) -> bool:
     g, rules_ = _d(_d(s.get("military")).get("gear")), player_rules(s)
     if not g or "error" in g or not rules_.get("make_gear", True):
         return False
-    have = _melee_given(s, g) + _spare_weapons(g, rules_)
+    squads = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)]
+    have = _melee_given(s, g) + _spare_weapons(g, rules_, squads if on(cfg, "gear_any_weapon_on") else None)
     if have >= n:
         return True
     if not g.get("forges") or _cannot_make(s, memory, cfg, None):
