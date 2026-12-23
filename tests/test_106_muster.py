@@ -122,6 +122,7 @@ def _():
     assert SO.owners(m)["7"]["rule"] == "wild_hunt", SO.owners(m)      # its order still stands in the game
     json.dumps(m.claims)
     sent(m, Proposal("squad_recall", {"type": "squad_orders", "squad_id": 7, "clear": True}, "back", 1), 1020.0)
+    SO.note_answer(m, {"type": "squad_orders", "squad_id": 7, "clear": True}, {"ok": True})
     assert SO.owners(m) == {}
 
 
@@ -195,6 +196,7 @@ def cycle(m, squads, threats, wall, wild=(), rule="squad_attack", cfg=CFG, sec=N
     if sec:
         s["muster"] = {"squads": sec}
     ids = kill or [t["id"] for t in list(threats) + list(wild)]
+    MU.note_cycle(s, m, cfg)
     props, notes = attack(squads if rule == "squad_attack" else squads[:1], ids, rule), []
     MU.muster_filter(s, m, cfg, props, notes)
     return props, notes
@@ -379,6 +381,84 @@ def _():
     assert m.fight_factor.get("SemiMegabeast") == 1.5, m.fight_factor
 
 
+@test("review: only the squads that would leave count in the odds; the losses of those who went, not of those who stayed")
+def _():
+    bare = {k: v for k, v in ARMED.items() if k != "weapons"}
+    need = beast()
+    info: dict = {}
+    fight_or_hide(fort([squad(1)], [need]), Memory(), CFG, [need], [squad(1)], info=info)
+    one = info["army"]
+    rows = [squad(1)] + [squad(i, power=dict(bare)) for i in (2, 3, 4)]
+    fight_or_hide(fort(rows, [need]), Memory(), CFG, [need], rows, info=info)
+    assert info["army"] == one, (info["army"], one)              # was 60 + 3 x 24
+    m = Memory()
+    few = squad(1, power=dict(ARMED, weapons={"iron": 3}))
+    _note_fight(fort([few], [need]), m, [need], True)
+    m.ext = {"muster": {"m": {"attack": {"stage": "out", "sent": {"1": 3}}}}}
+    gone = dict(few, ai_orders=1, orders=1, kill_ids=[900], members=7)
+    assert MU.fight_losses(fort([gone], [need]), m, m.fight, CFG) == (3, 3), m.fight
+
+
+@test("review: an unread report counts nobody lost and ends no fight; a switched-off fight still learns")
+def _():
+    m, sq = Memory(), squad(1, ai_orders=1, orders=1, kill_ids=[900])
+    _note_fight(fort([sq], [beast()]), m, [beast()], True)
+    s = fort([sq])
+    del s["military"]["squads"]
+    MU.note_engaged(s, m, m.fight)
+    _fight_outcome(s, m, CFG)
+    assert m.fight and m.fight["sq"]["1"][1] == 0, m.fight
+    s = fort([dict(sq, ai_orders=0, kill_ids=None)])
+    s["others_on_map"] = None
+    _fight_outcome(s, m, CFG)
+    assert m.fight
+    _fight_outcome(fort([dict(sq, ai_orders=0, kill_ids=None)]), m, dict(CFG, muster_losses_on=False))
+    assert m.fight_factor.get("SemiMegabeast") == 0.9 and not m.fight, m.fight_factor
+
+
+@test("review: a recall the game refuses leaves the owner; unread targets or an unknown way hold the squad")
+def _():
+    m = Memory()
+    sent(m, Proposal("wild_hunt", {"type": "squad_orders", "squad_id": 7, "kill": [50]}, "a wolf", 1), 1000.0)
+    back = {"type": "squad_orders", "squad_id": 7, "clear": True}
+    sent(m, Proposal("squad_recall", back, "back", 1), 1010.0)
+    SO.note_answer(m, back, {"ok": None})
+    assert SO.owners(m)["7"]["what"] == "clearing"
+    SO.note_answer(m, back, {"ok": False})
+    assert SO.owners(m)["7"]["rule"] == "wild_hunt" and SO.owners(m)["7"]["what"] == "kill"
+    q = squad(7, ai_orders=1, orders=1)
+    assert recall(fort([q], wall=2000.0), m)[0] == set()                   # kill_ids missing
+    titan = {k: v for k, v in FX["titan"].items() if k != "can_reach_dwarves"}
+    m2 = Memory()
+    sent(m2, Proposal("squad_attack", {"type": "squad_orders", "squad_id": 7, "kill": [16485]}, "t", 0), 1000.0)
+    assert recall(fort([dict(q, kill_ids=[16485])], [titan], wall=2000.0), m2)[0] == set()
+    hunt = {"type": "hunt_recall", "squad_ids": [7]}
+    sent(m, Proposal("hunt", hunt, "back", 1), 1020.0)
+    SO.note_answer(m, hunt, {"ok": True})
+    assert "7" not in SO.owners(m)
+
+
+@test("review: the lone rule wouldn't send any more (never attack, the alarm, too far): the gathered squad doesn't go")
+def _():
+    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "distance_outside": 30}
+    for spoil in (lambda s: s.update(civ_alert=True),
+                  lambda s: s["field_watch"]["wild"][0].update(distance_outside=400)):
+        m = Memory()
+        p, _n = cycle(m, [squad(1)], [], 1000.0, wild=[moose], rule="wild_hunt")
+        assert kinds(p) == [("squad_station", 1)], kinds(p)
+        q = squad(1, ai_orders=1, orders=1, sheltering=True, stationed={k: p[0].action[k] for k in "xyz"})
+        s = fort([q], wild=[dict(moose)], wall=1028.0)
+        s["civ_alert"] = False
+        ok = copy.deepcopy((s, m.ext))
+        spoil(s)
+        props = []
+        MU.muster_filter(s, m, CFG, props, [])
+        assert props == [], kinds(props)
+        s, m.ext = ok
+        MU.muster_filter(s, m, CFG, props, [])
+        assert kinds(props) == [("squad_orders", 1)] and props[0].rule == "wild_hunt", kinds(props)
+
+
 # --- the game's side -------------------------------------------------------------------------
 
 LUA_SOLDIERS = r"""local env = ...
@@ -410,8 +490,7 @@ LUA_SOLDIERS = r"""local env = ...
 """
 
 
-@test("lua: the unarmed stay by an order of their own, taken off when the kill order goes, on thirst or after a week")
-def _():
+def lua_side():
     try:
         import lupa  # noqa: F401
     except ImportError:
@@ -431,13 +510,20 @@ def _():
         local e = setmetatable({}, {__index = env})
         e._ENV = e
         assert(load(src, 'ai-feat-muster', 't', e))()
+        local rq = env.reqscript
+        env.reqscript = function(name) if name == 'ai-feat-muster' then return e end return rq(name) end
         return e end""")
     f = load(env, (ROOT / "lua" / "ai-feat-muster.lua").read_text(encoding="utf-8"))
     lua.execute(LUA_SOLDIERS, env)
-    members = len(list(env.IDS.values()))
-    assert members >= 2, members
     count = lua.eval("function(env) return function(sq) local c = 0 "
                      "for _, p in env.ipairs(sq.positions) do c = c + #p.orders end return c end end")(env)
+    return lua, env, f, sq7, count, len(list(env.IDS.values()))
+
+
+@test("lua: the unarmed stay by an order of their own, taken off when the kill order goes or on thirst; one timer")
+def _():
+    lua, env, f, sq7, count, members = lua_side()
+    assert members >= 2, members
     a = lua.table_from({"squad_id": 7, "x": 10, "y": 20, "z": 100, "dry_run": True})
     r = f.stay(a)
     assert r.ok and r.stay == members - 1 and count(sq7) == 0, dict(r)
@@ -445,17 +531,51 @@ def _():
     r = f.stay(a)
     assert r.ok and r.stay == members - 1 and count(sq7) == members - 1, dict(r)
     assert f.stay(a).stay == 0                                    # not twice
+    f.arm()
+    assert len(list(env.TIMERS.values())) == 1                    # a second stay neither adds nor puts off a timer
     rep = f.report()
     assert rep.squads["7"].n == members and rep.squads["7"].held == 1, dict(rep.squads["7"])
-    # thirsty: let go at the next beat; the rest stay
-    env.UNITS[env.IDS[2]].counters2.thirst_timer = 30000
+    # the player's own order on the very same tile, given to the armed soldier: left alone
+    lua.execute("""local env = ...
+        for _, p in env.ipairs(env.df.squad.find(7).positions) do
+            if #p.orders == 0 and p.occupant ~= -1 then
+                local o = env.MOVEST(10, 20, 100); o.year, o.year_tick = 260, 1000
+                p.orders:insert('#', o) return end end""", env)
+    assert count(sq7) == members
+    env.UNITS[env.IDS[2]].counters2.thirst_timer = 30000          # thirsty: let go at the next beat; the rest stay
     f.sweep()
-    assert count(sq7) == members - 2, count(sq7)
-    # the kill order gone: everyone; the watch ends
+    assert count(sq7) == members - 1, count(sq7)
+    # the kill order gone: everyone of ours; the watch ends
     lua.execute("local env = ... ; env.df.squad.find(7).orders:erase(0)", env)
     env.TIMERS[len(list(env.TIMERS.values()))]()
-    assert count(sq7) == 0 and f.WATCH.token is None and f.WATCH.errors == 0, (count(sq7), f.WATCH.error)
+    assert count(sq7) == 1 and f.WATCH.token is None and f.WATCH.errors == 0, (count(sq7), f.WATCH.error)
     assert not f.stay(a).ok                                       # on no kill order: refused
+
+
+@test("lua: the kill order and the stays go together, or neither does")
+def _():
+    lua, env, f, sq7, count, members = lua_side()
+    lua.execute("""local env = ...
+        local sq = env.df.squad.find(7)
+        sq.orders:erase(0)
+        env.kill_target_ok = function() return true end
+        env.UNITS[900] = {id = 900}
+        local K = env.df.squad_order_kill_listst
+        K.new = function() return {kills = true, units = env.VEC(), delete = function() end} end
+        env.WALK = 0
+        env.dfhack.maps.getWalkableGroup = function(p) return p.x == 10 and p.y == 20 and env.WALK or 3 end
+        env.dfhack.maps.getTileFlags = function() return {outside = env.OUT} end
+        for _, id in ipairs(env.IDS) do env.UNITS[id].x = 50 end""", env)
+    lt, n_ = lua.table_from, lua.eval("function(v) return #v end")
+    at = lt({"x": 10, "y": 20, "z": 100})
+    env.OUT = True                                                # the spot shut, the soldiers out in the open
+    r = env.orders(7, lt([900]), False, at)
+    assert not r.ok and "cannot be kept inside" in r.error and n_(sq7.orders) == 0 and count(sq7) == 0, dict(r)
+    env.OUT = False                                               # inside: each stays where he is
+    r = env.orders(7, lt([900]), False, at)
+    assert r.ok and r.stay == members - 1 and n_(sq7.orders) == 1 and count(sq7) == members - 1, dict(r)
+    r = env.orders(7, lt([900]), False)                           # no stay_at: as before
+    assert r.ok and r.stay is None
 
 
 @test("the feature files hold to the contract")

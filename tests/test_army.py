@@ -16,6 +16,8 @@ from harness import test, finish  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 from planner import Memory, PLANNER_CONFIG, plan, record  # noqa: E402
+from planner_core import PLANNER_CONFIG as _PC  # noqa: E402
+_PC["muster_on"] = False      # who is sent and why; that they gather first: tests/test_106_muster.py
 import planner_army  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))

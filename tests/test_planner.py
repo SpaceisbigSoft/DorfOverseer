@@ -3136,7 +3136,7 @@ def _():
 @test("military: enemies can reach the dwarves -> every able squad is sent, at once")
 def _():
     s = under_attack()
-    p, _ = plan(s, Memory())
+    p, _ = plan(s, Memory(), dict(PLANNER_CONFIG, muster_on=False))   # (0.106) gathering first: test_106_muster
     a = by_rule(p, "squad_attack")
     assert [x.action["squad_id"] for x in a] == [11, 12] and a[0].action["kill"] == [900, 901], a
     assert a[0].priority == 0
