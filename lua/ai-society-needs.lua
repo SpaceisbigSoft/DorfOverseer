@@ -662,9 +662,11 @@ function free_items_count(kind, detail)
     if d and kind == 'GOBLET' then
         cup_ctx = {piles = cup_piles(), groups = cup_citizen_groups()}
         d.why, d.why_locations, d.flags, d.mats, d.why_at = {}, {}, {}, {}, {}
-        d.piles = {finished_goods = #cup_ctx.piles, take_goblets = 0}
+        d.piles = {finished_goods = #cup_ctx.piles, take_goblets = 0, open = 0}
         for _, p in ipairs(cup_ctx.piles) do
             if p.takes_goblets then d.piles.take_goblets = d.piles.take_goblets + 1 end
+            -- (0.107.1) those accept_cups may use: indoors, with room, not the caravans'
+            if not p.links_only and p.free > 0 and not p.depot and not p.outdoor then d.piles.open = d.piles.open + 1 end
         end
     end
     for _, it in ipairs(list) do

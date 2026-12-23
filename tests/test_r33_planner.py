@@ -223,7 +223,7 @@ def _():
 
 @test("r33 dig: free_dig_jobs held back (nothing recorded) is proposed again; once done, not again")
 def _():
-    cfg = PLANNER_CONFIG
+    cfg = dict(PLANNER_CONFIG, upkeep_dig_finish_days=0)      # (0.107.1) the raise of a begun level apart: test_1071_loops
     m = Memory()
     proj = {"id": 7, "kind": "bedrooms", "phase": "dig", "dig": {"dug": 10, "total": 89, "digging": 3}}
     rule = planner._dig_stall_rule

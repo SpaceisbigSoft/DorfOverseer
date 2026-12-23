@@ -578,6 +578,9 @@ function set_farm_crops(params, dry_run)
                 if ours then plot_out.crops[SEASON_FLAGS[s + 1]:lower()] = cur_raw.id end
             elseif #cands > 0 then
                 local want_thread = params.thread == true and not thread_set[s]
+                -- (0.107.1) DF empties a plot's four seasons as its building is finished:
+                -- the crop the AI chose for it before goes back in, not another
+                local again = cur_raw == nil and mine[s + 1] or nil
                 table.sort(cands, function(a, c)
                     if (params.drink == true or params.variety == true) and a.brews ~= c.brews then return a.brews end
                     -- (0.105.24) variety: a brewable crop no plot grows yet this season first
@@ -585,6 +588,7 @@ function set_farm_crops(params, dry_run)
                         local ua, uc = used[s][a.idx] or 0, used[s][c.idx] or 0
                         if (ua == 0) ~= (uc == 0) then return ua == 0 end
                     end
+                    if again and (a.idx == again) ~= (c.idx == again) then return a.idx == again end
                     if want_thread and a.thread ~= c.thread then return a.thread end
                     -- (0.105.6) a crop with seeds left over first, then the least used
                     if (a.left > 0) ~= (c.left > 0) then return a.left > 0 end

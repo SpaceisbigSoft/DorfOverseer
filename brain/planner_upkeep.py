@@ -43,6 +43,12 @@ DEFAULTS = {
     "upkeep_noop_max_s": 1800,     # the longest one (an action's own cap may be lower: NOOP_CAP_S)
     "upkeep_age_s": 60,            # real seconds held by the limit for one rank up
     "upkeep_overdue_s": 1200,      # held this long: the cycle's one extra slot
+    "upkeep_dig_finish_days": 7,   # (0.107.1) a level begun with no tile dug this long: its last tiles first (0: off)
+    "upkeep_water_rest_days": 84,  # (0.107.1) the tiles over the water all restricted: that water left alone this long (0: off)
+    "upkeep_unstuck_rest_hours": 24,   # (0.107.1) a gate the game says is not stuck: asked again after this at the soonest
+    "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)
+    "upkeep_cook_stuck_days": 7,   # (0.107.1) meals waiting this long at the one kept cook's kitchen open it to all (0: off)
+    "upkeep_cook_open_days": 56,   # ... and it stays open this long
 }
 AGE_FLOOR = 3            # ageing never lifts a step above this rank (0-2: urgent)
 WAIT_GAP_S = 300         # not held by the limit for this long: its wait is over
@@ -57,7 +63,7 @@ UPKEEP_ACTIONS = frozenset({
     "recreation", "give_trinkets", "paint_traffic", "relieve_haulers", "add_haulers", "pile_barrows",
     "feeder_link", "narrow_detail", "trim_labor", "blueprint_sites", "accept_cups", "keep_mousers",
     "pair_chairs", "sync_offices", "food_barrels", "herd_targets", "bench_caps", "social_places",
-    "idle_crafting"})
+    "idle_crafting", "survey_water"})      # (0.107.1) the survey's slices: 387 of 3,097 actions in a night
 
 
 def cfg_of(cfg, key):
@@ -113,7 +119,7 @@ NO_CHANGE = {
     "kitchen_fat": _ban,
     "seed_reserve": lambda a, r: _none(r, "banned", "lifted"),
     "set_farm_crops": lambda a, r: _none(r, "changed"),
-    "recreation": lambda a, r: _none(r, "added", "released"),
+    "recreation": lambda a, r: r.get("unchanged") is True or _none(r, "added", "released"),
     "give_trinkets": lambda a, r: _none(r, "given"),
     "paint_traffic": lambda a, r: a.get("audit") is True and _none(r, "repainted"),
     "prioritize_dig": lambda a, r: r.get("already") is True and _none(r, "tiles", "renewed"),
@@ -125,8 +131,11 @@ NO_CHANGE = {
     "tool": lambda a, r: isinstance(r.get("enabled"), bool) and r["enabled"] is not a.get("enabled"),
 }
 # the longest hold, real seconds, where something may turn up that no input shows
-NOOP_CAP_S = {"recreation": 600, "prioritize_dig": 600, "free_dig_jobs": 600, "assign_labor": 300,
+NOOP_CAP_S = {"recreation": 3600, "prioritize_dig": 600, "free_dig_jobs": 600, "assign_labor": 300,
               "set_farm_crops": 120, "house_dwarves": 600, "give_trinkets": 600, "tool": 600}
+# (0.107.1) the first hold where the next look has the same answer: nobody unhappy enough, and the lonely
+# have no close friend in the fort (23 Dec: 5 ticks in 36 days moved nobody)
+NOOP_FIRST_S = {"recreation": 900}
 # (review) the bridge lets its cheap-food ban go when the worthier food falls under `keep`: a store
 # that is not at least this many times `keep` (or not told) is looked at again after the first hold
 KEPT_MARGIN = 3
@@ -181,6 +190,9 @@ def _inputs(a: dict, s) -> dict:
         out["kitchens"] = _d(b.get("workshops")).get("Kitchen")
     elif t in ("recreation", "assign_labor", "house_dwarves"):
         out["adults"] = _d(s.get("dwarves")).get("adults")
+        if t == "recreation":            # (0.107.1) more or fewer of those it takes
+            st = _d(_d(s.get("dwarves")).get("stress"))
+            out["low"] = sum(int(st.get(k) or 0) for k in ("miserable", "very_unhappy"))
     elif t == "set_farm_crops":
         out["season"] = _d(s.get("date")).get("season")
         out["plots"] = _d(s.get("farms")).get("plots")
@@ -224,7 +236,8 @@ def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
     most = min(float(cfg_of(cfg, "upkeep_noop_max_s")), NOOP_CAP_S.get(a["type"], float("inf")))
     if _thin(a, r):
         most = min(most, float(cfg_of(cfg, "upkeep_noop_first_s")))
-    rec = {"n": n, "at": now, "w": int(wall), "s": int(min(most, float(cfg_of(cfg, "upkeep_noop_first_s")) * 2 ** (n - 1)))}
+    first = max(float(cfg_of(cfg, "upkeep_noop_first_s")), NOOP_FIRST_S.get(a["type"], 0))
+    rec = {"n": n, "at": now, "w": int(wall), "s": int(min(most, first * 2 ** (n - 1)))}
     if inputs:
         rec["f"] = inputs
     if a["type"] == "recreation" and r.get("members") != 0:     # someone inside, or unknown
@@ -256,10 +269,15 @@ def noop_held(memory, p, state, cfg=None) -> str | None:
             "asked again when its inputs change or after a while")
 
 
+SURVEY_AGAIN = 8         # (0.107.1) the rank of a survey's slice when an older whole survey stands
+
+
 # --- 2 and 3. lanes and ageing -----------------------------------------------------------
 
 def is_upkeep(p) -> bool:
     a = _act(p)
+    if a.get("type") == "survey_water" and p.priority < SURVEY_AGAIN:       # a fort's first: its wells wait for it
+        return False
     return (a.get("type") in UPKEEP_ACTIONS and p.priority >= AGE_FLOOR and not limit_exempt(p.rule)
             and not exempt(p))
 

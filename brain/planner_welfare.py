@@ -352,8 +352,37 @@ def cook_unfree_long(s: dict, memory, cook: dict) -> bool:
     return now - since >= COOK_UNFREE_DAYS * TICKS_PER_DAY
 
 
+def cook_stuck_days(s: dict, memory) -> int:
+    """(0.107.1) Days a meal order has stood at a kitchen only its one named cook may work, with
+    nobody at it (23 Dec: a lavish order 56 days, the tavern keeper its one cook)."""
+    watch, now, worst = _d(getattr(memory, "order_watch", None)), abs_tick(s), 0
+    for o in _l(s.get("orders")):
+        j = _d(_d(o).get("jobs"))
+        if not (isinstance(o, dict) and o.get("job") == "PrepareMeal" and o.get("by_ai")
+                and j.get("permitted") == 1 and not j.get("working")):
+            continue
+        w = _d(watch.get(str(o.get("id"))))
+        since = w.get("since")
+        if isinstance(since, int) and isinstance(w.get("worked"), int):
+            since = max(since, w["worked"])          # he was at it: slow, not stuck
+        if isinstance(since, int) and since <= now:
+            worst = max(worst, (now - since) // TICKS_PER_DAY)
+    return worst
+
+
+def cook_open_until(memory) -> int:
+    v = _d(_d(getattr(memory, "ext", None)).get("upkeep")).get("cook_open")
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
 def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
-    """'train', 'release' or '' (nothing to do)."""
+    """'train', 'release', 'open' (0.107.1: his kitchen stands still) or '' (nothing to do)."""
+    from planner_upkeep import cfg_of
+    most = int(cfg_of(cfg, "upkeep_cook_stuck_days"))
+    opened = cook_open_until(memory)
+    if most > 0 and _d(_d(s.get("welfare")).get("cook")).get("unit") is None \
+            and 0 < opened - abs_tick(s) <= int(cfg_of(cfg, "upkeep_cook_open_days")) * TICKS_PER_DAY:
+        return ""
     sup = _d(s.get("supplies"))
     ck = _d(sup.get("cooks"))
     wel = _d(s.get("welfare"))
@@ -364,6 +393,8 @@ def cook_train_due(s: dict, cfg: dict, memory=None) -> str:
     if pop <= 0 or pop > _c(cfg, "cook_train_max_citizens") or not _has_shop(_d(s.get("buildings")), "Kitchen"):
         return ""
     if cook.get("unit") is not None:
+        if most > 0 and cook_stuck_days(s, memory) >= most:
+            return "open"
         # kept: asked again only when the trainee can't cook any more (the next best then)
         return "train" if cook.get("free") is False and cook_unfree_long(s, memory, cook) else ""
     best = max(int(ck.get("best") or 0), int(ck.get("best_any") or 0)) if ck else 0
@@ -385,6 +416,11 @@ def _cook_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     if due == "release":
         proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True},
                                   f"the fort has grown to {pop}: the kitchens open to every cook again", 5))
+    elif due == "open":
+        proposals.append(Proposal("train_cook", {"type": "train_cook", "release": True, "stuck": True},
+                                  f"a meal order has stood {cook_stuck_days(s, memory)} days at the kitchen only "
+                                  f"{_d(_d(s.get('welfare')).get('cook')).get('name') or 'the trainee cook'} may work: "
+                                  "it opens to every cook again", 4))
     elif due == "train":
         ck = _d(_d(s.get("supplies")).get("cooks"))
         cook = _d(_d(s.get("welfare")).get("cook"))

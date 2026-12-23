@@ -405,6 +405,12 @@ def crossbows_wanted(s: dict, memory, cfg: dict, traits: dict | None, manned: li
         return f"the fort met {rn.get('why') or 'a fire breather or a flier'}: only crossbows answer it"
     mil = _d(traits).get("militarism")
     mil = mil if isinstance(mil, (int, float)) and not isinstance(mil, bool) else 0
+    from planner_upkeep import cfg_of
+    heads = sum(int(q.get("members") or 0) for q in manned)
+    # (0.107.1) a workshops level is dug for it: not for a fort's first one or two soldiers
+    # (23 Dec: started on day 4 for a squad of one in a fort of 11, 11 times in 12 runs)
+    if manned and heads < int(cfg_of(cfg, "upkeep_bowyer_min_soldiers")):
+        return ""
     if manned and mil > cfg.get("h4_bowyer_min_militarism", -100):
         return f"Militarism {mil:g} and {len(manned)} squad(s): a crossbow squad shoots from behind the gates"
     return ""
