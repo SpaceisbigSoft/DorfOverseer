@@ -77,6 +77,9 @@ def fort(pos, powers, doors=(A, B), wall=T0, stationed=None):
         st = (stationed or {}).get(i)
         if st:
             q.update(stationed=dict(st), ai_orders=1, orders=1)
+        elif stationed:
+            q.update(parched=1)       # (0.106) an order in force shows in the report: a squad without one is
+            #                           off its station, or, as here, thirsty: the bridge refuses it a while
         s["military"]["squads"].append(q)
     return s
 
@@ -114,7 +117,7 @@ def _():
     st = stations(props)
     assert {a["squad_id"] for a in st} == {1, 2} and all(xyz(a) == A for a in st), st
     assert m.beast_hunt["stage"] == "posting" and m.beast_hunt["door"] == A, m.beast_hunt
-    # squad 1 got there, squad 2 still walking; the beast nearer B, then A, then B (the C journal's flips)
+    # squad 1 got there, squad 2 drinks first; the beast nearer B, then A, then B (the C journal's flips)
     on = {1: A}
     for k, pos in enumerate((NEAR_B, NEAR_A, NEAR_B, NEAR_A, NEAR_B), start=1):
         props, notes = cycle(fort(pos, strong, wall=T0 + 40 * k, stationed=on), m)

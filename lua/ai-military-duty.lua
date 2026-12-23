@@ -186,20 +186,18 @@ function orders(squad_id, kill, clear, stay_at)
         stays = r
     end
     local removed = drop()
+    local stay_error
     if stays then
-        -- after the drop: it takes the soldiers' own copies of the old station order off too
+        -- after the drop: it takes the soldiers' own copies of the old station order off too.
+        -- Nothing is refused from here on: a squad is never left with no order at all
         local okp, put, why = pcall(stays.put)
-        if not okp or not put then
-            o:delete()
-            return {ok = false, replaced = removed,
-                    error = 'its unarmed soldiers could not be kept inside: ' .. tostring(okp and why or put):sub(1, 160)}
-        end
+        if not okp or not put then stay_error = tostring(okp and why or put):sub(1, 160) end
     end
     o.title = AI_ORDER_TITLE
     -- stamped with today's date where the order has one (DF ages orders)
     pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
     sq.orders:insert('#', o)
-    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil}
+    return {ok = true, targets = n, replaced = removed, stay = stays and stays.n or nil, stay_error = stay_error}
 end
 
 -- (0.104.83) Hold the gate: the AI's orders on the squad replaced by one
