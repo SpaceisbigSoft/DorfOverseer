@@ -52,13 +52,11 @@ def _bare(text: str) -> str:
 
 
 def has_path(line: str | None, path: str) -> bool:
-    """keepers-common.ps1's Test-HasPath, in Python."""
-    line = line or ""
-    at = line.lower().find(path.lower())
-    if at < 0:
-        return False
-    end = at + len(path)
-    return (at == 0 or line[at - 1] in '" ') and (end == len(line) or line[end] in '" ')
+    """keepers-common.ps1's Test-RunsScript: its own pattern, taken from the script."""
+    body = _fn(_read("keepers-common.ps1"), "Test-RunsScript")
+    a, b, c = re.search(r"-match \('(.*?)' \+ \$p \+ '(.*?)' \+ \$p \+ '(.*?)'\)", body).groups()
+    p = re.escape(path)
+    return re.search(a + p + b + p + c, line or "", re.I) is not None
 
 
 def keeper_path(f: str) -> str:
@@ -85,17 +83,26 @@ def _():
     assert started_line("A").startswith('python "') and '--revive --preset "War-hold"' in started_line("A")
 
 
-@test("the path as a whole word, letter case aside: no longer name, no backup copy, no line that is missing")
+@test("the path as the script python runs, letter case aside: not an argument, a longer name, or no line")
 def _():
     p = keeper_path("A")
-    assert has_path(f'"C:\\Python312\\python.exe" {p.upper()} --revive', p) and has_path(p, p)
-    for other in (None, "", p + ".bak", "D:\\old\\" + p, f"python {p}w --revive",
+    py = '"C:\\Program Files\\Python312\\python.exe"'
+    for line in (f"{py} {p.upper()} --revive", f'python  "{p}"', f"python -u {p} --x", f"{py} -X utf8 -u {p}",
+                 f"py -3.12 {p}"):
+        assert has_path(line, p), line
+    for other in (None, "", p, f"python {p}.bak", f"python {p}w --revive", f"python D:\\old\\{p}",
+                  f'python tidy.py "{p}"', f"{py} C:\\tools\\lint.py --file {p}",
                   "python brain\\keeper.py --revive --preset War-hold"):
         assert not has_path(other, p), other
-    common = _fn(_read("keepers-common.ps1"), "Test-HasPath")
-    assert "OrdinalIgnoreCase" in common and "-like" not in common and "-match" not in common
-    assert """($at -eq 0) -or ('" '.IndexOf($line[$at - 1]) -ge 0)""" in common
-    assert """($end -eq $line.Length) -or ('" '.IndexOf($line[$end]) -ge 0)""" in common
+    snap = _fn(_read("keepers-common.ps1"), "Get-PythonSnapshot")
+    assert "LIKE 'py%'" not in snap and "'python%.exe'" in snap      # pycharm64.exe is no python
+
+
+@test("the overseer's real command line (python -u <path> --autopilot --unattended) is found")
+def _():
+    line = subprocess.list2cmdline(["C:\\Py\\python.exe", *keeper.command(False, "War-hold")[1:]])
+    path = str(ROOT / "brain" / "overseer.py")
+    assert " -u " in line and has_path(line, path), line
 
 
 @test("the real keeper starts its overseer, and itself again, by the full path the launcher looks for")
@@ -111,7 +118,7 @@ def _():
         keeper.subprocess.Popen = real
     assert str(ROOT / "brain" / "keeper.py") in seen[0], seen
     over = _fn(_read("keepers-common.ps1"), "Get-OverseerProcesses")
-    assert "Get-OverseerPath $f" in over and "'--unattended'" in over
+    assert "Get-OverseerPath $f" in over and "--unattended" in over
 
 
 @test("a keeper is found by its path only: no preset in the matching, nor a wildcard on the command line")
@@ -119,7 +126,7 @@ def _():
     common = _read("keepers-common.ps1")
     for name in ("Get-KeeperProcesses", "Get-OverseerProcesses"):
         body = _bare(_fn(common, name))
-        assert "Preset" not in body and "-like" not in body and "Test-HasPath $_.CommandLine $path" in body, body
+        assert "Preset" not in body and "-like" not in body and "Test-RunsScript $_.CommandLine $path" in body, body
     for p in LAUNCH.glob("*.ps1"):
         assert "CommandLine -like" not in _bare(p.read_text(encoding="utf-8")), p.name
 
@@ -135,13 +142,16 @@ def _():
     assert 'fort $($f.L): force-stopped' in kill and "-not $did.Known" in kill and "-not $did.Clear" in kill
     tree = _fn(_read("keepers-common.ps1"), "Stop-KeeperTree")
     assert tree.index("foreach ($p in $keepers)") < tree.index("foreach ($p in $overseers)")
-    assert tree.index("-not $snap.Ok") < tree.index("Clear = $true")     # no answer is never "none left"
+    assert "if ($snap.Ok -and ($keepers.Count + $overseers.Count) -eq 0)" in tree     # no answer is never "none left"
+    # a keeper found by no path still holds its lock: its overseer isn't touched (it would start another)
+    assert tree.index("foreach ($p in $keepers)") < tree.index("if (Test-Running $f) { continue }") \
+        < tree.index("foreach ($p in $overseers)")
 
 
 @test("a kill: the handle held, then the creation time read again, then the kill; no other kill in the scripts")
 def _():
     same = _fn(_read("keepers-common.ps1"), "Stop-SameProcess")
-    order = ["GetProcessById", "$h.Handle", "Get-CimInstance", "$now.CreationDate -ne $p.CreationDate", "$h.Kill()"]
+    order = ["GetProcessById", "$h.Handle", "$now = Get-CimInstance", "$now.CreationDate -ne $p.CreationDate", "$h.Kill()"]
     at = [same.index(x) for x in order]
     assert at == sorted(at), at
     whole = "\n".join(_bare(p.read_text(encoding="utf-8")) for p in LAUNCH.glob("*.ps1"))
@@ -153,6 +163,10 @@ def _():
     stop = _fn(_read("start-keepers.ps1"), "Stop-All")
     assert "Stop all six keepers? (Y/N)" in stop and "Read-Host 'Why (a few words, Enter to skip)'" in stop
     assert "foreach ($f in $Forts)" in stop and stop.index("Set-OwnerStop") < stop.index("Write-StopFile")
+    # a keeper without its lock at that moment (handing over, or just started) is asked too
+    first = stop[stop.index("$late = @()"):stop.index("$watch")]
+    assert "$late += $f }\n        Write-StopFile $f" in first, first
+    assert "-not (Test-Path -LiteralPath (Get-StopFile $f))" in stop[stop.index("while"):]
     for slow in ("Get-PythonSnapshot", "Get-KeeperProcesses", "Get-CimInstance", "Stop-KeeperTree"):
         assert slow not in stop, slow
 
@@ -160,9 +174,11 @@ def _():
 @test("fort A's owner stop and the hold for all six are two files")
 def _():
     common = _read("keepers-common.ps1")
-    own = re.search(r"function Get-OwnerStopFile.*'logs\\([\w.-]+)'", common).group(1)
-    every = re.search(r"\$GlobalOwnerStop = Join-Path \$MainLogs '([\w.-]+)'", common).group(1)
-    assert own == "keeper-owner-stop.json" and every == "keeper-owner-stop-all.json"
+    own = _fn(common, "Get-OwnerStopFile")
+    assert "if ($f.L -eq 'A') { 'keeper-owner-stop-A.json' } else { 'keeper-owner-stop.json' }" in own
+    # the hold for all six keeps its old name: one written before this update still holds B-F
+    assert "$GlobalOwnerStop = Join-Path $MainLogs 'keeper-owner-stop.json'" in common
+    assert "$GlobalOwnerStop" in _fn(common, "Get-OwnerStop($f)")
     one = _read("start-one-keeper.ps1")
     assert "Remove-Item -LiteralPath (Get-OwnerStopFile $f)" in one and "Clear-OwnerStop" not in one
 
@@ -191,8 +207,28 @@ def _():
     start = _fn(_read("keepers-common.ps1"), "Start-KeeperProcess")
     assert start.index("Test-Running $f") < start.index("Get-KeeperProcesses") < start.index("Get-OverseerProcesses") \
         < start.index("Start-Process")
+    # S pressed while the watchdog waits: looked at again right before the start
+    held = "if ($watchdog -and (Get-OwnerStop $f)) { return 'held' }"
+    assert start.count(held) == 2 and start.rindex(held) > start.index("$line = ")
+    # an old stop request goes with every start by hand, never with the watchdog's
+    assert start.index("Get-OverseerProcesses") < start.index("if (-not $watchdog) { Clear-StopFile $f }")
+    assert "-ErrorAction Stop" in start and "'launch failed'" in start and "'launch failed'" in _read("start-keepers.ps1")
     for p in LAUNCH.glob("*.ps1"):
         assert "pending" not in p.read_text(encoding="utf-8").lower(), p.name
+
+
+@test("processes that can't all be seen: tried again, then the watchdog leaves it, a hand start goes on and warns")
+def _():
+    common = _read("keepers-common.ps1")
+    sure = _fn(common, "Get-PythonSnapshotSure")
+    assert "$i -lt 3 -and -not $snap.Ok" in sure and "Start-Sleep -Seconds 2" in sure
+    start = _fn(common, "Start-KeeperProcess")
+    part = start[start.index("if (-not $snap.Ok)"):start.index("Get-OverseerProcesses")]
+    assert "$script:StartNote = $snap.Why" in part and "if ($watchdog) { return 'unknown' }" in part
+    assert start.count("'unknown'") == 1
+    for name in ("start-keepers.ps1", "start-one-keeper.ps1"):
+        assert "WARNING: started without knowing" in _read(name) and "$true" not in _read(name).split("Start-KeeperProcess")[1][:20]
+    assert "-not $_.CommandLine -and $_.SessionId -eq $mine" in _fn(common, "Get-PythonSnapshot")
 
 
 @test("what Claude Helper calls is as it was: -Fort and -Preset, -StartOnly, and the exit codes")
@@ -260,9 +296,13 @@ $made = @($Forts | Where-Object { $_.L -ne 'B' } | ForEach-Object {
 $made += @{ ProcessId = 2; CommandLine = $null }
 $snap = @{ Ok = $true; List = $made }
 foreach ($f in $Forts) { "$($f.L) $(@(Get-KeeperProcesses $f $snap).Count)" }
+Set-OwnerStop $Forts[0] 'test' ''
+"held $((@($Forts | Where-Object { Get-OwnerStop $_ }) | ForEach-Object { $_.L }) -join '')"
+Set-Content -LiteralPath $GlobalOwnerStop -Value '{}'
+"held $((@($Forts | Where-Object { Get-OwnerStop $_ }) | ForEach-Object { $_.L }) -join '')"
 """)
     assert out == ["preset1 War-hold", "preset2 Merchant city", "preset3 War-hold",
-                   "A 1", "B 0", "C 1", "D 1", "E 1", "F 1"], out
+                   "A 1", "B 0", "C 1", "D 1", "E 1", "F 1", "held A", "held ABCDEF"], out
 
 
 DUMMY = """import subprocess, sys, time

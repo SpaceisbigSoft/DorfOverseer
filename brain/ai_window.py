@@ -265,6 +265,8 @@ class Window:
             raise LedgerError(f"{STATE_FILE} can't be written")
         st = self.state() if req is not None or not _strict() else self._state_or_none()
         sig = signature(req) if req is not None else None
+        if _strict() and st.get("in_flight") and st.get("request") == sig and not st.get("ended"):
+            raise LedgerError(f"{STATE_FILE} holds a call whose tokens were never counted")
         if st.get("request") and st.get("request") != sig and not st.get("ended"):
             # the request changed or went away under an open window: closed first
             self._close(st, "the request changed or was removed", key, state, say, journal)
@@ -426,6 +428,7 @@ class Window:
             st = self.last or {}
         if not st.get("request"):
             return
+        st.pop("in_flight", None)
         sp = _spent(st)
         used = max(0, int(used or 0))
         sp["total"] += used
@@ -440,13 +443,13 @@ class Window:
 
     def closed_now(self) -> bool:
         """The hard stop: past the whole cap, ended, or (0.106) a ledger that
-        can't be read, written, or is gone."""
+        can't be read, is gone, or holds a call never counted."""
         if _strict():
             try:
                 st = self.state()
             except LedgerError:
                 return True
-            if not st.get("request") or not self.save(st):
+            if not st.get("request") or st.get("in_flight"):
                 return True
             self.last = st
         else:
@@ -478,7 +481,18 @@ class Capped:
     def ask(self, *a, **kw):
         if self.window.closed_now():
             raise WindowClosed("the AI window is closed or its token cap is used: no call made")
-        reply = self.inner.ask(*a, **kw)
+        # (0.106) marked in the ledger before the call: one whose spend was never
+        # written down (the disk full, the overseer killed) keeps the window shut
+        w = self.window
+        if _strict() and not w.save(dict(w.last, in_flight=True)):
+            w.unsaved = w.last
+            raise WindowClosed("the AI window's ledger can't be written: no call made")
+        try:
+            reply = self.inner.ask(*a, **kw)
+        except BaseException:
+            if _strict():
+                w.save(w.last)          # no answer: nothing to count, as before
+            raise
         try:
             used = getattr(reply, "budget_tokens", None)
             if not isinstance(used, (int, float)):

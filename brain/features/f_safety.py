@@ -228,6 +228,15 @@ def stale_stop(state: dict, say, mono: float | None = None) -> bool:
     return True
 
 
+def drop_stale(rep, last_full: dict) -> bool:
+    """Another bridge version's report is never kept nor merged: its mark and
+    its sections would go on into the good pulses after it."""
+    if not (isinstance(rep, dict) and rep.get("_bridge_stale") and on("safety_stale_on")):
+        return False
+    last_full.clear()
+    return True
+
+
 def preset_waits(key: str, mono: float | None = None) -> bool:
     rec = PRESET_TRIES.get(key)
     return bool(rec) and (time.monotonic() if mono is None else mono) < rec[1]

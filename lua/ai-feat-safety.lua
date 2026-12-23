@@ -54,7 +54,14 @@ function sweep(dry)
         end
         if hit and not dry then
             M.drop_orders(sq, function(o) return M.ai_order(o, sid) and #(split(M, o)) > 0 end)
-            if #rest > 0 then M.orders(sid, rest, false) end
+            if #rest > 0 then
+                -- made here, not by M.orders: that clears the squad's other AI orders (a post) too
+                local o = df.squad_order_kill_listst:new()
+                for _, id in ipairs(rest) do o.units:insert('#', id) end
+                o.title = M.AI_ORDER_TITLE
+                pcall(function() o.year = df.global.cur_year; o.year_tick = df.global.cur_year_tick end)
+                sq.orders:insert('#', o)
+            end
         end
     end
     if out.orders > 0 and not dry then
@@ -87,6 +94,7 @@ function stop()
     local S = state()
     S.gen = S.gen + 1
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
+    S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own
 end
 
 function report()

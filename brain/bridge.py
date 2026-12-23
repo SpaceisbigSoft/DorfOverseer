@@ -91,6 +91,14 @@ def _safe(name: str) -> bool:
         return True
 
 
+def _names_nobody(action: dict) -> dict | None:
+    """(0.106) The refusal of an expel_dwarf whose unit_id can't be read: null
+    reaches Lua as "nobody named", and it would pick another dwarf."""
+    if action.get("type") == "expel_dwarf" and "unit_id" in action and type(action["unit_id"]) is not int:
+        return {"ok": False, "rejected": True, "error": "expel_dwarf: unit_id can't be read: nobody is sent away"}
+    return None
+
+
 def _nothing_ran(reply) -> bool:
     """(0.106) A batch refused before any of it ran (cmd_batch's own checks, an
     older bridge): only then may a real action in it be sent again."""
@@ -346,6 +354,9 @@ class Bridge:
         one, when the bridge has `batch` (and this action may go in one);
         else they go first on their own.
         """
+        no = _names_nobody(action)      # (0.106) before a batch could carry it
+        if no:
+            return no
         if getattr(self, "pending", None):
             if self.can_batch() and action.get("type") not in BATCH_NEVER:
                 held, self.pending = self.pending, []
@@ -354,9 +365,9 @@ class Bridge:
         return self._act_one(action)
 
     def _act_one(self, action: dict) -> dict:
-        if action.get("type") == "expel_dwarf" and "unit_id" in action and type(action["unit_id"]) is not int:
-            # (0.106) null reaches Lua as "nobody named", and it would pick another dwarf
-            return {"ok": False, "rejected": True, "error": "expel_dwarf: unit_id can't be read: nobody is sent away"}
+        no = _names_nobody(action)
+        if no:
+            return no
         payload = json.dumps(action, separators=(",", ":"))
         start = time.perf_counter()
         reply = self.df.run_json("ai-bridge", "act", payload)
@@ -385,7 +396,7 @@ class Bridge:
         error) gets the action's answer (error: the BridgeError or
         DFHackError act() would have raised, reply None). Without `batch`
         (an older bridge, or a never-batched action) it is sent now, alone."""
-        if not self.can_batch() or action.get("type") in BATCH_NEVER:
+        if not self.can_batch() or action.get("type") in BATCH_NEVER or _names_nobody(action):
             self.flush()                       # (none held without `batch`; kept in order all the same)
             self._deliver_one(action, on_result)
             return
