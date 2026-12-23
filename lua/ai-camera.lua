@@ -22,6 +22,21 @@
 -- while an unattended keeper has checked in during the last five minutes
 -- (ai-status), as the Camera rule says (on / tour only / off), at the pace
 -- the Camera pace rule says (slow / normal / fast).
+--
+-- (0.106) The director's second version (off: the brain's switch
+-- artifacts_camera_on, sent as `director`):
+--   * danger and drama cut a tour or a small scene short; no shot is shorter
+--     than MIN_SHOT_S, one fight is kept until it ends or another is much
+--     bigger, and dangers nobody dies of give way to a look elsewhere after FIGHT_LONG_S;
+--   * the line under a caption says who the dwarf is and what is at stake
+--     (matters);
+--   * a legendary dwarf is shown only as the fort's first in that skill, one in
+--     LEGEND_GAP_S at most (a fort had 69-72 of them);
+--   * the list of what it showed, the beasts slain and the artifacts' makers
+--     are kept with the save.
+-- Every shot is logged, whichever version runs: shots() hands them to the brain
+-- (the journal's kind "camera"): when, what, why it was chosen, how long, and
+-- what ended it.
 --@ module = true
 
 local U = reqscript('ai-util')      -- (13c) helpers shared by the modules
@@ -48,6 +63,19 @@ SLOW_POLL_S = 60               -- legendary skills and nobles
 MERGE = {death = 'deaths', migrants = 'migrants', birth = 'births'}
 KEYS = {skip = 'Ctrl-Shift-N', stay = 'Ctrl-Shift-L'}
 KEY = 'ai-camera'
+-- (0.106) the director
+MIN_SHOT_S = 5                 -- no shot shorter (a live fight may cut into the tour at once)
+DRAMA_PRIO, DRAMA_CUT_S = 60, 8     -- news this big ends a tour stop or a scene after this long
+URGENT_PRIO = 85               -- a beast, a berserk dwarf, invaders: ends anything less
+FIGHT_HOLD_S = 15              -- a fight kept this long before a much bigger one takes the view
+FIGHT_LONG_S, FIGHT_REST_S = 120, 60    -- dangers shown this long and nobody dead: a look elsewhere this long
+FOLLOW_GAP_S = 2               -- the view re-centred on a walker at most this often
+LEGEND_GAP_S = 1800            -- a legendary dwarf at most every half an hour
+LOG_MAX = 80                   -- shots kept for the brain
+KEPT_MAX = 30                  -- slayers and makers kept with the save
+KEEP_KEY = 'ai-overseer/camera'
+STAKES = {mood = 'without what they ask for they go mad', tantrum = 'a tantrum can spread',
+          berserk = 'they attack anyone near', beast = 'it comes for the fort'}
 
 local MOODS = {Fey = true, Secretive = true, Possessed = true, Macabre = true, Fell = true}
 local BAD_MOODS = {Melancholy = 'has fallen into melancholy', Raving = 'has gone stark raving mad',
@@ -68,7 +96,9 @@ local function fresh()
             tour = {}, tour_built = 0, recent = {}, seen_mood = {}, shown = 0, hooked = false,
             history = {}, last_cat = {}, last_seen = {}, caption = nil, pinned = false, skip = false,
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
-            bad = {}, seen_act = {}, brain = {districts = {}, news = {}}}
+            bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
+            run = os.time(), seq = 0, log = {}, moved_at = 0, fight_from = 0, rest_at = 0, blood_at = 0,
+            known = nil, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -80,6 +110,9 @@ dfhack.onStateChange[KEY] = function(sc)
         local brain = CAM.brain
         CAM = fresh()
         CAM.brain = brain
+        pcall(function()                                     -- (0.106) hooked again by ensure()
+            eventful.onUnitDeath[KEY], eventful.onUnitNewActive[KEY] = nil, nil
+        end)
     end
 end
 
@@ -99,6 +132,9 @@ local function short_name(u)
     end
     return (full:gsub(', [^,"]+$', ''))
 end
+
+-- (0.106) the director's second version runs, unless the brain says no
+local function v2() return CAM.brain.director ~= false end
 
 local function pos_of(u)
     local x, y, z = dfhack.units.getPosition(u)
@@ -171,6 +207,80 @@ function set_brain(t)
         if #n >= 6 then break end
     end
     CAM.brain = {districts = d, news = n, at = now()}
+    -- (0.106) the switch, the cast (what the saga says of a dwarf) and the last shot the brain has
+    if type(t.director) == 'boolean' then CAM.brain.director = t.director end
+    local cast, nc = {}, 0
+    for id, line in pairs(type(t.cast) == 'table' and t.cast or {}) do
+        if tonumber(id) and type(line) == 'string' and line ~= '' and nc < 20 then
+            cast[math.tointeger(tonumber(id))], nc = line:sub(1, 80), nc + 1
+        end
+    end
+    CAM.brain.cast = cast
+    if tonumber(t.log_run) == CAM.run and tonumber(t.log_seq) then
+        while CAM.log[1] and CAM.log[1].seq <= tonumber(t.log_seq) do table.remove(CAM.log, 1) end
+    end
+end
+
+-- (0.106) Why this dwarf matters: the saga's line, the office, what they slew,
+-- what they made, how many they killed; two at most, nil for nobody special.
+function matters(u, skip)
+    if not u then return nil end
+    local okc, cit = pcall(dfhack.units.isCitizen, u, true)
+    if not (okc and cit) then return nil end
+    local out = {}
+    local function add(s) if s and s ~= '' and #out < 2 then table.insert(out, s) end end
+    add((CAM.brain.cast or {})[u.id])
+    if skip ~= 'noble' then
+        pcall(function()
+            local names = {}
+            for _, p in ipairs(dfhack.units.getNoblePositions(u) or {}) do
+                local n = dfhack.df2utf(p.position.name[0])
+                if n ~= '' and #names < 2 then table.insert(names, n) end
+            end
+            if #names > 0 then add('the ' .. table.concat(names, ' and ')) end
+        end)
+    end
+    local slew, made = CAM.slew[tostring(u.id)], CAM.made[tostring(u.id)]
+    add(slew and 'slew ' .. slew)
+    add(made and 'made ' .. made)
+    if not slew then
+        local ok, n = pcall(dfhack.units.getKillCount, u)
+        if ok and type(n) == 'number' and n >= 3 then add(('%d kills'):format(n)) end
+    end
+    return #out > 0 and table.concat(out, ', ') or nil
+end
+
+-- (0.106) kept with the save: what it showed, the slayers, the makers
+local function put_kept()
+    U.site_put(KEEP_KEY, {history = CAM.history, slew = CAM.slew, made = CAM.made})
+end
+
+local function restore()
+    if CAM.restored then return end
+    CAM.restored = true
+    local d = U.site_get(KEEP_KEY, {})
+    if #CAM.history == 0 and type(d.history) == 'table' then
+        for _, h in ipairs(d.history) do
+            if type(h) == 'table' and h.label and h.x and h.y and h.z and #CAM.history < HISTORY_MAX then
+                table.insert(CAM.history, h)
+            end
+        end
+    end
+    for _, k in ipairs({'slew', 'made'}) do
+        for id, what in pairs(type(d[k]) == 'table' and d[k] or {}) do CAM[k][tostring(id)] = CAM[k][tostring(id)] or what end
+    end
+end
+
+local function remember(book, id, what)
+    local n = 0
+    for _ in pairs(CAM[book]) do n = n + 1 end
+    if n >= KEPT_MAX and not CAM[book][tostring(id)] then      -- the oldest unit goes
+        local low
+        for k in pairs(CAM[book]) do if not low or (tonumber(k) or 0) < tonumber(low) then low = k end end
+        CAM[book][low] = nil
+    end
+    CAM[book][tostring(id)] = tostring(what):sub(1, 60)
+    put_kept()
 end
 
 local function elev_offset()
@@ -235,7 +345,9 @@ local function hook_events()
         eventful.enableEvent(eventful.eventType.UNIT_DEATH, 10)
         eventful.enableEvent(eventful.eventType.UNIT_NEW_ACTIVE, 50)
     end)
+    -- (0.106) nothing is noted while the camera is off (the AI halted, no keeper)
     eventful.onUnitDeath[KEY] = function(id)
+        if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
         local u = df.unit.find(id)
         if not u or not dfhack.units.isCitizen(u, true) and not dfhack.units.isDanger(u) then return end
         local p = pos_of(u)
@@ -248,12 +360,21 @@ local function hook_events()
                 return inc and df.death_type[inc.death_cause]
             end)
             local sub = okc and type(cause) == 'string' and cause:lower():gsub('_', ' ') or nil
-            add_event({x = p.x, y = p.y, z = p.z, prio = 70, kind = 'event', key = 'death' .. id,
+            CAM.blood_at = now()                              -- (0.106)
+            if not cit then
+                pcall(function()                              -- the citizen who slew a great beast
+                    if not is_beast(u) then return end
+                    local k = df.unit.find(df.incident.find(u.counters.death_id).criminal)
+                    if k and dfhack.units.isCitizen(k, true) then remember('slew', k.id, short_name(u)) end
+                end)
+            end
+            add_event({x = p.x, y = p.y, z = p.z, prio = 70, kind = 'event', key = 'death' .. id, about = id,
                        cat = cit and 'death' or 'slain', label = cit and ('A death: ' .. who) or ('Slain: ' .. who),
                        sub = sub})
         end
     end
     eventful.onUnitNewActive[KEY] = function(id)
+        if CAM.mode == 'off' or not dfhack.isMapLoaded() then return end
         local u = df.unit.find(id)
         if not u then return end
         local p = pos_of(u)
@@ -286,10 +407,14 @@ end
 
 -- Dangers near citizens: the fight with the most citizens about it.
 function find_fight()
-    local cits = {}
+    local new, cur = v2(), CAM.cur
+    -- (0.106) dangers shown for long with nobody dead: a look elsewhere, ended by the first death
+    if new and now() - CAM.rest_at < FIGHT_REST_S and CAM.blood_at < CAM.rest_at then return nil end
+    cur = new and cur and cur.kind == 'fight' and cur or nil
+    local cits, kept = {}, nil
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local p = pos_of(u)
-        if p then table.insert(cits, p) end
+        if p then p.id = u.id; table.insert(cits, p) end
     end
     local best, bn
     for _, u in ipairs(df.global.world.units.active) do
@@ -305,11 +430,30 @@ function find_fight()
                     end
                 end
                 if n > 0 and (not bn or n > bn) then best, bn = {u = u, p = p}, n end
+                if n > 0 and cur and cur.unit == u.id then kept = {u = u, p = p, n = n} end
             end
         end
     end
     if not best then return nil end
-    return {x = best.p.x, y = best.p.y, z = best.p.z, prio = 100, kind = 'fight', key = 'fight', cat = 'fight',
+    if kept then
+        if now() - CAM.fight_from >= FIGHT_LONG_S and now() - CAM.blood_at > 60 then
+            CAM.rest_at = now()
+            return nil
+        end
+        -- the fight it shows, until it ends or another is much bigger
+        if now() - CAM.since < FIGHT_HOLD_S or bn < 2 * kept.n then best, bn = kept, kept.n end
+    end
+    local who
+    if new and best ~= kept then                  -- who stands in it: the first near dwarf of note
+        for _, c in ipairs(cits) do
+            if math.abs(c.z - best.p.z) <= 2 and math.max(math.abs(c.x - best.p.x), math.abs(c.y - best.p.y)) <= FIGHT_RANGE then
+                local u = df.unit.find(c.id)
+                local m = matters(u)
+                if m then who = short_name(u) .. ' is there: ' .. m; break end
+            end
+        end
+    end
+    return {sub = who, x = best.p.x, y = best.p.y, z = best.p.z, prio = 100, kind = 'fight', key = 'fight', cat = 'fight',
             unit = best.u.id, ttl = 15, label = ('A fight: %s near %d %s'):format(name_of(best.u), bn, bn == 1 and 'dwarf' or 'dwarves')}
 end
 
@@ -382,6 +526,12 @@ function find_artifacts()
             local item = a.item
             local x, y, z = dfhack.items.getPosition(item)
             if not x or x < 0 then return end
+            local maker                                       -- (0.106)
+            pcall(function()
+                for _, u in ipairs(dfhack.units.getCitizens(true)) do
+                    if item.maker >= 0 and u.hist_figure_id == item.maker then maker = u; break end
+                end
+            end)
             local okN, nm = pcall(function()
                 local T = dfhack.translation or {}
                 local f = T.translateName or dfhack.TranslateName
@@ -391,9 +541,11 @@ function find_artifacts()
                 return dfhack.df2utf(dfhack.items.getReadableDescription and dfhack.items.getReadableDescription(item)
                     or dfhack.items.getDescription(item, 0, true))
             end)
+            if maker then remember('made', maker.id, (okN and nm and nm ~= '') and nm or 'an artifact') end
+            local by = maker and v2() and ('by ' .. short_name(maker)) or nil
             add_event({x = x, y = y, z = z, prio = 75, kind = 'event', key = 'art' .. tostring(a.id), cat = 'artifact',
                        label = 'An artifact is made: ' .. ((okN and nm and nm ~= '') and nm or 'a masterwork'),
-                       sub = okD and desc or nil})
+                       sub = okD and desc and (desc .. (by and ', ' .. by or '')) or by})
         end)
     end
     CAM.art_n = n
@@ -479,8 +631,45 @@ function find_scenes()
     return ok
 end
 
+-- (0.106) A legendary dwarf worth a look: one the camera knew before (a migrant
+-- comes with the skill), the fort's only one in that skill, one in LEGEND_GAP_S;
+-- the others are counted and named in the next one's line.
+local function find_legends()
+    local first, had = CAM.known == nil, CAM.known or {}
+    CAM.known, CAM.legend = {}, CAM.legend or {}
+    local holders, fresh_ones = {}, {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        CAM.known[u.id] = true
+        local okS, skills = pcall(function() return u.status.current_soul.skills end)
+        for _, s in ipairs(okS and skills or {}) do
+            if s.rating >= 15 then
+                holders[s.id] = (holders[s.id] or 0) + 1
+                local k = u.id .. ':' .. s.id
+                if not CAM.legend[k] and not first and had[u.id] then table.insert(fresh_ones, {u = u, id = s.id}) end
+                CAM.legend[k] = true
+            end
+        end
+    end
+    for _, l in ipairs(fresh_ones) do
+        local p = pos_of(l.u)
+        if p and holders[l.id] == 1 and now() - CAM.legend_at >= LEGEND_GAP_S then
+            local okC, cap = pcall(function() return df.job_skill.attrs[l.id].caption_noun end)
+            local more = CAM.legends_more
+            CAM.legend_at, CAM.legends_more = now(), 0
+            add_event({x = p.x, y = p.y, z = p.z, prio = 40, kind = 'event', key = 'leg' .. l.u.id .. ':' .. l.id,
+                       cat = 'legend', unit = l.u.id,
+                       label = ('%s is now a legendary %s'):format(short_name(l.u),
+                           (okC and cap or tostring(df.job_skill[l.id])):lower()),
+                       sub = 'the fort\'s first' .. (more > 0 and (' (%d other legends since the last shown)'):format(more) or '')})
+        else
+            CAM.legends_more = CAM.legends_more + 1
+        end
+    end
+end
+
 -- (0.104.90) A dwarf reaching legendary skill; a new noble in office.
 function find_slow()
+    if v2() then pcall(find_legends) else
     pcall(function()
         local first = CAM.legend == nil
         CAM.legend = CAM.legend or {}
@@ -506,6 +695,7 @@ function find_slow()
             end
         end
     end)
+    end
     pcall(function()
         local first = CAM.nobles == nil
         CAM.nobles = CAM.nobles or {}
@@ -673,11 +863,39 @@ end
 
 local function centre_on(x, y, z)
     local ok = pcall(dfhack.gui.revealInDwarfmodeMap, xyz2pos(x, y, z), true)
+    if ok then CAM.moved_at = now() end                      -- (0.106)
     if ok then CAM.set = {x = df.global.window_x, y = df.global.window_y, z = df.global.window_z} end
     return ok
 end
 
-function show(spot)
+-- (0.106) The log of shots: one opened by show(), closed by the next one (or
+-- the player's hands, or the camera going off) with its length and what ended it.
+local function close_shot(ended)
+    local h = CAM.shot
+    CAM.shot = nil
+    if not h then return end
+    h.secs, h.ended = now() - h.t, ended
+    table.insert(CAM.log, h)
+    while #CAM.log > LOG_MAX do table.remove(CAM.log, 1) end
+end
+
+local function open_shot(spot, sub, why)
+    close_shot(CAM.cut or ('next: ' .. tostring(spot.cat or spot.kind)))
+    CAM.cut = nil
+    CAM.seq = CAM.seq + 1
+    CAM.shot = {seq = CAM.seq, t = now(), when = game_date(), what = spot.label, sub = sub, kind = spot.kind,
+                cat = spot.cat, prio = spot.prio, why = why, unit = spot.unit or spot.about,
+                x = spot.x, y = spot.y, z = spot.z}
+end
+
+-- For the brain: the shots since the last one it said it has, and the one on screen.
+function shots()
+    local h = CAM.shot
+    return {run = CAM.run, seq = CAM.seq, director = v2(), mode = CAM.mode, queued = #CAM.queue, shots = CAM.log,
+            now = h and {what = h.what, kind = h.kind, why = h.why, secs = now() - h.t} or nil}
+end
+
+function show(spot, why)
     if not centre_on(spot.x, spot.y, spot.z) then return false end
     CAM.cur, CAM.since, CAM.shown = spot, now(), CAM.shown + 1
     spot.fx, spot.fy, spot.fz = spot.x, spot.y, spot.z
@@ -692,11 +910,23 @@ function show(spot)
     local where = district_of(spot.z)
     local sub = spot.sub
     if where and spot.kind == 'tour' then sub = sub and (sub .. ', in ' .. where) or ('in ' .. where) end
+    if v2() and spot.kind ~= 'fight' then
+        -- (0.106) who they are, then what is known, then what hangs on it
+        local bits = {}
+        local id = spot.about or spot.unit
+        local u = id and df.unit.find(id)
+        for _, w in ipairs({(u and matters(u, spot.cat)) or false, sub or false, STAKES[spot.cat or ''] or false}) do
+            if w then table.insert(bits, w) end
+        end
+        sub = #bits > 0 and table.concat(bits, '; ') or nil
+    end
+    open_shot(spot, sub, why or 'asked for')
     CAM.caption = {text = spot.label, sub = sub, at = now()}
     if spot.kind ~= 'tour' then
         table.insert(CAM.history, 1, {date = game_date(), label = spot.label, sub = sub, kind = spot.kind,
                                       x = spot.x, y = spot.y, z = spot.z})
         while #CAM.history > HISTORY_MAX do table.remove(CAM.history) end
+        put_kept()                                           -- (0.106)
     end
     return true
 end
@@ -711,6 +941,7 @@ local function follow()
     if okD and dead then return false end
     local p = pos_of(u)
     if not p then return false end
+    if v2() and now() - CAM.moved_at < FOLLOW_GAP_S then return false end
     if p.z ~= cur.fz or math.max(math.abs(p.x - cur.fx), math.abs(p.y - cur.fy)) > FOLLOW_STEP then
         if centre_on(p.x, p.y, p.z) then
             cur.fx, cur.fy, cur.fz = p.x, p.y, p.z
@@ -720,7 +951,7 @@ local function follow()
     return false
 end
 
-local function pop_event()
+local function pop_event(peek)
     local t = now()
     for i = #CAM.queue, 1, -1 do
         if CAM.queue[i].expires < t then table.remove(CAM.queue, i) end
@@ -730,6 +961,7 @@ local function pop_event()
         local last = CAM.last_cat[e.cat or e.key or '']
         local gap = (e.kind == 'scene') and SCENE_GAP_S or CAT_GAP_S
         if e.prio >= 90 or not last or t - last >= gap then
+            if peek then return e end
             return table.remove(CAM.queue, i)
         end
     end
@@ -741,15 +973,40 @@ local function dwell_of(spot)
     return base * (spot.kind == 'fight' and 1 or CAM.pace)
 end
 
+-- (0.106) A fight on the map: into view at once from the tour, never within
+-- MIN_SHOT_S of other news; the same fight is followed, not shown anew.
+function fight_step(f, cur)
+    local same = cur and cur.kind == 'fight' and cur.unit == f.unit
+    if same then
+        cur.label = f.label
+        if CAM.shot then CAM.shot.what = f.label end
+        if (cur.fz ~= f.z or math.max(math.abs(cur.fx - f.x), math.abs(cur.fy - f.y)) > FOLLOW_STEP)
+                and now() - CAM.moved_at >= FOLLOW_GAP_S and centre_on(f.x, f.y, f.z) then
+            cur.fx, cur.fy, cur.fz = f.x, f.y, f.z
+        end
+        return 'fight'
+    end
+    if cur and cur.kind ~= 'tour' and now() - CAM.since < MIN_SHOT_S then return 'dwell' end
+    if not (cur and cur.kind == 'fight') then CAM.fight_from = now() end
+    CAM.cut = CAM.cut or (cur and cur.kind == 'fight' and 'the fight moved on' or 'cut short by: fight')
+    show(f, 'a danger near citizens comes first')
+    return 'fight'
+end
+
 -- One step: what to show now, if anything.
 function step()
     local mode, why = wanted_mode()
     CAM.mode, CAM.why = mode, why
-    if mode == 'off' then CAM.set = nil return 'off' end     -- (r9) the view is the player's again
+    if mode == 'off' then                                    -- (r9) the view is the player's again
+        close_shot('off: ' .. tostring(why or 'the Camera rule'))
+        CAM.set = nil
+        return 'off'
+    end
     if not dfhack.isMapLoaded() then return 'no map' end
     if CAM.pinned then CAM.why = 'staying here (' .. KEYS.stay .. ' to let go)' return 'pinned' end
     local busy = player_busy()
     if busy then
+        close_shot('the player: ' .. busy)
         CAM.hold_until, CAM.set, CAM.why = now() + HOLD_S, nil, busy
         return 'held'
     end
@@ -764,10 +1021,11 @@ function step()
         if f then
             CAM.fight_seen = now()
             local cur = CAM.cur
+            if v2() then return fight_step(f, cur) end
             -- a fight interrupts anything else; the camera follows it as it moves
             if not cur or cur.kind ~= 'fight' or math.max(math.abs(cur.x - f.x), math.abs(cur.y - f.y)) > FOLLOW_STEP
                     or cur.z ~= f.z then
-                show(f)
+                show(f, 'a fight')
             else
                 cur.label = f.label
             end
@@ -797,13 +1055,28 @@ function step()
     local cur = CAM.cur
     local top = mode == 'on' and CAM.queue[1] or nil
     local due = not cur or now() - CAM.since >= dwell_of(cur)
-    if top and top.prio >= 90 and (not cur or (cur.prio or 0) < 90) then due = true end
+    if v2() then                                             -- (0.106) danger and drama first
+        top = mode == 'on' and pop_event(true) or nil
+        local on = cur and now() - CAM.since or math.huge
+        if top and on < math.huge and on >= MIN_SHOT_S and (top.prio >= URGENT_PRIO and (cur.prio or 0) < URGENT_PRIO
+                or top.prio >= DRAMA_PRIO and on >= DRAMA_CUT_S
+                    and (cur.kind == 'tour' or cur.kind == 'scene' or cur.kind == 'over')) then
+            due = true
+            CAM.cut = CAM.cut or ('cut short by: ' .. tostring(top.cat))
+        end
+    elseif top and top.prio >= 90 and (not cur or (cur.prio or 0) < 90) then due = true end
     if not due then
         if follow() then return 'follow' end
         return 'dwell'
     end
-    local spot = (mode == 'on' and pop_event()) or next_tour_stop()
-    if spot then show(spot) return 'moved' end
+    local waiting = #CAM.queue
+    local ev = mode == 'on' and pop_event() or nil
+    local spot = ev or next_tour_stop()
+    if spot then
+        show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
+                math.max(0, now() - (ev.at or now()))) or 'nothing new: the tour')
+        return 'moved'
+    end
     return 'nothing to show'
 end
 
@@ -833,6 +1106,7 @@ function ensure()
     local mode = wanted_mode()
     CAM.mode = mode
     if mode == 'off' then return false end
+    restore()                                                -- (0.106)
     hook_events()
     bind_keys()
     -- (0.104.90) a reloaded module: stop the old file's timer loop, start this one's
@@ -850,12 +1124,14 @@ end
 -- The player's controls (the keys, the panel's buttons, the Camera tab).
 function skip()
     CAM.pinned, CAM.skip, CAM.hold_until, CAM.set = false, true, 0, nil
+    CAM.cut = 'the player: next'                             -- (0.106) said in the log: what was skipped...
     return 'next'
 end
 
 function stay(on)
     if on == nil then on = not CAM.pinned end
     CAM.pinned = on and true or false
+    if CAM.pinned and CAM.shot then CAM.shot.stayed = true end   -- ...and what was stayed on
     if not CAM.pinned then CAM.since = now(); CAM.set = nil; CAM.hold_until = 0 end
     return CAM.pinned and 'staying' or 'moving on'
 end

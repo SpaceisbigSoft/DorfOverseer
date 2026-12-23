@@ -136,7 +136,13 @@ def camera_feed(memory) -> dict:
                 del _CAMERA_LEVELS[4:]
         elif line and line not in other:
             other.append(line)
-    return {"districts": masterplan.camera_districts(memory), "news": (list(_CAMERA_LEVELS) + other)[:6]}
+    feed = {"districts": masterplan.camera_districts(memory), "news": (list(_CAMERA_LEVELS) + other)[:6]}
+    try:
+        from features.f_artifacts import camera_extra      # (0.106) the director's switch, the cast, the shots read
+        feed.update(camera_extra(memory))
+    except Exception:  # noqa: BLE001  (the captions go on without them)
+        feed["director"] = False
+    return feed
 
 
 # (13c) The actions said the same way every time, for short() below.

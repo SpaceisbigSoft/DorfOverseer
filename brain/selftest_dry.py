@@ -625,6 +625,9 @@ FEATURE_ARGS: dict[str, Builder] = {
     "weres_watch": lambda f: {"on": True},
     "were_vault": lambda f: {"want": 1},
     "vault_open": lambda f: {"force": True},
+    "show_artifact": lambda f: {"item_id": f.item, "building_id": f.building},
+    "takeout_artifact": lambda f: {"item_id": f.item, "building_id": f.building},
+    "unshow_artifact": lambda f: {"item_id": f.item, "building_id": f.building},
 }
 
 
