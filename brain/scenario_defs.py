@@ -206,7 +206,9 @@ class Track:
             how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
                    else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
             if r.get("found") is False:
-                how = self.over.get(i) if self.over.get(i) in ("dead", "left") else None     # (else: lost, not gone)
+                # (the game's own last look tells one that walked off; else: lost, not gone)
+                how = self.over.get(i) if self.over.get(i) in ("dead", "left") else \
+                    "dead" if r.get("dead") is True else "left" if r.get("left") is True else None
             if self.over.get(i) not in ("dead", how):
                 # (a death stands; one led away or caged may be loose again)
                 self.note(f"staged unit {how}" if how else "staged unit about again, or lost from sight",
@@ -280,6 +282,9 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     return None
 
 
+LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
+
+
 def _threat(tr: Track, rule: dict, final: bool):
     done = "resolved" in tr.steps
     never = float("inf")
@@ -297,6 +302,8 @@ def _threat(tr: Track, rule: dict, final: bool):
             return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
         return "fail", [f"the danger was still about after {rule['resolve_days']} days"]
     if done:
+        if set(tr.over.values()) == {"left"} and tr.steps["resolved"] - tr.start < LEFT_EARLY * DAY:
+            return "void", ["the staged danger walked off the map at once: nothing was tested"]
         since = tr.now - tr.steps["resolved"]
         shut = shut_ids(tr.last)
         if "reopen_days" in rule and (shut is None or tr.base_shut is None):

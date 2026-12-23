@@ -918,6 +918,7 @@ env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() r
     df2utf = function(s) return s end,
     persistent = {getSiteData = function(k, d) if W.site[k] == nil then return d end return W.site[k] end},
     maps = {isValidTilePos = function() return true end,
+            getTileSize = function() return 288, 288, 190 end,
             getTileFlags = function(x) return {outside = x >= 50} end,
             getWalkableGroup = function(p) return p.x >= 50 and 2 or 1 end,
             canWalkBetween = function() return not W.no_path end},
@@ -966,6 +967,9 @@ end
 local MODS = {
     ['ai-util'] = {site_get = function(k, d) if W.site[k] == nil then return d end return W.site[k] end,
                    site_put = function(k, v) W.site[k] = v end, abs_tick = function() return 5 end},
+    -- (ai-last-seen has its own tests: tests/test_1063_beast.py)
+    ['ai-last-seen'] = {edge_distance = function(x, y) return math.min(x, y, 287 - x, 287 - y) end,
+        follow = function(ids) W.followed = ids end, gone = function(id) return W.gone and W.gone[id] end, last = function() end},
     ['ai-status'] = {is_halted = function() if W.halted == 'error' then error('x') end return W.halted end},
     ['ai-gates'] = G,
     ['ai-threats'] = {were_cursed = function(u) for _, a in ipairs(u.syndromes.active) do if a.type == 77 then return true end end return false end},

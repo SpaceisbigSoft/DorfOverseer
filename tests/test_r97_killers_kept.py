@@ -205,7 +205,8 @@ def _():
     assert "killer_held(u)" in body(hosp, "local function hb_eligible(")
     assert "killer_held(u)" in body(hosp, "local function hb_maintain(")
     assert "killer_held(u)" in body(src("ai-society-burrows-weather.lua"), "function weather_keep_in(")
-    assert "is_held(u)" in body(src("ai-near-gates.lua"), "function set(")
+    assert "is_held(u)" in body(src("ai-near-gates.lua"), "local function verdict(")
+    assert "verdict(u, d, bid)" in body(src("ai-near-gates.lua"), "function set(")
 
 
 @test("bridge: the cell keeps the killer apart (every cycle it runs); the touched files compile; under 60 KB")

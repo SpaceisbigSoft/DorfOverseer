@@ -365,13 +365,21 @@ end
 
 local function follow(S, ep, now, outs_now)
     local u = df.unit.find(ep.id)
-    if not u or is('isDead', u) then ep.over, ep.over_why = now, u and 'dead' or 'gone'; return end
+    if not u or is('isDead', u) then
+        local L = not u and mod('ai-last-seen')
+        ep.over, ep.over_why = now, u and 'dead' or L and L.gone(ep.id) or 'gone'      -- ('left': seen at the edge)
+        return
+    end
     if u.flags1.caged or u.flags1.chained then ep.over, ep.over_why = now, 'held'; return end
     if is('isTame', u) or is('isFortControlled', u) then ep.over, ep.over_why = now, 'no longer hostile'; return end
     ep.x, ep.y, ep.z = u.pos.x, u.pos.y, u.pos.z
     local place = place_of(S, ep)
     ep.place = place or ep.place
     if not place or place == 'deep' then return end
+    if not ep.tracked and place ~= 'cavern' then
+        ep.tracked = true
+        pcall(function() reqscript('ai-last-seen').follow({ep.id}) end)
+    end
     local hidden = is('isHidden', u)
     ep.hidden = hidden or nil
     if place == 'cavern' or (hidden and ep.kind == 'forgotten beast') then

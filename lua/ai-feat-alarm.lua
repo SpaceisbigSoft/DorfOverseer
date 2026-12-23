@@ -7,7 +7,8 @@
 -- names the ids (alarm_watch) and the section alarm_foes answers for each:
 --   dead     DF calls it dead
 --   caged    alive and caged or chained
---   left     off the map (flags1.inactive, not still to come)
+--   left     off the map (flags1.inactive, not still to come; or taken from the
+--            game's lists right after it was seen at the map's edge: ai-last-seen)
 --   here     alive and on the map, seen or hidden
 --   unknown  not found, or a flag could not be read: never "gone"
 -- and `lurk`: hostile creatures on the upper levels the player can't see.
@@ -43,7 +44,12 @@ end
 -- one enemy's state; anything unread is 'unknown'
 function fate(id)
     local ok, u = pcall(df.unit.find, id)
-    if not ok or not u then return 'unknown' end
+    if not ok then return 'unknown' end
+    if not u then
+        -- (0.106.3) DF drops a unit nobody's history knows once it has walked off
+        local okg, why = pcall(function() return reqscript('ai-last-seen').gone(id) end)
+        return okg and why or 'unknown'
+    end
     local dead = is(dfhack.units.isDead, u)
     if dead == nil then return 'unknown' end
     if dead then return 'dead' end
@@ -117,7 +123,10 @@ function watch(a)
         if not n or n < 0 then return {ok = false, rejected = true, error = 'alarm_watch: an id is not a unit id'} end
         table.insert(ids, n)
     end
-    if not a.dry_run then WATCH = ids end
+    if not a.dry_run then
+        WATCH = ids
+        pcall(function() reqscript('ai-last-seen').follow(ids) end)
+    end
     local w = {}
     for _, id in ipairs(ids) do w[tostring(id)] = fate(id) end
     return {ok = true, watching = #ids, watch = w, dry_run = a.dry_run or nil}
@@ -229,5 +238,8 @@ FEATURE = {
     dry_ok = {'alarm_watch', 'alarm_work_in'},
     sections = {alarm_foes = function() return foes() end},
     pulse = {'alarm_foes'},
-    on_unload = function() WATCH = {} end,
+    on_unload = function()
+        WATCH = {}
+        pcall(function() reqscript('ai-last-seen').clear() end)
+    end,
 }

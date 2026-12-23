@@ -38,6 +38,7 @@ __all__ = ["stalker", "stalker_rows", "note_hostile_arrivals", "merge_arrivals",
 DEEP_LAYERS = ("Cavern", "MagmaSea", "Underworld")
 HOLD_TICKS = 1200          # a hostile arrival stands in for its row a day at most (cfg hostile_arrival_hold_ticks)
 BOOK_MAX = 20
+TICKS_PER_YEAR = 403200
 WERE_NAME = re.compile(r",\s*Were[a-z]")
 
 
@@ -89,6 +90,17 @@ def _hostile_arrival(e) -> bool:
     return not e.get("animal") or were
 
 
+def _watched_off(state: dict) -> dict:
+    """(0.106.3) {id: tick}: the beasts the game's own watch (arrivals.seen) followed to their end, dead
+    or off the map: one that came and went between two reports stands in for nobody. A
+    Cyclops (23 Dec) was off the map 100 ticks before the report with its arrival in it,
+    and the civilians were called near the gates for it."""
+    if "arrivals" in _d(state.get("_errors")):
+        return {}
+    last = {r.get("id"): r for r in _l(_d(state.get("arrivals")).get("seen")) if isinstance(r, dict)}
+    return {i: r["over"] for i, r in last.items() if _int(r.get("over")) and r.get("over_why") in ("dead", "left")}
+
+
 def note_hostile_arrivals(state: dict, memory, events: list, cfg: dict | None = None) -> int:
     """Keep the hostile arrivals of the bridge's events ({id, name, tick, x, y,
     z}); drop one at its death, once the bridge lists a threat row for it, or
@@ -101,18 +113,22 @@ def note_hostile_arrivals(state: dict, memory, events: list, cfg: dict | None = 
     hold = int((cfg or {}).get("hostile_arrival_hold_ticks", HOLD_TICKS))
     book = _book(memory)
     dead = {e.get("unit_id") for e in events or [] if isinstance(e, dict) and e.get("kind") == "death"}
+    off = _watched_off(state)
     listed = {t.get("id") for t in _l(_d(state.get("others_on_map")).get("threats")) if isinstance(t, dict)
               and not t.get("arrival")}
     n = 0
     for e in events or []:
         if not _hostile_arrival(e):
             continue
+        came = e["year"] * TICKS_PER_YEAR + e["tick"] if _int(e.get("year")) and _int(e.get("tick")) else now
+        if off.get(e["unit_id"], -1) >= came:
+            continue                            # (gone since: one that comes again is a new arrival)
         book[:] = [r for r in book if r.get("id") != e["unit_id"]]
         book.append({"id": e["unit_id"], "name": str(e.get("name") or "")[:80], "tick": now,
                      "x": e.get("x"), "y": e.get("y"), "z": e.get("z")})
         n += 1
     book[:] = [r for r in book if isinstance(r, dict) and _int(r.get("tick")) and 0 <= now - r["tick"] < hold
-               and r.get("id") not in dead and r.get("id") not in listed][-BOOK_MAX:]
+               and off.get(r.get("id"), -1) < r["tick"] and r.get("id") not in dead and r.get("id") not in listed][-BOOK_MAX:]
     return n
 
 

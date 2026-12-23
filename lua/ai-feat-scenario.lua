@@ -29,6 +29,7 @@ RUN_KEY = 'ai-overseer/run'
 COPY_FILE = 'ai-scenario.json'         -- brain/scenario_mark.py writes it into each copy it makes
 STAGED_KEY = 'ai-overseer/scenario'
 SURFACE_MIN, SURFACE_MAX = 30, 90      -- tiles from the depot: the surface dangers
+EDGE_KEEP = {30, 15}                   -- ...and from the map's edge: the first that has a spot (one 5 from it walked off)
 MOOD_TYPES = {fey = 'Fey', secretive = 'Secretive', possessed = 'Possessed', fell = 'Fell', macabre = 'Macabre'}
 MOOD_SKILLS = {}
 for w in ([[miner carpenter engraver mason stonecutter stonecarver tanner weaver clothier weaponsmith
@@ -147,9 +148,16 @@ local function entrances()
     return out
 end
 
+local function last_seen() return try(reqscript, 'ai-last-seen') end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
-    if not u then return {id = id, found = false} end
+    if not u then
+        -- (0.106.3) DF drops a stranger that walked off: ai-last-seen saw it at the edge
+        local L = last_seen()
+        local why = L and try(L.gone, id)
+        return {id = id, found = false, dead = why == 'dead' or nil, left = why == 'left' or nil, last = L and try(L.last, id)}
+    end
     local dead = try(dfhack.units.isDead, u)
     local row = {id = id, found = true, dead = dead, active = try(dfhack.units.isActive, u),
                  name = plain_name(u), hidden = try(dfhack.units.isHidden, u), danger = try(dfhack.units.isDanger, u),
@@ -331,8 +339,11 @@ local function danger_about(great_only)
     end
 end
 
--- the beast set down at pos, made to attack if DFHack calls it no danger
-local function put_beast(race, pos, more)
+-- the beast set down at pos. attack: made an attacker (flags1.marauder, DF's "wide class
+-- of invader/inside creature attackers", as ai-spawn's goblins): a semi-megabeast is a
+-- danger by its kind alone, and one without the flag only wanders, off the map too. Else
+-- only if DFHack calls it no danger.
+local function put_beast(race, pos, more, attack)
     local ids, why, info = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
                                                              civ_id = -1, flags = {}}
     local good = read_back(ids)
@@ -340,9 +351,9 @@ local function put_beast(race, pos, more)
         return {ok = false, race = race, error = ('no beast on the map: ' .. tostring(why or 'gone when read back')):sub(1, 400)}
     end
     local u = df.unit.find(good[1])
-    if not try(dfhack.units.isDanger, u) then
+    if attack or not try(dfhack.units.isDanger, u) then
         pcall(function() u.flags1.marauder = true end)
-        more.marauder = true
+        more.marauder = try(function() return u.flags1.marauder end) == true
     end
     if not try(dfhack.units.isDanger, u) then
         -- it is there: never "nothing placed", but a unit nobody fears is no test
@@ -374,26 +385,31 @@ local function beast_cavern(a, dry)
     return put_beast(race.id, pos, {flier = race.flier})
 end
 
--- open ground under the sky, far from the depot, with a way to it
+-- open ground under the sky, far from the depot and from the map's edge, with a way to it
 function surface_spot()
     local dep
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do dep = b break end
     if not dep then return nil, 'no trade depot to aim at' end
     local SP = reqscript('ai-spawn')
     local target = xyz2pos(dep.centerx, dep.centery, dep.z)
-    for r = SURFACE_MAX, SURFACE_MIN, -5 do
-        for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) do
-            local x, y = dep.centerx + d[1] * r, dep.centery + d[2] * r
-            for dz = 0, 6 do
-                for _, z in ipairs(dz == 0 and {dep.z} or {dep.z + dz, dep.z - dz}) do
-                    if SP.standable(x, y, z, true) and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), target) then
-                        return {x = x, y = y, z = z}
+    local L = last_seen()
+    for _, keep in ipairs(EDGE_KEEP) do
+        for r = SURFACE_MAX, SURFACE_MIN, -5 do
+            for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}) do
+                local x, y = dep.centerx + d[1] * r, dep.centery + d[2] * r
+                local edge = L and L.edge_distance(x, y)
+                for dz = 0, edge and edge >= keep and 6 or -1 do
+                    for _, z in ipairs(dz == 0 and {dep.z} or {dep.z + dz, dep.z - dz}) do
+                        if SP.standable(x, y, z, true) and dfhack.maps.canWalkBetween(xyz2pos(x, y, z), target) then
+                            return {x = x, y = y, z = z}
+                        end
                     end
                 end
             end
         end
     end
-    return nil, ('no open ground %d-%d tiles from the depot with a path to it'):format(SURFACE_MIN, SURFACE_MAX)
+    return nil, ('no open ground %d-%d tiles from the depot, %d from the map\'s edge, with a path to it')
+        :format(SURFACE_MIN, SURFACE_MAX, EDGE_KEEP[#EDGE_KEEP])
 end
 
 SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
@@ -409,7 +425,7 @@ local function beast_surface(a, dry)
     local pos, why = surface_spot()
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
-    return put_beast(race, pos, {})
+    return put_beast(race, pos, {}, true)
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
@@ -653,6 +669,10 @@ function handle(q)
     elseif halted() then return reject('the AI is halted (or its switch can\'t be read): nothing is staged')
     else
         ok, r = pcall(fn, a, dry)
+        -- (0.106.3) followed from its first tick, whatever else is asked
+        if ok and not dry and type(r.units) == 'table' then
+            pcall(function() reqscript('ai-last-seen').follow(r.units) end)
+        end
         if ok and r.ok and not dry then
             -- (for the report section: the bench's own JSON is the record)
             r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
