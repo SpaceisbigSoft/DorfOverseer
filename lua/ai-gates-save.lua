@@ -377,13 +377,16 @@ function stranded_citizens()
         return shared_at[e.id] or nil
     end
     local seen, list, total = {}, {}, 0
+    -- (0.106.3) the cursed walled in over the full moon are not stranded
+    local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
+    kept = okk and type(kept) == 'table' and kept or {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         seen[u.id] = true
         local p = u.pos
         local k = key(p.x, p.y, p.z)
         local out = not GATES.inside[k]
         for _, po in ipairs(porches) do if po[k] then out = true end end
-        if not out then
+        if not out or kept[u.id] then
             STRANDED_SINCE[u.id] = nil
         else
             STRANDED_SINCE[u.id] = STRANDED_SINCE[u.id] or now
