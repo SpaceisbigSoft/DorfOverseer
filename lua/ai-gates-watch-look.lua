@@ -418,7 +418,17 @@ function arm(from_save)
         for id, v in pairs(GATES.opening or {}) do
             if v and GATES.closed and GATES.closed[id] then kept[id] = true end
         end
+        -- (0.106.3) and one the AI's own pieces still shut: forgotten, its bridge
+        -- stayed up as nobody's, and no look opened it again
+        local still = {}
+        for id in pairs(GATES.closed or {}) do
+            for _, e in ipairs(GATES.entrances or {}) do
+                local oko, own = pcall(own_shut, e)
+                if e.id == id and oko and own then still[id] = true end
+            end
+        end
         GATES.reopen_timer, GATES.closed, GATES.opening = nil, {}, {}
+        for id in pairs(still) do GATES.closed[id] = true end
         for id in pairs(kept) do GATES.closed[id], GATES.opening[id] = true, true end
         GATES.peak, GATES.clear_looks = 0, {}       -- (0.105.4 review) dangers seen at once since armed
         if type(from_save) == 'table' then

@@ -51,6 +51,8 @@ def bridge_rig(raised=False):
         table.insert(G.pulled, tonumber(id))
         local f = G.blds[9].gate_flags; f.raised = not f.raised
         return '', CR_OK end end""")(G)
+    # (0.106.3) with citizens outside the bridge is lowered by Lua's own pull
+    E.pull_instant = LUA.eval("function(E) return function(l) E.dfhack.run_command_silent(0, 0, 0, l) return true end end")(E)
     return E, G
 
 
