@@ -522,6 +522,7 @@ def _():
 def forest_state(**kw):
     s = {
         "stocks": {"wood": 3},
+        "civ_alert": False,          # (0.106) said by the report: unread counts as an alarm
         "settings": {},
         "diplomacy": {},
         "date": {"year": 5},
