@@ -293,7 +293,8 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         key, per = n["input"]
         have = _gross(key, s)
         if have is not None:
-            free = have - _claimed(key, s, cfg, extra, exclude_id)
+            from planner_years import anvil_first
+            free = have if anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id)
             if free < per:
                 label = _label(key)
                 return {"ok": False, "missing": "inputs", "key": key, "have": have,

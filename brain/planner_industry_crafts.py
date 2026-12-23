@@ -95,6 +95,12 @@ def _cloth_rule(s: dict, cfg: dict, citizens: int, proposals: list, memory=None)
                                       f"only {cloth} cloth for {citizens} dwarves (dressings, bags, rope, clothes): "
                                       f"dig and build {', '.join(missing)} to make thread and weave it", 6))
         return
+    from planner_years import cloth_orders         # (0.107) by kind of thread: one no loom takes held the chain
+    step = cloth_orders(s, cfg, cloth, want, batch)
+    if step is not False:
+        if step is not None:
+            proposals.append(step)
+        return
     # (0.104.28) yarn thread (shorn wool) is woven as yarn cloth: a plant-cloth
     # order can't use it
     weave = "weave_yarn_cloth" if (not thread_plants_here(s) and wool_route(s)) else "weave_plant_cloth"

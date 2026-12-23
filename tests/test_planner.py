@@ -289,11 +289,11 @@ def _():
 @test("mandate with a recipe gets queued; one without gets a note")
 def _():
     s = fort(mandates=[{"kind": "Make", "item": "STATUE", "remaining": 3, "total": 3, "days_left": 40},
-                       {"kind": "Make", "item": "GOBLET", "remaining": 3, "total": 3, "days_left": 59}])
+                       {"kind": "Make", "item": "TOY", "remaining": 3, "total": 3, "days_left": 59}])
     p, notes = plan(s, Memory())
     m = [x for x in p if x.rule == "mandate"]
     assert m and m[0].action == {"type": "work_order", "recipe": "stone_statue", "amount": 3}, m
-    assert any("GOBLET" in n for n in notes), notes
+    assert any("TOY" in n for n in notes), notes      # (goblets have one since 0.107)
 
 
 @test("Noble deference -100 ignores mandates")
@@ -327,7 +327,7 @@ def _():
     s = fort(stocks__drink=10, stocks__prepared_meals=10, stocks__wood=0, stocks__blocks=0)
     s["others_on_map"]["threats_that_can_reach_dwarves"] = 1
     p, _ = plan(s, Memory())
-    allowed, held = select(p, s, Memory())
+    allowed, held = select(p, s, Memory(), dict(PLANNER_CONFIG, years_slots=False))     # (more from 50 dwarves: test_1072_years)
     rules_ = [a.rule for a in allowed]
     from planner import LIMIT_EXEMPT
     assert rules_[0] == "threat_alert" and len([r for r in rules_ if r not in LIMIT_EXEMPT]) == 3, rules_
@@ -8406,7 +8406,8 @@ def _():
     allowed, held = select(props, s, m)
     assert len(allowed) == 7, (len(allowed), held)          # all 7: 3 + 5 extra
     m2 = Memory()
-    assert len(select([Proposal(p.rule, p.action, "x", 4) for p in props], s, m2)[0]) == 3   # no crisis: 3
+    assert len(select([Proposal(p.rule, p.action, "x", 4) for p in props], s, m2,
+                      dict(PLANNER_CONFIG, years_slots=False))[0]) == 3   # no crisis: 3
     # clears only under the clear levels and after 14 days
     s["dwarves"]["stress"] = {"miserable": int(pop * 0.3), "content": pop - int(pop * 0.3)}   # 30%: above 25
     note_cycle(copy.deepcopy(s), m)
