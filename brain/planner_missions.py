@@ -1016,8 +1016,6 @@ def note_missions(s: dict, memory) -> list[str]:
             continue
         t = track.pop(cid)
         seen["missions_back"] += 1
-        if t.get("seen_away"):
-            seen["proven"] = now     # (0.106) a mission went and came back: the sender works
         done.append(cid)
         goal = t.get("goal")
         e = {"event": "back", "goal": goal, "site": t.get("site"), "site_id": t.get("site_id"),

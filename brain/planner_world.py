@@ -517,7 +517,7 @@ def _messenger_out(ms: dict) -> list:
             and not not_out(c, left)]
 
 
-def _contact_site(s: dict, memory) -> dict | None:
+def _contact_site(s: dict, memory, retrying: bool = False) -> dict | None:
     """The site to name for Make contact now, or None: the switch on, the
     messenger home (no Diplomacy mission out), no threat, siege, alarm,
     crisis or World screen of the player's, and the site the contact plan
@@ -546,7 +546,8 @@ def _contact_site(s: dict, memory) -> dict | None:
     now = abs_tick(s)
     gap = int(plan_.get("gap_days") or 14) * TICKS_PER_DAY
     said = _seen(memory).get("contact_said")
-    if isinstance(said, int) and 0 < now - said < gap:     # (named this cycle: said)
+    # (0.106 missions) `retrying`: the send that stamped it stopped at the screen, and its own wait is over
+    if not retrying and isinstance(said, int) and 0 < now - said < gap:     # (named this cycle: said)
         return None
     from planner_contact import last_sent_tick
     sent = last_sent_tick(memory)                           # (r10 p3) the book's last send paces it too
@@ -657,11 +658,13 @@ def _contact_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                               "itself): the messenger stays home and the AI tries again in a year; a mission sent "
                               "while python brain\\probe_missions.py --watch runs records the steps for it")
         return
-    site = _contact_site(s, memory)
+    site = _contact_site(s, memory, on("missions_retry", cfg) and last.get("result") in ("stopped", "error")
+                         and last.get("reason") not in ("inaccessible", "unavailable"))
     if site is None:
         # (r10 p3) why the messenger stays home (the character, nothing to do)
         held = contact_plan(s, memory, cfg).get("held")
-        e = envoy_plan(s, memory, cfg) if held and rules["send_messenger"] and send.get("other_goals") is True else None
+        e = envoy_plan(s, memory, cfg) if held and rules["send_messenger"] and send.get("other_goals") is True \
+            and isinstance(_d(ms.get("way_out")).get("messenger_blocked"), bool) else None
         if e and way_out_gate(s, cfg, 1 if _d(ms.get("way_out")).get("messenger_blocked") else 0,
                               f"{e['goal'].replace('_', ' ')} with {e['site'].get('name')}", f"envoy {e['site']['id']}",
                               proposals, notes, memory):

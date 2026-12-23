@@ -289,10 +289,11 @@ end
 -- the box was recorded (y2 for the top row), then on the text's own line.
 local function tick_spots(rows, m, idx, done)
     local out, had = {}, {}
+    if not right_edge(rows, m.x_end) then return out end    -- where the mission's own buttons begin isn't known: no click
     local y0 = 2 + ROW_STEP * idx
     if math.abs(y0 - m.y) > 1 then y0 = m.y end
     local edge = right_edge(rows, m.x_end)
-    local last = math.min(m.x + SWEEP_WIDTH, (edge or 10 ^ 6) - 6, #(rows[m.y] or '') - 1)
+    local last = math.min(m.x + SWEEP_WIDTH, edge - 6, #(rows[m.y] or '') - 1)
     local bad = {}
     for _, w in ipairs({'Remove', 'Done assigning'}) do
         for _, r in ipairs(find_words_ci(rows, w)) do
@@ -362,10 +363,10 @@ local function tick_start(run, st, jobs, held)
         end
         if not m and ROW_TICKS then m, why = j.find(rows) end
         if not m then return false, 'not_found', j.what .. ': ' .. tostring(why or 'its row is not on the screen') end
-        j.y, j.by = m.y, m.name
+        j.y, j.by, j.x_end = m.y, m.name, m.x_end
         j.spots = ROW_TICKS and tick_spots(rows, m, j.idx, done) or {}
         if x and not (j.spots[1] and j.spots[1][1] == x) then table.insert(j.spots, 1, {x, y}) end
-        if #j.spots == 0 then return false, 'not_found', j.what .. ': no room right of its name for a tick box' end
+        if #j.spots == 0 then return false, 'not_found', j.what .. ': no safe spot right of its name (the right panel\'s words unread, or no room)' end
         j.try = 1
     end
     run.tick = {jobs = jobs, at = 1, st = st, held = held, clicks = 0}
@@ -403,7 +404,8 @@ local function tick_poll(st, run)
         local nxt = T.jobs[T.at]
         if not nxt then return 'ok' end
         -- the same column, at the same height in its row, for the next one
-        table.insert(nxt.spots, 1, {p[1], p[2] + ROW_STEP * (nxt.idx - job.idx)})
+        local y = p[2] + ROW_STEP * (nxt.idx - job.idx)
+        if math.abs(y - nxt.y) < ROW_STEP and p[1] > nxt.x_end then table.insert(nxt.spots, 1, {p[1], y}) end
         local ok, err = tick_click(run)
         if not ok then return 'bad', err, 'click_failed' end
         return 'wait', 'ticking ' .. nxt.what
@@ -415,13 +417,14 @@ local function tick_poll(st, run)
         local other
         for _, id in ipairs(now) do if not contains(T.before, id) then other = id end end
         local place = other and job.place(other)
-        if not place or place == job.idx or job.moved then
+        local ours = place and p[2] + ROW_STEP * (job.idx - place) or -1     -- the same column of boxes, our row
+        if ours < 0 or place == job.idx or job.moved then
             if other then table.insert(run.ticked, p); table.insert(run.ticked_ids, other) end   -- (stop takes it off)
             return 'bad', 'the box in the row of ' .. job.what .. ' ticks another (' .. tostring(other) .. ')', 'wrong_row'
         end
         pcall(click, p[1], p[2])
         job.moved, job.last, job.try = true, p, 0
-        job.spots = {{p[1], p[2] + ROW_STEP * (job.idx - place)}}
+        job.spots = {{p[1], ours}}
         T.waited, T.settle = 0, true
         return 'wait', 'the box in the row of ' .. job.what .. ' was another\'s: moved'
     end

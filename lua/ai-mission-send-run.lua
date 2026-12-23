@@ -42,7 +42,7 @@ local function save_log(run)
                             order_unverified = run.order_unverified,
                             screen = run.screen, pressed = run.pressed,      -- (0.105.74)
                             tick_by = run.tick_by, clicks = run.tick and run.tick.clicks or nil,   -- (0.106 missions)
-                            pause_restored = run.pause_restored, stops = run.stops,
+                            removed = run.removed, pause_restored = run.pause_restored, stops = run.stops,
                             -- (R29) each step's result, DF's help window, the World screen's close
                             results = run.results, popup = run.popup, popup_closed = run.popup_closed,
                             site_clicks = run.site_clicks, dismissed = run.dismissed, close_presses = run.close_presses})
@@ -66,7 +66,7 @@ local function small(o)
             -- (R29) each step's result ({step, result, frame, why}), DF's help window, the close
             results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed,
             -- (0.106 missions) stops in a row (the planner's waits), whether the screen's text was kept, who was ticked where
-            stops = o.stops, dump = o.dump, tick_by = o.tick_by}
+            stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed}
 end
 
 -- the per-goal outcomes of a saved record; an old save (no by_goal) has its
@@ -105,7 +105,7 @@ local function save_outcome(run)
                  results = run.results, popup = run.popup, popup_closed = run.popup_closed,   -- (R29)
                  dismissed = run.dismissed}
     out.dump = run.screen and true or nil
-    out.tick_by = run.tick_by
+    out.tick_by, out.removed = run.tick_by, run.removed
     local okp, old = pcall(function() return last_outcome() end)
     local by = by_goal_of(okp and old or nil)
     -- (0.106 missions) the goal's stops in a row; an interruption or DF's own "no" is none
@@ -328,6 +328,38 @@ finish = function(run, closed)
     if RUN == run then RUN = nil end
 end
 
+-- (0.106 missions) The empty mission a stopped run would leave (every one of
+-- the 29 did: they pile up on DF's missions list): DF's own "Remove" on Mission
+-- details, pressed only while that screen shows the run's own new controller,
+-- read with nobody on it, and the word stands there once; the controller gone
+-- from the world is the check (run.removed). Anything else: left, and forgiven
+-- by the planner (planner_messenger is_leftover).
+REMOVE_POLLS = 6
+local function remove_empty(run, done)
+    local pressed = false
+    pcall(function()
+        if not ROW_TICKS or not run.ac_id or run.ac_before.ids[run.ac_id] or not world_on_top() then return end
+        local st = read_state(run)
+        if st.mode ~= 'MISSION_DETAILS' or st.ac_id ~= run.ac_id or st.ac_squads == nil or #st.ac_squads > 0
+                or st.ac_epp == nil or #st.ac_epp > 0 then return end
+        local at = find_words(screen_rows(), 'Remove')
+        if #at ~= 1 then return end
+        click(at[1].cx, at[1].y)
+        pressed = true
+    end)
+    if not pressed then return done() end
+    local polls = 0
+    local function look()
+        polls = polls + 1
+        local there = true
+        pcall(function() there = df.army_controller.find(run.ac_id) ~= nil end)
+        if there and polls < REMOVE_POLLS then return later(POLL_FRAMES, look) end
+        run.removed = not there
+        done()
+    end
+    later(POLL_FRAMES, look)
+end
+
 function stop(run, result, reason)
     if run.stopping then return end
     run.stopping = true
@@ -427,7 +459,11 @@ function stop(run, result, reason)
             end
         end)
     end
-    if #again == 0 then return shut() end
+    local close = shut
+    if result ~= 'sent' and reason ~= 'player_busy' and reason ~= 'halted' then
+        close = function() remove_empty(run, shut) end
+    end
+    if #again == 0 then return close() end
     later(POLL_FRAMES, function()
         pcall(function()
             local st = read_state(run)
@@ -443,7 +479,7 @@ function stop(run, result, reason)
                           ' still on the mission after unticking'
             end
         end)
-        shut()
+        close()
     end)
 end
 
@@ -496,7 +532,7 @@ local function tick(run)
         return stop(run, 'stopped', 'timeout')
     end
     local t = ms_now()
-    if t and run.started_ms and t - run.started_ms > RUN_MS then      -- (0.106 missions) by the clock too
+    if ROW_TICKS and t and run.started_ms and t - run.started_ms > RUN_MS then      -- (0.106 missions) by the clock too
         run.why = 'the run took longer than ' .. RUN_MS // 1000 .. ' s'
         return stop(run, 'stopped', 'timeout')
     end
@@ -663,6 +699,7 @@ function goal_allowed(goal, s, levels)
     if not GOALS[goal] then return false, 'unknown goal ' .. tostring(goal) end
     if GOALS[goal].envoy then              -- (0.106 missions) the messenger's other errands: his switches, and theirs
         if ENVOY_GOALS ~= true then return false, 'the messenger\'s goals besides Make contact are off (missions_other_goals)' end
+        if goal == 'request_peace' and s.peace == 'refuse' then return false, 'the Rules refuse peace' end
         return goal_allowed('make_contact', s)
     end
     if type(levels) ~= 'table' then return false, 'the Rules\' mission goals (ai-overseer-settings) could not be read' end
@@ -823,6 +860,9 @@ function start(a)
     -- map: the messenger, every member of the squads (lua/ai-mission-way.lua;
     -- the planner opens one of the AI's gates first). Unknown: not refused.
     local way = travellers_way(G.envoy and {mid} or nil, G.squads and squad_ids or nil)
+    if G.envoy and goal ~= 'make_contact' and not (way and way.known and type(way.blocked) == 'table') then
+        return {ok = false, waiting = true, error = 'whether the messenger can walk off the map could not be read'}
+    end
     if way and way.known and #way.blocked > 0 then
         return {ok = false, waiting = true, no_way_out = true, blocked = way.blocked,
                 error = #way.blocked .. ' traveller(s) can\'t walk off the map (a gate shut?): the mission waits'}

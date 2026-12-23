@@ -47,9 +47,10 @@ def riders(c: dict) -> int | None:
 
 def is_leftover(c: dict) -> bool:
     """An empty controller a stopped run left: no squads, no messenger, no army.
-    What wasn't read never counts as empty."""
+    What wasn't read never counts as empty (`army_members` is only there when there are any,
+    and `departed` False only when the armies were read and none is this one's)."""
     c = _d(c)
-    return (c.get("squads") == [] and riders(c) == 0 and not (_int(c.get("away")) or 0)
+    return (c.get("squads") == [] and riders(c) == 0 and _int(c.get("away")) == 0
             and not (_int(c.get("army_members")) or 0) and c.get("departed") is False)
 
 
@@ -60,9 +61,15 @@ def not_out(c: dict, left: set, cfg=None) -> bool:
         return c.get("id") in left
     if is_leftover(c) or c.get("home") is True:
         return True
-    if riders(c):
-        return c.get("departed") is False and c.get("stale") is True
-    return c.get("id") in left       # its messengers unread: only the run's own word
+    return c.get("departed") is False and c.get("stale") is True
+
+
+def _home_hf(s: dict) -> int | None:
+    """The figure holding the messenger's post, read alive and on the map; else None."""
+    m = _d(_d(s.get("missions")).get("messenger"))
+    if m.get("away") or m.get("stale") or m.get("unknown") or _int(m.get("holder_unit")) is None:
+        return None
+    return _int(m.get("holder_hf"))
 
 
 def screen_wait(last: dict) -> int:
@@ -212,7 +219,7 @@ def note_send_runs(s: dict, seen: dict, pending: list) -> list[str]:
              "step": game_text(o.get("step"), 20) if o.get("step") else None,
              "reason": game_text(o.get("reason"), 20) if o.get("reason") else None,
              "why": game_text(o.get("why"), 160) if o.get("why") else None, "steps": steps}
-        for k in ("popup", "popup_closed", "dismissed", "closed", "dump"):
+        for k in ("popup", "popup_closed", "dismissed", "closed", "dump", "removed"):
             if o.get(k) is not None:
                 e[k] = o[k] if isinstance(o[k], bool) else game_text(o[k], 20)
         pending.append(e)
@@ -255,11 +262,13 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int) -> list[s
         if cid in trips or len(trips) >= TRACK_MAX or int(cid) in _l(seen.get("trips_home")):
             continue
         site = _q(c.get("site"), 40) if c.get("site") else None
-        trips[cid] = {"site": site, "site_id": c.get("site_id"), "since": now}
+        trips[cid] = {"site": site, "site_id": c.get("site_id"), "since": now,
+                      "hf": _int(_d(ms.get("messenger")).get("holder_hf"))}
         seen["messenger_sent"] = (_int(seen.get("messenger_sent")) or 0) + 1
         pending.append({"event": "out", "goal": "make_contact", "site": site, "site_id": c.get("site_id"),
                         "messenger": True})
         notes.append("the messenger set off to make contact" + (f" with {site}" if site else ""))
+    home_hf = _home_hf(s)            # a controller gone alone is no proof: he may have died out there
     for cid in list(trips):
         c = current.get(cid)
         if c is not None:
@@ -268,13 +277,14 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int) -> list[s
             if c.get("departed") is True:
                 trips[cid]["departed"] = True
             # (0.106) DF may keep the controller listed: home once he had left and no army of his is out
-            if not (trips[cid].get("departed") and c.get("departed") is False):
+            if not (trips[cid].get("departed") and c.get("departed") is False and home_hf is not None
+                    and home_hf == trips[cid].get("hf")):
                 continue
             home = seen.setdefault("trips_home", [])
             home.append(int(cid))
             del home[:-2 * TRACK_MAX]
         t = trips.pop(cid)
-        if t.get("departed"):
+        if t.get("departed") and home_hf is not None and home_hf == t.get("hf"):
             seen["proven"] = now     # (0.106) gone and come back: the sender works
         seen["messenger_back"] = (_int(seen.get("messenger_back")) or 0) + 1
         days = max(0, (now - int(t.get("since") or now)) // TICKS_PER_DAY)

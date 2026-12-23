@@ -203,6 +203,64 @@ def _():
     assert G.controllers[0].assigned_epp_epp_id._n == 0 and last.untick_failed is None and G.screen is None
 
 
+REMOVE = r"""
+G.presses = 0
+local l0, r1 = G.labels, G.react
+G.labels = function()
+  local out = l0()
+  if G.screen and G.MODES[G.screen.view_mode] == 'MISSION_DETAILS' then
+    for i = 1, G.removes or 1 do table.insert(out, {20 * i, 45, 'Remove'}) end
+  end
+  return out
+end
+G.react = function(x, y)
+  if y == 45 and G.screen then
+    G.presses = G.presses + 1
+    if G.stuck then return end
+    local keep, id = G.vec(), G.ac().id
+    for i = 0, #G.controllers - 1 do if G.controllers[i].id ~= id then G.push(keep, G.controllers[i]) end end
+    G.controllers = keep
+    G.env.df.global.world.army_controllers.all = keep
+    G.screen.view_mode, G.screen.selected_ac = G.MODES.MISSIONS_LIST, -1
+    return
+  end
+  return r1(x, y)
+end
+"""
+
+
+@test("(fort F, 23 Dec) a stopped run's empty mission taken away with DF's own Remove, seen gone; never one with somebody "
+      "on it, never where the word stands twice; a Remove that does nothing: pressed once, the leftover written down")
+def _():
+    for extra in ("G.dead = true", "G.no_done = true"):              # nobody ticked; ticked and taken off again
+        env, G = world(REMOVE + extra)
+        r, last = send(env, G)
+        assert last.result == "stopped" and last.removed is True and G.presses == 1, (extra, dict(last))
+        assert G.controllers._n == 0 and last.left_ids is None and last.controller_left is None and G.screen is None
+    env, G = world(REMOVE + "G.dead = true; G.removes = 2")
+    assert send(env, G)[1].removed is None and G.presses == 0 and G.controllers._n == 1
+    env, G = world(REMOVE + "G.dead = true; G.stuck = true")
+    r, last = send(env, G)
+    assert last.removed is False and G.presses == 1 and lst(last.left_ids) == [G.controllers[0].id] and G.screen is None
+    # the messenger can't be taken off (his box only ticks): his mission is never removed
+    env, G = world(REMOVE + "G.no_done = true; local r2 = G.react; G.react = function(x, y) if G.once and x < 90 and y < 4 "
+                   "then return end if x < 90 and y < 4 and G.screen and #(G.ac() or {assigned_epp_epp_id = {}})"
+                   ".assigned_epp_epp_id > 0 then return end return r2(x, y) end")
+    r, last = send(env, G)
+    assert "still on the mission" in last.why and G.presses == 0 and G.controllers._n == 1, dict(last)
+    # a run that went: nothing removed
+    env, G = world(REMOVE)
+    assert send(env, G)[1].result == "sent" and G.presses == 0 and G.controllers._n == 1
+
+
+@test("(review) the right panel's words unread: nothing in the row is clicked")
+def _():
+    env, G = world("local l0 = G.labels; G.labels = function() local out = {}; for _, l in ipairs(l0()) do "
+                   "if not (l[1] >= 90 and G.screen and G.screen.view_mode == 3) then table.insert(out, l) end end return out end")
+    r, last = send(env, G)
+    assert last.step == "messenger" and "no safe spot" in last.why and len(clicks(G)) == 3, (dict(last), clicks(G))
+
+
 @test("nobody's name on the screen: nothing clicked in the panel, stopped with the dump; a name with letters the "
       "screen can't give still found")
 def _():
@@ -258,6 +316,16 @@ def _():
     env.ENVOY_GOALS = True
     r, last = send(env, G, goal="request_peace")
     assert last.result == "stopped" and "DeclareWar" in last.why, dict(last)
+    # (review) the Rules refuse peace; whether he can walk out unread: not sent
+    env, G = world(T + "G.settings.peace = 'refuse'")
+    env.ENVOY_GOALS = True
+    r = env.start(MS.LUA.table_from({"goal": "request_peace", "site_id": 59}))
+    assert not r.ok and "refuse peace" in r.error, dict(r)
+    env, G = world(T + "local rq = G.env.reqscript; G.env.reqscript = function(n) if n == 'ai-mission-way' then "
+                   "error('x') end return rq(n) end")
+    env.ENVOY_GOALS = True
+    r = env.start(MS.LUA.table_from({"goal": "request_peace", "site_id": 59}))
+    assert not r.ok and r.waiting and "could not be read" in r.error, dict(r)
 
 
 @test("the DF fields the new steps read are DF 53.17's")
@@ -368,15 +436,25 @@ def _():
     c = {"id": 90, "goal": "DIPLOMACY", "site": "X", "site_id": 7, "squads": [], "away": 0, "epp": 1, "departed": False,
          "since": {"year": s["date"]["year"], "tick": s["date"]["tick"] - 10}}
     s["missions"]["controllers"] = [c]
+    s["missions"]["messenger"] = {"holder_hf": 15, "holder_unit": 5}
 
-    def cycle(**kw):
+    def cycle(who=None, gone=False, **kw):
         s2 = copy.deepcopy(s)
-        s2["missions"]["controllers"] = [dict(c, **kw)]
+        if who is not None:
+            s2["missions"]["messenger"] = who
+        s2["missions"]["controllers"] = [] if gone else [dict(c, **kw)]
         note_cycle(s2, m)
         return s2
     s2 = cycle()
     assert m.missions_seen["messenger_sent"] == 1 and W._messenger_out(s2["missions"]) and not ME.proven(m)
     assert W._messenger_out(cycle(departed=True)["missions"]) and not ME.proven(m)
+    # (review) his army gone, but he isn't read home (away, unread, another holds the post): still out, nothing proven
+    for who in ({"holder_hf": 15, "holder_unit": 5, "away": True}, {}, {"holder_hf": 16, "holder_unit": 6}):
+        assert W._messenger_out(cycle(who, departed=False)["missions"]) and not ME.proven(m), who
+    keep = copy.deepcopy(m.missions_seen)
+    cycle({"holder_hf": 15, "stale": {"dead": True}}, gone=True)      # he died out there: over, not proven
+    assert m.missions_seen["trips"] == {} and not ME.proven(m)
+    m.missions_seen = keep
     s2 = cycle(departed=False)
     assert ME.proven(m) and m.missions_seen["messenger_back"] == 1 and W._messenger_out(s2["missions"]) == []
     cycle(departed=False)
@@ -416,6 +494,21 @@ def _():
               send=TR.button({"raid": dict(last, goal="raid", step="squads", tick=now - day // 2)}))
     p, notes = raid(s2, mem())
     assert not p and any("tried again in 1 day" in n for n in notes) and not any(n.startswith("[you]") for n in notes), notes
+    # (review) one memory through it: the send stamps contact_said, and the retry doesn't wait out the site's 14 days
+    m = Memory()
+    s3 = copy.deepcopy(s)
+    note_cycle(s3, m)
+    p = Proposal("contact", {"type": "send_mission", "goal": "make_contact", "site_id": 9}, "", 7)
+    W.note_contact_sent(p, {"ok": True, "sending": True}, s3, m)
+    s3 = copy.deepcopy(s)
+    s3["missions"]["send"]["last_by_goal"] = {"make_contact": dict(last, tick=now, stops=1)}
+    s3["date"]["tick"] += day + 10
+    if s3["date"]["tick"] >= TICKS_PER_YEAR:
+        s3["date"].update(year=s3["date"]["year"] + 1, tick=s3["date"]["tick"] - TICKS_PER_YEAR)
+    note_cycle(s3, m)
+    props, notes = [], []
+    W._contact_rule(s3, CFG, props, notes, m)
+    assert [p.rule for p in props] == ["contact"], notes
     # the book's "gave up" for a stop on Mission details is taken back
     m = Memory()
     m.world_seen = {"contacts": {"sites": {"9": {"st": "failed", "tries": 3, "k": "initial", "ot": now - 5 * day, "t": now - 5 * day,
@@ -450,7 +543,12 @@ def _():
     s["missions"]["send"]["other_goals"] = True
     props, notes = [], []
     W._contact_rule(s, on, props, notes, mem())
+    assert props == [], "whether he can walk out is unread: he stays"
+    s["missions"]["way_out"] = {"known": True, "messenger_blocked": False}
+    W._contact_rule(s, on, props, notes, mem())
     assert [p.action for p in props] == [{"type": "send_envoy", "goal": "request_peace", "site_id": 9}], (props, notes)
+    import bridge
+    assert "send_envoy" in bridge.BATCH_NEVER
 
 
 if __name__ == "__main__":

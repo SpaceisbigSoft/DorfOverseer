@@ -863,6 +863,7 @@ for _, name in ipairs({'send_mission', 'trade_deal', 'open_trade', 'close_trade'
 end
 BATCH_NEVER.open_meeting = true   -- (0.105.47) drives a screen
 BATCH_NEVER.close_world = true    -- (0.105.48, K9) drives a screen over later frames
+BATCH_NEVER.send_envoy = true     -- (0.106 missions) as send_mission
 
 function cmd_batch(args)
     if not in_fort() then return NOT_IN_FORT end
