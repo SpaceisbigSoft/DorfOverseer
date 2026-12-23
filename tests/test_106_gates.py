@@ -349,12 +349,16 @@ def _():
     # a neighbour two tiles off is not the one that is gone
     assert E.pin_entrance(acts("112,149,170", 1)).moved
     r = E.pin_entrance(acts("30,30,170", 1))
-    assert r.ok is False and r.moved and r.error.startswith("entrance moved") and E.GATES.rescan is True
+    assert r.ok is False and r.moved and r.error.startswith("entrance moved") and r.stale[1] == "entrances"
+    assert not E.GATES.rescan                          # the report is read again, no scan: it could move the spot again
     r = E.open_entrance(1, False, False, "30,30,170")
     assert r.moved and shut(G)
     assert E.open_entrance(9, True, False, "108,149,170").ok
     a = t({"type": "place_traps", "entrance_id": 4, "entrance_spot": "108,149,170"})
     assert E.pin_entrance(a) is None and a.entrance_id == 1
+    # a lever's link job needs no entrance
+    a = t({"type": "free_gate_jobs", "entrance_id": 1, "link_lever": 137, "entrance_spot": "30,30,170"})
+    assert E.pin_entrance(a) is None
     F.SWITCH.on = False
     a = t({"type": "place_traps", "entrance_id": 4, "entrance_spot": "30,30,170"})
     assert E.pin_entrance(a) is None and a.entrance_id == 4        # as before
