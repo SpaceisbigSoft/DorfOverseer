@@ -48,6 +48,7 @@ def fort(squads, threats=(), wild=(), wall=1000.0):
     s["entrances"] = {"scanned": True, "entrances": [{"id": 3, "kind": "surface", "lid": True, "sealed": True,
                                                        "x": 108, "y": 149, "z": 170}]}
     s["wall_time"] = wall
+    s["muster"] = {"squads": {}, "outside": [t["id"] for t in threats if not t.get("inside")]}
     return s
 
 
@@ -194,7 +195,7 @@ def attack(squads, kill, rule="squad_attack", pri=0):
 def cycle(m, squads, threats, wall, wild=(), rule="squad_attack", cfg=CFG, sec=None, kill=None):
     s = fort(squads, threats, wild, wall)
     if sec:
-        s["muster"] = {"squads": sec}
+        s["muster"]["squads"] = sec
     ids = kill or [t["id"] for t in list(threats) + list(wild)]
     MU.note_cycle(s, m, cfg)
     props, notes = attack(squads if rule == "squad_attack" else squads[:1], ids, rule), []
@@ -297,7 +298,11 @@ def _():
     # nobody armed at all (F, 17 Granite: 0 of 14): nobody goes out however long it lasts
     m, t = Memory(), 1000.0
     lone = squad(5, power=bare)
-    pack = [{"id": 61, "name": "Giant Moose", "size": 900000, "distance_outside": 117, "attacking": True}]
+    grip = {"id": 62, "name": "Giant Coyote", "size": 90000, "outside": True, "distance_outside": 20, "attacking": True}
+    p, _n = cycle(Memory(), [squad(6)], [], 1000.0, wild=[grip], rule="wild_hunt")
+    assert [(x.rule, x.action["type"]) for x in p] == [("wild_hunt", "squad_orders")]    # a rescue doesn't wait
+    assert cycle(Memory(), [lone], [], 1000.0, wild=[grip], rule="wild_hunt")[0] == []   # nor go with empty hands
+    pack = [{"id": 61, "name": "Giant Moose", "size": 900000, "outside": True, "distance_outside": 117}]
     for _i in range(12):
         p, _n = cycle(m, [lone], [], t, wild=pack, rule="wild_hunt")
         assert not any(x.action["type"] == "squad_orders" for x in p), kinds(p)
@@ -309,7 +314,7 @@ def _():
 @test("a lone rule's squad: the one that gathered goes, not another; the fight off: sent home once, after a while")
 def _():
     m, sq = Memory(), [squad(1), squad(2)]
-    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "distance_outside": 60}
+    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "outside": True, "distance_outside": 60}
     p, _n = cycle(m, sq, [], 1000.0, wild=[moose], rule="wild_hunt")
     assert kinds(p) == [("squad_station", 1)] and p[0].rule == "squad_attack"
     at = {k: p[0].action[k] for k in "xyz"}
@@ -324,7 +329,7 @@ def _():
     cycle(m, sq, [FAR], 1000.0)
     on = [dict(q, ai_orders=1, orders=1, sheltering=True, stationed=at) for q in sq]
     got = []
-    for t in range(1014, 1100, 14):
+    for t in range(1014, 1100, 14):   # (the enemy still there)
         s, props = fort(on, [FAR], wall=float(t)), []
         MU.muster_filter(s, m, CFG, props, [])
         got.append(kinds(props))
@@ -382,6 +387,26 @@ def _():
     MU.note_engaged(fort([dict(hit, members=10), sq[1]], [beast()]), m, m.fight)
     _fight_outcome(fort(sq), m, CFG)
     assert m.fight_factor.get("SemiMegabeast") == 1.5, m.fight_factor
+
+
+@test("nobody waits unless the enemy is seen outside; nor for a thief, nor crossbows that shoot from inside")
+def _():
+    sq = [squad(1), squad(2)]
+    both = [("squad_orders", 1), ("squad_orders", 2)]
+    # B's Len Karaura: a visitor turned killer in the halls, no word of where in his row
+    len_k = {"id": 80, "name": "Len Karaura, Human Axeman", "turned": True, "visitor": True, "size": 70000,
+             "can_reach_dwarves": True, "distance_to_nearest_dwarf": 1, "layer": "upper_levels"}
+    for sec in ({"squads": {}, "outside": []}, {"error": "x"}, None):
+        s = fort(sq, [len_k])
+        s["muster"] = sec
+        p = attack(sq, [80])
+        MU.muster_filter(s, Memory(), CFG, p, [])
+        assert kinds(p) == both, (sec, kinds(p))
+    p, _n = cycle(Memory(), sq, [dict(FAR, thief=True, id=81)], 1000.0)
+    assert kinds(p) == both, kinds(p)
+    bows = [squad(i, ai_uniform="Crossbows, metal armor", power=dict(ARMED, ranged=8, ranged_power=50)) for i in (1, 2)]
+    assert kinds(cycle(Memory(), bows, [FX["titan"]], 1000.0)[0]) == both                   # breathes fire
+    assert kinds(cycle(Memory(), bows, [FAR], 1000.0)[0]) == [("squad_station", 1), ("squad_station", 2)]
 
 
 @test("review: only the squads that would leave count in the odds; the losses of those who went, not of those who stayed")
@@ -443,7 +468,7 @@ def _():
 
 @test("review: the lone rule wouldn't send any more (never attack, the alarm, too far): the gathered squad doesn't go")
 def _():
-    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "distance_outside": 30}
+    moose = {"id": 61, "name": "Giant Moose", "size": 900000, "outside": True, "distance_outside": 30}
     for spoil in (lambda s: s.update(civ_alert=True),
                   lambda s: s["field_watch"]["wild"][0].update(distance_outside=400)):
         m = Memory()
@@ -485,6 +510,13 @@ LUA_SOLDIERS = r"""local env = ...
     env.df.unit.find = function(id) return U[id] end
     env.dfhack.units.isDead = function() return false end
     env.dfhack.units.getPosition = function(u) return u.x, u.y, u.z end
+    env.dfhack.units.isActive = function() return true end
+    env.dfhack.units.isCitizen = function(u) return u.id < 900 end
+    env.dfhack.units.isDanger = function(u) return u.id >= 900 end
+    env.dfhack.units.isInvader = function() return false end
+    env.dfhack.maps.getTileFlags = function(x) return {outside = x == 1} end
+    local foes = {[901] = {id = 901, x = 1, y = 1, z = 170}, [902] = {id = 902, x = 2, y = 1, z = 165}}
+    env.reqscript('ai-util').report_units = function() return {foes[901], foes[902]} end
     env.TIMERS = {}
     env.dfhack.timeout = function(n, unit, fn) table.insert(env.TIMERS, fn) return #env.TIMERS end
     env.UNITS, env.IDS = U, ids
@@ -538,6 +570,7 @@ def _():
     assert len(list(env.TIMERS.values())) == 1                    # a second stay neither adds nor puts off a timer
     rep = f.report()
     assert rep.squads["7"].n == members and rep.squads["7"].held == 1, dict(rep.squads["7"])
+    assert list(rep.outside.values()) == [901], list(rep.outside.values())        # the one under a roof isn't
     # the player's own order on the very same tile, given to the armed soldier: left alone
     lua.execute("""local env = ...
         for _, p in env.ipairs(env.df.squad.find(7).positions) do

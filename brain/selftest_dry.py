@@ -597,7 +597,7 @@ ARGS: dict[str, Builder] = {
 FEATURE_ARGS: dict[str, Builder] = {
     "spare_insane": lambda f: {},
     "alarm_watch": lambda f: {"ids": [f.target]},
-    "alarm_work_in": lambda f: {"clear": 20, "drink_outside": True},
+    "alarm_work_in": lambda f: {"clear": 20},
     "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
     "arrivals_leash": lambda f: {"on": True, "radius": 20, "wood": True},
     "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},

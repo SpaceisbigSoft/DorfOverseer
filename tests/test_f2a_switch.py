@@ -207,7 +207,9 @@ def moon_cycle(m, i, phase, inside):
     rows = [{"id": 1, "name": "Litast", "by_syndrome": True, "cell": inside, "locked": inside}]
     s = fort({"were": {"list": rows, "changes": CH, "moon_phase": phase,
                        "cells": [{"unit_id": 1, "locked": True}] if inside else []}})
-    s["date"] = dict(s["date"], tick=T0 + i * TICKS_PER_DAY)
+    # (0.106 weres) the date stays at T0, phase 17 by the moon's formula, far from both phases read
+    # here: DF's own number is what flaps (a date moving on would meet it by chance and be believed)
+    s["date"] = dict(s["date"], tick=T0)
     s["wall_time"] = i * CYCLE_S
     props, notes = [], []
     SW.note_switches(s, m)

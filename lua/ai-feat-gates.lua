@@ -165,10 +165,11 @@ function entrance_for(id, spot)
     if spot ~= nil then
         local e = entrance_at(spot)
         if e then return e end
-        if G then G.GATES.rescan = true end
+        -- (the brain's report is behind this map, not the map behind the fort: read
+        -- again, not scanned again; a scan each time could move the spot again, for ever)
         count('moved')
-        return nil, {ok = false, rejected = true, waiting = true, moved = true, entrance_spot = tostring(spot):sub(1, 40),
-                     error = ('entrance moved: no entrance at %s now (%d mapped); they are mapped again')
+        return nil, {ok = false, rejected = true, waiting = true, moved = true, stale = {'entrances'}, entrance_spot = tostring(spot):sub(1, 40),
+                     error = ('entrance moved: no entrance at %s now (%d mapped)')
                          :format(tostring(spot):sub(1, 40), #list)}
     end
     for _, e in ipairs(list) do if e.id == id then return e end end
@@ -181,6 +182,8 @@ end
 ID_IS_ENTRANCE = {open_entrance = true, way_out_open = true, mission_way = true}
 function pin_entrance(action)
     if type(action.entrance_spot) ~= 'string' then return nil end
+    -- (a lever's link job is found by its lever; the entrance it might serve is only a word)
+    if action.link_lever ~= nil then return nil end
     local field = action.entrance_id ~= nil and 'entrance_id' or (ID_IS_ENTRANCE[action.type] and 'id') or nil
     local G = gates()
     if not field or not G or not G.GATES.entrances then return nil end

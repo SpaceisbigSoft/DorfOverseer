@@ -68,23 +68,30 @@ def _():
     assert not [p for p in props if p.action == {"type": "setup_shelter"}], props
 
 
-@test("a berserk dwarf, no squad free: a busy squad takes them on too, else the best with anyone armed; else said")
+@test("a citizen changed into a werebeast, no squad free: a busy squad takes them on too, else a small one all armed; "
+      "else said; (0.106) a plain berserk dwarf: nobody")
 def _():
     s = fort()
     s["civ_alert"] = True
-    s["hazards"] = {"berserk": [{"id": 900, "name": "Urist"}]}
+    s["hazards"] = {"berserk": [{"id": 900, "name": "Urist", "changed": True}]}
     q1, q2 = s["military"]["squads"][:2]
     q1.update(members=8, power={"armed": 6}, ai_orders=1, kill_ids=[500, 501])
     q2.update(members=8, power={"armed": 0}, ai_orders=0)
     props, notes = hazards(s)
     a = [p for p in props if p.rule == "squad_attack"]
+    s["hazards"]["berserk"][0]["changed"] = False                  # the owner's rule: the insane are never attacked
+    assert not [p for p in hazards(s)[0] if p.action.get("kill")]
+    s["hazards"]["berserk"][0]["changed"] = True
     assert a and a[0].action["squad_id"] == q1["id"] and set(a[0].action["kill"]) >= {900, 500, 501}, props
     assert not you(notes), notes
     q1["kill_ids"] = [500, 900]                                    # already on them: said, no new order
     props, notes = hazards(s)
     assert not [p for p in props if p.rule == "squad_attack"] and any("is after them" in n for n in notes)
-    # nobody with enough armed: the best squad with anyone armed
+    # nobody with enough armed: not a squad only partly armed (said), a small one all armed goes
     q1.update(ai_orders=0, power={"armed": 1}, kill_ids=None)
+    props, notes = hazards(s)
+    assert not [p for p in props if p.rule == "squad_attack"] and any("too few against" in n for n in notes), notes
+    q1.update(members=2, power={"armed": 2})
     props, notes = hazards(s)
     a = [p for p in props if p.rule == "squad_attack"]
     assert a and a[0].action == {"type": "squad_orders", "squad_id": q1["id"], "kill": [900]}, props

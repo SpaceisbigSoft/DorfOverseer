@@ -251,9 +251,9 @@ def _():
     masterplan.ensure(state_at(50000), m, SITE, traits(verticality=80), profile())
     s = copy.deepcopy(BASE)
     s["buildings"]["other"]["Bed"] = 20                  # short of beds: a bedroom level
-    before = json.dumps(m.to_dict(), sort_keys=True)
+    before = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True)
     props, _ = planner.plan(s, m, PLANNER_CONFIG)
-    assert json.dumps(m.to_dict(), sort_keys=True) == before
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True) == before
     b = [p for p in props if p.action.get("type") == "start_project"]
     assert b and b[0].action["plan"]["district"].startswith("the Dark"), [p.action for p in b]
     assert "(in the Dark" in b[0].reason

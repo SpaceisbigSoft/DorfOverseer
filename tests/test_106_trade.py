@@ -90,6 +90,7 @@ end
 local each = fort_value // fort_n
 for i = 1, fort_n do table.insert(fort, item('FIGURINE', i == 1 and fort_value - each * (fort_n - 1) or each)) end
 for _, x in ipairs(opts.fort or {}) do table.insert(fort, item(x[1], x[2], x[5] or 1, x[3], x[4])) end
+if opts.artifacts then for i = fort_n + 1, #fort do fort[i].flags.artifact = true end end
 local function flags(n) local f = {}; for i = 1, n do f[i] = {selected = false, contained = false} end; return f end
 local mf, ff = flags(#merch), flags(#fort)
 local saved, presses = {}, {}
@@ -246,6 +247,51 @@ if LuaRuntime:
         helms = [["HELM", 130, "INORGANIC:IRON", 0]] * 3
         assert offer(d, 1.0, fort=helms, helms=3)[1].traded
         assert not offer(d, 1.0, fort=helms, helms=2)[0].ok
+
+    @test("an artifact is never sold: a craft, a helm or a meal, at the depot, asked for in a counter-offer, or taken there")
+    def _():
+        d = {"bought": [["CLOTH", 1, 100]], "given": 1, "give": 1, "wants": [["CLOTH", 1]]}
+        kinds = (["FIGURINE", 150, "INORGANIC:STONE", 0], ["HELM", 150, "INORGANIC:IRON", 0], ["FOOD", 150, "x", 1])
+        for g in kinds:
+            assert offer(d, 1.0, fort=[g], helms=5, meals=50)[1].traded, g                       # an ordinary one sells
+            assert not offer(d, 1.0, fort=[g], helms=5, meals=50, artifacts=True)[0].ok, g
+        r, p, at, env, ff = offer(dict(d, give=150), 1.0, fort=[["FIGURINE", 40, "INORGANIC:STONE", 0]],
+                                  counter=True, margin=1.4, artifacts=True)
+        assert not ff[2].selected and r.tries[1].answer == "CounterOffer", dict(r)
+        # taken to the depot: the crafts (goods) and the meals and armour besides (bring)
+        for g in kinds:
+            for art in (False, True):
+                lua = LuaRuntime(unpack_returned_tuples=True)
+                o = lua.table_from({"helms": 5, "meals": 50, "artifacts": art,
+                                    "fort": lua.table_from([lua.table_from(g)])})
+                env, _p, feat, _f = lua.execute(WORLD, module_src("ai-trade.lua"), module_src("ai-feat-trade.lua"),
+                                                lua.table(), 1, 1, 1, o)
+                n = lua.execute("""
+                    local env, feat = ...
+                    local it = env.df.global.game.main_interface.trade.good[1][1]
+                    local kind = env.df.item_type[it.t]
+                    env.df.global.world.items.other = {[kind] = {it}}
+                    it.flags.on_ground = true
+                    env.df.building_item_role_type = {TEMP = 0}
+                    env.dfhack.items.getPosition = function() return 1, 1, 1 end
+                    env.dfhack.items.getContainer = function() return nil end
+                    env.xyz2pos = function() return {} end
+                    env.dfhack.maps = {canWalkBetween = function() return true end}
+                    local marked = 0
+                    env.dfhack.items.markForTrade = function() marked = marked + 1; return true end
+                    env.df.global.world.buildings.other.TRADE_DEPOT = {{contained_items = {}, centerx = 1, centery = 1,
+                        z = 1, getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end}}
+                    env.df.global.plotinfo.caravans = {{entity = 308, trade_state = 2, time_remaining = 9, flags = {}}}
+                    local rs = env.reqscript
+                    feat.reqscript = function(n)
+                        if n == 'ai-military-gear' then
+                            return {stray_report = function() return {unassigned = {HELM = {[it.id] = true}}} end}
+                        end
+                        return rs(n)
+                    end
+                    env.bring(40, false)
+                    return marked""", env, feat)
+                assert n == (0 if art else 1), (g, art, n)
 
     @test("(review) a counter-offer past the cap, or for a helm, isn't taken; one within it is")
     def _():

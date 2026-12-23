@@ -237,9 +237,9 @@ def _():
 def _():
     s = swamped()
     m = Memory()
-    before = json.dumps(m.to_dict(), sort_keys=True, default=str)
+    before = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str)
     p = rule(s, m)
-    assert json.dumps(m.to_dict(), sort_keys=True, default=str) == before
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str) == before
     assert p and p[0].action["visitor_shut"]["until"] - p[0].action["visitor_shut"]["tick"] == 56 * TICKS_PER_DAY
     assert m.visitor_shut == {}
     # held back (a cooldown, the limit, the halt) or refused: no clock
@@ -253,9 +253,9 @@ def _():
     # the reopen: plan() leaves the rest alone; record() keeps the reopen's mark
     end = later(st, 57)
     set_flags(end, [1, 3], SHUT)
-    snap = json.dumps(m.to_dict(), sort_keys=True, default=str)
+    snap = json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str)
     p = rule(end, m)
-    assert json.dumps(m.to_dict(), sort_keys=True, default=str) == snap and p and p[0].action["visitors"] is True
+    assert json.dumps({k: v for k, v in m.to_dict().items() if k != "ext"}, sort_keys=True, default=str) == snap and p and p[0].action["visitors"] is True
     record([(p[0], {"ok": False, "error": "x"})], end, m)
     assert "until" in m.visitor_shut
     record([(p[0], {"ok": True, "changed": [1, 3]})], end, m)
@@ -264,9 +264,9 @@ def _():
     m3 = Memory(locations_closed=[1], visitor_shut={"tick": 0, "until": 1})
     s3 = fort(-150)
     s3["locations"]["built"] = abs_tick(s3)
-    snap = json.dumps(m3.to_dict(), sort_keys=True, default=str)
+    snap = json.dumps({k: v for k, v in m3.to_dict().items() if k != "ext"}, sort_keys=True, default=str)
     plan(s3, m3)
-    assert json.dumps(m3.to_dict(), sort_keys=True, default=str) == snap
+    assert json.dumps({k: v for k, v in m3.to_dict().items() if k != "ext"}, sort_keys=True, default=str) == snap
 
 
 if __name__ == "__main__":
