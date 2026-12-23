@@ -963,7 +963,7 @@ def new_lines(journal: Path, st: dict):
         end = data.rfind(b"\n") + 1                       # a line half written waits for the next look
         st["file"], st["off"] = marks[i], start + end
         n = 0
-        for line in data[:end].decode("utf-8", errors="replace").splitlines():
+        for line in data[:end].replace(b"\0", b"\n").decode("utf-8", errors="replace").splitlines():
             if any(w in line for w in WANTED):
                 try:
                     e = json.loads(line)

@@ -1,30 +1,37 @@
 """Fort Watch: one page for the six forts, side by side.
 
-    python brain\\watch_page.py [--forts <folder> ...] [--out <file>] [--serve [port]] [--open]
+    python brain\\watch_page.py [--forts <folder> ...] [--out <file>] [--serve [port]] [--lan] [--open]
                                [--every 5] [--once] [--as-of "2026-12-05T21:07:30"]
 
 Without --forts: this project's folder and its neighbours (DF-AI, DF-AI-B .. DF-AI-F).
 Without --out: logs/fort-watch.html. The file is written again every few seconds until
 Ctrl-C; open it in a browser and leave it, it renews itself. --serve also gives the page
-on http://127.0.0.1:8787 (this PC only). --as-of shows a finished run as it
+on http://127.0.0.1:8787 (this PC only); --lan too for a phone or another PC of the
+same home network (it prints the address; Windows asks once whether to allow it; the
+page can only be looked at, and nobody outside the network is answered). --as-of shows a finished run as it
 stood at its end (refused when a fort has later entries: the files hold only the last state).
 
 It reads the forts' logs folders (brain/dashboard_data.FortReader) and writes the one
 file: nothing in the game, nothing in the forts' logs, nothing sent anywhere, and the
 page itself loads nothing from outside.
 
-For each fort: its state (running, paused, starting, quiet, stopped, fallen, not
-started, missing), date, people, mood, drink and food, soldiers with a weapon, danger
-now, speed; what it is thinking and why (logs/thinking.json, brain/thinking.py); its
-last story lines (saga.jsonl, else the journal's events); its heroes and its dead. At
-the top: the fort to watch now, and why.
+For each fort, at a glance: its state (running, paused, starting, quiet, stopped,
+fallen, not started, missing), date, danger now, people, happiness, drink and food,
+soldiers with a weapon, its dead and the last one's cause, what the AI is doing and
+why, the last trouble. Under "More": what it is thinking (logs/thinking.json,
+brain/thinking.py), its last story lines (saga.jsonl, else the journal's events), its
+heroes, its dead, its speed; open on a wide screen, shut on a phone, and it stays as
+you leave it. At the top: the fort to watch now, and why, and any fort that has
+stopped; on a phone also all six in a row.
 """
 
 from __future__ import annotations
 
 import argparse
 import html
+import ipaddress
 import re
+import socket
 import sys
 import threading
 import time
@@ -38,6 +45,7 @@ from dfhack import write_atomic  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8787
+HOME_NETS = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")]
 HALF_LIFE_S = 300           # an event counts half as much five real minutes later
 EVENT_MAX_S = 1500
 SWITCH_S, SWITCH_LEAD = 45, 25     # the pointer stays this long, unless another fort leads by this much
@@ -185,7 +193,7 @@ def store(each, days: int) -> tuple[str, str]:
     """('136', 'days') for a stock per dwarf; low ones say so."""
     if not isinstance(each, (int, float)):
         return "?", "not known"
-    return num(each * days), "days"
+    return num(each * days), "days left"
 
 
 def vitals_html(f: dict) -> str:
@@ -196,20 +204,65 @@ def vitals_html(f: dict) -> str:
     def low(each, at):
         return "low" if isinstance(each, (int, float)) and each < at else ""
     kids = v.get("children")
-    sp = f["speed"]
-    fps = sp.get("fps")
     rows = [
         row("People", spark(t, "pop", "dwarves"), num(v.get("people")), f"{num(kids)} child{'' if kids == 1 else 'ren'}" if kids else ""),
-        row("Mood", mood_bar(st), f"<i>{mood_word(st)}</i>", f"{sum(st[:3])} unhappy" if st else "", "low" if mood_word(st) in ("breaking", "troubled") else ""),
+        row("Happiness", mood_bar(st), f"<i>{mood_word(st)}</i>", f"{sum(st[:3])} unhappy" if st else "", "low" if mood_word(st) in ("breaking", "troubled") else ""),
         row("Drink", spark(t, "drink_pd", "drinks a dwarf"), drink[0], drink[1], low(v.get("drink_each"), 2)),
         row("Food", spark(t, "meals_pd", "meals a dwarf"), meals[0], meals[1], low(v.get("meals_each"), 1)),
-        row("Army", army_bar(v), f"{num(v.get('armed'))}<span class=\"of\"> of {num(v.get('soldiers'))}</span>", "armed",
-            "low" if v.get("soldiers") and (v.get("armed") or 0) < 0.3 * v["soldiers"] else ""),
-        row("Speed", f'<span class="plain">{E(num(sp.get("days_min"), 1) + " days/min") if sp.get("days_min") else ""}</span>',
-            num(fps), "FPS", low(fps, 30)),
+        row("Soldiers", army_bar(v), f"{num(v.get('armed'))}<span class=\"of\"> of {num(v.get('soldiers'))}</span>", "armed",
+            "low" if v.get("soldiers") and (v.get("armed") or 0) < 0.3 * v["soldiers"] else "")
+        if v.get("soldiers") != 0 else row("Soldiers", '<span class="bar none"></span>', "none"),
     ]
-    note = f'<p class="asof">Mood and army as of {E(f["vitals_from"])}</p>' if f["vitals_from"] not in ("", "now") else ""
+    note = f'<p class="asof">Happiness and soldiers as of {E(f["vitals_from"])}</p>' if f["vitals_from"] not in ("", "now") else ""
     return f'<dl class="vitals">{"".join(rows)}</dl>{note}'
+
+
+def last_death_html(f: dict) -> str:
+    """How many died, and the last one with its cause."""
+    n, last = f["died"], (f["deaths"] or [None])[0]
+    if not last:
+        return '<div class="fact"><h3>The dead</h3><p>Nobody has died</p></div>'
+    return (f'<div class="fact"><h3>The dead <b class="big">{n}</b></h3><p>{E(cap(last["text"]))}</p>'
+            f'<small>{E(last.get("when"))}</small></div>')
+
+
+def doing_html(f: dict) -> str:
+    """The last thing it did that went well, and why, in one line each."""
+    was = f["state"] in ("stopped", "fallen", "stale", "starting")
+    d = next((d for d in f["did"] if d.get("ok") is True), f["did"][0] if f["did"] else None)
+    goal = next((g for g in f["goals"] if g.get("state") == "did"), None)
+    head = "Last thing it did" if was else "Doing now"
+    if not d and goal:
+        d = {"do": goal.get("goal"), "why": goal.get("why")}
+    if not d:
+        return f'<div class="fact"><h3>{head}</h3><p class="quiet">Nothing to tell yet</p></div>'
+    return (f'<div class="fact"><h3>{head}</h3><p>{E(cap(d.get("do")))}</p>'
+            + (f'<small>{E(cap(d.get("why")))}</small>' if d.get("why") else "") + "</div>")
+
+
+def days_ago(n) -> str:
+    if not isinstance(n, int):
+        return ""
+    if n < 1:
+        return "today"
+    if n < 56:
+        return f"{n} day{'' if n == 1 else 's'} ago"
+    return f"{n // 28} months ago" if n < 672 else f"{n // 336} years ago"
+
+
+def trouble_html(f: dict) -> str:
+    t = f.get("trouble")
+    if not t:
+        return '<div class="fact"><h3>Last trouble</h3><p>None on record</p></div>'
+    return (f'<div class="fact"><h3>Last trouble</h3><p>{E(cap(t["text"].rstrip(".!")))}</p>'
+            f'<small>{E(days_ago(t.get("days")))}</small></div>')
+
+
+def speed_html(f: dict) -> str:
+    sp = f["speed"]
+    bits = [f'{num(sp["days_min"], 1)} game days a minute'] if sp.get("days_min") else []
+    bits += [f'{num(sp["fps"])} frames a second'] if sp.get("fps") else []
+    return f'<h3>Speed</h3><p>{E(", ".join(bits))}</p>' if bits else ""
 
 
 def danger_html(f: dict) -> str:
@@ -265,7 +318,7 @@ def thinking_html(f: dict, now: float) -> str:
     if f["next"]:
         out.append(f'<p class="next">Next in line: {E("; ".join(f["next"][:4]))}</p>')
     if f["thinking_at"] is None and f["state"] in ("running", "paused", "stale"):
-        out.append('<p class="quiet">Its goals and what it holds back show once its keeper writes thinking.json.</p>')
+        out.append('<p class="quiet">Its goals show here once this fort runs the newer version.</p>')
     if len(out) == 1:
         out.append('<p class="quiet">Nothing to tell yet.</p>')
     return "".join(out)
@@ -298,18 +351,50 @@ def card(f: dict, now: float, pick: bool) -> str:
     chip = STATES.get(st, st)
     since = ""
     if st in ("stopped", "stale", "fallen") and word:
-        since = f"last word {datetime.fromtimestamp(word).strftime('%d %b %H:%M').lstrip('0')}"
+        since = f"last word {ago(now - word)}, {datetime.fromtimestamp(word).strftime('%d %b %H:%M').lstrip('0')}"
     elif f["state_why"] and st not in ("running",):
         since = f["state_why"]
     head = (f'<header><span class="letter">{E(f["letter"])}</span><div><h2>{E(f["fort"] or "Fort " + f["letter"])}</h2>'
             f'<p class="date">{E(f["date"]) or "&nbsp;"}</p></div><p class="chip {st}"><b>{chip}</b><small>{E(since)}</small></p></header>')
     if st in ("missing", "waiting", "error") or (f["tick"] is None and not f["vitals"].get("people")):
-        why = {"missing": f"Nothing at {f['folder']}", "error": f["state_why"]}.get(st, "It will appear here when its keeper has loaded a fort.")
+        why = {"missing": f"There is no folder {Path(f['folder']).name}", "error": f["state_why"]}.get(st, "It will appear here when its keeper has loaded a fort.")
         return (f'<article class="fort {st} empty">{head}<p class="now off"><b>{chip}</b><span>{E(why)}</span></p>'
                 + "<section></section>" * 5 + "</article>")
+    more = (f'<section>{thinking_html(f, now)}</section><section>{story_html(f)}</section>'
+            f'<section>{heroes_html(f)}</section><section>{deaths_html(f)}</section>'
+            + (f'<section>{speed_html(f)}</section>' if f["speed"] else ""))
     return (f'<article class="fort {st}{" pick" if pick else ""}" id="fort-{E(f["letter"])}">{head}{danger_html(f)}'
-            f'<section>{vitals_html(f)}</section><section>{thinking_html(f, now)}</section><section>{story_html(f)}</section>'
-            f'<section>{heroes_html(f)}</section><section>{deaths_html(f)}</section></article>')
+            f'<section>{vitals_html(f)}</section><section>{last_death_html(f)}</section><section>{doing_html(f)}</section>'
+            f'<section>{trouble_html(f)}</section><details data-k="{E(f["letter"])}"><summary>More</summary>{more}</details></article>')
+
+
+def gone_html(forts: list[dict]) -> str:
+    """The forts that ran and no longer do: the first thing to know from another room."""
+    by: dict = {}                      # forts that went together (the PC, the night) in one line
+    for f in forts:
+        if f["state"] in GONE and not f["old"]:
+            by.setdefault((f["state"], f["state_why"]), []).append(f["letter"])
+    lines = []
+    for (state, why), who in by.items():
+        names = [f'<a href="#fort-{E(x)}">{E(x)}</a>' for x in who]
+        words = GONE[state] if len(who) == 1 else GONE[state].replace("has ", "have ").replace("is ", "are ")
+        lines.append(f'<li>{", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else names[0]} {words}: {E(why)}</li>')
+    return f'<ul class="gone">{"".join(lines)}</ul>' if lines else ""
+
+
+GONE = {"stopped": "has stopped", "fallen": "has fallen", "stale": "is silent", "error": "can't be read"}
+
+
+def strip_html(forts: list[dict]) -> str:
+    """All forts in a row, for a phone."""
+    def one(f):
+        st, d = f["state"], f["danger"]
+        cls = "bad" if st in GONE else "off" if st not in ("running", "paused") else f"d{d['level']}" if d.get("known") or d["level"] else "d1"
+        word = STATES.get(st, st) if st != "running" else {0: "Safe", 1: "Watchful", 2: "Alarm", 3: "Danger"}[d["level"]] if cls != "d1" or d["level"] else "Unknown"
+        n = f["vitals"].get("people")
+        return (f'<a class="{cls}" href="#fort-{E(f["letter"])}"><b>{E(f["letter"])}</b><span>{E(word)}</span>'
+                f'<small>{num(n) + " people" if n is not None else "&nbsp;"}</small></a>')
+    return f'<nav class="strip" aria-label="All forts">{"".join(one(f) for f in forts)}</nav>'
 
 
 def pointer_html(p: dict | None, forts: list[dict]) -> str:
@@ -357,15 +442,16 @@ h2{font-size:17px;font-weight:600;line-height:1.2}.date{color:var(--soft);font-s
 .chip b{font-weight:600}.chip b:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dim);margin-right:7px}
 .chip small{color:var(--dim);font-size:13px}
 .chip.running b:before{background:var(--moss)}.chip.paused b:before,.chip.stale b:before{background:var(--lamp)}
+.chip.stopped,.chip.fallen{background:#4a2119;color:#ffd9cf;padding:5px 10px}.chip.stopped small,.chip.fallen small{color:#ffd9cf}
 .chip.starting b:before{background:none;border:2px solid var(--water)}.chip.fallen b:before{background:var(--red);border-radius:0}
-.chip.stopped b:before,.chip.waiting b:before,.chip.missing b:before{background:none;border:2px solid var(--dim)}
+.chip.stopped b:before{background:var(--red);border-radius:0}.chip.waiting b:before,.chip.missing b:before{background:none;border:2px solid var(--dim)}
 .now{margin:0 -16px;padding:9px 16px;background:#20252a;border-left:4px solid var(--moss)}
 .now b{display:block;font-size:20px;line-height:1.2}.now span{color:var(--soft)}
 .now.d0 b{color:var(--moss)}.now.d1{border-color:var(--water)}.now.d1 b{color:var(--water)}
 .now.d2{border-color:var(--lamp);background:#332a1b}.now.d2 b{color:var(--lamp)}
 .now.d3{border-color:var(--red);background:#3f221c}.now.d3 b{color:var(--red)}.now.d2 span,.now.d3 span{color:var(--ink)}
 .now.off{border-color:var(--dim)}.now.off b{color:var(--soft)}
-.vitals{padding:10px 0 4px}.row{display:grid;grid-template-columns:52px minmax(40px,1fr) minmax(98px,auto);gap:10px;align-items:center;min-height:35px}
+.vitals{padding:10px 0 4px}.row{display:grid;grid-template-columns:70px minmax(30px,1fr) minmax(98px,auto);gap:8px;align-items:center;min-height:35px}
 dt{color:var(--soft);font-size:14px}dd{min-width:0}.val{text-align:right;white-space:nowrap}
 .val b{font-size:23px;font-weight:600;line-height:1}.val small{color:var(--soft);font-size:13px;margin-left:5px}.val i{font-style:normal;font-size:18px}.of{font-size:16px;font-weight:400;color:var(--soft)}
 .low .val b{color:var(--red)}
@@ -377,6 +463,13 @@ dt{color:var(--soft);font-size:14px}dd{min-width:0}.val{text-align:right;white-s
 .asof{color:var(--dim);font-size:12.5px;padding-bottom:4px}
 section{border-top:1px solid var(--line);padding:10px 0 12px}.now+section{border-top:0;padding-top:0}.empty section{border:0;padding:0}
 h3{font-size:16px;font-weight:650;margin-bottom:6px}h4{font-size:13.5px;font-weight:600;color:var(--lamp);margin:12px 0 4px}
+.fact h3{font-size:14px;font-weight:400;color:var(--soft);margin-bottom:2px;display:flex;align-items:baseline;gap:8px}
+.fact .big{font-size:23px;line-height:1;color:var(--ink);font-weight:600}.fact p{font-size:17px;line-height:1.3;font-weight:600}
+.fact p.quiet{font-weight:400}.fact small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;color:var(--soft);font-size:14px;margin-top:2px}
+summary{cursor:pointer;color:var(--soft);padding:12px 0;border-top:1px solid var(--line);font-size:15px}summary+section{border-top:0;padding-top:0}
+summary:focus-visible,a:focus-visible{outline:2px solid var(--lamp);outline-offset:2px}
+.gone{background:#4a2119;color:#ffd9cf;padding:10px 14px;margin-bottom:14px;font-size:20px}.gone li{margin:0}.gone a{font-weight:700}
+.strip{display:none}
 .count{color:var(--soft);font-weight:400;margin-left:4px}
 li{margin-bottom:8px;line-height:1.36}li b,.heart b{font-weight:600;display:inline}li span,.heart span{display:block;color:var(--soft);font-size:14px}
 .m{font-style:normal;font-size:12.5px;color:var(--dim);margin-left:4px;white-space:nowrap}.m.did{color:var(--moss)}.m.holding{color:var(--lamp)}
@@ -386,18 +479,28 @@ li .no{color:var(--red)}.fell{font-style:normal;font-size:12.5px;color:var(--red
 .fort.stopped .vitals,.fort.fallen .vitals,.fort.stale .vitals{opacity:.62}
 @media(max-width:1699px){.forts{--n:3!important}}
 @media(max-width:899px){.forts{--n:2!important}.top{flex-direction:column;gap:12px}.clock{text-align:left}}
-@media(max-width:619px){.forts{--n:1!important}body{padding:14px}.lead{font-size:30px}.why{font-size:17px}}
+@media(max-width:619px){.forts{--n:1!important}body{padding:12px 10px 32px}.lead{font-size:30px}.why{font-size:17px}
+.strip{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:14px}
+.strip a{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;background:var(--slab);border-left:4px solid var(--dim);padding:7px 8px;text-decoration:none}
+.strip b{font-size:26px;line-height:1;grid-row:span 2}.strip span{font-weight:600;font-size:14px}.strip small{color:var(--soft);font-size:12.5px}
+.strip .d0{border-color:var(--moss)}.strip .d1{border-color:var(--water)}.strip .d2{border-color:var(--lamp);background:#332a1b}
+.strip .d3{border-color:var(--red);background:#3f221c}.strip .bad{border-color:var(--red);background:#4a2119}
+.fort{scroll-margin-top:8px}.fact p{font-size:18px}.fact small{font-size:15px}summary{font-size:17px;padding:14px 0}}
 """
 
 # renews itself: fetched and swapped in when served, loaded again (the place kept) when it is a file
 JS = """
-(function(){var W=%(written)d,EV=%(every)d,PAST=%(past)s;
-function age(){var s=Date.now()/1000-W,d=document.getElementById('dead');
-if(!PAST&&d&&s>EV*4+20){d.style.display='block';d.textContent='This page is no longer being renewed (last '+Math.round(s/60)+' min ago). Start brain/watch_page.py again.'}}
-age();if(PAST)return;setInterval(age,5000);
-if(location.protocol.indexOf('http')===0){setInterval(function(){fetch(location.pathname,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
+(function(){var WEB=location.protocol.indexOf('http')===0,W=%(written)d,SEEN=WEB?Date.now()/1000:W,EV=%(every)d,PAST=%(past)s;
+function age(){var s=Date.now()/1000-SEEN,d=document.getElementById('dead');
+if(!PAST&&d&&s>EV*4+20){d.style.display='block';d.textContent='This page is no longer being renewed (last '+Math.max(1,Math.round(s/60))+' min ago). Start brain/watch_page.py again.'}}
+var MEM={};try{MEM=JSON.parse(sessionStorage.getItem('open')||'{}')}catch(e){}
+function fold(){document.querySelectorAll('details[data-k]').forEach(function(d){var k=d.dataset.k;
+d.open=k in MEM?MEM[k]:innerWidth>=900;d.querySelector('summary').addEventListener('click',function(){MEM[k]=!d.open;
+try{sessionStorage.setItem('open',JSON.stringify(MEM))}catch(e){}})})}
+fold();age();if(PAST)return;setInterval(age,5000);
+if(WEB){setInterval(function(){fetch(location.pathname,{cache:'no-store'}).then(function(r){return r.text()}).then(function(t){
 var n=new DOMParser().parseFromString(t,'text/html'),m=n.querySelector('main'),w=+n.body.dataset.written;
-if(m&&w>W){W=w;document.querySelector('main').replaceWith(m);document.title=n.title}}).catch(function(){})},EV*1000)}
+if(m&&w>W){W=w;SEEN=Date.now()/1000;document.querySelector('main').replaceWith(m);fold();document.title=n.title}}).catch(function(){})},EV*1000)}
 else setTimeout(function(){location.reload()},EV*1000);
 })();
 """
@@ -416,7 +519,7 @@ def render(forts: list[dict], pointer: dict | None, now: float, every: float = 5
             f'<title>{E(title)} - Fort Watch</title><style>{CSS}</style></head><body data-written="{int(now)}"><main>'
             f'<div id="dead" role="alert"></div>{banner}<div class="top">{pointer_html(pointer, forts)}'
             f'<p class="clock"><b>Fort Watch</b>{running} of {len(forts)} running<br>{clock.strftime("%H:%M:%S")}, {clock.day} {clock.strftime("%B")}</p></div>'
-            f'<div class="forts" style="--n:{max(1, min(6, len(forts)))}">{cards}</div></main><script>{js}</script></body></html>')
+            f'{gone_html(forts)}{strip_html(forts)}<div class="forts" style="--n:{max(1, min(6, len(forts)))}">{cards}</div></main><script>{js}</script></body></html>')
 
 
 # --- the program -----------------------------------------------------------------------------
@@ -461,17 +564,39 @@ class Watch:
 
 _BLANK = {"state": "error", "state_why": "", "folder": "", "fort": None, "word": None, "old": False, "vitals": {}, "danger": {"known": False, "level": 0, "why": []},
           "moods": [], "goals": [], "did": [], "holds": [], "next": [], "season": None, "story": [], "events": [], "deaths": [],
-          "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None, "vitals_from": ""}
+          "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None, "vitals_from": "", "trouble": None}
 
 
-def serve(page: dict, port: int):
-    """The page on 127.0.0.1 only, asked for by that name only; nothing else is given out."""
+def near(address: str) -> bool:
+    """An address of this PC or of a home network, written as numbers (a name could be
+    pointed here by a web page elsewhere)."""
+    try:
+        a = ipaddress.ip_address(address)
+    except ValueError:
+        return False
+    return a.is_loopback or any(a in n for n in HOME_NETS if a.version == n.version)
+
+
+def lan_address() -> str | None:
+    """This PC's address in the home network (nothing is sent: a UDP socket only picks its way out)."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("192.0.2.1", 9))
+            a = s.getsockname()[0]
+    except OSError:
+        return None
+    return a if near(a) and not a.startswith("127.") else None
+
+
+def serve(page: dict, port: int, lan: bool = False):
+    """The page and nothing else: on 127.0.0.1 only, asked for by that name only; with
+    `lan` to the home network's own addresses too."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-
     class H(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802
             host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
-            if host not in ("127.0.0.1", "localhost") or self.path.split("?")[0] not in ("/", "/index.html"):
+            known = host in ("127.0.0.1", "localhost") or lan and near(host) and near(self.client_address[0])
+            if not known or self.path.split("?")[0] not in ("/", "/index.html"):
                 self.send_error(404)
                 return
             body = page["html"].encode("utf-8")
@@ -484,7 +609,9 @@ def serve(page: dict, port: int):
 
         def log_message(self, *a):
             pass
-    srv = ThreadingHTTPServer(("127.0.0.1", port), H)
+        timeout = 20               # a phone gone out of reach in the middle holds no thread for ever
+    srv = ThreadingHTTPServer(("0.0.0.0" if lan else "127.0.0.1", port), H)
+    srv.daemon_threads = True
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -494,6 +621,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--forts", nargs="+", type=Path, help="the forts' project folders (default: DF-AI, DF-AI-B .. DF-AI-F)")
     ap.add_argument("--out", type=Path, default=ROOT / "logs" / "fort-watch.html")
     ap.add_argument("--serve", nargs="?", const=PORT, type=int, metavar="PORT", help=f"also on http://127.0.0.1:{PORT}")
+    ap.add_argument("--lan", action="store_true", help="with --serve: also for phones and PCs of the home network")
     ap.add_argument("--every", type=float, default=5, help="seconds between two pages")
     ap.add_argument("--once", action="store_true", help="write the page once and end")
     ap.add_argument("--open", action="store_true", help="open the page in the browser")
@@ -512,9 +640,15 @@ def main(argv: list[str]) -> int:
     page = {"html": watch.page(past or time.time(), every, bool(past), note)}
     write_atomic(a.out, page["html"])
     where = a.out.resolve().as_uri()
+    if a.lan and a.serve is None:
+        a.serve = PORT
     if a.serve is not None:
         try:
-            serve(page, a.serve)
+            serve(page, a.serve, a.lan)
+            if a.lan:
+                at = lan_address()
+                print(f"On your phone or another PC at home: http://{at}:{a.serve}/" if at else
+                      "This PC's address in the home network could not be found.", flush=True)
             where = f"http://127.0.0.1:{a.serve}/"
         except OSError as e:
             print(f"Can't serve on port {a.serve} ({e}); the file is still written.", flush=True)

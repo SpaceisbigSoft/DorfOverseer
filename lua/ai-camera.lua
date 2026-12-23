@@ -381,6 +381,9 @@ local function hook_events()
         if not p then return end
         local U = dfhack.units
         local function is(f) local ok, v = pcall(f, u); return ok and v end
+        -- (0.108.1) nobody of the fort's has seen it (an ambush, a beast in an unopened cavern):
+        -- the view went to a black screen, and its caption gave the secret away
+        if is(U.isHidden) then return end
         local beast = not U.isCitizen(u, true) and is_beast(u)
         if beast then
             add_event({x = p.x, y = p.y, z = p.z, prio = 85, kind = 'event', key = 'beast' .. id, cat = 'beast',
@@ -1082,8 +1085,13 @@ end
 
 local function tick()
     CAM.timer = nil
-    local ok, r = pcall(step)
-    CAM.error = (not ok) and tostring(r):sub(1, 160) or nil   -- (0.104.90) cleared once a step works
+    -- (0.108.1) at most one look a second: frames pass three times as fast at a cap of 300
+    -- (ai-feat-fps), and each look goes over the settings, the dwarves and the units
+    if now() ~= CAM.looked_at then
+        CAM.looked_at = now()
+        local ok, r = pcall(step)
+        CAM.error = (not ok) and tostring(r):sub(1, 160) or nil   -- (0.104.90) cleared once a step works
+    end
     if CAM.mode ~= 'off' then
         CAM.tick_ref = tick
         CAM.timer = dfhack.timeout(CHECK_FRAMES, 'frames', tick)

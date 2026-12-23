@@ -74,6 +74,24 @@ def _plural(m) -> str:
     return f"{n}{mid} {word}"
 
 
+PLAINER = (
+    (r"leaned by (\w+) [+-]\d+", lambda m: f"the fort leans to {m.group(1).lower()}"),
+    (r"\border \d+ x milk creature\b", "milk the animals"),
+    (r"\border (\d+) x coke (\w+)", r"make coke from \1 \2"),
+    (r"\b(?:(?:, | and )?squad \d+)+(?: and \d+ more)?", 
+     lambda m: "the squads" if m.group(0).count("squad") > 1 else "a squad"),
+    (r"\s+(?:at|in|of) (?:site|zone|project|building) #?\d+\b", ""),
+    (r"\blevel #?\d+(?= before the rest)", "a level"),
+    (r"\s*#\d+\b", ""),
+    (r"\b0 (?:civilians|soldiers)[^,:;]*, ", ""),
+    (r"\bfor \d+ cycles and (\d+)\+ days", r"for \1 days"),
+    (r"\b1 more dwarves\b", "1 more dwarf"),
+    (r"\bdwarfs\b", "dwarves"),
+    (r"\bPLANT\b", "planting"),
+    (r"\b[A-Z]{4,}(?: [A-Z]{4,})*\b", lambda m: m.group(0).lower()),
+)
+
+
 def plain(text, most: int = 150) -> str:
     """The planner's sentence for a reader across the room: no brackets, no tile numbers,
     "3 day(s)" as "3 days", cut at a word."""
@@ -85,6 +103,8 @@ def plain(text, most: int = 150) -> str:
     t = re.sub(r"\s*\([^()]*$", "", t)                             # a bracket a cut left open
     t = re.sub(r"\s+at x-?\d+ y-?\d+(?: z-?\d+)?|\s+x-?\d+ y-?\d+(?: z-?\d+)?", "", t)
     t = re.sub(r"(?<=[A-Za-z])_(?=[A-Za-z])", " ", t)
+    for pattern, words in PLAINER:                                 # (0.108.1) numbers and names only the AI uses
+        t = re.sub(pattern, words, t)
     t = re.sub(r"\b(?:[A-Z][a-z]+){2,}\b", lambda m: re.sub(r"(?<!^)(?=[A-Z])", " ", m.group(0)).lower(), t)   # EatGoodMeal
     t = re.sub(r"\s+([,;:.])", r"\1", t).strip(" ;,:")
     if len(t) > most:

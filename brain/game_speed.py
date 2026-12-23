@@ -17,6 +17,13 @@ for STALE_S seconds, is a danger too. Between reports the game's own watcher
 (lua/ai-feat-fps.lua, every 100 ticks) lowers it by itself, also when the
 overseer goes silent.
 
+The AI must keep up, too (keep_pace): it takes a few steps each time it thinks, about
+once a game day at DF's default speed. At a raised cap a day is over sooner (4 s at
+300, 1.2 s at 1000) while a report, a plan and its orders still take 1-3 s real, more
+with six games on one PC. When it thinks less than every PACE_DAYS_MAX game days, the
+cap comes down by itself to what the AI can follow, and up again in steps when there
+is room; never above what config.json asks for, never under DANGER_CAP.
+
 The owner's hand wins: when DF's cap is not what the AI set last (a `setfps`
 typed in DFHack), the AI leaves it alone until DF is restarted.
 
@@ -39,6 +46,10 @@ RETRY_S = 20.0                   # an ask that failed is tried again after
 POLL_MIN_S = 0.5                 # each poll starts a dfhack-run (~35 ms)
 SMALL_FORT, BIG_FORT = 60, 150   # dwarves: slowness judged by the least floor up to the one, in full from the other
 SMALL_SHARE = 0.6
+PACE_DAYS_MAX = 2.5              # game days between two thoughts, the middle one of PACE_N: more is too fast
+PACE_DAYS_AIM = 1.5              # the cap is lowered to about this many
+PACE_DAYS_ROOM = 1.4             # all of PACE_N under this: a quarter more is tried
+PACE_N = 5
 
 FPS_CONFIG = {
     "fps_on": True,
@@ -54,7 +65,8 @@ def reset() -> None:
     """For the tests, and when another fort is loaded."""
     LAST.clear()
     LAST.update(at=None, why="no report yet", calm_at=None, calm_tick=None, calm_n=0, tick=None,
-                cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"])
+                cap=None, ours=False, owner=False, have=False, pop=None, sealed=[], calm_s=FPS_CONFIG["fps_calm_s"],
+                gaps=[], pace_cap=None)
 
 
 reset()
@@ -143,6 +155,29 @@ def danger(s: dict, memory=None) -> str:
     return _were_near(s) or _leased(s)
 
 
+def keep_pace(tick: int, cap, ours: bool) -> None:
+    """(0.108.1) The game days since the last report, while the AI's own cap is up: LAST["pace_cap"]
+    is the most the AI can follow (None: no limit known)."""
+    before, gaps = LAST["tick"], LAST["gaps"]
+    if not (ours and _num(cap) and cap > DANGER_CAP and _num(LAST["cap"]) and abs(LAST["cap"] - cap) < 0.5
+            and before and tick >= before):
+        gaps.clear()                 # another cap, or an older save: measured afresh
+        return
+    if tick == before:               # the game stood still (a trade screen, an answer): no pace to measure
+        return
+    gaps.append((tick - before) / util.DAY_TICKS)
+    del gaps[:-PACE_N]
+    if len(gaps) < PACE_N:
+        return
+    mid = sorted(gaps)[PACE_N // 2]
+    if mid > PACE_DAYS_MAX:
+        LAST["pace_cap"] = max(DANGER_CAP, int(cap * PACE_DAYS_AIM / mid) // 10 * 10)
+        gaps.clear()
+    elif LAST["pace_cap"] and max(gaps) <= PACE_DAYS_ROOM:
+        LAST["pace_cap"] = min(CAP_MAX, max(int(cap), LAST["pace_cap"]) * 5 // 4)
+        gaps.clear()
+
+
 def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None = None) -> None:
     """Each cycle's report: calm or not, the cap in force, the population."""
     now = time.monotonic() if now is None else now
@@ -170,6 +205,8 @@ def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None
         LAST["calm_n"] += 1
     pop = _d(s.get("dwarves")).get("total")
     calm_s = _d(cfg).get("fps_calm_s")
+    if dated:
+        keep_pace(tick, g.get("cap"), g.get("ours") is True)
     LAST.update(at=now, why=why, tick=tick, sealed=sealed, have=_num(g.get("cap")),
                 cap=g["cap"] if _num(g.get("cap")) else None, ours=g.get("ours") is True,
                 owner=g.get("owner") is True, pop=pop if util.is_int(pop) else None,
@@ -244,10 +281,13 @@ class Governor:
         if LAST["owner"]:
             self._tell(f"Game speed: DF's cap was changed by hand to {LAST['cap']:g}: left alone until DF is restarted.")
             return
-        cap, why = wanted(self.cap, now)
+        top = min(self.cap, LAST["pace_cap"] or self.cap)      # (0.108.1) no faster than the AI can think
+        cap, why = wanted(top, now)
+        if why == "calm" and top < self.cap:
+            why = "calm; faster than this the AI doesn't keep up"
         if _num(LAST["cap"]) and abs(LAST["cap"] - cap) < 0.5:
             return
-        if not LAST["ours"] and cap < self.cap:
+        if not LAST["ours"] and cap < top:
             return                       # DF's own cap, never raised by us yet: nothing to lower
         if cap > LAST["cap"] and not calm_ready(now):
             return                       # never up on a danger, nor on the first calm report

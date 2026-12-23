@@ -351,7 +351,16 @@ def _aim(t: Teller, rows: list, y: int, season: str, all_rows: list, quiet: bool
 
 QUIET = ["A quiet season. The records know of nobody killed and nothing slain.", "Nothing died that anyone wrote down.",
          "No blood in the book this season.", "The book is nearly empty for this one, which is how a mason likes it.",
-         "A season of plain work."]
+         "A season of plain work.", "The roll of the dead grew no longer.", "There is little to tell of it.",
+         "No name was added to the slabs.", "The scribe had an easy season."]
+
+
+def _pop_before(rows: list, y: int, season: str) -> int | None:
+    """The count told at the end of the season before."""
+    n = y * 4 + SEASONS.index(season) - 1
+    r = next((r for r in rows if r["id"] == f"story:{n // 4}:{SEASONS[n % 4]}"), None)
+    v = (r or {}).get("pop")
+    return v if isinstance(v, int) else None
 
 
 def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | None = None) -> str:
@@ -398,7 +407,8 @@ def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | Non
             out += _life(t, rs)
     blood = bool(must) or any(r["kind"] in ("slaying", "killing", "other_death", "death") for r in now)
     quiet = not out and not strange and not blood
-    if quiet:
+    # (0.108.1) said only when there is nothing better to say: it stood before every second season's own news
+    if quiet and not arts and not any(r["kind"] in ("wedding", "birth", "office", "notable", "work") for r in now):
         out.append(QUIET[(zlib.crc32(fort.encode()) + t.turn) % len(QUIET)])
     out += _strangers(t, strange)
     out += _artifacts(t, arts)
@@ -407,7 +417,10 @@ def season_story(rows: list, y: int, season: str, fort: str = "", pop: int | Non
     if aim:
         out.append(aim)
     if pop is not None:
-        out.append(t.pick("pop", [f"{pop} dwarves at the season's end.", f"We number {pop}.", f"The count stands at {pop}."]))
+        was = _pop_before(rows, y, season)
+        if was != pop or not out:                     # the same count again is no news
+            d = "" if was is None or was == pop else f", {num(abs(pop - was))} {'more' if pop > was else 'fewer'} than the season before"
+            out.append(t.pick("pop", [f"{pop} dwarves at the season's end{d}.", f"We number {pop}{d}.", f"The count stands at {pop}{d}."]))
     return " ".join(fix(s if s.endswith((".", "!", "?")) else s + ".") for s in out)
 
 
@@ -431,6 +444,11 @@ def year_story(rows: list, y: int, fort: str = "", pop: int | None = None) -> st
     bits += [count(len(wed), "wedding", "weddings")] if wed else []
     out = [f"The year {y}: {listed(bits)}." if bits else f"The year {y} left little in the book."]
     top = [r for r in highlights(rows, y, n=9) if r["score"] >= 30 and r["kind"] not in ("quirk", "era")]
+    if any(r["kind"] != "artifact" for r in top):        # (0.108.1) the makers are named below, with what they made
+        top = [r for r in top if r["kind"] != "artifact"]
+    else:
+        top = []
+    told = {p.get("name") for r in top[:3] for p in r["people"]}
     seen, lines = set(), []
     for r in top:
         th = r.get("thread") or r["id"]
@@ -454,7 +472,10 @@ def year_story(rows: list, y: int, fort: str = "", pop: int | None = None) -> st
             out.append(f"On {day(r)} {r['what'] if r['people'] and not r['what'].startswith(('The ', 'A ', 'An ')) else r['what'][0].lower() + r['what'][1:]}{tail}.")
     cast = [h for h in heroes([r for r in now], n=3) if h["score"] >= 30]
     if cast:
-        names = [who(h) + ("" if h["alive"] else ", now dead") for h in cast]
+        def why(h):
+            made = next((d.rsplit(" (", 1)[0] for d in h["deeds"] if d.startswith("made ")), "")
+            return f", who {made}" if made and h["name"] not in told else ""
+        names = [who(h) + why(h) + ("" if h["alive"] else ", now dead") for h in cast]
         out.append(t.pick("heroes", ["To be remembered: ", "The names of the year: ", "The year belonged to "]) + "; ".join(names) + ".")
     if dead:
         out.append(t.pick("roll", ["The dead: ", "Carved this year: ", "We lost "]).replace("Carved this year: ", "On the roll of the dead: ")

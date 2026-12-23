@@ -222,6 +222,8 @@ DAY_TICKS, YEAR_TICKS = 1200, DAYS_PER_YEAR * 1200
 STALE_S = 120               # no word this long: "quiet"
 STOPPED_S = 600             # and this long: stopped (the keeper's own limit for a stuck overseer)
 KEEP_EVENTS = 400
+TROUBLE_DAYS = 336
+BEAST_DAYS = 14
 STORY_KEPT = 60
 
 
@@ -295,6 +297,7 @@ def short_name(name) -> str:
     who, _, role = t.partition(", ")
     m = re.match(r'^(\S+).*?(\s"[^"]+")', who)
     who = (m.group(1) + m.group(2)) if m else who
+    who = who[:1].upper() + who[1:]                       # the game writes "èto" with a small letter
     beast = re.match(r"(?i)(forgotten beast|titan|bronze colossus)", role)
     if beast:
         nick = re.search(r'"([^"]+)"', who)
@@ -347,6 +350,8 @@ def story_of(ev: dict) -> dict | None:
                     "points": 25, "name": name}
         return None
     if kind == "arrival" and ev.get("great") and ev.get("hostile"):
+        if "Demon" in (ev.get("kinds") or []):             # (0.108.1) born at the bottom of the world, under sealed rock:
+            return None                                    # 98 of them "had come" to a fort of 16 dwarves at peace
         return {**base, "kind": "beast", "text": f"{short_name(ev.get('name'))} has come", "points": 40}
     if kind == "report" and ev.get("topic") in TOPICS and ev.get("type") not in (
             "CITIZEN_DEATH", "MERCHANTS_EMBARKED", "MERCHANTS_LEAVING_SOON", "D_NO_MIGRANT_ARRIVAL", "GUEST_ARRIVAL"):
@@ -356,6 +361,9 @@ def story_of(ev: dict) -> dict | None:
         m = re.match(r"^(.+?), .+? has created (.+?), (.+?)!", text) if k == "artifact" else None
         if m:
             out.update(maker=m.group(1), maker_key=person_key(m.group(1)), work=m.group(2), what=m.group(3))
+        # "Kivish Nîlesrigòth, Miner has created": the game's own order of name and trade
+        out["text"] = re.sub(r"^([^,!.]+), ([A-Z][a-z]+(?: [A-Z]?[a-z]+)??) (?=(?:has|is|was|withdraws|looks|begins|stops)\b)",
+                             lambda x: f"{x.group(1)} the {x.group(2).lower()} ", text).replace("...", "").strip()
         return out if text else None
     return None
 
@@ -383,7 +391,7 @@ class Tail:
 
     def _lines(self, raw: bytes) -> list[dict]:
         out = []
-        for ln in raw.split(b"\n"):
+        for ln in raw.replace(b"\0", b"\n").split(b"\n"):      # (a PC that went down leaves zeros in the middle)
             if self.want and not any(w in ln for w in self.want):
                 continue
             try:
@@ -553,7 +561,7 @@ class FortReader:
         if at is None or at == self.trend_at:
             return
         try:
-            rows = list(csv.DictReader(io.StringIO(read_bytes(p).decode("utf-8", "replace"))))
+            rows = list(csv.DictReader(io.StringIO(read_bytes(p).decode("utf-8", "replace").replace("\0", ""))))
         except OSError:
             return
         self.trend_at = at
@@ -575,10 +583,18 @@ class FortReader:
         p = self.fort / "perf.jsonl"
         try:
             size = p.stat().st_size
-            rows = [json.loads(x) for x in read_bytes(p, max(0, size - 6000)).split(b"\n")[1:] if x.strip()]
-        except (OSError, ValueError):
+            lines = read_bytes(p, max(0, size - 24000)).replace(b"\0", b"\n").split(b"\n")[1 if size > 24000 else 0:]
+        except OSError:
             return {}
-        rows = [r for r in rows if isinstance(r, dict)][-6:]
+        rows = []
+        for x in lines:                    # a line cut off, or the zeros a PC that went down left: only that line
+            try:
+                r = json.loads(x)
+            except ValueError:
+                continue
+            if isinstance(r, dict):
+                rows.append(r)
+        rows = rows[-6:]
         fps = sorted(r["fps"] for r in rows if isinstance(r.get("fps"), (int, float)))
         real = sum(r["wall_s"] for r in rows if isinstance(r.get("wall_s"), (int, float)) and r.get("days"))
         days = sum(r["days"] for r in rows if isinstance(r.get("wall_s"), (int, float)) and r.get("days"))
@@ -601,7 +617,7 @@ class FortReader:
         if "eeper stopped" in said and (word is None or at >= word - 30):
             return "stopped", "the keeper was stopped"
         if age is not None and age > STOPPED_S and now - at > STOPPED_S:
-            return "stopped", "the last run ended" if old else "no word from its keeper"
+            return "stopped", "the last run ended" if old else "nothing heard from the AI"
         if self.fort is None or word is None:
             fresh = [t for t in (at, _mtime(logs / "heartbeat"), _mtime(logs / "calm.json")) if t]
             return ("starting", "no fort loaded yet") if fresh and now - max(fresh) < STOPPED_S else ("waiting", "not started yet")
@@ -628,7 +644,7 @@ class FortReader:
                "fort": None, "word": None, "old": False, "vitals": {}, "danger": {"known": False, "level": 0, "why": []},
                "moods": [], "goals": [], "did": [], "holds": [], "next": [], "season": None, "story": [], "events": [],
                "deaths": [], "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None,
-               "vitals_from": ""}
+               "vitals_from": "", "trouble": None}
         if not self.folder.is_dir():
             return out
         logs, old = self.logs()
@@ -682,6 +698,9 @@ class FortReader:
                 why = [f"{reach} enem{'y' if reach == 1 else 'ies'} can reach the dwarves"]
             danger = {"known": bool(why) or isinstance(day.get("threats"), (int, float)), "level": 3 if any("can reach" in x for x in why) else 2 if why else 0,
                       "why": why}
+            about = None if why else self._beast_about(tick)
+            if about:                      # (the day's count holds only what can walk to the dwarves)
+                danger.update(level=1, why=[f"{about} is somewhere on the map"])
             if self.choice:
                 season = {"goal": "", "why": T.plain(self.choice.get("why"), 170), "line": self.choice.get("line")}
         state, why = self._state(logs, old, word, calm, now, v.get("people"))
@@ -692,10 +711,37 @@ class FortReader:
                    goals=(th or {}).get("goals") or [], holds=(th or {}).get("holds") or [], next=(th or {}).get("next") or [],
                    thinking_at=(th or {}).get("written"), events=self.events, deaths=deaths[::-1], died=len(deaths),
                    heroes=self.cast or self.heroes(), trend=self.trend, speed=speed, date=tick_label(tick), tick=tick)
+        out["trouble"] = self._trouble(tick)
         if isinstance(out["fort"], dict):
             out["fort"] = out["fort"].get("name")
         out["story"] = [x for x in self.saga[::-1] if x["points"] >= 20][:5] or [e for e in self.events[::-1] if e["points"] >= 6][:5]
         return out
+
+    def _beast_about(self, tick: int | None) -> str | None:
+        """(0.108.1) A great beast that came in the last days and that nobody is known to have killed."""
+        for e in reversed(self.events):
+            if e["kind"] == "beast" and e["points"] >= 40 and isinstance(tick, int) and isinstance(e.get("tick"), int) \
+                    and 0 <= tick - e["tick"] <= BEAST_DAYS * DAY_TICKS:
+                name = e["text"].removesuffix(" has come")
+                if not any(x.get("name") == name for x in self.events):
+                    return name
+        return None
+
+    def _trouble(self, tick: int | None) -> dict | None:
+        """(0.108.1) The last bad thing that happened: {text, tick, days (how long ago, or None)}."""
+        last = None
+        for e in self.events:
+            bad = e["kind"] in ("death", "madness", "curse", "thief") or e["kind"] == "beast" and e["points"] >= 40
+            if bad and isinstance(e.get("tick"), int) and (last is None or e["tick"] >= last["tick"]):
+                last = {"text": e["text"], "tick": e["tick"]}
+        for r in self.trend[-TROUBLE_DAYS:]:                  # an enemy at the door that killed nobody
+            t = r["day"] * DAY_TICKS if isinstance(r.get("day"), int) else None
+            n = r.get("threats")
+            if t and isinstance(n, (int, float)) and n > 0 and (last is None or t > last["tick"] + DAY_TICKS):
+                last = {"text": f"{int(n)} enem{'y' if n == 1 else 'ies'} could reach the dwarves", "tick": t}
+        if last and isinstance(tick, int):
+            last["days"] = max(0, (tick - last["tick"]) // DAY_TICKS)
+        return last
 
     def later_than(self, f: dict, at: float) -> bool:
         """Anything written after this moment: the folder can't show how it stood then."""
