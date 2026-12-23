@@ -242,7 +242,7 @@ def _():
     assert "hospital_release = function(a) return reqscript('ai-mood-help').act_hospital_release(a, txt, a.dry_run == true) end," in cat
     dry = cat[cat.index("DRY_OK = {}"):cat.index("}) do DRY_OK[name] = true end")]
     assert "'hospital_release'," in dry
-    assert "hospital_release = 'restore_only'" in cat[cat.index("RELEASE_WHILE_HALTED = {"):]
+    assert "hospital_release = 'restore_only'" in (LUA / "ai-bridge-halted.lua").read_text(encoding="utf-8")
     sec = (LUA / "ai-bridge-sections.lua").read_text(encoding="utf-8")
     assert "CACHE_INVALIDATES.hospital_release = {'moods', 'locations'}" in sec
     sup = (LUA / "ai-bridge-report-supplies.lua").read_text(encoding="utf-8")

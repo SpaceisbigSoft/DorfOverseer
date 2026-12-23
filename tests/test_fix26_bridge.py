@@ -33,7 +33,7 @@ BRIDGE_PARTS = ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-
     "ai-bridge-probes", "ai-bridge-design"]   # (D0); (r6) report and actions split by theme
 # (r8) the hub's own two files (ACTIONS...; SECTIONS and the cache), run where their lines stood in it
 HUB_PARTS = re.findall(r"'([\w-]+)'", re.search(r"^HUB_PARTS = \{(.*?)\}", HUB, re.M).group(1))
-assert HUB_PARTS == ["ai-bridge-catalog", "ai-bridge-sections"], HUB_PARTS
+assert HUB_PARTS == ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"], HUB_PARTS
 BUILDER_PARTS = ["ai-builder-" + p for p in ("sites", "projects", "projects-progress", "projects-finish", "projects-founding", "projects-wayin", "projects-polish", "farms", "wells", "wells-shaft", "wells-watch", "wells-place", "cistern", "cistern-status", "cistern-step", "surface", "keep", "deepdepot", "wagonroad", "dump", "rooms", "rooms-walls", "halls",
                                               "landmarks", "landmarks-place", "landmarks-stages", "court",    # (D0), (r9) its parts; (0.105.47) the garden court
                                               "floorstore", "floorpiles", "floors")]   # (layout B) the floors' record; piles; the site on a floor
@@ -140,6 +140,8 @@ def _():
 # --- 2. version marks and `modules` ------------------------------------------
 
 MARKED = BRIDGE_PARTS + HUB_PARTS + OTHER_PARTS + ["ai-builder"] + BUILDER_PARTS + ["ai-gates"] + GATES_PARTS + ["ai-military-gear", "ai-society-burrows", "ai-constructions", "ai-nobles-swap"]   # (r11 n1 fixes)
+# (0.106) the feature files: a module each, its mark PART_VERSION; loaded by name (FEATURE_NAMES), not in BRIDGE_MODULES
+FEATURE_FILES = sorted(p.stem for p in LUA_DIR.glob("ai-feat-*.lua"))
 
 
 @test("marks: every part carries one version mark, the same string as BRIDGE_VERSION")
@@ -159,7 +161,7 @@ def _():
         n = p.read_text(encoding="utf-8").count(f"'{VERSION}'")
         if n:
             hits[p.relative_to(LUA_DIR).with_suffix("").as_posix()] = n   # (r9) gui/ parts by their script name
-    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED}}, hits
+    assert hits == {"ai-bridge": 1, **{n: 1 for n in MARKED + FEATURE_FILES}}, hits
 
 
 @test("version: lists a part whose mark differs or is missing; none when all match")
@@ -202,7 +204,7 @@ def _():
     M = fresh()
     want = set()
     for p in LUA_DIR.rglob("*.lua"):
-        if re.search(r"^--@\s*module\s*=\s*true", p.read_text(encoding="utf-8"), re.M) and p.stem != "ai-bridge":
+        if re.search(r"^--@\s*module\s*=\s*true", p.read_text(encoding="utf-8"), re.M) and p.stem != "ai-bridge" and p.stem not in FEATURE_FILES:
             want.add(p.relative_to(LUA_DIR).with_suffix("").as_posix())
     assert set(lua_list(M.BRIDGE_MODULES)) == want, set(lua_list(M.BRIDGE_MODULES)) ^ want
 

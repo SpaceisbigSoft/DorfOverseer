@@ -29,7 +29,7 @@ from harness import test, finish, skip, need_lua  # noqa: E402
 from lua_modules_util import bridge_hub_src, split_src  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
-NEW = ["ai-bridge-catalog", "ai-bridge-sections"]
+NEW = ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"]
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 TEXT = {n: (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8") for n in NEW}
 
@@ -76,15 +76,17 @@ def _():
         assert not n.startswith(("ai-bridge-report-", "ai-bridge-actions-")), n
 
 
-@test("themes: ACTIONS, DRY_OK, DISPLAY_ONLY, RELEASE_WHILE_HALTED are defined in the catalog only; "
+@test("themes: ACTIONS and DRY_OK are defined in the catalog only, DISPLAY_ONLY and RELEASE_WHILE_HALTED in ai-bridge-halted; "
       "SECTIONS, PULSE_SECTIONS, TIERS and the cache tables in the sections only; the commands in the hub")
 def _():
     where = {"ai-bridge": HUB, **TEXT}
 
     def defs(pat):
         return [n for n, t in where.items() if re.search(pat, t, re.M)]
-    for name in ("ACTIONS", "DRY_OK", "DISPLAY_ONLY", "RELEASE_WHILE_HALTED"):
+    for name in ("ACTIONS", "DRY_OK"):
         assert defs(rf"^{name} = ") == ["ai-bridge-catalog"], name
+    for name in ("DISPLAY_ONLY", "RELEASE_WHILE_HALTED"):        # (0.106) moved out at the size limit
+        assert defs(rf"^{name} = ") == ["ai-bridge-halted"], name
     for name in ("SECTIONS", "PULSE_SECTIONS", "TIERS", "SECTION_CACHE_DAYS", "SECTION_MAX_DAYS",
                  "CACHE_INVALIDATES", "SECTION_CACHE", "SECTION_REBUILDS"):
         assert defs(rf"^{name} = ") == ["ai-bridge-sections"], name
@@ -196,6 +198,7 @@ def _():
     locs = {n: _top_locals(t) for n, t in texts.items()}
     assert locs["ai-bridge-catalog"] == set(), locs["ai-bridge-catalog"]
     assert locs["ai-bridge-sections"] == {"safe"}, locs["ai-bridge-sections"]
+    assert locs["ai-bridge-halted"] == set(), locs["ai-bridge-halted"]
     assert {"json", "utils", "STATE_FILE", "EVENTS_FILE", "MEMORY_FROM_SAVE", "HERE", "cancel_run", "cmd_modules",
             "build_state_body", "COMMANDS", "main"} <= locs["ai-bridge"], locs["ai-bridge"]
     family = set().union(*locs.values())
