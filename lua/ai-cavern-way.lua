@@ -640,8 +640,11 @@ function status(d)
     local plugged = type(out.plug) == 'table' and out.plug.built   -- (G1) walled shut: the bridge first, the door after
     local door = at(plan.door, 'Door')
     out.door = door
-    if not door and not plugged then out.state = 'door'; return out end
-    if door and not door.built and not plugged then out.state = 'door_building'; return out end
+    if not plugged and not (door and door.built) then
+        if bs then bridge_state(d, out, bs, G) end      -- (0.106) read before the door stands: the seal, the watcher
+        out.state = door and 'door_building' or 'door'
+        return out
+    end
     if bs and type(d.bridge_given_up) == 'table' then
         -- (fixway) given up: ready on its door (a bridge finished meanwhile counts)
         local br0 = at(bs, 'Bridge')
@@ -992,6 +995,8 @@ function build_step(a, dry_run, layers)
         if dry_run then return {ok = true, dry_run = true, stage = 'door'} end
         if not place('build', 'd', plan.door) then return {ok = false, error = 'the game would not place the door'} end
         return {ok = true, stage = 'door_placed'}
+    elseif st.state == 'door_building' and st.bridge_up then
+        return reqscript('ai-cavern-ways').open_for_door(d, st, set_pieces, dry_run, sealed)
     elseif st.state == 'bridge' then
         -- (fb round) the tunnel's drawbridge, raised toward the cavern
         local bs = bridge_spot(plan)
