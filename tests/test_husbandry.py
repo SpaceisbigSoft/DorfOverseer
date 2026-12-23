@@ -299,7 +299,9 @@ def _():
     # the butcher's one-at-a-time pick spares the breeders; the gate dogs' pen is no pasture
     acts = bridge_part_src("ai-bridge-actions")
     i = acts.index("function act_slaughter_one(a)")
-    assert "kept[u.id]" in acts[i:i + 1400] and "kept_all()" in acts[i:i + 1400]
+    body = acts[i:acts.index("\nend\n", i)]          # (0.105.152 moods) the whole function: it grew past 1400 characters
+    ordinary = body[body.index("return true, ai_kept"):]        # past the strange mood's own branch
+    assert "kept_all()" in body and "if kept[u.id] then return false end" in ordinary
     soc = split_src("ai-society.lua")   # (r8 s3) the hub and its parts
     j = soc.index("function pasture_report()")
     assert "GATE_DOGS_NAME" in soc[j:j + 1400] and "count = #list - dogs" in soc[j:j + 1400]
