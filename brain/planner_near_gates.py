@@ -24,9 +24,13 @@ What it does (rule `near_gates`, action `near_gates`):
     inside and `near_gates_radius` tiles round each surface way in): fishing,
     gathering, felling, herding and hunting go on near the gates and nowhere
     farther, so the alarm finds them a short walk from home;
-  * then off, the members let out;
+  * then off, the members let out; (0.106.3) the real seconds held beside the
+    days (near_gates_hold_s) are not served out once the alarm itself would
+    stand down: quiet for its cycles and days, the alarm down, and the game's
+    own watch follows no live beast outside (_all_quiet);
   * the members are refreshed once a day while a far-out civilian who isn't
-    a member is seen (a migrant, one let out of the hospital);
+    a member is seen (a migrant, one let out of the hospital), but not for one
+    the burrow doesn't take (`skip`: a soldier, off duty too, a patient...);
   * a note names the citizens still out far, and any merchants on the map
     (arrivals walk in from the edge, the AI can't stop them; the caravan
     guard rule sends a squad where the matchup allows).
@@ -58,7 +62,13 @@ FAR_NAMES = 4
 
 # (fix148 S3) kept this many real seconds after the last danger too, and the burrow
 # flips at most once in it (the Switch); into PLANNER_CONFIG at import
-NEAR_GATES_SWITCH_CONFIG = {"near_gates_hold_s": 900}
+NEAR_GATES_SWITCH_CONFIG = {
+    "near_gates_hold_s": 900,
+    # (0.106.3) ...unless the fort is quiet by the alarm's own measure (_all_quiet): then
+    # this many real seconds after it was taken up are enough (False: always the 900)
+    "near_gates_quiet_on": True,
+    "near_gates_quiet_s": 30,
+}
 PLANNER_CONFIG.update({k: v for k, v in NEAR_GATES_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
 
 
@@ -166,8 +176,36 @@ def _book(memory) -> dict:
     return b
 
 
+def _all_quiet(s: dict, memory, cfg: dict) -> bool:
+    """(0.106.3) Is the danger over by the alarm's own measure (all_clear), the alarm down
+    and no live beast outside followed by the game's watch (a hidden one stands in no
+    threats row)? Anything unread: no. A Cyclops off the map on its first day (23 Dec, the
+    bench) kept the civilians near the gates for 900 real seconds, 60 game days there."""
+    from planner_core import all_clear
+    err = _d(s.get("_errors"))
+    if (not cfg.get("near_gates_quiet_on", True) or memory is None or "others_on_map" in err or "arrivals" in err
+            or not isinstance(_d(s.get("others_on_map")).get("threats"), list)
+            or "civ_alert" in err or s.get("civ_alert") is not False):
+        return False
+    if any(isinstance(r, dict) and not r.get("over") and r.get("place") in ("outside", "under")
+           for r in _l(_d(s.get("arrivals")).get("seen"))):
+        return False
+    return all_clear(s, memory, cfg)[0]
+
+
+def _ago(book: dict, now) -> str:
+    """The danger of the held burrow, never as if it were there still."""
+    who, last = book.get("who") or "a great danger", book.get("last")
+    days = (now - last) // TICKS_PER_DAY if isinstance(last, int) and isinstance(now, int) else None
+    return f"({who} was last seen " + (f"{days} day(s) ago)" if days is not None else "some time ago)")
+
+
 def _names(rows: list) -> str:
-    names = [str(r.get("name") or r.get("id")) + (f" ({r['d']} tiles out)" if isinstance(r.get("d"), int) else "")
+    def where(r):
+        bits = ([f"{r['d']} tiles out"] if isinstance(r.get("d"), int) else []) + \
+            ([f"not in the burrow: {r['skip']}"] if r.get("skip") else [])
+        return f" ({', '.join(bits)})" if bits else ""
+    names = [str(r.get("name") or r.get("id")) + where(r)
              for r in rows[:FAR_NAMES]]
     more = len(rows) - FAR_NAMES
     return ", ".join(names) + (f" and {more} more" if more > 0 else "")
@@ -235,6 +273,10 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     hold_s = float(cfg.get("near_gates_hold_s", 900))
     # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
     # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
+    # (the danger's own burrow alone: the standing leash keeps its hold)
+    if (not bad and _d(_d(call("arrivals", "section", None, s)).get("leash")).get("on") is not True
+            and _all_quiet(s, memory, cfg)):
+        hold_s = min(hold_s, float(cfg.get("near_gates_quiet_s", 30)))
     held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
                          or (isinstance(last_w, (int, float)) and 0 <= paced_age(last_w, wall) < hold_s)))
     want = bad or held
@@ -292,7 +334,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   f"tiles drawn {'in' if sec['radius'] > radius else 'out'} to {radius}", 1))
         sw.expect("near_gates", {"type": "near_gates", "on": True})
     elif want and on:
-        stray = [r for r in far if not r.get("member")]
+        stray = [r for r in far if not r.get("member") and not r.get("skip")]
         if stray:
             proposals.append(Proposal("near_gates_refresh", {"type": "near_gates", "on": True, "radius": radius},
                                       f"{len(stray)} civilian(s) outside far from the gates and not in the near-gates "
@@ -305,7 +347,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if want:
         if far:
             notes.append(f"near gates: {int(sec.get('far_total') or len(far))} citizen(s) still outside far from the "
-                         f"gates while {names or book.get('who') or 'a great danger'} is about: {_names(far)}")
+                         f"gates {f'while {names} is about' if bad else _ago(book, now)}: {_names(far)}")
         merchants = int(_d(s.get("field_watch")).get("merchants") or 0)
         if bad and merchants:
             notes.append(f"near gates: {merchants} merchant(s) or their animals on the map while {names} is about: "

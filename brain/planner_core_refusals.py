@@ -298,7 +298,12 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
             return
     n = int(old.get("n") or 0) + 1
     days = min(REFUSAL_MAX_DAYS, REFUSAL_FIRST_DAYS * 2 ** (n - 1))
-    if r.get("nothing_to_do"):
+    if r.get("nothing_to_do") and p.action.get("type") == "well_safety":
+        # (0.106.3) asked for only when the bridge lists something to do: "nothing to do" means the
+        # watcher in the game was quicker, not that the goal is met for good (B, 23 Dec: one such
+        # answer held every step of it, the wells' doors and their watcher, 336 days)
+        days = min(days, 4)
+    elif r.get("nothing_to_do"):
         days = REFUSAL_IDLE_DAYS   # (0.104.138) the goal is met: a year, not a loop
     if p.action.get("type") == "squad_release" and "longs to fight or train" in str(r.get("error") or ""):
         days = max(days, 56)       # (0.104.34) a need that lasts: Enxah asked 368 times, 10 dwarves, all refused

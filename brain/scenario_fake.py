@@ -18,9 +18,11 @@ class FakeSlot:
         self.s = {"alarm": 0.3, "shut": 0.4, "gone": 2.0, "open": 2.5, "in": 1.0, "turn": True, "mood_days": 4,
                   "die": [], "refuse": 0, "own_danger": None, "blind": None, "ai_dies": None, "errors": 0,
                   "sealed": name == "beast_cavern", "place": True, "cycles": True, "fate_known": True}
+        if name == "ambush":
+            self.s["alarm"] = 0.1
         if play == "fail":
             self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
-                           "stranded": {"in": 99}, "goblins": {"gone": 99},
+                           "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":

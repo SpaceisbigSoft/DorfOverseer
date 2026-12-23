@@ -598,7 +598,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         # (r36c) every slot held by a tunnel still being dug
                         outcome_txt = f"waiting: {r.get('waiting') or 'the last tunnels are still being dug'}"
                     elif r.get("waiting"):
-                        outcome_txt = f"waiting: {r.get('error')}"
+                        # (0.106.3) way_out_open: ok, with how many pieces are on their way ("waiting: None")
+                        outcome_txt = f"waiting: {r.get('error') or r.get('did') or 'part of it is still on its way'}"
                     if p.action["type"] == "start_project":
                         # (layout B) hallway mode was on and the level went the classic way: why
                         outcome_txt += not_on_floor_words(r)

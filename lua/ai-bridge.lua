@@ -271,6 +271,7 @@ BRIDGE_MODULES = {
     'ai-nobles-swap',   -- (r11 n1) the interim messenger swapped out, a vastly better office holder
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
+    'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }
 -- the split-off modules that carry a version mark of their own

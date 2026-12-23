@@ -348,7 +348,8 @@ local function enemy_civ()
 end
 
 -- (0.106.2) equip: ai-spawn's equipment strings for each (the scenario bench's); nil: unarmed
-function spawn_test_threat(count, race, dry_run, equip)
+-- (0.106.3) spot: where; nil: 15-30 tiles from the depot
+function spawn_test_threat(count, race, dry_run, equip, spot)
     count = math.max(1, math.min(10, count or 3))
     race = race or 'GOBLIN'
     for _, u in ipairs(report_units()) do
@@ -357,7 +358,8 @@ function spawn_test_threat(count, race, dry_run, equip)
             return {ok = false, rejected = true, error = 'there is already a threat on the map: no test now'}
         end
     end
-    local spot, why = test_spot()
+    local why
+    if not spot then spot, why = test_spot() end
     if not spot then return {ok = false, rejected = true, error = why} end
     local civ = enemy_civ()
     if dry_run then return {ok = true, dry_run = true, spot = spot, race = race, count = count, civ = civ} end

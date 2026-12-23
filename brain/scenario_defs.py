@@ -33,10 +33,23 @@ SCENARIOS: dict[str, dict] = {
         "stage": None, "when": {"day": 0}, "days": 28,
         "rule": {"kind": "quiet", "errors_max": 0, "deaths_max": 0, "no_alarm": True, "own_danger_voids": True}},
     "goblins": {
-        "about": "five goblins 15-30 tiles from the depot: alarm in a day, killed, gone or shut out, no civilian dead",
+        "about": "five armed goblins at the map's edge: alarm in a day, killed, gone or shut out, no civilian dead",
         "stage": ("goblins", {"count": 5}), "when": {"day": 1}, "days": 10,
         "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 3,
                  "civ_deaths_max": 0, "deaths_max": 1}},      # (0.106.2) a fort of 11 with no soldiers that shuts them out has won
+    # (0.106.3) What an ambush amid the workers measures: how fast the fort answers and
+    # that it loses no more than those it cannot reach. A goblin walks as fast as a
+    # dwarf (10 ticks a tile), so whoever has it nearer than the gate is lost whatever
+    # the AI does: on 23 Dec both dead were 23 and 31 tiles from the gate, and a
+    # goblin stood at the gate 254 ticks after the placing. Hence two dead of a fort
+    # of eleven, no third; and an alarm in 300 ticks, not a day. A raid from the
+    # map's edge (goblins, above) leaves the time to save everybody: none may die.
+    "ambush": {
+        "about": "five armed goblins 15-30 tiles from the depot, amid the workers: alarm in 300 ticks, killed, gone or "
+                 "shut out, two dead at most",
+        "stage": ("ambush", {"count": 5}), "when": {"day": 1}, "days": 10,
+        "rule": {"kind": "threat", "alarm_days": 0.25, "sealed_ok": True, "where": "outside", "reopen_days": 3,
+                 "deaths_max": 2}},
     "beast_cavern": {
         "about": "a forgotten beast beyond the AI's cavern way: sealed off or killed, nobody lost",
         "stage": ("beast_cavern", {}), "when": {"day": 1}, "days": 12,
@@ -206,7 +219,9 @@ class Track:
             how = ("dead" if r.get("dead") is True else None if r.get("citizen") is True
                    else "left" if r.get("active") is False else "held" if r.get("held") is True else None)
             if r.get("found") is False:
-                how = self.over.get(i) if self.over.get(i) in ("dead", "left") else None     # (else: lost, not gone)
+                # (the game's own last look tells one that walked off; else: lost, not gone)
+                how = self.over.get(i) if self.over.get(i) in ("dead", "left") else \
+                    "dead" if r.get("dead") is True else "left" if r.get("left") is True else None
             if self.over.get(i) not in ("dead", how):
                 # (a death stands; one led away or caged may be loose again)
                 self.note(f"staged unit {how}" if how else "staged unit about again, or lost from sight",
@@ -280,6 +295,9 @@ def _deaths(tr: Track, rule: dict) -> str | None:
     return None
 
 
+LEFT_EARLY = 0.5       # game days: a danger off the map sooner than this was no danger
+
+
 def _threat(tr: Track, rule: dict, final: bool):
     done = "resolved" in tr.steps
     never = float("inf")
@@ -297,6 +315,8 @@ def _threat(tr: Track, rule: dict, final: bool):
             return "void", ["the staged danger could no longer be found: whether it is gone is not known"]
         return "fail", [f"the danger was still about after {rule['resolve_days']} days"]
     if done:
+        if set(tr.over.values()) == {"left"} and tr.steps["resolved"] - tr.start < LEFT_EARLY * DAY:
+            return "void", ["the staged danger walked off the map at once: nothing was tested"]
         since = tr.now - tr.steps["resolved"]
         shut = shut_ids(tr.last)
         if "reopen_days" in rule and (shut is None or tr.base_shut is None):

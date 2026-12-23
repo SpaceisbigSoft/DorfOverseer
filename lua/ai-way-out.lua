@@ -502,6 +502,9 @@ function open_way(id, o)
                     -- (0.106) judged as the watcher's own pull is: also one beside it or
                     -- about to step on it (a pull at once came down on them)
                     local okoc, occ = pcall(G.bridge_hold, b, false)
+                    -- (0.106.3) or pulled at once just now (open_entrance above): a second
+                    -- pull would send it back up
+                    if G.just_pulled and G.just_pulled(g.id) then busy = true end
                     if busy or (okq and pending) then
                         out.waiting = out.waiting + 1
                         table.insert(out.did, where .. ': already moving or a pull is on its way')

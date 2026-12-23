@@ -290,12 +290,27 @@ local function entrance_ways(e)
     -- (0.105.48, K2) a gatehouse's raised drawbridge (e.outer) stands in front
     -- of the hatch: it shuts the way alone (read as no path, a way was dug in
     -- while the bridge stayed up)
-    if not shut then
-        for _, g in ipairs(e.outer or {}) do
-            if gate_shut_now(g) then shut = true end
+    -- (0.106.3) beyond: the walk groups round the raised bridge. The tiles just
+    -- outside the hatch are then the pocket behind it, so a citizen before the
+    -- bridge read as "no path" and no gate was opened for them (23 Dec, a test fort)
+    local beyond = {}
+    for _, g in ipairs(e.outer or {}) do
+        if gate_shut_now(g) then
+            shut = true
+            pcall(function()
+                local b = df.building.find(g.id)
+                for x = b.x1 - 1, b.x2 + 1 do
+                    for y = b.y1 - 1, b.y2 + 1 do
+                        if x < b.x1 or x > b.x2 or y < b.y1 or y > b.y2 then
+                            local wg = wgroup(x, y, b.z)
+                            if wg ~= 0 then beyond[wg] = true end
+                        end
+                    end
+                end
+            end)
         end
     end
-    return {e = e, groups = groups, shut = shut, by_ai = by_ai}
+    return {e = e, groups = groups, beyond = beyond, shut = shut, by_ai = by_ai}
 end
 
 local function readable(u)
@@ -326,7 +341,7 @@ function stranded_cause(g, interior_group, ways, splits)
     end
     local mine, open_way = {}, false
     for _, w in ipairs(ways) do
-        if g ~= 0 and w.groups[g] then
+        if g ~= 0 and (w.groups[g] or (g ~= interior_group and w.beyond and w.beyond[g])) then
             table.insert(mine, w)
             if not w.shut then open_way = true end
         end
@@ -377,13 +392,16 @@ function stranded_citizens()
         return shared_at[e.id] or nil
     end
     local seen, list, total = {}, {}, 0
+    -- (0.106.3) the cursed walled in over the full moon are not stranded
+    local okk, kept = pcall(function() return reqscript('ai-feat-weres').kept_ids() end)
+    kept = okk and type(kept) == 'table' and kept or {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         seen[u.id] = true
         local p = u.pos
         local k = key(p.x, p.y, p.z)
         local out = not GATES.inside[k]
         for _, po in ipairs(porches) do if po[k] then out = true end end
-        if not out then
+        if not out or kept[u.id] then
             STRANDED_SINCE[u.id] = nil
         else
             STRANDED_SINCE[u.id] = STRANDED_SINCE[u.id] or now
@@ -433,6 +451,151 @@ function stranded_citizens()
     end
     for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id] = nil end end
     return {interior = interior, list = list, total = total}
+end
+
+---------------------------------------------------------------------------
+-- (0.106.3) Citizens shut outside let in by the game's own look, within hours.
+-- The brain sees them once a cycle, a day apart in a fast fort. While a gate the
+-- AI shut is shut, each CHECK_TICKS: an entrance being opened with no watcher
+-- armed is opened on (an enemy within IMMINENT of it: the watcher armed, which
+-- shuts it); one shut with citizens held out by it for LETIN_AFTER ticks is
+-- opened by open_entrance (its own refusals), only when every creature could be
+-- read, no invader or great danger is in sight, nothing is within WIDE of it,
+-- and, the watcher armed, none it has seen is out of sight now (an ambush that
+-- hid again: the watcher's own clear looks open it). With any danger on the map
+-- the watcher is armed after it. The player's gates, a cavern's, the seal's and
+-- the lure's are never touched. Off: gates_let_in_on.
+---------------------------------------------------------------------------
+LETIN_AFTER = 200
+LETIN = LETIN or {seen = {}, n = 0}
+
+-- A piece of this entrance the AI shut (GATES.mine) and that is shut still?
+function own_shut(e)
+    if type(GATES.mine) ~= 'table' then return false end
+    for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+        for _, g in ipairs(list) do
+            local b = GATES.mine[g.id] and not g.well_shaft and df.building.find(g.id)
+            if b and piece_shut(g, b) then return true end
+        end
+    end
+    return false
+end
+
+-- The AI's pieces of e that shut the way still and are not on their way open:
+-- {{id, kind, why}}. only: {[id] = true}, those asked for (an opened entrance's
+-- pieces are no longer booked as whose they are).
+function shut_parts(e, only)
+    local out, held = {}, seal_holds()
+    for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
+        for _, g in ipairs(list) do
+            local b = not g.well_shaft and df.building.find(g.id)
+            local mine = b and (only and only[g.id] or not only and ai_piece(e, g))
+            if mine and piece_shut(g, b) and not just_pulled(g.id) then
+                local why = 'its lever did not open it'
+                if seal_has(held, g) then why = 'the cavern seal holds it'
+                elseif g.kind == 'bridge' then
+                    local okh, on, how = pcall(bridge_hold, b, false)
+                    if not okh or on then why = 'somebody stands on it or beside it (' .. tostring(okh and how or 'unread') .. ')'
+                    elseif not g.lever_id then why = 'no lever of the AI works it' end
+                end
+                table.insert(out, {id = g.id, kind = g.kind, why = why})
+            end
+        end
+    end
+    return out
+end
+
+-- One of the fort's own outside who must not simply be let in: changed (a were),
+-- crazed, or not to be read.
+local function odd_outside()
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if not GATES.inside[key(u.pos.x, u.pos.y, u.pos.z)] then
+            local ok, odd = pcall(function()
+                return (u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race) or dfhack.units.isCrazed(u)
+            end)
+            if not ok or odd then return true end
+        end
+    end
+    return false
+end
+
+local function dangers_read()
+    local F = gates_feat()
+    if F then return F.read_dangers() end
+    local ok, vis, unread = pcall(visible_dangers)
+    return ok and type(vis) == 'table' and (unread or 0) == 0 and vis or nil
+end
+
+function let_in_look()
+    if not GATES.scanned or not GATES.inside or ai_halted() then return end
+    local vis = dangers_read()
+    if not vis then LETIN.seen = {} return end
+    local F = gates_feat()
+    local bad = false
+    for _, d in ipairs(vis) do if d.invader or d.great then bad = true end end
+    local hid = GATES.armed and (type(GATES.peak) ~= 'number' or #vis < GATES.peak)
+    local may = F and F.SWITCH.let_in ~= false and not F.ST.pulse and not bad and not hid
+        and citizens_outside() > 0 and not odd_outside()
+    local lure, st = lure_holds(), nil
+    for _, e in ipairs(GATES.entrances or {}) do
+        local skip = e.kind == 'cavern' or sealed_entrance(e)
+        for id in pairs(entrance_gate_ids(e)) do if lure[id] then skip = true end end
+        local booked = GATES.closed and GATES.closed[e.id]
+        local nearest = math.huge
+        for _, d in ipairs(vis) do nearest = math.min(nearest, distance_to(e, d.pos)) end
+        local who = {}
+        if skip then
+            -- (left to its own rule)
+        elseif booked and GATES.opening and GATES.opening[e.id] then
+            if not GATES.armed then
+                if nearest <= IMMINENT then arm() else set_entrance(e, false) end
+                pcall(gates_persist)
+            end
+        elseif may and nearest > WIDE and (booked or own_shut(e)) then
+            st = st or stranded_citizens() or {list = {}}
+            for _, r in ipairs(st.list) do
+                if r.entrance and r.entrance.id == e.id and not r.in_cavern
+                        and (r.cause == 'gate_shut' or r.cause == 'lockdown') then table.insert(who, r) end
+            end
+        end
+        local now = U.abs_tick()
+        if #who == 0 then
+            LETIN.seen[e.id] = nil
+        elseif not LETIN.seen[e.id] or LETIN.seen[e.id] > now then
+            LETIN.seen[e.id] = now
+        elseif now - LETIN.seen[e.id] >= LETIN_AFTER then
+            local r = open_entrance(e.id, false, false)
+            if #vis > 0 and not GATES.armed and (r.ok or (r.opened or 0) > 0) then arm() end
+            local why = r.ok and 'opened' or tostring(r.error)
+            if r.ok then LETIN.seen[e.id], LETIN.n = nil, LETIN.n + 1 end
+            if r.ok or LETIN.why ~= why then
+                F.note('let_in', ('%d citizen(s) shut outside (%s) with no enemy near: the gate at %d,%d,%d %s'):format(
+                    #who, tostring(who[1].name), e.x, e.y, e.z, r.ok and 'opened for them' or 'is not open yet: ' .. why:sub(1, 160)),
+                    {spot = ('%d,%d,%d'):format(e.x, e.y, e.z)})
+            end
+            LETIN.why = why
+        end
+    end
+end
+
+-- The look's one timer, while something the AI shut is shut.
+function let_in_start()
+    local function due()
+        if next(GATES.closed or {}) ~= nil then return true end
+        for _, e in ipairs(GATES.entrances or {}) do if own_shut(e) then return true end end
+        return false
+    end
+    if LETIN.timer ~= nil then
+        local ok, active = pcall(dfhack.timeout_active, LETIN.timer)
+        if ok and active then return end
+    end
+    if not due() then return end
+    LETIN.timer = dfhack.timeout(CHECK_TICKS, 'ticks', function()
+        LETIN.timer = nil
+        local ok, err = pcall(let_in_look)
+        LETIN.error = not ok and tostring(err):sub(1, 160) or nil
+        let_in_start()
+    end)
 end
 
 -- (13e) this file's locals the later parts use, as module names (each takes
