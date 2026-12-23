@@ -87,6 +87,22 @@ def alarm_on(props):
     return [p for p in props if p.action == {"type": "civ_alert", "on": True}]
 
 
+def gathers_then_goes(s, m):
+    """(0.106 muster) A squad sent at a pack outside gathers inside first: the next
+    cycle, 14 s on, the same squad has the kill order. Its target ids."""
+    s = dict(s, wall_time=1000.0)
+    props, _ = plan(s, m)
+    st = [p.action for p in props if p.action.get("type") == "squad_station" and p.action.get("what") == "the muster"]
+    assert st and not sorties(props), [(p.rule, p.action) for p in props if "squad" in p.rule or "wild" in p.rule]
+    s2 = copy.deepcopy(dict(s, wall_time=1014.0))
+    for q in s2["military"]["squads"]:
+        if q["id"] == st[0]["squad_id"]:
+            q.update(ai_orders=1, orders=1, sheltering=True, stationed={k: st[0][k] for k in "xyz"})
+    went = [p.action for p in sorties(plan(s2, m)[0]) if p.action["squad_id"] == st[0]["squad_id"]]
+    assert went, "the gathered squad never went"
+    return went[0]["kill"]
+
+
 def sorties(props):
     return [p for p in props if p.action.get("type") == "squad_orders" and p.action.get("kill")]
 
@@ -117,8 +133,7 @@ def _():
     # the alarm isn't up yet this cycle (raised by this plan): the next cycle, with it up, a squad goes
     s2 = fort([target(1), target(2), target(3)], [wild(1, "Giant Dingo", 35000), wild(2, "Giant Dingo", 35000)],
               [sq(10, 200.0), sq(11, 150.0)], alert=True)
-    props2, _ = plan(s2, Memory(ai_alert_raised=True))
-    assert sorties(props2), [(p.rule, p.reason) for p in props2 if "squad" in p.rule or "wild" in p.rule]
+    assert gathers_then_goes(s2, Memory(ai_alert_raised=True))
 
 
 @test("two wild animals: stronger than the free squads, the alarm (no sortie); beaten by them, the hunt only")
@@ -132,7 +147,8 @@ def _():
     strong = fort(two, field, [sq(10, 200.0)])
     assert not wild_pack(strong, CFG)["danger"] and reachable_threats(strong, {}, CFG) == []
     props, _ = plan(strong, Memory())
-    assert not alarm_on(props) and [p for p in props if p.rule == "wild_hunt"]
+    assert not alarm_on(props)
+    assert set(gathers_then_goes(strong, Memory())) == {1, 2}
 
 
 @test("one inside the fort: the alarm; a pack in the caverns or small animals (falcons) count for nothing here")

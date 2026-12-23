@@ -6,6 +6,7 @@ PART_VERSION = '0.105.152'
 --                      many hold a weapon, how many of them shoot with bolts
 --                      in the quiver, how many stand within NEAR tiles of the
 --                      squad's station (the gathering spot).
+--                      `outside`: the dangers standing under the open sky.
 --   action muster_stay the soldiers of a squad sent out who hold no weapon (a
 --                      crossbow without bolts) get a station order of their
 --                      own at the spot inside; the squad's order stands.
@@ -292,7 +293,19 @@ function report()
             out[tostring(sid)] = r
         end
     end
-    return {squads = out, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
+    -- the dangers out under the open sky (a threat row doesn't say): only at these is there time to gather
+    local outside = {}
+    for _, u in ipairs(U.report_units()) do
+        local ok, yes = pcall(function()
+            if not dfhack.units.isActive(u) or dfhack.units.isDead(u) or dfhack.units.isCitizen(u) then return false end
+            if not (dfhack.units.isDanger(u) or dfhack.units.isInvader(u)) then return false end
+            local x, y, z = dfhack.units.getPosition(u)
+            local f = x and dfhack.maps.getTileFlags(x, y, z)
+            return f and f.outside == true
+        end)
+        if ok and yes and #outside < 300 then table.insert(outside, u.id) end
+    end
+    return {squads = out, outside = outside, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
                                   watching = WATCH.token ~= nil}}
 end
 

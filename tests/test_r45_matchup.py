@@ -23,8 +23,6 @@ from harness import test, finish, need_lua  # noqa: E402
 from lua_modules_util import module_src, bridge_part_src  # noqa: E402
 
 from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
-from planner_core import PLANNER_CONFIG as _PC  # noqa: E402
-_PC["muster_on"] = False      # who is sent and why; that they gather first: tests/test_106_muster.py
 import planner_military as PM  # noqa: E402
 from planner_military import threat_power, fight_or_hide, matchup  # noqa: E402
 from planner_matchup import squad_weights, facts_mult  # noqa: E402
