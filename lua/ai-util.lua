@@ -85,6 +85,7 @@ REPORT_CTX = nil
 function report_begin(ctx)
     REPORT_CTX = ctx or {}
     REPORT_CTX.walks = REPORT_CTX.walks or {units = 0, items = 0, citizens = 0}
+    pcall(pace_slices)      -- (0.106 speed) the sliced walks' budgets, below
     return REPORT_CTX
 end
 
@@ -616,6 +617,218 @@ function forbidden_reason(it, ctx, kind, x, y, z)
         return 'used_ammo', nil
     end
     return 'unknown', nil
+end
+
+-- --- (0.106 speed) the report's repeated reads -------------------------------------
+--
+-- What every module's reads of the save and the items share, so a full report
+-- costs less and says the same: the save's records decoded once per text
+-- (site_get, site_put above wrapped), an item's flags read once (item_unfree
+-- wrapped), the buildings sorted by type once a report, and the report's sliced
+-- walks on smaller slices.
+
+-- The one switch (the brain's speed_on, by the bridge's speed_tuning action):
+-- false = every read as before 0.106. Counters for the report's `speed` section.
+SPEED_ON = SPEED_ON ~= false
+SPEED_N = SPEED_N or {decoded = 0, kept = 0, saved = 0, same = 0}
+
+-- --- the save's records --------------------------------------------------------------
+--
+-- getSiteData decodes the record's JSON at each call, and a report asks for
+-- some of them many times. The decoded table is kept with the text it came
+-- from: the same text gives a copy of it, any other text is decoded again
+-- (so a save by anyone, or another fort loaded, is always seen).
+
+SITE_KEPT = {}                -- key -> {raw, data}
+SITE_KEPT_MAX = 200           -- keys; past it the table starts afresh
+
+local function site_raw(key)
+    if not SPEED_ON then return nil end
+    local ok, raw = pcall(function()
+        local f = dfhack.persistent.getSiteDataString
+        return type(f) == 'function' and f(key) or nil
+    end)
+    if ok and type(raw) == 'string' and raw ~= '' then return raw end
+    return nil
+end
+
+local plain_get, plain_put = site_get, site_put
+
+function site_get(key, default)
+    local raw = site_raw(key)
+    if not raw then return plain_get(key, default) end
+    local c = SITE_KEPT[key]
+    if c and c.raw == raw then
+        SPEED_N.kept = SPEED_N.kept + 1
+        return deep_copy(c.data)
+    end
+    SPEED_N.decoded = SPEED_N.decoded + 1
+    local d = plain_get(key, default)
+    -- a table that is the default itself (nothing there, unreadable) is never kept
+    if type(d) == 'table' and d ~= default then
+        local n = 0
+        for _ in pairs(SITE_KEPT) do n = n + 1 end
+        if n >= SITE_KEPT_MAX then SITE_KEPT = {} end
+        SITE_KEPT[key] = {raw = raw, data = deep_copy(d)}
+    else
+        SITE_KEPT[key] = nil
+    end
+    return d
+end
+
+-- the same record all the way down: values, number kinds (1 and 1.0 are
+-- written differently) and the marks that tell [] from {}
+local function same_record(a, b)
+    if type(a) ~= 'table' or type(b) ~= 'table' then
+        return a == b and math.type(a) == math.type(b)
+    end
+    if getmetatable(a) ~= getmetatable(b) then return false end
+    for k, v in pairs(a) do
+        if not same_record(v, b[k]) then return false end
+    end
+    for k in pairs(b) do
+        if a[k] == nil then return false end
+    end
+    return true
+end
+
+-- A record saved unchanged is not written again (several sections save their
+-- state every report): only when the save still holds the text it was read from.
+function site_put(key, value)
+    local c = SPEED_ON and SITE_KEPT[key] or nil
+    if c and type(value) == 'table' and site_raw(key) == c.raw then
+        local ok, same = pcall(same_record, value, c.data)
+        if ok and same then
+            SPEED_N.same = SPEED_N.same + 1
+            return true
+        end
+    end
+    SPEED_N.saved = SPEED_N.saved + 1
+    SITE_KEPT[key] = nil
+    return plain_put(key, value)
+end
+
+-- --- an item's flags -----------------------------------------------------------------
+
+-- The item flags as one number, or nil when it can't be had that way (a test's
+-- table): each flag asked by name is a call into the game, the word is one.
+function flags_word(f)
+    if type(f) ~= 'userdata' then return nil end
+    local ok, w = pcall(function() return f.whole end)
+    return ok and math.type(w) == 'integer' and w or nil
+end
+
+-- What `read(flags)` says of an item's flags, asked once per distinct word.
+-- kept: a table the caller keeps for this one `read` (flags alone may decide it).
+function by_flags(kept, f, read)
+    local w = SPEED_ON and flags_word(f) or nil
+    if not w then return read(f) end
+    local v = kept[w]
+    if v == nil then
+        v = read(f)
+        kept[w] = v
+    end
+    return v
+end
+
+-- The names of UNFREE an item has, in checking order, and in_inventory
+local function unfree_flags(f)
+    local out = {}
+    for _, row in ipairs(UNFREE) do
+        if f[row[1]] then out[#out + 1] = row end
+    end
+    out.carried = f.in_inventory and true or false
+    return out
+end
+local UNFREE_MEMO, UNFREE_OF = {}, nil
+
+local plain_unfree = item_unfree
+
+function item_unfree(it, allow)
+    local f = it.flags
+    if not SPEED_ON or not flags_word(f) then return plain_unfree(it, allow) end
+    if UNFREE_OF ~= UNFREE then UNFREE_MEMO, UNFREE_OF = {}, UNFREE end
+    local has = by_flags(UNFREE_MEMO, f, unfree_flags)
+    for i = 1, #has do
+        local row = has[i]
+        if not (allow and allow[row[1]]) then return row[1], row[2] end
+    end
+    if has.carried and not (allow and allow.held) then
+        local ok, u = pcall(dfhack.items.getHolderUnit, it)
+        if ok and u ~= nil then return 'held', 'carried' end
+    end
+    return nil
+end
+
+-- --- walks shared by a report --------------------------------------------------------
+
+-- The fort's buildings of one type (a df.building_type number), in the game's
+-- order: buildings.all walked, and each one's type asked, once a report.
+function buildings_of(btype)
+    local by = report_memo('buildings_by_type', function()
+        local t = {}
+        for _, b in ipairs(df.global.world.buildings.all) do
+            local k = b:getType()
+            local l = t[k]
+            if not l then l = {}; t[k] = l end
+            l[#l + 1] = b
+        end
+        return t
+    end)
+    return by[btype] or {}
+end
+
+-- What a gate scan found, as a key for things worked out from it: another scan
+-- that found the same entrances gives the same key (its tick alone does not
+-- change it). G: ai-gates' GATES.
+function gate_scan_key(G)
+    G = G or {}
+    local out = {tostring(G.scanned == true), tostring(G.inside_tiles)}
+    for _, e in ipairs(G.entrances or {}) do
+        out[#out + 1] = ('%s@%s,%s,%s%s%s'):format(tostring(e.kind), tostring(e.x), tostring(e.y), tostring(e.z),
+                                                  e.sealed == true and 's' or '', e.gatehouse and tostring(e.gatehouse) or '')
+    end
+    return table.concat(out, ';')
+end
+
+-- --- the report's sliced walks -------------------------------------------------------
+--
+-- Each of these walks took its own slice every report, whatever the others
+-- took: up to 210 ms together. The passes are the same, each over more
+-- reports; the first pass on a map is still walked whole, and the cavern
+-- columns near the dwarves are read every report outside the slice.
+-- {module, its budget's name, ms a report}: only ever lowered.
+PACE = {
+    {'ai-util', 'HAZARD_SLICE_MS', 15},          -- was 30: the uncovered adamantine
+    {'ai-cavern-scan', 'SCAN_MS', 20},           -- was 30
+    {'ai-cleanup', 'BUDGET_MS', 24},             -- was 40: ages counted in seasons
+    {'ai-forestry', 'CENSUS_SLICE_MS', 20},      -- was 50
+    {'ai-industry', 'SLICE_MS', 40},             -- was 60
+}
+PACE_WAS = {}                 -- 'module.name' -> its own budget
+
+function pace_slices()
+    for _, p in ipairs(PACE) do
+        pcall(function()
+            local M = p[1] == 'ai-util' and _ENV or reqscript(p[1])
+            local id, now = p[1] .. '.' .. p[2], M[p[2]]
+            if type(now) ~= 'number' then return end
+            if SPEED_ON and now > p[3] and now <= 100 then     -- (over 100: set by hand, a test or a probe)
+                PACE_WAS[id] = now
+                M[p[2]] = p[3]
+            elseif not SPEED_ON and PACE_WAS[id] and now == p[3] then
+                M[p[2]] = PACE_WAS[id]
+            end
+        end)
+    end
+end
+
+-- on or off; off puts every budget back and forgets what was kept
+function speed_set(on)
+    SPEED_ON = on == true
+    SITE_KEPT = {}
+    pace_slices()
+    return SPEED_ON
 end
 
 ---------------------------------------------------------------------------

@@ -546,6 +546,7 @@ SECTION_CACHE_DAYS.killzones = 1       -- (0.105.45) a walk in from each entranc
 -- the AI's project areas (the registry decoded and copied) and every
 -- citizen's skills for each kind; read only for the slow training-bench rule
 SECTION_CACHE_DAYS.benches = 2
+SECTION_CACHE_DAYS.miasma = 2          -- (0.106 speed) up to 100 ms while something rots; clear_miasma clears it, and `hazards` counts the miasma each report
 SECTION_REBUILDS = 2       -- expired cached sections rebuilt in one report (a missing one always is)
 -- (F3a) the report's deadline (real ms, os.clock, from the report's start):
 -- past it, a section that would be rebuilt and has a cached copy sends that
@@ -567,7 +568,12 @@ SECTION_MAX_DAYS = {
     locations = 4, benches = 4,
     logistics = 6, room_gaps = 6, registry = 6, noble_rooms = 6, constructions = 6, citizens_taste = 7,
     industry = 12, diplomacy = 12, crossings = 12,
+    miasma = 2,      -- (0.106 speed)
 }
+do  -- (0.106 speed) off with the report's shared reads (the brain's speed_reads; lua/ai-util.lua SPEED_ON)
+    local ok, on = pcall(function() return reqscript('ai-util').SPEED_ON end)
+    if ok and on == false then SECTION_CACHE_DAYS.miasma, SECTION_MAX_DAYS.miasma = nil, nil end
+end
 -- (0.100) the cached sections each action changes (cleared when it succeeds)
 CACHE_INVALIDATES = {
     place_in_zone = {'justice'}, convict = {'justice'},
@@ -624,7 +630,7 @@ CACHE_INVALIDATES.archer_post = {'siege'}
 CACHE_INVALIDATES.place_siege_engine = {'siege'}
 CACHE_INVALIDATES.place_siege_shop = {'siege'}
 CACHE_INVALIDATES.build_killzone = {'killzones', 'siege'}   -- (0.105.45) the zone read again after each step
-CACHE_INVALIDATES.clear_miasma = {'disposal'}   -- (0.105.41, item 11) items marked for the dump
+CACHE_INVALIDATES.clear_miasma = {'disposal', 'miasma'}   -- (0.105.41, item 11) items marked for the dump
 CACHE_INVALIDATES.place_display = {'artifacts'}      -- (item 12)
 CACHE_INVALIDATES.display_artifact = {'artifacts'}
 CACHE_INVALIDATES.forbid_secrets = {'artifacts'}     -- (0.105.95)
