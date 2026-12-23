@@ -39,6 +39,7 @@ from digest import _d, _l
 from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
                           queued, stuck_hold_days)
 from planner_switch import wall_now
+from util import is_num
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
            "blocker", "groups", "follow_rule", "record", "journal"]
@@ -76,10 +77,6 @@ IDS_KEPT = 12            # ids kept of a group
 TRIED_MAX = 100
 TRIES = 2
 _WANT = re.compile(r"^\s*(\d+)\s+(.+?)\s*$")
-
-
-def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def _ext(memory) -> dict:
@@ -206,7 +203,7 @@ def parts_filter(s: dict, ctx, proposals: list, notes: list) -> None:
 def _read(s: dict, name: str) -> bool:
     """The section was read this time (the digest's default for one that wasn't is {})."""
     v = s.get(name)
-    return isinstance(v, dict) and "error" not in v and _num(v.get("n")) and isinstance(v.get("list"), (list, dict))
+    return isinstance(v, dict) and "error" not in v and is_num(v.get("n")) and isinstance(v.get("list"), (list, dict))
 
 
 def rows(s: dict, memory) -> list[dict]:
@@ -215,7 +212,7 @@ def rows(s: dict, memory) -> list[dict]:
     w = s.get("built_watch")
     if _read(s, "built_watch"):
         _ext(memory).pop("a", None)
-        return [r for r in _l(w.get("list")) if isinstance(r, dict) and _num(r.get("days"))]
+        return [r for r in _l(w.get("list")) if isinstance(r, dict) and is_num(r.get("days"))]
     pl = s.get("planned")
     if not _read(s, "planned"):
         return []
@@ -430,11 +427,11 @@ def journal(s: dict, memory) -> list[dict]:
     e["say"] = []
     w = _d(s.get("built_watch"))
     top = e.get("gone")
-    new = [r for r in _l(w.get("gone")) if isinstance(r, dict) and _num(r.get("at"))
-           and (not _num(top) or r["at"] > top or r["at"] > abs_tick(s))]
+    new = [r for r in _l(w.get("gone")) if isinstance(r, dict) and is_num(r.get("at"))
+           and (not is_num(top) or r["at"] > top or r["at"] > abs_tick(s))]
     if new:
         e["gone"] = max(r["at"] for r in new)
-        if _num(top):                           # the first look only marks where to begin
+        if is_num(top):                           # the first look only marks where to begin
             out += [{"state": "gone", "what": r.get("k"), "days": r.get("days"), "x": r.get("x"), "y": r.get("y"),
                      "z": r.get("z"), "text": f"{r.get('k')} ordered {r.get('days')} days before is gone, never built"}
                     for r in new[-5:]]

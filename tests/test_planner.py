@@ -4583,13 +4583,17 @@ def _():
     p = by_rule(plan(s, Memory())[0], "staff")
     assert p and p[0].action["post"] == "SCRIBE" and p[0].priority == 5, p
     s["locations"]["list"][0]["jobs"]["SCRIBE"]["filled"] = 2                 # two scribes are enough
+    p = by_rule(plan(s, Memory())[0], "staff")                                # (0.106 built) then one scholar, paper or not
+    assert p and p[0].action == {"type": "add_posts", "location_id": 8, "posts": ["SCHOLAR"]}, p
+    s["locations"]["list"][0]["jobs"]["SCHOLAR"] = {"posts": 1, "filled": 1}
     assert not by_rule(plan(s, Memory())[0], "staff")
     # (0.85) posts the game hasn't made: made first, as its screen does; a library's only with paper or books
     s["locations"]["list"][1]["jobs"] = {"DIAGNOSTICIAN": {"posts": 1, "filled": 1}}
     p = by_rule(plan(s, Memory())[0], "staff")
     assert p and p[0].action == {"type": "add_posts", "location_id": 3, "posts": ["DOCTOR", "SURGEON", "BONE_DOCTOR"]}, p
     s["locations"]["list"] = [{"id": 8, "type": "LIBRARY", "books": 0, "have": {"paper": 0}}]
-    assert not by_rule(plan(s, Memory())[0], "staff")
+    p = by_rule(plan(s, Memory())[0], "staff")                                # (0.106 built) no scribe, but a scholar
+    assert p and [x.action for x in p] == [{"type": "add_posts", "location_id": 8, "posts": ["SCHOLAR"]}], p
 
 
 @test("locations (0.84, live region2 y62): the hospital by its own stock, its posts made; mugs for the tavern")
