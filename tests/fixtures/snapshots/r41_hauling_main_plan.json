@@ -804,8 +804,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:7138ade1a82a128ae49f3a18",
-   "props": "sha256:1997ab13b89b9884078600a6",
+   "props": "sha256:2e53d46d4306e4423b8c8866",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -820,7 +821,6 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
     "farms",
     "squad_trim",
     "needs_meal",
@@ -839,8 +839,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:7138ade1a82a128ae49f3a18",
-   "props": "sha256:d363190c5810191350370327",
+   "notes": "sha256:d98a805fe9b382f51ab4fbac",
+   "props": "sha256:2d71418c70db7fa42e3b544b",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -856,7 +856,6 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
     "farms",
     "squad_trim",
     "needs_meal",

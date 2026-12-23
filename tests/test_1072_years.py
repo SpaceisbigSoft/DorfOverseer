@@ -144,7 +144,7 @@ def _():
 @test("years 5: set_farm_crops thread_plots: this season one plot gives way, the seasons to come as many as asked")
 def _():
     need_lua()
-    from lupa import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     from test_fix31_reserves import _const
     HARNESS, FARM_FAKE = _const("test_builder.py", "HARNESS"), _const("test_builder.py", "FARM_FAKE")
     lua = LuaRuntime(unpack_returned_tuples=True)

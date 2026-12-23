@@ -108,7 +108,7 @@ local function mind(u)
     return okc and type(cat) == 'number' and cat or nil, okl and type(lt) == 'number' and lt or nil
 end
 
-local function name_of(u) return dfhack.df2utf(dfhack.units.getReadableName(u)) end
+local function name_of(u) local U = UT(); return U.name_of_raw(u, dfhack.df2utf) end   -- (r6) ai-util's, not protected
 
 -- Is this unit on lighter days? (lua/ai-society-burrows.lua: never into the recreation burrow)
 function is_quiet(id)

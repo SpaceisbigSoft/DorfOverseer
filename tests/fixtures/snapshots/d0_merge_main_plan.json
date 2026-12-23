@@ -1142,18 +1142,18 @@
    ]
   },
   {
-   "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
-   "props": "sha256:e334853221caacc4ea2070c8",
+   "notes": "sha256:20bd71aa32a39a213bd5fac5",
+   "props": "sha256:eaa7adc1f841443d1f7709ee",
    "rules": [
     "appoint",
     "squad_fill",
     "labor",
     "bins",
-    "farms",
     "smelting",
     "entrances",
     "gather_trim",
     "refuse",
+    "waterworks_irrigation",
     "depot",
     "cloth",
     "build",
@@ -1584,8 +1584,8 @@
    ]
   },
   {
-   "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:a095ab08ba97fd14920718c6",
+   "notes": "sha256:52b35c78770bf6044fd760bb",
+   "props": "sha256:adbf6982229b42553e677abe",
    "rules": [
     "build",
     "appoint",
@@ -1594,15 +1594,15 @@
     "train",
     "gear_tools",
     "labor",
-    "farms",
     "smelting",
+    "waterworks_irrigation",
     "keep",
     "polish"
    ]
   },
   {
-   "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:9e629098ff934c33fefb02a8",
+   "notes": "sha256:52b35c78770bf6044fd760bb",
+   "props": "sha256:ef843f32da5f091d446402f5",
    "rules": [
     "build",
     "appoint",
@@ -1611,8 +1611,8 @@
     "train",
     "gear_tools",
     "labor",
-    "farms",
     "smelting",
+    "waterworks_irrigation",
     "keep",
     "polish",
     "join_levels"
@@ -1951,8 +1951,8 @@
    ]
   },
   {
-   "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:230c41d1d6a1f2f832a4f079",
+   "notes": "sha256:883b801ae7f6abbf5b11ec91",
+   "props": "sha256:bb02931f774e9bb779182b94",
    "rules": [
     "build",
     "appoint",
@@ -1962,7 +1962,7 @@
     "labor",
     "smelt",
     "bottleneck",
-    "farms",
+    "waterworks_irrigation",
     "cloth",
     "build",
     "keep",
@@ -1971,8 +1971,8 @@
    ]
   },
   {
-   "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:a856a20652db356cec7d2d6f",
+   "notes": "sha256:883b801ae7f6abbf5b11ec91",
+   "props": "sha256:d47726f10580b5d4a1936775",
    "rules": [
     "build",
     "appoint",
@@ -1982,7 +1982,7 @@
     "labor",
     "smelt",
     "bottleneck",
-    "farms",
+    "waterworks_irrigation",
     "cloth",
     "build",
     "keep",
@@ -3064,13 +3064,12 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:07300a5f89ba1fc3fccf0ef2",
+   "props": "sha256:3314d15a45841b0033e9686a",
    "rules": [
     "mandate",
     "tools",
     "mechanisms",
-    "polish",
-    "second_way"
+    "polish"
    ]
   },
   {
@@ -3102,20 +3101,19 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:cbd4c0eef9af001ea6890785",
+   "props": "sha256:682820ba72acf2b3e4486d1b",
    "rules": [
     "mandate",
     "tools",
     "waterworks_irrigation",
     "build",
     "keep",
-    "garden_court",
-    "second_way"
+    "garden_court"
    ]
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:6cdb31f4beb95aa3b2c1a6d2",
+   "props": "sha256:6631e22d3dbabc3a2ae97c64",
    "rules": [
     "mandate",
     "tools",
@@ -3123,8 +3121,7 @@
     "build",
     "keep",
     "garden_court",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
@@ -3180,20 +3177,19 @@
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:ef3a231547ec02c728e65e3b",
+   "props": "sha256:9c50023860cef24e838bc40e",
    "rules": [
     "drink",
     "mandate",
     "tools",
     "build",
     "reserve_storage",
-    "hall",
-    "second_way"
+    "hall"
    ]
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:e9d6600809446c200efe4a63",
+   "props": "sha256:39a56aaed543f3d697954583",
    "rules": [
     "drink",
     "mandate",
@@ -3201,8 +3197,7 @@
     "build",
     "reserve_storage",
     "hall",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
