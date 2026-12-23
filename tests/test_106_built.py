@@ -522,7 +522,7 @@ if LuaRuntime:
                  jobs = {job}, trap_type = trap and env.df.trap_type[trap]}
       function b:getType() return env.df.building_type[kind] end
       function b:getBuildStage() return self.stage end
-      function b:getMaxBuildStage() return 1 end
+      function b:getMaxBuildStage() return self.max or 1 end
       table.insert(W.all, b)
       return b
     end
@@ -532,7 +532,9 @@ if LuaRuntime:
       maps = {getWalkableGroup = function(p) return p.x < 50 and 1 or 7 end},
       units = {getCitizens = function() return {} end, isAdult = function() return true end},
       constructions = {findAtTile = function() return nil end},
-      buildings = {deconstruct = function(b) W.drop(b) end,
+      buildings = {deconstruct = function(b)          -- (Buildings.cpp, 53.17-r1: only stage 0 goes at once)
+                     if b.stage > 0 then table.insert(b.jobs, {job_type = 2, flags = {}}) return false end
+                     W.drop(b) return true end,
                    findAtTile = function(p) for _, b in ipairs(W.all) do if b.centerx == p.x then return b end end end}}
     local U = {now_tick = function() return env.df.global.cur_year * 403200 + env.df.global.cur_year_tick end,
                site_get = function(k, d) return W.saved[k] or d end, site_put = function(k, v) W.saved[k] = v end}
@@ -612,6 +614,11 @@ if LuaRuntime:
         W.add(5, "Bed", 41).jobs[1].worker = True
         for i in (3, 4, 5):
             assert not go([i], "again").ok, i
+        begun = W.add(8, "Bed", 45)                            # half built, its builder gone: deconstruct would only queue a job
+        begun.stage, begun.max = 1, 3
+        n = len(W.placed)
+        r = go([8], "again")
+        assert not r.ok and "begun" in r.error and r.lost is None and len(W.placed) == n and len(begun.jobs) == 1, dict(r)
         W.add(6, "Bed", 43)
         assert go([6], "again").ok and list(W.placed.values())[-1] == "b"
 

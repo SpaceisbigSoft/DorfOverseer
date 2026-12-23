@@ -456,7 +456,10 @@ function cavern_logging(limit, dry_run, stop, inside_only, unsafe_only)
     end
     table.sort(picks, function(a, b) return a.d < b.d end)
     local n, t0 = 0, now()
-    for i = 1, math.min(limit, #picks) do
+    -- (0.107) past the ones that take no mark: a tree with an open felling job
+    -- reads as unmarked (DF clears the tile's mark), and the nearest are those
+    for i = 1, #picks do
+        if n >= limit then break end
         local t = picks[i].t
         if dry_run then
             n = n + 1

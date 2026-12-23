@@ -181,6 +181,18 @@ function good_tree(t, sp, from, grove, dangers)
     return true
 end
 
+-- May the tree at t still be marked? DF turns a mark into a felling job and
+-- clears the tile's designation, so a census (which reads the tile) calls a
+-- tree with an open job unmarked; and a wide trunk is marked on another tile
+-- than its own. DFHack's canMarkPlant looks at both. Can't be asked: yes.
+local function markable(t)
+    local ok, yes = pcall(function()
+        local plant = dfhack.maps.getPlantAtTile(t.x, t.y, t.z)
+        return plant ~= nil and dfhack.designations.canMarkPlant(plant)
+    end)
+    return not ok or yes ~= false
+end
+
 -- Up to `most` unmarked surface trees good to fell, nearest first (`c`: a
 -- census), and how many nearer ones stood near a danger.
 function near_trees(c, sp, from, dangers, most)
@@ -200,7 +212,7 @@ function near_trees(c, sp, from, dangers, most)
     for _, e in ipairs(list) do
         if #out >= most then break end
         local ok, why = good_tree(e.t, sp, from, grove, dangers)
-        if ok then table.insert(out, e) elseif why == 'danger' then risky = risky + 1 end
+        if ok and markable(e.t) then table.insert(out, e) elseif why == 'danger' then risky = risky + 1 end
     end
     return out, risky
 end
