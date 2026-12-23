@@ -405,7 +405,7 @@ def _():
     w.run(313000)
     assert w.held(4) and not w.log("out")
     r = w.F.act_open(w.lua.table_from({}))
-    assert w.held(4) and len(r.kept) == 1, dict(r)
+    assert w.held(4) and len(r.kept) == 1 and "beast form" in r.kept[1], dict(r)
     assert not list(w.F.loose_beasts().values())          # held by rock: no loose beast, no squad
     u.dead = True
     w.run(313400)
@@ -429,6 +429,12 @@ def _():
     w.G.moon_cells = None
     w.run(341600)
     assert w.held(4), w.log()
+    # switched off with him inside, the moon full: he stays till it is past
+    w.G.moon_cells = False
+    w.run(343000)
+    assert w.held(4)
+    w.run(343700)
+    assert not w.held(4), w.log()
 
 
 @test("the mason walled in by his own wall is put out; refused: that wall comes down")
@@ -546,6 +552,85 @@ def _():
     assert f.actions.were_vault(w.lua.table_from({"want": 5, "dry_run": True})).dry_run and w.state().want == n
     for n, lim in (("ai-feat-weres.lua", 55000), ("ai-threats-actions.lua", 60000), ("ai-threats.lua", 60000), ("ai-werecells.lua", 55000)):
         assert (LUA_DIR / n).stat().st_size < lim, n
+
+
+@test("(review) nobody out at an unread or full moon: asked, failing beats, a curse no longer read; each one on his own six days")
+def _():
+    need_lua()
+    w = World()
+    one_inside(w)
+    r = w.F.act_open(w.lua.table_from({}))
+    assert r.rejected and w.held(4), dict(r)
+    # one late, one just in: only the late one
+    w.x("G.unit(5, 'Second', 32, {cursed = true})")
+    w.run(DANGER + 800)
+    assert w.held(5), w.log()
+    w.x("local d = F.load_state(); d.inside['4'].tick = d.inside['4'].tick - 8000; F.save_state(d)")
+    r = w.F.act_open(w.lua.table_from({}))
+    assert len(r.released) == 1 and not w.held(4) and w.held(5), dict(r)
+    # the moon unread
+    w.G.no_moon = True
+    assert w.F.act_open(w.lua.table_from({})).rejected
+    w.x("G.cit[5].cursed = false; F.load_state().inside['5'] = F.load_state().inside['5']")
+    w.run(DANGER + 1400)
+    assert w.held(5), w.log()
+    w.x("G.cit[5].cursed = true; F.GAME.citizens = function() error('broken') end")
+    w.run(DANGER + 3000)
+    assert w.held(5) and w.F.watch().fails >= 5, w.log()
+    # the planner sees the failing beats, and his days still run out
+    assert w.F.report().beat_age > 1000 and w.F.report().fails >= 5
+    w.run(DANGER + 8500)
+    assert not w.held(5) and int(w.G.cit[5].pos.y) == 50, w.log()
+
+
+@test("(review) a baby's move refused: the mother stays held, the baby brought at a later beat, never to a beast")
+def _():
+    need_lua()
+    for beast in (False, True):
+        w = World()
+        w.start(1, 280400)
+        w.x("""G.unit(4, 'Mother', 30, {cursed = true}); G.unit(5, 'Baby', 30, {baby = true, relationship_ids = {Mother = 4}})
+            G.refuse = function(u) return u.id == 5 end""")
+        w.run(DANGER + 300)
+        assert w.held(4) and int(w.G.cit[5].pos.y) == 50, w.log()
+        w.x("G.refuse = nil")
+        if beast:
+            w.x("G.cit[4].enemy.normal_race, G.cit[4].race = 1, 2")
+        w.run(DANGER + 600)
+        assert (int(w.G.cit[5].pos.y) == 50) is beast and w.held(4), w.log()
+        if not beast:
+            w.run(312600)
+            assert int(w.G.cit[5].pos.y) == 50 == int(w.G.cit[4].pos.y), w.log()
+
+
+@test("(review) off stays off over a reload, and the watcher then opens no other cell; a bridge that couldn't come down is lowered later; walk map unread: not shut")
+def _():
+    need_lua()
+    w = World()
+    w.start(1, 280400)
+    w.run(290000)
+    w.F.act_watch(w.lua.table_from({"on": False}))
+    w.F.on_unload(); w.F.on_load()
+    w.x("G.unit(4, 'Cursed', 30, {cursed = true}); E.TH.load_state().cells['4'] = {kind = 'jail', locked = true, doors = {}}")
+    w.run(DANGER + 500)
+    assert not w.held(4)
+    w.run(313000)
+    assert not [c for c in w.G.moon.values() if c.release]
+    w = World()
+    w.start(1, 280400)
+    w.run(307900)
+    w.x("""G.unit(4, 'Cursed', 30, {cursed = true}); G.up = true; G.busy = true
+        E.TH.load_state().cells['4'] = {kind = 'were', locked = true, zone = 'were:7:1', doors = {}}
+        E.TH.undo_cell = function() return false end
+        E.W.find = function(k) return k == 'were:7:1' and {key = k} or nil end
+        E.W.set_raised = function(c, up) if G.busy then return false, 'someone near' end G.up = up return true, 'lowered' end""")
+    w.run(DANGER + 600)
+    assert w.held(4) and w.G.up is True and w.state().bridges["were:7:1"]
+    w.G.busy = False
+    w.run(DANGER + 1000)
+    assert w.G.up is False and w.state().bridges["were:7:1"] is None
+    w.x("local g = F.GAME.group; F.GAME.group = function(x, y, z) if y ~= 50 then return nil end return g(x, y, z) end")
+    assert not w.held(4) and w.F.report().free == 0
 
 
 # ---- the real ai-threats ------------------------------------------------------------------------
@@ -686,10 +771,12 @@ def _():
     s = fort([CURSED], 308200, {"waiting": [{"id": 4, "name": "Vabok", "why": "in a fight"}]})
     props, notes = plan(s, Memory())
     assert not moon(props) and any("in a fight" in n for n in notes), notes
-    for ww in ({"beat_age": 5000}, {"halted": True}, {"armed": False}, {"beat_age": None}):
+    for ww in ({"beat_age": 5000}, {"halted": True}, {"armed": False}, {"beat_age": None}, {"fails": 1}):
         assert moon(plan(fort([CURSED], 308200, ww), Memory())[0]), ww
     assert not moon(plan(fort([CURSED], 320000, {"free": 1, "ready": 1, "vaults": 1}), Memory())[0])
     assert moon(plan(fort([CURSED], 320000, {"free": 0}), Memory())[0])[0].get("reserve") is True
+    assert [p for p in plan(fort([CURSED, dict(CURSED, id=5)], 320000, {"free": 0, "vaults": 2, "rows": [{"phase": "wall", "days": 90}] * 2}),
+                            Memory())[0] if p.action.get("kind") == "were_cells"]          # stuck for months: no places
     levels = [p for p in plan(fort([CURSED], 320000, {"free": 1, "vaults": 2}), Memory())[0] if p.action.get("kind") == "were_cells"]
     assert not levels, levels
 
@@ -710,7 +797,7 @@ def _():
     from planner_threats import were_cells_rule
     from planner_slots import cap_full_pass
     full = {"max_open": 2, "open": [{"id": i, "kind": "bedrooms", "phase": "dig"} for i in range(5)]}     # F, 1 Moonstone y252: 5 open of 2
-    for ww, n in ((None, 1), ({}, 0)):
+    for ww, n in ((None, 1), ({}, 0), ({"no_site": True}, 1), ({"fails": 3}, 1)):
         s = fort(ww=ww, projects=full, **settled)
         props, notes = [], []
         were_cells_rule(s, dict(PLANNER_CONFIG), s["threats"]["were"], [], {"moon_cells": True}, props, notes)
@@ -735,17 +822,17 @@ def _():
     assert ask(fort(ww={}), {"weres_on": False}) == [("weres_watch", False, None)]
     row = {"id": 4, "ticks": 5000}
     assert not ask(fort(tick=308200, ww={"inside": [row]}))
-    assert ask(fort(tick=320000, ww={"inside": [row], "beat_age": 9000})) == [("vault_open", None, False)]
-    assert ask(fort(tick=308200, ww={"inside": [dict(row, ticks=8500)]})) == [("vault_open", None, True)]
+    assert ask(fort(tick=320000, ww={"inside": [row], "beat_age": 9000})) == [("vault_open", None, None)]
+    assert ask(fort(tick=308200, ww={"inside": [dict(row, ticks=8500)]})) == [("vault_open", None, None)]     # (never the player's force: the game judges each one)
     assert not ask(fort(tick=308200, ww={"inside": [dict(row, ticks=8500, changed=True)]}))
 
 
-def f_fort(loose_outside, own=False):
+def f_fort(loose_outside, near=0):
     """F's own squads on 1 Moonstone y252 (its first winter with the curse) and Pena, the weregiraffe that bit Vabok."""
     s = json.loads(F_WINTER.read_text(encoding="utf-8"))
     s["others_on_map"]["threats"] = [{"id": 7686, "name": 'Pena Tolspibsa "Yeartangled", Weregiraffe Axeman', "transformed": True,
                                       "kinds": ["NightCreature"], "can_reach_dwarves": True}]
-    s["werewatch"] = {"armed": True, "on": True, "beat_age": 20, "loose": [{"id": 7686, "outside": loose_outside}]}
+    s["werewatch"] = {"armed": True, "on": True, "beat_age": 20, "loose": [{"id": 7686, "outside": loose_outside, "near": near}]}
     return s
 
 
@@ -811,6 +898,31 @@ def _():
         assert stage in ("safety", "needs", "works", "late", "filter")
         fn(s, SimpleNamespace(cfg=dict(PLANNER_CONFIG), memory=Memory(), traits={}), [], [])
     json.dumps({k: v for k, v in FEATURE.items() if k != "rules"})
+
+
+@test("(review) a beast in a courtyard, civilians near it (or not read): as indoors; half a count is no fitness; a squad still ordered at one changed back is called off")
+def _():
+    from planner_military_weres import were_fight_filter
+    for near in (3, None):
+        s = f_fort(True, near)
+        for q in s["military"]["squads"]:
+            q["power"].update(armored=0, armed=4)
+        assert len(sent(s)[0]) == 4, near
+    s = f_fort(True)
+    s["werewatch"]["squads"] = [{"id": 210, "n": 8}]
+    assert 210 not in sent(s)[0]
+    s["military"]["squads"][3].update(ai_orders=1, kill_ids=[55, 7686], kill_spared=[55])
+    p = [Proposal("squad_attack", {"type": "squad_orders", "squad_id": 210, "kill": [7686]}, "x", 0)]
+    were_fight_filter(s, {}, p, [])
+    assert [x.action for x in p] == [{"type": "squad_orders", "squad_id": 210, "clear": True}], p
+
+
+@test("(review) moon cells switched off on the Rules tab: opened once the moon is past, not into it")
+def _():
+    row = dict(CURSED, cell=True, locked=True)
+    for tick, out in ((309200, False), (320000, True)):
+        s = fort([row], tick, cells=[{"unit_id": 4, "locked": True}], settings={"moon_cells": False})
+        assert bool([a for a in moon(plan(s, Memory())[0]) if a.get("release")]) is out, tick
 
 
 if __name__ == "__main__":

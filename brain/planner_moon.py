@@ -24,6 +24,7 @@ YEAR_TICKS = 403200
 PHASES = 28
 DANGER_FROM, DANGER_TO = 26, 1      # locked from the first to the last, both in
 LEAD_NO_WATCHER = 2                 # phases earlier with no watcher: one planner cycle is one phase, a cell takes a few
+VAULT_COMING_DAYS = 14
 BEAT_AGE_MAX = 1200                 # the watcher's last beat (one every 100 ticks) older than this: not alive
 
 
@@ -68,13 +69,18 @@ def watch_alive(s: dict) -> bool:
     v = watch_of(s)
     age = v.get("beat_age")
     return (v.get("armed") is True and v.get("on") is not False and not v.get("halted")
-            and _num(age) and 0 <= age <= BEAT_AGE_MAX)
+            and _num(age) and 0 <= age <= BEAT_AGE_MAX and not v.get("fails"))
 
 
-def vault_places(s: dict) -> int:
-    """Vaults ready or being made."""
-    n = watch_of(s).get("vaults")
-    return int(n) if _num(n) else 0
+def vault_places(s: dict, rows: list) -> int:
+    """The cursed (`rows`) a vault holds or can: shut in one now, one free and read as
+    shut, one begun under VAULT_COMING_DAYS ago (one stuck longer is no place)."""
+    v = watch_of(s)
+    ids = {_d(x).get("id") for x in rows}
+    held = sum(1 for x in _l(v.get("inside")) if _d(x).get("id") in ids and x.get("shut") is True)
+    coming = sum(1 for x in _l(v.get("rows")) if _d(x).get("phase") in ("dig", "wall")
+                 and _num(x.get("days")) and x["days"] < VAULT_COMING_DAYS)
+    return held + (int(v["free"]) if _num(v.get("free")) else 0) + coming
 
 
 def moon_state(s: dict, w: dict) -> dict:

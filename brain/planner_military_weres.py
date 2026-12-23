@@ -183,7 +183,7 @@ def were_fit(s: dict, q: dict) -> str:
     skill = p.get("skill")
     green = 0 if isinstance(skill, (int, float)) and not isinstance(skill, bool) and skill >= 1 else members
     one = next((x for x in _l(watch_of(s).get("squads")) if isinstance(x, dict) and x.get("id") == q.get("id")), None)
-    if one and (_n(one.get("n")) or 0) > 0:
+    if one and (_n(one.get("n")) or 0) > 0 and None not in (_n(one.get(k)) for k in ("unarmed", "bare", "green")):
         members = _n(one["n"])
         armed, armored = members - (_n(one.get("unarmed")) or 0), members - (_n(one.get("bare")) or 0)
         green, shooters = _n(one.get("green")) or 0, _n(one.get("shooters")) or 0
@@ -206,7 +206,8 @@ def guard_order(s: dict, squads: list) -> list:
 
 def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     """The kill orders of this cycle that name a were in beast form, squad by squad.
-    Out in the open (every one of them read as outside): the crossbows, else the
+    Out in the open (every one of them read as outside, none of the fort's own
+    civilians within 10 tiles of it): the crossbows, else the
     squads fit for hand to hand, else nobody: the gates and the alarm hold it off, and a wild
     were changes back within two days. Indoors, or its place unread: at once, the
     fit ones; none fit: the half-armoured; none: whoever was to go, a beast among
@@ -215,7 +216,7 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     ids = were_ids(s)
     if not ids:
         return
-    where = {x.get("id"): x.get("outside") for x in loose_rows(s)}
+    where = {x.get("id"): x.get("outside") is True and x.get("near") == 0 for x in loose_rows(s)}
     outdoors = all(where.get(i) is True for i in ids)
     squads = {q.get("id"): q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)}
     mine = [p for p in proposals if _d(p.action).get("type") == "squad_orders" and set(_l(p.action.get("kill"))) & ids]
@@ -239,6 +240,10 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         back.append(str(_d(squads.get(p.action.get("squad_id"))).get("name") or f"squad {p.action.get('squad_id')}"))
         if rest:
             p.action = dict(p.action, kill=rest)
+        elif _l(_d(squads.get(p.action.get("squad_id"))).get("kill_spared")):
+            # the order it holds names one of the fort's own back in dwarf form: off it all the same
+            proposals[proposals.index(p)] = Proposal("squad_recall", {"type": "squad_orders", "squad_id": p.action.get("squad_id"),
+                                                                      "clear": True}, p.reason, 0)
         else:
             proposals.remove(p)
     if back:

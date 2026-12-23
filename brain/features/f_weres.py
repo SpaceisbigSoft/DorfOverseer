@@ -50,7 +50,7 @@ def watch_rule(s, ctx, proposals, notes) -> None:
                for x in inside)
     if (late or (over and not watch_alive(s))) and any(not x.get("changed") for x in inside):
         why = "their six days are up" if late else "the full moon is past and the watcher does not answer"
-        proposals.append(Proposal("vault_open", {"type": "vault_open", "force": late},
+        proposals.append(Proposal("vault_open", {"type": "vault_open"},
                                   f"{len(inside)} dwarves walled in: {why}: let out now", 0))
 
 

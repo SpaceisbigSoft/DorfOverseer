@@ -571,7 +571,9 @@ function undo_cell(uid, c, u)
         end
     end)
     if u then unconfine(u, c) end
-    if c.kind == 'were' then pcall(function() W().set_raised(W().find(c.zone), false, false) end) end
+    if c.kind ~= 'were' then return true end
+    local ok, down = pcall(function() local wc = W().find(c.zone) return not wc or W().set_raised(wc, false, false) end)
+    return ok and down == true       -- false: the bridge is still up (the caller tries again)
 end
 
 -- (0.105.119 item34/31) is the cell's dwarf inside it? true, false, or nil (can't tell)
@@ -903,9 +905,8 @@ function moon_cell(ids, release, dry_run, txt, opts, raw)
                     table.insert(out.relock, name_of(u, txt))
                     if not dry_run then c.locked = nil end
                 end
-                -- (0.105.119 item34/31) locked in, yet not inside (F, 25 Nov: Besmar locked
-                -- 17:21:40 behind a raised bridge, turned 17:27:32 nine levels down and
-                -- killed Tosid): not locked, moved in again now
+                -- (0.105.119 item34/31) locked in, yet not inside (F, 25 Nov: Besmar):
+                -- not locked, moved in again now
                 if c and c.locked and not c.reserved and cell_has(c, u) == false then
                     out.escaped = out.escaped or {}
                     table.insert(out.escaped, ('%s (at %d,%d,%d)'):format(name_of(u, txt), u.pos.x, u.pos.y, u.pos.z))

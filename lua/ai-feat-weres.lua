@@ -26,13 +26,14 @@ PART_VERSION = '0.105.152'
 --
 -- NEVER SEALED IN is the owner's rule; this is his one exception (at most
 -- about 6 days, over the full moon, a mother together with her baby). So:
---   * out as soon as the danger is over (phase 2), on STAY_MAX ticks whatever
---     the moon says, when the curse is gone, or the rule is turned off;
+--   * out as soon as the danger is over (phase 2), and on STAY_MAX ticks whatever
+--     the moon says. Nothing else lets anyone out: not a curse that no longer
+--     reads, not the rule turned off, not a moon that can't be read;
 --   * a move out that fails: the wall is marked for removal at once, and the
 --     move is tried again every beat until one of the two has worked;
 --   * a map loaded again: everyone inside is checked against the save's own
 --     record on the first beat; one not on record, or outside the danger, is let out;
---   * the watcher failing FAIL_MAX beats in a row, outside the danger: walls down, everyone out;
+--   * the watcher failing FAIL_MAX beats in a row: the same two let-outs, from the save's record alone;
 --   * the let-outs run while the AI is halted; nobody is put in then.
 -- One in beast form is let out by nothing (he is no danger to himself).
 --
@@ -136,7 +137,7 @@ end
 -- --- state ----------------------------------------------------------------------------
 function load_state()
     local d = U().site_get(STATE_KEY, {})
-    for _, k in ipairs({'vaults', 'inside', 'suspects', 'rested'}) do d[k] = type(d[k]) == 'table' and d[k] or {} end
+    for _, k in ipairs({'vaults', 'inside', 'suspects', 'rested', 'bridges'}) do d[k] = type(d[k]) == 'table' and d[k] or {} end
     d.want = tonumber(d.want) or 0
     return d
 end
@@ -230,7 +231,8 @@ function shut(v)
     if up == nil then return nil, 'the tile above could not be read' end
     if OPEN_ABOVE[up] then return false, 'open above (' .. up .. ')' end
     local a, b = GAME.group(v.x, v.y, v.z), GAME.group(v.out.x, v.out.y, v.out.z)
-    if a and b and a == b then return false, 'DF still walks from it to the corridor' end
+    if not a or not b then return nil, 'DF\'s walk map could not be read' end
+    if a == b then return false, 'DF still walks from it to the corridor' end
     return true
 end
 
@@ -323,13 +325,16 @@ local function feed(u)
 end
 
 -- the cell record the other rules read (ai-threats d.cells), set or dropped
-local function mirror(uid, key, t, u)
+local function mirror(uid, key, t, u, d)
     local ok, err = pcall(function()
         local th = T()
         local td = th.load_state()
         local old = td.cells[uid]
         if key then
-            if type(old) == 'table' and old.kind ~= 'vault' and type(th.undo_cell) == 'function' then th.undo_cell(uid, old, u) end
+            if type(old) == 'table' and old.kind ~= 'vault' and type(th.undo_cell) == 'function' then
+                -- a bridge that can't come down now (someone on it): kept, tried again (lower_bridges)
+                if th.undo_cell(uid, old, u) == false and d then d.bridges[tostring(old.zone)] = t end
+            end
             td.cells[uid] = {zone = key, kind = 'vault', tick = t, doors = {}, locked = true}
         elseif type(old) == 'table' and old.kind == 'vault' then
             td.cells[uid] = nil
@@ -339,6 +344,21 @@ local function mirror(uid, key, t, u)
         U().site_put(th.STATE_KEY, td)
     end)
     if not ok then say('record', 'the cells\' record could not be written: ' .. tostring(err):sub(1, 100)) end
+end
+
+-- the drawbridges of cells left for a vault, lowered once nobody is on or near them
+local function lower_bridges(d)
+    for zone in pairs(d.bridges) do
+        local used = false
+        for _, c in pairs(T().load_state().cells) do used = used or type(c) == 'table' and c.zone == zone end
+        local wc = not used and W().find(zone) or nil
+        if not wc then
+            d.bridges[zone] = nil                                   -- another's cell now, or gone
+        else
+            local ok, how = W().set_raised(wc, false, false)
+            if ok and how ~= 'lowering' then d.bridges[zone] = nil end
+        end
+    end
 end
 
 -- why this cursed dwarf can't be moved in now, or nil
@@ -394,10 +414,15 @@ function put_in(d, uid, u, list, t)
     end
     for _, b in ipairs(babies_of(u.id, list)) do       -- (a carried one came along; one crawling beside her is brought)
         local near = b.pos.z == from.z and math.abs(b.pos.x - from.x) <= 1 and math.abs(b.pos.y - from.y) <= 1
-        if at(b, v) or (near and move(b, v)) then table.insert(rec.babies, b.id) end
+        if at(b, v) or (near and move(b, v)) then
+            table.insert(rec.babies, b.id)
+        elseif near then
+            rec.bring = rec.bring or {}                             -- (refused: tried again each beat, watch_inside)
+            table.insert(rec.bring, b.id)
+        end
     end
+    mirror(uid, key, t, u, d)
     save_state(d)
-    mirror(uid, key, t, u)
     watch().counts.put_in = watch().counts.put_in + 1
     say('in', name_of(u) .. ' into ' .. key .. (#rec.babies > 0 and ' with her baby' or ''))
     return true
@@ -437,25 +462,23 @@ function let_out(d, uid, why, t)
     return true
 end
 
--- why one inside must come out now, or nil
-local function out_reason(r, u, p, t, allowed)
+-- Why one inside must come out now, or nil. An unread or full moon never lets
+-- anyone out but on the time limit.
+local function out_reason(r, u, p, t)
     if not u or is(dfhack.units.isDead, u) then return 'dead or gone' end
     if changed(u) then return nil end
+    r.tick = tonumber(r.tick) or t
     if t < r.tick then r.tick = t end                    -- (a clock gone back: counted from now)
     if t - r.tick >= STAY_MAX then return 'the time limit' end
-    local dng = danger(p)
-    if dng == false then return 'the danger is over' end
-    if not cursed(u) then return 'no longer cursed' end
-    if not allowed and not (p == 27 or p == 0) then return 'moon cells are off' end
-    return nil
+    return danger(p) == false and 'the danger is over' or nil
 end
 
 -- Everyone inside looked at: let out when due; an unshut vault said.
-local function watch_inside(d, p, t, allowed)
+local function watch_inside(d, p, t)
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         local v = d.vaults[r.key]
-        local why = out_reason(r, u, p, t, allowed)
+        local why = out_reason(r, u, p, t)
         if why then
             if why == 'the time limit' then d.rested[uid] = t end
             let_out(d, uid, why, t)
@@ -466,10 +489,19 @@ local function watch_inside(d, p, t, allowed)
             mirror(uid, nil)
         else
             feed(u)
+            for i = #(r.bring or {}), 1, -1 do             -- her baby, refused before: never in with a beast
+                local b = GAME.find(r.bring[i])
+                if not b or is(dfhack.units.isDead, b) or not is(dfhack.units.isBaby, b) then
+                    table.remove(r.bring, i)
+                elseif not changed(u) and move(b, v) then
+                    table.insert(r.babies, table.remove(r.bring, i))
+                    say('in', name_of(b) .. ' to the mother in ' .. r.key)
+                end
+            end
             local ok, ws = shut(v)
             if ok == false then say('not_shut', r.key .. ': ' .. tostring(ws)) end
             local td = T().load_state().cells[uid]
-            if type(td) ~= 'table' or td.kind ~= 'vault' then mirror(uid, r.key, r.tick, u) end
+            if type(td) ~= 'table' or td.kind ~= 'vault' then mirror(uid, r.key, r.tick, u, d) end
         end
     end
 end
@@ -487,7 +519,9 @@ local function strays(d, list, p, t)
                             for _, id in ipairs(r.babies or {}) do if id == u.id then kept = true end end
                         end
                         if not kept then
-                            if (changed(u) or (cursed(u) and danger(p))) and not user_of(d, key) then
+                            -- (an unread moon, or a body that can't be read, is no reason to let out)
+                            local read = pcall(function() return #u.syndromes.active end)
+                            if (changed(u) or ((cursed(u) or not read) and danger(p) ~= false)) and not user_of(d, key) then
                                 d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
                                 say('adopted', name_of(u) .. ' found in ' .. key .. ' with the curse: kept')
                             elseif not changed(u) then
@@ -585,6 +619,8 @@ function build(d, list, want, near, t)
                 elseif ok == false then
                     v.phase, v.why = 'bad', why       -- its rock was dug away since, or DF walks through
                     say('lost', key .. ': ' .. tostring(why) .. ': another place')
+                else
+                    v.why = why
                 end
             elseif door == 'FLOOR' and t - (v.walled or 0) >= REWALL_TICKS and not GAME.occupied(v.door) and not GAME.occupied(v) then
                 local okb, b = pcall(GAME.building, v.door)
@@ -689,6 +725,16 @@ function loose_beasts()
             local okc, held = pcall(function() return u.flags1.caged or u.flags1.chained end)
             if not (okc and held) and not holds(u.id, u) then
                 local row = {id = u.id, name = name_of(u), own = is(dfhack.units.isCitizen, u), x = u.pos.x, y = u.pos.y, z = u.pos.z}
+                -- the fort's own who aren't soldiers within 10 tiles: a beast in a courtyard is no beast far off
+                local okn, near = pcall(function()
+                    local n = 0
+                    for _, c in ipairs(GAME.citizens()) do
+                        if c.id ~= u.id and c.pos.z == u.pos.z and math.abs(c.pos.x - u.pos.x) <= 10
+                                and math.abs(c.pos.y - u.pos.y) <= 10 and c.military.squad_id == -1 then n = n + 1 end
+                    end
+                    return n
+                end)
+                if okn then row.near = near end
                 local okf, fl = pcall(function() return dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z).outside end)
                 if okf then row.outside = fl == true end           -- unread: no word (the brain takes it as indoors)
                 table.insert(out, row)
@@ -732,7 +778,7 @@ local function fallback(d, rest, all)
     local open = false
     for _, u in ipairs(rest) do
         local c = td.cells[tostring(u.id)]
-        if not (type(c) == 'table' and c.locked and th.cell_doors_held(c) and th.cell_has(c, u) ~= false) then open = true end
+        if not (type(c) == 'table' and c.locked and th.cell_doors_held(c) and th.cell_has(c, u) == true) then open = true end
     end
     if not open then return end
     local ids = {}
@@ -770,10 +816,11 @@ function pass()
     halted = not okh or halted                                 -- can't tell: nobody is put in
     local oka, allowed = pcall(GAME.allowed)
     allowed = oka and allowed == true and S.on ~= false        -- (the same)
-    S.beats, S.last, S.phase, S.halted = S.beats + 1, t, p, halted or nil
+    S.beats, S.phase, S.halted = S.beats + 1, p, halted or nil
     local d = load_state()
+    watch_inside(d, p, t)                                       -- first: nothing below that fails keeps anyone in
+    save_state(d)
     local list = GAME.citizens()
-    watch_inside(d, p, t, allowed)
     local dng = danger(p)
     local slow = S.beats % BUILD_EVERY == 1 or BUILD_EVERY == 1
     if dng or slow then strays(d, list, p, t) end
@@ -815,23 +862,25 @@ function pass()
             build(d, list, math.max(d.want, math.min(8, need + math.min(2, count(d.suspects)))), curse[1], t)
         end
     end
+    if slow then lower_bridges(d) end
     save_state(d)
-    if dng == false and slow then release_cells() end          -- (a let-out: also while halted or off)
+    -- (a let-out: also while halted; the watcher off: the planner's, as before)
+    if S.on ~= false and dng == false and slow then release_cells() end
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
--- The watcher itself failing, beat after beat, with someone walled in and no
--- danger known: every wall down, every one moved out, with nothing but the save's record.
+-- The watcher itself failing, beat after beat: whoever's danger is known to be
+-- over, or whose days are up, moved out (the wall down where that fails), with
+-- nothing but the save's record. An unread moon keeps them till the limit.
 local function rescue()
     local d = load_state()
     local t = GAME.tick()
     local p = phase_now()
     for uid, r in pairs(d.inside) do
         local v = d.vaults[r.key]
-        if v and (danger(p) ~= true or t - (r.tick or 0) >= STAY_MAX) then
+        if v and (danger(p) == false or t - (r.tick or 0) >= STAY_MAX) then
             local u = GAME.find(tonumber(uid))
             if not (u and changed(u)) then
-                pcall(wall_down, v, 'the watcher failed')
                 pcall(let_out, d, uid, 'the watcher failed', t)
             end
         end
@@ -843,7 +892,7 @@ function beat_once()
     local S = watch()
     local ok, err = pcall(pass)
     if ok then
-        S.fails = 0
+        S.last, S.fails = GAME.tick(), 0        -- (a beat that failed is no beat: the planner takes over)
     else
         S.fails, S.counts.errors, S.error = S.fails + 1, S.counts.errors + 1, tostring(err):sub(1, 240)
         if S.fails >= FAIL_MAX then pcall(rescue) end
@@ -885,6 +934,7 @@ end
 function on_load()
     if not dfhack.isMapLoaded() then return end
     rawset(_G, WATCH_KEY, fresh())
+    watch().on = load_state().enabled ~= false      -- off stays off over a reload (kept in the save); never told: on
     arm()
 end
 
@@ -899,6 +949,9 @@ function act_watch(a)
     local S = watch()
     if a.dry_run then return {ok = true, dry_run = true, on = S.on ~= false, armed = alive()} end
     S.on = a.on
+    local d = load_state()
+    d.enabled = a.on
+    save_state(d)
     if not alive() then arm() end
     return {ok = true, on = S.on, armed = alive()}
 end
@@ -916,21 +969,28 @@ function act_vault(a)
     return {ok = true, want = n, have = have}
 end
 
--- vault_open{}: everyone not in beast form out, now (the walls too where a move is refused).
--- In the danger only with force (the player's word).
+-- vault_open{}: out, now (the wall too where a move is refused), each one not in
+-- beast form whose danger is known to be over or whose six days are up; the others
+-- are kept, one by one. force (the player's word only, never the brain's): all of them.
 function act_open(a)
     local d = load_state()
     if next(d.inside) == nil then return {ok = false, rejected = true, nothing_to_do = true, error = 'nobody is in a vault'} end
     local p = phase_now()
-    if danger(p) and a.force ~= true then
-        return {ok = false, rejected = true, wait = true, error = 'the full moon is up (phase ' .. p .. '): nobody let out yet'}
-    end
-    if a.dry_run then return {ok = true, dry_run = true, inside = count(d.inside)} end
-    local out = {ok = true, released = {}, kept = {}}
     local t = GAME.tick()
+    local function due(r) return a.force == true or danger(p) == false or t - (tonumber(r.tick) or t) >= STAY_MAX end
+    local n = 0
+    for _, r in pairs(d.inside) do if due(r) then n = n + 1 end end
+    if n == 0 then
+        return {ok = false, rejected = true, wait = true, error = 'the full moon is up or the moon unread (phase '
+                .. tostring(p) .. ') and nobody\'s days are up: nobody let out yet'}
+    end
+    if a.dry_run then return {ok = true, dry_run = true, inside = count(d.inside), due = n} end
+    local out = {ok = true, released = {}, kept = {}}
     for uid in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
+        local r = d.inside[uid]
         if u and changed(u) then table.insert(out.kept, name_of(u) .. ' (in beast form)')
+        elseif not due(r) then table.insert(out.kept, (u and name_of(u) or uid) .. ' (the full moon is up)')
         elseif let_out(d, uid, 'asked for', t) then table.insert(out.released, u and name_of(u) or uid)
         else table.insert(out.kept, (u and name_of(u) or uid) .. ' (the wall is coming down)') end
     end
@@ -966,10 +1026,14 @@ end
 function report()
     local S, d = watch(), load_state()
     local p, src = phase_now()
-    local n, ready, free = standing(d)
+    local n, ready = standing(d)
+    local free = 0                               -- (only one read as shut now counts as free)
+    for key, v in pairs(d.vaults) do
+        if v.phase == 'ready' and not user_of(d, key) and shut(v) == true then free = free + 1 end
+    end
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
-                 beats = S.beats, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
+                 beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
                  no_site = S.no_site, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
