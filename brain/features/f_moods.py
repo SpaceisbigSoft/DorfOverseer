@@ -9,7 +9,7 @@ from planner_core import Proposal, TICKS_PER_DAY, abs_tick
 
 
 def _fell_due(memory, who: str, now: int, cfg) -> bool:
-    last = _d(MK.ext(memory).get("fell")).get(who)
+    last = _d(MK.peek(memory).get("fell")).get(who)
     return not (isinstance(last, int) and 0 <= now - last < MK.opt(cfg, "moods_fell_again_days") * TICKS_PER_DAY)
 
 
@@ -37,11 +37,12 @@ def mood_kit_logs_rule(s, ctx, proposals, notes) -> None:
     trees = _d(MK.stock(s).get("trees"))
     near, marked = trees.get("near"), trees.get("marked")
     if (not want or have is None or have >= want or not isinstance(near, int) or near <= (marked or 0)
-            or (marked or 0) >= want or s.get("civ_alert") is True or not _fell_due(ctx.memory, "kit", abs_tick(s), cfg)):
+            or (marked or 0) >= want or s.get("civ_alert") is not False or not _fell_due(ctx.memory, "kit", abs_tick(s), cfg)):
         return
     proposals.append(Proposal("mood_logs", {"type": "mood_fell", "limit": MK.opt(cfg, "moods_fell")},
                               f"{have} log(s) in the dwarves' reach, {want} kept for strange moods (two dwarves "
-                              "went mad for a log): the nearest trees are felled", 3))
+                              "went mad for a log): the nearest trees are felled",
+                              6 if have == 0 else 8))      # (a fort's defence comes first for the cycle's slots)
 
 
 def mood_opts_rule(s, ctx, proposals, notes) -> None:

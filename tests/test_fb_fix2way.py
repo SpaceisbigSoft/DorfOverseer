@@ -310,6 +310,12 @@ def _():
     assert res["ok"] is False and res.get("removed") is True, res
     res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"}), None, 1100 + 28 * 1200))
     assert res.get("removed") is None, res
+    # (0.106 caverns) switched off: for good, as before
+    real = w.env.reqscript
+    w.env.reqscript = lua.eval("function() return {switch = function() return false end} end")
+    res = py(w.env.build_gate(T(lua, {"x": rx, "y": ry, "z": rz, "build": "wall"}), None, 1100 + 90 * 1200))
+    assert res.get("removed") is True, res
+    w.env.reqscript = real
 
 
 if __name__ == "__main__":

@@ -388,7 +388,8 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
 
     def farmers_first(k):
         # (0.105.152 moods) plants to process, or an animal in wool, and no farmer's workshop
-        ready = thread_plants_here(s) if k == "plant" else int(su.get("shearable_ready") or 0) > 0
+        ready = (thread_plants_here(s) if k == "plant" else int(su.get("shearable_ready") or 0) > 0
+                 or int(MK.stock(s).get("wool") or 0) > 0)              # shorn already, nowhere to spin it
         return bool(kit and k in ("plant", "yarn") and ready and not _has_shop(b, "Farmers")
                     and _mood_shop(s, ("Farmers",), acts, mood, f"{k} thread made", memory=memory))
 
@@ -602,11 +603,11 @@ def _mood_make(s: dict, x: dict, kind: str, memory, cfg: dict, mood: dict | None
         # all where no dwarf walks, and went berserk on day 42): one of the fort's own
         # underground trees felled (the forestry's inside-only marking: no cavern, no surface)
         near = int(_d(MK.stock(s).get("trees")).get("near") or 0)
-        if kit and mood and near > 0:
+        if kit and mood and near > 0 and s.get("civ_alert") is False:      # never outside under the alarm
             # (0.105.152 moods) the nearest trees of all, the surface's too (D's Zas and F's Thikut
             # went mad for a log with 540 trees standing)
             uid = mood.get("unit_id")
-            last = _d(MK.ext(memory).get("fell")).get(str(uid))
+            last = _d(MK.peek(memory).get("fell")).get(str(uid))
             again = MK.opt(cfg, "moods_fell_again_days") * TICKS_PER_DAY
             if not (isinstance(last, int) and 0 <= abs_tick(s) - last < again):       # else: marked lately, coming
                 a = {"type": "mood_fell", "limit": max(q, MK.opt(cfg, "moods_fell"))}
@@ -691,7 +692,7 @@ def _mood_shop(s: dict, needs, acts: list, mood: dict | None, what: str, memory=
 
 # (0.105.116 item27) the mood workshops lua/ai-siege.lua place_mood_shop can place as one building
 PLACE_MOOD_SHOPS = {"Smelter", "MetalsmithsForge", "Jewelers", "Leatherworks", "Clothiers", "GlassFurnace",
-                    "Craftsdwarfs", "Carpenters", "Masons", "Bowyers", "Mechanics", "Butchers", "Tanners", "Loom"}
+                    "Craftsdwarfs", "Carpenters", "Masons", "Bowyers", "Mechanics", "Butchers", "Tanners", "Loom", "Still", "Kitchen"}
 SHOP_PLACED_DAYS = 20      # a placed shop counts as coming this long (its building job done first)
 
 
@@ -826,7 +827,7 @@ def _mood_slaughter(s: dict, memory, cfg: dict, acts: list, why: str, mood: dict
         return False                      # (0.105.119 item36) refused for this very herd
     if any(a.get("type") == "slaughter_one" for a, _ in acts):
         return True
-    if mood and MK.on(cfg) and MK.ext(memory).get("no_animal") == MK.herd_mark(s):
+    if mood and MK.on(cfg) and MK.peek(memory).get("no_animal") == MK.herd_mark(s):
         return False                      # (0.105.152 moods) refused for this very herd (Udil: 5 times)
     stale = bool(mood) and MK.on(cfg) and MK.marked_stale(s, memory, cfg)
     if mood and marked_waiting(s) > 0 and not stale:
@@ -1767,11 +1768,17 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
     su, b = _d(s.get("supplies")), _d(s.get("buildings"))
     FOR = "kept for strange moods, which can't wait for it to be grown or made"
 
+    prio = 5
+
     def gap(k):
+        nonlocal prio
         # (0.105.31 reserve fixes) at the line too, up to a batch over it:
         # the other orders wait at the line, so stopping there held them for good
         key = MOOD_RESERVES[k][0]
         want, have = MK.kit_want(s, cfg, k, int(cfg.get(key) or 0)), counts.get(k)
+        # (0.105.152 moods) what only the kit adds, over the old reserve, takes no slot from the
+        # fort's defence (E, y252 summer: the traps by the gate waited for a fourth bone)
+        prio = 8 if MK.on(cfg) and have is not None and have > int(cfg.get(key) or 0) else 5
         return (want + RESERVE_BATCH - have if want > 0 and have is not None and have <= want else 0), have, want
 
     def order(recipe, n, why, material=None):
@@ -1780,7 +1787,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         a = {"type": "work_order", "recipe": recipe, "amount": max(1, int(n))}
         if material:
             a["material"] = material
-        proposals.append(Proposal("mood_reserve", a, why, 5, True))
+        proposals.append(Proposal("mood_reserve", a, why, prio, True))
         return True
 
     n, have, want = gap("plant_cloth")
@@ -1871,7 +1878,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         if _mood_slaughter(s, memory, cfg, acts, "its hide tanned for leather " + FOR):
             for a, why in acts:
                 proposals.append(Proposal("mood_reserve", dict(a, oldest=True),
-                                          f"{have} leather, a reserve of {want}: {why}", 5))
+                                          f"{have} leather, a reserve of {want}: {why}", prio))
             return
     # (R1 g6) bones: bone comes only from a carcass, so below a few the
     # ordinary slaughter rule sends one spare animal (its own guards: enough
@@ -1886,7 +1893,8 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         if _mood_slaughter(s, memory, cfg, acts, f"its bones {FOR}"):
             for a, why in acts:
                 proposals.append(Proposal("mood_reserve", dict(a, oldest=True),
-                                          f"{bones} bones, under the {bones_min} kept: {why}", 5))
+                                          f"{bones} bones, under the {bones_min} kept: {why}",
+                                          5 if bones < int(cfg.get("g6_reserve_bones_min", 2)) else 8))
             # no return: a refused slaughter (no spare animal) mustn't hold the gems and bars back
     n, have, want = gap("cut_gems")
     rough, rough_keep = counts.get("rough_gems"), int(cfg.get("reserve_rough_gems") or 0)
@@ -1914,7 +1922,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         if acts:
             for a, how in acts:
                 proposals.append(Proposal("mood_reserve", a, f"{have} {MOOD_RESERVES[key][1]}, a reserve of {want} "
-                                          f"{FOR}: {how}", 5, a.get("type") == "work_order"))
+                                          f"{FOR}: {how}", prio, a.get("type") == "work_order"))
             return
     if _mood_shops_step(s, cfg, proposals, memory):
         return

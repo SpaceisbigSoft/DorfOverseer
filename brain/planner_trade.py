@@ -19,6 +19,12 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     the AI (0.105.35: a Needs you only when it can't open the screen);
     crafts made in quiet times so there is something to sell."""
     tr = _d(s.get("trade"))
+    if not TERMS.enabled(cfg) and isinstance(tr.get("terms"), dict):
+        # (0.106) switched off: the bridge's terms taken back first (the loader
+        # runs none of the feature's own rules then), and nothing traded by them
+        TERMS.take_back(tr, proposals)
+        if not _d(tr.get("screen")).get("open"):     # an open screen stops time: that deal is finished
+            return
     if not tr.get("depot"):
         return
     cs = [c for c in _l(tr.get("caravans")) if isinstance(c, dict)]

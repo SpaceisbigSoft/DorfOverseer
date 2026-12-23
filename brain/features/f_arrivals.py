@@ -85,7 +85,9 @@ def settings_step(s: dict, cfg: dict, proposals: list) -> None:
 
 
 def leash_radius(cfg: dict) -> int:
-    return int(_c(cfg, "arrivals_leash_radius"))
+    """Always wider than the danger's: the game tells the two burrows apart by it."""
+    near = cfg.get("near_gates_radius", 25) if isinstance(cfg, dict) else 25
+    return min(60, max(int(_c(cfg, "arrivals_leash_radius")), int(near) + 1))
 
 
 def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False) -> str:
