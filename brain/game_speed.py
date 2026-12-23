@@ -11,7 +11,8 @@ reports have been calm for fps_calm_s real seconds, a game day and two reports
 in a row, and back to DANGER_CAP at the first report with a danger (danger()):
 a threat that can reach the dwarves, invaders, a siege, a were in beast form
 or a cursed dwarf near the change, somebody berserk or in a tantrum, the
-civilian alarm, the AI's gates shut. A report that could not be read, or none
+civilian alarm, the AI's gates shut, or something the game lets go of unless the
+brain renews it by the game's clock (_leased). A report that could not be read, or none
 for STALE_S seconds, is a danger too. Between reports the game's own watcher
 (lua/ai-feat-fps.lua, every 100 ticks) lowers it by itself, also when the
 overseer goes silent.
@@ -100,6 +101,22 @@ def _were_near(s: dict) -> str:
                                                                 PLANNER_CONFIG) else ""
 
 
+def _leased(s: dict) -> str:
+    """What the game's side lets go of when the brain has not asked again for a few game
+    days: the cavern recall (ai-threats-seal SEAL_PLAN_STALE, 3 days), the weather's keep-in
+    (WK_STALE_TICKS, one day), an armed Drop (ai-drop RENEW_TICKS, 3 days). A cycle takes real
+    seconds: at a raised cap the lease ran out between two of them (3 days are 12 s at 300,
+    under 4 at 1000), and the dwarves went back to the beast or out into the cloud."""
+    if _d(_d(s.get("threats")).get("cavern_recall")).get("on") is True:
+        return "the dwarves are called up from the caverns"
+    n = _d(_d(s.get("society")).get("weather_keep_in")).get("members")
+    if _num(n) and n > 0:
+        return "the civilians are kept in from evil weather"
+    if _d(s.get("drop")).get("state") in ("armed", "fired"):
+        return "the Drop is armed"
+    return ""
+
+
 def danger(s: dict, memory=None) -> str:
     """Why the game must not run fast now ("" when the report says calm)."""
     o = s.get("others_on_map")
@@ -123,7 +140,7 @@ def danger(s: dict, memory=None) -> str:
         return why[0]
     if any(isinstance(e, dict) and e.get("active") for e in _l(sieges)):
         return "a siege"
-    return _were_near(s)
+    return _were_near(s) or _leased(s)
 
 
 def note_report(s: dict, memory=None, cfg: dict | None = None, now: float | None = None) -> None:
