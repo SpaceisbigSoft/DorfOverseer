@@ -64,6 +64,7 @@ HALLS = {"temple", "tavern", "library", "garden", "memorial"}         # (never t
 BASICS = ("Craftsdwarfs", "Masons", "Butchers")
 
 
+# (r6 c2) kept local: unlike util's helpers (this module's CONFIG, None falls back)
 def _c(cfg, key):
     v = _d(cfg).get(key)
     return CONFIG[key] if v is None else v

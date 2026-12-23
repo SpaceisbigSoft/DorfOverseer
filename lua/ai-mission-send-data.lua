@@ -23,7 +23,7 @@
 if not PART_LOCALS then qerror('ai-mission-send-data is a part of ai-mission-send; run ai-mission-send') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-data'] = '0.107.0'
 
-local id_of, contains = PART_LOCALS.id_of, PART_LOCALS.contains
+local id_of, contains = PART_LOCALS.id_of, PART_LOCALS.contains   -- (r9) the hub's and earlier parts' locals
 
 -- Off unless the brain's missions_data (action mission_opts) turns it on: DF was
 -- never seen to take a pair it didn't write itself, and a crash of DF's own can't
@@ -36,7 +36,7 @@ SHOT_ROWS = 45              -- rows kept of each (a stopped run's last screen is
 -- ---------------------------------------------------------------------------
 -- what the screen held, step by step
 
-local function list(v, get)
+local function id_list(v, get)
     local out
     pcall(function()
         local n = #v
@@ -66,11 +66,11 @@ function mission_values(run)
         pcall(function() out.selected_ac = scr.selected_ac end)
         pcall(function() out.candidate = scr.focus_site_messenger_candidate end)
         pcall(function() out.scroll = scr.scroll_position_messenger end)
-        out.messenger_epp = list(scr.messenger_epp, function(a) return id_of(a) end)
-        out.messenger_hf = list(scr.messenger_epp, function(a) return a.histfig end)
-        out.messenger_ent = list(scr.messenger_ent, function(e) return id_of(e) end)
-        out.locked = list(scr.messenger_flag, function(f) return f.LOCKED_IN and true or false end)
-        out.squads = list(scr.squad, function(s) return id_of(s) end)
+        out.messenger_epp = id_list(scr.messenger_epp, function(a) return id_of(a) end)
+        out.messenger_hf = id_list(scr.messenger_epp, function(a) return a.histfig end)
+        out.messenger_ent = id_list(scr.messenger_ent, function(e) return id_of(e) end)
+        out.locked = id_list(scr.messenger_flag, function(f) return f.LOCKED_IN and true or false end)
+        out.squads = id_list(scr.squad, function(s) return id_of(s) end)
     end
     local c = run_controller(run)
     if c then
@@ -79,16 +79,16 @@ function mission_values(run)
                            year = 'year', tick = 'year_tick'}) do
             pcall(function() local v = c[f]; if type(v) == 'number' then out.ac[k] = v end end)
         end
-        out.ac.epp = list(c.assigned_epp_epp_id)
-        out.ac.ent = list(c.assigned_epp_entity_id)
-        out.ac.squads = list(c.assigned_squads)
+        out.ac.epp = id_list(c.assigned_epp_epp_id)
+        out.ac.ent = id_list(c.assigned_epp_entity_id)
+        out.ac.squads = id_list(c.assigned_squads)
         pcall(function() out.ac.flag = c.flag.whole end)
         pcall(function()
             local want = df.army_controller_goal_type.DIPLOMACY
             if want == nil or out.ac.goal ~= want then return end
             local d = c.data.goal_diplomacy
             if d then
-                out.ac.topic, out.ac.topic_id1, out.ac.topic_id2 = list(d.topic), list(d.topic_id1), list(d.topic_id2)
+                out.ac.topic, out.ac.topic_id1, out.ac.topic_id2 = id_list(d.topic), id_list(d.topic_id1), id_list(d.topic_id2)
             end
         end)
     end

@@ -133,7 +133,7 @@ def _():
     lua, env, G = world("""
 local labels = G.labels; G.reads = 0
 G.labels = function()
-  if G.screen and G.MODES[G.screen.view_mode] == 'NEW_MISSION' and G.reads < 150 * 66 * 3 then
+  if G.screen and G.MODES[G.screen.view_mode] == 'NEW_MISSION' and G.reads < 150 * 66 * 6 then   -- (0.107 x4: each screen is read once more, to be kept)
     G.reads = G.reads + 1
     return {{18, 0, 'Niledan'}, {23, 46, 'AI Overseer'}}
   end

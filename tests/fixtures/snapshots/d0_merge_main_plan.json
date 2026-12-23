@@ -1055,8 +1055,9 @@
  "region2-0.42-y51-winter.json:Deep mine": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:4b3572a15a0b9a431faa8896",
+   "props": "sha256:7a03e1f809fbaa15794b546c",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1076,8 +1077,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:2b71832b569af79968c5ad6f",
+   "props": "sha256:f9390d8cb960e6f5c3780366",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1096,8 +1098,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:4b3572a15a0b9a431faa8896",
+   "props": "sha256:7a03e1f809fbaa15794b546c",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1118,7 +1121,7 @@
  ],
  "region2-0.42-y51-winter.json:Garden fort": [
   {
-   "notes": "sha256:17b7f69b116f5415cbc15037",
+   "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
    "props": "sha256:3fcf6641101b49f2ec78586b",
    "rules": [
     "appoint",
@@ -1139,18 +1142,18 @@
    ]
   },
   {
-   "notes": "sha256:17b7f69b116f5415cbc15037",
-   "props": "sha256:e334853221caacc4ea2070c8",
+   "notes": "sha256:20bd71aa32a39a213bd5fac5",
+   "props": "sha256:eaa7adc1f841443d1f7709ee",
    "rules": [
     "appoint",
     "squad_fill",
     "labor",
     "bins",
-    "farms",
     "smelting",
     "entrances",
     "gather_trim",
     "refuse",
+    "waterworks_irrigation",
     "depot",
     "cloth",
     "build",
@@ -1159,7 +1162,7 @@
    ]
   },
   {
-   "notes": "sha256:5182bd0ad03992acf3b84b31",
+   "notes": "sha256:20bd71aa32a39a213bd5fac5",
    "props": "sha256:6d3edfe23cc4a7dbbd0634a5",
    "rules": [
     "appoint",
@@ -1183,10 +1186,11 @@
  "region2-0.42-y51-winter.json:Hermit hold": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:ff89364ccc9f3ea350a7d5ce",
+   "props": "sha256:a69a0fa7e59e08e4df3a1db0",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1208,10 +1212,11 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:0fe244ceb98b3c1e567df0bf",
+   "props": "sha256:1ed904e5ffad3643310d9b92",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1232,10 +1237,11 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:ff89364ccc9f3ea350a7d5ce",
+   "props": "sha256:a69a0fa7e59e08e4df3a1db0",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
     "squad_fill",
     "pop_cap",
@@ -1258,7 +1264,7 @@
  ],
  "region2-0.42-y51-winter.json:Merchant city": [
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:134a1a21f060721ff54c6053",
    "rules": [
     "food",
@@ -1281,7 +1287,7 @@
    ]
   },
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:4e8ecd17ad1d802675f4f26b",
    "rules": [
     "food",
@@ -1303,7 +1309,7 @@
    ]
   },
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:134a1a21f060721ff54c6053",
    "rules": [
     "food",
@@ -1328,7 +1334,7 @@
  ],
  "region2-0.42-y51-winter.json:Monastery": [
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:2943b9f29252e350d7f63760",
    "rules": [
     "appoint",
@@ -1347,7 +1353,7 @@
    ]
   },
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:f94206c49a9763914d8f7e66",
    "rules": [
     "appoint",
@@ -1365,7 +1371,7 @@
    ]
   },
   {
-   "notes": "sha256:6bd279ffdf284f3360a05dfa",
+   "notes": "sha256:563fa6de1d5c40674ceada91",
    "props": "sha256:2943b9f29252e350d7f63760",
    "rules": [
     "appoint",
@@ -1386,7 +1392,7 @@
  ],
  "region2-0.42-y51-winter.json:War-hold": [
   {
-   "notes": "sha256:34a71178a376b6887443bb72",
+   "notes": "sha256:42a49868e9173c8a5a5a9e17",
    "props": "sha256:5546d0cd30113cf9a782711b",
    "rules": [
     "appoint",
@@ -1406,7 +1412,7 @@
    ]
   },
   {
-   "notes": "sha256:34a71178a376b6887443bb72",
+   "notes": "sha256:42a49868e9173c8a5a5a9e17",
    "props": "sha256:8b817b9b6397c520651e9109",
    "rules": [
     "appoint",
@@ -1425,7 +1431,7 @@
    ]
   },
   {
-   "notes": "sha256:34a71178a376b6887443bb72",
+   "notes": "sha256:42a49868e9173c8a5a5a9e17",
    "props": "sha256:5546d0cd30113cf9a782711b",
    "rules": [
     "appoint",
@@ -1448,8 +1454,9 @@
  "region2-0.42-y51-winter.json:own": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1468,8 +1475,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:55c2b7d3a45f5674e2f81f4e",
+   "props": "sha256:e5ede8e35e864074a35cad76",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1487,8 +1495,9 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:03798709522809e1c570ab71",
+   "props": "sha256:d129b5134eda04a9b52f2958",
    "rules": [
+    "build",
     "appoint",
     "squad_fill",
     "bins",
@@ -1509,11 +1518,10 @@
  "region2-0.48-y52-spring.json:Deep mine": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:e176db5b40a19d4179741130",
+   "props": "sha256:caf2661b9e98be4ad0e7ad0b",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1526,11 +1534,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:f57e8ffbc9d936627efcad9d",
+   "props": "sha256:608938ab4c70f93fd305eda1",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1542,11 +1549,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:e176db5b40a19d4179741130",
+   "props": "sha256:caf2661b9e98be4ad0e7ad0b",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1561,11 +1567,10 @@
  "region2-0.48-y52-spring.json:Garden fort": [
   {
    "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:5aede0a403045e4d8be78ee2",
+   "props": "sha256:9e629098ff934c33fefb02a8",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1579,37 +1584,35 @@
    ]
   },
   {
-   "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:f11daee4f4ba63354c048549",
+   "notes": "sha256:52b35c78770bf6044fd760bb",
+   "props": "sha256:adbf6982229b42553e677abe",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
     "gear_tools",
     "labor",
-    "farms",
     "smelting",
+    "waterworks_irrigation",
     "keep",
     "polish"
    ]
   },
   {
-   "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:5aede0a403045e4d8be78ee2",
+   "notes": "sha256:52b35c78770bf6044fd760bb",
+   "props": "sha256:ef843f32da5f091d446402f5",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
     "gear_tools",
     "labor",
-    "farms",
     "smelting",
+    "waterworks_irrigation",
     "keep",
     "polish",
     "join_levels"
@@ -1619,12 +1622,11 @@
  "region2-0.48-y52-spring.json:Hermit hold": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:5ec6381d4357e7a1640acb85",
+   "props": "sha256:ef6ea22e650d0d78386c5e39",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1638,12 +1640,11 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:7b566067a3a2eacb81fec13a",
+   "props": "sha256:3b79b4dceada565a0756cc99",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1656,12 +1657,11 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:5ec6381d4357e7a1640acb85",
+   "props": "sha256:ef6ea22e650d0d78386c5e39",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1677,12 +1677,11 @@
  "region2-0.48-y52-spring.json:Merchant city": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:350d1865c37db2698a436fe9",
+   "props": "sha256:5f61b61091ae8b51c8aeb406",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1696,12 +1695,11 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:f19a42f62e188efb355dd1b1",
+   "props": "sha256:28c6accf256851663755e404",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1714,12 +1712,11 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:350d1865c37db2698a436fe9",
+   "props": "sha256:5f61b61091ae8b51c8aeb406",
    "rules": [
     "build",
     "food",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "pop_cap",
@@ -1735,11 +1732,10 @@
  "region2-0.48-y52-spring.json:Monastery": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:008798f49f609df572d55afd",
+   "props": "sha256:72b6e130b6ab91068e2e5e1e",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1751,11 +1747,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:16045ba395587a436cb9998b",
+   "props": "sha256:9fdfa402d69da6efb5ae00d1",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1766,11 +1761,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:008798f49f609df572d55afd",
+   "props": "sha256:72b6e130b6ab91068e2e5e1e",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1784,11 +1778,10 @@
  "region2-0.48-y52-spring.json:War-hold": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:9d150407e923190469c63541",
+   "props": "sha256:f5660491b1dea06963a1ac91",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1800,11 +1793,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:8544799e5ed2c2a25afd10ca",
+   "props": "sha256:f1fb0a1c2f57127ae32df63f",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1815,11 +1807,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:9d150407e923190469c63541",
+   "props": "sha256:f5660491b1dea06963a1ac91",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1833,11 +1824,10 @@
  "region2-0.48-y52-spring.json:own": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1849,11 +1839,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:0170bc53788f9d7806a9048b",
+   "props": "sha256:b8840fb88bfe734e3875f9c3",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1864,11 +1853,10 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:801e3802863c5a380ef0900e",
+   "props": "sha256:6b68f15635c43e0304a7771a",
    "rules": [
     "build",
     "appoint",
-    "crossbow_shop",
     "furniture",
     "furniture",
     "train",
@@ -1882,10 +1870,10 @@
  "region2-0.50-y52-summer.json:Deep mine": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:d1c382bfff783686c0dc9180",
+   "props": "sha256:29af58eacd2a503923312a60",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -1902,10 +1890,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:38ee5dc37e38914968c913f2",
+   "props": "sha256:a33fdb65a93ea53abd730676",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -1921,10 +1909,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:d1c382bfff783686c0dc9180",
+   "props": "sha256:29af58eacd2a503923312a60",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -1943,10 +1931,10 @@
  "region2-0.50-y52-summer.json:Garden fort": [
   {
    "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:af1cf97825f00ddd32ea9311",
+   "props": "sha256:a856a20652db356cec7d2d6f",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -1963,18 +1951,18 @@
    ]
   },
   {
-   "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:77268833a3b6ab37ffe93e4e",
+   "notes": "sha256:883b801ae7f6abbf5b11ec91",
+   "props": "sha256:bb02931f774e9bb779182b94",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
     "labor",
     "smelt",
     "bottleneck",
-    "farms",
+    "waterworks_irrigation",
     "cloth",
     "build",
     "keep",
@@ -1983,18 +1971,18 @@
    ]
   },
   {
-   "notes": "sha256:c688abdf864b03e17e1b64f9",
-   "props": "sha256:af1cf97825f00ddd32ea9311",
+   "notes": "sha256:883b801ae7f6abbf5b11ec91",
+   "props": "sha256:d47726f10580b5d4a1936775",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
     "labor",
     "smelt",
     "bottleneck",
-    "farms",
+    "waterworks_irrigation",
     "cloth",
     "build",
     "keep",
@@ -2007,12 +1995,12 @@
  "region2-0.50-y52-summer.json:Hermit hold": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c76e1474cc374831fd3f2515",
+   "props": "sha256:ce8a7e31b6801483b7a3e536",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2030,12 +2018,12 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:3724ce453bce07e6c50ac24e",
+   "props": "sha256:7df2845f5773e33c3c71a2f4",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2052,12 +2040,12 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c76e1474cc374831fd3f2515",
+   "props": "sha256:ce8a7e31b6801483b7a3e536",
    "rules": [
     "drink",
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2077,11 +2065,11 @@
  "region2-0.50-y52-summer.json:Merchant city": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c8ae355c67e514d7a5451469",
+   "props": "sha256:6659b059ac33c58de0bb3ef6",
    "rules": [
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2099,11 +2087,11 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:f617807e06aee235f939dab8",
+   "props": "sha256:3784ad69f226b384b6b10527",
    "rules": [
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2120,11 +2108,11 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:c8ae355c67e514d7a5451469",
+   "props": "sha256:6659b059ac33c58de0bb3ef6",
    "rules": [
     "food",
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "pop_cap",
     "train",
@@ -2144,10 +2132,10 @@
  "region2-0.50-y52-summer.json:Monastery": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:ff417b5372a1802576dc56a3",
+   "props": "sha256:d16de5eb6ecf7edf8fa52ec5",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2162,10 +2150,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:b910759285e4f5df3fedcc06",
+   "props": "sha256:3fb93f27ca383b5508d3c8b5",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2179,10 +2167,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:ff417b5372a1802576dc56a3",
+   "props": "sha256:d16de5eb6ecf7edf8fa52ec5",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2199,10 +2187,10 @@
  "region2-0.50-y52-summer.json:War-hold": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6c2faacfd511edbe3c22f9ae",
+   "props": "sha256:37f7958ee4a59c43334c2657",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2218,10 +2206,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:a59fe59581acf5c579370761",
+   "props": "sha256:94f8d69313c0ecd95e852210",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2236,10 +2224,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:6c2faacfd511edbe3c22f9ae",
+   "props": "sha256:37f7958ee4a59c43334c2657",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2257,10 +2245,10 @@
  "region2-0.50-y52-summer.json:own": [
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2275,10 +2263,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:8a34432ae435c6ca064d6dd6",
+   "props": "sha256:f59a992f784ee79e607d41d6",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -2292,10 +2280,10 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:2b60bb21c509c4cd21ac92a8",
+   "props": "sha256:cf2d808b6b9860c9b2771380",
    "rules": [
+    "build",
     "appoint",
-    "crossbow_shop",
     "bags",
     "train",
     "gear_tools",
@@ -3076,25 +3064,23 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:07300a5f89ba1fc3fccf0ef2",
+   "props": "sha256:3314d15a45841b0033e9686a",
    "rules": [
     "mandate",
     "tools",
     "mechanisms",
-    "polish",
-    "second_way"
+    "polish"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:d33ad931bb7090a0ada102b3",
+   "props": "sha256:19c880fea06a8199c7ccf67c",
    "rules": [
     "mandate",
     "tools",
     "mechanisms",
     "polish",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
@@ -3115,20 +3101,19 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:cbd4c0eef9af001ea6890785",
+   "props": "sha256:682820ba72acf2b3e4486d1b",
    "rules": [
     "mandate",
     "tools",
     "waterworks_irrigation",
     "build",
     "keep",
-    "garden_court",
-    "second_way"
+    "garden_court"
    ]
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:6cdb31f4beb95aa3b2c1a6d2",
+   "props": "sha256:6631e22d3dbabc3a2ae97c64",
    "rules": [
     "mandate",
     "tools",
@@ -3136,8 +3121,7 @@
     "build",
     "keep",
     "garden_court",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
@@ -3156,23 +3140,21 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:ec9634f1115a1494b2a90a4d",
+   "props": "sha256:dc1f64b96c0a1994c65cc6a5",
    "rules": [
     "drink",
     "food",
     "tools",
-    "traps",
     "reserve_storage"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:002d2c10358721882b77284c",
+   "props": "sha256:92103e6cabf86fdca6bfca11",
    "rules": [
     "drink",
     "food",
     "tools",
-    "traps",
     "reserve_storage",
     "join_levels"
    ]
@@ -3195,20 +3177,19 @@
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:ef3a231547ec02c728e65e3b",
+   "props": "sha256:9c50023860cef24e838bc40e",
    "rules": [
     "drink",
     "mandate",
     "tools",
     "build",
     "reserve_storage",
-    "hall",
-    "second_way"
+    "hall"
    ]
   },
   {
    "notes": "sha256:4df1404b9100aec8a1da9695",
-   "props": "sha256:e9d6600809446c200efe4a63",
+   "props": "sha256:39a56aaed543f3d697954583",
    "rules": [
     "drink",
     "mandate",
@@ -3216,8 +3197,7 @@
     "build",
     "reserve_storage",
     "hall",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
@@ -3236,25 +3216,23 @@
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:e4fa8bc193451884ea9a4b52",
+   "props": "sha256:3beba792711fe00689ff025d",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
-    "build",
-    "second_way"
+    "build"
    ]
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:afbca325588661e8a45e0727",
+   "props": "sha256:c2f744901c6b6c10ae395aa1",
    "rules": [
     "mandate",
     "tools",
     "squad_trim",
     "build",
-    "join_levels",
-    "second_way"
+    "join_levels"
    ]
   }
  ],
@@ -3273,23 +3251,21 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:0968ff2f7a452908c734c3f2",
+   "props": "sha256:7337eefaec94e5072d082767",
    "rules": [
     "mandate",
     "squad_make",
     "tools",
-    "traps",
     "mechanisms"
    ]
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:75c974e364640ab751c5fb9d",
+   "props": "sha256:47a194668c04278d16445c8a",
    "rules": [
     "mandate",
     "squad_make",
     "tools",
-    "traps",
     "mechanisms",
     "join_levels"
    ]

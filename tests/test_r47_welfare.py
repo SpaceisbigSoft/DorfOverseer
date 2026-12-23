@@ -376,7 +376,10 @@ def _():
          "longterm": 120000}
     p = care(care_state([a, b], welfare=0))
     assert p and "B is very unhappy" in p[0].reason and "near breaking" in p[0].reason, p
-    assert not care(care_state([a], welfare=0))
+    # (0.107.2 minds) from homes_minds_longterm (5000: a season or two of it) seen to as well, not as near breaking
+    q = care(care_state([a], welfare=0))
+    assert q and "near breaking" not in q[0].reason and q[0].priority > p[0].priority, q
+    assert not care(care_state([dict(a, longterm=4999)], welfare=0))
 
 
 @test("report: each stressed dwarf's long-term stress, birth and arrival year, child; the count of the dead nobody can reach")

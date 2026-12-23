@@ -98,10 +98,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # "done" each day while every tunnel was still being dug): 26 Nov
 # (F2c actuator claims) re-pinned after three deliberate keys: claim_expiry_cycles,
 # claim_expiry_seconds, claim_persist_kinds (planner_config_rounds): 27 Nov
-DUMP_6298B4A = "ecccb7aae9bd5b70840997c47eb3d92d3e7dd78eed2b3cbd221fb878ccd1f2a8"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "3830d640cb7f4f3f53e2b4c007e2b83690224f6d23f7e9e7327db94a223e72e3"
+# (0.107.2 y2) re-pinned after eleven deliberate keys: water_early_on ... water_no_shore_well (9), first_hospital_on,
+# first_hospital_pop (the small winter cistern of the first spring, the first hospital): 23 Dec
+DUMP_6298B4A = "6b5864ea06b5ec775be1dfba2d5c9f6e4944b3ac82485299eb13afc3be2fdc2b"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "d4a89ed5e92a35700f61ac320927f5405a8f47bdf6579e46f7551e7bf8bc6f1d"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1371
+COUNT_6298B4A = 1382
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 
