@@ -29,6 +29,7 @@ stage gather|out, miss}. Off (muster_on False): every order as it was."""
 from __future__ import annotations
 
 from digest import _d, _l
+from util import int_or_none as _int
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
 
 CONFIG = {
@@ -50,10 +51,6 @@ RULES = {"squad_attack": "attack", "wild_hunt": "wild_hunt", "caravan_guard": "c
 def conf(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     return CONFIG[k] if v is None else v
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 # --- who can fight now ----------------------------------------------------------------------

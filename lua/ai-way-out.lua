@@ -315,8 +315,9 @@ end
 function cause(G)
     local out = {invaders = 0, great = 0, seen = 0}
     if not G then return out end
-    local okv, vis = pcall(G.visible_dangers)
+    local okv, vis, unread = pcall(G.visible_dangers)
     if not okv or type(vis) ~= 'table' then vis, out.unknown = {}, true end
+    if type(unread) == 'number' and unread > 0 and G.gates_feat and G.gates_feat() then out.unknown = true end   -- (0.105.153)
     local nearest = math.huge
     for _, d in ipairs(vis) do
         out.seen = out.seen + 1
@@ -426,6 +427,7 @@ function open_way(id, o)
         local no
         e, no = F.entrance_for(id, o.spot)
         if not e then return no end
+        id = e.id
     else
         e = find_entrance(GT, id)
     end

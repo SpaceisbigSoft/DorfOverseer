@@ -52,6 +52,8 @@ REMOVED = REMOVED or {}    -- (fix2way) "x,y,z" -> tick: a wall removed for a wa
 REMOVED_FOR = 28 * 1200    -- (0.106 caverns) ...not for this long: never again left an open way for good
 local function removed_at(k, now)
     local at = tonumber(REMOVED[k])
+    local ok, on = pcall(function() return reqscript('ai-cavern-ways').switch('feet') end)
+    if ok and on == false then return at ~= nil end      -- (switched off: for good, as before)
     return at ~= nil and not (now and now - at >= REMOVED_FOR)
 end
 local REMOVED_KEY = 'ai-overseer/junction-walls-removed'   -- (verifier 141) kept in the save

@@ -245,6 +245,8 @@ BRIDGE_MODULES = {
     'ai-recovery',   -- (0.105.46, I4)
     'ai-floorplan',   -- (layout B) the hallway-first floor plans
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
+    'ai-cavern-feet', 'ai-cavern-ways',   -- (0.106) the caverns' foot walls and the survey of ways
+    'ai-mood-animals',
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
@@ -795,9 +797,10 @@ function run_action(action)
     -- (0.105.148 B3) an action on an entrance carries its spot: run on the
     -- entrance at that spot now (a rescan may have numbered them anew);
     -- the id the brain sent when no entrance stands there
-    if type(action.entrance_spot) == 'string' and action.entrance_id ~= nil then
-        local okid, id = pcall(function() return reqscript('ai-gates').entrance_id_at(action.entrance_spot) end)
-        if okid and math.tointeger(id) then action.entrance_id = id end
+    if type(action.entrance_spot) == 'string' then      -- (0.106) checked: refused when it can't be told
+        local okp, no = pcall(function() return reqscript('ai-gates').pin_entrance(action) end)
+        if not okp then no = {ok = false, rejected = true, waiting = true, error = 'entrance could not be checked'} end
+        if no then no.action = action.type return no end
     end
     local result = fn(action)
     result.action = action.type

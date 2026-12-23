@@ -16,8 +16,10 @@
 --     past it) can't be walled without closing the well: only a flier comes
 --     that way, and the locked hatch over the stair faces it as the shaft's
 --     hatch does (`air`; the stair counts shut only with that hatch locked);
---   * the last gap is never walled with a citizen, or its own builder, on
---     the cavern side (the job held meanwhile);
+--   * the last gap is walled only once all the others stand and nobody is
+--     in the caverns; its job is held while its builder or anyone else is on
+--     the cavern side;
+--   * only walls placed here (`walls` in the save) are held or taken down;
 --   * a dwarf stranded beside walls of ours later: one wall taken down for
 --     them (open_for, ai-well-safety rescue), built again once they are up.
 --   * a hatched stair the junction search found (no well's) gets the same.
@@ -40,12 +42,10 @@ REOPEN_AFTER = 2 * 1200    -- then shut this long
 REFUSED_TICKS = 1200       -- a tile the game refused: asked again after a day
 DANGER_NEAR = 30           -- no start with a danger this near the foot
 CLOSE_TILES = 12           -- open: shut whoever is out with a danger this near
-BUILDER_HOLDS_MAX = 3
 local DIR8 = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}
 local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
 -- a wall is tried on these (the game says no where it won't go)
 local TAKES = {FLOOR = true, PEBBLES = true, BOULDER = true, SHRUB = true, SAPLING = true, TWIG = true}
-HOLDS = HOLDS or {}
 
 local function U() return reqscript('ai-util') end
 local function W() return reqscript('ai-well-safety') end
@@ -59,6 +59,8 @@ function load_book()
     d = ok and type(d) == 'table' and d or {}
     d.open = type(d.open) == 'table' and d.open or {}
     d.refused = type(d.refused) == 'table' and d.refused or {}
+    d.walls = type(d.walls) == 'table' and d.walls or {}      -- "x,y,z" -> tick: placed by us
+    d.held = type(d.held) == 'table' and d.held or {}         -- "x,y,z" -> job id: suspended by us
     return d
 end
 local function save_book(d) pcall(function() U().site_put(SITE_KEY, d) end) end
@@ -66,6 +68,12 @@ local function save_book(d) pcall(function() U().site_put(SITE_KEY, d) end) end
 function switched_on()
     local ok, on = pcall(function() return reqscript('ai-cavern-ways').switch('feet') end)
     return not ok or on ~= false
+end
+
+-- the AI is acting (not halted, and that could be read)
+function acting()
+    local ok, halted = pcall(function() return reqscript('ai-status').is_halted() end)
+    return ok and halted == false
 end
 
 -- == The stairs ==
@@ -269,7 +277,7 @@ function free_stones()
     return n
 end
 
--- a wall's job: {suspended, worker = {x, y, z} | nil, set = fn(bool)} or nil
+-- a wall's job: {id, suspended, worker = {x, y, z} | nil, set = fn(bool)} or nil
 function wall_job(x, y, z)
     if JOB_FN then return JOB_FN(x, y, z) end
     local out
@@ -278,7 +286,7 @@ function wall_job(x, y, z)
         if not b or b:getType() ~= df.building_type.Construction or #b.jobs == 0 then return end
         local j = b.jobs[0]
         local w = dfhack.job.getWorker(j)
-        out = {suspended = j.flags.suspend and true or false,
+        out = {id = j.id, suspended = j.flags.suspend and true or false,
                worker = w and {x = w.pos.x, y = w.pos.y, z = w.pos.z} or nil,
                set = function(v) j.flags.suspend = v and true or false end}
     end)
@@ -296,9 +304,20 @@ local function due_of(src, d, t)
         local at = tonumber(d.refused[okey(g.x, g.y, g.z)])
         if not (at and t - at >= 0 and t - at < REFUSED_TICKS) then todo[#todo + 1] = g end
     end
+    -- all but the last gap at once; the last one alone, when the others stand and nobody is below
+    local last
+    if #r.todo + #r.planned > 1 and #todo == #r.todo and #r.planned == 0 then
+        last = 1
+        for i, g in ipairs(todo) do       -- the last one square to the foot: worked from the stair
+            if g.z == src.foot.z and (g.x == src.foot.x or g.y == src.foot.y) then last = i end
+        end
+        table.remove(todo, last)
+    elseif #r.planned > 0 then
+        todo = {}
+    end
     r.now = todo
     local o = d.open[src.key]
-    if #todo == 0 and #r.planned == 0 then
+    if #todo == 0 and #r.planned == 0 and not last then
         return nil, r.blocked[1] and r.blocked[1].why or 'the game refused its walls (asked again in a day)', r
     end
     if type(o) == 'table' and o.shut and t - o.shut >= 0 and t - o.shut < REOPEN_AFTER then
@@ -307,7 +326,7 @@ local function due_of(src, d, t)
     local why = unsafe(src.foot)
     if why then return nil, why, r end
     local who = citizen_below()
-    if who and not (type(o) == 'table' and o.since) then return nil, who .. ' is in the caverns: walled once they are up', r end
+    if who and (#todo > 0 or not (type(o) == 'table' and o.since)) then return nil, who .. ' is in the caverns: walled once they are up', r end
     if #todo > 0 and free_stones() < #todo then return nil, ('%d stones or blocks wanted for its walls'):format(#todo), r end
     if #todo > 0 then return 'walls', nil, r end
     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
@@ -341,6 +360,7 @@ function step(data, dry_run)
         if ok and B().stat(st, 'build_designated') >= 1 then
             placed = placed + 1
             d.refused[okey(g.x, g.y, g.z)] = nil
+            d.walls[okey(g.x, g.y, g.z)] = t
         else
             d.refused[okey(g.x, g.y, g.z)] = t
         end
@@ -361,6 +381,12 @@ function step(data, dry_run)
     return out
 end
 
+-- any stair open for its builders, or a job of ours held (the watcher goes on for it)
+function active()
+    local d = load_book()
+    return next(d.open) ~= nil or next(d.held) ~= nil
+end
+
 function holding_open(pid)
     if not switched_on() then return false end
     for _, o in pairs(load_book().open) do
@@ -374,7 +400,8 @@ end
 function watch(data)
     local d, t = load_book(), now()
     local res = {held = 0, resumed = 0, shut = 0, done = 0}
-    if next(d.open) == nil then return res end
+    if next(d.open) == nil and next(d.held) == nil then return res end
+    local act = acting()
     local by, changed = {}, false
     for _, src in ipairs(sources(data)) do by[src.key] = src end
     for key, o in pairs(d.open) do
@@ -392,19 +419,31 @@ function watch(data)
             else
                 local gaps = #r.todo + #r.planned
                 for _, g in ipairs(r.planned) do
-                    local j = wall_job(g.x, g.y, g.z)
+                    local k = okey(g.x, g.y, g.z)
+                    local j = d.walls[k] and wall_job(g.x, g.y, g.z) or nil
                     if j then
-                        local k, why = okey(g.x, g.y, g.z), nil
-                        if gaps == 1 then
-                            if citizen_below(j.worker) then why = 'someone is below' end
-                            local wt = j.worker and B().tile_info(j.worker.x, j.worker.y, j.worker.z)
-                            if not why and wt and wt.feature and (HOLDS[k] or 0) < BUILDER_HOLDS_MAX then
-                                why = 'its builder stands on the cavern side'
-                                HOLDS[k] = (HOLDS[k] or 0) + 1
-                            end
+                        -- (its builder on the cavern side counts as well)
+                        local why = gaps == 1 and citizen_below() or nil
+                        if why and not j.suspended then
+                            j.set(true)
+                            d.held[k], changed = j.id or true, true
+                            res.held = res.held + 1
+                        elseif not why and act and d.held[k] and d.held[k] == (j.id or true) then
+                            if j.suspended then j.set(false); res.resumed = res.resumed + 1 end
+                            d.held[k], changed = nil, true
                         end
-                        if why and not j.suspended then j.set(true); res.held = res.held + 1
-                        elseif not why and j.suspended then j.set(false); res.resumed = res.resumed + 1 end
+                    end
+                end
+                if act and switched_on() and gaps == 1 and #r.todo == 1 and not citizen_below() and not unsafe(src.foot) then
+                    -- the others stand: the last gap, without waiting for the brain's next cycle
+                    local g = r.todo[1]
+                    local at = tonumber(d.refused[okey(g.x, g.y, g.z)])
+                    if not (at and t - at >= 0 and t - at < REFUSED_TICKS) then
+                        local okq, st = pcall(B().quickfort_apply, 'build', {{x = 0, y = 0, text = WALL_TEXT}}, g.z, g.x, g.y)
+                        local placed = okq and B().stat(st, 'build_designated') >= 1
+                        d[placed and 'walls' or 'refused'][okey(g.x, g.y, g.z)] = t
+                        changed = true
+                        res.placed = placed and 1 or nil
                     end
                 end
                 local near = danger_near(src.foot, CLOSE_TILES)
@@ -420,6 +459,12 @@ function watch(data)
             d.open[key], changed = nil, true
         end
     end
+    -- a hold whose wall stands or whose job is gone is over
+    for k in pairs(d.held) do
+        local x, y, z = k:match('^(-?%d+),(-?%d+),(-?%d+)$')
+        local j = x and wall_job(int(x), int(y), int(z)) or nil
+        if not j or (d.held[k] ~= (j.id or true)) then d.held[k], changed = nil, true end
+    end
     if changed then save_book(d) end
     return res
 end
@@ -427,10 +472,12 @@ end
 -- A dwarf stranded in walk group `target`, one of our walls between them and
 -- the stair: that wall taken down (and the hatch unlocked by the caller).
 function open_for(p, target, dry_run)
+    if not switched_on() then return nil end
+    local d = load_book()
     for _, src in ipairs(sources({list = {p}})) do
         if src.kind == 'well' then
             for _, g in ipairs(look(src).tiles) do
-                local t = g.done and B().tile_info(g.x, g.y, g.z)
+                local t = g.done and d.walls[okey(g.x, g.y, g.z)] and B().tile_info(g.x, g.y, g.z)
                 if t and t.material == 'CONSTRUCTION' then
                     for _, dd in ipairs(DIR8) do
                         if B().walk_group(g.x + dd[1], g.y + dd[2], g.z) == target then

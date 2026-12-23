@@ -157,8 +157,9 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
     for f in _l(ws.get("feet")):
         f = _d(f)
         if not f.get("closed") and f.get("why"):
-            b = _d(f.get("blocked"))
-            notes.append(f"the stair into the cavern at x{f.get('x')} y{f.get('y')} elevation {(f.get('z') or 0) + off} "
+            b, z = _d(f.get("blocked")), f.get("z")
+            el = z + off if isinstance(z, int) else "?"
+            notes.append(f"the stair into the cavern at x{f.get('x')} y{f.get('y')} elevation {el} "
                          f"is not walled off yet: {str(f['why'])[:120]}"
                          + (f" (x{b.get('x')} y{b.get('y')}: {str(b.get('why'))[:60]})" if b else ""))
     # who is held up below

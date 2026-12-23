@@ -301,14 +301,16 @@ local function press_once(name, txt, hold)
     local counter
     if talk == 'CounterOffer' or trade.counter_offer then
         local mer, extra, value, only_crafts = trade.mer, {}, 0, true
+        local F = trade_terms()
+        local banned = F and PART_LOCALS.ban_check()
         for i = 0, #trade.goodflag[FORT] - 1 do
             if trade.goodflag[FORT][i].selected and not fort_before[i] then
                 local it = trade.good[FORT][i]
                 table.insert(extra, i)
                 value = value + perceived(it, mer)
                 local ours = GOOD_TYPE[it:getType()] and trade_material(it) or false
-                local F = trade_terms()
-                if F then ours = F.may_give(it, ours, F.objects_to(mer)) end      -- (0.106)
+                -- (0.106) nor a banned good, nor wood to elves
+                if F then ours = ours and F.may_give(it, ours, F.objects_to(mer)) and not banned(it) end
                 if not ours or is_artifact(it) then
                     only_crafts = false     -- (0.100) an artifact asked for: the counter-offer isn't taken
                 end
@@ -316,7 +318,8 @@ local function press_once(name, txt, hold)
         end
         local buy, give = ticked_value(trade, MERCHANT), ticked_value(trade, FORT) - value
         counter = {items = #extra, value = value, only_crafts = only_crafts, buy = buy, give = give}
-        if #extra > 0 and only_crafts and value <= buy / 2 + 30 then
+        if #extra > 0 and only_crafts and value <= buy / 2 + 30
+                and (not F or (buy > 0 and F.fair(give + value, buy, F.TERMS.cap))) then
             if buy > 0 and not trade_terms() then save_margin((give + value) / buy * 1.05) end   -- (0.106) else the brain's
             pcall(function() trade.counter_offer = false end)
             without_confirm('trade-confirm-trade', click, x, y)
