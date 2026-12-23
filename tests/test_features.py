@@ -299,9 +299,8 @@ def _():
     assert m.to_dict()["ext"] == {"one": {"a": 1}, "two": {"b": 2}}
     assert m.ext["one"]["big"], "the live memory is left alone"
     json.dumps(m.to_dict())
-    notes = note_cycle(state(), m)
-    assert [n for n in notes if n.startswith("rule feature_one_memory failed (its memory is 82")], notes
-    assert [n for n in notes if n.startswith("rule feature_two_memory failed (its memory is not JSON-safe")], notes
+    note_cycle(state(), m)                       # written past the loader: the live memory is what the save holds
+    assert m.ext == m.to_dict()["ext"] and m.ext["one"] == {"a": 1} and m.ext["two"] == {"b": 2}, m.ext
     m.ext = {"one": {"a": "x" * (features.EXT_WARN + 10)}}
     assert m.to_dict()["ext"] == m.ext and any("should stay under" in n for n in note_cycle(state(), m))
     back = Memory.from_dict({"ext": {"one": {"a": 1}, "two": [1], "big": {"x": "y" * features.EXT_BYTES}}})
@@ -439,6 +438,53 @@ def _():
         m = Memory()
         cfg = effective_config({"one_on": 0, "drink_per_dwarf": 9}, calibration=calibrate.values(m))
         assert cfg["one_on"] is CFG["one_on"] is True and cfg["drink_per_dwarf"] == 9
+
+
+BIG = '''
+def rule(s, ctx, proposals, notes):
+    m = ctx.memory.ext["big"]
+    m["rule"] = m.get("rule", 0) + 1
+    if s.get("grow") == "rule":
+        m["x"] = "y" * 40000
+def cyc(s, memory, cfg):
+    memory.ext["big"]["cyc"] = memory.ext["big"].get("cyc", 0) + 1
+    if s.get("grow") == "cycle":
+        memory.ext["big"]["x"] = {1}
+def rec(action, reply, memory, now):
+    memory.ext["big"]["last"] = "z" * 40000 if action.get("n") == 2 else action.get("n")
+FEATURE = {"name": "big", "rules": [("late", rule)], "note_cycle": cyc, "record": rec}
+'''
+
+
+@test("(cross round) a function that grows its memory past the cap: refused at once, so live and saved never part; said")
+def _():
+    with dummies(("big",), big=BIG):
+        m = Memory()
+
+        def same():
+            back = Memory.from_dict(json.loads(json.dumps(m.to_dict()))).ext
+            assert back == m.ext, (str(back)[:200], str(m.ext)[:200])
+        s = state()
+        note_cycle(s, m)
+        plan(s, m)
+        assert m.ext["big"] == {"cyc": 1, "rule": 1}, m.ext
+        same()
+        plan(dict(state(), grow="rule"), m)
+        assert m.ext["big"] == {"cyc": 1, "rule": 1} and "feature_big_memory" in m.guard_fails
+        same()
+        notes = note_cycle(dict(state(), grow="cycle"), m)     # says the plan's; its own is refused too
+        assert any(n.startswith("rule feature_big_memory failed (ValueError: its memory is 40") for n in notes), notes
+        assert m.ext["big"] == {"cyc": 1, "rule": 1} and "JSON" in m.guard_fails["feature_big_memory"]["why"]
+        ask = [Proposal("big", {"type": "x", "n": n}, "", 1) for n in (1, 2)]
+        record([(p, {"ok": True}) for p in ask], state(), m)
+        assert m.ext["big"]["last"] == 1                       # the good answer's update kept, the runaway one not
+        same()
+        note_cycle(state(), m)
+        assert "feature_big_memory" not in m.guard_fails and m.ext["big"]["cyc"] == 2
+        # over the contract's 4 KB, under the cap: kept live and saved whole
+        m.ext["big"]["y"] = "y" * 9000
+        assert any("should stay under" in n for n in note_cycle(state(), m)) and len(m.ext["big"]["y"]) == 9000
+        same()
 
 
 if __name__ == "__main__":
