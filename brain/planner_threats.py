@@ -858,7 +858,8 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
     from planner_switch import Switch
     # (0.106 weres) the phase by formula doesn't flap: a danger over is a fact, no hold on the
     # let-out (120 s were ~10 phases: those bitten at a full moon sat till phase 12-14)
-    sure = ms is not None and ms["phase"] is not None
+    # Only the formula's own phase: DF's number standing in for it (the two far apart) may flap, and is held
+    sure = ms is not None and ms["phase"] is not None and ms["by_formula"]
     sw = Switch(memory, "moon_cell", cfg=cfg, hold_s=0 if sure else None, hold_cycles=0 if sure else None)
     sw.decide(False if past else None, s, observed=bool(live_cells), emergency=True if due else None)
     if not due and not (past and live_cells):
