@@ -13,6 +13,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from util import as_dict as _d
+
 STUCK_DAYS = 14          # planner_config order_stuck_days: an order that hasn't moved this long
 REPEAT_MIN = 5           # the same request answered "nothing changed", or refused, this often
 FOOD = ("prepared_meals", "meat", "fish", "cheese", "plants")      # (the facts' `food`, lua/ai-feat-scenario.lua)
@@ -36,10 +38,6 @@ ROWS = [
     ("ai_ms_day", "AI ms a game day (middle)", -1), ("tps", "game ticks a second (middle)", 1),
     ("errors", "errors logged", -1), ("cycles", "cycles", 0), ("minutes", "real minutes", 0),
 ]
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
 
 
 def _l(v) -> list:
