@@ -31,6 +31,7 @@ from __future__ import annotations
 import math
 
 from digest import _d, _l
+from util import is_int as _num
 from planner_core import (Proposal, TICKS_PER_DAY, _has_shop, _real_locations, _refused_wait, abs_tick,
                           player_rules, queued, stone_short, stuck_hold_days)
 
@@ -88,10 +89,6 @@ def on(cfg: dict, key: str) -> bool:
 
 def _n(v) -> int:
     return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
-
-
-def _num(v) -> bool:
-    return isinstance(v, int) and not isinstance(v, bool)
 
 
 def _open(s: dict) -> list:
