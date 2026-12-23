@@ -49,7 +49,7 @@ LATER = ("none", "refused", "waiting")     # no Drop in the tunnel yet
 SPRUNG = ("armed", "fired")
 
 
-def _c(cfg, k):
+def _drop_c(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     return CONFIG[k] if v is None else v
 
@@ -76,9 +76,9 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg, m, now = ctx.cfg, ctx.memory.ext.setdefault("drop", {}), ctx.now
     state, stage = d["state"], str(d.get("stage") or "")
     step = {"type": "drop", "step": "build"}
-    if _c(cfg, "drop_shaft"):
+    if _drop_c(cfg, "drop_shaft"):
         step["shaft"] = True
-    if _c(cfg, "drop_bait") == "table":
+    if _drop_c(cfg, "drop_bait") == "table":
         step["bait"] = "table"
     if d.get("trapped"):
         # whoever is behind its walls first: whatever else is about, in a fort of any size
@@ -94,7 +94,7 @@ def build(s: dict, ctx, proposals: list, notes: list) -> None:
     if state == "waiting":
         notes.append(f"the Drop waits: {game_text(d.get('why'), 120)}")
         return
-    if young_fort(s, cfg) or (ctx.citizens or 0) < int(_c(cfg, "drop_min_citizens")):
+    if young_fort(s, cfg) or (ctx.citizens or 0) < int(_drop_c(cfg, "drop_min_citizens")):
         return
     if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
         return
@@ -168,7 +168,7 @@ def ambush(s: dict, ctx, proposals: list, notes: list) -> None:
         free = [q for q in squads if q not in there and q["id"] not in busy and not q.get("ai_orders")
                 and not q.get("orders") and not q.get("sheltering") and not q.get("parched") and can_fight(q, ctx.cfg)]
         free.sort(key=lambda q: (-(_d(q.get("power")).get("power") or 0), q["id"]))
-        for q in free[:max(0, int(_c(ctx.cfg, "drop_squads")) - len(there))]:
+        for q in free[:max(0, int(_drop_c(ctx.cfg, "drop_squads")) - len(there))]:
             proposals.append(Proposal("drop_ambush", {"type": "squad_station", "squad_id": q["id"], **at,
                                                       "what": "behind the Drop"},
                                       f"a great beast nears the Drop: {q.get('name') or 'a squad'} waits at the top of "
