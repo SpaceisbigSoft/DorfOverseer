@@ -338,6 +338,13 @@ function unstick_gate(id, step, dry_run, cavern_ok, rescue)
     end
     local okb, b = pcall(df.building.find, id)
     if not okb or not b then return {ok = false, rejected = true, error = 'that gate is gone'} end
+    -- (0.106) open briefly for citizens, a great danger about: not pulled nor
+    -- taken down until it is shut again (also with the feature switched off meanwhile)
+    local okp, owned = pcall(function() return reqscript('ai-feat-gates').pulse_owns(id) end)
+    if okp and owned == true then
+        return {ok = false, rejected = true, waiting = true, step = step, pulse = true,
+                error = 'this gate is open briefly to let citizens in: it is left alone until it is shut again'}
+    end
     local x, y, z = piece_pos(g)
     if seal_has(seal_holds(), g) then
         return {ok = false, rejected = true, step = step,
@@ -869,6 +876,7 @@ function arm()
 end
 
 function open_all()
+    pcall(function() reqscript('ai-feat-gates').release() end)      -- (0.106) no pulse shuts one again after this
     pcall(gates_restore)
     local saved = GATES_SAVE.saved
     local r = GATES_ORIG.open_all()
