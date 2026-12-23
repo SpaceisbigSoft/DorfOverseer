@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_YEAR, TICKS_PER_DAY
+from util import paced_age, paced_hold
 
 __all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "SHAFT_BEAST_CLEAR_S",
            "SHAFT_GUARD_HOLD_S", "SHAFT_GUARD_HOLD_CYCLES", "shaft_layer", "shaft_layer_guard", "shaft_thirst_lethal",
@@ -226,7 +227,14 @@ def _forgotten(b: dict, now: int, wall: float) -> bool:
     if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
         return False
     w = b.get("wall")
-    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= SHAFT_BEAST_CLEAR_S or wall < w
+    # (0.106 fps) paced: at a raised speed cap the seconds count by the game's ticks
+    return (not isinstance(w, (int, float)) or isinstance(w, bool) or paced_age(w, wall) >= SHAFT_BEAST_CLEAR_S
+            or wall < w)
+
+
+def _unseeing(s: dict) -> bool:
+    """(0.106 fps) The report's look at the map failed: a beast not in it is not gone."""
+    return "others_on_map" in _d(s.get("_errors")) or "error" in _d(s.get("others_on_map"))
 
 
 def _dead_ids(mem: dict) -> set:
@@ -251,7 +259,7 @@ def _remembered(s: dict, live: list, layer_of: dict, by_layer: dict, mem: dict, 
     for key, b in sorted(_d(mem.get("beasts")).items()):
         if not isinstance(b, dict) or not isinstance(b.get("seen"), int):
             continue
-        if _forgotten(b, now, wall) or b.get("id") in _dead_ids(mem):
+        if (_forgotten(b, now, wall) and not _unseeing(s)) or b.get("id") in _dead_ids(mem):
             continue
         layer = str(b.get("layer") or "")
         if not layer.startswith("Cavern"):
@@ -330,7 +338,7 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
         b = beasts[k]
         if not isinstance(b.get("wall"), (int, float)) or isinstance(b.get("wall"), bool):
             b["wall"] = wall             # a record from before the wall clock: its real-time clear starts now
-        if b.get("id") in dead_all or _forgotten(b, now, wall):
+        if b.get("id") in dead_all or (_forgotten(b, now, wall) and not _unseeing(s)):
             beasts.pop(k)
     rec = {"beasts": beasts, "held": held, "dead": dead_list[-SHAFT_DEAD_KEEP:]}
     guard = shaft_layer_guard(s, gates, mem=dict(rec, held={}))
@@ -356,7 +364,7 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
     {project_id: Switch}, empty without memory."""
     if memory is None:
         return {}
-    from planner_switch import Switch
+    from planner_switch import SWITCH_CONFIG, Switch
     cfg = _d(cfg)
     hold_s = cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S)
     out: dict = {}
@@ -365,6 +373,8 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
         if not isinstance(pid, int) or x.get("cancelled") or x.get("gate") not in ("open", "closed", "pulling"):
             continue
         sw = Switch(memory, "shaft_guard", pid, hold_s=hold_s, hold_cycles=SHAFT_GUARD_HOLD_CYCLES)
+        # (0.106 fps) the hold by the game's pace, never under the Switch's own real seconds
+        sw.hold_s = paced_hold(sw.hold_s, sw.record().get("at"), _wall(s), SWITCH_CONFIG["switch_hold_seconds"])
         want = pid in guard
         st = sw.decide(want, s, emergency=True if want else None)
         if st is True and not want:

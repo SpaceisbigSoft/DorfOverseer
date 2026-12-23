@@ -35,6 +35,7 @@ import hold_classes as _hc
 from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
 from planner_switch import wall_now
+from util import paced_age
 
 DEFAULTS = {
     "upkeep_on": True,
@@ -219,7 +220,7 @@ def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
     key, inputs = request_key(a), _inputs(a, state)
     old = _d(holds.get(key))
     again = (old and _same_inputs(old.get("f"), inputs) and int(old.get("at") or 0) <= now
-             and 0 <= wall - float(old.get("w") or 0) < FORGET_S)
+             and 0 <= paced_age(float(old.get("w") or 0), wall) < FORGET_S)
     n = min(int(old.get("n") or 0) + 1, 20) if again else 1
     most = min(float(cfg_of(cfg, "upkeep_noop_max_s")), NOOP_CAP_S.get(a["type"], float("inf")))
     if _thin(a, r):
@@ -248,7 +249,7 @@ def noop_held(memory, p, state, cfg=None) -> str | None:
     if not _same_inputs(rec.get("f"), _inputs(a, state)):
         del holds[key]                  # over for good, also when the input changes back
         return None
-    now, gone = abs_tick(state), wall_now(state) - float(rec.get("w") or 0)
+    now, gone = abs_tick(state), paced_age(float(rec.get("w") or 0), wall_now(state))
     if (now < int(rec.get("at") or 0) or not 0 <= gone < float(rec.get("s") or 0)
             or (rec.get("d") and now - int(rec.get("at") or 0) >= rec["d"] * TICKS_PER_DAY)):
         return None
@@ -269,11 +270,16 @@ def lane(p) -> str:
 
 
 def waited(memory, key: str, wall: float) -> float:
-    """Real seconds this step has been held by the limit (0: it is not waiting)."""
+    """Seconds this step has been held by the limit (0: it is not waiting); by the
+    game's pace at a raised speed cap (util.paced_age)."""
+    v = _waiting(memory, key, wall)
+    return max(0.0, paced_age(v[0], wall)) if v else 0.0
+
+
+def _waiting(memory, key: str, wall: float):
+    """The wait's record [since, last held], or None when it is over."""
     v = book(memory)["wait"].get(key)
-    if not (isinstance(v, list) and len(v) == 2) or not 0 <= wall - v[1] <= WAIT_GAP_S:
-        return 0.0
-    return max(0.0, wall - v[0])
+    return v if isinstance(v, list) and len(v) == 2 and 0 <= wall - v[1] <= WAIT_GAP_S else None
 
 
 class Slots:
@@ -342,7 +348,7 @@ class Slots:
             return True
         waits = book(self.memory)["wait"]
         key = str(self.key_of(p))
-        first = self.wall - waited(self.memory, key, self.wall)
+        first = min((_waiting(self.memory, key, self.wall) or [self.wall])[0], self.wall)
         waits[key] = [int(first), int(self.wall)]
         return True
 

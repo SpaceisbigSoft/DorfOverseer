@@ -24,7 +24,7 @@ nearest door to a beast that walked about), and its verdict flipped between
 from __future__ import annotations
 
 from digest import _d, _l
-from util import is_num as _num
+from util import is_num as _num, paced_age
 
 COMMIT_CONFIG = {
     "beast_win_off_share": 0.7,        # the can-win verdict goes off only below this share of the bar
@@ -161,7 +161,7 @@ def station_due(s: dict, h: dict, squad: dict, at: dict, cfg=None) -> bool:
     st = _xyz(_d(squad).get("stationed"))
     if st is not None and st != _xyz(at):
         return True                                  # moved elsewhere since: sent again
-    age = wall_now(s) - float(sent["t"])
+    age = paced_age(float(sent["t"]), wall_now(s))      # (0.106 fps) the squad's walk is game time
     return not (0 <= age < float(_conf(cfg, "beast_station_resend_s")))
 
 

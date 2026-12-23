@@ -86,6 +86,7 @@ loop guard or strategist hold.
 from __future__ import annotations
 
 from digest import _d, _l
+from util import paced_age
 from planner_core import (EMERGENCY, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, STEER_PROTECTED, Proposal,
                           abs_tick, ask_player, player_rules)
 
@@ -789,7 +790,7 @@ def _release_held(b: dict, s: dict, now: int) -> set:
     for k in list(rel):
         v = _d(rel.get(k))
         w, tk = v.get("wall"), v.get("tick")
-        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < RELEASE_HOLD_S
+        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= paced_age(w, wall) < RELEASE_HOLD_S
         in_game = isinstance(tk, int) and not isinstance(tk, bool) and 0 <= now - tk < RELEASE_HOLD_TICKS
         if not (in_wall or in_game):
             rel.pop(k, None)

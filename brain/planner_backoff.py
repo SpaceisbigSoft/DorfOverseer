@@ -5,6 +5,7 @@ planner_core_refusals so planner_core's names stay as pinned (tests/test_r7_d3.p
 
 from __future__ import annotations
 import re
+from util import hold_fps
 
 
 # (item4) actions whose "wait" answer backs off when it comes back the same:
@@ -72,8 +73,10 @@ def fps(state) -> float | None:
 
 
 def real_ticks(state, minutes: float) -> int:
-    """Ticks in `minutes` real minutes at the fort's fps (0 when unknown)."""
-    f = fps(state)
+    """Ticks in `minutes` real minutes at the fort's fps (0 when unknown).
+    (0.106 fps) With DF's cap raised, at 100 ticks a second at most (util.hold_fps):
+    the wait stands for game time, and 10 minutes at 300 were 150 game days."""
+    f = hold_fps(fps(state))
     return int(f * 60 * minutes) if f else 0
 
 

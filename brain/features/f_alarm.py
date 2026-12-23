@@ -28,7 +28,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, _traits, abs_tick, great_present, held_off_threats, reachable_threats
 from planner_switch import wall_now
-from util import is_int as _int, is_num as _num
+from util import is_int as _int, is_num as _num, paced_age
 
 CONFIG = {
     "alarm_on": True,                  # the alarm comes down on facts (False: the 600 s hold alone)
@@ -214,7 +214,7 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
         return False, why
     c = _d(up.get("clear"))
     if not _num(c.get("w")) or c.get("n", 0) < _c(cfg, "alarm_facts_cycles") \
-            or not wall_now(s) - c["w"] >= _c(cfg, "alarm_facts_clear_s"):
+            or not paced_age(c["w"], wall_now(s)) >= _c(cfg, "alarm_facts_clear_s"):
         return False, "its enemies are gone only a moment ago"
     from planner_alarm import FACTS_WHY
     return True, f"{FACTS_WHY} ({_fates(up)}) and no other danger is about"

@@ -32,6 +32,7 @@ Off (squadown_on False): the recall as before."""
 from __future__ import annotations
 
 from digest import _d, _l
+from util import paced_age
 
 CONFIG = {
     "squadown_on": True,          # the general recall asks the squad's owner first
@@ -147,7 +148,7 @@ def tidy(s: dict, memory) -> None:
     now = _wall(s)
     for k in list(book):
         q, r = by.get(k), _d(book[k])
-        if q is None or (not q.get("ai_orders") and now - float(r.get("t") or 0) > 60):
+        if q is None or (not q.get("ai_orders") and paced_age(float(r.get("t") or 0), now) > 60):
             del book[k]
 
 
@@ -191,7 +192,7 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
     if set(live) & _near_ids(s, cfg):
         rec["seen"] = now
         return "a target of theirs is alive near the dwarves"
-    age = now - float(rec.get("seen") or rec.get("t") or 0)
+    age = paced_age(float(rec.get("seen") or rec.get("t") or 0), now)
     if 0 <= age < float(conf(cfg, "squadown_quiet_s")):
         return "a target of theirs is alive and was near the dwarves a moment ago"
     return ""
@@ -347,7 +348,7 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         return
     now = _wall(s)
     rest = {k: t for k, t in _d(ext.get("rest")).items()
-            if isinstance(t, (int, float)) and 0 <= now - t < float(conf(cfg, "squadown_rest_s"))}
+            if isinstance(t, (int, float)) and 0 <= paced_age(t, now) < float(conf(cfg, "squadown_rest_s"))}
     for q in _l(_d(s.get("military")).get("squads")):
         if isinstance(q, dict) and isinstance(q.get("parched"), int) and q["parched"] > 0:
             rest[str(q.get("id"))] = now

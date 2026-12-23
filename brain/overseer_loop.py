@@ -16,6 +16,7 @@ from dfhack import DFHackError, GameNotRunning
 from planner import TICKS_PER_YEAR
 from planner_meetings import meeting_open_due, meeting_open_said, meeting_reopen_wait
 import fallen
+import game_speed
 import memstore
 from digest import _d
 from review import SHADOW_WORDS, shadow_on
@@ -137,6 +138,8 @@ def _run(args) -> int:
     quiet_wait = 10              # (0.104.138) the wait after an unanswered call while DF saves (10 -> 60 s)
     stop_left = False            # (0.105.47, J16) the fort left open for this STOP file
     leave_ok = False             # (0.105.47, J16) the last poll's fort may be left open as the AI stops
+    speed = game_speed.Governor(say=say)      # (0.106 fps) DF's speed cap, when config.json asks for one
+    poll_s = POLL_SECONDS        # (0.106 fps) shorter while the game runs at a raised cap
     while True:
         heartbeat()
         try:
@@ -290,8 +293,9 @@ def _run(args) -> int:
                 except (BridgeError, DFHackError):
                     pass
             stalled = nowt - date_since >= STALL_AFTER_S
-            if st.get("in_fort") and not st.get("paused") and not stalled and isinstance(st.get("fps"), (int, float)):
-                fps_samples.append((nowt, st["fps"]))
+            if st.get("in_fort") and not st.get("paused") and not stalled and isinstance(st.get("fps"), (int, float)) \
+                    and (poll_s >= POLL_SECONDS or not fps_samples or nowt - fps_samples[-1][0] >= POLL_SECONDS):
+                fps_samples.append((nowt, st["fps"]))      # (one each 2 s at most: 30 are a minute)
             if stalled and st.get("saving"):
                 # (0.104.138) DF is saving itself: time stands still for minutes
                 # (2-10 on Teacheroar), nothing to take off or say
@@ -403,6 +407,9 @@ def _run(args) -> int:
             if msg and msg != waiting_msg:
                 say(msg)
             waiting_msg = msg
+            speed.step(bridge, st, time.monotonic(), may=bool(args.autopilot and not controls["halted"] and not held_pin
+                                                              and not fallen_idle and not _ov.STOP_FILE.exists()))
+            poll_s = game_speed.poll_seconds(POLL_SECONDS, st)
             problems_in_a_row = 0
         except GameNotRunning:
             if args.once:
@@ -412,6 +419,7 @@ def _run(args) -> int:
                 say("Dwarf Fortress isn't running. Waiting for it...")
             waiting_msg = "not running"
             bridge = None
+            speed.step(None, {}, time.monotonic())      # (0.106 fps) the next game starts afresh
             time.sleep(10)
             continue
         except (DFHackError, BridgeError) as e:
@@ -460,7 +468,7 @@ def _run(args) -> int:
             time.sleep(10)
             continue
         try:
-            time.sleep(POLL_SECONDS)
+            time.sleep(poll_s)
         except KeyboardInterrupt:
             if args.autopilot and leave_ok:
                 _leave_open(bridge)      # (0.105.47, J16) a fort left alone is never sealed
