@@ -141,10 +141,10 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     grow there; plots where nothing the fort has grows are said, once."""
     if memory is None:
         return
+    mode_rule(s, cfg, proposals)       # (0.106) farms_on for the bridge: here, since a feature off runs no rule
     plots = farm_plots_live(s)
     if not plots:
         return
-    mode_rule(s, cfg, proposals)                  # (0.106) the bridge's switch follows farms_on
     if memory.farm_crops_player:
         # (0.105.7 review) the player switched autofarm back on: theirs
         return

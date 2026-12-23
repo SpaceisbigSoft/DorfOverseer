@@ -181,6 +181,12 @@ def surplus_meals(s: dict, memory, cfg: dict) -> int:
     return max(0, min(int(conf(cfg, "farms_meals_surplus_max")), over))
 
 
+def meals_cap(memory, cfg: dict) -> int | None:
+    """The surplus the trader may sell; None (no cap): farms off, or none said yet."""
+    v = _read(memory).get("surplus_meals")
+    return v if farms_on(cfg) and isinstance(v, int) and not isinstance(v, bool) else None
+
+
 # --- drink ----------------------------------------------------------------------------------
 
 def brew_plants_low(s: dict, cfg: dict) -> bool:
@@ -189,7 +195,8 @@ def brew_plants_low(s: dict, cfg: dict) -> bool:
     pd = drink_pd(s)
     if not farms_on(cfg) or pd is None or pd >= conf(cfg, "farms_brewable_line"):
         return False
-    if not isinstance(_d(s.get("supplies")).get("brewable_plants"), int):
+    sup = _d(s.get("supplies"))
+    if "supplies" in _d(s.get("_errors")) or None in (_num(sup, "brewable_plants"), _num(sup, "brewable_growths")):
         return False
     return sum(brewable_counts(s)) < _citizens(s)
 
@@ -203,7 +210,7 @@ def brew_rule(s, ctx, proposals, notes) -> None:
     """Drink under farms_brew_line a dwarf and brews waiting with nobody on them: they go
     first, and with the civilians kept in the shelter a still outside it is put in."""
     pd, w = drink_pd(s), _d(s.get("farms_watch"))
-    if pd is None or pd >= conf(ctx.cfg, "farms_brew_line") or not _num(w, "stills"):
+    if not farms_on(ctx.cfg) or pd is None or pd >= conf(ctx.cfg, "farms_brew_line") or not _num(w, "stills"):
         return
     waiting = int(_num(w, "brew_waiting") or 0)
     late = int(_num(w, "brew_not_first") or 0)
@@ -226,7 +233,7 @@ def containers_rule(s, ctx, proposals, notes) -> None:
     from planner_farms import brew_jobs_open, drink_target_per_dwarf
     from planner_industry import CONTAINER_RECIPES, _dry_containers
     pd, sup, st = drink_pd(s), _d(s.get("supplies")), _d(s.get("stocks"))
-    if pd is None or "supplies" in _d(s.get("_errors")) or not isinstance(sup.get("empty_barrels"), int):
+    if not farms_on(ctx.cfg) or pd is None or "supplies" in _d(s.get("_errors")) or not isinstance(sup.get("empty_barrels"), int):
         return
     if any(p.rule == "containers" for p in proposals) or not _num(_d(_d(s.get("buildings")).get("workshops")), "Still"):
         return

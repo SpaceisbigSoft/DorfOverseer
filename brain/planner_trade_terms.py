@@ -283,7 +283,7 @@ def fallback_wants(cfg: dict, wants: list) -> list[dict]:
 
 # --- what to sell -----------------------------------------------------------------------------
 
-def surplus(s: dict, cfg: dict) -> dict:
+def surplus(s: dict, cfg: dict, memory=None) -> dict:
     """{meals, helms, armor, shields}: what the fort can sell besides its
     crafts, over what it keeps; 0 where a count isn't known."""
     out = {"meals": 0, "helms": 0, "armor": 0, "shields": 0}
@@ -292,6 +292,9 @@ def surplus(s: dict, cfg: dict) -> dict:
     meals = [n for n in (_count(st, "prepared_meals"), _count(su, "meal_servings")) if n is not None]
     if conf(cfg, "trade_sell_meals") and citizens and meals:
         over = min(meals) - citizens * int(conf(cfg, "trade_meals_keep_per_dwarf"))
+        from planner_farms_supply import meals_cap          # the farms' own surplus: none in an alarm or a crisis
+        cap = meals_cap(memory, cfg)
+        over = over if cap is None else min(over, cap)
         out["meals"] = max(0, min(int(conf(cfg, "trade_meals_max")), over // 25 * 25))
     gear = _d(_d(s.get("military")).get("gear"))
     duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
@@ -323,7 +326,7 @@ def terms_for(s: dict, cfg: dict, memory) -> dict:
         if w["key"] not in must:
             must.append(w["key"])
     return {"retries": int(conf(cfg, "trade_retries")), "cap": float(conf(cfg, "trade_margin_cap")),
-            **(surplus(s, cfg) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
+            **(surplus(s, cfg, memory) if not _shut(s, memory) else dict.fromkeys(("meals", "helms", "armor", "shields"), 0)),
             "keep_gems": int(conf(cfg, "trade_gems_keep")), "must": must[:12]}
 
 

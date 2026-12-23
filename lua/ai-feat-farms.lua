@@ -29,6 +29,7 @@ SPOTS_MAX = 200          -- tiles of plants, barrels and pots put in the shelter
 SPOT_REACH = 12          -- ... within this many tiles of the still (and a level)
 DANGER_REACH = 30        -- a danger this near the still: it stays out of the shelter
 PICKS_MAX = 4            -- a plot's crop changed at most this often in one season
+TILE_KEY = 'ai-overseer/farms_shelter_tiles'   -- the tiles added to the shelter, in the save
 local KEY = 'ai_feat_farms_state'       -- outlives a reload of this file
 
 local function state()
@@ -134,6 +135,14 @@ local function held_in(u)
     return out
 end
 
+-- Is he kept to a burrow, his own or the alarm's? Can't be read: no.
+local function confined(u)
+    local ok, yes = pcall(function()
+        return #u.burrows > 0 or df.global.plotinfo.alerts.civ_alert_idx ~= 0
+    end)
+    return ok and yes == true
+end
+
 -- One look: who stands on the same tile with the same item in his hands and a
 -- NEW store job each time. A hauler on his way keeps his job and moves.
 function look_hands(dry)
@@ -143,7 +152,7 @@ function look_hands(dry)
     for _, u in ipairs(U.citizens(false, true)) do
         local j = u.job.current_job
         local name = j and store_job(j)
-        local it = name and carried(u, j)
+        local it = name and confined(u) and carried(u, j) or nil
         if it then
             local h = S.hits[u.id]
             local same = h and h.item == it.id and h.x == u.pos.x and h.y == u.pos.y and h.z == u.pos.z
@@ -237,6 +246,23 @@ local function still_spots(b)
     return out
 end
 
+-- Where the dangers stand, or nil when the units can't be read
+-- (ai-util danger_spots says {} then, which would pass for no danger).
+local function dangers()
+    local ok = pcall(function() return #U.units_active() end)
+    if not ok then return nil end
+    local okd, spots = pcall(U.danger_spots)
+    return okd and type(spots) == 'table' and spots or nil
+end
+
+local function any_near(spots, tiles)
+    if not spots then return true end
+    for _, t in ipairs(tiles) do
+        if U.near_danger(spots, t.x, t.y, t.z, DANGER_REACH) ~= false then return true end
+    end
+    return false
+end
+
 -- The brew jobs waiting at the stills go first (DF's "do now"), and with
 -- a.shelter the stills left out of the shelter are put in it, no danger near.
 function brew_now(a)
@@ -244,7 +270,7 @@ function brew_now(a)
     local S = state()
     local out = {ok = true, dry_run = dry or nil, stills = 0, first = 0, already = 0, tiles = 0, near_danger = 0}
     local b = a.shelter == true and shelter() or nil
-    local spots = b and U.danger_spots() or {}
+    local spots = b and dangers() or nil
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
         for _, j in ipairs(w.jobs) do
@@ -257,17 +283,27 @@ function brew_now(a)
             end
         end
         if b and not inside(b, w.centerx, w.centery, w.z) then
-            if U.near_danger(spots, w.centerx, w.centery, w.z, DANGER_REACH) then
+            local tiles, add, have = still_spots(w), {}, {}
+            if any_near(spots, tiles) then            -- every tile, not the still's middle alone
                 out.near_danger = out.near_danger + 1
             else
-                for _, t in ipairs(still_spots(w)) do
+                for _, t in ipairs(S.tiles) do have[t.b .. ',' .. t.x .. ',' .. t.y .. ',' .. t.z] = true end
+                for _, t in ipairs(tiles) do
                     if not inside(b, t.x, t.y, t.z) then
-                        out.tiles = out.tiles + 1
-                        if not dry then
-                            dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), true)
-                            table.insert(S.tiles, t)
+                        table.insert(add, t)
+                        if not dry and not have[b.id .. ',' .. t.x .. ',' .. t.y .. ',' .. t.z] then
+                            table.insert(S.tiles, {b = b.id, x = t.x, y = t.y, z = t.z})
                         end
                     end
+                end
+                -- the list saved first: a tile put in is always known, and taken out again
+                if #add > 0 and not dry and not U.site_put(TILE_KEY, S.tiles) then
+                    out.save_failed = true
+                    add = {}
+                end
+                out.tiles = out.tiles + #add
+                for _, t in ipairs(dry and {} or add) do
+                    dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), true)
                 end
             end
         end
@@ -284,19 +320,16 @@ end
 local function watch_tiles()
     local S = state()
     if #S.tiles == 0 then return end
-    local spots = U.danger_spots()
-    if #spots == 0 then return end
-    local near = false
+    if not any_near(dangers(), S.tiles) then return end
+    local left = {}
     for _, t in ipairs(S.tiles) do
-        if U.near_danger(spots, t.x, t.y, t.z, DANGER_REACH) then near = true break end
+        local b = df.burrow.find(t.b)
+        if b then pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(t.x, t.y, t.z), false) end
+        if b and inside(b, t.x, t.y, t.z) then table.insert(left, t) end      -- tried again at the next look
     end
-    if not near then return end
-    local b = shelter()
-    for _, t in ipairs(b and S.tiles or {}) do
-        dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), false)
-    end
-    S.taken_back = (S.taken_back or 0) + #S.tiles
-    S.tiles = {}
+    S.taken_back = (S.taken_back or 0) + #S.tiles - #left
+    S.tiles = left
+    U.site_put(TILE_KEY, left)
 end
 
 function report()
@@ -344,7 +377,7 @@ end
 
 local function halted()              -- can't be read: taken as halted
     local ok, yes = pcall(function() return reqscript('ai-status').is_halted() end)
-    return not ok or yes == true
+    return not ok or yes ~= false
 end
 
 local function look(gen)
@@ -362,7 +395,7 @@ function start()
     local S = state()
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil) end
     S.gen = S.gen + 1
-    S.hits, S.tiles = {}, {}
+    S.hits, S.tiles = {}, U.site_get(TILE_KEY, {})
     pcall(function() S.off = reqscript('ai-builder').farm_crops_data().hands_off == true end)
     look(S.gen)
 end

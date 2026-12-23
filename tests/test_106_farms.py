@@ -49,8 +49,8 @@ env.df = {plant_raw = {find = function(i) return W.raws[i] end},
   building_type = {FarmPlot = 7, Workshop = 8}, workshop_type = {Still = 3},
   item_type = {[1] = 'SEEDS', [2] = 'PLANT'},
   job_type = {[1] = 'PlantSeeds', [2] = 'StoreItemInBin', [3] = 'CustomReaction', [4] = 'Dig', [5] = 'StoreItemInBarrel'},
-  burrow = {find = function(i) return {name = 'AI recreation'} end},
-  global = {cur_year = 251, cur_year_tick = 10, world = {buildings = {all = {}},
+  burrow = {find = function(i) return {id = i, name = 'AI recreation'} end},
+  global = {cur_year = 251, cur_year_tick = 10, plotinfo = {alerts = {civ_alert_idx = 0}}, world = {buildings = {all = {}},
             items = {other = {SEEDS = {}, PLANT = {}, PLANT_GROWTH = {}, BARREL = {}, TOOL = {}}}}}}
 env.dfhack = {isMapLoaded = function() return true end,
   timeout = function(n, u, f) W.timer = f; return 1 end, timeout_active = function() end,
@@ -65,6 +65,8 @@ env.dfhack = {isMapLoaded = function() return true end,
              setAssignedTile = function(b, p, on) W.assigned[p.x .. ',' .. p.y .. ',' .. p.z] = on or nil end}}
 W.holder, W.units = {}, {}
 local U = {now_tick = function() return df_now() end, site_put = function(k, v) W.site[k] = v; return true end,
+  site_get = function(k, d) return W.site[k] or d end,
+  units_active = function() if W.unread then error('no units') end return {} end,
   citizens = function() return W.units end, name_of = function(u) return 'dwarf ' .. u.id end,
   danger_spots = function() return W.danger end,
   near_danger = function(sp, x, y, z, t) for _, d in ipairs(sp) do
@@ -273,6 +275,23 @@ if LuaRuntime is not None:
         W.feat.look_hands(True)
         assert len(W.ground) == 0
 
+    @test("hands: only a dwarf kept to a burrow or by the alarm; a halt that can't be read is a halt")
+    def _():
+        lua, W = world()
+        u = W.dwarf(1, 501, "stuck")
+        u.burrows = lua.table()
+        W.look(8)
+        assert len(W.ground) == 0
+        W.halted = None
+        W.env.df["global"].plotinfo.alerts.civ_alert_idx = 1
+        W.feat.start()
+        for _i in range(6):
+            W.step[1]()
+            W.timer()
+        assert len(W.ground) == 0
+        W.look(8)
+        assert len(W.ground) == 1
+
     @test("hands: the watch does nothing while the AI is halted, and starts over cleanly")
     def _():
         _lua, W = world()
@@ -307,10 +326,13 @@ if LuaRuntime is not None:
         assert r.ok and r.tiles == 26 and W.assigned["113,143,169"] and not W.assigned["160,143,169"], dict(r)
         assert b.jobs[1].flags.do_now and W.feat.report().brew_not_first is None
         W.danger = _lua.eval("{{x = 125, y = 150, z = 169}}")
-        W.feat.start()                                        # a load forgets them: the shelter is redrawn then
-        assert W.assigned["120,144,169"]
-        W.danger = _lua.table()
-        W.assigned = _lua.table()
+        W.feat.start()                                        # a reload still knows the tiles, and takes them back
+        assert not W.assigned["120,144,169"] and not W.assigned["113,143,169"]
+        W.danger = _lua.eval("{{x = 90, y = 143, z = 169}}")  # 30 from the still's middle, 23 from its plants
+        assert W.feat.brew_now(_lua.table_from({"shelter": True})).near_danger == 1
+        W.danger, W.unread = _lua.table(), True               # the units can't be read: no
+        assert W.feat.brew_now(_lua.table_from({"shelter": True})).tiles == 0
+        W.unread = False
         W.feat.brew_now(_lua.table_from({"shelter": True}))
         W.danger = _lua.eval("{{x = 125, y = 150, z = 169}}")
         W.timer()
@@ -396,6 +418,31 @@ def _():
     s["supplies"]["brewable_plants"], s["supplies"]["brewable_growths"] = 20, 0
     assert F.brew_plants_low(s, PLANNER_CONFIG) and not PF.drink_known_short(s, PLANNER_CONFIG)
     assert not F.brew_plants_low(s, dict(PLANNER_CONFIG, farms_on=False))
+    del s["supplies"]["brewable_growths"]                   # the fruit unread: not "none"
+    assert not F.brew_plants_low(s, PLANNER_CONFIG)
+
+
+@test("farms_on False: a fort with no plots still has the bridge switched off; its rules say nothing")
+def _():
+    s, off = state("254-spring", farms_watch=WATCH), dict(PLANNER_CONFIG, farms_on=False)
+    s["farms"] = {"settle": True}
+    out = []
+    PF._farm_crops_rule(s, Memory(), off, out, [])
+    assert [p.action for p in out] == [{"type": "farms_mode", "on": False}], out
+    out = []
+    F.brew_rule(s, ctx(s, farms_on=False), out, [])
+    F.containers_rule(state("254-autumn"), ctx(s, farms_on=False), out, [])
+    assert not out
+
+
+@test("trade: the meals sold are capped by the farms' surplus, not by an old one once farms is off")
+def _():
+    import planner_trade_terms as TT
+    s, m = state("254-spring"), Memory()
+    free = TT.surplus(s, PLANNER_CONFIG, m)["meals"]
+    m.ext["farms"] = {"surplus_meals": 60}
+    assert free > 50 and TT.surplus(s, PLANNER_CONFIG, m)["meals"] == 50
+    assert TT.surplus(s, dict(PLANNER_CONFIG, farms_on=False), m)["meals"] == free
 
 
 @test("crops: a settled plot is not idle")

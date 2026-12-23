@@ -734,6 +734,7 @@ function farms_report()
         end
     end
     local out = {plots = plots, tiles = tiles, built = built}
+    pcall(function() out.settle = settler(farm_crops_data()) ~= nil end)      -- (0.106) whatever the crops say
     local ok, cr = pcall(crops_report)
     if ok and cr then
         out.crops, out.season = cr.crops, cr.season
@@ -743,7 +744,6 @@ function farms_report()
         out.plots_fallow, out.plots_dead, out.plots_wrong, out.plots_idle =
             cr.plots_fallow, cr.plots_dead, cr.plots_wrong, cr.plots_idle
         out.crops_by_ai = farm_crops_data().ai == true or nil
-        out.settle = settler(farm_crops_data()) ~= nil      -- (0.106)
         -- (r2h6) the plants whose seeds the AI keeps from the cooks (the
         -- bridge's seed_reserve, site data ai-overseer/kitchen-seeds)
         local okb, held = pcall(function()
