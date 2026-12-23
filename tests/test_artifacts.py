@@ -492,7 +492,10 @@ def _():
     need_lua()
     trade = (LUA_DIR / "ai-trade.lua").read_text(encoding="utf-8")
     assert "local function unsellable(item) return not U.item_free(item, HELD_OK) end" in trade
-    assert "and not banned(item) and not is_artifact(item) then" in trade
+    # (0.106) what may be given on the trade screen, and the meals and armour taken to the depot
+    # besides the crafts (tests/test_106_trade.py puts an artifact through both)
+    assert "craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)" in trade
+    assert "return U.item_free(it) and not is_artifact(it) and not banned_now(it) and reachable(it, dep)" in trade
     disp = (LUA_DIR / "ai-disposal.lua").read_text(encoding="utf-8")
     blocked = disp[disp.index("function blocked("):disp.index("local function position(")]
     assert "if f.artifact then return 'artifact' end" in blocked

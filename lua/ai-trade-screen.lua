@@ -8,7 +8,7 @@
 if not PART_LOCALS then qerror('ai-trade-screen is a part of ai-trade; run ai-trade') end
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-trade-screen'] = '0.105.152'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local U, report_units, depot, GOOD_TYPE, is_artifact, goods, trade_screen, perceived, ready, clear = PART_LOCALS.U, PART_LOCALS.report_units, PART_LOCALS.depot, PART_LOCALS.GOOD_TYPE, PART_LOCALS.is_artifact, PART_LOCALS.goods, PART_LOCALS.trade_screen, PART_LOCALS.perceived, PART_LOCALS.ready, PART_LOCALS.clear   -- (r9) the hub's locals
+local U, report_units, depot, GOOD_TYPE, is_artifact, goods, trade_screen, perceived, ready, clear, ban_check = PART_LOCALS.U, PART_LOCALS.report_units, PART_LOCALS.depot, PART_LOCALS.GOOD_TYPE, PART_LOCALS.is_artifact, PART_LOCALS.goods, PART_LOCALS.trade_screen, PART_LOCALS.perceived, PART_LOCALS.ready, PART_LOCALS.clear, PART_LOCALS.ban_check   -- (r9) the hub's locals
 
 -- --- pressing the screen's buttons --------------------------------------------------
 
@@ -302,7 +302,7 @@ local function press_once(name, txt, hold)
     if talk == 'CounterOffer' or trade.counter_offer then
         local mer, extra, value, only_crafts = trade.mer, {}, 0, true
         local F = trade_terms()
-        local banned = F and PART_LOCALS.ban_check()
+        local banned = F and ban_check()
         for i = 0, #trade.goodflag[FORT] - 1 do
             if trade.goodflag[FORT][i].selected and not fort_before[i] then
                 local it = trade.good[FORT][i]
