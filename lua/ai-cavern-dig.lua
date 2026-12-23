@@ -62,9 +62,12 @@ function nobody_on(d)
     return ok and type(by) == 'table' and (tonumber(by.n) or 0) == 0
 end
 
--- the plan's own pieces (levers, hatch, drawbridge) marked to come down; how many
+-- the plan's own pieces (levers, hatch, drawbridge) marked to come down: only a
+-- building whose id is on the way's record (kept at its link); one never linked,
+-- or another in its place (the player's), stays. How many came down.
 function take_down(d)
     local n = 0
+    local ids = {d.lever_id or false, d.bridge_lever_id or false, d.hatch_id or false, d.bridge_id or false}
     local spots = {d.lever or false, d.bridge_lever or false, d.plan.top}
     pcall(function() spots[4] = CW().bridge_spot(d.plan) end)
     local want = {'Trap', 'Trap', 'Hatch', 'Bridge'}
@@ -73,7 +76,7 @@ function take_down(d)
         if type(p) == 'table' then
             pcall(function()
                 local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
-                if b and df.building_type[b:getType()] == want[i] then
+                if b and ids[i] and b.id == ids[i] and df.building_type[b:getType()] == want[i] then
                     dfhack.buildings.deconstruct(b)
                     n = n + 1
                 end

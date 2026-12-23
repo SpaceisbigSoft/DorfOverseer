@@ -52,7 +52,9 @@ E.dfhack.timeout = function(n, unit, fn)
     G.q[G.seq] = {at = G.t + n, fn = fn}
     return G.seq
 end
-E.dfhack.timeout_active = function(id) return G.q[id] and G.q[id].fn or nil end
+E.dfhack.timeout_active = function(id, ...)
+    if select('#', ...) > 0 then G.q[id] = nil end
+    return G.q[id] and G.q[id].fn or nil end
 E.dfhack.units.isGreatDanger = function(u) return u.great == true end
 E.dfhack.units.isInvader = function(u) return u.invader == true end
 E.dfhack.units.isAnimal = function() return false end
@@ -340,9 +342,12 @@ def _():
     acts = lambda spot, i=9: t({"type": "open_entrance", "id": i, "entrance_spot": spot})  # noqa: E731
     a = acts("108,149,170")
     assert E.pin_entrance(a) is None and a.id == 1
-    for spot in ("108,149,171", "110,149,170"):        # another tile of it; the opening's first tile moved two on
+    E.GATES.entrances[1].inside_list = t([_ns["K"](108, 149, 170), _ns["K"](110, 149, 170)])
+    for spot in ("108,149,171", "110,149,170"):        # another tile of it; what was the opening's first tile
         a = acts(spot)
         assert E.pin_entrance(a) is None and a.id == 1, spot
+    # a neighbour two tiles off is not the one that is gone
+    assert E.pin_entrance(acts("112,149,170", 1)).moved
     r = E.pin_entrance(acts("30,30,170", 1))
     assert r.ok is False and r.moved and r.error.startswith("entrance moved") and E.GATES.rescan is True
     r = E.open_entrance(1, False, False, "30,30,170")
@@ -353,6 +358,139 @@ def _():
     F.SWITCH.on = False
     a = t({"type": "place_traps", "entrance_id": 4, "entrance_spot": "30,30,170"})
     assert E.pin_entrance(a) is None and a.entrance_id == 4        # as before
+
+
+# --- the review's cases (Codex, 23 Dec) ----------------------------------------------------
+
+def second_gate(E, G):
+    """Entrance 2: a plain door 60 tiles off, shut by the watcher, a citizen at it."""
+    G.blds[8] = t({"id": 8, "x1": 168, "y1": 149, "x2": 168, "y2": 149, "z": 171, "jobs": t({}),
+                   "door_flags": t({"closed": True, "forbidden": True})})
+    K = _ns["K"]
+    E.GATES.entrances[2] = t({"id": 2, "kind": "surface", "x": 168, "y": 149, "z": 171,
+                              "inside_list": t([K(167, 149, 171)]), "outs": t({K(169, 149, 171): True}),
+                              "equipment": t([t({"id": 8, "kind": "door", "x1": 168, "y1": 149, "x2": 168, "y2": 149,
+                                                 "z": 171})]), "door_spots": t({})})
+    E.GATES.closed[2] = True
+    G.citizens[3] = t({"id": 4, "name": "Other", "pos": t({"x": 169, "y": 149, "z": 171})})
+
+
+@test("two gates asked for in one cycle: one brief opening at a time, each shut again")
+def _():
+    E, G, F = rig()
+    second_gate(E, G)
+    beast(G, 368)
+    assert E.open_entrance(1).ok
+    r = E.open_entrance(2)
+    assert not r.ok and r.waiting and r.busy and G.blds[8].door_flags.forbidden, dict(r)
+    seen = []
+    G.on_tick = lambda _t: seen.append((shut(G), bool(G.blds[8].door_flags.forbidden)))
+    G.advance(1500)
+    assert (True, False) in seen and (False, False) not in seen          # the second had its turn, never both open
+    beast(G, 200)
+    G.advance(40)
+    assert shut(G) and G.blds[8].door_flags.forbidden and E.GATES.closed[1] and E.GATES.closed[2]
+
+
+@test("a beast comes while the split watch holds the pulsed hatch shut: it stays shut and booked")
+def _():
+    E, G, F = rig()
+    G.fault = "never"
+    beast(G, 308)
+    assert E.open_entrance(1).ok
+    for _i in range(400):
+        G.advance(1)
+        if F.ST.split[7] is not None and F.ST.split[7].phase == "shut":
+            break
+    assert shut(G) and F.ST.split[7].phase == "shut" and not E.GATES.closed[1]
+    beast(G, 160)                                       # 52 tiles: nearer than it may be, farther than HOT_NEAR
+    seen = []
+    G.on_tick = lambda _t: seen.append(shut(G))
+    G.advance(600)
+    assert all(seen) and E.GATES.closed[1] and E.GATES.mine[7] and F.ST.pulse is None
+
+
+@test("saved and loaded while the gate is open briefly: shut and booked after the load; not kept in the save: not opened")
+def _():
+    E, G, F = rig()
+    beast(G, 308)
+    assert E.open_entrance(1).ok and not shut(G)
+    F.FEATURE.on_unload()                               # the map unloads: Lua's own memory and timers are gone
+    assert F.ST.pulse is None
+    G.advance(300)
+    assert not shut(G) and not E.GATES.closed[1]         # (nobody shuts it by itself)
+    F.FEATURE.on_load()
+    G.advance(30)
+    assert shut(G) and E.GATES.closed[1] and F.ST.pulse is None
+    G.advance(30)
+    F.FEATURE.on_unload()
+    F.FEATURE.on_load()
+    assert F.ST.pulse is None                            # the promise is kept, nothing left of it
+    # with no map of the entrances yet: at the first report that has one
+    E, G, F = rig()
+    beast(G, 308)
+    assert E.open_entrance(1).ok
+    F.FEATURE.on_unload()
+    E.GATES.scanned = False
+    E.scan = LUA.eval("function() error('no map') end")
+    F.FEATURE.on_load()
+    assert F.ST.pulse is None and not shut(G)
+    E.GATES.scanned = True
+    E.summary()
+    G.advance(30)
+    assert shut(G) and E.GATES.closed[1]
+    E, G, F = rig()
+    beast(G, 308)
+    E.dfhack.persistent.saveSiteData = LUA.eval("function() error('no') end")
+    r = E.open_entrance(1)
+    assert not r.ok and r.waiting and shut(G), dict(r)
+
+
+@test("the AI stopping with a creature it can't read: unknown danger, mapped or not (nothing opened)")
+def _():
+    way = LUA.execute("""local E, src = ...
+        local env = setmetatable({}, {__index = E}); assert(load(src, 'ai-way-out', 't', env))(); return env""",
+                      E0 := rig()[0], module_src("ai-way-out.lua"))
+    for on in (True, False):
+        E, G, F = rig()
+        F.SWITCH.on = on
+        G.units[1] = t({"id": 5, "pos": t({"x": 110, "y": 149, "z": 171})})
+        assert bool(way.cause(E).unknown) == on and bool(E.saved_gates_danger().unknown) == on
+        # and the plain read: a creature with no place could be the beast
+        G.units[1] = t({"id": 5, "civ_id": -1})
+        assert F.raw_nearest(E, E.GATES.entrances[1]) is None
+        G.units[1] = t({"id": 5, "civ_id": 7})
+        assert F.raw_nearest(E, E.GATES.entrances[1]) == float("inf")
+    assert E0 is not None
+    # a way out asked by an old number and the right spot: the nested opening is that entrance's
+    E, G, F = rig()
+    E.reqscript = LUA.eval("function(old, E) return function(n) if n == 'ai-gates' then return E end return old(n) end end")(E.reqscript, E)
+    way = LUA.execute("""local E, src = ...
+        local env = setmetatable({}, {__index = E}); assert(load(src, 'ai-way-out', 't', env))(); return env""",
+                      E, (ROOT / "lua" / "ai-way-out.lua").read_text(encoding="utf-8"))
+    r = way.open_way(9, t({"spot": "108,149,170"}))
+    assert r.ok and r.entrance == 1 and r.via_watcher and not shut(G), dict(r)
+
+
+@test("the player's own: a split piece not on the AI's lever is only looked at; switched off, the split watch ends")
+def _():
+    E, G = _ns["rig"](player=True)
+    F = LUA.execute(TIME, E, (ROOT / "lua" / "ai-feat-gates.lua").read_text(encoding="utf-8"))
+    G.fault = "never"
+    E.summary()
+    G.advance(400)
+    assert not list(G.pulled.values()) and F.ST.cure[7].how == "left_split"
+    E.summary()
+    G.blds[7].door_flags.closed = True
+    G.advance(400)
+    assert not list(G.pulled.values()) and shut(G)
+    E, G, F = rig()
+    G.fault = "never"
+    assert E.open_entrance(1).ok
+    n = len(list(G.pulled.values()))
+    F.switch(t({"split": False}))
+    G.advance(400)
+    assert len(list(G.pulled.values())) == n and F.ST.split[7] is None
 
 
 # --- 5. up a tree -----------------------------------------------------------------------
@@ -387,6 +525,9 @@ def _():
                                "canMarkPlant": lambda p: True})
     E.dfhack.units.isCitizen = lambda u, *a: u is not None and u.id < 10
     assert F.fell_tree(t({"unit_id": 1, "dry_run": True})).ok and not marked
+    G.groups["60,60,172"] = 1702                       # a way down since the report: no felling
+    assert F.fell_tree(t({"unit_id": 1})).waiting and not marked
+    G.groups["60,60,172"] = 0
     r = F.fell_tree(t({"unit_id": 1}))
     assert r.ok and marked == [61] and r.tree.x == 61, dict(r)
     assert F.fell_tree(t({"unit_id": 3})).not_in_tree

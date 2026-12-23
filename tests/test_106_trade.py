@@ -60,8 +60,10 @@ local function vec(list)
     for i, x in ipairs(list) do v[i - 1] = x end
     return setmetatable(v, {__len = function() return #list end})
 end
+local next_id = 0
 local function item(t, value, n, tok, mat)
-    local it = {t = item_type[t], value = value, n = n or 1, token = tok or 'INORGANIC:STONE', mat = mat or 0,
+    next_id = next_id + 1
+    local it = {id = next_id, t = item_type[t], value = value, n = n or 1, token = tok or 'INORGANIC:STONE', mat = mat or 0,
                 flags = {trader = false}, improvements = {}}
     it.getType = function(self) return self.t end
     it.getMaterial = function(self) return self.mat end
@@ -87,7 +89,7 @@ for _, b in ipairs(buys) do
 end
 local each = fort_value // fort_n
 for i = 1, fort_n do table.insert(fort, item('FIGURINE', i == 1 and fort_value - each * (fort_n - 1) or each)) end
-for _, x in ipairs(opts.fort or {}) do table.insert(fort, item(x[1], x[2], 1, x[3], x[4])) end
+for _, x in ipairs(opts.fort or {}) do table.insert(fort, item(x[1], x[2], x[5] or 1, x[3], x[4])) end
 local function flags(n) local f = {}; for i = 1, n do f[i] = {selected = false, contained = false} end; return f end
 local mf, ff = flags(#merch), flags(#fort)
 local saved, presses = {}, {}
@@ -95,7 +97,7 @@ local trade = {open = true, havetalker = 1, stillunloading = 0, counter_offer = 
                mer = {entity = 308, import_value = 5, haggle_fail_count = 0},
                good = {[0] = vec(merch), [1] = vec(fort)}, goodflag = {[0] = vec(mf), [1] = vec(ff)}}
 env.df = {item_type = item_type,
-          talk_line_type = {[0] = 'Greet', [8] = 'Trade', [30] = 'CouldNotFindCounterOffer1'},
+          talk_line_type = {[0] = 'Greet', [8] = 'Trade', [24] = 'CounterOffer', [30] = 'CouldNotFindCounterOffer1'},
           historical_entity = {find = function() return {race = opts.race or 1} end},
           creature_raw = {find = function(r) return {creature_id = r == 2 and 'ELF' or 'DWARF', adultsize = 6000} end},
           global = {world = {items = {other = {}}, buildings = {other = {TRADE_DEPOT = {}}}},
@@ -121,7 +123,11 @@ env.require = function(name)
         for i, f in ipairs(mf) do if f.selected then buy = buy + merch[i].value end end
         for i, f in ipairs(ff) do if f.selected then give = give + fort[i].value end end
         table.insert(presses, give / buy)
-        if give >= buy * needs then
+        if opts.counter and #presses == 1 then
+            -- a counter-offer: the first good of the fort's not ticked is asked for too
+            trade.talkline, trade.counter_offer = 24, true
+            for i, f in ipairs(ff) do if not f.selected then f.selected = true; break end end
+        elseif give >= buy * needs then
             trade.talkline = 8
         else
             trade.talkline = 30; trade.mer.haggle_fail_count = trade.mer.haggle_fail_count + 1
@@ -137,7 +143,8 @@ if not opts.old then
     local fenv = setmetatable({}, {__index = env})
     assert(load(feat_src, 'ai-feat-trade', 't', fenv))()
     feat = fenv
-    if not opts.no_terms then fenv.set_terms({retries = 2, cap = opts.cap or 2.0, must = opts.must or {}, helms = opts.helms}) end
+    if not opts.no_terms then fenv.set_terms({retries = 2, cap = opts.cap or 2.0, must = opts.must or {}, helms = opts.helms, meals = opts.meals,
+                                               keep_gems = opts.keep_gems}) end
 end
 assert(load(trade_src, 'ai-trade', 't', env))()
 return env, presses, feat, ff
@@ -229,6 +236,90 @@ if LuaRuntime:
         assert not offer(d, 1.0, fort=wood, race=2)[0].ok                 # race 2: elves
 
 
+    @test("(review) the goods given stay within the terms: a stack of meals over what is spare, the third helm of two")
+    def _():
+        d = {"bought": [["CLOTH", 1, 100]], "given": 1, "give": 1, "wants": [["CLOTH", 1]]}
+        meals = [["FOOD", 150, "x", 1, 50]]
+        assert offer(d, 1.0, fort=meals, meals=50)[1].traded
+        assert not offer(d, 1.0, fort=meals, meals=25)[0].ok
+        d["bought"] = [["CLOTH", 1, 300]]
+        helms = [["HELM", 130, "INORGANIC:IRON", 0]] * 3
+        assert offer(d, 1.0, fort=helms, helms=3)[1].traded
+        assert not offer(d, 1.0, fort=helms, helms=2)[0].ok
+
+    @test("(review) a counter-offer past the cap, or for a helm, isn't taken; one within it is")
+    def _():
+        d = {"bought": [["CLOTH", 1, 100]], "given": 1, "give": 200, "wants": [["CLOTH", 1]]}
+        opts = {"counter": True, "margin": 1.95}
+        r, p, at, *_ = offer(d, 9, fort=[["FIGURINE", 79, "INORGANIC:STONE", 0]], **opts)
+        assert p.counter and p.counter.accepted is False and not p.traded, dict(p.counter)      # 279 for 100
+        r, p, at, *_ = offer(dict(d, give=150), 1.0, fort=[["HELM", 40, "INORGANIC:IRON", 0]], helms=1,
+                             counter=True, margin=1.4)
+        # the helm refused them; the offer made again without it
+        assert r.tries[1].answer == "CounterOffer" and p.traded and r.given == 1, dict(r)
+        r, p, at, *_ = offer(dict(d, give=150), 1.0, fort=[["FIGURINE", 40, "INORGANIC:STONE", 0]],
+                             counter=True, margin=1.4)
+        assert p.counter.accepted and p.traded, dict(p.counter)
+
+    @test("(review) the purchase filled up counts what is bought already: one anvil asked, one bought")
+    def _():
+        d = {"bought": [["CLOTH", 1, 40], ["CLOTH", 1, 40]], "given": 1, "give": 100, "wants": [["CLOTH", 1]]}
+        r, p, at, *_ = offer(d, 1.0)
+        assert r.ok and len(r.bought) == 1 and r.buy_value == 40, dict(r)
+
+    @test("(review) a bin with one of the mood kit's gems in it stays home whole, whatever is scanned first")
+    def _():
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        d = REFUSED[0]
+        env, *_ = lua.execute(WORLD, module_src("ai-trade.lua"), module_src("ai-feat-trade.lua"), lua.table(), 1, 1,
+                              1, lua.table_from({"keep_gems": 6}))
+        took = lua.execute("""
+            local env = ...
+            local T, D = env.df.item_type, env.dfhack
+            T.SMALLGEM = 40; T[40] = 'SMALLGEM'
+            local function it(id, t, bin) return {id = id, t = t, flags = {in_inventory = bin, on_ground = not bin},
+                getType = function(s) return s.t end, getMaterial = function() return 0 end} end
+            local fig, gem, bin, loose = it(1, T.FIGURINE, true), it(2, 40, true), it(3, T.BIN, false), it(4, T.FIGURINE, false)
+            D.items.getContainer = function(x) return x.flags.in_inventory and bin or nil end
+            D.items.getContainedItems = function(x) return x == bin and {fig, gem} or {} end
+            D.items.getHolderUnit = function() return nil end
+            D.items.getPosition = function() return 1, 1, 1 end
+            D.items.getValue = function() return 10 end
+            env.xyz2pos = function() return {} end
+            D.maps = {canWalkBetween = function() return true end}
+            env.df.global.world.items.other = {FIGURINE = {fig, loose}, SMALLGEM = {gem}}
+            local list = env.PART_LOCALS.goods({}, 100)
+            local ids = {}
+            for _, x in ipairs(list) do ids[#ids + 1] = x.id end
+            return table.concat(ids, ',')""", env)
+        assert took == "4", took                                          # the loose figurine alone
+
+    @test("(review) home_caravan: here while its people are, gone after, no answer when it can't be read")
+    def _():
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        env, *_ = lua.execute(WORLD, module_src("ai-trade.lua"), module_src("ai-feat-trade.lua"), lua.table(), 1, 1,
+                              1, lua.table())
+        got = lua.execute("""
+            local env = ...
+            local units, P = {}, env.df.global.plotinfo
+            env.df.caravan_state.T_trade_state = {[1] = 'Approaching', [2] = 'AtDepot', [3] = 'Leaving'}
+            env.dfhack.units = {isDead = function() return false end, isActive = function() return true end}
+            env.df.global.world.units = {active = units}
+            local function ask() local ok, v = pcall(env.home_caravan); return ok and v or 'unread' end
+            local out = {ask()}
+            P.civ_id = 308
+            out[2] = ask()
+            P.caravans = {{entity = 12, trade_state = 2, flags = {}}, {entity = 308, trade_state = 2, flags = {}}}
+            out[3] = ask()
+            P.caravans[2].trade_state = 3
+            units[1] = {civ_id = 308, flags1 = {merchant = true, inactive = false}, flags2 = {}, flags3 = {}}
+            out[4] = ask()
+            units[1] = nil
+            out[5] = ask()
+            return table.concat(out, ' ')""", env)
+        assert got == "unread gone here here gone", got
+
+
 # ---- 2. the margin learned by civilisation -------------------------------------------------
 
 def reply(m, traded, tries=(), civ=308, **kw):
@@ -291,11 +382,17 @@ def _():
     m.ext["moods"] = {"wants": [{"kind": "leather", "n": 5, "why": "kit"}, {"kind": "bone", "n": 4, "why": "kit"},
                                 {"kind": "raw_glass", "n": 3, "why": "a mood"}, {"kind": "silk", "n": "x"}, None]}
     new = T.lacks(s, CFG, 49, {}, m)
+    assert T.terms_for(s, CFG, m)["must"] == []           # the kit's goods don't lift the cap: no mood waits
+    # as builder moods writes it: the bridge's own keys, the logs at the fort's whole want
+    m.ext["moods"]["wants"].append({"kind": "WOOD", "n": 38, "why": "kept for strange moods"})
+    assert T.asked_wants(m)[-1] == {"key": "WOOD", "count": 5}, T.asked_wants(m)
     keys = [w["key"] for w in new]
     assert keys[:2] == ["SKIN_TANNED", "ROUGH:GLASS"], keys
     assert "FOOD" not in keys and "DRINK" not in keys and "WEAPON:METAL" in keys and "ANVIL" in keys, keys
-    assert keys.index("BAR:STEEL") < keys.index("CLOTH") < keys.index("WEAPON:METAL") < keys.index("WOOD"), keys
-    assert next(w["count"] for w in new if w["key"] == "SKIN_TANNED") == 15      # the larger of the two
+    assert next(w["count"] for w in new if w["key"] == "WOOD") <= 5, new        # the kit's logs; the fort's after metal
+    assert keys.index("BAR:STEEL") < keys.index("CLOTH") < keys.index("WEAPON:METAL") < len(keys) - 1 - keys[::-1].index("WOOD"), keys
+    # the kit's 5 first, the rest at leather's own place: 15 in all, not 20
+    assert [w["count"] for w in new if w["key"] == "SKIN_TANNED"] == [5, 10], new
     hungry = copy.deepcopy(s)
     hungry["stocks"].update(prepared_meals=20, meat=0, fish=0, plants=0, eggs=0, cheese=0)
     assert next(w for w in T.lacks(hungry, CFG, 49, {}, mem()))["key"] == "FOOD"
@@ -329,9 +426,17 @@ def _():
     in_force = {k: v for k, v in a[0].items() if k != "type"}
     assert not run({"depot": True, "caravans": cs, "terms": in_force})
     assert run({"depot": True, "caravans": cs, "terms": dict(in_force, helms=40)})        # more than is spare
+    # switched off: the loader runs none of the feature's rules, so the trade rules take the
+    # terms back themselves, depot or not, and trade nothing by them meanwhile
     off = dict(CFG, trade_on=False)
-    assert run({"depot": True, "caravans": [], "terms": in_force}, off) == [{"type": "trade_terms", "off": True}]
-    assert not run({"depot": True, "caravans": cs, "terms": False}, off)
+    assert not run({"depot": True, "caravans": cs, "terms": in_force}, off)
+    for depot in (True, False):
+        s["trade"], props = {"depot": depot, "caravans": cs, "goods": 30, "terms": in_force}, []
+        _trade_rules(s, off, 100, props, [], None, mem())
+        assert [p.action for p in props] == [{"type": "trade_terms", "off": True}], props
+    s["trade"], props = {"depot": True, "caravans": cs, "goods": 30, "terms": False}, []
+    _trade_rules(s, off, 100, props, [], None, mem())
+    assert any(p.rule == "trade" for p in props) and not any(p.rule == "trade_terms" for p in props)
 
 
 # ---- 4. the migrant calls -------------------------------------------------------------------
@@ -356,7 +461,9 @@ def replay(fort: str, cfg: dict, until=(252, 1)):
              "migration": {"civ": True, "force": "force", "hermit_tool": False, "queued": 0},
              "others_on_map": {}, "date": {"year": y, "tick": d * DAY}}
         if y in came and came[y] <= d < gone.get(y, 0):
-            s["migration"]["caravans"] = [{"entity": 308, "own": True, "state": "AtDepot", "merchants": 3}]
+            s["trade"] = {"home_caravan": "here"}
+        else:
+            s["trade"] = {"home_caravan": "gone"}
         O.note_outside(s, m, cfg)
         props: list = []
         O._drought_rule(s, m, cfg, props, [])
@@ -409,14 +516,29 @@ def _():
     j = MC.calls_journal(m)
     assert j == [{"kind": "migrant_call", "tick": 115 * DAY, "rule": "migrant_call", "outcome": "nobody",
                   "days_after_caravan": 15, "caravan_here": False}] and not MC.calls_journal(m), j
+    o["own_read"] = True
     assert not MC.call_window(o, 140 * DAY, CFG)[0] and MC.call_window(o, 144 * DAY, CFG)[0]
     assert not MC.call_window(o, 230 * DAY + 100 * DAY, dict(CFG, trade_call_tries=1))[0]
     o["last_wave"] = 106 * DAY
+    o["call_log"] = []
+    o["own_read"] = True
     assert MC.call_window(o, 390 * DAY, CFG) == (True, "")
-    # the report's migration part unread: the caravan isn't taken for gone
-    o["own_here"] = True
-    MC.note_calls(o, {"migration": {"error": "x"}}, m, CFG, 400 * DAY)
-    assert o["own_here"] is True and not MC.call_window(o, 400 * DAY, CFG)[0]
+    # (review) ...but two tries since that wave, 28 days apart, and no more till the next caravan
+    o["call_log"] = [{"tick": 390 * DAY, "out": "nobody"}]
+    assert not MC.call_window(o, 400 * DAY, CFG)[0] and MC.call_window(o, 418 * DAY, CFG)[0]
+    o["call_log"].append({"tick": 418 * DAY, "out": "nobody"})
+    assert not MC.call_window(o, 900 * DAY, CFG)[0]
+    # (review) unread, or a report without the answer: the caravan isn't taken for gone, no call on a guess
+    o.update(own_here=True, call_log=[])
+    for bad in ({}, {"trade": {}}, {"trade": {"home_caravan": None}}, {"migration": {"force": "force", "queued": 0}}):
+        MC.note_calls(o, bad, m, CFG, 420 * DAY)
+        assert o["own_here"] is True and not MC.call_window(o, 440 * DAY, CFG)[0], bad
+    MC.note_calls(o, {"trade": {"home_caravan": "gone"}}, m, CFG, 421 * DAY)
+    assert o["own_left"] == 421 * DAY
+    MC.note_calls(o, {}, m, CFG, 440 * DAY)
+    assert not MC.call_window(o, 440 * DAY, CFG)[0]
+    MC.note_calls(o, {"trade": {"home_caravan": "gone"}}, m, CFG, 440 * DAY)
+    assert MC.call_window(o, 440 * DAY, CFG)[0]
 
 
 @test("recovery: A, 251 day 205: no call with the caravan still here, and no Needs you for the calls made too early")
