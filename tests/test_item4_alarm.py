@@ -86,6 +86,20 @@ def siege(s: dict) -> dict:
 
 # --- what raised it in the logs ------------------------------------------------------
 
+
+def usual_timing(fn):
+    """(0.107) This test is about another rule: with the weather's usual timing
+    (alarm_weather_on off; the short one, now the default: tests/test_106_alarm.py)."""
+    def run():
+        PLANNER_CONFIG["alarm_weather_on"] = False
+        try:
+            fn()
+        finally:
+            PLANNER_CONFIG["alarm_weather_on"] = True
+    run.__module__ = fn.__module__
+    return run
+
+
 @test("the causes read from the reasons the run's logs gave (13 Nov: C, F, B)")
 def _():
     c = PA.alarm_cause
@@ -321,6 +335,7 @@ def _():
 
 
 @test("the weather gone weather_lift_hours: the civilians let out; an alarm for enemies meanwhile isn't held by the weather")
+@usual_timing
 def _():
     m = Memory()
     props, _ = plan(fort(weather=CLOUD), m)

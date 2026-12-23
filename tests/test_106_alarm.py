@@ -283,9 +283,9 @@ def _():
     assert not ask(m, 16, hazards=beast) and ask(m, 16, hazards={"berserk": [{"id": 5, "name": "Zasit"}]})
 
 
-@test("the weather keep-in: its 600 s as before; with alarm_weather_on let out soon after the cloud is gone")
+@test("the weather keep-in: let out soon after the cloud is gone (0.107: on); with alarm_weather_on off its 600 s as before")
 def _():
-    assert F.CONFIG["alarm_weather_on"] is False
+    assert F.CONFIG["alarm_weather_on"] is True
     cloud = {"evil_cloud": 50, "material": "rock"}
     calm = {"evil_cloud": 0}
 
@@ -301,7 +301,7 @@ def _():
                 PW.note_keep_in(m, R.abs_tick(s), p.action, True)
                 if p.action == PW.LET_OUT:
                     return w
-    assert out_at(CFG) >= 600
+    assert out_at(dict(CFG, alarm_weather_on=False)) >= 600
     on = dict(CFG, alarm_weather_on=True)
     assert 60 <= out_at(on) <= 100
     assert out_at(on, range(40, 80)) >= 78 + F.CONFIG["alarm_weather_absent_s"], "unread time is not calm time"

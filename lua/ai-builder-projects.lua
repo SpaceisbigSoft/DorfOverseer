@@ -787,6 +787,11 @@ function start_project(params, now, dry_run)
     end
     params.join_steps = nil
     local stairs, why = find_stairs(STAIRS_TO_TRY)
+    -- (0.107 firstyear) the dwarves all away from the stairs (out gathering, in the shelter)
+    if not stairs and params.near_stairs_only ~= true and type(known_stairs) == 'function' then
+        local okk, ks = pcall(known_stairs, data.list)
+        if okk then stairs = ks end
+    end
     if not stairs then return {ok = false, error = why} end
     local reserved = {}
     for _, p in ipairs(open) do table.insert(reserved, p.area) end

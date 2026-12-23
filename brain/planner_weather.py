@@ -150,7 +150,7 @@ def _short(cfg) -> bool:
 
 def _hold(cfg, short: str, usual: str):
     """(0.106) The keep-in's hold in real seconds: `usual`, or with
-    `alarm_weather_on` (off by default) the `short` one: the weather is read
+    `alarm_weather_on` (on since 0.107) the `short` one: the weather is read
     each report, and one that shows no evil weather is a fact, not a silence
     (an unread one never gets here: _weather_rules)."""
     from feature_part import call
