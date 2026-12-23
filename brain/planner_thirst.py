@@ -786,11 +786,13 @@ def _release_held(b: dict, s: dict, now: int) -> set:
     rel = b.get("release")
     if not isinstance(rel, dict):
         return set()
+    from real_hold import hold_s
+    release_s = hold_s(RELEASE_HOLD_S, s, days=3)     # (0.107.2) thirst kills in days
     wall, held = _wall(s), set()
     for k in list(rel):
         v = _d(rel.get(k))
         w, tk = v.get("wall"), v.get("tick")
-        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < RELEASE_HOLD_S
+        in_wall = isinstance(w, (int, float)) and not isinstance(w, bool) and 0 <= wall - w < release_s
         in_game = isinstance(tk, int) and not isinstance(tk, bool) and 0 <= now - tk < RELEASE_HOLD_TICKS
         if not (in_wall or in_game):
             rel.pop(k, None)

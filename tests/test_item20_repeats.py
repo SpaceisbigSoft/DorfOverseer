@@ -96,22 +96,22 @@ def _():
     assert m.refusal_streaks[refusal_key(p)]["n"] == 3, m.refusal_streaks
 
 
-@test("E's doctor while patients wait: a game day, or 10 real minutes in a fast fort (2.5 h: 217 asks -> ~20)")
+@test("E's doctor while patients wait: a game day, or 10 real minutes in a fast fort, 10 game days at most (2.5 h: 217 asks -> ~50)")
 def _():
     p = doctor()
     slow = run(p, fort(), peace(), 530, 1240, {"ok": False, "error": NOBODY, "rejected": True})
     fast = run(p, fort(fps=FPS), peace(), 530, 1240, {"ok": False, "error": NOBODY, "rejected": True})
     assert slow >= 400, slow                    # no fps read: once a game day, as before (item7)
-    assert fast <= 25, fast
+    assert fast <= 60, fast
     # the general back-off's care cap is booked with the record: the wait reads it without the state
     m = peace()
     s = fort(fps=FPS)
     for _ in range(9):
         note_refusal(m, p, {"ok": False, "error": NOBODY}, abs_tick(s), "0.105.114", state=s)
     r = m.refusals[refusal_key(p)]
-    assert r["care_cap"] == FPS * 600 and r["until"] - r["at"] == FPS * 600, r
+    assert r["care_cap"] == 10 * TICKS_PER_DAY and r["until"] - r["at"] == 10 * TICKS_PER_DAY, r
     assert _refused_wait(m, p, abs_tick(s) + 2 * TICKS_PER_DAY, "0.105.114") is not None
-    assert _refused_wait(m, p, abs_tick(s) + FPS * 600 + 1, "0.105.114") is None
+    assert _refused_wait(m, p, abs_tick(s) + 10 * TICKS_PER_DAY + 1, "0.105.114") is None
 
 
 @test("the streak's short caps are the longer of game days and real minutes; the safety steps keep game time")
@@ -119,12 +119,11 @@ def _():
     s = fort(fps=40)
     sq = Proposal("squad_fill", {"type": "squad_fill", "squad_id": 211, "count": 1}, "x", 4)
     assert rs.cap_ticks(sq, {}, CFG) == 7 * TICKS_PER_DAY
-    assert rs.cap_ticks(sq, {}, CFG, s) == 40 * 600          # 20 game days at 40 fps
-    assert rs.cap_ticks(doctor(), {}, CFG, s) == 40 * 600
+    assert rs.cap_ticks(sq, {}, CFG, s) == 10 * TICKS_PER_DAY      # (0.107.2) 10 real minutes: 20 game days at 40 fps, 10 at most
+    assert rs.cap_ticks(doctor(), {}, CFG, s) == 10 * TICKS_PER_DAY
     mood = Proposal("mood_reserve", {"type": "work_order", "recipe": "cloth"}, "x", 3)
     assert rs.cap_ticks(mood, {}, CFG, s) == TICKS_PER_DAY // 2
-    # never past the streak's own longest wait (28 days) in a very fast fort
-    assert rs.cap_ticks(sq, {}, CFG, fort(fps=900)) == 28 * TICKS_PER_DAY
+    assert rs.cap_ticks(sq, {}, CFG, fort(fps=900)) == 10 * TICKS_PER_DAY
     # and the hold reads it: a squad held past its 7 game days in a fast fort
     s, m = fort(fps=40), peace()
     why = "no suitable dwarves could be added (25 candidate(s), 0 tried, 3 open place(s), 10 kept out: 9 a post)"
@@ -132,7 +131,7 @@ def _():
         record([(sq, {"ok": False, "error": why})], s, m, CFG)
     m.refusals.clear()
     assert rs.wait(m, sq, at(s, 7 * TICKS_PER_DAY + 10), abs_tick(s) + 7 * TICKS_PER_DAY + 10, CFG) is not None
-    assert rs.wait(m, sq, at(s, 40 * 600 + 10), abs_tick(s) + 40 * 600 + 10, CFG) is None
+    assert rs.wait(m, sq, at(s, 10 * TICKS_PER_DAY + 10), abs_tick(s) + 10 * TICKS_PER_DAY + 10, CFG) is None
 
 
 @test("a fort-wide no is one family: nobody free for one post holds the others; one post given ends it")

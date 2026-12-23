@@ -35,6 +35,7 @@ import hold_classes as _hc
 from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
 from planner_switch import wall_now
+from real_hold import hold_s
 
 DEFAULTS = {
     "upkeep_on": True,
@@ -237,7 +238,7 @@ def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
     if _thin(a, r):
         most = min(most, float(cfg_of(cfg, "upkeep_noop_first_s")))
     first = max(float(cfg_of(cfg, "upkeep_noop_first_s")), NOOP_FIRST_S.get(a["type"], 0))
-    rec = {"n": n, "at": now, "w": int(wall), "s": int(min(most, first * 2 ** (n - 1)))}
+    rec = {"n": n, "at": now, "w": int(wall), "s": int(hold_s(min(most, first * 2 ** (n - 1)), state))}
     if inputs:
         rec["f"] = inputs
     if a["type"] == "recreation" and r.get("members") != 0:     # someone inside, or unknown
@@ -301,6 +302,8 @@ class Slots:
         self.memory, self.cfg, self.key_of = memory, cfg, key_of
         self.on = on(cfg)
         self.wall = wall_now(state)
+        self.age_s = hold_s(cfg_of(cfg, "upkeep_age_s"), state, days=2, cycles=0)
+        self.overdue_s = hold_s(cfg_of(cfg, "upkeep_overdue_s"), state)
         self.ordinary = self.upkeep = 0
         self.extra = False
         if not self.on:
@@ -328,7 +331,7 @@ class Slots:
         base = sorted(proposals, key=prio)
         if not self.on:
             return base
-        step = max(1.0, float(cfg_of(self.cfg, "upkeep_age_s")))
+        step = max(1.0, self.age_s)
         lanes: dict = {}
         for p in base:
             lanes.setdefault(lane(p), []).append(p)
@@ -354,7 +357,7 @@ class Slots:
         if not full or not self.on:
             return full
         if (limit > 0 and not self.extra
-                and self._wait(p) >= float(cfg_of(self.cfg, "upkeep_overdue_s"))):
+                and self._wait(p) >= self.overdue_s):
             return False
         if not waits:
             return True

@@ -352,6 +352,7 @@ def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
         return {here} if here else set()
     from planner_backoff import repeat_book
     from planner_switch import wall_now
+    from real_hold import hold_s
     book = repeat_book(memory, "cavern_farm")
     spots = [r for r in _l(book.get("refused")) if isinstance(r, dict) and isinstance(r.get("at"), list)]
     now, wall = abs_tick(s), wall_now(s)
@@ -361,7 +362,7 @@ def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
     if here:
         spots = [r for r in spots if tuple(r["at"]) != here]
         spots.append({"at": list(here), "tu": now + CAVERN_FARM_REFUSED_DAYS * TICKS_PER_DAY,
-                      "wu": wall + 60.0 * CAVERN_FARM_REFUSED_MINUTES})
+                      "wu": wall + hold_s(60.0 * CAVERN_FARM_REFUSED_MINUTES, s)})
     book["refused"] = spots[-CAVERN_FARM_REFUSED_KEEP:]
     return {tuple(r["at"]) for r in book["refused"]}
 

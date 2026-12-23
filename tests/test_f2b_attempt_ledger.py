@@ -173,15 +173,15 @@ def _():
     assert held(q, s3, m2)[0], "the same dwarves: still held"
 
 
-@test("real minutes in a fast fort: the first wait is at least 2 real minutes, the backstop an hour")
+@test("real minutes in a fast fort: the first wait is 2 real minutes, the backstop an hour, of at most 3 and 28 game days (0.107.2)")
 def _():
     s, m, p = fort(fps=100), Memory(), shop()
     refuse(p, s, m, 1)
     r = rec_of(m, p)
-    assert r["u"] - r["at"] == max(TICKS_PER_DAY, 100 * 60 * 2)
+    assert r["u"] - r["at"] == 3 * TICKS_PER_DAY
     refuse(p, s, m, 2)
     r = rec_of(m, p)
-    assert r["u"] - r["at"] == max(28 * TICKS_PER_DAY, 100 * 60 * 60), r
+    assert r["u"] - r["at"] == 28 * TICKS_PER_DAY, r
 
 
 @test("ok clears the hold; done and nothing changed three times (record_no_effect) holds; note_no_effect wires it")

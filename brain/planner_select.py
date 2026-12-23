@@ -135,7 +135,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
     # (F2c) the actuators' owners across cycles, and this cycle's users (brain/actuator_claims.py)
     import actuator_claims as ac_
     try:
-        claims = ac_.claims_open(memory, cfg)
+        claims = ac_.claims_open(memory, cfg, count=not state.get("urgent_pace"))
         outranked = ac_.claims_outranked(proposals, claims, cfg)
         from planner_switch import enemy_within
         danger_ = enemy_within(state, cfg.get("switch_emergency_tiles", 12))

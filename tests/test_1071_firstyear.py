@@ -62,7 +62,7 @@ def kinds(ps):
     return [p.action.get("kind") or p.rule for p in ps]
 
 
-@test("a level refused for the moment is asked again in 2 days, however often; 10, 20 and 300 before")
+@test("a level refused for the moment is asked again in 2 days, however often; 3, 4 and 28 without it, 10, 20 and 300 by real minutes alone")
 def _():
     def days(r, cfg):
         m, day, waits = Memory(), 0.0, []
@@ -80,10 +80,17 @@ def _():
         return waits
     for r in (NO_STAIRS, FULL):
         assert days(r, PLANNER_CONFIG) == [2, 2, 2], days(r, PLANNER_CONFIG)
+        # (0.107.2) real minutes end after so many game days at the latest (real_hold)
         old = days(r, dict(PLANNER_CONFIG, firstyear_momentary=False))
+        assert old == [3, 4, 28], old
+        PLANNER_CONFIG["real_hold_days_on"] = False
+        try:
+            old = days(r, dict(PLANNER_CONFIG, firstyear_momentary=False))
+        finally:
+            PLANNER_CONFIG["real_hold_days_on"] = True
         assert old == [10, 20, 300], old
     lasting = {"ok": False, "error": "no safe level found near 1 staircase(s) (z38: water)"}
-    assert days(lasting, PLANNER_CONFIG)[1] >= 16, "a real no still backs off"
+    assert days(lasting, PLANNER_CONFIG) == [3, 4, 28], "a real no still backs off"
     assert not FY.momentary(Proposal("x", {"type": "place_traps"}, "", 3), FULL, PLANNER_CONFIG)
     assert not FY.momentary(Proposal("x", dict(FIRST), "", 3), dict(FULL, ok=None), PLANNER_CONFIG)
 

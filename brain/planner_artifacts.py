@@ -181,8 +181,9 @@ def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None
     days, mins = (ITEM_STREAK_DAYS, ITEM_STREAK_MINUTES) if kind == "streak" else (ITEM_SIDE_DAYS, ITEM_SIDE_MINUTES)
     f = 2 ** min(n - 1, 10) if kind == "streak" else 1     # a side cause: flat (the report says it each cycle)
     from planner_core import TICKS_PER_DAY
+    from real_hold import hold_s
     rec = {"tu": now + int(min(days * f, ITEM_MAX_DAYS) * TICKS_PER_DAY),
-           "wu": wall_now(s) + 60.0 * min(mins * f, ITEM_MAX_MINUTES), "n": n, "k": kind, "why": str(why)[:60],
+           "wu": wall_now(s) + hold_s(60.0 * min(mins * f, ITEM_MAX_MINUTES), s, days=min(max(days * f, 10), ITEM_MAX_DAYS)), "n": n, "k": kind, "why": str(why)[:60],
            "at": now}
     book[k] = rec
     if len(book) > ITEM_KEEP:                        # the ones ended first go, then the oldest
