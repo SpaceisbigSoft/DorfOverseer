@@ -43,7 +43,7 @@ LUA_DIR = ROOT / "lua"
 BASE_REF = "b1fa58f"   # (delivery) the merge39 commit E3 started from, pinned
 
 
-VERSION_RE = re.compile(r"'0\.105\.\d+'")
+VERSION_RE = re.compile(r"'0\.1\d\d\.\d+'")
 
 
 def new(name: str) -> str:

@@ -206,6 +206,21 @@ local function hatch_shut(src)
     return h ~= nil and h.type == 'Hatch' and h.built == true and h.locked == true
 end
 
+-- someone below its hatch: on the stair, or in the caverns with a walk to its foot
+local function left_below(src)
+    local fg = B().walk_group(src.foot.x, src.foot.y, src.foot.z) or 0
+    for _, c in ipairs(W().citizens() or {}) do
+        for _, q in ipairs(src.cells) do
+            if c.x == q.x and c.y == q.y and c.z == q.z then return true end
+        end
+        if fg ~= 0 and B().walk_group(c.x, c.y, c.z) == fg then
+            local t = B().tile_info(c.x, c.y, c.z)
+            if t and t.feature then return true end
+        end
+    end
+    return false
+end
+
 function capped(x, y, z, data)
     for _, src in ipairs(sources(data)) do
         for _, c in ipairs(src.cells) do
@@ -448,13 +463,23 @@ function watch(data)
                 end
                 local near = danger_near(src.foot, CLOSE_TILES)
                 local late = t - o.since >= OPEN_MAX and not citizen_below()
-                if near or late or t < o.since then
+                -- (never on someone halfway up the stair; whoever is still below is let in by the
+                -- branch under this one as soon as the danger is gone)
+                if (near or late or t < o.since) and not on_stair(src) then
                     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
                     if h and h.built and not h.locked and src.kind == 'well' then W().lock(h) end
                     d.open[key], changed = {shut = t, why = near or 'time'}, true
                     res.shut = res.shut + 1
                 end
             end
+        elseif act and switched_on() and left_below(src) and not unsafe(src.foot) then
+            -- shut for a danger with a builder below, the hatch their only way back: the danger is gone
+            local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
+            if h and h.locked and src.kind == 'well' then W().unlock(h) end
+            d.open[key], changed = {since = t, project_id = src.project_id}, true
+            res.reopened = (res.reopened or 0) + 1
+        elseif left_below(src) then
+            res.waiting = (res.waiting or 0) + 1          -- kept on record until they are up
         elseif t - (tonumber(o.shut) or 0) >= REOPEN_AFTER or t < (tonumber(o.shut) or 0) then
             d.open[key], changed = nil, true
         end
@@ -499,15 +524,21 @@ end
 
 function report(data)
     local d, t = load_book(), now()
-    local out = {}
+    local out, seen = {}, false
     if not switched_on() then return out end
+    d.locked = type(d.locked) == 'table' and d.locked or {}      -- the stairs whose hatch stood locked
     for _, src in ipairs(sources(data)) do
         local what, why, r = due_of(src, d, t)
         local o = d.open[src.key]
+        local shut, lost = hatch_shut(src), nil
+        if shut and not d.locked[src.key] then d.locked[src.key], seen = true, true end
+        if d.locked[src.key] and src.hatch and not W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) then lost = true end
         out[#out + 1] = {x = src.foot.x, y = src.foot.y, z = src.foot.z, kind = src.kind, project_id = src.project_id,
+                         hatch_lost = lost,
                          closed = r.done == true and (r.air == 0 or hatch_shut(src)), walls_left = #r.todo + #r.planned, blocked = r.blocked[1], air = r.air > 0 and r.air or nil,
                          due = what, why = (not r.done) and why or (r.air > 0 and not hatch_shut(src) and 'its hatch is not locked (open air beside the stair)') or nil,
                          open = type(o) == 'table' and o.since and true or nil}
     end
+    if seen then save_book(d) end
     return out
 end

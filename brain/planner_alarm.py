@@ -169,8 +169,8 @@ def _facts_off(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_o
     after an enemy dead on the first."""
     if not alert_on or any(p.action == ON for p in proposals):
         return ""
-    from features.f_alarm import facts_over
-    over, why = facts_over(s, memory, cfg)
+    from feature_part import call
+    over, why = call("alarm", "facts_over", (False, ""), s, memory, cfg)
     offs = [p for p in proposals if p.action == OFF]
     if not over:
         return why if offs else ""
@@ -228,8 +228,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
 
 
 def _facts_hold(cfg) -> float:
-    from features.f_alarm import CONFIG, _c as conf
-    return conf(cfg, "alarm_facts_hold_s") if isinstance(cfg, dict) else CONFIG["alarm_facts_hold_s"]
+    from feature_part import call
+    return call("alarm", "_c", _c(cfg, "alarm_off_hold_s"), cfg, "alarm_facts_hold_s")
 
 
 def _reach_ids(s: dict) -> list:
@@ -551,10 +551,11 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
             "tiles of a dwarf, inside the fort, or a new one)")
 
 
-def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
+def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None) -> None:
     """record(): the AI's alarm went up or came down (the game said so).
     wall: the cycle's wall clock (planner_switch.wall_now), for the cavern
-    beast's real-time cooldown (fix148 S1)."""
+    beast's real-time cooldown (fix148 S1). raiser: {id, name} when it is known
+    apart from the reports (0.106: the game's own watch)."""
     if memory is None or not _int(now):
         return
     g = dict(_gov(memory))
@@ -597,8 +598,8 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None) -> None:
     if on:
         g.pop("reach_capped", None)
     memory.alarm_gov = g
-    from features.f_alarm import on_change
-    on_change(memory, now, on, reason, wall)       # (0.106) who raised it, what became of them
+    from feature_part import call
+    call("alarm", "on_change", None, memory, now, on, reason, wall, raiser)       # (0.106) who raised it, what became of them
 
 
 # --- (0.105.48, K16) a snatcher keeps the civilians in ---------------------------------

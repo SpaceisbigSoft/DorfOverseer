@@ -442,6 +442,24 @@ def _():
     hungry = copy.deepcopy(s)
     hungry["stocks"].update(prepared_meals=20, meat=0, fish=0, plants=0, eggs=0, cheese=0)
     assert next(w for w in T.lacks(hungry, CFG, 49, {}, mem()))["key"] == "FOOD"
+    # (cross round) the kit's list, there every cycle, waits for a fort near thirst or hunger;
+    # the shorter first, and food that isn't short after the kit; a mood that waits stays first
+    import planner_mood_kit
+    dry = copy.deepcopy(s)
+    dry["stocks"].update(drink=60)
+    m2 = mem()
+    planner_mood_kit.note_cycle(dry, m2, CFG)
+    assert m2.ext["moods"]["wants"], m2.ext
+    keys = [w["key"] for w in T.lacks(dry, CFG, 49, {}, m2)]
+    assert keys[0] == "DRINK" and len(keys) > 5 and "FOOD" not in keys, keys
+    dry["stocks"].update(prepared_meals=245, meat=0, fish=0, plants=0, eggs=0, cheese=0)      # 5 a dwarf
+    keys = [w["key"] for w in T.lacks(dry, CFG, 49, {}, m2)]
+    assert keys[0] == "DRINK" and keys.index("FOOD") > keys.index("CLOTH:SILK"), keys
+    dry["stocks"].update(prepared_meals=20)
+    assert [w["key"] for w in T.lacks(dry, CFG, 49, {}, m2)][:2] == ["FOOD", "DRINK"]
+    dry["moods"] = {"list": [{"craft": True, "skill": "FORGE_WEAPON", "workshop": None}]}
+    dry["buildings"]["workshops"] = {}
+    assert T.lacks(dry, CFG, 49, {}, m2)[0]["key"] == "ANVIL", T.lacks(dry, CFG, 49, {}, m2)[:3]
     # a count the report doesn't have is no want (the smelter's own list reads them its old way)
     blank = {"stocks": {}, "supplies": {}, "dwarves": {"total": 49}, "buildings": {}}
     left = [w["key"] for w in T.lacks(blank, CFG, 49, {}, mem())]

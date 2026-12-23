@@ -38,15 +38,16 @@ def watch_rule(s, ctx, proposals, notes) -> None:
     if not v:
         return
     on = weres_on(cfg)
-    if (v.get("on") is not False) != on or (on and v.get("armed") is not True):
+    inside = [x for x in _l(v.get("inside")) if isinstance(x, dict)]
+    # (someone walled in needs its timer, switched off or not: it lets them out)
+    if (v.get("on") is not False) != on or ((on or inside) and v.get("armed") is not True):
         proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on},
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
-    inside = [x for x in _l(v.get("inside")) if isinstance(x, dict)]
     if not inside:
         return
-    over = in_danger(phase_now(s)) is False
-    late = any(isinstance(x.get("ticks"), int) and x["ticks"] > _c(cfg, "weres_stay_ticks") + 1200 and not x.get("changed")
+    over = in_danger(phase_now(s)) is False or v.get("danger") is False      # (either one read)
+    late = any(isinstance(x.get("ticks"), int) and x["ticks"] >= _c(cfg, "weres_stay_ticks") and not x.get("changed")
                for x in inside)
     if (late or (over and not watch_alive(s))) and any(not x.get("changed") for x in inside):
         why = "their six days are up" if late else "the full moon is past and the watcher does not answer"

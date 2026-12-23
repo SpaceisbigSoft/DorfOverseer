@@ -12,6 +12,8 @@
 --     on_load = function() end,   -- each map load, and a reload of the file with
 --                                 -- a map loaded; safe to call twice
 --     on_unload = function() end,
+--     ensure = function() end,    -- optional: its timers looked at every DOG_FRAMES,
+--                                 -- started again when dead; throws when it can't
 --   }
 -- A name in FEATURE_NAMES with no file is fine. A broken file, or one that
 -- takes a name another has, is left out whole and reported (`version`'s
@@ -23,7 +25,7 @@
 -- here is the bridge's. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-features is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.105.152'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.106.0'   -- bumped with BRIDGE_VERSION
 
 FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',
@@ -103,7 +105,7 @@ local function feature_fault(name, F, owner)
     for _, k in ipairs(TABLES) do
         if F[k] ~= nil and type(F[k]) ~= 'table' then return k .. ' is not a table' end
     end
-    for _, k in ipairs({'on_load', 'on_unload'}) do
+    for _, k in ipairs({'on_load', 'on_unload', 'ensure'}) do
         if F[k] ~= nil and type(F[k]) ~= 'function' then return k .. ' is not a function' end
     end
     for _, k in ipairs({'actions', 'sections'}) do
@@ -224,18 +226,20 @@ end
 -- on_load and on_unload
 ---------------------------------------------------------------------------
 
-local function feature_off(name)
+-- reason: 'removed' (the map is still loaded and the file gone or broken: nobody
+-- watches what it left in the game), 'replaced' (a newer load takes over) or 'map' (unloaded).
+local function feature_off(name, reason)
     local on = FEATURE_ON[name]
     FEATURE_ON[name] = nil
     if not (on and on.feature.on_unload) then return end
     -- one that throws is reported; the new on_load is still called (it must be
     -- safe to call twice, and else a mended file could never take over)
-    local ok, err = pcall(on.feature.on_unload)
+    local ok, err = pcall(on.feature.on_unload, reason)
     FEATURE_UNLOAD_ERRORS[name] = not ok and short(err) or nil
 end
 
 function features_unload()
-    for _, name in ipairs(sorted_keys(FEATURE_ON)) do feature_off(name) end
+    for _, name in ipairs(sorted_keys(FEATURE_ON)) do feature_off(name, 'map') end
 end
 
 -- Every feature's on_load called once for the loaded map: after each command
@@ -252,7 +256,7 @@ function features_sync()
             have[f.name] = true
             local on = FEATURE_ON[f.name]
             if not on or on.feature ~= f.feature or (on.error and math.abs(now - on.at) >= FEATURE_RETRY_S) then
-                feature_off(f.name)
+                feature_off(f.name, 'replaced')
                 on = {feature = f.feature, at = now}
                 FEATURE_ON[f.name] = on
                 if f.feature.on_load then
@@ -262,14 +266,57 @@ function features_sync()
             end
         end
         for _, name in ipairs(sorted_keys(FEATURE_ON)) do
-            if not have[name] then feature_off(name) end
+            if not have[name] then feature_off(name, 'removed') end
         end
     end)
     FEATURES_BUSY = nil
+    pcall(features_dog)
+end
+
+-- (0.106 cross round) The watchdog: a frame timer of the bridge's own while a map
+-- is loaded, needing no bridge call and no feature. Each beat: the loaded
+-- features' `ensure`, then ai-werecells' vault_rescue (whoever is walled in is let out in
+-- time even when ai-feat-weres is gone or broken). It books its next beat
+-- before anything else; where that fails, the next bridge command or state change
+-- (a pause, a menu) starts it again (features_dog).
+DOG_FRAMES = 300
+FEATURE_DOG = FEATURE_DOG or {}         -- {timer, token}
+
+function features_dog()
+    local D = FEATURE_DOG
+    if not dfhack.timeout or not in_fort() then return end
+    if D.timer then
+        if type(dfhack.timeout_active) ~= 'function' then return end
+        local ok, on = pcall(dfhack.timeout_active, D.timer)
+        if ok and on then return end
+    end
+    local token = {}
+    D.token = token
+    local ok, id = pcall(dfhack.timeout, DOG_FRAMES, 'frames', function()
+        if FEATURE_DOG.token ~= token then return end      -- another was started since
+        FEATURE_DOG.timer = nil
+        features_dog()
+        features_dog_beat()
+    end)
+    D.timer = ok and id or nil
+end
+
+function features_dog_beat()
+    if not in_fort() then return end
+    for _, name in ipairs(sorted_keys(FEATURE_ON)) do
+        local on = FEATURE_ON[name]
+        if on.feature.ensure then            -- (after a failed on_load too: no bridge call may come to try it again)
+            local ok, err = pcall(on.feature.ensure)
+            on.ensure_error = not ok and short(err) or nil
+        end
+    end
+    local ok, err = pcall(function() reqscript('ai-werecells').vault_rescue() end)
+    FEATURE_DOG.error = not ok and short(err) or nil
 end
 
 if dfhack.onStateChange then
     dfhack.onStateChange['ai-bridge-features'] = function(sc)
+        if sc ~= SC_MAP_UNLOADED then pcall(features_dog) end
         if sc == SC_MAP_UNLOADED then features_unload() end
         if sc == SC_MAP_LOADED and dfhack.timeout then     -- a few frames on, the map settled
             pcall(dfhack.timeout, 10, 'frames', function() features_sync() end)
@@ -294,13 +341,14 @@ end
 function features_section()
     local bad = {}
     for _, name in ipairs(sorted_keys(FEATURE_ON)) do
-        if FEATURE_ON[name].error then table.insert(bad, {name = name, error = FEATURE_ON[name].error}) end
+        local err = FEATURE_ON[name].error or FEATURE_ON[name].ensure_error
+        if err then table.insert(bad, {name = name, error = err}) end
     end
     local left = {}
     for _, name in ipairs(sorted_keys(FEATURE_UNLOAD_ERRORS)) do
         table.insert(left, {name = name, error = FEATURE_UNLOAD_ERRORS[name]})
     end
-    return {loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad, unload_errors = left}
+    return {loaded = feature_names(), failed = FEATURES_FAILED, load_errors = bad, unload_errors = left, watchdog_error = FEATURE_DOG.error}
 end
 
 SECTIONS.stale_parts, SECTIONS.features = stale_parts_section, features_section

@@ -737,6 +737,128 @@ def _():
     assert "watch" in ll(w.WS.report().todo)
 
 
+@test("(lupa) breached, its door not built yet, a beast comes: the seal and the shut raise the linked drawbridge (it "
+      "was not even read: only the hatch shut); it counts held (no plug); lowered again for the door's builder once "
+      "nothing is near and no seal is on")
+def _():
+    for door in (False, None):                       # being built, not placed
+        ST, L, w, plug, hatch = G1.plug_world(door_built=door)
+        br = w.mk("Bridge", 9, 10, 5)
+        lv2 = w.mk("Trap", 12, 12, 20, ST.T(L, {"trap_type": "Lever"}))
+        w.site[G1.SITE].bridge_lever = ST.T(L, {"x": 12, "y": 12, "z": 20})
+        w.links[br.id] = ST.T(L, [lv2.id])
+        br.gate_flags.raised = False
+        hatch.door_flags.closed = False
+        st = w.env.status(w.site[G1.SITE])
+        assert st.state == ("door" if door is None else "door_building") and st.bridge_linked is True, st.state
+        assert st.gate == "open" and plug.held(st) is True
+        r = w.env.shut_bridge(False, "all caverns")
+        assert r.raised == 1 and br.gate_flags.raised is True, dict(r)
+        br.gate_flags.raised = False
+        assert w.env.set_gate(False, "a danger", False).ok and br.gate_flags.raised is True \
+            and hatch.door_flags.closed is True
+    # back to the door
+    ST, L, w, plug, hatch = G1.plug_world(door_built=False)
+    br = w.mk("Bridge", 9, 10, 5)
+    lv2 = w.mk("Trap", 12, 12, 20, ST.T(L, {"trap_type": "Lever"}))
+    w.site[G1.SITE].bridge_lever = ST.T(L, {"x": 12, "y": 12, "z": 20})
+    w.links[br.id] = ST.T(L, [lv2.id])
+    br.gate_flags.raised = True
+    L.globals().SEALED = True
+    mod = L.execute("local src, W = ... local e = setmetatable({}, {__index = W.env}) "
+                    "e.reqscript = function(n) if n == 'ai-cavern-way' then return W.env end return W.env.reqscript(n) end "
+                    "assert(load(src, 'ways', 't', e))() return e", lua_src("ai-cavern-ways.lua"), w)
+    L.eval("function(W, m) local real = W.env.reqscript W.env.reqscript = function(n) if n == 'ai-cavern-ways' then "
+           "return m end if n == 'ai-threats' then return {load_state = function() return {sealed = SEALED and {a = {}} "
+           "or {}} end} end return real(n) end end")(w, mod)
+    w.lure = L.eval("{great_beasts = function() return {} end, held_open = function() return {} end}")
+    r = w.env.build_step(ST.T(L, {}), False)
+    assert r.ok is False and "sealed" in r.error and br.gate_flags.raised is True, dict(r)
+    L.globals().SEALED = False
+    r = w.env.build_step(ST.T(L, {}), False)
+    assert r.ok and r.stage == "open_for_door" and br.gate_flags.raised is False, dict(r)
+    # the brain: asked when nothing is near, never with a danger at it
+    way = dict(G1.C_WAY, state="door_building")
+    p, _n = run(G1.state(way))
+    assert [x.action for x in p] == [{"type": "cavern_way", "step": "build"}], p
+    p, n = run(G1.state(dict(way, dangers=[{"id": 7, "name": "a troll", "d": 9}])))
+    assert not p and any("door waits behind" in x for x in n), (p, n)
+
+
+@test("(lupa) a builder below when a danger comes: the hatch locks (not with them on the stair), and is unlocked as soon "
+      "as the danger is gone, not after the 2 days' rest and not never")
+def _():
+    L, w = e_world()
+    data = w.B.load_projects()
+    w.F.step(None, False)
+    hatch = w.bld["134,131,143"]
+    w.cits = T(L, [{"id": 1, "name": "Urist", "x": 134, "y": 131, "z": 140}])
+    w.dangers = T(L, [{"name": "a troll", "x": 140, "y": 131, "z": 137}])
+    w.F.watch(data)
+    assert hatch.locked is False
+    w.cits = T(L, [{"id": 1, "name": "Urist", "x": 133, "y": 131, "z": 137}])
+    assert w.F.watch(data).shut == 1 and hatch.locked is True
+    w.now = w.now + 5 * 1200                             # the danger stays: shut, still on record
+    w.F.watch(data)
+    assert hatch.locked is True and w.F.active() is True
+    w.dangers = T(L, [])
+    w.halted = True
+    w.F.watch(data)
+    assert hatch.locked is True
+    w.halted = False
+    assert w.F.watch(data).reopened == 1 and hatch.locked is False and w.F.holding_open(26) is True
+    # the rescue finds the same way back: the hatch unlocked, no second stair dug
+    hatch.locked = True
+    r = w.WS.rescue(133, 131, 137, 26, False)
+    assert r.ok and r.unlocked == 1 and hatch.locked is False, dict(r)
+
+
+@test("(lupa) the survey is finished in slices however far apart the reports are (every ~1,300 ticks: it was thrown "
+      "away each time, so the breach was never asked)")
+def _():
+    L, w = e_world()
+    d = way_rec(L, w)
+    done = False
+    clock = L.eval("function() local t = 0 os.clock = function() t = t + 0.01 return t end end")
+    clock()
+    for i in range(1, 400):
+        w.now = w.now + 1330
+        if w.C.advance(d, 1.0):
+            done = True
+            break
+    assert done and i > 3, i
+    assert w.C.verdict(d).complete is True
+
+
+@test("(lupa) a new rescue stair goes down clear of the well's drop where the rock allows (walls alone shut it then); a "
+      "hatch once locked and then gone is said and counts open")
+def _():
+    L, w = e_world()
+    w.list[1].rescue = None
+    for z in range(137, 143):
+        w.set(134, 131, z, "WALL")
+        w.groups[w.k(134, 131, z)] = None
+    w.set(134, 131, 137, "FLOOR", True)
+    w.groups["134,131,137"] = 5
+    for x in (134, 135):                                  # both columns beside the bottom step reach the floor
+        w.set(x, 131, 138 if x == 134 else 137, "WALL" if x == 134 else "EMPTY", x == 135)
+    w.set(133, 131, 137, "WALL")
+    w.set(132, 131, 137, "FLOOR", True)
+    w.groups["132,131,137"] = 5
+    for y in (130, 132):
+        w.set(134, y, 137, "WALL")
+        w.set(133, y, 137, "FLOOR", True)
+    plan = w.WS.rescue_plan(w.list[1], 5)
+    assert plan.foot.x == 133 and plan.air == 0 and plan.cells[1].key == "j", (plan.foot.x, plan.air)
+    L, w = e_world()
+    w.env_t = T(L, {"material": "CONSTRUCTION"})
+    wall_all(w)
+    assert ll(w.F.report())[0].closed is True
+    w.bld["134,131,143"] = None
+    row = ll(w.F.report())[0]
+    assert row.hatch_lost is True and row.closed is False and w.F.capped(134, 131, 140) is False
+
+
 @test("the Lua files compile and stay under 60,000 bytes; the feature file names its section and action")
 def _():
     if LuaRuntime is None:
@@ -749,7 +871,7 @@ def _():
         assert chk(src) is None, (n, chk(src))
         assert len(src.encode()) < 60_000, n
     src = lua_src("ai-feat-caverns.lua")
-    assert "PART_VERSION = '0.105.152'" in src and "caverns_switches" in src and "pulse = {'caverns'}" in src
+    assert "PART_VERSION = '" in src and "caverns_switches" in src and "pulse = {'caverns'}" in src
 
 
 if __name__ == "__main__":

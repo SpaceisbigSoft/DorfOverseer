@@ -156,6 +156,9 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
     # (0.106 caverns) the stairs' feet not walled yet, and why
     for f in _l(ws.get("feet")):
         f = _d(f)
+        if f.get("hatch_lost"):
+            notes.append(f"cavern well {f.get('project_id')}: the locked hatch over its rescue stair (foot x{f.get('x')} "
+                         f"y{f.get('y')}) is gone: something broke it, or it was taken down; it is set again")
         if not f.get("closed") and f.get("why"):
             b, z = _d(f.get("blocked")), f.get("z")
             el = z + off if isinstance(z, int) else "?"

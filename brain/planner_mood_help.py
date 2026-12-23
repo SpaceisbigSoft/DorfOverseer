@@ -307,6 +307,8 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
     if memory is None:
         return
     import planner_mood_kit as MK
+    from planner_moods import note_reserve_order
+    note_reserve_order(p, r, state, memory)
     a = _d(getattr(p, "action", None))
     if MK.on() and getattr(p, "rule", "") == "mood" and not a.get("dry_run"):
         # (0.105.152 moods) the best animal refused: not asked again till the herd changes; the

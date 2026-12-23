@@ -401,5 +401,41 @@ def _():
         assert (LUA_DIR / f"{n}.lua").stat().st_size <= 58_000, n
 
 
+@test("(cross) the watchdog: its own frame timer, one at a time, calls each feature's ensure and vault_rescue with no bridge call; "
+      "a feature gone or broken leaves the rescue running; a failed booking is started again by the next event")
+def _():
+    text = A.replace("  on_load =", "  ensure = function() table.insert(G.log, 'ensure') if G.bad then error('no timer') end end,\n  on_load =")
+    g = Game(upkeep=text)
+    g.L.execute("local G = ...; G.fakes['ai-werecells'] = {vault_rescue = function() table.insert(G.log, 'rescue') end}; "
+                "G.dfhack.timeout_active = function(id) return G.timers[id] and true or nil end", g.G)
+    g.L.execute("""local G = ...; G.tick = function()      -- every booked timer fired once
+        local due = G.timers; G.timers = {}; for _, f in pairs(due) do f() end end""", g.G)
+    g.act(type="dummy_act")
+    g.log()
+    for _i in range(3):
+        g.G.tick()
+        assert g.log() == ["ensure", "rescue"], _i
+    g.G.bad = True
+    g.G.tick()
+    assert "rescue" in g.log() and "no timer" in g.M.features_section().load_errors[1].error
+    # an update that does not load: the feature is off, the rescue goes on
+    g.write("upkeep", "error('half')", mtime=2)
+    g.act(type="other")
+    assert g.log() == ["upkeep off"]
+    g.G.tick()
+    assert g.log() == ["rescue"]
+    # the booking fails once: the next pause or menu starts it again
+    g.L.execute("local G = ...; G.keep = G.dfhack.timeout; G.dfhack.timeout = function() return nil end", g.G)
+    g.G.tick()
+    g.G.tick()
+    assert g.log() == ["rescue"]
+    g.L.execute("local G = ...; G.dfhack.timeout = G.keep; G.dfhack.onStateChange['ai-bridge-features'](99)", g.G)
+    g.G.tick()
+    assert g.log() == ["rescue"]
+    g.G.map = False
+    g.G.tick()
+    assert g.log() == []
+
+
 if __name__ == "__main__":
     finish()

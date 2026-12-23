@@ -220,23 +220,26 @@ def lacks(s: dict, cfg: dict, citizens: int, traits: dict, memory) -> list[dict]
         if have is not None:
             want(key, line - have)
 
-    for w in mood_trade_wants(s) + asked_wants(memory):
+    for w in mood_trade_wants(s):                    # a mood that waits now: a life
         want(w["key"], w["count"])
     food = (sum(int(st.get(k) or 0) for k in ("prepared_meals", "meat", "fish", "cheese", "eggs", "plants"))
             if "prepared_meals" in st else None)
     drink = _count(st, "drink")
 
-    def eat() -> None:
-        short("FOOD", citizens * conf(cfg, "trade_food_short_per_dwarf"), food)
-        short("DRINK", citizens * conf(cfg, "trade_drink_short_per_dwarf"), drink)
-
-    if (food is not None and food < 4 * citizens) or (drink is not None and drink < 4 * citizens):
-        eat()                                        # hunger or thirst near: before the mood kit
+    meals = [("DRINK", citizens * conf(cfg, "trade_drink_short_per_dwarf"), drink),
+             ("FOOD", citizens * conf(cfg, "trade_food_short_per_dwarf"), food)]
+    # hunger or thirst near: what is short, the shorter first, before the mood kit (asked_wants:
+    # planner_mood_kit fills it every cycle, mood or none) and before what isn't
+    for key, line, have in sorted((m for m in meals if m[2] is not None and m[2] < 4 * citizens), key=lambda m: m[2]):
+        want(key, line - have)
+    for w in asked_wants(memory):
+        want(w["key"], w["count"])
     for w in reserve_trade_wants(s, cfg):
         if w["key"] != "SEEDS":
             # the kit's leather and logs only; the fort's own come at their places below
             want(w["key"], min(w["count"], KIT_MAX) if w["key"] in ("SKIN_TANNED", "WOOD") else w["count"])
-    eat()
+    for key, line, have in reversed(meals):
+        short(key, line, have)
     for key, n in metal_trade_wants(s, cfg, traits):
         want(key, n)
     short("CLOTH", max(cfg["cloth_min"], citizens * cfg["cloth_per_dwarf"]), _count(st, "cloth"))

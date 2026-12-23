@@ -225,7 +225,7 @@ def _fates(up: dict) -> str:
     return ", ".join(rows[:4]) + (f" and {len(rows) - 4} more" if len(rows) > 4 else "")
 
 
-def on_change(memory, now: int, on: bool, reason: str, wall=None) -> None:
+def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -> None:
     """The AI's alarm went up or came down (planner_alarm.note_alarm_change)."""
     if memory is None:
         return
@@ -244,6 +244,8 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None) -> None:
         [] if cause == "reach" else [r for r in named + reach if r["name"] != "?" and r["name"] in str(reason or "")]
     if cause != "reach" and not by:
         reach = []                           # raised for something no id stands for: never over on facts
+    if raiser:                               # the reports may never have listed it
+        by = [next((r for r in named + reach if r["id"] == raiser["id"]), raiser)] + by
     _add(up, by + reach)
     up["raiser"] = bool(up["foes"])          # an enemy that only came later is no raiser (a fire's alarm)
     e["up"] = up
