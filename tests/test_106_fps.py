@@ -318,6 +318,22 @@ def _():
         assert util._PACE["marks"] == []
 
 
+def by_seconds(cases):
+    for name, fn in cases.items():
+        days = []
+        for speed in (100.0, 300.0, 500.0):
+            m = Memory()
+            got = play(speed, 400, lambda t, w: fn(t, w, speed))
+            days.append(got.index(True))
+        assert days[0] > 3 and len(set(days)) == 1, (name, days)
+        old = []
+        for speed in (100.0, 300.0):                                   # the pace not kept: as the old code
+            m = Memory()
+            got = play(speed, 400, lambda t, w: fn(t, w, speed), cap=100)
+            old.append(got.index(True) if True in got else None)
+        assert old[0] == days[0] and old[1] != old[0], (name, old)
+
+
 @test("the converted holds let go on the same game day at 100, 300 and 500")
 def _():
     import planner_beast_commit as BC
@@ -340,19 +356,19 @@ def _():
         "station": lambda t, w, v: BC.station_due(st(t, w, v), h, {"id": 7}, {"x": 1, "y": 2, "z": 3}, CFG),
         "care": lambda t, w, v: t >= care_cap_ticks(st(t, w, v), DAY),
     }
+    # (0.107.2) no longer than so many game days: at 300 the same, at 500 the three looks at the fort may take one more
+    now_ = {}
     for name, fn in cases.items():
-        days = []
         for speed in (100.0, 300.0, 500.0):
             m = Memory()
-            got = play(speed, 400, lambda t, w: fn(t, w, speed))
-            days.append(got.index(True))
-        assert days[0] > 3 and len(set(days)) == 1, (name, days)
-        old = []
-        for speed in (100.0, 300.0):                                   # the pace not kept: as the old code
-            m = Memory()
-            got = play(speed, 400, lambda t, w: fn(t, w, speed), cap=100)
-            old.append(got.index(True) if True in got else None)
-        assert old[0] == days[0] and old[1] != old[0], (name, old)
+            now_.setdefault(name, []).append(play(speed, 400, lambda t, w: fn(t, w, speed)).index(True))
+    assert all(a == b <= c <= b + 1 for a, b, c in now_.values()), now_
+    assert now_["shaft beast"][0] > 100 > now_["care"][0] and max(now_["care"]) == 10, now_
+    CFG["real_hold_days_on"] = False                                   # by the seconds alone
+    try:
+        by_seconds(cases)
+    finally:
+        CFG["real_hold_days_on"] = True
 
 
 @test("an older save loaded: what was played since does not count; fps_on off: the plain clock at once; a survey's hours are real")
@@ -399,6 +415,7 @@ def _():
     import planner_weather as WE
     from planner_switch import Switch
     m = Memory()
+    long = dict(CFG, alarm_weather_on=False)        # (its short hold, 60 s, is under the Switch's own 120: real)
 
     def st(t, w, **kw):
         return {"date": {"year": 0, "tick": t}, "wall_time": w, **kw}
@@ -407,7 +424,7 @@ def _():
         if t == 0:
             m.switches = {"weather_burrow": {"on": True, "at": T0, "c": 0, "by": "rule"}, "_cycle": {"n": 0}}
         m.switches["_cycle"]["n"] += 1
-        return WE._burrow_switch(st(t, w), m, CFG, False, []).state is False
+        return WE._burrow_switch(st(t, w), m, long, False, []).state is False
 
     def rehold(t, w):
         m.switches = {"alarm": {"on": False, "at": T0, "c": 0, "by": "rule"}}
@@ -527,14 +544,60 @@ def _():
 
 @test("the shaft guard's Switch: the same game day, but never under the Switch's own 120 real seconds")
 def _():
-    from planner_shaft_guard import SHAFT_GUARD_HOLD_S as H
+    from planner_shaft_guard import shaft_switches
+
+    def opens(speed, fps):
+        m = Memory()
+        m.switches = {"shaft_guard:7": {"on": True, "at": T0, "c": 0, "by": "rule", "t": 0}, "_cycle": {"n": 9}}
+        return play(speed, 200, lambda t, w: not shaft_switches(
+            {"date": {"year": 0, "tick": t}, "wall_time": w, "perf": {"fps": fps}}, m,
+            [{"project_id": 7, "gate": "closed"}], {}, CFG)[7].held).index(True)
+    assert [opens(v, None) for v in (100.0, 300.0, 1000.0)] == [75, 75, 100]       # its seconds; 120 s at 1000 a second
+    # (0.107.2) ten game days at most, and never under those 120 s: 10 days at 100, 30 at 300
+    assert [opens(v, v) for v in (100.0, 300.0)] == [10, 30]
+
+
+@test("a hold in game days: the same at 100 and at a raised cap, the speed changing meanwhile; 100 is 0.107's to the second")
+def _():
+    from real_hold import LOOK_LEAST_S, as_written, hold_s, switch_hold_s
+    s = lambda v: {"perf": {"fps": v}}  # noqa: E731
+    assert hold_s(600, s(100)) == hold_s(600, s(100)).paced == 120
+    util.pace_note(T0, 0, 100)
+    util.pace_note(T0 + 40, 4000, 300)                                  # 3.3 days at 100...
+    util.pace_note(T0 + 60, 10000, 300)                                 # ...then 5 more at 300
+    h = hold_s(600, s(300))
+    assert h == 40 and h.paced == 120                                   # ten days, not 200 s
+    for ticks in (None, 10000):                                         # (8.3 of them gone: 60 s of real time are over 40)
+        assert h.on(T0, T0 + 60, ticks) and abs(h.left_since(T0, T0 + 60, ticks) - 2000 / 300) < 0.1, ticks
+    assert not h.on(T0, T0 + 60, 12000) and not h.on(T0 + 61, T0 + 60)
+    assert switch_hold_s(600, s(300)) == 120                            # a flip: real seconds
+    assert hold_s(600, s(1000), days=1) == 3 * LOOK_LEAST_S             # three looks at the fort
+    w = as_written(130, 30)
+    assert abs(w.left_since(T0, T0 + 50) - (130 - 70)) < 0.1 and as_written(65, 60).left_since(T0, T0 + 50) == 10
+    CFG["fps_on"] = False
+    try:
+        assert w.left_since(T0, T0 + 50) == 80
+    finally:
+        CFG["fps_on"] = True
+
+
+@test("the limit's waits age by game days at a raised cap, once; a request that changed nothing is held as long")
+def _():
+    import planner_upkeep as UP
+    def st(t, w, v):
+        return {"date": {"year": 0, "tick": t}, "wall_time": w, "perf": {"fps": v}}
+    p = planner.Proposal("cheap", {"type": "kitchen_cheap", "keep": 1}, "", 6)
     out = []
-    for speed in (100.0, 300.0):
-        got = play(speed, 200, lambda t, w: w - T0 >= util.paced_hold(H, T0, w, 120))
-        out.append(got.index(True))
-    assert out == [75, 75], out
-    got = play(1000.0, 200, lambda t, w: w - T0 >= util.paced_hold(H, T0, w, 120))
-    assert got.index(True) == 100                                       # 120 s at 1000 ticks a second
+    for v in (100.0, 300.0):
+        util.pace_reset()
+        util.pace_note(T0, 0, v)
+        sl = UP.Slots(Memory(), st(0, T0, v), CFG, str)
+        m = Memory()
+        UP.book(m)["noop"][UP.request_key(p.action)] = {
+            "n": 1, "at": 0, "w": int(T0), "s": int(UP.hold_s(600, st(0, T0, v)).paced), "f": UP._inputs(p.action, st(0, T0, v))}
+        held = play(v, 40, lambda t, w: UP.noop_held(m, p, st(t, w, v), CFG) is None).index(True)
+        out.append((round(sl.age_s), round(sl.overdue_s), held))
+    assert out[0] == out[1] and out[0][2] == 10, out
 
 
 @test("whole plans: real forts of 5 Dec, 60 days, every ask refused: the same asks on the same days at 100 and 300")
@@ -558,12 +621,19 @@ def _():
         finally:
             time.time = keep
         return out
+    from planner_config import PLANNER_CONFIG
     changed = 0
     for name in ("a-y251-winter", "e-y254-spring"):
         slow, fast = run(name, 100.0), run(name, 300.0)
         diff = [(d, a, b) for d, (a, b) in enumerate(zip(slow, fast)) if a != b]
         assert not diff, (name, len(diff), diff[:2])
-        changed += slow != run(name, 300.0, raised=False)
+        PLANNER_CONFIG["real_hold_days_on"] = False                     # by the seconds alone, too
+        try:
+            slow = run(name, 100.0)
+            assert slow == run(name, 300.0), name
+            changed += slow != run(name, 300.0, raised=False)
+        finally:
+            PLANNER_CONFIG["real_hold_days_on"] = True
     assert changed, "the old clock should have planned otherwise at 300"
 
 

@@ -131,6 +131,10 @@ end
 _G.reqscript = function(name)
   if name == 'ai-layouts' then return LAYOUTS end
   if name == 'quickfort' then return quickfort end
+  -- (0.107.4) no cavern well without its verdict: here always a yes
+  if name == 'ai-well-safety' then
+    return {place_gate = function() return {} end, column_block = function() return nil end}
+  end
   error('unexpected reqscript '..name)
 end
 _G.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end   -- (DFHack's global)
@@ -1562,7 +1566,13 @@ def _():
         assert B.well_lids(False)[1].gate == "no_hatch"
         mech(1)
         s = B.well_shaft_step(False, False)
-        assert not s.ok and s.wells[1].stage == "waiting_mechanisms", dict(s.wells[1])   # the well stays open meanwhile
+        # (0.107.2) open into the cavern: the hatch goes on at once (it waited here, 5 weeks on 23 Dec)
+        assert s.ok and s.wells[1].stage == "hatch_placed", dict(s.wells[1])
+        bottom = W.get(70, 58, 63).shape
+        W.set(70, 58, 63, LUA.table_from({"shape": "WALL"}))
+        s = B.well_shaft_step(False, False)
+        assert not s.ok and s.wells[1].stage == "waiting_mechanisms", dict(s.wells[1])   # not dug through: it waits
+        W.set(70, 58, 63, LUA.table_from({"shape": bottom}))
         mech(2)
         before = len(W.placed)
         s = B.well_shaft_step(False, False)
@@ -1728,6 +1738,14 @@ def _():
         s = B.well_shaft_step(False, False)
         assert not s.ok and s.wells[1].stage == "waiting_parts"         # a cover but 1 mechanism
         mech(2)
+        # (0.107.4) not while the fort is shut in by enemies, nor with nobody able to say who stands in the column
+        s = B.well_shaft_step(False, False, None, None, True)
+        assert s.wells[1].stage == "waiting_siege" and "shut in" in s.error and not W.get(70, 58, 63).designated, s.error
+        verdict = B.well_safety_call
+        B.well_safety_call = LUA.eval("function() return nil, false end")
+        s = B.well_shaft_step(False, False)
+        B.well_safety_call = verdict
+        assert s.wells[1].stage == "waiting_unread" and not W.get(70, 58, 63).designated, dict(s.wells[1])
         s = B.well_shaft_step(True, True)
         assert s.ok and s.wells[1].stage == "break_through" and not W.get(70, 58, 63).designated   # dry run
         s = B.well_shaft_step(False, False)

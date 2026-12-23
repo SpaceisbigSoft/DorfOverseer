@@ -490,10 +490,15 @@ function set_farm_crops(params, dry_run)
     -- reserve's plant cloth: params.thread swaps one AI-set plot to fibre
     -- only where none does)
     local thread_now = {}
+    -- (0.107) params.thread_plots: this many; past the first only in seasons to come (nothing sown is lost)
+    local function fibre_short(s, k)
+        local n = (thread_now[s] or 0) + (thread_set[s] or 0)
+        return n == 0 or (k > 0 and n < (tonumber(params.thread_plots) or 1))
+    end
     for _, b in ipairs(plots) do
         for k = 0, 3 do
             local okr, r = pcall(plant_raw, b.plant_id[k])
-            if okr and r and plant_thread(r) then thread_now[k] = true end
+            if okr and r and plant_thread(r) then thread_now[k] = (thread_now[k] or 0) + 1 end
         end
     end
     -- (0.105.31 reserve fixes) a plot season swapped back for drink
@@ -567,8 +572,8 @@ function set_farm_crops(params, dry_run)
             -- fibre crop in a season no plot grows one (F, 8 Nov: a weaver's
             -- mood needed plant cloth, no fibre crop on any plot, and died)
             local drink_owns = tonumber(held[s + 1]) ~= nil and now_season - tonumber(held[s + 1]) <= 1
-            if cur_ok and ours and not swap and params.thread == true and not thread_now[s]
-                    and not thread_set[s] and not plant_thread(cur_raw) and not drink_owns then
+            if cur_ok and ours and not swap and params.thread == true and fibre_short(s, k)
+                    and not plant_thread(cur_raw) and not drink_owns then
                 for _, c in ipairs(cands) do if c.thread then swap = true break end end
             end
             if cur_ok and not swap then
@@ -577,7 +582,10 @@ function set_farm_crops(params, dry_run)
                 if s == season then left[cur] = (left[cur] or 0) - tiles end
                 if ours then plot_out.crops[SEASON_FLAGS[s + 1]:lower()] = cur_raw.id end
             elseif #cands > 0 then
-                local want_thread = params.thread == true and not thread_set[s]
+                local want_thread = params.thread == true and (not thread_set[s] or fibre_short(s, k))
+                -- (0.107.1) DF empties a plot's four seasons as its building is finished:
+                -- the crop the AI chose for it before goes back in, not another
+                local again = cur_raw == nil and mine[s + 1] or nil
                 table.sort(cands, function(a, c)
                     if (params.drink == true or params.variety == true) and a.brews ~= c.brews then return a.brews end
                     -- (0.105.24) variety: a brewable crop no plot grows yet this season first
@@ -585,6 +593,7 @@ function set_farm_crops(params, dry_run)
                         local ua, uc = used[s][a.idx] or 0, used[s][c.idx] or 0
                         if (ua == 0) ~= (uc == 0) then return ua == 0 end
                     end
+                    if again and (a.idx == again) ~= (c.idx == again) then return a.idx == again end
                     if want_thread and a.thread ~= c.thread then return a.thread end
                     -- (0.105.6) a crop with seeds left over first, then the least used
                     if (a.left > 0) ~= (c.left > 0) then return a.left > 0 end
@@ -597,7 +606,7 @@ function set_farm_crops(params, dry_run)
                 -- (0.105.31 reserve fixes) swapped back for drink: the drink's for a season
                 if swap and params.drink == true and pick.brews and pick.idx ~= cur then held[s + 1] = now_season end
                 used[s][pick.idx] = (used[s][pick.idx] or 0) + 1
-                if pick.thread then thread_set[s] = true end
+                if pick.thread then thread_set[s] = (thread_set[s] or 0) + (pick.idx ~= cur and 1 or 0) end
                 if s == season then left[pick.idx] = (left[pick.idx] or 0) - tiles end
                 if pick.idx ~= cur then
                     changed = changed + 1

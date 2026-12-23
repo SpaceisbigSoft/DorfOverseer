@@ -133,6 +133,15 @@ function gaps_why(cat_name, list_name)
     local entry, place = claim_map()
     local ctx = {entry = entry, place = place, work = eq_ids(eq, 'work_weapons'),
                  una = eq_ids(eq, 'items_unassigned', list_name)}
+    if is_weapon then
+        local okk, kept = pcall(kept_axe_ids, ctx.work, ctx.una)
+        if okk and next(kept) then                     -- (0.107 x3) the woodcutters' tools too (a copy: `work` is shared)
+            local w = {}
+            for id in pairs(ctx.work) do w[id] = true end
+            for id in pairs(kept) do w[id] = true end
+            ctx.work = w
+        end
+    end
     local items = gear_items(list_name)
     -- (0.105.33 review) an entry's stage depends only on what it asks for and
     -- where its soldier can walk: worked out once per (entry kind, walk

@@ -99,9 +99,13 @@ def weak_squad(squads: list) -> dict | None:
     rows = [q for q in squads if isinstance(q, dict) and q.get("id") is not None and (q.get("members") or 0) > 0]
     armed = [q for q in rows if isinstance(_d(q.get("power")).get("armed"), int)
              and not isinstance(_d(q.get("power")).get("armed"), bool) and _d(q.get("power"))["armed"] > 0]
+    # (0.107 x3) a weapon in a hand before one given and still lying in a bin; none in any hand: nobody goes
+    # (B, 2 Nov: four squads went at a thief with no weapon among them, and he lived)
+    from planner_military_few import in_hand
+    armed = [q for q in armed if in_hand(q) > 0]
     if not armed:
         return None
-    return max(armed, key=lambda q: (int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
+    return max(armed, key=lambda q: (in_hand(q), int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
 
 
 def soldier_share(s: dict, cfg: dict) -> float:
@@ -405,6 +409,12 @@ def crossbows_wanted(s: dict, memory, cfg: dict, traits: dict | None, manned: li
         return f"the fort met {rn.get('why') or 'a fire breather or a flier'}: only crossbows answer it"
     mil = _d(traits).get("militarism")
     mil = mil if isinstance(mil, (int, float)) and not isinstance(mil, bool) else 0
+    from planner_upkeep import cfg_of
+    heads = sum(int(q.get("members") or 0) for q in manned)
+    # (0.107.1) a workshops level is dug for it: not for a fort's first one or two soldiers
+    # (23 Dec: started on day 4 for a squad of one in a fort of 11, 11 times in 12 runs)
+    if manned and heads < int(cfg_of(cfg, "upkeep_bowyer_min_soldiers")):
+        return ""
     if manned and mil > cfg.get("h4_bowyer_min_militarism", -100):
         return f"Militarism {mil:g} and {len(manned)} squad(s): a crossbow squad shoots from behind the gates"
     return ""
@@ -668,6 +678,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
     battle; B's Monastery said "never" and kept the fort shut instead). B
     sent all four squads, one after another: one is enough, and none goes
     while one is already on them."""
+    from planner_military_weres import with_live
     names = ", ".join(sorted({str(rows[i].get("name") or "?") for i in lone}))[:80]
     want = set(lone)
     for q in squads:
@@ -686,7 +697,8 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         # armed goes (a lone intruder, not a siege), else said what the AI does
         q = weak_squad(squads)
         if q is not None:
-            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                                       "kill": with_live(s, q, lone[:10])},
                                       f"only {names} left, inside the fort, and no squad has "
                                       f"{cfg['min_squad_to_fight']}+ armed: send {q.get('name') or 'the squad'} "
                                       f"({_d(q.get('power')).get('armed')} armed; the gates stay open)", 0))
@@ -697,6 +709,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         return
     q = max(able, key=lambda q: (not q.get("ai_orders") or bool(q.get("sheltering")),
                                  int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
-    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                               "kill": with_live(s, q, lone[:10])},
                               f"only {names} left, inside the fort: send {q.get('name') or 'the squad'} "
                               "(one squad; the gates stay open)", 0))

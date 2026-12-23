@@ -21,7 +21,8 @@ A Switch is an on/off decision keyed by a name (and an object id):
 
 plan() never changes memory: decide() only reads Memory.switches. A rule
 names the proposal that carries a flip (expect()); record() commits the flip
-for a proposal that went (note_switch, ok not False): {on, at, c, by}.
+for a proposal that went (note_switch, ok not False): {on, at, c, by, t: the game
+tick, asked: the last time the same state was asked for}.
 note_cycle counts the cycles (note_switches). Without memory, or before the
 first flip on record, nothing is held: the clear cases act as before; only
 a flip back inside the hold waits.
@@ -32,7 +33,7 @@ from __future__ import annotations
 import time
 import weakref
 
-from planner_core import PLANNER_CONFIG
+from planner_core import PLANNER_CONFIG, TICKS_PER_YEAR
 
 __all__ = ["SWITCH_CONFIG", "Switch", "wall_now", "SWITCH_KEEP", "enemy_within", "note_switches", "note_switch",
            "cycle_count", "CYCLE_KEY"]
@@ -67,6 +68,13 @@ def wall_now(s=None) -> float:
     """The cycle's wall clock: the state's "wall_time" (tests, replays), else now."""
     v = s.get("wall_time") if isinstance(s, dict) else None
     return float(v) if _num(v) else time.time()
+
+
+def _tick(s) -> int | None:
+    """The report's absolute game tick, None when it has no date."""
+    d = s.get("date") if isinstance(s, dict) else None
+    y, t = (d.get("year"), d.get("tick")) if isinstance(d, dict) else (None, None)
+    return y * TICKS_PER_YEAR + t if isinstance(y, int) and isinstance(t, int) else None
 
 
 def _cfg(cfg, k):
@@ -122,7 +130,19 @@ def note_switch(p, r, state, memory) -> None:
             if b is None:
                 return
             done.add(key)
-            b[key] = {"on": on, "at": wall_now(state), "c": cycle_count(memory), "by": by}
+            wall, was = wall_now(state), b.get(key)
+            # (0.107.4) the same state asked again while the game is still on its way there (a
+            # lever nobody has pulled yet) is no new flip: the hold runs from the first asking
+            # (each repeat had begun it anew). Asked again after a pause it is one.
+            if (isinstance(was, dict) and was.get("on") is on and _num(was.get("at"))
+                    and 0 <= wall - (was["asked"] if _num(was.get("asked")) else was["at"])
+                    < SWITCH_CONFIG["switch_hold_seconds"]):
+                was["asked"] = wall
+                continue
+            b[key] = {"on": on, "at": wall, "c": cycle_count(memory), "by": by}
+            t = _tick(state)
+            if t is not None:
+                b[key]["t"] = t
             if len(b) > SWITCH_KEEP + 1:
                 old = sorted((k for k in b if k not in done and k != CYCLE_KEY),
                              key=lambda k: b[k].get("at") if isinstance(b[k], dict) and _num(b[k].get("at")) else 0)
@@ -141,7 +161,7 @@ class Switch:
         self.memory, self.name, self.oid = memory, name, oid
         self.key = name if oid is None else f"{name}:{oid}"
         self.on_at, self.off_at = on_at, off_at
-        self.hold_s = float(hold_s if _num(hold_s) else _cfg(cfg, "switch_hold_seconds"))
+        self.hold_s = hold_s if _num(hold_s) else _cfg(cfg, "switch_hold_seconds")      # (a real_hold.Hold: its game days too)
         self.hold_cycles = int(hold_cycles if _num(hold_cycles) else _cfg(cfg, "switch_hold_cycles"))
         self.state = None        # the state wanted (after decide)
         self.emergency = False   # the emergency decided it
@@ -192,14 +212,22 @@ class Switch:
         now = wall_now(s) if now is None else float(now)
         age = now - rec["at"] if _num(rec.get("at")) else None
         n = cycle_count(self.memory) - int(rec["c"]) if _num(rec.get("c")) else self.hold_cycles
-        if age is None or age < 0 or (age >= self.hold_s and n >= self.hold_cycles):
+        left = self._left(age, rec, s, now) if age is not None and age >= 0 else 0.0
+        if not left and (age is None or age < 0 or n >= self.hold_cycles):
             self.state = sig
             return sig
         self.held = True
-        self.wait_s = max(0.0, self.hold_s - age)
+        self.wait_s = left
         self.wait_cycles = max(0, self.hold_cycles - n)
         self.state = seen
         return seen
+
+    def _left(self, age: float, rec: dict, s, now: float) -> float:
+        """Real seconds left of the hold; a Hold in game days by those that passed since the flip."""
+        if not hasattr(self.hold_s, "left_since"):
+            return max(0.0, self.hold_s - age)
+        t = _tick(s)
+        return self.hold_s.left_since(now - age, now, t - rec["t"] if t is not None and _num(rec.get("t")) else None)
 
     def act(self, observed) -> bool:
         """Set-state: the rule acts only when the game differs from the state wanted."""

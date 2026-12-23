@@ -30,10 +30,30 @@ local function glove_side(it)
     return (rv and lv) and 'both' or rv and 'right' or lv and 'left' or 'none'
 end
 
+-- (0.107 x3) soldiers and their armour entries: a squad filled or dressed since the count makes it stale (b2,
+-- 23 Dec: the day's old count, 0 armour places, had shields and boots forged before the first shirt)
+local function kit_sig()
+    local n, e, t = 0, 0, 0
+    pcall(function()
+        for _, sq in ipairs(fort_squads()) do
+            for _, pos in ipairs(sq.positions) do
+                if pos.occupant ~= -1 then
+                    n = n + 1
+                    for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.body]) do
+                        e, t = e + 1, t + (tonumber(spec.material_class) or 0)
+                    end
+                end
+            end
+        end
+    end)
+    return n .. ':' .. e .. ':' .. t
+end
+
 function kit_report()
+    local sig = kit_sig()
     local now = df.global.cur_year_tick or 0
     local year = df.global.cur_year or 0
-    if KIT_CACHE.out and KIT_CACHE.year == year and now - (KIT_CACHE.tick or -1e9) >= 0
+    if KIT_CACHE.out and KIT_CACHE.sig == sig and KIT_CACHE.year == year and now - (KIT_CACHE.tick or -1e9) >= 0
             and now - KIT_CACHE.tick < 1200 then
         return KIT_CACHE.out
     end
@@ -90,7 +110,7 @@ function kit_report()
     end
     local okd, dr = pcall(assign_kit, true, 50)
     out.fillable = okd and type(dr) == 'table' and (dr.would_assign or 0) or nil
-    KIT_CACHE = {out = out, tick = now, year = year}
+    KIT_CACHE = {out = out, tick = now, year = year, sig = sig}
     return out
 end
 

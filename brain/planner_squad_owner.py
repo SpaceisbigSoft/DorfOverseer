@@ -32,6 +32,7 @@ Off (squadown_on False): the recall as before."""
 from __future__ import annotations
 
 from digest import _d, _l
+from real_hold import hold_s
 from util import paced_age
 
 CONFIG = {
@@ -192,8 +193,7 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
     if set(live) & _near_ids(s, cfg):
         rec["seen"] = now
         return "a target of theirs is alive near the dwarves"
-    age = paced_age(float(rec.get("seen") or rec.get("t") or 0), now)
-    if 0 <= age < float(conf(cfg, "squadown_quiet_s")):
+    if hold_s(conf(cfg, "squadown_quiet_s"), s, days=3).on(float(rec.get("seen") or rec.get("t") or 0), now):
         return "a target of theirs is alive and was near the dwarves a moment ago"
     return ""
 
@@ -350,7 +350,7 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         return
     now = _wall(s)
     rest = {k: t for k, t in _d(ext.get("rest")).items()
-            if isinstance(t, (int, float)) and 0 <= paced_age(t, now) < float(conf(cfg, "squadown_rest_s"))}
+            if isinstance(t, (int, float)) and hold_s(conf(cfg, "squadown_rest_s"), s, days=3).on(t, now)}
     for q in _l(_d(s.get("military")).get("squads")):
         if isinstance(q, dict) and isinstance(q.get("parched"), int) and q["parched"] > 0:
             rest[str(q.get("id"))] = now

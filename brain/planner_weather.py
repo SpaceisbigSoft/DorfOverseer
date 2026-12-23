@@ -82,7 +82,8 @@ from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 
 
 from util import is_num as _num  # noqa: E402  (r6 c2) was a copy here
-from util import paced_age, paced_hold  # noqa: E402
+from real_hold import as_written, hold_s  # noqa: E402
+from util import paced_age  # noqa: E402
 from planner_switch import wall_now  # noqa: E402  (fix148 S2)
 
 
@@ -151,7 +152,7 @@ def _short(cfg) -> bool:
 
 def _hold(cfg, short: str, usual: str):
     """(0.106) The keep-in's hold in real seconds: `usual`, or with
-    `alarm_weather_on` (off by default) the `short` one: the weather is read
+    `alarm_weather_on` (on since 0.107) the `short` one: the weather is read
     each report, and one that shows no evil weather is a fact, not a silence
     (an unread one never gets here: _weather_rules)."""
     from feature_part import call
@@ -170,7 +171,7 @@ def _burrow_switch(s: dict, memory, cfg: dict, on: bool, notes):
     sw = _burrow_sw(memory, cfg)
     # (0.106 fps) by the game's pace at a raised speed cap, never under the Switch's own real seconds
     from planner_switch import Switch
-    sw.hold_s = paced_hold(sw.hold_s, sw.record().get("at"), wall_now(s), Switch(memory, "weather_burrow", cfg=cfg).hold_s)
+    sw.hold_s = as_written(sw.hold_s, Switch(memory, "weather_burrow", cfg=cfg).hold_s)
     sw.decide(on, s, observed=not on, emergency=True if on else None)
     if sw.held and isinstance(notes, list):
         notes.append(f"the civilians stay inside a while yet after the evil weather ({sw.held_words()})")
@@ -226,7 +227,7 @@ def _cap_run_out(wa: dict, s: dict, now, cfg: dict) -> bool:
         return False
     if (now - since) // TICKS_PER_DAY < _c(cfg, "weather_alarm_max_days"):
         return False
-    return paced_age(sw_, wall_now(s)) >= _c(cfg, "weather_cap_min_s")
+    return not hold_s(_c(cfg, "weather_cap_min_s"), s, days=8).on(sw_, wall_now(s), now - since)
 
 
 def _spell(memory) -> dict:

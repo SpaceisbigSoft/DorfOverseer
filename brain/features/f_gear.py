@@ -9,8 +9,9 @@ the held / given count in the journal. Interface: build/INTERFACE.md."""
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged, player_rules
 from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
+from planner_military_few import CONFIG as FEW_CONFIG
 from planner_gear_arms import book_release, readiness
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -37,6 +38,15 @@ CONFIG = {
     "gear_tools_cooldown_ticks": 14 * TICKS_PER_DAY,
     "gear_barracks_cooldown_ticks": 7 * TICKS_PER_DAY,
     "gear_barracks_bad_days": 56,      # a barracks the bridge refused, left alone this long
+    # (0.107 x3)
+    "gear_any_weapon_on": True,        # any melee weapon arms a soldier; the AI's own kind later
+    "gear_fast_on": True,              # free gear handed out after a day, at once in a danger; uniforms first then
+    "gear_core_metal_on": True,        # the metal uniform from bars for shirts and helms on
+    "gear_smithy_on": True,            # no forge without the furnaces for its bars
+    "gear_small_ready_on": True,       # a small fort's squad works in uniform (Ready), never off duty
+    "gear_drill_cooldown_ticks": 5 * TICKS_PER_DAY,
+    "gear_drill_on": True,             # a training ground in a hall while no barracks stands
+    **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
 }
 
@@ -155,7 +165,7 @@ def even_barracks(s, ctx, proposals, notes) -> None:
     mil, now = _d(s.get("military")), abs_tick(s)
     bad = gear_mem(ctx.memory).setdefault("bad_zone", {})
     days = int(ctx.cfg.get("gear_barracks_bad_days", 56)) * TICKS_PER_DAY
-    zones = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None]
+    zones = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None and not b.get("drill")]
     free = [b for b in zones if not (isinstance(bad.get(str(b["id"])), int) and 0 <= now - bad[str(b["id"])] < days)]
     if len(zones) < 2 or not free:
         return
@@ -172,6 +182,63 @@ def even_barracks(s, ctx, proposals, notes) -> None:
                                                 "to": low["id"]},
                               f"{len(_l(full.get('squads')))} squads share one barracks and {len(_l(low.get('squads')))} "
                               f"use another: {q.get('name') or 'squad ' + str(q['id'])} moves there (room to spar)", 5))
+
+
+def _drills(s: dict) -> list:
+    return [b for b in _l(_d(s.get("military")).get("barracks")) if isinstance(b, dict) and b.get("drill")]
+
+
+def drill_ground(s, ctx, proposals, notes) -> None:
+    """(0.107 x3) A squad trains only in a barracks it is given. Six forts, 5 Dec: squads
+    drafted in the first autumn, the first barracks in spring 252 (A, C), autumn 252
+    (D), never (B). Skill a season without one -0.04, with one +0.72. While none stands,
+    the floor of a hall is the training ground; once a real one does, they move there."""
+    if not on(ctx.cfg, "gear_drill_on") or not player_rules(s)["train_squads"]:
+        return
+    mil = _d(s.get("military"))
+    squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and q.get("id") is not None
+              and int(q.get("members") or 0) > 0 and not q.get("orders")]
+    zones, drills = [b for b in _l(mil.get("barracks")) if isinstance(b, dict)], _drills(s)
+    if drills and len(zones) > len(drills):
+        used = {i for b in drills for i in _l(b.get("squads"))}
+        q = next((q for q in squads if q["id"] in used), None)
+        if q and not any(p.action.get("type") == "gear_barracks_move" for p in proposals):
+            old = next(b for b in drills if q["id"] in _l(b.get("squads")))
+            bad, now = _d(gear_mem(ctx.memory).get("bad_zone")), abs_tick(s)
+            days = int(ctx.cfg.get("gear_barracks_bad_days", 56)) * TICKS_PER_DAY
+            real = [b for b in zones if not b.get("drill")               # (0.107.4) not one the bridge refused lately
+                    and not (isinstance(bad.get(str(b.get("id"))), int) and 0 <= now - bad[str(b.get("id"))] < days)]
+            if not real:
+                return
+            new = min(real, key=lambda b: len(_l(b.get("squads"))))
+            if q["id"] not in _l(new.get("squads")):
+                proposals.append(Proposal("gear_barracks", {"type": "gear_barracks_move", "squad_id": q["id"],
+                                                            "from": old["id"], "to": new["id"]},
+                                          f"the barracks stands: {q.get('name') or 'a squad'} leaves its training "
+                                          "ground in the hall for it", 4))
+        return
+    # (0.107.4) a training ground no squad uses (the assignment failed, or its squad is gone) is none
+    if (any(not b.get("drill") or _l(b.get("squads")) for b in zones) or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
+            or s.get("civ_alert") is True or not squads):
+        return
+    train = [q for q in squads if "training" in str(q.get("routine") or "").lower() and not is_ranged(q)]
+    if train:
+        q = max(train, key=lambda q: (int(q["members"]), -q["id"]))
+        proposals.append(Proposal("gear_drill", {"type": "gear_drill_zone", "squad_id": q["id"]},
+                                  f"{q.get('name') or 'a squad'} is on training and the fort has no barracks: a squad "
+                                  "without one learns nothing; a training ground on the floor of a hall until the "
+                                  "barracks is dug", 4))
+
+
+def note(s, memory, cfg) -> None:
+    """Each cycle before planning: the danger (planner_draft_guard), and the AI's
+    training ground taken out of the zones counted as barracks: the building rules
+    go on and dig the real one."""
+    note_danger(s, memory, cfg)
+    zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
+    if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):
+        s["_drills_out"] = n                             # (once a report, however often it is planned)
+        zones["Barracks"] = max(0, zones["Barracks"] - n)
 
 
 def record(action, reply, memory, now) -> None:
@@ -199,16 +266,19 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("needs", tool_soldiers), ("works", even_barracks), ("filter", swap_brakes), ("filter", quivers_first)],
+    "rules": [("needs", tool_soldiers), ("works", even_barracks), ("works", drill_ground), ("filter", swap_brakes), ("filter", quivers_first)],
     "classes": {"arms_kit": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
-                "gear_barracks_move": "defence", "gear_mode": "defence"},
+                "gear_barracks_move": "defence", "gear_mode": "defence",
+                "gear_drill": "defence", "gear_drill_zone": "defence"},
     "words": {"gear_tools": "soldiers off the miners' and woodcutters' lists",
               "gear_barracks_move": "a squad to an emptier barracks",
-              "gear_mode": "the bridge's side of the gear switch"},
+              "gear_mode": "the bridge's side of the gear switch",
+              "gear_drill_zone": "a training ground for the squads"},
     "themes": {"arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
-               "gear_mode": "arm and armour the soldiers"},
-    "note_cycle": note_danger,
+               "gear_mode": "arm and armour the soldiers", "gear_drill": "house the squads"},
+    "limit_exempt": ["gear_drill"],                       # (0.107 x3) once in a fort's life: takes no place from a gate
+    "note_cycle": note,
     "record": record,
     "journal": journal,
 }

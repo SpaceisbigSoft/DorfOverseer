@@ -769,7 +769,7 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
     buttons were shown, else named for the player."""
     ms = _m(s)
     left_open_needs_you(s, notes)
-    opts_rule(s, cfg, proposals)                            # (0.106) the sender's switches as the config has them
+    opts_rule(s, cfg, proposals, memory)                       # (0.106) the sender's switches as the config has them
     _mission_way_rule(s, cfg, proposals, notes, memory)     # (0.105.47) a set-up mission shut in
     _pets_restore_rule(s, cfg, proposals, notes)             # (0.105.47, J17) pets let out, put back
     # (0.105.47, J17) the raid policy's own sites count as something to go for

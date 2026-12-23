@@ -21,7 +21,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import Proposal, abs_tick
 from planner_gear_state import (MONTH, ai_squad_ids, armed_of, gear_mem, in_uniform, is_off, is_ready, note_rest,
-                                off_orders, ready_rests, rest_routine, resting, routine_named)
+                                off_orders, on, ready_rests, rest_routine, resting, routine_named)
 from planner_military_squads import _training_rotation, idle_hands
 
 __all__ = ["train_rules", "keep_one_ready"]
@@ -49,6 +49,20 @@ def keep_one_ready(squads: list, proposals: list, cfg: dict) -> None:
     if armed:
         best = max(armed, key=lambda p: armed_of(by_id[p.action["squad_id"]]))
         proposals[:] = [p for p in proposals if p is not best]
+
+
+def _tools_clash(s: dict, cfg: dict, sid=None) -> bool:
+    """A soldier is one of the last miners or woodcutters: DF dresses him for the pick
+    or for the squad, so such a squad stays off duty (f_gear.tool_soldiers takes the
+    work off the soldiers once enough others do it). (0.107.4) `sid`: only for the
+    squad he is in (the bridge's `soldier_squads`; an older one doesn't say: every squad)."""
+    jobs = _d(_d(s.get("labor")).get("jobs"))
+    def his(r):
+        ids = r.get("soldier_squads")
+        return sid is None or not isinstance(ids, list) or sid in ids
+    return any(int(_d(jobs.get(j)).get("soldiers") or 0) > 0 and his(_d(jobs.get(j)))
+               and int(_d(jobs.get(j)).get("doing") or 0) < int(cfg.get("gear_tools_keep", 2))
+               for j in ("mining", "woodcutting"))
 
 
 def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens: int, squads: list,
@@ -91,14 +105,37 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         # a small fort needs every pair of hands: a squad the AI put on
         # training goes back to work until the fort has grown (yours stay)
         # (0.106.2) not days after a danger, nor while many hands are idle
-        from planner_draft_guard import keeps_training, may_train
+        from planner_draft_guard import held_danger, keeps_training, may_train
+        # (0.107 x3) works in uniform (Ready: no orders, the weapon stays on). Off duty DF has them put it
+        # away: b2, 23 Dec: three soldiers GIVEN weapons, none held one; and nothing is handed out to them
+        easy = rest if rest and is_ready(rest) and on(cfg, "gear_small_ready_on") else None
+        small_ids = gear_mem(memory).setdefault("small", [])
+        for q in manned if easy else ():
+            if (is_off(q.get("routine")) and q["id"] in mine and not players(q) and not q.get("ai_orders")
+                    and not q.get("training") and not _tools_clash(s, cfg, q["id"])):
+                if q["id"] not in small_ids:
+                    small_ids.append(q["id"])
+                proposals.append(_put(q, easy, f"{_name(q)} works in uniform ({easy}: no training, the weapon on "
+                                      f"them): off duty its weapons lie in a bin, and only {citizens} dwarves are here",
+                                      2 if held_danger(s, memory, cfg) else 4))
+        ordered = {p.action.get("squad_id") for p in proposals if p.rule == "train"}
         for q in manned if train_to else ():
-            if (is_off(q.get("routine")) and not q.get("ai_orders") and not q.get("training")
+            if ((is_off(q.get("routine")) or (easy and is_ready(q.get("routine")) and q["id"] in ready and not (
+                    q["id"] in trained and 0 <= now - ready[q["id"]] < MONTH)))
+                    and q["id"] not in ordered and not q.get("ai_orders") and not q.get("training")
                     and may_train(s, memory, cfg, q, many_idle, mil)):
                 proposals.append(_put(q, train_to, f"many hands are idle: {_name(q)} trains meanwhile "
                                       f"({train_to.lower()})"))
         for q in squads if off and not keeps_training(s, memory, cfg, many_idle) else ():
             if q["id"] in trained and q["id"] not in rested and not q.get("ai_orders") and not is_off(q.get("routine")):
+                if easy and (is_ready(q.get("routine")) or not _tools_clash(s, cfg, q["id"])):
+                    if not is_ready(q.get("routine")):
+                        if q["id"] not in small_ids:
+                            small_ids.append(q["id"])
+                        proposals.append(_put(q, easy, f"{_name(q)}: only {citizens} dwarves, every pair of hands is "
+                                              f"needed: back to work, in uniform ({easy}), no training until the fort "
+                                              f"has {cfg['train_min_citizens']}"))
+                    continue
                 proposals.append(_put(q, off, f"{_name(q)}: only {citizens} dwarves, every pair of hands is needed: "
                                       f"off duty until the fort has {cfg['train_min_citizens']}"))
         return many_idle
@@ -143,12 +180,16 @@ def train_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens
         sid, r = q["id"], str(q.get("routine") or "").lower()
         if "constant" in r and sid in mine and sid not in seen:
             seen.append(sid)
+        if "constant" in r and sid in _l(gm.get("small")):
+            gm["small"].remove(sid)                     # (0.107 x3) it trains: Ready from now on is a rest
         if sid in rotating or q.get("training"):        # (0.105.47) the training squad is planner_training's
             continue
         if resting(q):
-            if players(q) or (is_ready(r) and sid not in ready):
+            if players(q) or (is_ready(r) and sid not in ready and sid not in _l(gm.get("small"))):
                 continue                                # the player's choice (off duty, or Ready)
             t = ready.get(sid) if is_ready(r) else at.get(str(sid))
+            if is_ready(r) and sid in _l(gm.get("small")):
+                t = None                                # (0.107 x3) no rest: the fort was small, and has grown
             if (isinstance(t, int) and (is_ready(r) or (sid in rested and len(squads) > 1))
                     and 0 <= now - t < cfg.get("train_rest_month_ticks", MONTH)):
                 continue                                # its month's rest isn't over

@@ -11,6 +11,17 @@ from planner_military_squads import *  # noqa: F401,F403
 __all__ = ["gear_rules"]
 
 
+def _smithy(s: dict, cfg: dict) -> list:
+    """The forge, and with it the furnaces it gets its bars from. Alone (five of six
+    forts) it stood 5 to 12 months without a bar, 40 iron ore beside it: the forge
+    built, the mood and industry rules asked for the smelter a season later."""
+    from planner_gear_state import on
+    b, shops = _d(s.get("buildings")), ["MetalsmithsForge"]
+    if on(cfg, "gear_smithy_on") and not _has_shop(b, "Smelter") and _d(_d(s.get("industry")).get("ores")):
+        shops = (["WoodFurnace"] if not _has_shop(b, "WoodFurnace") else []) + ["Smelter"] + shops
+    return shops
+
+
 def gear_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens: int, squads: list,
                many_idle: bool, proposals: list, notes: list) -> None:
     mil = s["military"]
@@ -108,18 +119,27 @@ def gear_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
         # weapons of its kind lie about (Enxah: 19 melee places "given 0", 19
         # spare battle axes, the armour handed out): after a week of that, the
         # AI puts them on the soldiers' places itself
+        # (0.107 x3) DF's own hand-out gets a day, none at all in a danger (it got a week for weapons and
+        # three days for armour: two bare soldiers among goblins, b4, 23 Dec, with weapons free beside them)
+        from planner_draft_guard import held_danger
+        from planner_gear_state import on
+        rush = on(cfg, "gear_fast_on")
+        hurry = rush and bool(reachable_threats(s, traits, cfg) or held_danger(s, memory, cfg, 7))
+
+        def wait(ticks):
+            return 0 if hurry else min(ticks, TICKS_PER_DAY) if rush else ticks
         since = memory.gear_spare_since.get("weapon_gaps")
         if (_weapon_gaps(gear) and isinstance(since, int)
-                and abs_tick(s) - since >= cfg["assign_weapons_wait_ticks"]):
+                and abs_tick(s) - since >= wait(cfg["assign_weapons_wait_ticks"])):
             proposals.append(Proposal("assign_weapons", {"type": "assign_weapons", "limit": 10},
                                       f"{int(gear['weapon_gaps'])} soldier place(s) the game gives no weapon "
-                                      "though free ones lie about: hand them out to the soldiers", 3))
+                                      "though free ones lie about: hand them out to the soldiers", 1 if hurry else 3))
         # (0.105.8) the same for armour: E's 7 bare-handed soldiers with 5
         # left and 5 right gauntlets free; uniform-unstick changed nothing
         kit = _d(gear.get("kit"))
         since = memory.gear_spare_since.get("kit_gaps")
         if (int(kit.get("fillable") or 0) > 0 and isinstance(since, int)
-                and abs_tick(s) - since >= cfg["assign_kit_wait_ticks"]):
+                and abs_tick(s) - since >= wait(cfg["assign_kit_wait_ticks"])):
             empty = {k: int(_d(_d(kit.get(k)).get("why")).get("fillable") or 0)
                      for k in ("body", "helms", "pants", "gloves", "boots")}
             empty = {k: v for k, v in empty.items() if v}
@@ -171,10 +191,12 @@ def gear_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
                 notes.append(f"soldiers lack {short[0][2]} and the fort has no forge: one is built once the "
                              "workshops under way are done")
             else:
+                shops = _smithy(s, cfg)
                 proposals.append(Proposal("arms_forge", {"type": "start_project", "kind": "workshops",
-                                                         "shops": ["MetalsmithsForge"]},
+                                                         "shops": shops},
                                           f"soldiers lack {short[0][2]} and the fort has no forge to make them: "
-                                          "build one", 4))
+                                          "build one" + (" with the furnaces that make its bars" if len(shops) > 1
+                                                         else ""), 4))
         elif (short and not gear.get("squads_with_uniform")
               and not [t for t in _l(mil.get("uniform_templates")) if isinstance(t, str)]):
             # (with the fort's uniform templates the AI gives the squad one itself)
@@ -185,7 +207,8 @@ def gear_rules(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
                               "out meanwhile; the AI gives every squad one as soon as a template exists "
                               "(military screen, Equip)")
         elif short and truth is not None:
-            from planner_gear_arms import arms_orders
+            from planner_gear_arms import arms_orders, no_smelter
+            no_smelter(s, cfg, truth, short, proposals)
             arms_orders(s, memory, cfg, truth, short, proposals, notes)
         elif short:
             key, recipe, what, n = short[0]

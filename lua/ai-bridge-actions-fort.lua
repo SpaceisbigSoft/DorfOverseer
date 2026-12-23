@@ -697,8 +697,11 @@ function act_set_farm_crops(a)
     if a.drink ~= nil and type(a.drink) ~= 'boolean' then return reject('set_farm_crops: drink is true or false') end
     if a.thread ~= nil and type(a.thread) ~= 'boolean' then return reject('set_farm_crops: thread is true or false') end
     if a.variety ~= nil and type(a.variety) ~= 'boolean' then return reject('set_farm_crops: variety is true or false') end
+    if a.thread_plots ~= nil and not (type(a.thread_plots) == 'number' and a.thread_plots >= 1 and a.thread_plots <= 10) then
+        return reject('set_farm_crops: thread_plots is 1 to 10')      -- (0.107)
+    end
     local r = reqscript('ai-builder').set_farm_crops({drink = a.drink == true, thread = a.thread == true,
-                                                      variety = a.variety == true},
+                                                      variety = a.variety == true, thread_plots = a.thread_plots},
                                                      a.dry_run == true)
     if r.ok and not a.dry_run and plugin_enabled('autofarm') then
         dfhack.run_command_silent('disable', 'autofarm')

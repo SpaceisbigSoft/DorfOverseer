@@ -251,7 +251,9 @@ def _():
     # (r4 k4, B6) sent marked as the strategist's own (the bridge records it apart)
     assert {"type": "work_order", "recipe": "brew_drink", "amount": 40, "by": "strategist"} in b.acted, b.acted
     assert saved()["memory"]["adjust"] == {"drink_per_dwarf": 25}
-    assert len([a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "ledger_set", "join_levels", "census")]) <= 3
+    from planner_slot_order import FREE_ACTIONS       # (0.107.3) settings: outside the limit
+    assert len([a for a in b.acted if a["type"] not in ("set_culture", "set_learned", "ledger_set", "join_levels", "census")
+                and a["type"] not in FREE_ACTIONS]) <= 3
 
 
 @test("AI: hostile answer does nothing; what was thrown out is logged")
@@ -559,7 +561,9 @@ def _():
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     r = b.reports[-1]
     assert r["mode"] == "Autopilot" and r["acting"] == "acting"
-    assert any("brew drink" in x and "below the target" in x for x in r["last"]), r["last"]
+    # (0.107.3) the settings go beside the slots, so the brew order itself is no longer among the last five
+    assert len(r["last"]) == 5 and any("kitchen" in x and "drink is short (10 for " in x for x in r["last"]), r["last"]
+    assert "brew_drink" in [a.get("recipe") for a in b.acted]
 
 
 @test("review 5: co-pilot + save first: one Yes is enough (save, then build)")

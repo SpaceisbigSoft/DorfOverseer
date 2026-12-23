@@ -77,8 +77,9 @@ function act_restrict_water(a)
     if seen == 0 then return reject('no water or ice on those levels near the fort') end
     if marked == 0 then
         -- (0.104.138) nothing left to do is not a failure: the brain rests it long
-        return {ok = false, rejected = true, nothing_to_do = true,
-                error = ('all %d tiles over the water are already restricted (or set by hand)'):format(seen)}
+        -- (0.107.1) and no refusal: the goal is met (19 of 34 "refusals" in twelve runs of 23 Dec)
+        return {ok = true, already = true, nothing_to_do = true, marked = 0, water_tiles = seen, dry_run = a.dry_run or nil,
+                note = ('all %d tiles over the water are already restricted (or set by hand)'):format(seen)}
     end
     return {ok = true, marked = marked, water_tiles = seen, dry_run = a.dry_run or nil}
 end

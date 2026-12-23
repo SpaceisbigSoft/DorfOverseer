@@ -201,15 +201,18 @@ end
 -- ones that weren't there then
 BEFORE_KEEP = 64
 
+-- (every id: a controller older than the last BEFORE_KEEP, picked on the screen,
+-- is not the run's; `complete`: all of them could be read)
 function controller_ids_now()
     local out = {n = 0, ids = {}}
     pcall(function()
-        local all = df.global.world.army_controllers.all
+        local all, missed = df.global.world.army_controllers.all, false
         out.n = #all
-        for i = math.max(0, out.n - BEFORE_KEEP), out.n - 1 do
+        for i = 0, out.n - 1 do
             local id = id_of(all[i])
-            if id then out.ids[id] = true end
+            if id then out.ids[id] = true else missed = true end
         end
+        out.complete = not missed
     end)
     return out
 end
@@ -456,6 +459,8 @@ local function ids_of(vec, cap)
     return out
 end
 
+local UNION_OF = {DIPLOMACY = 'goal_diplomacy', SITE_INVASION = 'goal_site_invasion',
+                  RECOVER_ARTIFACT = 'goal_recover_artifact', RESCUE_HF = 'goal_rescue_hf', MAKE_REQUEST = 'goal_make_request'}
 function details(st)
     local scr = world_screen()
     if not scr then return nil end
@@ -484,14 +489,13 @@ function details(st)
         if ac then
             d.ac = fields_of(ac, 40)
             pcall(function() d.ac.goal_name = enum_name(df.army_controller_goal_type, ac.goal) end)
-            local okd, data = pcall(function() return ac.data end)
-            if okd and data ~= nil then
-                d.ac_data = {}
+            -- `data` is a union of pointers: only the member of DF's own goal is
+            -- followed (another's is read as what it isn't, and no pcall stops the crash)
+            local member = d.ac and UNION_OF[d.ac.goal_name or '']
+            if member then
                 pcall(function()
-                    for k, v in pairs(data) do
-                        local tv = type(v)
-                        if tv == 'userdata' or tv == 'table' then d.ac_data[tostring(k)] = fields_of(v, 30) end
-                    end
+                    local v = ac.data[member]
+                    if v ~= nil then d.ac_data = {[member] = fields_of(v, 30)} end
                 end)
             end
         end
@@ -620,7 +624,8 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 ---------------------------------------------------------------------------
 -- (r9) The rest of the sender lives in parts beside this file
 -- (ai-mission-send-<part>.lua): steps (the screen's words read and pressed,
--- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED) and run
+-- the steps of each goal's mission: STEP_DEFS, RECIPES, RECORDED), data (the
+-- messenger written on the mission in DF's own lists, the screens kept) and run
 -- (the log and the outcomes kept, the run's state machine and its stops,
 -- the Rules, start(), leave_world(), status()). Each runs in this module's
 -- own environment, so its names stay reqscript('ai-mission-send').name for
@@ -630,7 +635,7 @@ PART_LOCALS = {U = U, now_tick = now_tick, log_path = log_path, focus_string = f
 -- ai-mission-send.lua is touched too, or the game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'steps', 'run'}
+PARTS = {'steps', 'data', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-mission-send'] = '0.108.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

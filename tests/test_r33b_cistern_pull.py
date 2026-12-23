@@ -68,8 +68,8 @@ def _():
 def _():
     m = Memory()
     asks, notes = run(30, m)
-    # fps 50: 3 real minutes = 9000 ticks = 7.5 game days > 3 days, > 4 cycles: an ask every 8 cycles
-    assert [i for i, _ in asks] == [0, 8, 16, 24], [i for i, _ in asks]
+    # fps 50: 3 real minutes = 7.5 game days, but (0.107.2, real_hold) 3 game days at most: the 4 cycles hold it
+    assert [i for i, _ in asks][:4] == [0, 4, 8, 12], [i for i, _ in asks]
     for _, p in asks[:3]:
         assert not p.action.get("shut") and not p.action.get("instant"), p.action
     last = asks[3][1].action
@@ -77,6 +77,11 @@ def _():
     assert "at once" in asks[3][1].reason
     stuck = [n for n in notes if "pulls it at once" in n]
     assert len(stuck) == 1, stuck
+    PLANNER_CONFIG["real_hold_days_on"] = False         # by real minutes alone: every 8 cycles, as before
+    try:
+        assert [i for i, _ in run(30, Memory())[0]] == [0, 8, 16, 24]
+    finally:
+        PLANNER_CONFIG["real_hold_days_on"] = True
 
 
 @test("without an fps reading (F2a: the wall clock a minute a day): game days and cycles (3 days, 4 cycles)")
@@ -109,7 +114,7 @@ def _():
 @test("the floodgate moved: the record starts afresh (the next want asked at once)")
 def _():
     m = Memory()
-    run(10, m)                                         # two asks for the shut
+    run(6, m)                                          # two asks for the shut
     assert m.repeat_book[CP.CISTERN_PULL_BOOK]["n"] == 2
     ps, _ = cycle(state(T0 + 11 * TICKS_PER_DAY, gate="shut", depth=7), m)   # shut: nothing wanted
     assert ps == []
@@ -124,7 +129,7 @@ def _():
 def _():
     m = Memory()
     asks, _ = run(30, m, gate="shut", depth=1)
-    assert [i for i, _ in asks] == [0, 8, 16, 24]
+    assert [i for i, _ in asks][:4] == [0, 4, 8, 12]
     a = asks[3][1].action
     assert a.get("type") == "cistern_step" and a.get("instant") is True and not a.get("shut"), a
     assert OW.short(a) == "open the cistern's floodgate at once", OW.short(a)

@@ -155,7 +155,8 @@ def _armable(s: dict, memory, cfg: dict, n: int) -> bool:
     g, rules_ = _d(_d(s.get("military")).get("gear")), player_rules(s)
     if not g or "error" in g or not rules_.get("make_gear", True):
         return False
-    have = _melee_given(s, g) + _spare_weapons(g, rules_)
+    squads = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)]
+    have = _melee_given(s, g) + _spare_weapons(g, rules_, squads if on(cfg, "gear_any_weapon_on") else None)
     if have >= n:
         return True
     if not g.get("forges") or _cannot_make(s, memory, cfg, None):
@@ -197,6 +198,10 @@ def may_train(s: dict, memory, cfg: dict, q: dict, many_idle: bool, militarism) 
     if not on(cfg, "gear_guard_on") or not many_idle or militarism <= cfg.get("gear_guard_min_militarism", -50):
         return False
     sid = q.get("id")
+    from planner_gear_state import is_ready, ready_rests
+    if is_ready(q.get("routine")) and sid in ready_rests(memory):
+        return True         # (0.107.3) on Ready by the AI's own order (train_rules counts its month): it read as
+        # "sent off duty by the player" and a small fort's squad never trained again however many sat idle
     if sid in (getattr(memory, "squads_trained", None) or []):
         if sid not in (getattr(memory, "squads_rested", None) or []) and sid not in off_orders(memory):
             return False                                # the player sent it off duty

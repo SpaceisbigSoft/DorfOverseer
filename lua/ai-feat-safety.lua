@@ -3,10 +3,17 @@
 -- them when an order is made; a dwarf can go mad under a standing one, so a
 -- look every LOOK_TICKS takes them off it. The player's own orders stay. It
 -- only ever makes things safer, so it runs while the AI is halted too.
+--
+-- (0.107.1) The same look finds a dwarf of the fort's gone berserk and shuts them
+-- away at once, unhurt: into a ready were vault (ai-feat-weres mad_look), else into
+-- a cell room with a door (ai-killers hold_mad). D and F, 5 Dec: two whose moods had
+-- failed were struck down by whoever stood near, 66 ticks after, with no order given;
+-- the brain's own look comes about a day later. Not while the AI is halted.
 --@module = true
 PART_VERSION = '0.108.0'
 
-LOOK_TICKS = 50
+LOOK_TICKS = 25
+ROOM_TICKS = 100                         -- a cell room asked for again at most this often
 local KEY = 'ai_feat_safety_state'       -- outlives a reload of this file
 
 local function state()
@@ -75,11 +82,44 @@ function sweep(dry)
     return out
 end
 
+-- Whoever is berserk shut away: S.mad = {{id, name, held = 'vault'|'cell', why}}.
+function mad_look()
+    local S = state()
+    if not S.mad_go then S.mad = nil return end      -- (off until the brain says on: the owner's choice)
+    local V = reqscript('ai-feat-weres')
+    local got = V.mad_look()
+    if next(got) == nil then S.mad = nil return end
+    local rows = {}
+    local halted = reqscript('ai-status').is_halted() == true
+    local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+    for id, how in pairs(got) do
+        local row = {id = id, held = how == true and 'vault' or nil, why = how ~= true and how or nil}
+        local u = df.unit.find(id)
+        pcall(function() row.name = dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+        if how ~= true and u and not halted then
+            S.room = S.room or {}
+            local last = S.room[id]
+            if last and now >= last.at and now - last.at < ROOM_TICKS then
+                row.held, row.why = last.held, last.why
+            else
+                local ok, yes, why = pcall(function() return reqscript('ai-killers').hold_mad(u) end)
+                if ok and yes then row.held, row.why = 'cell', nil
+                else row.why = tostring(how) .. '; ' .. tostring(ok and why or yes):sub(1, 120) end
+                S.room[id] = {at = now, held = row.held, why = row.why}
+            end
+        end
+        table.insert(rows, row)
+    end
+    table.sort(rows, function(a, b) return a.id < b.id end)
+    S.mad = rows
+end
+
 local function look(gen)
     local S = state()
     if S.gen ~= gen or not dfhack.isMapLoaded() then return end       -- a newer load, or unloaded
     local ok, err = pcall(sweep, false)
-    S.error = not ok and tostring(err):sub(1, 160) or nil
+    local okm, errm = pcall(mad_look)
+    S.error = not ok and tostring(err):sub(1, 160) or not okm and tostring(errm):sub(1, 160) or nil
     S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
 end
 
@@ -95,19 +135,29 @@ function stop()
     S.gen = S.gen + 1
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
     S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own
+    S.mad, S.room, S.mad_go = nil, nil, nil
 end
 
 function report()
     local S = state()
-    return {orders = S.orders, units = S.units, year = S.year, tick = S.tick, watching = S.timer ~= nil, error = S.error}
+    return {orders = S.orders, units = S.units, year = S.year, tick = S.tick, watching = S.timer ~= nil, error = S.error,
+            mad = S.mad, mad_on = S.mad_go == true}
+end
+
+-- berserk_hold{on}: whoever goes berserk shut away at once, or not
+function act_hold(a)
+    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_hold needs on = true or false'} end
+    if a.dry_run ~= true then state().mad_go = a.on == true or nil end
+    return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
 FEATURE = {
     name = 'safety',
-    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end},
-    dry_ok = {'spare_insane'},
+    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold},
+    dry_ok = {'spare_insane', 'berserk_hold'},
     halted_ok = {'spare_insane'},
     sections = {insane_spared = function() return report() end},
+    pulse = {'insane_spared'},
     on_load = start,
     on_unload = stop,
 }

@@ -426,7 +426,7 @@ end
 local function citizens(job, memo)
     local J = job_spec(job)
     local labor, sk = enum(df.unit_labor, J.labor), enum(df.job_skill, J.skill)
-    local doing, cands, soldiers = {}, {}, 0
+    local doing, cands, soldiers, squads = {}, {}, 0, {}
     memo = memo or {}
     memo.units = memo.units or report_citizens(true)
     memo.noble = memo.noble or {}
@@ -434,13 +434,16 @@ local function citizens(job, memo)
     for _, u in ipairs(memo.units) do
         if grown(u) then
             if labor and has_labor(u, labor) then
-                if in_squad(u) then soldiers = soldiers + 1 else table.insert(doing, u) end
+                if in_squad(u) then
+                    soldiers = soldiers + 1
+                    squads[u.military.squad_id] = true
+                else table.insert(doing, u) end
             elseif not in_squad(u) and not memo.rec[u.id] then
                 table.insert(cands, cand_of(u, job, sk, memo))
             end
         end
     end
-    return doing, cands, soldiers
+    return doing, cands, soldiers, squads
 end
 
 -- The fort's centre (the wagon, else the citizens' median), from ai-builder.
@@ -506,11 +509,16 @@ end
 -- soldiers' hands. Also returns the candidates themselves.
 local function job_row(job, memo)
     local J = job_spec(job)
-    local doing, cands, soldiers = citizens(job, memo)
+    local doing, cands, soldiers, squads = citizens(job, memo)
     local wd, mode = detail_for(job)
     local row = {doing = #doing, candidates = #cands, soldiers = soldiers,
                  detail = wd and tostring(wd.name) or nil, mode = mode,
                  unsorted = wd and not is_sorted(ids_of(wd)) or nil}
+    if soldiers > 0 then                             -- (0.107.4) whose squads they are in
+        row.soldier_squads = {}
+        for id in pairs(squads) do table.insert(row.soldier_squads, id) end
+        table.sort(row.soldier_squads)
+    end
     if J.tool then row.tools, row.soldier_tools, row.built_tools = count_tools(J.tool) end
     return row, cands, wd
 end

@@ -585,9 +585,10 @@ def _shape(line: str) -> str:
     return re.sub(r"\d+", "#", line)
 
 
-def show_changed(key: str, lines: list[str]) -> None:
+def show_changed(key: str, lines: list[str], keep: bool = False) -> None:
     """Print the lines that are new since the last cycle; the rest in one line.
-    Lines that differ only in their numbers count as the same."""
+    Lines that differ only in their numbers count as the same. keep: a cycle of
+    the urgent pace, which plans a part only: the lines it lacks still stand."""
     before = PRINTED.get(key, set())
     lines = list(dict.fromkeys(lines))
     shapes = {_shape(ln) for ln in lines}
@@ -597,10 +598,10 @@ def show_changed(key: str, lines: list[str]) -> None:
     same = len(lines) - len(new)
     if same:
         say(f"  ({same} line{'s' if same != 1 else ''} as before: needs you, notes, held)")
-    gone = len(before - shapes)
+    gone = 0 if keep else len(before - shapes)
     if gone:
         say(f"  ({gone} earlier line{'s no longer apply' if gone != 1 else ' no longer applies'})")
-    PRINTED[key] = shapes
+    PRINTED[key] = shapes | before if keep else shapes
 
 
 def _log_error() -> None:
@@ -657,6 +658,8 @@ def note_perf(state: dict, key: str) -> None:
     call time over the game days passed: brain/perf.py). Never raises."""
     try:
         PERF_LAST["threat"] = perf.threat_active(state)
+        import urgent_pace
+        PERF_LAST["urgent"] = urgent_pace.reasons(state)     # (0.107.2) read by the loop's Pace
         import bridge as _bridge
         cm = _bridge.CALL_MS
         row = PERF_METER.note(key, abs_tick(state), cm["ms"], cm["calls"], state.get("perf"),

@@ -89,6 +89,10 @@ function pick_holder(cands, military)
             -- a dwarf already holding an office only when nobody else will do
             score = score * 10 - 1000 * (c.offices or 0) - (c.soldier and 15 or 0)
             if c.miserable then score = score - 5000 end      -- (0.104.168)
+            if c.cursed then score = score - 9000 end         -- (0.107.2 y2) only when there is nobody else at all
+            -- (0.107.2 y2) the chief medical dwarf is there when the wounded come in: a soldier fights then,
+            -- a patient lies among them
+            if c.healer_post and (c.soldier or c.patient) then score = score - 600 end
             if military and c.wants_fight then score = score + 300 end
             if best_score == nil or score > best_score or (score == best_score and c.id < best.id) then
                 best, best_score = c, score
@@ -550,6 +554,11 @@ local function candidates(code)
                        child = dfhack.units.isChild(u) or dfhack.units.isBaby(u),
                        mother = moms[u.id] or nil,
                        miserable = (okm and type(cat) == 'number' and cat <= 1) or nil}
+            pcall(function() c.cursed = reqscript('ai-threats').were_cursed(u) or nil end)      -- (0.107.2 y2)
+            if code == 'CHIEF_MEDICAL_DWARF' then
+                c.healer_post = true
+                pcall(function() c.patient = (u.health and u.health.flags.needs_healthcare) or nil end)
+            end
             if away then          -- (0.105.0) no key worker: staff, patients, mothers, office holders out
                 pcall(function() c.patient = (u.health and u.health.flags.needs_healthcare) or nil end)
                 pcall(function() c.staff = #u.occupations > 0 or nil end)

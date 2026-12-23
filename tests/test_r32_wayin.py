@@ -106,7 +106,7 @@ function quickfort.apply_blueprint(p)
     local key = parse(text)
     local t = W.get(x + p.pos.x, y + p.pos.y, z + p.pos.z)
     if not t then stats.out_of_bounds.value = stats.out_of_bounds.value + 1
-    elseif t.shape == 'WALL' or (key == 'j' and t.shape == 'FLOOR') then
+    elseif t.shape == 'WALL' or (key == 'j' and t.shape == 'FLOOR') or (key == 'i' and t.shape == 'STAIR_UP') then
       stats.dig_designated.value = stats.dig_designated.value + 1
       if not p.dry_run then
         t.designated = (p.command ~= 'undo')

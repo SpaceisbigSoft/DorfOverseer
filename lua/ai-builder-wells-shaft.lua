@@ -190,7 +190,8 @@ end
 -- call, and marked (layer_guard, brain_shut) so the watcher doesn't open them
 -- once the beast is beyond its own shaft's reach; a later call without the id
 -- opens it again by the usual rules.
-function well_shaft_step(want_closed, dry_run, dry, keep)
+-- (0.107.4) hold_break: no shaft is opened into its cavern in this call (the fort is shut in by enemies)
+function well_shaft_step(want_closed, dry_run, dry, keep, hold_break)
     local data = load_projects()
     local wells, changed = {}, false
     local all_closed = want_closed
@@ -280,12 +281,16 @@ function well_shaft_step(want_closed, dry_run, dry, keep)
                 -- only once a hatch cover and 2 mechanisms (its link) are in store,
                 -- so the hatch goes in straight after, before anything comes up
                 local mech, covers = free_mechanism_count(), shaft_hatch_covers()
-                local busy = well_safety_call('column_block', p.id)     -- (0.105.47)
+                local busy, asked = well_safety_call('column_block', p.id)     -- (0.105.47)
                 local near = own_hit(p)                                 -- (K48-K4b)
                 if mech < 2 or covers < 1 then
                     r.stage, r.mechanisms, r.hatch_covers = 'waiting_parts', mech, covers
+                elseif hold_break then
+                    r.stage = 'waiting_siege'
                 elseif near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
+                elseif not asked then
+                    r.stage = 'waiting_unread'       -- (0.107.4) who stands in the column could not be read
                 elseif busy then
                     -- (0.105.47) never opened into the cavern with a dwarf in the shaft's column
                     r.stage, r.below = 'waiting_below', busy
@@ -316,9 +321,13 @@ function well_shaft_step(want_closed, dry_run, dry, keep)
                 r.stage = 'breaking_through'      -- (0.105.4 review) the hatch once the last level is dug
             elseif g.state == 'no_hatch' then
                 -- rv 6: only with the lever up and 2 mechanisms free for the link
+                -- (0.107.2 y2) but once the shaft is open into the cavern the hatch goes
+                -- on at once: shut and unlinked it keeps the cavern out (the bucket waits
+                -- for the link). 23 Dec, well 19: broken through on 5 Slate, the 2
+                -- mechanisms gone to other work, an open shaft for the 5 weeks left
                 local mech = free_mechanism_count()
                 local near = own_hit(p)                                 -- (K48-K4b)
-                if mech < 2 then
+                if mech < 2 and not shaft_bottom_open(p) then
                     r.stage, r.mechanisms = 'waiting_mechanisms', mech
                 elseif near then
                     r.stage, r.danger = 'waiting_danger', danger_name(near)
@@ -479,7 +488,8 @@ function well_shaft_step(want_closed, dry_run, dry, keep)
     for _, r in ipairs(wells) do
         if not r.error and r.stage and r.stage ~= r.was and r.stage ~= 'waiting_mechanisms'
                 and r.stage ~= 'waiting_parts' and r.stage ~= 'breaking_through' and r.stage ~= 'held_shut'
-                and r.stage ~= 'waiting_below' and r.stage ~= 'waiting_danger' then      -- (0.105.47, K48-K4b)
+                and r.stage ~= 'waiting_below' and r.stage ~= 'waiting_danger'      -- (0.105.47, K48-K4b)
+                and r.stage ~= 'waiting_siege' and r.stage ~= 'waiting_unread' then
             acted = true
         end
     end
@@ -490,6 +500,12 @@ function well_shaft_step(want_closed, dry_run, dry, keep)
     for _, r in ipairs(wells) do
         if not why and r.stage == 'waiting_below' then      -- (0.105.47)
             why = 'waiting: ' .. tostring(r.below) .. ' is in the shaft or below its gate'
+        end
+        if not why and r.stage == 'waiting_siege' then      -- (0.107.4)
+            why = 'waiting: the fort is shut in by enemies, no shaft is opened into a cavern now'
+        end
+        if not why and r.stage == 'waiting_unread' then
+            why = 'waiting: could not read whether a dwarf is in the shaft (ai-well-safety)'
         end
         if not why and r.stage == 'waiting_danger' then      -- (K48-K4b)
             why = 'waiting: ' .. tostring(r.danger) .. ' is near the shaft below (no dwarf sent down beside it)'

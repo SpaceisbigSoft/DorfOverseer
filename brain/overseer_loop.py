@@ -19,6 +19,7 @@ import fallen
 import game_speed
 import memstore
 from digest import _d
+from urgent_pace import Pace
 from review import SHADOW_WORDS, shadow_on
 
 __all__ = ["POLL_SECONDS", "UNPAUSE_AFTER_S", "FPS_WINDOW_S", "TRADE_CYCLES_MAX", "TRADE_CYCLE_S", "TRADE_STUCK_S",
@@ -137,6 +138,7 @@ def _run(args) -> int:
     save_said = False            # (0.104.138) "DF is saving" said for this silence
     quiet_wait = 10              # (0.104.138) the wait after an unanswered call while DF saves (10 -> 60 s)
     stop_left = False            # (0.105.47, J16) the fort left open for this STOP file
+    pace = Pace()                # (0.107.2) cycles between the days while something is urgent (urgent_pace.py)
     leave_ok = False             # (0.105.47, J16) the last poll's fort may be left open as the AI stops
     speed = game_speed.Governor(say=say)      # (0.106 fps) DF's speed cap, when config.json asks for one
     poll_s = POLL_SECONDS        # (0.106 fps) shorter while the game runs at a raised cap
@@ -351,6 +353,7 @@ def _run(args) -> int:
                 paused_since = None
             if not st.get("in_fort"):
                 msg = "Waiting for a fortress to be loaded..."
+                pace.leave()
             elif st.get("paused") and not answered:
                 msg = ("The fort has fallen: the game is left paused until you act." if fallen_idle else
                        "Game is paused; unpausing it in 30 s (unattended)." if args.unattended and args.autopilot
@@ -388,18 +391,27 @@ def _run(args) -> int:
                             say(f"Unattended: the trade screen stood open and couldn't be closed: {e}")
                 else:
                     trade_cycles, trade_open_since, trade_close_tried = 0, None, float("-inf")
+                pace.watch(st)
                 due = (daily or trade_now
                        or answered     # you answered a question in the game: act on it now
-                       or (st.get("events_waiting", 0) > 0 and now - last_plan_tick >= EVENT_CYCLE_MIN_TICKS))
+                       or (st.get("events_waiting", 0) > 0 and now - last_plan_tick >= EVENT_CYCLE_MIN_TICKS
+                           and pace.rested(nowt)))
+                controls["urgent_pace"] = [] if due else pace.due(now, last_plan_tick, nowt, bool(fps_low), args.autopilot)
+                due = due or bool(controls["urgent_pace"])
                 if due:
                     last_plan_tick = now      # set first: a failed cycle isn't retried at once
                     if daily:
                         last_full_tick = now
                     # between days, the small pulse report (the rest from today's full one)
                     in_cycle = True
+                    pace.begin(time.monotonic())
+                    if controls["urgent_pace"]:
+                        pace.ask(_ov.LAST_FULL)
                     one_cycle(bridge, args.autopilot, backend, controls,
                               tier="daily" if daily or trade_now else "pulse")
                     in_cycle = False
+                    pace.end(time.monotonic(), now, _ov.PERF_LAST.get("urgent"), say,
+                             early=not (daily or trade_now))
                     if failed_cycles:
                         say(f"The cycle runs again after {failed_cycles} failed cycle(s) in a row.")
                         failed_cycles = 0
@@ -468,7 +480,7 @@ def _run(args) -> int:
             time.sleep(10)
             continue
         try:
-            time.sleep(poll_s)
+            time.sleep(min(poll_s, pace.poll(POLL_SECONDS)))    # (0.108) a raised cap or something urgent
         except KeyboardInterrupt:
             if args.autopilot and leave_ok:
                 _leave_open(bridge)      # (0.105.47, J16) a fort left alone is never sealed

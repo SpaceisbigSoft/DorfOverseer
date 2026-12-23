@@ -58,6 +58,20 @@ def strip(props):
 
 # --- the rule ----------------------------------------------------------------------
 
+
+def usual_timing(fn):
+    """(0.107) This test is about another rule: with the weather's usual timing
+    (alarm_weather_on off; the short one, now the default: tests/test_106_alarm.py)."""
+    def run():
+        PLANNER_CONFIG["alarm_weather_on"] = False
+        try:
+            fn()
+        finally:
+            PLANNER_CONFIG["alarm_weather_on"] = True
+    run.__module__ = fn.__module__
+    return run
+
+
 @test("an evil cloud on the map's surface: the alarm sounds, the reason names it")
 def _():
     m = Memory()
@@ -138,6 +152,7 @@ def _():
 
 
 @test("the player lowers it during the spell: not sounded again till a new spell")
+@usual_timing
 def _():
     m = Memory()
     plan(fort(CLOUD, 100000), m)

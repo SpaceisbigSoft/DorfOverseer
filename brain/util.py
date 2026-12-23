@@ -256,6 +256,11 @@ def _paced_on() -> bool:
     return bool(_planner_config().get("fps_on", True))
 
 
+def pace_raised() -> bool:
+    """DF's cap is over its default now, as last noted (and fps_on)."""
+    return _PACE["raised"] and _paced_on()
+
+
 def pace_behind(tick) -> bool:
     """The game is before the last tick noted: an older save was loaded."""
     last = _PACE["last"]
@@ -308,19 +313,10 @@ def paced_age(since, now) -> float:
     return (now - since) + (_pace_extra(now) - _pace_extra(since))
 
 
-def paced_hold(seconds, since, now, least=0.0) -> float:
-    """For a hold that something else compares with the real age (Switch's hold_s):
-    the real seconds, since `since`, that stand for `seconds` paced ones, and at
-    least `least` real seconds (the floor against flip-flop)."""
-    if not (is_num(since) and is_num(now)) or now <= since:
-        return seconds
-    return max(min(seconds, max(least, 0.0)), seconds - (paced_age(since, now) - (now - since)))
-
-
 def hold_fps(fps):
     """The ticks a second a wait in real minutes is turned into game ticks at:
     the measured ones, but at a raised cap never more than HOLD_TPS."""
-    return min(fps, HOLD_TPS) if _PACE["raised"] and is_num(fps) and _paced_on() else fps
+    return min(fps, HOLD_TPS) if pace_raised() and is_num(fps) else fps
 
 
 def pace_saved(n: int = 24) -> dict:

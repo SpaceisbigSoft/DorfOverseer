@@ -225,7 +225,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                         "squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": kill},
                         f"{len(new)} more enemies can reach the dwarves ({names}): "
                         f"{q.get('name') or 'the squad'} goes after them too", 0))
-        if not able:
+        # (0.107 x3) one or two armed: the fight inside, or the choke (planner_military_few)
+        from planner_military_few import few_rule, guards_in
+        guards_in(s, cfg, able, [i for i in targets if i in inside_], threats, recalled, proposals)
+        if not able and not few_rule(s, cfg, squads, targets, threats, inside_, proposals, notes):
             # (0.105.35) said, not asked: the alarm and the gates keep the dwarves
             # in meanwhile, and the squads are filled and armed by the rules below
             notes.append(f"{len(targets)} enemies can reach the dwarves and no squad has "
@@ -292,8 +295,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           f"{q.get('name') or 'a squad'} shoots crossbows: train at the archery range", 4))
                 break
     bks = [b for b in _l(mil.get("barracks")) if isinstance(b, dict) and b.get("id") is not None]
+    bks = [b for b in bks if not b.get("drill")] or bks        # (0.107 x3) the training ground until a real one stands
     if bks and squads:
-        using = {sid for b in bks for sid in _l(b.get("squads"))}
+        using = {sid for b in _l(mil.get("barracks")) if isinstance(b, dict) for sid in _l(b.get("squads"))}
         for q in squads:
             if q.get("id") is not None and q["id"] not in using and (q.get("members") or 0) > 0:
                 b = min(bks, key=lambda b: len(_l(b.get("squads"))))
@@ -403,7 +407,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         if room is not None:
             # (106 gear) axes fill the melee squads and crossbows the crossbow squad; the guard goes anywhere
             guard = room["guard"] - have
-            open_ = [(q, min(n, max(room[is_ranged(q)], guard))) for q, n in open_]
+            from planner_gear_arms import axes_only
+            open_ = [(q, min(n, max(room["axes"] if "axes" in room and not is_ranged(q) and axes_only(q)
+                                    else room[is_ranged(q)], guard))) for q, n in open_]
             open_ = [(q, n) for q, n in open_ if n > 0]
         if open_:
             q, n = open_[0]
@@ -467,19 +473,27 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # metal armour and helms for every soldier, then metal
         spare = _d(g.get("spare"))
         bars_total = sum(v for v in _d(g.get("bars")).values() if isinstance(v, (int, float)))
+        from planner_draft_guard import held_danger
+        from planner_gear_state import on as gear_switch
+        hurry = gear_switch(cfg, "gear_fast_on") and (any_reach or bool(held_danger(s, memory, cfg, 7)))
+        # (0.107 x3) metal from the shirts and helms on (3 bars a soldier, the squad as it will be), not only once
+        # the whole kit lies there: B's bench got metal with 1 soldier and 16 bars, leather with 3 and 14
+        core_bars = sum(int(cfg["gear_bars"][k]) for k in ("body", "helms")) if gear_switch(cfg, "gear_core_metal_on") else 0
         for q in squads:
             n = int(q.get("members") or 0)
             # metal once the armour is there, or once there are bars enough to
             # make it: a leather uniform takes only leather helms and armour, so
             # iron helms made for it lay unused (region2, y52)
             metal = n > 0 and (((spare.get("body") or 0) >= n and (spare.get("helms") or 0) >= n)
-                               or bars_total >= cfg["metal_kit_bars"] * n)
+                               or bars_total >= cfg["metal_kit_bars"] * n
+                               or bool(core_bars and g.get("forges")
+                                       and bars_total >= core_bars * max(n, min(want, 10 if len(squads) < 2 else n))))
             kind = "metal" if metal else "leather"
             ranged = is_ranged(q)
             if q.get("uniform") is False:
                 proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind},
                                           f"{q.get('name') or 'a squad'} has no uniform (they'd fight in their "
-                                          f"clothes): give it the fort's {kind} uniform", 3))
+                                          f"clothes): give it the fort's {kind} uniform", 1 if hurry else 3))
             elif metal and q.get("ai_uniform") and "metal" not in str(q["ai_uniform"]).lower():
                 proposals.append(Proposal("uniform", dict({"type": "set_uniform", "squad_id": q["id"], "kind": "metal"},
                                                           **({"ranged": True} if ranged else {})),

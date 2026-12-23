@@ -270,10 +270,11 @@ def played(rows, alarm=0.2, days=5):
 @test("the judge: one that left is 'left', not lost; off the map at once is no test; merely not found stays unknown")
 def _():
     here = {"found": True, "dead": False, "active": True, "reach": True}
+    # (0.107.1) one that walked off by itself is no pass (tests/test_1071_beast.py)
     got, tr = played(lambda d: here if d < 2 else {"found": False, "left": True})
-    assert got[0] == "pass" and "left" in got[1][0] and not tr.lost(), got
+    assert got[0] == "void" and "by itself" in got[1][0] and not tr.lost(), got
     got, tr = played(lambda d: {"found": False, "left": True})
-    assert got[0] == "void" and "walked off the map at once" in got[1][0], got
+    assert got[0] == "void" and "walked off the map" in got[1][0], got
     got, tr = played(lambda d: here if d < 2 else {"found": False})
     assert got[0] == "void" and "no longer be found" in got[1][0] and tr.lost() == [900], got
     got, tr = played(lambda d: here if d < 2 else {"found": False, "dead": True})

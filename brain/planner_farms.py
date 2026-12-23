@@ -171,15 +171,21 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # still can't brew: the bridge swaps them for brewable ones only when
     # asked with drink, and nothing else asked
     swap = short and memory.farm_steer == "crops" and drink_swap_wanted(s, plots)
-    if not idle and not unset and not swap:
+    from planner_years import fibre_due, fibre_plots      # (0.107) fibre crops while many lack clothes
+    fibre = 0 if short else fibre_plots(s, cfg)
+    more = bool(fibre) and memory.farm_steer == "crops" and fibre_due(s, memory, cfg, fibre)
+    if not idle and not unset and not swap and not more:
         return
     action = {"type": "set_farm_crops", "drink": short}
     if not thread_plants_here(s) and any(_d(c).get("thread") and int(_d(c).get("seeds") or 0) > 0
                                          for c in _d(fm.get("crops")).values()):
         action["thread"] = True
+    if more:
+        action.update(thread=True, thread_plots=fibre)
     why = (f"{len(idle)} of {len(plots)} farm plot(s) lie fallow (or hold a crop that can't grow there) "
            "while the fort has seeds that grow there" if idle else
            f"the {len(plots)} farm plot(s) get a crop for every season the fort's seeds grow in" if unset else
+           f"many lack clothes and cloth is short: {fibre} farm plot(s) for a fibre crop" if more and not swap else
            "the AI's farm plots grow crops a still can't brew while a brewable crop the fort has seeds of "
            "could grow there")
     proposals.append(Proposal("farm_crops", action,

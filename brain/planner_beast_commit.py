@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from util import is_num as _num, paced_age
+from real_hold import hold_s, switch_hold_s
 
 COMMIT_CONFIG = {
     "beast_win_off_share": 0.7,        # the can-win verdict goes off only below this share of the bar
@@ -129,7 +130,7 @@ def held_verdict(s: dict, memory, cfg, beast_id, plan: dict) -> dict:
     from planner_switch import Switch
     share = float(_conf(cfg, "beast_win_off_share"))
     sw = Switch(memory, SWITCH_NAME, beast_id, on_at=bar, off_at=bar * share,
-                hold_s=_conf(cfg, "beast_win_hold_s"), cfg=cfg)
+                hold_s=switch_hold_s(_conf(cfg, "beast_win_hold_s"), s, cfg), cfg=cfg)
     on = sw.decide(army / max(1.0, need), s, observed=committed(memory, beast_id))
     if on is True and not plan.get("ready"):
         goal = plan["goal"]
@@ -169,7 +170,7 @@ def station_due(s: dict, h: dict, squad: dict, at: dict, cfg=None) -> bool:
     if (st is None and "ai_orders" in _d(squad) and not _d(squad).get("parched")
             and "military" not in _d(s.get("_errors")) and age >= STATION_SEEN_S):
         return True
-    return not (0 <= age < float(_conf(cfg, "beast_station_resend_s")))
+    return not hold_s(_conf(cfg, "beast_station_resend_s"), s, days=3).on(float(sent["t"]), wall_now(s))
 
 
 def note_sent(s: dict, h: dict, squad_id, at: dict) -> None:

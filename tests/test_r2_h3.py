@@ -343,7 +343,7 @@ def _():
 def _():
     import planner_wells
     from py_parts import py_family_src  # (r7 d4) planner_wells and its parts
-    src = py_family_src("planner_wells")
+    src = py_family_src("planner_wells") + (ROOT / "brain" / "planner_wells_winter.py").read_text(encoding="utf-8")   # (0.107.2)
     assert src.count("not need_slots_free(s)") == 2
     s = {"projects": {"need_slots_free": 2}}
     assert planner_wells.need_slots_free(s) == 2 and SL.need_slots_free({"projects": {}}) == 0

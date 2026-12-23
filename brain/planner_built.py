@@ -39,7 +39,8 @@ from digest import _d, _l
 from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
                           queued, stuck_hold_days)
 from planner_switch import wall_now
-from util import is_num, paced_age
+from real_hold import hold_s
+from util import is_num
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
            "blocker", "groups", "follow_rule", "record", "journal"]
@@ -131,16 +132,22 @@ def _wanted(s: dict) -> int:
     return int(planned_wants(s).get("trapcomp") or 0)
 
 
-def _free_parts(s: dict) -> int:
+def _free_parts(s: dict) -> int | None:
+    """Trap components free in the fort; None when the report doesn't say (no scan yet, a failed read)."""
     v = _d(s.get("killzones")).get("trap_weapons")
-    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def trap_parts(s: dict, memory, cfg: dict) -> tuple[dict | None, int, str]:
     """(the order to place now or None, components short, why none)."""
-    short = _wanted(s) - _free_parts(s)
+    free = _free_parts(s)
+    short = _wanted(s) - (free or 0)
     if short <= 0:
         return None, 0, ""
+    # (0.107) the made ones uncounted: a finished order would be made again and again, a log each time
+    at, day = _ext(memory).get("parts"), abs_tick(s) // TICKS_PER_DAY
+    if free is None and is_num(at) and 0 <= day - at < int(cfg.get("built_days", 28)):
+        return None, short, "ordered lately, and how many are in store could not be read"
     if queued(s, set(TRAP_RECIPES)):
         return None, short, "on order"
     act, why = _way(s, memory, cfg, abs_tick(s), short)
@@ -149,7 +156,7 @@ def trap_parts(s: dict, memory, cfg: dict) -> tuple[dict | None, int, str]:
 
 def parts_can_come(s: dict, memory, cfg: dict) -> bool:
     """Trap components are here, on order, or could be ordered now."""
-    if _free_parts(s) > _wanted(s) or queued(s, set(TRAP_RECIPES)):
+    if (_free_parts(s) or 0) > _wanted(s) or queued(s, set(TRAP_RECIPES)):
         return True
     return _way(s, memory, cfg, abs_tick(s), 1)[0] is not None
 
@@ -370,7 +377,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
         rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
-        rested = not 0 <= paced_age(float(rec.get("w") or 0), wall) < float(cfg.get("built_real_seconds", 900))
+        rested = not hold_s(cfg.get("built_real_seconds", 900), s, days=14).on(float(rec.get("w") or 0), wall)
         by_tries: dict = {0: [], 1: []}
         for r in g["rows"]:
             n, last = (tried.get(str(r.get("id"))) or [0, 0])[:2]
@@ -406,6 +413,8 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     """The try that was sent is counted, whatever the answer (twice at most)."""
     e = _ext(memory)
+    if _d(action).get("recipe") in TRAP_RECIPES and _d(reply).get("ok") and not _d(action).get("dry_run"):
+        e["parts"] = int(now) // TICKS_PER_DAY
     p = _d(e.get("p"))
     if not p or _d(action).get("dry_run") or _same({k: v for k, v in _d(action).items() if k != "approve"}) != p.get("a"):
         return

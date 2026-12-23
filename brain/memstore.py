@@ -545,6 +545,24 @@ def journal_path(key: str | None) -> Path:
     return (fort_dir(key) if key else LOG_DIR) / ("journal.jsonl" if key else "decisions.jsonl")
 
 
+def keep_bridge_file(df_path, name: str, key: str | None) -> bool:
+    """(0.107) A file the bridge keeps beside DF (dfhack-config/ai-overseer/<name>:
+    the mission sender's screens) copied into the fort's own log folder when it
+    changed, so a run's logs hold it. True when copied. Never raises."""
+    try:
+        if not df_path or not key:
+            return False
+        src = Path(df_path) / "dfhack-config" / "ai-overseer" / name
+        dst = fort_dir(key) / name
+        if not src.is_file() or (dst.is_file() and dst.stat().st_mtime >= src.stat().st_mtime):
+            return False
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_bytes(src.read_bytes())
+        return True
+    except OSError:
+        return False
+
+
 def cap_file(path: Path, max_bytes: int) -> None:
     """A log that only grows (soak.jsonl, overseer-errors.log): past max_bytes
     it becomes <name>.old<suffix> (one old copy, the one before dropped), so a

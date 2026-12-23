@@ -93,6 +93,20 @@ def raised(t0=100000) -> Memory:
 
 # --- 1. the alarm unread --------------------------------------------------------------
 
+
+def usual_timing(fn):
+    """(0.107) This test is about another rule: with the weather's usual timing
+    (alarm_weather_on off; the short one, now the default: tests/test_106_alarm.py)."""
+    def run():
+        PLANNER_CONFIG["alarm_weather_on"] = False
+        try:
+            fn()
+        finally:
+            PLANNER_CONFIG["alarm_weather_on"] = True
+    run.__module__ = fn.__module__
+    return run
+
+
 @test("1: civ_alert unread: the spell kept current, alarm-off stripped, no bookkeeping, nothing raised on a guess")
 def _():
     m = Memory()
@@ -127,6 +141,7 @@ def _():
 
 @test("2: the lift: not when a threat or great danger was seen during the spell, one is held off, or the "
       "alarm wasn't the weather's own")
+@usual_timing
 def _():
     t = 100000 + 2 * HOUR + LIFT * HOUR
 

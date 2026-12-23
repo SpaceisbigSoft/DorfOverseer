@@ -75,6 +75,10 @@ ALARM_CONFIG = {
     # up and down 4 times an hour, each raise for one far enemy
     "alarm_rehold_ticks": 2 * TICKS_PER_DAY,
     "alarm_rehold_s": 1800,
+    # (0.107.2) a siege party in reach: this many armed invaders that can walk to the dwarves are
+    # no far lone enemy the alarm's cap (reach_alarm_max_days, 3) is for. 0: off
+    "reach_alarm_siege_min": 8,
+    "reach_alarm_siege_days": 56,       # ...the alarm stays up for them this long at most
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -89,8 +93,9 @@ from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 
 
 from util import is_int as _int  # noqa: E402  (r6 c2) was a copy here
-from util import is_num as _num, paced_age  # noqa: E402
+from util import is_num as _num  # noqa: E402
 from planner_switch import wall_now, enemy_within  # noqa: E402  (fix148 S1)
+from real_hold import hold_s, switch_hold_s  # noqa: E402  (0.107.2)
 
 
 def alarm_cause(reason: str) -> tuple[str, str]:
@@ -205,8 +210,11 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     near = enemy_within(s, _c(cfg, "switch_emergency_tiles"))
     urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
                  for p in ons)
+    if ons and not urgent:
+        from feature_part import call
+        urgent = bool(call("alarm", "new_great", "", s, memory, cfg))       # (0.107.3)
     # (0.106) its enemies known to be gone: the short hold
-    off_s = _facts_hold(cfg) if facts is True else _c(cfg, "alarm_off_hold_s")
+    off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
@@ -256,18 +264,23 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     last = _gov(memory).get("last_off") if isinstance(_gov(memory).get("last_off"), dict) else {}
     now_t, now_s = abs_tick(s), wall_now(s)
     off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
-    age_s = paced_age(off_s, now_s) if _num(off_s) else None      # (0.106 fps) by the game's pace
+    age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
-    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
+    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), hold_s(_c(cfg, "alarm_rehold_s"), s, days=10)
+    if age_s is not None and age_s >= 0:
+        left = least_s.left_since(off_s, now_s, age_t)      # (0.107.4) by the days that passed, whatever the speed since
+        least_s = max(least_s, age_s + left) if left else min(least_s, age_s)
     # (0.106) an alarm that came down early (its enemies gone) is held down as
     # long as if it had stood its `alarm_off_hold_s`: no shorter protection
     if _num(last.get("facts_age")):
-        least_s += max(0, _c(cfg, "alarm_off_hold_s") - last["facts_age"])
+        least_s += max(0, switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg) - last["facts_age"])
     t_short = age_t is not None and 0 <= age_t < least_t
     s_short = age_s is not None and 0 <= age_s < least_s
     if not t_short and not s_short:
         return ""
     ids = _reach_ids(s)
+    if ids and siege_party(s, cfg, ids):
+        return ""                                   # a siege that can walk in is no far lone enemy
     near = reach_near(s, cfg, ids) if ids else []
     big = reach_never_capped(s, cfg, ids) if ids else ""
     if near or big or enemy_within(s, _c(cfg, "reach_alarm_near_tiles")):
@@ -353,7 +366,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     if not clocks:
         return
     now_s, now_t = wall_now(s), abs_tick(s)
-    hold = _c(cfg, "alarm_cavern_clear_s")
+    hold = hold_s(_c(cfg, "alarm_cavern_clear_s"), s, days=3)
     on = g.get("on") if isinstance(g.get("on"), dict) else {}
     cur_key = on.get("key") if on.get("cause") == "cavern" else None
     clocks = {k: dict(v) for k, v in clocks.items() if isinstance(v, dict)}
@@ -373,8 +386,10 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
             continue
         cw = c.get("clear_wall")
         if not _num(cw) or cw > now_s:
-            c["clear_wall"] = cw = now_s
-        if now_s - cw >= hold:
+            c["clear_wall"], c["clear_tick"] = now_s, now_t
+            cw = now_s
+        ct = c.get("clear_tick")
+        if not hold.on(cw, now_s, now_t - ct if _int(ct) and _int(now_t) else None):
             clocks.pop(key)                     # nobody in its cavern long enough: the cause ended
         elif key == cur_key:
             here = (name, 0, where)
@@ -390,10 +405,10 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     from planner_threats import THREAT_CONFIG
     days_t = cfg.get("cavern_alarm_max_days", THREAT_CONFIG["cavern_alarm_max_days"]) \
         if isinstance(cfg, dict) else THREAT_CONFIG["cavern_alarm_max_days"]
-    least_t, least_s = days_t * TICKS_PER_DAY, _c(cfg, "alarm_cavern_max_s")
+    least_t, least_s = days_t * TICKS_PER_DAY, hold_s(_c(cfg, "alarm_cavern_max_s"), s, days=14)
     age_t = now_t - c["tick"] if _int(c.get("tick")) and _int(now_t) else None
     age_s = now_s - c["wall"] if _num(c.get("wall")) else None
-    if (age_t is None or age_t >= least_t) and (age_s is None or age_s >= least_s) \
+    if (age_t is None or age_t >= least_t) and (age_s is None or not least_s.on(c["wall"], now_s, age_t)) \
             and (age_t is not None or age_s is not None):
         name, n, where = here
         notes.append(f"the alarm comes down though {name} is still in {where}"
@@ -430,9 +445,9 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
         if cause == "cavern":
             # (fix148 S1) and in real seconds: two game days pass in about a minute
             wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
-            cool_s = _c(cfg, "alarm_cavern_cooldown_s")
-            age_s = paced_age(wl, wall_now(s)) if _num(wl) else None
-            if age_s is not None and 0 <= age_s < cool_s:
+            cool_s = hold_s(_c(cfg, "alarm_cavern_cooldown_s"), s, days=10)
+            age_s = wall_now(s) - wl if _num(wl) else None
+            if age_s is not None and cool_s.on(wl, wall_now(s), now - last if _int(last) else None):
                 dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "
                                    f"not raised again for it within {int(cool_s)} s"))
                 continue
@@ -461,6 +476,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
 # none of them is near a dwarf or inside the fort; it is not raised again for
 # the same enemies until one comes near or a new one comes.
 REACH_CAP_WHY = "the alarm has been up"
+SIEGE_CAP_WHY = "a siege party among them"          # ...in its reason when it came down with one in reach
 
 
 def reach_near(s: dict, cfg: dict, ids) -> list:
@@ -517,6 +533,26 @@ def reach_never_capped(s: dict, cfg: dict, ids) -> str:
     return ""
 
 
+def siege_party(s: dict, cfg: dict, ids) -> int:
+    """(0.107.2) The invaders among these when they are a siege party
+    (`reach_alarm_siege_min` or more that can walk to the dwarves), else 0. DF's
+    sieges stand at the map's edge for days: after three the cap lowered the alarm
+    and the dwarves went out to work with twenty goblins in reach. Not with the
+    store empty of drink: shut in with none is no safety either."""
+    st = s.get("stocks")
+    return 0 if isinstance(st, dict) and st.get("drink") == 0 else _siege_size(s, cfg, ids)
+
+
+def _siege_size(s: dict, cfg: dict, ids) -> int:
+    least, o = _c(cfg, "reach_alarm_siege_min"), s.get("others_on_map")
+    if not least or not isinstance(o, dict):
+        return 0
+    want = set(ids)
+    n = sum(1 for t in o.get("threats") or [] if isinstance(t, dict) and t.get("id") in want
+            and t.get("invader") is True and t.get("can_reach_dwarves") is True)
+    return n if n >= least else 0
+
+
 def reach_alarm_over(s: dict, memory, cfg: dict, ids) -> str:
     """Why the AI's alarm comes down for its maximum time ("" if not): up
     `reach_alarm_max_days` or more, enemies in reach, none near."""
@@ -526,21 +562,27 @@ def reach_alarm_over(s: dict, memory, cfg: dict, ids) -> str:
     if not _int(now) or not isinstance(on, dict) or not _int(on.get("tick")):
         return ""
     days = (now - on["tick"]) // TICKS_PER_DAY
+    if siege_party(s, cfg, ids) and days < _c(cfg, "reach_alarm_siege_days"):
+        return ""
     if days < _c(cfg, "reach_alarm_max_days") or reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids):
         return ""
     return (f"{REACH_CAP_WHY} {days} days and none of the {len(ids)} enemy/enemies that can reach the dwarves "
             f"has come within {_c(cfg, 'reach_alarm_near_tiles')} tiles of one or into the fort: it comes down "
-            "(the gates still close when one comes near; it sounds again for one that comes near or a new one)")
+            "(the gates still close when one comes near; it sounds again for one that comes near or a new one)"
+            + (f"; {SIEGE_CAP_WHY}" if _siege_size(s, cfg, ids) else ""))
 
 
 def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
     """Why the alarm isn't raised again for enemies in reach ("" if it may
     be): the AI lowered it for its maximum time, no new enemy came since, and
-    none of them is near."""
+    none of them is near. Not for a siege party that came into reach since
+    (known all along, out of reach, or too few of them when it came down)."""
     if memory is None or not ids:
         return ""
     capped = _gov(memory).get("reach_capped")
     if not _int(capped):
+        return ""
+    if siege_party(s, cfg, ids) and not _gov(memory).get("reach_capped_siege"):
         return ""
     from planner_gates import _lockdown
     new = _lockdown(memory).get("new")
@@ -595,8 +637,10 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
             g["last_off"]["facts_age"] = up_s
         if str(reason or "").startswith(REACH_CAP_WHY):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
+            g["reach_capped_siege"] = SIEGE_CAP_WHY in str(reason)
     if on:
         g.pop("reach_capped", None)
+        g.pop("reach_capped_siege", None)
     memory.alarm_gov = g
     from feature_part import call
     call("alarm", "on_change", None, memory, now, on, reason, wall, raiser)       # (0.106) who raised it, what became of them

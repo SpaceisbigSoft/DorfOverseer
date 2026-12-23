@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
+from real_hold import hold_s
 from util import conf_soft as _c, paced_age
 
 __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOURS", "rescue_key", "rescue_no_way",
@@ -236,7 +237,7 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
         known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
         book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
     wall, last = _wall(s), book.get("wall")
-    if isinstance(last, (int, float)) and 0 <= paced_age(last, wall) < float(_c(cfg, "built_cistern_real_minutes") or 0) * 60:
+    if isinstance(last, (int, float)) and hold_s(float(_c(cfg, "built_cistern_real_minutes") or 0) * 60, s).on(last, wall):
         return ""
     days = (_now(s) - at) / TICKS_PER_DAY
     why = ""
@@ -269,3 +270,23 @@ def within_traffic(b: dict, mid: dict) -> bool:
     if not (isinstance(n.get("x"), int) and isinstance(n.get("y"), int) and isinstance(mid.get("y"), int)):
         return True
     return max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])) <= WATER_TRAFFIC_RADIUS
+
+
+def open_water(state) -> int | None:
+    """(0.107.4) Tiles of water under the sky the survey knows, None when it says nothing."""
+    rows = _d(_d(state).get("water")).get("waters")
+    if not isinstance(rows, list):
+        return None
+    return sum(int(b.get("tiles") or 0) for b in rows if isinstance(b, dict) and b.get("kind") != "cavern"
+               and isinstance(b.get("tiles"), (int, float)))
+
+
+def water_grew(memory, p, state) -> bool:
+    """(0.107.4) The rest of a restrict_water done is over: the survey sees more water than
+    then (a pond the rain filled, a channel dug), and those tiles are not restricted."""
+    if _d(p.action).get("type") != "restrict_water":
+        return False
+    from planner_core import refusal_key
+    r = _d(_d(memory.refusals).get(refusal_key(p)))
+    now = open_water(state)
+    return bool(r.get("met")) and now is not None and isinstance(r.get("water"), int) and now > r["water"]

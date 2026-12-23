@@ -15,7 +15,7 @@
 -- would do and changes nothing.
 --
 -- Staging: goblins (at the map's edge), ambush (goblins 15-30 tiles from the depot), beast_cavern, beast_surface, were_attach, were_visitor,
--- strand, mood. Reading: check, watch, fate. guard: DF's own autosave off in
+-- strand, mood; (0.107.1) thirst, berserk, raid20, caravan. Reading: check, watch, fate. guard: DF's own autosave off in
 -- memory for this game (it writes over the other saves' "autosave N").
 --
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
@@ -150,13 +150,16 @@ end
 
 local function last_seen() return try(reqscript, 'ai-last-seen') end
 
+-- (0.107.1) how a staged beast is kept here: the way, the times it was set back, its goals and flags
+local function stay_facts(id) return try(function() return reqscript('ai-beast-stay').facts(id) end) end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
     if not u then
         -- (0.106.3) DF drops a stranger that walked off: ai-last-seen saw it at the edge
         local L = last_seen()
         local why = L and try(L.gone, id)
-        return {id = id, found = false, dead = why == 'dead' or nil, left = why == 'left' or nil, last = L and try(L.last, id)}
+        return {id = id, found = false, dead = why == 'dead' or nil, left = why == 'left' or nil, last = L and try(L.last, id), stay = stay_facts(id)}
     end
     local dead = try(dfhack.units.isDead, u)
     local row = {id = id, found = true, dead = dead, active = try(dfhack.units.isActive, u),
@@ -169,6 +172,7 @@ local function unit_row(id, ig)
         local g = group(row.pos)
         if g and g > 0 and ig and ig > 0 then row.reach = g == ig end      -- (else unknown)
     end
+    row.stay = stay_facts(id)
     pcall(function()
         row.has_mood = u.flags1.has_mood
         row.mood = u.mood >= 0 and tostring(df.mood_type[u.mood]) or 'None'
@@ -196,6 +200,75 @@ local function mark_alarm()
     pcall(dfhack.timeout, ALARM_LOOK, 'ticks', look)
 end
 
+-- (0.107.1) more facts, for the second set of rules (brain/scenario_rules.py); each
+-- one nil when it can't be read, never 0 or "none"
+
+-- units (not stacks) of these item lists the fort can use: DF's own lists and flags
+STOCK = {drink = {'DRINK'}, food = {'FOOD', 'MEAT', 'FISH', 'CHEESE', 'PLANT'}}
+local function usable(it)
+    local f = it.flags
+    return not (f.forbid or f.dump or f.garbage_collect or f.removed or f.trader or f.rotten or f.hostile or f.in_building)
+end
+local function stock(kind)
+    return try(function()
+        local n = 0
+        for _, name in ipairs(STOCK[kind]) do
+            for _, it in ipairs(df.global.world.items.other[name]) do
+                if usable(it) then n = n + it:getStackSize() end
+            end
+        end
+        return n
+    end)
+end
+
+-- which of these units a kill order of the fort's squads names
+local function ordered(units)
+    return try(function()
+        local want, out = {}, {}
+        for _, id in ipairs(units or {}) do want[id] = true end
+        for _, sid in ipairs(U.fort_entity().squads) do
+            for _, o in ipairs(df.squad.find(sid).orders) do
+                if df.squad_order_kill_listst:is_instance(o) then
+                    for _, id in ipairs(o.units) do if want[id] then table.insert(out, id) end end
+                end
+            end
+        end
+        return out
+    end)
+end
+
+local function depot_built()
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        if b:getBuildStage() >= b:getMaxBuildStage() then return b end
+    end
+end
+
+-- the home civilisation's caravan: {state = 'None'|'Approaching'|'AtDepot'|'Leaving'|'Stuck',
+-- time_left, depot_goods = the fort's own goods standing in the depot}
+local function caravan_now()
+    return try(function()
+        local civ, best = df.global.plotinfo.civ_id, nil
+        local rank = {None = 0, Stuck = 1, Leaving = 2, Approaching = 3, AtDepot = 4}
+        for _, c in ipairs(df.global.plotinfo.caravans) do
+            if c.entity == civ and not c.flags.tribute then
+                local s = tostring(df.caravan_state.T_trade_state[c.trade_state])
+                if not best or (rank[s] or 0) > (rank[best.state] or 0) then best = {state = s, time_left = c.time_remaining} end
+            end
+        end
+        best = best or {state = 'None'}
+        local dep = depot_built()
+        if dep then
+            best.depot_goods = 0
+            for _, ci in ipairs(dep.contained_items) do
+                if ci.use_mode == df.building_item_role_type.TEMP and not ci.item.flags.trader then
+                    best.depot_goods = best.depot_goods + 1
+                end
+            end
+        end
+        return best
+    end)
+end
+
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
     local ig = interior_group()
@@ -210,6 +283,9 @@ function watch(units)
                  citizens = {}, soldiers = {}, outside = {}, cursed = {}, changed = {}, staged = {}, dangers = {},
                  entrances = entrances()}
     if inside then out.beyond = {} end
+    out.stock = {drink = stock('drink'), food = stock('food')}      -- (0.107.1)
+    out.caravan, out.ordered = caravan_now(), ordered(units)
+    if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
         mine[id] = true
@@ -223,6 +299,11 @@ function watch(units)
         local sky = at ~= false                          -- (unread: not inside)
         unread = unread or at == nil
         if sky then table.insert(out.outside, u.id) end
+        -- (0.107.1) outside, on ground with no way in now
+        if at and out.cut_off then
+            local g = group(p)
+            if g and g > 0 and g ~= ig then table.insert(out.cut_off, u.id) end
+        end
         -- below the ground, past the fort's own gates: a cavern, a dig broken through
         if inside and not sky and not inside[G.key(p.x, p.y, p.z)] then table.insert(out.beyond, u.id) end
         local ch = changed(u)
@@ -376,11 +457,9 @@ local function danger_about(great_only)
     end
 end
 
--- the beast set down at pos. attack: made an attacker (flags1.marauder, DF's "wide class
--- of invader/inside creature attackers", as ai-spawn's goblins): a semi-megabeast is a
--- danger by its kind alone, and one without the flag only wanders, off the map too. Else
--- only if DFHack calls it no danger.
-local function put_beast(race, pos, more, attack)
+-- the beast set down at pos, and made to stay and attack (ai-beast-stay: flags1.marauder
+-- alone did not hold a Cyclops, 23 Dec)
+local function put_beast(race, pos, more)
     local ids, why, info = reqscript('ai-spawn').spawn_units{race = race, count = 1, pos = pos, spread = 1,
                                                              civ_id = -1, flags = {}}
     local good = read_back(ids)
@@ -388,10 +467,13 @@ local function put_beast(race, pos, more, attack)
         return {ok = false, race = race, error = ('no beast on the map: ' .. tostring(why or 'gone when read back')):sub(1, 400)}
     end
     local u = df.unit.find(good[1])
-    if attack or not try(dfhack.units.isDanger, u) then
+    local called, ok, way = pcall(function() return reqscript('ai-beast-stay').stay(good[1], pos) end)
+    if called and ok then more.stay = way
+    else
+        more.stay_error = tostring(called and way or ok):sub(1, 200)
         pcall(function() u.flags1.marauder = true end)
-        more.marauder = try(function() return u.flags1.marauder end) == true
     end
+    more.marauder = try(function() return u.flags1.marauder end) == true
     if not try(dfhack.units.isDanger, u) then
         -- it is there: never "nothing placed", but a unit nobody fears is no test
         return {ok = false, race = race, units = good, error = 'placed, but the game does not call it a danger'}
@@ -462,7 +544,7 @@ local function beast_surface(a, dry)
     local pos, why = surface_spot()
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
-    return put_beast(race, pos, {}, true)
+    return put_beast(race, pos, {})
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
@@ -687,7 +769,126 @@ local function mood(a, dry)
     return reject('no mood began: ' .. tostring(last))
 end
 
-STAGE = {goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
+-- (0.107.1) The drink taken down to per_head for each citizen. Whole stacks are removed by
+-- DFHack's dfhack.items.remove (it ends their jobs, takes them out of their barrel, and
+-- marks them for the game to clear away), the last one made smaller by its own
+-- setStackSize: gone, not forbidden, for a rule of the AI's could free a forbidden one.
+local function thirst(a, dry)
+    local per = count_of(a.per_head, 1, 20)
+    if not per then return reject('thirst: per_head 1-20') end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local had = stock('drink')
+    if not had then return reject('the drink could not be counted') end
+    local want = per * #dfhack.units.getCitizens(true, true)
+    if had <= want then return reject(('only %d drinks here already, %d wanted: nothing to take away'):format(had, want)) end
+    if dry then return {ok = true, dry_run = true, what = 'drink', had = had, left = want} end
+    local list, left, stuck = {}, had, 0
+    -- (removing one changes DF's list: gathered first)
+    for _, it in ipairs(df.global.world.items.other.DRINK) do if usable(it) then table.insert(list, it) end end
+    for _, it in ipairs(list) do
+        if left <= want then break end
+        local n = it:getStackSize()
+        if left - n >= want then
+            if try(dfhack.items.remove, it) == true then left = left - n else stuck = stuck + 1 end
+        elseif pcall(function() it:setStackSize(n - (left - want)) end) then
+            left = want
+        end
+    end
+    local now = stock('drink')
+    if not now or now > want then
+        return {ok = false, error = ('%s drinks read back, %d wanted (%d stack(s) would not go)'):format(tostring(now), want, stuck)}
+    end
+    return {ok = true, what = 'drink', units = {}, had = had, left = now, food = stock('food')}
+end
+
+MAD_MOODS = {berserk = 'Berserk', raving = 'Raving'}
+
+-- (0.107.1) A citizen inside goes mad: the mood itself, as DF sets it (unit.mood;
+-- dfhack.units.isSane reads just that). A civilian in no mood, their job dropped.
+local function berserk(a, dry)
+    local kind = a.kind or 'berserk'
+    local mood_name = MAD_MOODS[kind]
+    if not mood_name then return reject('berserk: kind berserk or raving') end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local ig = interior_group()
+    if not ig or ig <= 0 then return reject('where the inside of the fort is is not known yet') end
+    local pick
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if not pick and dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
+                and dfhack.units.isSane(u) and not u.flags1.has_mood and not u.flags1.caged and not u.flags1.chained
+                and not were_cursed(u) and outside(u.pos) == false and group(u.pos) == ig then
+            pick = u
+        end
+    end
+    if not pick then return reject('no grown civilian inside who is sane and in no mood') end
+    if dry then return {ok = true, dry_run = true, units = {pick.id}, kind = mood_name} end
+    drop_job(pick)
+    pick.mood = df.mood_type[mood_name]
+    if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
+        return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
+    end
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name}
+end
+
+RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
+RAID_FLAGS = {'marauder', 'active_invader', 'invader_origin'}      -- as ai-military-duty's spawn_test_threat
+
+-- (0.107.1) A large raid on foot from the map's edge. spawn_test_threat makes ten at
+-- most: asked dry for its checks (no other threat) and its goblin civilisation. No
+-- mounts: DFHack has no call that seats a rider (unit links and flags only the game sets).
+local function raid20(a, dry)
+    local n = count_of(a.count, 20, RAID_MAX)
+    if not n then return reject('raid20: count 1-' .. RAID_MAX) end
+    local spot, why = edge_place()
+    if not spot then return reject(why) end
+    local t = reqscript('ai-military').spawn_test_threat(1, 'GOBLIN', true, nil, spot)
+    if not t.ok then return t end
+    local SP = reqscript('ai-spawn')
+    local room = #SP.spawn_tiles(spot, 5)
+    if room < n then return reject(('only %d open tiles at the edge for %d goblins'):format(room, n)) end
+    if dry then return {ok = true, dry_run = true, spot = spot, count = n, civ = t.civ} end
+    local ids, whyn, info = SP.spawn_units{race = 'GOBLIN', count = n, pos = spot, spread = 5, civ_id = t.civ or -1,
+                                           flags = RAID_FLAGS, equip = GOBLIN_GEAR}
+    local good = read_back(ids)
+    if #good < n then
+        return {ok = false, units = good, error = ('%d of %d goblins are on the map when read back: %s'):format(#good, n, tostring(whyn or 'gone')):sub(1, 400)}
+    end
+    info = type(info) == 'table' and info or {}
+    return {ok = true, units = good, placed = #good, spot = spot, race = 'GOBLIN', civ = t.civ, route = info.route,
+            equipped = info.equipped == true, armed = info.armed, equip_error = info.equip_error}
+end
+
+-- (0.107.1) The home civilisation's caravan, by DFHack's own `force Caravan player`: an
+-- event put among DF's timed events; the merchants come in some days.
+local function caravan(_, dry)
+    if not depot_built() then return reject('no trade depot is built') end
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    local now = caravan_now()
+    if not now then return reject('the caravans could not be read') end
+    if now.state ~= 'None' then return reject('a caravan of the home civilisation is here already (' .. now.state .. ')') end
+    local civ = df.global.plotinfo.civ_id
+    if not df.historical_entity.find(civ) then return reject('the fort has no home civilisation to send one') end
+    local function waiting()
+        local n = 0
+        for _, e in ipairs(df.global.timed_events) do
+            if e.type == df.timed_event_type.Caravan and e.entity and e.entity.id == civ then n = n + 1 end
+        end
+        return n
+    end
+    local before = waiting()
+    if dry then return {ok = true, dry_run = true, what = 'caravan', waiting = before} end
+    local out = dfhack.run_command_silent('force', 'Caravan', 'player')
+    if waiting() <= before then
+        return {ok = false, error = 'no caravan among the coming events: ' .. tostring(out):gsub('%s+$', ''):sub(1, 200)}
+    end
+    return {ok = true, what = 'caravan', units = {}}
+end
+
+STAGE = {thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
+         goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
 -- one request {op, run, args, dry, units, ids}. Never throws.

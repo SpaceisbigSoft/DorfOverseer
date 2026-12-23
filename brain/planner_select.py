@@ -126,6 +126,8 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
            cfg: dict = PLANNER_CONFIG) -> tuple[list[Proposal], list[str]]:
     """Apply the limits. Returns (allowed, held back with reasons)."""
     now = abs_tick(state)
+    from planner_years import slots_cfg, slots_for
+    cfg = slots_cfg(state, cfg)          # (0.107) more steps a cycle in a big, quiet fort
     orders_today = memory.orders_by_day.get(str(game_day(state)), 0)
     allowed, held = [], []
     fired_this_cycle: set[str] = set()
@@ -135,7 +137,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
     # (F2c) the actuators' owners across cycles, and this cycle's users (brain/actuator_claims.py)
     import actuator_claims as ac_
     try:
-        claims = ac_.claims_open(memory, cfg)
+        claims = ac_.claims_open(memory, cfg, count=not state.get("urgent_pace"))
         outranked = ac_.claims_outranked(proposals, claims, cfg)
         from planner_switch import enemy_within
         danger_ = enemy_within(state, cfg.get("switch_emergency_tiles", 12))
@@ -144,6 +146,12 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
         failed_ = True
         guard_fail(memory, "select", e, now)
     used_act: dict = {}
+    try:        # (0.107.4) goods to sell give their stone, wood and bars to an order that is needed now
+        from planner_work_clash import sale_yields
+        proposals = sale_yields(proposals, state, memory, cfg, held)
+    except Exception as e:  # noqa: BLE001  (the order check alone, then)
+        guard_fail(memory, "select", e, now)
+        failed_ = True
     try:        # (0.105.148 B3) each action on an entrance carries its spot: its refusals keyed and it run by that
         from planner_entrance_spots import stamp_entrance_spots
         stamp_entrance_spots(state, proposals)
@@ -387,9 +395,13 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                                 f"{p.action.get('what') or 'piece'}; looked at again in {zf} day(s)")
                     continue
             wait = _refused_wait(memory, p, now, state.get("bridge_version"))
-            if wait is not None:
+            from planner_water_facts import water_grew       # (0.107.4)
+            if wait is not None and not water_grew(memory, p, state):
                 rec_ = _d(memory.refusals.get(refusal_key(p)))
                 n = rec_.get("n")
+                if rec_.get("met"):       # (0.107.1) no refusal: done
+                    held.append(f"{p.rule}: {rec_.get('why') or 'done'}; looked at again in {wait} day(s)")
+                    continue
                 if rec_.get("w"):         # (item4) the same answer to wait, again: a longer wait each time
                     held.append(f"{p.rule}: waiting on the game, the same answer {rec_['w']} time(s) in a row "
                                 f"({str(rec_.get('why') or '')[:80]}); asks again in {wait} day(s)")
@@ -407,6 +419,15 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             why_no = upkeep.noop_held(memory, p, state, cfg)      # (0.106) its last answer changed nothing
             if why_no:
                 held.append(why_no)
+                continue
+            # (0.107.3) a part another rule orders this very cycle: one order, not a copy cancelled 14 days on
+            from planner_work_clash import one_order
+            why_one, more_ = one_order(p, allowed, cfg)
+            if why_one:
+                if more_ > 0 and reserve_recipes:
+                    from planner_moods import reserve_spend
+                    reserve_spend(reserve_recipes, dict(p.action, amount=more_))
+                held.append(why_one)
                 continue
             alt = free_squad_for(p, squads_claimed, state, cfg, proposed_sq, memory)
             if alt is not None:
@@ -430,7 +451,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 held.append(why_sq)
                 continue
             # (0.104.137) in a crisis, recovery gets extra action slots
-            limit = cfg["max_actions_per_cycle"]
+            limit = slots_for(p, cfg)
             if _d(getattr(memory, "crisis", None)).get("why") and crisis.is_recovery(p, cfg):   # (0.105.48, K5) cfg: the table switch
                 limit += cfg["crisis_extra_actions"]
             kind = p.action.get("kind") if p.action.get("type") == "start_project" else None

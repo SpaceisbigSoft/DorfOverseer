@@ -542,8 +542,15 @@ local function is_axe(it)
 end
 
 -- how many of the free axes (a list of items) stay with the woodcutters
+-- (0.107 x3) none while the civilian alarm sounds: a soldier with nothing in his hands takes the last axe (the
+-- cutters are in the shelter; b4, 23 Dec: goblins in reach, 2 of 3 soldiers bare, an axe kept back for an hour)
+local function alarm_on()
+    local ok, on = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
+    return ok and type(on) == 'number' and on ~= 0
+end
+
 function axes_owed(work)
-    if not M.gear_mode() then return 0 end
+    if not M.gear_mode() or alarm_on() then return 0 end
     local n = 0
     for _, it in ipairs(gear_items('WEAPON')) do
         if work[it.id] and is_axe(it) then n = n + 1 end
@@ -557,6 +564,19 @@ function keep_axes(pool, work)
         if owed <= 0 then return end
         if is_axe(pool[i].it) then table.remove(pool, i); owed = owed - 1 end
     end
+end
+
+-- (0.107 x3) the ids of the free axes the hand-out keeps back, for the report's why of an empty place: it
+-- read "fillable" while assign_weapons gave none, and gear_fix was refused again and again
+function kept_axe_ids(work, una)
+    local owed, out = axes_owed(work), {}
+    local items = owed > 0 and gear_items('WEAPON') or {}
+    for i = #items, 1, -1 do
+        if owed <= 0 then break end
+        local it = items[i]
+        if una[it.id] and not work[it.id] and is_axe(it) then out[it.id] = true; owed = owed - 1 end
+    end
+    return out
 end
 
 function assign_weapons(dry_run, limit)

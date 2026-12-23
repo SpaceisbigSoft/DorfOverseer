@@ -22,6 +22,9 @@ the work everybody does. The rules, in the order they act:
   wood_opts     (planner_labor, always run) tells the bridge wood_on.
   wood_axe      an axe forged while fewer than wood_axes_min are in the
                 cutters' hands or free where they can walk.
+  wood_axe_back (0.107.4) none for them, the squads hold them all (in an alarm they
+                take the last) and the fort can't make one: once no danger is left,
+                a soldier's goes back, however much wood there is.
 
 A stall is counted in days with trees marked, wood short, no alarm and the
 game's count of felled trees unchanged; it is said in the notes from
@@ -46,12 +49,15 @@ CONFIG = {
     "wood_fuel_low": 10,
     "wood_floor_mood": 3,            # ...and a mood's
     "wood_near_marks": 3,            # near trees kept marked while wood is short
+    "wood_near_all": 12,             # ...and never more open near the fort than this, those near a danger or cut off counted
     "wood_focus_off": 1.5,           # the cutters freed for other work at this many floors
     "wood_focus_max_days": 28,       # ...or after this long with no tree felled
     "wood_focus_rest_days": 28,
     "wood_focus_hold_s": 120,        # real seconds between two flips
     "wood_stall_days": 14,
     "wood_axes_min": 2,
+    "wood_axe_back_on": True,
+    "wood_axe_back_cooldown_ticks": 3 * DAY,
     "fell_near_cooldown_ticks": 2 * DAY,
     "wood_focus_cooldown_ticks": DAY,
     "wood_crew_cooldown_ticks": 14 * DAY,
@@ -152,6 +158,35 @@ def _focus(s, ctx, w, short, floor, wood, proposals, notes) -> None:
     sw.expect("wood_focus", {"type": "wood_focus", "on": bool(sw.state)})
 
 
+def can_forge_axe(s, cfg) -> bool:
+    """An axe is on order at a forge, or one can be made now: forge, fuel, a smith and a bar no order claims."""
+    from order_check import order_feasible
+    if queued(s, {"metal_battle_axe"}) and _has_shop(_d(s.get("buildings")), "MetalsmithsForge"):
+        return True
+    bars = _d(_d(_d(s.get("military")).get("gear")).get("bars"))
+    return any((_int(bars.get(m)) or 0) > 0 and order_feasible(
+        "metal_battle_axe", s, {"material": f"INORGANIC:{m}"}, cfg)["ok"] for m in AXE_METALS)
+
+
+def _axe_back(s, w, cfg, proposals, notes) -> bool:
+    """The woodcutters' last axe went to a soldier in the alarm, and nothing brought it back."""
+    from planner_draft_guard import danger_now
+    from planner_gear_state import on
+    ax = _d(w.get("axes"))
+    n = {k: int(ax.get(k) or 0) for k in ("all", "claimed", "held", "free", "far")}
+    if (not cfg.get("wood_axe_back_on", True) or not on(cfg, "gear_on") or ax.get("unread") or n["held"] or n["free"]
+            or not n["claimed"] or n["all"] > n["claimed"] + n["far"]         # (one is being carried somewhere)
+            or {"military", "buildings", "others_on_map"} & set(_d(s.get("_errors"))) or can_forge_axe(s, cfg)):
+        return False
+    if not calm(s) or danger_now(s, cfg)[0] in ("reach", "held"):
+        notes.append("the soldiers have the woodcutters' last axe: one goes back once the danger is over")
+        return True
+    proposals.append(Proposal("wood_axe_back", {"type": "wood_axe_back"},
+                              f"the squads have all {n['claimed']} axe(s) in reach and the fort can't make another: one back "
+                              "to the woodcutters, or no tree is ever felled again", 3))
+    return True
+
+
 def _axe(s, w, cfg, proposals, notes) -> None:
     ax = _d(w.get("axes"))
     if not ax or ax.get("unread"):
@@ -167,6 +202,9 @@ def _axe(s, w, cfg, proposals, notes) -> None:
         return
     bars = _d(_d(_d(s.get("military")).get("gear")).get("bars"))
     metal = next((m for m in AXE_METALS if (_int(bars.get(m)) or 0) >= lack), None)
+    if not metal and not have:                       # (0.107.4) bars for one: one, rather than none
+        metal = next((m for m in AXE_METALS if (_int(bars.get(m)) or 0) >= 1), None)
+        lack = min(lack, _int(bars.get(metal)) or 0) if metal else lack
     if metal and _has_shop(_d(s.get("buildings")), "MetalsmithsForge"):
         proposals.append(Proposal("wood_axe", {"type": "work_order", "recipe": "metal_battle_axe", "amount": lack,
                                                "material": f"INORGANIC:{metal}"},
@@ -192,9 +230,11 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         else:                                    # the trees marked already will fall too
             room = int(cap * cfg["tree_quota_share"]) - felled - int(w.get("open") or 0)
     _focus(s, ctx, w, short, floor, wood, proposals, notes)
+    back = _axe_back(s, w, cfg, proposals, notes)
     if short <= 0:
         return
-    _axe(s, w, cfg, proposals, notes)
+    if not back:
+        _axe(s, w, cfg, proposals, notes)
     if not calm(s):
         notes.append(f"{wood} logs in reach, {floor} wanted: no tree is marked while the alarm is up or can't be read")
         return
@@ -203,6 +243,13 @@ def _wood_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if room is not None:
         lack = min(lack, room)
     lack = min(lack, int(w.get("near_trees") or 0))
+    if _int(w.get("near_all")) is not None:          # (0.107) marks are never lifted: they mustn't pile up
+        most = cfg["wood_near_all"]
+        # (0.107.3) all of them cut off or by a danger and no tree down for weeks: a second lot, or
+        # those marks nobody can cut end the felling near the fort for good
+        if not int(w.get("near_open") or 0) and stalled_days(s, memory) >= cfg["wood_stall_days"]:
+            most *= 2
+        lack = min(lack, most - w["near_all"])
     if lack > 0:
         proposals.append(Proposal("fell_near", {"type": "fell_near", "count": lack},
                                   f"{wood} logs in reach, {floor} wanted, and {w.get('near_open') or 0} of the "
@@ -241,12 +288,14 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("needs", _wood_rule)],
     "classes": {"wood_focus": "survival", "fell_near": "survival", "wood_crew": "survival", "wood_axe": "survival",
+                "wood_axe_back": "survival",
                 "wood_opts": "survival"},
     "sections": {"wood": {}},
     "words": {"wood_focus": "woodcutters to the trees", "fell_near": "fell trees near the fort",
-              "wood_crew": "name woodcutters", "wood_opts": "wood rules on or off"},
+              "wood_crew": "name woodcutters", "wood_opts": "wood rules on or off",
+              "wood_axe_back": "an axe back to the woodcutters"},
     "themes": {"wood_focus": "wood for the fort", "fell_near": "wood for the fort", "wood_crew": "wood for the fort",
-               "wood_axe": "axes for the woodcutters", "wood_opts": "wood for the fort"},
+               "wood_axe": "axes for the woodcutters", "wood_axe_back": "axes for the woodcutters", "wood_opts": "wood for the fort"},
     "limit_exempt": ["wood_opts"],
     "note_cycle": note_cycle,
     "record": record,

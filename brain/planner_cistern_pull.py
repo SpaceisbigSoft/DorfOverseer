@@ -47,13 +47,13 @@ def _paced(s: dict, book: dict, now: int) -> bool:
     an ask booked before F2a, with no wall time, by the fps as before) and
     CISTERN_PULL_CYCLES cycles, all three."""
     from planner_switch import wall_now
-    from util import paced_age       # (0.106 fps) the dwarf's walk to the lever is game time
+    from real_hold import hold_s
     if int(book.get("seen") or 0) < CISTERN_PULL_CYCLES:
         return False
     at_s = book.get("at_s")
     if isinstance(at_s, (int, float)) and not isinstance(at_s, bool):
         return (now - book["at"] >= CISTERN_PULL_PACE_DAYS * TICKS_PER_DAY
-                and paced_age(at_s, wall_now(s)) >= CISTERN_PULL_REAL_MINUTES * 60)
+                and not hold_s(CISTERN_PULL_REAL_MINUTES * 60, s).on(at_s, wall_now(s)))
     return now - book["at"] >= _pace_ticks(s)
 
 

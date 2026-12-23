@@ -27,7 +27,7 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 HUB_NAME = "ai-mission-send"
-PARTS = ["ai-mission-send-steps", "ai-mission-send-run"]
+PARTS = ["ai-mission-send-steps", "ai-mission-send-data", "ai-mission-send-run"]   # (0.107 x4) data: the messenger written on his mission
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
 
@@ -36,17 +36,17 @@ def text(n: str) -> str:
     return (LUA_DIR / f"{n}.lua").read_text(encoding="utf-8")
 
 
-@test("sizes: the three files are each under 60 KB (the one was 89 KB)")
+@test("sizes: the four files are each under 60 KB (the one was 89 KB)")
 def _():
     for n in [HUB_NAME] + PARTS:
         size = (LUA_DIR / f"{n}.lua").stat().st_size
         assert size < 60 * 1024, (n, size)
 
 
-@test("hub: PARTS lists steps then run; the tests' helper reads the family (SPLIT, split_parts, split_src)")
+@test("hub: PARTS lists steps, data, run; the tests' helper reads the family (SPLIT, split_parts, split_src)")
 def _():
     hub = text(HUB_NAME)
-    assert re.search(r"^PARTS = \{'steps', 'run'\}$", hub, re.M)
+    assert re.search(r"^PARTS = \{'steps', 'data', 'run'\}$", hub, re.M)
     assert "ai-mission-send.lua" in SPLIT and split_parts("ai-mission-send.lua") == PARTS
     whole = split_src("ai-mission-send.lua")
     assert whole == "\n".join(text(n) for n in [HUB_NAME] + PARTS)
@@ -79,7 +79,7 @@ SCAFFOLD = [
 ]
 SCAFFOLD_RE = re.compile("^(?:" + "|".join(SCAFFOLD) + ")$")
 # the hub's end: the hand-over, the part list and the loader (lua/ai-gates.lua's, with this module's name)
-LOADER = """PARTS = {'steps', 'run'}
+LOADER = """PARTS = {'steps', 'data', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-mission-send'] = 'V'}   -- (0.105.26) bumped with BRIDGE_VERSION

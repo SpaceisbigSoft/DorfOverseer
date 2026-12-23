@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_YEAR, TICKS_PER_DAY
-from util import paced_age, paced_hold
+from real_hold import as_written, hold_s, switch_hold_s
 
 __all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "SHAFT_BEAST_CLEAR_S",
            "SHAFT_GUARD_HOLD_S", "SHAFT_GUARD_HOLD_CYCLES", "shaft_layer", "shaft_layer_guard", "shaft_thirst_lethal",
@@ -216,7 +216,11 @@ def _wall(s: dict) -> float:
     return wall_now(s)
 
 
-def _forgotten(b: dict, now: int, wall: float) -> bool:
+def _clear_s(s: dict) -> float:
+    return hold_s(SHAFT_BEAST_CLEAR_S, s)      # (0.107.2) half an hour, or a game month
+
+
+def _forgotten(b: dict, now: int, wall: float, clear_s: float = SHAFT_BEAST_CLEAR_S) -> bool:
     """(item2 follow-up) A remembered beast's layer clear long enough: unseen
     SHAFT_BEAST_MEMORY_DAYS game days AND SHAFT_BEAST_CLEAR_S real seconds (a
     record with no wall time: game days alone, as before); a last sighting
@@ -227,9 +231,10 @@ def _forgotten(b: dict, now: int, wall: float) -> bool:
     if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
         return False
     w = b.get("wall")
-    # (0.106 fps) paced: at a raised speed cap the seconds count by the game's ticks
-    return (not isinstance(w, (int, float)) or isinstance(w, bool) or paced_age(w, wall) >= SHAFT_BEAST_CLEAR_S
-            or wall < w)
+    if not isinstance(w, (int, float)) or isinstance(w, bool) or wall < w:
+        return True
+    # (0.107.4) a Hold: by the game days that passed since, not at the speed of this moment
+    return not (clear_s if hasattr(clear_s, "on") else as_written(clear_s)).on(w, wall, now - seen)
 
 
 def _unseeing(s: dict) -> bool:
@@ -259,7 +264,7 @@ def _remembered(s: dict, live: list, layer_of: dict, by_layer: dict, mem: dict, 
     for key, b in sorted(_d(mem.get("beasts")).items()):
         if not isinstance(b, dict) or not isinstance(b.get("seen"), int):
             continue
-        if (_forgotten(b, now, wall) and not _unseeing(s)) or b.get("id") in _dead_ids(mem):
+        if (_forgotten(b, now, wall, _clear_s(s)) and not _unseeing(s)) or b.get("id") in _dead_ids(mem):
             continue
         layer = str(b.get("layer") or "")
         if not layer.startswith("Cavern"):
@@ -338,7 +343,7 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
         b = beasts[k]
         if not isinstance(b.get("wall"), (int, float)) or isinstance(b.get("wall"), bool):
             b["wall"] = wall             # a record from before the wall clock: its real-time clear starts now
-        if b.get("id") in dead_all or (_forgotten(b, now, wall) and not _unseeing(s)):
+        if b.get("id") in dead_all or (_forgotten(b, now, wall, _clear_s(s)) and not _unseeing(s)):
             beasts.pop(k)
     rec = {"beasts": beasts, "held": held, "dead": dead_list[-SHAFT_DEAD_KEEP:]}
     guard = shaft_layer_guard(s, gates, mem=dict(rec, held={}))
@@ -364,17 +369,15 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
     {project_id: Switch}, empty without memory."""
     if memory is None:
         return {}
-    from planner_switch import SWITCH_CONFIG, Switch
+    from planner_switch import Switch
     cfg = _d(cfg)
-    hold_s = cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S)
+    hold_s = switch_hold_s(cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S), s, cfg, days=10)
     out: dict = {}
     for x in gates:
         pid = x.get("project_id") if isinstance(x, dict) else None
         if not isinstance(pid, int) or x.get("cancelled") or x.get("gate") not in ("open", "closed", "pulling"):
             continue
         sw = Switch(memory, "shaft_guard", pid, hold_s=hold_s, hold_cycles=SHAFT_GUARD_HOLD_CYCLES)
-        # (0.106 fps) the hold by the game's pace, never under the Switch's own real seconds
-        sw.hold_s = paced_hold(sw.hold_s, sw.record().get("at"), _wall(s), SWITCH_CONFIG["switch_hold_seconds"])
         want = pid in guard
         st = sw.decide(want, s, emergency=True if want else None)
         if st is True and not want:

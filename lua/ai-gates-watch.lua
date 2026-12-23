@@ -633,7 +633,10 @@ local function set_entrance(e, close, was_opening)
     -- (0.106.3) opened with citizens outside: its bridges at once too. A test fort
     -- (23 Dec): the hatch opened, the bridge left to a dwarf's pull nobody came to
     -- do; two days later it was still up and five citizens were out
-    local at_once = false
+    -- (0.107.1) shut against a building destroyer: at once too. The hatch shut by an
+    -- instant pull while the bridge in front of it waited for a dwarf (under the alarm,
+    -- in the shelter): the hatch is all there is then, and such a beast breaks it
+    local at_once = close and GATES.smasher == true
     if not close then
         local okc, n = pcall(citizens_outside)
         at_once = okc and type(n) == 'number' and n > 0
@@ -895,6 +898,9 @@ end
 
 -- (0.105.153) also how many creatures could not be read (never taken as "no
 -- danger" by ai-feat-gates; the watcher goes on with the ones it can read)
+-- (0.107.1) great: a semi-megabeast too (a Cyclops, a giant: DFHack's isGreatDanger
+-- leaves them out, so a gate was opened for the shut out with one 13 tiles off).
+-- smash: it breaks doors and hatches (its caste's raws), false when not read.
 function visible_dangers()
     local out, unread = {}, 0
     local okp, pack = pcall(wild_pack_ids)
@@ -912,7 +918,11 @@ function visible_dangers()
             local oki, inv = pcall(dfhack.units.isInvader, u)
             local okg, great = pcall(dfhack.units.isGreatDanger, u)      -- (0.105.4 review)
             -- (R32 d) id: the watcher's look reads each one's step since the last
-            table.insert(out, {id = u.id, pos = u.pos, invader = oki and inv or false, great = okg and great or false})
+            local oks, semi = pcall(dfhack.units.isSemiMegabeast, u)
+            local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
+            table.insert(out, {id = u.id, pos = u.pos, invader = oki and inv or false,
+                               great = (okg and great or false) or (oks and semi == true),
+                               smash = okb and type(level) == 'number' and level > 0})
             if not okg then unread = unread + 1 end
         end
     end

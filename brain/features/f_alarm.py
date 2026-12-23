@@ -35,7 +35,9 @@ CONFIG = {
     "alarm_facts_hold_s": 30,          # ...no sooner than this many real seconds after it went up
     "alarm_facts_clear_s": 10,         # ...its enemies gone and no other danger this long, real seconds
     "alarm_facts_cycles": 2,           # ...and this many reports in a row
-    "alarm_weather_on": False,         # the evil weather's keep-in: let out soon after the cloud is gone
+    # (0.107 firstyear) on: 23 Dec, six forts: one cloud on the map for 1-2 days, the civilians in for 45-47
+    # (600 real seconds at 13 s a game day), 13% of the year with no work outside. It came back in none.
+    "alarm_weather_on": True,          # the evil weather's keep-in: let out soon after the cloud is gone
     "alarm_weather_hold_s": 60,        # ...kept in this long at least, real seconds
     "alarm_weather_absent_s": 30,      # ...and the cloud gone this long
     "alarm_work_on": True,             # indoor food and drink work let into the shelter under a long alarm
@@ -272,11 +274,22 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -
 
 def _close(e: dict, up: dict, now, why: str) -> None:
     e.pop("up", None)
+    e["was"] = [int(k) for k in _d(up.get("foes"))][:FOES_MAX]
     days = round((now - up["t"]) / TICKS_PER_DAY, 1) if _int(now) and _int(up.get("t")) else None
     if _l(e.get("log")):
         e["log"][-1].update(off_t=now, off_why=why[:60])
     _say(e, {"kind": "alarm", "what": "lowered", "tick": now, "days": days, "cause": up.get("cause"), "why": why[:200],
              "foes": [[int(k), n, f or "unknown"] for k, (n, f) in list(up["foes"].items())[:6]]})
+
+
+def new_great(s: dict, memory, cfg: dict) -> str:
+    """(0.107.3) The name of a great danger that can reach the dwarves and was no enemy of the
+    alarm that last came down ("" if none): it is raised at once. The switch's hold (120 s, ten
+    game days at speed) is there for one enemy that flickers, and held it for a new titan."""
+    was = _l(_ext(memory).get("was"))
+    reach = set(reachable_threats(s, _traits(s), cfg))
+    return next((str(t.get("name") or "a great danger") for t in _l(_d(s.get("others_on_map")).get("threats"))
+                 if isinstance(t, dict) and t.get("great_danger") and t.get("id") in reach and t.get("id") not in was), "")
 
 
 def _say(e: dict, row: dict) -> None:
@@ -345,7 +358,8 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles")},
                               f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens "
                               "and stores under the roof are let into the shelter, so eating, brewing and cooking go on"
-                              + (" (the shelter holds no drink)" if dry else ""), 1))
+                              + (" (the shelter holds no drink)" if dry else ""),
+                              3))      # (0.107.3) after the shelter's own redraw (2) of the same cycle, which drops it
 
 
 def record(action: dict, reply, memory, now) -> None:

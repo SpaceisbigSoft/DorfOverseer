@@ -52,7 +52,6 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import PLANNER_CONFIG, Proposal, TICKS_PER_DAY, abs_tick, can_fight, player_rules
-from util import paced_age, paced_hold
 
 __all__ = ["DEEP_LAYERS", "GREAT_KINDS", "surface_dangers", "unbeatable", "_near_gates_rule", "stalker_kind", "stalker_why"]
 
@@ -270,15 +269,19 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         book["last"], book["who"] = now, names[:120]
         book["last_wall"] = wall
     last, last_w = book.get("last"), book.get("last_wall")
-    hold_s = float(cfg.get("near_gates_hold_s", 900))
+    from real_hold import as_written, switch_hold_s
+    # (0.108) `hold_s` by the game's pace at a raised cap, never under the Switch's own real seconds
+    hold_s = switch_hold_s(cfg.get("near_gates_hold_s", 900), s, cfg, days=5)
     # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
     # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
     # (the danger's own burrow alone: the standing leash keeps its hold)
     if (not bad and _d(_d(call("arrivals", "section", None, s)).get("leash")).get("on") is not True
             and _all_quiet(s, memory, cfg)):
-        hold_s = min(hold_s, float(cfg.get("near_gates_quiet_s", 30)))
+        hold_s = min(hold_s, as_written(cfg.get("near_gates_quiet_s", 30), hold_s.least))
+    left = hold_s.left_since(last_w, wall, now - last if isinstance(last, int) else None) \
+        if isinstance(last_w, (int, float)) and last_w <= wall else 0.0
     held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
-                         or (isinstance(last_w, (int, float)) and 0 <= paced_age(last_w, wall) < hold_s)))
+                         or left > 0))
     want = bad or held
     on = sec.get("on") is True
     radius = int(cfg.get("near_gates_radius", 25))
@@ -290,8 +293,6 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # it blocks the burrow only while the keep-in holds the civilians inside: once
     # they are let out, a danger puts it back on at once (the emergency).
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
-    # (0.106 fps) by the game's pace at a raised speed cap, never under the Switch's own real seconds
-    sw.hold_s = paced_hold(hold_s, sw.record().get("at"), wall, Switch(memory, "near_gates", cfg=cfg).hold_s)
     from planner_weather import keep_in_active
     leash = call("arrivals", "leash_wanted", "", s, cfg, book, danger, on)
     if (want or leash) and keep_in_active(memory):
