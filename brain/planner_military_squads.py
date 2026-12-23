@@ -154,7 +154,14 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     if adults >= cfg.get("guard_min_adults", 15):
         want = max(want, cfg.get("guard_min_soldiers", 3))
     cap = civilian_cap(s, cfg)
-    return want if cap is None else min(want, cap)
+    if cap is None:
+        return want
+    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+        # (0.106.2) a danger that can walk in: the floor stands (itself a third of the
+        # adults at most). B's 11 dwarves, five goblins at the gate (the bench, 23 Dec):
+        # floor 3, cap 11 - 12 civilians = 0: "the squads are filled", and none was made
+        cap = max(cap, int(f.get("soldiers") or 0))
+    return min(want, cap)
 
 
 def _soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False) -> int:

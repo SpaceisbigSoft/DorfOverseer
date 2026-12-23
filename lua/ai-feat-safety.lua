@@ -4,7 +4,7 @@
 -- look every LOOK_TICKS takes them off it. The player's own orders stay. It
 -- only ever makes things safer, so it runs while the AI is halted too.
 --@module = true
-PART_VERSION = '0.106.1'
+PART_VERSION = '0.106.2'
 
 LOOK_TICKS = 50
 local KEY = 'ai_feat_safety_state'       -- outlives a reload of this file
