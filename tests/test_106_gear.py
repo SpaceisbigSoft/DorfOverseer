@@ -356,12 +356,14 @@ def _():
     assert order(NEW, 100) == ["split_bolts", "metal_bolts"]
 
 
-@test("a quiver goes before waterskins for the leather, under a rule of its own")
+@test("a quiver goes before waterskins for the leather, under a rule of its own while the forge's is waiting")
 def _():
     s = state("D 254-winter")
     p = [Proposal("arms", {"type": "work_order", "recipe": "leather_quiver", "amount": 1}, "q", 4, True),
          Proposal("flasks_order", {"type": "work_order", "recipe": "leather_waterskin", "amount": 5}, "w", 4, True)]
-    feature(s, NEW, p, mem(s))
+    m = mem(s)
+    m.last_fired = {"arms": abs_tick(s) - 1200}             # an axe was ordered yesterday: `arms` waits
+    feature(s, NEW, p, m)
     left = [(x.rule, x.action["recipe"], x.priority) for x in p if x.action.get("recipe")]
     assert left == [("quivers_order", "leather_quiver", 3)], left
 

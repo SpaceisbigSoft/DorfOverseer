@@ -111,13 +111,17 @@ def quivers_first(s, ctx, proposals, notes) -> None:
     a rule a cycle, two days between: the quivers waited for years)."""
     if not on(ctx.cfg, "gear_bolts_on"):
         return
+    last = _d(getattr(ctx.memory, "last_fired", None)).get("arms")
+    busy = (isinstance(last, int) and 0 <= abs_tick(s) - last < int(ctx.cfg.get("rule_cooldown_ticks", 2400))) or any(
+        p.rule == "arms" and str(p.action.get("recipe") or "").startswith("metal_")
+        and p.action.get("recipe") != "metal_bolts" for p in proposals)      # the forge's order is before them
     quiver = next((p for p in proposals if p.action.get("recipe") == "leather_quiver"), None)
     if quiver is not None:
         quiver.priority = min(quiver.priority, 3)
-        quiver.rule = "quivers_order"
+        quiver.rule = "quivers_order" if busy else quiver.rule
         proposals[:] = [p for p in proposals if p.action.get("recipe") != "leather_waterskin"]
     for p in proposals:
-        if p.rule == "arms" and str(p.action.get("recipe") or "").endswith("_bolts"):
+        if busy and p.rule == "arms" and str(p.action.get("recipe") or "").endswith("_bolts"):
             p.rule = "arms_bolts"
 
 
