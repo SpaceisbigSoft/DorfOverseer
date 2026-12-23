@@ -30,7 +30,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
-from util import conf_soft as _c
+from util import conf_soft as _c, paced_age
 
 __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOURS", "rescue_key", "rescue_no_way",
            "fact_kind", "fact_spot", "map_fact_held", "note_water_facts", "WATER_SURVEY_REAL_HOURS",
@@ -145,7 +145,7 @@ def map_fact_held(s: dict, memory, kind: str, cfg: dict | None = None) -> str:
     now, at = _now(s), rec.get("tick")
     game_left = isinstance(at, int) and 0 <= now - at < days * TICKS_PER_DAY
     wall = rec.get("wall")
-    real_left = isinstance(wall, (int, float)) and 0 <= _wall(s) - wall < hours * 3600
+    real_left = isinstance(wall, (int, float)) and 0 <= paced_age(wall, _wall(s)) < hours * 3600
     if not (game_left or real_left):
         return ""
     return (f"{rec.get('why') or 'refused'} (a fact of the map: asked again after a game year and "
@@ -199,7 +199,7 @@ def survey_real_wait(s: dict, memory, cfg: dict | None) -> float:
     if book.get("tick") != tick or not isinstance(book.get("wall"), (int, float)) or book["wall"] > now:
         book.clear()
         book.update({"tick": tick, "wall": now})
-    return max(0.0, survey_hours(cfg) * 3600 - (now - book["wall"]))
+    return max(0.0, survey_hours(cfg) * 3600 - paced_age(book["wall"], now))
 
 
 def survey_hours(cfg: dict | None) -> float:

@@ -9,6 +9,7 @@
                                and slashes ignored)
     own_df_folder()            this DF-AI folder's own game folder (config's
                                df_launch .exe's folder), or None
+    paced_age(since, now)      a hold's age when DF's speed cap is raised
 
 `_d` / `_l` (a dict or list, else an empty one) live in digest.py; config.json
 is read by dfhack.read_config.
@@ -228,3 +229,109 @@ def state_run(path: Path) -> str | None:
         return None
     m = re.match(r'\{"_run": "([^"]*)"', head)
     return m.group(1) if m else None
+
+
+# ---------------------------------------------------------------------------
+# (0.106 fps) The holds' pace. Many holds are kept in real seconds because a
+# game day passes in ~12 s at DF's default 100 ticks a second. With the cap
+# raised (brain/game_speed.py) the same seconds are three or five times the
+# game days: a well shut, a dwarf's release or a survey held for years. Paced
+# seconds count a stretch at a raised cap by its game ticks at HOLD_TPS, never
+# slower than the real clock; at DF's default cap they are the real seconds,
+# exactly. f_fps notes the clock each cycle (pace_note). Only for holds that
+# stand for game time: a hold against flip-flop in thinking cycles, and a
+# guard on the real world (a dead brain, a save, a popup) stay in real seconds.
+# ---------------------------------------------------------------------------
+HOLD_TPS = 100.0            # DF's default cap: the speed the holds were set at
+PACE_MARKS = 600            # (wall, extra seconds) points kept; the older half is thinned past it
+PACE_TICKS_MAX = 2000       # more ticks a second than this: another save was loaded, not speed
+_PACE: dict = {"raised": False, "last": None, "marks": []}
+
+
+def pace_reset() -> None:
+    _PACE.update(raised=False, last=None, marks=[])
+
+
+def pace_note(wall, tick, cap) -> None:
+    """The clock and the game's tick now, and DF's cap in force (None: not known,
+    counted as the default: the holds then last their real seconds, the longer)."""
+    raised = is_num(cap) and cap > HOLD_TPS
+    last, marks = _PACE["last"], _PACE["marks"]
+    _PACE["raised"] = raised
+    if not (is_num(wall) and is_num(tick)):
+        return
+    _PACE["last"] = (wall, tick, raised)
+    if last is None:
+        return
+    dw, dt = wall - last[0], tick - last[1]
+    if not (raised or last[2]) or dw <= 0 or dt <= 0 or dt > dw * PACE_TICKS_MAX:
+        return
+    more = dt / HOLD_TPS - dw
+    if more <= 0:
+        return
+    before = marks[-1][1] if marks else 0.0
+    if not marks or marks[-1][0] < last[0]:
+        marks.append((last[0], before))
+    marks.append((wall, before + more))
+    if len(marks) > PACE_MARKS:
+        half = len(marks) // 2
+        marks[:half] = marks[:half][::2]
+
+
+def _pace_extra(wall) -> float:
+    marks = _PACE["marks"]
+    if not marks or wall <= marks[0][0]:
+        return marks[0][1] if marks else 0.0
+    if wall >= marks[-1][0]:
+        return marks[-1][1]
+    import bisect
+    i = bisect.bisect_right(marks, wall, key=lambda m: m[0])
+    (w0, e0), (w1, e1) = marks[i - 1], marks[i]
+    return e0 + (e1 - e0) * (wall - w0) / (w1 - w0) if w1 > w0 else e1
+
+
+def paced_age(since, now) -> float:
+    """The seconds from `since` to `now` (wall clock) as a hold counts them: the
+    real ones, and at a raised cap the game's ticks at HOLD_TPS when that is more."""
+    return (now - since) + (_pace_extra(now) - _pace_extra(since) if now > since else 0.0)
+
+
+def paced_hold(seconds, since, now, least=0.0) -> float:
+    """For a hold that something else compares with the real age (Switch's hold_s):
+    the real seconds, since `since`, that stand for `seconds` paced ones, and at
+    least `least` real seconds (the floor against flip-flop)."""
+    if not (is_num(since) and is_num(now)) or now <= since:
+        return seconds
+    return max(min(seconds, max(least, 0.0)), seconds - (paced_age(since, now) - (now - since)))
+
+
+def hold_fps(fps):
+    """The ticks a second a wait in real minutes is turned into game ticks at:
+    the measured ones, but at a raised cap never more than HOLD_TPS."""
+    return min(fps, HOLD_TPS) if _PACE["raised"] and is_num(fps) else fps
+
+
+def pace_saved(n: int = 24) -> dict:
+    """The clock for the fort's memory (a restart in the middle of a hold)."""
+    marks = _PACE["marks"]
+    if not marks:
+        return {}
+    step = max(1, -(-len(marks) // n))
+    keep = marks[::-1][::step][::-1]
+    last = _PACE["last"]
+    return {"m": [[round(w, 1), round(e, 1)] for w, e in keep], "last": list(last) if last else None}
+
+
+def pace_loaded(d) -> None:
+    """Taken back after a restart; a clock already running, or a bad record, is left."""
+    if _PACE["marks"] or not isinstance(d, dict):
+        return
+    m = [(r[0], r[1]) for r in as_list(d.get("m")) if isinstance(r, (list, tuple)) and len(r) == 2
+         and is_num(r[0]) and is_num(r[1])]
+    if not m or any(b[0] < a[0] or b[1] < a[1] for a, b in zip(m, m[1:])):
+        return
+    _PACE["marks"] = m
+    last = d.get("last")
+    if (_PACE["last"] is None and isinstance(last, (list, tuple)) and len(last) == 3
+            and is_num(last[0]) and is_num(last[1])):
+        _PACE["last"] = (last[0], last[1], last[2] is True)

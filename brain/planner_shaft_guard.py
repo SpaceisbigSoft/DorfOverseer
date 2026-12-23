@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_YEAR, TICKS_PER_DAY
+from util import paced_age, paced_hold
 
 __all__ = ["SHAFT_LAYER_FLIER_TILES", "SHAFT_BEAST_MEMORY_DAYS", "SHAFT_GUARD_HOLD_TICKS", "SHAFT_BEAST_CLEAR_S",
            "SHAFT_GUARD_HOLD_S", "SHAFT_GUARD_HOLD_CYCLES", "shaft_layer", "shaft_layer_guard", "shaft_thirst_lethal",
@@ -226,7 +227,9 @@ def _forgotten(b: dict, now: int, wall: float) -> bool:
     if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
         return False
     w = b.get("wall")
-    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= SHAFT_BEAST_CLEAR_S or wall < w
+    # (0.106 fps) paced: at a raised speed cap the seconds count by the game's ticks
+    return (not isinstance(w, (int, float)) or isinstance(w, bool) or paced_age(w, wall) >= SHAFT_BEAST_CLEAR_S
+            or wall < w)
 
 
 def _dead_ids(mem: dict) -> set:
@@ -356,7 +359,7 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
     {project_id: Switch}, empty without memory."""
     if memory is None:
         return {}
-    from planner_switch import Switch
+    from planner_switch import SWITCH_CONFIG, Switch
     cfg = _d(cfg)
     hold_s = cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S)
     out: dict = {}
@@ -365,6 +368,8 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
         if not isinstance(pid, int) or x.get("cancelled") or x.get("gate") not in ("open", "closed", "pulling"):
             continue
         sw = Switch(memory, "shaft_guard", pid, hold_s=hold_s, hold_cycles=SHAFT_GUARD_HOLD_CYCLES)
+        # (0.106 fps) the hold by the game's pace, never under the Switch's own real seconds
+        sw.hold_s = paced_hold(sw.hold_s, sw.record().get("at"), _wall(s), SWITCH_CONFIG["switch_hold_seconds"])
         want = pid in guard
         st = sw.decide(want, s, emergency=True if want else None)
         if st is True and not want:

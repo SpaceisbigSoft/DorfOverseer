@@ -1068,17 +1068,19 @@ FPS_CLEAR_SHARE = 0.45           # whichever is higher (a 100 FPS game is held f
 def fps_state(samples: list, low, peak: dict | None = None):
     """The FPS to report as low (the median over the window), or None. Needs a
     minute of samples; once low, stays low until the median is back above
-    the clear level, so it doesn't flicker. (0.104.106) The levels follow the
-    game's own best FPS: Teacheroar's soak sat at 24-30 FPS for days (fine
-    by a fixed 20) while the fort grew 250 -> 438."""
+    the clear level, so it doesn't flicker. (0.104.106) Teacheroar's soak sat
+    at 24-30 FPS for days (fine by a fixed 20) while the fort grew 250 -> 438.
+    (0.106 fps) The levels follow the cap in force and the population
+    (game_speed.slow_levels), not the session's best FPS: a small fort's 400
+    made 120 read as slow, and newcomers were held back."""
     if len(samples) < 30:
         return low
     vals = sorted(v for _, v in samples)
     med = vals[len(vals) // 2]
     peak = FPS_PEAK if peak is None else peak
     peak["fps"] = max(peak.get("fps") or 0, med)
-    floor = max(FPS_FLOOR, FPS_FLOOR_SHARE * peak["fps"])
-    clear = max(FPS_CLEAR, FPS_CLEAR_SHARE * peak["fps"])
+    import game_speed
+    floor, clear = game_speed.slow_levels(peak["fps"], (FPS_FLOOR, FPS_CLEAR), (FPS_FLOOR_SHARE, FPS_CLEAR_SHARE))
     if low is None:
         return int(med) if med < floor else None
     return None if med > clear else int(med)
