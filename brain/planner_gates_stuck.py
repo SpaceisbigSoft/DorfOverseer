@@ -540,8 +540,10 @@ def note_second_way(s: dict, memory) -> None:
     if memory is None:
         return
     after = int(PLANNER_CONFIG.get("stranded_after_ticks", 200))
+    from planner_gates_open import up_tree
     for r in _l(_d(s.get("entrances")).get("stranded")):
         if (isinstance(r, dict) and (r.get("out_ticks") or 0) >= after
+                and not up_tree(r, PLANNER_CONFIG)          # (0.106.3) no second way brings one down a tree
                 and (r.get("cause") in ("no_path", "gate_stuck") or r.get("stuck_gate") is not None)):
             sw = dict(_d(getattr(memory, "second_way", None)))
             if not sw.get("stranded_ever"):

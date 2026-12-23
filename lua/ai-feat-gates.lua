@@ -26,7 +26,7 @@ PART_VERSION = '0.107.0'
 
 local U = reqscript('ai-util')
 
-SWITCH = SWITCH or {on = true, pulse = true, split = true}
+SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true}
 
 -- distances (tiles, across; a level counts as a tile) and times (ticks)
 GREAT_MIN = 60           -- a great danger with a way here: never nearer than this
@@ -83,6 +83,8 @@ local function log(kind, text, extra)
     while #ST.log > LOG_MAX do table.remove(ST.log, 1) end
     return row
 end
+
+note = log          -- (0.106.3, ai-gates let_in_look)
 
 local function announce(text, good)
     pcall(function() dfhack.gui.showAnnouncement('AI Overseer: ' .. text, good and COLOR_GREEN or COLOR_YELLOW, true) end)
@@ -1106,7 +1108,7 @@ end
 
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
-    local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, n = {}, log = {}, error = ST.error}
+    local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false, n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1127,10 +1129,10 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
     end
-    return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, dry_run = a.dry_run or nil}
+    return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, let_in = SWITCH.let_in, dry_run = a.dry_run or nil}
 end
 
 local function unload()

@@ -26,7 +26,7 @@ def _():
     i = calm.index("function calm_burrow_tick")
     assert "not in_mood(u)" in calm[i:i + 4000]
     ng = (ROOT / "lua" / "ai-near-gates.lua").read_text(encoding="utf-8")
-    assert "mood >= 0 then v = 'skip'" in ng
+    assert "mood >= 0 then return 'skip'" in ng and "local v = verdict(u, d, bid)" in ng
 
 
 @test("hunt: a thief in a crowd is not hunted; one alone may be")
