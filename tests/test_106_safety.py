@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -22,6 +24,7 @@ import bridge as B  # noqa: E402
 import keeper  # noqa: E402
 import overseer  # noqa: E402
 import test_overseer as TO  # noqa: E402
+import bridge_safety as BS  # noqa: E402
 from features import f_safety as F  # noqa: E402
 from planner_core import PLANNER_CONFIG, Proposal  # noqa: E402
 
@@ -445,12 +448,12 @@ def _():
     ok, line = F.versions_line(d, d)
     assert ok is False and "53.17" in line and "53.18" in line and "DON'T MATCH" in line, line
     assert F.versions_line(d / "none", d)[0] is None
-    said, was = [], F.versions_line
-    F.versions_line = lambda *a: (ok, line)
+    said, was = [], BS.versions_line
+    BS.versions_line = lambda *a: (ok, line)
     try:
         assert F.keeper_versions(said.append) is False and len(said) == 3 and said[0].startswith("!!!")
     finally:
-        F.versions_line = was
+        BS.versions_line = was
 
 
 # --- (7) Lua 5.5 loops ------------------------------------------------------------------
@@ -547,6 +550,90 @@ def _():
     except OSError:
         pass
     assert not w.state().get("in_flight") and cycle(w, []) is b
+
+
+# --- (cross round) no feature file, or only broken ones -----------------------------------
+
+BARE = r"""
+import copy, json, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import overseer, keeper, bridge, ai_window, planner, planner_alarm as PA, planner_near_gates as NG, planner_weather as PW
+import features
+from planner import Memory, PLANNER_CONFIG as CFG, note_cycle, plan
+from planner_core import Proposal
+assert not features.FEATURES
+fort = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+fort["near_gates"] = {"on": False, "far": []}
+for alarm in (False, True):
+    s, m = copy.deepcopy(fort), Memory()
+    s["civ_alert"] = alarm
+    m.ai_alert_raised = alarm
+    notes = list(note_cycle(s, m) or []) + plan(s, m, dict(CFG))[1]
+    bad = [n for n in notes if "failed" in n and "rule feature_" not in n]
+    assert not bad, bad
+m = Memory()
+PA.note_alarm_change(m, 1000, True, "1 threat(s) can reach the dwarves")
+assert m.alarm_gov["on"]["tick"] == 1000
+assert PA._facts_off(s, m, CFG, [Proposal("threat_alert", dict(PA.OFF), "x", 0)], [], True) == ""
+assert PA._facts_hold(CFG) == CFG["alarm_off_hold_s"]
+assert PW._hold(CFG, "alarm_weather_hold_s", "weather_burrow_hold_s") == CFG["weather_burrow_hold_s"]
+# the danger's own burrow, and the game's full moon curfew, without f_arrivals.py
+NG.unbeatable = lambda *a: (True, "too strong")
+props = []
+NG._near_gates_rule(s, Memory(), CFG, props, [])
+assert [p.action["on"] for p in props if p.action["type"] == "near_gates"] == [True], props
+NG.unbeatable = lambda *a: (False, "")
+s["near_gates"]["on"], s["arrivals"], props, notes = True, {"moon": {"on": True}}, [], []
+NG._near_gates_rule(s, Memory(), CFG, props, notes)
+assert not props and "curfew" in notes[-1], (props, notes)
+# the cycle's guard, the preset, the keeper
+said = []
+overseer.say = said.append
+overseer.get_state = lambda *a, **k: {"_bridge_stale": "old"}
+overseer.one_cycle(None, True, None, {"halted": False, "decisions": {}})
+overseer.PRESET = "War-hold"
+class Game:
+    def act(self, a):
+        return {"ok": False, "rejected": True, "error": "no"}
+overseer.apply_preset(Game(), {"settings": {}}, "W#1", True)
+assert "NOTHING IS SENT" in said[0] and "PRESET REFUSED" in said[1], said
+keeper.main  # imported
+from bridge_safety import keeper_versions
+keeper_versions(said.append)
+assert "Versions" in said[-1], said
+print("BARE OK")
+"""
+
+
+@test("no feature file at all, or every one broken: the brain imports, plans, guards; the base rules do as before")
+def _():
+    for text in (None, "def (", "raise RuntimeError('boom')"):
+        d = Path(tempfile.mkdtemp())
+        shutil.copytree(ROOT / "brain", d / "brain", ignore=shutil.ignore_patterns("__pycache__"))
+        for f in (d / "brain" / "features").glob("f_*.py"):
+            f.unlink() if text is None else f.write_text(text, encoding="utf-8")
+        for extra in ("config.example.json", "lua", "docs"):
+            if (ROOT / extra).exists():
+                (d / extra).symlink_to(ROOT / extra)
+        (d / "t.py").write_text(BARE, encoding="utf-8")
+        r = subprocess.run([sys.executable, "-B", str(d / "t.py"), str(d / "brain"),
+                            str(ROOT / "tests" / "fixtures" / "test_fort.json")], capture_output=True, text=True, timeout=120)
+        shutil.rmtree(d, True)
+        assert "BARE OK" in r.stdout, (text, r.stdout[-300:], r.stderr[-1500:])
+
+
+@test("a feature's function that raises: said once, the base rule's default")
+def _():
+    import contextlib
+    import io
+    import feature_part
+    feature_part.SAID.clear()
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        for _i in range(2):
+            assert feature_part.call("alarm", "_c", 7, None, "no such key") == 7
+    assert err.getvalue().count("alarm: _c failed") == 1, err.getvalue()
 
 
 if __name__ == "__main__":

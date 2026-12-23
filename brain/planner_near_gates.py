@@ -202,8 +202,8 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
 
 
 def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
-    from features.f_arrivals import _c, curfew_on, curfew_radius, leash_wanted, section, settings_step
-    settings_step(s, cfg, proposals)
+    from feature_part import call
+    call("arrivals", "settings_step", None, s, cfg, proposals)
     if not cfg.get("near_gates", True):
         return
     sec = _section(s)
@@ -239,7 +239,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     want = bad or held
     on = sec.get("on") is True
     radius = int(cfg.get("near_gates_radius", 25))
-    radius = min(radius, curfew_radius(s) or radius)      # never wider than the full moon's curfew holds
+    arr = call("arrivals", "section", None, s)
+    radius = min(radius, call("arrivals", "curfew_radius", None, s) or radius)      # never wider than the full moon's curfew holds
     # (fix148 S3) the burrow on the planner's one Switch: on at once for a danger
     # (the emergency), off no sooner than `near_gates_hold_s` after the AI took it
     # up. The weather keep-in's hand-off is the one override, booked on the Switch;
@@ -247,7 +248,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # they are let out, a danger puts it back on at once (the emergency).
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
     from planner_weather import keep_in_active
-    leash = leash_wanted(s, cfg, book, danger, on)
+    leash = call("arrivals", "leash_wanted", "", s, cfg, book, danger, on)
     if (want or leash) and keep_in_active(memory):
         if on:
             sw.decide(False, s, observed=on, emergency=False)
@@ -256,7 +257,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                       "burrow lets them go to it", 2))
             sw.expect("near_gates", {"type": "near_gates", "on": False})
         return
-    if not want and curfew_on(s):
+    # (the game's curfew runs without the feature's Python file: read here then)
+    if not want and call("arrivals", "curfew_on", _d(_d(s.get("arrivals")).get("moon")).get("on") is True, s):
         notes.append("near gates: the full moon's curfew holds the civilians near the gates")
         return
     sw.decide(want or bool(leash), s, observed=on, emergency=True if bad else None)
@@ -280,8 +282,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   "(C's fishers 60-200 tiles out died before they got in)", 1))
         sw.expect("near_gates", {"type": "near_gates", "on": True})
     elif (want and on and isinstance(sec.get("radius"), int) and sec["radius"] != radius
-          and (_d(_d(section(s)).get("leash")).get("on") is True            # the leash drawn in, or the moon's
-               or (section(s) is not None and _c(cfg, "arrivals_on")))):    # tighter burrow drawn out again
+          and (_d(_d(arr).get("leash")).get("on") is True            # the leash drawn in, or the moon's
+               or (arr is not None and cfg.get("arrivals_on", True)))):    # tighter burrow drawn out again
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": True, "radius": radius},
                                   f"{names or book.get('who') or 'a great danger'}: the work burrow of {sec['radius']} "
                                   f"tiles drawn {'in' if sec['radius'] > radius else 'out'} to {radius}", 1))

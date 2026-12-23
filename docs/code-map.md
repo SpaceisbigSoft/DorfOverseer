@@ -65,7 +65,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.106 alarm) `f_alarm`, `ai-feat-alarm.lua` | the alarm down soon after the danger is dead or gone; indoor food and drink work in the shelter |
 | (0.106 muster) `f_muster`, `f_squadown`, `ai-feat-muster.lua`, `brain/planner_muster.py`, `planner_squad_owner.py` | squads gather inside, only the armed go; who sent each squad, why, and when that is over |
 | (0.106 gear) `f_gear`, `ai-feat-gear.lua`, `brain/planner_gear_arms.py`, `planner_gear_state.py`, `planner_gear_train.py`, `planner_military_arms.py`, `planner_military_training.py` | what the army lacks, forged; Constant training, rest on Ready; drafting paced by weapons |
-| (0.106 safety) `f_safety`, `ai-feat-safety.lua` | insane dwarves never attacked, stale orders dropped, version and preset guards |
+| (0.106 safety) `f_safety`, `ai-feat-safety.lua`; core: `bridge_safety.py` (the checks), `feature_part.py` (a base rule's way into a feature file) | insane dwarves never attacked, stale orders dropped, version and preset guards |
 | (0.106 moods) `f_moods`, `ai-feat-moods.lua`, `ai-mood-animals.lua`, `brain/planner_mood_kit.py` | the standing kit for strange moods, what a mood can really take, which animal is butchered |
 | (0.106 benches) `f_benches`, `brain/planner_capacity.py` | workshops by need: waiting work against places |
 | (0.106 upkeep) `f_upkeep`, `brain/planner_upkeep.py` | upkeep in its own slots; "done, nothing changed" remembered |
