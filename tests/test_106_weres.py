@@ -651,6 +651,50 @@ def rescue(w, t):
     return w.E.W.vault_rescue()
 
 
+@test("(cross) vaults and side cells planned side by side keep 3 tiles apart; an uncursed dwarf behind a bad vault's wall is put out, a cursed one goes to a good one")
+def _():
+    need_lua()
+    w = World()
+    w.start(6)
+    w.run(1900)                                             # all still undug rock
+    v = [(int(x.x), int(x.y)) for x in w.state().vaults.values()]
+    assert len(v) >= 5 and all(max(abs(a[0] - b[0]), abs(a[1] - b[1])) > 2 for i, a in enumerate(v) for b in v[:i]), v
+    w.x("E.TH.load_state().digs = {['dig:1'] = {x = 40, y = 52, z = 10}}")
+    s = w.E.W.side_site(w.lua.table_from({"x": 40, "y": 50, "z": 10}), None)
+    assert max(abs(s.x - 40), abs(s.y - 52)) > 2, dict(s)
+    w = World()
+    w.start(2, 300000)
+    w.run(306000)
+    keys = list(w.state().vaults.keys())
+    w.x("local v = F.load_state().vaults[a]; v.phase, v.why = 'bad', 'x'; "
+        "G.unit(8, 'Miner', 30).pos = {x = v.x, y = v.y, z = v.z}", keys[0])
+    w.run(306400)
+    assert int(w.G.cit[8].pos.y) == 50, w.log()
+    w.x("local v = F.load_state().vaults[a]; G.unit(9, 'Cursed', 30, {cursed = true}).pos = {x = v.x, y = v.y, z = v.z}", keys[0])
+    w.run(307900)
+    w.x("local v = F.load_state().vaults[a]; G.cit[9].pos = {x = v.x, y = v.y, z = v.z}", keys[0])
+    w.run(DANGER + 300)
+    assert w.held(9) and w.state().inside["9"].key != keys[0], w.log()
+
+
+@test("(cross) the watcher switched off with a jail it filled itself: still opened once the danger is over; cells it never filled stay the planner's")
+def _():
+    need_lua()
+    w = World()
+    w.G.dig_after, w.G.jail = 10 ** 9, True
+    w.start(1, 300000)
+    w.x("G.unit(4, 'Cursed', 30, {cursed = true})")
+    w.run(DANGER + 300)
+    assert w.G.saved["th"].cells["4"].kind == "jail"
+    w.F.act_watch(w.lua.table_from({"on": False}))
+    w.F.on_unload(); w.F.on_load()
+    w.run(312300)
+    assert not [c for c in w.G.moon.values() if c.release]
+    w.run(313000)
+    assert not list(w.G.saved["th"].cells.keys())
+    assert len([c for c in w.G.moon.values() if c.release]) == 1 and w.state().legacy is None
+
+
 @test("(cross) the watcher gone (its file missing, its timer dead) with someone walled in: out when the danger is over, or on day six; never at an unread or full moon")
 def _():
     need_lua()
@@ -918,6 +962,19 @@ def _():
     assert ask(fort(tick=320000, ww={"inside": [row], "beat_age": 9000})) == [("vault_open", None, None)]
     assert ask(fort(tick=308200, ww={"inside": [dict(row, ticks=8500)]})) == [("vault_open", None, None)]     # (never the player's force: the game judges each one)
     assert not ask(fort(tick=308200, ww={"inside": [dict(row, ticks=8500, changed=True)]}))
+    # switched off, its timer dead, someone inside: started again; the planner's moon unread: the game's word, or the days
+    off = {"weres_on": False}
+    dead = {"on": False, "armed": False, "inside": [row]}
+    assert ask(fort(tick=308200, ww=dead), off) == [("weres_watch", False, None)]
+    assert not ask(fort(tick=308200, ww=dict(dead, inside=[])), off)
+
+    def unread(**ww):
+        s = fort(ww=dict(ww, beat_age=9000))
+        s["date"].pop("tick")
+        s["threats"]["were"].pop("moon_phase")
+        return s
+    assert ask(unread(inside=[row], danger=False)) == [("vault_open", None, None)] == ask(unread(inside=[dict(row, ticks=7200)]))
+    assert not ask(unread(inside=[row])) and not ask(unread(inside=[dict(row, ticks=7199)]))
 
 
 def f_fort(loose_outside, near=0):

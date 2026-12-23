@@ -621,8 +621,21 @@ end
 
 function side_key(r) return ('dig:%d,%d,%d'):format(r.x, r.y, r.z) end
 
+-- (0.106 cross round) the rooms of every vault and side cell on record, dug or not: a
+-- new one's room at least 3 tiles from each (a room only marked for digging still
+-- reads as rock: two side by side became one, and the first wall shut it badly)
+local function side_planned()
+    local out = {}
+    pcall(function()
+        for _, v in pairs(reqscript('ai-util').site_get(VAULT_KEY, {}).vaults or {}) do table.insert(out, v) end
+    end)
+    pcall(function() for _, r in pairs(reqscript('ai-threats').load_state().digs) do table.insert(out, r) end end)
+    return out
+end
+
 function side_site(pos, taken)
     taken = taken or {}
+    local planned = side_planned()
     local best, bd
     local z = pos.z
     for dy = -SIDE_RADIUS, SIDE_RADIUS do
@@ -639,6 +652,9 @@ function side_site(pos, taken)
                             local x, y = Rx + ox, Ry + oy
                             if ok and not (x == Dx and y == Dy) then ok = rock(x, y, z) end
                         end
+                    end
+                    for _, o in ipairs(ok and planned or {}) do
+                        if o.z == z and math.abs(o.x - Rx) <= 2 and math.abs(o.y - Ry) <= 2 then ok = false end
                     end
                     local r = {x = Rx, y = Ry, z = z}
                     if ok and not taken[side_key(r)] and (not bd or dd < bd) then

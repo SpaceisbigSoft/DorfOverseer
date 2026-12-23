@@ -517,7 +517,7 @@ end
 -- himself in, or a save loaded again. A cursed one in the danger is put on record, anyone else let out.
 local function strays(d, list, p, t)
     for key, v in pairs(d.vaults) do
-        if v.phase == 'ready' or v.phase == 'wall' or v.phase == 'open' then
+        if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
             if GAME.shape(v.door.x, v.door.y, v.z) == 'WALL' then
                 for _, u in ipairs(list) do
                     if at(u, v) and not d.inside[tostring(u.id)] then
@@ -528,7 +528,11 @@ local function strays(d, list, p, t)
                         if not kept then
                             -- (an unread moon, or a body that can't be read, is no reason to let out)
                             local read = pcall(function() return #u.syndromes.active end)
-                            if (changed(u) or ((cursed(u) or not read) and danger(p) ~= false)) and not user_of(d, key) then
+                            local keep = changed(u) or ((cursed(u) or not read) and danger(p) ~= false)
+                            if keep and v.phase == 'bad' and danger(p) == true and not changed(u) then
+                                say('bad_vault', unit_name(u) .. ' in ' .. key .. ', which is not shut: another cell at once')
+                                -- (left unrecorded: this beat's put_in or moon_cell moves them)
+                            elseif keep and not user_of(d, key) then
                                 d.inside[tostring(u.id)] = {key = key, tick = t, babies = {}}
                                 say('adopted', unit_name(u) .. ' found in ' .. key .. ' with the curse: kept')
                             elseif not changed(u) then
@@ -782,6 +786,7 @@ local function fallback(d, rest, all)
     if #rest == 0 then return end
     local th = T()
     local td = th.load_state()
+    d.legacy = true                                          -- cells of ours to open again, the watcher off or not
     local open = false
     for _, u in ipairs(rest) do
         local c = td.cells[tostring(u.id)]
@@ -804,7 +809,7 @@ local function fallback(d, rest, all)
 end
 
 -- the other cells (bridges, doors) opened once the danger is over
-local function release_cells()
+local function release_cells(d)
     local td = T().load_state()
     for _, c in pairs(td.cells) do
         if type(c) == 'table' and c.kind ~= 'vault' and not c.reserved then
@@ -813,6 +818,7 @@ local function release_cells()
             return
         end
     end
+    d.legacy = nil                                           -- none left
 end
 
 function pass()
@@ -870,9 +876,10 @@ function pass()
         end
     end
     if slow then lower_bridges(d) end
+    -- (a let-out: also while halted; the watcher off: only while cells it filled itself
+    -- may still be shut, the planner's as before otherwise)
+    if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end
     save_state(d)
-    -- (a let-out: also while halted; the watcher off: the planner's, as before)
-    if S.on ~= false and dng == false and slow then release_cells() end
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
