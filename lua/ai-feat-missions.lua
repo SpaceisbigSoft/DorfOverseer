@@ -3,7 +3,7 @@
 -- the messenger's errands besides Make contact (off by default).
 -- The sender itself: lua/ai-mission-send.lua and its parts.
 --@ module = true
-PART_VERSION = '0.105.152'
+PART_VERSION = '0.108.0'
 
 local function sender() return reqscript('ai-mission-send') end
 

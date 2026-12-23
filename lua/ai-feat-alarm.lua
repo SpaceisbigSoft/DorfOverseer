@@ -19,7 +19,7 @@
 -- is picked away from a danger. The next refresh of the shelter drops them.
 --@ module = true
 
-PART_VERSION = '0.106.0'
+PART_VERSION = '0.108.0'
 
 WATCH = WATCH or {}              -- the ids asked for (kept across commands)
 WATCH_MAX = 40

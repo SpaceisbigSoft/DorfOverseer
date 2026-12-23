@@ -25,7 +25,7 @@
 -- here is the bridge's. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-features is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.106.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.108.0'   -- bumped with BRIDGE_VERSION
 
 FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',

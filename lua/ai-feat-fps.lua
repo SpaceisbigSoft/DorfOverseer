@@ -10,7 +10,7 @@
 -- when that is less. It only ever lowers. A cap that is not the
 -- one set last was changed by the owner: never touched again until DF restarts.
 -- The state is kept in _G: DF's cap, too, outlives a reload of this file and the map.
-PART_VERSION = '0.105.152'
+PART_VERSION = '0.108.0'
 
 WATCH_TICKS = 100
 AWAY_S = 60
