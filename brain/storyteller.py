@@ -49,7 +49,7 @@ def wanted(settings: dict) -> bool:
 
 def told_from(memory) -> list[str]:
     """The newest plain entries (earlier stories aren't retold)."""
-    kinds = {e.get("k") for e in chronicle._state(memory)["entries"]} - {"story"}
+    kinds = {e.get("k") for e in chronicle._state(memory)["entries"]} - {"story", chronicle.TALE}
     return chronicle.lines(memory, ENTRIES, kinds=kinds) if kinds else []
 
 
