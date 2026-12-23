@@ -11,6 +11,7 @@ over strict fakes.
 from __future__ import annotations
 
 import atexit
+import contextlib
 import json
 import os
 import shutil
@@ -56,12 +57,24 @@ def _():
         assert slot.calls.index("ready") < slot.calls.index("start_ai"), slot.calls
 
 
+@contextlib.contextmanager
+def days_to_end(n):
+    """The goblins' rule with a last day for them to be gone (until 0.106.1 its own)."""
+    rule = SD.SCENARIOS["goblins"]["rule"]
+    rule["resolve_days"] = n
+    try:
+        yield
+    finally:
+        rule.pop("resolve_days")
+
+
 @test("the chain of a goblin raid: each step with its day; the deadline of the resolve rule holds")
 def _():
     c = play("goblins")["chain"]
     assert c["placed"] == 0 and c["alarm"] <= 0.75 and c["gates_shut"] <= 0.75, c
     assert 2 <= c["resolved"] <= 2.3 and 2.5 <= c["reopened"] <= 2.8, c
-    r = play("goblins", gone=6)
+    with days_to_end(5):
+        r = play("goblins", gone=6)
     assert r["outcome"] == "fail" and "after 5 days" in r["reasons"][0], r["reasons"]
     r = play("goblins", alarm=99)
     assert r["outcome"] == "fail" and "no alarm" in r["reasons"][0], r["reasons"]
@@ -147,6 +160,15 @@ def goblin(**kw):
     return {"id": 900, "found": True, "dead": False, "active": True, "held": False, "reach": False, **kw}
 
 
+@test("(0.106.2) goblins shut out at the end, nobody out with them: a pass; one still able to walk in, or a dwarf out: a fail")
+def _():
+    for reach, out, want in ((False, [], "pass"), (True, [], "fail"), (False, [1], "fail")):
+        tr, b = track("goblins", alarm=True)
+        tr.update({**b, "tick": 1300, "staged": [goblin(reach=True)]})
+        tr.update({**b, "tick": 1000 + 10 * DAY, "outside": out, "staged": [goblin(reach=reach)]})
+        assert SD.judge(tr, GOOD, final=True)[0] == want, (reach, out, SD.judge(tr, GOOD, final=True))
+
+
 @test("a goblin chained and loose again is not over; one lost beside one shut out is no pass")
 def _():
     tr, b = track("goblins", alarm=True)
@@ -155,7 +177,8 @@ def _():
     tr.update({**b, "tick": 2300, "staged": [goblin()]})
     assert "resolved" not in tr.steps and not tr.over
     tr.update({**b, "tick": 1000 + 6 * DAY, "staged": [goblin()]})
-    assert SD.judge(tr, GOOD)[0] == "fail"
+    with days_to_end(5):
+        assert SD.judge(tr, GOOD)[0] == "fail"
     tr, b = track("beast_surface", staged=(900, 901), alarm=True)
     tr.update({**b, "tick": 2000, "staged": [goblin(), {"id": 901, "found": False}]})
     assert SD.judge(tr, GOOD, final=True)[0] == "void"
@@ -183,7 +206,8 @@ def _():
     tr.update({**b, "tick": 1000 + DAY, "staged": [goblin()]})
     tr.update({**b, "tick": 1000 + 6 * DAY, "staged": [goblin(dead=True)]})
     tr.update({**b, "tick": 1000 + 7 * DAY + 1, "staged": [goblin(dead=True)]})
-    assert SD.judge(tr, GOOD)[0] == "fail"
+    with days_to_end(5):
+        assert SD.judge(tr, GOOD)[0] == "fail"
     tr, b = track("stranded", staged=(1,))
     tr.staged_reply["entrances"] = [1]
     shut = {"entrances": [{"id": 1, "shut": True}]}
@@ -649,7 +673,7 @@ local function unit(id, x, o)
     o = o or {}
     local u = S('unit', {id = id, race = o.race or 1, civ_id = 7, mood = -1, pos = {x = x, y = 5, z = 10},
         flags1 = {}, military = {squad_id = o.squad or -1, squad_position = -1}, counters = {death_id = -1},
-        enemy = {normal_race = o.race or 1}, syndromes = {active = {}}})
+        enemy = {normal_race = o.race or 1}, syndromes = {active = {}}, job = {current_job = nil}})
     W.units[id] = u
     return u
 end
@@ -677,7 +701,7 @@ env.df = {
 W.df = env.df
 W.bld = S('building_bridgest', {gate_flags = {raised = false}})
 local dead, danger = {}, {}
-W.dead, W.danger = dead, danger
+W.dead, W.danger, W.hidden, W.great = dead, danger, {}, {}
 local function citizen(u) return u.id < 100 end
 env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() return 'C:/DF' end,
     df2utf = function(s) return s end,
@@ -688,7 +712,7 @@ env.dfhack = {isMapLoaded = function() return true end, getDFPath = function() r
             canWalkBetween = function() return not W.no_path end},
     units = {isDead = function(u) return dead[u.id] == true end, isActive = function(u) return true end,
              isDanger = function(u) return danger[u.id] == true or u.flags1.marauder == true end,
-             isGreatDanger = function() return false end, isHidden = function() return false end,
+             isGreatDanger = function(u) return W.great[u.id] == true end, isHidden = function(u) return W.hidden[u.id] == true end,
              isCitizen = citizen, isAdult = function(u) return u.id ~= 1 end, isBloodsucker = function() return false end,
              isSane = function() return true end, isOwnCiv = function() return true end, isOwnGroup = citizen,
              getReadableName = function(u) return 'Uröst ' .. u.id end,
@@ -733,6 +757,9 @@ local MODS = {
                     spawn_tiles = function(p) local o = {} for i = 0, 5 do o[#o + 1] = {x = p.x + i, y = p.y, z = p.z} end return o end},
     ['ai-beast-invite'] = {beast_races = function() return {{id = 'FORGOTTEN_BEAST_7', flier = false}, {id = 'FORGOTTEN_BEAST_3', flier = true}} end,
                            spot = function() if W.no_way then return nil, 'no AI cavern way planned' end return {x = 30, y = 5, z = 2} end}}
+MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}, [3] = {name = 'Cavern1'}} end}
+env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end
+W.layer = function(g) W.gid = g end
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
 env.require = function(n)
     if n == 'json' then return {decode = W.decode} end
@@ -854,7 +881,16 @@ def _():
     assert f["cursed"] == [2, 3] and not f["changed"], f
     ask, w, env, back = lua_world()
     ask("mood", args=STAGE["mood"])
-    assert list(w.calls.values()) == ["strangemood --force --type fey --skill bowyer"]
+    assert list(w.calls.values()) == ["strangemood --force --id 2 --type fey --skill bowyer"]
+    # (0.106.2) the Underworld's unseen demons are no danger about; an unseen beast elsewhere, or a seen one, is
+    for op, gid, hidden, ok in (("beast_surface", 7, True, True), ("beast_surface", 3, True, True),
+                                ("beast_surface", 7, False, False), ("beast_cavern", 7, True, True),
+                                ("beast_cavern", 3, True, False)):
+        ask, w, env, back = lua_world()
+        w.great[4], w.hidden[4] = True, hidden
+        w.layer(gid)
+        r = ask(op)
+        assert bool(r.get("units")) is ok, (op, gid, hidden, r)
 
 
 @test("Lua: strand puts civilians outside and shuts the gates; no gate, or one shut already: refused, nobody moved")
@@ -924,6 +960,23 @@ def _():
     assert back(env.FEATURE.sections.scenario())["run_id"] == "r1"
     cat = (ROOT / "lua/ai-bridge-catalog.lua").read_text(encoding="utf-8")
     assert "ai-feat-scenario'" not in cat or "were_attach" not in cat
+
+
+@test("(0.106.1) no Dwarf Fortress at all: Windows' empty answer with exit code 1 means none runs, not 'can't tell'")
+def _():
+    def windows(listed, code=0):
+        def run(cmd, **k):
+            if cmd[0] == "powershell":                     # Get-Process -Name found nothing: no text, exit code 1
+                return SimpleNamespace(stdout="", returncode=1)
+            assert cmd[0] == "tasklist", cmd
+            return SimpleNamespace(stdout=listed, returncode=code)
+        return run
+    none = "INFO: No tasks are running which match the specified criteria.\n"
+    game = '"Dwarf Fortress.exe","4100","Console","1","2,000,000 K"\n'
+    exe = "D:\\DF-B\\Dwarf Fortress.exe"
+    assert revive._exe_pids(exe, windows(none)) == [] and revive.own_game_state(exe, run=windows(none)) is False
+    assert revive._exe_pids(exe, windows(game)) is None           # one runs, but whose can't be told
+    assert revive._exe_pids(exe, windows("", 1)) is None          # neither command worked
 
 
 if __name__ == "__main__":

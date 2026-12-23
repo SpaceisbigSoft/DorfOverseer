@@ -26,7 +26,7 @@ memory.ext["alarm"]:
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal, _traits, abs_tick, great_present, held_off_threats, reachable_threats
+from planner_core import TICKS_PER_DAY, Proposal, _traits, abs_tick, great_present, held_off_threats, reachable_threats, wildlife_threat
 from planner_switch import wall_now
 from util import is_int as _int, is_num as _num
 
@@ -123,6 +123,8 @@ def _add(up: dict, rows: list) -> None:
             up["blind"] = True              # more than the bridge watches: not all can be told
             return
         foes[k] = [str(r.get("name") or "?")[:30], ""]
+        if r.get("wild") or wildlife_threat(r, any_size=True):      # (a pack, or one at grips with a dwarf)
+            up.setdefault("wild", []).append(k)
 
 
 def other_danger(s: dict, memory, cfg: dict) -> str:
@@ -150,10 +152,19 @@ def other_danger(s: dict, memory, cfg: dict) -> str:
     return alarm_held(s, memory, cfg)
 
 
-def _still(up: dict) -> str:
+def _calm(s: dict, up: dict, memory, cfg: dict) -> list:
+    """(0.106.2) The alarm's plain wild animals, once nothing has reached the
+    dwarves for the quiet days (all_clear): they never leave, and one grazing out
+    of reach is no danger. B on the bench, 23 Dec: a Giant Hoary Marmot 39 tiles
+    off, the alarm up for the whole 600 s hold (over 40 game days) with it alive."""
+    from planner_core import all_clear
+    return _l(up.get("wild")) if up.get("wild") and all_clear(s, memory, cfg)[0] else []
+
+
+def _still(up: dict, calm=()) -> str:
     """The first of the alarm's enemies not known to be gone ("" if all are)."""
-    for name, fate in up["foes"].values():
-        if fate not in GONE:
+    for k, (name, fate) in up["foes"].items():
+        if fate not in GONE and not (fate == "here" and k in calm):
             return f"{name} " + {"here": "is alive on the map"}.get(fate, "can't be found (nobody knows where it is)")
     return ""
 
@@ -173,7 +184,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     if s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False):
         if up:                               # lowered by the player or the game (the AI's own goes through on_change)
             _close(e, up, abs_tick(s), "not lowered by the AI")
-        short = [{"id": r["id"], "name": r["name"][:30]} for r in now["reach"][4:FOES_MAX]]
+        short = [{"id": r["id"], "name": r["name"][:30], **({"wild": True} if wildlife_threat(r, any_size=True) else {})} for r in now["reach"][4:FOES_MAX]]
         e["cand"] = {"reach": now["reach"][:4] + short, "blind": now["blind"] or len(now["reach"]) > FOES_MAX,
                      "named": [{k: r[k] for k in ("id", "name", "layer", "animal", "snatcher") if r.get(k)}
                                for r in now["named"][:12]]}
@@ -191,7 +202,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
             foe[1] = got if got in GONE or got == "here" else "unknown"
         elif foe[1] != "dead":
             foe[1] = ""                     # not answered for this cycle: only the dead stay dead
-    if up["foes"] and not _still(up) and not other_danger(s, memory, cfg):
+    if up["foes"] and not _still(up, _calm(s, up, memory, cfg)) and not other_danger(s, memory, cfg):
         c = up.setdefault("clear", {"w": wall_now(s), "n": 0})
         c["n"] += 1
     else:
@@ -209,7 +220,7 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
         return False, ""                     # raised for no enemy it could name: the long hold
     if up.get("blind"):
         return False, "not every enemy could be told apart"
-    why = _still(up) or other_danger(s, memory, cfg)
+    why = _still(up, _calm(s, up, memory, cfg)) or other_danger(s, memory, cfg)
     if why:
         return False, why
     c = _d(up.get("clear"))

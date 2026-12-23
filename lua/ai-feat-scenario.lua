@@ -300,11 +300,22 @@ local function goblins(a, dry)
     return r
 end
 
+-- (0.106.2) The Underworld's demons are on every map with adamantine, unseen
+-- and shut in ("Llama Brute", region4): no danger to a scenario. A hidden great
+-- beast elsewhere (a cavern's) is one for the cavern scenario alone.
+local function shut_below(u)
+    local fid = try(function() return dfhack.maps.getTileBlock(u.pos).global_feature end)
+    local names = try(function() return reqscript('ai-water').layer_names() end)
+    local l = names and fid and names[fid]
+    return l ~= nil and tostring(l.name):find('Underworld') ~= nil
+end
+
 local function danger_about(great_only)
     local d = dfhack.units
     for _, u in ipairs(df.global.world.units.active) do
         if d.isActive(u) and not d.isDead(u) and not u.flags1.caged and not u.flags1.chained
-                and (d.isGreatDanger(u) or (not great_only and d.isDanger(u) and not d.isHidden(u))) then
+                and (d.isGreatDanger(u) or (not great_only and d.isDanger(u)))
+                and not (d.isHidden(u) and (not great_only or shut_below(u))) then
             return u
         end
     end
@@ -526,7 +537,19 @@ local function mood(a, dry)
     local m = moody()
     if m then return reject(plain_name(m) .. ' is in a mood already') end
     if dry then return {ok = true, dry_run = true, kind = kind, skill = a.skill} end
-    local args = {'strangemood', '--force', '--type', kind}
+    -- (0.106.2) strangemood takes nobody at work, and picks blindly: the first
+    -- grown citizen without a job, else one whose worker is taken off (a copy's fort)
+    local free, busy
+    for _, c in ipairs(dfhack.units.getCitizens(true)) do
+        if dfhack.units.isAdult(c) and c.military.squad_id == -1 then
+            if not c.job.current_job then free = free or c else busy = busy or c end
+        end
+    end
+    local who = free or busy
+    if not who then return reject('no grown citizen for a mood') end
+    if not free then pcall(dfhack.job.removeWorker, who.job.current_job, 0) end
+    if who.job.current_job then return reject(plain_name(who) .. ' keeps his job') end
+    local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
     if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
     local before = try(function() return #df.global.world.artifacts.all end)
     local out, rv = dfhack.run_command_silent(table.unpack(args))
