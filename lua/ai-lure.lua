@@ -639,6 +639,7 @@ function held_open()
             if b then out[b.id] = true end
         end
     end
+    pcall(function() for id in pairs(reqscript('ai-drop').held_open()) do out[id] = true end end)   -- (0.106) the armed Drop's door
     return out
 end
 
