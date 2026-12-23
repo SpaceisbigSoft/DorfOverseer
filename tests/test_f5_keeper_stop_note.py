@@ -91,10 +91,11 @@ def _read(name: str) -> str:
 @test("launcher scripts: one fort list (keepers-common.ps1) dot-sourced by the window and the watchdog")
 def _():
     common = _read("keepers-common.ps1")
-    assert common.count("Preset = ") == 6 and "keeper-owner-stop.json" in common
-    for name in ("start-keepers.ps1", "keeper-watchdog.ps1"):
+    # (23 Dec 2026) one shared preset, no longer six written in the list
+    assert common.count("@{ L = '") == 6 and "keeper-owner-stop.json" in common
+    for name in ("start-keepers.ps1", "keeper-watchdog.ps1", "start-one-keeper.ps1"):
         text = _read(name)
-        assert "keepers-common.ps1')" in text and "$Forts = @(" not in text, name
+        assert "'keepers-common.ps1'" in text and "$Forts = @(" not in text, name
         assert "Start-Process -FilePath 'cmd.exe'" not in text, name    # the start command: the common file only
 
 
