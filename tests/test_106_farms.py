@@ -316,6 +316,20 @@ if LuaRuntime is not None:
         W.timer()
         assert not W.assigned["120,144,169"]
 
+    @test("kitchen: the count of kinds no ban holds yet, and of the worthier food left")
+    def _():
+        lua, W = world()
+        W.env.fake_bridge = lua.execute("""return {
+          kitchen_holds_load = function(dry) assert(dry == true); return {a = {t = 5, s = -1, mt = 1, mi = 2}} end,
+          cheap_cook_kinds = function(v) return {{t = 5, s = -1, mt = 1, mi = 2}, {t = 5, s = -1, mt = 1, mi = 3}}, 77 end}""")
+        lua.execute("""local W = ...
+          local old = W.env.reqscript
+          W.env.reqscript = function(n) if n == 'ai-bridge' then return W.env.fake_bridge end return old(n) end
+          W.env.df.item_type.DRINK = 68
+          W.env.df.global.world.items.other.DRINK = {{mat_type = 1, mat_index = 2}, {mat_type = 1, mat_index = 2}}""", W)
+        r = W.feat.kitchen_report()
+        assert (r.cheap_new, r.cheap_kept, r.drinks_new) == (1, 77, 1), dict(r)
+
     @test("mode: farms_mode off brings the old crops back and stops the watch")
     def _():
         _lua, W = world()
@@ -346,7 +360,8 @@ WATCH = {"stills": 1, "brew_jobs": 2, "brew_waiting": 2, "brew_not_first": 2, "s
 @test("drink: E's winter 253 (alarm, 4.8 a dwarf, 303 plants, 33 barrels, nobody at the still): the still goes in, brews first")
 def _():
     s = state("253-winter", farms_watch=WATCH)
-    assert s["civ_alert"] is True and s["still"][0]["jobs"] == 2 and s["still"][0]["workers"] == 0
+    jobs = [o["jobs"] for o in s["orders"] if "brew" in o["recipe"]]
+    assert s["civ_alert"] is True and len(jobs) == 2 and not any(j["working"] for j in jobs)
     out = []
     F.brew_rule(s, ctx(s), out, [])
     assert len(out) == 1 and out[0].action == {"type": "farms_brew_now", "shelter": True} and out[0].priority == 2
@@ -420,6 +435,21 @@ def _():
     assert [a["type"] for a in asked()] == ["kitchen_drinks"]
     s["date"]["year"] += 1
     assert len(asked()) == 2
+
+
+@test("kitchen: with the bridge's count a ban goes only when it bans or lets go something")
+def _():
+    s, m = state("254-spring"), Memory()
+
+    def due(new, kept, banned):
+        s["farms_kitchen"] = {"cheap_new": new, "cheap_kept": kept, "drinks_new": new}
+        return F.ban_due(s, m, PLANNER_CONFIG, "kitchen_cheap", banned, 43)
+    assert due(2, 100, False) and due(1, 100, True) and not due(0, 100, True)
+    assert due(0, 10, True) and not due(5, 10, False)        # short: let go once, not asked again meanwhile
+    assert not F.ban_due(dict(s, farms_kitchen={"cheap_new": 0, "cheap_kept": 9, "drinks_new": 0}), m, PLANNER_CONFIG,
+                         "kitchen_drinks", True)
+    s["farms_kitchen"] = {"error": "x"}
+    assert F.ban_due(s, m, PLANNER_CONFIG, "kitchen_cheap", False, 43)
 
 
 @test("seeds: a ban that comes straight back is lifted at more seeds the next time")

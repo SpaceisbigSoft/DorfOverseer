@@ -13,7 +13,8 @@
 --
 -- The brewing: in all six forts the first still stands 12 tiles from the main
 -- stair, so an alarm with that stair's gate open left it outside the shelter
--- and nobody brewed for as long as it lasted. The still and its plants, barrels
+-- and nobody brewed (somebody at a still in 0 of 13 alarm snapshots with brew
+-- jobs, 54 of 80 calm ones). The still and its plants, barrels
 -- and pots are put in the shelter while drink is thin and no danger is near.
 --@module = true
 PART_VERSION = '0.105.152'
@@ -319,6 +320,26 @@ function report()
     return out
 end
 
+-- What a kitchen ban would still do now: the kinds in store no ban of the AI's
+-- holds, and the units of worthier food left for the cooks (kitchen_cheap lets
+-- its ban go when they run short). The brain asks for a ban only on these.
+function kitchen_report()
+    local B = reqscript('ai-bridge')
+    local holds = B.kitchen_holds_load(true)
+    local held = {}
+    for _, h in pairs(holds) do held[h.t .. ':' .. h.s .. ':' .. h.mt .. ':' .. h.mi] = true end
+    local keys, kept = B.cheap_cook_kinds(3)
+    local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0}
+    for _, k in ipairs(keys) do
+        if not held[k.t .. ':' .. k.s .. ':' .. k.mt .. ':' .. k.mi] then out.cheap_new = out.cheap_new + 1 end
+    end
+    for _, it in ipairs(df.global.world.items.other.DRINK) do
+        local k = df.item_type.DRINK .. ':-1:' .. it.mat_type .. ':' .. it.mat_index
+        if not held[k] then held[k] = true; out.drinks_new = out.drinks_new + 1 end
+    end
+    return out
+end
+
 ---------------------------------------------------------------------------
 
 local function halted()              -- can't be read: taken as halted
@@ -370,7 +391,7 @@ FEATURE = {
     actions = {farms_brew_now = brew_now, farms_mode = mode,
                farms_free_hands = function(a) return look_hands(a.dry_run == true) end},
     dry_ok = {'farms_brew_now', 'farms_mode', 'farms_free_hands'},
-    sections = {farms_watch = function() return report() end},
+    sections = {farms_watch = function() return report() end, farms_kitchen = function() return kitchen_report() end},
     pulse = {'farms_watch'},
     on_load = start,
     on_unload = stop,

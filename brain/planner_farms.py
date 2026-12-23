@@ -325,7 +325,7 @@ def _meal_cheap_rule(s: dict, memory, cfg: dict, proposals: list) -> None:
     # (item22) a ban kept is lifted only once the good meals are well over the
     # line (good_meals_short held): D lifted and set it again 4 times in 30 min
     if meals >= target and _good_meals_wanted(s, cfg, citizens, held=banned):
-        if not ban_due(s, memory, cfg, "kitchen_cheap", banned):         # (0.106) nothing new to ban
+        if not ban_due(s, memory, cfg, "kitchen_cheap", banned, keep):         # (0.106) nothing new to ban
             return
         good = _d(s.get("supplies")).get("good_meals")
         proposals.append(Proposal("meal_cheap", {"type": "kitchen_cheap", "ban": True,

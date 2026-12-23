@@ -12,7 +12,7 @@ FEATURE = {
     "rules": [("needs", _f.brew_rule), ("needs", _f.containers_rule)],
     "classes": {"farms_brew": "survival", "farms_brew_now": "survival", "farms_containers": "survival",
                 "farms_mode": "expansion", "farms_free_hands": "survival"},
-    "sections": {"farms_watch": {}},
+    "sections": {"farms_watch": {}, "farms_kitchen": {}},
     "words": {"farms_brew_now": "brew first", "farms_mode": "one crop a season", "farms_free_hands": "empty the hands"},
     "themes": {"farms_brew": "keep the drink flowing", "farms_containers": "keep the drink flowing",
                "farms_mode": "tend the farms"},

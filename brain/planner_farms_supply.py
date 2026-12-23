@@ -9,9 +9,10 @@ one crop a plot a season, surplus meals for the trader.
     the cause). The bridge settles a plot's crop once a season; farms_mode switches
     that off with farms_on.
   * E fell to 0.05 drinks a dwarf with 270-366 brewable plants, 33-76 empty barrels
-    and free brewers. At every alarm snapshot of all six forts the first still had
-    brew jobs and nobody on them: it stands 12 tiles from the main stair, outside the
-    shelter. farms_brew_now puts it in and the waiting brews first (brew_rule).
+    and free brewers. In all six forts, at the season snapshots with brew jobs at a
+    still, somebody worked one in 0 of 13 under the alarm and in 54 of 80 without it
+    (orders[].jobs.working): the first still stands 12 tiles from the main stair,
+    just outside the shelter. farms_brew_now puts it in and the waiting brews first (brew_rule).
   * with four stills the barrels were next (E, autumn 254: 13 empty for a gap of 276
     brews, orders of 1-5): containers_rule orders for the brews to come.
 
@@ -62,6 +63,11 @@ def book(memory) -> dict:
     return ext["farms"]
 
 
+def _read(memory) -> dict:
+    """The same to read only: a plan never changes the memory."""
+    return _d(_d(getattr(memory, "ext", None)).get("farms"))
+
+
 def _num(d, k):
     v = _d(d).get(k)
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
@@ -91,12 +97,23 @@ def store_kinds(s: dict, action: str) -> list[str]:
     return sorted(out)[:KINDS_KEEP]
 
 
-def ban_due(s: dict, memory, cfg: dict, action: str, banned: bool) -> bool:
-    """Ask for the ban: it doesn't stand, a kind has come in since the last answer, or
-    farms_ban_recheck_days have passed (the report doesn't name every kind)."""
-    if not farms_on(cfg) or memory is None or not banned:
+def ban_due(s: dict, memory, cfg: dict, action: str, banned: bool, keep: int = 0) -> bool:
+    """Ask for the ban when it would do something. The bridge counts that (farms_kitchen):
+    kinds no ban holds yet, and for kitchen_cheap the worthier food left (under `keep` a
+    standing ban must be let go, and a new one would be at once). Without the count: the
+    ban doesn't stand, a kind the report names has come in, or farms_ban_recheck_days
+    have passed."""
+    if not farms_on(cfg) or memory is None:
         return True
-    rec = _d(_d(book(memory).get("bans")).get(action))
+    k = _d(s.get("farms_kitchen"))
+    new, kept = _num(k, "cheap_new" if action == "kitchen_cheap" else "drinks_new"), _num(k, "cheap_kept")
+    if new is not None and (action != "kitchen_cheap" or kept is not None):
+        if action == "kitchen_cheap" and kept < keep:
+            return banned
+        return new > 0
+    if not banned:
+        return True
+    rec = _d(_d(_read(memory).get("bans")).get(action))
     now, at = abs_tick(s), rec.get("t")
     if not isinstance(at, int) or not isinstance(now, int) or not 0 <= now - at < conf(cfg, "farms_ban_recheck_days") * TICKS_PER_DAY:
         return True
@@ -110,7 +127,7 @@ def lift_factor(memory, cfg: dict, crop: str) -> int:
     one more each time the ban came back soon after a lifting."""
     if not farms_on(cfg) or memory is None:
         return 1
-    rec = _d(book(memory).get("lifts")).get(crop)
+    rec = _d(_read(memory).get("lifts")).get(crop)
     return min(LIFT_MAX, 1 + int(rec[1])) if isinstance(rec, list) and len(rec) == 2 else 1
 
 
@@ -227,7 +244,8 @@ def containers_rule(s, ctx, proposals, notes) -> None:
         return
     proposals.append(Proposal("farms_containers", {"type": "work_order", "recipe": recipe, "amount": n},
                               f"{pd:.1f} drinks a dwarf and plants for {more} more brews, but {max(0, free)} empty "
-                              f"barrels and pots once the open brews have theirs: make {n} {what}", 2, True))
+                              f"barrels and pots once the open brews have theirs: make {n} {what}",
+                              2 if pd < conf(cfg, "farms_brew_line") else 5, True))
 
 
 def mode_rule(s: dict, cfg: dict, proposals: list) -> None:
