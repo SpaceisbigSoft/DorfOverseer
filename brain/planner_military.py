@@ -266,72 +266,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # (0.100.1, review) a dwarf gone berserk isn't a threat that "can reach",
     # but the squad sent at them stays on them until they're stopped
     berserk_now = bool(_l(_d(s.get("hazards")).get("berserk"))) or bool(weres)
-    from planner_tantrums import guard_ids          # (0.105.47) the hospital guards
-    hospital_guards = guard_ids(s)
     if not any_reach and not berserk_now:
-        invaders_near = bool(gate_invaders(s))
-        # (0.105.33) a thief inside the game doesn't count as a threat: the
-        # squad _thieves sent stays on them (recalled, it was sent again next
-        # cycle, and so on, the thief never caught)
-        # (0.105.51) the pulse's others_on_map thieves too (thief_rows)
-        from planner_core import thief_rows
-        thieves_in = {x.get("id") for x in thief_rows(s)
-                      if isinstance(x, dict) and x.get("id") is not None
-                      and (x.get("inside") or x.get("can_reach_dwarves") is True)}
-        # (0.105.51) a squad waiting for a thief in a crowd (planner_threats) stays
-        # while a thief is inside; the intruder guard on its post while DF's
-        # unseen intruder is about (E, 15 Nov: posted, then recalled here the
-        # next cycle, posted again)
-        from planner_threats import thief_watchers, unseen_intrusion
-        from planner_holdfast import _hf
-        posted = {w.get("id") for w in thief_watchers(s, memory)} if thieves_in else set()
-        if unseen_intrusion(s, memory, cfg):
-            for k, g in _d(_hf(memory).get("guards")).items():
-                q = next((q for q in squads if str(q.get("id")) == str(k)), None)
-                if q and _d(q.get("stationed")) == {c: _d(g).get(c) for c in ("x", "y", "z")}:
-                    posted.add(q.get("id"))
-        # (item1, 14 Nov) one DF shows keeping the dwarves from drink and food
-        # (planner_threats _interrupters) isn't a threat to the game either
-        thieves_in |= {x.get("id") for x in _l(_d(_d(s.get("threats")).get("interrupters")).get("list"))
-                       if isinstance(x, dict) and x.get("id") is not None and not x.get("caged")}
-        # (0.105.48 K1b, audit A6 #7, #8) a recall respects who sent the squad
-        # and why: a squad on a hunt is the hunt rule's (planner_hunt calls it
-        # back on losses, wounds or hunt_max_days; recalled here after a day,
-        # the bridge closed the hunt as dropped and the next cycle sent it out
-        # again), and one sent at a vampire is the killers rule's (recalled
-        # the very next cycle, the vampire left alone)
-        from planner_hunt import hunt_rows
-        from planner_killers import killer_rows
-        hr = hunt_rows(s)
-        hunting = {h.get("squad_id") for h in (hr[2] if hr else [])}
-        hunting |= {q.get("id") for q in (hr[1] if hr else []) if isinstance(q, dict) and q.get("hunting") is not None}
-        killers_in = {r["id"] for r in killer_rows(s) if r.get("kind") == "vampire"}
-        # (F2c) these stay: each lasts while a condition in the fort report holds
-        # (a thief inside, a hunt the bridge still runs, the alarm up), which an
-        # expiring claim can't say; and the recall (priority 1) outranks most
-        # owners, so a squad claim would not stop it (brain/actuator_claims.py)
-        from planner_beast_hold import recall_kept    # (0.105.143) the beast hunt's, (R37) the moon guard's
-        beast_posted = recall_kept(s, memory, cfg)
-        for q in squads:
-            if q.get("id") in beast_posted:
-                continue                     # (0.105.143) the beast hunt's posted squads
-            if q.get("guarding") and invaders_near:
-                continue                     # (0.104.83) holding the gate while invaders are about
-            if thieves_in and set(_l(q.get("kill_ids"))) & thieves_in:
-                continue                     # (0.105.33) after a thief still inside
-            if q.get("id") in posted:
-                continue                     # (0.105.51) waiting for a thief, or the intruder guard
-            if q.get("id") in hunting:
-                continue                     # (0.105.48) on a hunt: planner_hunt's retreat calls it back
-            if killers_in and set(_l(q.get("kill_ids"))) & killers_in:
-                continue                     # (0.105.48) after a vampire still here (planner_killers)
-            if q.get("sheltering") and s.get("civ_alert"):
-                continue                     # (0.105.0) in the shelter until the alarm is over (planner_army)
-            if q.get("id") in hospital_guards:
-                continue                     # (0.105.47) on guard at a hospital: planner_tantrums takes it off
-            if q.get("ai_orders"):
-                proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
-                                          f"no more threats: call {q.get('name') or 'the squad'} back", 1))
+        # (0.106 muster) only squads whose owner's end condition has come (brain/planner_squad_owner.py)
+        from planner_squad_owner import recall_rule
+        recall_rule(s, memory, cfg, squads, proposals, notes)
 
     # Training: a squad with soldiers sitting off duty.
     routines = [r for r in _l(mil.get("routines")) if isinstance(r, str)]
