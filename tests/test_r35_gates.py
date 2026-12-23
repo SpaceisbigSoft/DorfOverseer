@@ -122,7 +122,7 @@ def _():
     for r in s["entrances"]["stranded"]:
         r.update(in_cavern=True, entrance={"id": 2, "kind": "cavern", "x": 150, "y": 20, "z": 173})
     props, notes = plan(s, Memory())
-    got = [p.action for p in props if p.rule == "stranded"]
+    got = [{k: v for k, v in p.action.items() if k != "entrance_spot"} for p in props if p.rule == "stranded"]
     assert got == [{"type": "open_entrance", "id": 2, "cavern_ok": True}], (got, notes)
     assert not [n for n in needs_you(notes) if "caverns" in n], notes
 

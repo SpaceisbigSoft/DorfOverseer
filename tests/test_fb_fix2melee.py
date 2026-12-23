@@ -74,6 +74,8 @@ def cycles(s0, m, start_d, end_d, step_d=0.25, losses_at=None, cfg=None, carry=N
         cur["date"]["tick"] = int(s0["date"]["tick"]) + int(d * TICKS_PER_DAY)
         if losses_at is not None and d >= losses_at:
             cur["military"]["soldiers"] = 10            # half the 20 who went: the fight is called off
+            for q in cur["military"]["squads"]:
+                q["members"] = 5                        # (0.106) the losses are the squads' own
         props, notes = run(cur, m, cfg)
         sent = {p.action["squad_id"] for p in melee_at(props, cur)}
         rec = {p.action.get("squad_id") for p in props if p.rule == "squad_recall" and p.action.get("squad_id")}

@@ -48,6 +48,10 @@ except ImportError:
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 CFG = PLANNER_CONFIG
 
+# (0.105.152 moods) this file holds the reserves as they were before the standing kit, which is what
+# `moods_on` False must still give; the kit's own numbers: tests/test_106_moods.py
+CFG["moods_on"] = False
+
 
 def _const(path: str, name: str) -> str:
     tree = ast.parse((ROOT / "tests" / path).read_text(encoding="utf-8"))

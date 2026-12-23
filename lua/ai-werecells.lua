@@ -198,20 +198,26 @@ function add_to_shelter(b, open, dry_run)
     local r = {levels = 0, tiles = 0, added = 0, already = 0, excluded = 0, dry_run = dry_run or nil}
     if not b then return r end
     local levels = open_levels()
-    if #levels == 0 then return r end
+    local okv, vaults = pcall(function() return reqscript('ai-feat-weres').open_tiles() end)   -- (0.106 weres)
+    vaults = okv and type(vaults) == 'table' and vaults or {}
+    if #levels + #vaults == 0 then return r end
     local urgent = false
     for _, p in ipairs(levels) do if p.urgent == true then urgent = true end end
     local cursed = curse_known() == true
     if not urgent and not cursed then return r end
-    r.levels, r.urgent, r.cursed = #levels, urgent or nil, cursed or nil
+    r.levels, r.urgent, r.cursed = #levels + #vaults, urgent or nil, cursed or nil
+    r.vaults = #vaults > 0 and #vaults or nil
     local okS, S = pcall(reqscript, 'ai-society')
     S = okS and type(S) == 'table' and S or {}
     if open == nil then
         local oko, list = pcall(S.open_entrances)
         open = oko and type(list) == 'table' and list or {}
     end
-    for _, p in ipairs(levels) do
-        for _, t in ipairs(level_tiles(p)) do
+    local sets = {}
+    for _, p in ipairs(levels) do table.insert(sets, level_tiles(p)) end
+    for _, v in ipairs(vaults) do table.insert(sets, v) end
+    for _, set in ipairs(sets) do
+        for _, t in ipairs(set) do
             if r.tiles >= SHELTER_MAX_TILES then break end
             r.tiles = r.tiles + 1
             local okn, near = pcall(S.shelter_near_entrance, open, t.x, t.y, t.z)

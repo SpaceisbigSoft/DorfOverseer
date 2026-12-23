@@ -207,6 +207,22 @@ local function month_duty(sq, pi)
     return ok and r or nil
 end
 
+-- (106 gear) Does this month of the squad's routine put it in uniform? false:
+-- civilian clothes (df.squad.xml: squad_schedule_entry.uniform_mode, None -1,
+-- Regular 0, Civilian 1: "Staggered training" has blocks of such months, "Off
+-- duty" all twelve); true: the uniform; nil: unreadable.
+CIVILIAN_MODE = 1
+function month_dressed(sq)
+    local ok, mode = pcall(function()
+        local month = math.floor(df.global.cur_year_tick / 33600)
+        return sq.schedule.routine[sq.cur_routine_idx].month[month].uniform_mode
+    end)
+    if not ok or mode == nil then return nil end
+    if type(mode) == 'string' then return mode ~= 'Civilian' end
+    if type(mode) ~= 'number' then return nil end
+    return mode ~= CIVILIAN_MODE
+end
+
 function ranged_report()
     local out = {why = {}, detail = {}}
     local fort = U.fort_entity()
