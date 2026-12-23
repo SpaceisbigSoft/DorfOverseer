@@ -111,7 +111,8 @@ def refusal_key(p: Proposal) -> str:
     keys += ("office",) if p.rule == "office_free" else ()     # (r14 m1) one stale post's refusal isn't another's
     # (0.106.2) "all restricted already" is said of that water: a later survey's other water is asked at
     # once, not a year on (fort B, 23 Dec: held 313 days while 16 new tiles by the ice lay open)
-    keys += ("levels", "x", "y") if a.get("type") == "restrict_water" else ()
+    # (0.107.3) nor of the ponds past its radius: the month's 60 tiles met is not the ice's 120
+    keys += ("levels", "x", "y", "radius") if a.get("type") == "restrict_water" else ()
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")
     # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record

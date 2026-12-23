@@ -210,6 +210,9 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     near = enemy_within(s, _c(cfg, "switch_emergency_tiles"))
     urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
                  for p in ons)
+    if ons and not urgent:
+        from feature_part import call
+        urgent = bool(call("alarm", "new_great", "", s, memory, cfg))       # (0.107.3)
     # (0.106) its enemies known to be gone: the short hold
     off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)

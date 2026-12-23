@@ -678,6 +678,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
     battle; B's Monastery said "never" and kept the fort shut instead). B
     sent all four squads, one after another: one is enough, and none goes
     while one is already on them."""
+    from planner_military_weres import with_live
     names = ", ".join(sorted({str(rows[i].get("name") or "?") for i in lone}))[:80]
     want = set(lone)
     for q in squads:
@@ -696,7 +697,8 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         # armed goes (a lone intruder, not a siege), else said what the AI does
         q = weak_squad(squads)
         if q is not None:
-            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                                       "kill": with_live(s, q, lone[:10])},
                                       f"only {names} left, inside the fort, and no squad has "
                                       f"{cfg['min_squad_to_fight']}+ armed: send {q.get('name') or 'the squad'} "
                                       f"({_d(q.get('power')).get('armed')} armed; the gates stay open)", 0))
@@ -707,6 +709,7 @@ def _lone_squad(s: dict, memory, cfg: dict, squads: list, lone: list, rows: dict
         return
     q = max(able, key=lambda q: (not q.get("ai_orders") or bool(q.get("sheltering")),
                                  int(_d(q.get("power")).get("armed") or 0), int(q.get("members") or 0)))
-    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": lone[:10]},
+    proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"],
+                                               "kill": with_live(s, q, lone[:10])},
                               f"only {names} left, inside the fort: send {q.get('name') or 'the squad'} "
                               "(one squad; the gates stay open)", 0))

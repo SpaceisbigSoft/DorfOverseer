@@ -1804,7 +1804,8 @@ def _():
     assert raised() == []
     s["projects"]["open"][0]["dig"]["dug"] = 5                   # progress: not asked again
     s["date"]["tick"] += 8 * 1200
-    assert raised() == [173, 175], "the one still at 0, and the one still standing at 20"
+    # (0.107.3) the storage level left at 20 yields while the hospital gets on
+    assert raised() == [173], "the one still at 0"
 
 
 @test("idle blocks (0.104.110): capped at 500, and only from stone the masons may use")

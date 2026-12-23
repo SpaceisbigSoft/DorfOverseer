@@ -49,6 +49,9 @@ DEFAULTS = {
     "upkeep_age_s": 60,            # real seconds held by the limit for one rank up
     "upkeep_overdue_s": 1200,      # held this long: the cycle's one extra slot
     "upkeep_dig_finish_days": 7,   # (0.107.1) a level begun with no tile dug this long: its last tiles first (0: off)
+    "upkeep_dig_yield_days": 28,   # (0.107.3) those last tiles wait this long at most for an urgent level being dug (0: off)
+    "upkeep_one_order": True,      # (0.107.3) two rules' orders for one part in one cycle are one order
+    "upkeep_sale_yields": True,    # (0.107.3) crafts to sell hold no stone, wood or bars back from what is needed
     "upkeep_water_rest_days": 84,  # (0.107.1) the tiles over the water all restricted: that water left alone this long (0: off)
     "upkeep_unstuck_rest_hours": 24,   # (0.107.1) a gate the game says is not stuck: asked again after this at the soonest
     "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)
@@ -308,6 +311,14 @@ def waited_cycles(memory, key: str, wall: float) -> int:
     return int(v[2]) if len(v) == 3 else 1
 
 
+def no_slot(p) -> bool:
+    """Outside the limit: its rule is, or (0.107.3) the step only lets people go (a
+    burrow or keep-in lifted): the near-gates burrow stayed on the civilians five
+    cycles and more because its off, rank 4, never got one of the three slots."""
+    from planner_core_refusals import is_release
+    return limit_exempt(p.rule) or (is_release(_act(p)) and _hc.step_class(p) != _hc.EXPANSION)
+
+
 class Slots:
     """One cycle's action slots (planner_select.select)."""
 
@@ -339,10 +350,10 @@ class Slots:
         return max(0, int(cfg_of(self.cfg, "upkeep_slots"))) + max(0, limit - self.ordinary) if limit > 0 else 0
 
     def _wait(self, p) -> float:
-        return 0.0 if limit_exempt(p.rule) else waited(self.memory, str(self.key_of(p)), self.wall)
+        return 0.0 if no_slot(p) else waited(self.memory, str(self.key_of(p)), self.wall)
 
     def _cycles(self, p) -> int:
-        return 0 if limit_exempt(p.rule) else waited_cycles(self.memory, str(self.key_of(p)), self.wall)
+        return 0 if no_slot(p) else waited_cycles(self.memory, str(self.key_of(p)), self.wall)
 
     def _is_free(self, p, limit: int) -> bool:
         return self.first and limit > 0 and _so.free(p) and self.free < int(_so.cfg_of(self.cfg, "upkeep_free_max"))
@@ -378,7 +389,7 @@ class Slots:
 
     def full(self, p, limit: int, waits: bool = True) -> bool:
         """No slot for p this cycle. Its wait is booked, unless something else holds it too (waits False)."""
-        if limit_exempt(p.rule) or self._is_free(p, limit):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)) or self._is_free(p, limit):
             return False
         used = self.ordinary + (self.upkeep if not self.on else 0)
         if self.on and is_upkeep(p):
@@ -411,7 +422,7 @@ class Slots:
         return bool(self.first and self.vital and self.turn is not None and str(self.key_of(p)) == self.turn)
 
     def take(self, p, limit: int) -> None:
-        if limit_exempt(p.rule):
+        if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
         if self._is_free(p, limit):
             self.free += 1

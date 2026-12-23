@@ -272,8 +272,9 @@ def _weak_free(s: dict):
 
 
 def _able_squads(s: dict, cfg: dict) -> list:
+    from planner_military_weres import done_order
     return [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)
-            and can_fight(q, cfg) and not q.get("ai_orders")]
+            and can_fight(q, cfg) and (not q.get("ai_orders") or done_order(q))]
 
 
 def _fire(s, cfg, t, proposals, notes):
