@@ -271,8 +271,8 @@ function get_buildings()
             end)
             d[kind] = d[kind] + 1
         end
-        for _, b in ipairs(df.global.world.buildings.all) do
-            if b:getType() == df.building_type.Civzone and df.civzone_type[b.type] == 'DiningHall' then
+        for _, b in ipairs(report_buildings(df.building_type.Civzone)) do      -- (0.106 speed) the report's one walk
+            if df.civzone_type[b.type] == 'DiningHall' then
                 if b.assigned_unit_id == -1 then
                     d.halls = d.halls + 1
                     if per[b.id] then d.halls_with_tables = d.halls_with_tables + 1 end

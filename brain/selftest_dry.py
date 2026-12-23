@@ -610,6 +610,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "mood_place_shop": lambda f: [{"kind": "WoodFurnace"}, {"kind": "Farmers"}],
     "mood_opts": lambda f: {"careful": True},
     "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
+    "speed_tuning": lambda f: [{"on": True}, {"on": False}],
     "trade_terms": lambda f: [{"retries": 1, "cap": 2.0, "meals": 10, "helms": 0, "armor": 0, "shields": 0,
                                "keep_gems": 0, "must": []}, {"off": True}],
     "weres_watch": lambda f: {"on": True},

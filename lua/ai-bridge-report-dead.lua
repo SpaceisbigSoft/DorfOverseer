@@ -467,8 +467,8 @@ function get_dead()
     out.standing = standing_orders_dead()
     out.forbid_own_dead = (out.standing.forbid_own_dead or 0) ~= 0
     out.forbid_own_dead_items = (out.standing.forbid_own_dead_items or 0) ~= 0
-    for _, b in ipairs(df.global.world.buildings.all) do
-        if b:getType() == df.building_type.Coffin and b:getBuildStage() >= b:getMaxBuildStage() then
+    for _, b in ipairs(report_buildings(df.building_type.Coffin)) do      -- (0.106 speed) the report's one walk
+        if b:getBuildStage() >= b:getMaxBuildStage() then
             local tomb, owner, zone = in_tomb_zone(b)
             if not tomb then
                 out.loose_coffins = out.loose_coffins + 1

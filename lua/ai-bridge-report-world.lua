@@ -27,11 +27,17 @@ function get_hazards()
     local out = {fires = 0, fire_near = nil, clouds = 0, cloud_near = nil, miasma = 0,
                  wet = {}, burning = {}, berserk = {}, caged = 0}
     local cit = citizen_positions()
+    local speed = REPORT_CTX and REPORT_CTX.util and REPORT_CTX.util.SPEED_ON == true
     pcall(function()
         for _, f in ipairs(df.global.flows) do
             if f.density > 0 then
                 local t = df.flow_type[f.type]
-                local d = nearest({x = f.pos.x, y = f.pos.y, z = f.pos.z}, cit)
+                -- (0.106 speed) how near the dwarves: asked for fire and clouds
+                -- only (every miasma flow was measured against every citizen)
+                local d
+                if not speed or FIRE_FLOWS[t] or CLOUD_FLOWS[t] then
+                    d = nearest({x = f.pos.x, y = f.pos.y, z = f.pos.z}, cit)
+                end
                 if FIRE_FLOWS[t] then
                     out.fires = out.fires + 1
                     if d and (not out.fire_near or d < out.fire_near) then out.fire_near = d end
@@ -39,8 +45,10 @@ function get_hazards()
                     out.miasma = out.miasma + 1
                     -- (0.104.159) where: 8x8 cells on a level
                     MIASMA_CELLS = MIASMA_CELLS or {}
-                    local k = f.pos.z * 1000000 + (f.pos.x // 8) * 1000 + (f.pos.y // 8)
-                    local c = MIASMA_CELLS[k] or {n = 0, x = f.pos.x, y = f.pos.y, z = f.pos.z}
+                    local p = f.pos
+                    local x, y, z = p.x, p.y, p.z
+                    local k = z * 1000000 + (x // 8) * 1000 + (y // 8)
+                    local c = MIASMA_CELLS[k] or {n = 0, x = x, y = y, z = z}
                     c.n = c.n + 1
                     MIASMA_CELLS[k] = c
                 elseif CLOUD_FLOWS[t] then
