@@ -224,18 +224,20 @@ end
 -- on_load and on_unload
 ---------------------------------------------------------------------------
 
-local function feature_off(name)
+-- reason: 'removed' (the map is still loaded and the file gone or broken: nobody
+-- watches what it left in the game), 'replaced' (a newer load takes over) or 'map' (unloaded).
+local function feature_off(name, reason)
     local on = FEATURE_ON[name]
     FEATURE_ON[name] = nil
     if not (on and on.feature.on_unload) then return end
     -- one that throws is reported; the new on_load is still called (it must be
     -- safe to call twice, and else a mended file could never take over)
-    local ok, err = pcall(on.feature.on_unload)
+    local ok, err = pcall(on.feature.on_unload, reason)
     FEATURE_UNLOAD_ERRORS[name] = not ok and short(err) or nil
 end
 
 function features_unload()
-    for _, name in ipairs(sorted_keys(FEATURE_ON)) do feature_off(name) end
+    for _, name in ipairs(sorted_keys(FEATURE_ON)) do feature_off(name, 'map') end
 end
 
 -- Every feature's on_load called once for the loaded map: after each command
@@ -252,7 +254,7 @@ function features_sync()
             have[f.name] = true
             local on = FEATURE_ON[f.name]
             if not on or on.feature ~= f.feature or (on.error and math.abs(now - on.at) >= FEATURE_RETRY_S) then
-                feature_off(f.name)
+                feature_off(f.name, 'replaced')
                 on = {feature = f.feature, at = now}
                 FEATURE_ON[f.name] = on
                 if f.feature.on_load then
@@ -262,7 +264,7 @@ function features_sync()
             end
         end
         for _, name in ipairs(sorted_keys(FEATURE_ON)) do
-            if not have[name] then feature_off(name) end
+            if not have[name] then feature_off(name, 'removed') end
         end
     end)
     FEATURES_BUSY = nil

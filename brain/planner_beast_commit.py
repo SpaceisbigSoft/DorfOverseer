@@ -34,6 +34,8 @@ COMMIT_CONFIG = {
     "beast_win_hold_s": 600,           # the verdict's hold after the hunt committed (real seconds; C's flips took ~9 min)
 }
 
+STATION_SEEN_S = 20      # real seconds until a station sent shows in the report
+
 COMMITTED = ("posting", "open")
 SWITCH_NAME = "beast_win"
 
@@ -162,6 +164,11 @@ def station_due(s: dict, h: dict, squad: dict, at: dict, cfg=None) -> bool:
     if st is not None and st != _xyz(at):
         return True                                  # moved elsewhere since: sent again
     age = wall_now(s) - float(sent["t"])
+    # (0.106) a squad row that was read and shows no station: the order was taken off
+    # (a recall, a kill order), not on its way. A thirsty squad is refused one: it waits
+    if (st is None and "ai_orders" in _d(squad) and not _d(squad).get("parched")
+            and "military" not in _d(s.get("_errors")) and age >= STATION_SEEN_S):
+        return True
     return not (0 <= age < float(_conf(cfg, "beast_station_resend_s")))
 
 
