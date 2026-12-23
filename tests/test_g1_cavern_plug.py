@@ -227,9 +227,10 @@ def _():
     props, notes = run(state(B_WAY))
     assert not any(p.action.get("step") == "build" for p in props), props
     assert any("waits: its drawbridge is not built and linked" in n for n in notes), notes
-    props, _n = run(state(dict(B_WAY, bridge_linked=True, bridge_id=30, guard="bridge")))
+    shut = {"complete": True, "closed": True, "n_open": 0, "open": []}      # (0.106 caverns) every other way shut
+    props, _n = run(state(dict(B_WAY, bridge_linked=True, bridge_id=30, guard="bridge", ways=shut)))
     assert any(p.action == {"type": "cavern_way", "step": "build"} for p in props), props
-    old = {k: v for k, v in B_WAY.items() if k not in ("breached", "plug")}
+    old = {k: v for k, v in dict(B_WAY, ways=shut).items() if k not in ("breached", "plug")}
     props, _n = run(state(old))
     assert any(p.action == {"type": "cavern_way", "step": "build"} for p in props), props
     # an older way's last tile marked before its drawbridge: the mark taken off at once
@@ -405,7 +406,7 @@ def plug_world(door_built=False, dug=True):
     if not dug:
         w.set(2, 10, 5, "WALL")
     w.site[SITE].door_id = None
-    plug = lua_rt.execute(PLUG_LOADER, w, lua(""+"ai-cavern-plug.lua"))
+    plug = lua_rt.execute(PLUG_LOADER, w, lua("ai-cavern-plug.lua"))
     return ST, lua_rt, w, plug, hatch
 
 
@@ -491,6 +492,11 @@ def _():
     U.item_free = lambda it: True
     w.env.reqscript("ai-builder").qf_try = lambda *a: True
     w.env.df["global"].world.items = T(L, {"other": {"DOOR": [{}]}})
+    # (0.106 caverns) the ways check not loaded: no breach on what isn't known; with every way shut: the breach
+    r = py(w.env.build_step(T(L, {}), False))
+    assert r["ok"] is False and "could not be checked" in r["error"] and br.gate_flags.raised is True, r
+    L.eval("function(env) local real = env.reqscript; env.reqscript = function(n) if n == 'ai-cavern-ways' then "
+           "return {breach_gate = function() return nil end, report = function() end} end return real(n) end end")(w.env)
     r = py(w.env.build_step(T(L, {}), False))
     assert r["stage"] == "breach" and br.gate_flags.raised is False and hatch.door_flags.closed is False, r
     rep = py(w.env.report(T(L, {"list": []})))

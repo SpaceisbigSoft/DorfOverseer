@@ -33,7 +33,7 @@ from digest import _d, _l
 from planner_core import Proposal, can_fight
 
 __all__ = ["were_name", "were_threat_rows", "were_beasts", "were_ids", "were_alert", "were_spare_rules",
-           "sealed_were_ids", "loose_berserk"]
+           "sealed_were_ids", "loose_berserk", "guard_order", "were_fit", "were_fight_filter"]
 
 # DF's readable name of a were in beast form: "<name>, Wereskink",
 # "<name>, Werellama Child", "<name>, Werepanther Bowman"
@@ -159,3 +159,90 @@ def free_squads(s: dict, cfg: dict) -> list:
             continue                       # the player's own orders: theirs
         out.append(q)
     return out
+
+
+# --- (0.106 weres) who fights a beast -----------------------------------------------------
+# F, 5 Dec: the curse goes by the bite, and the bite to whoever fights hand to hand.
+# All four squads went at one were in the open and it bit a recruit drafted ten days
+# before; 4 of the 6 cursed after him were soldiers sent at the next beasts.
+
+def _n(v) -> int | None:
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def were_fit(s: dict, q: dict) -> str:
+    """"ranged" (shooters with bolts, half the squad at the least), "melee" (every
+    soldier armed, in body armour, none without a weapon skill), "part" (half armed and half
+    armoured) or "no". Soldier by soldier from the watcher's `squads` (werewatch, read
+    while a beast is loose), else the squad's own `power`; a count unread is no "yes"."""
+    from planner_moon import watch_of
+    p, members = _d(q.get("power")), _n(q.get("members")) or 0
+    if members <= 0:
+        return "no"
+    armed, armored, shooters = _n(p.get("armed")), _n(p.get("armored")), _n(p.get("ranged")) or 0
+    skill = p.get("skill")
+    green = 0 if isinstance(skill, (int, float)) and not isinstance(skill, bool) and skill >= 1 else members
+    one = next((x for x in _l(watch_of(s).get("squads")) if isinstance(x, dict) and x.get("id") == q.get("id")), None)
+    if one and (_n(one.get("n")) or 0) > 0:
+        members = _n(one["n"])
+        armed, armored = members - (_n(one.get("unarmed")) or 0), members - (_n(one.get("bare")) or 0)
+        green, shooters = _n(one.get("green")) or 0, _n(one.get("shooters")) or 0
+    if shooters and 2 * shooters >= members:
+        return "ranged"
+    if armed is None or armored is None:
+        return "no"
+    if armed >= members and armored >= members and green == 0:
+        return "melee"
+    return "part" if 2 * armed >= members and 2 * armored >= members else "no"
+
+
+def guard_order(s: dict, squads: list) -> list:
+    """The squads that may stand at a cell's door: crossbows first, then the fit for hand to hand, the best covered first."""
+    rank = {"ranged": 0, "melee": 1}
+    fit = [(rank[k], -float(_d(q.get("power")).get("coverage") or 0), i, q)
+           for i, q in enumerate(squads) for k in [were_fit(s, q)] if k in rank]
+    return [q for *_x, q in sorted(fit, key=lambda x: x[:3])]
+
+
+def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
+    """The kill orders of this cycle that name a were in beast form, squad by squad.
+    Out in the open (every one of them read as outside): the crossbows, else the
+    squads fit for hand to hand, else nobody: the gates and the alarm hold it off, and a wild
+    were changes back within two days. Indoors, or its place unread: at once, the
+    fit ones; none fit: the half-armoured; none: whoever was to go, a beast among
+    the dwarves is never left alone. Another target in the same order keeps it."""
+    from planner_moon import loose_rows
+    ids = were_ids(s)
+    if not ids:
+        return
+    where = {x.get("id"): x.get("outside") for x in loose_rows(s)}
+    outdoors = all(where.get(i) is True for i in ids)
+    squads = {q.get("id"): q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)}
+    mine = [p for p in proposals if _d(p.action).get("type") == "squad_orders" and set(_l(p.action.get("kill"))) & ids]
+    kinds = {id(p): were_fit(s, _d(squads.get(p.action.get("squad_id")))) for p in mine}
+    # (squads already on it count: with crossbows there, no hand to hand squad joins them outdoors)
+    there = {were_fit(s, q) for q in squads.values() if q.get("ai_orders") and set(_l(q.get("kill_ids"))) & ids}
+    have = set(kinds.values()) | there
+    if outdoors:
+        go = {"ranged"} if "ranged" in have else {"melee"}
+    elif have & {"ranged", "melee"}:
+        go = {"ranged", "melee"}
+    elif "part" in have:
+        go = {"part"}
+    else:
+        return
+    back = []
+    for p in mine:
+        if kinds[id(p)] in go:
+            continue
+        rest = [x for x in _l(p.action.get("kill")) if x not in ids]
+        back.append(str(_d(squads.get(p.action.get("squad_id"))).get("name") or f"squad {p.action.get('squad_id')}"))
+        if rest:
+            p.action = dict(p.action, kill=rest)
+        else:
+            proposals.remove(p)
+    if back:
+        left = len(mine) - len(back)
+        notes.append(f"a werebeast {'outdoors' if outdoors else 'indoors'}: {', '.join(back[:4])} kept from it (its bite "
+                     "passes the curse on, and they are not all armed, armoured and trained)"
+                     + ("" if left or there else "; no squad fit for it: the gates and the alarm hold it off"))

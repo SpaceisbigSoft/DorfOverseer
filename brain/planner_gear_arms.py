@@ -1,0 +1,306 @@
+"""planner_gear_arms (106 gear): what the army lacks, and what is forged for it.
+
+Why (six War-holds, 5 Dec): body armour, helms, shields, greaves, boots and
+gauntlets were counted by what the soldiers on duty WORE. Squads in their
+staggered months off wear nothing, so the forge armed people who already had
+their armour: at the end every soldier had a shirt and a helm of his own and
+178 helms, 103 shirts and 71 shields lay spare in six forts, while 10 of 57
+soldiers of fort A had gauntlets. Only the first short kind was ordered, and
+only once the bars for all of it lay ready: A's 17 iron bars waited for the 20
+that ten greaves take.
+
+- Need: every soldier's place that asks for the piece (the whole army). Had:
+  the pieces GIVEN (DF's own hand-out, the bridge's `kit`, `shields`,
+  `melee_given`), the spare ones, and the ones on order.
+- Weapons first, then body armour and helms until `gear_core_share` have them,
+  then the emptiest kind; several kinds in one cycle while the bars last.
+- Spare pieces nobody can take: one small batch more after a month, and none
+  again before a piece has been handed out (or a year).
+- Weapons (and with bars in plenty shirts and helms) a few ahead of the next
+  soldiers, who are drafted at the pace of the arms (draft_pace)."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import (GEAR_METALS, GEAR_WEAPONS, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _has_shop, abs_tick,
+                          is_ranged, player_rules, queued)
+from planner_gear_state import gear_mem, on
+
+__all__ = ["arms_truth", "spare_release", "arms_orders", "draft_pace", "readiness", "KINDS", "PAIRS"]
+
+# kind -> (the report's worn count, the recipe, the words, the bridge's kit slot)
+KINDS = {"weapons": ("armed", None, "weapons", None), "body": ("armored", "metal_mail_shirt", "body armour", "body"),
+         "helms": ("helmed", "metal_helm", "helms", "helms"),
+         "shields": ("shielded", "metal_shield", "shields", "shields"),
+         "boots": ("booted", "metal_high_boots", "metal boots", "boots"),
+         "gloves": ("gloved", "metal_gauntlets", "gauntlets", "gloves"),
+         "pants": ("legged", "metal_greaves", "greaves", "pants")}
+CORE = ("body", "helms")
+PAIRS = {"boots", "gloves"}
+CROSSBOWS = {"wooden_crossbow", "metal_crossbow"}
+
+
+def _n(v) -> int | None:
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def _slot(gear: dict, kind: str) -> dict:
+    return _d(gear.get("shields")) if kind == "shields" else _d(_d(gear.get("kit")).get(KINDS[kind][3]))
+
+
+def _training(squads: list) -> int:
+    """Places of the training squad (no uniform, no weapons: never short)."""
+    return sum(int(q.get("members") or 0) for q in squads if q.get("training") or q.get("training_squad"))
+
+
+def _spare_weapons(gear: dict, rules_: dict) -> int:
+    """Free weapons of the AI's own kind (another may not suit the uniform)."""
+    from planner_military_squads import WEAPON_IDS
+    if isinstance(gear.get("spare_weapons"), dict):
+        return int(gear["spare_weapons"].get(WEAPON_IDS.get(rules_["gear_weapon"])) or 0)
+    return int(_d(gear.get("spare")).get("weapons") or 0)
+
+
+def _melee_given(s: dict, gear: dict) -> int:
+    """Melee soldiers with a weapon given (or in hand). A pick in hand is none;
+    one given fills the place (another axe wouldn't be handed out: the uniform
+    rule asks for the AI's weapon first)."""
+    picks = int(_d(s.get("labor")).get("soldier_picks") or 0)
+    held = max(0, int(gear.get("armed") or 0) - picks - int(gear.get("ranged_armed") or 0))
+    given = _n(gear.get("melee_given"))
+    return held if given is None else max(held, given)
+
+
+def readiness(s: dict) -> dict:
+    """Both counts for the reports: {kind: [held, given]} over the soldiers
+    (held: in hand or worn; given: DF's hand-out), and `soldiers`."""
+    gear = _d(_d(s.get("military")).get("gear"))
+    if not gear or "error" in gear:
+        return {}
+    held, out = _d(gear.get("held")), {"soldiers": int(gear.get("soldiers") or 0)}
+    for kind, (worn, _r, _w, _s) in KINDS.items():
+        h = _n(held.get(worn))
+        h = _n(gear.get(worn)) if h is None else h
+        if kind == "weapons":
+            g = _n(gear.get("melee_given"))
+            if g is not None:
+                # (crossbows: those in hand; each place's crossbow is ranged_report's)
+                g += int(_n(gear.get("ranged_given")) or gear.get("ranged_armed") or 0)
+        else:
+            g = _n(_slot(gear, kind).get("given"))
+        out[kind] = [h, g]
+    return out
+
+
+def _want(s: dict, memory, cfg: dict, traits: dict, citizens: int, many_idle: bool) -> int:
+    from planner_military_squads import soldiers_wanted
+    try:
+        return int(soldiers_wanted(s, citizens, cfg, many_idle, memory))
+    except Exception:  # noqa: BLE001  (never stops the orders)
+        return 0
+
+
+def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens: int, squads: list,
+               many_idle: bool) -> dict | None:
+    """{soldiers, ahead, rows, short, waiting}; None when the bridge does not
+    count the given pieces (the old rule stands then). A row: kind, recipe,
+    words, need, given, held, spare, on order, missing."""
+    gear = _d(_d(s.get("military")).get("gear"))
+    if "error" in gear or _n(gear.get("melee_given")) is None or _n(_d(_slot(gear, "body")).get("given")) is None:
+        return None
+    spare = _d(gear.get("spare"))
+    train_n = _training(squads)
+    soldiers = max(0, int(gear.get("soldiers") or 0) - train_n)
+    ranged = sum(int(q.get("members") or 0) for q in squads if is_ranged(q))
+    templates = [t for t in _l(_d(s.get("military")).get("uniform_templates")) if isinstance(t, str)]
+    ahead = 0
+    if gear.get("forges") and (soldiers or templates):
+        ahead = max(0, min(_want(s, memory, cfg, traits, citizens, many_idle) - soldiers,
+                           int(cfg.get("gear_ahead", 5))))
+    leather = [q for q in squads if "leather" in str(q.get("ai_uniform") or "").lower() and (q.get("members") or 0) > 0]
+    metal_n = sum(int(q.get("members") or 0) for q in squads if "metal" in str(q.get("ai_uniform") or "").lower())
+    kinds = ["weapons", "body", "helms"]
+    if "legged" in gear and metal_n:
+        kinds += ["shields", "boots", "gloves", "pants"]   # (a leather uniform takes none of these)
+    rows = []
+    for kind in kinds:
+        worn, recipe, words, _slot_name = KINDS[kind]
+        pair = 2 if kind in PAIRS else 1
+        held = int(gear.get(worn) or 0)
+        if kind == "weapons":
+            recipe = GEAR_WEAPONS[rules_["gear_weapon"]]
+            need, given, free = max(0, soldiers - ranged), _melee_given(s, gear), _spare_weapons(gear, rules_)
+            held = max(0, held - int(gear.get("ranged_armed") or 0))
+        else:
+            slot = _slot(gear, kind)
+            need, given = _n(slot.get("entries")), _n(slot.get("given"))
+            if need is None or given is None:
+                continue                              # this kind wasn't read: nothing ordered on a guess
+            need = min(need, soldiers)
+            if kind not in CORE:
+                need = min(need, metal_n)
+            free = int(spare.get(kind) or 0)
+        given = min(given, need)
+        order = queued(s, {recipe})
+        empty = need - given
+        missing = empty - free // pair - order
+        target = need
+        if kind == "weapons" and ahead:
+            missing, target = missing + ahead, need + ahead
+        rows.append({"kind": kind, "recipe": recipe, "words": words, "need": need, "given": given, "held": held,
+                     "spare": free, "order": order, "empty": empty, "target": target, "missing": max(0, missing)})
+    by = {r["kind"]: r for r in rows}
+    if leather and gear.get("forges"):
+        # the next squad to go from leather to metal: its shirts and helms lie
+        # ready for all of it (planner_military dresses it once they do)
+        n = min(int(q.get("members") or 0) for q in leather)
+        for kind in CORE:
+            r = by.get(kind)
+            if r:
+                r["missing"] = max(r["missing"], n - r["spare"] - r["order"])
+    bars = sum(v for v in _d(gear.get("bars")).values() if isinstance(v, (int, float)))
+    if ahead and bars >= int(cfg.get("gear_ahead_bars", 20)) and not any(r["missing"] and r["kind"] in CORE for r in rows):
+        for kind in CORE:                             # bars in plenty: the next soldiers' shirts and helms too
+            r = by.get(kind)
+            if r:
+                r["missing"] = max(0, ahead - max(0, r["spare"] - r["empty"]) - r["order"])
+                r["target"] = r["need"] + ahead
+    stop = int(cfg.get("gear_spare_stop", 3))
+    # spare pieces beside empty places: not picked up yet (or they don't fit);
+    # with a squad in leather the metal ones lie for its change of uniform
+    waiting = [(r["kind"], r["recipe"], r["words"], r["empty"]) for r in rows
+               if r["empty"] > 0 and r["spare"] // (2 if r["kind"] in PAIRS else 1) >= stop
+               and not (leather and r["kind"] in CORE)]
+    core = float(cfg.get("gear_core_share", 0.8))
+
+    def rank(r):
+        share = 1 - r["missing"] / max(1, r["target"])
+        if r["kind"] == "weapons":                    # those made ahead wait for the soldiers' own shirts and helms
+            tier = 0 if r["empty"] > r["spare"] + r["order"] else 2
+        else:
+            tier = 1 if r["kind"] in CORE and share < core else 3
+        return tier, round(share, 3), list(KINDS).index(r["kind"])
+    short = [(r["kind"], r["recipe"], r["words"], r["missing"]) for r in sorted(rows, key=rank) if r["missing"] > 0]
+    return {"soldiers": soldiers, "ahead": ahead, "rows": by, "short": short, "waiting": waiting}
+
+
+def spare_release(s: dict, memory, cfg: dict, truth: dict, notes: list) -> list:
+    """Kinds whose spare pieces have lain beside empty places for a month
+    (they don't fit, or can't be reached): one batch of `gear_anyway_max` is
+    made all the same, and none again before a soldier has been given one or a
+    year has gone by. Changes truth["short"]."""
+    now, out = abs_tick(s), []
+    since_all = getattr(memory, "gear_spare_since", None)
+    book = gear_mem(memory).setdefault("anyway", {})
+    mine = gear_mem(memory).setdefault("spare_since", {})
+    live = {w[0] for w in truth["waiting"]}
+    for k in [k for k in mine if k not in live]:
+        mine.pop(k, None)
+    for kind, _recipe, words, _empty in truth["waiting"]:
+        r = truth["rows"][kind]
+        since = mine.setdefault(kind, _d(since_all).get(kind) if isinstance(_d(since_all).get(kind), int) else now)
+        if now - since < cfg["gear_weapons_anyway_ticks"]:
+            if r["missing"] <= 0:
+                notes.append(f"{r['spare']} spare {words} not picked up yet: waiting before making more")
+            continue
+        b = _d(book.get(kind))
+        if b and r["given"] <= int(b.get("given") or 0) and 0 <= now - int(b.get("tick") or 0) < TICKS_PER_YEAR:
+            continue                                  # the last batch reached nobody: no more of it
+        n = min(r["empty"] - r["order"], int(cfg.get("gear_anyway_max", 3)))
+        if n <= 0 or r["missing"] > 0:
+            continue
+        book[kind] = {"given": r["given"], "tick": now}
+        r["missing"] = n
+        truth["short"].append((kind, r["recipe"], words, n))
+        out.append(kind)
+        notes.append(f"{r['spare']} spare {words} lie unused for a month beside {r['empty']} soldier(s) without: "
+                     f"making {n} new")
+    return out
+
+
+def arms_orders(s: dict, memory, cfg: dict, truth: dict, short: list, proposals: list, notes: list) -> None:
+    """The forge's orders: up to `gear_orders_per_cycle` kinds while the bars
+    last, each as many as they allow (`gear_order_min` or all that is missing).
+    The first kind there are no bars for keeps its bars: nothing lower takes them."""
+    gear = _d(_d(s.get("military")).get("gear"))
+    bars = {m: int(_d(gear.get("bars")).get(m) or 0) for m in GEAR_METALS}
+    done, waits = 0, ""
+    fighting = any(k in ("weapons",) + CORE for k, *_ in short)
+    for key, recipe, what, n in short:
+        if done >= int(cfg.get("gear_orders_per_cycle", 2)):
+            break
+        cost = int(cfg["gear_bars"][key])
+        want = min(n, cfg["max_gear_order"])
+        least = min(want, int(cfg.get("gear_order_min", 3)))
+        prime = key == "weapons" or key in CORE
+        keep = 0 if prime else int(cfg.get("gear_bars_keep", 4))
+        # steel for weapons, shirts and helms; for the rest only once those are made
+        metals = GEAR_METALS if prime else [m for m in GEAR_METALS if m != "STEEL"] + ([] if fighting else ["STEEL"])
+        got = [(m, (bars[m] - keep) // cost) for m in metals]
+        metal, can = next(((m, c) for m, c in got if c >= want), max(got, key=lambda x: x[1], default=("", 0)))
+        if can < max(1, least):
+            waits = waits or f"soldiers lack {what}: waiting for {max(1, least) * cost + keep} bars of weapon-grade metal"
+            if prime and metal:
+                bars[metal] = 0                       # saved for these
+            continue
+        amount = min(want, can)
+        bars[metal] -= amount * cost
+        r = truth["rows"][key]
+        done += 1
+        p = Proposal(
+            "arms",
+            {"type": "work_order", "recipe": recipe, "amount": amount, "material": f"INORGANIC:{metal}"},
+            f"{truth['soldiers']} soldiers, {r['given']} of {r['need']} places given {what} ({r['held']} held now, "
+            f"{r['spare']} spare)" + (f", {truth['ahead']} more to be drafted" if r["target"] > r["need"] else "")
+            + f": make {amount} in {metal.lower().replace('_', ' ')}", 3, True)
+        if done > 1:
+            p.rule = "arms_kit"                       # (one order of a rule a cycle, with days between: its own pace)
+        proposals.append(p)
+    if not waits or done:
+        return
+    rules_ = player_rules(s)
+    ores = _d(_d(s.get("industry")).get("ores"))
+    if (_has_shop(s["buildings"], "Smelter") and ores
+            and ("smelting" in (memory.libraries_imported or []) or not rules_["import_smelting"]
+                 or "ore_stock_by" in _d(s.get("industry")))):
+        notes.append(f"{waits} (the ore is being mined and smelted)")
+    else:
+        notes.append(f"{waits} (steel, iron, bronze, copper): "
+                     + ("the AI mines the ore and builds the smelter for it" if ores else
+                        "no ore of it uncovered yet: the AI smelts once the miners find some, or a caravan brings bars"))
+
+
+def draft_pace(s: dict, memory, cfg: dict, rules_: dict, citizens: int, squads: list) -> tuple[int | None, str]:
+    """(the most soldiers the arms allow now, why). (None, "") when nothing
+    holds the drafting: the switch off, gear making off on the Rules tab, an
+    older bridge, or an enemy about (the fort needs numbers then). The guard
+    (`guard_min_soldiers` from `guard_min_adults` adults) never waits for arms.
+
+    W5 (six forts, summer 252): 27 soldiers with 3 weapons in fort D; half of
+    each fort drafted before there were weapons, ~30 civilians left to work."""
+    if not on(cfg, "gear_draft_on") or not rules_.get("make_gear", True):
+        return None, ""
+    from planner_war_hold import _cannot_make, _war_now
+    if _war_now(s, memory, cfg):
+        return None, ""
+    gear = _d(_d(s.get("military")).get("gear"))
+    adults = _n(_d(s.get("dwarves")).get("adults"))
+    adults = citizens if adults is None else min(adults, citizens)
+    floor = int(cfg.get("guard_min_soldiers", 3)) if adults >= int(cfg.get("guard_min_adults", 15)) else 0
+    if "error" in gear:
+        return floor, "the gear couldn't be read this cycle"
+    if _n(gear.get("melee_given")) is None:
+        return None, ""                               # an older bridge: no count to go by
+    ranged = [q for q in squads if is_ranged(q)]
+    seats = sum(max(int(q.get("size") or 0), int(q.get("members") or 0)) for q in ranged)
+    bows = min(seats, max(int(_n(gear.get("crossbows_total")) or 0), int(gear.get("ranged_armed") or 0)))
+    melee = _melee_given(s, gear) + _spare_weapons(gear, rules_)
+    coming = 0
+    if not _cannot_make(s, memory, cfg, None):
+        coming = queued(s, {GEAR_WEAPONS[rules_["gear_weapon"]]})
+        if ranged:
+            coming += min(max(0, seats - bows), queued(s, CROSSBOWS))
+    arms = melee + bows + coming
+    pace = max(floor, arms + _training(squads))
+    return pace, (f"{melee + bows} weapon(s) in hand and {coming} on order: more are drafted as the weapons come"
+                  + (f" (a guard of {floor} stands whatever the arms)" if floor else ""))

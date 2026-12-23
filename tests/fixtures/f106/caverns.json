@@ -1,0 +1,1072 @@
+{
+"_from": "5 Dec run 0.105.150, last states of forts C, D, E (trimmed)",
+"C": {
+"date": {
+"day": 1,
+"month": "Granite",
+"season": "spring",
+"tick": 289,
+"year": 255
+},
+"cavern_way": {
+"beyond": 0,
+"breached": true,
+"bridge": {
+"elevation": 8,
+"x": 104,
+"y": 160,
+"z": 137
+},
+"bridge_id": 395,
+"bridge_lever_id": 396,
+"bridge_linked": true,
+"bridge_up": true,
+"built": 102156168,
+"dangers": [],
+"depth": 29,
+"door": {
+"elevation": 8,
+"x": 111,
+"y": 160,
+"z": 137
+},
+"door_id": 625,
+"door_locked": true,
+"gate": "closed",
+"guard": "bridge",
+"hatch_closed": true,
+"hatch_id": 394,
+"joined": [
+{
+"elevation": 35,
+"x": 102,
+"y": 160,
+"z": 164
+},
+{
+"elevation": 33,
+"x": 103,
+"y": 159,
+"z": 162
+},
+{
+"elevation": 32,
+"x": 104,
+"y": 161,
+"z": 161
+},
+{
+"elevation": 30,
+"x": 102,
+"y": 159,
+"z": 159
+}
+],
+"layer": "Cavern1",
+"length": 8,
+"lever_id": 388,
+"linked": true,
+"opened_tick": 102032407,
+"out": {
+"elevation": 8,
+"x": 112,
+"y": 160,
+"z": 137
+},
+"plug": {
+"elevation": 8,
+"state": "none",
+"x": 105,
+"y": 160,
+"z": 137
+},
+"shut_tick": 102167624,
+"shut_why": "built",
+"state": "ready",
+"top": {
+"elevation": 37,
+"x": 103,
+"y": 160,
+"z": 166
+},
+"webs": 810
+},
+"deep": {
+"caverns": [
+{
+"name": "Cavern1",
+"discovered": true,
+"open": false,
+"z_top": 146,
+"z_bottom": 123,
+"junctions": null
+},
+{
+"name": "Cavern2",
+"discovered": true,
+"open": false,
+"z_top": 118,
+"z_bottom": 114,
+"junctions": null
+},
+{
+"name": "Cavern3",
+"discovered": false,
+"open": false,
+"z_top": 23,
+"z_bottom": 19,
+"junctions": null
+}
+]
+},
+"entrances": {
+"entrances": [
+{
+"id": 1,
+"kind": "cavern",
+"x": 130,
+"y": 128,
+"z": 137,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 2,
+"kind": "cavern",
+"x": 111,
+"y": 160,
+"z": 137,
+"sealed": true,
+"equipment": [
+{
+"id": 625,
+"kind": "door",
+"lever_away": false,
+"levers": []
+}
+]
+},
+{
+"id": 3,
+"kind": "surface",
+"x": 126,
+"y": 128,
+"z": 165,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 4,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"sealed": true,
+"equipment": [
+{
+"drive_lever": 199,
+"id": 36,
+"kind": "hatch",
+"lever_away": true,
+"lever_driven": true,
+"lever_id": 199,
+"levers": [
+199
+],
+"shut": false
+}
+]
+}
+]
+},
+"killzones": {
+"entrances": [
+{
+"id": 2,
+"kind": "cavern",
+"x": 111,
+"y": 160,
+"z": 137,
+"state": "none",
+"traps": null,
+"why": "the 1-wide stretch 2 tiles in has no free floor for traps (stairs, ramps or buildings)",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 4,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"state": "gatehouse",
+"traps": null,
+"why": "the gatehouse's trap corridor and drawbridge stand in front of it",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 1,
+"kind": "cavern",
+"x": 130,
+"y": 128,
+"z": 137,
+"state": "none",
+"traps": null,
+"why": "the 1-wide stretch 2 tiles in has no free floor for traps (stairs, ramps or buildings)",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 3,
+"kind": "surface",
+"x": 126,
+"y": 128,
+"z": 165,
+"state": "none",
+"traps": null,
+"why": "no 1-wide stretch every enemy must walk within 24 tiles of the opening",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+}
+],
+"threats": []
+},
+"openings": [
+{
+"kind": "open",
+"lockable": false,
+"source": "cavern entrance 1",
+"x": 130,
+"y": 128,
+"z": 137
+},
+{
+"building": "Door",
+"built": true,
+"closed": true,
+"id": 625,
+"kind": "gate",
+"lockable": true,
+"locked": true,
+"sealed": true,
+"source": "cavern junction Cavern1 (floor)",
+"x": 111,
+"y": 160,
+"z": 137
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 670,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 47",
+"x": 132,
+"y": 125,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 401,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 33",
+"x": 133,
+"y": 127,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": true,
+"id": 713,
+"kind": "gate",
+"lockable": true,
+"locked": true,
+"sealed": true,
+"source": "cavern well 27 door",
+"x": 130,
+"y": 128,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 370,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 27",
+"x": 131,
+"y": 129,
+"z": 143
+}
+],
+"sizes": []
+},
+"D": {
+"date": {
+"day": 1,
+"month": "Granite",
+"season": "spring",
+"tick": 0,
+"year": 255
+},
+"cavern_way": {
+"beyond": 0,
+"breached": true,
+"bridge": {
+"elevation": 2,
+"x": 126,
+"y": 151,
+"z": 131
+},
+"bridge_id": 861,
+"bridge_lever_id": 862,
+"bridge_linked": true,
+"built": 102569882,
+"dangers": [],
+"depth": 35,
+"door": {
+"elevation": 2,
+"x": 126,
+"y": 168,
+"z": 131
+},
+"door_id": 888,
+"gate": "open",
+"guard": "bridge",
+"hatch_closed": false,
+"hatch_id": 571,
+"joined": [
+{
+"elevation": 36,
+"x": 125,
+"y": 149,
+"z": 165
+},
+{
+"elevation": 35,
+"x": 127,
+"y": 150,
+"z": 164
+},
+{
+"elevation": 34,
+"x": 125,
+"y": 149,
+"z": 163
+},
+{
+"elevation": 33,
+"x": 127,
+"y": 149,
+"z": 162
+},
+{
+"elevation": 31,
+"x": 125,
+"y": 149,
+"z": 160
+},
+{
+"elevation": 26,
+"x": 125,
+"y": 149,
+"z": 155
+},
+{
+"elevation": 12,
+"x": 125,
+"y": 151,
+"z": 141
+}
+],
+"layer": "Cavern1",
+"length": 18,
+"lever_id": 516,
+"linked": true,
+"open_for": "build",
+"opened_tick": 102412790,
+"out": {
+"elevation": 2,
+"x": 126,
+"y": 169,
+"z": 131
+},
+"plug": {
+"elevation": 2,
+"state": "built",
+"x": 126,
+"y": 152,
+"z": 131
+},
+"state": "ready",
+"top": {
+"elevation": 37,
+"x": 126,
+"y": 150,
+"z": 166
+},
+"watch": true
+},
+"deep": {
+"caverns": [
+{
+"name": "Cavern1",
+"discovered": true,
+"open": false,
+"z_top": 146,
+"z_bottom": 123,
+"junctions": null
+},
+{
+"name": "Cavern2",
+"discovered": true,
+"open": false,
+"z_top": 118,
+"z_bottom": 114,
+"junctions": null
+},
+{
+"name": "Cavern3",
+"discovered": false,
+"open": false,
+"z_top": 23,
+"z_bottom": 19,
+"junctions": null
+}
+]
+},
+"entrances": {
+"entrances": [
+{
+"id": 1,
+"kind": "cavern",
+"x": 131,
+"y": 131,
+"z": 137,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 2,
+"kind": "surface",
+"x": 131,
+"y": 130,
+"z": 167,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 3,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"sealed": true,
+"equipment": [
+{
+"drive_lever": 196,
+"id": 7,
+"kind": "hatch",
+"lever_away": true,
+"lever_driven": true,
+"lever_id": 196,
+"levers": [
+196
+],
+"shut": false
+}
+]
+}
+]
+},
+"killzones": {
+"entrances": [
+{
+"id": 3,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"state": "gatehouse",
+"traps": null,
+"why": "the gatehouse's trap corridor and drawbridge stand in front of it",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 1,
+"kind": "cavern",
+"x": 131,
+"y": 131,
+"z": 137,
+"state": "none",
+"traps": null,
+"why": "the 1-wide stretch 2 tiles in has no free floor for traps (stairs, ramps or buildings)",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 2,
+"kind": "surface",
+"x": 131,
+"y": 130,
+"z": 167,
+"state": "none",
+"traps": null,
+"why": "no 1-wide stretch every enemy must walk within 24 tiles of the opening",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+}
+],
+"threats": []
+},
+"openings": [
+{
+"building": "Door",
+"built": true,
+"closed": true,
+"id": 888,
+"kind": "gate",
+"lockable": true,
+"locked": false,
+"source": "cavern junction Cavern1 (floor)",
+"x": 126,
+"y": 168,
+"z": 131
+},
+{
+"kind": "open",
+"lockable": false,
+"source": "cavern entrance 1",
+"x": 131,
+"y": 131,
+"z": 137
+},
+{
+"kind": "gate",
+"lockable": false,
+"source": "cavern junction Cavern1 (stair)",
+"x": 131,
+"y": 131,
+"z": 138
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 1005,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 75",
+"x": 125,
+"y": 122,
+"z": 143
+},
+{
+"kind": "well",
+"lockable": false,
+"source": "cavern well 77",
+"x": 132,
+"y": 125,
+"z": 143
+},
+{
+"kind": "well",
+"lockable": false,
+"source": "cavern well 40",
+"x": 128,
+"y": 126,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": true,
+"id": 589,
+"kind": "well",
+"lockable": false,
+"locked": true,
+"source": "cavern well 48",
+"x": 131,
+"y": 129,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": true,
+"id": 994,
+"kind": "gate",
+"lockable": true,
+"locked": true,
+"source": "cavern well 48 door",
+"x": 131,
+"y": 131,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 198,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 15",
+"x": 135,
+"y": 131,
+"z": 143
+}
+],
+"sizes": []
+},
+"E": {
+"date": {
+"day": 1,
+"month": "Moonstone",
+"season": "winter",
+"tick": 302817,
+"year": 254
+},
+"cavern_way": {
+"beyond": 4,
+"beyond_first": "Stâkud Lashëdolin \"Prophettongs\", bookkeeper",
+"breached": true,
+"bridge": {
+"elevation": 8,
+"x": 97,
+"y": 147,
+"z": 137
+},
+"bridge_id": 539,
+"bridge_lever_id": 693,
+"bridge_linked": true,
+"built": 102343463,
+"dangers": [],
+"depth": 28,
+"door": {
+"elevation": 8,
+"x": 97,
+"y": 139,
+"z": 137
+},
+"door_id": 746,
+"gate": "open",
+"guard": "bridge",
+"hatch_closed": false,
+"hatch_id": 516,
+"layer": "Cavern1",
+"length": 9,
+"lever_id": 417,
+"linked": true,
+"open_for": "hunt",
+"opened_tick": 102619058,
+"out": {
+"elevation": 8,
+"x": 97,
+"y": 138,
+"z": 137
+},
+"plug": {
+"elevation": 8,
+"state": "none",
+"x": 97,
+"y": 146,
+"z": 137
+},
+"shut_tick": 102613559,
+"shut_why": "open 47 day(s) for a hunt in the caverns: shut, that work re",
+"state": "ready",
+"top": {
+"elevation": 36,
+"x": 97,
+"y": 148,
+"z": 165
+},
+"watch": true,
+"webs": 0
+},
+"deep": {
+"caverns": [
+{
+"name": "Cavern1",
+"discovered": true,
+"open": true,
+"z_top": 146,
+"z_bottom": 123,
+"junctions": [
+{
+"building": "Hatch",
+"built": false,
+"cave": {
+"shape": "FLOOR",
+"x": 129,
+"y": 128,
+"z": 137
+},
+"closed": true,
+"gate": {
+"build": "hatch",
+"x": 128,
+"y": 128,
+"z": 138
+},
+"kind": "stair",
+"shape": "STAIR_UP",
+"x": 128,
+"y": 128,
+"z": 137
+},
+{
+"cave": {
+"shape": "FLOOR",
+"x": 133,
+"y": 131,
+"z": 137
+},
+"closed": false,
+"gate": {
+"build": "hatch",
+"x": 134,
+"y": 131,
+"z": 138
+},
+"kind": "stair",
+"shape": "STAIR_UP",
+"x": 134,
+"y": 131,
+"z": 137
+},
+{
+"building": "Door",
+"built": true,
+"cave": {
+"shape": "FLOOR",
+"x": 97,
+"y": 138,
+"z": 137
+},
+"closed": true,
+"gate": {
+"build": "door",
+"x": 97,
+"y": 139,
+"z": 137
+},
+"kind": "floor",
+"shape": "FLOOR",
+"x": 97,
+"y": 139,
+"z": 137
+}
+]
+},
+{
+"name": "Cavern2",
+"discovered": true,
+"open": true,
+"z_top": 118,
+"z_bottom": 114,
+"junctions": []
+},
+{
+"name": "Cavern3",
+"discovered": false,
+"open": false,
+"z_top": 23,
+"z_bottom": 19,
+"junctions": null
+}
+]
+},
+"entrances": {
+"entrances": [
+{
+"id": 1,
+"kind": "cavern",
+"x": 128,
+"y": 128,
+"z": 137,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 2,
+"kind": "cavern",
+"x": 134,
+"y": 131,
+"z": 137,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 3,
+"kind": "cavern",
+"x": 97,
+"y": 139,
+"z": 137,
+"sealed": true,
+"equipment": [
+{
+"id": 746,
+"kind": "door",
+"lever_away": false,
+"levers": []
+}
+]
+},
+{
+"id": 4,
+"kind": "surface",
+"x": 121,
+"y": 128,
+"z": 164,
+"sealed": false,
+"equipment": []
+},
+{
+"id": 5,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"sealed": true,
+"equipment": [
+{
+"drive_lever": 183,
+"id": 22,
+"kind": "hatch",
+"lever_away": true,
+"lever_driven": true,
+"lever_id": 183,
+"levers": [
+183
+],
+"shut": false
+}
+]
+}
+]
+},
+"killzones": {
+"entrances": [
+{
+"id": 3,
+"kind": "cavern",
+"x": 97,
+"y": 139,
+"z": 137,
+"state": "building",
+"traps": {
+"built": 4,
+"full": 0,
+"kinds": {
+"cage": 5
+},
+"planned": 5
+},
+"why": null,
+"drawbridge": {
+"channel": true,
+"since": 102567676,
+"stage": "channel",
+"x": 97,
+"y": 141,
+"z": 137
+},
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 5,
+"kind": "surface",
+"x": 108,
+"y": 149,
+"z": 170,
+"state": "gatehouse",
+"traps": null,
+"why": "the gatehouse's trap corridor and drawbridge stand in front of it",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 1,
+"kind": "cavern",
+"x": 128,
+"y": 128,
+"z": 137,
+"state": "none",
+"traps": null,
+"why": "the 1-wide stretch 2 tiles in has no free floor for traps (stairs, ramps or buildings)",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 2,
+"kind": "cavern",
+"x": 134,
+"y": 131,
+"z": 137,
+"state": "none",
+"traps": null,
+"why": "the 1-wide stretch 2 tiles in has no free floor for traps (stairs, ramps or buildings)",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+},
+{
+"id": 4,
+"kind": "surface",
+"x": 121,
+"y": 128,
+"z": 164,
+"state": "none",
+"traps": null,
+"why": "no 1-wide stretch every enemy must walk within 24 tiles of the opening",
+"drawbridge": null,
+"trap_tiles": null,
+"corridor": null
+}
+],
+"threats": []
+},
+"openings": [
+{
+"kind": "open",
+"lockable": false,
+"source": "cavern entrance 1",
+"x": 128,
+"y": 128,
+"z": 137
+},
+{
+"kind": "open",
+"lockable": false,
+"source": "cavern entrance 2",
+"x": 134,
+"y": 131,
+"z": 137
+},
+{
+"building": "Door",
+"built": true,
+"closed": true,
+"id": 746,
+"kind": "gate",
+"lockable": true,
+"locked": false,
+"source": "cavern junction Cavern1 (floor)",
+"x": 97,
+"y": 139,
+"z": 137
+},
+{
+"building": "Hatch",
+"built": false,
+"closed": true,
+"id": 916,
+"kind": "gate",
+"lockable": true,
+"locked": false,
+"source": "cavern junction Cavern1 (stair)",
+"x": 128,
+"y": 128,
+"z": 138
+},
+{
+"kind": "gate",
+"lockable": false,
+"source": "cavern junction Cavern1 (stair)",
+"x": 134,
+"y": 131,
+"z": 138
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 414,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 38",
+"x": 128,
+"y": 126,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 817,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 53",
+"x": 131,
+"y": 127,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": true,
+"id": 747,
+"kind": "gate",
+"lockable": true,
+"locked": true,
+"source": "cavern well 38 door",
+"x": 128,
+"y": 128,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": true,
+"id": 782,
+"kind": "gate",
+"lockable": true,
+"locked": false,
+"source": "cavern well 26 door",
+"x": 134,
+"y": 131,
+"z": 143
+},
+{
+"building": "Hatch",
+"built": true,
+"closed": false,
+"id": 305,
+"kind": "well",
+"lockable": false,
+"locked": false,
+"source": "cavern well 26",
+"x": 135,
+"y": 131,
+"z": 143
+}
+],
+"sizes": []
+}
+}
