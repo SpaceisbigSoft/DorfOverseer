@@ -220,7 +220,7 @@ def _():
         assert [n for n in notes if n.startswith("rule feature_two_boom failed (RuntimeError: two broke)")], notes
         assert [n for n in notes if n.startswith("rule feature_two_work failed (1 thing(s)")], notes
         # the memory: its own dict, there and back
-        assert m.ext == {"one": {"n": 1}, "two": {}}
+        assert {k: m.ext[k] for k in ("one", "two")} == {"one": {"n": 1}, "two": {}}
         assert Memory.from_dict(json.loads(json.dumps(m.to_dict()))).ext == m.ext
         # the hooks
         notes = note_cycle(state(), m)
@@ -232,7 +232,9 @@ def _():
         # switched off: nothing of it runs, and its failure isn't standing any more
         off = dict(CFG, one_on=False, two_on=False)
         m2 = Memory()
-        assert dump(plan(state(), m2, off)) == dump(bare) and m2.ext == {}
+        props, notes = plan(state(), m2, off)
+        notes = [n for n in notes if "features.f_arrivals" not in n]      # (the dummies' folder has no f_arrivals.py)
+        assert dump((props, notes)) == dump(bare) and not {"one", "two"} & set(m2.ext)
         note_cycle(state(), m, off)
         assert "feature_two_record" not in m.guard_fails
         assert features.journal(state(), m, off) == []

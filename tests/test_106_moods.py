@@ -45,6 +45,8 @@ def state(o, day, on, trees=20, since=None):
     t = o["year"] * 403200 + o["tick"] + day * DAY
     s = normalize(copy.deepcopy(o["state"]))
     s["date"] = {"year": t // 403200, "tick": t % 403200}
+    if o["name"].startswith("Th"):               # F's alarm as the journal has it: down from day 8.6 to 12.7
+        s["civ_alert"] = not 9 <= day <= 12
     row = [r for r in o["days"] if r[0] <= day][-1]
     s["moods"] = {"list": [{"unit_id": o["unit_id"], "name": o["name"], "mood": o["mood"], "skill": o["skill"],
                             "craft": True, "workshop": row[1], "items_have": row[2], "items_needed": o["needed"],
@@ -89,12 +91,12 @@ def first_day(acts, **want):
 
 # --- the replay ------------------------------------------------------------------------------
 
-@test("replay, logs: D's Zas and F's Thikut: trees felled on day 0 (was: no action in 41 and 39 days)")
+@test("replay, logs: D's Zas and F's Thikut: trees felled on day 0, or once the alarm is down (was: no action in 41, 39 days)")
 def _():
-    for name in ("Zas ", "Zithisgusil"):
+    for name, day in (("Zas ", 0), ("Zithisgusil", 9)):
         assert replay(name, on=False)[0] == [], name
         acts, _ = replay(name)
-        assert first_day(acts, type="mood_fell") == 0 and acts[0][1]["limit"] >= 3, (name, acts[:3])
+        assert first_day(acts, type="mood_fell") == day and acts[0][1]["limit"] >= 3, (name, acts[:3])
 
 
 @test("replay, B's Udib: the bar's fuel too: a wood furnace beside the smelter on day 0 (was: the smelter alone)")
@@ -149,6 +151,7 @@ def fort(citizens=60):
     s["moods"] = {"list": []}
     s["mood_stock"] = {"bars": 9, "plant": 9, "silk": 9, "yarn": 9, "leather": 9, "logs": 9, "bones": 9, "rough": 9,
                        "cut": 9, "blocks": 9, "glass": 9, "clocks": {}}
+    s["civ_alert"] = False
     return s
 
 
@@ -258,6 +261,10 @@ def _():
     who = {"name": "onul", "unit_id": 7}
     assert [a["recipe"] for a, _ in PM._mood_make(s, x, "cloth", Memory(), CFG, mood=who)[0]] == ["shear_creature"]
     s["mood_stock"]["wool"], s["supplies"]["shearable_ready"] = 1, 0
+    farm = s["buildings"]["workshops"].pop("Farmers")                # shorn already and nowhere to spin
+    acts = [a for a, _ in PM._mood_make(s, x, "cloth", Memory(), CFG, mood=who)[0]]
+    assert {"type": "mood_place_shop", "kind": "Farmers"} in acts, acts
+    s["buildings"]["workshops"]["Farmers"] = farm
     assert [a["recipe"] for a, _ in PM._mood_make(s, x, "cloth", Memory(), CFG, mood=who)[0]] == ["spin_thread"]
 
 
@@ -341,6 +348,32 @@ def _():
 
 # --- the bridge -----------------------------------------------------------------------------------------------
 
+@test("a refusal over a passing danger ('left alone', a fire near the hide) is asked again; 'nothing forbidden' is not")
+def _():
+    s, m = fort(), Memory()
+    x = leather(forbidden=1, forbidden_reach=1)
+    s["moods"] = {"list": [{"unit_id": 7, "craft": True, "missing": [x]}]}
+    p = Proposal("mood", {"type": "mood_free_items", "unit_id": 7, "max": 10}, "", 1)
+    MH.note_mood_help(p, {"ok": False, "error": "the forbidden items the mood can use are left alone (1 a danger)"}, s, m, 1)
+    assert not MH.free_items_skip(m, 7, [x])
+    MH.note_mood_help(p, {"ok": False, "error": "nothing forbidden or dumped within the walk"}, s, m, 1)
+    assert MH.free_items_skip(m, 7, [x])
+
+
+@test("the kit takes no slot from the fort's defence: over the old reserve its steps come after the traps; planning writes nothing")
+def _():
+    s, m = fort(), Memory()
+    s["others_on_map"]["tame_animals"] = 30
+    s["herd"]["kinds"] = [{"name": "GOAT", "f": 5, "m": 3, "n": 8, "protected": 0}]
+    for bones, prio in ((3, 8), (1, 5)):
+        s["mood_stock"]["bones"] = bones
+        ps = []
+        PM._mood_reserve_rule(s, m, CFG, ps, [])
+        assert [p.priority for p in ps if p.action["type"] == "slaughter_one"] == [prio], (bones, ps)
+    PM._mood_slaughter(s, m, CFG, [], "x", mood={"unit_id": 7})
+    assert not getattr(m, "ext", None), m.ext
+
+
 def lua():
     from harness import need_lua
     need_lua()
@@ -398,10 +431,12 @@ def moods_world():
     return L, W, W.env
 
 
-@test("lua, struck off: an item counted on hand three days and never fetched counts no more; kept in the save")
+@test("lua, passed by: an item on hand three days and never fetched counts no more for that request; nothing saved")
 def _():
     L, W, M = moods_world()
-    pig = W.item(4, "pig iron", 91)
+    for _ in range(3):
+        W.item(4, "iron", 150)                                   # the three first told, all out of reach
+    W.item(4, "pig iron", 91)
     j = W.job(table(L, [{"t": 4, "q": 1}]), table(L, []))
     u = W.unit(5, j)
     a = M.mood_report(j, u)[1].avail
@@ -411,7 +446,10 @@ def _():
     W.later(DAY)
     a = M.mood_report(j, u)[1].avail
     assert not a.enough and a.reach == 0 and a.struck == 1, dict(a)
-    assert W.saved["ai-overseer/mood-struck"].ids[str(pig.id)]
+    assert list(W.saved.keys()) == []                            # a report writes nothing to the save
+    j2 = W.job(table(L, [{"t": 4, "q": 1}]), table(L, []))
+    assert M.mood_report(j2, W.unit(6, j2))[1].avail.enough      # another mood counts it
+    M.WATCH[6], M.AVAIL_CACHE = None, L.table_from({})
     W.item(4, "iron", 2)                                         # another made: counted, its own three days
     W.later(700)
     assert M.mood_report(j, u)[1].avail.enough
@@ -446,6 +484,22 @@ def _():
     hide.flags.in_job = True                                     # the quiver order's job took it
     a = M.mood_report(j, u)[1].avail
     assert not a.enough and a.job == 1, dict(a)
+    hide.flags.in_job = False
+    W.later(700)
+    assert M.mood_report(j, u)[1].avail.enough
+    hide.flags.forbid = True                                     # and forbidden: no more "enough" either
+    a = M.mood_report(j, u)[1].avail
+    assert not a.enough and a.forbidden_reach == 1, dict(a)
+
+
+@test("lua, free_items: two hides and one wanted, one free and two forbidden: both freed (the free one answers once)")
+def _():
+    L, W, M = moods_world()
+    W.item(5, "leather", 2)
+    shut = [W.item(5, "leather", x, table(L, {"forbid": True})) for x in (3, 4)]
+    W.unit(7, W.job(table(L, [{"t": 5, "q": 2}, {"t": 5, "q": 1}]), table(L, [])))
+    r = M.free_items(7, False, 10)
+    assert r.ok and r.freed == 2 and not any(h.flags.forbid for h in shut), dict(r)
 
 
 @test("lua, one item, one request: neither two of a mood's nor two moods' count on it")
@@ -473,7 +527,7 @@ def feat_world():
               furnace_type = {[1] = 'WoodFurnace'}, workshop_type = {[1] = 'Farmers'},
               unit = {find = function(id) return W.units[id] end},
               global = {world = {items = {other = other}, buildings = {other = other}, jobs = {list = W.jobs}},
-                        plotinfo = {burrows = {list = {}}}}}
+                        plotinfo = {burrows = {list = {}}, alerts = {civ_alert_idx = 0}}}}
     env.dfhack = {matinfo = {decode = function(it) return {getToken = function() return it.tok end} end},
       items = {getPosition = function(it) return it.x, 1, 1 end},
       units = {getPosition = function(u) return u.x, 1, 1 end},
@@ -540,6 +594,8 @@ def _():
     W.trees = table(L, [{"x": x, "y": 1, "z": 1, "where": "surface"} for x in (90, 40, 12, 10, 8, 150)])
     W.saved.f = L.eval("{grove = {x1 = 12, x2 = 12, y1 = 1, y2 = 1, z = 1}}")
     fell = W.env.FEATURE.actions.mood_fell
+    assert "burrows" in fell(table(L, {})).error                  # unread: no tree outside
+    W.mods["ai-near-gates"] = table(L, {"BURROW_NAME": "AI near gates"})
     r = fell(table(L, {"limit": 3, "dry_run": True}))
     assert r.ok and r.marked == 3 and not list(W.marked.values())
     r = fell(table(L, {"limit": 3}))
@@ -548,6 +604,19 @@ def _():
     assert not r.ok and r.waiting
     W.dangers = table(L, [{"x": 20, "y": 1, "z": 1}])
     assert list(W.marked.values())[-1] == 40 and fell(table(L, {"limit": 1})).ok and list(W.marked.values())[-1] == 90
+    alerts = W.env.df["global"].plotinfo.alerts
+    W.dangers = table(L, [])
+    W.trees = table(L, [{"x": 30, "y": 1, "z": 1, "where": "surface"}, {"x": 60, "y": 1, "z": 1, "where": "surface"}])
+    for idx in (1, None):                                         # the alarm up, or unread: none
+        alerts.civ_alert_idx = idx
+        assert "alarm" in fell(table(L, {})).error
+    alerts.civ_alert_idx = 0
+    W.env.df["global"].plotinfo.burrows.list = table(L, [{"name": "AI near gates", "units": [1]}])
+    W.env.dfhack.burrows.isAssignedTile = L.eval("function(b, p) return p.x == 60 end")
+    n = len(list(W.marked.values()))
+    assert fell(table(L, {})).ok and list(W.marked.values())[n:] == [60]      # only near the gates
+    W.env.dfhack.burrows.isAssignedTile = L.eval("function() return false end")
+    assert "near the gates" in fell(table(L, {})).error
     W.trees = table(L, [])
     assert fell(table(L, {})).rejected
 
@@ -595,6 +664,10 @@ def _():
     assert act(grown + [dog])["unit_id"] == 1                      # the old choice: the most numerous kind
     marked = dict(dog, id=8, marked=True)
     assert act([marked, dog], big=True).get("waiting") and act([marked, dog], big=True, force=True)["unit_id"] == 9
+    # a marked dog is no breeder left: the other of the pair is the last one, a cat-sized beast goes first
+    pair = [dict(marked, male=True), dict(dog, male=False), dict(dog, id=10, male=True)]
+    r = act(pair + [{"id": 20, "born": 20, "size": 1600}], big=True, force=True)
+    assert r.get("last_pair") is True, r
     assert act([dict(chicks[0], marked=True), dog], big=True)["unit_id"] == 9
     assert act([dict(chicks[0], marked=True), dog]).get("waiting")
 
