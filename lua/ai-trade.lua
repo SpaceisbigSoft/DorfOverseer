@@ -166,16 +166,24 @@ end
 local function goods(dep, limit)
     local out, value, count, bins = {}, 0, 0, {}
     BANNED, BANNED_KEPT = ban_checker(), 0
-    local F, gems = trade_terms(), 0        -- (0.106) the mood kit's cut gems stay home
+    local F, reserved, gems = trade_terms(), {}, 0      -- (0.106) the mood kit's cut gems stay home
+    if F and (F.TERMS.keep_gems or 0) > 0 then          -- before the walk: a bin with one in it stays too
+        for _, item in ipairs(df.global.world.items.other.SMALLGEM or {}) do
+            if gems >= F.TERMS.keep_gems then break end
+            if U.item_free(item, HELD_OK) then
+                gems, reserved[item.id] = gems + 1, true
+                local c = dfhack.items.getContainer(item)
+                if c then bins[c.id] = false end
+            end
+        end
+    end
     for _, name in ipairs(GOODS) do
         local list = not (NO_TRINKETS and TRINKET_TYPES[name]) and df.global.world.items.other[name] or nil
         if list then
             for _, item in ipairs(list) do
                 if count >= limit then return out, value, count end
-                if F and name == 'SMALLGEM' and gems < (F.TERMS.keep_gems or 0) and U.item_free(item, HELD_OK) then
-                    gems = gems + 1
-                    local c = dfhack.items.getContainer(item)
-                    if c then bins[c.id] = false end
+                if reserved[item.id] then
+                    -- kept home
                 elseif not item.flags.in_inventory then
                     if sellable(item) and reachable(item, dep) then
                         table.insert(out, item)
@@ -335,10 +343,31 @@ function depot_busy_seen(ids)
     return busy, stuck
 end
 
+-- (0.106) The caravan of the fort's own civilisation: 'here' (coming, at the
+-- depot, or any of its people still on the map) or 'gone'. An error when it
+-- can't be read, so the report has no answer: never taken for gone.
+function home_caravan()
+    local civ = df.global.plotinfo.civ_id
+    if type(civ) ~= 'number' or civ < 0 then error('no civilisation') end
+    for _, c in ipairs(df.global.plotinfo.caravans) do
+        if c.entity == civ and not c.flags.tribute then
+            local state = df.caravan_state.T_trade_state[c.trade_state]
+            if state == 'Approaching' or state == 'AtDepot' then return 'here' end
+            for _, u in ipairs(report_units()) do
+                if u.flags1.merchant and u.civ_id == civ and not u.flags1.inactive and not dfhack.units.isDead(u) then
+                    return 'here'
+                end
+            end
+        end
+    end
+    return 'gone'
+end
+
 -- The report's "trade" section.
 function survey(txt)
     local dep = depot()
     local out = {depot = dep ~= nil, caravans = caravans(txt)}
+    pcall(function() out.home_caravan = home_caravan() end)
     pcall(function()       -- (0.106) the terms in force, for the brain; false: none set
         local F = reqscript('ai-feat-trade')
         out.terms = F.TERMS or false
@@ -812,11 +841,18 @@ local function sides(trade, txt)
     -- never anything the nobles ban
     local F = trade_terms()                  -- (0.106) and meals and spare armour; no wood to elves
     local bad = F and F.objects_to(mer)
+    local left = {}                          -- what the terms still let go of each kind
+    for k, v in pairs(F and F.TERMS or {}) do left[k] = v end
     for i, item in ipairs(trade.good[FORT]) do
         local craft = GOOD_TYPE[item:getType()] and trade_material(item) or false
         if F then craft = F.may_give(item, craft, bad) end
-        if craft and not is_container(item)
-                and not banned(item) and not is_artifact(item) then
+        craft = craft and not is_container(item) and not banned(item) and not is_artifact(item)
+        local kind = craft and F and F.sold_as(item) or nil
+        if kind then
+            local n = kind == 'meals' and stack(item) or 1
+            if n <= (left[kind] or 0) then left[kind] = left[kind] - n else craft = false end
+        end
+        if craft then
             table.insert(offers, {idx = i, value = perceived(item, mer), weight = weight_of(item),
                                   name = (txt or tostring)(dfhack.items.getDescription(item, 0, true))})
         end
@@ -848,7 +884,13 @@ function fill_deal(F, cands, offers, buys, spent, wants, extra, margin, max_weig
         local rest = {}
         for _, c in ipairs(cands) do if not used[c.idx] then table.insert(rest, c) end end
         for _, ask in ipairs({fallback and {} or wants or {}, extra or {}}) do
-            local more, cost = pick_buys(rest, ask, math.floor(paid / margin) - spent)
+            local still = {}                 -- less what is bought already
+            for _, w in ipairs(ask) do
+                local n = w.count
+                for _, b in ipairs(buys) do if want_matches(w.key, b) then n = n - b.n end end
+                if n > 0 then table.insert(still, {key = w.key, count = n}) end
+            end
+            local more, cost = pick_buys(rest, still, math.floor(paid / margin) - spent)
             for _, b in ipairs(more) do
                 table.insert(buys, b); used[b.idx] = true
                 buy_w = buy_w + (b.weight or 0)
@@ -946,7 +988,7 @@ end
 
 -- (r9) this file's locals the later parts use (each takes back the ones it
 -- uses as locals of its own): all functions and fixed values, set once here
-PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
+PART_LOCALS = {U = U, translate = translate, report_units = report_units, depot = depot, caravans = caravans, GOOD_TYPE = GOOD_TYPE, is_artifact = is_artifact, goods = goods, ban_check = ban_check, trade_screen = trade_screen, perceived = perceived, sides = sides, ready = ready, clear = clear}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the trade lives in parts beside this file

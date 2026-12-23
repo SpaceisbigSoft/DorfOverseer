@@ -12,8 +12,9 @@ paced by 224 days without a wave and 112 between calls.
     memory.outside: the own caravan here / gone (`own_here`, `own_left`), and
     each call the AI made with its outcome (`call_log`: came, nobody);
   * call_window: may a wave be called now? With no own caravan ever seen:
-    yes, as before. Else not while it is here; from `trade_call_after_days`
-    after it left; twice at most for each caravan, `trade_call_again_days`
+    yes, as before. Else not while it is here or can't be read; from
+    `trade_call_after_days` after it left; twice at most for each caravan (or
+    since the last wave after it), `trade_call_again_days`
     apart; not later than `trade_call_until_days` after it, unless a wave has
     come since (then its report was good enough, and calls worked all year);
   * call_due: the caravan gone long enough and no wave for a season: a wave is
@@ -56,16 +57,14 @@ def note_calls(o: dict, s: dict, memory, cfg: dict, now: int) -> None:
     for k in ("own_left",):
         if _int(o.get(k)) is not None and o[k] > now:          # an older save loaded
             o.pop(k, None)
-    mig = s.get("migration")
-    if isinstance(mig, dict) and mig and "error" not in mig:       # unread: nothing learned
-        own = [c for c in _l(mig.get("caravans")) if isinstance(c, dict) and c.get("own") and not c.get("tribute")]
-        # leaving with nobody left on the map: gone home, though DF still lists it
-        here = [c for c in own if not (c.get("leaving") and c.get("merchants") == 0)]
-        if here:
-            o["own_here"] = True
-        elif o.get("own_here"):
-            o["own_here"] = False
-            o["own_left"] = now
+    # lua/ai-trade.lua home_caravan: "here", "gone", or no answer (unread, or an older bridge)
+    home = _d(s.get("trade")).get("home_caravan")
+    o["own_read"] = home in ("here", "gone")
+    if home == "here":
+        o["own_here"] = True
+    elif home == "gone" and o.get("own_here"):
+        o["own_here"] = False
+        o["own_left"] = now
     log = [e for e in _l(o.get("call_log")) if isinstance(e, dict) and (_int(e.get("tick")) or 0) <= now]
     fired = _d(getattr(memory, "last_fired", None))
     left = _int(o.get("own_left"))
@@ -101,20 +100,24 @@ def call_window(o: dict, now: int, cfg: dict) -> tuple[bool, str]:
     left = _int(o.get("own_left"))
     if left is None:
         return True, ""
+    if o.get("own_read") is False:
+        return False, "whether the caravan from home is here couldn't be read this time"
     days, first = (now - left) // TICKS_PER_DAY, int(_setting(cfg, "trade_call_after_days"))
     if days < first:
         return False, f"the caravan from home left {days} days ago: a wave is called {first} days after it"
+    # a wave since it left: its report was good, and calls count from that wave
     wave = _int(o.get("last_wave"))
-    if wave is not None and wave > left:
-        return True, ""
-    tries = [e["tick"] for e in _l(o.get("call_log")) if isinstance(e, dict) and (_int(e.get("tick")) or 0) > left]
+    good = wave is not None and left < wave <= now
+    since = wave if good else left
+    tries = [t for t in (_int(e.get("tick")) for e in _l(o.get("call_log")) if isinstance(e, dict))
+             if t is not None and since < t <= now]
     if len(tries) >= int(_setting(cfg, "trade_call_tries")):
         return False, (f"{len(tries)} waves called since the last caravan from home left brought nobody: the next "
                        "is called after the next caravan has gone")
     again = int(_setting(cfg, "trade_call_again_days"))
     if tries and now - max(tries) < again * TICKS_PER_DAY:
         return False, f"a wave was called less than {again} days ago"
-    if not tries and days > int(_setting(cfg, "trade_call_until_days")):
+    if not good and not tries and days > int(_setting(cfg, "trade_call_until_days")):
         return False, (f"no wave came of the caravan from home that left {days} days ago: the next is called after "
                        "the next caravan has gone")
     return True, ""

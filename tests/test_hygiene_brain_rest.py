@@ -207,12 +207,18 @@ def _():
 @test("action words: every word and co-pilot question is a real bridge action; the planner's have words")
 def _():
     lua = "".join(f.read_text(encoding="utf-8") for f in sorted((ROOT / "lua").glob("ai-bridge*.lua")))  # the bridge is split (13c)
+    for f in sorted((ROOT / "lua").glob("ai-feat-*.lua")):              # (0.106) the feature files' own actions
+        lua += "\n" + " ".join(f"{n} = act_x" for m in re.findall(r"(?s)actions\s*=\s*\{(.*?)\}", f.read_text(encoding="utf-8"))
+                               for n in re.findall(r"(\w+)\s*=", m))
     acts = set(re.findall(r"(\w+)\s*=\s*act_\w+", lua)) | set(re.findall(r"^\s+(\w+) = function\(a\)", lua, re.M))
-    # (0.105.152) the feature files' own actions (lua/ai-feat-*.lua, FEATURE.actions)
-    for f in sorted((ROOT / "lua").glob("ai-feat-*.lua")):
+    for f in sorted((ROOT / "lua").glob("ai-feat-*.lua")):      # (0.106) and the feature files' own actions
         src = f.read_text(encoding="utf-8")
-        for block in re.findall(r"\bactions\s*=\s*\{(.*)", src, re.S):
-            acts |= set(re.findall(r"(\w+)\s*=\s*(?:function\b|[A-Za-z_][\w.]*)", block.split("dry_ok")[0]))
+        at = re.search(r"^\s+actions\s*=\s*\{", src, re.M)
+        depth, end = 1, at.end() if at else 0
+        while at and depth:
+            depth += {"{": 1, "}": -1}.get(src[end], 0)
+            end += 1
+        acts |= set(re.findall(r"(\w+)\s*=", src[at.end():end])) if at else set()
     assert set(overseer.SHORT_WORDS) <= acts, set(overseer.SHORT_WORDS) - acts
     assert overseer.BIG_MOVES <= acts, overseer.BIG_MOVES - acts
     for t in ("break_fights", "build_crossing", "remove_crossing", "free_dig_jobs", "trim_instrument_orders"):
