@@ -32,10 +32,7 @@ function clear()
     SEEN.rows, SEEN.order, SEEN.token, SEEN.last = {}, {}, nil, nil
 end
 
-local function now_tick()
-    local ok, t = pcall(U.now_tick, nil)
-    return ok and type(t) == 'number' and t or nil
-end
+local function now_tick() return U.now_tick(nil) end
 
 -- the tiles from the nearest edge of the map, or nil
 function edge_distance(x, y)
