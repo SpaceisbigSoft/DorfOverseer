@@ -107,7 +107,7 @@ def _bodies(hub: str) -> tuple[list[str], list[str]]:
     at = src.index("\n-- (r9) this file's locals the later parts use")
     tail = src[at + 1:]
     k = tail.index("PARTS = {")
-    assert re.sub(r"'0\.105\.\d+'", "'V'", tail[k:]) == loader(hub)      # the loader, whole
+    assert re.sub(r"'0\.1\d\d\.\d+'", "'V'", tail[k:]) == loader(hub)      # the loader, whole
     removed += tail[:k].split("\n")
     bodies = [src[:at]]
     sre = scaffold_re(hub)

@@ -615,7 +615,7 @@ def _():
             f.unlink() if text is None else f.write_text(text, encoding="utf-8")
         for extra in ("config.example.json", "lua", "docs"):
             if (ROOT / extra).exists():
-                (d / extra).symlink_to(ROOT / extra)
+                (shutil.copytree if (ROOT / extra).is_dir() else shutil.copy)(ROOT / extra, d / extra)   # (Windows: no links)
         (d / "t.py").write_text(BARE, encoding="utf-8")
         r = subprocess.run([sys.executable, "-B", str(d / "t.py"), str(d / "brain"),
                             str(ROOT / "tests" / "fixtures" / "test_fort.json")], capture_output=True, text=True, timeout=120)

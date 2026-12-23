@@ -10,6 +10,8 @@ import re
 import time
 from pathlib import Path
 
+from util import as_dict as _d
+
 PRESET_RETRY_S, PRESET_RETRY_MAX_S = 60.0, 1800.0
 STALE_SAY_S = 600.0
 
@@ -32,10 +34,6 @@ def on(name: str) -> bool:
         return bool(PLANNER_CONFIG.get(name, CONFIG[name]))
     except Exception:  # noqa: BLE001
         return CONFIG[name]
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
 
 
 # --- the cycle, the preset ------------------------------------------------------------
