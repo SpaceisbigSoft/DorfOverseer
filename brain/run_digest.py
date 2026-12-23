@@ -7,8 +7,9 @@ input; 30 Nov 2026). No tokens: it only reads the fort's logs.
 From one fort's log folder (logs/forts/<site>: the journals) and its keeper
 log, over a window:
   deaths     citizen deaths by class (experiment.death_class at its current
-             version, the run's great beasts about; each unit once) and the
-             worst killers, named
+             version, the journals around the death read too; each dwarf once),
+             their episodes and the worst killers, named; "unknown" when the
+             journals can't be read whole
   refused    the rules most often refused, with their reason (numbers taken out)
   loops      rules that did the same action 10+ times in a real hour
   quiet      the quiet-rule check's lines (planner_quiet; from the keeper log,
@@ -30,6 +31,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import death_ledger as DL  # noqa: E402
 import experiment as X  # noqa: E402
 
 LOOP_MIN = 10
@@ -84,38 +86,35 @@ def quiet_lines(keeper_log, since: datetime | None = None, until: datetime | Non
 def digest(folder, keeper_log=None, since: datetime | None = None, until: datetime | None = None,
            version: int = X.DEATH_CLASS_VERSION) -> dict:
     folder = Path(folder)
-    all_rows = X.journal_rows(folder)
-    # (item4) every beast the journals saw, the window's edges too: one that
-    # came the hour before `since` still killed the citizen who died after it
+    # (item4) every row, the window's edges too: a beast that came the hour
+    # before `since` still killed the citizen who died after it
+    all_rows, problems = X.fort_journal(folder)
     beasts = X.beast_sightings(all_rows) if version >= 2 else None
+    dead = DL.deaths(all_rows, since, until)
     deaths = Counter()
     killers = Counter()
-    seen = set()
+    for x in dead:
+        ev, t = x["event"], x["time"]
+        c = x["class"] if version >= 3 else X.death_class(ev, beasts, t, version)
+        deaths[c] += 1
+        who = ev.get("killer") or ev.get("cause") or "?"
+        if (c == "great_beast" or x["killer_class"] == "great_beast") and not ev.get("killer"):
+            b = _beast_named(ev, t, beasts)
+            if b:
+                who = f"{ev.get('cause') or '?'} by {b}"
+        killers[(c, str(who)[:60])] += 1
     refused = Counter()
     per_hour = defaultdict(Counter)
     outcomes = defaultdict(Counter)
     first = last = None
-    for t, d in rows(folder, since, until):
+    for d in all_rows:
+        t = X._time(d.get("time"))
+        if not _in(t, since, until):
+            continue
         first = t if first is None or t < first else first
         last = t if last is None or t > last else last
         k = d.get("kind")
-        if k == "event":
-            ev = d.get("event") or {}
-            if not X._citizen_death(ev):
-                continue
-            uid = ev.get("unit_id")
-            if uid is not None and uid in seen:
-                continue
-            seen.add(uid)
-            c = X.death_class(ev, beasts, t, version)
-            deaths[c] += 1
-            who = ev.get("killer") or ev.get("cause") or "?"
-            if c == "great_beast" and not ev.get("killer"):
-                b = _beast_named(ev, t, beasts)
-                if b:
-                    who = f"{ev.get('cause') or '?'} by {b}"
-            killers[(c, str(who)[:60])] += 1
-        elif k == "decision":
+        if k == "decision":
             r = d.get("result")
             rule = str(d.get("rule") or "?")
             if isinstance(r, dict) and r.get("ok") is False:
@@ -132,11 +131,16 @@ def digest(folder, keeper_log=None, since: datetime | None = None, until: dateti
     loops.sort(key=lambda x: -x["max_per_hour"])
     quiet = {}
     for t, line in quiet_lines(keeper_log, since, until):
-        quiet[line.split(",")[0]] = line[:300]
+        quiet[_short(line.split(",")[0])] = line[:300]      # (the target, not its numbers of the day)
+    if not problems and first is None:
+        problems = ["the journal has nothing in the window"]
     return {
         "death_class_version": version,
         "window": {"from": first.isoformat() if first else None, "to": last.isoformat() if last else None},
-        "deaths": {c: deaths.get(c, 0) for c in X.DEATH_CLASSES},
+        "problems": problems,            # not empty: the deaths below are at least these, not all
+        "deaths": {c: deaths.get(c, 0) if deaths.get(c) or not problems else None
+                   for c in X.CLASSES_BY_VERSION[version]},
+        "episodes": DL.episodes(dead) if not problems else None,
         "killers": [{"class": c, "killer": k, "n": n} for (c, k), n in killers.most_common(TOP)],
         "refused": [{"rule": r, "why": w, "n": n} for (r, w), n in refused.most_common(TOP)],
         "loops": loops[:8],
@@ -158,7 +162,11 @@ def markdown(dg: dict, fort: str = "") -> str:
     w = dg["window"]
     out = [f"# The run{(' of ' + fort) if fort else ''}: {w['from']} to {w['to']}", "",
            f"## Citizen deaths by class (death_class v{dg.get('death_class_version', 1)})", ""]
-    out += [f"- {c.replace('_', ' ')}: {n}" for c, n in dg["deaths"].items()]
+    if dg.get("problems"):
+        out += ["The journals are not whole (" + "; ".join(dg["problems"]) + "): the numbers are the least there were.", ""]
+    out += [f"- {c.replace('_', ' ')}: {n if n is not None else 'unknown'}" for c, n in dg["deaths"].items()]
+    if dg.get("episodes") is not None:
+        out += [f"- in {dg['episodes']} episode(s) (deaths under a game month apart are one)"]
     if dg["killers"]:
         out += ["", "Worst killers:"] + [f"- {k['killer']} ({k['class'].replace('_', ' ')}): {k['n']}"
                                          for k in dg["killers"]]

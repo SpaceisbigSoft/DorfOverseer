@@ -7,9 +7,10 @@ keep running the forts; nothing here acts in a game.
         writes logs/rule-writer/prompt-<time>.md and says its size: no tokens
     python brain/rule_writer.py parse <answer.json|.txt> [--noise f6-noise.json]
         the answer checked: each proposal's spec and its problems (experiment.check)
-    python brain/rule_writer.py ask <fort logs dir> ... --spend-tokens
+    python brain/rule_writer.py ask <fort logs dir> ... --noise f6-noise.json --spend-tokens
         sends the prompt once (the subscription backend, no tools) and parses the
-        answer. Only with --spend-tokens AND config.json "rule_writer_tokens": true
+        answer. The noise file is read first: without a usable one nothing is
+        sent (no answer could become a spec that may run). Only with --spend-tokens AND config.json "rule_writer_tokens": true
         (the player's yes; the token rules: subscription only, no extra usage).
 
 What the model may propose (the guardrails, handoff-ai.md §5):
@@ -24,7 +25,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -58,8 +58,24 @@ alarm); no proposal of tools that create units, reset needs or run code in the g
 in the digest calls for a change, answer {"proposals": []}."""
 
 
-def instructions() -> str:
-    return INSTRUCTIONS % {"n": MAX_PROPOSALS, "measures": ", ".join(X.MEASURES)}
+def instructions(version: int = X.DEATH_CLASS_VERSION) -> str:
+    """`version`: the death classes the answer's measures may name (the noise's)."""
+    return INSTRUCTIONS % {"n": MAX_PROPOSALS, "measures": ", ".join(X.measures_for(version))}
+
+
+def noise_version(noise) -> int:
+    """The death_class version of a noise file (or dict); ValueError when it
+    can't be read or holds no range, so no token is spent on a dead answer."""
+    doc = X._noise_doc({"noise": str(noise) if isinstance(noise, Path) else noise})
+    if not isinstance(doc, dict):
+        raise ValueError(f"the noise file can't be read: {noise}")
+    v = doc.get("_death_class_version", 1)
+    if v not in X.DEATH_CLASS_VERSIONS:
+        raise ValueError(f"the noise was read with death_class version {v!r}, unknown here")
+    if not any(X._noise_for({"noise": doc}, m, k) is not None
+               for m in X.measures_for(v) for k in (doc.get(m) if isinstance(doc.get(m), dict) else {})):
+        raise ValueError("the noise file holds no range for any measure")
+    return v
 
 
 def prompt(dg: dict, fort: str = "") -> str:
@@ -67,10 +83,22 @@ def prompt(dg: dict, fort: str = "") -> str:
 
 
 def _json_of(text: str):
-    m = re.search(r"\{.*\}", text or "", re.S)
-    if not m:
+    """The answer's JSON object: the first that holds "proposals", whatever
+    prose (braces too) stands before or after it."""
+    text, at, first = text or "", 0, None
+    dec = json.JSONDecoder()
+    while (at := text.find("{", at)) >= 0:
+        try:
+            d, end = dec.raw_decode(text, at)
+        except ValueError:
+            at += 1
+            continue
+        if "proposals" in d:
+            return d
+        first, at = first or d, end
+    if first is None:
         raise ValueError("no JSON object in the answer")
-    return json.loads(m.group(0))
+    return first
 
 
 def specs_from(answer, base: str = "region4", preset: str = "War-hold", noise=None,
@@ -93,13 +121,15 @@ def specs_from(answer, base: str = "region4", preset: str = "War-hold", noise=No
             continue
         adj = p.get("adjust") if isinstance(p.get("adjust"), dict) else {}
         name = "arm-" + "-".join(f"{k}{v}" for k, v in adj.items())[:40] if adj else "arm"
-        prim = dict(p.get("primary") or {})
+        prim = dict(p["primary"]) if isinstance(p.get("primary"), dict) else {}
         prim.setdefault("mark_h", 24)
         spec = {"id": f"rw-{datetime.now():%m%d%H%M}-{i + 1}", "written": written, "base": base, "preset": preset,
                 "hypothesis": str(p.get("hypothesis") or "")[:300], "why": str(p.get("why") or "")[:300],
                 "arms": {"control": {}, name: {"adjust": adj}}, "seed": i + 1, "slots": None,
                 "marks_h": [6, 12, 24], "primary": prim, "guards": list(DEFAULT_GUARDS), "noise": noise}
         probs = X.check(spec)
+        if p.get("primary") and not isinstance(p["primary"], dict):
+            probs.append("primary is an object: measure, better, min_effect")
         if len(adj) != 1:
             probs.append("one number per proposal")
         out.append({"kind": "adjust", "spec": spec, "problems": probs})
@@ -114,14 +144,14 @@ def _allowed() -> bool:
     return cfg.get("rule_writer_tokens") is True
 
 
-def ask(dg: dict, fort: str = ""):
+def ask(dg: dict, fort: str = "", version: int = X.DEATH_CLASS_VERSION):
     """One call through the subscription backend (no tools), only when allowed."""
     if not _allowed():
         raise PermissionError('config.json "rule_writer_tokens" is not true: the player has not allowed tokens')
     import backends
     cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
     be = backends.SubscriptionBackend(cfg)
-    return be.ask(instructions(), prompt(dg, fort), important=True)
+    return be.ask(instructions(version), prompt(dg, fort), important=True)
 
 
 def main(argv=None) -> int:
@@ -133,6 +163,7 @@ def main(argv=None) -> int:
         p.add_argument("--keeper-log")
         p.add_argument("--since")
         p.add_argument("--hours", type=float)
+        p.add_argument("--noise", help="the F6 noise file (experiment.py noise); ask needs it")
         if c == "ask":
             p.add_argument("--spend-tokens", action="store_true")
     p = sub.add_parser("parse")
@@ -146,22 +177,34 @@ def main(argv=None) -> int:
     from datetime import timedelta
     since = datetime.fromisoformat(a.since) if a.since else None
     until = since + timedelta(hours=a.hours) if (since and a.hours) else None
-    dg = RD.digest(a.folder, a.keeper_log, since, until)
+    version = X.DEATH_CLASS_VERSION
+    if a.noise or (a.cmd == "ask" and a.spend_tokens):
+        try:
+            if not a.noise:
+                raise ValueError("--noise not given")
+            version = noise_version(a.noise)
+        except ValueError as e:
+            print(f"{a.cmd}: {e}: nothing sent")
+            return 2
+    dg = RD.digest(a.folder, a.keeper_log, since, until, version)
     fort = Path(a.folder).name
     text = prompt(dg, fort)
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    (OUT_DIR / f"prompt-{stamp}.md").write_text(instructions() + "\n\n---\n\n" + text, encoding="utf-8")
-    est = (len(instructions()) + len(text)) // 4
+    (OUT_DIR / f"prompt-{stamp}.md").write_text(instructions(version) + "\n\n---\n\n" + text, encoding="utf-8")
+    est = (len(instructions(version)) + len(text)) // 4
     if a.cmd == "prompt":
         print(f"prompt written: {OUT_DIR / f'prompt-{stamp}.md'} (about {est} tokens in; no tokens spent)")
         return 0
     if not a.spend_tokens:
         print("ask: --spend-tokens not given: nothing sent")
         return 2
-    reply = ask(dg, fort)
+    reply = ask(dg, fort, version)
     (OUT_DIR / f"answer-{stamp}.txt").write_text(reply.text, encoding="utf-8")
-    res = specs_from(reply.text)
+    try:
+        res = specs_from(reply.text, noise=str(Path(a.noise).resolve()))
+    except ValueError as e:                  # (the answer itself is kept in answer-<time>.txt)
+        res = [{"kind": "error", "problems": [str(e)]}]
     (OUT_DIR / f"proposals-{stamp}.json").write_text(json.dumps(res, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"answer: {reply.budget_tokens} tokens; {len(res)} proposal(s); written to {OUT_DIR}")
     return 0
