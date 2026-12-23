@@ -105,6 +105,19 @@ function pick_soldiers(cands, n, avoid, ranged)
 end
 
 
+-- (106 gear) The config's `gear_on`, on the bridge's side (the action
+-- gear_mode sets it, the report says it back in gear.mode): off, the draft,
+-- the trim, the axes and the duty count are 0.105.152's.
+GEAR_MODE_KEY = 'ai-overseer/gear-mode'
+function gear_mode()
+    local ok, d = pcall(U.site_get, GEAR_MODE_KEY, {})
+    return not (ok and type(d) == 'table' and d.off == true)
+end
+
+function set_gear_mode(on)
+    return U.site_put(GEAR_MODE_KEY, {off = not on})
+end
+
 function routine_names()
     local out = {}
     for i, r in ipairs(df.global.plotinfo.alerts.routines) do out[i + 1] = r.name end
@@ -523,14 +536,13 @@ local function soldier_facts(u, pos)
             end
         end
     end)
-    -- (106 gear) given but not in hand (off duty, or never fetched) is no
-    -- longer held: he counts as armed (`armed`: he fetches it once ordered
-    -- out), his power is a bare-handed dwarf's until he has it (y254: 1024 of
-    -- 1033 soldiers read as armed while 458 held a weapon)
+    -- (106 gear) in hand now, apart from given (the brain's planner_muster
+    -- held_view cuts the odds by it; y254: 1024 of 1033 read as armed, 458 held one)
+    f.in_hand = f.has_weapon or false
     if not f.has_weapon then
         pcall(function()
             for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
-                if #spec.assigned > 0 then f.given_weapon = true end
+                if #spec.assigned > 0 then f.has_weapon = true end
             end
         end)
     end
@@ -557,8 +569,8 @@ function squad_power(sq)
             melee, ranged, n = melee + m, ranged + r, n + 1
             skill_sum = skill_sum + math.max(f.skill, f.rskill)
             if f.slots.body then armored = armored + 1 end
-            if f.has_weapon or f.given_weapon then armed = armed + 1 end
-            if f.has_weapon then in_hand = in_hand + 1 end
+            if f.has_weapon then armed = armed + 1 end
+            if f.in_hand then in_hand = in_hand + 1 end
             if f.ranged and f.ammo > 0 then shooters = shooters + 1 end
             if f.wclass then weapons[f.wclass] = (weapons[f.wclass] or 0) + 1 end
             if f.wounded then wounded = wounded + 1 end
@@ -757,7 +769,7 @@ for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_we
                        'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report',
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out
                        'split_bolts',   -- (item2) a combat-only reserve
-                       'month_dressed', 'keep_axes',   -- (106 gear)
+                       'month_dressed', 'keep_axes', 'axes_owed',   -- (106 gear)
                        'ranged_report'}) do   -- (0.105.151 item14) where each ranged place's crossbow and quiver are
     _ENV[name] = function(...) return gear()[name](...) end
 end

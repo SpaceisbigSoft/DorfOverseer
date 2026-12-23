@@ -365,7 +365,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         elif trim.get("note"):
             notes.append(f"{have} soldiers, the fort wants {want}: {trim['note']}")
     from planner_gear_arms import draft_pace        # (106 gear) beyond the guard, no faster than the weapons
-    pace, pace_why = draft_pace(s, memory, cfg, rules_, citizens, squads)
+    pace, pace_why, room = draft_pace(s, memory, cfg, rules_, citizens, squads)
     if have < want and not rules_["fill_squads"]:
         notes.append(f"{have} soldiers, the fort wants {want}: raising and filling squads is off on the Rules tab, "
                      "so the AI leaves the squads as they are")
@@ -392,6 +392,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                  for q in squads]
         open_ = [(q, n) for q, n in open_ if n > 0 and not q.get("training_squad")
                  and not (q.get("training") and cfg.get("gear_on", True))]   # (0.105.47) volunteers only; (106 gear) the report's key is `training`
+        if room is not None:
+            # (106 gear) axes fill the melee squads and crossbows the crossbow squad; the guard goes anywhere
+            guard = room["guard"] - have
+            open_ = [(q, min(n, max(room[is_ranged(q)], guard))) for q, n in open_]
+            open_ = [(q, n) for q, n in open_ if n > 0]
         if open_:
             q, n = open_[0]
             count = min(n, want - have, cfg["max_fill_per_cycle"], n if pace is None else pace - have)
@@ -423,6 +428,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           + (f" ({want - base_want} more for the civilians who badly want to train, "
                                              "while the fort is in crisis)" if want > base_want else "")
                                           + f": add {count} to {q.get('name') or 'a squad'}", 3))
+        elif room is not None and room[False] <= 0 and room["guard"] <= have:
+            notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
         else:
             # (0.97: "Raise and fill squads" governs new squads too; it was
             # appoint_nobles, which said nothing about squads)

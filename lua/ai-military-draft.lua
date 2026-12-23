@@ -262,7 +262,8 @@ end
 -- (0.105.54) Labours the fort needs to live: the last adult outside the
 -- squads who does one is never drafted. {n = {labour = holders}, of = {unit
 -- id = {labours}}}.
-KEEP_LABORS = {'PLANT', 'BREWER', 'MINE', 'CUTWOOD', 'HUNT'}
+KEEP_LABORS = {'PLANT', 'BREWER'}
+KEEP_TOOLS = {'MINE', 'CUTWOOD', 'HUNT'}
 -- (106 gear) of the miners the last two stay outside the squads, of the
 -- woodcutters the last three (106 wood: F had up to nine cutters drafted)
 KEEP_HANDS = {MINE = 2, CUTWOOD = 3}
@@ -337,7 +338,9 @@ function last_hands()
     local out = {n = {}, of = {}}
     for _, u in ipairs(report_citizens(true)) do
         if dfhack.units.isAdult(u) and u.military.squad_id == -1 then
-            for _, tok in ipairs(KEEP_LABORS) do
+            local toks = {table.unpack(KEEP_LABORS)}
+            for _, tok in ipairs(gear_mode() and KEEP_TOOLS or {}) do table.insert(toks, tok) end
+            for _, tok in ipairs(toks) do
                 local l = df.unit_labor[tok]
                 if l and u.status.labors[l] then
                     out.n[tok] = (out.n[tok] or 0) + 1
@@ -457,7 +460,8 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
     local kept = 0
     -- (r2h4) a crossbow squad's places go to those who shoot best
     local okr, shoots = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(squad_id)]) end)
-    for _, c in ipairs(draft_order(cands, count, avoid, okr and shoots or nil)) do
+    local tools_kept = gear_mode()
+    for _, c in ipairs((tools_kept and draft_order or pick_soldiers)(cands, count, avoid, okr and shoots or nil)) do
         tried = tried + 1
         local place = places[k]
         local mine = hands and hands.of[c.id]
@@ -472,7 +476,7 @@ function fill(squad_id, count, txt, avoid, strict, keen_only)
             bar(c, post_bar(c.unit, care) or 'a hospital hand')    -- (item4) the healers drafted this call left too few
         elseif place and dfhack.military.addToSquad(c.id, squad_id, place) then
             table.insert(added, {unit_id = c.id, name = txt(dfhack.units.getReadableName(c.unit))})
-            if not training and tool_worker(c.unit) then drop_tools(c.unit) end     -- (106 gear)
+            if tools_kept and not training and tool_worker(c.unit) then drop_tools(c.unit) end     -- (106 gear)
             k = k + 1
             for _, tok in ipairs(mine or {}) do hands.n[tok] = (hands.n[tok] or 0) - 1 end
             if healer then care.hands = care.hands - 1 end
@@ -546,7 +550,8 @@ function trim(count, dry_run, txt)
             end
         end
     end
-    local oks, sk = pcall(skilled_soldiers)          -- (106 gear) the skilled go last
+    local oks, sk = false, nil
+    if gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
     local keep = {}
     for _, id in ipairs(oks and sk or {}) do keep[id] = true end
     table.sort(list, function(a, b)

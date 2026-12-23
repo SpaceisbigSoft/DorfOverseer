@@ -661,7 +661,10 @@ function act_squad_routine(a)
     if not id or type(a.routine) ~= 'string' then return reject('squad_routine needs squad_id and routine') end
     local r = reqscript('ai-military').set_routine(id, a.routine)
     -- (0.105.97) back on duty: its soldiers in the recreation burrow let out now
-    if r and r.ok and not a.routine:lower():find('off duty', 1, true) then squad_rec_release(id, r) end
+    -- (106 gear) resting on Ready: they stay there
+    local rests = a.routine:lower():find('off duty', 1, true)
+        or (a.routine:lower() == 'ready' and reqscript('ai-military').gear_mode() == true)
+    if r and r.ok and not rests then squad_rec_release(id, r) end
     return r
 end
 

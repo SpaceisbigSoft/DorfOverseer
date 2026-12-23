@@ -2,6 +2,7 @@
 PART_VERSION = '0.105.152'
 -- ai-feat-gear (106 gear): the bridge's side of brain/features/f_gear.py.
 --   gear_tools {jobs}                      soldiers off the miners', woodcutters' and hunters' work
+--   gear_mode {on}                        the config's gear_on, told to the bridge
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
 
@@ -95,16 +96,37 @@ function barracks_move(a)
     local r = M.assign_barracks(sid, to, a.dry_run == true)
     if a.dry_run or not (r and r.ok) then return r end
     -- the new one stands: out of the old (no use left: DF drops the row)
-    local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, from, 0)
-    if not ok then ok, err = pcall(dfhack.military.updateRoomAssignments, sid, from, {}) end
-    return {ok = true, squad_id = sid, zone_id = to, left_old = not uses(old, sid),
-            error = not ok and tostring(err):sub(1, 160) or nil}
+    local function leave(zid)
+        local ok, err = pcall(dfhack.military.updateRoomAssignments, sid, zid, 0)
+        if not ok then ok, err = pcall(dfhack.military.updateRoomAssignments, sid, zid, {}) end
+        return not ok and tostring(err):sub(1, 160) or nil
+    end
+    local err = leave(from)
+    if uses(old, sid) then
+        -- the old one keeps it: out of the new again, so the squad isn't in two
+        leave(to)
+        return {ok = false, rejected = true, squad_id = sid, zone_id = to, in_both = uses(new, sid) or nil,
+                error = 'the squad would not leave its old barracks' .. (err and (': ' .. err) or '')}
+    end
+    if not uses(new, sid) then return {ok = false, error = 'the squad is not in the new barracks'} end
+    return {ok = true, squad_id = sid, zone_id = to, left_old = true}
+end
+
+-- the config's gear_on, for the bridge's own part (ai-military gear_mode)
+function gear_mode_set(a)
+    if type(a.on) ~= 'boolean' then return reject('gear_mode needs on: true or false') end
+    local M = reqscript('ai-military')
+    if M.gear_mode() == a.on then return reject('the bridge is set so already') end
+    if a.dry_run then return {ok = true, dry_run = true, on = a.on} end
+    local ok, err = M.set_gear_mode(a.on)
+    if not ok then return {ok = false, error = 'not saved: ' .. tostring(err)} end
+    return {ok = true, on = a.on}
 end
 
 FEATURE = {
     name = 'gear',
-    actions = {gear_tools = tools_off, gear_barracks_move = barracks_move},
-    dry_ok = {'gear_tools', 'gear_barracks_move'},
+    actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move'},
     halted_ok = {},
     sections = {},
     pulse = {},

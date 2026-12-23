@@ -541,14 +541,21 @@ local function is_axe(it)
     return ok and yes == true
 end
 
-function keep_axes(pool, work)
+-- how many of the free axes (a list of items) stay with the woodcutters
+function axes_owed(work)
+    if not M.gear_mode() then return 0 end
     local n = 0
     for _, it in ipairs(gear_items('WEAPON')) do
         if work[it.id] and is_axe(it) then n = n + 1 end
     end
+    return math.max(0, AXES_KEPT - n)
+end
+
+function keep_axes(pool, work)
+    local owed = axes_owed(work)
     for i = #pool, 1, -1 do
-        if n >= AXES_KEPT then return end
-        if is_axe(pool[i].it) then table.remove(pool, i); n = n + 1 end
+        if owed <= 0 then return end
+        if is_axe(pool[i].it) then table.remove(pool, i); owed = owed - 1 end
     end
 end
 
@@ -658,6 +665,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
                  -- army could lift its hands and show; the given pieces are kit, shields, melee_given)
                  held = {armed = 0, armored = 0, helmed = 0, legged = 0, gloved = 0, booted = 0, shielded = 0,
                          ranged_armed = 0}}
+    out.mode = M.gear_mode()
     local routines = M.routine_names()
     local fort = U.fort_entity()
     if fort then
@@ -669,7 +677,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
                 local routine = okr and routines[idx + 1] or ''
                 -- (106 gear) a squad in its staggered months off is in civilian clothes too: read
                 -- from this month of its schedule (unreadable: on duty, as before)
-                local on_duty = not tostring(routine):lower():find('off duty', 1, true) and month_dressed(sq) ~= false
+                local on_duty = not tostring(routine):lower():find('off duty', 1, true) 
+                    and not (out.mode and month_dressed(sq) == false)
                 local uniform = false
                 for _, pos in ipairs(sq.positions) do
                     if M.uniform_set(pos) then uniform = true end
@@ -730,6 +739,10 @@ gear_report_body = function()        -- (the local declared above gear_report)
     if st then out.stray = {n = st.n, orphan = st.orphan, unlisted = st.unlisted} end
     -- (0.104.60) soldiers' places whose weapon entry DF left empty
     pcall(function() out.weapon_gaps, out.melee_given = weapon_gaps() end)
+    -- (106 gear) the free axes the hand-out leaves to the woodcutters are not spare
+    local okx, owed = pcall(axes_owed, st and st.work or {})
+    owed = okx and st and owed or 0
+    if owed > 0 then out.axes_kept = 0 end
     for key, list_name in pairs(GEAR_LISTS) do
         local n = 0
         local una = st and st.unassigned[list_name]
@@ -750,6 +763,9 @@ gear_report_body = function()        -- (the local declared above gear_report)
             end
             if listed and not held and U.item_free(it, SPARE_OK) then
                 local m = metal_token(it)
+                if key == 'weapons' and owed > 0 and is_axe(it) then
+                    owed, out.axes_kept, m = owed - 1, out.axes_kept + 1, nil
+                end
                 if m and grade[m] then
                     n = n + 1
                     if key == 'weapons' then

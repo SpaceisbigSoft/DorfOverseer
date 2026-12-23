@@ -602,6 +602,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
+    "gear_mode": lambda f: {"on": False},
     "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
     "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
     "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],

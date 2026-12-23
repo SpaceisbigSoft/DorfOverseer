@@ -563,8 +563,10 @@ def _hazard_rules(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
     try:                       # (106 safety) the fort's own insane are never killed: they occupy no squad here
         from features.f_safety import insane_ids
         mad = insane_ids(s)
-    except Exception:  # noqa: BLE001  (the safety feature isn't there: as before)
-        mad = set()
+    except Exception:  # noqa: BLE001
+        # (owner's rule) who is insane can't be read: every berserk citizen is
+        # spared; only one changed into a beast (a were) is still a target
+        mad = {b["id"] for b in berserk if b.get("changed") is not True}
     berserk = [b for b in berserk if b["id"] not in mad]
     mil = _d(s.get("military"))
     if berserk:

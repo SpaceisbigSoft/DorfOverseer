@@ -8,7 +8,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, abs_tick
 
 __all__ = ["gear_mem", "on", "is_off", "is_ready", "resting", "routine_named", "rest_routine", "ai_squad_ids",
-           "note_rest", "in_uniform", "armed_of", "MONTH"]
+           "note_rest", "book_rest", "ready_rests", "in_uniform", "armed_of", "MONTH"]
 
 MONTH = 28 * TICKS_PER_DAY
 
@@ -81,27 +81,39 @@ def armed_of(q: dict) -> int:
     return a if isinstance(a, int) and not isinstance(a, bool) else 0
 
 
+def ready_rests(memory) -> dict:
+    """{squad id: when the AI sent it to Ready}: the AI's own rests. A squad on
+    Ready that isn't here was put there by the player and stays there."""
+    return {int(k): v for k, v in _d(gear_mem(memory).get("rested_at")).items()
+            if str(k).lstrip("-").isdigit() and isinstance(v, int)}
+
+
+def book_rest(action: dict, reply: dict, memory, now: int) -> None:
+    """A squad_routine order answered (the feature's record hook): to Ready, the
+    rest begins now; to anything else it is over. Refused: nothing changed."""
+    if action.get("type") != "squad_routine" or action.get("dry_run") or _d(reply).get("ok") is False:
+        return
+    book = gear_mem(memory).setdefault("rested_at", {})
+    if is_ready(action.get("routine")):
+        book[str(action.get("squad_id"))] = now
+    elif _d(reply).get("ok") is True:
+        book.pop(str(action.get("squad_id")), None)
+
+
 def note_rest(s: dict, memory, squads: list) -> None:
-    """The AI's squads seen on Ready are booked as the rotation books an off
-    duty rest (squads_rested, rested_at): planner_record knows "off duty" only,
-    and a squad sent to Ready would read as trained. Safe to call twice."""
+    """When each of the AI's squads was last seen resting; a squad gone, or no
+    longer on Ready (the player moved it), is off the AI's rests."""
     if memory is None:
         return
-    mine, now = ai_squad_ids(memory, squads), abs_tick(s)
-    at = getattr(memory, "rested_at", None)
-    book = gear_mem(memory).setdefault("rest", {})     # squad -> when last seen resting
-    ids = set()
-    for q in squads:
-        sid = q.get("id")
-        ids.add(str(sid))
-        if sid not in mine:
-            continue
-        if is_ready(q.get("routine")):
-            if isinstance(getattr(memory, "squads_rested", None), list) and sid not in memory.squads_rested:
-                memory.squads_rested.append(sid)
-            if isinstance(at, dict) and not isinstance(at.get(str(sid)), int):
-                at[str(sid)] = now
-        if resting(q):
-            book[str(sid)] = now
-    for k in [k for k in book if k not in ids]:
-        book.pop(k, None)
+    m, now = gear_mem(memory), abs_tick(s)
+    mine, last, at = ai_squad_ids(memory, squads), m.setdefault("rest", {}), m.setdefault("rested_at", {})
+    here = {str(q.get("id")): q for q in squads}
+    for k, q in here.items():
+        if q.get("id") in mine and resting(q):
+            last[k] = now
+        # (a day's grace: the report may be older than the order)
+        if k in at and not is_ready(q.get("routine")) and now - at[k] > TICKS_PER_DAY:
+            at.pop(k)
+    for d in (last, at):
+        for k in [k for k in d if k not in here]:
+            d.pop(k)

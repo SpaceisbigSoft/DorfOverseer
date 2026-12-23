@@ -535,7 +535,11 @@ local function squad_free(sid)
         local sq = df.squad.find(sid)
         if not sq or #sq.orders > 0 then return false end
         local r = df.global.plotinfo.alerts.routines[sq.cur_routine_idx]
-        return r ~= nil and tostring(r.name):lower():find('off duty', 1, true) ~= nil
+        if r == nil then return false end
+        local name = tostring(r.name):lower()
+        if name:find('off duty', 1, true) then return true end
+        -- (106 gear) a rest on DF's "Ready" (the uniform on, no orders)
+        return name == 'ready' and reqscript('ai-military').gear_mode() == true
     end)
     return ok and yes == true
 end

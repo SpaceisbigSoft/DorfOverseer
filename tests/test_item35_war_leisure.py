@@ -144,9 +144,10 @@ def _():
     planner_military._military_rules(s2, m, CFG, _traits(s2), s2["dwarves"]["total"], props, notes, gate_rules=False)
     back = [x for x in props if x.action.get("type") == "squad_routine" and x.action.get("squad_id") == sid]
     assert not back, [x.reason for x in back]
-    assert sid in m.squads_rested and str(sid) in m.rested_at, (m.squads_rested, m.rested_at)   # (booked when seen)
+    from planner_gear_state import gear_mem, ready_rests
+    assert ready_rests(m) == {sid: abs_tick(s)}, m.ext           # (106 gear: the AI's own rest, booked on the answer)
     # a month later it trains again
-    m.rested_at[str(sid)] -= 29 * TICKS_PER_DAY
+    gear_mem(m)["rested_at"][str(sid)] -= 29 * TICKS_PER_DAY
     props = []
     planner_military._military_rules(s2, m, CFG, _traits(s2), s2["dwarves"]["total"], props, notes, gate_rules=False)
     back = [x for x in props if x.action.get("type") == "squad_routine" and x.action.get("squad_id") == sid]
