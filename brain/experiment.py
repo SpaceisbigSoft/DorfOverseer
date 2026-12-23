@@ -9,10 +9,18 @@ offline rule-writer's harness, 29 Nov 2026).
 The player's rules (handoff, 26 Nov 20:32 and 20:40): a setting is judged on
 identical forts, three with it against three without, all from one save and
 one preset, with the rule for reading it written beforehand; the LLM proposes
-changes, each tested on forked saves before it is kept. The Gap Checklist's
-F6 reading rule: a 3-vs-3 difference is real only if it lies outside the F6
-range for the same measure at the same mark; deaths are read as counts by
-class, never as one total.
+changes, each tested on forked saves before it is kept. Deaths are read as
+counts by class, never as one total.
+
+The reading rule (23 Dec 2026; W9: "outside the F6 range" alone called a
+difference between identical forts 13-24% of the time): a side is better or
+worse only when the exact permutation test in that direction gives p <= 0.05
+(3 against 3: every fort of one arm beyond every fort of the other) AND the
+difference is outside the F6 range for the same measure at the same mark. So
+a change that does nothing reads KEEP at most 1 time in 20. KEEP also needs
+every guard measured and its harm within `max_harm`; anything missing (a
+journal, the end of a run, a noise range) gives INCONCLUSIVE with its reasons,
+never zero deaths. For yes/no scenarios repeated many times: scenario_stats.py.
 
 A spec (JSON):
     {"id": "drink-25", "written": "2026-11-29 19:30", "base": "region4", "preset": "War-hold",
@@ -23,7 +31,9 @@ A spec (JSON):
      "primary": {"measure": "deaths_insane_brawl", "mark_h": 24, "better": "lower", "min_effect": 2},
      "guards": [{"measure": "deaths_thirst", "better": "lower"}, {"measure": "tps", "better": "higher"}],
      "noise": "f6-noise.json",                         # or the dict itself; from `noise`
-     "death_class_version": 2}                         # optional: default the noise's (its stamp; none: 1), else the current
+     "death_class_version": 3}                         # optional: default the noise's (its stamp; none: 1), else the current
+A guard may name "max_harm": how much worse (in the measure's own unit, mean a
+fort) still passes; default the F6 range, for deaths at least 0.5 a fort.
 An arm is {"adjust": {...}} (numbers only, inside ADJUST_BOUNDS) or
 {"commit": "<sha>"} (rule code: needs a per-slot delivery, which the PC's
 release can't do yet). `control` is the arm with nothing changed.
@@ -38,12 +48,15 @@ from __future__ import annotations
 import argparse
 import itertools
 import json
+import math
 import random
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import death_ledger as DL  # noqa: E402
+import run_evidence as RE  # noqa: E402
 
 SLOTS = ("A", "B", "C", "D", "E", "F")
 # per slot: the game folder, the DF-AI folder, the DFHack port (handoff, "The forts")
@@ -57,15 +70,28 @@ SLOT_LAYOUT = {
 }
 CONFIG_KEY = "experiment_adjust"      # config.json: the arm's numbers, read by the overseer each cycle
 
-DEATH_CLASSES = ("thirst", "great_beast", "were", "insane_brawl", "other")
-MEASURES = {
-    "deaths_all": "citizen deaths, all classes (read the classes, not this)",
-    **{f"deaths_{c}": f"citizen deaths: {c.replace('_', ' ')}" for c in DEATH_CLASSES},
+CLASSES_BY_VERSION = {1: ("thirst", "great_beast", "were", "insane_brawl", "other")}
+CLASSES_BY_VERSION[2] = CLASSES_BY_VERSION[1]
+CLASSES_BY_VERSION[3] = DL.CLASSES
+DEATH_CLASSES = CLASSES_BY_VERSION[3]      # the current version's
+OTHER_MEASURES = {
+    "episodes_all": "episodes of citizen deaths (deaths under a game month apart are one)",
     "pop": "citizens at the mark (perf.jsonl pop)",
     "unhappy_pct": "mean unhappy % over the window (timeline.csv)",
     "idle_pct": "mean idle % over the window (timeline.csv)",
-    "tps": "game ticks per real second over the window, stalls included (perf.jsonl)",
+    "tps": "new game ticks per real second over the window, stalls included, replayed stretches not",
 }
+
+
+def measures_for(version: int) -> dict:
+    """{measure: what it is} of one death_class version."""
+    out = {"deaths_all": "citizen deaths, all classes (read the classes, not this)"}
+    out.update({f"deaths_{c}": f"citizen deaths: {c.replace('_', ' ')}" for c in CLASSES_BY_VERSION[version]})
+    out.setdefault("deaths_thirst", "citizen deaths by thirst, whatever led to it (also in their own class)")
+    return {**out, **OTHER_MEASURES}
+
+
+MEASURES = measures_for(3)
 DIRECTIONS = ("lower", "higher")
 
 
@@ -93,6 +119,11 @@ def _protected():
         return set(planner_core.STEER_PROTECTED)
     except Exception:  # noqa: BLE001  (the planner unimportable: refuse every hold)
         return None
+
+
+def _size(v) -> bool:
+    """A real number, 0 or more (a negative minimum effect let any change pass)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) and v >= 0
 
 
 def check(spec: dict) -> list[str]:
@@ -135,20 +166,24 @@ def check(spec: dict) -> list[str]:
                 errs.append(f"arm {name}: {rule} keeps dwarves alive (STEER_PROTECTED): never held")
         if arm.get("commit") and arm.get("adjust"):
             errs.append(f"arm {name}: one change at a time (commit or adjust, not both)")
+    version = spec_death_version(spec)
+    known = measures_for(version if version in DEATH_CLASS_VERSIONS else DEATH_CLASS_VERSION)
     p = spec.get("primary") or {}
     marks = spec.get("marks_h") or []
     if p:
-        if p.get("measure") not in MEASURES:
-            errs.append(f"primary measure {p.get('measure')!r} unknown ({', '.join(MEASURES)})")
+        if p.get("measure") not in known:
+            errs.append(f"primary measure {p.get('measure')!r} unknown ({', '.join(known)})")
         if p.get("better") not in DIRECTIONS:
             errs.append("primary 'better' is lower or higher")
         if p.get("mark_h") not in marks:
             errs.append("primary mark_h must be one of marks_h")
-        if not isinstance(p.get("min_effect", 0), (int, float)):
-            errs.append("primary min_effect must be a number")
+        if not _size(p.get("min_effect", 0)):
+            errs.append("primary min_effect must be a number, 0 or more")
     for g in spec.get("guards") or []:
-        if g.get("measure") not in MEASURES or g.get("better") not in DIRECTIONS:
+        if g.get("measure") not in known or g.get("better") not in DIRECTIONS:
             errs.append(f"guard {g}: a known measure and lower/higher")
+        if g.get("max_harm") is not None and not _size(g["max_harm"]):
+            errs.append(f"guard {g}: max_harm must be a number, 0 or more")
     if not spec.get("guards"):
         errs.append("guards: at least the thirst deaths and tps (what must not get worse)")
     if spec.get("slots") is not None:
@@ -271,8 +306,13 @@ def _time(s):
 #      a great beast's unit id. Fort C, 29 Nov: Kulet killed "The Acrid
 #      Beaches" in a brawl at x134 y160 z165 and 34 s later SUFFOCATEd in its
 #      gas with no killer recorded: v1 read "other".
-DEATH_CLASS_VERSION = 2
-DEATH_CLASS_VERSIONS = (1, 2)
+#   3  (23 Dec 2026) death_ledger.py: the were's chain, failed moods apart from
+#      stress, those shut outside, drowned, semi-megabeasts and unknown each
+#      their own; it reads the journal around the death (beast_sightings
+#      carries it). v2 had C's Cyclops as "other" and Kol, killed by a dwarf
+#      changing into a were, as "insane_brawl".
+DEATH_CLASS_VERSION = 3
+DEATH_CLASS_VERSIONS = (1, 2, 3)
 BEAST_CAUSES = frozenset((
     "SUFFOCATE", "INFECTION", "BLEED", "DRAGONFIRE", "FIRE", "BURN_ALIVE", "HEAT", "COLD", "SCALD",
     "MELT", "BOIL", "CONDENSE", "SOLIDIFY", "ENCASE_ICE", "DRAIN_BLOOD"))
@@ -291,10 +331,17 @@ def _abs_tick(ev: dict):
     return None
 
 
+class Sightings(list):
+    """The great beasts seen, with what else the same journals say (ctx: v3)."""
+    ctx = None
+
+
 def beast_sightings(rows) -> list[dict]:
     """The great beasts' arrival and death events from journal rows (dicts with
-    "time" and "event"): where and when one was about, for death_class v2."""
-    out = []
+    "time" and "event"): where and when one was about, for death_class v2+."""
+    rows = list(rows)
+    out = Sightings()
+    out.ctx = DL.Context(rows)
     for d in rows:
         if not isinstance(d, dict) or d.get("kind") != "event":
             continue
@@ -334,11 +381,14 @@ def _beast_near(ev: dict, at, beasts) -> bool:
 
 def death_class(ev: dict, beasts=None, at=None, version: int = DEATH_CLASS_VERSION) -> str:
     """One class per citizen death, in a fixed order: thirst, great beast,
-    were, insane/brawl, other. `beasts`: beast_sightings() of the run (v2);
-    `at`: the death's journal time (the fallback when a tick is missing);
-    `version`: DEATH_CLASS_VERSIONS (1 reads as it did on 29 Nov)."""
+    were, insane/brawl, other (v3: death_ledger.CLASSES). `beasts`:
+    beast_sightings() of the run's rows (v2; v3 reads the rest of the journal
+    from it too); `at`: the death's journal time (the fallback when a tick is
+    missing); `version`: DEATH_CLASS_VERSIONS (1 reads as it did on 29 Nov)."""
     if version not in DEATH_CLASS_VERSIONS:
         raise ValueError(f"death_class version {version!r} unknown ({DEATH_CLASS_VERSIONS})")
+    if version >= 3:
+        return DL.classify(ev, beasts, at)["class"]
     cause = str(ev.get("cause") or "").upper()
     killer = str(ev.get("killer") or "").lower()
     name = str(ev.get("name") or "").lower()
@@ -371,55 +421,67 @@ def _citizen_death(ev) -> bool:
             and not ev.get("animal") and not ev.get("again") and not ev.get("rest"))
 
 
+def fort_journal(folder) -> tuple[list, list]:
+    """(rows, problems) of a fort's journals: a missing file or a line that
+    can't be read is said, never skipped in silence."""
+    return RE.journal(folder, _journal_files(Path(folder)))
+
+
+def _perf(folder: Path) -> list[dict]:
+    """perf.jsonl's rows with the rotated file's before them."""
+    return [d for n in ("perf.old.jsonl", "perf.jsonl") if (folder / n).exists()
+            for d in RE.read_lines(folder / n)[0]]
+
+
 def read_fort(folder, start: datetime, marks_h, version: int = DEATH_CLASS_VERSION) -> dict:
     """Measures per mark ({mark_h: {measure: value}}) for one fort's log
     folder (logs/forts/<site>), counting from `start` (the run's start);
-    deaths classed by death_class `version`."""
+    deaths classed by death_class `version`. A measure whose evidence is not
+    whole is None, with the reason in the row's "problems": never zero."""
     folder = Path(folder)
-    ends = {m: start + timedelta(hours=m) for m in marks_h}
-    deaths = []           # (time, class), each unit once (the death count's double rows)
-    seen = set()
-    rows = journal_rows(folder)
-    beasts = beast_sightings(rows) if version >= 2 else None
-    for d in rows:
-        if d.get("kind") != "event":
-            continue
-        ev = d.get("event") or {}
-        t = _time(d.get("time"))
-        if t is None or t < start or not _citizen_death(ev):
-            continue
-        uid = ev.get("unit_id")
-        if uid is not None and uid in seen:
-            continue
-        seen.add(uid)
-        deaths.append((t, death_class(ev, beasts, t, version)))
-    perf = [(t, d) for d in _jsonl(folder / "perf.jsonl") if (t := _time(d.get("time"))) and t >= start]
+    classes = CLASSES_BY_VERSION[version]
+    rows, broken = fort_journal(folder)
+    dead = DL.deaths(rows, start)
+    if version < 3:
+        beasts = beast_sightings(rows) if version >= 2 else None
+        for d in dead:
+            d["class"] = death_class(d["event"], beasts, d["time"], version)
+    perf = [(t, d) for d in _perf(folder) if (t := _time(d.get("time"))) and t >= start]
     perf.sort(key=lambda x: x[0])
+    clock = [(t, k) for t, k in RE.clock([d for _, d in perf], rows, DL.tick_of) if t >= start]
     timeline = _timeline(folder / "timeline.csv")
     out = {}
-    for m, end in ends.items():
-        row = {f"deaths_{c}": 0 for c in DEATH_CLASSES}
-        for t, c in deaths:
-            if t <= end:
-                row[f"deaths_{c}"] += 1
-        row["deaths_all"] = sum(row[f"deaths_{c}"] for c in DEATH_CLASSES)
-        win = [d for t, d in perf if t <= end]
-        if win and _time(win[-1].get("time")) and win[-1].get("tick") is not None:
-            t0, t1 = _time(win[0]["time"]), _time(win[-1]["time"])
-            secs = (t1 - t0).total_seconds()
-            # forward steps only: a reload of an older save (the 3-hour fresh start, a revive) moves the tick back
-            ticks = [d.get("tick") for d in win if isinstance(d.get("tick"), int)]
-            gained = sum(b - a for a, b in zip(ticks, ticks[1:]) if b > a)
-            row["tps"] = round(gained / secs, 1) if secs > 0 else None
-            row["pop"] = win[-1].get("pop")
-            lo_day, hi_day = win[0]["tick"] // 1200, win[-1]["tick"] // 1200
-            rows = [r for r in timeline if lo_day <= r["day"] <= hi_day]
-            for k in ("unhappy_pct", "idle_pct"):
-                vals = [r[k] for r in rows if r.get(k) is not None]
-                row[k] = round(sum(vals) / len(vals), 2) if vals else None
-        else:
-            row.update({"tps": None, "pop": None, "unhappy_pct": None, "idle_pct": None})
-        row["covered_h"] = round(((_time(win[-1]["time"]) - start).total_seconds() / 3600), 2) if win else 0
+    for m in marks_h:
+        end = start + timedelta(hours=m)
+        win = [(t, k) for t, k in clock if t <= end]
+        mine = [d for d in dead if d["time"] <= end]
+        done = RE.progress(win)
+        late = RE.window_problems([t for t, _ in win], start, end, "game clock") + RE.reload_problem(done)
+        lost = broken + (RE.window_problems([_time(d.get("time")) for d in rows], start, end, "journal") if rows else [])
+        days = (win[0][1] // 1200, win[-1][1] // 1200) if win else (0, -1)
+        table = [r for r in timeline if days[0] <= r["day"] <= days[1]]
+        told = sum({r["day"]: r["deaths"] or 0 for r in table if r["day"] < days[1]}.values())
+        if told > len(mine):
+            lost.append(f"timeline.csv has {told:g} deaths, the journal {len(mine)}")
+        whole, on_time = not (lost or late), not late
+        row = {f"deaths_{c}": sum(1 for d in mine if d["class"] == c) if whole else None for c in classes}
+        row["deaths_all"] = len(mine) if whole else None
+        row["deaths_thirst"] = (sum(1 for d in mine if str(d["event"].get("cause") or "").upper() in DL.THIRST)
+                                if whole else None)
+        row["episodes_all"] = DL.episodes(mine) if whole else None
+        secs = (end - start).total_seconds()
+        row["tps"] = round(done["ticks"] / secs, 1) if on_time and secs > 0 else None
+        pops = [d.get("pop") for t, d in perf if t <= end]
+        near = [t for t, _ in perf if t <= end]
+        fresh = near and not RE.window_problems([start, *near], start, end, "perf") if on_time else False
+        row["pop"] = pops[-1] if fresh else None
+        for k in ("unhappy_pct", "idle_pct"):
+            vals = [r[k] for r in table if r.get(k) is not None]
+            row[k] = round(sum(vals) / len(vals), 2) if vals and on_time else None
+        row["covered_h"] = round((win[-1][0] - start).total_seconds() / 3600, 2) if win else 0
+        row["reloads"], row["replayed_days"] = done["reloads"], done["replayed"] // 1200
+        row["seen_deaths"] = len(mine)          # what the journal does show, whole or not
+        row["problems"] = list(dict.fromkeys(lost + late))
         out[m] = row
     return out
 
@@ -434,7 +496,7 @@ def _timeline(path: Path) -> list[dict]:
                     row = {"day": int(r["day"])}
                 except (KeyError, ValueError):
                     continue
-                for k in ("unhappy_pct", "idle_pct", "pop"):
+                for k in ("unhappy_pct", "idle_pct", "pop", "deaths"):
                     try:
                         row[k] = float(r[k])
                     except (KeyError, ValueError, TypeError):
@@ -478,7 +540,9 @@ def noise_floor(values: dict) -> dict:
 
 def compare(values: dict, slots: dict, arm: str) -> dict:
     """The arm's mean minus control's, and its exact permutation p over the 20
-    ordered splits (two-sided; with 3 and 3 it can't go below 0.1)."""
+    ordered splits (two-sided; with 3 and 3 it can't go below 0.1). p_lower and
+    p_higher are the one-sided chances of a difference this far down or up
+    between identical forts (the smallest: 0.05)."""
     vals = {f: v for f, v in values.items() if v is not None}
     ga = [f for f in vals if slots[f] == arm]
     gc = [f for f in vals if slots[f] == "control"]
@@ -490,7 +554,9 @@ def compare(values: dict, slots: dict, arm: str) -> dict:
         d = _mean([vals[f] for f in a]) - _mean([vals[f] for f in b])
         null += [d, -d]
     p = sum(1 for d in null if abs(d) >= abs(obs) - 1e-9) / len(null)
-    return {"diff": round(obs, 3), "p": round(p, 3),
+    lower = sum(1 for d in null if d <= obs + 1e-9) / len(null)
+    higher = sum(1 for d in null if d >= obs - 1e-9) / len(null)
+    return {"diff": round(obs, 3), "p": round(p, 3), "p_lower": round(lower, 3), "p_higher": round(higher, 3),
             "arm_mean": round(_mean([vals[f] for f in ga]), 3), "control_mean": round(_mean([vals[f] for f in gc]), 3)}
 
 
@@ -530,68 +596,121 @@ def _noise_for(spec: dict, measure: str, mark) -> float | None:
     return v.get("range") if isinstance(v, dict) else v
 
 
+P_CALL = 0.05               # one-sided, each call: with 3 and 3, one split of the 20
+DEATH_HARM = 0.5            # deaths a fort a guard may read worse by, when the F6 range is smaller
+RULE = ("A call needs both: the exact one-sided permutation test at p <= 0.05 (3 against 3: every fort of one arm "
+        "beyond every fort of the other) and a difference outside the F6 range. So a change that does nothing reads "
+        "KEEP at most 1 time in 20; a false REJECT is at most 1 in 20 for each measure read. A guard passes only when "
+        "measured and not worse by more than its margin; anything missing gives INCONCLUSIVE.")
+
+
+def _call(c: dict, better: str, floor, min_effect=0) -> str:
+    """The primary's call from its compare() row."""
+    if c["diff"] is None:
+        return f"no verdict ({c['why']})"
+    if floor is None:
+        return "no verdict (no F6 range for this measure and mark)"
+    good = c["diff"] < 0 if better == "lower" else c["diff"] > 0
+    p = c["p_lower"] if c["diff"] < 0 else c["p_higher"]
+    if p > P_CALL + 1e-9:
+        return "no effect seen (the arms overlap)"
+    if abs(c["diff"]) <= floor:
+        return "no effect seen (inside the F6 range)"
+    if good and abs(c["diff"]) < min_effect:
+        return "no effect seen (below the minimum effect)"
+    return "better" if good else "worse"
+
+
+def _guard_call(c: dict, measure: str, better: str, floor, max_harm) -> str:
+    """A guard's call: worse, held, or no verdict (unmeasured, or a harm that
+    three forts can't tell from chance: neither shown nor excluded)."""
+    if c["diff"] is None:
+        return f"no verdict ({c['why']})"
+    if max_harm is None:
+        if floor is None:
+            return "no verdict (no F6 range for this measure and mark, and no max_harm)"
+        max_harm = max(floor, DEATH_HARM) if measure.startswith(("deaths_", "episodes_")) else floor
+    c["max_harm"] = max_harm
+    harm = c["diff"] if better == "lower" else -c["diff"]
+    if harm <= max_harm:
+        return "held"
+    if (c["p_higher"] if c["diff"] > 0 else c["p_lower"]) <= P_CALL + 1e-9:
+        return "worse"
+    return f"no verdict (worse by {harm:g}, over the {max_harm:g} allowed, but the arms overlap)"
+
+
 def judge(spec: dict, per_fort: dict) -> dict:
-    """The verdict by the spec's pre-written rule. per_fort: {fort: read_fort()}."""
+    """The verdict by the spec's pre-written rule. per_fort: {fort: read_fort()}.
+    keep: the primary better and every guard measured and held; reject: the
+    primary or a guard worse; inconclusive: something needed for either was not
+    measured (`reasons`); no effect seen: all measured, the primary not moved."""
     slots = assign(spec)
     arm = next(a for a in spec["arms"] if a != "control")
     p = spec["primary"]
     mark = p["mark_h"]
-    lost = sorted(f for f, r in per_fort.items() if (r.get(mark) or {}).get("covered_h", 0) < mark * 0.9)
+    rows = {f: (per_fort.get(f) or {}).get(mark) or {} for f in SLOTS}
+    problems = {f: list(r.get("problems") or ()) if r else ["no data for this fort"] for f, r in rows.items()}
+    lost = sorted(f for f, ps in problems.items() if ps)
 
-    def one(measure, better, min_effect=0):
-        vals = {f: (per_fort.get(f, {}).get(mark) or {}).get(measure) for f in SLOTS if f not in lost}
-        c = compare(vals, slots, arm)
-        floor = _noise_for(spec, measure, mark)
-        c["noise"] = floor
-        if c["diff"] is None:
-            c["call"] = "no verdict"
-        elif floor is None:
-            c["call"] = "no verdict (no F6 range for this measure and mark)"
-        elif abs(c["diff"]) <= floor:
-            c["call"] = "no effect seen"
-        else:
-            good = c["diff"] < 0 if better == "lower" else c["diff"] > 0
-            if good and abs(c["diff"]) < min_effect:
-                c["call"] = "no effect seen (below the minimum effect)"
-            else:
-                c["call"] = "better" if good else "worse"
+    def one(measure, better):
+        c = compare({f: rows[f].get(measure) for f in SLOTS}, slots, arm)
+        c["noise"] = _noise_for(spec, measure, mark)
         return c
 
-    primary = one(p["measure"], p["better"], p.get("min_effect", 0))
-    guards = {g["measure"]: one(g["measure"], g["better"]) for g in spec.get("guards") or []}
+    primary = one(p["measure"], p["better"])
+    primary["call"] = _call(primary, p["better"], primary["noise"], p.get("min_effect", 0))
+    guards = {}
+    for g in spec.get("guards") or []:
+        c = guards[g["measure"]] = one(g["measure"], g["better"])
+        c["call"] = _guard_call(c, g["measure"], g["better"], c["noise"], g.get("max_harm"))
     broken = [m for m, g in guards.items() if g["call"] == "worse"]
-    if primary["call"] == "better" and not broken:
-        verdict = "keep"
-    elif broken or primary["call"] == "worse":
+    reasons = [f"{role} {m}: {c['call']}" for role, m, c in
+               [("primary", p["measure"], primary)] + [("guard", m, g) for m, g in guards.items()]
+               if c["call"].startswith("no verdict")]
+    if not guards:
+        reasons.append("no guard: nothing shows what must not get worse")
+    if not _size(p.get("min_effect", 0)):
+        reasons.append("primary min_effect must be a number, 0 or more")
+    if broken or primary["call"] == "worse":
         verdict = "reject"
+    elif reasons:
+        verdict = "inconclusive"
+        reasons += [f"fort {f}: {x}" for f in lost for x in problems[f]]
+    elif primary["call"] == "better":
+        verdict = "keep"
     else:
         verdict = "no effect seen"
-    return {"arm": arm, "mark_h": mark, "slots": slots, "lost": lost, "primary": primary,
-            "guards": guards, "broken_guards": broken, "verdict": verdict}
+    return {"arm": arm, "mark_h": mark, "slots": slots, "lost": lost, "problems": problems, "primary": primary,
+            "guards": guards, "broken_guards": broken, "verdict": verdict, "reasons": reasons}
 
 
 def verdict_md(spec: dict, per_fort: dict, j: dict | None = None) -> str:
     j = j or judge(spec, per_fort)
     mark = j["mark_h"]
+    version = spec_death_version(spec)
     lines = [f"# Experiment {spec['id']}: {j['verdict'].upper()}", "",
              f"Rule written {spec['written']}. {spec.get('hypothesis', '')}".strip(), "",
              f"Arm **{j['arm']}** ({json.dumps(spec['arms'][j['arm']])}) against control, three forts each, "
-             f"read at {mark} h. A difference counts only outside the F6 range for the same measure and mark.",
-             f"Deaths classed by death_class version {spec_death_version(spec)}.", ""]
+             f"read at {mark} h.", RULE,
+             f"Deaths classed by death_class version {version}.", ""]
+    if j["reasons"]:
+        lines += ["Not measured:" if j["verdict"] == "reject" else "Why no verdict:"]
+        lines += [f"- {x}" for x in j["reasons"]] + [""]
     if j["lost"]:
-        lines += [f"Forts whose series ended early (counted, not chased): {', '.join(j['lost'])}.", ""]
-    lines += ["| measure | role | arm mean | control mean | diff | F6 range | p (exact, 20 splits) | call |",
+        lines += ["Forts whose evidence is not whole (their unknown measures are left out, never read as 0):"]
+        lines += [f"- {f}: {'; '.join(j['problems'][f])}" for f in j["lost"]] + [""]
+    lines += ["| measure | role | arm mean | control mean | diff | F6 range | p (one-sided, down / up) | call |",
               "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    names = list(measures_for(version))
     rows = [(spec["primary"]["measure"], "primary", j["primary"])] + [(m, "guard", g) for m, g in j["guards"].items()]
     for m, role, c in rows:
         lines.append(f"| {m} | {role} | {c.get('arm_mean', '-')} | {c.get('control_mean', '-')} | {c.get('diff', '-')} | "
-                     f"{c.get('noise', '-')} | {c.get('p', '-')} | {c['call']} |")
+                     f"{c.get('noise', '-')} | {c.get('p_lower', '-')} / {c.get('p_higher', '-')} | {c['call']} |")
     lines += ["", "Per fort at the mark:", "",
-              "| fort | arm | " + " | ".join(MEASURES) + " |", "| --- | --- | " + " | ".join("---" for _ in MEASURES) + " |"]
+              "| fort | arm | " + " | ".join(names) + " |", "| --- | --- | " + " | ".join("---" for _ in names) + " |"]
     for f in SLOTS:
         r = per_fort.get(f, {}).get(mark) or {}
-        lines.append(f"| {f} | {j['slots'][f]} | " + " | ".join(str(r.get(m, "-")) for m in MEASURES) + " |")
-    lines += ["", "3 against 3 can't reach p below 0.1: the F6 range, not p, decides."]
+        lines.append(f"| {f} | {j['slots'][f]} | " + " | ".join(str(r[m]) if r.get(m) is not None else "unknown" for m in names) + " |")
     return "\n".join(lines) + "\n"
 
 
@@ -636,7 +755,9 @@ def main(argv=None) -> int:
                     for f, p in _folders(a.folders).items()}
         if a.cmd == "noise":
             out = {"_death_class_version": version}
-            for m in MEASURES:
+            out["_problems"] = {f: {str(k): r["problems"] for k, r in marks.items() if r["problems"]}
+                                for f, marks in per_fort.items()}
+            for m in measures_for(version):
                 out[m] = {str(k): noise_floor({f: (r.get(k) or {}).get(m) for f, r in per_fort.items()})
                           for k in spec.get("marks_h") or []}
             text = json.dumps(out, indent=1)
