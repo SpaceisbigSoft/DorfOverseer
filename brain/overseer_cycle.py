@@ -156,6 +156,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             st = {}
         controls = {"halted": st.get("halted") is True, "decisions": st.get("decisions") or {}}
     state = get_state(bridge, tier)
+    from features.f_safety import stale_stop
+    if stale_stop(state, say):
+        return                  # (0.106) another bridge version's report: nothing at all is sent
     if controls.get("fps_low"):
         state["fps_low"] = controls["fps_low"]     # measured by the main loop (unattended)
     if isinstance(controls.get("fps_seen"), dict):

@@ -405,7 +405,7 @@ def _():
     a = [(X(r), r) for r in (death(T0 + timedelta(minutes=i), i) for i in range(4))]
     b = [(X(r), r) for r in (death(T0 + timedelta(minutes=i), 100 + i) for i in range(1))]
     cur = {"A": SI.deaths_of("A", [x for x in a]), "B": SI.deaths_of("B", [x for x in b])}
-    assert len(cur["A"]) == 4 and cur["A"][0][1] == "thirst", cur
+    assert len(cur["A"]) == 4 and cur["A"][0][1] == "thirst_inside", cur
     hs = SI.detect_deaths(cur, {"A": [], "B": []}, {"A": False, "B": False})
     by = {h["fort"]: h for h in hs}
     assert "A" in by and "B" not in by and by["A"]["extra"]["window"] == 4, hs

@@ -49,8 +49,12 @@ function Start-Missing {
         switch ($did) {
             'started' { $first = $false; Write-Host "  $($f.L) $($f.Preset): started" -ForegroundColor Green }
             'no folder' { Write-Host "  $($f.L): no folder $(Get-Folder $f)" -ForegroundColor Red }
+            'launch failed' { Write-Host "  $($f.L): Windows could not start it" -ForegroundColor Red }
             'old overseer still running' { Write-Host "  $($f.L): not started, its old overseer could not be ended (press K)" -ForegroundColor Red }
             default { Write-Host "  $($f.L): already $did" -ForegroundColor DarkGray }
+        }
+        if ($did -eq 'started' -and $StartNote) {
+            Write-Host "  $($f.L): WARNING: started without knowing that no old overseer of it still runs ($StartNote)" -ForegroundColor Red
         }
     }
     if ($PresetNote) { Write-Host "  $PresetNote" -ForegroundColor Red }
@@ -66,17 +70,26 @@ function Stop-All {
     $by = 'keepers window key S'
     # the owner-stop markers first, so the watchdog never starts one meanwhile
     foreach ($f in $Forts) { if (Test-Path (Get-Folder $f)) { Set-OwnerStop $f $by $why } }
+    # every fort, running or not: one that hands over (a fresh start) has no lock for a moment
+    $late = @()
     foreach ($f in $Forts) {
-        if (Test-Running $f) { Write-StopFile $f $by $why }
+        if (-not (Test-Path (Get-Folder $f))) { continue }
+        if (-not (Test-Running $f)) { $late += $f }
+        Write-StopFile $f $by $why
     }
+    # one just started takes its lock in the next seconds, and drops a stop file older than itself
+    $watch = (Get-Date).AddSeconds($(if ($late.Count) { 10 } else { 0 }))
     Write-Host ''
     Write-Host 'Asked every keeper to stop (each leaves its fort open). Waiting up to 90 s...' -ForegroundColor Yellow
     $until = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $until) {
         $left = @($Forts | Where-Object { Test-Running $_ })
-        if ($left.Count -eq 0) { break }
-        Write-Host ("  still running: " + (($left | ForEach-Object { $_.L }) -join ' ')) -ForegroundColor DarkGray
-        Start-Sleep -Seconds 5
+        if ($left.Count -eq 0 -and (Get-Date) -ge $watch) { break }
+        foreach ($f in @($late | Where-Object { Test-Running $_ })) {
+            if (-not (Test-Path -LiteralPath (Get-StopFile $f))) { Write-StopFile $f $by $why }
+        }
+        if ($left.Count) { Write-Host ("  still running: " + (($left | ForEach-Object { $_.L }) -join ' ')) -ForegroundColor DarkGray }
+        Start-Sleep -Seconds $(if ($left.Count) { 5 } else { 2 })
     }
     $left = @($Forts | Where-Object { Test-Running $_ })
     if ($left.Count -eq 0) { Write-Host 'Every keeper has stopped.' -ForegroundColor Green }
@@ -94,8 +107,8 @@ function Kill-Stuck {
     # a dead keeper's overseer counts too: it still acts on its fort
     $left = @($Forts | Where-Object { (Test-Running $_) -or @(Get-KeeperProcesses $_ $snap).Count -or
                                       @(Get-OverseerProcesses $_ $snap).Count })
-    if (-not $snap.Ok) { Write-Host 'Windows did not list the processes: only the locks were looked at.' -ForegroundColor Red }
-    if ($left.Count -eq 0) { Write-Host 'No keeper is running.' -ForegroundColor Green; Start-Sleep 2; return }
+    if (-not $snap.Ok) { Write-Host "Not every process could be seen ($($snap.Why)): a keeper or overseer may be missing here." -ForegroundColor Red }
+    if ($left.Count -eq 0) { Write-Host 'No keeper found running.' -ForegroundColor Green; Start-Sleep 2; return }
     $names = ($left | ForEach-Object { $_.L }) -join ' '
     Write-Host "Force-stop which fort? Running: $names. Its letter, or 0 for all of these (another key: none) " `
         -ForegroundColor Yellow -NoNewline
@@ -114,12 +127,12 @@ function Kill-Stuck {
     foreach ($f in $chosen) {
         $did = Stop-KeeperTree $f
         foreach ($x in $did.Lines) { Write-Host "  fort $($f.L): $x" -ForegroundColor Yellow }
-        if (-not $did.Known) {
-            Write-Host "  fort $($f.L): Windows did not list the processes: not known to be stopped, try K again" -ForegroundColor Red
+        if (Test-Running $f) {
+            Write-Host "  fort $($f.L): its keeper still runs (an old console keeper has no path to find it by: close its window; else try K again)" -ForegroundColor Red
+        } elseif (-not $did.Known) {
+            Write-Host "  fort $($f.L): its keeper is gone, but not known whether its overseer is ($($did.Why)): try K again" -ForegroundColor Red
         } elseif (-not $did.Clear) {
             Write-Host "  fort $($f.L): something of it still runs, try K again" -ForegroundColor Red
-        } elseif (Test-Running $f) {
-            Write-Host "  fort $($f.L): still running, but no process has its path (an old console keeper: close its window)" -ForegroundColor Red
         } else {
             Clear-StopFile $f
             Write-Host "  fort $($f.L): force-stopped" -ForegroundColor Green

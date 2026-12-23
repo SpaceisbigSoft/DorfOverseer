@@ -528,6 +528,10 @@ function act_slaughter_one(a)
     -- (R1 g6) for a strange mood (mood_unit, or mood = true): any spare tame
     -- animal (slaughter_pick_mood), young and the AI's kept ones included
     local for_mood = a.mood_unit ~= nil or a.mood == true
+    -- (0.105.152 moods) `big`: by what the body gives (lua/ai-mood-animals.lua); `force`: the
+    -- brain has waited days on a marked animal nobody butchers, another goes
+    local oka, A = pcall(function() return for_mood and a.big == true and reqscript('ai-mood-animals') or nil end)
+    A = oka and type(A) == 'table' and A.pick and A or nil
     -- (0.105.51) the cats and breeders the AI keeps: a list of ids now, no nickname (lua/ai-herd.lua)
     local okk, kept = pcall(function() return reqscript('ai-herd').kept_all() end)
     kept = okk and type(kept) == 'table' and kept or {}
@@ -537,7 +541,8 @@ function act_slaughter_one(a)
         local ok, fit, is_kept = pcall(function()
             if not dfhack.units.isAnimal(u) or not dfhack.units.isFortControlled(u) or dfhack.units.isDead(u) then return false end
             if u.flags2.slaughter then
-                if reach(u) then marked = marked + 1 else stuck = stuck + 1 end
+                if not reach(u) then stuck = stuck + 1
+                elseif not (A and (a.force == true or not A.worth_waiting(u))) then marked = marked + 1 end
                 return false
             end
             if not reach(u) then return false end
@@ -574,11 +579,11 @@ function act_slaughter_one(a)
             end
             table.insert(cands, {id = u.id, unit = u, race = race and race.creature_id or tostring(u.race),
                                  male = dfhack.units.isMale(u), female = female, born = born, adult = adult,
-                                 kept = is_kept == true})
+                                 kept = is_kept == true, size = A and A.size_of(u) or nil})
         end
     end
     if marked > 0 then return {ok = false, rejected = true, waiting = true, error = ('%d animal(s) already wait for the butcher'):format(marked)} end
-    local pick, race, n
+    local pick, race, n, tier, last_pair
     if for_mood then
         -- (X2, V4) the animals never taken that still breed (pets, war and
         -- hunting animals, named ones; not caged) count for the pairs
@@ -591,7 +596,11 @@ function act_slaughter_one(a)
                 table.insert(mates, mate_row(u))
             end)
         end
-        pick, race, n = slaughter_pick_mood(cands, mates)
+        if A then
+            pick, race, n, tier, last_pair = A.pick(cands, mates)
+        else
+            pick, race, n = slaughter_pick_mood(cands, mates)
+        end
         if not pick then
             return {ok = false, rejected = true, error = 'no tame animal to spare even for a strange mood (only pets, war or ' ..
                     'hunting animals, named or caged ones, or a kind\'s last breeding pair)'}
@@ -603,6 +612,7 @@ function act_slaughter_one(a)
     local out = {ok = true, race = race, of = n, unit_id = pick.id, dry_run = a.dry_run or nil,
                  oldest = a.oldest == true or nil, mood_unit = a.mood_unit,
                  young = (for_mood and not pick.adult) or nil, kept = (for_mood and pick.kept) or nil,
+                 tier = tier, last_pair = last_pair or nil,
                  stuck = stuck > 0 and stuck or nil}
     if a.dry_run then return out end
     pick.unit.flags2.slaughter = true

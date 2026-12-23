@@ -18,8 +18,9 @@ Seeded from the player's standing rules (handoff "standing rules" and the
 code that enforces each):
   never_kill_citizen   the insane are never killed (handoff, 24 Nov 22:36;
                        planner_insane), no kill order on any citizen: as
-                       ai-military-duty kill_target_ok, a berserk one or a
-                       citizen changed into a beast (a were) is DF's enemy
+                       ai-military-duty kill_target_ok, only a sane citizen
+                       changed into a beast (a were) is DF's enemy; (0.106)
+                       a berserk one never
   never_sealed_in      no gate shut or way walled that leaves no way to the
                        map edge, unless a live danger is present
                        (planner_way_out.live_cause / sealed)
@@ -194,25 +195,30 @@ def never_kill_citizen(action: dict, s: dict, memory) -> str | None:
         if isinstance(r, dict) and _int(r.get("id")) is not None:
             insane[r["id"]] = r
     citizens = {u.get("id") for u in _l(s.get("units")) if isinstance(u, dict)}
-    enemy = set()          # DF's enemy: a berserk one, one changed into a beast
+    enemy = set()          # DF's enemy: one changed into a beast
     for r in _l(_d(s.get("hazards")).get("berserk")):
         if isinstance(r, dict):
-            enemy.add(r.get("id"))
+            if r.get("changed"):
+                enemy.add(r.get("id"))
+            else:
+                insane.setdefault(r.get("id"), {"kind": "berserk"})
     for r in _l(_d(s.get("killers")).get("list")):
         if not isinstance(r, dict):
             continue
         if r.get("citizen"):
             citizens.add(r.get("id"))
-        if r.get("berserk") or r.get("changed"):
+        if r.get("berserk"):
+            insane.setdefault(r.get("id"), {"kind": "berserk"})
+        elif r.get("changed"):
             enemy.add(r.get("id"))
     for t in _threats(s):
         if t.get("transformed"):
             enemy.add(t.get("id"))
     for i in targets:
         r = insane.get(i)
-        if r is not None and str(r.get("mood") or r.get("kind") or "").lower() != "berserk" and i not in enemy:
+        if r is not None:
             return f"unit {i} is insane ({r.get('kind') or r.get('mood') or 'insane'}): the insane are never killed"
-        if (i in citizens or r is not None) and i not in enemy:
+        if i in citizens and i not in enemy:
             return f"unit {i} is a citizen: no kill order on the fort's own"
     return None
 

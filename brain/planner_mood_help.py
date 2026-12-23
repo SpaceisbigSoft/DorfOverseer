@@ -202,7 +202,8 @@ def silk_wanted(s: dict, cfg: dict | None = None) -> str:
                 return f"{m.get('name') or 'a dwarf'}'s mood waits on silk"
     su = _d(s.get("supplies"))
     ck = su.get("cloth_kinds")
-    want = int(cfg.get("reserve_silk_cloth") or 0)          # (0.105.51) silk on its own
+    from planner_mood_kit import kit_want
+    want = kit_want(s, cfg, "silk_cloth", int(cfg.get("reserve_silk_cloth") or 0))          # (0.105.51) silk on its own
     if isinstance(ck, dict) and want > 0:
         have = int(ck.get("silk") or 0)
         th = usable_thread(s, cfg)
@@ -265,10 +266,13 @@ def mood_shelter_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) 
 
 def free_items_sig(missing: list) -> str:
     """The counts a mood's free-items call depends on, as one string."""
+    import planner_mood_kit as MK
+    # (0.105.152 moods) not what is free: that count moves daily and the same refusal was asked for again
+    keys = ("forbidden", "forbidden_reach", "dump") + (() if MK.on() else ("reach",))
     bits = []
     for x in missing:
         av = _d(_d(x).get("avail"))
-        bits.append("/".join(str(int(av.get(k) or 0)) for k in ("forbidden", "forbidden_reach", "dump", "reach")))
+        bits.append("/".join(str(int(av.get(k) or 0)) for k in keys))
     return ";".join(bits)
 
 
@@ -302,12 +306,26 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
     (one a mood)."""
     if memory is None:
         return
+    import planner_mood_kit as MK
     a = _d(getattr(p, "action", None))
+    if MK.on() and getattr(p, "rule", "") == "mood" and not a.get("dry_run"):
+        # (0.105.152 moods) the best animal refused: not asked again till the herd changes; the
+        # trees marked for a mood: given time to fall
+        e, okay = MK.ext(memory), _d(r).get("ok") is True
+        if a.get("type") == "slaughter_one":
+            if okay:
+                e.pop("no_animal", None)
+                e.pop("marked_since", None)
+            elif _d(r).get("ok") is False and "no tame animal to spare" in str(_d(r).get("error") or ""):
+                e["no_animal"] = MK.herd_mark(state)
+        elif a.get("type") == "mood_fell" and (okay or _d(r).get("waiting")) and isinstance(now, int):
+            e.setdefault("fell", {})[str(a.get("unit_id"))] = now
     mh = dict(_d(getattr(memory, "mood_help", None)))
     if a.get("type") == "mood_free_items" and a.get("unit_id") is not None:
         uid = str(a["unit_id"])
         none = dict(_d(mh.get("free_none")))
-        if _d(r).get("ok") is not True and "nothing forbidden" in str(_d(r).get("error") or ""):
+        err = str(_d(r).get("error") or "")
+        if _d(r).get("ok") is not True and ("nothing forbidden" in err or (MK.on() and "left alone" in err)):
             for m in _l(_d(state.get("moods")).get("list")):
                 if isinstance(m, dict) and str(m.get("unit_id")) == uid:
                     none[uid] = free_items_sig([x for x in _l(m.get("missing")) if isinstance(x, dict)])
@@ -329,7 +347,7 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
             cap[str(a["mood_unit"])] = now if isinstance(now, int) else 0
             mh["cap_built"] = cap
     # (0.105.116 item27) a mood workshop placed as one building: coming (planner_moods.shop_placed)
-    if (getattr(p, "rule", "") in ("mood", "mood_reserve") and a.get("type") == "place_mood_shop"
+    if (getattr(p, "rule", "") in ("mood", "mood_reserve") and a.get("type") in ("place_mood_shop", "mood_place_shop")
             and _d(r).get("ok") is True and not a.get("dry_run") and isinstance(a.get("kind"), str)):
         sp = {k: v for k, v in _d(mh.get("shop_placed")).items()
               if isinstance(v, int) and isinstance(now, int) and 0 <= now - v < 40 * 1200}

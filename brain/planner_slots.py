@@ -298,10 +298,11 @@ def slots_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
 # slots an urgent level may take past the cap
 BRIDGE_NEED_KINDS = frozenset({"paper", "mood", "well", "drink", "meals"})
 BRIDGE_URGENT_EXTRA = 2
+WERE_EXTRA = 2                      # (0.106 weres) the bridge's slot test gives a were_cells level the same
 FREEING_TYPES = ("finish_project", "cancel_project", "park_project")
 
 
-def cap_full_pass(s: dict, proposals: list, notes: list) -> None:
+def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None) -> None:
     """(0.105.119 item39) A new level the bridge's cap would refuse ("already N
     unfinished building projects": D's reserve_storage 18 and bottleneck 11 in
     3.5 h, A's and D's homes_dig, cups_home, food_store, cloth) is not asked:
@@ -310,6 +311,9 @@ def cap_full_pass(s: dict, proposals: list, notes: list) -> None:
     it, a farm level 1, a small need in its own pool while that has room). Not
     while a level is finished, cancelled or parked this cycle (a slot frees),
     nor a crossbows Bowyer's level (its own rule), nor from an older report."""
+    from planner_core import PLANNER_CONFIG
+    from planner_moon import weres_on
+    cfg_on = weres_on(cfg if cfg is not None else PLANNER_CONFIG)
     pr = _d(s.get("projects"))
     cap = pr.get("max_open")
     if not isinstance(cap, int) or isinstance(cap, bool) or "error" in pr or "projects" in _d(s.get("_errors")):
@@ -327,6 +331,10 @@ def cap_full_pass(s: dict, proposals: list, notes: list) -> None:
         if need and need_slots_free(s) > 0:
             continue
         extra = BRIDGE_URGENT_EXTRA if a.get("urgent") is True else (1 if kind == "farms" else 0)
+        if kind == "were_cells" and cfg_on:
+            # (0.106 weres) a place of its own on top of the urgent ones (one were level at
+            # a time: were_cells_rule starts none while one is open). F, 5 Dec: 5 open of 2
+            extra += WERE_EXTRA
         if n_open >= cap + extra:
             proposals.remove(p)
             held.append(f"{p.rule} ({kind})")

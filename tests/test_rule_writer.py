@@ -71,7 +71,8 @@ def _():
     except PermissionError:
         pass
     ins = RW.instructions()
-    assert "deaths_insane_brawl" in ins and "keeps dwarves alive" in ins and "create units" in ins
+    assert "deaths_failed_mood" in ins and "deaths_insane_brawl" in RW.instructions(2)
+    assert "deaths_were" in ins and "keeps dwarves alive" in ins and "create units" in ins
 
 
 if __name__ == "__main__":

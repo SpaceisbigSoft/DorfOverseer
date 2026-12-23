@@ -365,12 +365,12 @@ function food_standing(o, dry_run)
     for _, n in ipairs(FOOD_STANDING) do allowed[n] = true end
     local ai = U.site_get(STANDING_KEY, {})
     local changed, plan = {}, {}
-    for name, v in pairs(orders) do
-        name = tostring(name):gsub('^standing_orders_', '')
+    for key, val in pairs(orders) do
+        local name = tostring(key):gsub('^standing_orders_', '')
         if not allowed[name] then
             return {ok = false, rejected = true, error = 'food_standing: not a butchering, tanning or cooking order: ' .. name}
         end
-        v = math.tointeger(tonumber(v))
+        local v = math.tointeger(tonumber(val))
         if v ~= 0 and v ~= 1 then return {ok = false, rejected = true, error = 'food_standing: ' .. name .. ' must be 0 or 1'} end
         local cur = read_standing(name)
         if cur == nil then return {ok = false, rejected = true, error = 'food_standing: the game has no order ' .. name} end

@@ -114,11 +114,15 @@ def moon_guard_rule(s: dict, cfg: dict, w: dict, enabled: bool, memory, proposal
     cells = {c.get("unit_id"): c for c in _l(w.get("cells")) if isinstance(c, dict)}
     wcfg = dict(cfg, moon_before_days=max(_c(cfg, "moon_before_days"), WERE_LEAD_PHASES))
     changes, phase = _l(w.get("changes")), w.get("moon_phase")
-    close = moon_change_close(changes, phase, wcfg)
+    from planner_moon import moon_state, weres_on      # (0.106 weres) by the formula
+    ms = moon_state(s, w) if weres_on(cfg) else None
+    if ms is not None and ms["phase"] is None:
+        ms = None
+    close = ms["close"] if ms else moon_change_close(changes, phase, wcfg)
     beast = [x for x in rows if x.get("changed")]
     from planner_military_weres import were_beasts
     loose = bool(beast) or bool(were_beasts(s))
-    past = (moon_clearly_past(changes, phase, wcfg) and not beast
+    past = ((ms["past"] if ms else moon_clearly_past(changes, phase, wcfg)) and not beast
             and not any(x.get("fighting") for x in rows))
     by_id = {x["id"]: x for x in rows}
     # the guards of cursed dwarves no longer on the list (dead, gone): called back
@@ -185,7 +189,13 @@ def moon_guard_rule(s: dict, cfg: dict, w: dict, enabled: bool, memory, proposal
             return not (cursed & {i for i in _l(q.get("member_ids")) if _int(i) is not None})
         pick = q0 if q0 is not None and ok(q0) else None
         if pick is None:
-            pick = next((q for q in squads if not q.get("ai_orders") and ok(q)), None)
+            free = [q for q in squads if not q.get("ai_orders") and ok(q)]
+            if weres_on(cfg):
+                # (0.106 weres) crossbows first, then the fully armed and armoured, the best
+                # covered first; never recruits or bare skin at the door (4 of F's 6 later cursed)
+                from planner_military_weres import guard_order
+                free = guard_order(s, free)
+            pick = next(iter(free), None)
         if pick is None:
             notes.append(f"{name}'s cell has no drawbridge and the change is close: no free squad to stand at it "
                          "(every free squad goes once the beast is out)")

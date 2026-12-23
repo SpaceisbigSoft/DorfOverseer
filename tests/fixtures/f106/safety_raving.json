@@ -1,0 +1,72 @@
+{
+ "date": {
+  "day": 1,
+  "month": "Granite",
+  "season": "spring",
+  "tick": 840,
+  "year": 251
+ },
+ "insane": {
+  "at_risk": [],
+  "at_risk_total": 0,
+  "list": [
+   {
+    "doors": 0,
+    "hazards": [],
+    "hunger": 36687,
+    "id": 17009,
+    "kind": "raving",
+    "locked": 0,
+    "mood": "Raving",
+    "name": "Udib Astgikut \"Sabredabblers\", Miner",
+    "place": "MeetingHall",
+    "thirst": 14506,
+    "water_tried": 101189534,
+    "watered": 1,
+    "watered_at": 101189534,
+    "x": 114,
+    "y": 165,
+    "z": 169
+   }
+  ],
+  "locks": 0,
+  "water_hunger": 65000,
+  "water_more": [],
+  "water_thirst": 40000
+ },
+ "hazards": {
+  "berserk": [],
+  "burning": [],
+  "wet": []
+ },
+ "killers": {
+  "cells": [],
+  "list": []
+ },
+ "civ_alert": false,
+ "military": {
+  "squads": [
+   {
+    "id": 182,
+    "name": "",
+    "members": 8,
+    "power": {
+     "armed": 3,
+     "armored": 0,
+     "coverage": 0.0,
+     "melee_power": 4.8,
+     "power": 4.8,
+     "ranged": 0,
+     "ranged_power": 0.0,
+     "skill": 0.1,
+     "weapons": {
+      "copper": 2
+     }
+    },
+    "routine": "Staggered training",
+    "ai_orders": 0,
+    "kill_ids": null
+   }
+  ]
+ }
+}
