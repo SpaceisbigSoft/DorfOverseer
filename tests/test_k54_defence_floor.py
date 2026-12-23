@@ -50,6 +50,8 @@ def fort(mil=-100, adults=40, threats=None, squads=None) -> dict:
     return normalize(s)
 
 
+# (0.106) size 60,000: a body of ten dwarves, strength 10 (a real goblin is ~6,000 and scores about 3):
+# kept here for the round numbers the cases are built on
 def goblin(i, reach=False):
     return {"id": 9000 + i, "name": "goblin", "invader": True, "size": 60000, "can_reach_dwarves": reach,
             "pos": {"x": 1, "y": 1, "z": 1}}

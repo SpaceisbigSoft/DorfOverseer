@@ -394,7 +394,7 @@ def _():
     sq = [squad(1), squad(2)]
     both = [("squad_orders", 1), ("squad_orders", 2)]
     # B's Len Karaura: a visitor turned killer in the halls, no word of where in his row
-    len_k = {"id": 80, "name": "Len Karaura, Human Axeman", "turned": True, "visitor": True, "size": 70000,
+    len_k = {"id": 80, "name": "Len Karaura, Human Axeman", "turned": True, "visitor": True, "size": 7000,
              "can_reach_dwarves": True, "distance_to_nearest_dwarf": 1, "layer": "upper_levels"}
     for sec in ({"squads": {}, "outside": []}, {"error": "x"}, None):
         s = fort(sq, [len_k])
@@ -485,6 +485,25 @@ def _():
         s, m.ext = ok
         MU.muster_filter(s, m, CFG, props, [])
         assert kinds(props) == [("squad_orders", 1)] and props[0].rule == "wild_hunt", kinds(props)
+
+
+@test("the strength scale, on the 5 Dec run's squad fights: 6,000 for DWARF_SIZE would refuse won fights and hide from a dozen goblins")
+def _():
+    import planner_military_threats as PT
+    fights = json.loads((ROOT / "tests" / "fixtures" / "f106" / "fights.json").read_text(encoding="utf-8"))["fights"]
+
+    def odds(f):
+        return f["power"] / PT.threat_power({"size": f["size"], "kinds": ["SemiMegabeast"] if f["semi"] else []})
+    won = [f for f in fights if f["killed"]]
+    assert len(won) >= 40 and all(odds(f) >= 1.0 for f in won), [f for f in won if odds(f) < 1.0]
+    goblin, army = {"size": 6000}, 105                  # F's whole army, 254 autumn: 61 soldiers
+    assert 30 * PT.threat_power(goblin) <= army
+    old = PT.DWARF_SIZE
+    PT.DWARF_SIZE = 6000
+    try:
+        assert [f for f in won if odds(f) < 1.0] and 11 * PT.threat_power(goblin) > army
+    finally:
+        PT.DWARF_SIZE = old
 
 
 # --- the game's side -------------------------------------------------------------------------

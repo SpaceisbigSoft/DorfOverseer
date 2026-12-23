@@ -74,7 +74,7 @@ def beast(reach=True, i=7000):
 
 
 def goblins(n=6, reach=True):
-    return [{"id": 9000 + i, "name": "goblin", "invader": True, "kinds": ["Goblin"], "size": 60000,
+    return [{"id": 9000 + i, "name": "goblin", "invader": True, "kinds": ["Goblin"], "size": 6000,
              "can_reach_dwarves": reach} for i in range(n)]
 
 

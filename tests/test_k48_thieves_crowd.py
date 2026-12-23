@@ -72,7 +72,7 @@ def attacks(props, uid):
 
 # E's row (journal 08:13:58, 21 Slate 255): Om Konlihiñer, the spearman who killed the mechanic
 OM = {"id": 13479, "name": "Om Konlihiñer \"Oilbaked\", Human Spearman", "can_reach_dwarves": True,
-      "great_danger": False, "invader": True, "animal": None, "layer": "upper_levels", "size": 70000,
+      "great_danger": False, "invader": True, "animal": None, "layer": "upper_levels", "size": 7000,
       "pos": {"x": 164, "y": 168, "z": 162}, "distance_to_nearest_dwarf": 1, "levels_from_nearest_dwarf": 0}
 
 
@@ -144,7 +144,7 @@ def _():
       "the thief with it")
 def _():
     poet = {"id": 777, "name": "èrith Rîsenåm, Olon's Eye Poet", "can_reach_dwarves": None, "invader": False,
-            "great_danger": False, "kinds": ["NightCreature"], "layer": "upper_levels", "size": 70000,
+            "great_danger": False, "kinds": ["NightCreature"], "layer": "upper_levels", "size": 7000,
             "distance_to_nearest_dwarf": 30, "levels_from_nearest_dwarf": 0}
     s = fort([dict(OM, thief="thief"), poet])
     # (r34b) a hostile night creature out of the deep layers whose reach DF can't deny is
@@ -156,7 +156,7 @@ def _():
     assert reachable_threats(s, {}, CFG) == [], reachable_threats(s, {}, CFG)
     # a siege held off at the gates still keeps the thief in the defence
     gob = {"id": 900, "name": "goblin", "can_reach_dwarves": False, "invader": True, "great_danger": False,
-           "layer": "surface", "size": 60000, "distance_to_nearest_dwarf": 40, "levels_from_nearest_dwarf": 3}
+           "layer": "surface", "size": 6000, "distance_to_nearest_dwarf": 40, "levels_from_nearest_dwarf": 3}
     assert reachable_threats(fort([dict(OM, thief="thief"), gob]), {}, CFG) == [13479]
 
 
@@ -221,7 +221,7 @@ def _():
 @test("3b a crowded thief among several enemies (the defence's targets) is left out of the defence's order")
 def _():
     gob = {"id": 900, "name": "goblin", "can_reach_dwarves": True, "invader": True, "great_danger": False,
-           "layer": "surface", "size": 60000, "distance_to_nearest_dwarf": 5, "levels_from_nearest_dwarf": 0}
+           "layer": "surface", "size": 6000, "distance_to_nearest_dwarf": 5, "levels_from_nearest_dwarf": 0}
     s = fort([dict(OM, thief="thief", crowd=9, location="INN_TAVERN"), gob, dict(gob, id=901), dict(gob, id=902)],
              squads=[sq(181), sq(182)])
     props, _ = plan(s, Memory())
