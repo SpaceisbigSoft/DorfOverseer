@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
+from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
 from planner_gear_arms import book_release, readiness
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -36,6 +37,7 @@ CONFIG = {
     "gear_tools_cooldown_ticks": 14 * TICKS_PER_DAY,
     "gear_barracks_cooldown_ticks": 7 * TICKS_PER_DAY,
     "gear_barracks_bad_days": 56,      # a barracks the bridge refused, left alone this long
+    **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
 }
 
 # the report names a soldier by his profession: these are never green
@@ -206,6 +208,7 @@ FEATURE = {
     "themes": {"arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
                "gear_mode": "arm and armour the soldiers"},
+    "note_cycle": note_danger,
     "record": record,
     "journal": journal,
 }

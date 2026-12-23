@@ -8627,7 +8627,7 @@ def _():
     more = soldiers_wanted(s, 28, PLANNER_CONFIG)
     assert more > base and more <= round(28 * 0.3) + base, (base, more)
     s["settings"]["traits"] = {}
-    assert soldiers_wanted(s, 12, PLANNER_CONFIG) == round(12 * 0.1)   # under 15 citizens: as before
+    assert soldiers_wanted(s, 12, {**PLANNER_CONFIG, "gear_guard_soldiers": 0}) == round(12 * 0.1)   # under 15 citizens: as before (the small fort's guard: test_1062_draft)
     props = []
     worst = [{"id": 5, "name": "Erush", "stress": "miserable", "squad": True, "unmet": ["MartialTraining"]},
              {"id": 6, "name": "Adil", "stress": "miserable", "squad": True, "unmet": ["EatGoodMeal"]}]
