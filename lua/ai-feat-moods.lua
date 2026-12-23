@@ -9,9 +9,9 @@
 --   section mood_stock (cached STOCK_TICKS):
 --     {bars, pig_iron, plant, silk, yarn (whole cloths), leather, logs, bones,
 --      shells, wool, rough, cut, blocks, glass, hides: each free, whole, in the
---      dwarves' walk, no trader's, hospital's or struck-off item, counted to
+--      dwarves' walk, no trader's or hospital's item, counted to
 --      STOCK_ENOUGH; far = {logs = n, ...}: usable but out of the walk;
---      struck: items struck off; clocks = {["unit id"] = ticks left};
+--      clocks = {["unit id"] = ticks left};
 --      trees = {near, marked}: trees in reach (counted to 20) while logs are
 --      short; rush: jobs that would feed a mood and aren't done first;
 --      careful: the counting's switch; error}
@@ -26,7 +26,6 @@ local U = reqscript('ai-util')
 
 STOCK_TICKS = 300
 STOCK_ENOUGH = 100
-LOGS_SHORT = 8                -- trees are looked at only under this many logs in reach
 TREES_ENOUGH = 20
 FELL_MAX = 5
 DANGER_TILES = 25
@@ -92,23 +91,19 @@ function count_stock(out)
     local mood = M()
     local group = fort_group()
     if not group then error('no citizen stands anywhere walkable') end
-    local struck = mood.careful() and mood.struck_items() or {}
     for _, k in ipairs(COUNTERS) do out[k] = 0 end
     out.far = {}
     for _, row in ipairs(LISTS) do
         for _, it in ipairs(df.global.world.items.other[row[1]]) do
             if row[3] and out[row[3]] >= STOCK_ENOUGH then break end
             local k = row[2](it, mood)
-            if k and out[k] < STOCK_ENOUGH and not struck[it.id] and mood.item_standing(it) == 'free' then
+            if k and out[k] < STOCK_ENOUGH and mood.item_standing(it) == 'free' then
                 local n = row[1] == 'CORPSEPIECE' and 1 or it:getStackSize()
                 if group_at(it) == group then out[k] = out[k] + n
                 else out.far[k] = (out.far[k] or 0) + n end
             end
         end
     end
-    local n = 0
-    for _ in pairs(struck) do n = n + 1 end
-    out.struck = n
     return group
 end
 
@@ -145,7 +140,7 @@ function trees_in_reach(group, fresh, stop)
     return out
 end
 
--- near the gates first while the civilians' surface work is kept there
+-- only near the gates while the civilians' surface work is kept there
 local function near_gates()
     local ok, b = pcall(function()
         local N = reqscript('ai-near-gates')
@@ -153,10 +148,18 @@ local function near_gates()
             if x.name == N.BURROW_NAME and #x.units > 0 then return x end
         end
     end)
-    return ok and b or nil
+    return ok and b or nil, ok
+end
+
+local function alarm_down()
+    local ok, idx = pcall(function() return df.global.plotinfo.alerts.civ_alert_idx end)
+    return ok and idx == 0
 end
 
 function act_fell(a)
+    if not alarm_down() then
+        return {ok = false, rejected = true, error = 'mood_fell: the alarm is up (or could not be read): no tree outside'}
+    end
     local limit = math.floor(math.max(1, math.min(FELL_MAX, tonumber(a.limit) or 3)))
     local group = fort_group()
     if not group then return {ok = false, rejected = true, error = 'mood_fell: no citizen stands anywhere walkable'} end
@@ -176,22 +179,25 @@ function act_fell(a)
             if x then break end
         end
     end
-    local b = near_gates()
+    local b, read = near_gates()
+    if not read then return {ok = false, rejected = true, error = 'mood_fell: the burrows could not be read'} end
     local rows = {}
     for _, t in ipairs(trees) do
-        local out = 0
+        local kept = true                -- surface work kept near the gates: no tree farther out
         if b then
             local oki, inside = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(t.x, t.y, t.z))
-            out = oki and inside and 0 or 1
+            kept = oki and inside == true
         end
-        table.insert(rows, {t = t, out = out, d = math.abs(t.x - x) + math.abs(t.y - y) + 3 * math.abs(t.z - z)})
+        if kept then table.insert(rows, {t = t, d = math.abs(t.x - x) + math.abs(t.y - y) + 3 * math.abs(t.z - z)}) end
     end
     table.sort(rows, function(p, q)
-        if p.out ~= q.out then return p.out < q.out end
         if p.d ~= q.d then return p.d < q.d end
         if p.t.x ~= q.t.x then return p.t.x < q.t.x end
         return p.t.y < q.t.y
     end)
+    if #rows == 0 then
+        return {ok = false, rejected = true, error = 'no tree in reach near the gates, where the surface work is kept'}
+    end
     local marked, standing, at = 0, 0, nil
     for i = 1, math.min(limit, #rows) do
         local t = rows[i].t
@@ -311,7 +317,7 @@ function stock_report()
         local ok, group = pcall(count_stock, out)
         if not ok then
             out = {error = tostring(group):sub(1, 160)}          -- unknown, never "none"
-        elseif out.logs < LOGS_SHORT then
+        else
             local okt, trees = pcall(trees_in_reach, group, false, TREES_ENOUGH)
             if okt then
                 local m = 0
