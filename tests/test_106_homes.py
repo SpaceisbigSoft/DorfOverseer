@@ -71,7 +71,8 @@ def level(phase="furnish", beds=32, waiting=None, dorm=False, **kw) -> dict:
 def _():
     features.load()
     assert "homes" in features.FEATURES, features.ERRORS
-    assert all(PLANNER_CONFIG[k] == v for k, v in pc.CONFIG.items() if k != "homes_citizens_only")
+    assert all(PLANNER_CONFIG[k] == v for k, v in pc.CONFIG.items())
+    assert PLANNER_CONFIG["homes_on"] and PLANNER_CONFIG["homes_citizens_only"], "on in every fort by default"
 
 
 @test("B, winter 253 to summer 254: the next level is asked while the open one waits for cabinets and doors; the old code never")
@@ -99,6 +100,12 @@ def _():
     unread = level()
     del unread["furnish"]
     assert not asked(unread)
+    for f in ({}, {"waiting": {"Bed": None}}, {"waiting": {"Bed": 4}}):
+        bad = level(furnish=f)
+        if f.get("waiting", {}).get("Bed"):
+            bad["summary"], bad["furniture"] = {}, {}
+        assert not asked(bad), f
+    assert not homes(dict(base, projects={})), "a partial projects section is unread"
 
 
 @test("many roomless for 28 days: the level goes past the slots' cap (urgent); not before; a save loaded back starts the count again")
@@ -189,7 +196,8 @@ def _():
     assert more_temple(s, {"piety": 0}, CFG) is None
     s["locations"]["list"] = [e for e in s["locations"]["list"] if e["id"] != 5]
     p, _n = temple(s)
-    assert len(p) == 1 and p[0].action == {"type": "start_project", "kind": "temple", "size": "shrine", "by_need": "prayer"}
+    assert len(p) == 1 and p[0].action == {"type": "start_project", "kind": "temple", "size": "shrine", "by_need": "prayer",
+                                              "asked": {"badly": 19, "temples": 1}}
     p, _n = temple(b("254-summer"))
     assert len(p) == 1 and p[0].action["deity_hf"] == 533 and "Furgig" in p[0].reason, p
     assert temple(b("254-summer"), cfg=OFF)[0] == []
@@ -199,19 +207,52 @@ def _():
     assert temple(s)[0] == []
 
 
-@test("prayer: a half-year between temples; two that changed nothing end it for two years; one that helped goes on")
+@test("prayer: a temple is judged half a year after it OPENS; two that changed nothing end it; a helpful one, one given up, an older save")
 def _():
-    s, m = b("254-summer"), Memory()
-    note_cycle(s, m, CFG)
-    act = temple(s, m)[0][0].action
-    record([(Proposal("homes_temple", act, "x", 5), {"ok": True, "project_id": 70})], s, m)
-    assert m.ext["homes"]["temple"] == {"at": abs_tick(s), "badly": 19, "tries": 1}
-    assert temple(days(s, 100), m)[0] == [] and temple(days(s, 170), m)[0]
-    m.ext["homes"]["temple"]["tries"] = 2
-    p, notes = temple(days(s, 170), m)
-    assert p == [] and "not the place" in notes[0]
-    m.ext["homes"]["temple"]["badly"] = 40
-    assert temple(days(s, 170), m)[0]
+    def with_(s, n, badly=19, building=False, extra=False):
+        s = days(s, n)
+        s["needs"]["needs"]["PrayOrMeditate"]["badly"] = badly
+        if building:
+            s["projects"]["open"].append({"id": 70, "kind": "temple", "phase": "dig"})
+        if extra:
+            s["locations"]["list"].append({"id": 9, "type": "TEMPLE", "flags": [], "deity_hf": 533})
+        return s
+
+    def step(s, m):
+        note_cycle(s, m, CFG)
+        return temple(s, m)
+
+    def start(tries=0):
+        s, m = b("254-summer"), Memory()
+        note_cycle(s, m, CFG)
+        if tries:
+            m.ext["homes"]["temple"] = {"at": 1, "tries": tries, "judged": abs_tick(s)}
+        act = temple(s, m)[0][0].action
+        record([(Proposal("homes_temple", act, "x", 5), {"ok": True, "project_id": 70})], s, m)
+        return s, m
+    s, m = start()
+    t = lambda: m.ext["homes"]["temple"]  # noqa: E731
+    assert (t()["id"], t()["badly"], t()["tries"]) == (70, 19, 0)
+    assert step(with_(s, 200, building=True), m)[0] == [] and "opened" not in t(), "200 days of digging prove nothing"
+    assert step(with_(s, 201, extra=True), m)[0] == [] and t()["opened"]
+    assert step(with_(s, 360, extra=True), m)[0] == [] and "judged" not in t()
+    assert step(with_(s, 370, extra=True), m)[0] and t()["tries"] == 1
+    s, m = start(tries=1)
+    step(with_(s, 1, extra=True), m)
+    p, notes = step(with_(s, 170, extra=True), m)
+    assert p == [] and t()["tries"] == 2 and "not the place" in notes[0]
+    s, m = start(tries=1)
+    step(with_(s, 1, extra=True), m)
+    step(with_(s, 170, badly=12, extra=True), m)
+    assert t()["tries"] == 0
+    s, m = start()                                       # given up unbuilt
+    step(with_(s, 1), m)
+    assert "gone" in t()
+    step(with_(s, 9), m)
+    assert "temple" not in m.ext["homes"]
+    s, m = start()                                       # an older save
+    step(with_(s, -5), m)
+    assert "temple" not in m.ext["homes"]
 
 
 def access(s, cfg=CFG, m=None):
@@ -220,28 +261,89 @@ def access(s, cfg=CFG, m=None):
     return [x.action for x in p]
 
 
-@test("citizens only: tavern, temple and library shut to visitors in an ordinary fort and a welcoming one; never the hospital; yours stays yours")
+BOTH, RESIDENTS = ["VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"], ["NON_CITIZENS_ALLOWED"]
+NO_RULE = dict(CFG, homes_citizens_only=False)
+
+
+def fort(outsiders, *flags) -> dict:
+    kinds = ("INN_TAVERN", "TEMPLE", "LIBRARY", "HOSPITAL")
+    flags = flags or (BOTH,) * 4
+    s = b("254-summer")
+    return {"date": s["date"], "settings": {"traits": {"outsiders": outsiders}},
+            "locations": {"list": [{"id": i, "type": k, "flags": list(f)} for i, (k, f) in enumerate(zip(kinds, flags))]}}
+
+
+@test("citizens only: no visitors and no residents in tavern, temple, library, in every fort (a War-hold's too); never the hospital; yours stays")
 def _():
-    def fort(outsiders):
-        flags = ["VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"]
-        return {"date": b("254-summer")["date"], "settings": {"traits": {"outsiders": outsiders}},
-                "locations": {"list": [{"id": i, "type": t, "flags": list(flags)} for i, t in
-                                       enumerate(("INN_TAVERN", "TEMPLE", "LIBRARY", "HOSPITAL"))]}}
-    on_ = dict(CFG, homes_citizens_only=True)
-    for o in (0, 100):
-        got = access(fort(o), on_)
-        assert len(got) == 1 and got[0]["ids"] == [0, 1, 2] and got[0]["visitors"] is False, got
-        assert access(fort(o), dict(on_, homes_on=False)) == [], "as before: open"
+    for o in (0, 100, -80):
+        got = access(fort(o))
+        assert len(got) == 1 and got[0]["ids"] == [0, 1, 2], got
+        assert got[0]["visitors"] is False and got[0]["non_citizens"] is False
+    assert access(fort(0), dict(CFG, homes_on=False)) == [] == access(fort(0), NO_RULE), "as before: open"
+    assert "non_citizens" not in access(fort(-80), NO_RULE)[0], "a closed fort as before: residents welcome"
+    assert access(fort(0, RESIDENTS, [], [], BOTH))[0]["ids"] == [0], "residents alone are shut out too"
     m = mem()
     m.locations_yours = [0]
-    assert access(fort(0), on_, m)[0]["ids"] == [1, 2]
-    m = mem()
-    m.locations_closed = [0, 1, 2]
-    shut = fort(0)
-    for e in shut["locations"]["list"]:
-        e["flags"] = ["NON_CITIZENS_ALLOWED"]
-    assert access(shut, on_, m) == [], "shut by the AI: not opened again"
-    assert access(shut, dict(on_, homes_citizens_only=False), m)[0]["visitors"] is True
+    assert access(fort(0), m=m)[0]["ids"] == [1, 2]
+
+
+@test("citizens only switched off: each location lets in exactly whom it did; residents let in again by you: yours")
+def _():
+    from planner_visitors import note_locations
+
+    def shut_all():
+        m, s = Memory(), fort(0, BOTH, RESIDENTS, [], BOTH)
+        note_cycle(s, m, CFG)
+        a = access(s, m=m)[0]
+        assert a["ids"] == [0, 1]
+        record([(Proposal("location_access", a, "x", 6),
+                 {"ok": True, "changed": [0, 1], "was": {"0": [True, True], "1": [False, True]}})], s, m)
+        assert m.ext["homes"]["access"] == {"0": [True, True], "1": [False, True]} and m.locations_closed == [0, 1]
+        return m
+    m, shut = shut_all(), days(fort(0, [], [], [], BOTH), 10)
+    note_locations(shut, m, CFG)
+    assert access(shut, m=m) == []
+    a = access(shut, NO_RULE, m)[0]
+    assert (a["ids"], a["visitors"], a["non_citizens"]) == ([0], True, True), a
+    half = days(fort(0, BOTH, [], [], BOTH), 10)
+    note_locations(half, m, NO_RULE)
+    a = access(half, NO_RULE, m)[0]
+    assert (a["ids"], a["visitors"], a["non_citizens"]) == ([1], False, True), a
+    done = days(fort(0, BOTH, RESIDENTS, [], BOTH), 20)
+    note_locations(done, m, NO_RULE)
+    assert access(done, NO_RULE, m) == [] and m.ext["homes"]["access"] == {} and m.locations_closed == []
+    m = shut_all()
+    note_locations(days(fort(0, RESIDENTS, [], [], BOTH), 10), m, CFG)
+    assert m.locations_yours == [0] and "0" not in m.ext["homes"]["access"]
+
+
+@test("lua location_access: both bits cleared, the ones before told; without non_citizens as before")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    src = (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
+    i = src.index("function act_location_access")
+    lua.globals().SRC = src[i:src.index("\nend\n", i) + 5]
+    act, tav, res = lua.execute("""
+      local tav = {id = 4, flags = {VISITORS_ALLOWED = true, NON_CITIZENS_ALLOWED = true}, getType = function() return 2 end}
+      local res = {id = 5, flags = {VISITORS_ALLOWED = false, NON_CITIZENS_ALLOWED = true}, getType = function() return 2 end}
+      local hos = {id = 6, flags = {VISITORS_ALLOWED = true, NON_CITIZENS_ALLOWED = true}, getType = function() return 1 end}
+      df = {abstract_building_type = {'HOSPITAL', 'INN_TAVERN'}}
+      dfhack = {world = {getCurrentSite = function() return {buildings = {tav, res, hos}} end}}
+      reject = function(w) return {ok = false, error = w} end
+      whole_number = math.tointeger
+      load(SRC)()
+      return act_location_access, tav.flags, res.flags""")
+    ids = lua.table(4, 5, 6)
+    r = act(lua.table(ids=ids, visitors=False, non_citizens=False, dry_run=True))
+    assert r.ok and tav.VISITORS_ALLOWED and list(r.changed.values()) == [4, 5]
+    r = act(lua.table(ids=ids, visitors=False, non_citizens=False))
+    assert not (tav.VISITORS_ALLOWED or tav.NON_CITIZENS_ALLOWED or res.NON_CITIZENS_ALLOWED)
+    assert list(r.was["4"].values()) == [True, True] and list(r.was["5"].values()) == [False, True]
+    assert not act(lua.table(ids=ids, visitors=False, non_citizens="x")).ok
+    r = act(lua.table(ids=ids, visitors=True))
+    assert r.ok and r.was is None and tav.VISITORS_ALLOWED and tav.NON_CITIZENS_ALLOWED is False
 
 
 @test("clothes: B, 53 barefoot, 9 cloth: shoes are ordered (the old code wanted 10); no more bags sewn while many lack clothes")
@@ -307,7 +409,7 @@ def _():
     assert not [x for x in p if x.action["type"] == "squad_release"], "the old code keeps him in"
     assert danger(s) == [17011] and danger(s, cfg=OFF) == []
     for k, v in (("civ_alert", True), ("civ_alert", None), ("others_on_map", {"threats_that_can_reach_dwarves": 1}),
-                 ("others_on_map", None), ("military", {"soldiers": 3}), ("military", {})):
+                 ("others_on_map", None), ("others_on_map", {}), ("military", {"soldiers": 3}), ("military", {})):
         assert danger(dict(s, **{k: v})) == [], (k, v)
     calm = copy.deepcopy(s)
     calm["needs"]["stressed"] = [dict(x, longterm=9000) for x in s["needs"]["stressed"] if x["stress"] != "miserable"]
@@ -348,6 +450,23 @@ def _():
     assert len([x for x in select(p, dict(s, orders=[]), m, CFG)[0] if x.rule == "stress_care"]) == 3
 
 
+@test("several stress releases in a cycle never leave under three soldiers")
+def _():
+    rows = [{"id": i, "name": f"D{i}", "stress": "miserable", "bedroom": True, "squad": True, "unmet": []}
+            for i in range(1, 4)]
+    s = {"date": b("254-summer")["date"], "needs": {"stressed": rows}, "dwarves": {"total": 90}, "buildings": {},
+         "settings": {}, "noble_rooms": {}, "others_on_map": {"threats_that_can_reach_dwarves": 0}}
+
+    def out(n):
+        p: list = []
+        PS._stress_cases(dict(s, military={"soldiers": n}), CFG, rows, p, Memory())
+        return [x.action["unit_id"] for x in p if x.action["type"] == "squad_release"]
+    assert out(4) == [1] and out(5) == [1, 2] and out(40) == [1, 2, 3] and out(None) == [1]
+    p = [Proposal("stress_care", {"type": "squad_release", "unit_id": 9}, "x", 3)]
+    pc.danger_release(dict(s, military={"soldiers": 4}, civ_alert=False), Memory(), CFG, p)
+    assert len(p) == 1
+
+
 @test("chronic tantrum cases after the worst: off their posts too")
 def _():
     import planner_tantrums as T
@@ -360,6 +479,9 @@ def _():
         T._chronic_rule(s, cfg, p, [], Memory())
         return [x.action["unit_id"] for x in p if x.rule == "chronic_posts"]
     assert down(CFG) == [1, 2, 3] and down(OFF) == [1]
+    for r in rows[:3]:
+        r["posts"] = []
+    assert down(CFG) == [4, 5], "those with nothing to do for them take no place"
 
 
 @test("the journal: one line in 28 days with the roomless, the clothes, the prayer and the two worst thoughts")
@@ -374,10 +496,13 @@ def _():
 LUA = r"""
 local units, squads, removed = {}, {}, {}
 local env = setmetatable({}, {__index = _G})
-env.df = {unit = {find = function(i) return units[i] end}, squad = {find = function(i) return squads[i] end}}
+LIVE = {alarm = 0, reach = 0}
+env.reqscript = function(n) assert(n == 'ai-bridge') return {get_others_on_map = function() return {threats_that_can_reach_dwarves = LIVE.reach} end} end
+env.df = {global = {plotinfo = {alerts = setmetatable({}, {__index = function() return LIVE.alarm end})}}, unit = {find = function(i) return units[i] end}, squad = {find = function(i) return squads[i] end}}
 env.dfhack = {df2utf = function(s) return s end,
   military = {removeFromSquad = function(i) removed[#removed + 1] = i return true end},
   units = {isCitizen = function(u) return u.citizen ~= false end, getReadableName = function(u) return 'U' .. u.id end,
+           isAdult = function(u) return not u.child end, isSane = function(u) return not u.mad end,
            getStressCategory = function(u) if u.cat == nil then error('unread') end return u.cat end,
            getCitizens = function() local o = {} for _, u in pairs(units) do o[#o + 1] = u end return o end}}
 local function add(id, cat, lt, pos, sq)
@@ -402,6 +527,17 @@ def _():
     def act(i, dry=False):
         r = env.FEATURE.actions.stress_release(lua.table(unit_id=i, dry_run=dry))
         return bool(r.ok), r.error
+    live = lua.globals().LIVE
+    for k, v, why in (("alarm", 1, "alarm is up"), ("alarm", None, "alarm could not"), ("reach", 1, "can reach"),
+                      ("reach", None, "could not be read")):
+        old = live[k]
+        live[k] = v
+        assert why in (act(1)[1] or ""), (k, v, act(1))
+        live[k] = old
+    for k in ("mad", "child"):
+        units[1][k] = True
+        assert "sane adult" in act(1)[1]
+        units[1][k] = None
     assert act(1, True) == (True, None) and len(removed) == 0
     assert act(1)[0] and act(3)[0] and list(removed.values()) == [1, 3]
     for i, why in ((2, "not near breaking"), (9, "not near breaking"), (4, "leader"), (7, "could not be read"),

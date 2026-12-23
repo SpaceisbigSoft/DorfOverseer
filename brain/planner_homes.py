@@ -132,7 +132,7 @@ def _homes_rules(s: dict, cfg: dict, traits: dict, proposals: list, notes: list)
     open_kinds = {_d(p).get("kind") for p in _l(_d(s.get("projects")).get("open"))}
     # (0.106 homes) an open level blocks the next only while dug or short of beds, and
     # a dormitory (beds, no rooms) never (planner_comfort; B: 233 days for cabinets)
-    from planner_comfort import bedrooms_block, on
+    from planner_comfort import bedrooms_block, on, projects_read
     next_level = on(cfg, "homes_next_level")
     digging = any(p.action.get("type") == "start_project" and p.action.get("kind") == "bedrooms"
                   and not (next_level and p.action.get("dormitory")) for p in proposals)
@@ -140,6 +140,8 @@ def _homes_rules(s: dict, cfg: dict, traits: dict, proposals: list, notes: list)
     # ((0.104.168, review) not when the projects section failed: an open
     # bedrooms level would go unseen and a second one start)
     projects_ok = "projects" not in _d(s.get("_errors")) and "error" not in _d(s.get("projects"))
+    if next_level:
+        projects_ok = projects_read(s)      # (0.106 homes) a partial section is unread
     if short > 0 and projects_ok and not blocked and not digging:
         rooms = min(32, short + cfg["min_spare_beds"])
         proposals.append(Proposal("homes_dig", {"type": "start_project", "kind": "bedrooms", "rooms": rooms,

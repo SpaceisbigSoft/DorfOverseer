@@ -31,23 +31,25 @@ def _order(s, ctx, proposals, notes):
 def _record(action, reply, memory, now):
     if reply.get("ok") is not True or action.get("dry_run"):
         return
-    book = memory.ext["homes"]
-    if action.get("type") == "stress_release" and action.get("unit_id") is not None:
-        # never drafted again until content (planner_training's own list)
-        if not isinstance(getattr(memory, "never_draft", None), dict):
-            memory.never_draft = {}
-        memory.never_draft[str(action["unit_id"])] = {"at": now}
-    elif action.get("type") == "start_project" and action.get("by_need") == "prayer":
-        last, badly = book.get("temple") or {}, book.get("pray_badly") or 0
-        helped = badly <= float(PLANNER_CONFIG["homes_temple_better"]) * (last.get("badly") or 0)
-        book["temple"] = {"at": now, "badly": badly, "tries": 1 if helped else (last.get("tries") or 0) + 1}
+    book, kind = memory.ext["homes"], action.get("type")
+    if kind == "stress_release" and action.get("unit_id") is not None:
+        # not drafted again until content: written by the list's owner, as for its own releases
+        from planner_core import Proposal
+        from planner_training import note_training
+        note_training(Proposal("stress_care", {"type": "squad_release", "unit_id": action["unit_id"]}, "", 3),
+                      reply, memory, now)
+    elif kind == "start_project" and action.get("by_need") == "prayer":
+        asked, last = action.get("asked") or {}, book.get("temple") or {}
+        tries = last.get("tries") if (last.get("at") or 0) <= now else 0
+        book["temple"] = {"at": now, "id": reply.get("project_id"), "n": asked.get("temples"),
+                          "badly": asked.get("badly"), "tries": tries or 0}
+    elif kind == "location_access":
+        pc.record_access(action, reply, book)
 
 
 def _note(s, memory, cfg):
     pc.note_homes(s, memory, cfg)
-    n = ((s.get("needs") or {}).get("needs") or {}).get("PrayOrMeditate") or {}
-    if isinstance(n.get("badly"), int):
-        memory.ext["homes"]["pray_badly"] = n["badly"]
+    pc.note_temple(s, memory, cfg)
 
 
 def _journal(s, memory):

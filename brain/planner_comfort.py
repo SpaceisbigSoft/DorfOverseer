@@ -35,7 +35,7 @@ from planner_core import (Proposal, TICKS_PER_DAY, _has_shop, _real_locations, _
                           player_rules, queued, stone_short, stuck_hold_days)
 
 __all__ = ["CONFIG", "on", "level_beds", "bedrooms_block", "note_homes", "urgent_homes", "furniture_early",
-           "furniture_order", "temple_by_need", "slab_rule", "bags_wait", "clothes_short", "danger_rows",
+           "furniture_order", "note_temple", "temple_by_need", "release_room", "leaving", "projects_read", "access_book", "record_access", "slab_rule", "bags_wait", "clothes_short", "danger_rows",
            "danger_release", "chronic_more", "journal_line"]
 
 CONFIG = {
@@ -55,7 +55,7 @@ CONFIG = {
     "homes_temple_share": 0.1,
     "homes_temple_god_min": 8,         # unmet worshippers of a god without a temple for a shrine of its own
     "homes_temples_max": 5,
-    "homes_temple_gap_days": 168,
+    "homes_temple_gap_days": 168,      # from its opening until it is judged, and the next may come
     "homes_temple_better": 0.8,        # badly missing prayer down to this share: the last one helped
     "homes_temple_stop_days": 672,     # two that didn't help: none for this long
     # clothes and ghosts
@@ -102,7 +102,7 @@ def _dorm(p: dict) -> bool:
     return _d(p.get("summary")).get("dormitory") is True or _d(p.get("action")).get("dormitory") is True
 
 
-def _projects_read(s: dict) -> bool:
+def projects_read(s: dict) -> bool:
     return ("projects" not in _d(s.get("_errors")) and isinstance(s.get("projects"), dict)
             and "error" not in s["projects"] and isinstance(s["projects"].get("open"), list))
 
@@ -126,7 +126,10 @@ def bedrooms_block(s: dict, cfg: dict) -> str | None:
         fur = p.get("furnish")
         if p.get("phase") != "furnish" or not isinstance(fur, dict):
             return f"the bedrooms level {p.get('id')} is still dug"
-        missing, beds = _n(_d(fur.get("waiting")).get("Bed")), level_beds(p)
+        waiting = fur.get("waiting")
+        missing, beds = waiting.get("Bed", 0) if isinstance(waiting, dict) else None, level_beds(p)
+        if not _num(missing):
+            return f"what the bedrooms level {p.get('id')} waits for is unread"
         if missing and (beds <= 0 or missing > beds * float(cfg["homes_beds_missing_share"])):
             return f"the bedrooms level {p.get('id')} waits for {missing} of its {beds} beds"
     return None
@@ -167,7 +170,7 @@ def urgent_homes(s: dict, memory, cfg: dict, proposals: list) -> None:
 def furniture_early(s: dict, cfg: dict, proposals: list) -> None:
     """Beds and doors for a bedrooms level that is still dug, less what is in
     store and ordered (B: the doors were ordered 140 days after the beds)."""
-    if not on(cfg, "homes_furniture") or not _projects_read(s) or "orders" in _d(s.get("_errors")):
+    if not on(cfg, "homes_furniture") or not projects_read(s) or "orders" in _d(s.get("_errors")):
         return
     su, st, b = _d(s.get("supplies")), _d(s.get("stocks")), _d(s.get("buildings"))
     due, need = [], {"Bed": 0, "Door": 0}
@@ -229,8 +232,42 @@ def furniture_order(s: dict, cfg: dict, proposals: list) -> None:
 
 # --- prayer -----------------------------------------------------------------------------
 
+def note_temple(s: dict, memory, cfg: dict) -> None:
+    """The last temple raised for prayer: {at, id, n (temples then), badly, tries, opened,
+    judged}. It is judged homes_temple_gap_days after it opened, by how many still badly
+    miss prayer; one given up unbuilt is forgotten."""
+    book, now = memory.ext.setdefault("homes", {}), abs_tick(s)
+    t = book.get("temple")
+    if not isinstance(t, dict):
+        return
+    if any(_num(t.get(k)) and t[k] > now for k in ("at", "opened", "gone", "judged")) or not _num(t.get("at")):
+        book.pop("temple")                      # an older save loaded
+        return
+    if _num(t.get("judged")):
+        return
+    if not _num(t.get("opened")):
+        loc = _d(s.get("locations"))
+        if not projects_read(s) or "locations" in _d(s.get("_errors")) or not isinstance(loc.get("list"), list):
+            return
+        if any(p.get("kind") == "temple" and (p.get("id") == t.get("id") or t.get("id") is None) for p in _open(s)):
+            t.pop("gone", None)
+            return
+        if _real_locations(_d(loc.get("count")), "TEMPLE", memory, _l(loc["list"])) > _n(t.get("n")):
+            t["opened"] = now
+        elif now - t.setdefault("gone", now) >= 7 * TICKS_PER_DAY:      # (the locations are read every 2 days)
+            if _n(t.get("tries")):
+                book["temple"] = {"at": t["at"], "tries": t["tries"], "judged": now}
+            else:
+                book.pop("temple")
+        return
+    badly = _d(_d(_d(s.get("needs")).get("needs")).get("PrayOrMeditate")).get("badly")
+    if _num(badly) and now - t["opened"] >= int(cfg["homes_temple_gap_days"]) * TICKS_PER_DAY:
+        better = badly <= float(cfg["homes_temple_better"]) * _n(t.get("badly"))
+        t.update(judged=now, tries=0 if better else _n(t.get("tries")) + 1)
+
+
 def temple_by_need(s: dict, memory, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
-    if not on(cfg, "homes_temple") or not _projects_read(s):
+    if not on(cfg, "homes_temple") or not projects_read(s):
         return
     errs, nd, loc = _d(s.get("_errors")), _d(s.get("needs")), _d(s.get("locations"))
     if {"needs", "locations"} & set(errs) or "error" in nd or not isinstance(loc.get("list"), list):
@@ -249,15 +286,12 @@ def temple_by_need(s: dict, memory, cfg: dict, citizens: int, proposals: list, n
     if real < 1 or real >= int(cfg["homes_temples_max"]):
         return                                  # the first one is the ladder's (or the urgent shrine)
     now, last = abs_tick(s), _d(_d(memory.ext.get("homes")).get("temple"))
-    at = last.get("at")
-    if _num(at) and at <= now:
-        days = (now - at) // TICKS_PER_DAY
-        if days < int(cfg["homes_temple_gap_days"]):
-            return
-        if (_n(last.get("tries")) >= 2 and badly > float(cfg["homes_temple_better"]) * _n(last.get("badly"))
-                and days < int(cfg["homes_temple_stop_days"])):
+    if last:
+        if not _num(last.get("judged")):
+            return                              # being built, or not used for long enough yet (note_temple)
+        if _n(last.get("tries")) >= 2 and now - last["judged"] < int(cfg["homes_temple_stop_days"]) * TICKS_PER_DAY:
             notes.append(f"{badly} citizens badly miss prayer, and the last {last['tries']} temples raised for it "
-                         f"changed little (it was {last.get('badly')}): they lack the time, not the place")
+                         "changed little: they lack the time, not the place")
             return
     try:
         import learning
@@ -265,7 +299,8 @@ def temple_by_need(s: dict, memory, cfg: dict, citizens: int, proposals: list, n
             return
     except Exception:  # noqa: BLE001  (an odd memory: not held)
         pass
-    act = {"type": "start_project", "kind": "temple", "size": "shrine", "by_need": "prayer"}
+    act = {"type": "start_project", "kind": "temple", "size": "shrine", "by_need": "prayer",
+           "asked": {"badly": badly, "temples": real}}
     if real < 2:
         why = "the one temple can't hold them all: a second, to every god"
     else:
@@ -279,6 +314,28 @@ def temple_by_need(s: dict, memory, cfg: dict, citizens: int, proposals: list, n
         act["deity_hf"] = ids[god]
         why = f"{n} of them pray to {god}, who has no temple here: a small shrine"
     proposals.append(Proposal("homes_temple", act, f"{badly} citizens badly miss prayer with {real} temple(s): {why}", 5))
+
+
+# --- citizens only ------------------------------------------------------------------------
+
+def access_book(memory) -> dict:
+    """{location id: [visitors, non-citizens]}: what each location the AI made
+    citizens-only let in before (planner_visitors restores exactly that)."""
+    return _d(_d(_d(getattr(memory, "ext", None)).get("homes")).get("access"))
+
+
+def record_access(action: dict, reply: dict, book: dict) -> None:
+    """A citizens-only close: the bits as the bridge read them just before, the first
+    time (`was`; `ours`: ids the AI had closed to visitors already, so open before).
+    note_locations forgets them (restored, or yours)."""
+    acc = book.setdefault("access", {})
+    changed = [i for i in _l(reply.get("changed")) if _num(i)]
+    if action.get("visitors") is False and action.get("non_citizens") is False:
+        was, ours = _d(reply.get("was")), set(_l(action.get("ours")))
+        for i in changed:
+            w = _l(was.get(str(i)))
+            if str(i) not in acc and len(w) == 2:
+                acc[str(i)] = [bool(w[0]) or i in ours, bool(w[1])]
 
 
 # --- clothes and ghosts -----------------------------------------------------------------
@@ -357,6 +414,21 @@ def danger_rows(s: dict, cfg: dict) -> list:
     return sorted(out, key=lambda x: (x["stress"] != "miserable", -_n(x.get("longterm")), x["id"]))
 
 
+LEAVING = ("squad_release", "stress_release", "squad_trim")
+
+
+def leaving(proposals: list) -> int:
+    """Soldiers this cycle's proposals already take out of the squads."""
+    ids = {p.action.get("unit_id") for p in proposals if p.action.get("type") in LEAVING[:2]}
+    return len(ids) + sum(_n(p.action.get("count")) for p in proposals if p.action.get("type") == "squad_trim")
+
+
+def release_room(s: dict, cfg: dict, proposals: list) -> bool:
+    """One more soldier can go and three (guard_min_soldiers) still stand; unread: no."""
+    have = _d(s.get("military")).get("soldiers")
+    return _num(have) and have - leaving(proposals) - 1 >= max(3, int(cfg.get("guard_min_soldiers", 3)))
+
+
 def danger_release(s: dict, memory, cfg: dict, proposals: list) -> None:
     """One soldier a day out of the squad before the tantrum, whatever they long for:
     B's Obok, very unhappy and "longing to fight", stayed a soldier while his long-term
@@ -368,10 +440,9 @@ def danger_release(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     around = s.get("others_on_map")
     if (not isinstance(around, dict) or "error" in around or around.get("threats_that_can_reach_dwarves")
-            or s.get("civ_alert") is not False):
+            or not _num(around.get("threats_that_can_reach_dwarves")) or s.get("civ_alert") is not False):
         return
-    have = _d(s.get("military")).get("soldiers")
-    if not _num(have) or have - 1 < int(cfg.get("guard_min_soldiers", 3)):
+    if not release_room(s, cfg, proposals):
         return
     going = {p.action.get("unit_id") for p in proposals
              if p.action.get("type") in ("squad_release", "squad_swap", "stress_release")}
@@ -394,7 +465,11 @@ def chronic_more(s: dict, cfg: dict, cases: list, proposals: list) -> None:
         return
     from planner_core import game_day
     from planner_tantrums import chronic_need_actions
-    for r in cases[1:int(cfg["homes_stress_cases"])]:
+    left = int(cfg["homes_stress_cases"]) - 1      # of those something can be done for
+    for r in cases[1:]:
+        if left <= 0:
+            return
+        before = len(proposals)
         head = f"{r.get('name') or r['id']} threw {_n(r.get('year'))} tantrums this year"
         if _l(r.get("posts")) or _l(r.get("medical")):
             proposals.append(Proposal("chronic_posts", {"type": "tantrum_step_down", "unit_id": r["id"],
@@ -406,6 +481,7 @@ def chronic_more(s: dict, cfg: dict, cases: list, proposals: list) -> None:
         if acts:
             need, action, words, is_order = acts[game_day(s) % len(acts)]
             proposals.append(Proposal("chronic_care", action, f"{head} and misses {need}: {words}", 3, is_order))
+        left -= len(proposals) > before
 
 
 # --- the journal ------------------------------------------------------------------------

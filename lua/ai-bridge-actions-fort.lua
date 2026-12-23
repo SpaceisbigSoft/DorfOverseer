@@ -250,9 +250,14 @@ end
 
 -- (0.105.12) Who may come into a location (DF's location screen): visitors
 -- allowed or not, at the fort's own site only, never a hospital
+-- (0.106 homes) non_citizens (optional): residents too, DF's "citizens only";
+-- `was` = {[id] = {visitors, non-citizens}} as they stood just before
 function act_location_access(a)
     if type(a.visitors) ~= 'boolean' or type(a.ids) ~= 'table' then
         return reject('location_access needs ids and visitors true|false')
+    end
+    if a.non_citizens ~= nil and type(a.non_citizens) ~= 'boolean' then
+        return reject('location_access: non_citizens is true or false')
     end
     local want = {}
     for _, v in ipairs(a.ids) do
@@ -267,10 +272,17 @@ function act_location_access(a)
         if want[b.id] then
             local t = df.abstract_building_type[b:getType()]
             if t ~= 'HOSPITAL' then
-                local okf, cur = pcall(function() return b.flags.VISITORS_ALLOWED end)
-                if okf and cur ~= a.visitors then
-                    if not a.dry_run then b.flags.VISITORS_ALLOWED = a.visitors end
+                local okf, cur, non = pcall(function() return b.flags.VISITORS_ALLOWED, b.flags.NON_CITIZENS_ALLOWED end)
+                if okf and (cur ~= a.visitors or (a.non_citizens ~= nil and non ~= a.non_citizens)) then
+                    if not a.dry_run then
+                        b.flags.VISITORS_ALLOWED = a.visitors
+                        if a.non_citizens ~= nil then b.flags.NON_CITIZENS_ALLOWED = a.non_citizens end
+                    end
                     table.insert(out.changed, b.id)
+                    if a.non_citizens ~= nil then
+                        out.was = out.was or {}
+                        out.was[tostring(b.id)] = {cur, non}
+                    end
                 end
             end
         end

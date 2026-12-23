@@ -446,7 +446,7 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
     # unhappy whose stress has built for years count as in crisis too
     lt_min = int(cfg.get("insane_risk_longterm", 50000))
     worst = [x for x in worst if not x.get("child") and x.get("id") not in skip]
-    from planner_comfort import on
+    from planner_comfort import leaving, on, release_room
     if on(cfg, "homes_stress"):      # (0.106 homes) long-term stress counts sooner (B's worst: 22,040)
         lt_min = min(lt_min, int(cfg["homes_risk_longterm"]))
 
@@ -502,7 +502,10 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
         # training squad; the rest, once released, are never drafted again
         # (planner_training: memory.never_draft)
         if (x.get("squad") and not x.get("leader") and quiet and player_rules(s)["fill_squads"]
-                and not longs_to_train(x)):
+                and not longs_to_train(x)
+                # (0.106 homes) several a cycle: never under three soldiers together (the first
+                # alone is the never list's to judge, guard_in_every_fort)
+                and (not leaving(proposals) or release_room(s, cfg, proposals))):
             proposals.append(p)
             return x["id"]
         into = stress_train(s, cfg, x, memory)
