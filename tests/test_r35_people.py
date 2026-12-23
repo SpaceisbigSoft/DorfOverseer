@@ -48,10 +48,24 @@ def unclaimed(s, days=3, skill="MECHANICS"):
     return m
 
 
-@test("mood unclaimed for days: another of its workshop is built (urgent), no 'is one free and reachable?'")
+@test("mood unclaimed for days: another is placed on free floor; none free: a level (urgent), no 'is one free and reachable?'")
 def _():
+    # (0.105.152 moods) placed first, whatever the cap or a level under way (dug in about the mood's
+    # whole 40 days); the level only once the bridge found no free floor
+    from planner_core import Proposal, abs_tick, refusal_key
+    place = {"type": "place_mood_shop", "kind": "Mechanics"}
+
+    def placed(s, m):
+        return place in [p.action for p in by_rule(plan(s, m)[0], "mood")]
+
+    def no_floor(s, days=3):
+        m = unclaimed(s, days=days)
+        m.refusals[refusal_key(Proposal("mood", place, "", 0))] = {
+            "n": 1, "until": abs_tick(s) + 5 * 1200, "why": "no free 3x3 of roofed floor in the fort"}
+        return m
     s = fort()
-    props, notes = plan(s, unclaimed(s))
+    assert placed(s, unclaimed(s)) and not placed(s, no_floor(s))
+    props, notes = plan(s, no_floor(s))
     b = [p for p in by_rule(props, "mood") if p.action.get("type") == "start_project"]
     assert b and b[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Mechanics"],
                                  "urgent": True, "mood": True}, [p.action for p in props]   # (R1 g6) no slot taken
@@ -60,17 +74,20 @@ def _():
     s2 = fort()
     s2["projects"]["open"] = [{"id": 3, "kind": "workshops", "phase": "dig",
                                "summary": {"workshops": ["Mechanics"]}}]   # (0.105.36) a level with its kind
-    props, notes = plan(s2, unclaimed(s2))
+    assert placed(s2, unclaimed(s2))
+    props, notes = plan(s2, no_floor(s2))
     assert not [p for p in by_rule(props, "mood") if p.action.get("type") == "start_project"]
     assert any("Kib" in n and "already being built" in n for n in notes), notes
     # at the AI's cap for the kind: said, not asked of the player
     s3 = fort()
     s3["buildings"]["workshops"]["Mechanics"] = 40
-    props, notes = plan(s3, unclaimed(s3))
+    assert placed(s3, unclaimed(s3))
+    props, notes = plan(s3, no_floor(s3))
     assert not [p for p in by_rule(props, "mood") if p.action.get("type") == "start_project"]
     assert any("Kib" in n and "cap" in n and not n.startswith(NEEDS) for n in notes), notes
     # day 1: not yet
     s4 = fort()
+    assert not placed(s4, unclaimed(s4, days=1))
     props, _ = plan(s4, unclaimed(s4, days=1))
     assert not [p for p in by_rule(props, "mood") if p.action.get("type") == "start_project"]
 
