@@ -254,6 +254,37 @@ def _():
     assert go(1) == ([], []) and "Loom" not in m.ext["benches"]["want"]
 
 
+@test("a still whose level starts are spent (5, none seen built) is placed on free floor through select(), "
+      "not proposed as a level that select() holds for ever")
+def _():
+    from planner_core import shop_count
+    from planner_select import select
+    s = state("B-253-winter")
+    s["projects"]["open"] = []
+    s["buildings"]["workshops"]["Masons"] = 9
+    have = shop_count(s["buildings"], "Still")
+    m = Memory()
+    m.ext = {}
+    F.note_cycle(s, m, CFG)
+    later(s, 60)
+    m.shops_started, m.shops_seen, m.shops_retried = {"Still": 2}, {"Still": have}, {"Still": 3}
+    for _i in range(3):                    # its ordinary starts before didn't put the other way off
+        F.record({"type": "start_project", "kind": "workshops", "shops": ["Still"]}, {"ok": True}, m, 0)
+    F.note_cycle(s, m, CFG)
+
+    def go():
+        ps, notes = [], []
+        PI._bottleneck_rule(s, CFG, s["dwarves"]["total"], ps, m)
+        assert any("Still" in (p.action.get("shops") or []) for p in ps), ps                       # the level is still proposed first
+        F._overdue(s, SimpleNamespace(cfg=CFG, memory=m), ps, notes)
+        return select(ps, s, m, CFG)[0]
+    out = go()
+    assert [p.action for p in out if p.action["type"] == "place_mood_shop"] == [
+        {"type": "place_mood_shop", "kind": "Still"}], out
+    F.record(out[0].action, {"ok": False, "error": "no floor"}, m, 0)       # refused: paced as before
+    assert not [p for p in go() if p.action["type"] == "place_mood_shop"]
+
+
 @test("nothing is asked for ever: every report, each ask built the next month, comes to rest within the caps")
 def _():
     for name in RAW:
