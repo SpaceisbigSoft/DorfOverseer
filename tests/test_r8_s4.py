@@ -151,7 +151,8 @@ def _top_locals(src: str) -> set[str]:
 def _():
     texts = {n: text(n) for n in FAMILY}
     family = set().union(*(_top_locals(t) for t in texts.values()))
-    assert len(family) == 27, sorted(family)            # the one file's 26 file-scope locals; (0.105.116) STAIR_SHAPE, the cistern's stair distance (place part only)
+    # (0.107.4) no_verdict, chamber_people (place part only)
+    assert len(family) == 29, sorted(family)            # the one file's 26 file-scope locals; (0.105.116) STAIR_SHAPE, the cistern's stair distance (place part only)
     for n, t in texts.items():
         mine = _top_locals(t)
         code = [_strip(l) for l in t.split("\n")]

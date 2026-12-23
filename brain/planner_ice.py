@@ -94,7 +94,7 @@ def _water_zone_rows(f: dict) -> list:
 def far_water(s: dict, cfg: dict) -> dict | None:
     """(0.107.1) The ponds and streams under the sky past the fort's own water
     traffic (60 tiles round its middle): {x, y, levels, radius}, None when there is
-    none. B, 26 Obsidian y253: a woodcutter drowned in a pond 75 tiles from the gate
+    none (a water that begins nearer and may reach past them counts). B, 26 Obsidian y253: a woodcutter drowned in a pond 75 tiles from the gate
     as the ice went; the nearest water of that map is 63 tiles off, so no tile of any
     had ever been restricted there. The bridge takes a radius up to 120."""
     if not cfg.get("safety_ice_far_on", True):
@@ -111,7 +111,10 @@ def far_water(s: dict, cfg: dict) -> dict | None:
             continue
         if not (isinstance(n.get("x"), int) and isinstance(n.get("y"), int)) or b["z2"] < mid["z_high"] - 12:
             continue
-        if WATER_TRAFFIC_RADIUS < max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])) <= FAR_RADIUS:
+        # (0.107.4) or its nearest tile is within the 60 and it is long enough to reach past them (a brook
+        # 40 tiles off runs on across the map; the survey gives no extent, only how many tiles)
+        d, tiles = max(abs(n["x"] - mid["x"]), abs(n["y"] - mid["y"])), b.get("tiles")
+        if d <= FAR_RADIUS and (d > WATER_TRAFFIC_RADIUS or not isinstance(tiles, int) or d + tiles > WATER_TRAFFIC_RADIUS):
             levels.add(b["z2"])
     return {"x": mid["x"], "y": mid["y"], "levels": sorted(levels, reverse=True), "radius": FAR_RADIUS} if levels else None
 

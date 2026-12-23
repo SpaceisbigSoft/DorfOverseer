@@ -47,7 +47,7 @@ from planner_core import (AGENDA_THEMES, EMERGENCY, NO_COOLDOWN, STEER_PROTECTED
                           abs_tick, ask_player)
 
 __all__ = ["WAY_OUT_RULES", "sealed", "way_out", "live_cause", "_way_out_rule", "note_way_out",
-           "note_way_out_cycle", "leave_open", "LEAVE_ACTION"]
+           "note_way_out_cycle", "leave_open", "shut_in_by_enemies", "LEAVE_ACTION"]
 
 # (0.105.47, J16) a life on each (the messenger, a squad, the fort's trade): no
 # action limit, no refusal back-off, never held by the strategist; the rule
@@ -104,6 +104,22 @@ def live_cause(s: dict, cfg: dict, memory=None) -> tuple[str, bool]:
         return "", False
     soft = why.startswith("the civilian alert") or why.startswith("the alarm") or why.startswith("danger unknown")
     return why, not soft
+
+
+def shut_in_by_enemies(s: dict, cfg: dict, memory=None) -> str:
+    """(0.107.4) What enemy holds the fort shut in, "" when none does: behind its shut
+    gates "no threat can reach the dwarves" reads as peace, and a way into the caverns
+    dug then is a second front with nowhere to go. Walk map unread: only an enemy in
+    sight counts (a siege, invaders held off), not a mere alarm."""
+    on = sealed(s)
+    if on is False:
+        return ""
+    from planner_core_threats import held_off_threats
+    off = held_off_threats(s)
+    if off:
+        return f"{len(off)} enemies are held off outside the gates"
+    why, hard = live_cause(s, cfg, memory)
+    return why if hard or on else ""
 
 
 def _ai_entrances(wo: dict) -> list:

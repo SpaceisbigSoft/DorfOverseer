@@ -103,8 +103,10 @@ function well_safety_call(name, ...)
         local WS = reqscript('ai-well-safety')
         return WS[name](table.unpack(args, 1, args.n))
     end)
-    if ok then return r end
-    return nil
+    -- (0.107.4) the second value: was it asked at all? A gate that must have its
+    -- answer (place_gate, column_block) takes no answer as a no
+    if ok then return r, true end
+    return nil, false
 end
 
 -- (0.105.47) Does tile (x, y, z) of a bottom-up shaft wait undesignated (a
@@ -398,6 +400,20 @@ end
 
 -- (item28) A citizen standing in a winter cistern's chamber (or on the well's
 -- tile): {x, y, z} or nil. The well and its pond zone wait for them to come out.
+-- (0.107.4) residents and the insane too (citizen_positions leaves both out: the
+-- water would drown them all the same). A read that throws goes to the caller.
+local function chamber_people()
+    local out = {}
+    for _, c in ipairs(citizen_positions()) do table.insert(out, c) end
+    if dfhack.units and dfhack.units.getCitizens then
+        for _, u in ipairs(dfhack.units.getCitizens(false, true)) do
+            local x, y, z = dfhack.units.getPosition(u)
+            if x then table.insert(out, {x = x, y = y, z = z}) end
+        end
+    end
+    return out
+end
+
 function filled_well_occupant(p)
     local b = type(p) == 'table' and type(p.chamber_box) == 'table' and p.chamber_box or nil
     if not b and type(p) == 'table' and type(p.chamber) == 'table' then
@@ -405,7 +421,7 @@ function filled_well_occupant(p)
         b = {x1 = a.x - 2, y1 = a.y - 2, x2 = a.x + 2, y2 = a.y + 2, z = p.z - 1}
     end
     if not b then return nil end
-    for _, c in ipairs(citizen_positions()) do
+    for _, c in ipairs(chamber_people()) do
         if c.x >= b.x1 and c.x <= b.x2 and c.y >= b.y1 and c.y <= b.y2 and (c.z == b.z or c.z == b.z + 1)
                 and (c.z == b.z or (c.x == (b.x1 + b.x2) // 2 and c.y == (b.y1 + b.y2) // 2)) then
             return {x = c.x, y = c.y, z = c.z}
@@ -469,6 +485,14 @@ function filled_well_stop_old()
     return n
 end
 
+-- (0.107.4) no verdict (ai-well-safety not loaded, or it threw) is no permission to
+-- dig into a cavern: nil when place_gate answered, else the refusal.
+local function no_verdict(gate, asked)
+    if asked and type(gate) == 'table' then return nil end
+    return {ok = false, rejected = true, no_verdict = true,
+            error = 'the cavern well\'s safety check could not run (ai-well-safety): no cavern well is dug without it'}
+end
+
 function place_well(params, now, dry_run)
     OFFSET = elevation_offset()
     local data = load_projects()
@@ -497,16 +521,18 @@ function place_well(params, now, dry_run)
         -- (0.105.47) one cavern well at a time, none for a while after one was
         -- given up, and a site given up WELL_SITE_TRIES times kept free
         -- (ai-well-safety place_gate; E placed 13 in 6 hours, 11 dead)
-        local gate = well_safety_call('place_gate', data, params, now, 'active')
-        if type(gate) == 'table' and gate.reject then return gate.reject end
+        local gate, asked = well_safety_call('place_gate', data, params, now, 'active')
+        local refuse = no_verdict(gate, asked) or gate.reject
+        if refuse then return refuse end
         -- (0.105.24) a cavern well given up because the game wouldn't place
         -- the well over its dug shaft (C, F) is taken up again first, with a
         -- floor dug beside the shaft's top: no second shaft into the cavern
         local okr, rv = pcall(revive_cavern_well, data, pri, dry_run)
         if okr and rv then return rv end
-        gate = well_safety_call('place_gate', data, params, now)
-        if type(gate) == 'table' and gate.reject then return gate.reject end
-        for _, a in ipairs(type(gate) == 'table' and type(gate.reserved) == 'table' and gate.reserved or {}) do
+        gate, asked = well_safety_call('place_gate', data, params, now)
+        refuse = no_verdict(gate, asked) or gate.reject
+        if refuse then return refuse end
+        for _, a in ipairs(type(gate.reserved) == 'table' and gate.reserved or {}) do
             table.insert(reserved, a)
         end
         -- (0.105.4 review) a "no spot" kept since the last survey: not searched again
@@ -722,7 +748,6 @@ function place_well(params, now, dry_run)
     }
     p.summary.filled = spot.filled         -- (r2 h2) the winter cistern
     p.fill_first = spot.filled and params.fill_first == true or nil       -- (0.107.2 y2)
-    if spot.filled and params.replace == true then where.stopped = filled_well_stop_old() end
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
     if not save_projects(data) then
@@ -731,6 +756,8 @@ function place_well(params, now, dry_run)
         undo_well_cells(p)
         return {ok = false, error = 'could not save the project with the fort, so it was undone'}
     end
+    -- (0.107.4) only once the new one is saved (was before: a failed save left the fort with neither)
+    if spot.filled and params.replace == true then where.stopped = filled_well_stop_old() end
     where.ok, where.project_id = true, p.id
     return where
 end
