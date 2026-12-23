@@ -191,7 +191,9 @@ def _way_out_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         e = ents[0]
         pcs = [p for p in _l(wo.get("shut_by")) if isinstance(p, dict) and p.get("entrance") == e and p.get("ai")]
         what = ", ".join(_piece_words(p) for p in pcs[:3]) or "its gate"
-        act = {"type": "way_out_open", "id": e}
+        from planner_gates_open import with_spot            # (0.105.153) the number and the spot
+        act = with_spot({"type": "way_out_open", "id": e},
+                        next((x for x in _l(_d(s.get("entrances")).get("entrances")) if _d(x).get("id") == e), {}), cfg)
         # (0.105.48 round 2, A5 #11) the first try left a bridge to a dwarf's
         # pull; a later one pulls at once (the queued pull taken away first):
         # nobody may come to the lever (cut off, the civilians burrowed)
