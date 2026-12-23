@@ -80,6 +80,21 @@ def _():
     assert [n for n in names if n not in sd.ARGS] == ["brand_new_thing"]
 
 
+@test("(hooks) the feature files' own dry_ok names are run too, without arguments when no builder is written")
+def _():
+    import tempfile
+    with tempfile.TemporaryDirectory() as d:
+        (Path(d) / "ai-feat-x.lua").write_text("FEATURE = {\n  dry_ok = {'x_a', -- 'x_no'\n    'x_b'},\n}\n", encoding="utf-8")
+        assert sd.feature_dry_ok(Path(d)) == ["x_a", "x_b"]
+    names = sd.feature_dry_ok()
+    assert not set(names) & set(sd.dry_ok_actions()), "a feature's action the catalog has already"
+    real, sd.feature_dry_ok = sd.feature_dry_ok, lambda: ["x_a"]
+    try:
+        assert sd.build_actions("x_a", sd.Fort({})) == [{"type": "x_a", "dry_run": True}]
+    finally:
+        sd.feature_dry_ok = real
+
+
 @test("every builder gives dry-run actions of its own type, as JSON, on a real fort and an empty report")
 def _():
     for label, st in FORTS.items():

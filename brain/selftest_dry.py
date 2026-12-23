@@ -50,6 +50,16 @@ def dry_ok_actions(path: Path = CATALOG) -> list[str]:
     return [n for n in out if not (n in seen or seen.add(n))]
 
 
+def feature_dry_ok(folder: Path = CATALOG.parent) -> list[str]:
+    """(hooks) The names in the feature files' own `dry_ok = {...}` (lua/ai-feat-<name>.lua)."""
+    out: list[str] = []
+    for p in sorted(Path(folder).glob("ai-feat-*.lua")):
+        text = re.sub(r"--[^\n]*", "", p.read_text(encoding="utf-8"))
+        for m in re.finditer(r"\bdry_ok\s*=\s*\{(.*?)\}", text, re.S):
+            out += [n for n in re.findall(r"['\"]([A-Za-z_][A-Za-z_0-9]*)['\"]", m.group(1)) if n not in out]
+    return out
+
+
 def catalog_actions(path: Path = CATALOG) -> set[str]:
     """The names in the catalog's ACTIONS table: its entries stand at four
     spaces' indent (`name = act_name,` or `name = function(a)`, a few side
@@ -583,8 +593,9 @@ ARGS: dict[str, Builder] = {
 
 def build_actions(name: str, fort: Fort) -> list[dict]:
     """The dry-run actions for one action type: its builder's argument sets,
-    each with "type" and "dry_run": true. KeyError when it has no builder."""
-    got = ARGS[name](fort)
+    each with "type" and "dry_run": true. KeyError when it has no builder; a
+    feature file's action without one goes with no arguments (a clean refusal passes)."""
+    got = ARGS[name](fort) if name in ARGS or name not in feature_dry_ok() else {}
     sets = got if isinstance(got, list) else [got]
     out = []
     for args in sets:
@@ -628,7 +639,7 @@ def run_dry_all(bridge, state: dict, out: Callable[[str], None] = print, only: l
     action the bridge doesn't know or won't dry-run), else 0."""
     from dfhack import DFHackError, GameNotRunning
     fort = Fort(state)
-    names = names if names is not None else dry_ok_actions()
+    names = names if names is not None else dry_ok_actions() + feature_dry_ok()
     if only:
         names = [n for n in names if n in only]
     counts = {"ok": 0, "refused": 0, "lua": 0, "bad": 0, "timeout": 0, "builder": 0}
