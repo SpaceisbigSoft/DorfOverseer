@@ -87,7 +87,9 @@ def _():
 @test("crafts to sell claim no stone from the mechanisms and tables the fort waits for (B's real state)")
 def _():
     def parts(cfg):
-        m, out = Memory(), set()
+        # (the slots by priority: with survival and defence first the well's and the gates' own
+        # rules order the mechanisms, and this is about the stone)
+        cfg, m, out = dict(cfg, upkeep_first_on=False), Memory(), set()
         for day in range(4):
             s = fort(day)
             s["buildings"]["workshops"]["Mechanics"] = 1
