@@ -558,6 +558,10 @@ function cistern_rivers()
     return out
 end
 
+-- (0.106 built) opts.resume: a table the caller keeps between calls. A search
+-- cut short leaves there each level's sites and the next one to look at, so the
+-- next call goes on from it (a site cut off part way is looked at again, once);
+-- opts.seconds: this call's time. Without them, as before.
 function plan_cistern(first, last, opts)
     opts = type(opts) == 'table' and opts or {}
     local maxlen = math.tointeger(tonumber(opts.tunnel)) or CISTERN_MAX_TUNNEL
@@ -571,7 +575,10 @@ function plan_cistern(first, last, opts)
     local area = fort_scan_area(math.max(CISTERN_RADIUS, reach_len + CISTERN_HALF + 2))
     if not area then return nil, 'no citizens' end
     local prefs = cistern_prefs()
-    local deadline = os.clock() + CISTERN_SECONDS
+    local deadline = os.clock() + (tonumber(opts.seconds) or CISTERN_SECONDS)
+    local rs = type(opts.resume) == 'table' and opts.resume or nil
+    -- the box and its levels stay those of the search's first call (the dwarves move)
+    if rs and rs.area then rs.area.groups = area.groups; area = rs.area elseif rs then rs.area = area end
     local best, best_score, why, cut = nil, nil, nil, false
     local considered = {}
     local nearest_water        -- (0.105.3) the nearest still water to any fort floor looked at
@@ -597,7 +604,8 @@ function plan_cistern(first, last, opts)
         end
         if river then for _, zz in ipairs(river.levels) do wet_levels[zz] = true end end    -- (r2h1)
     end
-    local inner = fort_scan_area(CISTERN_RADIUS)
+    local inner = rs and rs.inner or fort_scan_area(CISTERN_RADIUS)
+    if rs then rs.inner = inner end
     for i = first or 1, math.min(last or CISTERN_LEVELS, #area.levels) do
         local zw = area.levels[i].z
         local z = zw - 1
@@ -607,7 +615,8 @@ function plan_cistern(first, last, opts)
         local W_ = area.x2 - area.x1 + 1
         local dist, queue = {}, {}
         local river_any = false       -- (r2h1) a river 1-8 levels over the cistern's level
-        for zz = z, z + CISTERN_MAX_RISE do
+        local kept = rs and rs[i]     -- (0.106 built) this level's water and sites, from the call cut short
+        for zz = z, kept and z - 1 or z + CISTERN_MAX_RISE do
             local rl = river and zz > z and river.goals[zz] ~= nil
             for y = area.y1, (wet_levels == nil or wet_levels[zz]) and area.y2 or area.y1 - 1, 2 do
                 for x = area.x1, area.x2, 2 do
@@ -623,12 +632,18 @@ function plan_cistern(first, last, opts)
             if water_z[zz] then any = true end
         end
         if river_any then any = true end
+        if kept then water_z, river_any, any = kept.water_z, kept.river_any, kept.any
+        elseif rs then
+            rs[i] = {water_z = water_z, river_any = river_any, any = any, dist = any and dist, queue = queue, head = 1}
+            kept = rs[i]
+        end
         if any then
             -- (0.105.3) every column's distance to the nearest still water
             -- (8-way spread: Chebyshev tiles), then the sites in reach, nearest first
             local reach = maxlen + CISTERN_HALF + 2
             if river_any then reach = math.max(reach, river.len + CISTERN_HALF + 2) end
-            local head = 1
+            if kept then dist, queue = kept.dist or {}, kept.dist and kept.queue or {} end
+            local head = kept and kept.head or 1
             while head <= #queue do
                 -- (0.105.4 review) the spread over the wider box under the plan's own deadline
                 if os.clock() > deadline then cut = true break end
@@ -643,8 +658,10 @@ function plan_cistern(first, last, opts)
                     end
                 end
             end
+            local spread_cut = kept ~= nil and head <= #queue
+            if spread_cut then kept.head = head end
             local sites = {}
-            for y = math.max(area.y1, inner.y1) + 4, math.min(area.y2, inner.y2) - 4 do
+            for y = math.max(area.y1, inner.y1) + 4, kept and (kept.sites or spread_cut) and -1 or math.min(area.y2, inner.y2) - 4 do
                 for x = math.max(area.x1, inner.x1) + 4, math.min(area.x2, inner.x2) - 4 do
                     local f = tile_info(x, y, zw)
                     if f and f.shape == 'FLOOR' and not f.outside and area.groups[walk_group(x, y, zw)] then
@@ -657,8 +674,16 @@ function plan_cistern(first, last, opts)
                 end
             end
             table.sort(sites, function(a, b) return a[3] < b[3] end)
-            for _, site in ipairs(sites) do
-                if os.clock() > deadline then cut = true break end
+            if kept and kept.sites then sites = kept.sites
+            elseif kept and not spread_cut then
+                kept.sites, kept.at, kept.near, kept.dist, kept.queue = sites, 1, nearest_water, nil, nil
+            end
+            if kept and kept.near and (not nearest_water or kept.near < nearest_water) then nearest_water = kept.near end
+            local first_si = kept and kept.at or 1
+            local next_si, redo = #sites + 1, nil
+            for si = first_si, #sites do
+                local site = sites[si]
+                if os.clock() > deadline then cut = true next_si = si break end
                 do
                     local x, y = site[1], site[2]
                     -- a fort floor for the well, a solid 7x7 of rock under it, and
@@ -692,7 +717,7 @@ function plan_cistern(first, last, opts)
                             end
                             -- shaft: the source higher up, through a diagonal
                             local shafts, scut = shaft_to_water(c, z, water_z, deadline, maxlen, river_any and river or nil)
-                            if scut then cut = true end
+                            if scut then cut = true redo = redo or si end
                             for _, o in ipairs(shafts) do table.insert(options, o) end
                             if #options == 0 then
                                 why = why or 'no tunnel through solid rock from a cistern site to still water'
@@ -736,8 +761,15 @@ function plan_cistern(first, last, opts)
                     end
                 end
             end
+            if kept and kept.sites then
+                -- a site cut off part way is looked at again, once, also when it was this call's first
+                if redo and kept.redone ~= redo then kept.redone, next_si = redo, redo end
+                kept.at = next_si
+            end
         end
     end
+    if rs and why then rs.why = rs.why or why end
+    why = why or (rs and rs.why)
     if best then
         best.considered = considered
         -- a lever on the fort floor beside the well (found as `best` was chosen)

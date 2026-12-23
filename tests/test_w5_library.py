@@ -49,13 +49,14 @@ def staff(s):
     return [p for p in props if p.rule == "staff"]
 
 
-@test("scholars wanted: one per 30 citizens up to 3; none under 20 citizens or without blank paper")
+@test("scholars wanted: one per 30 citizens up to 3; none under 20 citizens ; one without blank paper")
 def _():
     assert PH.scholars_wanted(state(60), lib(), CFG) == 2
     assert PH.scholars_wanted(state(25), lib(), CFG) == 1          # at least one from 20 citizens
     assert PH.scholars_wanted(state(200), lib(), CFG) == 3
     assert PH.scholars_wanted(state(19), lib(), CFG) == 0
-    assert PH.scholars_wanted(state(60), lib(have={"paper": 0}), CFG) == 0
+    assert PH.scholars_wanted(state(60), lib(have={"paper": 0}), CFG) == 1   # (0.106 built) one all the same: 0 before
+    assert PH.scholars_wanted(state(60), lib(have={"paper": 0}), {**CFG, "built_scholar_without_paper": 0}) == 0
     assert PH.scholars_wanted(state(60), lib(have={"paper": 0}, blank=2), CFG) == 2   # the report's own count
 
 
@@ -74,10 +75,11 @@ def _():
     assert not staff(s)
 
 
-@test("staffing: no scholar in a small fort or a library without paper; the scribe as before")
+@test("staffing: no scholar in a small fort, one in a library without paper; the scribe as before")
 def _():
     assert not staff(state(15))
-    assert not staff(state(60, have={"paper": 0}))
+    p = staff(state(60, have={"paper": 0}))                      # (0.106 built) paper or not
+    assert p and p[0].action["posts"] == ["SCHOLAR"], p
     s = state(15, jobs={})
     p = staff(s)
     assert p and p[0].action["posts"] == ["SCRIBE"], p

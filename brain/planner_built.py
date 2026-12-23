@@ -1,0 +1,443 @@
+"""(0.106 built) Every building the AI ordered is followed until it stands.
+
+5 Dec run (124 season reports, six forts, five years): weapon traps behind the
+gates waited for "1 Trapcomp" in 98 of them, to the end, while every journal row
+said ok. Nothing ordered the part, and nothing noticed. So:
+
+  * `trap_parts`: the blades of planned weapon traps are ordered: spiked balls of
+    wood at the carpenter's (three stabs each, and no bar taken from the
+    soldiers), else metal the soldiers don't use at the forge.
+  * `parts_filter`: a trap whose parts can't come is asked for as a stone-fall
+    trap (a boulder and a mechanism); no new traps while a lever's link waits
+    for mechanisms (planned traps take them as they are made).
+  * `follow`: one check for whatever is unfinished, not one per kind of building.
+    The bridge's `built_watch` gives each one's age and what it waits for (its
+    parts, a way there, someone with the labour, a suspended job, a builder);
+    an older bridge's `planned` list, aged here, does for parts. What stands
+    unfinished past `built_days` is "overdue": said in the journal and the
+    suggestion inbox (brain/built_inbox.py) with the blocker by name, and tried
+    another way, twice at most:
+      parts     the part ordered; then a weapon trap as a stone-fall trap, any
+                other in another material (planner_building_stores.stuck_fallback)
+      workers   the labour given to a dwarf
+      idle      (suspended, or parts at hand and nobody comes) placed again, once
+      reach     only said: the way there is the digging rules' work
+
+State, memory.ext["built"]: a {id: day first seen}, for an older bridge only;
+g {group: {d, n, w, s, ids}}: overdue since day d, the last try at real second w,
+said on day s; t {id: [tries, day of the last]}: each building's own tries, kept
+till it stands or is gone; p the try sent now; say: journal lines to write;
+modern: this bridge has built_watch (one unread then says nothing).
+"""
+
+from __future__ import annotations
+
+import json
+import re
+
+from digest import _d, _l
+from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
+                          queued, stuck_hold_days)
+from planner_switch import wall_now
+
+__all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
+           "blocker", "groups", "follow_rule", "record", "journal"]
+
+CONFIG = {
+    "built_on": True,
+    "built_trap_parts": True,           # order the blades of planned weapon traps
+    "built_wood_keep": 20,              # ...leaving this many logs
+    "built_batch": 10,                  # ...at most this many at once
+    "built_stonefall": True,            # stone-fall traps where the blades can't come
+    "built_links_first": True,          # no new traps while a lever link waits for mechanisms
+    "built_follow": True,               # the planned-to-built check
+    "built_days": 28,                   # unfinished this long: overdue
+    "built_again_days": 14,             # the second way this long after the first
+    "built_real_seconds": 900,          # ...and this many real seconds
+    "built_say_days": 84,               # said again a season on
+    "built_scholar_without_paper": 1,   # planner_health.scholars_wanted (0: none, as before)
+    "built_cistern_again": True,        # planner_water_facts.cistern_again_why, act_survey_water
+    "built_water_fixes": True,          # irrigation's joined plots, the magma shop beside its pit
+    "built_cistern_days": 84,
+    "built_cistern_real_minutes": 30,
+}
+TRAP_RECIPES = ("wooden_trap_balls", "metal_trap_blades")
+# what buildingplan waits for beyond planner_building_stores.PLANNED_RECIPES -> (recipe, the ones that count)
+PARTS = {"box": ("stone_chest", {"stone_chest", "wooden_chest", "metal_chest", "glass_chest"}),
+         "armorstand": ("stone_armor_stand", {"stone_armor_stand", "wooden_armor_stand", "metal_armor_stand"}),
+         "weaponrack": ("stone_weapon_rack", {"stone_weapon_rack", "wooden_weapon_rack", "metal_weapon_rack"}),
+         "statue": ("stone_statue", {"stone_statue", "metal_statue"}),
+         "bookcase": ("stone_bookcase", {"stone_bookcase", "wooden_bookcase"}),
+         "floodgate": ("stone_floodgate", {"stone_floodgate"})}
+AGAIN = {"Door", "Bed", "Table", "Chair", "Cabinet", "Box", "Statue", "Armorstand", "Weaponrack",
+         "StoneFallTrap", "WeaponTrap", "CageTrap"}      # lua/ai-feat-built.lua's AGAIN and TRAPS
+GROUPS_MAX = 10
+IDS_KEPT = 12            # ids kept of a group
+TRIED_MAX = 100
+TRIES = 2
+_WANT = re.compile(r"^\s*(\d+)\s+(.+?)\s*$")
+
+
+def _num(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
+def _ext(memory) -> dict:
+    e = getattr(memory, "ext", None)
+    if not isinstance(e, dict):
+        e = memory.ext = {}
+    return e.setdefault("built", {})
+
+
+# --- the parts of weapon traps -----------------------------------------------------------------
+
+def _held(recipe: str, memory, cfg: dict, now: int) -> bool:
+    """This recipe's order was cancelled as stuck and its hold still runs."""
+    sc = _d(_d(getattr(memory, "stuck_cancelled", None)).get(recipe))
+    return isinstance(sc.get("tick"), int) and 0 <= now - sc["tick"] < stuck_hold_days(sc, cfg) * TICKS_PER_DAY
+
+
+def _way(s: dict, memory, cfg: dict, now: int, n: int) -> tuple[dict | None, str]:
+    """The order for n trap components, or None and why not."""
+    b = _d(s.get("buildings"))
+    n = max(1, min(n, int(cfg.get("built_batch", 10))))
+    why = []
+    logs = int(_d(s.get("stocks")).get("wood") or 0) - int(cfg.get("built_wood_keep", 20))
+    if not _has_shop(b, "Carpenters"):
+        why.append("no carpenter's workshop")
+    elif logs < 1:
+        why.append("no logs to spare")
+    elif _held("wooden_trap_balls", memory, cfg, now):
+        why.append("the wooden ones' order got stuck")
+    else:
+        return {"type": "work_order", "recipe": "wooden_trap_balls", "amount": min(n, logs)}, ""
+    if not _has_shop(b, "MetalsmithsForge"):
+        why.append("no forge")
+    elif _held("metal_trap_blades", memory, cfg, now):
+        why.append("the metal ones' order got stuck")
+    else:
+        from planner_building_stores import spare_metal
+        for k in (n, 3, 1):                           # a metal the soldiers don't use first, then one blade of theirs
+            m = spare_metal(s, cfg, k) if k <= n else None
+            if m:
+                return {"type": "work_order", "recipe": "metal_trap_blades", "amount": k, "material": f"INORGANIC:{m}"}, ""
+        m = _best_metal(s, 6)
+        if m:
+            return {"type": "work_order", "recipe": "metal_trap_blades", "amount": 1, "material": m}, ""
+        why.append("no metal to spare")
+    return None, ", ".join(why)
+
+
+def _wanted(s: dict) -> int:
+    from planner_building_stores import planned_wants
+    return int(planned_wants(s).get("trapcomp") or 0)
+
+
+def _free_parts(s: dict) -> int:
+    v = _d(s.get("killzones")).get("trap_weapons")
+    return v if isinstance(v, int) and not isinstance(v, bool) else 0
+
+
+def trap_parts(s: dict, memory, cfg: dict) -> tuple[dict | None, int, str]:
+    """(the order to place now or None, components short, why none)."""
+    short = _wanted(s) - _free_parts(s)
+    if short <= 0:
+        return None, 0, ""
+    if queued(s, set(TRAP_RECIPES)):
+        return None, short, "on order"
+    act, why = _way(s, memory, cfg, abs_tick(s), short)
+    return act, short, why
+
+
+def parts_can_come(s: dict, memory, cfg: dict) -> bool:
+    """Trap components are here, on order, or could be ordered now."""
+    if _free_parts(s) > _wanted(s) or queued(s, set(TRAP_RECIPES)):
+        return True
+    return _way(s, memory, cfg, abs_tick(s), 1)[0] is not None
+
+
+def parts_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    if not ctx.cfg.get("built_trap_parts", True):
+        return
+    act, short, why = trap_parts(s, ctx.memory, ctx.cfg)
+    if act is None:
+        if short and why != "on order":
+            notes.append(f"{short} weapon trap(s) wait for a spiked ball or blade: {why}")
+        return
+    if any(_d(p.action).get("recipe") in TRAP_RECIPES for p in proposals):
+        return
+    what = ("spiked ball(s) of wood at the carpenter's" if act["recipe"] == "wooden_trap_balls" else
+            f"giant axe blade(s) of {act['material'].split(':')[-1].lower().replace('_', ' ')}")
+    proposals.append(Proposal("built_parts", act,
+                              f"{short} weapon trap(s) are planned and nothing makes the part they strike with: "
+                              f"{act['amount']} {what}", 5, True))       # after the levers (4), before new traps (6)
+
+
+def _links_short(s: dict) -> int:
+    """Mechanisms short for the levers and links waiting (0: none short, or not known)."""
+    from planner_mechanisms import mechanism_demand
+    free = free_stock(s, "mechanisms")
+    at_gate = _d(s.get("entrances")).get("free_mechanisms")
+    if isinstance(at_gate, int) and not isinstance(at_gate, bool):
+        free = min(free, at_gate)
+    return max(0, sum(n for what, n, _ in mechanism_demand(s) if what != "the rest") - max(0, free))
+
+
+def parts_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    traps = [p for p in proposals if _d(p.action).get("type") in ("place_traps", "build_gatehouse")]
+    if not traps:
+        return
+    if ctx.cfg.get("built_links_first", True) and any(p.action["type"] == "place_traps" for p in traps):
+        short = _links_short(s)
+        if short:
+            proposals[:] = [p for p in proposals if _d(p.action).get("type") != "place_traps"]
+            notes.append(f"traps wait: the gates' lever links are {short} mechanism(s) short, and a planned trap takes "
+                         "each one as it is made")
+    weapon = [p for p in traps if p.action.get("kind") == "weapon"]
+    if weapon and ctx.cfg.get("built_stonefall", True) and not parts_can_come(s, ctx.memory, ctx.cfg):
+        why = _way(s, ctx.memory, ctx.cfg, abs_tick(s), 1)[1]
+        for p in weapon:
+            p.action = {**p.action, "kind": "stonefall"}
+            p.reason = f"{p.reason}; stone-fall traps, not weapon traps: {why}"
+
+
+# --- planned to built ---------------------------------------------------------------------------
+
+def _read(s: dict, name: str) -> bool:
+    """The section was read this time (the digest's default for one that wasn't is {})."""
+    v = s.get(name)
+    return isinstance(v, dict) and "error" not in v and _num(v.get("n")) and isinstance(v.get("list"), (list, dict))
+
+
+def rows(s: dict, memory) -> list[dict]:
+    """What is unfinished, each with its `days`: the bridge's built_watch, else
+    the older `planned` list (parts only) aged in memory. An unread section: []."""
+    w = s.get("built_watch")
+    if _read(s, "built_watch"):
+        _ext(memory).pop("a", None)
+        return [r for r in _l(w.get("list")) if isinstance(r, dict) and _num(r.get("days"))]
+    pl = s.get("planned")
+    if not _read(s, "planned"):
+        return []
+    age, day = _d(_ext(memory).get("a")), abs_tick(s) // TICKS_PER_DAY
+    out, keep = [], {}
+    for r in _l(pl.get("list")):
+        if not isinstance(r, dict) or r.get("id") is None:
+            continue
+        k = str(r["id"])
+        keep[k] = age[k] if isinstance(age.get(k), int) and age[k] <= day else day
+        wants = [str(_d(i).get("want") or "") for i in _l(r.get("items"))]
+        out.append({"id": r["id"], "kind": r.get("kind"), "x": r.get("x"), "y": r.get("y"), "e": r.get("elevation"),
+                    "days": day - keep[k], "planned": True, "wants": [x for x in wants if x and not x.startswith("0 ")]})
+    _ext(memory)["a"] = keep
+    return out
+
+
+def _thing(want: str) -> str:
+    m = _WANT.match(str(want or ""))
+    return re.sub(r"\s*\(.*\)$", "", m.group(2)).lower().rstrip("s") if m else ""
+
+
+def blocker(r: dict) -> tuple[str, str]:
+    """(what holds it, the word for it): parts, reach, workers, building, idle, unknown."""
+    if r.get("worker"):
+        return "building", ""
+    wants = [t for t in (_thing(w) for w in _l(r.get("wants"))) if t]
+    if wants:
+        return "parts", wants[0]
+    if r.get("reach") is False:
+        return "reach", ""
+    if r.get("holders") == 0 and r.get("labour"):
+        return "workers", str(r["labour"])
+    if r.get("reach") is None:
+        return "unknown", "whether anyone can walk there could not be read"
+    if r.get("nojob"):
+        return "idle", "no building job"
+    if r.get("suspended"):
+        return "idle", str(r.get("why") or "suspended")[:60]
+    return "idle", "nobody has come"
+
+
+def groups(rs: list, days: int) -> dict:
+    """{key: {kind, by, thing, rows}} of those unfinished `days` or longer."""
+    out: dict = {}
+    for r in rs:
+        if r["days"] < days:
+            continue
+        by, thing = blocker(r)
+        if by == "building":
+            continue
+        kind = str(r.get("trap") or r.get("kind") or "?")
+        g = out.setdefault(f"{kind}|{by}|{thing if by in ('parts', 'workers') else ''}"[:70],
+                           {"kind": kind, "by": by, "thing": thing, "rows": []})
+        g["rows"].append(r)
+    return out
+
+
+def _words(g: dict, extra: str = "") -> str:
+    r = max(g["rows"], key=lambda x: x["days"])
+    n = len(g["rows"])
+    why = {"parts": f"no {g['thing']} for it", "reach": "no citizen can walk there",
+           "workers": f"nobody has the {g['thing']} labour", "idle": g["thing"], "unknown": g["thing"]}[g["by"]]
+    name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", g["kind"]).lower()
+    if g["thing"] == "trapcomp":
+        name, why = "weapon trap", "no spiked ball or blade for it"
+    return (f"{n} x {name} ordered {int(r['days'])} days ago and not built (the oldest at x{r.get('x')} y{r.get('y')} "
+            f"elevation {r.get('e')}): {why}{extra}")
+
+
+def _first(g: dict, batch: list, s: dict, memory, cfg: dict, proposals: list, tries: int):
+    """The next way for the group's `batch` of rows: (action, words, is an order, its rows), or None.
+    Only what the AI planned and a citizen can walk to is ever taken off and placed again."""
+    from planner_building_stores import PLANNED_RECIPES, stuck_fallback
+    now = abs_tick(s)
+    mine = [r for r in batch if r.get("own") is True and r.get("reach") is True and not r.get("re")][:8]
+    ids = [r["id"] for r in mine]
+    followed = _read(s, "built_watch")                         # the bridge has built_replan
+    if g["by"] == "parts" and g["thing"] == "trapcomp":
+        if followed and ids and cfg.get("built_stonefall", True) and (tries or not parts_can_come(s, memory, cfg)):
+            return ({"type": "built_replan", "ids": ids, "as": "stonefall"},
+                    "placed again as stone-fall traps, which need only a boulder", False, mine)
+        return None                                            # parts_rule orders them
+    if g["by"] == "parts":
+        recipe, same = PLANNED_RECIPES.get(g["thing"]) or PARTS.get(g["thing"]) or (None, set())
+        if not recipe:
+            return None
+        batch = batch[:10]
+        n = len(batch)
+        act = {"type": "work_order", "recipe": recipe, "amount": n}
+        busy = queued(s, same) or any(_d(p.action).get("recipe") in same for p in proposals)
+        if tries:
+            alt = stuck_fallback(Proposal("built_again", act, "", 5, True), s, memory, cfg, now)
+            if alt and alt.get("recipe") not in {_d(o).get("recipe") for o in _l(s.get("orders"))}:
+                return alt, f"{str(alt['recipe']).replace('_', ' ')} instead", True, batch
+            return None
+        return None if busy else (act, f"{n} ordered", True, batch)
+    if g["by"] == "workers" and not tries:
+        return ({"type": "assign_labor", "job": g["thing"], "count": 1}, "the labour given to a dwarf",
+                False, batch)
+    if g["by"] == "idle" and not tries and followed and g["kind"] in AGAIN and ids:
+        return {"type": "built_replan", "ids": ids, "as": "again"}, "placed again, with a fresh job", False, mine
+    return None
+
+
+def _same(a) -> str:
+    return json.dumps(a, sort_keys=True, default=str)
+
+
+def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    cfg, memory = ctx.cfg, ctx.memory
+    if not cfg.get("built_follow", True):
+        return
+    e = _ext(memory)
+    e.pop("p", None)
+    modern = _read(s, "built_watch")
+    if modern:
+        e["modern"] = True
+    elif e.get("modern"):
+        return                          # its read failed: the shorter old list is no substitute
+    if not (modern or _read(s, "planned")):
+        return                          # a small report, a failed read: nothing known, nothing "done"
+    rs = rows(s, memory)
+    w = _d(s.get("built_watch") if modern else s.get("planned"))
+    listed = {str(r.get("id")) for r in rs}
+    hidden = {str(i) for i in _l(w.get("more"))}               # unfinished too, but not among the rows
+    whole = len(listed) + len(hidden) >= int(w["n"])           # every unfinished one is known by its id
+    gone = {str(_d(x).get("id")) for x in _l(w.get("gone"))}
+    day, wall = abs_tick(s) // TICKS_PER_DAY, wall_now(s)
+    late = groups(rs, int(cfg.get("built_days", 28)))
+    book, tried, say = e.setdefault("g", {}), e.setdefault("t", {}), e.setdefault("say", [])
+    if whole:
+        for i in [i for i in tried if i not in listed and i not in hidden]:
+            del tried[i]
+    for k in [k for k in book if k not in late]:
+        ids = {str(i) for i in _l(book[k].get("ids"))}
+        if not whole or ids & hidden:
+            continue                    # still unfinished, or not known: its record stays
+        rec = book.pop(k)
+        if rec.get("s") is not None and not ids & listed:      # (listed: another blocker now, its own group says so)
+            stands = not ids & gone
+            say.append({"state": "over" if stands else "gone", "key": k, "n": rec.get("n"),
+                        "days": max(0, day - int(rec.get("d") or day)), "what": k.split("|")[0],
+                        "text": f"{k.split('|')[0]}: " + ("no longer waiting, built" if stands else
+                                                         "no longer waiting, but some were taken away unbuilt")})
+    order = sorted(late, key=lambda k: (late[k]["kind"] not in ("WeaponTrap", "Trap", "Bridge", "Hatch", "Door", "Well",
+                                                                "Floodgate"), -len(late[k]["rows"]), k))
+    again, sent = int(cfg.get("built_again_days", 14)), False
+    old = int(cfg.get("built_days", 28)) + again
+    for k in order[:GROUPS_MAX]:
+        g = late[k]
+        rec = book.get(k)
+        if not isinstance(rec, dict):
+            rec = book[k] = {"d": day}
+        rec["n"] = len(g["rows"])
+        rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
+        rested = not 0 <= wall - float(rec.get("w") or 0) < float(cfg.get("built_real_seconds", 900))
+        by_tries: dict = {0: [], 1: []}
+        for r in g["rows"]:
+            n, last = (tried.get(str(r.get("id"))) or [0, 0])[:2]
+            if n == 0 and g["thing"] == "trapcomp" and r["days"] >= old:
+                n = 1                   # ordered all this time and still not here: the other way
+            elif n and (day - last < again or not rested):
+                continue
+            if n < TRIES:
+                by_tries[n].append(r)
+        for t, batch in by_tries.items():
+            way = _first(g, batch, s, memory, cfg, proposals, t) if batch and not sent else None
+            if way:
+                act, words, is_order, used = way
+                proposals.append(Proposal("built_again", act, f"{_words(g)}; {words}", 4, is_order))
+                e["p"] = {"k": k, "a": _same(act), "t": t + 1, "day": day, "wall": wall,
+                          "ids": [str(r.get("id")) for r in used]}
+                sent = True
+        if rec.get("s") is None or day - int(rec["s"]) >= int(cfg.get("built_say_days", 84)) or day < int(rec["s"]):
+            rec["s"] = day
+            oldest = max(g["rows"], key=lambda x: x["days"])
+            say.append({"state": "overdue", "key": k, "what": g["kind"], "n": len(g["rows"]), "by": g["by"],
+                        "thing": g["thing"], "days": int(oldest["days"]), "text": _words(g)})
+    for k in [k for k in late if k not in order[:GROUPS_MAX]]:
+        book.pop(k, None)
+    e["say"] = say[-5:]
+    if late:
+        worst = late[order[0]]
+        n = sum(len(g["rows"]) for g in late.values())
+        notes.append(f"{n} building(s) ordered over {int(cfg.get('built_days', 28))} days ago don't stand yet; "
+                     + _words(worst))
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """The try that was sent is counted, whatever the answer (twice at most)."""
+    e = _ext(memory)
+    p = _d(e.get("p"))
+    if not p or _d(action).get("dry_run") or _same({k: v for k, v in _d(action).items() if k != "approve"}) != p.get("a"):
+        return
+    rec = _d(e.get("g")).get(p.get("k"))
+    if isinstance(rec, dict):
+        rec["w"] = p["wall"]
+    tried = e.setdefault("t", {})
+    for i in _l(p.get("ids")):
+        tried.pop(i, None)              # the newest last
+        tried[i] = [p["t"], p["day"]]
+    for i in list(tried)[:-TRIED_MAX]:
+        del tried[i]
+    e.pop("p", None)
+
+
+def journal(s: dict, memory) -> list[dict]:
+    """The lines follow_rule left (last cycle's), and what vanished unbuilt."""
+    e = _ext(memory)
+    out = list(e.get("say") or [])
+    e["say"] = []
+    w = _d(s.get("built_watch"))
+    top = e.get("gone")
+    new = [r for r in _l(w.get("gone")) if isinstance(r, dict) and _num(r.get("at"))
+           and (not _num(top) or r["at"] > top or r["at"] > abs_tick(s))]
+    if new:
+        e["gone"] = max(r["at"] for r in new)
+        if _num(top):                           # the first look only marks where to begin
+            out += [{"state": "gone", "what": r.get("k"), "days": r.get("days"), "x": r.get("x"), "y": r.get("y"),
+                     "z": r.get("z"), "text": f"{r.get('k')} ordered {r.get('days')} days before is gone, never built"}
+                    for r in new[-5:]]
+    return out
+
+

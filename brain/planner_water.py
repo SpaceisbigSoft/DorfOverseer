@@ -93,12 +93,17 @@ def river_found(s: dict, cfg: dict | None = None) -> bool:
                                for b in _l(w.get("waters")))
 
 
+def _fixes(cfg: dict) -> dict:
+    """(0.106 built) Sent only to turn off the farm plots' and the magma shop's fixes."""
+    return {} if cfg.get("built_water_fixes", True) and cfg.get("built_on", True) else {"fixes": False}
+
+
 def far_args(cfg: dict) -> dict:
     """(0.105.38) The far-source settings an action carries, only those off
     their defaults (the bridge's defaults are the same: the map's width, 600,
     40). (review) 0 is sent too: water_far_reach 0 turns far sources off,
     water_job_max 0 allows no far work."""
-    out = {}
+    out = _fixes(cfg)
     r = _int(cfg.get("water_far_reach"), FAR_REACH_DEFAULT)
     if r >= 0:
         out["far_reach"] = r
@@ -320,7 +325,7 @@ def leak_watch_hold(row: dict) -> bool:
 
 
 def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, flooding: bool = False,
-                now: int | None = None, magma_near: dict | None = None) -> bool:
+                now: int | None = None, magma_near: dict | None = None, cfg: dict | None = None) -> bool:
     """A work under way: its line, and its next step (True: one asked; a
     leak-watch hold asks for a re-check but isn't busy: works elsewhere go on).
     (0.105.33) A work its emergency stop shut waits: no step is asked (the
@@ -349,7 +354,7 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
     elif row.get("gate_test") == "failed":
         line += "; emergency gate test FAILED"
     notes.append(line)
-    step = {"type": "water_work", "kind": kind}
+    step = {"type": "water_work", "kind": kind, **_fixes(cfg or {})}
     if kind == "magma" and row.get("shop"):
         step["shop"] = row["shop"]
     if stage == "held" and leak_watch_hold(row):
@@ -517,7 +522,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     busy = False
     magma_near = magma_shut_works(s, cfg)     # (0.105.41 review) kept shut by spilt magma
     for id_, row in sorted(works.items()):
-        busy = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near) or busy
+        busy = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg) or busy
     for id_, r in sorted(refused.items()):
         notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
     if busy or not rules_["water_works"]:

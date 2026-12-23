@@ -552,7 +552,7 @@ function plan_irrigation()
 end
 
 -- Magma: a 5x5 room on the level over the magma, a stair down to it from the
--- fort, a pit under the workshop's middle, a tunnel from the pit to the
+-- fort, a pit under one of the workshop's outer tiles, a tunnel from the pit to the
 -- magma with a (magma-safe) floodgate; the service stair to the tunnel's
 -- level covered by a locked hatch. Never through a cavern.
 -- (0.105.38) A tunnel on the fort's lowest level from (x, y) toward the
@@ -607,7 +607,7 @@ local function fort_tunnel(x, y, fb, allow_cavern)
     return nil, why
 end
 
-local function magma_at(m, shop, fb, allow_cavern)
+local function magma_at(m, shop, fb, allow_cavern, as_before)
     local why_b
     local zm, zw = m.z, m.z + 1
     if fb.z_low - zw > MAGMA_STAIR_MAX then return nil, 'the magma is too deep for a stair' end
@@ -680,7 +680,11 @@ local function magma_at(m, shop, fb, allow_cavern)
                 add_tiles(p, p.wet)
                 -- the room's floor over the magma's level is not in its way
                 p.builds = {{x = S2.x, y = S2.y, z = zw, text = 'H', kind = 'Hatch', lock = true}}
-                p.finish = {{x = P.x, y = P.y, z = zw, text = MAGMA_SHOPS[shop], kind = shop == 'MagmaForge' and 'Workshop' or 'Furnace'}}
+                -- (0.106 built) the workshop's middle is one tile off the pit: DF wants the
+                -- magma under one of the eight OUTER tiles and solid floor under the
+                -- middle, where the smith stands (wiki, Magma forge). Its 3x3 (P.x-1..+1,
+                -- P.y-2..P.y) leaves the room's corners (the stair, the hatch, the lever) free
+                p.finish = {{x = P.x, y = as_before and P.y or P.y - 1, z = zw, text = MAGMA_SHOPS[shop], kind = shop == 'MagmaForge' and 'Workshop' or 'Furnace'}}
                 local lv = lever_spot(P.x, P.y, zw, {[key(S1.x, S1.y, zw)] = true, [key(S2.x, S2.y, zw)] = true,
                                                      [key(P.x, P.y, zw)] = true})
                 -- (the room is still rock when planned: the lever goes in its corner)
@@ -762,7 +766,7 @@ function plan_magma(shop, opts)
         return nil, blocked_why or held or 'no magma found near the fort (or the survey is older than 0.105.0)'
     end
     for _, c in ipairs(cands) do
-        local p, w1 = magma_at(c.m, shop, fb, c.b and allow)
+        local p, w1 = magma_at(c.m, shop, fb, c.b and allow, opts.fixes == false)
         if not p and MAGMA_FACTS[w1] then n_fact = n_fact + 1 end
         if p and c.b then
             local deep = c.b.magma == 'sea' or c.b.magma == 'underworld'

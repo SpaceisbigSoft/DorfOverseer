@@ -376,12 +376,23 @@ def fort_dirs(log_dir: Path, since: datetime | None) -> list[Path]:
     return [d for _, d in sorted(out, key=lambda x: -x[0])]
 
 
+# (0.106 built) the buildings an action orders: its "ok" is the order, not the thing.
+# While the journal's last "built" line for one of them says overdue, the action is
+# "not built", never "seen" (planner_built.py; 5 Dec: place_traps ok, no trap in 5 years)
+BUILDS = {"place_traps": {"WeaponTrap", "StoneFallTrap", "CageTrap", "Trap"}, "place_well": {"Well"},
+          "build_killzone": {"CageTrap", "WeaponTrap", "Bridge", "Trap"}, "build_gatehouse": {"Bridge", "CageTrap"},
+          "place_gate_lever": {"Lever"}, "place_siege_shop": {"Workshop"},
+          "furnish_project": {"Bed", "Door", "Table", "Chair", "Cabinet", "Box", "Statue", "Coffin", "Workshop"}}
+
+
 def read_actions(forts: list[Path], since: datetime | None) -> dict:
     """Per action type, from the journals' decisions since the date:
     {type: {"ok", "refused", "failed", "waiting", "dry", "proposed",
     "first_ok", "first_refused", "refused_why", "first_failed", "failed_why"}}."""
     acts: dict = defaultdict(lambda: {"ok": 0, "refused": 0, "failed": 0, "waiting": 0, "dry": 0, "proposed": 0})
     lo = since.isoformat() if since else ""
+    unbuilt: dict = {}                 # (fort, the group) -> (time, its last line)
+    ordered: set = set()               # (fort, action): done in that fort
     for d in forts:
         for path in sorted(d.glob("journal*.jsonl")):
             if since and _mtime(path) < since.timestamp():
@@ -394,11 +405,16 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
                 for line in f:
                     # (r5 p2) the main loop's meeting lines are actions too (open_meeting,
                     # answer_meeting, close_meeting: sent outside the planner)
-                    if '"decision"' not in line and '"meeting"' not in line:
+                    if '"decision"' not in line and '"meeting"' not in line and '"built"' not in line:
                         continue
                     try:
                         e = json.loads(line)
                     except ValueError:
+                        continue
+                    if isinstance(e, dict) and e.get("kind") == "built" and e.get("key"):
+                        k, t = (str(d), str(e["key"])), str(e.get("time") or "")
+                        if t >= unbuilt.get(k, ("",))[0]:
+                            unbuilt[k] = (t, e)
                         continue
                     if not isinstance(e, dict) or e.get("kind") not in ("decision", "meeting"):
                         continue
@@ -420,6 +436,7 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
                         x["dry"] += 1
                     elif ok is True:
                         x["ok"] += 1
+                        ordered.add((str(d), typ))
                         if t and (not x.get("first_ok") or t < x["first_ok"]):
                             x["first_ok"] = t
                     elif r.get("waiting"):
@@ -434,6 +451,10 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
                         x["failed"] += 1
                         if t and (not x.get("first_failed") or t < x["first_failed"]):
                             x["first_failed"], x["failed_why"] = t, why
+    for (fort, _), (_, e) in unbuilt.items():
+        for typ, kinds in BUILDS.items():
+            if e.get("state") != "over" and e.get("what") in kinds and (fort, typ) in ordered:
+                acts[typ].setdefault("unbuilt", str(e.get("text") or "")[:200])
     return dict(acts)
 
 
@@ -579,6 +600,8 @@ FIELD_BUDGET = 50000
 
 def action_status(x: dict | None) -> str:
     x = x or {}
+    if x.get("ok") and x.get("unbuilt"):
+        return "not built"
     if x.get("ok"):
         return "seen"
     if x.get("refused"):
@@ -626,7 +649,8 @@ def match_line(text: str, reg: dict, acts: dict, st: dict, tally: dict) -> dict:
             s = action_status(x)
             states.append(s)
             bits = [f"{k} {x[k]}" for k in ("ok", "refused", "failed", "waiting", "dry") if x.get(k)]
-            why = f": {x.get('refused_why')}" if s == "refused" and x.get("refused_why") else ""
+            why = (f": {x.get('refused_why')}" if s == "refused" and x.get("refused_why") else
+                   f": {x['unbuilt']}" if s == "not built" else "")
             ev.append(f"{head} {s}" + (f" ({', '.join(bits)})" if bits else "") + why[:120])
         elif head in reg["section"]:
             paths.append(head)
@@ -664,7 +688,7 @@ def match_line(text: str, reg: dict, acts: dict, st: dict, tally: dict) -> dict:
     elif any(s == "seen" for s in states):
         status = "partly seen"
     else:
-        status = next((s for s in ("error", "refused", "failed", "waiting") if s in states), "not met")
+        status = next((s for s in ("error", "not built", "refused", "failed", "waiting") if s in states), "not met")
     if eyes and status in ("seen", "partly seen"):
         status = "needs eyes"
     return {"status": status, "evidence": ev, "eyes": eyes}
