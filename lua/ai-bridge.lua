@@ -162,17 +162,20 @@ end
 
 -- (r8) The hub's own tables, each in a file beside this one: run in this
 -- environment like the parts above, but each where its lines stood in this
--- file (run_hub_part below): ai-bridge-catalog (ACTIONS, DRY_OK, DISPLAY_ONLY,
--- RELEASE_WHILE_HALTED) right after the parts, ai-bridge-sections (SECTIONS,
--- the tiers, the section cache) after the version and modules commands.
-HUB_PARTS = {'ai-bridge-catalog', 'ai-bridge-sections'}
+-- file (run_hub_part below): ai-bridge-catalog (ACTIONS, DRY_OK) and (0.106)
+-- ai-bridge-halted (DISPLAY_ONLY, RELEASE_WHILE_HALTED) right after the parts,
+-- ai-bridge-sections (SECTIONS, the tiers, the section cache) after the version
+-- and modules commands, then (0.106) ai-bridge-features, which merges the
+-- feature files (lua/ai-feat-<name>.lua) into all of them.
+HUB_PARTS = {'ai-bridge-catalog', 'ai-bridge-halted', 'ai-bridge-sections', 'ai-bridge-features'}
 function run_hub_part(name)
     local path = bridge_part_path(name)
     if not path then error(('ai-bridge: %s.lua is missing (it goes beside ai-bridge.lua)'):format(name)) end
     part_chunk(path)()
 end
 
-run_hub_part('ai-bridge-catalog')   -- (r8) ACTIONS, DRY_OK, DISPLAY_ONLY, RELEASE_WHILE_HALTED
+run_hub_part('ai-bridge-catalog')   -- (r8) ACTIONS, DRY_OK
+run_hub_part('ai-bridge-halted')    -- (0.106) DISPLAY_ONLY, RELEASE_WHILE_HALTED
 
 ---------------------------------------------------------------------------
 -- Time control. Globals (not locals) so they survive between script runs.
@@ -211,6 +214,9 @@ function version_info()
         workshops = sorted_keys(reqscript('ai-layouts').WORKSHOPS),
         -- (0.105.26) parts whose version mark isn't BRIDGE_VERSION (nil: none)
         stale_parts = (function() local s = stale_parts(); return #s > 0 and s or nil end)(),
+        -- (0.106) the feature files merged, and the ones left out ({name, error}; nil: none)
+        features = feature_names(),
+        features_failed = #FEATURES_FAILED > 0 and FEATURES_FAILED or nil,
         -- (D0) ai-blueprints' limits and legend items, for brain/blueprint.py's mirror check
         blueprint_limits = (blueprint_mirror()),
         blueprint_items = select(2, blueprint_mirror()),
@@ -356,6 +362,7 @@ function stale_parts()
         if ok then check(m, M.PART_VERSIONS)
         else table.insert(out, m .. ' (does not load: ' .. tostring(M):sub(1, 160) .. ')') end
     end
+    for _, s in ipairs(stale_features()) do table.insert(out, s) end   -- (0.106)
     return out
 end
 
@@ -379,6 +386,9 @@ local function cmd_modules()
         end
         if not ok then table.insert(failed, {name = m, error = tostring(err):sub(1, 300)}) end
     end
+    -- (0.106) the feature files, loaded with the bridge
+    loaded = loaded + #FEATURES
+    for _, f in ipairs(FEATURES_FAILED) do table.insert(failed, {name = 'ai-feat-' .. f.name, error = f.error}) end
     local parts = {}
     for _, n in ipairs(BRIDGE_PARTS) do table.insert(parts, n) end
     for _, n in ipairs(HUB_PARTS) do table.insert(parts, n) end
@@ -402,6 +412,7 @@ local function cmd_modules()
 end
 
 run_hub_part('ai-bridge-sections')   -- (r8) safe, fort_key, SECTIONS, the tiers, the section cache
+run_hub_part('ai-bridge-features')   -- (0.106) the feature files merged; stale_parts and features in the report
 
 -- tier: 'pulse' (PULSE_SECTIONS only), or 'daily' / 'survey' (everything;
 -- survey is the same as daily for now). Default daily.
@@ -1062,6 +1073,7 @@ local function main(args)
             tostring(name), table.concat(sorted_keys(COMMANDS), ', '))}
     end
     local ok, result = xpcall(fn, debug.traceback, args)
+    features_sync()                      -- (0.106) the features' on_load, once a map load or a reload of their file
     if not ok then
         return {ok = false, error = tostring(result)}
     end

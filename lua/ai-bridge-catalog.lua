@@ -1,7 +1,8 @@
 -- ai-bridge-catalog: the bridge's ACTIONS table (every action's name and its
--- handler), DRY_OK (what a dry run may still do), DISPLAY_ONLY (what works
--- while the AI is halted) and RELEASE_WHILE_HALTED (the undoing steps that
--- still run while halted).
+-- handler) and DRY_OK (what a dry run may still do). What still runs while
+-- the AI is halted (DISPLAY_ONLY, RELEASE_WHILE_HALTED) is in
+-- ai-bridge-halted.lua (0.106); a feature file's actions are merged in by
+-- ai-bridge-features.lua.
 --
 -- A part of ai-bridge.lua (r8, when the 132 KB hub was split), run by it in
 -- its own environment where these lines stood in it: after the other parts
@@ -925,28 +926,3 @@ for _, name in ipairs({
     'social_places',  -- (0.105.113 item9) its dry run names the places and switches no zone
     'were_cells',     -- (0.105.115 item24) its dry run is link_lever's (checks the mechanisms) and makes no job
 }) do DRY_OK[name] = true end
-
--- These only change what's displayed, so they still work while halted, dry
--- run or not. (save_memory, ledger_set and (0.105.0) mark_run are the AI's own
--- bookkeeping, not a change to the fort; (0.105.4) apply_preset sets the
--- player's settings (keeper --preset), not the fort.)
-DISPLAY_ONLY = {report_status = true, set_culture = true, set_learned = true, save_memory = true,
-                ledger_set = true, mark_run = true, apply_preset = true,
-                -- (D0) changes no tile: the sites it finds are kept in the AI's own site data
-                blueprint_sites = true}
-
--- (0.105.40b fix) Actions that, while halted, still run their undoing step
--- alone (the field set true): the insane guard frees the doors it locked (a
--- lock left on while the AI is halted could shut a dwarf in), and locks none.
--- (item3) the killer cells let the thirsty and hungry out, and lock nobody in.
-RELEASE_WHILE_HALTED = {insane_guard = 'release_only', killer_cell = 'release_only',
-                        lure_shut = 'while_halted',   -- (0.105.45, merge) shutting a lure pocket is always safe
-                        cavern_way = 'release_only',  -- (item3) the cavern way's gate only shut (no build, no open)
-                        -- (0.105.48, K3) the AI's alarm and burrows: only lowered and
-                        -- emptied (the handlers refuse the raising and the moving in);
-                        -- the way out's leave only opens, lowers and lets out
-                        civ_alert = 'release_only', weather_burrow = 'release_only',
-                        recreation = 'release_only', hospital_burrow = 'release_only',
-                        calm_burrow = 'release_only', way_out_leave = 'release_only',
-                        -- (item2) the hospital's quotas only put back (never lowered, nothing released)
-                        hospital_release = 'restore_only'}

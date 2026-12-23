@@ -86,7 +86,7 @@ def _():
     cat = lua("ai-bridge-catalog.lua")
     assert "cavern_way = function(a)" in cat and "reqscript('ai-cavern-way')" in cat
     assert "'cavern_way',     -- (item3)" in cat
-    assert "cavern_way = 'release_only'" in cat
+    assert "cavern_way = 'release_only'" in lua("ai-bridge-halted.lua")
     sec = lua("ai-bridge-sections.lua")
     assert "cavern_way = function() return safe(function() return reqscript('ai-cavern-way').report(get_layers())" in sec
     pulse = sec[sec.index("PULSE_SECTIONS = {"):]

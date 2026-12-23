@@ -179,7 +179,7 @@ def _():
     assert "reject('insane_water: units is a list of unit ids')" in body and "math.tointeger" in body
     assert "reqscript('ai-insane').water({units = ids}, a.dry_run == true)" in body, body
     assert "'insane_water',   -- (item7)" in cat
-    assert "insane_water =" not in cat.split("RELEASE_WHILE_HALTED = {")[1].split("}")[0], "runs while halted"
+    assert "insane_water =" not in (ROOT / "lua" / "ai-bridge-halted.lua").read_text(encoding="utf-8").split("RELEASE_WHILE_HALTED = {")[1].split("}")[0], "runs while halted"
     need_lua()
     lua = LuaRuntime(unpack_returned_tuples=True)
     fn = body.replace("insane_water = function(a)", "return function(a)", 1) + "\nend"
