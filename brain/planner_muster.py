@@ -39,7 +39,8 @@ CONFIG = {
     "muster_hurry_tiles": 25,
     "muster_were_tiles": 5,        # a were in beast form this close to a dwarf (inside or not isn't always said): no waiting
     "muster_near_tiles": 15,       # an enemy this close to the spot: no waiting
-    "muster_small_power": 6.0,     # enemies weaker than this together (threat_power): no waiting
+    "muster_small_power": 3.0,     # enemies weaker than this together (threat_power; 3 is about a dwarf's
+                                   # size as DF counts it, ~6,000): no waiting
     "muster_there_share": 0.7,     # of the soldiers standing at the spot: they set out
     "muster_off_s": 30,            # the fight no longer wanted for this long: the squads go home (real seconds)
     "muster_unarmed_stay": True,   # the unarmed soldiers of a squad that goes stay at the spot

@@ -404,7 +404,16 @@ def _():
         m = Memory()
         note_cycle(s, m)
         props, _ = plan(s, m)
-        return [p for p in props if p.rule == "wild_hunt"]
+        # (0.106 muster) seen outside: the squad gathers inside first, then goes at the moose
+        st = [p.action for p in props if p.action.get("what") == "the muster"]
+        assert not [p for p in props if (p.action.get("kill") or []) == [7100]]
+        if not st:
+            return []
+        s = dict(copy.deepcopy(s), wall_time=float(m.ext["muster"]["m"]["wild_hunt"]["t"]) + 14)
+        s["military"]["squads"][0].update(ai_orders=1, orders=1, sheltering=True,
+                                          stationed={k: st[0][k] for k in "xyz"})
+        note_cycle(s, m)
+        return [p for p in plan(s, m)[0] if p.rule == "wild_hunt" and p.action.get("kill") == [7100]]
     assert case(25), "a squad of 25 hunts it"
     assert not case(15)
 
