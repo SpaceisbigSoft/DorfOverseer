@@ -197,7 +197,7 @@ def _():
     rc = sd.run_dry_all(b, FORTS["enxah"], out=lines.append)
     assert rc == 0, lines[-3:]
     assert all(a["dry_run"] is True for a in b.df.sent)
-    names = sd.dry_ok_actions()
+    names = sd.dry_ok_actions() + sd.feature_dry_ok()
     assert {a["type"] for a in b.df.sent} == set(names)
     assert sum(1 for l in lines if l.startswith("[PASS]")) == len(b.df.sent)
     assert any(f"{len(names)} actions, {len(b.df.sent)} dry runs" in l and "0 Lua errors" in l for l in lines)
