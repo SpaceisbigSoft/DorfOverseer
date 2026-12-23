@@ -392,6 +392,9 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if wait is not None:
                 rec_ = _d(memory.refusals.get(refusal_key(p)))
                 n = rec_.get("n")
+                if rec_.get("met"):       # (0.107.1) no refusal: done
+                    held.append(f"{p.rule}: {rec_.get('why') or 'done'}; looked at again in {wait} day(s)")
+                    continue
                 if rec_.get("w"):         # (item4) the same answer to wait, again: a longer wait each time
                     held.append(f"{p.rule}: waiting on the game, the same answer {rec_['w']} time(s) in a row "
                                 f"({str(rec_.get('why') or '')[:80]}); asks again in {wait} day(s)")

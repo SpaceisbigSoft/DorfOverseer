@@ -2,21 +2,25 @@
 from __future__ import annotations
 
 import planner_comfort as pc
+import planner_minds as pm
 from planner_core import MULTI_PER_CYCLE, PLANNER_CONFIG, STUCK_HOLD_EXEMPT
 
 # several dwarves in one cycle (one each at most with homes_stress off: the rules give one)
 MULTI_PER_CYCLE.update({"stress_care", "chronic_posts", "chronic_care", "homes_furniture"})
 STUCK_HOLD_EXEMPT.add("homes_ghost_slab")       # a ghost doesn't wait 28-56 days for an old stuck order
+STUCK_HOLD_EXEMPT.add("minds_slab")
 
 
 def _works(s, ctx, proposals, notes):
     pc.furniture_early(s, ctx.cfg, proposals)
     pc.temple_by_need(s, ctx.memory, ctx.cfg, ctx.citizens, proposals, notes)
     pc.slab_rule(s, ctx.memory, ctx.cfg, ctx.citizens, proposals)
+    pm.silk_weave(s, ctx.cfg, ctx.citizens, proposals)
 
 
 def _danger(s, ctx, proposals, notes):
     pc.danger_release(s, ctx.memory, ctx.cfg, proposals)
+    pm.quiet(s, ctx.memory, ctx.cfg, ctx.citizens, proposals)
 
 
 def _late(s, ctx, proposals, notes):
@@ -26,6 +30,8 @@ def _late(s, ctx, proposals, notes):
 def _order(s, ctx, proposals, notes):
     pc.furniture_order(s, ctx.cfg, proposals)
     pc.bags_wait(s, ctx.cfg, proposals, notes)
+    pm.cloth_first(s, ctx.cfg, ctx.citizens, proposals)
+    pm.slabs(s, ctx.memory, ctx.cfg, proposals)
 
 
 def _record(action, reply, memory, now):
@@ -53,23 +59,30 @@ def _note(s, memory, cfg):
 
 
 def _journal(s, memory):
-    return pc.journal_line(s, memory, PLANNER_CONFIG)
+    return pc.journal_line(s, memory, PLANNER_CONFIG) + pm.journal_line(s, memory, PLANNER_CONFIG)
 
 
 FEATURE = {
     "name": "homes",
-    "config": dict(pc.CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
+    "config": dict(pc.CONFIG, **pm.CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
                    homes_ghost_slab_cooldown_ticks=3 * 1200, homes_slabs_cooldown_ticks=28 * 1200,
-                   stress_danger_cooldown_ticks=1200),
+                   stress_danger_cooldown_ticks=1200,
+                   minds_quiet_cooldown_ticks=1200, minds_slab_cooldown_ticks=3 * 1200,
+                   minds_silk_cooldown_ticks=3 * 1200, minds_cloth_cooldown_ticks=3 * 1200),
     "rules": [("needs", _danger), ("works", _works), ("late", _late), ("filter", _order)],
     "classes": {"homes_furniture": "survival", "homes_temple": "survival", "homes_ghost_slab": "survival",
-                "homes_slabs": "expansion", "stress_danger": "survival", "stress_release": "survival"},
-    "words": {"stress_release": "a soldier near breaking leaves the squad"},
+                "homes_slabs": "expansion", "stress_danger": "survival", "stress_release": "survival",
+                "minds_quiet": "survival", "mind_quiet": "survival", "minds_slab": "survival",
+                "minds_silk": "survival", "minds_cloth": "survival"},
+    "sections": {"minds": {}},
+    "words": {"mind_quiet": "lighter days for a dwarf near breaking", "stress_release": "a soldier near breaking leaves the squad"},
     "themes": {"homes_furniture": "furnish the new levels", "homes_temple": "a place to pray",
                "homes_ghost_slab": "lay the ghosts", "homes_slabs": "lay the ghosts",
-               "stress_danger": "care for dwarves near breaking"},
+               "stress_danger": "care for dwarves near breaking", "minds_quiet": "care for dwarves near breaking",
+               "minds_slab": "lay the ghosts", "minds_silk": "clothes for all", "minds_cloth": "clothes for all"},
     # seldom and small (their cooldowns): they take no slot from the traps and the levers
-    "limit_exempt": ["homes_furniture", "homes_temple", "homes_ghost_slab", "homes_slabs", "stress_danger"],
+    "limit_exempt": ["homes_furniture", "homes_temple", "homes_ghost_slab", "homes_slabs", "stress_danger",
+                     "minds_quiet", "minds_slab", "minds_cloth", "minds_silk"],
     "note_cycle": _note,
     "record": _record,
     "journal": _journal,

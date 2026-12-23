@@ -1797,11 +1797,12 @@ def _():
     assert raised() == [174], "(0.104.129) held or refused: asked again"
     assert raised() == []                                        # once taken: never again
     s["date"]["tick"] += 14 * 1200
-    assert raised() == [173, 174], "nothing dug for 2 weeks; (0.104.134) the hospital again, still 0 a week on"
-    assert raised() == []                                        # storage moves on its own: never
+    # (0.107.1) and the storage level begun and left (20 of 50, no tile for a fortnight): finished first
+    assert raised() == [173, 174, 175], "nothing dug for 2 weeks; (0.104.134) the hospital again, still 0 a week on"
+    assert raised() == []
     s["projects"]["open"][0]["dig"]["dug"] = 5                   # progress: not asked again
     s["date"]["tick"] += 8 * 1200
-    assert raised() == [173], "only the one still at 0"
+    assert raised() == [173, 175], "the one still at 0, and the one still standing at 20"
 
 
 @test("idle blocks (0.104.110): capped at 500, and only from stone the masons may use")
@@ -6696,16 +6697,17 @@ def _():
     m = Memory()
     m.squads_trained = [11]                                              # the AI's: back to work
     t = by_rule(plan(s, m)[0], "train")
-    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Off duty"}, t
+    # (0.107) back to work in uniform: off duty it put its weapons away (none in hand, three given)
+    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Ready"}, t
     record([(t[0], {"ok": True})], s, m)
-    assert m.squads_rested == [11]
-    s["military"]["squads"][0]["routine"] = "Off duty"
+    s["military"]["squads"][0]["routine"] = "Ready"
     assert not by_rule(plan(s, m)[0], "train")
     s["dwarves"]["total"] = 20                                           # grown: it trains again
     t = by_rule(plan(s, m)[0], "train")
     assert t and t[0].action["routine"] == "Constant training", t
     record([(t[0], {"ok": True})], s, m)
     assert m.squads_rested == [] and 11 in m.squads_trained
+    s["military"]["squads"][0]["routine"] = "Off duty"
     assert not by_rule(plan(s, m)[0], "train")                           # you send it off duty now: your call
 
 

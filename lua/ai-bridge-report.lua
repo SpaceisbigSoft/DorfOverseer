@@ -347,6 +347,14 @@ function get_needs(txt_fn)
         return (tonumber(a.longterm) or 0) > (tonumber(b.longterm) or 0)
     end)
     while #out.stressed > 8 do table.remove(out.stressed) end
+    -- (0.107.2 minds) what weighs on each, by his own thoughts, and DF's short-term stress
+    for _, r in ipairs(out.stressed) do
+        pcall(function()
+            local u = df.unit.find(r.id)
+            r.stress_now = u.status.current_soul.personality.stress
+            r.why = reqscript('ai-society').own_causes(u, 3)
+        end)
+    end
     -- (0.105.47, I7b) the year each of the listed came to the fort (lua/ai-welfare.lua)
     pcall(function()
         local hfs = {}

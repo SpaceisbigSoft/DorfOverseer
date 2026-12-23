@@ -229,7 +229,7 @@ def state(insane, **extra):
 
 def run_rule(s, **cfg):
     props, notes = [], []
-    PI._insane_rule(s, dict(PLANNER_CONFIG, **cfg), props, notes, Memory())
+    PI._insane_rule(s, dict(PLANNER_CONFIG, **{"safety_catatonic_on": True, **cfg}), props, notes, Memory())
     return props, notes
 
 

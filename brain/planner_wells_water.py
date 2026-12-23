@@ -375,8 +375,10 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         sl = cfg.get("h1_water_slice_seconds")
         if isinstance(sl, (int, float)) and not isinstance(sl, bool) and sl > 0:
             act["seconds"] = float(sl)
+        # (0.107.1) a new season's survey: upkeep, the last one's findings stand meanwhile
         proposals.append(Proposal("water", act,
-                                  "the water survey goes on (a slice a cycle, so the game doesn't stall)", 7))
+                                  "the water survey goes on (a slice a cycle, so the game doesn't stall)",
+                                  8 if isinstance(tick, int) and not w.get("none") else 7))
     elif alone:
         proposals.append(Proposal("water", {**survey(), "cistern": True},
                                   f"the cistern planned again on the last survey's water, a slice a cycle: {alone}", 7))

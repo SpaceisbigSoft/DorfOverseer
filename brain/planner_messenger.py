@@ -89,6 +89,9 @@ def mark_controllers(s: dict, memory, cfg=None) -> None:
     seen = _d(getattr(memory, "missions_seen", None))
     days = int(_d(cfg).get("missions_stale_days", 84))
     now = abs_tick(s)
+    last = _d(_d(_d(_d(s.get("missions")).get("send")).get("last_by_goal")).get("make_contact"))
+    if last.get("data_lost") is True and isinstance(getattr(memory, "missions_seen", None), dict):
+        memory.missions_seen["data_failed"] = True             # (0.107) DF took him off again: the boxes from now on
     for c in _l(_d(s.get("missions")).get("controllers")):
         if not isinstance(c, dict) or c.get("goal") != "DIPLOMACY":
             continue
@@ -99,6 +102,9 @@ def mark_controllers(s: dict, memory, cfg=None) -> None:
             from planner_core import TICKS_PER_YEAR
             if now - (since["year"] * TICKS_PER_YEAR + since["tick"]) >= days * TICKS_PER_DAY:
                 c["stale"] = True
+                if last.get("sent_ac") == c.get("id") and any(_d(t).get("by") == "data" for t in _l(last.get("tick_by"))) \
+                        and isinstance(getattr(memory, "missions_seen", None), dict):
+                    memory.missions_seen["data_failed"] = True     # (0.107) written on, never sent by DF: the boxes next time
 
 
 def note_innocent_sites(s: dict, memory) -> None:
@@ -114,12 +120,14 @@ def note_innocent_sites(s: dict, memory) -> None:
         e["st"], e["tries"] = "tried", 0
 
 
-def opts_rule(s: dict, cfg: dict, proposals: list) -> None:
+def opts_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     """The bridge's sender switches (row_ticks, other_goals) set to the config's, when they differ."""
     if "missions_on" not in PLANNER_CONFIG:
         return                       # the feature isn't loaded: nothing to say
     send = _d(_d(s.get("missions")).get("send"))
     want = {"row_ticks": on("missions_rows", cfg), "other_goals": on("missions_other_goals", cfg)}
+    if "data_tick" in send:          # (0.107) a bridge that can write the messenger on his mission
+        want["data_tick"] = on("missions_data", cfg) and not _d(getattr(memory, "missions_seen", None)).get("data_failed")
     if any(isinstance(send.get(k), bool) and send[k] != v for k, v in want.items()):
         proposals.append(Proposal("mission_opts", {"type": "mission_opts", **want},
                                   "the World-screen sender's switches set as the config has them", 3))
@@ -219,7 +227,7 @@ def note_send_runs(s: dict, seen: dict, pending: list) -> list[str]:
              "step": game_text(o.get("step"), 20) if o.get("step") else None,
              "reason": game_text(o.get("reason"), 20) if o.get("reason") else None,
              "why": game_text(o.get("why"), 160) if o.get("why") else None, "steps": steps}
-        for k in ("popup", "popup_closed", "dismissed", "closed", "dump", "removed"):
+        for k in ("popup", "popup_closed", "dismissed", "closed", "dump", "removed", "data_why", "confirm_by"):
             if o.get(k) is not None:
                 e[k] = o[k] if isinstance(o[k], bool) else game_text(o[k], 20)
         pending.append(e)

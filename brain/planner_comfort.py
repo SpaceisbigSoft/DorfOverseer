@@ -251,9 +251,13 @@ def note_temple(s: dict, memory, cfg: dict) -> None:
             return
         if _real_locations(_d(loc.get("count")), "TEMPLE", memory, _l(loc["list"])) > _n(t.get("n")):
             t["opened"] = now
+            book.pop("temple_lost", None)
         elif now - t.setdefault("gone", now) >= 7 * TICKS_PER_DAY:      # (the locations are read every 2 days)
-            if _n(t.get("tries")):
-                book["temple"] = {"at": t["at"], "tries": t["tries"], "judged": now}
+            # (0.107) the second one given up unbuilt: a rest, or a new one is dug every week for ever
+            lost = _n(book.get("temple_lost")) + 1
+            book["temple_lost"] = 0 if lost >= 2 else lost
+            if _n(t.get("tries")) or lost >= 2:
+                book["temple"] = {"at": t["at"], "tries": max(_n(t.get("tries")), 2 if lost >= 2 else 0), "judged": now}
             else:
                 book.pop("temple")
         return

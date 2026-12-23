@@ -1,4 +1,4 @@
-"""(0.107) Years 2 to 5: cloth, fibre plots, mandates, the anvil, the slots (brain/planner_years.py)."""
+"""(0.107) Years 2 to 5: fibre plots, mandates, the anvil, the slots (brain/planner_years.py)."""
 from __future__ import annotations
 
 import planner_years as yr

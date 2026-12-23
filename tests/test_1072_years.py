@@ -1,7 +1,7 @@
 """(0.107 years) What kept forts of 30 to 100 dwarves standing still in years 2 to 5
 (brain/planner_years.py, thread_plots in lua/ai-builder-farms.lua). The state is A's,
-2 Limestone 254 (5 Dec): 100 dwarves, 38 without trousers, 7 cloth, 14 thread counted
-and none of any kind a loom takes, 17 fibre plants in store.
+2 Limestone 254 (5 Dec): 100 dwarves, 38 without trousers, 7 cloth, 17 fibre plants
+in store and no fibre crop on any of its 11 plots.
 
     python tests/test_1072_years.py
 """
@@ -34,56 +34,10 @@ def fort(day=0, **kw):
     return s
 
 
-def supplied(**su):
-    s = fort()
-    s["supplies"].update(su)
-    return s
-
-
 def planned(s, rule, cfg=PLANNER_CONFIG, m=None):
     m = m or Memory()
     note_cycle(s, m, cfg)
     return [p for p in plan(s, m, cfg)[0] if p.rule == rule]
-
-
-def cloth(s, cfg=PLANNER_CONFIG):
-    return [(p.action["recipe"], p.action["amount"]) for p in planned(s, "cloth", cfg)]
-
-
-@test("years 1: A254: thread no loom takes no longer hides the fibre plants: they are processed (before: a weave held for good)")
-def _():
-    s = fort()
-    assert s["stocks"]["thread"] == 14 and not any(s["supplies"]["thread_kinds"].values())
-    assert cloth(s, OFF) == [("weave_plant_cloth", 12)]
-    old = order_feasible("weave_plant_cloth", s, {"recipe": "weave_plant_cloth", "amount": 12}, OFF)
-    assert old["ok"] is False and old["missing"] == "inputs", old
-    assert cloth(s) == [("process_plants", 17)]
-    p = planned(s, "cloth")[0]
-    assert p.priority == 3 and order_feasible("process_plants", s, p.action)["ok"], p
-    m = Memory()
-    note_cycle(s, m)
-    allowed, held = select(plan(s, m)[0], s, m)
-    assert any(q.rule == "cloth" for q in allowed), [h for h in held if h.startswith("cloth")]
-
-
-@test("years 2: each kind of thread by itself: plant first, then the plants, silk and yarn beside an order that runs")
-def _():
-    assert cloth(supplied(thread_kinds={"plant": 6, "silk": 4, "yarn": 0})) == [("weave_plant_cloth", 6)]
-    s = supplied(thread_kinds={"plant": 0, "silk": 4, "yarn": 2})
-    s["orders"].append({"id": 9, "recipe": "process_plants", "job": "ProcessPlants", "by_ai": True, "amount_left": 5})
-    assert cloth(s) == [("weave_silk_cloth", 4)]
-    s = supplied(thread_kinds={"plant": 0, "silk": 0, "yarn": 0}, thread_plants=0, shearable_ready=0)
-    assert cloth(s) == []
-    s["stocks"]["cloth"] = 500
-    s["supplies"]["thread_plants"] = 20
-    assert cloth(s) == [], "cloth enough"
-
-
-@test("years 3: an older bridge (no thread by kind): the old rule")
-def _():
-    s = fort()
-    del s["supplies"]["thread_kinds"]
-    assert Y.cloth_orders(s, PLANNER_CONFIG, 7, 100, 20) is False
 
 
 def crops(s, m, cfg=PLANNER_CONFIG):
@@ -105,7 +59,7 @@ def tended(day=0):
     return s
 
 
-@test("years 4: many without clothes: more fibre plots by the fort's size, asked once a month, never while food or drink is short")
+@test("years 1: many without clothes: more fibre plots by the fort's size, asked once a month, never while food or drink is short")
 def _():
     m = Memory()
     m.farm_steer = "crops"
@@ -142,7 +96,7 @@ def quivers(cfg=PLANNER_CONFIG):
     return [p.action["amount"] for p in planned(s, "mandate", cfg)]
 
 
-@test("years 5: a mandate for a thing there is a recipe for is met: quivers, engine parts, arms, jewellery")
+@test("years 2: a mandate for a thing there is a recipe for is met: quivers, engine parts, arms, jewellery")
 def _():
     assert quivers(OFF) == [] and quivers() == [2]
     assert asked(item="CATAPULTPARTS") == [{"recipe": "catapult_parts", "amount": 2}]
@@ -155,7 +109,7 @@ def _():
     assert asked(item="TABLE") == asked(OFF, item="TABLE") == [{"recipe": "stone_table", "amount": 2}]
 
 
-@test("years 6: the waiting forge's anvil goes before the arms orders that claimed every bar")
+@test("years 3: the waiting forge's anvil goes before the arms orders that claimed every bar")
 def _():
     s = fort(orders=[{"id": 1, "recipe": "metal_helm", "material": "INORGANIC:IRON", "by_ai": True, "amount_left": 20}])
     s["military"]["gear"]["all_bars"] = {"IRON": 12}
@@ -168,7 +122,7 @@ def _():
     assert not order_feasible("metal_anvil", s, a)["ok"]
 
 
-@test("years 7: one step a cycle more from 50 dwarves, a second from 80, none while the alarm is up, none for moving soldiers")
+@test("years 4: one step a cycle more from 50 dwarves, a second from 80, none while the alarm is up, none for moving soldiers")
 def _():
     def went(n, rules="abcdefgh", cfg=PLANNER_CONFIG, **kw):
         s = fort(civ_alert=False, **kw)
@@ -187,7 +141,7 @@ def _():
     assert Y.slots_for(Proposal("smelt", {"type": "work_order"}, "", 5), cfg) == 5
 
 
-@test("years 8: set_farm_crops thread_plots: this season one plot gives way, the seasons to come as many as asked")
+@test("years 5: set_farm_crops thread_plots: this season one plot gives way, the seasons to come as many as asked")
 def _():
     need_lua()
     from lupa import LuaRuntime

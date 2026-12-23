@@ -4,6 +4,8 @@ PART_VERSION = '0.107.0'
 --   gear_tools {jobs}                      soldiers off the miners', woodcutters' and hunters' work
 --   gear_mode {on}                        the config's gear_on, told to the bridge
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
+--   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
+--                                         barracks stands (0.107 x3)
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
 
 local JOB_LABOR = {mining = 'MINE', woodcutting = 'CUTWOOD', hunting = 'HUNT'}
@@ -112,6 +114,70 @@ function barracks_move(a)
     return {ok = true, squad_id = sid, zone_id = to, left_old = true}
 end
 
+-- (0.107 x3) A squad trains only in a barracks it is given, and the first was finished 5 to 20 months after
+-- the first draft (six forts, 5 Dec; B none in 3 years): the soldiers' skill stood still (-0.04 a season
+-- against +0.72). DF lets zones overlap: 3x3 to 5x5 tiles of a meeting or dining hall inside the fort
+-- are a barracks zone too (to train in only: no gear kept, nobody sleeps there).
+DRILL_NAME, DRILL_MIN, DRILL_MAX = 'AI drill', 3, 5
+
+local function plain_floor(zone, x, y)
+    if not dfhack.buildings.containsTile(zone, x, y) then return false end
+    local f = dfhack.maps.getTileFlags(x, y, zone.z)
+    if not f or f.hidden or f.outside or f.flow_size > 0 then return false end
+    local tt = dfhack.maps.getTileType(x, y, zone.z)
+    return tt ~= nil and df.tiletype_shape[df.tiletype.attrs[tt].shape] == 'FLOOR'
+end
+
+-- the widest square of floor in a hall: {x, y, z, size, free} (free: tiles without furniture)
+function drill_spot(sq)
+    local best
+    for _, b in ipairs(df.global.world.buildings.other.ACTIVITY_ZONE) do
+        local t = df.civzone_type[b.type]
+        if (t == 'MeetingHall' or t == 'DiningHall') and reachable(sq, b) then
+            for size = DRILL_MAX, DRILL_MIN, -1 do
+                if best and best.size > size then break end
+                for y = b.y1, b.y2 - size + 1 do
+                    for x = b.x1, b.x2 - size + 1 do
+                        local free, ok = 0, true
+                        for dy = 0, size - 1 do
+                            for dx = 0, size - 1 do
+                                if ok and plain_floor(b, x + dx, y + dy) then
+                                    if not dfhack.buildings.findAtTile(xyz2pos(x + dx, y + dy, b.z)) then free = free + 1 end
+                                else ok = false end
+                            end
+                        end
+                        -- two thirds of it open: tables and statues leave no room to spar
+                        if ok and free * 3 >= size * size * 2
+                                and (not best or size > best.size or (size == best.size and free > best.free)) then
+                            best = {x = x, y = y, z = b.z, size = size, free = free}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+function drill_zone(a)
+    local sid = whole(a.squad_id)
+    local M = reqscript('ai-military')
+    local sq = sid and M.fort_squad(sid)
+    if not sq then return reject('gear_drill_zone needs a squad of this fort') end
+    if #M.barracks_report() > 0 then return reject('the fort has a barracks zone') end
+    local s = drill_spot(sq)
+    if not s then return reject('no meeting or dining hall inside with 3x3 open floor the squad can walk to') end
+    if a.dry_run then return {ok = true, dry_run = true, x = s.x, y = s.y, z = s.z, size = s.size} end
+    local ok, stats = pcall(reqscript('quickfort').apply_blueprint,
+        {mode = 'zone', pos = {x = 0, y = 0, z = 0}, command = 'run',
+         data = {[s.z] = {[s.y] = {[s.x] = ('B{name="%s"}(%dx%d)'):format(DRILL_NAME, s.size, s.size)}}}})
+    local zone
+    for _, b in ipairs(M.barracks_report()) do if b.drill then zone = b.id end end
+    if not zone then return {ok = false, error = 'the game made no training ground' .. (ok and '' or ': ' .. tostring(stats):sub(1, 120))} end
+    local r = M.assign_barracks(sid, zone, false)
+    return {ok = true, zone_id = zone, squad_id = sid, assigned = r and r.ok or false, x = s.x, y = s.y, z = s.z, size = s.size}
+end
+
 -- the config's gear_on, for the bridge's own part (ai-military gear_mode)
 function gear_mode_set(a)
     if type(a.on) ~= 'boolean' then return reject('gear_mode needs on: true or false') end
@@ -125,8 +191,9 @@ end
 
 FEATURE = {
     name = 'gear',
-    actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move'},
+    actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
+               gear_drill_zone = drill_zone},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone'},
     halted_ok = {},
     sections = {},
     pulse = {},

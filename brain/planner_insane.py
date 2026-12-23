@@ -79,7 +79,7 @@ WATERED = ("melancholy", "raving")       # the kinds watered (lua/ai-insane.lua 
 
 
 def watered_kinds(cfg: dict) -> tuple:
-    return WATERED + (("catatonic",) if cfg.get("safety_catatonic_on", True) else ())
+    return WATERED + (("catatonic",) if cfg.get("safety_catatonic_on", False) else ())
 
 
 DEHYDRATED = 50000

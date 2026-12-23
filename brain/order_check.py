@@ -394,6 +394,9 @@ def _supply_kept(s: dict, recipe: str, cfg: dict) -> bool:
         return False
 
 
+LAVISH_NEEDS = 4        # (0.107.1) solid ingredients a lavish meal takes
+
+
 def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | None:
     """None: the order may go. Else why it's held (select() lists it)."""
     a = p.action
@@ -405,7 +408,19 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     extra = [q.action for q in allowed if q.action.get("type") == "work_order"]
     chk = order_feasible(recipe, s, a, cfg, extra=extra)
     if not chk["ok"]:
-        return f"{p.rule}: no {recipe} order: {chk['what']}"
+        from planner_minds import slab_goes       # (0.107.2 minds) a memorial's stone isn't the blocks'
+        if not slab_goes(s, cfg, a, chk):
+            return f"{p.rule}: no {recipe} order: {chk['what']}"
+    if recipe == "prepare_lavish_meal" and p.rule != "food":
+        # (0.107.1) cooked to be worth more: four of the worthier ingredients a meal (the bridge
+        # counts them; 23 Dec: 2 to 6 in store, "needs unrotten cookable solid item" for 56 days)
+        kept = _d(s.get("farms_kitchen")).get("cheap_kept")
+        if isinstance(kept, int) and not isinstance(kept, bool):
+            if kept < LAVISH_NEEDS:
+                return (f"{p.rule}: no {recipe} order: {kept} of the {LAVISH_NEEDS} meat, cheese, flour or other "
+                        "worthy ingredients one takes are in store")
+            if isinstance(a.get("amount"), int) and a["amount"] > kept // LAVISH_NEEDS:
+                p.action = dict(a, amount=kept // LAVISH_NEEDS)
     rec = _miss_for(memory, recipe, a.get("material"))
     if rec and isinstance(rec.get("tick"), int) and _supply_kept(s, recipe, cfg):
         rec = None          # (r1g8) drink and meals short or under the alarm: no stuck hold

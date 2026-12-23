@@ -596,6 +596,7 @@ ARGS: dict[str, Builder] = {
 # shape their planner rules send; a name whose file isn't in this build is no error
 FEATURE_ARGS: dict[str, Builder] = {
     "spare_insane": lambda f: {},
+    "siege_lane": lambda f: [{"entrance_id": 1, "step": "walls"}, {"entrance_id": 1, "step": "traps", "n": 2}],
     "berserk_hold": lambda f: {"on": True},
     "alarm_watch": lambda f: {"ids": [f.target]},
     "alarm_work_in": lambda f: {"clear": 20},
@@ -607,6 +608,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "gear_mode": lambda f: {"on": False},
     "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
     "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
+    "gear_drill_zone": lambda f: {"squad_id": f.squad},
     "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],
     "mood_rush": lambda f: {},
     "fell_near": lambda f: {"count": 1},
@@ -619,8 +621,9 @@ FEATURE_ARGS: dict[str, Builder] = {
     "farms_mode": lambda f: {"on": True},
     "farms_free_hands": lambda f: {},
     "stress_release": lambda f: {"unit_id": f.unit},
+    "mind_quiet": lambda f: [{"unit_id": f.unit, "max": 1}, {"release": True}],
     "built_replan": lambda f: [{"ids": [f.building], "as": "stonefall"}, {"ids": [f.building], "as": "again"}],
-    "mission_opts": lambda f: {"row_ticks": True, "other_goals": False},
+    "mission_opts": lambda f: {"row_ticks": True, "other_goals": False, "data_tick": True},
     "send_envoy": lambda f: {"goal": "make_contact", "site_id": 1},
     "muster_stay": lambda f: {"squad_id": f.squad, **f.xyz},
     "speed_tuning": lambda f: [{"on": True}, {"on": False}],

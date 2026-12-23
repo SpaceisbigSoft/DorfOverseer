@@ -451,12 +451,16 @@ def _stress_care(s: dict, cfg: dict, worst: list, proposals: list | None, memory
     from planner_comfort import leaving, on, release_room
     if on(cfg, "homes_stress"):      # (0.106 homes) long-term stress counts sooner (B's worst: 22,040)
         lt_min = min(lt_min, int(cfg["homes_risk_longterm"]))
+    # (0.107.2 minds) and the very unhappy are seen to from a season or two of it, not
+    # after seven (C's Kosoth: 0 stress cares in the run); "near breaking" keeps lt_min
+    import planner_minds as pm
+    care_min = min(lt_min, int(cfg["homes_minds_longterm"])) if pm.on(cfg) else lt_min
 
     def _lt(x) -> int:
         v = x.get("longterm")
         return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else 0
     crisis = [x for x in worst if x.get("id") is not None
-              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= lt_min))]
+              and (x.get("stress") in labels or (x.get("stress") == "very_unhappy" and _lt(x) >= care_min))]
     crisis.sort(key=lambda x: (x.get("stress") != "miserable", -_lt(x)))
     # (0.105.51) a fort unhappy past unhappy_wide_share: the rest of the
     # unhappy band (very unhappy, plain unhappy) get a bedroom and what they
@@ -892,7 +896,14 @@ def _cups_home_rule(cl: dict, cupless: int, proposals: list, notes: list) -> Non
                      + "; ".join(part(k, v) for k, v in sorted(why.items(), key=lambda kv: -kv[1])))
     refused = sum(why.get(k, 0) for k in ("pile_refuses", "pile_refuses_material", "pile_refuses_quality"))
     forbidden = int(cd.get("forbidden_in_halls") or 0)
-    if refused:
+    # (0.107.1) no pile it could set: not asked (23 Dec, six forts: 30 of 30 asks refused so;
+    # the storage level makes such a pile, and then it is)
+    piles = _d(cd.get("piles"))
+    room = piles.get("open", piles.get("finished_goods"))
+    if refused and not forbidden and isinstance(room, int) and room == 0:
+        notes.append(f"{refused} loose cup(s) wait for a finished goods pile of the fort's own with room "
+                     "(a storage level brings one)")
+    elif refused:
         proposals.append(Proposal("cups_home", {"type": "accept_cups"},
                                   f"{refused} loose cup(s) no finished goods pile takes"
                                   + (f" ({cupless} citizens drank without a cup lately)" if cupless else "")
@@ -974,7 +985,8 @@ def _people_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     # Teacheroar, 136 of 150 disgusted: meat rotting by a stair, z160-162)
     hz = _d(s.get("hazards"))
     spots = [c for c in _l(hz.get("miasma_spots")) if isinstance(c, dict)]
-    if spots:
+    from planner_syndromes import miasma_home
+    if spots and miasma_home(s) != 0:        # (0.107.1) not the caverns' (said once, by the hazards' rule)
         c = spots[0]
         rot = {str(k): int(v) for k, v in _d(c.get("rotting")).items() if isinstance(v, int)}
         what = ", ".join(f"{n} {k.lower().replace('_', ' ')}" for k, n in sorted(rot.items(), key=lambda kv: -kv[1]))

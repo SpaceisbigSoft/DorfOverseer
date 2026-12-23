@@ -3,20 +3,13 @@
 Six forts, 5 Dec 2026, 0.105.150, five game years each; the 76 season reports from
 252 on walked through the 0.107.0 planner:
 
-  * cloth      30 to 50 of 90 dwarves had no trousers, shoes or shirt from 252 to the
-               end. The cloth rule counted all thread together: A had 6 to 14 that no
-               loom could take (the hospital's, webs not collected, thread claimed), so
-               it asked for a weave of plant thread it had none of, the order check
-               held it, and the 3 to 20 fibre plants in store were never processed:
-               3 plant cloth, the moods' reserve, for three years, and DFHack's
-               tailor, which sews for whoever lacks a piece, had nothing to sew. (D, by
-               chance under 3 thread in all, went on to 52.) Each kind of thread is now
-               counted by itself: plant thread woven, else fibre plants processed; silk
-               and yarn woven beside it, wool shorn.
-  * fibre      one plot at most grew a fibre crop, of 11 to 34, and only once the store
-               had no fibre plant at all (E held 47 hemp seeds). While many lack
-               clothes, one plot more for each years_fibre_per dwarves.
-  * mandates   26 of the 28 "make" mandates seen in the reports were for things the AI
+  * fibre      30 to 50 of 90 dwarves had no trousers, shoes or shirt from 252 to the
+               end, with 3 to 15 cloth. The thread the fort holds is woven since 0.107.2
+               (planner_minds), but one plot at most grew a fibre crop, of 11 to 34, and
+               only once the store had no fibre plant at all (A: 3 to 20 fibre plants for
+               100 dwarves; E held 47 hemp seeds). While many lack clothes: one plot, and
+               one more for each years_fibre_per dwarves.
+  * mandates   21 of the 27 "make" mandates seen in the reports were for things the AI
                has a recipe for but no table said so (quivers, catapult parts, helms,
                axes, amulets...): left unmet, for which DF jails a dwarf of the fort.
   * anvil      a second forge waits for an anvil, one bar of iron, and every bar was
@@ -34,14 +27,13 @@ State, memory.ext["years"]: {"fibre": tick of the last plots asked}.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, Proposal, _best_metal, abs_tick, queued, thread_plants_here, wool_route
+from planner_core import TICKS_PER_DAY, _best_metal, abs_tick
 
-__all__ = ["CONFIG", "on", "slots_cfg", "slots_for", "cloth_orders", "fibre_plots", "fibre_due", "record", "mandate_recipe",
+__all__ = ["CONFIG", "on", "slots_cfg", "slots_for", "fibre_plots", "fibre_due", "record", "mandate_recipe",
            "anvil_first"]
 
 CONFIG = {
     "years_on": True,
-    "years_cloth": True,
     "years_fibre": True,
     "years_fibre_per": 30,             # one fibre plot, and one more for each this many dwarves...
     "years_fibre_max": 4,              # ...at most, and never more than a quarter of the plots
@@ -96,45 +88,6 @@ def slots_for(p, cfg: dict) -> int:
     """The steps a cycle as this step sees them: the added ones are for work, not for moving soldiers about."""
     limit = cfg["max_actions_per_cycle"]
     return limit - _n(cfg.get("_years_extra")) if p.rule in NO_EXTRA else limit
-
-
-# --- cloth ------------------------------------------------------------------------------
-
-def cloth_orders(s: dict, cfg: dict, cloth: int, want: int, batch: int) -> Proposal | None | bool:
-    """The next order of the cloth chain, by kind of thread; None: nothing to do
-    now; False: not for this rule (switched off, or no thread by kind reported)."""
-    su = _d(s.get("supplies"))
-    if not on(cfg, "years_cloth") or not isinstance(su.get("thread_kinds"), dict) or not su["thread_kinds"]:
-        return False
-    import planner_mood_kit as MK
-    from planner_comfort import clothes_short
-    from planner_mood_help import dead_order, usable_thread
-    rank = 3 if clothes_short(s, cfg) else 5
-    th = usable_thread(s, cfg)
-    head = f"only {cloth} cloth (the fort wants {want})"
-
-    def order(recipe: str, n: int, why: str) -> Proposal | None:
-        if n < 1 or queued(s, {recipe}) or dead_order(s, recipe, cfg):
-            return None
-        return Proposal("cloth", {"type": "work_order", "recipe": recipe, "amount": n}, f"{head}: {why}", rank, True)
-
-    short = max(1, want - cloth)
-    plant, plants = _n(th.get("plant")), _n(su.get("thread_plants"))
-    steps = [("weave_plant_cloth", min(plant, batch, short), f"weave the {plant} plant thread")]
-    if thread_plants_here(s):
-        n = min(plants or batch, batch)
-        steps.append(("process_plants", n, f"no plant thread to weave but {plants or 'some'} fibre plant(s) in store: "
-                                           "process them for thread" if not plant else
-                                           f"{plants or 'some'} fibre plant(s) in store: process them for thread"))
-    for k in ("silk", "yarn"):
-        steps.append((f"weave_{k}_cloth", min(_n(th.get(k)), batch, short), f"weave the {_n(th.get(k))} {k} thread"))
-    if wool_route(s):
-        steps.append(("shear_creature", min(5, _n(su.get("shearable_ready") or su.get("shearable"))),
-                      "shear the animals with wool on them"))
-    wool = _n(_d(MK.stock(s)).get("wool"))
-    if wool > 0:
-        steps.append(("spin_thread", min(5, wool), "spin the wool into thread"))
-    return next((p for p in (order(*x) for x in steps) if p is not None), None)
 
 
 # --- fibre plots --------------------------------------------------------------------------

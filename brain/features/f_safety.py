@@ -217,7 +217,7 @@ def note_cycle(s, memory, cfg) -> None:
 def hold_rule(s, ctx, proposals, notes) -> None:
     """The game's own look follows the setting."""
     have, cfg = _d(s.get("insane_spared")).get("mad_on"), _d(getattr(ctx, "cfg", None))
-    want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", True))
+    want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", False))
     if isinstance(have, bool) and have != want:
         from planner_core import Proposal
         proposals.append(Proposal("berserk_hold", {"type": "berserk_hold", "on": want},

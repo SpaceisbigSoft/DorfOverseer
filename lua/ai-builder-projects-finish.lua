@@ -94,18 +94,55 @@ end
 -- dig designation with its job: each such tile is designated again at `level`
 -- (a dig priority 1-7, or '' for the default). Returns how many were taken.
 -- (R37 1b) one helper for prioritize_project's renewal and free_dig_jobs.
+-- (0.107.1) and the staircase down to the level (p.stairs), a well's stairs and
+-- gallery: they lie outside the level's own tiles, so neither the raise nor the
+-- renewal ever touched them. Night of 23 Dec, six forts: every level under the
+-- main stair stood 14 to 55 days at "0 of 212 dug" with one job, the staircase,
+-- at priority 4, while each raise answered "210 tiles" (tiles nobody could reach yet).
+-- A shaft's step or a gallery tile not designated may be held on purpose: left out.
+function way_tiles(p)
+    local out = {}
+    local function add(x, y, z, key, done, held)
+        if not (x and y and z) then return end
+        local t = tile_info(x, y, z)
+        if t and not done(t.shape) and not (held and not t.designated) then
+            table.insert(out, {x = x, y = y, z = z, key = key})
+        end
+    end
+    if type(p.stair) == 'table' then
+        for _, c in ipairs(type(p.stairs) == 'table' and p.stairs or {}) do
+            local key = c.text == 'u' and 'u' or 'i'
+            add(p.stair.x, p.stair.y, c.z, key, function(sh)
+                return sh == 'STAIR_UPDOWN' or (key == 'u' and sh == 'STAIR_UP')
+            end)
+        end
+    end
+    for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do
+        local want = STAIR_SHAPES and STAIR_SHAPES[c.key]
+        if want then add(c.x, c.y, c.z, c.key, function(sh) return sh == want or sh == 'STAIR_UPDOWN' end, true) end
+    end
+    for _, g in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do
+        add(g.x, g.y, p.z, 'd', function(sh) return sh ~= 'WALL' end, true)
+    end
+    return out
+end
+
 function renew_dig_jobs(p, level)
     local anchor, at = anchor_of(p), {}
-    for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
-        for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
+    if p.dig_done ~= 'open' then
+        for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
+            for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+        end
     end
+    for _, c in ipairs(way_tiles(p)) do at[c.x .. ',' .. c.y .. ',' .. c.z] = c.key end
     local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
     while link do
         local j, nxt = link.item, link.next
-        if j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+        local key = j and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z]
+        if key then
             local okw, w = pcall(dfhack.job.getWorker, j)
             if okw and not w then        -- (R37 1b) an unreadable worker is left alone
-                local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z}
+                local pos = {x = j.pos.x, y = j.pos.y, z = j.pos.z, key = key}
                 if pcall(dfhack.job.removeJob, j) then
                     gone = gone + 1
                     table.insert(cleared, pos)
@@ -116,8 +153,8 @@ function renew_dig_jobs(p, level)
     end
     for _, c in ipairs(cleared) do
         local t = tile_info(c.x, c.y, c.z)
-        if t and t.shape == 'WALL' and not t.designated then
-            pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd' .. tostring(level or '')}}, c.z, c.x, c.y)
+        if t and not t.designated and (c.key ~= 'd' or t.shape == 'WALL') then
+            pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. tostring(level or '')}}, c.z, c.x, c.y)
         end
     end
     return gone
@@ -140,15 +177,16 @@ function free_dig_jobs(id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
     local renewed = 0
-    if p.dig_done ~= 'open' then
+    do
         local level = p.dig_pri or (type(p.params) == 'table' and p.params.pri) or ''
-        local okr, gone = pcall(renew_dig_jobs, p, level)
+        local okr, gone = pcall(renew_dig_jobs, p, level)      -- (0.107.1) of a channel level only the way to it
         renewed = okr and gone or 0
     end
     local anchor, tiles = anchor_of(p), {}
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do tiles[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
     end
+    for _, c in ipairs(way_tiles(p)) do tiles[c.x .. ',' .. c.y .. ',' .. c.z] = true end
     local freed = 0
     local link = df.global.world.jobs.list.next
     while link do
@@ -193,15 +231,21 @@ function prioritize_project(id, pri, dry_run)
             if t and t.shape == 'WALL' then table.insert(cells, {x = x, y = y, text = 'd' .. pri}) end
         end
     end
-    if #cells == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
-    if dry_run then return {ok = true, dry_run = true, tiles = #cells, priority = pri} end
-    local s = quickfort_apply('dig', cells, p.z, anchor.x, anchor.y)
-    local n = stat(s, 'dig_designated')
+    local way = way_tiles(p)                 -- (0.107.1) the staircase down to it first of all
+    if #cells == 0 and #way == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
+    if dry_run then return {ok = true, dry_run = true, tiles = #cells, way = #way, priority = pri} end
+    local n, nway = 0, 0
+    if #cells > 0 then n = stat(quickfort_apply('dig', cells, p.z, anchor.x, anchor.y), 'dig_designated') end
+    for _, c in ipairs(way) do
+        local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. pri}}, c.z, c.x, c.y)
+        nway = nway + (okq and stat(st, 'dig_designated') or 0)
+    end
+    n = n + nway
     if n == 0 then return {ok = false, error = 'the game took none of the tiles at the new priority'} end
     p.dig_pri = pri
     save_projects(data)
     local okr, gone = pcall(renew_jobs, pri)
-    return {ok = true, tiles = n, priority = pri, renewed = okr and gone or 0}
+    return {ok = true, tiles = n, way = nway > 0 and nway or nil, priority = pri, renewed = okr and gone or 0}
 end
 
 -- (0.105.35) A tile's marker-only (blueprint) dig designation made a real
