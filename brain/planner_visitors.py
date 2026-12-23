@@ -984,14 +984,18 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
         return
     traits = _traits(s) if isinstance(s.get("settings"), dict) else {}
     closed = outsider_orders(traits)["closed"]
+    # (0.106 homes; the player, 26 Nov 20:32, in place of "libraries open") citizens only in
+    # every fort: a location you opened again stays yours, but for a theft since (the lockout)
+    from planner_comfort import on
+    ours = not closed and on(cfg, "homes_citizens_only")
     lock = None if closed else heist_lockout(s, memory, cfg)
     was = dict(memory.visitor_shut) if isinstance(getattr(memory, "visitor_shut", None), dict) else {}
     was = was if isinstance(was.get("until"), int) else {}
-    swamp = None if closed else visitor_shut(s, memory, cfg)
-    wary = None if closed else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
-    claimed = None if closed else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
+    swamp = None if closed or ours else visitor_shut(s, memory, cfg)
+    wary = None if closed or ours else stranger_shut(s, memory, cfg)       # (0.105.30 live fixes)
+    claimed = None if closed or ours else claimed_shut(s, memory, cfg)     # (r1 g7) artifacts heroes come for
     danger = None if closed else visitor_danger(s, memory, cfg)    # (item6) the library's one reason
-    lib_shut = bool(closed or danger)
+    lib_shut = bool(closed or ours or danger)
     now = abs_tick(s)
     mine = [i for i in (memory.locations_closed or []) if isinstance(i, int)]
     # (item6) a library the AI shut, opened again unless the fort keeps to itself or a killer visitor holds
@@ -1003,7 +1007,7 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
     # shut is that old report: neither yours nor shut again
     stale = {i for i in mine if location_stale(s, memory, cfg, i)}
     yours = {e["id"] for e in locs if e["id"] in mine and "VISITORS_ALLOWED" in e["flags"] and e["id"] not in stale}
-    if closed or lock or swamp or wary or claimed:
+    if closed or ours or lock or swamp or wary or claimed:
         # (review) one the AI shut and you opened again is yours: forgotten, never shut again
         left_open = set(memory.locations_yours or []) | yours
         if lock and not closed:
@@ -1047,6 +1051,8 @@ def _location_access_rule(s: dict, memory, cfg: dict, proposals: list, notes: li
         if shut:
             if closed:
                 why = f"this fort keeps to itself (Outsiders {traits.get('outsiders', 0)})"
+            elif ours and not lock:
+                why = "taverns, temples and libraries are for the citizens (artifact hunters, spies and hidden weres come as visitors)"
             elif lock and lock_left >= max(swamp_left, wary_left):
                 why = (f"a thief or a violent visitor ({lock[1]}) struck: visitors kept out "
                        f"for {max(1, lock_left)} more day(s) (thieves came as guests)")

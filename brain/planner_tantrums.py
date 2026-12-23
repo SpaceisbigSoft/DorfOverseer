@@ -572,6 +572,8 @@ def _chronic_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                  + ("meets " + ", ".join(done) + " in turn" if done else "has no action for those")
                  + (f" ({'; '.join(untreated)})" if untreated else "") + last_resort
                  + (f"; next: {', '.join(str(c.get('name') or c['id']) for c in cases[1:3])}" if len(cases) > 1 else ""))
+    from planner_comfort import chronic_more            # (0.106 homes) the cases after the worst
+    chronic_more(s, cfg, cases, proposals)
 
 
 def _tantrum_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:

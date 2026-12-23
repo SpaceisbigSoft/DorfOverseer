@@ -23,6 +23,7 @@ from planner import (PLANNER_CONFIG, TICKS_PER_DAY, Memory, Proposal, abs_tick, 
                      plan, record)
 from planner_society import (_location_access_rule, heist_lockout, heist_lockout_days, mayor_meetings,  # noqa: E402
                              note_heists, note_locations, visitor_shut)
+PLANNER_CONFIG["homes_citizens_only"] = False   # (0.106 homes) the closings by cause alone; citizens only in every fort: test_106_homes
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 BOTH = ["VISITORS_ALLOWED", "NON_CITIZENS_ALLOWED"]

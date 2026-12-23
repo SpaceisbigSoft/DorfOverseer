@@ -130,11 +130,17 @@ def _homes_rules(s: dict, cfg: dict, traits: dict, proposals: list, notes: list)
     # counted: 7 roomless, 12 cut-off rooms, only a note every cycle)
     short = wanted - min(free, reach)
     open_kinds = {_d(p).get("kind") for p in _l(_d(s.get("projects")).get("open"))}
-    digging = any(p.action.get("type") == "start_project" and p.action.get("kind") == "bedrooms" for p in proposals)
+    # (0.106 homes) an open level blocks the next only while dug or short of beds, and
+    # a dormitory (beds, no rooms) never (planner_comfort; B: 233 days for cabinets)
+    from planner_comfort import bedrooms_block, on
+    next_level = on(cfg, "homes_next_level")
+    digging = any(p.action.get("type") == "start_project" and p.action.get("kind") == "bedrooms"
+                  and not (next_level and p.action.get("dormitory")) for p in proposals)
+    blocked = bool(bedrooms_block(s, cfg)) if next_level else "bedrooms" in open_kinds
     # ((0.104.168, review) not when the projects section failed: an open
     # bedrooms level would go unseen and a second one start)
     projects_ok = "projects" not in _d(s.get("_errors")) and "error" not in _d(s.get("projects"))
-    if short > 0 and projects_ok and "bedrooms" not in open_kinds and not digging:
+    if short > 0 and projects_ok and not blocked and not digging:
         rooms = min(32, short + cfg["min_spare_beds"])
         proposals.append(Proposal("homes_dig", {"type": "start_project", "kind": "bedrooms", "rooms": rooms,
                                                 "room_size": room_size(traits)},
