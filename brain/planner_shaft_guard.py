@@ -215,7 +215,12 @@ def _wall(s: dict) -> float:
     return wall_now(s)
 
 
-def _forgotten(b: dict, now: int, wall: float) -> bool:
+def _clear_s(s: dict) -> float:
+    from real_hold import hold_s
+    return hold_s(SHAFT_BEAST_CLEAR_S, s)      # (0.107.2) half an hour, or a game month
+
+
+def _forgotten(b: dict, now: int, wall: float, clear_s: float = SHAFT_BEAST_CLEAR_S) -> bool:
     """(item2 follow-up) A remembered beast's layer clear long enough: unseen
     SHAFT_BEAST_MEMORY_DAYS game days AND SHAFT_BEAST_CLEAR_S real seconds (a
     record with no wall time: game days alone, as before); a last sighting
@@ -226,7 +231,7 @@ def _forgotten(b: dict, now: int, wall: float) -> bool:
     if now - seen <= SHAFT_BEAST_MEMORY_DAYS * TICKS_PER_DAY:
         return False
     w = b.get("wall")
-    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= SHAFT_BEAST_CLEAR_S or wall < w
+    return not isinstance(w, (int, float)) or isinstance(w, bool) or wall - w >= clear_s or wall < w
 
 
 def _dead_ids(mem: dict) -> set:
@@ -251,7 +256,7 @@ def _remembered(s: dict, live: list, layer_of: dict, by_layer: dict, mem: dict, 
     for key, b in sorted(_d(mem.get("beasts")).items()):
         if not isinstance(b, dict) or not isinstance(b.get("seen"), int):
             continue
-        if _forgotten(b, now, wall) or b.get("id") in _dead_ids(mem):
+        if _forgotten(b, now, wall, _clear_s(s)) or b.get("id") in _dead_ids(mem):
             continue
         layer = str(b.get("layer") or "")
         if not layer.startswith("Cavern"):
@@ -330,7 +335,7 @@ def remember_shaft_beasts(s: dict, memory, events: list | None = None) -> dict:
         b = beasts[k]
         if not isinstance(b.get("wall"), (int, float)) or isinstance(b.get("wall"), bool):
             b["wall"] = wall             # a record from before the wall clock: its real-time clear starts now
-        if b.get("id") in dead_all or _forgotten(b, now, wall):
+        if b.get("id") in dead_all or _forgotten(b, now, wall, _clear_s(s)):
             beasts.pop(k)
     rec = {"beasts": beasts, "held": held, "dead": dead_list[-SHAFT_DEAD_KEEP:]}
     guard = shaft_layer_guard(s, gates, mem=dict(rec, held={}))
@@ -358,7 +363,8 @@ def shaft_switches(s: dict, memory, gates: list, guard: dict, cfg: dict | None =
         return {}
     from planner_switch import Switch
     cfg = _d(cfg)
-    hold_s = cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S)
+    from real_hold import switch_hold_s
+    hold_s = switch_hold_s(cfg.get("shaft_guard_hold_seconds", SHAFT_GUARD_HOLD_S), s, cfg, days=10)
     out: dict = {}
     for x in gates:
         pid = x.get("project_id") if isinstance(x, dict) else None

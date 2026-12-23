@@ -91,6 +91,7 @@ from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here
 from util import is_int as _int  # noqa: E402  (r6 c2) was a copy here
 from util import is_num as _num  # noqa: E402
 from planner_switch import wall_now, enemy_within  # noqa: E402  (fix148 S1)
+from real_hold import hold_s, switch_hold_s  # noqa: E402  (0.107.2)
 
 
 def alarm_cause(reason: str) -> tuple[str, str]:
@@ -206,7 +207,7 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
     urgent = any((near if alarm_cause(p.reason)[0] == "reach" else alarm_cause(p.reason)[0] not in GOVERNED)
                  for p in ons)
     # (0.106) its enemies known to be gone: the short hold
-    off_s = _facts_hold(cfg) if facts is True else _c(cfg, "alarm_off_hold_s")
+    off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
@@ -258,11 +259,11 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
     age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
-    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), _c(cfg, "alarm_rehold_s")
+    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), switch_hold_s(_c(cfg, "alarm_rehold_s"), s, cfg, days=10)
     # (0.106) an alarm that came down early (its enemies gone) is held down as
     # long as if it had stood its `alarm_off_hold_s`: no shorter protection
     if _num(last.get("facts_age")):
-        least_s += max(0, _c(cfg, "alarm_off_hold_s") - last["facts_age"])
+        least_s += max(0, switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg) - last["facts_age"])
     t_short = age_t is not None and 0 <= age_t < least_t
     s_short = age_s is not None and 0 <= age_s < least_s
     if not t_short and not s_short:
@@ -353,7 +354,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     if not clocks:
         return
     now_s, now_t = wall_now(s), abs_tick(s)
-    hold = _c(cfg, "alarm_cavern_clear_s")
+    hold = hold_s(_c(cfg, "alarm_cavern_clear_s"), s, days=3)
     on = g.get("on") if isinstance(g.get("on"), dict) else {}
     cur_key = on.get("key") if on.get("cause") == "cavern" else None
     clocks = {k: dict(v) for k, v in clocks.items() if isinstance(v, dict)}
@@ -390,7 +391,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     from planner_threats import THREAT_CONFIG
     days_t = cfg.get("cavern_alarm_max_days", THREAT_CONFIG["cavern_alarm_max_days"]) \
         if isinstance(cfg, dict) else THREAT_CONFIG["cavern_alarm_max_days"]
-    least_t, least_s = days_t * TICKS_PER_DAY, _c(cfg, "alarm_cavern_max_s")
+    least_t, least_s = days_t * TICKS_PER_DAY, hold_s(_c(cfg, "alarm_cavern_max_s"), s, days=14)
     age_t = now_t - c["tick"] if _int(c.get("tick")) and _int(now_t) else None
     age_s = now_s - c["wall"] if _num(c.get("wall")) else None
     if (age_t is None or age_t >= least_t) and (age_s is None or age_s >= least_s) \
@@ -430,7 +431,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
         if cause == "cavern":
             # (fix148 S1) and in real seconds: two game days pass in about a minute
             wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
-            cool_s = _c(cfg, "alarm_cavern_cooldown_s")
+            cool_s = hold_s(_c(cfg, "alarm_cavern_cooldown_s"), s, days=10)
             age_s = wall_now(s) - wl if _num(wl) else None
             if age_s is not None and 0 <= age_s < cool_s:
                 dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "

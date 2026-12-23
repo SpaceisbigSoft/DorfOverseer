@@ -47,12 +47,13 @@ def _paced(s: dict, book: dict, now: int) -> bool:
     an ask booked before F2a, with no wall time, by the fps as before) and
     CISTERN_PULL_CYCLES cycles, all three."""
     from planner_switch import wall_now
+    from real_hold import hold_s
     if int(book.get("seen") or 0) < CISTERN_PULL_CYCLES:
         return False
     at_s = book.get("at_s")
     if isinstance(at_s, (int, float)) and not isinstance(at_s, bool):
         return (now - book["at"] >= CISTERN_PULL_PACE_DAYS * TICKS_PER_DAY
-                and wall_now(s) - at_s >= CISTERN_PULL_REAL_MINUTES * 60)
+                and wall_now(s) - at_s >= hold_s(CISTERN_PULL_REAL_MINUTES * 60, s))
     return now - book["at"] >= _pace_ticks(s)
 
 

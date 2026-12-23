@@ -111,9 +111,10 @@ def _persisted(kind, cfg) -> bool:
     return kind in (cfg.get("claim_persist_kinds") or ())
 
 
-def claims_open(memory, cfg) -> dict:
+def claims_open(memory, cfg, count: bool = True) -> dict:
     """This cycle's claim table (Memory.claims: {"n": cycle, "own": {key: rec}}),
-    the cycle counted on and the expired claims dropped."""
+    the cycle counted on and the expired claims dropped. count False: a pulse of
+    the urgent pace, no cycle of a claim's life (a claim keeps its days)."""
     c = getattr(memory, "claims", None)
     if not isinstance(c, dict):
         c = {}
@@ -121,7 +122,7 @@ def claims_open(memory, cfg) -> dict:
             memory.claims = c
         except Exception:  # noqa: BLE001
             pass
-    n = int(c.get("n") or 0) + 1 if isinstance(c.get("n"), int) else 1
+    n = int(c.get("n") or 0) + (1 if count else 0) if isinstance(c.get("n"), int) else 1
     c["n"] = n
     own = c.get("own") if isinstance(c.get("own"), dict) else {}
     c["own"] = {k: r for k, r in own.items() if isinstance(r, dict) and claim_live(r, n, cfg)}

@@ -30,6 +30,7 @@ PLANNER_CONFIG.update({k: v for k, v in SHELTER_REFRESH_CONFIG.items() if k not 
 
 from util import is_int as _int  # noqa: E402
 from util import is_num as _num  # noqa: E402
+from real_hold import hold_s  # noqa: E402  (0.107.2)
 
 
 def _cfg(cfg, k):
@@ -82,6 +83,6 @@ def refresh_due(s: dict, sup: dict, wall: float | None = None, cfg=None) -> tupl
         return True, why
     if age_t < _cfg(cfg, "shelter_refresh_quiet_ticks"):
         return False, ""
-    if _num(wall) and _num(sup.get("wall")) and 0 <= wall - sup["wall"] < _cfg(cfg, "shelter_refresh_quiet_s"):
+    if _num(wall) and _num(sup.get("wall")) and 0 <= wall - sup["wall"] < hold_s(_cfg(cfg, "shelter_refresh_quiet_s"), s):
         return False, ""
     return True, f"a game day since the last ({age_t // TICKS_PER_DAY} day(s))"

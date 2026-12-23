@@ -71,10 +71,15 @@ def fps(state) -> float | None:
     return float(min(v, FPS_MAX))
 
 
-def real_ticks(state, minutes: float) -> int:
-    """Ticks in `minutes` real minutes at the fort's fps (0 when unknown)."""
+def real_ticks(state, minutes: float, days=None) -> int:
+    """Ticks in `minutes` real minutes at the fort's fps (0 when unknown); (0.107.2)
+    at most `days` game days, or a day a minute and a month (real_hold.bound_ticks:
+    at 100 fps ten minutes are 50 days)."""
     f = fps(state)
-    return int(f * 60 * minutes) if f else 0
+    if not f:
+        return 0
+    from real_hold import bound_ticks
+    return bound_ticks(int(f * 60 * minutes), minutes, days)
 
 
 def care_cap_ticks(state, ticks_per_day: int, days: float = CARE_POST_MAX_DAYS) -> int:

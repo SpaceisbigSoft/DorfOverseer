@@ -163,6 +163,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         state["fps_low"] = controls["fps_low"]     # measured by the main loop (unattended)
     if isinstance(controls.get("fps_seen"), dict):
         state["fps_seen"] = controls["fps_seen"]   # (r9, B8) and what it judged by (kept in the saved states)
+    if controls.get("urgent_pace"):
+        state["urgent_pace"] = list(controls["urgent_pace"])    # (0.107.2) a cycle between two days: danger's answers only
     # (0.105.48, K9) nobody at the game (--unattended, or the keeper's DFAI_PIN):
     # the planner answers DF's meeting screen only then (planner_world)
     state["unattended"] = bool(controls.get("unattended") or os.environ.get("DFAI_PIN"))
@@ -433,6 +435,9 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         proposals, learned_notes = cycle_step(memory, state, "learning_apply",
                                               lambda: learning.apply(proposals, memory, abs_tick(state))) or (proposals, [])
         notes += [n for n in learned_notes if n not in notes]
+        if state.get("urgent_pace"):
+            from urgent_pace import only_urgent
+            proposals = only_urgent(proposals)
         # (0.105.48, K6) select() guards each proposal itself; failing whole, the
         # responses to danger still go (the limits' exempt rules), the rest wait
         allowed, held = cycle_step(memory, state, "select", lambda: select(proposals, state, memory, cfg)) or (
@@ -465,7 +470,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         # (0.104.0) how long each Needs you and failing-rule line has stood (the run check)
         health_check.track_standing(key, todo, notes, abs_tick(state))
         show_changed(key, [f"  NEEDS YOU: {n}" for n in todo] + [f"  note: {n}" for n in notes]
-                     + [f"  held: {h}" for h in held])
+                     + [f"  held: {h}" for h in held],
+                     **({"keep": True} if state.get("urgent_pace") else {}))
 
         if acting:
             push_culture(bridge, state, memory)

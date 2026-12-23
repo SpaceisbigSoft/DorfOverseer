@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from util import int_or_none as _int
+from real_hold import hold_s
 from planner_squad_owner import MUSTER_WHAT, _nums, _wall, _xyz
 
 CONFIG = {
@@ -371,7 +372,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                 ps.append((p, squads[i], kill))
         rs = [rows[i] for i in kill]
         at = _d(r).get("at") or _spot(s, memory, cfg, proposals)
-        limit = float(conf(cfg, "muster_hurry_s" if _hurry(rs, cfg) else "muster_limit_s"))
+        # (0.107.2) a squad crosses the map in about a day: no longer than that
+        limit = (hold_s(conf(cfg, "muster_hurry_s"), s, days=1, cycles=0) if _hurry(rs, cfg)
+                 else hold_s(conf(cfg, "muster_limit_s"), s, days=1.5, cycles=0))
         # an animal at grips with a dwarf, and one squad that beats it: it runs to him now
         rescue = key != "attack" and any(t.get("attacking") for t in rs) and not any(t.get("great_danger") for t in rs)
         go = (not at or rescue or _small(rs, cfg) or _were_at_grips(s, rs, cfg) or _close(rs, at, float(conf(cfg, "muster_near_tiles")))
