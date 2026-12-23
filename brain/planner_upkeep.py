@@ -279,7 +279,7 @@ def waited(memory, key: str, wall: float) -> float:
 def _waiting(memory, key: str, wall: float):
     """The wait's record [since, last held], or None when it is over."""
     v = book(memory)["wait"].get(key)
-    return v if isinstance(v, list) and len(v) == 2 and 0 <= wall - v[1] <= WAIT_GAP_S else None
+    return v if isinstance(v, list) and len(v) == 2 and 0 <= paced_age(v[1], wall) <= WAIT_GAP_S else None
 
 
 class Slots:

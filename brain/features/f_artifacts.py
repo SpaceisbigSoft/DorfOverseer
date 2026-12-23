@@ -29,7 +29,7 @@ from __future__ import annotations
 import planner_artifacts as PA
 from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, queued, stone_short
-from util import int_or_none as _id
+from util import int_or_none as _id, paced_age
 
 CONFIG = {
     "artifacts_on": True,
@@ -121,7 +121,7 @@ def _refused(st, s, item, building) -> bool:
     if not rec:
         return False
     now, at, wu = abs_tick(s), rec.get("at"), rec.get("wu")
-    return (0 <= now - at < NO_DAYS * TICKS_PER_DAY) or wu is None or 0 <= wall_now(s) - wu < 60 * NO_MINUTES
+    return (0 <= now - at < NO_DAYS * TICKS_PER_DAY) or wu is None or 0 <= paced_age(wu, wall_now(s)) < 60 * NO_MINUTES
 
 
 # --- the job followed --------------------------------------------------------------------
@@ -193,7 +193,7 @@ def note_cycle(s: dict, memory, cfg) -> list:
         job.update(at=now, wu=wall_now(s), held=state)
         return out
     if (now - job["at"] < opt(cfg, "artifacts_wait_days") * TICKS_PER_DAY
-            or 0 <= wall_now(s) - job["wu"] < 60 * opt(cfg, "artifacts_wait_minutes")):
+            or 0 <= paced_age(job["wu"], wall_now(s)) < 60 * opt(cfg, "artifacts_wait_minutes")):
         return out
     job["do"] = "takeout" if loose and r.get("in_container") is not None and not job.get("took") else "unshow"
     return out
@@ -202,7 +202,7 @@ def note_cycle(s: dict, memory, cfg) -> list:
 def rest(memory, s, cfg) -> None:
     from planner_switch import wall_now
     ext(memory)["rest"] = {REST: {"tu": abs_tick(s) + opt(cfg, "artifacts_rest_days") * TICKS_PER_DAY,
-                                   "wu": wall_now(s) + 60.0 * opt(cfg, "artifacts_rest_minutes"), "n": 1, "k": "streak",
+                                   "wu": wall_now(s) + 60.0 * opt(cfg, "artifacts_rest_minutes"), "w0": wall_now(s), "n": 1, "k": "streak",
                                    "why": "none ever shown", "at": abs_tick(s)}}
 
 

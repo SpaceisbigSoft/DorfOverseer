@@ -39,6 +39,7 @@ from digest import _d, _l
 from planner_core import (Proposal, TICKS_PER_DAY, _best_metal, _has_shop, abs_tick, free_stock,
                           queued, stuck_hold_days)
 from planner_switch import wall_now
+from util import paced_age
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
            "blocker", "groups", "follow_rule", "record", "journal"]
@@ -372,7 +373,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
         rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
-        rested = not 0 <= wall - float(rec.get("w") or 0) < float(cfg.get("built_real_seconds", 900))
+        rested = not 0 <= paced_age(float(rec.get("w") or 0), wall) < float(cfg.get("built_real_seconds", 900))
         by_tries: dict = {0: [], 1: []}
         for r in g["rows"]:
             n, last = (tried.get(str(r.get("id"))) or [0, 0])[:2]

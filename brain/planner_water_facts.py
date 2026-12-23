@@ -236,7 +236,7 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
         known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
         book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
     wall, last = _wall(s), book.get("wall")
-    if isinstance(last, (int, float)) and 0 <= wall - last < float(_c(cfg, "built_cistern_real_minutes") or 0) * 60:
+    if isinstance(last, (int, float)) and 0 <= paced_age(last, wall) < float(_c(cfg, "built_cistern_real_minutes") or 0) * 60:
         return ""
     days = (_now(s) - at) / TICKS_PER_DAY
     why = ""

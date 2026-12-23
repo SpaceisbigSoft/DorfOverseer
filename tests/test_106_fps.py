@@ -389,6 +389,8 @@ def _():
 
 @test("the other features' holds: weather, upkeep, the alarm's rehold, farms, artifacts, squad owners")
 def _():
+    import features.f_artifacts as FA
+    import planner_water_facts as WF
     import planner_alarm as AL
     import planner_artifacts as AR
     import planner_provisions as PV
@@ -431,7 +433,21 @@ def _():
     def quiet(t, w):
         q = {"id": 1, "kill_ids": [9], "ai_orders": 1}
         return not SO._kill_holds(st(t, w, others_on_map={"threats": []}), CFG, q, {"t": T0, "seen": T0})
-    for name, fn in (("weather", weather), ("rehold", rehold), ("artifact", artifact), ("farm", farm), ("upkeep", upkeep),
+
+    def wait_over(t, w):                                     # held on day 0, never since: when is its wait forgotten?
+        if t == 0:
+            UP.book(m)["wait"]["k"] = [int(T0), int(T0)]
+        return UP.waited(m, "k", w) == 0 and t > 0
+
+    def pair(t, w):
+        return not FA._refused({"no": {"5:6": {"at": 0, "wu": T0}}}, st(t, w), 5, 6)
+
+    def cistern(t, w):
+        if t == 0:
+            m.repeat_book = {WF.CISTERN_AGAIN_BOOK: {"plan": -200 * DAY, "wall": T0}}
+        return bool(WF.cistern_again_why(st(t, w, water={"cistern_tick": -200 * DAY, "cistern": {
+            "none": True, "why": WF.CISTERN_CUT}}), m, CFG))
+    for name, fn in (("wait over", wait_over), ("artifact pair", pair), ("cistern", cistern), ("weather", weather), ("rehold", rehold), ("artifact", artifact), ("farm", farm), ("upkeep", upkeep),
                      ("quiet", quiet)):
         days = []
         for speed, cap in ((100.0, None), (300.0, None), (300.0, 100)):
@@ -483,6 +499,7 @@ def _():
             s["military"]["squads"] = [{"id": i, "members": 10, "size": 10, "ai_orders": 0, "orders": 0,
                                         "power": dict(power)} for i in (1, 2)]
             s["others_on_map"]["threats"] = [foe]
+            s["muster"] = {"squads": {}, "outside": [foe["id"]]}
             s["entrances"] = {"scanned": True, "entrances": [{"id": 3, "kind": "surface", "lid": True, "sealed": True,
                                                                "x": 108, "y": 149, "z": 170}]}
             s["wall_time"] = w
