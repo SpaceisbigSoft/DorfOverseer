@@ -332,6 +332,35 @@ def _():
     assert "dwarf 1" in set(r.assigned.values()), dict(r)                 # without it: miners last, not never
 
 
+@test("(0.106 wood) a pick and an axe are one tool a dwarf: no miner made a woodcutter; training axes cut nothing")
+def _():
+    only = [{"id": 1, "labors": ["MINE"], "skills": [("WOODCUTTING", 9)]}, {"id": 5, "skills": [("HERBALISM", 1)]}]
+    g = game(only, [AXE, AXE], DETAILS)
+    r = g["env"].assign("woodcutting", 2, False)
+    assert r.ok and list(r.assigned.values()) == ["dwarf 5"], dict(r)
+    g = game(only, [AXE, AXE], DETAILS)
+    g["env"].df["global"].world["items"].other.WEAPON[1].subtype.id = "ITEM_WEAPON_AXE_TRAINING"
+    assert g["env"].survey().jobs.woodcutting.tools == 1
+
+
+@test("(0.106 wood) wood_crew: a cutter who mines too is replaced, the one axe his successor's; a dry run changes nothing")
+def _():
+    units = [{"id": 1, "labors": ["MINE", "CUTWOOD"]}, {"id": 5, "skills": [("HERBALISM", 1)]}]
+    details = [dict(d) for d in DETAILS]
+    details[1]["members"] = [1]
+    g = game(units, [AXE], details)
+    src = (ROOT / "lua" / "ai-feat-wood.lua").read_text(encoding="utf-8")
+    feat = g["lua"].execute("""local env, src = ...
+        local old = env.reqscript
+        local e = setmetatable({reqscript = function(n) if n == 'ai-labor' then return env end return old(n) end}, {__index = env})
+        assert(load(src, 'ai-feat-wood', 't', e))()
+        return e""", g["env"], src)
+    r = feat.crew(g["lua"].table_from({"want": 1, "dry_run": True}))
+    assert r.ok and r.taken_off == 1 and members(g, 1) == [1], dict(r)
+    r = feat.crew(g["lua"].table_from({"want": 1}))
+    assert r.ok and list(r.added.values()) == ["dwarf 5"] and members(g, 1) == [5] and members(g, 0) == [1], dict(r)
+
+
 @test("woodcutting never past the free axes; a detail set to everybody or nobody is left alone")
 def _():
     g = game(SEVEN, [AXE], DETAILS)

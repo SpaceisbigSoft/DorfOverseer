@@ -177,6 +177,21 @@ end
 local TOOL_OK = {in_job = true, held = true, artifact = true}
 local function usable(item) return U.item_free(item, TOOL_OK) end
 
+-- (0.106 wood) An axe trees can be cut with: the DF wiki (Woodcutter, v53.15)
+-- says a wooden training axe has no edge and a great axe is never taken up for
+-- it. Unknown (a field that can't be read): counted, as before.
+local DWARF_SIZE = 60000
+function cutting_axe(item)
+    local d
+    if not pcall(function() d = item.subtype end) or not d then return false end
+    local okk, sk = pcall(function() return d.skill_melee end)
+    if not okk or sk == nil or sk ~= enum(df.job_skill, 'AXE') then return false end
+    local oki, id = pcall(function() return d.id end)
+    if oki and type(id) == 'string' and id:find('_TRAINING', 1, true) then return false end
+    local okm, size = pcall(function() return d.minimum_size end)
+    return not (okm and type(size) == 'number' and size > DWARF_SIZE)
+end
+
 -- Tools of a weapon skill (picks, axes): usable ones, and those in a
 -- soldier's hands (a squad with "any weapon" takes them: those can't work).
 -- (0.105.119 item33) and those built into a building (a weapon trap's
@@ -188,7 +203,9 @@ local function count_tools(weapon_skill)
     if not want then return 0, 0, 0 end
     for _, item in ipairs(df.global.world.items.other.WEAPON) do
         local ok, s = pcall(function() return item.subtype.skill_melee end)
-        if ok and s == want and usable(item) then
+        if ok and s == want and weapon_skill == 'AXE' and not cutting_axe(item) then
+            -- (0.106 wood) no woodcutter's axe
+        elseif ok and s == want and usable(item) then
             local holder = dfhack.items.getHolderUnit(item)
             if holder and in_squad(holder) then soldiers = soldiers + 1
             else free = free + 1 end
@@ -719,7 +736,9 @@ local function name_of(u, txt) return U.name_of_raw(u, txt) end   -- (r6) ai-uti
 -- details' member lists in order. skip_labors (optional, a list of labour
 -- names): a dwarf holding any of them is not picked (fix3: no miner or
 -- woodcutter made a hunter); nil leaves the choice as it always was.
-function assign(job, count, dry_run, txt, min_skill, skip_labors)
+-- extra (optional, 0.106 wood): that many of those on it now don't count
+-- against the tools (they are about to be taken off).
+function assign(job, count, dry_run, txt, min_skill, skip_labors, extra)
     local J = job_spec(job)
     if not J then return {ok = false, rejected = true, error = 'unknown job: ' .. tostring(job)} end
     local labor = enum(df.unit_labor, J.labor)
@@ -754,7 +773,7 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors)
         dig = count_designations(5000)
         local want = miners_wanted(dig, row.tools or 0, row.doing + row.candidates)
         n = math.min(n, math.max(0, want - row.doing))
-    elseif J.tool then n = math.min(n, math.max(0, (row.tools or 0) - row.doing)) end
+    elseif J.tool then n = math.min(n, math.max(0, (row.tools or 0) - row.doing + (extra or 0))) end
     if n <= 0 then
         return {ok = false, rejected = true, survey = row, repaired = repaired,
                 error = job == 'mining'
@@ -765,6 +784,11 @@ function assign(job, count, dry_run, txt, min_skill, skip_labors)
         local keep = {}
         for _, c in ipairs(cands) do if (c.skill or 0) >= min_skill then table.insert(keep, c) end end
         cands = keep
+    end
+    -- (0.106 wood) a pick and an axe are one tool a dwarf (DF wiki, Woodcutter):
+    -- a miner made a woodcutter, or the other way round, does one of the two
+    if skip_labors == nil and (job == 'mining' or job == 'woodcutting') then
+        skip_labors = job == 'mining' and {'CUTWOOD'} or {'MINE', 'HUNT'}
     end
     if type(skip_labors) == 'table' and #skip_labors > 0 then
         local skip = {}

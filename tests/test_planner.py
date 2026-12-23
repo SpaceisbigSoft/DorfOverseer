@@ -9407,7 +9407,7 @@ def _():
         return {x.action["job"]: x.action["count"] for x in by_rule(plan(copy.deepcopy(s), m or Memory())[0], "labor")}.get("woodcutting")
     s["stocks"]["wood"] = 5000
     assert cut() == 2
-    s["stocks"]["wood"] = 112                                           # 300 short at 2 a dwarf
+    s["stocks"]["wood"] = 135                                           # 300 short of 435 (0.106: 2 a dwarf, 20 without a bed, 3 for a mood)
     assert cut() == 5, cut()
     m = Memory(culture={"quirks": {"elf_friends": {"since": 50}}})
     assert has_rule(m.culture, "elf_friends")

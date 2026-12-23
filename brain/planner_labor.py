@@ -56,6 +56,25 @@ def trees_this_year(s: dict, memory) -> tuple[int, int | None]:
     return felled, cap
 
 
+def wood_need(s: dict, citizens: int, cfg: dict) -> tuple[int, int]:
+    """(0.106 wood) (logs in reach, logs wanted in reach). The floor:
+    wood_per_dwarf a citizen, wood_floor_min at least, and what the fort is
+    waiting on: a bed a dwarf without one (up to wood_floor_beds), charcoal
+    while a furnace stands and fuel is under wood_fuel_low, a mood's logs.
+    wood_on off: every log, and wood_per_dwarf a citizen, as before."""
+    if not cfg.get("wood_on"):
+        return int(_d(s.get("stocks")).get("wood") or 0), citizens * cfg["wood_per_dwarf"]
+    from planner_moods import reach_wood
+    b, sup = _d(s.get("buildings")), _d(s.get("supplies"))
+    floor = max(cfg["wood_floor_min"], citizens * cfg["wood_per_dwarf"]) + cfg["wood_floor_mood"]
+    if isinstance(b.get("other"), dict):
+        beds = int(b["other"].get("Bed") or 0) + int(sup.get("beds") or 0)
+        floor += min(cfg["wood_floor_beds"], max(0, citizens - beds))
+    if _d(b.get("furnaces")).get("WoodFurnace") and int(sup.get("fuel") or 0) < cfg["wood_fuel_low"]:
+        floor += cfg["wood_floor_fuel"]
+    return reach_wood(s), floor
+
+
 def fort_idle_share(s: dict, citizens: int) -> float:
     """(r33c) The idle share the free-time rule widens by: the needs
     report's idle over the citizens, or the fort's truly idle share
@@ -255,11 +274,17 @@ def _labor_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: list
         # (0.104.142) more while the wood is under what the fort keeps
         # (Teacheroar: 659 -> 360 logs for 206 dwarves in a season, 1 cutter;
         # the furniture's wooden part and wooden crafts wait on it)
-        wood = int(_d(s.get("stocks")).get("wood") or 0)
-        short = citizens * cfg["wood_per_dwarf"] - wood
-        if short > 0 and not small:
+        # (0.106 wood) the logs a dwarf can walk to, against a floor (wood_need)
+        wood, floor = wood_need(s, citizens, cfg)
+        short = floor - wood
+        if short > 0 and (not small or cfg.get("wood_on")):
             cutters = min(max(cutters, citizens // cfg["dwarves_per_woodcutter"]),
                           cutters + -(-short // cfg["wood_short_per_cutter"]))
+            # a small fort had one cutter however short it was: D and F stood at
+            # 0 logs through 250 with two axes, one cutter and 6 trees marked
+            if cfg.get("wood_on") and small and (_traits(s) if isinstance(s.get("settings"), dict)
+                                                 else {}).get("surface", 0) > -50:
+                cutters = max(cutters, 2)
         if memory is not None and has_rule(memory.culture, "elf_friends"):
             # (0.103.4) Elf-friends: one cutter; two while short and well under the elves' quota
             felled, cap_ = trees_this_year(s, memory)

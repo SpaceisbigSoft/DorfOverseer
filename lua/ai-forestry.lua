@@ -61,6 +61,8 @@ GROVE_W, GROVE_H = 9, 9
 GROVE_RADIUS = 45                       -- the grove within this many tiles of a way in
 GROVE_MIN_D = 6                         -- ...and no nearer than this (the way in stays clear)
 GROVE_TRIES = 25
+GROVE_SPREAD = 4                        -- (0.106) tries this far apart: the best 25 were all round one spot
+GROVE_BAD = 12                          -- (0.106) of its 81 tiles, this many may be a boulder, pebbles or a ramp
 
 CENSUS = CENSUS
 
@@ -110,7 +112,7 @@ function tile_class(x, y, z)
     return kind, where, marked
 end
 
-local function anchor()
+function anchor()
     local from
     pcall(function()
         for _, u in ipairs(report_citizens(true)) do
@@ -132,6 +134,9 @@ local function reachable(from, x, y, z)
     end)
     return ok and yes
 end
+
+-- (0.106 wood) for lua/ai-feat-wood.lua
+function tree_reachable(from, x, y, z) return reachable(from, x, y, z) end
 
 -- The plant list walked once: {trees = {{x, y, z, where, marked, reach}...},
 -- saplings = {{x, y, z, where}...}, tick}.
@@ -494,7 +499,11 @@ local function overlaps(r, g, pad)
 end
 
 -- Every tile of the rectangle open soil or a sapling or tree, no building, no water.
+-- (0.106 wood) A boulder, pebbles or a slope here and there is no obstacle (up
+-- to GROVE_BAD): A, B, E and F found no patch in five years among 500-1900
+-- saplings ("no clear patch of soil"), 38 refusals. A building or water is.
 local function rect_ok(g)
+    local bad = 0
     for y = g.y1, g.y2 do
         for x = g.x1, g.x2 do
             local ok, good = pcall(function()
@@ -505,8 +514,13 @@ local function rect_ok(g)
                 if occ and occ.building ~= df.tile_building_occ.None then return false end
                 local a = df.tiletype.attrs[tt]
                 local shape = df.tiletype_shape[a.shape]
-                return shape == 'FLOOR' or shape == 'SAPLING' or shape == 'SHRUB' or shape == 'TWIG'
-                    or df.tiletype_material[a.material] == 'TREE'
+                if shape == 'FLOOR' or shape == 'SAPLING' or shape == 'SHRUB' or shape == 'TWIG'
+                    or df.tiletype_material[a.material] == 'TREE' then return true end
+                if shape == 'BOULDER' or shape == 'PEBBLES' or shape == 'RAMP' then
+                    bad = bad + 1
+                    return bad <= GROVE_BAD
+                end
+                return false
             end)
             if not (ok and good) then return false end
         end
@@ -545,9 +559,15 @@ function pick_grove(c, ctx, w, h)
     end
     if #scored == 0 then return nil, 'no sapling on the surface near the fort' end
     table.sort(scored, function(a, b) return a.score > b.score end)
-    for i = 1, math.min(#scored, GROVE_TRIES) do
+    local tried = {}
+    for i = 1, #scored do
+        if #tried >= GROVE_TRIES then break end
         local g = scored[i].g
         local clear = true
+        for _, o in ipairs(tried) do
+            if o.z == g.z and math.abs(o.x1 - g.x1) < GROVE_SPREAD and math.abs(o.y1 - g.y1) < GROVE_SPREAD then clear = false break end
+        end
+        if clear then table.insert(tried, g) end
         for _, r in ipairs(ctx.reserved or {}) do
             if overlaps(r, g, 2) then clear = false break end
         end
@@ -600,6 +620,12 @@ local function restrict(g, dry_run)
         end
     end
     return restricted
+end
+
+-- (0.106 wood) the grove's rectangle, or nil
+function grove_rect()
+    local d = load_state()
+    return type(d.grove) == 'table' and d.grove.x1 and d.grove or nil
 end
 
 function keep_grove(dry_run, guard)
