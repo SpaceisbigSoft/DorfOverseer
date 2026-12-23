@@ -358,10 +358,13 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             act["tunnel"] = int(cfg["cistern_tunnel_max"])
         if "far_reach" in _far_args(cfg):   # (0.105.38; review: 0 sent too, far sources off)
             act["far_reach"] = _far_args(cfg)["far_reach"]
-        if cfg.get("built_cistern_again") is False:   # (0.106 built) a level cut short passed over, as before
+        if cfg.get("built_cistern_again") is False or cfg.get("built_on") is False:   # (0.106 built) a level cut short passed over, as before
             act["again"] = False
         return act
     from planner_water_facts import cistern_again_why
+    due = w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]
+    # (0.106 built) the cistern alone, while the whole survey is not due or its real hours run
+    alone = "" if due and real_wait <= 0 else cistern_again_why(s, memory, cfg)
     if w.get("scanning"):
         act = survey()
         # (r2h1, A4 B3) a longer slice while the survey runs: a 288x288x194
@@ -371,11 +374,14 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
             act["seconds"] = float(sl)
         proposals.append(Proposal("water", act,
                                   "the water survey goes on (a slice a cycle, so the game doesn't stall)", 7))
-    elif (w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]) and real_wait > 0:
+    elif alone:
+        proposals.append(Proposal("water", {**survey(), "cistern": True},
+                                  f"the cistern planned again on the last survey's water, a slice a cycle: {alone}", 7))
+    elif due and real_wait > 0:
         notes.append(f"the water survey is due by game time, but the last whole survey was under "
                      f"{survey_hours(cfg):g} real hours ago: the next in about {int(real_wait // 60) + 1} real "
                      "minutes (each survey stalls the game a little)")
-    elif w.get("none") or not isinstance(tick, int) or not 0 <= now - tick < cfg["water_survey_ticks"]:
+    elif due:
         proposals.append(Proposal("water", survey(),
                                   "survey the water near the fort (rivers, pools, caverns, aquifer, magma)", 7))
     elif w.get("waters_pending") is True and (not isinstance(w.get("near_tick"), int)
@@ -386,9 +392,6 @@ def _water_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
         # that fails to start is not asked for every cycle)
         proposals.append(Proposal("water", survey(),
                                   "the water survey of the whole map was cut off: begun again", 7))
-    elif why := cistern_again_why(s, memory, cfg):    # (0.106 built)
-        proposals.append(Proposal("water", {**survey(), "cistern": True},
-                                  f"the cistern planned again on the last survey's water, a slice a cycle: {why}", 7))
     if not w.get("none"):
         elev = int(_d(s.get("map")).get("elevation_offset") or 0)
         notes.append("water near the fort: " + water_summary(w, elev, s.get("map")))

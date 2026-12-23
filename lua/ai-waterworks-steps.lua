@@ -183,7 +183,7 @@ function step(kind, opts)
         -- level under the gate, no still water beside rock, the magma not below the
         -- fort): the brain holds it a game year (and real hours), not a month
         if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
-        elseif kind == 'magma' then plan, why, later, permanent = plan_magma(opts.shop, {open_caverns = opts.open_caverns == true})
+        elseif kind == 'magma' then plan, why, later, permanent = plan_magma(opts.shop, {open_caverns = opts.open_caverns == true, fixes = opts.fixes})
         else plan, why, later, permanent = PLANNERS[kind]() end
         permanent = (permanent and not later) and true or nil
         if not plan then
@@ -592,7 +592,7 @@ function step(kind, opts)
         if wet > 0 then
             -- (0.106 built) the days count from the last drop in the wet tiles: a floor
             -- still drying is no leak (F: 4 tiles wet at 28 days, dry soon after)
-            if not wk.dry_low or wet < wk.dry_low then
+            if opts.fixes ~= false and (not wk.dry_low or wet < wk.dry_low) then
                 if wk.dry_low then wk.dry_low_at = now() end
                 wk.dry_low = wet
             end
@@ -621,7 +621,25 @@ function step(kind, opts)
             end end
             if muddy == 0 then return hold('the floor dried without mud: the AI retires it') end
             if dry then return {ok = true, dry_run = true, stage = 'done', muddy = muddy} end
-            if not designate(cells, r.z, 'build', true) then return {ok = false, error = 'the game would not place the farm plots'} end
+            if opts.fixes == false then        -- (0.106 built) switched off: one plot a cell, as before
+                if not designate_all(cells, 'build') then return {ok = false, error = 'the game would not place the farm plots'} end
+            else
+                -- each patch of mud is a plot of its own: done when every tile is under
+                -- one, or the game takes no more
+                local function bare()
+                    local out = {}
+                    for _, c in ipairs(cells) do if not building(c.x, c.y, c.z, 'FarmPlot') then table.insert(out, c) end end
+                    return out
+                end
+                local left = bare()
+                if #left > 0 and designate(left, r.z, 'build', true) then
+                    local n = #bare()
+                    if n > 0 then return wait(('%d muddy tile(s) have no farm plot yet'):format(n)) end
+                elseif #left > 0 then
+                    if #left == muddy then return {ok = false, error = 'the game would not place the farm plots'} end
+                    return advance('done', {muddy = muddy, bare = #left})
+                end
+            end
             return advance('done', {muddy = muddy})
         end
         if p.kind == 'magma' then
@@ -630,7 +648,7 @@ function step(kind, opts)
             if b and b.built then return advance('done') end
             if b then return wait('the ' .. p.shop .. ' is being built') end
             if dry then return {ok = true, dry_run = true, stage = 'finishing'} end
-            if not (place_magma_shop(f.x, f.y, f.z, p.shop) or designate_all(p.finish, 'build')) then return {ok = false, error = 'the game would not place the ' .. p.shop} end
+            if not ((opts.fixes ~= false and place_magma_shop(f.x, f.y, f.z, p.shop)) or designate_all(p.finish, 'build')) then return {ok = false, error = 'the game would not place the ' .. p.shop} end
             save()
             return wait('the ' .. p.shop .. ' is placed over the magma')
         end

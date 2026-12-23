@@ -51,8 +51,9 @@ def waiting(n, want="1 Trapcomp", kind="Trap"):
                               "items": [{"want": want}, {"want": "0 Mechanism"}]} for i in range(n)]}
 
 
-def watch(rs):
-    return {"n": len(rs), "list": [{"id": 100 + i, "x": 1, "y": 2, "z": 3, "e": 4, **r} for i, r in enumerate(rs)]}
+def watch(rs, **kw):
+    return {"n": len(rs), "list": [{"id": 100 + i, "x": 1, "y": 2, "z": 3, "e": 4, "own": True, "reach": True, **r}
+                                   for i, r in enumerate(rs)], **kw}
 
 
 def run(fn, s, c):
@@ -181,7 +182,40 @@ def _():
     assert tried(c, s) == {"type": "built_replan", "ids": [100, 101], "as": "stonefall"}
     c = ctx()
     assert tried(c, state(100, 0, built_watch=watch(rs), planned=pl)) is None    # the part can be made: ordered first
+    rs = [{**x, "days": 55} for x in rs]
     assert tried(c, state(115, 9e3, built_watch=watch(rs), planned=pl))["as"] == "stonefall"
+    # only the AI's own, and only where someone can walk: the player's, the cut off, the unread are left standing
+    for no in ({"own": None}, {"reach": False}, {"reach": None}):
+        rs = [{**x, **no} for x in rs]
+        assert tried(ctx(), state(115, 9e3, built_watch=watch(rs), planned=pl)) is None, no
+        rs = [{**x, "own": True, "reach": True} for x in rs]
+
+
+@test("each building has its own two tries: 17 traps are all tried, eight a time, and none a second time")
+def _():
+    row = {"kind": "Trap", "trap": "WeaponTrap", "days": 40, "planned": True, "wants": ["1 Trapcomp"]}
+    c, seen = ctx(), []
+    for n in range(8):
+        a = tried(c, state(100 + n, 2e3 * n, built_watch=watch([row] * 17), planned=waiting(17), shops=("Mechanics",)))
+        seen += a["ids"] if a else []
+    assert sorted(seen) == list(range(100, 117)), seen
+    assert len(json.dumps(c.memory.ext["built"])) < 4096
+
+
+@test("rows left out of the report, or not read, are not 'built'; taken away unbuilt is not 'over'")
+def _():
+    door = [{"kind": "Door", "days": 40, "planned": True, "wants": ["1 Door"]}]
+    c = ctx()
+    s = state(100, built_watch=watch(door))
+    run(pb.follow_rule, s, c)
+    pb.journal(s, c.memory)
+    for w in ({"n": 61, "list": [], "more": [100, 7]}, {"n": 5, "list": []}, {"error": "x"}, {}):
+        s = state(101, built_watch=w, planned={"n": 0, "list": []})
+        run(pb.follow_rule, s, c)
+        assert not pb.journal({}, c.memory) and c.memory.ext["built"]["g"], w
+    s = state(102, built_watch={"n": 0, "list": [], "gone": [{"id": 100, "k": "Door", "at": 5, "days": 40}]})
+    run(pb.follow_rule, s, c)
+    assert [x["state"] for x in pb.journal({}, c.memory)] == ["gone"]
 
 
 @test("the blocker is the game's: a way there is only said, no labour is given, a dead job is placed again once")
@@ -194,6 +228,8 @@ def _():
     assert tried(ctx(), s) == {"type": "assign_labor", "job": "MASON", "count": 1}
     s = state(100, built_watch=watch([{"kind": "Bed", "days": 50, "reach": True, "suspended": True}]))
     assert tried(ctx(), s) == {"type": "built_replan", "ids": [100], "as": "again"}
+    s = state(100, built_watch=watch([{"kind": "Bed", "days": 50, "reach": None}]))
+    assert tried(ctx(), s) is None and "could not be read" in run(pb.follow_rule, s, ctx())[1][0]
     s = state(100, built_watch=watch([{"kind": "Bridge", "days": 50, "reach": True, "suspended": True}]))
     assert tried(ctx(), s) is None                                               # the gates' own rules keep it
     s = state(100, built_watch=watch([{"kind": "Bed", "days": 50, "worker": True}]))
@@ -233,6 +269,8 @@ def _():
         assert status() == "not built"
         rows.append({**rows[1], "time": "2026-12-05T17:00:00", "state": "over"})
         assert status() == "seen"
+        rows[-1]["state"] = "gone"
+        assert status() == "not built"
 
 
 # --- (6) scholars ----------------------------------------------------------------------------
@@ -250,9 +288,21 @@ def _():
     assert not p
     lib["jobs"] = {}
     PH._staff_rule(s, {**CFG, "built_scholar_without_paper": 0}, p)
+    PH._staff_rule(s, {**CFG, "built_on": False}, p)
     s["dwarves"]["total"] = 19
     PH._staff_rule(s, dict(CFG), p)
     assert not p
+
+
+@test("the water fixes' switch goes with the water works' actions only when off")
+def _():
+    import planner_water as pw
+    row = {"kind": "irrigation", "stage": "finishing"}
+    for cfg, want in (({}, None), ({"built_water_fixes": False}, False), ({"built_on": False}, False)):
+        p = []
+        pw._work_notes("irrigation", row, state(), p, [], False, 0, None, {**CFG, **cfg})
+        assert p and p[0].action.get("fixes") is want, (cfg, p)
+        assert pw.far_args({**CFG, **cfg}).get("fixes") is want
 
 
 # --- (5) the cistern, the brain's side -------------------------------------------------------
@@ -261,19 +311,28 @@ def _():
 def _():
     from planner_wells_water import _water_rules
 
-    def ask(day, wall, mem, why, bottom=161, at=0, **cfg):
+    from planner_water_facts import note_water_facts
+
+    def ask(day, wall, mem, why, bottom=161, at=0, sent=True, **cfg):
         s = {"date": {"year": 250, "tick": day * DAY}, "wall_time": 1e9 + wall, "map": {"dwarves": {"z_bottom": bottom}},
              "water": {"tick": 250 * 403200, "cistern_tick": 250 * 403200 + at * DAY, "bodies": [],
                        "cistern": {"none": True, "why": why}}}
         p = []
         _water_rules(s, {**CFG, "water_survey_ticks": 10 ** 9, **cfg}, p, [], mem)
-        return [x.action for x in p if x.action.get("cistern")]
+        got = [x for x in p if x.action.get("cistern")]
+        for x in got if sent else ():
+            note_water_facts(x, {"ok": True, "done": False}, s, mem, 0)
+        return [x.action for x in got]
     cut = "search cut short: the cistern search ran out of time"
     m = Memory()
     assert not ask(50, 0, m, cut)
-    assert ask(90, 0, m, cut) and not ask(91, 60, m, cut)            # asked: the half hour first
+    assert ask(90, 0, m, cut, sent=False) and ask(90, 1, m, cut)     # not sent: nothing spent
+    assert not ask(91, 60, m, cut)            # asked: the half hour first
     assert ask(92, 1900, m, cut)
     assert not ask(200, 9e4, Memory(), cut, built_cistern_again=False)
+    assert not ask(200, 9e4, Memory(), cut, built_on=False)
+    # the whole survey due by game time, its real hours not up: the cistern alone meanwhile
+    assert ask(90, 60, Memory(), cut, water_survey_ticks=84 * DAY)
     m = Memory()
     assert not ask(50, 0, m, "no tunnel") and ask(51, 0, m, "no tunnel", bottom=140)
     assert not ask(70, 9e4, m, "no tunnel", at=52, bottom=161)       # up again, a new plan
@@ -298,13 +357,18 @@ if LuaRuntime:
         r = wk.plan.room
         for x in range(r.x1 + 1, r.x2 + 1):
             W.mud[W.key(x, r.y1 + 1, r.z)] = True
+        W.mud[W.key(r.x1 + 1, r.y1 + 3, r.z)] = True                # a patch of its own
+        assert r.y2 >= r.y1 + 3
         wk.stage = "finishing"
         # as DFHack counts: one building for all the touching cells
         env.fake_builder = TW.LUA.execute("""return function(env, W)
             local B = {}
             function B.qf_try(mode, cells, z, ax, ay, dry, need)
                 if 1 < (need or 1) then return false, 'dry' end
-                W.plots = #cells
+                -- only the first patch is taken this time
+                for _, c in ipairs(cells) do
+                    if c.y == cells[1].y then W.buildings[W.key(c.x, c.y, z) .. 'FarmPlot'] = {id = 1, built = false} end
+                end
                 return true
             end
             B.designate = function(cells, z, mode) return (B.qf_try(mode, cells, z, 0, 0, false, #cells)) end
@@ -314,8 +378,11 @@ if LuaRuntime:
         TW.LUA.execute("""local env, src = ...
             local body = src:match('(function designate%(cells, z, mode.-\\nend\\n)')
             load(body, 'designate', 't', env)()""", env, TW.SRC)
+        assert "would not place" in TW.step(env, "irrigation", fixes=False).error      # switched off: as before
         a = TW.step(env, "irrigation")
-        assert a.ok and a.stage == "done" and W.plots == a.muddy > 1, dict(a)
+        assert a.waiting and "no farm plot yet" in a.error, dict(a)
+        a = TW.step(env, "irrigation")
+        assert a.ok and a.stage == "done" and a.muddy > 1 and a.bare is None, dict(a)
 
     @test("irrigation: a floor still drying is no leak; one that stops drying is")
     def _():
@@ -422,7 +489,7 @@ if LuaRuntime:
                     break
             assert got is not None and got.source == "river" and n >= 1, (n, at)
             assert at == sorted(at), at                                  # never back, never stuck
-            assert all(b > a for a, b in zip(at, at[1:]) if a), at
+            assert all(at.count(a) <= 2 for a in at if a), at            # a site cut off is looked at once more
         finally:
             lua.execute("os.clock = REAL_CLOCK")
         whole = RH.plan_of(B.plan_cistern())[0]
@@ -459,15 +526,18 @@ if LuaRuntime:
                    findAtTile = function(p) for _, b in ipairs(W.all) do if b.centerx == p.x then return b end end end}}
     local U = {site_get = function(k, d) return W.saved[k] or d end, site_put = function(k, v) W.saved[k] = v end}
     local B = {elevation_offset = function() return -100 end, citizen_groups = function() return W.groups end}
+    W.own = {}
     function B.qf_try(mode, cells, z, x, y)
-      if W.refuse == cells[1].text then return false end
+      if W.refuse == cells[1].text or W.refuse == 'all' then return false end
       table.insert(W.placed, cells[1].text)
       W.next = (W.next or 900) + 1
       W.add(W.next, cells[1].text == 'b' and 'Bed' or 'Trap', x, ({Ts = 'StoneFallTrap', Tw = 'WeaponTrap'})[cells[1].text])
       return true
     end
     local L = {job_labor = function() return 1 end}
-    env.reqscript = function(n) return ({['ai-util'] = U, ['ai-builder'] = B, ['ai-labor'] = L})[n] or {} end
+    local G = {ai_planned_building = function(b) return W.own[b.id] == true end,
+               note_gate_planned = function(p) W.own[env.dfhack.buildings.findAtTile(p).id] = true end}
+    env.reqscript = function(n) return ({['ai-gates'] = G, ['ai-util'] = U, ['ai-builder'] = B, ['ai-labor'] = L})[n] or {} end
     env.require = function(n)
       if n ~= 'plugins.buildingplan' then error('none') end
       return {isPlannedBuilding = function(b) return b.want ~= nil end, getDescString = function(b) return b.want end}
@@ -498,7 +568,7 @@ if LuaRuntime:
         bed.stage = 1
         W.drop(far)
         r = env.watch()
-        assert r.n == 2 and r.done == 1 and [g.id for g in r.gone.values()] == [2], dict(r)
+        assert r.more is None and r.n == 2 and r.done == 1 and [g.id for g in r.gone.values()] == [2], dict(r)
 
     @test("lua built_replan: a weapon trap as a stone-fall trap, put back when refused; not a lever, a bridge, one worked on")
     def _():
@@ -508,6 +578,9 @@ if LuaRuntime:
         def go(ids, as_, **kw):
             return act(lua.table_from({"ids": lua.table_from(ids), "as": as_, **kw}))
         W.add(1, "Trap", 10, "WeaponTrap")
+        assert "no record" in go([1], "stonefall").error and not len(W.placed)       # the player's
+        for i in range(1, 9):
+            W.own[i] = True
         assert go([1], "stonefall", dry_run=True).ok and not len(W.placed)
         r = go([1], "stonefall")
         assert r.ok and list(W.placed.values()) == ["Ts"], dict(r)
@@ -516,6 +589,13 @@ if LuaRuntime:
         W.refuse = "Ts"
         r = go([2], "stonefall")
         assert not r.ok and "put back" in r.error and list(W.placed.values())[-1] == "Tw", dict(r)
+        W.add(7, "Trap", 25, "WeaponTrap")
+        env.watch()
+        W.refuse = "all"
+        r = go([7], "stonefall")
+        assert not r.ok and r.lost == 1 and "nothing stands" in r.error, dict(r)
+        assert [g.id for g in env.watch().gone.values()] == [7]
+        W.refuse = None
         W.add(3, "Trap", 30, "Lever")
         W.add(4, "Bridge", 40)
         W.add(5, "Bed", 41).jobs[1].worker = True

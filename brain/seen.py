@@ -392,6 +392,7 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
     acts: dict = defaultdict(lambda: {"ok": 0, "refused": 0, "failed": 0, "waiting": 0, "dry": 0, "proposed": 0})
     lo = since.isoformat() if since else ""
     unbuilt: dict = {}                 # (fort, the group) -> (time, its last line)
+    ordered: set = set()               # (fort, action): done in that fort
     for d in forts:
         for path in sorted(d.glob("journal*.jsonl")):
             if since and _mtime(path) < since.timestamp():
@@ -435,6 +436,7 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
                         x["dry"] += 1
                     elif ok is True:
                         x["ok"] += 1
+                        ordered.add((str(d), typ))
                         if t and (not x.get("first_ok") or t < x["first_ok"]):
                             x["first_ok"] = t
                     elif r.get("waiting"):
@@ -449,9 +451,9 @@ def read_actions(forts: list[Path], since: datetime | None) -> dict:
                         x["failed"] += 1
                         if t and (not x.get("first_failed") or t < x["first_failed"]):
                             x["first_failed"], x["failed_why"] = t, why
-    for _, e in unbuilt.values():
+    for (fort, _), (_, e) in unbuilt.items():
         for typ, kinds in BUILDS.items():
-            if e.get("state") == "overdue" and e.get("what") in kinds and typ in acts:
+            if e.get("state") != "over" and e.get("what") in kinds and (fort, typ) in ordered:
                 acts[typ].setdefault("unbuilt", str(e.get("text") or "")[:200])
     return dict(acts)
 

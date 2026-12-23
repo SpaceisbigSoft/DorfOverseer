@@ -173,6 +173,7 @@ def note_water_facts(p, r, state: dict, memory, now: int) -> None:
     if memory is None or not isinstance(r, dict):
         return
     _note_rescue(p, r, state, memory, now)
+    _note_cistern_again(p, state, memory)
     _note_fact(p, r, state, memory, now)
 
 
@@ -223,7 +224,7 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
     built or being built."""
     w = _d(s.get("water"))
     c = _d(w.get("cistern"))
-    if memory is None or not _c(cfg, "built_cistern_again") or not c.get("none") or w.get("scanning") \
+    if memory is None or not _c(cfg, "built_cistern_again") or _c(cfg, "built_on") is False or not c.get("none") or w.get("scanning") \
             or isinstance(w.get("cistern_status"), dict):
         return ""
     at = w.get("cistern_tick") if isinstance(w.get("cistern_tick"), int) else w.get("tick")
@@ -244,9 +245,15 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
             why = "the last search ran out of time"
     elif isinstance(bottom, int) and isinstance(book.get("bottom"), int) and bottom < book["bottom"] and days >= 7:
         why = f"the fort has reached {book['bottom'] - bottom} level(s) deeper since"
-    if why:
-        book["wall"], book["asked"] = wall, bottom
     return why
+
+
+def _note_cistern_again(p, state: dict, memory) -> None:
+    """The ask is booked when it was sent, not when it was only proposed."""
+    a = _d(getattr(p, "action", None))
+    if a.get("type") == "survey_water" and a.get("cistern") is True and not a.get("dry_run"):
+        _book(memory, CISTERN_AGAIN_BOOK).update(
+            {"wall": _wall(state), "asked": _d(_d(state.get("map")).get("dwarves")).get("z_bottom")})
 
 
 # --- water/ice_traffic: the bridge's radius (planner_wells_water._water_traffic_rule) ----------

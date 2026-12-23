@@ -346,7 +346,7 @@ def scholars_wanted(s: dict, lib: dict, cfg: dict) -> int:
         return 0
     blank = int(_d(lib.get("have")).get("paper") or 0) or int(lib.get("blank") or 0)
     if blank <= 0:
-        return int(cfg.get("built_scholar_without_paper", 0) or 0)
+        return int(cfg.get("built_scholar_without_paper", 0) or 0) if cfg.get("built_on", True) else 0
     return max(1, min(int(cfg.get("library_scholars_max", 3)), citizens // max(1, int(cfg.get("library_scholar_per", 30)))))
 
 

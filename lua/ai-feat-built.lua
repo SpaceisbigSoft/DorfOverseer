@@ -14,8 +14,11 @@
 --   action built_replan   {ids, as}: one not begun is taken off and placed again:
 --     as = 'stonefall'  a weapon trap as a stone-fall trap (a boulder, no blade)
 --     as = 'again'      the same thing on the same tile (fresh parts, a fresh job)
+--     Only one the AI itself planned (ai-gates' record of its gate pieces and
+--     traps, by building id); anything else, the player's too, is only reported.
 --     Never one a dwarf is working on, a named one, a lever, a bridge, a
 --     floodgate, a hatch or a well (their own rules keep those).
+--   `more` in the section: the ids of the unfinished ones not among its rows.
 --@module = true
 
 PART_VERSION = '0.105.152'
@@ -27,7 +30,7 @@ DAY = 1200
 ROWS_MAX = 60               -- rows reported
 WALLS_MAX = 15              -- ...of them constructions (walls, floors)
 SEEN_MAX = 400              -- buildings kept in the save
-GONE_MAX = 10
+GONE_MAX = 30
 IDS_MAX = 8                 -- replanned a call
 
 -- quickfort's keys of what may be placed again as it was
@@ -101,9 +104,15 @@ local function reached(b, groups)
     return nil
 end
 
+-- Did the AI plan it? Not known: no.
+function own(b)
+    local ok, yes = pcall(function() return reqscript('ai-gates').ai_planned_building(b) end)
+    return ok and yes == true
+end
+
 local function describe(b, rec, now, tools)
     local r = {id = b.id, kind = kind_of(b), x = b.centerx, y = b.centery, z = b.z, e = tools.ez(b.z),
-               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil}
+               days = math.max(0, (now - rec.t) // DAY), re = rec.re or nil, own = own(b) or nil}
     if r.kind == 'Trap' then r.trap = trap_of(b) end
     local j = job_of(b)
     local okp, planned = pcall(function() return tools.bp and tools.bp.isPlannedBuilding(b) end)
@@ -187,15 +196,20 @@ function watch()
     pcall(function() tools.sm = require('plugins.suspendmanager') end)
     pcall(function() tools.groups = builder().citizen_groups() end)
     local out = {n = #open_, done = st.done or 0, tick = now, list = {}, gone = #st.gone > 0 and st.gone or nil}
-    local walls = 0
+    local walls, more = 0, {}
     for _, o in ipairs(open_) do
         local wall = o.rec.k == 'Construction'
         if wall then walls = walls + 1 end
         if #out.list < ROWS_MAX and not (wall and walls > WALLS_MAX) then
             local ok, r = pcall(describe, o.b, o.rec, now, tools)
-            if ok then table.insert(out.list, r) else out.unread = (out.unread or 0) + 1 end
-        end
+            if ok then table.insert(out.list, r)
+            else
+                out.unread = (out.unread or 0) + 1
+                table.insert(more, o.b.id)
+            end
+        else table.insert(more, o.b.id) end
     end
+    if #more > 0 then out.more = more end
     return out
 end
 
@@ -207,6 +221,7 @@ function replan_key(b, as)
     if down then return nil, 'it is being taken down' end
     if j and dfhack.job.getWorker(j) then return nil, 'a dwarf is on it' end
     if tostring(b.name or '') ~= '' then return nil, 'it has a name' end
+    if not own(b) then return nil, 'the AI has no record of planning it' end
     local kind, trap = kind_of(b), nil
     if kind == 'Trap' then trap = trap_of(b) end
     if as == 'stonefall' then
@@ -222,6 +237,7 @@ local function place(key, pos)
     local ok, good = pcall(function()
         return (builder().qf_try('build', {{x = 0, y = 0, text = key}}, pos.z, pos.x, pos.y, false))
     end)
+    if ok and good then pcall(function() reqscript('ai-gates').note_gate_planned(pos) end) end
     if ok and good and key == 'Tw' then pcall(function() reqscript('ai-killzone').trap_blades_only(pos) end) end
     return ok and good == true
 end
@@ -246,13 +262,13 @@ function replan(a)
         else
             local pos = {x = b.centerx, y = b.centery, z = b.z}
             dfhack.buildings.deconstruct(b)          -- not begun: gone at once, its parts let go
-            st.seen[tostring(id)] = nil
             local good = place(key, pos)
-            if not good and old ~= key then
-                place(old, pos)                      -- as it was, rather than nothing
+            if good then st.seen[tostring(id)] = nil
+            elseif old ~= key and place(old, pos) then       -- as it was, rather than nothing
+                st.seen[tostring(id)] = nil
                 why = why or 'the game would not place it another way: put back as it was'
-            elseif not good then
-                why = why or 'the game would not place it again'
+            else                                             -- its record stays: the watch says it is gone
+                why = ('the game would not place it again: nothing stands at x%d y%d now'):format(pos.x, pos.y)
                 out.lost = (out.lost or 0) + 1
             end
             local nb = dfhack.buildings.findAtTile(xyz2pos(pos.x, pos.y, pos.z))

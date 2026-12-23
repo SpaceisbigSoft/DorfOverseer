@@ -216,6 +216,7 @@ function act_water_work(a)
         -- (r9, A4 19) the leak watch's recheck passed on by its own flag (it
         -- worked only because the brain's why starts "recheck")
         recheck = a.recheck == true,
+        fixes = a.fixes ~= false,          -- (0.106 built) false: the farm plots and magma shop as before
         why = type(a.why) == 'string' and a.why:sub(1, 120) or nil})
 end
 

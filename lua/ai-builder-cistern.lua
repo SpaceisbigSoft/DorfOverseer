@@ -761,7 +761,11 @@ function plan_cistern(first, last, opts)
                     end
                 end
             end
-            if kept and kept.sites then kept.at = redo and redo > first_si and redo or next_si end
+            if kept and kept.sites then
+                -- a site cut off part way is looked at again, once, also when it was this call's first
+                if redo and kept.redone ~= redo then kept.redone, next_si = redo, redo end
+                kept.at = next_si
+            end
         end
     end
     if rs and why then rs.why = rs.why or why end

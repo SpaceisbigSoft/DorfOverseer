@@ -4,11 +4,9 @@ suggest_inbox.detect_fort. One entry a kind and blocker, over all forts."""
 
 from __future__ import annotations
 
-__all__ = ["DETECTOR", "LOOK", "inbox_hits"]
+__all__ = ["DETECTOR", "inbox_hits"]
 
 DETECTOR = "never_built"
-LOOK = ("a building ordered and still not standing: the blocker is named (its part, a way there, the labour, no "
-        "builder); find the rule that should supply it, or stop ordering the building where it can't be had")
 
 
 def inbox_hits(fort: str, rows: list) -> list:
