@@ -46,6 +46,9 @@ WELL_SAFETY_TODO = {
     "level": "dig the next level of a cavern well's shaft (from the bottom up, nobody in its column)",
     # (K48-K4) the rescue stair was a walk from the cavern floor into the well's stairs for good
     "rescue_close": "close a cavern well's rescue stair now nobody is on it (a hatch on its top step, locked)",
+    # (0.106 caverns) C, D, E 5 Dec: the rescue stairs stood open to the caverns under one hatch for good
+    "feet": "wall the cavern floor round the foot of a cavern well's rescue stair (its hatch alone does not hold a "
+            "forgotten beast; the well's water stays as it is)",
     # (r9, A4 24) the column's Restricted traffic was never set back once dug
     "traffic_back": "set a cavern well's shaft column back to normal traffic now it is no longer dug",
 }
@@ -150,6 +153,14 @@ def _well_safety_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=N
             newest = max(newest, t)
     if memory is not None and isinstance(getattr(memory, "last_fired", None), dict) and newest > seen:
         memory.last_fired["well_safety_log"] = newest
+    # (0.106 caverns) the stairs' feet not walled yet, and why
+    for f in _l(ws.get("feet")):
+        f = _d(f)
+        if not f.get("closed") and f.get("why"):
+            b = _d(f.get("blocked"))
+            notes.append(f"the stair into the cavern at x{f.get('x')} y{f.get('y')} elevation {(f.get('z') or 0) + off} "
+                         f"is not walled off yet: {str(f['why'])[:120]}"
+                         + (f" (x{b.get('x')} y{b.get('y')}: {str(b.get('why'))[:60]})" if b else ""))
     # who is held up below
     for w in _l(ws.get("wells")):
         w = _d(w)

@@ -1,0 +1,346 @@
+-- (0.106 caverns, 23 Dec) No breach into a cavern while another way stands open.
+--
+-- The cavern way's last tile was dug once its own drawbridge was linked;
+-- nobody asked whether the other ways between that cavern and the fort were
+-- shut (C, D, E 5 Dec: a well's rescue stair under one hatch). The junction
+-- search can't say so: it looks only inside the citizens' inner 90% box,
+-- stops at a tile count, and calls a door or a hatch "closed", which a
+-- forgotten beast breaks. Here, before the last tile is marked:
+--   * every block of the cavern's levels, the whole map across, is walked:
+--     a tile the fort walks, or ANY dug stair (a locked hatch above it cuts
+--     its walk group off), beside open cavern is a way (survey, in slices
+--     each report, whole again at the marking itself);
+--   * a door, hatch, floodgate, grate or bars beside open cavern is a way
+--     too, never a barrier; a wall is one (then nothing touches), and a
+--     raised drawbridge (its tile can't be walked: nothing touches);
+--   * a cavern well's shaft (a one-tile hole over its lake) counts shut when
+--     its hatch is built and linked to its lever (`shafts`: said); so does a
+--     rescue stair with only open air beside it (the walls round its foot
+--     built) under a hatch built and locked: only a flier reaches either;
+--   * a survey not whole (cut, unread, too many ways) counts NOT closed;
+--   * the way's own drawbridge is built, linked and RAISED first.
+--
+--   switch(name)              a job's switch (the brain's, kept in the save): true unless off
+--   set_switches(t, dry_run)  the action: {name = bool}
+--   advance(d, max_s)         a slice of the survey for the way's record d
+--   verdict(d)                {complete, closed, open = {...}, n_open, shafts, tick, why}
+--   breach_gate(d, st, set_pieces, dry_run)  the breach step's answer, or nil to go on
+--   report(out, d, st)        out.ways for the cavern_way section
+--@ module = true
+
+SWITCH_KEY = 'ai-overseer/caverns-switches'
+SLICE_S = 0.06            -- a report's slice
+FINAL_S = 4               -- the whole walk at the marking (about 1 s in a 192x192 fort)
+PASS_OLD = 1200           -- a pass begun longer ago than this is begun again
+REFRESH = 7 * 1200        -- a finished pass looked at again after
+CONTACTS_MAX = 60
+SURVEY = SURVEY or nil    -- {key, pass, done}
+local STAIR = {STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+local OPEN_DOWN = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+local BREAKABLE = {'DOOR', 'HATCH', 'FLOODGATE', 'GRATE_WALL', 'GRATE_FLOOR', 'BARS_VERTICAL', 'BARS_FLOOR'}
+
+local function U() return reqscript('ai-util') end
+local function CW() return reqscript('ai-cavern-way') end
+local function J() return reqscript('ai-cavern-junctions') end
+local function B() return reqscript('ai-builder') end
+local function okey(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
+local function now() local ok, t = pcall(function() return U().abs_tick() end); return ok and t or 0 end
+
+if dfhack and dfhack.onStateChange then
+    dfhack.onStateChange['ai-cavern-ways'] = function(sc) if sc == SC_MAP_UNLOADED then SURVEY = nil end end
+end
+
+-- == The switches ==
+
+function switch(name)
+    local ok, d = pcall(function() return U().site_get(SWITCH_KEY, {}) end)
+    return not (ok and type(d) == 'table' and d[name] == false)
+end
+
+function set_switches(t, dry_run)
+    local d = {}
+    for _, k in ipairs({'feet', 'breach', 'resite', 'sealed', 'cages'}) do
+        if type(t) == 'table' and t[k] == false then d[k] = false end
+    end
+    if not dry_run then U().site_put(SWITCH_KEY, d) end
+    return {ok = true, off = d, dry_run = dry_run or nil}
+end
+
+-- == Reading (tests replace these) ==
+
+-- {cave, g, shape, wet} of a tile, or nil
+function make_reader()
+    if READER_FN then return READER_FN() end
+    local Jm = J()
+    local rd = Jm.tile_reader()
+    return function(x, y, z)
+        local t = rd(x, y, z)
+        if not t then return nil end
+        return {cave = t.cave, g = t.g, shape = Jm.shape_of(t.tt), wet = (tonumber(t.flow) or 0) > 0}
+    end
+end
+
+function map_blocks()
+    if DIMS_FN then return DIMS_FN() end
+    return df.global.world.map.x_count_block, df.global.world.map.y_count_block
+end
+
+-- visit(x, y, g) for each walkable tile of a block
+function each_walkable(bx, by, z, visit)
+    if CELLS_FN then return CELLS_FN(bx, by, z, visit) end
+    local b = dfhack.maps.getTileBlock(bx * 16, by * 16, z)
+    if not b then return end
+    local w = b.walkable
+    for lx = 0, 15 do
+        local row = w[lx]
+        for ly = 0, 15 do
+            local g = row[ly]
+            if g ~= 0 then visit(bx * 16 + lx, by * 16 + ly, g) end
+        end
+    end
+end
+
+function fort_groups()
+    if GROUPS_FN then return GROUPS_FN() end
+    local out, n = {}, 0
+    for _, u in ipairs(U().citizens(true)) do
+        local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+        if g and g ~= 0 and not out[g] then out[g], n = true, n + 1 end
+    end
+    return out, n
+end
+
+-- doors, hatches and the like on these levels: {{x, y, z, type}}
+function breakables(z1, z2)
+    if BREAK_FN then return BREAK_FN(z1, z2) end
+    local out = {}
+    for _, k in ipairs(BREAKABLE) do
+        for _, b in ipairs(df.global.world.buildings.other[k]) do
+            if b.z >= z1 and b.z <= z2 then out[#out + 1] = {x = b.centerx, y = b.centery, z = b.z, type = k} end
+        end
+    end
+    return out
+end
+
+-- the cavern wells' own shafts: {tiles = {key = true}, list = {{project_id, x, y, z, ok, state}}}
+function well_shafts()
+    if SHAFTS_FN then return SHAFTS_FN() end
+    local WS, Bm = reqscript('ai-well-safety'), B()
+    local out = {tiles = {}, list = {}}
+    for _, p in ipairs(Bm.load_projects().list or {}) do
+        if WS.is_cavern_well(p) then
+            local g = WS.geom(p)
+            for z = g.hz, g.top do out.tiles[okey(g.x, g.y, z)] = true end
+            if Bm.shaft_bottom_open(p) then
+                local st = Bm.shaft_gate_state(p).state
+                out.list[#out.list + 1] = {project_id = p.id, x = g.x, y = g.y, z = g.hz, state = st,
+                                           ok = st == 'open' or st == 'closed' or st == 'pulling'}
+            end
+        end
+    end
+    return out
+end
+
+-- == The walk ==
+
+-- does the fort tile t at x, y, z open onto the cavern (own: tiles that are no
+-- cavern)? 'open', 'air' (only open air on its own level: a flier's way) or nil
+function touches(read, x, y, z, t, own)
+    local function cave(dx, dy, dz)
+        if own[okey(x + dx, y + dy, z + dz)] then return nil end
+        local n = read(x + dx, y + dy, z + dz)
+        return n and n.cave and n or nil
+    end
+    local air = nil
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if dx ~= 0 or dy ~= 0 then
+                local n = cave(dx, dy, 0)
+                if n and n.shape == 'EMPTY' and n.g == 0 and not n.wet then air = 'air'
+                elseif n and n.shape ~= 'WALL' then return 'open' end
+                if t.shape == 'RAMP' then
+                    n = cave(dx, dy, 1)
+                    if n and n.g ~= 0 then return 'open' end
+                end
+                n = cave(dx, dy, -1)
+                if n and n.shape == 'RAMP' then return 'open' end
+            end
+        end
+    end
+    local n = cave(0, 0, 1)
+    if n and OPEN_DOWN[n.shape or ''] then return 'open' end
+    n = cave(0, 0, -1)
+    if n ~= nil and n.shape ~= 'WALL' and OPEN_DOWN[t.shape or ''] then return 'open' end
+    return air
+end
+
+local function key_of(d) return tostring(d.layer) .. '|' .. tostring(d.z_bottom) .. '|' .. tostring(d.z_top) .. '|' .. tostring(d.started) end
+
+local function own_tiles(d, shafts)
+    local own = {}
+    for _, c in ipairs(CW().plan_cells(d.plan)) do own[okey(c.x, c.y, c.z)] = true end
+    for k in pairs(shafts.tiles or {}) do own[k] = true end
+    return own
+end
+
+local function new_pass(d)
+    local z1, z2 = tonumber(d.z_bottom), tonumber(d.z_top)
+    if not z1 or not z2 then error('the cavern\'s levels are not known') end
+    local nx, ny = map_blocks()
+    local groups, n = fort_groups()
+    if n == 0 then error('no citizen\'s walk could be read') end
+    local own = own_tiles(d, well_shafts())
+    return {z1 = z1 - 1, z2 = z2 + 2, z = z1 - 1, bx = 0, by = 0, nx = nx, ny = ny, groups = groups, own = own,
+            contacts = {}, at = now(), blocks = 0}
+end
+
+-- blocks until max_s is over; true once the pass is whole
+local function walk(p, max_s)
+    local t0 = os.clock()
+    local read = make_reader()
+    while p.z <= p.z2 do
+        each_walkable(p.bx, p.by, p.z, function(x, y, g)
+            if #p.contacts >= CONTACTS_MAX or p.own[okey(x, y, p.z)] then return end
+            local t
+            if not p.groups[g] then
+                t = read(x, y, p.z)
+                if not (t and STAIR[t.shape or '']) then return end
+            end
+            t = t or read(x, y, p.z)
+            if t and not t.cave and touches(read, x, y, p.z, t, p.own) then
+                p.contacts[#p.contacts + 1] = {x = x, y = y, z = p.z, kind = STAIR[t.shape or ''] and 'stair' or 'floor'}
+            end
+        end)
+        p.blocks = p.blocks + 1
+        if #p.contacts >= CONTACTS_MAX then p.cut = true; return true end
+        p.bx = p.bx + 1
+        if p.bx >= p.nx then p.bx, p.by = 0, p.by + 1 end
+        if p.by >= p.ny then p.by, p.z = 0, p.z + 1 end
+        if os.clock() - t0 >= max_s and p.z <= p.z2 then return false end
+    end
+    -- doors and hatches (a locked one can't be walked: the walk above passes it)
+    for _, b in ipairs(breakables(p.z1, p.z2)) do
+        if not p.own[okey(b.x, b.y, b.z)] then
+            local t = read(b.x, b.y, b.z)
+            if t and not t.cave and touches(read, b.x, b.y, b.z, t, p.own) then
+                p.contacts[#p.contacts + 1] = {x = b.x, y = b.y, z = b.z, kind = b.type:lower()}
+            end
+        end
+    end
+    return true
+end
+
+function advance(d, max_s, fresh)
+    local key, t = key_of(d), now()
+    if not SURVEY or SURVEY.key ~= key then SURVEY = {key = key} end
+    local S = SURVEY
+    local ok, err = pcall(function()
+        if S.pass and (t - S.pass.at > PASS_OLD or t < S.pass.at) and not fresh then S.pass = nil end
+        if fresh and not (S.pass and S.pass.fresh and t - S.pass.at <= PASS_OLD and t >= S.pass.at) then S.pass = nil end
+        if not S.pass then
+            if not fresh and S.done and t - S.done.at >= 0 and t - S.done.at < REFRESH then return end
+            S.pass = new_pass(d)
+            S.pass.fresh = fresh or nil
+        end
+        if walk(S.pass, max_s) then
+            S.done = {contacts = S.pass.contacts, cut = S.pass.cut, at = S.pass.at, blocks = S.pass.blocks}
+            S.pass = nil
+        end
+    end)
+    S.error = (not ok) and tostring(err):sub(1, 140) or nil
+    if not ok then S.pass, S.done = nil, nil end
+    return ok and S.pass == nil and S.done ~= nil
+end
+
+-- What the last whole pass says now (each way looked at again).
+function verdict(d)
+    local S = SURVEY
+    local out = {complete = false, closed = false, open = {}, n_open = 0, shafts = 0}
+    if not S or S.key ~= key_of(d) or not S.done then
+        out.why = S and S.error and ('the survey failed: ' .. S.error) or 'the ways between the cavern and the fort are still being surveyed'
+        return out
+    end
+    out.tick = S.done.at
+    if S.done.cut then out.why = ('more than %d tiles of the fort open onto the cavern'):format(CONTACTS_MAX - 1) end
+    local ok, err = pcall(function()
+        local shafts = well_shafts()
+        local own, read = own_tiles(d, shafts), make_reader()
+        local seen = {}
+        for _, c in ipairs(S.done.contacts) do
+            local t = read(c.x, c.y, c.z)
+            local k = okey(c.x, c.y, c.z)
+            local how = not t and 'open' or (not t.cave and t.shape ~= 'WALL' and touches(read, c.x, c.y, c.z, t, own)) or nil
+            if seen[k] then how = nil end
+            if how == 'air' and reqscript('ai-cavern-feet').capped(c.x, c.y, c.z) then
+                seen[k], how = true, nil
+                out.capped = (out.capped or 0) + 1
+            end
+            if how then
+                seen[k] = true
+                out.n_open = out.n_open + 1
+                if #out.open < 5 then out.open[#out.open + 1] = {x = c.x, y = c.y, z = c.z, kind = c.kind} end
+            end
+        end
+        for _, s in ipairs(shafts.list) do
+            if s.ok then out.shafts = out.shafts + 1
+            else
+                out.n_open = out.n_open + 1
+                table.insert(out.open, 1, {x = s.x, y = s.y, z = s.z, kind = 'shaft', project_id = s.project_id, state = s.state})
+                out.open[6] = nil
+            end
+        end
+    end)
+    if not ok then out.why = 'the ways could not be looked at again: ' .. tostring(err):sub(1, 100); return out end
+    out.complete = not S.done.cut
+    out.closed = out.complete and out.n_open == 0
+    return out
+end
+
+local function off_of() local ok, v = pcall(function() return B().elevation_offset() end); return ok and tonumber(v) or 0 end
+
+function words(v)
+    if v.closed then return 'every other way into the cavern is shut' end
+    local w = v.open[1]
+    if w then
+        return ('%d way(s) between the cavern and the fort not shut by a wall or a raised bridge: a %s at x%d y%d elevation %d')
+            :format(v.n_open, tostring(w.kind), w.x, w.y, w.z + off_of())
+    end
+    return tostring(v.why)
+end
+
+-- The breach step, asked: nil (go on: mark the last tile) or the step's answer.
+function breach_gate(d, st, set_pieces, dry_run)
+    if not switch('breach') then return nil end
+    local function wait(why, v)
+        return {ok = false, rejected = true, waiting = true, nothing_to_do = true, ways = v,
+                error = 'the last tile into the cavern waits: ' .. why}
+    end
+    if not (type(st.bridge) == 'table' and st.bridge.built and st.bridge_linked) then
+        return wait('its drawbridge is not built and linked')
+    end
+    advance(d, FINAL_S, true)
+    local S = SURVEY
+    if not S or S.pass then return wait('the ways between the cavern and the fort are still being surveyed') end
+    local v = verdict(d)
+    if not v.closed then return wait(words(v), v) end
+    if not st.bridge_up then
+        -- seen raised once before anything opens (a bridge that won't rise is no barrier)
+        local okb, by = pcall(function() return CW().beyond(d, false) end)
+        if not okb or type(by) ~= 'table' or (tonumber(by.n) or 0) > 0 then return wait('someone is in its tunnel') end
+        if dry_run then return {ok = true, dry_run = true, stage = 'raise_for_breach'} end
+        local r = set_pieces(st, true, false)
+        if not r.ok then return wait(r.waits or 'its drawbridge would not rise') end
+        return {ok = true, stage = 'raise_for_breach'}
+    end
+    return nil
+end
+
+local WANTED = {breach = true, breaching = true, bridge_link = true, bridge_linking = true, bridge_lever = true,
+                bridge_lever_building = true}
+function report(out, d, st)
+    if type(out) ~= 'table' or type(st) ~= 'table' or st.breached or not WANTED[st.state or ''] then return end
+    if not switch('breach') then return end
+    advance(d, SLICE_S)
+    out.ways = verdict(d)
+    out.ways.words = words(out.ways)
+end

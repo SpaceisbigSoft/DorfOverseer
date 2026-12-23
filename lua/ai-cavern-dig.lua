@@ -7,8 +7,8 @@
 -- cell: the cells it takes are marked (the dig goes on), the ones it refuses
 -- are kept blocked (the way's search keeps off them: forbid()); after
 -- MAX_REFUSALS refused digs of one plan it is given up (no way: looked for
--- again after the way's REFUSED_RETRY, away from the blocked cells) while
--- nothing of it is built (its lever), else only the cells it takes are marked.
+-- again at once, after RESITES_MAX of them the way's REFUSED_RETRY, away from
+-- the blocked cells), its lever or hatch taken down.
 --
 --   blocked(x, y, z)                    why the way's search keeps off this tile, or nil
 --   refused(d, cells, z, dry_run, t, off)  the dig step's answer for a level quickfort refused
@@ -17,6 +17,7 @@
 SITE_KEY = 'ai-overseer/cavern-dig'
 MAX_REFUSALS = 3            -- refused digs of one plan: then it is given up and the way looked for again
 BLOCKED_MAX = 64            -- blocked tiles kept (the oldest go)
+RESITES_MAX = 3             -- (0.106) plans given up in a row that are looked for again at once; then the way's REFUSED_RETRY
 
 local function U() return reqscript('ai-util') end
 local function B() return reqscript('ai-builder') end
@@ -48,6 +49,40 @@ local function block(s, x, y, z)
     end
 end
 
+-- (0.106) the way's last tile still natural rock (else it is an open way: the plug's, never dropped)
+function unbreached(d)
+    local p = d.plan.door
+    local t = p and B().tile_info(p.x, p.y, p.z)
+    return t ~= nil and t.shape == 'WALL'
+end
+
+-- nobody on the way below its top (its hatch goes: they would walk out, but a digger is at work)
+function nobody_on(d)
+    local ok, by = pcall(function() return CW().beyond(d, false) end)
+    return ok and type(by) == 'table' and (tonumber(by.n) or 0) == 0
+end
+
+-- the plan's own pieces (levers, hatch, drawbridge) marked to come down; how many
+function take_down(d)
+    local n = 0
+    local spots = {d.lever or false, d.bridge_lever or false, d.plan.top}
+    pcall(function() spots[4] = CW().bridge_spot(d.plan) end)
+    local want = {'Trap', 'Trap', 'Hatch', 'Bridge'}
+    for i = 1, 4 do
+        local p = spots[i]
+        if type(p) == 'table' then
+            pcall(function()
+                local b = dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z))
+                if b and df.building_type[b:getType()] == want[i] then
+                    dfhack.buildings.deconstruct(b)
+                    n = n + 1
+                end
+            end)
+        end
+    end
+    return n
+end
+
 -- d: the way's record (d.plan, d.started); cells: the level's cells as offsets
 -- from the stair's top {x, y, text}; z: the level; off: the elevation offset
 function refused(d, cells, z, dry_run, t, off)
@@ -70,7 +105,23 @@ function refused(d, cells, z, dry_run, t, off)
         if c.text == 'j' then block(s, x, y, z - 1) end    -- the stair's top: its column refused too
     end
     res.refusals = s.refusals
-    if s.refusals >= MAX_REFUSALS and d.lever == nil and d.bridge_lever == nil then     -- nothing built yet
+    -- (0.106 caverns) B 5 Dec: 15 refusals of one level in 2.5 h. Its lever stood, and a plan with a
+    -- lever was never given up. Now it is (its pieces taken down) while the rock still holds the
+    -- cavern shut and nobody is on it; a cell that is rock no more can never take its mark: at once.
+    local resite, piece = false, d.lever ~= nil or d.bridge_lever ~= nil
+    pcall(function() resite = reqscript('ai-cavern-ways').switch('resite') end)
+    local hopeless = false
+    for _, c in ipairs(resite and bad or {}) do
+        local ti = B().tile_info(top.x + c.x, top.y + c.y, z)
+        if ti and c.text ~= 'j' and ti.shape ~= 'WALL' then hopeless = true end
+    end
+    local free = not piece
+    if resite and piece then free = unbreached(d) and nobody_on(d) end
+    if (s.refusals >= MAX_REFUSALS or hopeless) and free then
+        if piece then res.taken_down = take_down(d) end
+        s.resites = (tonumber(s.resites) or 0) + 1
+        local again = resite and s.resites <= RESITES_MAX
+        if not again then s.resites = 0 end
         save(s)
         -- the plan given up: the way's marks taken off, looked for again later away from the blocked tiles
         pcall(function()
@@ -84,9 +135,10 @@ function refused(d, cells, z, dry_run, t, off)
             end
         end)
         local why = ('quickfort refused its dig %d times (elevation %d)'):format(s.refusals, z + off)
-        U().site_put(CW().SITE_KEY, {refused = {why = why, tick = t}})
-        res.rejected, res.refused, res.given_up = true, true, true
-        res.error = res.error .. ': the way is given up and looked for again later, away from the refused tiles'
+        U().site_put(CW().SITE_KEY, again and {} or {refused = {why = why, tick = t}})
+        res.rejected, res.refused, res.given_up, res.resited = true, true, true, again or nil
+        res.error = res.error .. ': the way is given up and looked for again ' .. (again and 'now' or 'later')
+            .. ', away from the refused tiles'
         return res
     end
     if #good > 0 and B().qf_try('dig', good, z, top.x, top.y, false, #good, false) then
