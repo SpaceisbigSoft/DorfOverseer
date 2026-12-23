@@ -6696,16 +6696,17 @@ def _():
     m = Memory()
     m.squads_trained = [11]                                              # the AI's: back to work
     t = by_rule(plan(s, m)[0], "train")
-    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Off duty"}, t
+    # (0.107) back to work in uniform: off duty it put its weapons away (none in hand, three given)
+    assert t and t[0].action == {"type": "squad_routine", "squad_id": 11, "routine": "Ready"}, t
     record([(t[0], {"ok": True})], s, m)
-    assert m.squads_rested == [11]
-    s["military"]["squads"][0]["routine"] = "Off duty"
+    s["military"]["squads"][0]["routine"] = "Ready"
     assert not by_rule(plan(s, m)[0], "train")
     s["dwarves"]["total"] = 20                                           # grown: it trains again
     t = by_rule(plan(s, m)[0], "train")
     assert t and t[0].action["routine"] == "Constant training", t
     record([(t[0], {"ok": True})], s, m)
     assert m.squads_rested == [] and 11 in m.squads_trained
+    s["military"]["squads"][0]["routine"] = "Off duty"
     assert not by_rule(plan(s, m)[0], "train")                           # you send it off duty now: your call
 
 
