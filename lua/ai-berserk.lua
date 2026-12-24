@@ -9,7 +9,7 @@
 -- game, on ai-feat-safety's look (every 25 ticks). Each look:
 --   1. the mood read on the unit itself; at the first reading the alarm sounds and the
 --      shelter's tiles round him are taken out of the burrow (put back as he moves on);
---   2. read on two looks (CONFIRM), so never on one bad read: every squad with an armed
+--   2. read on two looks (CONFIRM, the second 3 ticks after), so never on one bad read: every squad with an armed
 --      soldier who can walk to him is ordered to kill him, the nearest first, nobody waits
 --      for a muster. One soldier alone goes only when he is at somebody. In a crowd the
 --      crossbows stay out of it while a melee squad can go;
@@ -83,6 +83,12 @@ function killable(u)
     if not on() or not berserk_own(u) then return false end
     local r = state().seen[u.id]
     return r ~= nil and r.n >= CONFIRM
+end
+
+-- somebody read as berserk once and not yet twice?
+function unsure()
+    for _, r in pairs(state().seen) do if r.n < CONFIRM then return true end end
+    return false
 end
 
 -- (ai-fights) his fights are not the watcher's: from the first reading on
