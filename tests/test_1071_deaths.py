@@ -36,6 +36,8 @@ from planner_military_weres import loose_berserk  # noqa: E402
 
 # both off until the owner says yes (23 Dec); on in these tests
 assert PLANNER_CONFIG["safety_hold_on"] is False and PLANNER_CONFIG["safety_catatonic_on"] is False
+# (0.109: a berserk dwarf is killed now, test_109_berserk; the hold here is what a fort with that switched off has)
+PLANNER_CONFIG["safety_berserk_kill"] = False
 CFG = dict(PLANNER_CONFIG, safety_hold_on=True, safety_catatonic_on=True)
 
 DATA = json.loads((ROOT / "tests" / "fixtures" / "f106" / "deaths_5dec.json").read_text(encoding="utf-8"))

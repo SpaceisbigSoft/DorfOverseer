@@ -66,7 +66,7 @@ def _():
     assert why and "citizen" in why, why
 
 
-@test("never_kill_citizen: an invader, a were changed and a recall pass; (0.106) a berserk citizen never")
+@test("never_kill_citizen: an invader, a were changed and a recall pass; (0.109) a berserk citizen too, but not with the switch off, nor any other insane")
 def _():
     s = fort()
     s["hazards"]["berserk"] = [{"id": 601}]
@@ -74,7 +74,19 @@ def _():
     s["units"].append({"id": 700})
     m = Memory()
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [900]}, s, m) is None
-    assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [601]}, s, m)
+    one = {"type": "squad_orders", "squad_id": 1, "kill": [601]}
+    assert pn.never_kill_citizen(one, s, m) is None                 # (the owner, 23 Dec 21:39)
+    from planner_core import PLANNER_CONFIG
+    PLANNER_CONFIG["safety_berserk_kill"] = False
+    try:
+        assert "insane" in pn.never_kill_citizen(one, s, m)
+    finally:
+        PLANNER_CONFIG["safety_berserk_kill"] = True
+    for kind in ("melancholy", "raving", "catatonic"):
+        s["insane"]["list"].append({"id": 601, "kind": kind})       # (told two things: never)
+        assert "insane" in pn.never_kill_citizen(one, s, m), kind
+        s["insane"]["list"].pop()
+    assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [601, 501]}, s, m)
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "kill": [700]}, s, m) is None
     assert pn.never_kill_citizen({"type": "squad_orders", "squad_id": 1, "clear": True}, s, m) is None
 

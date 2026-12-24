@@ -432,7 +432,8 @@ function order_jobs(ids)
                 local e = by[oid] or {n = 0, suspended = 0, working = 0}
                 e.n = e.n + 1
                 if j.flags.suspend then e.suspended = e.suspended + 1 end
-                if dfhack.job.getWorker(j) then e.working = e.working + 1 end
+                if dfhack.job.getWorker(j) then e.working = e.working + 1
+                elseif j.flags.do_now and not j.flags.suspend then e.first = (e.first or 0) + 1 end   -- (0.109) done before others
                 -- (0.104.73) where an unworked job waits, and the labour and
                 -- skill it calls for (Enxah: 4 instrument orders, each one
                 -- job nobody took)
