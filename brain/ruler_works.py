@@ -57,6 +57,7 @@ AGAIN = 336 * DAY                                     # a place refused is looke
 FALL = 2                                              # levels the river must lie over a hall (ai-waterworks-mist MIST_FALL_MIN)
 
 
+# (kept local: no nan, no number past belief)
 def _num(v):
     return v if type(v) in (int, float) and v == v and abs(v) < 1e12 else None
 

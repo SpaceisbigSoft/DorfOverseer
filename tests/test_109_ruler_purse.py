@@ -236,10 +236,10 @@ def test_stale_lock_file_keeps_live_owner_and_recovers_after_death():
                 _refused(answer)
                 assert answer["why"] == "purse unavailable"
                 assert purse.today(directory, START)["left"] == 0
-            assert lock.read_bytes() == b"old lock from a dead process"
         finally:
             receiver.close()
             _stop(worker)
+        assert lock.read_bytes() == b"old lock from a dead process"       # (Windows: not readable while held)
         _ticket(_ask(directory))
         assert lock.is_file()
 

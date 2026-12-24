@@ -343,29 +343,6 @@ def _well_dig_rule(s: dict, memory, cfg: dict, p: dict, rec: dict, days: int, no
                      + (f" (the spot is given up in {give_up} days)" if give_up else ""))
 
 
-# (0.109 x3) what the report says of a tile whose dig job nobody can take (lua dig_progress)
-DIG_BARRED = ("can't reach", "no open ground", "warm stone", "hidden", "aquifer", "damp")
-
-
-def _keep_miners(s: dict, cfg: dict, dig: dict) -> int:
-    """(0.109 x3) How many miners to keep to digging for a level that stands still: its jobs wait
-    for a miner in open, dry, cold reach. The bench, 23 Dec: 4 miners, 4 picks held, 11 dwarves
-    on every other labour, nobody idle: no tile dug in 45 days, at priority 1 too, but in the 10
-    days of an alarm that stopped the other work. Half the miners at most, the rest as before."""
-    miners = int(_d(s.get("labor")).get("miners") or 0)
-    if not miners or not int(dig.get("queued") or 0) or not any(
-            "no worker" in str(w) and not any(b in str(w) for b in DIG_BARRED) for w in _l(dig.get("waiting"))):
-        return 0
-    return max(0, min(int(cfg.get("dig_keep_miners") or 0), max(1, miners // 2)))
-
-
-def _miners_doing(s: dict) -> str:
-    rows = [r for r in _l(_d(s.get("labor")).get("miners_now")) if isinstance(r, dict)]
-    return (" (the miners now: " + ", ".join(
-        str(r.get("job")) + ("" if r.get("pick") is not False else " with no pick") + (" (kept)" if r.get("only") else "")
-        for r in rows) + ")") if rows else ""
-
-
 def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, notes: list | None = None) -> None:
     """(0.104.110, the 38-year soak) Teacheroar's tomb level sat at 235 of 240
     tiles for three game years ("5 being dug") and a bedroom level at 0 of 89
@@ -374,6 +351,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     their workers (a dwarf who took one and then lay in the hospital held it);
     still nothing after dig_stall_furnish_days and 90%+ dug: furnished
     without the last tiles."""
+    import dig_keepers      # (0.109 x3) the miners kept to a level that stands still
     now = abs_tick(s)
     seen = _d(memory.dig_seen)
     memory.dig_seen = seen
@@ -460,13 +438,13 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                      or finish
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
-            keep = _keep_miners(s, cfg, dig) if fin_days > 0 and days >= fin_days else 0
+            keep = dig_keepers.keep_miners(s, cfg, dig) if fin_days > 0 and days >= fin_days else 0
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri,
                                                     **({"miners": keep} if keep else {})},
                                       f"{what}: {dug} of {total} tiles dug"
                                       + (f", none for {days} days" if days else "")
                                       + f": dig it before the rest (priority {pri})"
-                                      + (f", {keep} miner(s) kept to digging{_miners_doing(s)}" if keep else ""),
+                                      + (f", {keep} miner(s) kept to digging{dig_keepers.miners_doing(s)}" if keep else ""),
                                       4 if finish and not p.get("urgent") else 3))
             # (marked raised in planner.record, once the game took it: a
             # proposal held by the cycle's limits is asked again)
