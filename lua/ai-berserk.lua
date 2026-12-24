@@ -1,0 +1,556 @@
+-- ai-berserk: one of the fort's own gone berserk is killed (the owner, 23 Dec 21:39:
+-- "it sounds like he should just be killed"; until then no insane dwarf ever was).
+-- Berserk only. The melancholy, the stark raving, the catatonic, a dwarf in a tantrum and
+-- a sane one in a fight are as untouchable as before; a werebeast in beast form and a
+-- visitor have their own rules (ai-military-duty kill_target_ok).
+--
+-- Why (the bench, 23 Dec 20:28): alarm 135 ticks after, first death 333 ticks after, five
+-- dead and a dog in 740; the brain looks once in 300 ticks at best. So it runs in the
+-- game, on ai-feat-safety's look (every 25 ticks). Each look:
+--   1. the mood read on the unit itself; at the first reading the alarm sounds and the
+--      shelter's tiles round him are taken out of the burrow (put back as he moves on);
+--   2. read on two looks (CONFIRM), so never on one bad read: every squad with an armed
+--      soldier who can walk to him is ordered to kill him, the nearest first, nobody waits
+--      for a muster. One soldier alone goes only when he is at somebody. In a crowd the
+--      crossbows stay out of it while a melee squad can go;
+--   3. nobody can go: the doors of the room he stands in are locked, if doors are all that
+--      lead out of it and nobody else is in there; opened the moment a squad can go;
+--   4. no soldier in the fort holds a weapon: the two best-armed adults are drafted;
+--   5. dead, calm or gone: doors open, tiles back, the drafted home. The alarm is the
+--      brain's to lower (`alarm` in the report: the AI's own).
+-- ai-fights leaves his fights alone (left_alone), so those defending themselves can.
+-- Halted, or the switch off (berserk_kill{on = false}): no order; doors opened, tiles back.
+--@ module = true
+
+local U = reqscript('ai-util')
+
+CONFIRM = 2                      -- looks that read him berserk before any order
+LOOK_GAP = 100                   -- ticks between two such looks, at most
+AT_TILES = 2                     -- a dwarf this near: he is at somebody
+CROWD_TILES, CROWD = 4, 2        -- this many dwarves this near him: a crowd
+CUT_TILES, CUT_MOVE = 10, 3      -- the shelter left out round him; drawn anew once he moved this far
+CUT_LEAVE = 40                   -- never fewer shelter tiles left than this
+CUT_EVERY = 300                  -- (a shelter drawn afresh holds them again)
+ROOM_MAX = 150                   -- tiles of a room that can be shut
+ALARM_RETRY, ALARM_TRIES = 100, 20
+DRAFT_RETRY, DRAFT_N = 300, 2
+DOORS_KEY = 'ai-overseer/berserk-doors'
+local KEY = 'ai_berserk_state'   -- outlives a reload of this file
+
+local function fresh() return {seen = {}, rows = {}, cut = {}, cut_at = {}, drafted = {}, log = {}, sent = 0} end
+
+function state()
+    local S = rawget(_G, KEY)
+    if type(S) ~= 'table' then S = fresh(); rawset(_G, KEY, S) end
+    return S
+end
+
+function on() return state().off ~= true end
+
+local function M() return reqscript('ai-military') end
+local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
+
+local function is(f, ...)
+    local ok, v = pcall(f, ...)
+    return ok and v == true
+end
+
+local function name_of(u)
+    local ok, n = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+    return ok and tostring(n) or 'unit ' .. tostring(u and u.id)
+end
+
+local function say(what, text)
+    local S = state()
+    table.insert(S.log, {tick = now(), what = what, text = text})
+    while #S.log > 20 do table.remove(S.log, 1) end
+end
+
+local function far(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
+local function group(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
+
+-- One of the fort's own, living, in their own form, berserk by DF's own flag. Anything
+-- unread: false (then it is insane like the others, and spared).
+function berserk_own(u)
+    local ok, yes = pcall(function()
+        if u.mood ~= df.mood_type.Berserk or dfhack.units.isDead(u) then return false end
+        if u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race then return false end
+        if dfhack.units.isMerchant(u) or dfhack.units.isDiplomat(u) then return false end
+        return dfhack.units.isCitizen(u, true) or dfhack.units.isOwnGroup(u)
+    end)
+    return ok and yes == true
+end
+
+-- May a kill order name him? Read now, and on CONFIRM looks before.
+function killable(u)
+    if not on() or not berserk_own(u) then return false end
+    local r = state().seen[u.id]
+    return r ~= nil and r.n >= CONFIRM
+end
+
+-- (ai-fights) his fights are not the watcher's: from the first reading on
+function left_alone(u) return on() and berserk_own(u) end
+
+-- the living others of the fort's own, soldiers or not
+local function others(u)
+    local out = {}
+    for _, c in ipairs(dfhack.units.getCitizens(true, true)) do
+        if c.id ~= u.id and not dfhack.units.isDead(c) and not berserk_own(c) then table.insert(out, c) end
+    end
+    return out
+end
+
+local function civilians_near(u, list, tiles)
+    local n = 0
+    for _, c in ipairs(list) do
+        if c.pos.z == u.pos.z and far(c.pos, u.pos) <= tiles and c.military.squad_id == -1 then n = n + 1 end
+    end
+    return n
+end
+
+-- --- the alarm, and the shelter's tiles round him ---------------------------------------
+local function sound(S, u, t)
+    if S.alarm_done or t < (S.alarm_next or 0) or (S.alarm_tries or 0) >= ALARM_TRIES then return end
+    local on_now = false
+    pcall(function() on_now = df.global.plotinfo.alerts.civ_alert_idx ~= 0 end)
+    if on_now then S.alarm_done = true return end
+    S.alarm_tries, S.alarm_next = (S.alarm_tries or 0) + 1, t + ALARM_RETRY
+    local ok, r = pcall(function() return reqscript('ai-bridge').act_civ_alert({on = true}) end)
+    if ok and type(r) == 'table' and r.ok and r.on ~= false then
+        S.alarm_done = true
+        if not r.already_on then S.alarm = {tick = t, id = u.id, name = name_of(u), kind = 'berserk'} end
+        say('alarm', name_of(u) .. ' has gone berserk')
+    else
+        S.alarm_why = tostring(ok and type(r) == 'table' and r.error or r):sub(1, 120)
+    end
+end
+
+-- the AI's shelter while it is the alarm's burrow (a player's own is never touched)
+local function shelter()
+    local So = reqscript('ai-society')
+    local b = So.find_burrow(So.SHELTER_NAME)
+    if not b then return nil end
+    for _, id in ipairs(df.global.plotinfo.alerts.list[1].burrows) do if id == b.id then return b, So end end
+end
+
+local function put_back(S, b, keep)
+    for k, p in pairs(S.cut) do
+        if not (keep and keep[k]) then
+            pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(p.x, p.y, p.z), true)
+            S.cut[k] = nil
+        end
+    end
+end
+
+local function clear_round(S, list, t)
+    local moved = not S.cut_tick or t - S.cut_tick >= CUT_EVERY or t < S.cut_tick
+    for _, u in ipairs(list) do
+        local at = S.cut_at[u.id]
+        if not at or at.z ~= u.pos.z or far(at, u.pos) >= CUT_MOVE then moved = true end
+    end
+    if not moved then return end
+    local b, So = shelter()
+    if not b then return end
+    S.cut_tick, S.cut_at = t, {}
+    local want, take = {}, {}
+    for _, u in ipairs(list) do
+        S.cut_at[u.id] = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
+        for dz = -1, 1 do
+            for dy = -CUT_TILES, CUT_TILES do
+                for dx = -CUT_TILES, CUT_TILES do
+                    local p = {x = u.pos.x + dx, y = u.pos.y + dy, z = u.pos.z + dz}
+                    local k = p.x .. ',' .. p.y .. ',' .. p.z
+                    if not want[k] and dfhack.maps.isValidTilePos(p.x, p.y, p.z) then
+                        want[k] = p
+                        if dfhack.burrows.isAssignedTile(b, xyz2pos(p.x, p.y, p.z)) then table.insert(take, k) end
+                    end
+                end
+            end
+        end
+    end
+    put_back(S, b, want)
+    if #take == 0 then return end
+    local all = So.shelter_snapshot(b)
+    if type(all) ~= 'table' or #all - #take < CUT_LEAVE then return end      -- too little left to send them to
+    for _, k in ipairs(take) do
+        local p = want[k]
+        if pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(p.x, p.y, p.z), false) then S.cut[k] = p end
+    end
+end
+
+-- --- the doors of the room he stands in ---------------------------------------------------
+local function door_at(x, y, z)
+    local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+    if b and b:getType() == df.building_type.Door then return b end
+end
+
+-- The doors that alone lead out of where he stands: {door = pos}; nil and why not.
+function room_doors(u, list)
+    local z, seen, queue, doors, n = u.pos.z, {}, {{x = u.pos.x, y = u.pos.y}}, {}, 0
+    local at = {}
+    for _, c in ipairs(list) do if c.pos.z == z then at[c.pos.x .. ',' .. c.pos.y] = true end end
+    seen[u.pos.x .. ',' .. u.pos.y] = true
+    while #queue > 0 do
+        local p = table.remove(queue)
+        n = n + 1
+        if n > ROOM_MAX then return nil, 'no room, a hall or a corridor' end
+        if at[p.x .. ',' .. p.y] then return nil, 'somebody is in there with him' end
+        local a = df.tiletype.attrs[dfhack.maps.getTileType(p.x, p.y, z)]
+        if df.tiletype_shape.attrs[a.shape].basic_shape ~= df.tiletype_shape_basic.Floor then
+            return nil, 'a stair or a ramp leads out of there'
+        end
+        for dy = -1, 1 do
+            for dx = -1, 1 do
+                local x, y = p.x + dx, p.y + dy
+                local k = x .. ',' .. y
+                if not seen[k] and group({x = x, y = y, z = z}) ~= 0 then
+                    seen[k] = true
+                    local d = door_at(x, y, z)
+                    if d then
+                        if at[k] or (x == u.pos.x and y == u.pos.y) then return nil, 'somebody stands in the door' end
+                        doors[d.id] = {x = x, y = y, z = z}
+                    else
+                        table.insert(queue, {x = x, y = y})
+                    end
+                end
+            end
+        end
+    end
+    if next(doors) == nil then return nil, 'no door leads there' end
+    return doors
+end
+
+local function doors_saved()
+    local d = U.site_get(DOORS_KEY, {})
+    return type(d) == 'table' and type(d.ids) == 'table' and d.ids or {}
+end
+
+-- any on record? (read from the save once, then kept)
+local function doors_held()
+    local S = state()
+    if S.doors_n == nil then S.doors_n = #doors_saved() end
+    return S.doors_n > 0
+end
+
+-- every door this module locked, open again
+function open_doors(why)
+    local S, ids, n = state(), doors_saved(), 0
+    S.shut = nil
+    if #ids == 0 then return 0 end
+    local left = {}
+    for _, id in ipairs(ids) do
+        local b = df.building.find(id)
+        if b then
+            local ok, _, done = pcall(U.lock_door, b, false, 'berserk')
+            if ok and done then n = n + 1 else table.insert(left, id) end
+        end
+    end
+    S.doors_n = #left
+    U.site_put(DOORS_KEY, {ids = left})                          -- (one that would not open: tried again each look)
+    if n > 0 then say('opened', n .. ' door(s): ' .. why) end
+    return n
+end
+
+local function shut_in(S, u, list)
+    local doors, why = room_doors(u, list)
+    if not doors then return false, why end
+    local ids, new = {}, {}
+    for id in pairs(doors) do
+        local b = df.building.find(id)
+        if not b.door_flags.forbidden then table.insert(new, id) end      -- (one locked already is not ours to open)
+    end
+    for _, id in ipairs(doors_saved()) do table.insert(ids, id) end
+    for _, id in ipairs(new) do table.insert(ids, id) end
+    S.doors_n = #ids
+    if #new > 0 and U.site_put(DOORS_KEY, {ids = ids}) ~= true then return false, 'the doors could not be put on record' end
+    for _, id in ipairs(new) do
+        local ok, _, done = pcall(U.lock_door, df.building.find(id), true, 'berserk')
+        if not ok or not done then
+            open_doors('one of them would not lock')
+            return false, 'a door would not lock'
+        end
+    end
+    S.shut = {id = u.id, doors = doors}
+    if #new > 0 then say('shut', name_of(u) .. ' shut in behind ' .. #new .. ' door(s) until a squad can go') end
+    return true
+end
+
+-- the walk groups he can be got at from (behind our own doors: the tiles outside them too)
+local function groups_of(S, u)
+    local g = {[group(u.pos)] = true}
+    if S.shut and S.shut.id == u.id then
+        for _, p in pairs(S.shut.doors) do
+            for dy = -1, 1 do for dx = -1, 1 do g[group({x = p.x + dx, y = p.y + dy, z = p.z})] = true end end
+        end
+    end
+    g[0] = nil
+    return g
+end
+
+-- --- the soldiers ----------------------------------------------------------------------------
+local function occupant(pos)
+    local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+    return hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
+end
+
+-- a weapon in hand; a miner's pick does for one drafted here
+local function weapon_of(u)
+    local got
+    pcall(function()
+        for _, inv in ipairs(u.inventory) do
+            if inv.item:getType() == df.item_type.WEAPON and inv.mode == df.inv_item_role_type.Weapon then
+                local id = inv.item.subtype.id
+                if not id:find('_TRAINING', 1, true) then
+                    if id ~= 'ITEM_WEAPON_PICK' then got = 'weapon' elseif not got then got = 'pick' end
+                end
+            end
+        end
+    end)
+    return got
+end
+
+local function fit(v)
+    return is(function()
+        return not dfhack.units.isDead(v) and v.mood == -1 and not v.flags1.caged and not v.flags1.chained
+            and not v.flags1.inactive and v.counters.unconscious <= 0
+    end)
+end
+
+-- each squad with an armed soldier who can walk to him, the nearest first; and how many
+-- soldiers the fort has, and how many of them hold a weapon anywhere
+function squads_for(S, u)
+    local Mi, rows, all, armed = M(), {}, 0, 0
+    local groups = groups_of(S, u)
+    for _, sid in ipairs(U.fort_entity().squads) do
+        local sq = Mi.fort_squad(sid)
+        local row = {id = sid, sq = sq, n = 0, shooters = 0, bare = nil, kill = {}}
+        for _, o in ipairs(sq and sq.orders or {}) do
+            if not Mi.ai_order(o, sid) then row.players = true
+            elseif df.squad_order_kill_listst:is_instance(o) then
+                for _, id in ipairs(o.units) do
+                    if id == u.id then row.has = true end
+                    local v = df.unit.find(id)
+                    if v and not dfhack.units.isDead(v) then table.insert(row.kill, id) end
+                end
+            end
+        end
+        for _, pos in ipairs(sq and sq.positions or {}) do
+            local v = occupant(pos)
+            if v and v.id ~= u.id and fit(v) then
+                all = all + 1
+                local w = weapon_of(v)
+                if w == 'weapon' or S.drafted[v.id] then
+                    armed = armed + 1
+                    if groups[group(v.pos)] then
+                        row.n = row.n + 1
+                        local d = far(v.pos, u.pos) + 3 * math.abs(v.pos.z - u.pos.z)
+                        if not row.d or d < row.d then row.d = d end
+                        if (Mi.squad_power({positions = {pos}}).ranged or 0) > 0 then row.shooters = row.shooters + 1 end
+                    end
+                else
+                    row.bare = row.bare or {x = v.pos.x, y = v.pos.y, z = v.pos.z}
+                end
+            end
+        end
+        if row.n > 0 and not row.players then table.insert(rows, row) end
+    end
+    table.sort(rows, function(a, b) return a.d < b.d or a.d == b.d and a.id < b.id end)
+    return rows, all, armed
+end
+
+-- who of these go: none (too few, and he is at nobody), all, or in a crowd the melee alone.
+-- One sent already is not called back for being alone
+function who_goes(rows, at_somebody, crowd)
+    local total, melee, m = 0, {}, 0
+    for _, r in ipairs(rows) do
+        total = total + r.n
+        at_somebody = at_somebody or r.has
+        if r.shooters * 2 <= r.n then table.insert(melee, r); m = m + r.n end
+    end
+    local least = at_somebody and 1 or 2
+    if total < least then return {}, total end
+    if crowd and m >= least then return melee, m end
+    return rows, total
+end
+
+local function send(S, u, rows)
+    local Mi, names, n, why = M(), {}, 0, nil
+    for _, r in ipairs(rows) do
+        local ok = r.has
+        if not ok then
+            local kill = {u.id}
+            for _, id in ipairs(r.kill) do table.insert(kill, id) end
+            -- the unarmed stay where they are; where they can't be kept, the squad goes all the same
+            local got = Mi.orders(r.id, kill, false, r.bare)
+            if not got.ok and r.bare then got = Mi.orders(r.id, kill, false) end
+            ok, why = got.ok, got.error or why
+            if ok then
+                S.sent = S.sent + 1
+                say('sent', ('squad %d (%d armed, %d tiles) at %s'):format(r.id, r.n, r.d, name_of(u)))
+            end
+        end
+        if ok then table.insert(names, r.id); n = n + r.n end
+    end
+    return names, n, why
+end
+
+-- --- no soldier with a weapon: the two best-armed adults ----------------------------------------
+local function arms(u)
+    local w = weapon_of(u)
+    local v = w == 'weapon' and 100 or w == 'pick' and 60 or 0
+    for _, k in ipairs({'AXE', 'SWORD', 'SPEAR', 'MACE', 'HAMMER', 'PIKE', 'WRESTLING', 'MINING', 'MELEE_COMBAT'}) do
+        local ok, s = pcall(dfhack.units.getNominalSkill, u, df.job_skill[k], true)
+        if ok and s then v = v + math.min(s, 15) end
+    end
+    return v
+end
+
+local function draft(S, u, t)
+    if S.draft_next and t < S.draft_next then return end
+    S.draft_next = t + DRAFT_RETRY
+    local Mi, groups, cands = M(), groups_of(S, u), {}
+    local mothers = Mi.nursing_mothers()
+    -- an office holder too: in a fort of eleven nearly everybody is one
+    for _, c in ipairs(others(u)) do
+        local okh, held = pcall(function() return reqscript('ai-killers').is_held(c) end)
+        local okw, cursed = pcall(function() return reqscript('ai-threats').were_cursed(c) end)
+        if fit(c) and dfhack.units.isAdult(c) and c.military.squad_id == -1 and not mothers[c.id] and groups[group(c.pos)]
+                and okh and not held and okw and not cursed and not Mi.draft_bar(c) then
+            table.insert(cands, {u = c, v = arms(c), d = far(c.pos, u.pos) + 3 * math.abs(c.pos.z - u.pos.z)})
+        end
+    end
+    table.sort(cands, function(a, b) return a.v > b.v or a.v == b.v and (a.d < b.d or a.d == b.d and a.u.id < b.u.id) end)
+    if #cands < DRAFT_N then S.draft_why = 'fewer than two adults fit for it' return end
+    local sq
+    for _, sid in ipairs(U.fort_entity().squads) do
+        local q = Mi.fort_squad(sid)
+        if q and #q.positions > DRAFT_N and q.positions[0].occupant ~= -1 and not sq then sq = q end
+    end
+    local got = {}
+    if not sq then
+        local r = Mi.make_squad(false, name_of, {leader = cands[1].u})
+        sq = r.ok and Mi.fort_squad(r.squad_id)
+        if not sq then S.draft_why = tostring(r.error):sub(1, 120) return end
+        for _, c in ipairs(cands) do if c.u.military.squad_id == sq.id then table.insert(got, c.u) end end
+    end
+    for _, c in ipairs(cands) do
+        if #got >= DRAFT_N then break end
+        if c.u.military.squad_id == -1 then
+            for i, pos in ipairs(sq.positions) do
+                if i > 0 and pos.occupant == -1 then
+                    if dfhack.military.addToSquad(c.u.id, sq.id, i) then table.insert(got, c.u) end
+                    break
+                end
+            end
+        end
+    end
+    local names = {}
+    for _, c in ipairs(got) do S.drafted[c.id] = true; table.insert(names, name_of(c)) end
+    S.draft_why = #got < DRAFT_N and 'the squad took only ' .. #got or nil
+    if #got > 0 then say('drafted', table.concat(names, ' and ')) end
+    return #got > 0
+end
+
+local function send_home(S)
+    local Mi = M()
+    for id in pairs(S.drafted) do
+        local u = df.unit.find(id)
+        if u and u.military.squad_id ~= -1 and u.military.squad_position ~= 0 then
+            pcall(Mi.orders, u.military.squad_id, {}, true)
+            pcall(Mi.release, id, false, name_of)
+        end
+    end
+    S.drafted = {}
+end
+
+-- --- one look -------------------------------------------------------------------------------------
+local function finish(S)
+    open_doors('nobody berserk any more')
+    if next(S.cut) ~= nil then
+        local ok, b = pcall(shelter)
+        if ok and b then put_back(S, b) else S.cut = {} end
+    end
+    if next(S.drafted) ~= nil then send_home(S) end
+    S.rows, S.cut_at, S.cut_tick = {}, {}, nil
+    S.alarm_done, S.alarm_next, S.alarm_tries, S.draft_next, S.draft_why = nil, nil, nil, nil, nil
+end
+
+local function one(S, u, t)
+    local seen = S.seen[u.id]
+    local row = {id = u.id, name = name_of(u), first = seen.first, x = u.pos.x, y = u.pos.y, z = u.pos.z, state = 'seen'}
+    if seen.n < CONFIRM then return row end
+    -- a cell of the killers' he was locked in under the old rule: open
+    if seen.n == CONFIRM then pcall(function() reqscript('ai-killers').let_berserk_go(u) end) end
+    local list = others(u)
+    local at = civilians_near(u, list, AT_TILES) > 0
+    local rows, all, armed = squads_for(S, u)
+    if armed == 0 and draft(S, u, t) then rows, all, armed = squads_for(S, u) end
+    local go, n = who_goes(rows, at, civilians_near(u, list, CROWD_TILES) >= CROWD)
+    row.soldiers, row.armed = all, armed
+    if #go > 0 then
+        if S.shut or doors_held() then open_doors('a squad can go') end
+        row.squads, row.going, row.why = send(S, u, go)
+        if #row.squads > 0 then row.state = 'hunted' return row end
+    end
+    row.why = row.why or S.draft_why or (armed == 0 and 'no soldier holds a weapon' or n == 0 and 'no armed soldier can walk to him'
+        or 'one soldier alone, and he is at nobody')
+    local ok, no = shut_in(S, u, list)
+    row.state = ok and 'shut' or 'loose'
+    row.no_door = no
+    return row
+end
+
+function look(halted)
+    local S = state()
+    local t = now()
+    if halted or not on() then
+        if next(S.seen) ~= nil or doors_held() then S.seen = {}; finish(S) end
+        return
+    end
+    local found, here = {}, {}
+    for _, u in ipairs(df.global.world.units.active) do
+        if berserk_own(u) then
+            local r = S.seen[u.id]
+            if r and t >= r.last and t - r.last <= LOOK_GAP then r.n = r.n + (t > r.last and 1 or 0)
+            else r = {n = 1, first = t} end
+            r.last = t
+            S.seen[u.id], here[u.id] = r, true
+            table.insert(found, u)
+        end
+    end
+    for id in pairs(S.seen) do
+        if not here[id] then
+            local u = df.unit.find(id)
+            local dead = not u or dfhack.units.isDead(u)
+            say(dead and 'dead' or 'over', u and name_of(u) or 'unit ' .. id)
+            S.last = {id = id, dead = dead, tick = t}
+            S.seen[id] = nil
+        end
+    end
+    if #found == 0 then
+        if #S.rows > 0 or S.shut or next(S.cut) ~= nil or next(S.drafted) ~= nil or doors_held() then finish(S) end
+        return
+    end
+    sound(S, found[1], t)
+    -- each part on its own: a shelter that can't be drawn never keeps the soldiers home
+    local okc, errc = pcall(clear_round, S, found, t)
+    S.cut_error = not okc and tostring(errc):sub(1, 160) or nil
+    local rows = {}
+    for _, u in ipairs(found) do
+        local ok, row = pcall(one, S, u, t)
+        table.insert(rows, ok and row or {id = u.id, name = name_of(u), state = 'error', why = tostring(row):sub(1, 160)})
+    end
+    S.rows = rows
+end
+
+function report()
+    local S = state()
+    local out = {on = on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why}
+    local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
+    if ok and mine then out.alarm = S.alarm end
+    return out
+end
+
+function set(v) state().off = v == false or nil end
+
+function reset() rawset(_G, KEY, fresh()) end

@@ -32,6 +32,7 @@ EDGE = 20                      -- tiles from the map's edge
 DANGER_TILES = 40              -- nobody builds with a danger this near
 REFUSED_RETRY = 28 * 1200
 SEARCH_SECONDS = 2
+REDIGS_MAX = 5
 CATCHES_KEPT = 10
 local NATURAL = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 local GROUND = {SOIL = true, STONE = true, MINERAL = true, LAVA_STONE = true, GRASS_LIGHT = true, GRASS_DARK = true,
@@ -73,13 +74,30 @@ local function ground_fault(t)
     if not GROUND[t.material] then return 'ground that can\'t be dug' end
 end
 
+-- rock all round: one approach, and never a way into the fort. A wall marked to be dug, or built by
+-- the fort (its other side is a room), is no rock.
+function round_fault(read, p)
+    local dug, cells = {}, {p.foot, table.unpack(p.room)}
+    for _, c in ipairs(cells) do dug[c.x .. ',' .. c.y] = true end
+    for _, c in ipairs(cells) do
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                if not dug[(c.x + dx) .. ',' .. (c.y + dy)] then
+                    local t = read(c.x + dx, c.y + dy, c.z)
+                    local why = rock_fault(t) or (t.designated and 'a dig already ordered')
+                        or (t.material == 'CONSTRUCTION' and 'a built wall')
+                    if why then return why .. ' beside it' .. at_text(c) end
+                end
+            end
+        end
+    end
+end
+
 -- why the room does not fit here, or nil
 function site_fault(read, forbid, s)
     local p = parts(s)
     local why = ground_fault(read(p.top.x, p.top.y, p.top.z))
     if why then return why .. at_text(p.top) end
-    local dug = {[p.foot.x .. ',' .. p.foot.y] = true}
-    for _, c in ipairs(p.room) do dug[c.x .. ',' .. c.y] = true end
     local cells = {p.foot}
     for _, c in ipairs(p.room) do table.insert(cells, c) end
     for _, c in ipairs(cells) do
@@ -93,16 +111,8 @@ function site_fault(read, forbid, s)
             return 'a hole over it' .. at_text(c)
         end
         if up.liquid or up.aquifer or up.building or (up.designated and c ~= p.foot) then return 'water, a building or a dig over it' .. at_text(c) end
-        -- rock all round: one approach, and never a way into the fort
-        for dx = -1, 1 do
-            for dy = -1, 1 do
-                if not dug[(c.x + dx) .. ',' .. (c.y + dy)] then
-                    why = rock_fault(read(c.x + dx, c.y + dy, c.z))
-                    if why then return why .. ' beside it' .. at_text(c) end
-                end
-            end
-        end
     end
+    return round_fault(read, p)
 end
 
 -- The nearest place APART_MIN..APART_MAX tiles from an entrance and no nearer to any other.
@@ -165,19 +175,20 @@ function todo(read, s, look)
     for _, c in ipairs(p.room) do ok = want(c, 'd', function(t) return t.shape ~= 'WALL' end) and ok end
     if not ok then return {stage = 'dig', wait = 'its tiles can\'t be read'} end
     if open > 0 then return {stage = 'dig', digs = digs, wait = #digs == 0 and 'being dug' or nil} end
-    local bait = look('bait', p.bait)
-    if not bait then return {stage = 'bait', cells = {p.bait}} end
+    -- (the table last: nothing is baited before every trap is armed; a full trap is not)
     local cells, unbuilt, unloaded = {}, 0, 0
     for _, c in ipairs(p.traps) do
         local t = look('trap', c)
         if not t then table.insert(cells, c)
         elseif not t.built then unbuilt = unbuilt + 1
-        elseif not (t.loaded or t.caught) then unloaded = unloaded + 1 end
+        elseif t.caught or not t.loaded then unloaded = unloaded + 1 end
     end
     if #cells > 0 then return {stage = 'traps', cells = cells} end
-    if not bait.built then return {stage = 'bait', wait = 'its table is being set'} end
     if unbuilt > 0 then return {stage = 'traps', wait = unbuilt .. ' trap(s) being built'} end
-    if unloaded > 0 then return {stage = 'cages', wait = unloaded .. ' trap(s) without a cage'} end
+    if unloaded > 0 then return {stage = 'cages', wait = unloaded .. ' trap(s) without an empty cage'} end
+    local bait = look('bait', p.bait)
+    if not bait then return {stage = 'bait', cells = {p.bait}} end
+    if not bait.built then return {stage = 'bait', wait = 'its table is being set'} end
     return {stage = 'done'}
 end
 
@@ -326,9 +337,22 @@ function step(dry)
         if #job.digs == TRAPS + 3 then
             local bad = site_fault(GAME.read, GAME.forbid, d.site)
             if bad then
-                if not dry then d.site, d.refused = nil, {why = bad, tick = GAME.tick() - REFUSED_RETRY}; GAME.save(d) end
+                if not dry then d.site, d.refused = nil, {why = bad, tick = 0}; GAME.save(d) end
                 return {ok = false, rejected = true, error = 'its place is taken: ' .. bad}
             end
+        else
+            -- half dug, and marks were taken off again: the same checks for what is left, REDIGS_MAX times
+            local bad = round_fault(GAME.read, p)
+            for _, c in ipairs(job.digs) do
+                local t = GAME.read(c.x, c.y, c.z)
+                bad = bad or (c.z == p.top.z and ground_fault(t)) or (c.z ~= p.top.z and (rock_fault(t) or GAME.forbid(c.x, c.y, c.z))) or nil
+            end
+            if not bad and (d.redigs or 0) >= REDIGS_MAX then bad = 'its dig is taken back each time' end
+            if bad then
+                if not dry then d.site, d.redigs, d.refused = nil, nil, {why = bad, tick = GAME.tick()}; GAME.save(d) end
+                return {ok = false, rejected = true, error = 'the bait room is given up here: ' .. bad}
+            end
+            if not dry then d.redigs = (d.redigs or 0) + 1; GAME.save(d) end
         end
         if not GAME.dig(job.digs, dry) then return {ok = false, error = 'the game would not take the dig'} end
         return {ok = true, dry_run = dry or nil, stage = 'dig', tiles = #job.digs, stair = p.top}
@@ -355,7 +379,9 @@ function report()
     if type(d.site) ~= 'table' then
         if d.refused then
             out.state, out.why = 'refused', d.refused.why
-            out.retry_ticks = math.max(0, REFUSED_RETRY - (GAME.tick() - d.refused.tick))
+            -- (a date not read, or an older save loaded: tried again now)
+            local now, at = GAME.tick(), d.refused.tick
+            out.retry_ticks = now and at and now >= at and math.max(0, REFUSED_RETRY - (now - at)) or 0
         end
         return out
     end
@@ -386,6 +412,22 @@ function report()
     if new then d.caught = kept; GAME.save(d) end
     out.caught = kept
     return out
+end
+
+-- (the bench) the room's traps are looked at the very tick this unit is caged: a hauler can take the
+-- full cage away between two of the bench's looks, and the catch would be told as one elsewhere
+local FOLLOW
+function follow_catch(id)
+    local token = {}
+    FOLLOW = token
+    local function look()
+        if FOLLOW ~= token then return end
+        local u = df.unit.find(id)
+        if not u or dfhack.units.isDead(u) then return end
+        if u.flags1.caged then pcall(report) return end
+        dfhack.timeout(1, 'ticks', look)
+    end
+    look()
 end
 
 -- the bench's facts: the report's, and which of these units stand in the room now

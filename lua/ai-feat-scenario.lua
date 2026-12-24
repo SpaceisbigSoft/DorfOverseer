@@ -569,11 +569,14 @@ local function near_spot(what)
     else
         g = interior_group()
         local G = gates()
+        -- (beside a gate already shut, the open one may be far off; one nothing shuts is no test of a gate)
+        local open = {}
+        for _, e in ipairs(entrances() or {}) do open[e.id] = e.shut == false end
         for _, e in ipairs(G and G.GATES and G.GATES.scanned and G.GATES.entrances or {}) do
-            if e.kind ~= 'cavern' and e.x then table.insert(aims, {x = e.x, y = e.y, z = e.z}) end
+            if e.kind ~= 'cavern' and e.x and open[e.id] and e.sealed ~= false then table.insert(aims, {x = e.x, y = e.y, z = e.z}) end
         end
     end
-    if #aims == 0 or not g or g <= 0 then return nil, 'no opening to set it down by (not mapped, or not read)' end
+    if #aims == 0 or not g or g <= 0 then return nil, 'no opening to set it down by (no gate stands open, or not read)' end
     local SP, L = reqscript('ai-spawn'), last_seen()
     for r = NEAR_MAX, NEAR_MIN, -1 do
         for _, a in ipairs(aims) do
@@ -632,7 +635,9 @@ local function beast_surface(a, dry)
     if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos, near = a.near} end
-    return put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
+    local r = put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
+    if r.ok and a.near == 'bait' then pcall(function() reqscript('ai-bait').follow_catch(r.units[1]) end) end
+    return r
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
@@ -975,7 +980,17 @@ local function caravan(_, dry)
     return {ok = true, what = 'caravan', units = {}}
 end
 
-STAGE = {thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
+-- (0.109) The group `firsts`: raw goods made at a grown civilian's feet inside (lua/ai-scenario-firsts.lua).
+local function goods(a, dry)
+    return reqscript('ai-scenario-firsts').goods(a, dry, function()
+        local ig = interior_group()
+        for _, u in ipairs(ig and ig > 0 and dfhack.units.getCitizens(true) or {}) do
+            if dfhack.units.isAdult(u) and outside(u.pos) == false and group(u.pos) == ig then return u end
+        end
+    end)
+end
+
+STAGE = {goods = goods, thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
          goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
@@ -988,7 +1003,9 @@ function handle(q)
     local a, dry = type(q.args) == 'table' and q.args or {}, q.dry == true
     local fn = STAGE[q.op]
     local ok, r
-    if q.op == 'watch' then ok, r = pcall(watch, q.units)
+    if q.op == 'watch' then
+        ok, r = pcall(watch, q.units)
+        if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
     elseif not fn then return reject('unknown op ' .. q.op)
@@ -1002,6 +1019,7 @@ function handle(q)
         if ok and r.ok and not dry then
             -- (for the report section: the bench's own JSON is the record)
             pcall(mark_alarm)
+            r.year, r.tick = df.global.cur_year, df.global.cur_year_tick        -- (0.109) the deadlines run from here
             r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
         end
     end

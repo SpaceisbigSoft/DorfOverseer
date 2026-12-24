@@ -179,6 +179,38 @@ def _():
     assert not {r for r in LIMIT_EXEMPT if r in CS.NOT_SPED_RULES} & {"threat_alert", "gates"}
 
 
+@test("(review) a level in a calm slot leaves the overdue step its extra slot; places not needed go to the next; one of three levels")
+def _():
+    def cycle(held, ask, cfg=CFG):
+        """What goes, after the limit held `held` [(step, cycles)]; three fresh urgent steps have the slots."""
+        m = Memory()
+        s = fort(2)
+        U.book(m)["wait"].update({p.rule: [int(s["wall_time"]) - 13 * n - x, int(s["wall_time"]) - 13, n] for p, n, x in held})
+        sl, got = U.Slots(m, s, cfg, lambda p: p.rule), []
+        for p in sl.order(ask, lambda p: p.priority):
+            if not sl.full(p, 3):
+                sl.take(p, 3)
+                got.append(p.rule)
+        return got, sl
+    level = [prop(f"lv{i}", 5, {"type": "start_project", "kind": "tavern"}) for i in range(3)]
+    full = [prop(f"job{i}", 3) for i in range(3)]
+    overdue = prop("hunt", 8)                              # never a calm slot: it has the old extra one
+    got, sl = cycle([(level[0], 2, 0), (overdue, 90, 9000)], full + [level[0], overdue])
+    assert {"lv0", "hunt"} <= set(got) and sl.calm.given == 1, (got, sl.calm.given)
+    # those whose turn it was got ordinary slots: the next in line have the calm ones
+    four = [prop(f"w{i}", 4) for i in range(5)]
+    got, sl = cycle([(p, 9 - i, 0) for i, p in enumerate(four)], four)
+    assert sorted(got) == [p.rule for p in four] and sl.calm.given == 2, got
+    # three levels waited longest: one goes, the two other places are not theirs to waste
+    got, sl = cycle([(p, 9, 0) for p in level] + [(p, 2, 0) for p in LOW], full + level + LOW)
+    assert sum(r.startswith("lv") for r in got) == 1 and sl.calm.given == 3, got
+    # one calm slot only: survival's
+    food = prop("farms", 6)
+    c = CS.Calm(fort(), Memory(), dict(CFG, upkeep_calm_slots=1))
+    c.choose([(LOW[0].rule, 9, 90, LOW[0]), ("farms", 1, 13, food)])
+    assert c.turn == {"farms"}, c.turn
+
+
 @test("the journal's half-hourly line says how many went in the calm slots, and why there are none")
 def _():
     from features import f_upkeep

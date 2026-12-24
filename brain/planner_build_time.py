@@ -26,6 +26,7 @@ from planner_building_stores import FURNITURE_RECIPES, METAL_FURNITURE, WOODEN_F
 from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, recipe_shop, stone_short
 from planner_core_base import stamp_tick
 from planner_capacity import standing
+from order_check import order_needs
 from planner_orders import order_shop
 from planner_comfort import projects_read
 from planner_moods import reach_wood
@@ -117,7 +118,8 @@ def waiting_pieces(s: dict) -> dict:
 
 
 def _early(s: dict, cfg: dict, book: dict) -> tuple[dict, dict]:
-    """({kind: pieces} of the levels far enough dug, {kind: [their ids]})."""
+    """({kind: pieces} of the levels far enough dug, {kind: {level: pieces not yet made ahead for it}}).
+    What lies in store is counted for some kinds; of the others the pieces made ahead are taken off."""
     need, ids = {}, {}
     if not on(cfg, "buildtime_early"):
         return need, ids
@@ -127,23 +129,38 @@ def _early(s: dict, cfg: dict, book: dict) -> tuple[dict, dict]:
         total, dug = _n(dig.get("total")), _n(dig.get("dug"))
         if p.get("phase") != "dig" or p.get("kind") in NOT_EARLY or total <= 0 or dug <= 0 or dug < share * total:
             continue
-        done = _l(book.get(str(p.get("id"))))
+        done = _d(book.get(str(p.get("id"))))
         for k in EARLY_KINDS:
             n = _n(_d(p.get("furniture")).get(k))
-            if n > 0 and k not in done and not (p.get("kind") == "bedrooms" and k in ("Bed", "Door")):  # (homes orders those)
-                need[k] = need.get(k, 0) + n
-                ids.setdefault(k, []).append(p.get("id"))
+            left = n - _n(done.get(k))
+            if left > 0 and not (p.get("kind") == "bedrooms" and k in ("Bed", "Door")):  # (homes orders those)
+                need[k] = need.get(k, 0) + (n if k in IN_STORE else left)
+                ids.setdefault(k, {})[str(p.get("id"))] = left
     return need, ids
 
 
-def _loads(s: dict) -> dict:
-    """Jobs still to do on each bench of the two kinds."""
-    b = _d(s.get("buildings"))
-    jobs = {"Masons": 0, "Carpenters": 0}
-    for o in _l(s.get("orders")):
-        if isinstance(o, dict) and order_shop(o.get("recipe")) in jobs:
-            jobs[order_shop(o.get("recipe"))] += _n(o.get("amount_left")) + _n(_d(o.get("jobs")).get("n"))
-    return {k: n / max(1, standing(b, k)) for k, n in jobs.items()}
+def _work(s: dict, cfg: dict, proposals: list) -> tuple[dict, int]:
+    """({shop: jobs still to do on each bench of the two kinds}, the logs all of it will take):
+    the open orders (with the jobs handed out: their log may not be fetched yet) and this
+    cycle's proposals as urgent as ours."""
+    b, jobs, logs = _d(s.get("buildings")), {"Masons": 0, "Carpenters": 0}, 0
+    rows = [(o, _n(o.get("amount_left")) + _n(_d(o.get("jobs")).get("n"))) for o in _l(s.get("orders"))
+            if isinstance(o, dict)]
+    rows += [(p.action, _n(p.action.get("amount"))) for p in proposals
+             if _d(p.action).get("type") == "work_order" and p.priority <= 3]
+    for o, n in rows:
+        shop, takes = order_shop(o.get("recipe")), order_needs(o.get("recipe"), o, cfg)["input"]
+        if shop in jobs:
+            jobs[shop] += n
+        if takes and takes[0] == "wood":
+            logs += n * takes[1]
+    return {k: n / max(1, standing(b, k)) for k, n in jobs.items()}, logs
+
+
+def _in_store(s: dict, kind: str) -> int | None:
+    """Free pieces of a kind, or None: not counted, or not read."""
+    v = _d(s.get("supplies")).get(IN_STORE.get(kind))
+    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
@@ -151,34 +168,37 @@ def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
     open (`short`), those of a level being dug when the bench is nearly free (`early`)."""
     if not projects_read(s) or "orders" in _d(s.get("_errors")) or not isinstance(s.get("orders"), list):
         return
-    su, b = _d(s.get("supplies")), _d(s.get("buildings"))
-    waits = waiting_pieces(s) if on(cfg, "buildtime_short") else {}
-    ahead, ids = _early(s, cfg, _d(_d(_d(getattr(memory, "ext", None)).get("buildtime")).get("early")))
+    b, waits = _d(s.get("buildings")), waiting_pieces(s)
+    book = _d(_d(_d(getattr(memory, "ext", None)).get("buildtime")).get("early"))
+    for i in set(book) - {str(p.get("id")) for p in _open(s)}:
+        del book[i]                                     # (a level closed; an open one is never forgotten)
+    ahead, ids = _early(s, cfg, book)
     asked = {_d(p.action).get("recipe") for p in proposals if _d(p.action).get("type") == "work_order"}
-    load, busy = _loads(s), float(cfg.get("buildtime_early_load", CONFIG["buildtime_early_load"]))
+    (load, claimed), busy = _work(s, cfg, proposals), float(cfg.get("buildtime_early_load", CONFIG["buildtime_early_load"]))
     citizens = _n(_d(s.get("dwarves")).get("total"))
-    logs = reach_wood(s) - 5                            # (never the last logs: a mood's, the well's bucket)
-    spare = _n(_d(s.get("stocks")).get("wood")) - citizens * int(cfg["wood_per_dwarf"])     # for what stone does too
+    logs = reach_wood(s) - 5 - claimed                  # (never the last logs: a mood's, the well's bucket)
+    spare = _n(_d(s.get("stocks")).get("wood")) - citizens * int(cfg["wood_per_dwarf"]) - claimed     # for what stone does too
     for kind in sorted(set(waits) | set(ahead)):
         same = family(kind)
         if same & asked:
             continue                                    # another rule orders it this cycle
         have = queued(s, same)
-        n = waits.get(kind, 0) - have
-        short = have > 0 and n >= int(cfg.get("buildtime_short_min", CONFIG["buildtime_short_min"]))
+        store = _in_store(s, kind)
+        n = waits.get(kind, 0) - have - (store or 0)
+        short = on(cfg, "buildtime_short") and have > 0 and n >= int(cfg.get("buildtime_short_min", CONFIG["buildtime_short_min"]))
         if not short:
             if waits.get(kind) and not have or kind not in ahead:
                 continue                                # the furniture rule's own order
-            key = IN_STORE.get(kind)
-            if key and not isinstance(su.get(key), int):
+            if kind in IN_STORE and store is None:
                 continue                                # how many lie in store is not known
-            n = ahead[kind] + waits.get(kind, 0) - have - (_n(su.get(key)) if key else 0)
+            owed = max(0, n)                            # what a finished level still lacks comes first
+            n = min(n + ahead[kind], owed + sum(ids[kind].values()))
             if n <= 0:
                 continue
         n = min(n, int(cfg["max_order"]))
         stone = FURNITURE_RECIPES[kind] if kind != "Bed" else None
         wooden = WOODEN_FURNITURE.get(stone) if stone else "wooden_bed"
-        ways = []                                       # (jobs on the bench after it, recipe, pieces)
+        ways = []                                       # (jobs on the bench now, recipe, pieces)
         if stone and _has_shop(b, "Masons") and not stone_short(s, max(n, int(cfg["stone_low"]))):
             ways.append((load["Masons"], stone, n))
         wood = min(n, logs, spare) if stone else min(n, logs)       # (a bed is made of nothing else)
@@ -199,37 +219,45 @@ def pieces(s: dict, memory, cfg: dict, proposals: list) -> None:
             why = (f"levels wait for {waits[kind]} {kind.lower()}(s) and only {have} are on order: "
                    f"{n} more ({word}) beside them")
         else:
-            action["early"] = {"kind": kind, "levels": ids[kind]}
-            why = f"level(s) {', '.join(map(str, ids[kind]))} are being dug and the bench is nearly free: {n} {word} made now"
+            over, made = n - owed, {}
+            for i, left in ids[kind].items():
+                if over > 0:
+                    made[i] = min(left, over)
+                    over -= made[i]
+            action["early"] = {"kind": kind, "made": made}
+            why = f"level(s) {', '.join(ids[kind])} are being dug and the bench is nearly free: {n} {word} made now"
         proposals.append(Proposal(RULE, action, why, 3 if short else 4, True))
 
 
 def copies_kept(s: dict, cfg: dict, proposals: list) -> None:
-    """The second order of a piece is no copy while the levels wait for all of both: the
+    """The second order of a piece is no copy while the levels need it beside the rest: the
     trim of doubled orders (stuck_order, 14 days still) leaves it. One that stands alone
     and still is cancelled as before, and stuck_sweep ends any at its 56 days."""
     if not on(cfg, "buildtime_short") or not projects_read(s):
         return
     waits = waiting_pieces(s)
-    of = {str(o.get("id")): o.get("recipe") for o in _l(s.get("orders")) if isinstance(o, dict)}
+    of = {str(o.get("id")): o for o in _l(s.get("orders")) if isinstance(o, dict)}
+    gone: list = []
     for p in list(proposals):
         a = _d(p.action)
         if p.rule != "stuck_order" or a.get("type") != "cancel_work_order" or a.get("stuck"):
             continue
-        kind = next((k for k in waits if of.get(str(a.get("order_id"))) in family(k)), None)
-        if kind and queued(s, family(kind)) <= waits[kind]:
-            proposals.remove(p)
+        o = of.get(str(a.get("order_id")))
+        kind = next((k for k in waits if o and o.get("recipe") in family(k)), None)
+        if kind:
+            rest = dict(s, orders=[x for x in of.values() if x is not o and x not in gone])
+            if queued(rest, family(kind)) + (_in_store(s, kind) or 0) < waits[kind]:
+                proposals.remove(p)
+            else:
+                gone.append(o)
 
 
 def record_early(action: dict, reply: dict, memory) -> None:
-    """Which levels had which pieces made ahead (once each: racks and chests in store aren't counted)."""
+    """How many pieces of a kind were made ahead for which level (never more than it has)."""
     e = _d(action.get("early"))
     if reply.get("ok") is not True or action.get("dry_run") or not e:
         return
     book = memory.ext["buildtime"].setdefault("early", {})
-    for i in _l(e.get("levels")):
-        got = book.setdefault(str(i), [])
-        if e.get("kind") not in got:
-            got.append(e.get("kind"))
-    for i in sorted(book, key=int)[:-40]:
-        del book[i]
+    for i, n in _d(e.get("made")).items():
+        got = book.setdefault(str(i), {})
+        got[e["kind"]] = _n(got.get(e["kind"])) + _n(n)

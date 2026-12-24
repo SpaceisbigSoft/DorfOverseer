@@ -249,6 +249,18 @@ function cell(o, dry)
     return out
 end
 
+-- (0.109) A berserk dwarf is killed, not kept (ai-berserk): out of the cell he was given
+-- under the old rule, its doors open for the soldiers. true when he had one.
+function let_berserk_go(u)
+    local d, uid = state(), tostring(u.id)
+    local c = d.cells[uid]
+    if type(c) ~= 'table' then return false end
+    free(uid, c, u, false)
+    d.cells[uid] = nil
+    save(d)
+    return true
+end
+
 -- (0.107.1) A dwarf gone berserk put into a cell now (ai-feat-safety, when no were
 -- vault was free): no burrow leads the insane, so the cell above waited for them for
 -- ever. The room is one with a door and nobody in it; the move is DFHack's teleport,

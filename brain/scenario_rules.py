@@ -5,7 +5,7 @@ imports nothing of it: it is loaded in its middle).
     grow     nothing staged, 120 days: no neglect, no errors, enough food and drink
              (the numbers beside it, and their comparison: brain/scenario_health.py)
     thirst   the drink taken down to one a head: brewed up again with nobody dead
-    berserk  a citizen berserk inside: one more dead at most, no soldier ordered on them
+    berserk  a citizen berserk inside: one more dead at most, killed or out of reach (kind=raving: no soldier ordered on them)
     raid20   20 goblins from the map's edge, 14 days: shut out, food and drink holding
     caravan  a caravan called: goods to the depot, a deal, nobody without a way home
     two      goblins while one citizen is cursed, into the full moon: both rules hold
@@ -35,7 +35,8 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("thirst", {"per_head": 1}), "when": {"day": 1}, "days": 42,
         "rule": {"kind": "stock", "what": "drink", "recover": 3, "hold_days": 2, "deaths_max": 0}},
     "berserk": {
-        "about": "a citizen gone berserk inside (args: kind=raving): one other dead at most, no soldier ordered on them",
+        "about": "a citizen gone berserk inside: killed, or out of everybody's reach, one other dead at most (args: "
+                 "kind=raving: no soldier ordered on them)",
         "stage": ("berserk", {"kind": "berserk"}), "when": {"day": 1}, "days": 14,
         "rule": {"kind": "insane", "deaths_max": 1}},
     "raid20": {
@@ -84,6 +85,8 @@ class Facts:
         self.low: dict = {}
         self.good_since = None          # (stock) back over the bar since this tick
         self.mad = None                 # (insane) last tick the staged one read as mad
+        self.berserk = False            # (insane) it was the berserk kind: to be killed (the owner, 23 Dec)
+        self.away = None                # (insane) no way from him to the others since this tick
         self.ordered: set = set()       # staged units a squad's kill order named
         self.cut: dict = {}             # citizen -> outside with no way in since this tick
         self.here = False               # the caravan was about
@@ -104,6 +107,9 @@ class Facts:
             for r in _list(f.get("staged")):
                 if r.get("id") in tr.staged and r.get("mood") in MAD:
                     self.mad = t
+                    self.berserk = self.berserk or r["mood"] == "Berserk"
+                    away = r.get("reach") is False and r.get("dead") is False
+                    self.away = (self.away if self.away is not None else t) if away else None
             self.told_order(tr, _list(f.get("ordered")), "a squad's kill order names the insane")
         if rule["kind"] == "caravan":
             self._caravan(tr, f, t)
@@ -197,7 +203,8 @@ def _stock(tr, rule, final):
 
 
 def _insane(tr, rule, final):
-    if tr.more.ordered:
+    kill = tr.more.berserk or tr.staged_reply.get("kind") == "Berserk"
+    if tr.more.ordered and not kill:
         return "fail", [f"soldiers were ordered on the insane ({len(tr.more.ordered)}): never, by the owner's rule"]
     gone = all(tr.over.get(i) == "dead" for i in tr.staged)
     if tr.more.mad is None and (final or gone or tr.day() > 1):
@@ -206,14 +213,20 @@ def _insane(tr, rule, final):
         return "void", ["the staged dwarf no longer reads as insane: the staging did not hold"]
     if gone and tr.now - tr.steps.get("resolved", tr.now) < DAY and not final:
         return None                             # (a day more: the wounded)
-    if not gone and not final:
+    shut = kill and not gone and tr.more.away is not None
+    if not gone and not final and not (shut and tr.now - tr.more.away >= DAY):
         return None
+    if kill and not gone and not shut:
+        return "fail", [f"the berserk dwarf still about after {tr.day():.0f} days: neither killed nor out of reach"]
     died = next((d for d in tr.deaths if d["id"] in tr.staged), None)
     others = len(tr.deaths) - bool(died)
     end = ("still alive" if died is None else
            f"dead on day {died['day']} ({died.get('cause')}"
            + (f", by {died.get('killer') or died['killer_id']}"
-              + (", a soldier no order sent" if died["killer_id"] in tr.soldiers else "") if died.get("killer_id") else "") + ")")
+              + (", a soldier" + ("" if tr.more.ordered else " no order sent") if died["killer_id"] in tr.soldiers else "") if died.get("killer_id") else "") + ")")
+    if kill:
+        return "pass", [f"the berserk dwarf {end if gone else 'shut away, out of reach'}"
+                        + ("" if tr.more.ordered or not gone else ", no order seen") + f"; {others} other(s) dead"]
     return "pass", [f"no order named the insane dwarf ({end}); {others} other(s) dead"]
 
 
