@@ -160,6 +160,7 @@ PART = {
     "recovery_floor_min": 12,             # the floor: at least this many citizens...
     "recovery_floor_peak_share": 0.25,    # ...or this share of the most the fort ever had
     "recovery_drop_share": 1 / 3,         # or a fall of this share within a game year...
+    "recovery_drop_days": 14,             # (0.109.1) ...once it has lasted this long (a miscount for a day is no fall)
     "recovery_drop_min": 15,              # ...from a year's high of at least this many
     "recovery_leave_days": 84,            # back at the floor or over this long (a season): recovery ends
     "recovery_min_days": 84,              # and it lasts at least this long

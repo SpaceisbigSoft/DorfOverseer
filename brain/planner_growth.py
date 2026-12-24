@@ -83,6 +83,15 @@ def strain_unhappy_lines(s: dict, cfg: dict, traits: dict | None = None) -> tupl
     return (round(cfg["strain_unhappy_pct"] * f, 1), round(cfg["strain_unhappy_ok_pct"] * f, 1))
 
 
+def _of_all(s: dict, share):
+    """The unhappy share of the citizens on the map, over them and the soldiers away."""
+    from planner_recovery import fort_pop
+    on_map, every = _d(s.get("dwarves")).get("total"), fort_pop(s)
+    if not isinstance(share, (int, float)) or not isinstance(on_map, int) or not every or every <= on_map:
+        return share
+    return round(share * on_map / every, 1)
+
+
 def fort_strain(s: dict, cfg: dict, held: bool = False, traits: dict | None = None) -> list:
     """(0.104.106) Why the fort can't take more dwarves now: too many
     unhappy, drink or meals too short a dwarf. While held, the "ok" levels
@@ -98,11 +107,15 @@ def fort_strain(s: dict, cfg: dict, held: bool = False, traits: dict | None = No
     m = outcomes.measure(s)
     out = []
     un, dr, me = m.get("unhappy_pct"), m.get("drink_pd"), m.get("meals_pd")
+    # (0.109.1) of the whole fort: with 27 of 106 on a raid the share of those
+    # at home ran a third too high (the soldiers away counted with the rest)
+    un = _of_all(s, un)
     k = "_ok" if held else ""
     # (0.105.8) and only once a few dwarves are unhappy: B (Monastery, 7
     # dwarves) was held at 7 from 12:24 for one miserable dwarf (14.3%, over
     # the 12% to let go), the only way under it nobody unhappy at all
-    pop = int(_d(s.get("dwarves")).get("total") or 0)
+    from planner_recovery import fort_pop
+    pop = int(fort_pop(s) or 0)
     few = isinstance(un, (int, float)) and pop > 0 and un * pop / 100 < cfg.get("strain_unhappy_min", 3) - 0.01
     hold_at, ok_at = strain_unhappy_lines(s, cfg, traits)
     # (r2 h9) a young fort is let off the unhappy line only before a hold: a
@@ -171,7 +184,7 @@ def strain_hold(s: dict, memory, cfg: dict, holds: bool = True, notes: list | No
         h = _copy.deepcopy(h)                              # plan() reads, note_pop_cap books
     d = _d(s.get("date"))
     now = int(d.get("year") or 0) * TICKS_PER_YEAR + int(d.get("tick") or 0)
-    for k in ("since", "clear_since", "unhappy_since"):
+    for k in ("since", "clear_since", "unhappy_since", "unhappy_ok_since"):
         if isinstance(h.get(k), int) and h[k] > now:      # an older save loaded
             h.pop(k, None)
     regime = h.get("regime")
@@ -187,8 +200,19 @@ def strain_hold(s: dict, memory, cfg: dict, holds: bool = True, notes: list | No
     if not unhappy_only:
         if not strain or any("unhappy" not in w for w in strain):
             h.pop("unhappy_since", None)
-        if not any("unhappy" in w for w in fort_strain(s, cfg, False)):
-            h.pop("unhappy_spent", None)                   # the fort got over it: unhappiness may hold again
+    # (0.109.1) the fort got over it, and unhappiness may hold again, only once
+    # it has been under the line to let go (not just under the one to hold) for
+    # h9_strain_unhappy_clear_days without a break: C, y255-y256, dipped to
+    # 19.1% (the hold's line 20) and a second hold of 168 days began at once
+    if not any("unhappy" in w for w in fort_strain(s, cfg, True)):
+        if not isinstance(h.get("unhappy_ok_since"), int):
+            h["unhappy_ok_since"] = now
+        if now - h["unhappy_ok_since"] >= int(_h9(cfg, "h9_strain_unhappy_clear_days")) * day:
+            h.pop("unhappy_spent", None)
+    else:
+        h.pop("unhappy_ok_since", None)
+    if not unhappy_only:
+        pass
     elif h.get("unhappy_spent") and not _beds_short(s):
         if notes is not None:
             notes.append(f"unhappiness alone ({'; '.join(strain)}) no longer holds newcomers out: it did for "

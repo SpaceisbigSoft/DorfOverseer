@@ -256,6 +256,25 @@ function away_units()
 end
 
 
+-- (0.109.1) How many squad members are out and off the map now, each looked up
+-- by id: the citizens dwarves.total misses (a soldier called up and still on the
+-- map, or home again, is in that total already). Read with the total in the same
+-- report, never from the cached missions section.
+function off_map()
+    local R = new_reader()
+    local _, group = fort_ids(R)
+    local n = 0
+    for _, s in ipairs(fort_squads(R, group)) do
+        n = n + s.away - #s.away_units              -- away, and no unit of his left to look up
+        for _, uid in ipairs(s.away_units) do
+            local u = df.unit.find(uid)
+            if not u or u.flags1.inactive then n = n + 1 end
+        end
+    end
+    return n
+end
+
+
 -- (0.104.97, 13b) A probe, read only: everything the World screen holds right
 -- now, one level deep (numbers, strings, booleans and enum names as they
 -- are; vectors as their size and first few values), with the focus string,
