@@ -140,8 +140,10 @@ function start()
     look(S.gen)
 end
 
-function stop()
+function stop(reason)
     local S = state()
+    -- (0.109.1) this file gone, the map still there: posts, doors and the drafted let go while somebody can
+    if reason == 'removed' then pcall(function() reqscript('ai-berserk').look(true) end) end
     S.gen = S.gen + 1
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
     S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own

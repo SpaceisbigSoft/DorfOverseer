@@ -1203,6 +1203,9 @@ FEATURE = {
     halted_ok = {},
     sections = {},                 -- (shown in the `entrances` report as `gates_watch`)
     pulse = {},
-    on_load = function() resume() end,      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
+    on_load = function()
+        resume()      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
+        pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109.1) an order of before the save: watched again without a report
+    end,
     on_unload = unload,
 }

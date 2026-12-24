@@ -164,6 +164,14 @@ local function lift(r)
     return n
 end
 
+-- (ai-feat-muster OWNERS: the squad is sent out) this squad's off, now
+function let_go(sid)
+    local marks, n = U.site_get(KEY, {}), 0
+    for id, r in pairs(marks) do if not sid or r.sid == sid then lift(r); marks[id] = nil; n = n + 1 end end
+    if n > 0 then U.site_put(KEY, marks) end
+    return n
+end
+
 local function give(u, sid, pos, t)
     local o = df.squad_order_movest:new()
     o.pos.x, o.pos.y, o.pos.z = t.x, t.y, t.z
@@ -190,7 +198,7 @@ function look()
     local marks = U.site_get(KEY, {})
     local live = on() and G.GATES.inside ~= nil
     local may = live and not halted()
-    local keep, dangers, busy = {}, nil, false
+    local keep, dangers, busy, moved = {}, nil, false, false
     local fort = U.fort_entity()
     for _, sid in ipairs(live and fort and fort.squads or {}) do
         local sq = df.squad.find(sid)
@@ -203,7 +211,8 @@ function look()
                     local x, y, z = dfhack.units.getPosition(u)
                     local id = tostring(u.id)
                     local r = marks[id]
-                    if r and r.sid ~= sid then r = nil end
+                    -- (in another squad since: his order stands on his old place there, for whoever is given it)
+                    if r and r.sid ~= sid then lift(r); r = nil; marks[id] = nil; moved = true end
                     if not x or G.GATES.inside[G.key(x, y, z)] or Mu.soldier_state(u).ready or Mu.needy(u)
                             or reqscript('ai-gate-call').has(u.id) or Mu.has_own_order(sq, pos) then return end
                     if not dangers then
@@ -235,7 +244,7 @@ function look()
             end
         end
     end
-    local changed = false
+    local changed = moved
     for id, r in pairs(marks) do if not keep[id] then lift(r) changed = true end end
     for _ in pairs(keep) do changed, busy = true, true end
     if changed then U.site_put(KEY, keep) end

@@ -131,12 +131,15 @@ local mods = {
 local env = setmetatable({}, {__index = _G})
 env.reqscript = function(n) return mods[n] end
 env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
-env.df = {global = {cur_year = 1, cur_year_tick = 5}, squad = {find = function() return sq end},
+env.df = {global = {cur_year = 1, cur_year_tick = 5}, squad = {find = function(id) if id == 191 then return {positions = {OLD}, orders = {}} end return sq end},
   squad_order_movest = {new = function() return {pos = {}, move = true, delete = function() end} end, is_instance = function(_, o) return o.move == true end},
   squad_order_kill_listst = {is_instance = function() return ORDER == 'kill' end}}
 env.dfhack = {maps = {isValidTilePos = function() return true end, getWalkableGroup = function(p) return p.z == 5 and 1 or 0 end},
   units = {getPosition = function(u) return u.pos.x, u.pos.y, u.pos.z end}, timeout = function() return 1 end, timeout_active = function() return true end}
 assert(load(src, 'ai-past-beast', 't', env))()
+function renew() POS = {orders = orders()}; sq.positions = {POS} end
+function old_n() return #OLD.orders end
+ENV = env
 function STAND() return #POS.orders end
 function AT() local o = POS.orders[0] return o.pos.x, o.pos.y end
 INSIDE = function() G.GATES.inside[G.key(MAN.pos.x, MAN.pos.y, 5)] = true end

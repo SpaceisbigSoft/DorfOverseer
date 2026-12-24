@@ -180,6 +180,22 @@ local function walkable(x, y, z)
     return dfhack.maps.getWalkableGroup({x = x, y = y, z = z}) ~= 0 and not M.berserk_at(x, y, z)
 end
 
+-- The other parts that give one soldier an order of his own; each has ours(o, unit id) and
+-- let_go(squad id). A squad sent out: theirs come off first, so no soldier is claimed twice.
+OWNERS = {'ai-past-beast', 'ai-mood-guard'}
+
+local function another_owns(o, pos)
+    for _, name in ipairs(OWNERS) do
+        local ok, yes = pcall(function() return reqscript(name).ours(o, occupant(pos).id) end)
+        if ok and yes == true then return true end
+    end
+    return false
+end
+
+function others_let_go(id)
+    for _, name in ipairs(OWNERS) do pcall(function() reqscript(name).let_go(id) end) end
+end
+
 -- Does the soldier have an order of his own? The copies DF hands out of the
 -- squad's AI orders don't count: a new order takes them off. (0.109) Nor does our own
 -- stay order of mark row r: read as the player's, a squad ordered anew kept it for good.
@@ -193,9 +209,8 @@ function has_own_order(sq, pos, r, mark)
     for j = 0, #pos.orders - 1 do
         local s = M.order_sig(pos.orders[j])
         if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then
-            -- (nor the one that keeps him off a beast's way: ai-past-beast takes it back itself)
-            local okp, ai = pcall(function() return reqscript('ai-past-beast').ours(pos.orders[j], occupant(pos).id) end)
-            if not (okp and ai == true) then return true end
+            -- (nor one of the OWNERS': they take it back themselves)
+            if not another_owns(pos.orders[j], pos) then return true end
         end
     end
     return false
@@ -288,6 +303,27 @@ function ready_now(id, go)
         if u and u.id == r.unit and (go and go[u.id] or soldier_state(u).ready) then return true end
     end
     return false
+end
+
+-- (0.109.1, ai-berserk) the stay orders of those named in go {unit id = true} taken off: they are sent
+function free(id, go)
+    local sq, marks = df.squad.find(id), U.site_get(STAY_KEY, {})
+    local mark, keep, n = marks[tostring(id)], {}, 0
+    if not sq or not mark then return 0 end
+    for _, r in ipairs(mark.rows or {}) do
+        if go[r.unit] then
+            WATCH.ended = WATCH.ended + lift(sq, r, mark)
+            n = n + 1
+        else
+            table.insert(keep, r)
+        end
+    end
+    if n > 0 then
+        mark.rows = keep
+        if #keep == 0 then marks[tostring(id)] = nil end
+        U.site_put(STAY_KEY, marks)
+    end
+    return n
 end
 
 function stay(a)

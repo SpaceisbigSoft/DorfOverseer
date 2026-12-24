@@ -194,6 +194,7 @@ function orders(squad_id, kill, clear, stay_at)
         stays = r
     end
     local removed = drop()
+    pcall(function() reqscript('ai-feat-muster').others_let_go(squad_id) end)     -- (0.109.1) no soldier claimed twice
     local stay_error
     if stays then
         -- after the drop: it takes the soldiers' own copies of the old station order off too.

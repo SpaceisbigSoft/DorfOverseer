@@ -41,6 +41,7 @@ DRAFT_RETRY, DRAFT_N, DRAFT_MAX = 300, 2, 4
 BARE_LEAST, BARE_ARMED = 3, 5    -- soldiers with empty hands sent only so many together: his hands empty; he armed
 MOOD_NEAR = 150                  -- a failing mood's clock (ticks) this low: looked at closely (safety CLOSE_TICKS)
 DOORS_KEY = 'ai-overseer/berserk-doors'
+DRAFT_KEY = 'ai-overseer/berserk-drafted'    -- {rows = {{id, squad}}}: a save loaded again still sends them home
 local KEY = 'ai_berserk_state'   -- outlives a reload of this file
 
 local function fresh() return {seen = {}, rows = {}, cut = {}, cut_at = {}, drafted = {}, log = {}, sent = 0} end
@@ -417,6 +418,8 @@ local function send(S, u, rows)
             ok, why = got.ok, got.error or why
             if ok then
                 S.sent = S.sent + 1
+                -- those sent with empty hands: an earlier order's stay holds them no more
+                pcall(function() reqscript('ai-feat-muster').free(r.id, r.go) end)
                 say('sent', ('squad %d (%d armed, %d tiles) at %s'):format(r.id, r.n, r.d, name_of(u)))
             end
         end
@@ -434,6 +437,28 @@ local function arms(u)
         if ok and s then v = v + math.min(s, 15) end
     end
     return v
+end
+
+-- S.drafted [unit id] = the squad he was put in; on the save's record as well
+local function drafted_keep(S)
+    local rows = {}
+    for id, sid in pairs(S.drafted) do table.insert(rows, {id = id, squad = sid}) end
+    U.site_put(DRAFT_KEY, {rows = rows})
+end
+
+local function drafted_read(S)
+    if S.drafted_known then return end
+    S.drafted_known = true
+    local d = U.site_get(DRAFT_KEY, {})
+    for _, r in ipairs(type(d) == 'table' and type(d.rows) == 'table' and d.rows or {}) do
+        if S.drafted[r.id] == nil then S.drafted[r.id] = r.squad end
+    end
+end
+
+-- all its orders the AI's? (one on the player's could neither be sent nor let the drafted go)
+local function no_players_order(Mi, q)
+    for _, o in ipairs(q.orders) do if not Mi.ai_order(o, q.id) then return false end end
+    return true
 end
 
 local function draft(S, u, t)
@@ -458,7 +483,7 @@ local function draft(S, u, t)
     local sq
     for _, sid in ipairs(U.fort_entity().squads) do
         local q = Mi.fort_squad(sid)
-        if q and #q.positions > DRAFT_N and q.positions[0].occupant ~= -1 and not sq then sq = q end
+        if q and #q.positions > DRAFT_N and q.positions[0].occupant ~= -1 and not sq and no_players_order(Mi, q) then sq = q end
     end
     local got = {}
     if not sq then
@@ -479,7 +504,8 @@ local function draft(S, u, t)
         end
     end
     local names = {}
-    for _, c in ipairs(got) do S.drafted[c.id] = true; table.insert(names, name_of(c)) end
+    for _, c in ipairs(got) do S.drafted[c.id] = sq.id; table.insert(names, name_of(c)) end
+    if #got > 0 then drafted_keep(S) end
     S.draft_why = #got < DRAFT_N and 'the squad took only ' .. #got or nil
     if #got > 0 then say('drafted', table.concat(names, ' and ')) end
     return #got > 0
@@ -506,16 +532,38 @@ local function arm_up(S, t)
     if given > 0 or n > 0 then say('arm', ('%d weapon(s) handed out, %d soldier(s) off their work to fetch theirs'):format(given, n)) end
 end
 
+-- a kill order naming nobody but the dead and the fort's own: its berserk is over
+local function kill_over(o)
+    if not df.squad_order_kill_listst:is_instance(o) then return false end
+    for _, id in ipairs(o.units) do
+        local v = df.unit.find(id)
+        if v and not dfhack.units.isDead(v) and not berserk_own(v) and not dfhack.units.isCitizen(v, true) then return false end
+    end
+    return true
+end
+
+-- Out of the squad again. One whose squad has another order (the gate's guard, the shelter, the
+-- player's) goes when that is over: it is not ours to take off. Asked again at each look.
 local function send_home(S)
     local Mi = M()
-    for id in pairs(S.drafted) do
+    local left, changed = {}, false
+    for id, sid in pairs(S.drafted) do
         local u = df.unit.find(id)
-        if u and u.military.squad_id ~= -1 and u.military.squad_position ~= 0 then
-            pcall(Mi.orders, u.military.squad_id, {}, true)
-            pcall(Mi.release, id, false, name_of)
+        -- (in another squad since: somebody else's soldier)
+        if u and not dfhack.units.isDead(u) and u.military.squad_id == sid and u.military.squad_position ~= 0 then
+            local sq = Mi.fort_squad(sid)
+            if sq then pcall(Mi.drop_orders, sq, function(o) return Mi.ai_order(o, sid) and kill_over(o) end) end
+            if sq and #sq.orders > 0 then
+                left[id] = sid
+            else
+                local ok, r = pcall(Mi.release, id, false, name_of)
+                if not ok or type(r) == 'table' and not r.ok and not r.rejected then left[id] = sid end
+            end
         end
+        if left[id] == nil then changed = true end
     end
-    S.drafted = {}
+    S.drafted = left
+    if changed then drafted_keep(S) end
 end
 
 -- for ai-mood-guard: the same soldiers, doors and draft, a day earlier
@@ -575,6 +623,7 @@ end
 
 function look(halted)
     local S = state()
+    drafted_read(S)
     local t = now()
     if halted or not on() then
         S.near = nil
