@@ -524,3 +524,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Does "do now" move them?** After a season compare `came` of `tried` (marked) with `plain_came` of `plain` (not marked). The note "asking for them first moved none of 9" means the flag does nothing for these jobs: then the haulers' labour split is the next thing to try, not more flags.
 - **Displays.** Journal `artifact_display`: fewer "given up" lines with `state` in_job; `days` from assigned to shown.
 - **C's kiln.** The first `start_project` of rule `kiln` carries `need: paper` and is no longer refused "already N unfinished building projects".
+
+## 0.109.2: water, the siege workshop, the killers' cells
+- **A built cistern's lever.** `water.cistern_status.lever_linked` is read from the link itself at every stage past `linking`. False: journal `cistern` with `relink`, first `placed: lever`, then `linking`, then true again; `relinks` climbing means the link is lost each time. The first pull of a new lever may do nothing (its own state against the floodgate's): the next one, 3 days on, must.
+- **`leak_now`** (water over an open cistern) is followed by `cistern_shut` in the same cycle.
+- **Siege workshop.** `place_siege_shop` names the entrance with `posts` (the great gate), not entrance 1.
+- **Killer cells.** `killers.cells[]`: `drink` and `food` both over 0 within the 2 days the doors stand open (`stocking`); two piles, "AI cell larder N" and "AI cell larder meals N", each taking from another pile. `feed_error`: none of the AI's own piles holds any. **Record**: whether an empty barrel stays on the drink's tile and keeps the next one out, and "cancels Store Item" lines while the doors are locked.

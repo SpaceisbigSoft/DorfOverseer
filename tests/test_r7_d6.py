@@ -103,10 +103,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.109) re-pinned after two deliberate keys: hospital_whole_on (s2), feeder_links_on (s3); without
 # them the dump, the keys and the count are the ones pinned before (checked): 23 Dec
 # (0.109 x3) and one more: dig_keep_miners; without it all three pins are the ones before (checked): 23 Dec
-DUMP_6298B4A = "f925b0036908880d1b2f18a76af856b84c815780dd73e178c5b5afbcb810f72f"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "2952d6f839568ec60488b165134056d0cf30d31da7795d8d3da4d9e785fb70a9"
+# (0.109.2 water) re-pinned after 17 deliberate keys: cistern_relink_done_on (planner_config_works) and sixteen that
+# were merged in by their modules or read past the config (the end of planner_config_rounds), no value changed: 24 Dec
+DUMP_6298B4A = "79d6d4044dff902fda4cf2bb7497d54fa2ca150b9dc91e0dc809dc2f9a4198a6"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "9c14788ae4fc85b05ecbe1be61e6f6ee020bd7a60547348d8ce67feb70ddc5b8"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1409
+COUNT_6298B4A = 1426
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

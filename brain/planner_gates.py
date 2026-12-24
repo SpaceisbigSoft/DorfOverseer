@@ -170,6 +170,8 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                          "locks it, it pulls no lever there")
     if stale:
         return                              # building gates waits for the new map
+    from planner_gate_fails import rekey
+    rekey(s, memory, now)                   # (0.109.2) a refusal kept under the opening's old tile
     _gate_parts_rule(s, ent, es, off, proposals, notes, memory)
     _second_way_rule(s, memory, cfg, traits or {}, proposals, notes, rules_)     # (0.105.33; fix33 rules_)
     doors_proposed = fortify_proposed = False

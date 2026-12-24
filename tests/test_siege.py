@@ -565,6 +565,9 @@ def _():
     assert by["siege_engine"].action == {"type": "place_siege_engine", "entrance_id": 1, "kind": "ballista"}
     props, _ = run(fort(siege(), traits={"engineering": 80}))
     assert "siege_engine" in rules(props)
+    # (0.109.2) the workshop by the gate with the shooting posts, not the report's first entrance
+    props, _ = run(fort(siege(entrance(engine_spot=None), entrance(id=2, engine_spot=None, posts=3)), traits={"fortification": 60}))
+    assert [p.action["entrance_id"] for p in props if p.rule == "siege_shop"] == [2]
     props, _ = run(fort(siege(), traits={"fortification": 60}, settings={"siege_engines": False}))
     assert not [p for p in props if p.rule.startswith("siege")]
 

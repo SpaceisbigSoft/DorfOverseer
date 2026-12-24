@@ -192,6 +192,8 @@ def _larder_words(c: dict) -> str:
             bits.append("it waits for drink")
         elif _meals_wait(c):
             bits.append(f"it waits for meals ({c['fort_meals']}+ free in the fort)")
+    if c.get("feed_error"):                  # (0.109.2)
+        bits.append(str(c["feed_error"])[:100])
     if c.get("meals_out"):
         bits.append("no meal has reached it: let out when hungry")
     if c.get("restock_wait"):

@@ -69,19 +69,12 @@ GREAT_KINDS = {"Titan", "Megabeast", "SemiMegabeast"}
 FAR_NAMES = 4
 
 # (fix148 S3) kept this many real seconds after the last danger too, and the burrow
-# flips at most once in it (the Switch); into PLANNER_CONFIG at import
-NEAR_GATES_SWITCH_CONFIG = {
-    "near_gates_hold_s": 900,
-    # (0.106.3) ...unless the fort is quiet by the alarm's own measure (_all_quiet): then
-    # this many real seconds after it was taken up are enough (False: always the 900)
-    "near_gates_quiet_on": True,
-    "near_gates_quiet_s": 30,
-    "near_gates_standing_on": True,       # (0.109.1) birds, or a stalker past the short days: the leash's drawing
-    "near_gates_short_days": 5,
-    "near_gates_plain_days": 14,          # that drawing not to be had: the old one so long...
-    "near_gates_plain_off_days": 7,       # ...then none so long
-}
-PLANNER_CONFIG.update({k: v for k, v in NEAR_GATES_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
+# flips at most once in it (the Switch)
+# (0.109.2) the numbers: planner_config_rounds
+NEAR_GATES_SWITCH_CONFIG = {k: PLANNER_CONFIG[k] for k in (
+    "near_gates_hold_s", "near_gates_quiet_on", "near_gates_quiet_s",
+    "near_gates_standing_on", "near_gates_short_days", "near_gates_plain_days",
+    "near_gates_plain_off_days")}
 
 
 def stalker_kind(t: dict) -> str:

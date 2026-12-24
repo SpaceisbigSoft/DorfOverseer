@@ -29,6 +29,7 @@ are left as they are). record() calls `note_water_facts` with every answer.
 from __future__ import annotations
 
 from digest import _d, _l
+from planner_config import PLANNER_CONFIG
 from planner_core_base import TICKS_PER_DAY
 from real_hold import hold_s
 from util import conf_soft as _c, paced_age
@@ -41,8 +42,8 @@ __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOU
 RESCUE_BOOK = "well_rescue_no_way"     # Memory.repeat_book[...]: {key: {tick, wall, why}}
 RESCUE_KEEP = 40
 FACTS_BOOK = "map_facts"               # Memory.repeat_book[...]: {kind: {spot, tick, wall, why}}
-MAP_FACT_HOLD_DAYS = 336               # a game year (cfg "map_fact_hold_days")
-MAP_FACT_REAL_HOURS = 6.0              # and at least this many real hours (cfg "map_fact_real_hours")
+MAP_FACT_HOLD_DAYS = PLANNER_CONFIG["map_fact_hold_days"]        # a game year
+MAP_FACT_REAL_HOURS = PLANNER_CONFIG["map_fact_real_hours"]      # and at least this many real hours
 
 
 def _book(memory, name: str) -> dict:
@@ -184,7 +185,7 @@ def note_water_facts(p, r, state: dict, memory, now: int) -> None:
 # due again as it ended: water_survey_ticks is game time only (a season, ~35 real
 # minutes). A finished survey is followed by the next one no sooner than this many
 # real hours (cfg "water_survey_real_hours"); a running survey's slices go on.
-WATER_SURVEY_REAL_HOURS = 6.0
+WATER_SURVEY_REAL_HOURS = PLANNER_CONFIG["water_survey_real_hours"]
 WATER_SURVEY_BOOK = "water_survey"     # Memory.repeat_book[...]: {tick (the survey's), wall (first seen)}
 
 

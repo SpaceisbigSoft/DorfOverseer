@@ -18,7 +18,13 @@ rule asks nothing of the player; the stuck sweep's Needs-you line is the one).
 
 from __future__ import annotations
 
-__all__ = ["cistern_waits", "cistern_retire", "retire_capped"]
+from digest import _d
+
+__all__ = ["cistern_waits", "cistern_retire", "retire_capped", "cistern_shut_now", "cistern_relink",
+           "unlinked", "RELINK_FIRST_DAYS", "RELINK_MAX_DAYS", "cistern_never_waits"]
+
+RELINK_FIRST_DAYS = 7           # a link made and lost again: asked again after this, doubling
+RELINK_MAX_DAYS = 84
 
 
 def _count(v) -> int | None:
@@ -42,6 +48,60 @@ def cistern_waits(st: dict) -> str | None:
     if stage == "well" and st.get("well_built") is False:
         return "its well being built"
     return None
+
+
+def unlinked(st: dict) -> bool:
+    """(0.109.2) Past the linking stage, the floodgate standing and no lever driving it."""
+    return st.get("lever_linked") is False and st.get("gate") in ("open", "shut")
+
+
+def cistern_shut_now(st: dict) -> str | None:
+    """(0.109.2) Why the floodgate must be shut this cycle, else None: open and
+    not closed all round, or with water already over the cistern (`leak_now`,
+    read by every report; it was seen only by the step, which waits its 2 days
+    and more after an answer to wait). None with no lever linked: a pull shuts
+    nothing then, and its refusal would hold the shut once the lever is back."""
+    if st.get("gate") != "open" or st.get("lever_linked") is False:
+        return None
+    if st.get("leak_now"):
+        return f"water is getting out of the cistern (over it at {st['leak_now']}): shut its floodgate now"
+    if st.get("sealed_now") is False:
+        return ("the cistern's floodgate is open and it isn't closed where the water goes "
+                f"({st.get('unsealed')}): shut it now")
+    return None
+
+
+def cistern_never_waits(p, r) -> bool:
+    """(0.109.2) An answer that books no wait: the floodgate's shut (its pull
+    failed: asked again next cycle, water is coming in). A `rejected` shut
+    (nothing to shut, no lever) is a refusal like any other."""
+    a = _d(getattr(p, "action", None))
+    return a.get("type") == "cistern_step" and a.get("shut") is True and not _d(r).get("rejected")
+
+
+def cistern_relink(s: dict, st: dict, cfg: dict, proposals: list, notes: list, proposal) -> None:
+    """(0.109.2) A lever or its link lost once the cistern is built (or its water
+    coming in): asked for again a step a cycle (the lever placed, then linked;
+    lua/ai-builder-cistern-status.lua cistern_relink), not only noted. A link
+    made and lost again waits RELINK_FIRST_DAYS, doubling to RELINK_MAX_DAYS."""
+    if not unlinked(st) or not cfg.get("cistern_relink_done_on", True):
+        return
+    if st.get("link_pending") or st.get("lever") == "planned":
+        notes.append("the cistern's lever is being " + ("linked to its floodgate again" if st.get("link_pending")
+                                                          else "built again"))
+        return
+    if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
+        return
+    n, days = _count(st.get("relinks")) or 0, _count(st.get("relink_days"))
+    if n and days is not None:
+        wait = min(RELINK_MAX_DAYS, RELINK_FIRST_DAYS * 2 ** min(n - 1, 10))
+        if days < wait:
+            notes.append(f"the cistern's lever link was lost again ({n} time(s)): asked again in {wait - days} day(s)")
+            return
+    what = "link its lever to the floodgate again" if st.get("lever") == "built" else "place its lever again"
+    proposals.append(proposal("cistern", {"type": "cistern_step", "relink": True},
+                              f"no lever works the cistern's floodgate ({st.get('gate')}, {st.get('depth') or 0}/7 deep): "
+                              + what, 3 if st.get("gate") == "open" else 4))
 
 
 def retire_capped(st: dict) -> bool:

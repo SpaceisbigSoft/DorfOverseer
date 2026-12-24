@@ -484,19 +484,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     -- over the room or round it) means it is getting out: the floodgate is
     -- shut at once and the player told
     if d.stage ~= 'dig' and d.stage ~= 'digging' and d.stage ~= 'building' and d.stage ~= 'linking' then
-        local leak
-        -- (review) the shaft's own column and the tunnel hold water by design
-        local own = {}
-        if p.shaft then own[p.shaft.x .. ',' .. p.shaft.y] = true end
-        if zi == zw then for _, q in ipairs(p.tunnel_path or {}) do own[q.x .. ',' .. q.y] = true end end
-        for yy = p.cistern.y1 - 1, p.cistern.y2 + 1 do
-            for xx = p.cistern.x1 - 1, p.cistern.x2 + 1 do
-                local tt = tile_info(xx, yy, zw)
-                if tt and tt.liquid and not tt.magma and not own[xx .. ',' .. yy] then
-                    leak = leak or ('x%d y%d elevation %d'):format(xx, yy, ez(zw))
-                end
-            end
-        end
+        local leak = cistern_leak_at(p)      -- (0.109.2) shared with the report (ai-builder-cistern-status)
         if not leak and d.leak and gate and gate.closed then
             -- the water gone from over it and it is closed again: tried once
             -- more (a second leak keeps it shut for good)
@@ -678,7 +666,8 @@ function cistern_step(dry_run, prefs, tunnel, instant)
         local ok, out = pull(lever_id, true)
         return ok, out, nil, cancelled
     end
-    if gate and gate.built and d.lever_id then
+    local lever_ok = cistern_lever_link(d, gate).linked      -- (0.109.2) the link itself, not the saved id
+    if gate and gate.built and lever_ok then
         if gate.closed and st.depth < CISTERN_LOW and not CISTERN_HOLD then
             local sealed, where, gaps = cistern_sealed(p, d.stage)
             if not sealed then
@@ -704,7 +693,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
     end
     -- (fix148 W3) a refill or a shut wanted and no lever the AI can pull: said
     -- so (it said "built and full enough", and the brain asked again for ever)
-    if gate and gate.built and not d.lever_id
+    if gate and gate.built and not lever_ok
             and ((gate.closed and st.depth < CISTERN_LOW) or (not gate.closed and st.depth >= CISTERN_FULL)) then
         return {ok = false, rejected = true, done = true, stage = 'done', depth = st.depth, no_lever = true,
                 error = 'the cistern\'s floodgate has no lever linked to it: the AI can\'t '

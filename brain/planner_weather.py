@@ -66,16 +66,10 @@ __all__ = ["weather_of", "weather_danger", "weather_held", "_weather_rules", "_w
 TICKS_PER_HOUR = 50
 
 # (fix148 S2) the weather burrow on the planner's one Switch (real seconds: six
-# game hours pass in ~6 s); into PLANNER_CONFIG at import, as planner_alarm's
-WEATHER_SWITCH_CONFIG = {
-    "weather_burrow_hold_s": 600,        # kept in this many real seconds at least before let out
-    "weather_out_absent_s": 300,         # ...and the cloud gone this many real seconds
-    # (fix149) the spell's cap (weather_alarm_max_days game days) ends the keep-in
-    # only once this many real seconds have passed too since the spell began
-    # (4 game days pass in ~100 s on a fast fort)
-    "weather_cap_min_s": 1800,
-}
-PLANNER_CONFIG.update({k: v for k, v in WEATHER_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
+# game hours pass in ~6 s)
+# (0.109.2) the numbers: planner_config_rounds
+WEATHER_SWITCH_CONFIG = {k: PLANNER_CONFIG[k] for k in (
+    "weather_burrow_hold_s", "weather_out_absent_s", "weather_cap_min_s")}
 
 
 from util import conf_get as _c  # noqa: E402  (r6 c2) was a copy here

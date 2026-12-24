@@ -295,7 +295,7 @@ if LuaRuntime is not None:
         d.relink_rounds = 2
         r = B.cistern_relink(False)
         assert not r.ok and r.rejected and "afresh 2 times" in r.error, r.error
-        put_cistern(stage="filling")
+        put_cistern(stage="building")
         assert not B.cistern_relink(False).ok
 
     @test("bridge: cistern_retire shuts an open floodgate, puts it with the retired, at most 3; dry run changes nothing")
