@@ -1030,7 +1030,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             say("--scenarios needs --slot-dir, --game-dir and --save (and neither --scenario nor --slots)")
         elif getattr(a, "minutes", None) is not None and not a.minutes > 0:
             say("--minutes needs a number over 0")
-        elif a.args and len(names) > 1:
+        elif a.args and len(set(names)) > 1:
             say("--args goes with one scenario only: they are not the same for each")
         elif no_tokens(names, a):
             pass

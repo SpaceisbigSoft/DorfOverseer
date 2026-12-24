@@ -64,6 +64,10 @@ def _():
     old, SB.one_slot = SB.one_slot, lambda a, names, popen: ran.append(names) or 0
     try:
         assert SB.main(["batch", "--scenarios", "all", "--slot-dir", "a", "--game-dir", "g", "--save", "s", "--out-dir", "o"]) == 0
+        # one scenario three times takes --args; two kinds do not
+        line = ["--slot-dir", "a", "--game-dir", "g", "--save", "s", "--out-dir", "o", "--args", "way=set"]
+        assert SB.main(["batch", "--scenarios", "berserk", "berserk", "berserk", *line]) == 0 and ran[1] == ["berserk"] * 3
+        assert SB.main(["batch", "--scenarios", "berserk", "goblins", *line]) == 3 and len(ran) == 2
     finally:
         SB.one_slot = old
     assert "goblins" in ran[0] and not set(ran[0]) & set(SO.GROUP)
@@ -126,7 +130,10 @@ def _():
     assert a["tree"] == [90] and a["plant"] == [1] and a["fish"] == [10] and a["alone"] == [-1] and a["newyear"] == -100, a
     assert judged("irritation", o)[0] is None                     # (past the deadline by the jump, not done yet)
     assert judged("irritation", {**o, "done": True})[0] == "pass"
-    assert judged("irritation", {**o, "done": True, "rows": rows[:2]})[0] == "void"
+    # (24 Dec: the tree and the fish read, no plant: the tree's answer stands)
+    got, why, _tr = judged("irritation", {**o, "done": True, "rows": [r for r in rows if not r.get("plant")]})
+    assert got == "pass" and "plant: not read" in why and why[0] == "read for tree, fish", why
+    assert judged("irritation", {**o, "done": True, "rows": rows[4:]})[0] == "void"      # (no tree)
     flat = [{**r, "after": r["before"]} for r in rows]
     assert judged("irritation", {**o, "done": True, "rows": flat})[0] == "fail"
     # (review) the counter still after each act, but risen by itself 40 ticks after the felling: no fail stands on that
@@ -136,7 +143,7 @@ def _():
 
 
 def flock(**o):
-    return {"ticks": 8400, "up": 6000, "last_alive": 8400, "alarm": [{"ticks": 10, "on": False, "alive": 6}, {"ticks": 200, "on": True, "alive": 6}],
+    return {"ticks": 8400, "up": 6000, "last_alive": 8400, "closest": 1, "alarm": [{"ticks": 10, "on": False, "alive": 6}, {"ticks": 200, "on": True, "alive": 6}],
             "squads": {}, "hits": {}, **o}
 
 
@@ -145,6 +152,11 @@ def _():
     assert judged("birds", flock(), units=[900])[0] == "pass"
     late = flock(alarm=[{"ticks": 10, "on": False, "alive": 6}, {"ticks": 900, "on": True, "alive": 6}])
     assert judged("birds", late, units=[900])[0] == "fail"
+    got, why, _tr = judged("birds", flock(closest=40), units=[900])
+    assert got == "void" and "went for anybody" in why[0], why
+    assert judged("birds", flock(closest=40, bitten=[{"who": 2, "bird": 900}]), units=[900])[0] == "pass"
+    got, why, tr = judged("birds", {**late, "alarm_was_up": True, "removed": [{"id": 5, "name": "Agitated Raven"}]}, units=[900])
+    assert got == "void" and "up before" in why[0] and "taken off the map before: Agitated Raven" in why[2], why
     assert judged("birds", {**late, "last_alive": 300}, units=[900])[0] == "pass"      # (gone before it was due)
     assert judged("birds", late, units=[900], more={"dangers": [{"id": 5, "name": "a titan"}]})[0] == "void"
     down = flock(alarm=[*flock()["alarm"], {"ticks": 3000, "on": False, "alive": 4}])
@@ -223,8 +235,8 @@ D.maps.getTileFlags = function(x) return {outside = (type(x) == 'table' and x.x 
 D.maps.getWalkableGroup = function(p) return W.group and W.group(p) or 1 end
 W.shape = {}
 D.maps.getTileType = function(x) return W.shape[x] or 1 end
-df.tiletype = {attrs = {[1] = {shape = 2}, [2] = {shape = 1}}}
-df.tiletype_shape = {[1] = 'EMPTY', [2] = 'FLOOR'}
+df.tiletype = {attrs = {[1] = {shape = 2}, [2] = {shape = 1}, [3] = {shape = 3}}}
+df.tiletype_shape = {[1] = 'EMPTY', [2] = 'FLOOR', [3] = 'SHRUB'}
 df.unit_path_goal = {[0] = 'None', [5] = 'SquadStation'}
 df.mood_type.None = -1
 df.unit_labor = {STONE_CARVER = 1, STONECUTTER = 2, CUTWOOD = 3, HERBALIST = 4, FISH = 5}
@@ -242,7 +254,7 @@ MODS['ai-feat-muster'] = {occupant = function(p) return W.units[p.occupant] end,
     soldier_state = function(u) return W.weapon and W.weapon[u.id] or {held = false, ranged = false, bolts = 0} end}
 MODS['ai-spawn'] = {standable = function(x, y, z) return z == 10 and x > 0 and x < 288 end,
     spawn_tiles = function(p) local o = {} for i = 0, 8 do o[#o + 1] = {x = p.x, y = p.y + i, z = p.z} end return o end,
-    spawn_units = function(o) local ids = old('ai-spawn').spawn_units(o) local u = W.units[ids[1]] u.flags4, u.body = {}, {} return ids end}
+    spawn_units = function(o) local ids = old('ai-spawn').spawn_units(o) local u = W.units[ids[1]] u.flags4, u.body, u.animal, u.path = {}, {}, {leave_countdown = 99999}, {goal = 0} return ids end}
 MODS['ai-near-gates'] = {BURROW_NAME = 'AI near gates', STATE_KEY = 'near'}
 MODS['ai-feat-arrivals'] = {SITE_KEY = 'arr'}
 MODS['ai-society'] = {find_burrow = function(n) return n == 'AI near gates' and W.burrow or nil end}
@@ -250,6 +262,25 @@ D.burrows = {isAssignedTile = function(_, p) return p.x < 100 end}
 D.units.isAgitated = function(u) return u.flags4.agitated_wilderness_creature end
 local danger = D.units.isDanger
 D.units.isDanger = function(u) return danger(u) or D.units.isAgitated(u) end
+D.units.isOwnCiv = function(u) return u.id < 100 end
+for _, n in ipairs({'isTame', 'isMerchant', 'isDiplomat'}) do D.units[n] = function() return false end end
+D.units.isInvader = function(u) return u.flags1.marauder end
+D.units.isWildlife = function(u) return W.wildlife and W.wildlife[u.id] or false end
+W.vanished = {}
+MODS['exterminate'] = {killMethod = {DISINTEGRATE = 5}, killUnit = function(u, how)
+    assert(how == 5)
+    table.insert(W.vanished, u.id)
+    if not (W.stubborn and W.stubborn[u.id]) then
+        for i, x in ipairs(W.active) do if x == u then table.remove(W.active, i) break end end
+        W.units[u.id] = nil
+    end
+end}
+W.guest = function(id, x, o)                    -- one on the map before the test
+    local u = W.unit(id, x, {race = 2})
+    u.flags4, u.body, u.animal, u.path = {agitated_wilderness_creature = o.agitated or false}, {}, {leave_countdown = 100}, {goal = 0}
+    u.flags1.marauder = o.invader or false
+    table.insert(W.active, u)
+end
 df.squad = {find = function(id) return W.squad_of and W.squad_of[id] end}
 W.freed = 0
 df.squad_order_movest = {new = function() return {pos = {}, delete = function() W.freed = W.freed + 1 end} end}
@@ -386,8 +417,16 @@ D.job.removeJob = function(j)
     return true
 end
 D.job.getWorker = function(j) return W.taken == j and W.units[2] or nil end
-local free = 0
+local free, odd = 0, 0
 W.tick = function()
+    -- (other work: a haul of 1500 ticks at the start of a round, unless the lock of a specialist keeps him from it)
+    local u = W.units[2]
+    if W.hauls and not u.flags4.only_do_assigned_jobs then
+        if not u.job.current_job then n = n + 1 odd = 1500 u.job.current_job = {id = 90000 + n, job_type = 9} end
+        odd = odd - 1
+        if odd > 0 then return end
+        u.job.current_job = nil
+    end
     if #W.far.jobs < 3 or W.taken then free = 0 return end
     free = free + 1
     if free < 25 then return end
@@ -410,6 +449,17 @@ def _():
         assert [r["flagged"] for r in f["rounds"]] == [True, False] * 5, f["rounds"]
         assert judged("do_now", f)[0] == want, (f, judged("do_now", f)[1])
         assert lua.eval("function(W) return #W.far.profile.permitted_workers == 1 end")(w)
+    # 24 Dec: off on other jobs, nobody took one in 4 of 10 rounds. Now he has no other work; a round lost is played again
+    for busy in (False, True):
+        ask, w, lua = world()
+        w.D = w.dfhack
+        lua.execute(SHOPS, w, 9)
+        w.heeds, w.hauls = True, True
+        f = played(ask, w, "do_now", {"rounds": 2, "busy": busy}, looks=80)
+        got = [r for r in f["rounds"] if r.get("took")]
+        assert f.get("error") is None and (len(got) == 4 and len(f["rounds"]) == 4) is not busy, (busy, f)
+        if busy:
+            assert f["rounds"][0]["other_jobs"] == ["StoreItemInStockpile"] and len(f["rounds"]) == 8 or f["done"], f
     ask, w, lua = world()
     w.D = w.dfhack
     lua.execute(SHOPS, w, 4)
@@ -428,6 +478,7 @@ local function plant(x, tree) return {pos = {x = x, y = 5, z = 10}, tree_info = 
 g.world.plants = {tree_dry = W.vec(plant(70, true), plant(71, false), plant(75, true)), tree_wet = W.vec(), shrub_dry = W.vec(plant(66)), shrub_wet = W.vec()}
 g.world.items = {other = {PLANT = W.vec(), FISH_RAW = W.vec()}}
 W.marked = {}
+W.shape[66] = 3
 D.designations = {canMarkPlant = function(p) return not W.marked[p] end, markPlant = function(p) W.marked[p] = true table.insert(W.marked, p.pos.x) return true end}
 D.job.getWorker = function() return W.units[1] end
 g.world.jobs = {list = {}}
@@ -438,7 +489,7 @@ W.tick = function()
     local p, o = g.plotinfo, g.world.items.other
     if t == 100 then job(1) elseif t == 300 then job(nil) p.trees_removed = 6 p.outdoor_irritation = p.outdoor_irritation + 100
     elseif t == 500 then job(2) elseif t == 600 then job(nil)                       -- (a gathering called off: no plant)
-    elseif t == 700 then job(2) elseif t == 900 then job(nil) o.PLANT:insert('#', {})
+    elseif t == 700 then job(2) elseif t == 900 then job(nil) W.shape[66] = 1       -- (gathered, and nothing came of it)
     elseif t == 1100 then job(3) elseif t == 1300 then job(nil) o.FISH_RAW:insert('#', {}) p.outdoor_irritation = p.outdoor_irritation + 10 end
 end
 """
@@ -504,6 +555,7 @@ def _():
     r = ask("birds", args={"count": 1})
     assert r.get("rejected") is True and "outside" in r["error"], r          # (nobody outside: asked again later)
     lua.execute("local W = ... for i = 1, 3 do W.units[i].pos.x = 60 end", w)
+    w.run(100)
     # (the made-up spawner makes one unit a call)
     r = ask("birds", args={"count": 1})
     assert r["ok"] is True and w.units[r["units"][0]].flags4.agitated_wilderness_creature is True, r
@@ -523,13 +575,72 @@ def _():
     w.wound(bird, 3, 2)                                                       # a civilian's blow is no squad's
     g.plotinfo.alerts.civ_alert_idx = 0
     w.run(100)
+    w.units[1].pos.x = x
+    lua.execute("local W, i = ... W.units[2].body.wounds = W.vec({id = 9, attacker_unit_id = i})", w, bird)
+    w.run(50)
     f = facts(ask)
+    assert f["closest"] == 0 and [b["who"] for b in f["bitten"]] == [2] and sum(f["goals"].values()) >= 8, f
     assert f.get("error") is None and f["hits"] == {"melee_air": 1, "melee_ground": 1, "ranged_air": 0, "ranged_ground": 0, "other": 1}, f
     assert [(a["on"], a["alive"]) for a in f["alarm"]] == [(False, 1), (True, 1), (False, 1)], f["alarm"]
     assert f["squads"]["7"]["weapons"] == {"melee": 1} and f["squads"]["7"]["ticks"] >= 180 and 150 <= f["up"] <= 230, f
     w.dead[bird] = True
     w.run(20)
     assert facts(ask)["birds"][str(bird)] == "dead" and facts(ask)["alive"] == 0
+
+
+@test("Lua birds: a wild bird and a raider there at the start are taken off the copy and told; a beast sealed below and a hidden one stay; no days are waited for them")
+def _():
+    need_lua()
+
+    def fort(*guests, stubborn=()):
+        ask, w, lua = world()
+        lua.execute(BIRDS, w)
+        w.wildlife = lua.table_from({22038: True})
+        w.stubborn = lua.table_from({i: True for i in stubborn})
+        w.df["global"].plotinfo.outdoor_irritation = 7382
+        for i, x, o in guests:
+            w.guest(i, x, lua.table_from(o))
+        return ask, w, lua
+    raven, raider = (22038, 120, {"agitated": True}), (22039, 130, {"invader": True})
+    ask, w, lua = fort(raven, raider, (22040, 20, {"invader": True}), (22041, 125, {"agitated": True}))
+    w.hidden[22041] = True
+    lua.execute("local W = ... W.group = function(p) return p.x == 20 and 9 or 1 end", w)
+    assert ask("birds", args={"count": 1}, dry=True)["ok"] is True and len(w.vanished) == 0      # (dry: nothing is taken off)
+    r = ask("birds", args={"count": 1})
+    assert r["rejected"] is True and "taken off" in r["error"], r             # (the game does it in its next ticks)
+    w.run(500)
+    r = ask("birds", args={"count": 1})
+    assert r["ok"] is True, r
+    f = facts(ask)
+    assert [x["id"] for x in f["removed"]] == [22038, 22039] and f["below"] == 1 and f.get("not_removed") is None, f
+    assert w.units[22040] and w.units[22041] and w.df["global"].plotinfo.outdoor_irritation == 0 and f["irritation_was"] == 7382
+
+    # a raven that will not go doesn't stop it; a raider that will not go does
+    ask, w, lua = fort(raven, stubborn=[22038])
+    got = []
+    for _ in range(4):
+        got.append(ask("birds", args={"count": 1}))
+        w.run(500)
+    assert [r["ok"] for r in got] == [False] * 3 + [True], got
+    assert len(facts(ask)["not_removed"]) == 1
+    ask, w, lua = fort(raider, stubborn=[22039])
+    for _ in range(6):
+        r = ask("birds", args={"count": 1})
+        assert r["ok"] is False and r["rejected"] is True
+        w.run(500)
+
+
+@test("Lua birds: an alarm still up from before is waited down for two days at most, then told")
+def _():
+    need_lua()
+    ask, w, lua = world()
+    lua.execute(BIRDS, w)
+    w.df["global"].plotinfo.alerts.civ_alert_idx = 1
+    r = ask("birds", args={"count": 1})
+    assert r["rejected"] is True and "alarm" in r["error"], r
+    w.run(2500)
+    assert ask("birds", args={"count": 1})["ok"] is True
+    assert facts(ask)["alarm_was_up"] is True
 
 
 LEASH = r"""

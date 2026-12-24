@@ -7,11 +7,12 @@
 -- stage(op, args, dry):
 --   own_order   {}             a squad ordered REACH tiles west, one member of it REACH tiles east by an order of
 --                              his own, in one tick; read at 300 and 600 ticks; then the sides swapped
---   do_now      {rounds = 5}   one stone carver alone allowed in two shops of three waiting jobs each, the LAST job
---                              of the farther shop flagged do_now or not, in turn: which is taken first
+--   do_now      {rounds = 5, busy}  one stone carver alone allowed in two shops of three waiting jobs each, the LAST
+--                              job of the farther shop flagged do_now or not, in turn: which is taken first, until
+--                              so many rounds of each had a taker. busy: his other labours are left to him
 --   irritation  {jump = true}  plotinfo.outdoor_irritation read every 5 ticks beside each tree felled, plant
 --                              gathered and fish caught; last of all over the new year (the date set to its eve)
---   birds       {count = 6, race}   agitated giant birds set down 30-90 tiles from the depot; every 10 ticks: the
+--   birds       {count = 6, race}   the map's own threats taken off first (told in `removed`), then agitated giant birds set down 30-90 tiles from the depot; every 10 ticks: the
 --                              alarm, the squads ordered on them, each new wound, who gave it, the bird in the air or not
 --   leash       {}             nothing staged: every 100 ticks who works outside the leash's burrow, digging, hauling
 -- facts(): what was measured so far (the bench asks with every look).
@@ -26,6 +27,7 @@ YEAR = 403200
 REACH, NEAR = 30, 6              -- own_order: tiles to each side; so near a target counts as gone there
 READS = {300, 600}
 ROUND_MAX = 1200                 -- do_now: ticks a round waits for a job to be taken
+DONOW_MAX = 10 * 1200            -- ... no round is begun after this
 EVE = 300                        -- irritation: ticks before the new year the date is set to
 ACT_MAX = 9 * 1200               -- ... how long the three acts are waited for
 BIRDS = {'GIANT_WREN', 'GIANT_SPARROW', 'GIANT_CARDINAL', 'GIANT_RAVEN', 'GIANT_CROW', 'GIANT_EAGLE', 'GIANT_VULTURE'}
@@ -284,6 +286,14 @@ local function shops_and_worker()
     return {near = pair[1], far = pair[2], who = who, apart = far}
 end
 
+-- Only the shops' labours, and no hauling or other odd job (DF's own lock for a specialist): 24 Dec he was off on 1-4
+-- other jobs in each of the four rounds in which nobody took one, and took one within 100 ticks whenever he was free
+local function shop_only(u)
+    for l in ipairs(u.status.labors) do u.status.labors[l] = false end
+    for _, l in ipairs(LABORS) do u.status.labors[df.unit_labor[l]] = true end
+    u.flags4.only_do_assigned_jobs = true
+end
+
 local function do_now(a, dry)
     local rounds = math.tointeger(tonumber(a.rounds or 5))
     if not rounds or rounds < 1 or rounds > 10 then return {ok = false, error = 'do_now: rounds 1-10'} end
@@ -292,25 +302,34 @@ local function do_now(a, dry)
     local stone = boulders()
     if stone < 2 * SHOP_JOBS then return {ok = false, error = ('only %d free boulders for %d jobs'):format(stone, 2 * SHOP_JOBS)} end
     if dry then return {ok = true, dry_run = true, what = 'do_now', units = {q.who.id}} end
-    for _, l in ipairs(LABORS) do q.who.status.labors[df.unit_labor[l]] = true end
     for _, b in ipairs({q.near, q.far}) do
         b.profile.permitted_workers:resize(0)
         b.profile.permitted_workers:insert('#', q.who.id)
     end
     local run = begin('do_now', true)
-    run.unit, run.apart, run.want, run.rounds = q.who.id, q.apart, 2 * rounds, {}
+    run.unit, run.apart, run.want, run.rounds, run.busy = q.who.id, q.apart, rounds, {}, a.busy == true or nil
     local jobs, from, r, others
+    local took = {[true] = 0, [false] = 0}
+    local c = centre(q.near)
+    local function set_there()
+        return dfhack.units.teleport(q.who, xyz2pos(c.x, c.y, c.z))
+    end
     local function round()
         if not empty_shop(q.near) or not empty_shop(q.far) then error('the shops\' old jobs would not go') end
+        if run.busy then for _, l in ipairs(LABORS) do q.who.status.labors[df.unit_labor[l]] = true end
+        else shop_only(q.who) end
         drop_job(q.who)
         refresh(q.who)
-        local c = centre(q.near)
-        if not dfhack.units.teleport(q.who, xyz2pos(c.x, c.y, c.z)) then error('the worker could not be set at the near shop') end
+        if not set_there() then error('the worker could not be set at the near shop') end
         jobs, others = {}, {}
         for i = 1, SHOP_JOBS do jobs[shop_job(q.near)] = 'near ' .. i end
         for i = 1, SHOP_JOBS do jobs[shop_job(q.far)] = 'far ' .. i end
-        r = {flagged = #run.rounds % 2 == 0, others = 0}      -- (in turn: neither kind has the fresher fort)
-        if r.flagged then q.far.jobs[SHOP_JOBS - 1].flags.do_now = true end
+        -- in turn, so neither kind has the fresher fort; one round without a taker is played again
+        local last = run.rounds[#run.rounds]
+        local flag = not (last and last.flagged)
+        if took[flag] >= rounds then flag = not flag end
+        r = {flagged = flag, others = 0}
+        if flag then q.far.jobs[SHOP_JOBS - 1].flags.do_now = true end
         table.insert(run.rounds, r)
         from = frame()
     end
@@ -327,11 +346,19 @@ local function do_now(a, dry)
             end
         end
         r.ticks = frame() - from
+        refresh(q.who)
         local has = q.who.job.current_job
-        if has and not jobs[has.id] and not others[has.id] then others[has.id], r.others = true, r.others + 1 end
+        if has and not jobs[has.id] and not others[has.id] then
+            others[has.id], r.others = true, r.others + 1
+            r.other_jobs = r.other_jobs or {}
+            if #r.other_jobs < 8 then table.insert(r.other_jobs, tostring(df.job_type[has.job_type])) end
+        end
+        -- (idle he strolls off to a hall, and the nearer shop is another: two of the six on 24 Dec took "far 1")
+        if not has and not r.took and apart(q.who.pos, c) > 3 then set_there() end
         if not r.took and left < 2 * SHOP_JOBS then r.lost = 2 * SHOP_JOBS - left end       -- (called off by the game)
         if r.took or r.lost or r.ticks >= ROUND_MAX then
-            if #run.rounds >= run.want then return true end
+            if r.took then took[r.flagged] = took[r.flagged] + 1 end
+            if took[true] >= rounds and took[false] >= rounds or #run.rounds >= 4 * rounds or since(run) >= DONOW_MAX then return true end
             round()
         end
     end)
@@ -390,6 +417,7 @@ local function irritation(a, dry)
     if dry then return {ok = true, dry_run = true, what = 'irritation', counter = counter()} end
     local run = begin('irritation', true)
     run.start, run.rows, run.settings, run.seen = counter(), {}, difficulty(), {tree = 0, plant = 0, fish = 0}
+    run.jobs_ended = {plant = 0, fish = 0}
     run.had = {cutters = give('CUTWOOD', 2), pickers = give('HERBALIST', 2), fishers = give('FISH', 3)}
     local g = group(who.pos)
     -- three of each: a job called off, or two at one look, spoils one row, not the run
@@ -401,7 +429,9 @@ local function irritation(a, dry)
     local g_plot, last = df.global.plotinfo, counter()
     local felled, jobs = g_plot.trees_removed, {}
     local things = df.global.world.items.other
-    local got = {plant = #things.PLANT, fish = #things.FISH_RAW}
+    local got = #things.FISH_RAW
+    local standing = {}
+    for _, p in ipairs(run.marked.plants) do standing[p] = true end
     local turn
     every(5, run, function()
         local c = counter()
@@ -423,10 +453,16 @@ local function irritation(a, dry)
         end)
         for id, k in pairs(jobs) do if not still[id] then ended[k] = (ended[k] or 0) + 1 end end
         jobs = still
-        local has = {plant = #things.PLANT, fish = #things.FISH_RAW}
-        -- (a job gone may have been called off: the thing itself must be there)
+        local has, picked = #things.FISH_RAW, 0
+        -- (a job gone may have been called off: the thing itself must be there. A gathered shrub is gone from its
+        -- tile, whatever it yields: a poor hand gets nothing, and the store of plants falls beside it)
+        for p in pairs(standing) do
+            local tt = dfhack.maps.getTileType(p.x, p.y, p.z)
+            if not tt or df.tiletype_shape[df.tiletype.attrs[tt].shape] ~= 'SHRUB' then standing[p], picked = nil, picked + 1 end
+        end
+        run.jobs_ended.plant, run.jobs_ended.fish = run.jobs_ended.plant + (ended.plant or 0), run.jobs_ended.fish + (ended.fish or 0)
         local did = {tree = math.max(0, g_plot.trees_removed - felled),
-                     plant = ended.plant and has.plant > got.plant and 1 or 0, fish = ended.fish and has.fish > got.fish and 1 or 0}
+                     plant = ended.plant and picked or 0, fish = ended.fish and has > got and 1 or 0}
         if c ~= last or did.tree + did.plant + did.fish > 0 then
             add(run.rows, {ticks = since(run), before = last, after = c, tree = did.tree, plant = did.plant, fish = did.fish})
             for k, n in pairs(did) do run.seen[k] = run.seen[k] + n end
@@ -469,11 +505,61 @@ local function in_air(u)
     end)
 end
 
-local function loose_danger()
+CLEAR_TRIES = 3          -- birds: so often the map's own threats are taken off; wild animals still there then don't stop it
+QUIET_WAIT = 2 * 1200    -- ... and so long, at most, the alarm is waited down and people out
+READY = READY or nil     -- {frame, tries, removed} from the first asking on
+
+-- Those on the map now who would be taken for the staged danger, or for a second one: {unit, wild}. Not the hidden,
+-- not our own, a guest or a captive; and one under the ground stays when no way leads from it to `g`, the fort's walk area
+local function threats(g)
+    local d, out, below = dfhack.units, {}, {}
     for _, u in ipairs(df.global.world.units.active) do
-        if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and dfhack.units.isDanger(u) and not dfhack.units.isHidden(u)
-                and not u.flags1.caged and not u.flags1.chained then return u end
+        if d.isActive(u) and not d.isDead(u) and d.isDanger(u) and not d.isHidden(u) and not u.flags1.caged and not u.flags1.chained
+                and not d.isCitizen(u) and not d.isOwnCiv(u) and not d.isTame(u) and not d.isMerchant(u) and not d.isDiplomat(u) then
+            local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
+            local wild = not d.isInvader(u) and not d.isGreatDanger(u) and (d.isAgitated(u) or d.isWildlife(u))
+            if f and not f.outside and group(u.pos) ~= g then table.insert(below, u.id)
+            else table.insert(out, {unit = u, wild = wild}) end
+        end
     end
+    return out, below
+end
+
+-- Off the map without a corpse, its goods with it: DFHack's own `exterminate -m disintegrate`. The game does it
+-- in the next ticks, so it is seen at the next asking.
+local function vanish(u)
+    local E = reqscript('exterminate')
+    E.killUnit(u, E.killMethod.DISINTEGRATE)
+end
+
+-- true when the map is quiet enough to stage on; else why not yet
+local function made_ready()
+    local d
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do d = b break end
+    if not d then return nil, 'no trade depot to aim at' end
+    READY = READY or {frame = frame(), tries = 0, removed = {}, told = {}}
+    local list, below = threats(group({x = d.centerx, y = d.centery, z = d.z}))
+    READY.below, READY.left = #below, nil
+    if #list > 0 then
+        local tame, names = true, {}
+        for _, r in ipairs(list) do
+            tame = tame and r.wild
+            table.insert(names, (tostring(dfhack.units.getReadableName(r.unit)):gsub('[\128-\255]+', '?')))
+        end
+        if READY.tries < CLEAR_TRIES or not tame then
+            READY.tries = READY.tries + 1
+            for i, r in ipairs(list) do
+                if not READY.told[r.unit.id] and #READY.removed < 20 then
+                    READY.told[r.unit.id] = true
+                    table.insert(READY.removed, {id = r.unit.id, name = names[i], wild = r.wild})
+                end
+                pcall(vanish, r.unit)
+            end
+            return nil, ('the map\'s own threats are being taken off: %s'):format(table.concat(names, ', '):sub(1, 160))
+        end
+        READY.left = names                       -- (wild animals that will not go: staged all the same)
+    end
+    return true
 end
 
 local function weapon_kind(u)
@@ -488,16 +574,26 @@ local function birds(a, dry)
     local race
     for _, id in ipairs(a.race and {a.race} or BIRDS) do if flying_race(id) then race = id break end end
     if not race then return {ok = false, error = 'no such giant bird that flies in this world\'s raws'} end
-    if loose_danger() then return reject('there is already a threat on the map') end
     local pos, why = reqscript('ai-feat-scenario').surface_spot()
     if not pos then return reject(why) end
+    if not dry then
+        local ready, not_yet = made_ready()
+        if not ready then return reject(not_yet) end
+    end
     local out = 0
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
         if u.military.squad_id == -1 and f and f.outside then out = out + 1 end
     end
-    if out < (a.outside or 3) then return reject(('only %d civilians are outside'):format(out)) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos, outside = out} end
+    -- (the raven's alarm of 24 Dec has to go down first: with it up nobody is out, and none can go up)
+    local up = df.global.plotinfo.alerts.civ_alert_idx ~= 0
+    if (up or out < 3) and frame() - READY.frame < QUIET_WAIT then
+        return reject(up and 'the alarm is still up' or ('only %d civilians are outside'):format(out))
+    end
+    -- an angry country sends birds of its own into the test: the counter, on this copy, back to nothing
+    local anger = df.global.plotinfo.outdoor_irritation
+    df.global.plotinfo.outdoor_irritation = 0
     local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = n, pos = pos, spread = 3, civ_id = -1, flags = {}}
     local good = {}
     for _, id in ipairs(ids or {}) do
@@ -516,13 +612,29 @@ local function birds(a, dry)
     end
     local run = begin('birds')
     run.race, run.outside, run.alarm, run.squads, run.wounds, run.birds = race, out, {}, {}, {}, {}
+    run.removed, run.not_removed, run.below, run.irritation_was, run.alarm_was_up = READY.removed, READY.left, READY.below, anger, up
+    run.closest, run.bitten, run.goals = nil, {}, {}
     run.up, run.ticks, run.hits = 0, 0, {melee_air = 0, melee_ground = 0, ranged_air = 0, ranged_ground = 0, other = 0}
-    local seen, air, was, last = {}, {}, nil, frame()
+    local seen, air, was, last, look = {}, {}, nil, frame(), 0
+    local old_wounds = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        for _, w in ipairs(u.body.wounds or {}) do old_wounds[u.id .. '/' .. w.id] = true end
+    end
     for _, id in ipairs(good) do seen[id], run.birds[tostring(id)] = {}, 'about' end
     every(10, run, function()
         local step = frame() - last
         last = frame()
-        run.ticks = run.ticks + step
+        run.ticks, look = run.ticks + step, look + 1
+        local people = look % 5 == 0 and dfhack.units.getCitizens(true) or {}
+        for _, c in ipairs(people) do            -- does a bird go for anybody at all?
+            for _, w in ipairs(c.body.wounds or {}) do
+                local k = c.id .. '/' .. w.id
+                if not old_wounds[k] then
+                    old_wounds[k] = true
+                    if seen[w.attacker_unit_id] then add(run.bitten, {ticks = since(run), who = c.id, bird = w.attacker_unit_id}) end
+                end
+            end
+        end
         local alive, shown = 0, 0
         for _, id in ipairs(good) do
             local u = df.unit.find(id)
@@ -532,6 +644,16 @@ local function birds(a, dry)
             if here then
                 alive = alive + 1
                 if not dfhack.units.isHidden(u) then shown = shown + 1 end
+                -- (it never turns home by itself within the test: the game's countdown to leaving kept up)
+                pcall(function() if u.animal.leave_countdown < 20000 then u.animal.leave_countdown = 99999 end end)
+                if look % 5 == 0 then
+                    local goal = tostring(df.unit_path_goal[u.path.goal])
+                    run.goals[goal] = (run.goals[goal] or 0) + 1
+                    for _, c in ipairs(people) do
+                        local gap = math.max(apart(u.pos, c.pos), math.abs(u.pos.z - c.pos.z))
+                        if not run.closest or gap < run.closest then run.closest = gap end
+                    end
+                end
             end
             for _, w in ipairs(u and u.body.wounds or {}) do
                 if not seen[id][w.id] then
