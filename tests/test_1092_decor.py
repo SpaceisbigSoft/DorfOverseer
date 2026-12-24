@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import finish, have_lua, make_test, need_lua, test  # noqa: E402
 from planner import Memory, PLANNER_CONFIG  # noqa: E402
+from planner_core import Proposal  # noqa: E402
 
 DAY = 1200
 LUA = B = W = TB = None
@@ -431,6 +432,29 @@ def _():
     assert act("Loom").ok is False and G.asked == 3
     G.tick, G.full = G.tick + 3 * DAY, False
     assert E.section().no_shop_room is None and act("Loom").ok
+
+
+@test("a shop put in a hall and not built yet: no second one a day later when a slot is free (soap, looms and smelters were)")
+def _():
+    from features import f_decor
+    m, now = NS(ext={"decor": {}}), 1000 * 1200
+    act = lambda *shops, **kw: Proposal("soap", {"type": "start_project", "kind": "workshops", "shops": list(shops), **kw}, "", 5)  # noqa: E731
+    f_decor.record({"type": "shop_in_hall", "shops": ["Ashery", "SoapMaker"]},
+                   {"ok": True, "placed": [{"kind": "Ashery"}, {"kind": "SoapMaker"}]}, m, now)
+    f_decor.record({"type": "shop_in_hall", "shops": ["Loom"]}, {"ok": False}, m, now)
+
+    def left(days, shops, *ps, read=True):
+        s = {"built_watch": {"n": 1, "list": [], **({"shops": shops} if shops else {})}} if read else {}
+        ps, notes = list(ps), []
+        f_decor.placed_filter(s, NS(memory=m, now=now + days * 1200, cfg={}), ps, notes)
+        return [p.action["shops"] for p in ps], notes
+    both = {"Ashery": 1, "SoapMaker": 1}
+    got, notes = left(1, both, act("Ashery", "SoapMaker"), act("Loom"), act("Ashery", "Kiln"), act("SoapMaker", mood=True),
+                      act("Ashery", "Still", added_shops=["Still"]))
+    assert got == [["Loom"], ["Kiln"], ["SoapMaker"]] and "Ashery and SoapMaker" in notes[0], (got, notes)
+    assert left(2, {"SoapMaker": 1}, act("Ashery"))[0] == [["Ashery"]], "gone or built: asked for as ever"
+    assert left(3, None, act("SoapMaker"), read=False)[0] == [] and left(28, both, act("SoapMaker"))[0] == [["SoapMaker"]]
+    assert m.ext["decor"]["placed"] == {}
 
 
 if __name__ == "__main__":

@@ -4,7 +4,9 @@ the next frames), and the project was marked saved at the asking.
 
 memory.saved_before holds "asked:<time>:<project>" from the asking on, the
 project alone once its save was seen (kept in the save, so a restart of the
-overseer goes on waiting, and a co-pilot Yes isn't asked for twice).
+overseer goes on waiting, and a co-pilot Yes isn't asked for twice). One save
+serves whichever level comes next: two asked for in one cycle each called for
+its own, over and over, and neither ever started.
 """
 
 from __future__ import annotations
@@ -52,14 +54,15 @@ def ready(memory, pid: str, df_path, save_dir, ask, say, now: float | None = Non
     if held == pid and at is None:
         return True
     root = save_root(df_path, save_dir) if df_path and isinstance(save_dir, str) and save_dir else None
-    if held == pid and 0 <= now - at:
-        if root is None or written(root, save_dir, at, now):
+    # (the save another level asked for serves this one too)
+    if held and at is not None and 0 <= now - at and (held == pid or now - at < ASK_AGAIN_S):
+        if (root is None and (held == pid or now - at >= STABLE_S)) or root is not None and written(root, save_dir, at, now):
             memory.saved_before = pid
             return True
         if now - at < ASK_AGAIN_S:
             say("  the save before the new level isn't on the disk yet; the level waits")
             return False
-        if not (Path(root) / save_dir).is_dir():
+        if root is not None and not (Path(root) / save_dir).is_dir():
             say(f"  no save folder {save_dir} found to look at: the new level starts without knowing it was saved")
             memory.saved_before = pid
             return True

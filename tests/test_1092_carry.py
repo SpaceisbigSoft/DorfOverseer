@@ -98,6 +98,32 @@ def _():
     assert list(W.asked.values())[0] == 1, list(W.asked.values())
 
 
+def ask(carry, **cfg):
+    p, n = [], []
+    PC.carry_rule({"carry": carry, "civ_alert": cfg.pop("alert", False)}, NS(cfg={**PLANNER_CONFIG, **cfg}), p, n)
+    return [x.action["type"] for x in p], [x.reason for x in p], n
+
+
+@test("one artifact and one bag nobody can reach: not called for twice a day for ever, but looked at again in a week")
+def _():
+    env, W, first = game()
+    W.add(1, "TOY", 99, "PutItemOnDisplay"), W.add(2, "BAG", 99), W.add(3, "BAG", 5)
+
+    def asks():
+        r = env.report()
+        return ask({k: (dict(v) if k == "by" else v) for k, v in dict(r).items()})[0]
+    assert asks() == ["carry_first"] and first().asked == 1
+    r = env.report()
+    assert (r.fresh_show, r.held, r.away) == (0, 1, 2) and asks() == [], dict(r)
+    W.done(3, 20)
+    assert asks() == [], "nothing else can be asked for"
+    W.add(4, "BAG", 5)
+    assert asks() == ["carry_first"]
+    W.done(4, 20)
+    W.t = W.t + 8 * 1200
+    assert asks() == ["carry_first"]
+
+
 @test("lua: what became of the marked jobs and of the others is told apart, also for one done between two reports")
 def _():
     env, W, first = game()
@@ -125,12 +151,6 @@ def _():
     from features import f_built
     assert "carry_first" in Path(selftest_dry.__file__).read_text(encoding="utf-8")
     assert "carry_first" in f_built.FEATURE["words"] and "carry" in f_built.FEATURE["sections"]
-
-
-def ask(carry, **cfg):
-    p, n = [], []
-    PC.carry_rule({"carry": carry, "civ_alert": cfg.pop("alert", False)}, NS(cfg={**PLANNER_CONFIG, **cfg}), p, n)
-    return [x.action["type"] for x in p], [x.reason for x in p], n
 
 
 @test("the rule: asks while places are free, not in an alarm, not switched off, not once the mark proved useless")

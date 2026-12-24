@@ -121,5 +121,37 @@ def _():
     assert "start_project" in TO.kinds(b)
 
 
+@test("two levels in one cycle: one save serves both, and both start (each asked for its own save for ever)")
+def _():
+    from types import SimpleNamespace
+    m, asked, said = SimpleNamespace(saved_before=""), [], []
+    d = Path(tempfile.mkdtemp())
+    (d / "prefs").mkdir()
+    (d / "prefs" / "portable.txt").write_text("", encoding="utf-8")
+    p = d / "save" / "region4-1430"
+    p.mkdir(parents=True)
+
+    def go(pid, t, df=d):
+        return save_first.ready(m, pid, str(df) if df else None, "region4-1430", lambda: asked.append(t), said.append, now=t)
+
+    def disk(t):
+        (p / "world.sav").write_bytes(b"\x01" * 4096)
+        for x in (p / "world.sav", p):
+            os.utime(x, (t, t))
+    disk(1000)
+    assert not go("a", 5000) and not go("b", 5000) and not go("a", 5005) and not go("b", 5005)
+    assert asked == [5000], asked
+    disk(5006)
+    assert go("b", 5030)
+    m.saved_before = ""                         # b started: the next level has a save of its own
+    assert not go("a", 5030) and asked == [5000, 5030]
+    disk(5031)
+    assert go("a", 5060)
+    m.saved_before = "asked:5000:gone"          # long since asked for, by a level nobody wants now: a new save
+    assert not go("a", 9000) and asked[-1] == 9000
+    m.saved_before = ""                         # where the saves are isn't known: the asking counts, a little later
+    assert not go("a", 9000, None) and not go("b", 9000, None) and go("b", 9020, None)
+
+
 if __name__ == "__main__":
     sys.exit(finish())

@@ -43,7 +43,8 @@ def carry_rule(s, ctx, proposals, notes) -> None:
         notes.append(f"{n + show} things wait to be carried to the hospital, taverns and displays; asking for them first "
                      f"moved none of {gone}: left to the haulers")
         return
-    if _n(c.get("fresh_show")) <= 0 and held >= min(PLACES, n + show):
+    away = _n(c.get("away"))                    # (those out of reach at the last call hold no place open)
+    if _n(c.get("fresh_show")) <= 0 and (held or away) and held >= min(PLACES, max(0, n + show - away)):
         return                                  # those asked for keep their places for a week
     med = [f"{v} {k}" for k, v in goods.items() if k in HOSPITAL_GOODS]
     parts = ([f"the hospital's {', '.join(med)}"] if med else []) + ([f"{show} artifact(s) for display"] if show else []) \
