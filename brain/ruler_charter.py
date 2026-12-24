@@ -51,6 +51,9 @@ SPACING_SCALE = {"close": 90, "even": 100, "wide": 120}     # the halls' size in
 # (never "wide": it shortens the main halls too, and a big dining hall then fits on no floor)
 SHAPE_ASPECT = {"plain": "long", "rounded": "long", "pillared": "square", "octagonal": "square", "round": "square",
                 "cruciform": "square", "nave": "long"}
+# how bedrooms and workshops stand together (lua/ai-layouts-rooms.lua ROOM_PLANS); plain: the usual rows
+SHAPE_ROOMS = {"rounded": "crescent", "pillared": "court", "octagonal": "honeycomb", "round": "rotunda",
+               "cruciform": "cross", "nave": "nave"}
 MOTIF_ARMS = {"ring": "ring", "spiral": "ring", "cross": "cross", "star": "cross"}     # else a corridor
 
 LADDER = {"temple": "temple", "jail": "jail", "archery": "archery", "library": "library", "tavern": "tavern",
@@ -387,15 +390,21 @@ def order(charter) -> list[str]:
     return list(clean(charter).get("plan") or [])
 
 
-def language(look: dict) -> dict:
-    """The design language fields a grammar sets (laid over the rules' language by design.current)."""
+def language(look: dict, cfg=None) -> dict:
+    """The design language fields a grammar sets (laid over the rules' language by design.current).
+    Switch charter_rooms_on: rooms in clusters of the shape's own, the motif laid in the floors."""
+    own = _d(cfg).get("charter_rooms_on", True) is True
     out: dict = {}
     if look.get("shape"):
         out.update(hall=look["shape"], aspect=SHAPE_ASPECT[look["shape"]])
+        if own and look["shape"] in SHAPE_ROOMS:
+            out["rooms"] = SHAPE_ROOMS[look["shape"]]
     if look.get("motif"):
         out.update(motif=look["motif"], arms=MOTIF_ARMS.get(look["motif"], "corridor"), symmetry="none")
         if look["motif"] != "none":
             out["finish"] = {"statues": 2}        # outside a pillared hall a motif stands in its statues
+            if own:
+                out["inlay"] = True
     if look.get("stone"):
         # the rules' signature stone and stone per kind would win over the tone (culture.stone_for)
         out["materials"] = {"palette": look["stone"], "signature": None, "by_kind": {}}
@@ -443,6 +452,13 @@ def apply(charter, memory, state, cfg=None) -> dict:
     rec = {"key": key, "since": old["since"] if old.get("key") == key and isinstance(old.get("since"), int) else now}
     look = c.get("grammar") or {}
     if look:
+<<<<<<< HEAD
+=======
+        rec["look"] = language(look, cfg)
+        shift = SPACING_SHIFT.get(look.get("spacing"), 0)
+        if shift:
+            rec["spacing"] = shift
+>>>>>>> s10-styles
         if design.mode(state) == "scripts":
             held.append({"field": "grammar", "why": "Design is at Scripts: the look is the layout library's"})
         else:

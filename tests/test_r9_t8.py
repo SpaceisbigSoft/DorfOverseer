@@ -34,8 +34,8 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 FAMILIES = {"ai-blueprints": ["ai-blueprints-translate", "ai-blueprints-stages"],
-            "ai-layouts": ["ai-layouts-kinds"]}
-PART_LIST = {"ai-blueprints": "{'translate', 'stages'}", "ai-layouts": "{'kinds'}"}
+            "ai-layouts": ["ai-layouts-rooms", "ai-layouts-kinds"]}
+PART_LIST = {"ai-blueprints": "{'translate', 'stages'}", "ai-layouts": "{'rooms', 'kinds'}"}
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
 

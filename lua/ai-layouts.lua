@@ -79,12 +79,16 @@ local function style_of(p)
             aspect = ASPECTS[st.aspect] and st.aspect or nil,
             arms = ARMS[st.arms] and st.arms or 'corridor',
             motif = MOTIF_FORMS[st.motif] and st.motif or 'rows',
-            grand = st.grand == true}
+            grand = st.grand == true,
+            -- (dev109) a ruler's charter only (ai-layouts-rooms): how rooms stand, the motif in the floors
+            rooms = type(ROOM_PLANS) == 'table' and ROOM_PLANS[st.rooms] and st.rooms or nil,
+            inlay = st.inlay == true or nil}
 end
 
 local function new_layout(kind, p)
     return {kind = kind, dig = {}, build = {}, place = {}, zone = {},
             tiles = {}, furniture = {}, summary = {}, halls = {},
+            courts = {},       -- (dev109) lanes and courts that carry the motif beside the halls (style.inlay)
             rooms_at = {},     -- (0.105.54) a workshops level's rooms by their centre tile (workshops())
             style = style_of(p or {}), engrave_all = false}
 end
@@ -575,6 +579,8 @@ end
 --   smooth 1: floors; 2: floors and walls; 3: also engrave the halls' walls.
 -- Engraving needs smoothed stone, so the builder applies L.engrave only after
 -- the smoothing is done.
+-- (dev109) halls whose room value is counted (a feast, a god's temple, a guild): every floor tile engraved
+INLAY_ENGRAVED = {dining = true, temple = true, memorial = true, garden = true, tombs = true}
 function decorate(L)
     L.smooth, L.engrave = {}, {}
     local lvl = L.style.smooth
@@ -601,6 +607,27 @@ function decorate(L)
             end
         end
     end
+    -- (dev109) the motif in the floors: engraved in a smoothed floor, else smoothed in a rough one
+    local inlay, reverse = {}, {}
+    if L.style.inlay then
+        local n = 0
+        for i, list in ipairs({L.courts or {}, L.halls}) do
+            for _, r in ipairs(list) do
+                for _, t in ipairs(inlay_tiles(L.style.motif, r)) do
+                    if has_tile(L.tiles, t.x, t.y) and not has_tile(inlay, t.x, t.y) then
+                        -- where all is engraved the motif stays smooth, but not where the hall's value counts
+                        if i == 1 or not INLAY_ENGRAVED[L.kind] then mark(reverse, t.x, t.y) end
+                        mark(inlay, t.x, t.y)
+                        n = n + 1
+                        if not (lvl >= 1 or (L.engrave_all and in_hall(t.x, t.y))) then
+                            table.insert(L.smooth, {x = t.x, y = t.y, text = 's'})
+                        end
+                    end
+                end
+            end
+        end
+        L.summary.inlay = n > 0 and n or nil
+    end
     local want_walls = lvl >= 2
     local want_engrave = lvl >= 3 or L.engrave_all
     for x, col in pairs(walls) do
@@ -618,7 +645,16 @@ function decorate(L)
     if want_engrave then
         for x, col in pairs(L.tiles) do
             for y in pairs(col) do
-                if in_hall(x, y) then table.insert(L.engrave, {x = x, y = y, text = 'e'}) end
+                if in_hall(x, y) and not has_tile(reverse, x, y) then
+                    table.insert(L.engrave, {x = x, y = y, text = 'e'})
+                end
+            end
+        end
+    end
+    if lvl >= 1 then
+        for x, col in pairs(inlay) do
+            for y in pairs(col) do
+                if not (want_engrave and in_hall(x, y)) then table.insert(L.engrave, {x = x, y = y, text = 'e'}) end
             end
         end
     end
@@ -701,9 +737,11 @@ function orient_layout(L, o)
         for _, c in ipairs(L[phase] or {}) do table.insert(cells, turn_cell(o, c)) end
         L[phase] = cells
     end
-    for i, r in ipairs(L.halls) do
-        local x, y, w, h = turn_rect(o, r.x, r.y, r.w, r.h)
-        L.halls[i] = {x = x, y = y, w = w, h = h}
+    for _, list in ipairs({L.halls, L.courts or {}}) do
+        for i, r in ipairs(list) do
+            local x, y, w, h = turn_rect(o, r.x, r.y, r.w, r.h)
+            list[i] = {x = x, y = y, w = w, h = h}
+        end
     end
     L.tiles = turn_set(o, L.tiles)
     if L.soil then L.soil = turn_set(o, L.soil) end
@@ -713,7 +751,7 @@ end
 
 -- (r9) this file's locals the later parts use (each takes back the ones it
 -- uses as locals of its own): all functions and fixed values, set once here
-PART_LOCALS = {clamp = clamp, new_layout = new_layout, dig_rect = dig_rect, dig_rect_except = dig_rect_except, mark = mark, corners_of = corners_of, add = add, rot_rect = rot_rect, virtual_slot = virtual_slot, hall_open = hall_open, own_pillar = own_pillar, hall_statues = hall_statues, hall_close = hall_close, finish = finish}
+PART_LOCALS = {clamp = clamp, new_layout = new_layout, dig_rect = dig_rect, dig_rect_except = dig_rect_except, mark = mark, corners_of = corners_of, add = add, rot_rect = rot_rect, virtual_slot = virtual_slot, hall_open = hall_open, own_pillar = own_pillar, hall_statues = hall_statues, hall_close = hall_close, finish = finish, has_tile = has_tile, can_block = can_block}
 
 ---------------------------------------------------------------------------
 -- (r9) The rest of the layouts lives in a part beside this file
@@ -727,7 +765,7 @@ PART_LOCALS = {clamp = clamp, new_layout = new_layout, dig_rect = dig_rect, dig_
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'kinds'}
+PARTS = {'rooms', 'kinds'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-layouts'] = '0.108.0'}   -- (0.105.26) bumped with BRIDGE_VERSION

@@ -188,7 +188,7 @@ end
 
 local function new_unit(mode, w, d)
     return {w = w, d = d, mode = mode, open = nil, dig = {}, build = {}, place = {}, zone = {},
-            rooms_at = {}, halls = {}, tiles = {}, tag = nil}
+            rooms_at = {}, halls = {}, courts = {}, tiles = {}, tag = nil}
 end
 
 -- The unit's dig cells from its tiles, and a last check of the bay frame.
@@ -278,7 +278,20 @@ local function cut_rooms(L)
             end
             local c2 = xf_cell(u.T, c)
             table.insert(u[phase], c2)
-            if phase == 'rooms_at' then u.tag = tostring(c.text) end
+            if phase == 'rooms_at' then
+                u.tag = tostring(c.text)
+                -- (dev109) a cluster holds several workshops: every one's tag, in the level's order
+                u.tags = u.tags or {}
+                table.insert(u.tags, u.tag)
+            end
+        end
+    end
+    -- (dev109) a cluster's lanes and courts (the motif is laid in them); the corridor's own are dropped
+    for _, r in ipairs(L.courts or {}) do
+        local u = side_of(r.y) and side_of(r.y + r.h - 1) and unit_at(r.x, r.y) or nil
+        if u then
+            local x, y, w, h = xf_rect(u.T, r.x, r.y, r.w, r.h)
+            table.insert(u.courts, {x = x, y = y, w = w, h = h})
         end
     end
     -- the layout's own slot order: nearest column first, east before west,
@@ -419,7 +432,7 @@ function compose(units, info, placement, opts)
     for _, u in ipairs(type(units) == 'table' and units or {}) do table.insert(all, u) end
 
     local L2 = {kind = info.kind, dig = {}, build = {}, place = {}, zone = {}, rooms_at = {},
-                smooth = {}, engrave = {}, tiles = {}, halls = {}, furniture = {}, summary = {},
+                smooth = {}, engrave = {}, tiles = {}, halls = {}, courts = {}, furniture = {}, summary = {},
                 style = info.style or {smooth = 0}, engrave_all = info.engrave_all == true, orient = 0}
     for k, v in pairs(type(info.furniture) == 'table' and info.furniture or {}) do L2.furniture[k] = v end
     for k, v in pairs(type(info.summary) == 'table' and info.summary or {}) do L2.summary[k] = v end
@@ -468,6 +481,14 @@ function compose(units, info, placement, opts)
             local x, y, w, h = xf_rect(T, r.x, r.y, r.w, r.h)
             table.insert(L2.halls, {x = x, y = y, w = w, h = h})
         end
+        for _, r in ipairs(u.courts or {}) do
+            local x, y, w, h = xf_rect(T, r.x, r.y, r.w, r.h)
+            table.insert(L2.courts, {x = x, y = y, w = w, h = h})
+        end
+    end
+    -- (dev109) the motif runs down the new stretch of the main hall
+    if type(info.style) == 'table' and info.style.inlay and type(placement.hall_rects) == 'table' then
+        for _, r in ipairs(placement.hall_rects) do table.insert(L2.courts, {x = r.x, y = r.y, w = r.w, h = r.h}) end
     end
 
     -- a grand level engraves its stretch of the main hall

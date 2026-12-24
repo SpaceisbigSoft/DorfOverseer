@@ -33,8 +33,8 @@ HOMES = [{"kind": "workshops", "shops": ["Still", "Kitchen", "Masons", "Carpente
          {"kind": "bedrooms", "rooms": 8, "room_size": 3}, {"kind": "bedrooms", "rooms": 8, "room_size": 3},
          {"kind": "workshops", "shops": ["Craftsdwarfs", "Loom"]}]
 Z = {"halls": 63, "homes": 62}
-TONE = {"dark": (58, 58, 74), "light": (232, 226, 210), "warm": (196, 104, 62), "cool": (72, 128, 176)}
-ROCK, FLOOR, HALL, STAIR = (38, 34, 32), (150, 140, 128), (176, 164, 148), (230, 200, 60)
+TONE = {"dark": (70, 66, 112), "light": (232, 226, 210), "warm": (196, 104, 62), "cool": (72, 128, 176)}
+ROCK, FLOOR, INLAY, STAIR = (38, 34, 32), (150, 140, 128), (206, 196, 180), (230, 200, 60)
 PX = 7
 
 
@@ -97,6 +97,12 @@ def picture(z: int, tone: str):
         d.rectangle([x + inset, y + inset, x + PX - 1 - inset, y + PX - 1 - inset], fill=colour)
     for x, y, _z in F.designated(z):
         put(x, y, FLOOR)
+    for p in F.projects():                                          # the motif, engraved (or smoothed) in the floor
+        if p.z == z and p.summary.inlay:
+            dug = F.proj_tiles(p)
+            for c in F.lua_list(p.cells.engrave):
+                if (p.anchor.x + c.x, p.anchor.y + c.y) in dug:
+                    put(p.anchor.x + c.x, p.anchor.y + c.y, INLAY)
     for p in F.projects():
         if p.z != z:
             continue
@@ -112,7 +118,7 @@ def picture(z: int, tone: str):
                         for dy in (-1, 0, 1):
                             put(x + dx, y + dy, (112, 92, 64))
                 else:
-                    put(x, y, TONE[tone], 1)
+                    put(x, y, TONE[tone])
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             put(F.SX + dx, F.SY + dy, FLOOR)
@@ -133,6 +139,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", required=True)
     ap.add_argument("--state", default=str(ROOT / "tests/fixtures/f106/states/e-y250-spring.json.gz"))
+    ap.add_argument("--sheet", default="all-six.png")
     a = ap.parse_args(argv)
     raw = Path(a.state).read_bytes()
     state = json.loads(gzip.decompress(raw) if a.state.endswith(".gz") else raw)
@@ -155,7 +162,8 @@ def main(argv=None) -> int:
         words = " · ".join(f"{k} {g[k]}" for k in ("shape", "stone", "motif", "spacing") if k in g) \
             or "the rules' own language (War-hold)"
         d.text((12, 8), name, font=font, fill=(30, 26, 22))
-        d.text((12, 40), words + (f" · danger {charter['danger']} · {charter['taboo']}" if charter else ""),
+        rooms = next((x["style"].get("rooms") for _w, x in acts if x["kind"] == "bedrooms"), None)
+        d.text((12, 40), words + (f" · rooms {rooms or 'in rows'}" if charter else "") + (f" · danger {charter['danger']} · {charter['taboo']}" if charter else ""),
                font=small, fill=(70, 62, 54))
         d.text((12, 62), "Halls: " + ", ".join(x["kind"] for w_, x in acts if w_ == "halls")
                + ("  (not on this floor: " + ", ".join(missed) + ")" if missed else ""), font=small, fill=(70, 62, 54))
@@ -170,7 +178,7 @@ def main(argv=None) -> int:
     big = Image.new("RGB", (w * 2 + 20, h * 3 + 20), (246, 243, 236))
     for i, im in enumerate(sheet[1:]):
         big.paste(im, ((i % 2) * (w + 20), (i // 2) * (h + 10)))
-    big.resize((big.width // 2, big.height // 2), Image.LANCZOS).save(out / "all-six.png")
+    big.resize((big.width // 2, big.height // 2), Image.LANCZOS).save(out / a.sheet)
     names = list(tiles)
     print("shared dug tiles, halls floor / homes floor (100% = the same plan):")
     for i, x in enumerate(names):
