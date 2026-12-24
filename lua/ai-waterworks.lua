@@ -29,7 +29,7 @@
 -- dfhack.buildings only by this require (without it, only after buildingplan loaded it)
 pcall(function() require('dfhack.buildings') end)
 STATE_KEY = 'ai-overseer/waterworks'
-KINDS = {moat = true, pump = true, irrigation = true, magma = true, power = true}   -- (0.105.37 E3) power: W7
+KINDS = {moat = true, pump = true, irrigation = true, magma = true, power = true, mist = true}   -- (0.109 u2) mist: ai-waterworks-mist; (0.105.37 E3) power: W7
 MAGMA_SHOPS = {MagmaForge = 'wv', MagmaSmelter = 'el', MagmaGlassFurnace = 'ea'}   -- quickfort keys (guesses: wv/el/ea)
 
 MOAT_GAP = 3            -- tiles from the gate's outside tile to the trench
@@ -892,11 +892,11 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'plans', 'power', 'forge', 'steps'}
+PARTS = {'plans', 'power', 'forge', 'mist', 'steps'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
-PART_VERSIONS = {['ai-waterworks'] = '0.108.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-waterworks'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

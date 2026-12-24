@@ -100,10 +100,12 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # claim_expiry_seconds, claim_persist_kinds (planner_config_rounds): 27 Nov
 # (0.107.2 y2) re-pinned after eleven deliberate keys: water_early_on ... water_no_shore_well (9), first_hospital_on,
 # first_hospital_pop (the small winter cistern of the first spring, the first hospital): 23 Dec
-DUMP_6298B4A = "6b5864ea06b5ec775be1dfba2d5c9f6e4944b3ac82485299eb13afc3be2fdc2b"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "d4a89ed5e92a35700f61ac320927f5405a8f47bdf6579e46f7551e7bf8bc6f1d"
+# (0.109) re-pinned after two deliberate keys: hospital_whole_on (s2), feeder_links_on (s3); without
+# them the dump, the keys and the count are the ones pinned before (checked): 23 Dec
+DUMP_6298B4A = "215f97927fc2f18837c8dfe286675c3d1763586483c9e3b6b237cf20552a8307"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "71435fd67574dfa6a1cb0d8a359f8c4f867df2671627532432cb197c05a9d5a6"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1382
+COUNT_6298B4A = 1384
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

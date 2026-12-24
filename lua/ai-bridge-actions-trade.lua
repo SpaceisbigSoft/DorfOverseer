@@ -9,7 +9,7 @@
 -- and the bridge's shared helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-trade is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-trade'] = '0.108.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-trade'] = '0.108.1'   -- bumped with BRIDGE_VERSION
 
 -- Goods to the depot for a caravan (lua/ai-trade.lua); the trade is yours.
 function act_bring_goods(a)
@@ -197,7 +197,8 @@ end
 -- floodgate shut at once (shut) or the work retired.
 function act_water_work(a)
     local kinds = reqscript('ai-waterworks').KINDS
-    if not kinds[a.kind] then return reject('water_work: kind is moat, pump, irrigation, magma or power') end
+    if not kinds[a.kind] then return reject('water_work: kind is moat, pump, irrigation, magma, power or mist') end
+    if a.forms ~= nil and type(a.forms) ~= 'table' then return reject('water_work: forms is a list of names') end
     if a.shop ~= nil and not reqscript('ai-waterworks').MAGMA_SHOPS[a.shop] then
         return reject('water_work: shop is MagmaForge, MagmaSmelter or MagmaGlassFurnace')
     end
@@ -207,7 +208,7 @@ function act_water_work(a)
     end
     return reqscript('ai-waterworks').step(a.kind, {dry_run = a.dry_run == true, shut = a.shut == true,
         retire = a.retire == true, shop = a.shop, plain = a.plain == true, reopen = a.reopen == true,
-        source = a.source,
+        source = a.source, forms = a.forms, size = whole_number(a.size), seed = whole_number(a.seed),   -- (0.109 u2) mist
         -- (0.105.38) far sources: the brain's reach (tiles; none or below 0: the
         -- map's width; 0: far sources off), the job's size at most (0: no far
         -- work), a long dig's segment; and the cavern switch's answer for magma

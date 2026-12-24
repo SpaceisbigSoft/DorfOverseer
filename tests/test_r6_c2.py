@@ -83,7 +83,9 @@ MOVED = {
     "planner_weather": {"_c": "conf_get", "_num": "is_num"},
     "planner_welfare": {"_c": "conf_lookup"},
     "planner_wellsafe": {"_c": "conf_soft"},
+    "ruler_charter": {"_d": "as_dict", "_l": "as_list"},
     "scorecard": {"state_run": "state_run", "_site": "site_of", "_whole": "is_int"},
+    "stairsite": {"_d": "as_dict"},
     "strategist": {"_int": "whole_or_none"},
     "timeline": {"_num": "num_or_none"},
 }

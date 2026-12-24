@@ -61,10 +61,9 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:6d00496401497889074f2836",
+   "props": "sha256:4f2f90e74cf547728f6081cd",
    "rules": [
     "build",
-    "hospital",
     "build",
     "doctor_post",
     "fat_ban",
@@ -102,11 +101,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:c3e54162398d3398c11b805f",
+   "props": "sha256:1a4dd0d1b175aecf2139082a",
    "rules": [
     "well",
     "build",
-    "hospital",
     "build",
     "doctor_post",
     "fat_ban",
@@ -142,10 +140,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:5170ee1b2a732c8a5bdeb958",
-   "props": "sha256:5460b21ac89b1698a5c9d97c",
+   "props": "sha256:0930b2a5245330491cf26bc4",
    "rules": [
     "build",
-    "hospital",
     "build",
     "doctor_post",
     "fat_ban",
@@ -184,10 +181,9 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:9b58542e6a23106601c52ac7",
-   "props": "sha256:23b47adf598df3aea32da61a",
+   "props": "sha256:db952c0f5558cc308ae46edf",
    "rules": [
     "build",
-    "hospital",
     "doctor_post",
     "fat_ban",
     "soap",
@@ -224,11 +220,10 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:fee92265b36484aec3d97aa1",
-   "props": "sha256:4f4075b558c4279ef65e66b8",
+   "props": "sha256:d5fdec5b26fef0411b25566b",
    "rules": [
     "well",
     "build",
-    "hospital",
     "doctor_post",
     "fat_ban",
     "soap",
@@ -263,10 +258,9 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:0c3169c3ef44a6ea9fc9f4ea",
-   "props": "sha256:669a375d80a7b4dea2420404",
+   "props": "sha256:23a5902588aabe2756303515",
    "rules": [
     "build",
-    "hospital",
     "doctor_post",
     "fat_ban",
     "soap",
@@ -728,9 +722,10 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0d1996497f8165ca6c8b4707",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:e62ddf12697e6554f05e1545",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -745,10 +740,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",

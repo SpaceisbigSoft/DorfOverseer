@@ -25,9 +25,6 @@ PART = {
     "waterworks_magma_retry_ticks": 84 * 1200,   # (0.105.38 review) a refused magma workshop: tried again a season on
     "waterworks_later_retry_ticks": 3 * 1200,    # (0.105.38 review) a search cut short (its time budget): 3 days on
     "waterworks_retry_ticks": 28 * 1200,  # a work refused (no site, path blocked): tried again 4 weeks on
-    # (0.109 u3) the magma forge hall (brain/planner_magma_forge.py, lua/ai-waterworks-forge.lua): magma led to a hall of
-    # several shops from any pipe, volcano, pool or the sea; off: the one-pit magma workshop as before
-    "magma_forge_on": False, "magma_forge_shops_max": 6,
     "waterworks_moat_cooldown_ticks": 1200, "waterworks_magma_cooldown_ticks": 1200,
     "waterworks_irrigation_cooldown_ticks": 1200, "waterworks_pump_cooldown_ticks": 1200,
     "waterworks_check_cooldown_ticks": 3 * 1200,   # (0.105.0 review) a done work's leak check every 3 days
