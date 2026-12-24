@@ -43,7 +43,8 @@ def num(v):
 
 def failed(s, *names) -> bool:
     """Is one of these report sections missing or in error?"""
-    errors = _d(_d(s).get("_errors"))
+    s = _d(s)
+    errors = _d(s.get("_errors"))
     return any(n in errors or n not in s or not isinstance(s[n], (dict, list)) or "error" in s[n] for n in names)
 
 
@@ -162,8 +163,13 @@ def _per_head(s, what):
     if what == "drink":
         got = num(s["stocks"].get("drink"))
         return None if got is None else got / n
+    if num(s["stocks"].get("prepared_meals")) is None:
+        return None
     from planner_core import food_per_dwarf
-    return num(food_per_dwarf(s)) if any(num(s["stocks"].get(k)) is not None for k in ("prepared_meals", "plants")) else None
+    try:
+        return num(food_per_dwarf(s))
+    except (TypeError, ValueError):
+        return None                             # an odd count: not known
 
 
 def _backlog(s):

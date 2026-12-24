@@ -211,6 +211,7 @@ function prioritize_project(id, pri, dry_run)
     local p = find(data, id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
+    if is_ruler(p) then pri = 4 end       -- (0.109) the ruler's level: DF's ordinary priority at most, never before the fort's
     -- (0.105.30 live fixes) a channel level (a well's hole, dig_done 'open'):
     -- its tile is a floor to channel, which this (WALL tiles, 'd') can't raise
     -- and would turn into a plain dig; the brain no longer asks for wells
