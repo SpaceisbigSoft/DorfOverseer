@@ -183,7 +183,8 @@ def _message(sections) -> str:
 def council_message(charter, book, slice_, menu, decrees, cfg) -> str:
     """Keep the changing data separate so the caller can reuse FRONT verbatim."""
     book = _dict(book)
-    history = (row for row in _list(book.get("ledger")) if type(row) is dict)
+    ledger = book.get("ledger")                      # (the book's own list is a subclass: ruler_lease._Ledger)
+    history = (row for row in (ledger if isinstance(ledger, list) else []) if type(row) is dict)
     memory = {key: book[key] for key in ("agenda", "stance", "decrees", "wish") if key in book}
     return _message((
         ("CHARTER", [_dict(charter)]),
