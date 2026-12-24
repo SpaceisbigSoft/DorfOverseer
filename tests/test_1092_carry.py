@@ -191,7 +191,7 @@ def _():
     import scenario_defs as SD
     import scenario_orders as SO
     assert not set(F.SCENARIOS) & set(SO.SCENARIOS)
-    assert SD.SCENARIOS["first_place"]["rule"]["kind"] == "first" and SD.SCENARIOS["shop_front"]["rule"]["kind"] == "first_place"
+    assert SD.SCENARIOS["first_place"]["rule"]["kind"] == "first" and SD.SCENARIOS["shop_front"]["rule"]["kind"] == "shop_front"
 
 
 if __name__ == "__main__":

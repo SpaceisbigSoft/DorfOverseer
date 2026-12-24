@@ -264,8 +264,8 @@ ODDS = [{"id": 278, "race": "ELF", "name": "elves", "nearest_land": 22}, {"id": 
 
 
 def world(odds=ODDS):
-    import lupa
-    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
     to = lambda v: lua.table_from({k: to(x) for k, x in v.items()} if isinstance(v, dict) else [to(x) for x in v]) \
         if isinstance(v, (dict, list)) else v  # noqa: E731
     W = lua.execute(WORLD, (ROOT / "lua/ai-scenario-siege.lua").read_text(encoding="utf-8"), "", to(odds))
@@ -397,8 +397,8 @@ def _():
 @test("Lua: in_fort: an invader on the gate scan's map of the inside; not one outside, a wild beast, or with no map")
 def _():
     need_lua()
-    import lupa
-    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
     src = (ROOT / "lua/ai-threat-facts.lua").read_text(encoding="utf-8")
     body = src[src.index("function add_facts"):src.index("-- (r34b) A were by its curse")]
     f = lua.execute("""local body = ...

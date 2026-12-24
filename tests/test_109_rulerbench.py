@@ -89,7 +89,7 @@ for d in range(days):
 def slot(name, theirs=None, spend=False):
     """A slot's folder with the run's settings written as Slot.start_ai writes them."""
     import dfhack
-    with tempfile.TemporaryDirectory(prefix="dfai-rb-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="dfai-rb-", ignore_cleanup_errors=True) as tmp:
         tmp = Path(tmp)
         (tmp / "DF-AI-B").mkdir()
         cfg = tmp / "DF-AI-B" / "config.json"

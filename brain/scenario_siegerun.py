@@ -23,6 +23,8 @@ from __future__ import annotations
 
 from collections import Counter
 
+from util import is_int
+
 DAY = 1200
 
 SCENARIOS: dict[str, dict] = {
@@ -42,10 +44,6 @@ def _dict(v) -> dict:
     return v if isinstance(v, dict) else {}
 
 
-def _int(v) -> bool:
-    return isinstance(v, int) and not isinstance(v, bool)
-
-
 def _names(d) -> str:
     return ", ".join(f"{k} {n}" for k, n in sorted(_dict(d).items(), key=lambda x: (-x[1], x[0])))
 
@@ -53,7 +51,7 @@ def _names(d) -> str:
 def from_journal(rows: list[dict]) -> dict:
     """When the AI said there was a breach (its lines' own ticks)."""
     return {"breach_told": [r["tick"] for r in rows if r.get("kind") == "siege" and r.get("what") == "siege_breach"
-                            and _int(r.get("tick"))]}
+                            and is_int(r.get("tick"))]}
 
 
 def from_evidence(tr, evidence: dict) -> None:
@@ -75,14 +73,14 @@ def note(tr, f: dict) -> None:
                 at_war=t.get("at_war"), queued=t.get("queued"), size=t.get("size"))
     for k, what in (("army_at", "an army is on its way"), ("arrived", "invaders on the map"), ("siege_at", "DF calls it a siege"),
                     ("alarm_at", "the alarm stands")):
-        if _int(g.get(k)) and not _int(was.get(k)):
+        if is_int(g.get(k)) and not is_int(was.get(k)):
             tr.note(what, at=tr.day(g[k]))
     b, old = _dict(g.get("breach")), _dict(was.get("breach"))
     if b and not old:
         tr.note("BREACH: an invader inside", at=tr.day(b["tick"]), race=b.get("race"), role=b.get("role"),
                 gates_shut=b.get("shut"), x=b.get("x"), y=b.get("y"), z=b.get("z"))
     for k, what in (("ordered", "a squad is ordered on the invaders"), ("cleared", "no invader inside any more")):
-        if _int(b.get(k)) and not _int(old.get(k)):
+        if is_int(b.get(k)) and not is_int(old.get(k)):
             tr.note(what, at=tr.day(b[k]))
     if g["state"] != was.get("state") and g["state"] in ("over", "no_army"):
         tr.note({"over": "the siege is over", "no_army": "no army came"}[g["state"]])
@@ -98,24 +96,24 @@ def _siege(tr, rule: dict, final: bool):
     g = _dict(getattr(tr, "siege", None))
     if not g:
         return ("void", ["the siege's own facts could not be read after the staging"]) if final or tr.day() > 1 else None
-    if _int(g.get("errors")) and g["errors"] >= 20:
+    if is_int(g.get("errors")) and g["errors"] >= 20:
         return "void", [f"the look at the siege broke: {g.get('error')}"]
     tried = "; ".join(f"{t.get('name') or t.get('id')} ({t.get('race')}, {t.get('reach') or '?'} world tiles)" for t in _list(g.get("tried")))
     dead = Counter(str(d.get("cause") or "cause not read") for d in tr.deaths)
     told = f"{len(tr.deaths)} dead" + (f" ({_names(dead)})" if dead else "")
     had = len(_list(tr.base.get("citizens")))
     came = g.get("arrived")
-    if _int(came) and had and len(tr.deaths) * 100 > rule["lost_pct"] * had:
+    if is_int(came) and had and len(tr.deaths) * 100 > rule["lost_pct"] * had:
         return "fail", [f"the fort fell: {told} of {had}, {rule['lost_pct']} % allowed; {what_came(g)}"]
-    if not _int(came):
+    if not is_int(came):
         if g["state"] == "no_army":
             return "void", [f"DF sent no army: asked {tried}"]
         if final or tr.day() > rule["come_days"]:
             return "void", [f"no army reached the map in {tr.day():.0f} days: asked {tried}"
-                            + (" (one was on its way)" if _int(g.get("army_at")) else "")]
+                            + (" (one was on its way)" if is_int(g.get("army_at")) else "")]
         return None
     alarm = g.get("alarm_at")
-    if (not _int(alarm) or alarm > came + rule["alarm_days"] * DAY) and tr.now > came + rule["alarm_days"] * DAY:
+    if (not is_int(alarm) or alarm > came + rule["alarm_days"] * DAY) and tr.now > came + rule["alarm_days"] * DAY:
         return "fail", [f"no alarm within {rule['alarm_days']} day(s) of the first invader; {what_came(g)}"]
     b = _dict(g.get("breach"))
     if b:
@@ -123,7 +121,7 @@ def _siege(tr, rule: dict, final: bool):
         # (the AI's cycles and these looks are not in step: its line may stand a little before ours)
         if not any(t <= at + rule["seen_days"] * DAY for t in seen) and tr.now > at + (rule["seen_days"] + 1) * DAY:
             return "fail", [f"a breach on day {tr.day(at)} that the AI did not see within {rule['seen_days']} day(s); {told}"]
-        done = [b[k] for k in ("ordered", "cleared") if _int(b.get(k))]
+        done = [b[k] for k in ("ordered", "cleared") if is_int(b.get(k))]
         if (not done or min(done) > at + rule["answer_days"] * DAY) and tr.now > at + rule["answer_days"] * DAY:
             return "fail", [f"a breach on day {tr.day(at)} not answered within {rule['answer_days']} days: no squad ordered on them, "
                             f"and {g.get('inside')} still inside; {told}"]

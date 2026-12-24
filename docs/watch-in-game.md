@@ -13,14 +13,6 @@ The forts are A War-hold, B Monastery, C Merchant city, D Hermit hold, E Deep mi
 The quick way through this file: `python brain\seen.py` (from any DF-AI folder) writes each folder's `logs\seen-ledger.md` and a summary across them (`DF-AI\logs\seen-ledger-all.md`): every section, action and Rules switch since 0.105.32 as seen, refused (why), not yet met or in error, and this file's lines ticked where the reports and journals show them. Lines about how things look stay "needs eyes".
 
 
-## 0.109.2: visitors, great beasts, sieges
-
-- **Citizens-only places**: seen working 24 Dec (A, B, C, F: every tavern, temple and library shut to visitors and residents in all seasonal states from summer 251 on). Left: a fort that is not closed (Outsiders above -50) doing the same; the four were all War-holds at -80.
-- **A gate shut on a great beast's arrival**: built, never yet seen to shut one. Both titans of 24 Dec raised the alarm and armed the gates in the same look, but the gates stayed open, first for those outside, then for the squads going out (they killed both). The `arrival_watch` line now has `open_for`: civilians and soldiers waited for, and until when. Wanted: one with `gates` filled, with the squads staying in.
-- **`siege_odds`**: `settings.attacks` true and `blocked` no longer `attacks_off`.
-- **A breach**: the journal's `siege_breach` line while an invader is inside; it must never come for one standing outside or for a caged one.
-- **Scorecard, Outsiders**: "kinds of outsiders let stay, of 5" and "outsiders living here" in place of the two visitor lines.
-
 ## Layout option B: hallway-first floors
 
 New levels go along a 3-wide main hall on each floor (docs/building.md, "Hallway-first floors"). Tick each line once it is seen in a fort.
@@ -513,6 +505,14 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: visitors, great beasts, sieges
+
+- **Citizens-only places**: seen working 24 Dec (A, B, C, F: every tavern, temple and library shut to visitors and residents in all seasonal states from summer 251 on). Left: a fort that is not closed (Outsiders above -50) doing the same; the four were all War-holds at -80.
+- **A gate shut on a great beast's arrival**: built, never yet seen to shut one. Both titans of 24 Dec raised the alarm and armed the gates in the same look, but the gates stayed open, first for those outside, then for the squads going out (they killed both). The `arrival_watch` line now has `open_for`: civilians and soldiers waited for, and until when. Wanted: one with `gates` filled, with the squads staying in.
+- **`siege_odds`**: `settings.attacks` true and `blocked` no longer `attacks_off`.
+- **A breach**: the journal's `siege_breach` line while an invader is inside; it must never come for one standing outside or for a caged one.
+- **Scorecard, Outsiders**: "kinds of outsiders let stay, of 5" and "outsiders living here" in place of the two visitor lines.
 
 ## 0.109.2: the outside audits' last items
 - **Save first** (only with "Save the game before each new level" on, off by default). The log: "saving the game before digging a new level; it starts once the save is on the disk", then the level some cycles later; "no new save on the disk 10 minutes after" must not come with a running game (if it does: where the save went). The journal's `start_project` comes after the save's world.sav time.
