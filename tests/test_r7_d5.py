@@ -114,7 +114,7 @@ NAMES = {
     "_stuck_before", "_surface_entrances", "_traits", "_trap_rule", "_watchdog_notes", "_way_in_area",
     "_way_in_doing", "_way_in_rule", "_weapon_gaps", "_wings_rule", "_workshops_busy", "abs_tick", "agenda",
     "ai_gates_shut", "all_clear", "annotations", "ask_player", "brew_recipe", "brewable_counts",
-    "brief_timeout", "can_fight", "care_waiting", "cavern_wall_style", "cooldown_key", "crowded_thief",
+    "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting", "cavern_wall_style", "cooldown_key", "crowded_thief",
     "destroyer_gate_due", "effective_config", "emergency", "established", "factor", "few_alert_over",
     "few_near", "few_ordinary", "field", "food_per_dwarf", "fort_years", "free_stock", "game_day",
     "gate_exhausted", "gate_invaders", "gatehouse_asked", "gatehouse_wanted", "great_present", "growth_mode",
