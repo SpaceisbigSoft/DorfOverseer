@@ -19,13 +19,14 @@ the fort's quirks and the ruler's charter. Pure: no game access.
 
 from __future__ import annotations
 
+import fort_seed
 from util import as_dict as _d
 
 __all__ = ["CONFIG", "WANT", "want", "ask_filter"]
 
 CONFIG = {
     "stairsite_on": True,       # False: the first fit beside the wagon, as before
-    "stairsite_seed": 0,        # 0: each founding draws its own; else forts with the same number choose alike
+    "stairsite_seed": 0,        # 0: the fort's own seed (brain/fort_seed.py); else forts with the same number choose alike
 }
 # as lua/ai-builder-stairsite.lua SITE_WANT
 WANT = {"near": 1.5, "water": 1.0, "soil": 0.8, "trees": 0.5, "rock": 0.5, "deep": 1.2, "ore": 0.3, "room": 0.8,
@@ -100,5 +101,10 @@ def ask_filter(s, ctx, proposals, notes) -> None:
         ask = {"want": want(ctx.traits, quirks, ruler_charter.current(memory, cfg))}
         if cfg.get("stairsite_seed"):
             ask["seed"] = cfg["stairsite_seed"]
+        elif _d(getattr(memory, "culture", None)).get("seed"):
+            ask["seed"] = str(memory.culture["seed"])       # (a founding lost to a crash digs there again)
+            share = fort_seed.share(ask["seed"])
+            if share:
+                ask["share"] = share            # sisters begun together on one embark: none digs where another may
         p.action = dict(p.action, site=ask)
         p.reason += "; the place is chosen from the whole embark, by what this fort wants most"

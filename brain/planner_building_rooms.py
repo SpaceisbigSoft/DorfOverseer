@@ -363,6 +363,12 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     # level dug at 2 with the workshops, the well and the beds at 4); the dead unread: as before
     tombs_now = not yield_days or not dead_ or "error" in dead_ or bool(dead_.get("unburied") or dead_.get("ghosts"))
 
+    # (0.109) nothing before a cursed dwarf's walled cell still to be dug: at 1 beside them the tavern's 61
+    # tiles took the miners (the bench, 23 Dec: no cell dug in five days, 3 dead)
+    ww = _d(s.get("werewatch"))
+    vaults = (cursed and cfg.get("weres_dig_first_on") is not False and ww.get("on") is not False
+              and any(_d(r).get("phase") == "dig" for r in _l(ww.get("rows"))))
+
     def rush(p):
         """(0.107.3) Other levels that are urgent and still being dug."""
         return [q for q in open_ if q is not p and q.get("phase") == "dig" and yield_days
@@ -428,7 +434,8 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                          and bool((((s.get("threats") or {}).get("were") or {}).get("list"))))
                      or finish
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
-            pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
+            pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first \
+                and not vaults else 2
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri},
                                       f"{what}: {dug} of {total} tiles dug"
                                       + (f", none for {days} days" if days else "")

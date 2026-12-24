@@ -419,7 +419,7 @@ class Slots:
         out = [next(queues[k]) for k in (lane_(p) for p in base) if k != "upkeep"]
         if self.first:
             out = _so.first(out)
-            self.turn = self._longest([p for p in out if not _so.vital(p)])
+            self.turn = self._longest([p for p in out if not _so.vital(p) and not self._season(p)])
         self.calm.choose(self._held_last(proposals))
         return out + sorted(lanes.get("upkeep", []), key=lambda p: (-self._wait(p), prio(p)))
 
@@ -480,8 +480,11 @@ class Slots:
             return False
 
     def take(self, p, limit: int) -> None:
-        if self.calm:
-            self.calm.saw(p)
+        self._charge(p, limit)
+        if self.calm:            # after its slot: a new level is no reason against itself
+            self.calm.saw(p, str(self.key_of(p)))
+
+    def _charge(self, p, limit: int) -> None:
         if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
         key = str(self.key_of(p))

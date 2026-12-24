@@ -20,6 +20,7 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
+import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
 
@@ -88,6 +89,7 @@ SCENARIOS: dict[str, dict] = {
     **SR.SCENARIOS,
     **SRU.SCENARIOS,
     **SBE.SCENARIOS,
+    **SF.SCENARIOS,
 }
 
 
@@ -473,7 +475,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SF.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
@@ -489,7 +491,8 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     tr.more.told_order(tr, evidence.get("ordered") or [], "the AI ordered a squad on the insane")
     if evidence.get("ruler"):
         tr.more.ruler = evidence["ruler"]
-    if tr.rule["kind"] not in ("quiet", "grow", *SRU.KINDS) and not tr.staged and not tr.staged_reply.get("what"):
+    SF.from_evidence(tr.more, evidence)
+    if tr.rule["kind"] not in ("quiet", "grow", *SRU.KINDS, *SF.KINDS) and not tr.staged and not tr.staged_reply.get("what"):
         return "void", ["the danger was not placed"]
     # a danger of the game's own is told before the deaths it may have caused
     got = _quiet(tr, rule, final) if rule.get("own_danger_voids") and tr.others else None

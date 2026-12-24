@@ -212,7 +212,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
                  for p in ons)
     if ons and not urgent:
         from feature_part import call
-        urgent = bool(call("alarm", "new_great", "", s, memory, cfg))       # (0.107.3)
+        urgent = bool(call("alarm", "new_great", "", s, memory, cfg)        # (0.107.3)
+                      or call("alarm", "new_band", 0, s, memory, cfg))      # (0.109)
     # (0.106) its enemies known to be gone: the short hold
     off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
@@ -281,6 +282,9 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     ids = _reach_ids(s)
     if ids and siege_party(s, cfg, ids):
         return ""                                   # a siege that can walk in is no far lone enemy
+    from feature_part import call
+    if call("alarm", "new_band", 0, s, memory, cfg):
+        return ""                                   # (0.109) nor is a new band
     near = reach_near(s, cfg, ids) if ids else []
     big = reach_never_capped(s, cfg, ids) if ids else ""
     if near or big or enemy_within(s, _c(cfg, "reach_alarm_near_tiles")):

@@ -156,7 +156,7 @@ def _():
     from planner_muster import ready_n
     bare, armed = squad(1, 0, guarding=True), squad(2, 3, guarding=True)
     assert (ready_n(bare), ready_n(armed)) == (0, 3)
-    t = {9: gob(9)}
+    t = {9: gob(9, size=6000)}          # (a goblin as the bridge writes it: the 60,000 of gob() is ten of them)
     for squads, want in (([bare], []), ([bare, armed], [2])):
         p: list = []
         FEW.guards_in({}, CFG, squads, [9], t, set(), p)

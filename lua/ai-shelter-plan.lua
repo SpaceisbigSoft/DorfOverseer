@@ -818,7 +818,8 @@ local function walk_items(base, info)
     for _, t in ipairs(info.dangers or {}) do
         pcall(function()
             local k = grid_key_near(grid, t, 1)
-            if k and grid[k] >= INSIDE then
+            local okc, canopy = pcall(function() return reqscript('ai-gates').canopy_at(t.x, t.y, t.z) end)
+            if k and grid[k] >= INSIDE and not (okc and canopy) then      -- (0.109) under a tree: outside
                 table.insert(inside, {key = k, z = t.z})
                 table.insert(inside_keys, k)
                 table.insert(sources, k)
