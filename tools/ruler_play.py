@@ -16,7 +16,7 @@ make   runs the real cycle (ruler_loop, mode live) on saved reports with the cal
        model sees several forts together: not the live call to the letter). Run one of the two. The key
        (kinds, sources, what check_council needs) goes beside the folder, to <out>-key.json, never in it.
 score  <answers>/<model>/.../<id>/<any text file but prompt.md> (or .../<id>.md): every answer through
-       check_council / check_founding; table.md, scores.json, and judge/ with the choices under letters, for
+       check_council / check_founding; owner.md (the short table), table.md, scores.json, and judge/ with the choices under letters, for
        a blind judge (judge-key.json, beside the folder, says who wrote which).
 """
 
@@ -72,7 +72,7 @@ class Stage:
         self.cfg.update(ruler_mode="live", ruler_on=True)
         ruler_loop.CALLS = True
         self.sisters, self.call, self.args = {}, None, None
-        ruler_ask.refresh = lambda cfg, charter, tell: tell(True, dict(self.sisters))
+        ruler_ask.refresh = lambda cfg, charter, tell, *_more: tell(True, dict(self.sisters))
         ruler_ask.start = self._start
         for name in ("council_message", "founding_message"):
             setattr(ruler_turn, name, self._watch(getattr(ruler_turn, name)))
@@ -111,6 +111,9 @@ class Stage:
             L.reset()
             L.LIVE.update(run=L.run_of(s, m), needs=dict(needs or {}))
             planner.note_cycle(s, m)
+        broken = m.guard_fails.get("feature_ruler_note_cycle")
+        if broken:                          # the loader only counts a feature's crash: here it would look like "no council"
+            raise RuntimeError(f"{path}: the ruler's cycle failed: {broken['why']}")
         return {"call": self.call, "args": self.args, "s": s, "memory": m, "now": now, "waiting": L.LIVE["waiting"],
                 "needs": dict(L.LIVE["needs"])}
 
@@ -528,6 +531,28 @@ def table(key, results, sizes) -> str:
     return "\n".join(lines) + "\n"
 
 
+def owner_table(key, results) -> str:
+    """The few numbers the owner needs, the free scripted chooser beside the models."""
+    by_id, models = {c["id"]: c for c in key["cases"]}, sorted(results)
+    lines = ["| | " + " | ".join([*models, "free chooser"]) + " |", "|---|" + "---|" * (len(models) + 1)]
+
+    def row(name, test, kinds, free):
+        cells = [share([(by_id[i], r) for i, r in results[m].items() if by_id[i]["type"] in kinds], lambda x: x[1]["answer"] and test(*x))
+                 for m in models]
+        lines.append(f"| {name} | " + " | ".join([*cells, free(sum(c["type"] in kinds for c in by_id.values()))]) + " |")
+    council = ("plain", "stall", "healthy")
+    row("Usable answers", lambda c, r: True, (*council, "founding"), lambda n: "always")
+    row("First choice can begin at once", lambda c, r: not r["rows"] or r["rows"][0] in c["able"], council, lambda n: "always")
+    row("Dead projects given up", lambda c, r: r["closes"], ("stall",), lambda n: f"0/{n}")
+    row("Healthy projects left alone", lambda c, r: not r["closes"], ("healthy",), lambda n: f"{n}/{n}")
+    row("Chooses otherwise than the free chooser", lambda c, r: not r["script"], ("plain",), lambda n: "-")
+    lost = [f"- {m}: {what} {', '.join(ids)}" for m in models for what, ids in (
+        ("dead projects kept:", [i for i, r in results[m].items() if by_id[i]["type"] == "stall" and r["answer"] and not r["closes"]]),
+        ("healthy ones given up:", [i for i, r in results[m].items() if by_id[i]["type"] == "healthy" and r["answer"] and r["closes"]]),
+        ("no usable answer:", [i for i, r in results[m].items() if not r["answer"]])) if ids]
+    return "\n".join(lines + ([""] + lost if lost else [])) + "\n"
+
+
 JUDGE = """You are a careful judge of rulers for a Dwarf Fortress fort. Local scripts run the fort day by day;
 the ruler only chooses undertakings from a menu, may close one under way, and gives the fort a character.
 For each case you see what the ruler saw, then the choices of several rulers under letters. You are not
@@ -625,11 +650,13 @@ def score(a) -> None:
     if faults:
         text += "\nWhat the checks refused or cut\n\n" + "\n".join(faults[:80]) + "\n"
     (out / "table.md").write_text(text, encoding="utf-8")
+    short = owner_table(key, results)
+    (out / "owner.md").write_text(short, encoding="utf-8")
     (out / "scores.json").write_text(json.dumps(results, ensure_ascii=False, indent=1), encoding="utf-8")
     letters = judge_pack(key, results, out)
     out.with_name(out.name + "-judge-key.json").write_text(json.dumps(letters, indent=1), encoding="utf-8")
-    print(text)
-    print(f"{out}: table.md, scores.json, judge/ ({len(letters)} cases)")
+    print(short + "\n" + text)
+    print(f"{out}: owner.md, table.md, scores.json, judge/ ({len(letters)} cases)")
 
 
 def main() -> int:
