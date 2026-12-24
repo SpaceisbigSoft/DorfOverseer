@@ -873,7 +873,7 @@ def cmd_firsts(a) -> int:
         say(f"The late fort's save: {late}" + ("" if a.late_save else " (another: --late-save; the list: --saves)"))
     else:
         say("No late fort's save was found (--late-save PATH): only what the early one can show is played")
-    return one_slot(a, [n for n in scenario_firsts.GROUP if n in a.saves_of], subprocess.Popen)
+    return one_slot(a, list(scenario_firsts.GROUP), subprocess.Popen)
 
 
 def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = False) -> list[str]:
@@ -912,6 +912,9 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
         for i, name in enumerate(names):
             if stop.asked:
                 rows.append({"scenario": name, "outcome": "not run", "reasons": ["stopped by hand"], "deaths": None})
+                continue
+            if saves_of and name not in saves_of:            # (told, so the batch never reads as a whole one)
+                rows.append({"scenario": name, "outcome": "not run", "reasons": ["no late fort's save"], "deaths": None})
                 continue
             if cap:
                 left = cap - (clock() - began) / 60
