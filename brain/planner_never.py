@@ -32,7 +32,7 @@ code that enforces each):
                        adults below guard_min_soldiers (planner_military_squads)
   strategist_no_cheats no cheat-capable action from the strategist: units
                        made or called (call_migrants, test threats), the
-                       thirst reset (insane_water), raw Lua, probes, merchants
+                       thirst reset (insane_water, patient_water), raw Lua, probes, merchants
                        teleported or goods taken out of the game
   bridge_no_citizen    no bridge moved while the state shows one of the
                        fort's own on, beside or crossing it (0.105.128, R32 a:
@@ -55,6 +55,7 @@ GREAT_KINDS = {"Megabeast", "Titan", "ForgottenBeast", "SemiMegabeast"}
 CHEAT_ACTIONS = {
     "call_migrants",          # a migrant wave forced (DFHack's force Migrants): units made
     "insane_water",           # the insane's thirst and hunger timers set back
+    "patient_water",          # an unconscious patient's, the same
     "thirst_probe",           # a probe
     "free_caravan",           # merchants teleported to the map's edge or dismissed
     "clear_caravan_goods",    # goods taken out of the game

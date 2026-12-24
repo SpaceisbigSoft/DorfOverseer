@@ -372,6 +372,10 @@ def _patient_step(r: dict, s: dict, cfg: dict, ex: dict, b: dict, lad: dict) -> 
         needs = (f"{name} at {_where(r)} is {'dehydrated' if dehyd else 'thirsty'} in bed, can't stand to walk to a "
                  f"drink and the AI could not get water to them ({found}): a well or water zone the carriers reach, "
                  "a bucket, dwarves on the Orderlies work")
+    from planner_patient_water import words as cheat_words      # (0.109.1) lying unconscious: no carrier can help
+    cheat = cheat_words(s, cfg, uid)
+    if cheat:
+        return None, cheat, None
     tail = "; a well is placed this cycle" if "place_well" in ex["types"] else ""
     if (dehyd or no_gw) and can_get_up:
         why = "dehydrated" if dehyd else "no GiveWater job brings them water"

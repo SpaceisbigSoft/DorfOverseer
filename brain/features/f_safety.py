@@ -406,16 +406,24 @@ def hold_rule(s, ctx, proposals, notes) -> None:
                                   + ("on" if want else "off") + " as the setting has it", 2))
 
 
+def patient_rule(s, ctx, proposals, notes) -> None:
+    from planner_patient_water import rule
+    rule(s, _d(getattr(ctx, "cfg", None)), proposals, notes)
+
+
 FEATURE = {
     "name": "safety",
     "config": CONFIG,
-    "rules": [("safety", _strip), ("safety", hold_rule), ("filter", spare_rule)],
-    "classes": {"berserk_hold": "defence", "berserk_kill": "defence"},
-    "words": {"berserk_hold": "whoever goes berserk shut away", "berserk_kill": "the soldiers and a dwarf gone berserk"},
+    "rules": [("safety", _strip), ("safety", hold_rule), ("safety", patient_rule), ("filter", spare_rule)],
+    "classes": {"berserk_hold": "defence", "berserk_kill": "defence", "patient_water": "survival"},
+    "words": {"berserk_hold": "whoever goes berserk shut away", "berserk_kill": "the soldiers and a dwarf gone berserk",
+              "patient_water": "set an unconscious patient's thirst back through DFHack (nobody can give them water)"},
     "themes": {"berserk_hold": "the berserk kept from the others", "berserk_kill": "the berserk kept from the others"},
-    "limit_exempt": ["berserk_kill"],
+    "emergency": ["patient_water"],
+    "no_cooldown": ["patient_water"],
+    "limit_exempt": ["berserk_kill", "patient_water"],
     "note_cycle": note_cycle,
     "journal": journal,
     "off": hold_rule,         # safety_on False reaches the game's own look too
-    "sections": {"insane_spared": {}},
+    "sections": {"insane_spared": {}, "patient_water": {}},
 }

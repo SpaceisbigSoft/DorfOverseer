@@ -23,6 +23,7 @@ CONFIG = {
     "safety_hunters_on": True,        # (0.109) the squads the game has at a berserk dwarf left at him by the brain's shelter and post orders
     "safety_hold_on": False,          # (OFF: not used while berserk are killed; walls one in for life) ...by the game's own look, within ticks (lua/ai-feat-safety.lua mad_look)
     "safety_catatonic_on": False,     # (OFF: his choice to make, asked 23 Dec) insane_water for the catatonic too (planner_insane)
+    "safety_patient_water_on": True,  # (0.109.1, the owner's yes of 24 Dec) an unconscious patient near death of thirst: the timer set back through DFHack (planner_patient_water)
     "safety_ice_far_on": True,        # winter's traffic round the water up to 120 tiles off (planner_ice)
     "safety_stale_on": True,          # a report from another bridge version, a pulse too: nothing sent at all
     "safety_preset_retry_on": True,   # a refused preset is tried again (60 s, doubling, 30 min at most)

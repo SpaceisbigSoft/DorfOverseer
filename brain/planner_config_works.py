@@ -173,6 +173,11 @@ PART = {
     "insane_water_thirst": 40000,
     "insane_water_hunger": 65000,
     "insane_water_retry_ticks": 600,
+    # (0.109.1) the same for a citizen lying unconscious in a bed (switch safety_patient_water_on; the
+    # bridge never goes below its own 50000 / 65000): brain/planner_patient_water.py
+    "patient_water_thirst": 50000,
+    "patient_water_hunger": 65000,
+    "patient_water_retry_ticks": 600,
     # (0.105.40, 13e) world cleanup (brain/planner_cleanup.py), only past these
     # counts; while the game runs slowly each threshold is divided by
     # cleanup_slow_factor, and the item one grows with the items on the map
