@@ -726,10 +726,20 @@ function miners_on(want, till)
         till = math.max(till, tonumber(rec.till) or 0)
         if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
     else till = rec.till end
+    -- (0.109 clash) one drafted, hurt, cursed or no miner any more is let go here: marked, he does no other work
+    local keep, gone = {}, {}
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
-        have[id] = true
-        if u and miner_fit(u) and u.flags4.only_do_assigned_jobs then n = n + 1 end
+        if u and miner_fit(u) then
+            have[id] = true
+            table.insert(keep, id)
+            if u.flags4.only_do_assigned_jobs then n = n + 1 end
+        elseif u then table.insert(gone, u) end
+    end
+    if #keep < #ids then
+        for _, u in ipairs(gone) do assigned_only(u, false) end
+        ids = keep
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end
     end
     for _, u in ipairs(Ut.citizens(false, true)) do
         if n >= want then break end
@@ -760,7 +770,7 @@ function miners_back(all)
             end
             return false
         end)
-        if not ok or open then return end          -- (a level still being dug, or it can't be told: till then)
+        if not ok or open then miners_on(0) return end          -- (a level still being dug, or it can't be told: till then; those no miners any more go now)
     end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
