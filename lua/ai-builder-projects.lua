@@ -737,6 +737,33 @@ local function plain_rooms(kind, params)
     return (layouts.make(kind, params))
 end
 
+-- (0.109) Places Quickfort refused ("dry run disagreed: 133 of 134 tiles designatable"; A, 2 Dec: soap,
+-- cloth, butcher's and craft levels, 33 times in a night): the search chose the same one each time.
+-- Kept clear of for a season, the last 8.
+REFUSED_SITES_KEY = 'ai-overseer/refused_sites'
+REFUSED_SITES_TICKS = 100800
+
+function refused_sites(rows)
+    local out = {}
+    local ok, d = pcall(site_get, REFUSED_SITES_KEY)
+    local okt, now = pcall(now_tick)
+    if not ok or type(d) ~= 'table' or not okt then return out end
+    for _, e in ipairs(d) do
+        local t, a = type(e) == 'table' and tonumber(e.tick), type(e) == 'table' and e.area
+        if t and type(a) == 'table' and a.z and a.x1 and a.x2 and a.y1 and a.y2
+                and now >= t and now - t < REFUSED_SITES_TICKS then table.insert(out, rows and e or a) end
+    end
+    return out
+end
+
+function mark_refused_site(a)
+    if type(a) ~= 'table' or not a.z or not a.x1 then return end
+    local keep = refused_sites(true)
+    table.insert(keep, {tick = now_tick(), area = {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z}})
+    while #keep > 8 do table.remove(keep, 1) end
+    site_put(REFUSED_SITES_KEY, keep)
+end
+
 -- params: kind + layout params (rooms, room_size, tables, piles, shops).
 -- dry_run: find the site and check it with Quickfort, but change nothing.
 function start_project(params, now, dry_run)
@@ -830,6 +857,7 @@ function start_project(params, now, dry_run)
             end
         end
     end
+    for _, r in ipairs(refused_sites()) do table.insert(reserved, r) end
     -- (0.105.26) the area reserve holds on its own level only: B's stair
     -- column nobody reached was still offered at every other level. A stair
     -- a level was given up on as out of reach isn't used again, at any
@@ -921,6 +949,7 @@ function start_project(params, now, dry_run)
     local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
     if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
             or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
+        if not dry_run then pcall(mark_refused_site, site.area) end
         return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
             stat(dry, 'dig_designated'), expected)
             .. (type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(

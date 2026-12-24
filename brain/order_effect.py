@@ -16,6 +16,17 @@ Not judged: an order the AI cancelled itself (dropped when its cancel is
 answered ok), a recipe whose product the report doesn't count (PRODUCT), an
 order never read since it was placed with no product count then.
 
+(0.109, the inbox of 5 Dec) Two more ways to do nothing:
+  * furniture made and not one waiting building served (E: 3 weapon racks
+    ordered 15 times an hour, "waiting for 3" each time), mugs made and none
+    in the tavern (A: 0 of 10 goblets, 12 orders of 10 an hour): these orders
+    (WAIT_RULES) are judged by what waits for them, SETTLE_DAYS after they left
+    the list (the piece is carried and taken first). Their hold ends as soon
+    as what waits changes (a piece taken, another building asking);
+  * a product used up at once (blocks, cloth, leather) is no order that made
+    nothing: where its own input went down (INPUT) it is not booked.
+Off: upkeep_order_waits_on.
+
 Kept in Memory.repeat_book["order_effect"] (at most KEEP orders): {order id:
 {"k": attempt key, "r": recipe, "p": product count at placement, "at": tick}}.
 """
@@ -43,13 +54,29 @@ PRODUCT = {
     "cloth_rope": (("stocks", "chains"), 1),
     "yarn_rope": (("stocks", "chains"), 1),
     "silk_rope": (("stocks", "chains"), 1),
-    "weave_plant_cloth": (("stocks", "cloth"), 1),
-    "weave_yarn_cloth": (("stocks", "cloth"), 1),
-    "weave_silk_cloth": (("stocks", "cloth"), 1),
+    # (0.109) by its fibre: the fort's whole cloth rose with any other weaving
+    "weave_plant_cloth": (("supplies", "cloth_kinds", "plant"), 1),
+    "weave_yarn_cloth": (("supplies", "cloth_kinds", "yarn"), 1),
+    "weave_silk_cloth": (("supplies", "cloth_kinds", "silk"), 1),
+    "make_cheese": (("stocks", "cheese"), 1),
     "spin_thread": (("stocks", "thread"), 1),
     "tan_hide": (("stocks", "leather"), 1),
     "cut_gems": (("stocks", "cut_gems"), 1),
 }
+# (0.109) recipe -> its input's count: gone down, the order was worked, whatever became of the product
+INPUT = {
+    "weave_plant_cloth": ("supplies", "thread_kinds", "plant"),
+    "weave_yarn_cloth": ("supplies", "thread_kinds", "yarn"),
+    "weave_silk_cloth": ("supplies", "thread_kinds", "silk"),
+    "make_cheese": ("supplies", "milk"),
+    "tan_hide": ("supplies", "hides"),
+    "cut_gems": ("stocks", "rough_gems"),
+    "stone_blocks": ("stocks", "boulders"),
+}
+WAIT_RULES = ("furniture", "planned_parts", "tavern")
+SETTLE_DAYS = 2          # an order's pieces are carried and taken before it is judged
+HELD_BOOK = "order_waits"      # {attempt key: {"r": rule, "c": recipe, "w": what waited}} of the orders booked "none"
+WAIT_WHY = "the order was done and what waited for it still waits"
 WHY = "the order left the list and no {what} came of it (its jobs cancelled?)"
 WHY_OF = {"shear_creature": "the order left the list and no animal was shorn (its jobs cancelled?)"}
 
@@ -65,12 +92,68 @@ def product_count(state: dict, recipe) -> int | None:
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
+def _count(state, path) -> int | None:
+    v = state
+    for k in path or ():
+        v = _d(v).get(k)
+    return v if path and isinstance(v, int) and not isinstance(v, bool) else None
+
+
+def _switched(cfg) -> bool:
+    from planner_upkeep import cfg_of
+    return bool(cfg_of(cfg, "upkeep_order_waits_on"))
+
+
+def _things(recipe) -> tuple:
+    """(the project report's kind, buildingplan's word) a furniture recipe serves, stone, wood or metal."""
+    from planner_building_stores import FURNITURE_RECIPES, METAL_FURNITURE, PLANNED_RECIPES, WOODEN_FURNITURE
+    same = {recipe} | {k for m in (METAL_FURNITURE, WOODEN_FURNITURE) for k, v in m.items() if v == recipe}
+    kind = next((k for k, v in FURNITURE_RECIPES.items() if v in same), None)
+    word = next((k for k, (r, _all) in PLANNED_RECIPES.items() if r in same), None)
+    return kind, word
+
+
+def waiting_for(state: dict, rule, recipe) -> dict | None:
+    """What waits for this order's product: {project, building or tavern: how many}
+    (None: not one of WAIT_RULES, or the report doesn't say)."""
+    if rule not in WAIT_RULES:
+        return None
+    errors = _d(state.get("_errors"))
+    if rule == "tavern":
+        from planner_core import _location, _location_short
+        tav = None if "locations" in errors else _location(state, "INN_TAVERN")
+        got = _location_short(tav, ("goblets",)).get("goblets") if tav is not None else None
+        return {"tavern": got[1] - got[0]} if got else ({} if tav is not None else None)
+    if "projects" in errors or "planned" in errors:
+        return None
+    from planner_building_stores import planned_wants
+    kind, word = _things(recipe)
+    if kind is None:
+        return None                     # mechanisms, blocks, buckets, hatches: the gates and wells ask the same order
+    out = {}
+    for p in _l(_d(state.get("projects")).get("open")):
+        n = _d(_d(_d(p).get("furnish")).get("waiting")).get(kind)
+        if isinstance(n, int) and n > 0:
+            out[f"p{p.get('id')}"] = n
+    if word:
+        for b in _l(_d(state.get("planned")).get("list")):
+            n = planned_wants({"planned": {"list": [b]}}).get(word)
+            if n:
+                out[f"b{b.get('id')}"] = n
+    return out
+
+
+def _served(before: dict, after: dict) -> bool:
+    """Something that waited then no longer does, or for less."""
+    return any(int(after.get(k) or 0) < n for k, n in before.items())
+
+
 def _book(memory) -> dict:
     from planner_backoff import repeat_book
     return repeat_book(memory, BOOK)
 
 
-def note_placed(p, r, memory, state, now) -> None:
+def note_placed(p, r, memory, state, now, cfg=None) -> None:
     """record()'s hook: an AI work order placed (its id from the answer), or
     an order the AI cancelled (not judged)."""
     a = _d(getattr(p, "action", None))
@@ -82,30 +165,43 @@ def note_placed(p, r, memory, state, now) -> None:
         return
     oid = r.get("order_id")
     recipe = a.get("recipe")
-    if a.get("type") != "work_order" or not isinstance(oid, int) or isinstance(oid, bool) or recipe not in PRODUCT:
-        return
-    have = product_count(state, recipe)
-    if have is None:
+    if a.get("type") != "work_order" or not isinstance(oid, int) or isinstance(oid, bool):
         return
     from planner_attempts import attempt_key
+    rule = getattr(p, "rule", None)
+    waits = waiting_for(state, rule, recipe) if _switched(cfg) else None
+    if waits:
+        e = {"k": attempt_key(p), "r": str(recipe), "u": rule, "w": waits, "at": now}
+    else:
+        have = product_count(state, recipe)
+        if have is None:
+            return
+        e = {"k": attempt_key(p), "r": str(recipe), "p": have, "at": now}
+        used = _count(state, INPUT.get(str(recipe)))
+        if used is not None:
+            e["i"] = used
     book = _book(memory)
-    book[str(oid)] = {"k": attempt_key(p), "r": str(recipe), "p": have, "at": now}
+    book[str(oid)] = e
     for k in sorted(book, key=lambda k: int(_d(book[k]).get("at") or 0))[:-KEEP]:
         book.pop(k, None)
 
 
-def note_orders(state: dict, memory, now) -> list:
+def note_orders(state: dict, memory, now, cfg=None) -> list:
     """A fresh report (its orders read): each booked order gone from the list
     whose product did not move the right way is booked "none" in the attempt
     ledger. Returns notes (none: the ledger says its own held line)."""
     if memory is None or not isinstance(now, int) or not isinstance(state.get("orders"), list):
         return []
+    _let_go(state, memory, cfg)
     book = _book(memory)
     if not book:
         return []
     live = {str(o.get("id")) for o in _l(state.get("orders")) if isinstance(o, dict) and o.get("id") is not None}
     from planner_attempts import record_no_effect
     for oid in [k for k in list(book) if k not in live]:
+        if isinstance(_d(book.get(oid)).get("w"), dict):
+            _judge_waits(state, memory, now, cfg, book, oid)
+            continue
         e = _d(book.pop(oid, None))
         at = e.get("at")
         if not isinstance(at, int) or at > now:
@@ -116,7 +212,56 @@ def note_orders(state: dict, memory, now) -> list:
         sign = PRODUCT.get(str(e.get("r")), ((), 1))[1]
         if (have - before) * sign > 0:
             continue                                    # it made something
+        used = _count(state, INPUT.get(str(e.get("r"))))
+        if used is not None and isinstance(e.get("i"), int) and used < e["i"]:
+            continue                                    # (0.109) worked, and its product used already
         what = str(e.get("r")).replace("_", " ")
         why = WHY_OF.get(str(e.get("r"))) or WHY.format(what=what)
         record_no_effect(memory, str(e.get("k")), now, state, why=why)
     return []
+
+
+def _judge_waits(state, memory, now, cfg, book, oid) -> None:
+    """An order of WAIT_RULES gone from the list: SETTLE_DAYS later, did anything get its piece?"""
+    from planner_core_base import TICKS_PER_DAY
+    e = book[oid]
+    gone, at = e.get("g"), e.get("at")
+    if not isinstance(at, int) or at > now or not _switched(cfg):
+        book.pop(oid, None)                             # an older save, or switched off
+        return
+    if not isinstance(gone, int) or gone > now:
+        e["g"] = now
+        return
+    if now - gone < SETTLE_DAYS * TICKS_PER_DAY:
+        return
+    after = waiting_for(state, e.get("u"), e.get("r"))
+    if after is None:
+        return                                          # not told this cycle
+    book.pop(oid, None)
+    if _served(e["w"], after):
+        return
+    from planner_attempts import record_no_effect
+    from planner_backoff import repeat_book
+    record_no_effect(memory, str(e.get("k")), now, state, why=WAIT_WHY)
+    held = repeat_book(memory, HELD_BOOK)
+    held.pop(str(e.get("k")), None)
+    held[str(e.get("k"))] = {"r": e.get("u"), "c": e.get("r"), "w": after}
+    for k in list(held)[:-KEEP]:
+        del held[k]
+
+
+def _let_go(state, memory, cfg) -> None:
+    """What waited has changed since the order was booked "none" (a piece taken, a new
+    building asking): the ledger's record of it goes, its hold and its streak with it."""
+    from planner_backoff import repeat_book
+    held = repeat_book(memory, HELD_BOOK)
+    if not held:
+        return
+    from planner_attempts import ledger_book
+    for k in list(held):
+        e = _d(held[k])
+        now_ = waiting_for(state, e.get("r"), e.get("c")) if _switched(cfg) else {}
+        if now_ is not None and now_ != e.get("w"):
+            del held[k]
+            if _d(ledger_book(memory).get(k)).get("o") in ("none", "ok"):
+                ledger_book(memory).pop(k, None)

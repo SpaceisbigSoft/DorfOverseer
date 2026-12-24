@@ -479,6 +479,34 @@ def _():
         qf.apply_blueprint = real
 
 
+@test("(0.109) a site Quickfort refuses a tile of is not chosen again: the next ask goes elsewhere")
+def _():
+    qf = LUA.globals().reqscript("quickfort")
+    real = qf.apply_blueprint
+    # A, 2 Dec: "133 of 134 tiles designatable", the same site 33 times in a night
+    first = B.start_project(LUA.table_from({"kind": "bedrooms", "rooms": 4, "room_size": 3}),
+                            LUA.table_from({"year": 148, "tick": 100}), True)
+    assert first.ok, first.error
+    ar, bad = first.area, (first.area.z, first.anchor.x, first.anchor.y)
+    qf.apply_blueprint = LUA.eval("""function(real, z, x, y) return function(p)
+        local s = real(p)
+        for dz in pairs(p.data) do
+          if dz + p.pos.z == z and p.pos.x == x and p.pos.y == y and s.dig_designated then
+            s.dig_designated.value = s.dig_designated.value - 1
+          end
+        end
+        return s end end""")(real, *bad)
+    try:
+        r = start(kind="bedrooms", rooms=4, room_size=3)
+        assert not r.ok and "dry run disagreed" in r.error, (r.ok, r.error)
+        kept = list(B.refused_sites().values())
+        assert len(kept) == 1 and (kept[0].z, kept[0].x1, kept[0].y2) == (ar.z, ar.x1, ar.y2), kept
+        r = start(kind="bedrooms", rooms=4, room_size=3)
+        assert r.ok and (r.z, r.anchor.x, r.anchor.y) != bad, (r.ok, r.error)
+    finally:
+        qf.apply_blueprint = real
+
+
 @test("progress and cancel use the cells saved with the project, not a regenerated layout")
 def _():
     r = start(kind="bedrooms", rooms=4, room_size=3)
