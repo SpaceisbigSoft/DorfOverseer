@@ -412,7 +412,8 @@ FEATURE = {
     name = 'siege',
     actions = {siege_lane = act},
     dry_ok = {'siege_lane'},
-    sections = {siege_lane = function() return report() end},
-    on_load = function() LAST = nil end,
+    sections = {siege_lane = function() return report() end,
+                siege_odds = function() return reqscript('ai-siege-odds').report() end},   -- can a siege come here at all
+    on_load = function() LAST = nil; pcall(function() reqscript('ai-siege-odds').forget() end) end,
     on_unload = function() LAST = nil end,
 }
