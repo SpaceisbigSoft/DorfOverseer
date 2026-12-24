@@ -163,7 +163,7 @@ end
 -- --- the survey (a coroutine: `read` stops it when its slice is spent) ----------------------
 
 -- Distances over the grid from the nodes in `from`; cost(a, b, step) nil: no way.
-local function spread(nodes, from, cost, pause)
+local function spread(nodes, from, cost, pause, name)       -- name: {node = word}, handed on
     local dist, queue, head, tail = {}, {}, 1, 0
     for _, n in ipairs(from) do dist[n] = 0; tail = tail + 1; queue[tail] = n end
     local waiting = {}
@@ -178,6 +178,7 @@ local function spread(nodes, from, cost, pause)
             local c = b and cost(a, b, i % 2 == 1 and SITE_STEP or SITE_STEP * 1.4)
             if c and dist[a] + c < (dist[b] or math.huge) - 0.01 then
                 dist[b] = dist[a] + c
+                if name then name[b] = name[a] end
                 if not waiting[b] then waiting[b] = true; tail = tail + 1; queue[tail] = b end
             end
         end
@@ -237,7 +238,7 @@ local function look_close(s, read)
             local t = not spot and read(x, y, s.z) or nil
             if t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
                     and (t.outside or canopy_ground(x, y, s.z, t)) and s.reached(x, y, s.z) then
-                local col, w = found_column(x, y, s.z)
+                local col, w = found_column(x, y, s.z, read)
                 if col and col.rock then spot = {x = x, y = y, rock = col.rock}
                 else why = why or w or 'no rock near the surface' end
             end
@@ -308,6 +309,10 @@ local function survey_sites(job, read, pause)
                 g.i, g.j, g.x, g.y = i, j, x, y
                 nodes[i * 1000 + j] = g
                 table.insert(list, g)
+                -- (review 2) a brook 3 wide runs between two nodes: the tile halfway to the next looked at too
+                local b = (g.k == 'water' or g.k == 'brook') and g
+                    or ground_at(x + SITE_STEP // 2, y + SITE_STEP // 2, last, read)
+                if b and (b.k == 'water' or b.k == 'brook') and b.name ~= 'salt water' then g.wet = b.name end
             end
         end
     end
@@ -319,7 +324,7 @@ local function survey_sites(job, read, pause)
     if not start then return nil, 'no open ground was found' end
     local wet, edge = {}, {}
     for _, n in ipairs(list) do
-        if (n.k == 'water' or n.k == 'brook') and n.name ~= 'salt water' then table.insert(wet, n) end
+        if n.wet then table.insert(wet, n) end
         if (n.i == 0 or n.j == 0 or n.i == ni or n.j == nj) and n.k == 'floor' then table.insert(edge, n) end
     end
     local blocked = {water = true, magma = true, other = true}
@@ -333,8 +338,8 @@ local function survey_sites(job, read, pause)
     end, pause)
     local water, kind = {}, {}
     if #wet > 0 then
-        for _, n in ipairs(wet) do kind[n] = n.name end
-        water = spread(nodes, wet, function(a, b, step) return step end, pause)
+        for _, n in ipairs(wet) do kind[n] = n.wet end
+        water = spread(nodes, wet, function(a, b, step) return step end, pause, kind)
     end
     local reached = walkers()
     -- 2. the squares' best nodes
@@ -345,7 +350,7 @@ local function survey_sites(job, read, pause)
         local e = math.min(n.x, n.y, mw - 1 - n.x, mh - 1 - n.y)
         if n.k == 'floor' and e >= margin and walk[n] and walk[n] <= SITE_WALK_MAX then
             local s = {x = n.x, y = n.y, z = n.z, walk = walk[n], road = road[n], edge = e, water = water[n],
-                       any_water = #wet > 0, earth = EARTH[n.mat] or nil, open = 0, reached = reached}
+                       any_water = #wet > 0, water_kind = kind[n], earth = EARTH[n.mat] or nil, open = 0, reached = reached}
             local around = 0
             for di = -4, 4 do
                 for dj = -4, 4 do
@@ -353,10 +358,6 @@ local function survey_sites(job, read, pause)
                     if m then
                         around = around + 1
                         if m.k == 'tree' then s.trees = (s.trees or 0) + 1 end
-                        if (m.k == 'water' or m.k == 'brook') and m.name ~= 'salt water' then
-                            local d = math.max(math.abs(di), math.abs(dj))
-                            if d < (s.wet_at or 99) then s.wet_at, s.water_kind = d, m.name end
-                        end
                     end
                 end
             end
@@ -538,6 +539,16 @@ local function seed_record()
     return ok and type(r) == 'table' and math.tointeger(tonumber(r.seed)) and r or nil
 end
 
+-- {[x * 100000 + y] = true}: the sites given up
+function site_bans()
+    local rec, out = seed_record(), {}
+    for _, b in ipairs(rec and type(rec.banned) == 'table' and rec.banned or {}) do
+        local k = math.tointeger(tonumber(b))
+        if k then out[k] = true end
+    end
+    return out
+end
+
 -- The first stair's site: site, or nil and why; third value true while the survey is going on.
 -- ask: {want = {..}, seed = a number or word (else drawn once a founding)}
 function stair_site(ask, dry_run)
@@ -566,11 +577,11 @@ function stair_site(ask, dry_run)
         return nil, ('the land is being looked over for the first staircase (%d tiles read)'):format(job.reads), true
     end
     if job.err then return nil, 'the survey of the land failed: ' .. job.err end
-    local r, banned = job.result, rec and type(rec.banned) == 'table' and rec.banned or {}
+    local r, banned = job.result, site_bans()
+    job.site = nil
     local reached = walkers()
     for i, s in ipairs(r.order) do
-        local out = not reached(s.x, s.y, s.z)
-        for _, b in ipairs(banned) do if b == s.x * 100000 + s.y then out = true end end
+        local out = banned[s.x * 100000 + s.y] or not reached(s.x, s.y, s.z)
         -- (the survey is seconds old: the ground looked at again)
         local t = tile_info(s.x, s.y, s.z)
         local col = not out and t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
@@ -594,6 +605,8 @@ end
 -- A site that turned out not to work (the game would not designate it, nobody can get there):
 -- the next one is taken instead.
 function site_ban(x, y)
+    local s = SITE_JOB and SITE_JOB.site
+    if s and s.x == x and s.y == y then SITE_JOB.site = nil end
     local rec = seed_record()
     if not rec then return end
     rec.banned = type(rec.banned) == 'table' and rec.banned or {}
@@ -603,7 +616,7 @@ end
 
 function stair_facts()
     local ok, f = pcall(dfhack.persistent.getSiteData, FOUNDED_KEY, nil)
-    if ok and type(f) == 'table' and type(f.site) == 'table' then return f.site end
+    if ok and type(f) == 'table' and tonumber(f.x) then return type(f.site) == 'table' and f.site or nil end
     local j = SITE_JOB
     return j and j.map == map_key() and j.site and j.site.facts or nil
 end

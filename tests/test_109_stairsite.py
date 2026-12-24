@@ -347,7 +347,40 @@ def _():
     world("coast")
     B.found_fort(True, False, ask(3))
     near = [s for s in B.SITE_JOB.result.order.values() if s.x < 45]
-    assert near and all(s.water_kind != "salt water" for s in near), [(s.x, s.water, s.water_kind) for s in near]
+    assert near and all(s.water_kind == "brook" for s in near), [(s.x, s.water, s.water_kind) for s in near]
+
+
+@test("(review 2) the search by the wagon never takes a banned site again, and the report never shows a failed site")
+def _():
+    world("hills")
+    B.found_fort(False, False, ask(3))
+    W.persist["ai-overseer/founded"] = None
+    for t in W.tiles.values():
+        t.designated = False
+    near = B.found_site()
+    B.site_ban(near.x, near.y)
+    again = B.found_site()
+    assert (again.x, again.y) != (near.x, near.y)
+    s = B.SITE_JOB.site
+    assert B.stair_facts() is not None
+    B.site_ban(s.x, s.y)                                     # the game would not dig it
+    assert B.stair_facts() is None
+    B.found_fort(True, False, ask(3))                       # the survey's next pick, a dry run
+    W.persist["ai-overseer/founded"] = table({"x": again.x, "y": again.y, "z": again.z})      # founded by the wagon
+    assert B.stair_facts() is None, "another place's facts"
+
+
+@test("(review 2) the columns are read inside the frame's budget too")
+def _():
+    world("hills")
+    B.SITE_JOB, seen = None, LUA.eval("{n = 0}")
+    LUA.eval("function(B, seen) local f = B.found_column; B.found_column = function(x, y, z, read) "
+             "if read then seen.n = seen.n + 1 end return f(x, y, z, read) end; seen.was = f end")(B, seen)
+    try:
+        B.found_fort(True, False, ask(3))
+        assert seen.n > 60, seen.n
+    finally:
+        B.found_column = seen.was
 
 
 @test("the brain: the founding asks with the fort's wants, goes on asking while the land is looked over, off = as before")
