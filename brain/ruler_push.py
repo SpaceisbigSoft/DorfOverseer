@@ -1,0 +1,306 @@
+"""What the ruler's choice sends (0.109): the steps of a lease, a stance's use of a free slot,
+and the small decrees.
+
+    push(s, memory, lease, cfg, proposals, stance) -> [Proposal]   rule "ruler", none in danger
+    decree_step(decree, s, cfg) -> Proposal | None
+    dispatched(action, reply, memory, now, book) -> bool            after each answer of the game
+    stance_traits(s, stance, cfg) -> traits | None                  a season's slider bundle
+
+A step comes from one of two places:
+  * the lease's own work (a hall started in the ruler's place, an order of bolts...);
+  * a step the fort's own rule proposed this cycle and that will find no slot: the same action under
+    the ruler's name (`copy_of`). It goes only when the action limit is all that held the fort's own
+    (ruler_place.full), so no cooldown, claim or shortage is stepped over.
+Call push() after every rule and filter of the plan (the features' "filter" stage) and append what it
+gives: the fort's own proposals are then the very same with a lease as without.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from ruler_facts import RULER_CONFIG, failed, gear, hospital_short, num, population, shops_coming, value
+from ruler_place import RULE, TYPES, danger, on, own_project, side
+
+__all__ = ["push", "decree_step", "dispatched", "stance_traits", "STANCE_BUNDLES", "COPIES", "can_begin"]
+
+DAY = 1200
+PRIORITY = 9
+BOLTS = ("metal_bolts", "wooden_bolts", "bone_bolts")
+# lease kind -> (the fort's rules, the recipes) whose waiting steps are the lease's work too
+COPIES = {
+    "bolts": (("arms",), BOLTS),
+    "stores": (("hospital", "soap", "soap_rush", "cloth"), None),
+    "suits": (("arms", "arms_kit"), ("metal_mail_shirt",)),
+}
+# A season's stance: sliders moved (points, on top of the fort's own; never a meals, drink or squad
+# number) and whose waiting steps the ruler's slot goes to while no lease uses it. Arm and grow are
+# sliders too when ruler_stance_sliders is on; build and craft only steer the slot (their sliders change nothing: docs/ruler-catalog.md);
+# comfort works through rooms and halls, never through smaller squads or food.
+STANCE_BUNDLES = {
+    "build": {"sliders": {}, "rules": ("noble_value", "polish", "grandeur", "location_value", "construct_blocks")},
+    "arm": {"sliders": {"militarism": 60, "fortification": 40}, "rules": ("arms", "arms_kit", "bolts", "quivers")},
+    "craft": {"sliders": {}, "rules": ("gem_cutting", "gems", "encrust", "crafts", "needs_trinkets", "trinket_orders",
+                                       "needs_finery", "export", "glass", "alloy", "instrument_orders")},
+    "comfort": {"sliders": {}, "rules": ("homes_furnish", "homes_furniture", "furniture", "noble_rooms", "comfort",
+                                         "noble_value", "cups_home")},
+    "grow": {"sliders": {"growth": 80, "agriculture": 60}, "rules": ("homes_furniture", "furniture", "bags", "containers")},
+}
+SLIDER_MAX = 200
+
+
+def _proposal(action, reason, copy_of=None):
+    from planner_core import Proposal
+    p = Proposal("ruler", dict(action, ruler=True), str(reason)[:300], PRIORITY)      # never an order of the day's count
+    if copy_of:
+        p.copy_of = copy_of
+    return p
+
+
+def _copies(proposals, rules, recipes=None) -> list:
+    out = []
+    for p in _l(proposals):
+        a = _d(getattr(p, "action", None))
+        if getattr(p, "rule", None) not in rules or a.get("type") not in TYPES or a["type"] == "start_project":
+            continue
+        if recipes is None or a.get("recipe") in recipes:
+            out.append(_proposal(a, p.reason, p.rule))
+    return out
+
+
+# --- the halls ----------------------------------------------------------------------------
+
+def _hall_action(s, lease) -> dict | None:
+    kind, params = lease.get("kind"), _d(lease.get("params"))
+
+    def pick(key, allowed, default):
+        v = params.get(key)
+        return v if type(v) is type(default) and v in allowed else default
+    if kind == "temple":
+        a = {"kind": "temple", "size": pick("size", ("shrine", "grand"), "shrine")}
+        hf = num(_d(_d(s.get("needs")).get("deity_ids")).get(params.get("god")))
+        return dict(a, deity_hf=int(hf)) if hf is not None else a
+    if kind == "jail":
+        return {"kind": "jail", "cells": pick("cells", (2, 3, 4), 3)}
+    if kind == "archery":
+        return {"kind": "archery", "lanes": pick("lanes", (1, 2, 3), 2), "length": 12}
+    if kind == "library":
+        return {"kind": "library", "bookcases": pick("bookcases", (6, 10), 6)}
+    if kind == "tavern":
+        return {"kind": "tavern", "tables": pick("tables", (8, 12, 16), 8)}
+    if kind == "dining":
+        return {"kind": "dining", "tables": pick("tables", (20, 30, 40), 20)}
+    if kind == "bedrooms":
+        short = value(s, "adults_roomless")
+        if not short:
+            return None
+        from planner_building import room_size
+        return {"kind": "bedrooms", "rooms": int(max(4, min(24, short + 2))),
+                "room_size": room_size(_d(_d(s.get("settings")).get("traits")))}
+    if kind == "craft":
+        shop = str(lease.get("measure") or "").partition("shop:")[2]
+        return {"kind": "workshops", "shops": [shop]} if shop else None
+    return None
+
+
+def _dress(p, s, memory, cfg) -> None:
+    """The fort's look and district for the new hall, as every other rule's level gets them in plan()."""
+    from digest import _d as d
+    traits, n = d(d(s.get("settings")).get("traits")), population(s) or 1
+    mine = [p]
+    from planner_building import customs_pass
+    from planner_descent import deep_pass
+    from planner_guided import guided_pass
+    from planner_industry import _deep_surface_filter
+    for fn, args in ((customs_pass, (mine, memory, traits, n)), (deep_pass, (mine, s, memory, cfg, n)),
+                     (guided_pass, (mine, s, memory, traits, cfg)), (_deep_surface_filter, (s, traits, memory, mine, []))):
+        try:
+            fn(*args)
+        except Exception:  # noqa: BLE001  (a detail of the look: the plain hall, then)
+            continue
+
+
+def _start_hall(s, memory, lease, cfg, now) -> list:
+    if own_project(s) or failed(s, "projects") or not isinstance(s["projects"].get("open"), list) or s.get("fps_low"):
+        return []
+    kind = lease.get("kind")
+    if (str(lease.get("measure")).partition("shop:")[2] in shops_coming(s) if kind == "craft" else
+            kind != "bedrooms" and any(_d(p).get("kind") == kind for p in s["projects"]["open"])):
+        return []                               # the fort builds one itself
+    last = _d(_d(side(memory).get("starts")).get(str(lease.get("id"))))
+    gap = num(_d(cfg).get("ruler_restart_days"))
+    gap = (RULER_CONFIG["ruler_restart_days"] if gap is None else gap) * DAY
+    if type(last.get("at")) is int and 0 <= now - last["at"] < gap:
+        return []                               # begun: the report shows it soon
+    a = _hall_action(s, lease)
+    if a is None:
+        return []
+    from planner_core import level_refused
+    if level_refused(s, a["kind"]):
+        return []
+    p = _proposal(dict({"type": "start_project"}, **a), f"the ruler's work, {lease.get('name') or lease.get('title')}: "
+                  f"{lease.get('why') or 'as the council chose'}")
+    _dress(p, s, memory, cfg)
+    p.action["ruler"] = True
+    return [p]
+
+
+# --- the orders ---------------------------------------------------------------------------
+
+def _bolts(s, memory, lease, cfg) -> list:
+    from planner_bolts import bolts_order
+    from planner_core import _has_shop, is_ranged
+    g, found = gear(s), []
+    if failed(s, "military", "stocks", "buildings", "orders") or num(g.get("bolts")) is None:
+        return []
+    members = sum(int(num(q.get("members")) or 0) for q in _l(s["military"].get("squads"))
+                  if isinstance(q, dict) and is_ranged(q))
+    wood = int(num(s["stocks"].get("wood")) or 0) - 10            # (the last logs are the beds' and the moods')
+    bolts_order(s, g, cfg, found, memory, max(1, members), int(lease["target"]), _has_shop(s["buildings"], "Bowyers"),
+                max(0, wood))
+    return [_proposal(p.action, f"the ruler's bolts: {p.reason}") for p in found
+            if p.action.get("type") == "work_order"][:1]
+
+
+STORE_RECIPES = {"splints": "wooden_splint", "crutches": "wooden_crutch", "buckets": "wooden_bucket"}
+
+
+def _stores(s, _memory, _lease, _cfg) -> list:
+    """Wooden things only: thread, cloth and soap have chains of their own (the fort's rules, copied)."""
+    from planner_core import _has_shop, queued
+    if failed(s, "stocks", "buildings", "orders") or not _has_shop(s["buildings"], "Carpenters"):
+        return []
+    for kind, (have, want) in sorted((hospital_short(s) or {}).items()):
+        recipe, n = STORE_RECIPES.get(kind), min(5, want - have)
+        if recipe and n > 0 and not queued(s, {recipe}) and (num(s["stocks"].get("wood")) or 0) >= n + 10:
+            return [_proposal({"type": "work_order", "recipe": recipe, "amount": int(n)},
+                              f"the ruler's hospital stores: {have} of {want} {kind}")]
+    return []
+
+
+def _suits(s, _memory, lease, _cfg) -> list:
+    """Spare suits for the dwarves to be drafted: only from bars no soldier's own gear waits for."""
+    from planner_core import GEAR_METALS, queued
+    g = gear(s)
+    kit, bars = _d(g.get("kit")), _d(g.get("bars"))
+    if failed(s, "military", "orders") or not g.get("forges") or num(g.get("weapon_gaps")) or queued(s, {"metal_mail_shirt"}):
+        return []
+    for k in ("body", "helms"):
+        e = _d(kit.get(k))
+        if num(e.get("entries")) is None or num(e.get("given")) is None or e["given"] < e["entries"]:
+            return []
+    left = int(lease["target"] - (value(s, "body_armour") or 0))
+    for m in GEAR_METALS:
+        n = min(left, 5, (int(num(bars.get(m)) or 0) - 6) // 2)          # two bars a shirt, six kept
+        if n > 0:
+            return [_proposal({"type": "work_order", "recipe": "metal_mail_shirt", "amount": n,
+                               "material": f"INORGANIC:{m}"}, f"the ruler's armoury: {left} suits still to make")]
+    return []
+
+
+WORK = {"bolts": _bolts, "stores": _stores, "suits": _suits}
+
+
+def can_begin(kind, s, memory, lease, cfg) -> bool:
+    """Has an order for this work something to be made of now, or is one under way?"""
+    from planner_core import queued
+    recipes = {"bolts": set(BOLTS), "stores": set(STORE_RECIPES.values()), "suits": {"metal_mail_shirt"}}[kind]
+    return bool(queued(s, recipes) or WORK[kind](s, memory, lease, cfg))
+
+
+def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
+    """The ruler's steps for this cycle, the wanted one first; select() lets one go at most, every
+    second cycle at most. [] when off, in danger, or for a lease that is suspended. Without a lease
+    the stance's rules get the slot."""
+    try:
+        if not on(cfg) or danger(s, memory):
+            return []
+        from planner_core import abs_tick
+        now, kind = abs_tick(s), _d(lease).get("kind")
+        if kind and _d(lease).get("state") == "open":
+            if kind in WORK:
+                rules, recipes = COPIES[kind]
+                return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]
+            return _start_hall(s, memory, lease, cfg, now)
+        if kind:
+            return []
+        name = _d(stance).get("name") if isinstance(stance, dict) else stance
+        return _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
+    except Exception:  # noqa: BLE001  (an odd report: the ruler waits a cycle)
+        return []
+
+
+def stance_traits(s, stance, cfg) -> dict | None:
+    """The fort's sliders with a stance's bundle on top, or None when it moves none. For the plan of
+    a calm cycle only: put it in s["settings"]["traits"] of the report the planner gets.
+    Off by default (ruler_stance_sliders): in the replay of the 124 reports the arm and grow bundles
+    each cost the fort a survival or defence step in 18 and 19 of them (at half strength 18 and 9),
+    for the slots its new wishes take; without them a stance only steers the ruler's own slot."""
+    if _d(cfg).get("ruler_stance_sliders") is not True:
+        return None
+    name = _d(stance).get("name") if isinstance(stance, dict) else stance
+    move = _d(_d(STANCE_BUNDLES.get(name)).get("sliders"))
+    if not move or failed(s, "settings"):
+        return None
+    traits = dict(_d(s["settings"].get("traits")))
+    for k, v in move.items():
+        traits[k] = max(-SLIDER_MAX, min(SLIDER_MAX, (num(traits.get(k)) or 0) + v))
+    return traits
+
+
+# --- decrees, and what came of a step -----------------------------------------------------
+
+def decree_step(decree, s, cfg):
+    """The step of one accepted decree ({"id", "param"}), or None. It takes the ruler's slot too."""
+    try:
+        ident, param = _d(decree).get("id"), _d(decree).get("param")
+        kind, _, key = str(ident).partition(":")
+        if not on(cfg):
+            return None
+        if kind == "room" and key.isdigit() and param in ("bedroom", "tomb", "dining", "office"):
+            return _proposal({"type": "give_room", "unit_id": int(key), "kind": param}, "the ruler honours a dwarf")
+        if kind == "slab" and type(param) is int and 1 <= param <= 3:
+            return _proposal({"type": "place_slabs" if key == "raise" else "engrave_memorials", "max": param},
+                             "the ruler has the dead remembered")
+        if kind == "name_hall" and key.isdigit() and isinstance(param, str) and param:
+            return _proposal({"type": "name_hall", "location_id": int(key), "name": param[:40]}, "the ruler names a hall")
+        if kind == "name_squad" and key.isdigit() and isinstance(param, str) and param:
+            return _proposal({"type": "name_squad", "squad_id": int(key), "name": param[:40]}, "the ruler names a squad")
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def dispatched(action, reply, memory, now, book) -> bool:
+    """Call after each answered action. Books a step of the ruler's that the game took: the lease's
+    `did`, the hall begun, the honours given. True when it was one."""
+    a = _d(action if isinstance(action, dict) else getattr(action, "action", None))
+    r = _d(reply)
+    if a.get("ruler") is not True or a.get("dry_run") or r.get("ok") is not True or type(now) is not int:
+        return False
+    own, t = side(memory), a.get("type")
+    leases = [e for e in _l(_d(book).get("leases")) if isinstance(e, dict)]
+    if t in ("give_room", "name_hall", "name_squad"):
+        key, what = ((str(a.get("unit_id")), a.get("kind")) if t == "give_room" else
+                     (f"hall:{a.get('location_id')}", a.get("name")) if t == "name_hall" else
+                     (f"squad:{a.get('squad_id')}", a.get("name")))
+        given = own["given"] = dict(_d(own.get("given")))
+        given[key] = [*_l(given.get(key)), what][-3:]
+        while len(given) > 24:
+            given.pop(next(iter(given)))
+        return True
+    if t in ("engrave_memorials", "place_slabs"):
+        return True
+    e = next((e for e in leases if e.get("state") == "open" and (t != "start_project" or e.get("kind") in _kinds(a))), None)
+    if e is None:
+        return True
+    e["did"] = (e["did"] if type(e.get("did")) is int else 0) + 1
+    if t == "start_project":
+        live = {str(x.get("id")) for x in leases}
+        starts = {k: v for k, v in _d(own.get("starts")).items() if k in live}
+        starts[str(e["id"])] = {"at": now, "project": num(r.get("project_id"))}
+        own["starts"] = starts
+    return True
+
+
+def _kinds(a) -> tuple:
+    return ("craft",) if a.get("kind") == "workshops" else (a.get("kind"),)

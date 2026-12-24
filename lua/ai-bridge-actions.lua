@@ -587,6 +587,9 @@ function act_start_project(a)
         p.max_elev = int_in(a.max_elev, -400, 400)
         if not p.max_elev then return reject('max_elev must be -400 to 400') end
     end
+    if a.ruler == true then      -- (0.109) the ruler's own place, and no other: not a need's nor an urgent level's
+        p.ruler, p.urgent, p.mood, p.crossbows, p.need = true, nil, nil, nil, nil
+    end
     local r = reqscript('ai-builder').start_project(p, get_date(), a.dry_run == true)
     -- (R37 item6) a were_cells level started while the alarm holds the miners in
     -- the AI shelter: its tiles go in it now (ai-society were_cells_to_shelter)

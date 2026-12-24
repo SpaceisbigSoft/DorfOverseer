@@ -130,6 +130,11 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
     cfg = slots_cfg(state, cfg)          # (0.107) more steps a cycle in a big, quiet fort
     orders_today = memory.orders_by_day.get(str(game_day(state)), 0)
     allowed, held = [], []
+    # (0.109) the ruler's steps: looked at after all of the fort's, beside its slots (brain/ruler_place.py)
+    own_, place_ = [], None
+    if cfg.get("ruler_mode", "off") != "off" or any(getattr(p_, "rule", None) == "ruler" for p_ in proposals):
+        import ruler_place as place_         # local, as actuator_claims below
+        proposals, own_ = place_.split(proposals, state, memory, cfg, held)
     fired_this_cycle: set[str] = set()
     squads_claimed: dict = {}            # (0.105.48 K1b) one order per squad per cycle
     proposed_sq = {i for q_ in proposals for i in ordered_squads(getattr(q_, "action", None))}
@@ -204,7 +209,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
         ordered = sorted(proposals, key=_prio)
         failed_ = True
         guard_fail(memory, "select", e, now)
-    for p in ordered:
+    for p in [*ordered, *own_] if own_ else ordered:
         try:
             st_ = _steer(p)
             if p.rule == "strategist" and p.action.get("type") == "civ_alert" and not p.action.get("on"):
@@ -461,7 +466,13 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                         and orders_today >= cfg["max_orders_per_game_day"])
             # never a limit-exempt rule: every EMERGENCY one, however late added; (0.106) a step
             # these two hold as well is not waiting for a slot
-            if slots.full(p, limit, waits=not (kind_taken or day_full)):
+            mine_ = place_ is not None and p.rule in place_.RULES
+            if mine_:                       # (0.109) its own slot: none of the cycle's is used
+                why_own = place_.full(p, allowed, held)
+                if why_own:
+                    held.append(f"{p.rule}: {why_own}")
+                    continue
+            elif slots.full(p, limit, waits=not (kind_taken or day_full)):
                 held.append(f"{p.rule}: action limit for this cycle reached")
                 continue
             if day_full:
@@ -474,7 +485,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                 # (0.105.46, I3) the manager doesn't get to the AI's orders: approved as placed
                 p.action = dict(p.action, approve=True)
             allowed.append(p)
-            slots.take(p, limit)
+            if mine_:
+                place_.took(p, memory)
+            else:
+                slots.take(p, limit)
             if p.action.get("type") == "work_order" and reserve_recipes:
                 from planner_moods import reserve_spend      # (0.105.151 item13) the room left this cycle
                 reserve_spend(reserve_recipes, p.action)

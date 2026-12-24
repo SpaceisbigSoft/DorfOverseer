@@ -408,13 +408,15 @@ end
 -- holds an ordinary slot; a level is counted once (parked first, then need, then lent)
 -- (y2 W4) and one back for the lone crossbows Bowyer's level (r2h4 starts it past the cap)
 function slot_cap(open)
-    local lent, again, seen, parked, needs, bow = 0, 0, {}, 0, 0, 0
+    local lent, again, seen, parked, needs, bow, own = 0, 0, {}, 0, 0, 0, 0
     for _, p in ipairs(open or {}) do
         local lid = p.kind == 'landmark' and type(p.params) == 'table' and p.params.landmark_id or nil
         local dup = lid ~= nil and seen[lid] == true
         if lid ~= nil then seen[lid] = true end
         if dup then
             again = again + 1
+        elseif own == 0 and is_ruler(p) then
+            own = 1                     -- (0.109) the ruler's own place: none of the fort's
         elseif parked < PARK_MAX and is_parked(p) then
             parked = parked + 1
         elseif project_need(p) then
@@ -433,7 +435,7 @@ function slot_cap(open)
         if ok and math.tointeger(n) then surface = n end
     end
     return MAX_OPEN_PROJECTS + math.min(FURNISH_LEND_MAX, lent) + parked + math.min(NEED_SLOTS, needs)
-        + bow + again - surface
+        + bow + again + own - surface
 end
 
 -- (R2 h3) Parks a level being furnished that has waited on the same pieces for the
@@ -535,6 +537,7 @@ function projects_report()
                        summary = p.summary, furniture = p.furniture, started = p.started,
                        -- (0.105.48, A3 14) the planner's "dig first" and well rules read these
                        urgent = (p.urgent == true or (type(p.params) == 'table' and p.params.urgent == true)) or nil,
+                       ruler = is_ruler(p) or nil,      -- (0.109) built in the ruler's own place
                        dig_done = p.dig_done}
             if p.phase == 'dig' then r.dig = dig_progress(p) end
             -- (y2 W1) a floor level (layout B): its floor and the new hall tiles it digs first

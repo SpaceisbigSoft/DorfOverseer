@@ -326,6 +326,8 @@ def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None
         a = _d(p.action)
         if a.get("type") != "start_project" or a.get("crossbows") is True:
             continue
+        if a.get("ruler") is True:
+            continue                    # (0.109) its own place, judged in select (ruler_place)
         kind = a.get("kind")
         need = a.get("need") in BRIDGE_NEED_KINDS or (a.get("mood") is True and kind == "workshops")
         if need and need_slots_free(s) > 0:
