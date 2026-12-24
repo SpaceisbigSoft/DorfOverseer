@@ -1050,16 +1050,17 @@ function cover_cut_off(b)
         local left = t and t - U.abs_tick()
         return left and left > 0 and left <= 1200
     end
+    local _, GC = pcall(reqscript, 'ai-gate-call')      -- (0.109 perf) once, not for each citizen: a look-up on the disk
     -- (0.109) those called to a gate first: their walk group has one patch
     local row, later = {}, {}
     for _, u in ipairs(dfhack.units.getCitizens()) do
-        local okh, first = pcall(function() return reqscript('ai-gate-call').has(u.id) end)
+        local okh, first = pcall(function() return GC.has(u.id) end)
         table.insert(okh and first == true and row or later, u)
     end
     for _, u in ipairs(later) do table.insert(row, u) end
     for _, u in ipairs(row) do
         local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-        local okc, gate = pcall(function() return reqscript('ai-gate-call').patch(b, u.id, g) end)
+        local okc, gate = pcall(function() return GC.patch(b, u.id, g) end)
         if okg and g and not groups[g] and okc and gate and not called(u) then      -- (0.109) called to the gate: there
             people, groups[g], added = people + 1, true, added + gate
         elseif okg and g and g > 0 and not groups[g] and not called(u) then
