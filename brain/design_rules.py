@@ -854,7 +854,15 @@ MOTIF_NEAR = {"flame": ("magma",), "wave": ("river", "water", "pool"), "eye": ("
               "serpent": ("cavern",), "sun": ("surface",), "star": ("surface",)}
 
 
-def _site_score(site: dict, kind: str, lang: dict) -> float:
+NATURE_NEAR = {"volcano": "magma", "river": "river", "brook": "river", "lake": "river", "cavern": "cavern"}
+
+
+def lies_by(site: dict, by: str) -> bool:
+    """Is this site beside the natural feature, or on its side of the stair?"""
+    return NATURE_NEAR.get(by) in {str(x).lower() for x in _l(_d(site).get("near"))} or _d(site).get("facing") is True
+
+
+def _site_score(site: dict, kind: str, lang: dict, by: str | None = None) -> float:
     s = _d(site)
     ground = str(s.get("ground") or "rock")
     want = "surface" if kind in SURFACE_KINDS else "rock"
@@ -868,6 +876,8 @@ def _site_score(site: dict, kind: str, lang: dict) -> float:
     motif = _d(lang).get("motif")
     if any(x in near for x in MOTIF_NEAR.get(motif, ())):
         score += 2.0
+    if by:                        # (0.109 u4) this hall belongs to a natural feature: right beside it, else on its side
+        score += 4.0 if NATURE_NEAR.get(by) in near else 3.5 if s.get("facing") is True else 0.0
     if kind == "descent" and isinstance(s.get("elevation"), (int, float)):
         score += _clamp(-float(s["elevation"]) / 25.0, -2.0, 2.0)      # deeper is better
     if kind == "descent":
@@ -878,17 +888,17 @@ def _site_score(site: dict, kind: str, lang: dict) -> float:
     return score
 
 
-def pick_site(sites: list | None, kind: str, lang: dict | None) -> str | None:
+def pick_site(sites: list | None, kind: str, lang: dict | None, by: str | None = None) -> str | None:
     """The script's pick among the bridge's candidate sites: the district by
     kind, the near features by motif, depth for a descent, the surface for a
-    ziggurat or a tower. Ties go to the first offered. None when none."""
+    ziggurat or a tower, and the feature (`by`, brain/nature.py) it is to lie by. Ties go to the first offered. None when none."""
     best, best_s = None, None
     for s in _l(sites):
         s = _d(s)
         sid = s.get("id")
         if not isinstance(sid, str):
             continue
-        sc = _site_score(s, kind, _d(lang))
+        sc = _site_score(s, kind, _d(lang), by)
         if best_s is None or sc > best_s:
             best, best_s = sid, sc
     return best
