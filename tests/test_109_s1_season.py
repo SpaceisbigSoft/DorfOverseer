@@ -86,6 +86,16 @@ def _():
         assert got == starts(name, "keep")[0] and any("the season's barracks waits:" in n for n in notes), (got, notes)
 
 
+@test("a hospital the ladder names only after more storage is a need all the same: the season's hall waits for it")
+def _():
+    s = report("a-y254-summer")
+    assert planned(s, "raise:library")[0] and "library" in ordinary(planned(s, "raise:library")[0])
+    s["locations"]["count"].pop("HOSPITAL")
+    props, notes, _ = planned(s, "raise:library")
+    assert "library" not in ordinary(props), ordinary(props)
+    assert any("the season's library waits: the hospital level is needed first" in n for n in notes), notes
+
+
 def held(s, props, sc=None, cfg=PLANNER_CONFIG):
     m = Memory()
     m.culture = {}
