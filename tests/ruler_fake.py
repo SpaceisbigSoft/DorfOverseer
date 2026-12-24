@@ -67,7 +67,7 @@ class World:
                          "season": ("spring", "summer", "autumn", "winter")[t // (84 * DAY)]},
                 "fort": {"name": "Test", "world": "W", "fort_run": self.memory.fort_run}, "dwarves": {"total": 60},
                 "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 3 if self.siege else 0},
-                "military": {}, "settings": {"mode": "autopilot"}, "_errors": {}}
+                "military": {}, "civ_alert": False, "hazards": {}, "tantrums": {}, "gates": [], "world": {}, "threats": {"were": []}, "settings": {"mode": "autopilot"}, "_errors": {}}
 
     def day(self, days=1):
         """One cycle: note_cycle, journal, the plan's stage, the game's answers."""

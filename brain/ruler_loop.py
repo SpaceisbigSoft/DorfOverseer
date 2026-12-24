@@ -56,7 +56,6 @@ CONFIG = {
     "ruler_suspend_max_days": 120,
     "ruler_push_max": 4,               # steps offered to one plan (select() lets one go)
     "ruler_decree_days": 60,           # a decree is tried this long
-    "ruler_stance_on": True,           # a stance may move sliders for the plan (arm, grow)
     "ruler_dir": "",                   # the purse's folder; "": beside the PC's token file
     "ruler_day_share": 0.9,
     "ruler_flight_s": 600,
@@ -113,14 +112,12 @@ def catalogue():
         raise
 
 
-def danger(s: dict) -> bool:
-    """Something can reach the dwarves, the alarm is up, a siege stands; not known counts as danger."""
-    from urgent_pace import reasons
-    o = s.get("others_on_map")
-    if not isinstance(o, dict) or "error" in o or "others_on_map" in (s.get("_errors") or ()):
-        return True
-    found, military = reasons(s), s.get("military")
-    return bool(found.get("danger") or found.get("alarm") or (isinstance(military, dict) and military.get("siege")))
+def danger(s: dict, memory=None) -> bool:
+    """The one reading of danger the book, the push and select() share (ruler_place.danger: a threat about,
+    the alarm, a siege, the gates shut, a crisis; not known counts as danger). While the ruler's steps
+    may not go, its lease waits too."""
+    from ruler_place import danger as why
+    return bool(why(s, memory))
 
 
 def _tick(s) -> int | None:
@@ -270,7 +267,7 @@ def cycle(s, memory, cfg) -> list[str]:
     if book["stance"] and book["stance"]["until"] <= now:
         book["stance"] = None
 
-    peril = danger(s)
+    peril = danger(s, memory)
     if peril:
         LIVE["calm_since"] = None
         lease.suspend(book, now)
@@ -569,7 +566,7 @@ def push(s, ctx, proposals, notes) -> None:
     """The steps of the open lease (none: a stance may still use the slot) and of a decree. It can only
     add, and only so many; what the fort's own rules planned stays as it is, in its order."""
     LIVE["pushed"] = []
-    if mode_of(ctx.cfg) == "off" or danger(s):
+    if mode_of(ctx.cfg) == "off" or danger(s, ctx.memory):
         return
     cat = catalogue()
     book = ctx.memory.ext.get("ruler")
@@ -616,15 +613,16 @@ def record(action, reply, memory, now) -> None:
 
 
 def planned(plan, s, memory, cfg):
-    """plan(s, memory, cfg), a season's stance moving the sliders for this one plan only: the report,
+    """plan(s, memory, cfg), a season's stance moving the sliders for this one plan only (the
+    catalogue's ruler_stance_sliders, off: in replay they cost safety steps): the report,
     the panel and every other reader keep the owner's own."""
     settings, traits = s.get("settings") if isinstance(s, dict) else None, None
-    if mode_of(cfg) != "off" and cfg.get("ruler_stance_on", True) and isinstance(settings, dict):
+    if mode_of(cfg) != "off" and isinstance(settings, dict):
         try:
             cat, book = catalogue(), memory.ext.get("ruler")
             stance = book.get("stance") if isinstance(book, dict) else None
-            if stance and callable(getattr(cat, "stance_traits", None)) and not danger(s):
-                traits = by_name(cat.stance_traits, s=s, stance=stance)
+            if stance and callable(getattr(cat, "stance_traits", None)) and not danger(s, memory):
+                traits = by_name(cat.stance_traits, s=s, stance=stance, cfg=cfg)
         except Exception:  # noqa: BLE001  (the owner's sliders, then)
             traits = None
     if not isinstance(traits, dict):

@@ -13,7 +13,7 @@ import zlib
 
 import ruler_lease as lease
 
-__all__ = ["cost", "feasible", "scripted", "frozen"]
+__all__ = ["hands", "cost", "feasible", "scripted", "frozen"]
 
 NEED_STEP = 28 * lease.DAY         # needs unmet about as long (within a month) count as equal: the cheaper goes first
 DECREE_GAP = 60 * lease.DAY
@@ -33,12 +33,15 @@ def _list(v) -> list:
     return v if isinstance(v, list) else []
 
 
+def hands(row) -> float:
+    """The labour a row asks for, 1-5. A price that isn't there is the dearest: unknown is never cheap."""
+    return _n(_dict(_dict(row).get("cost")).get("labour")) or 5
+
+
 def cost(row) -> float:
-    """One number for a row's price: hands first, then what it uses up, then how long it takes.
-    A price that isn't there counts as the dearest hands: unknown is never cheap."""
+    """One number for a row's price: hands first, then what it uses up, then how long it takes."""
     c = _dict(_dict(row).get("cost"))
-    labour = _n(c.get("labour")) or 5
-    return labour * 10 + (_n(c.get("stone")) + _n(c.get("wood"))) / 20 + _n(c.get("days")) / 20
+    return hands(row) * 10 + (_n(c.get("stone")) + _n(c.get("wood"))) / 20 + _n(c.get("days")) / 20
 
 
 def feasible(book, menu, now, cfg) -> list[dict]:
@@ -100,7 +103,7 @@ def scripted(book, menu, decrees, now, cfg, needs=None) -> dict:
         since = needs.get(row["id"])
         age = max(0, now - since) if type(since) is int else 0
         kind = plan.index(row["kind"]) if row["kind"] in plan else len(plan)
-        return -(age // NEED_STEP), cost(row), kind, row["id"]
+        return -(age // NEED_STEP), hands(row), kind, cost(row), row["id"]       # as many hands: as cheap
     rows = sorted(feasible(book, menu, now, cfg), key=key)
     if not rows:
         return _answer(book, [], decrees, now)

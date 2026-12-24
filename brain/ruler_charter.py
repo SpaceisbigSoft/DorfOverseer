@@ -63,8 +63,8 @@ LEANS = {"hides": {"caution": 15, "outsiders": -10}, "holds": {"fortification": 
 NO_WOOD, NO_ARMS, NO_STATUES, NO_SURFACE = customs.TABOO_WOOD, customs.TABOO_ARMS, customs.TABOO_STATUES, \
     customs.TABOO_SURFACE
 TABOO_WORDS = {
-    NO_WOOD: "chairs, cabinets, chests, stands and bookcases in stone or metal only; they wait when "
-             "there is none. Tables, beds, doors and coffins are free, and all of it while the fort is young.",
+    NO_WOOD: "cabinets, chests, stands and bookcases in stone or metal only; they wait when "
+             "there is none. Tables, chairs, beds, doors and coffins are free, and all of it while the fort is young.",
     NO_ARMS: "spare helms, armour and shields are never sold, so caravans are paid in crafts and meals.",
     NO_STATUES: "no statues in new halls or nobles' rooms and no statue garden, so less value and less to admire.",
     NO_SURFACE: "no tower, ziggurat, garden court or field hall, and no new level at the surface.",
@@ -73,6 +73,7 @@ COST_UNIT = {NO_WOOD: "pieces of furniture not made of wood", NO_ARMS: "helms, a
              NO_STATUES: "statues and gardens gone without", NO_SURFACE: "buildings above ground gone without"}
 COST_AGAIN = 28 * DAY         # the same refusal, repeated each cycle, counts once in this long
 COST_KEYS = 12
+STONE_QUEUE = 12               # so many of a piece on order in stone: more wouldn't come sooner, the wooden one waits
 
 FIELDS = ("taboo", "danger", "stance", "shape", "stone", "motif", "spacing", "plan")
 
@@ -575,12 +576,12 @@ def _no_wood(s, ctx, proposals) -> list[str]:
             continue
         stone, n = stone_of[a["recipe"]], max(1, _n(a.get("amount")))
         have_stone = not stone_short(s, n) and _has_shop(_d(s.get("buildings")), "Masons")
-        if have_stone and not queued(s, {stone}) and stone not in ordered:
+        if have_stone and queued(s, {stone}) < STONE_QUEUE and stone not in ordered:
             p.action = dict(a, recipe=stone)
             p.reason += " (stone: the ruler allows no wooden furniture)"
             ordered.add(stone)
         elif young and not have_stone:
-            continue                               # the manager's chair and the first tables come first
+            continue                               # the first rooms come first
         else:
             drop.append(p)
             remade = remade or p.rule == "order_remake"
