@@ -89,6 +89,31 @@ def _():
     assert d.dug == 3 and d.redig_due is None and d.stuck == 0, dict(d)
 
 
+@test("no level waits for ever for its way down: whatever stands there (a built floor, open air, a ramp the game won't cut), "
+      "three times marked again, then furnished without it")
+def _():
+    for shape, takes in (("EMPTY", False), ("RAMP", False), ("FLOOR", True)):
+        p = hall("j")
+        # a full level's worth of floors: one lost tile among them, as in every drawing with a stair
+        p.cells.dig[1].text = "d(2x9)"
+        for x in (50, 51):
+            for y in range(50, 59):
+                W.set(x, y, 20, LUA.table_from({"shape": "FLOOR", "designated": False}))
+        asked = 0
+        for _i in range(12):
+            W.set(52, 50, 20, LUA.table_from({"shape": shape, "designated": False}))       # the game drops the mark each time
+            if not B.dig_progress(p).redig_due:
+                break
+            f = B.furnish_project(1, True)
+            assert not f.ok and "not finished" in f.error, (shape, dict(f))
+            B.redig_projects()
+            asked += 1
+        d = B.dig_progress(p)
+        assert asked == B.REDIG_MAX and d.stuck == 1 and d.dug == 18, (shape, asked, dict(d))
+        f = B.furnish_project(1, True)
+        assert "not finished" not in str(f.error), (shape, dict(f))
+
+
 def raised(reach, kind="landmark"):
     m, ps = Memory(), []
     for day in range(40):

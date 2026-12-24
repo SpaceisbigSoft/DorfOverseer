@@ -531,7 +531,9 @@ def _():
     assert [(x.name, x.landmark_id, x.level) for x in reg] == [("The Spiral", 1, 1), ("The Spiral", 1, 2)]
     for t in W.tiles.values():
         if t.designated:
-            t.shape, t.designated = "FLOOR", False
+            # (0.109.2) a stair is dug as a stair: a way down dug as a floor is put back first
+            t.shape = {"j": "STAIR_DOWN", "u": "STAIR_UP", "i": "STAIR_UPDOWN"}.get((t.dig_text or "d")[0], "FLOOR")
+            t.designated = False
     rep = B.projects_report()
     nexts = [p.next for p in lua_list(rep.open)]
     assert nexts == ["furnish", "furnish"], nexts
@@ -559,7 +561,9 @@ def _():
     assert p1.params.zone == "temple" and p2.params.zone is None and len(lua_list(p2.cells.zone)) == 0
     for t in W.tiles.values():
         if t.designated:
-            t.shape, t.designated = "FLOOR", False
+            # (0.109.2) a stair is dug as a stair: a way down dug as a floor is put back first
+            t.shape = {"j": "STAIR_DOWN", "u": "STAIR_UP", "i": "STAIR_UPDOWN"}.get((t.dig_text or "d")[0], "FLOOR")
+            t.designated = False
     real = B.dedicate_temple
     B.dedicate_temple = LUA.eval("function(p, pr) DEDICATED = pr.deity_hf; return 42 end")
     try:

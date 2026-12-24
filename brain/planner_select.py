@@ -491,6 +491,11 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             if kind_taken:
                 held.append(f"{p.rule}: one new {kind} level a cycle; this one waits its turn")
                 continue
+            if kind:
+                from planner_slots import place_taken       # (0.109.2)
+                if place_taken(state, allowed, p, cfg):
+                    held.append(f"{p.rule}: the last building slot goes to another level this cycle, or isn't free yet")
+                    continue
             if p.action.get("type") == "work_order" and approve_on_place(memory, cfg, now):
                 # (0.105.46, I3) the manager doesn't get to the AI's orders: approved as placed
                 p.action = dict(p.action, approve=True)
