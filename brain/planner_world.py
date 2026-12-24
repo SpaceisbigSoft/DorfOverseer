@@ -57,7 +57,11 @@ EXPORT_RECIPES = {
 WISH_CATEGORIES = {"FOOD": ("Meat", "Cheese"), "DRINK": ("Drinks",), "BAR:STEEL": ("MetalBars",),
                    "BAR:IRON": ("MetalBars",), "BAR:PIG_IRON": ("MetalBars",), "BAR:COAL": ("MetalBars",), "CLOTH": ("ClothPlant",),
                    "SKIN_TANNED": ("Leather",), "THREAD": ("ThreadPlant",), "WOOD": ("Wood",), "SOAP": ("Extracts",),
-                   "TALLOW": ("Extracts",)}
+                   "TALLOW": ("Extracts",),
+                   # (0.109.1) the moods' kit had no category here, so the liaison was never asked for it
+                   "CLOTH:SILK": ("ClothSilk", "ThreadSilk"), "THREAD:SILK": ("ThreadSilk",), "CLOTH:YARN": ("ClothYarn",),
+                   "CLOTH:PLANT": ("ClothPlant",), "ROUGH:GLASS": ("Glass",), "ROUGH:GLASS:GREEN": ("Glass",),
+                   "SMALLGEM": ("SmallCutGems",), "BAR:METAL": ("MetalBars",)}
 EXPORT_MIN_PCT = 110            # a price this far over the usual (128 = 100%) is worth making for
 EXPORT_AMOUNT = 5
 EXPORT_MEMORY_DAYS = 336        # a caravan's wish kept a year, for the next caravan
@@ -173,6 +177,10 @@ def _meeting_answer_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
         wishes = meeting_wishes(s, cfg)
         if wishes:
             action["wishes"] = wishes
+        from planner_mood_kit import liaison_first
+        first = liaison_first(s, cfg)
+        if first:
+            action["first"] = first
     proposals.append(Proposal("meeting", action,
                               f"DF's meeting screen is open ({m.get('civ') or 'a diplomat'}, {topic}): answer it "
                               f"({peace}trade agreed, the tree quota kept, tribute: {rules['tribute']})", 0))

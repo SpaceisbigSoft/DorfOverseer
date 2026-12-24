@@ -65,6 +65,7 @@ TOPIC_ANSWERS = {
 DEFAULT_WISHES = {'MetalBars', 'Leather', 'ClothPlant', 'ThreadPlant', 'Wood', 'Seeds', 'Anvils', 'Meat',
                   'Cheese', 'Drinks'}
 WISH_PRIORITY = 2                     -- of DF's 0-4 (DFHack's overlay uses 4 for "all")
+FIRST_PRIORITY = 4                    -- (0.109.1) a.first: what strange moods die for want of
 
 local function translate(name, english)
     local ok, s = pcall(function() return dfhack.translation.translateName(name, english) end)
@@ -798,6 +799,7 @@ end
 -- (0.105.0) Answer the meeting screen with the AI's defaults.
 --   a.tribute: 'small' | 'pay' | 'refuse' (default: the Rules tab's)
 --   a.wishes: entity_sell_category names to tick on the Requests screen
+--   a.first: (0.109.1) those asked for most of all (silk, raw glass: the moods'), beside the wishes
 --   a.peace: 'ai' | 'accept' | 'refuse' (default: the Rules tab's), with
 --     a.attacked (civ ids the brain saw the fort attack) and the numbers
 --     a.peace_min, a.peace_step, a.peace_forgive (0.105.41, item 8)
@@ -839,12 +841,18 @@ function answer_meeting(a, txt)
             local plain_prios = {}
             for i, p in pairs(prios) do plain_prios[i] = p.list end
             local wishes = type(a.wishes) == 'table' and a.wishes or DEFAULT_WISHES
+            local first = type(a.first) == 'table' and a.first or {}
+            -- which of them this civilisation sells at all (its other tabs aren't on the screen)
+            local sold, has = {}, {}
+            for i, t in ipairs(tabs) do has[t] = #plain_prios[i] > 0 end
+            for _, w in ipairs(first) do if has[w] then table.insert(sold, w) end end
+            if #first > 0 then out.first = #sold > 0 and table.concat(sold, ' ') or 'none sold' end
             if a.dry_run then
                 local copy = {}
                 for i, l in pairs(plain_prios) do copy[i] = {table.unpack(l)} end
-                return tick_wishes(tabs, copy, wishes)
+                return tick_wishes(tabs, copy, first, FIRST_PRIORITY) + tick_wishes(tabs, copy, wishes)
             end
-            local set = tick_wishes(tabs, plain_prios, wishes)
+            local set = tick_wishes(tabs, plain_prios, first, FIRST_PRIORITY) + tick_wishes(tabs, plain_prios, wishes)
             for i, p in pairs(prios) do
                 for k = 1, #p.list do if p.vec[k - 1] ~= p.list[k] then p.vec[k - 1] = p.list[k] end end
             end

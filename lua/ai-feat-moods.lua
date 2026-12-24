@@ -75,7 +75,11 @@ local LISTS = {
     end},
     {'SKIN_TANNED', function() return 'leather' end, 'leather'},
     {'WOOD', function() return 'logs' end, 'logs'},
-    {'ROUGH', function(it) return token(it):find('^GLASS') and 'glass' or 'rough' end},
+    -- (0.109.1) green glass only: every glassmaker's mood of the night named it, and clear or crystal stood in for it
+    {'ROUGH', function(it)
+        local t = token(it)
+        return t:find('^GLASS_GREEN') and 'glass' or t:find('^GLASS') and 'glass_other' or 'rough'
+    end},
     {'SMALLGEM', function() return 'cut' end, 'cut'},
     {'BLOCKS', function() return 'blocks' end, 'blocks'},
     {'CORPSEPIECE', function(it)
@@ -85,7 +89,7 @@ local LISTS = {
     end},
 }
 local COUNTERS = {'bars', 'pig_iron', 'plant', 'silk', 'yarn', 'leather', 'logs', 'bones', 'shells', 'wool',
-                  'rough', 'cut', 'blocks', 'glass'}
+                  'rough', 'cut', 'blocks', 'glass', 'glass_other'}
 
 function count_stock(out)
     local mood = M()

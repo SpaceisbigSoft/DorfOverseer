@@ -837,6 +837,13 @@ local function place_one(e, G, key, what, near_ok, dry_run, half)
     end
     local ok, fail = qf('build', {{x = sp.x, y = sp.y, text = key}}, sp.z, dry_run)
     if not ok then return {ok = false, error = ('quickfort would not place the %s (%s run)'):format(what, tostring(fail))} end
+    if not dry_run then
+        -- (0.109.1) a smoothing mark under it would keep its job suspended for good (lua/ai-feat-marks.lua)
+        pcall(function()
+            local M = reqscript('ai-feat-marks')
+            if M.is_on() then M.clear_under(dfhack.buildings.findAtTile(xyz2pos(sp.x, sp.y, sp.z))) end
+        end)
+    end
     return {ok = true, dry_run = dry_run or nil, at = sp, entrance_id = e.id, by_gate = near or nil}
 end
 

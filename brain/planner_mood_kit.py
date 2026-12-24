@@ -25,7 +25,7 @@ from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, mood_kind, moo
 
 __all__ = ["CONFIG", "on", "opt", "ext", "stock", "kit_want", "kit_count", "first_request", "clock_days", "peek",
            "kit_uses", "blocks_more", "shop_action", "NEW_SHOPS", "stock_wants", "note_cycle", "herd_mark",
-           "marked_stale", "free_worth", "add_stalled", "scarce", "asked_by_moods"]
+           "marked_stale", "free_worth", "add_stalled", "scarce", "asked_by_moods", "liaison_first", "liaison_action"]
 
 CONFIG = {
     "moods_on": True,                     # the whole feature
@@ -42,6 +42,7 @@ CONFIG = {
     "moods_order_stale_days": 4,          # an order that has brought nothing in this long is not waited for alone
     "moods_fell": 3,                      # trees marked at a time for a log
     "moods_fell_again_days": 3,
+    "moods_liaison_on": True,             # (0.109.1) silk and raw glass asked of the yearly liaison
 }
 
 
@@ -221,21 +222,55 @@ def free_worth(missing: list) -> bool:
 
 WANT_KEYS = (("silk_cloth", "CLOTH:SILK"), ("yarn_cloth", "CLOTH:YARN"), ("plant_cloth", "CLOTH:PLANT"),
              ("leather", "SKIN_TANNED"), ("bars", "BAR:METAL"), ("logs", "WOOD"), ("cut_gems", "SMALLGEM"),
-             ("rough_gems", "ROUGH"))
+             ("rough_gems", "ROUGH"), ("green_glass", "ROUGH:GLASS:GREEN"))
+
+
+# (0.109.1) DF's request categories on the liaison's screen. 23-24 Dec, 26 autumn caravans: in the
+# 20 after an agreement none carried a silk cloth (the asked-for leather, 70-220 of it, instead); with none in
+# force 5 of the 6 read did (10-20). The raw glass came only by a human caravan, 0-3 a year.
+LIAISON_ALWAYS = ("ClothSilk", "ThreadSilk", "Glass")
+LIAISON_SHORT = (("yarn_cloth", "ClothYarn"), ("plant_cloth", "ClothPlant"), ("leather", "Leather"),
+                 ("cut_gems", "SmallCutGems"))
+_LIAISON = {"first": None}            # as of the last cycle: the meeting is answered by the main loop, between cycles
+
+
+def liaison_first(s: dict, cfg: dict) -> list[str]:
+    """What the liaison is asked for most of all: silk and raw glass every year (what is there now is gone
+    before the caravan after next), and what else the kit is short of. [] when switched off."""
+    if not on(cfg) or not opt(cfg, "moods_liaison_on"):
+        return []
+    from planner_moods import MOOD_RESERVES, mood_reserve_counts
+    counts, out = mood_reserve_counts(s, cfg), []
+    base = {k: int(_d(cfg).get(MOOD_RESERVES[k][0], PLANNER_CONFIG.get(MOOD_RESERVES[k][0])) or 0) for k in MOOD_RESERVES}
+    for c in LIAISON_ALWAYS:
+        if base["green_glass" if c == "Glass" else "silk_cloth"] > 0:      # (a reserve set to 0 stays off)
+            out.append(c)
+    for k, c in LIAISON_SHORT:
+        have = counts.get(k)
+        if have is not None and have < kit_want(s, cfg, k, base[k]):
+            out.append(c)
+    return out
+
+
+def liaison_action() -> dict:
+    """The main loop's answer to an open meeting: the bridge's defaults, and the moods' goods first."""
+    first = _LIAISON["first"]
+    if first is None:                 # no cycle yet since the start
+        first = list(LIAISON_ALWAYS) if on() and opt(None, "moods_liaison_on") else []
+    return {"type": "answer_meeting"} | ({"first": list(first)} if first else {})
 
 
 def stock_wants(s: dict, cfg: dict) -> list[dict]:
     """What the kit is short of, as caravan wants (lua/ai-trade.lua's keys):
-    about 20 light items, asked before the food. Raw glass while the map has no
-    sand. Bone and shells no caravan sells under a key of ours."""
-    from planner_moods import MOOD_RESERVES, mood_reserve_counts, no_sand
+    about 20 light items, asked before the food. (0.109.1) Raw green glass from
+    every caravan, sand or none (it was asked only without sand). Bone and shells no caravan sells under a key of ours."""
+    from planner_moods import MOOD_RESERVES, mood_reserve_counts
     if _citizens(s) < opt(cfg, "moods_kit_min_citizens"):
         return []
     counts, out = mood_reserve_counts(s, cfg), []
     st = _d(s.get("stocks"))
     more = {"leather": ("trade_leather", "leather"), "logs": ("trade_wood", "wood")}
-    keys = WANT_KEYS + ((("green_glass", "ROUGH:GLASS"),) if no_sand(s) else ())
-    for k, key in keys:
+    for k, key in WANT_KEYS:
         base = int(cfg.get(MOOD_RESERVES[k][0]) or 0)
         want, have = kit_want(s, cfg, k, base), counts.get(k)
         if have is None or have >= want:
@@ -255,6 +290,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     list of {kind, n, why}, the waiting moods' first), and since when an animal
     has waited for the butcher."""
     e = ext(memory)
+    _LIAISON["first"] = liaison_first(s, cfg)
     if not on(cfg):
         e.pop("wants", None)
         return

@@ -638,6 +638,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "wood_opts": lambda f: [{"on": True}, {"on": False}],
     "mood_place_shop": lambda f: [{"kind": "WoodFurnace"}, {"kind": "Farmers"}],
     "mood_opts": lambda f: {"careful": True},
+    "shop_hurry": lambda f: [{"kind": "GlassFurnace"}, {"kind": "Leatherworks"}],
+    "marks_mode": lambda f: [{"on": True}, {"on": False}],
     "farms_brew_now": lambda f: {"shelter": True},
     "farms_mode": lambda f: {"on": True},
     "farms_free_hands": lambda f: {},
