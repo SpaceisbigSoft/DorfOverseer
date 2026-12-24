@@ -498,8 +498,8 @@ local function arm_up(S, t)
         pcall(function()
             local j = v.job.current_job
             local J = df.job_type
-            if not j or j.job_type == J.PickupEquipment or j.job_type == J.Rest or j.job_type == J.Drink or j.job_type == J.Eat then return end
-            if U.drop_job(v) then n = n + 1 end         -- (a miner's or woodcutter's tile keeps its mark)
+            if not j or j.job_type == J.PickupEquipment or j.job_type == J.Rest or j.job_type == J.Drink or j.job_type == J.DrinkItem or j.job_type == J.Eat then return end
+            if U.drop_job(v) then n = n + 1 end      -- (a dig's tile marked again)
         end)
     end
     local given = ok and type(r) == 'table' and r.ok and r.assigned or 0

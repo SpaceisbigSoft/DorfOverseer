@@ -820,12 +820,10 @@ local function moody()
     end
 end
 
--- (0.106.2) The job taken off them: true when they have none. DFHack's removeWorker
--- answers false for all but a building's own job (Job.cpp: no holder, or a special
--- one), so a drink, a sleep or a haul is cancelled whole: a copy's fort.
+-- (0.106.2) The job taken off them: true when they have none. A drink, a sleep or a haul
+-- is cancelled whole: a copy's fort. (0.109: ai-util's: a dig's tile is marked again)
 local function drop_job(u)
-    if u.job.current_job then pcall(dfhack.job.removeWorker, u.job.current_job, 0) end
-    if u.job.current_job then pcall(dfhack.job.removeJob, u.job.current_job) end
+    pcall(U.drop_job, u)
     return not u.job.current_job
 end
 

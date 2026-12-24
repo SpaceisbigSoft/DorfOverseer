@@ -101,12 +101,21 @@ local REMARK = {Dig = 'Default', FellTree = 'Default', GatherPlants = 'Default',
 -- other orders on a tile, which would be lost: left to him
 local ORDERS = {SmoothWall = true, SmoothFloor = true, DetailWall = true, DetailFloor = true, CarveFortification = true,
                 CarveTrack = true, RemoveConstruction = true, RemoveStairs = true}
-function drop_job(u)
+-- keep: these are only let go, never cancelled whole: his own needs, a strange mood, a patient's care. DF has
+-- cancel reasons of its own for one out of reach (df.job.xml: PATHFAILED, CANNOTREACH, PATIENTINACCESSIBLE)
+local KEEP = {'Rest', 'Sleep', 'Eat', 'Drink', 'Water', 'Food', 'Strange', 'Wound', 'Patient', 'Surgery', 'Suture',
+              'SetBone', 'ImmobilizeBreak', 'Traction', 'Crutch', 'ApplyCast'}
+local function never_cancelled(kind)
+    if type(kind) ~= 'string' then return true end      -- (not known: not cancelled)
+    for _, k in ipairs(KEEP) do if kind:find(k, 1, true) then return true end end
+    return false
+end
+function drop_job(u, keep)
     local j = u.job.current_job
     if not j then return false end
     if dfhack.job.removeWorker(j, 0) ~= false then return true end
     local kind = df.job_type[j.job_type]
-    if ORDERS[kind] then return false end
+    if ORDERS[kind] or keep and never_cancelled(kind) then return false end
     local mark, p = REMARK[kind], nil
     if mark then p = xyz2pos(j.pos.x, j.pos.y, j.pos.z) end        -- (read first: the job is freed)
     if dfhack.job.removeJob(j) == false then return false end

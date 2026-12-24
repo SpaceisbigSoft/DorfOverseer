@@ -459,12 +459,6 @@ function rest_infected(max, dry_run, txt, cap, keep_free)
             return u.counters2.thirst_timer >= REST_THIRST or u.counters2.hunger_timer >= REST_HUNGER
         end)
         if (okd and dry) or were_patient(u) then goto next_pick end
-        -- (0.105.94) a heavy infection at work: its job given up first (as
-        -- DF's own interruptions do), else it is passed over
-        if u.job.current_job and not dry_run then
-            pcall(function() dfhack.job.removeWorker(u.job.current_job, 0) end)
-            if u.job.current_job then goto next_pick end
-        end
         local bed
         for i, b in ipairs(beds) do
             if not used[i] then
@@ -473,6 +467,13 @@ function rest_infected(max, dry_run, txt, cap, keep_free)
             end
         end
         if bed then
+            -- (0.105.94) a heavy infection at work: its job given up first (as
+            -- DF's own interruptions do), else it is passed over. (0.109) once a bed is
+            -- found: a haul or a dig is cancelled whole; never his drink or a patient's care
+            if u.job.current_job and not dry_run then
+                pcall(U.drop_job, u, true)
+                if u.job.current_job then goto next_pick end
+            end
             local b = beds[bed]
             local name = (txt or tostring)(dfhack.units.getReadableName(u))
             local done, job_id = dry_run, nil
@@ -1086,10 +1087,6 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
     local used = {}
     for _, c in ipairs(picks) do
         local u = c.unit
-        if u.job.current_job and not dry_run then
-            pcall(function() dfhack.job.removeWorker(u.job.current_job, 0) end)
-            if u.job.current_job then goto next_pick end
-        end
         do
             local bed
             for i, b in ipairs(beds) do
@@ -1099,6 +1096,10 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
                 end
             end
             if bed then
+                if u.job.current_job and not dry_run then      -- (as rest_infected)
+                    pcall(U.drop_job, u, true)
+                    if u.job.current_job then goto next_pick end
+                end
                 local done, job_id, rec = dry_run, nil, nil
                 if not dry_run then
                     if c.kind == 'rediag' then

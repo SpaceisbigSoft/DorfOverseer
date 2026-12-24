@@ -314,6 +314,7 @@ function unmark(p, dry_run)
             end
         end
         for _, j in ipairs(gone) do pcall(dfhack.job.removeJob, j) end
+        if #gone > 0 then reqscript('ai-builder').job_tiles(true) end      -- (0.109) freed: not kept for this moment's readers
     end)
     if not ok then return {ok = false, error = 'the last tile\'s dig mark would not come off'} end
     return {ok = true, stage = 'breach_unmark',

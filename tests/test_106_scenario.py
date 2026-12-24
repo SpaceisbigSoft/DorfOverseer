@@ -910,7 +910,7 @@ local function unit(id, x, o)
 end
 W.unit = unit
 W.set_job = function(i, holder, special) 
-    local j = S('job', {id = i})
+    local j = S('job', {id = i, job_type = 9})
     W.jobs[j] = {who = i, holder = holder, special = special}
     W.units[i].job.current_job = j
 end
@@ -1018,6 +1018,15 @@ MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}
 env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end
 W.layer = function(g) W.gid = g end
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
+do      -- (0.109) the real drop_job (read here: other test files take this text alone; run from the repo's root)
+    local f = assert(io.open('lua/ai-util-helpers.lua', 'rb'))
+    local helpers = f:read('a')
+    f:close()
+    local henv = setmetatable({PARTS = {}}, {__index = env})
+    henv.df = {job_type = {[9] = 'StoreItemInStockpile'}}
+    assert(load(helpers, 'ai-util-helpers', 't', henv))()
+    MODS['ai-util'].drop_job = henv.drop_job
+end
 env.require = function(n)
     if n == 'json' then return {decode = W.decode} end
     assert(n == 'syndrome-util', n)

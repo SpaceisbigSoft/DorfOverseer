@@ -929,7 +929,7 @@ local function vault_move(u, v, t)
         end
     end
     if spot then
-        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(function() reqscript('ai-util').drop_job(u, true) end)
         pcall(VAULT_DO.teleport, u, spot)
         if vault_at(u, spot) then
             pcall(function() reqscript('ai-threats').drop_path(u) end)
