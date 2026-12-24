@@ -303,7 +303,7 @@ T.G = g
 
 def lua_game(fort: Made, step=40):
     """The Lua side over the made fort; -> call(request) as study_save's Slot.call."""
-    from lupa import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     from strict_fakes import install
     lua = LuaRuntime(unpack_returned_tuples=True)
     strict = install(lua)
