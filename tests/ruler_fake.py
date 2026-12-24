@@ -39,7 +39,7 @@ class World:
             {"id": f"room:{now // YEAR}", "kind": "room", "title": "A room for Urist", "params": ["Urist", "Doren"]}]
         m.value = lambda measure, s, memory: self.have[measure.split(":")[1]]
         m.flags = lambda s, memory: self.flags
-        m.slice_ = lambda s, memory, cfg: {"people": 60, "news": ["The spinning lizard was seen"]}
+        m.slice_ = lambda s, memory, cfg: {"people": {"citizens": 60, "idle": 6}, "materials": {"wood": 90, "boulders": 300}, "news": ["The spinning lizard was seen"]}
         m.push = self.push
         sys.modules["ruler_catalog"] = m
         L.reset()

@@ -403,7 +403,15 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
                 return events
     if book["charter"] is None:
         events += _set_charter(book, charter.scripted_charter(s, _seed(run), list(LIVE["sisters"].values())), now, False)
-    if peril or book["pending"] is not None or not council_due(book, mode, now, cfg, LIVE["lit"]):
+    if peril or book["pending"] is not None:
+        return events
+    have, state = dict(s=s, memory=memory, cfg=cfg, now=now, book=book), None
+    dead = False
+    if mode == "scripted" and any(turn.may_close(x, now, cfg) for x in book["leases"]) and \
+            _since(book["turns"].get("council"), now) >= _days(cfg, "ruler_arm_days"):
+        state = _safe(notes, "slice", {}, cat.slice_, **have)
+        dead = bool(arms.dead(book, state, now, cfg))      # (the free chooser lets go of one that stands still)
+    if not dead and not council_due(book, mode, now, cfg, LIVE["lit"]):
         return events
     menu = the_menu()
     if mode == "live" and not (calls and LIVE["lit"] is not None and _ready(book)):
@@ -411,18 +419,19 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
         return events
     # (a hall under way blocks the other halls: a live council still looks at a lease old enough to be closed)
     review = mode == "live" and any(turn.may_close(x, now, cfg) for x in book["leases"])
-    if not review and not arms.feasible(book, menu, now, cfg):
+    if not review and not dead and not arms.feasible(book, menu, now, cfg):
         LIVE["waiting"] = "nothing on its menu can begin now"
         if mode != "live":
             book["turns"]["council"] = now
         return events
     offers = _offers(cat, book, s, memory, cfg, now, notes)
+    if state is None:
+        state = _safe(notes, "slice", {}, cat.slice_, **have)
     if mode == "live":
-        slice_ = _safe(notes, "slice", {}, cat.slice_, s=s, memory=memory, cfg=cfg, now=now, book=book)
-        text = turn.council_message(book["charter"], book, slice_, menu, offers, cfg, now)
+        text = turn.council_message(book["charter"], book, state, menu, offers, cfg, now)
         _start(book, "council", turn.FRONT, text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
         return events
-    answer = getattr(arms, mode)(book, menu, offers, now, cfg, LIVE["needs"])
+    answer = getattr(arms, mode)(book, menu, offers, now, cfg, LIVE["needs"], state)
     book["turns"]["council"] = now
     return events + _apply(book, answer, offers, now, mode, cfg)
 

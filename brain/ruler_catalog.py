@@ -276,10 +276,11 @@ def _notable(s) -> list:
 def _rooms(s, memory, cfg) -> list:
     if failed(s, "noble_rooms"):
         return []
-    free, wanted = _d(s["noble_rooms"].get("free")), {}
+    free, wanted, asks = _d(s["noble_rooms"].get("free")), {}, {}
     for x in _l(s["noble_rooms"].get("nobles")):
         for k in _l(_d(x).get("needs")):
             wanted[k] = wanted.get(k, 0) + 1
+            asks.setdefault(_d(x).get("unit_id"), set()).add(k)
     spare = {k: (num(free.get(k)) or 0) - wanted.get(k, 0) for k in ("tomb", "dining", "bedroom")}
     spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (0 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)
     homeless = {x.get("id") for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("bedroom") is False}
@@ -287,8 +288,10 @@ def _rooms(s, memory, cfg) -> list:
     rows = []
     for uid, name in _notable(s):
         had = _l(given.get(str(uid)))
-        kinds = [k for k in ("bedroom", "tomb", "dining") if spare[k] > 0 and k not in had
-                 and (k != "bedroom" or uid in homeless)]
+        # (a tomb is an insult to the living, but for the noble whose office demands one: his is counted in `wanted`)
+        mine = asks.get(uid, set())
+        kinds = [k for k in ("bedroom", "dining", "tomb") if spare[k] + (k in mine) > 0 and k not in had
+                 and (k != "bedroom" or uid in homeless) and (k != "tomb" or k in mine)]
         if kinds:
             rows.append({"id": f"room:{uid}", "kind": "room", "title": _words(f"A room of their own for {name}", 80),
                          "params": kinds})

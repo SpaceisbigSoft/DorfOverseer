@@ -319,6 +319,52 @@ def _():
     assert not [r for r in C.decrees(s, Memory(), CFG) if r["kind"] == "room"]
 
 
+@test("push: the hall under way gets just the pieces it still waits for, once, from what there is")
+def _():
+    s, m = fort(), Memory()
+    b, e = lease_of(s, "library")
+    now = abs_tick(s)
+    P.dispatched({"type": "start_project", "kind": "library", "ruler": True}, {"ok": True, "project_id": 77}, m, now, b)
+    p = {"id": 77, "kind": "library", "ruler": True, "phase": "furnish",
+         "furnish": {"done": 12, "placed": 15, "waiting": {"Bookcase": 2, "Chair": 1, "Trap": 3}}}
+    s["projects"]["open"] = [p]
+    s["orders"], s["stocks"]["boulders"], s["stocks"]["wood"] = [], 300, 60
+    s["buildings"]["workshops"].update(Masons=1, Carpenters=1)
+    s["stone_use"] = {"usable": 300}
+    steps = lambda: [(x.action["recipe"], x.action["amount"]) for x in P.push(s, m, e, CFG)]  # noqa: E731
+    assert steps() == [("stone_chair", 1), ("stone_bookcase", 2)], steps()
+    assert all(x.rule == "ruler" and x.action["ruler"] is True for x in P.push(s, m, e, CFG))
+    s["orders"] = [{"id": 1, "recipe": "stone_bookcase", "amount_left": 1, "amount_total": 1}]
+    assert steps() == [("stone_chair", 1), ("stone_bookcase", 1)], "what is on order is not ordered again"
+    s["orders"] = []
+    s["stone_use"] = {"usable": 0}
+    assert steps() == [("wooden_chair", 1), ("wooden_bookcase", 2)]
+    s["stocks"]["wood"] = 5
+    assert steps() == []
+    s["stocks"]["wood"], s["stone_use"] = 60, {"usable": 300}
+    F.flags(s, m, CFG, b, now)
+    text = F.lease_work(s, m, e, now + 70 * D)
+    assert "2 bookcase (none on order)" in text["work"] and text["still_days"] == 70 and text["nearly"] is True, text
+    p["furnish"].update(done=3)
+    F.flags(s, m, CFG, b, now + 70 * D)
+    assert F.lease_work(s, m, e, now + 80 * D)["nearly"] is False
+    p.update(phase="dig")
+    assert steps() == []
+    p.update(phase="furnish", id=78)
+    assert steps() == [], "another's building is not the lease's"
+
+
+@test("decrees: no tomb for the living, but for the noble whose office demands one")
+def _():
+    s = fort()
+    s["noble_rooms"] = {"free": {"tomb": 9, "bedroom": 0, "dining": 0}, "nobles": []}
+    rooms = lambda: [r for r in C.decrees(s, Memory(), CFG) if r["kind"] == "room"]  # noqa: E731
+    assert rooms() == []
+    who = s["nobles"][0]["unit_id"]
+    s["noble_rooms"]["nobles"] = [{"unit_id": who, "needs": ["tomb"]}]
+    assert [(r["id"], r["params"]) for r in rooms()] == [(f"room:{who}", ["tomb"])]
+
+
 @test("dispatched: only a step of the ruler's that the game took counts")
 def _():
     s, m = fort(), Memory()

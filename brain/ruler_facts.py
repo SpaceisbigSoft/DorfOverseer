@@ -304,6 +304,19 @@ def _days_since(tick, now) -> str:
     return "today" if n == 0 else "1 day ago" if n == 1 else f"{n} days ago"
 
 
+NEARLY = 0.66         # so much of a hall's furniture in place: it is worth finishing
+
+
+def _on_order(s, piece) -> str:
+    """How many of a missing piece the open orders make (" (5 on order)"), "" when not known."""
+    from planner_build_time import family
+    from planner_building_stores import FURNITURE_RECIPES
+    if piece not in FURNITURE_RECIPES or failed(s, "orders"):
+        return ""
+    from planner_core import queued
+    return f" ({queued(s, family(piece)) or 'none'} on order)"
+
+
 def lease_work(s, memory, e: dict, now) -> dict:
     """{"work": how the building or the order stands, "number": when its number last moved}, in words."""
     own = side(memory)
@@ -311,8 +324,15 @@ def lease_work(s, memory, e: dict, now) -> dict:
     if type(r.get("v_at")) is int:
         still = r.get("v") == e.get("start") and r["v_at"] <= (e.get("opened") or 0)
         out["number"] = "has not moved since the opening" if still else f"last moved {_days_since(r['v_at'], now)}"
-    kind = e.get("kind")
+    kind, held = e.get("kind"), (num(e.get("held_ticks")) or 0)
+
+    def still(since, nearly):
+        """For the free chooser: the working days without a step forward, and whether little is left to do."""
+        if type(since) is int:
+            out.update(still_days=int(max(0, now - since - held) // DAY), nearly=bool(nearly))
     if kind in ("bolts", "stores", "suits"):
+        a, b, v = num(e.get("start")), num(e.get("target")), num(r.get("v"))
+        still(r.get("v_at"), None not in (a, b, v) and a != b and (v - a) / (b - a) >= 0.8)
         if not failed(s, "orders"):
             from planner_core import queued
             from ruler_push import order_recipes
@@ -326,18 +346,22 @@ def lease_work(s, memory, e: dict, now) -> dict:
         out["work"] = ("its building is gone from the site: finished or given up" if start.get("seen") else
                        f"told to begin {_days_since(start['at'], now)}, no site seen yet" if type(start.get("at")) is int
                        else "not begun: no building site")
+        if not start.get("seen"):                # (gone from the site: it may be finished, its number comes later)
+            still(start.get("at", e.get("opened")), False)
         return out
     dig, fit = _d(p.get("dig")), _d(p.get("furnish"))
     if p.get("phase") == "dig":
         words = f"being dug, {num(dig.get('dug')) or 0} of {num(dig.get('total')) or '?'} tiles"
     else:
         words = f"dug, being furnished, {num(fit.get('done')) or 0} of {num(fit.get('placed')) or '?'} pieces in place"
-        waits = [f"{n} {str(k).lower()}" for k, n in list(_d(fit.get("waiting")).items())[:3] if num(n)]
+        waits = [f"{n} {str(k).lower()}{_on_order(s, k)}" for k, n in list(_d(fit.get("waiting")).items())[:3] if num(n)]
         words += f", waits for {', '.join(waits)}" if waits else ""
     if p.get("parked"):
         words += ", set aside for now"
     if type(r.get("b_at")) is int:
         words += f"; last step forward {_days_since(r['b_at'], now)}"
+        done, placed = num(fit.get("done")), num(fit.get("placed"))
+        still(r["b_at"], p.get("phase") != "dig" and done is not None and placed and done >= NEARLY * placed)
     out["work"] = words
     return out
 

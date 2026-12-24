@@ -18,7 +18,7 @@ gives: the fort's own proposals are then the very same with a lease as without.
 from __future__ import annotations
 
 from digest import _d, _l
-from ruler_facts import RULER_CONFIG, failed, gear, hospital_short, num, population, shops_coming, value
+from ruler_facts import RULER_CONFIG, _lease_project, failed, gear, hospital_short, num, population, shops_coming, value
 from ruler_place import RULE, TYPES, danger, on, own_project, side
 
 __all__ = ["push", "decree_step", "dispatched", "stance_traits", "STANCE_BUNDLES", "COPIES", "can_begin"]
@@ -119,8 +119,40 @@ def _dress(p, s, memory, cfg) -> None:
             continue
 
 
+def _last_pieces(s, memory, lease, cfg) -> list:
+    """The furniture the lease's own hall waits for and no open order makes: just those pieces, of what there
+    is (the fort's own furniture rule asks for them too, but among all its other wishes)."""
+    p = _lease_project(s, side(memory), lease)
+    if p is None or p.get("phase") == "dig" or failed(s, "orders", "stocks", "buildings"):
+        return []
+    import customs
+    from planner_build_time import family, waiting_pieces
+    from planner_building_stores import FURNITURE_RECIPES, WOODEN_FURNITURE
+    from planner_core import _has_shop, queued, stone_short
+    wood, every, out = int(num(s["stocks"].get("wood")) or 0) - 5, waiting_pieces(s), []      # (the last logs: a mood's)
+    for kind, n in sorted(_d(_d(p.get("furnish")).get("waiting")).items(), key=lambda x: (num(x[1]) or 0, str(x[0]))):
+        if kind not in FURNITURE_RECIPES or not num(n) or n <= 0:
+            continue
+        n = int(min(n, every.get(kind, n) - queued(s, family(kind))))        # (what is on order serves all the levels)
+        if n <= 0:
+            continue
+        stone = FURNITURE_RECIPES[kind] if kind != "Bed" else None
+        wooden = WOODEN_FURNITURE.get(stone) if stone else "wooden_bed"
+        if stone and _has_shop(s["buildings"], "Masons") and not stone_short(s, n) and (num(s["stocks"].get("boulders")) or 0) >= n:
+            recipe = stone
+        elif wooden and not customs.forbids_recipe(wooden) and _has_shop(s["buildings"], "Carpenters") and wood > 0:
+            recipe, n = wooden, min(n, wood)
+        else:
+            continue
+        out.append(_proposal({"type": "work_order", "recipe": recipe, "amount": n},
+                             f"the last pieces of the ruler's {lease.get('name') or lease.get('title')}: {n} {kind.lower()}"))
+    return out
+
+
 def _start_hall(s, memory, lease, cfg, now) -> list:
-    if own_project(s) or failed(s, "projects") or not isinstance(s["projects"].get("open"), list) or s.get("fps_low"):
+    if own_project(s):
+        return _last_pieces(s, memory, lease, cfg)
+    if failed(s, "projects") or not isinstance(s["projects"].get("open"), list) or s.get("fps_low"):
         return []
     kind = lease.get("kind")
     if (str(lease.get("measure")).partition("shop:")[2] in shops_coming(s) if kind == "craft" else

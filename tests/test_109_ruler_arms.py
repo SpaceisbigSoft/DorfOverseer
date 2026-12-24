@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import sys
 
 from harness import test, finish
 from ruler_fake import DAY, KINDS, YEAR, World, unlive
@@ -22,7 +23,7 @@ def rows(**kw):
     return w.menu(None, None, None, 0)
 
 
-@test("scripted: the need unmet longest first, then the cheapest, then the charter's plan; nothing blocked or locked")
+@test("scripted: the charter's plan first, each kind once; then the need unmet longest, then the cheapest; nothing blocked or locked")
 def _():
     b, now = lease.book({}), 100 * YEAR
     menu = rows()
@@ -38,11 +39,59 @@ def _():
     b["locked"]["hall:library"] = [now + 9 * DAY, 60]
     menu[KINDS.index("jail")]["blockers"] = ["no cage"]
     assert pick() == ["hall:archery"]
+    b["counts"] = {"archery": [1, 1]}
+    assert pick() == ["hall:bedrooms"], "each kind once before one comes again"
+    b["counts"] = {}
     del menu[KINDS.index("archery")]["cost"]                                      # no price known: never the cheap one
     assert pick() == ["hall:bedrooms"]
     a = A.scripted(b, [], [], now, {})
     assert a["agenda"] == [] and a["stance"] == "craft"
     assert A.scripted(b, [None, {}, {"id": 5}, "x"], None, now, None)["agenda"] == []
+
+
+@test("scripted: no more wood or stone than there is, nothing big without idle hands; what is not known is not there")
+def _():
+    b, now = lease.book({"ruler": {"charter": {"plan": ["bedrooms", "tavern", "jail"], "stance": "grow"}}}), 100 * YEAR
+    price = {"bedrooms": (4, 60, 40), "tavern": (3, 40, 20), "jail": (2, 10, 5)}
+    menu = [dict(r, cost=dict(zip(("labour", "stone", "wood"), price[r["kind"]]), days=60)) for r in rows() if r["kind"] in price]
+    def pick(idle=5, wood=100, boulders=100, blocks=0):
+        state = {"people": {"citizens": 80, "idle": idle}, "materials": {"wood": wood, "boulders": boulders, "blocks": blocks}}
+        return [x["row"] for x in A.scripted(b, menu, [], now, {}, {}, state)["agenda"]]
+    assert pick() == ["hall:bedrooms"] and pick(idle=0) == ["hall:tavern"] and pick(wood=30) == ["hall:tavern"]
+    assert pick(boulders=5, blocks=36, idle=0) == ["hall:tavern"] and pick(boulders=5, blocks=6) == ["hall:jail"]
+    assert pick(wood=0) == [] and pick(wood=None) == []
+
+
+@test("scripted: a lease without a step forward in 60 working days is let go, not one nearly finished, young or held back by danger")
+def _():
+    b, now = lease.book({}), 100 * YEAR
+    x = lease.open_lease(b, rows()[0], {"name": "Hall"}, now - 90 * DAY, "scripted", {})
+    def close(**work):
+        return A.scripted(b, rows(), [], now, {}, {}, {"_leases": {x["id"]: work}})
+    assert close(still_days=60, nearly=False)["close"] == [x["id"]]
+    assert x["row"] not in [i["row"] for i in close(still_days=60, nearly=False)["agenda"]]
+    for work in ({"still_days": 59, "nearly": False}, {"still_days": 80, "nearly": True}, {}, {"still_days": True}):
+        assert close(**work)["close"] == [], work
+    x["opened"] = now - 20 * DAY
+    assert close(still_days=80, nearly=False)["close"] == []
+    x["opened"] = now - 90 * DAY
+    lease.suspend(b, now)
+    assert close(still_days=80, nearly=False)["close"] == []
+
+
+@test("scripted: a name and a reason of its own for each kind, never the last one's; a squad is not called a hall")
+def _():
+    b, now, seen = lease.book({}), 100 * YEAR, []
+    menu = [dict(rows()[0], why_now="2 temples for 90 dwarves; 60 miss praying")]
+    for i in range(3):
+        a = A.scripted(b, menu, [], now, {}, {})["agenda"][0]
+        assert "2 temples" in a["why"] and len(a["why"]) <= 120 and a["name"] in A.WORDS["temple"][0], a
+        seen.append(a["name"])
+        x = lease.open_lease(b, menu[0], a, now, "scripted", {})
+        lease.close(b, x["id"], "danger", "", now, {})
+    assert len(set(seen)) == 3, seen
+    d = A.scripted(b, menu, [{"id": "name_squad:4", "params": "name"}], now, {}, {})["decrees"]
+    assert d[0]["param"] in A.SQUAD_NAMES
 
 
 @test("frozen: the plan's order; a kind tried once waits for the others; an unknown kind is no step")
@@ -94,7 +143,9 @@ def _():
     w = _life("scripted", 4, broken={"jail"})
     ended = [x["result"] for x in w.what("closed")]
     assert ended.count("met") >= 8 and "missed" in ended, ended
-    assert w.what("opened")[0]["row"] == "hall:bolts" and w.what("opened")[0]["by"] == "scripted"
+    plan = w.book["charter"]["plan"]
+    assert [x["row"].split(":")[1] for x in w.what("opened")][:len(plan)] == plan, (w.what("opened"), plan)
+    assert w.what("opened")[0]["by"] == "scripted"
     assert all(x["did"] >= 1 for x in w.what("closed") if x["result"] == "met"), w.what("closed")
     jail = [t for t, x in w.log if x["what"] == "opened" and x["row"] == "hall:jail"]
     assert 1 <= len(jail) <= 2, jail                                              # missed twice: locked for three years
@@ -103,6 +154,20 @@ def _():
     assert len(w.what("opened")) - len(w.what("closed")) in (0, 1)
     said = [e["t"] for e in w.memory.chronicle["entries"] if e["t"].startswith("The ruler")]
     assert any(": kept" in t for t in said) and any("not kept: 0 of 2" in t for t in said), said
+
+
+@test("the free chooser lets a dead lease go by itself, in the middle of its time")
+def _():
+    w = World(broken=set(KINDS)).install()
+    m = sys.modules["ruler_catalog"]
+    m.slice_ = lambda s, memory, cfg, book, now: {
+        "_leases": {x["id"]: {"still_days": (now - x["opened"]) // DAY, "nearly": False} for x in book["leases"]}}
+    try:
+        w.run(80)
+    finally:
+        unlive()
+    c = w.what("closed")
+    assert c and c[0]["result"] == "missed" and "let it go" in c[0]["why"], c
 
 
 @test("three years frozen: the plan in its order, no call")

@@ -1,10 +1,16 @@
 """The ruler's two free arms, beside the model: they answer a council without a call.
 
-    scripted(book, menu, decrees, now, cfg, needs)   # the cheapest row of the need left unmet longest
-    frozen(book, menu, decrees, now, cfg, needs)     # the founding's plan, step by step
+    scripted(book, menu, decrees, now, cfg, needs, state)   # the charter's plan, by what the fort can afford today
+    frozen(book, menu, decrees, now, cfg, needs, state)     # the founding's plan, step by step, whatever the state
 
 Both give the same answer check_council() gives, so all three arms run on the same code after it.
-`needs` is {row id: tick since when it stands unmet on the menu} (brain/ruler_loop.py keeps it).
+`needs` is {row id: tick since when it stands unmet on the menu} (brain/ruler_loop.py keeps it);
+`state` is ruler_facts.slice_, what the model's page is made of.
+
+The scripted arm is meant as a fair opponent, so it keeps the plain rules a sensible ruler would: the
+charter's plan first, each kind once before any comes again, then the need unmet longest and the cheapest;
+no more wood or stone than there is; nothing big while no hands are idle; and a lease that has made no
+step forward in STILL_DAYS working days is let go, unless it is nearly finished.
 """
 
 from __future__ import annotations
@@ -13,12 +19,31 @@ import zlib
 
 import ruler_lease as lease
 
-__all__ = ["hands", "cost", "feasible", "scripted", "frozen"]
+__all__ = ["hands", "cost", "feasible", "affordable", "dead", "scripted", "frozen", "WORDS"]
 
 NEED_STEP = 28 * lease.DAY         # needs unmet about as long (within a month) count as equal: the cheaper goes first
 DECREE_GAP = 60 * lease.DAY
-NAMES = ("Patience", "Embers", "the First Pick", "Quiet Stone", "Long Winters", "the Open Hand",
-         "Good Beer", "the Seven", "Old Debts", "the Deep Road", "Lanterns", "Even Weights")
+STILL_DAYS = 60
+BIG = 4                            # hands from here on: only while IDLE dwarves stand idle
+IDLE = 2
+# names and a reason for each kind of undertaking
+WORDS = {
+    "temple": (("Hall of Small Prayers", "Patient Altar", "Candle Hall"), "Those who pray need a roof for it"),
+    "jail": (("Cold Door", "Iron Manners", "Quiet Cells"), "Justice should not mean broken bones"),
+    "archery": (("Straight Mile", "Bolt and Butt", "Far Eye Range"), "A crossbow is only as good as its practice"),
+    "library": (("House of Ink", "Listening Shelves", "Slate and Quill"), "What is learned here should outlive us"),
+    "tavern": (("Bent Tankard", "Last Lantern", "Loud Room"), "Tired dwarves need somewhere to be merry"),
+    "dining": (("Long Bench", "Hall of Full Plates", "Room for Everyone"), "A fort that eats together holds together"),
+    "craft": (("Good Work Shop", "New Trade", "Filled Bench"), "One trade more keeps idle hands busy"),
+    "bedrooms": (("Doors of Their Own", "Quiet Row", "Bed Each"), "A dwarf with a door of his own complains less"),
+    "bolts": (("Full Quiver", "Hundred Shafts", "Stock the Range"), "Crossbows without bolts are clubs"),
+    "stores": (("Before the Blood", "Splints and Soap", "Ready Ward"), "Better to have it before the wounded come"),
+    "suits": (("Steel for the Line", "Mail Before Mourning", "Armourer's Year"), "Unarmoured soldiers die first"),
+}
+HALL_NAMES = ("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward", "the First Pick", "Long Winters",
+              "the Open Hand", "Good Beer", "the Deep Road", "Even Weights")
+SQUAD_NAMES = ("The Grey Oaths", "Hammers of Morning", "The Last Door", "The Stubborn Ten", "Ash and Iron", "The Low Watch",
+               "Sworn Picks", "The Unbent")
 
 
 def _n(v) -> float:
@@ -65,13 +90,29 @@ def _params(row) -> dict:
     return {k: v[0] for k, v in _dict(row.get("params")).items() if isinstance(k, str) and isinstance(v, list) and v}
 
 
-def _item(row, why: str) -> dict:
-    return {"row": row["id"], "name": str(row.get("title") or row["kind"])[:40], "why": why[:120],
-            "params": _params(row)}
+def _pick(options, *seed):
+    return options[zlib.crc32("|".join(map(str, seed)).encode()) % len(options)]
 
 
-def _name(key: str) -> str:
-    return "Hall of " + NAMES[zlib.crc32(key.encode()) % len(NAMES)]
+def _name_for(book, row) -> str:
+    """A name of the kind's own, one the book doesn't hold yet while there is one."""
+    names, _why = WORDS.get(row.get("kind"), ((str(row.get("title") or row["kind"])[:40],), ""))
+    had = {_dict(x).get("name") for x in (*book["ledger"], *book["leases"])}
+    return _pick([x for x in names if x not in had] or names, row["id"], book.get("next"), _dict(book.get("charter")).get("obsession"))
+
+
+def _reason(row, days: int = 0) -> str:
+    """Why, with the menu's own number in it, in 120 characters."""
+    why, fact = WORDS.get(row.get("kind"), ((), ""))[1], str(row.get("why_now") or "")
+    waited = f", for {days} days now" if days >= 28 else ""
+    for text in (f"{why}: {fact}{waited}.", f"{why}: {fact}.", f"{fact}{waited}.", f"{why}."):
+        if (fact or text == f"{why}.") and len(text) <= 120 and not text.startswith((":", ".", ",")):
+            return text
+    return (fact or "the work open to the fort")[:120]
+
+
+def _item(row, why: str, book) -> dict:
+    return {"row": row["id"], "name": _name_for(book, row), "why": why[:120], "params": _params(row)}
 
 
 def _decrees(book, rows, now) -> list[dict]:
@@ -85,36 +126,61 @@ def _decrees(book, rows, now) -> list[dict]:
         if not isinstance(rid, str) or rid in ids:
             continue
         if params == "name":
-            return [{"id": rid, "param": _name(rid)}]
+            return [{"id": rid, "param": _pick(SQUAD_NAMES if rid.startswith("name_squad") else HALL_NAMES, rid, book.get("next"))}]
         if isinstance(params, list) and params:
             return [{"id": rid, "param": params[0]}]
     return []
 
 
-def _answer(book, agenda, decrees, now, line="") -> dict:
+def _answer(book, agenda, decrees, now, close=()) -> dict:
     return {"agenda": agenda, "stance": _dict(book.get("charter")).get("stance"),
-            "decrees": _decrees(book, decrees, now), "close": [], "line": line, "wish": ""}
+            "decrees": _decrees(book, decrees, now), "close": list(close), "line": "", "wish": ""}
 
 
-def scripted(book, menu, decrees, now, cfg, needs=None) -> dict:
-    needs, plan = _dict(needs), _plan(book)
+def affordable(row, state) -> bool:
+    """Is there the wood, the stone and the hands? A state that wasn't handed over at all asks nothing; a
+    number missing from it is not known, and what is not known is not there."""
+    if not isinstance(state, dict) or not ("materials" in state or "people" in state):
+        return True
+    price, stock, people = _dict(_dict(row).get("cost")), _dict(state.get("materials")), _dict(state.get("people"))
+    if _n(price.get("wood")) > _n(stock.get("wood")) or _n(price.get("stone")) > _n(stock.get("boulders")) + _n(stock.get("blocks")):
+        return False
+    return hands(row) < BIG or _n(people.get("idle")) >= IDLE
+
+
+def dead(book, state, now, cfg) -> list[int]:
+    """The leases to let go: old enough, no step forward in STILL_DAYS working days, not nearly finished."""
+    from ruler_turn import may_close
+    works = _dict(_dict(state).get("_leases"))
+    out = []
+    for x in book["leases"]:
+        w = _dict(works.get(x["id"]) or works.get(str(x["id"])))
+        if x.get("state") == "open" and may_close(x, now, cfg) and type(w.get("still_days")) is int \
+                and w["still_days"] >= STILL_DAYS and not w.get("nearly"):
+            out.append(x["id"])
+    return out
+
+
+def scripted(book, menu, decrees, now, cfg, needs=None, state=None) -> dict:
+    needs, plan, counts = _dict(needs), _plan(book), _dict(book.get("counts"))
+    gone = dead(book, state, now, cfg)
+    closing = {x["row"] for x in book["leases"] if x["id"] in gone}      # (it rests once it is closed)
 
     def key(row):
-        since = needs.get(row["id"])
+        since, tried = needs.get(row["id"]), counts.get(row["kind"])
         age = max(0, now - since) if type(since) is int else 0
         kind = plan.index(row["kind"]) if row["kind"] in plan else len(plan)
-        return -(age // NEED_STEP), hands(row), kind, cost(row), row["id"]       # as many hands: as cheap
-    rows = sorted(feasible(book, menu, now, cfg), key=key)
+        return (tried[0] if isinstance(tried, list) and tried and type(tried[0]) is int else 0, kind,
+                -(age // NEED_STEP), hands(row), cost(row), row["id"])
+    rows = sorted((r for r in feasible(book, menu, now, cfg) if affordable(r, state) and r["id"] not in closing), key=key)
     if not rows:
-        return _answer(book, [], decrees, now)
-    row = rows[0]
-    since = needs.get(row["id"])
+        return _answer(book, [], decrees, now, gone)
+    since = needs.get(rows[0]["id"])
     days = (now - since) // lease.DAY if type(since) is int and since <= now else 0
-    why = str(row.get("why_now") or "") or "the cheapest work open to the fort"
-    return _answer(book, [_item(row, f"{why} (wanting for {days} days)" if days >= 28 else why)], decrees, now)
+    return _answer(book, [_item(rows[0], _reason(rows[0], days), book)], decrees, now, gone)
 
 
-def frozen(book, menu, decrees, now, cfg, needs=None) -> dict:
+def frozen(book, menu, decrees, now, cfg, needs=None, state=None) -> dict:
     """The plan's kinds in order; a kind already tried comes round again only after the others."""
     plan, counts = _plan(book), _dict(book.get("counts"))
     steps = []
@@ -128,5 +194,5 @@ def frozen(book, menu, decrees, now, cfg, needs=None) -> dict:
         row = next((r for r in rows if r["kind"] == kind and r["id"] not in taken), None)
         if row is not None and len(agenda) < 3:
             taken.add(row["id"])
-            agenda.append(_item(row, f"step {i + 1} of the plan made at the founding"))
+            agenda.append(_item(row, f"step {i + 1} of the plan made at the founding", book))
     return _answer(book, agenda, decrees, now)
