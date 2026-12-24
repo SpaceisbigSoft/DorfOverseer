@@ -21,7 +21,9 @@ sys.path.insert(0, str(ROOT / "brain"))
 from harness import make_test, test, finish  # noqa: E402
 
 import planner_military_threats as T  # noqa: E402
+import scenario_bench as SB  # noqa: E402
 import scenario_defs as SD  # noqa: E402
+import scenario_fake as SF  # noqa: E402
 from features import f_safety as F  # noqa: E402
 from planner import Memory, plan  # noqa: E402
 from planner_core import PLANNER_CONFIG, Proposal  # noqa: E402
@@ -58,8 +60,8 @@ function kill:new()
 end
 env.qerror = error
 W.squads = {}
-env.df = {mood_type = {Melancholy = 5, Raving = 6, Berserk = 7, Traumatized = 9}, squad_order_kill_listst = kill,
-  building_type = {Door = 1}, item_type = {WEAPON = 1}, inv_item_role_type = {Weapon = 1}, job_skill = setmetatable({}, {__index = function(_, n) return n end}),
+env.df = {mood_type = {Fey = 0, Fell = 4, Melancholy = 5, Raving = 6, Berserk = 7, Traumatized = 9}, squad_order_kill_listst = kill,
+  building_type = {Door = 1}, item_type = {WEAPON = 1}, inv_item_role_type = {Weapon = 1, Strapped = 5}, job_skill = setmetatable({}, {__index = function(_, n) return n end}),
   unit = {find = function(id) return W.units[id] end}, building = {find = function(id) return W.doors[id] end},
   historical_figure = {find = function(id) return {unit_id = id} end},
   tiletype = {attrs = {FLOOR = {shape = 'f'}, STAIR = {shape = 's'}}}, tiletype_shape = {attrs = {f = {basic_shape = 0}, s = {basic_shape = 1}}},
@@ -147,6 +149,7 @@ local mods = {['ai-military'] = M,
   ['ai-killers'] = {is_held = function(u) return u.killer == true end, let_berserk_go = function(u) W.freed = u.id end},
   ['ai-threats'] = {were_cursed = has('cursed')},
   ['ai-feat-muster'] = {stays_for = function(sq, id, at) W.stay = at return {n = 1, put = function() return true end} end}}
+W.mods = mods
 env.reqscript = function(n) if not mods[n] then error('no ' .. n) end return mods[n] end
 local B = setmetatable({}, {__index = env})
 assert(load(src, 'ai-berserk', 't', B))()
@@ -439,6 +442,129 @@ def _():
     assert len(list(w.W.burrow.keys())) == n
 
 
+# --- 23 Dec 22:52 (scn-20261223225105-2565): "2 armed" were two drafted with nothing on them, the
+# squad's order for its unarmed held them too, nobody went; the axes of a squad at work were strapped on
+
+def give(w, uid, item=None, mode=1):
+    w.W.units[uid].inventory = w.lua.execute("local id, m = ... return {{mode = m, item = {subtype = {id = id}, getType = function() return 1 end}}}",
+                                             item, mode) if item else w.lua.table_from({})
+
+
+def real_muster(w):
+    w.lua.execute(r"""
+        local W, src = ...
+        local env = W.env
+        local move = {is_instance = function(_, o) return o.pos ~= nil end}
+        function move:new() return {pos = {}, delete = function() end} end
+        env.df.squad_order_movest, env.df.squad, env.df.item_type.QUIVER = move, {find = function(id) return W.squads[id] end}, 2
+        env.dfhack.timeout, env.dfhack.timeout_active = function() return 1 end, function() return true end
+        W.M.SHELTER_THIRST, W.M.SHELTER_HUNGER = 10 ^ 6, 10 ^ 6
+        W.M.weapon_def = function(it) return it.subtype end
+        W.M.weapon_is_ranged = function() return false end
+        W.M.order_sig = function() end
+        for _, sq in pairs(W.squads) do for i = 0, 9 do
+            local o = {n = 0}
+            sq.positions[i].orders = setmetatable({}, {__len = function() return o.n end, __index = function(_, k)
+                if k == 'insert' then return function(_, _, v) o[o.n] = v; o.n = o.n + 1 end end
+                if k == 'erase' then return function(_, j) for x = j, o.n - 1 do o[x] = o[x + 1] end o.n = o.n - 1 end end
+                return o[k] end})
+        end end
+        for _, u in pairs(W.units) do u.counters2 = {thirst_timer = 0, hunger_timer = 0} end
+        local F = setmetatable({}, {__index = env})
+        assert(load(src, 'muster', 't', F))()
+        W.mods['ai-feat-muster'] = F""", w.W, (ROOT / "lua" / "ai-feat-muster.lua").read_text(encoding="utf-8"))
+
+
+def stays(w, sid=192):
+    pos, n = w.W.squads[sid].positions, w.lua.eval("function(p) return #p.orders end")
+    return {pos[i].occupant for i in range(10) if pos[i].occupant != -1 and n(pos[i])}
+
+
+@lua_test("lua: an axe strapped to a soldier at work is a weapon: his squad goes, nobody is drafted")
+def _():
+    w = World(soldiers=None)
+    w.squad(MIL, POT)
+    for uid in (MIL, POT):
+        give(w, uid, "ITEM_WEAPON_AXE_BATTLE", 5)
+    w.mad()
+    w.W.look(2)
+    r = w.row()
+    assert w.targets() == [[MAD]] and r.armed == 2 and r.going == 2 and all(w.W.units[u].military.squad_id == -1 for u in (16785, 16787)), dict(r)
+
+
+@lua_test("lua, the bench 22:52: the two drafted with their picks go; only the empty-handed stay, and one who has his axe since goes too")
+def _():
+    w = World(soldiers=None)
+    w.squad(MIL, POT)
+    give(w, 16785, "ITEM_WEAPON_PICK")
+    real_muster(w)
+    w.mad()
+    w.W.look(2)
+    assert w.targets() == [[MAD]] and w.row().armed == 2 and stays(w) == {MIL, POT}, (stays(w), dict(w.row()))
+    give(w, MIL, "ITEM_WEAPON_AXE_BATTLE")
+    w.W.look()
+    assert w.targets() == [[MAD]] and stays(w) == {POT}, stays(w)
+    n = w.B.report().sent
+    w.W.look(20)
+    assert w.B.report().sent == n and stays(w) == {POT}, "ordered anew once"
+
+
+@lua_test("lua: he armed and nobody else: two with empty hands are not sent at him nor called armed; weapons handed out, haul and sleep dropped; the first armed ones go")
+def _():
+    w = World(soldiers=None)
+    give(w, MAD, "ITEM_WEAPON_AXE_BATTLE")
+    give(w, 16787)
+    w.squad(MIL, POT)
+    w.lua.execute(r"""
+        local W = ...
+        W.env.df.job_type = {PickupEquipment = 1, Rest = 2, Drink = 3, Eat = 4}
+        W.env.dfhack.job = {removeWorker = function() return false end, removeJob = function(j) W.units[j.of].job.current_job = nil return true end}
+        W.M.assign_weapons = function() W.handed = (W.handed or 0) + 1 return {ok = true, assigned = 2} end
+        W.units[16786].job = {current_job = {of = 16786, job_type = 9}}
+        W.units[16990].job = {current_job = {of = 16990, job_type = 2}}""", w.W)
+    w.mad()
+    w.W.look(2)
+    r = w.row()
+    assert r.armed == 0 and r.soldiers == 4 and r.state == "loose" and w.targets() == [] and r.his == "weapon", dict(r)
+    assert w.W.handed == 1 and w.W.units[MIL].job.current_job is None and w.W.units[POT].job.current_job, "a patient in bed is left there"
+    w.W.look(5)
+    assert w.W.handed == 1
+    for uid in (MIL, POT):
+        give(w, uid, "ITEM_WEAPON_AXE_BATTLE")
+    w.W.look()
+    assert w.targets() == [[MAD]] and w.row().going == 2
+
+
+@lua_test("lua: nobody holds a weapon, nor does he: four go together; two alone don't")
+def _():
+    w = World(soldiers=None)
+    give(w, 16787)
+    w.squad(MIL, POT)
+    w.mad()
+    w.W.look(2)
+    r = w.row()
+    assert w.targets() == [[MAD]] and r.going == 4 and r.bare is True and r.armed == 0, dict(r)
+    w = World(soldiers=None)
+    give(w, 16787)
+    w.mad()
+    w.W.look(2)
+    assert w.targets() == [] and w.row().state == "loose", dict(w.row())
+
+
+@lua_test("lua: a mood's clock nearly out: watched closely before he turns; a long clock, a mood without one, switched off: not")
+def _():
+    w = World()
+    for mood, left, want in ((1, 100, True), (1, 5000, False), (-1, 0, False), (5, 100, False), (2, None, False)):
+        w.W.units[MAD].mood, w.W.units[MAD].job = mood, w.lua.table_from({"mood_timeout": left})
+        w.W.look()
+        assert bool(w.B.unsure()) is want, (mood, left)
+    w.W.units[MAD].mood, w.W.units[MAD].job = 1, w.lua.table_from({"mood_timeout": 100})
+    w.W.look()
+    w.B.set(False)
+    w.W.look()
+    assert not w.B.unsure()
+
+
 # --- the brain ----------------------------------------------------------------------------------
 
 def fort(row=None, **kw):
@@ -530,6 +656,24 @@ def _():
     tr, b = track("berserk", {"units": [1], "kind": "Raving"})
     go(tr, b, 0.2, staged=[{**row, "mood": "Raving"}], ordered=[1])
     assert SD.judge(tr, GOOD)[0] == "fail"
+
+
+@test("bench: a death by DF's own time, the hunt by the game's own ticks, and who died after the verdict's look")
+def _():
+    tr, b = track("berserk", {"units": [1], "kind": "Berserk"})
+    row = {"id": 1, "found": True, "dead": False, "mood": "Berserk", "reach": True}
+    y, t = divmod(tr.start, 403200)
+    log = [{"tick": tr.start - 50, "what": "dead", "text": "an old one"}, {"tick": tr.start + 9, "what": "sent", "text": "squad 192"}]
+    for day in (0.1, 0.23):
+        go(tr, b, day, staged=[row], hunt={"log": log, "rows": [{"id": 1, "state": "hunted", "armed": 2}]})
+    assert tr.more.hunt == {"log": [{"ticks": 9, "what": "sent", "text": "squad 192"}], "row": {"id": 1, "state": "hunted", "armed": 2}}, tr.more.hunt
+    tr.fates([{"id": 9, "dead": True, "death_year": y, "death_tick": t + 30}, {"id": 10, "dead": True}, {"id": 11, "dead": True, "death_year": y - 1, "death_tick": 3}])
+    assert [d["day"] for d in tr.deaths] == [0.03, 0.23, 0.23], tr.deaths
+    slot = SF.FakeSlot("berserk", script={"die": [(0.3, 9), (0.4, 10)]})
+    stop = slot.stop_ai
+    slot.stop_ai = lambda: (stop(), slot.s["die"].append((0.0, 11)))
+    r = SB.Play(slot, "berserk", clock=slot.clock, sleep=slot.sleep, log=lambda *_a: None).run()
+    assert r["outcome"] == "fail" and len(r["deaths"]) == 2 and [d["id"] for d in r["deaths_after"]] == [11], r.get("deaths_after")
 
 
 if __name__ == "__main__":

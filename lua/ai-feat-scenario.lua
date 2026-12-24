@@ -291,6 +291,10 @@ function watch(units)
     out.caravan, out.ordered = caravan_now(), ordered(units)
     out.bait = bait_facts(units)                                     -- (0.109)
     out.ambush = ambush_facts(units)
+    out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
+        local r = reqscript('ai-berserk').report()
+        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows} end
+    end)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
@@ -351,6 +355,7 @@ function fate(ids)
                 if not inc then return end
                 row.cause = df.death_type[inc.death_cause]
                 row.killer_id = inc.criminal ~= -1 and inc.criminal or nil
+                row.death_year, row.death_tick = inc.event_year, inc.event_time      -- (0.109)
                 local k = row.killer_id and df.unit.find(row.killer_id)
                 if k then row.killer = plain_name(k) end
             end)

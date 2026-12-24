@@ -236,7 +236,7 @@ def hunt_step(s: dict, proposals: list, notes: list) -> None:
         r = _d(game.get(i))
         does = HUNT_WORDS.get(r.get("state"), "the squads are sent by the military rules") if r else "the squads are sent by the military rules"
         if r.get("squads"):
-            does += f" ({r.get('going')} armed, squad {', '.join(str(q) for q in r['squads'])})"
+            does += f" ({r.get('going')} {'going, not all with a weapon' if r.get('bare') else 'armed'}, squad {', '.join(str(q) for q in r['squads'])})"
         why = f" ({r['why']})" if r.get("why") and not r.get("squads") else ""
         notes.append(f"{names.get(i) or 'a dwarf'} has gone berserk and is to be killed (the owner's word, 23 Dec; no other "
                      f"insane dwarf is): {does}{why}; {alarm}")
