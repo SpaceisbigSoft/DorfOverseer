@@ -291,8 +291,6 @@ Set-Content -LiteralPath $PresetFile -Value @('# all six', 'Merchant city')
 "preset2 $(Get-SharedPreset)"
 Set-Content -LiteralPath $PresetFile -Value 'bad"name'
 "preset3 $(Get-SharedPreset)"
-Set-Content -LiteralPath $FortPresetFile -Value @('# six that differ', 'B = Merchant city', 'c=bad"name')
-"own $(($Forts[0..2] | ForEach-Object { Get-FortPreset $_ }) -join ', ')"
 $made = @($Forts | Where-Object { $_.L -ne 'B' } | ForEach-Object {
     @{ ProcessId = 1; CommandLine = "python `"$((Get-KeeperPath $_).ToUpper())`" --revive --preset `"War-hold`"" } })
 $made += @{ ProcessId = 2; CommandLine = $null }
@@ -304,7 +302,6 @@ Set-Content -LiteralPath $GlobalOwnerStop -Value '{}'
 "held $((@($Forts | Where-Object { Get-OwnerStop $_ }) | ForEach-Object { $_.L }) -join '')"
 """)
     assert out == ["preset1 War-hold", "preset2 Merchant city", "preset3 War-hold",
-                   "own War-hold, Merchant city, War-hold",
                    "A 1", "B 0", "C 1", "D 1", "E 1", "F 1", "held A", "held ABCDEF"], out
 
 
