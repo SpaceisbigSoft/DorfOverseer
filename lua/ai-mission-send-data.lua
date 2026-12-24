@@ -21,7 +21,7 @@
 -- A part of ai-mission-send, not a script of its own (see ai-mission-send.lua).
 
 if not PART_LOCALS then qerror('ai-mission-send-data is a part of ai-mission-send; run ai-mission-send') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-data'] = '0.109.1'
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-mission-send-data'] = '0.109.2'
 
 local id_of, contains = PART_LOCALS.id_of, PART_LOCALS.contains   -- (r9) the hub's and earlier parts' locals
 
