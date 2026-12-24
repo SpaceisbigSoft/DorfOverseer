@@ -19,6 +19,9 @@ a marked copy of a save and writes a verdict.
         minutes: it is told as skipped, and a shorter one after it may still fit
     python brain\scenario_bench.py compare "D:\old\1-grow.json" "D:\new\1-grow.json" [--out "D:\results\compare.json"]
         two results' numbers side by side (two versions on the same save)
+        with ruler_off.json and ruler_scripted.json (or ruler_live.json): the pair, and what was lost with the ruler
+    python brain\scenario_bench.py run --scenario ruler_live --spend-tokens --slot-dir ... --game-dir ... --save ... --out ...
+        the one scenario that spends subscription tokens; refused without --spend-tokens, and left out of `all`
     python brain\scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
         the whole run against a made-up game (brain/scenario_fake.py): nothing is started
 
@@ -68,6 +71,7 @@ THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
 import scenario_rules  # noqa: E402
+import scenario_ruler  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
 
@@ -124,7 +128,9 @@ class Slot:
     """The slot's saves, game and overseer. Imports the brain's modules only
     once DFAI_LOG_DIR points at the run's own folder (several read it on import)."""
 
-    def __init__(self, slot_dir, game_dir, save: str, scenario: str, now: datetime | None = None):
+    def __init__(self, slot_dir, game_dir, save: str, scenario: str, now: datetime | None = None,
+                 spend: bool = False):
+        self.spend = spend                       # (0.109) may ruler_live call the real model?
         self.slot, self.game, self.save, self.scenario = Path(slot_dir), Path(game_dir), save, scenario
         self.now = now or datetime.now()
         self.run_id = f"scn-{self.now:%Y%m%d%H%M%S}-{secrets.token_hex(2)}"
@@ -367,7 +373,20 @@ class Slot:
 
     # the overseer
 
+    def ruler_settings(self) -> None:
+        """(0.109) The run's own ruler_... keys, for the overseer it starts; config.json is only read."""
+        from dfhack import read_config
+        if scenario_ruler.spends(self.scenario) and not self.spend:
+            raise Void(f"{self.scenario} spends subscription tokens: not started without --spend-tokens")
+        d = scenario_ruler.settings(SCENARIOS[self.scenario], self.rundir, self.slot.resolve().name, read_config())
+        scenario_ruler.write_settings(self.rundir, d)
+        self.info["ruler_config"] = d["config"] or None
+
+    def ruler(self) -> dict:
+        return scenario_ruler.read(self.rundir, self.journal())
+
     def start_ai(self) -> None:
+        self.ruler_settings()
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         self.console = (self.rundir / "keeper-console.txt").open("w", encoding="utf-8")
         self.keeper = subprocess.Popen([sys.executable, "-u", str(THIS), "_keeper"], cwd=str(ROOT),
@@ -584,6 +603,8 @@ class Play:
         kind = self.sc["rule"]["kind"]
         if kind in scenario_rules.ASKS_JOURNAL:
             out.update(scenario_rules.from_journal(kind, self.slot.journal(), self.track.staged))
+        if kind in scenario_ruler.KINDS and self.track.day() >= self.days:      # (whole logs: read once, at the end)
+            out["ruler"] = self.slot.ruler()
         return out
 
     def verdict(self):
@@ -692,6 +713,10 @@ class Play:
             try:
                 import scenario_health
                 out["health"] = scenario_health.gather(s.start_report, self.end_state, getattr(s, "rundir", None), s.journal(), out, tr.more)
+                if self.sc["rule"]["kind"] in scenario_ruler.KINDS:
+                    out["ruler"] = s.ruler()
+                    out["health"].update(scenario_ruler.numbers(out["ruler"]))
+                    (out.get("ai") or {}).pop("ruler", None)       # (the same, once)
                 if self.end_state is None:
                     out["health"]["no_end_report"] = self.end_why or True
             except Exception as e:  # noqa: BLE001  (the numbers are told beside the verdict: none hangs on them)
@@ -795,7 +820,7 @@ def finish(res: dict, out: Path) -> int:
         say(f"Trouble: {t}")
     if res.get("left_running"):
         say(f"A game was left running (process {res['left_running']}): not known to be this run's.")
-    if res["scenario"] == "grow" and isinstance(res.get("health"), dict):
+    if SCENARIOS[res["scenario"]]["rule"]["kind"] in ("grow", *scenario_ruler.KINDS) and isinstance(res.get("health"), dict):
         import scenario_health
         print("\n" + scenario_health.table(res["health"]) + "\n", flush=True)
     if res.get("minutes") is not None and not res.get("dry_run"):
@@ -804,7 +829,18 @@ def finish(res: dict, out: Path) -> int:
     return EXIT[res["outcome"]]
 
 
+def no_tokens(names, a) -> bool:
+    """(0.109) True (and said) when a scenario that spends tokens was named without --spend-tokens."""
+    bad = [n for n in names if scenario_ruler.spends(n)]
+    if bad and not getattr(a, "spend_tokens", False):
+        say(f"{', '.join(bad)} spends subscription tokens: not started. Add --spend-tokens if you want that")
+        return True
+    return False
+
+
 def cmd_run(a) -> int:
+    if no_tokens([a.scenario], a):
+        return 3
     slot = Path(a.slot_dir).resolve()
     out = Path(a.out).resolve()
     why = bad_out(out, a.game_dir, a.save)
@@ -819,12 +855,13 @@ def cmd_run(a) -> int:
                            "reasons": [f"the slot's code has no {THIS.name} ({theirs})"]}, out)
         cmd = [sys.executable, "-u", str(theirs), "run", "--scenario", a.scenario, "--slot-dir", str(slot),
                "--game-dir", a.game_dir, "--save", a.save, "--out", str(out)]
-        cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else [])
+        cmd += (["--days", str(a.days)] if a.days else []) + (["--args", a.args] if a.args else []) \
+            + (["--spend-tokens"] if a.spend_tokens else [])
         env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
         # (subprocess.run would kill it a quarter second after Ctrl+C, its game left running)
         with Stop("Stopping: the overseer is stopped and the game closed first.") as stop:
             return stop.wait(subprocess.Popen(cmd, cwd=str(slot), env=env))
-    p = Play(Slot(slot, a.game_dir, a.save, a.scenario), a.scenario, a.days, parse_args(a.args))
+    p = Play(Slot(slot, a.game_dir, a.save, a.scenario, spend=a.spend_tokens), a.scenario, a.days, parse_args(a.args))
     res = p.run()
     try:
         scenario_times.record(slot, res)
@@ -873,11 +910,12 @@ def cmd_list(a) -> int:
     return 0
 
 
-def run_cmd(scenario: str, s: dict, out: Path, days, args: dict) -> list[str]:
+def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = False) -> list[str]:
     """The command line of one run in slot `s` ({"slot_dir", "game_dir", "save"})."""
     cmd = [sys.executable, "-u", str(THIS), "run", "--scenario", scenario, "--slot-dir", s["slot_dir"],
            "--game-dir", s["game_dir"], "--save", s["save"], "--out", str(out)]
-    return cmd + (["--days", str(days)] if days else []) + (["--args", json.dumps(args)] if args else [])
+    return cmd + (["--days", str(days)] if days else []) + (["--args", json.dumps(args)] if args else []) \
+        + (["--spend-tokens"] if spend and scenario_ruler.spends(scenario) else [])
 
 
 def result_row(scenario: str, s: dict, out: Path) -> dict:
@@ -942,7 +980,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
             out = out_dir / f"{i + 1}-{name}.json"
             say(f"--- {i + 1} of {len(names)}: {name}")
             try:
-                stop.wait(popen(run_cmd(name, s, out, a.days, args)))
+                stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))))
             except OSError as e:
                 say(f"{name} could not be started: {e}")
             rows.append(result_row(name, s, out))
@@ -960,7 +998,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     popen = popen or subprocess.Popen
     names = [n for part in getattr(a, "scenarios", None) or [] for n in re.split(r"[,;\s]+", part) if n]
     if names:
-        names = list(SCENARIOS) if names == ["all"] else names
+        if names == ["all"]:
+            names = [n for n in SCENARIOS if not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False)]
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
@@ -970,6 +1009,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             say("--minutes needs a number over 0")
         elif a.args and len(names) > 1:
             say("--args goes with one scenario only: they are not the same for each")
+        elif no_tokens(names, a):
+            pass
         else:
             return one_slot(a, names, popen)
         return 3
@@ -991,6 +1032,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if len({str(Path(s["slot_dir"]).resolve()) for s in slots}) != len(slots):
         say("a slot is named twice: one run at a time in a slot")
         return 3
+    if no_tokens([a.scenario], a):
+        return 3
     out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-{a.scenario}"
     for s in slots:
         why = bad_out(out_dir / "batch.json", s["game_dir"], s["save"])
@@ -1007,7 +1050,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
                 break
             out = out_dir / f"{i + 1}-{re.sub(r'[^A-Za-z0-9_-]+', '_', Path(s['slot_dir']).name)}.json"
             log = out.with_suffix(".log").open("w", encoding="utf-8")
-            cmd = run_cmd(a.scenario, s, out, s.get("days") or a.days, s.get("args") or parse_args(a.args))
+            cmd = run_cmd(a.scenario, s, out, s.get("days") or a.days, s.get("args") or parse_args(a.args), getattr(a, "spend_tokens", False))
             runs.append((s, out, popen(cmd, stdout=log, stderr=subprocess.STDOUT), log))
             say(f"{s['slot_dir']}: started ({out.with_suffix('.log').name})")
         for s, out, proc, log in runs:
@@ -1035,7 +1078,10 @@ def _keeper() -> int:
 
 def _overseer(argv: list[str]) -> int:
     """The real overseer, but the daily copy of the save is not made: the test
-    copy has no place among the slot's backups."""
+    copy has no place among the slot's backups. (0.109) First of all the run's own
+    ruler settings, laid over config.json's in this process."""
+    from dfhack import logs_dir
+    scenario_ruler.install(logs_dir(), THIS)
     import backup
     backup.maybe = lambda *a, **k: None
     import overseer
@@ -1074,6 +1120,8 @@ def main(argv=None) -> int:
         return _keeper()
     if argv[:1] == ["_overseer"]:
         return _overseer(argv[1:])
+    if argv[:1] == ["_hang"]:                  # (0.109) ruler_hang's model, started by brain/ruler_call.py
+        return scenario_ruler.hang(os.environ.get("DFAI_LOG_DIR"))
     raw = argparse.RawDescriptionHelpFormatter
     ap = argparse.ArgumentParser(prog="scenario_bench.py", formatter_class=raw, description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -1092,6 +1140,8 @@ def main(argv=None) -> int:
     for p in (r, d, b):
         p.add_argument("--scenario", required=p is not b, choices=list(SCENARIOS))
         p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
+        if p is not d:
+            p.add_argument("--spend-tokens", action="store_true", help="ruler_live may call the real model (subscription tokens)")
         p.add_argument("--args", help="the staging's arguments, e.g. count=3 or kind=fell,skill=mason (or JSON)")
     b.add_argument("--scenarios", nargs="+", metavar="NAME", help="these, in this order, in one slot; all: every one")
     b.add_argument("--minutes", type=float, help="with --scenarios: start none that would end after this many real minutes")

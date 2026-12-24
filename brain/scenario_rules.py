@@ -163,7 +163,7 @@ def floor(tr, rule: dict):
     """The end's food and drink under the rule's floor: a verdict, or None."""
     want = rule.get("floor") or {}
     poor = [f"{k} {tr.more.base[k]:g}" for k, v in want.items() if k in tr.more.base and tr.more.base[k] < v]
-    if poor and tr.rule["kind"] != "grow":
+    if poor and tr.rule["kind"] not in ("grow", "ruler"):
         return "void", ["the fort had too little a head before it began: " + ", ".join(poor)]
     unread = [k for k in want if k not in tr.more.now]
     if unread:

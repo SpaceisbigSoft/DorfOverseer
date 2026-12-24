@@ -24,6 +24,10 @@ class FakeSlot:
                   "second": True}
         if name == "thirst":
             self.s.update(drink_low=1, drink_back=15)
+        ruler = SCENARIOS[name].get("ruler") or {}       # (0.109)
+        self.s.update(mode=ruler.get("ruler_mode"), opened=1, sent=4, result="part", dig_with=30.0, hangs=2, stall=9.0, tokens=0)
+        if name == "ruler_live":
+            self.s["tokens"] = 9000
         if name == "ambush":
             self.s["alarm"] = 0.1
         if play == "fail":
@@ -31,12 +35,15 @@ class FakeSlot:
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"ordered": 1},
-                           "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99}}
+                           "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99},
+                           "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
+                           "ruler_hang": {"stall": 180.0}, "ruler_live": {"result": "missed"}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
             self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
-                           "caravan": {"comes": None}, "two": {"second": False}}.get(
+                           "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
+                           "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         self.s.update(script or {})
         self.t = 0.0                      # real seconds
@@ -100,6 +107,23 @@ class FakeSlot:
             return []
         return [{"kind": "decision", "rule": "trade", "action": {"type": "trade_deal"}, "result": {"ok": True, "traded": True}}]
 
+    def ruler(self) -> dict:
+        """(0.109) What scenario_ruler.read finds in a run's logs."""
+        s = self.s
+        on = s["mode"] != "off" or s.get("acts")
+        rows = [{"id": 1, "row": "hall:temple", "name": "Bell Hall", "from": 0, "to": 1, "got": 1, "result": s["result"], "why": "", "did": s["sent"]}]
+        return {"modes": [s["mode"]], "cycles": 400, "waiting": None, "now": None, "founded": ["script"], "councils": 2,
+                "opened": [{"id": 1, "row": "hall:temple", "name": "Bell Hall"}] if on and s["opened"] else [],
+                "closed": rows if on and s["opened"] and s["result"] else [],
+                "answers": 2 if s["tokens"] else 0, "tokens": s["tokens"], "tokens_by": {"council": s["tokens"]} if s["tokens"] else {},
+                "tokens_unread": 0, "hangs": s["hangs"], "no_answer": {"timeout": s["hangs"]} if self.kind == "hang" and s["hangs"] else {},
+                "steps": {"sent": {"start_project": s["sent"]} if on and s["sent"] else {}, "refused": {}, "refused_n": 0,
+                          "ruler_finished": 1 if on else 0, "fort_finished": 5},
+                "dig": {"with": s["dig_with"] if on else None, "without": 32.0, "days_with": 40.0 if on else 0.0, "days_without": 90.0,
+                        "all": 31.0, "ruler": 8.0 if on else None, "ruler_days": 40.0 if on else 0.0},
+                "times": {"call": {"cycles": 20, "held_ms": 6.0, "held_ms_max": 12.0, "gap_s": 9.0, "gap_s_max": s["stall"]},
+                          "none": {"cycles": 60, "held_ms": 5.0, "held_ms_max": 11.0, "gap_s": 8.5, "gap_s_max": 15.0}}}
+
     def report(self) -> dict:
         return self._report(self.t * TICKS_PER_S / DAY)
 
@@ -148,7 +172,7 @@ class FakeSlot:
         if self.past("blind"):
             raise RuntimeError("no answer")
         t, dead = self.abs(), self.dead()
-        if self.kind == "grow" and self.stage_at is None:
+        if self.kind in ("grow", "ruler", "hang") and self.stage_at is None:
             self.stage_at = t                         # (nothing is staged: its days are counted from the first look)
         phase = int((t - self.zero) / MOON_TICKS + 15) % 28
         over = self.kind == "threat" and self.past("gone")
