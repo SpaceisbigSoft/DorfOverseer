@@ -572,7 +572,7 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
             p.rule == "squad_attack" and p.action.get("type") == "squad_orders" and _l(p.action.get("kill"))
             and set(p.action["kill"]) <= birds_down)]
     if pack and not wp["fight"] and pack & {r["id"] for r in ok} and not pack <= birds_down:
-        # (0.109.2) the birds the alarm is up for are planner_birds' all the same: its own bar, its posts
+        # (0.109.1) the birds the alarm is up for are planner_birds' all the same: its own bar, its posts
         birds = [r for r in ok if planner_birds.on(cfg) and planner_birds.is_bird(r, cfg)] if any(
             r.get("flier_near") for r in wp["rows"]) else []
         if len(birds) < len(ok):

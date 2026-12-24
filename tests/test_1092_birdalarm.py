@@ -1,4 +1,4 @@
-"""(0.109.2 birds) Agitated birds and the alarm (brain/planner_fliers.py), and one ambusher gone to
+"""(0.109.1 birds) Agitated birds and the alarm (brain/planner_fliers.py), and one ambusher gone to
 ground (features/f_alarm._lone_gone). The night of 24 Dec: 17 citizens dead of agitated giant birds,
 12 with the alarm down.
 

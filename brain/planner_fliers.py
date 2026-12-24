@@ -1,4 +1,4 @@
-"""(0.109.2 birds) Agitated birds and bird folk: when they sound the alarm, and for how long.
+"""(0.109.1 birds) Agitated birds and bird folk: when they sound the alarm, and for how long.
 
 The night of 24 Dec (B, F, A): agitated giant ravens, wrens, sparrows and cardinals killed 17
 citizens, 12 of them with the alarm down. A bird in the air stands on no walk group (its row's

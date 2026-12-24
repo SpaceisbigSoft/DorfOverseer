@@ -264,7 +264,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             why = stalker_why(s, prowl)
             names = ", ".join(str(t.get("name") or t.get("id")) for t in prowl[:3])
     if not bad:
-        from planner_fliers import work_near        # (0.109.2) agitated birds about the dwarves
+        from planner_fliers import work_near        # (0.109.1) agitated birds about the dwarves
         birds = work_near(s, memory, cfg)
         if birds:
             bad = danger = True

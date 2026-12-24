@@ -85,7 +85,7 @@ def held_rows(s: dict, cfg: dict, inside_ok: bool = False) -> list:
     if (not rows or any(t.get("can_reach_dwarves") is not False or not _plain(t) for t in rows)
             or e.get("scanned") is not True or _l(e.get("intruders_inside"))):
         return []
-    from planner_fliers import hovering          # (0.109.2) a bird about: no gate stops it
+    from planner_fliers import hovering          # (0.109.1) a bird about: no gate stops it
     if hovering(s, cfg, alarm=not inside_ok):
         return []
     lurk = _d(s.get("alarm_foes")).get("lurk")

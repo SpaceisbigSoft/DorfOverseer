@@ -80,7 +80,7 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
             hunted = []
     released = lockdown_released(memory)
     from planner_fliers import only as fliers_only, open_why as fliers_open
-    birds = any_reach and fliers_only(s, cfg, traits)      # (0.109.2) shut, they keep out only the citizens
+    birds = any_reach and fliers_only(s, cfg, traits)      # (0.109.1) shut, they keep out only the citizens
     from planner_alarm_held import lift as held_lift
     from planner_gates_why import release_void, released_text, entrances_not_shutting, cant_text
     if released and release_void(s, cfg, _lockdown_ids(s, traits if traits is not None else _traits(s), cfg)):

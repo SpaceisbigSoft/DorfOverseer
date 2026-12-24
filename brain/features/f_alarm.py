@@ -47,7 +47,7 @@ CONFIG = {
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
     "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
                                        # it only this near one (planner_core.wild_pack; 0: at any distance)
-    "alarm_lone_on": True,             # (0.109.2) one ordinary ambusher, gone to ground: over once unseen this long
+    "alarm_lone_on": True,             # (0.109.1) one ordinary ambusher, gone to ground: over once unseen this long
     "alarm_lone_days": 2,
 }
 CONFIG["alarm_band_min"] = 3           # this many new invaders in reach raise it past the holds after a lowering (0: off)
@@ -178,12 +178,12 @@ def _calm(s: dict, up: dict, memory, cfg: dict) -> list:
     from planner_core import all_clear
     from planner_fliers import busy, calm
     quiet = all_clear(s, memory, cfg)[0]
-    about = busy(s, cfg)                     # (0.109.2) never a bird that is about
+    about = busy(s, cfg)                     # (0.109.1) never a bird that is about
     return ([k for k in _l(up.get("wild")) if k not in about] if quiet else []) + calm(s, cfg, quiet, list(up["foes"]))
 
 
 def _lone_gone(s: dict, up: dict, memory, cfg: dict) -> str:
-    """(0.109.2) The name of the one ordinary invader left, alive but unseen for `alarm_lone_days`
+    """(0.109.1) The name of the one ordinary invader left, alive but unseen for `alarm_lone_days`
     (F, 24 Dec: two spotted ambushers hid again, and the alarm stood 10.5 days for each: the
     game knew them alive, so the long hold ran)."""
     from planner_fliers import killed_at

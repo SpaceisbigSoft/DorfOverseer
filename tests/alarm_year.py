@@ -64,7 +64,7 @@ FOES = {
     "far": dict(n=3, pos=lambda d: (65 + 10 * (d % 4)) if d >= 3 else None, wary=True),    # never within 30 of a dwarf
     "beaten": dict(n=2, pos=lambda d: 25 if d % 60 >= 3 else None),
     "siege": dict(n=20, pos=lambda d: 25 if 3 <= d < 60 else None, wary=True),
-    # (0.109.2) agitated animals: `dist` tiles from the nearest dwarf, wherever he works; in the air four days of
+    # (0.109.1) agitated animals: `dist` tiles from the nearest dwarf, wherever he works; in the air four days of
     # five (no walk group), perched the fifth. B's cardinals: 200 days, 29-137 tiles off, over the dwarves now and then
     "birds": dict(n=6, pos=lambda d: 45 if 3 <= d < 203 else None, wild=True, flier=True, wary=True, size=20000,
                   dist=lambda d: (12, 45, 80, 110, 90, 70, 55, 28, 60, 100, 130, 120, 95, 85)[d % 14]),

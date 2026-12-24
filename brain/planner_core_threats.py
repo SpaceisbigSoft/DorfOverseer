@@ -92,7 +92,7 @@ def wild_rows(s: dict, cfg: dict | None = None) -> list:
             rows[i]["inside"] = bool(rows[i].get("inside") or r.get("inside")) or None
     ent = _d(s.get("entrances"))
     inside_ids = {x for x in _l(ent.get("intruders_inside")) if isinstance(x, int)}
-    # (0.109.2) agitated birds: in the air (reach unknown) as perched, by their own state (planner_fliers)
+    # (0.109.1) agitated birds: in the air (reach unknown) as perched, by their own state (planner_fliers)
     from planner_fliers import counts
     birds = {t.get("id"): counts(t, cfg) for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
     # the hunt's targets first (they carry the facts the matchup weighs)
@@ -187,7 +187,7 @@ def wild_pack(s: dict, cfg: dict | None = None) -> dict:
         why = f"a pack of {len(big)} wild animals ({name}...) can reach the dwarves"
     elif len(big) >= 2 and not win:
         why = f"{len(big)} wild animals ({name}...) stronger than the free squads"
-    elif any(r.get("flier_near") for r in big):        # (0.109.2)
+    elif any(r.get("flier_near") for r in big):        # (0.109.1)
         n = [r for r in big if r.get("flier_near")]
         why = (f"{n[0].get('name') or 'an agitated bird'}" + (f" and {len(n) - 1} more" if len(n) > 1 else "")
                + " over the dwarves")
@@ -303,7 +303,7 @@ def reachable_threats(s: dict, traits: dict, cfg: dict) -> list:
     # only the hunt and the field watch list (DF calls no large predator a danger)
     pack = wild_pack(s, cfg)["ids"]
     wild = {t.get("id") for t in threats if wildlife_threat(t, cfg)} - set(pack)
-    # (0.109.2) bird folk, as the birds: planner_fliers' own state says when they count
+    # (0.109.1) bird folk, as the birds: planner_fliers' own state says when they count
     from planner_fliers import counts
     folk = {t.get("id"): counts(t, cfg) for t in threats if t.get("animal") is not True}
     wild |= {i for i, near in folk.items() if near is False}
@@ -397,7 +397,7 @@ def held_off_threats(s: dict) -> list:
     # invaders, never leaving): they kept the gates shut for good
     # (0.105.48, K1) nor wildlife (a falcon on the surface kept the fort shut)
     return [t for t in _l(o.get("threats")) if isinstance(t, dict) and t.get("can_reach_dwarves") is not True
-            and not wildlife_threat(t) and t.get("flier_near") is not False       # (0.109.2) nor bird folk far off
+            and not wildlife_threat(t) and t.get("flier_near") is not False       # (0.109.1) nor bird folk far off
             and (t.get("invader") or (t.get("layer") == "upper_levels"
                                       and not ("Undead" in _l(t.get("kinds")) and not t.get("great_danger"))))]
 
