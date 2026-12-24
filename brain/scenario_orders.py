@@ -1,4 +1,4 @@
-r"""The scenario bench's group `orders` (0.109.1): five questions the forts' nights left open, each with a rule and an `answer`.
+r"""The scenario bench's group `orders` (0.109.1): questions the forts' nights left open, each with a rule and an `answer`.
 
     python brain\scenario_bench.py batch --scenarios own_order do_now irritation birds leash --slot-dir ... --game-dir ...
         --save "D:\...\a grown fort's save" --out-dir ...
@@ -6,7 +6,7 @@ r"""The scenario bench's group `orders` (0.109.1): five questions the forts' nig
 They need a grown fort (a squad of three, two stoneworker's shops, 90 or so dwarves): `firsts --saves` lists the
 old ones. `all` leaves them out. Steps and the rules in full: docs/bench-0.109.1.md.
 
-own_order, do_now and irritation are `solo`: they ask DF, not the AI, so no overseer is started (its orders and
+own_order, do_now, first_place and irritation are `solo`: they ask DF, not the AI, so no overseer is started (its orders and
 labours would be in the way) and lua/ai-scenario-orders.lua keeps the game going. birds and leash have the
 overseer at work, as in a fort. All five are measured in the game every 5-100 ticks; here is only the judge.
 
@@ -33,6 +33,11 @@ SCENARIOS: dict[str, dict] = {
                  "do-now (5 rounds), and not without the flag (5 rounds)",
         "stage": ("do_now", {"rounds": 5}), "when": {"day": 0}, "days": 12, "solo": True, "ask": {"orders": True},
         "rule": {"kind": "do_now", "most": 0.8, "least": 0.2, "rounds_min": 4}},
+    "first_place": {
+        "about": "the same worker and shops; the last job of the farther shop as it stands, moved to the front of its shop's list, "
+                 "that and flagged do-now, that and the nearer shop's jobs suspended (4 rounds of each): when is it taken first",
+        "stage": ("do_now", {"rounds": 4, "arms": "place"}), "when": {"day": 0}, "days": 12, "solo": True, "ask": {"orders": True},
+        "rule": {"kind": "first_place", "most": 0.75, "least": 0.25, "rounds_min": 3}},
     "irritation": {
         "about": "the wilderness' irritation counter before and after a felled tree, a gathered plant and a fish, then over the "
                  "new year (args: jump=false: the date is left alone)",
@@ -148,6 +153,49 @@ def _do_now(tr, rule, final):
         return "pass", ["do-now goes before the queue and the nearer shop", *words]
     return ("fail", ["do-now does not go before the queue", *words]) if with_ <= rule["least"] else \
         ("void", ["unclear: the flag helps only now and then", *words])
+
+
+PLACE_ARMS = ("plain", "place", "place_flag", "rivals")
+
+
+def place_answer(o: dict) -> dict:
+    """Each arm's rounds, how often the job was taken first, and the jobs seen on DF's board before a taker came."""
+    out = {}
+    for arm in PLACE_ARMS:
+        rows = [r for r in _l(o.get("rounds")) if _d(r).get("arm") == arm and r.get("took")]
+        took: dict[str, int] = {}
+        board: dict[str, int] = {}
+        for r in rows:
+            took[r["took"]] = took.get(r["took"], 0) + 1
+            for k in _d(r.get("posted")):
+                board[k] = board.get(k, 0) + 1
+        out[arm] = {"rounds": len(rows), "last_first": took.get(LAST, 0), "took": took, "on_board": board}
+    return out
+
+
+def _first_place(tr, rule, final):
+    o = _facts(tr)
+    bad = _broken(o, final)
+    if bad:
+        return bad
+    if not (o.get("done") or final):
+        return None
+    a = place_answer(o)
+    words = [f"{k}: {v['last_first']} of {v['rounds']} (taken: {v['took']}; on the board: {v['on_board'] or 'not seen'})" for k, v in a.items()]
+    if min(v["rounds"] for v in a.values()) < rule["rounds_min"]:
+        return "void", [f"too few rounds in which a job was taken ({rule['rounds_min']} of each needed)", *words]
+    share = {k: v["last_first"] / v["rounds"] for k, v in a.items()}
+    if share["plain"] > rule["least"]:
+        return "void", ["that job is often taken first where it stands: nothing told", *words]
+    for arm, why in (("place", "the front of its shop's list is enough"),
+                     ("place_flag", "at the front of its shop's list the do-now flag counts (orders_first_rivals_on can stay off)"),
+                     ("rivals", "the front of the list and the flag are not enough: the rival shop's jobs must be suspended "
+                                "(orders_first_rivals_on)")):
+        if share[arm] >= rule["most"]:
+            return "pass", [why, *words]
+    if max(share.values()) <= rule["least"]:
+        return "fail", ["the place in the list moves nothing, not even with no rival: ai-shop-first is of no use", *words]
+    return "void", ["unclear: it helps only now and then", *words]
 
 
 # --- irritation -----------------------------------------------------------------------------------------------
@@ -380,7 +428,7 @@ def _leash(tr, rule, final):
     return "pass", ["work outside is left, nobody stranded" + ("" if a["dig_share"] is not None else "; no digging was asked for: not tested"), *words]
 
 
-KINDS = {"own_order": _own_order, "do_now": _do_now, "irritation": _irritation, "birds": _birds, "leash": _leash}
+KINDS = {"own_order": _own_order, "do_now": _do_now, "first_place": _first_place, "irritation": _irritation, "birds": _birds, "leash": _leash}
 
 
 # --- the result -----------------------------------------------------------------------------------------------
@@ -391,7 +439,7 @@ def tell(out: dict, tr) -> None:
     if kind not in KINDS:
         return
     o = _facts(tr)
-    answer = {"own_order": lambda: own_answer(o)[0], "do_now": lambda: donow_answer(o), "irritation": lambda: irritation_answer(o),
+    answer = {"own_order": lambda: own_answer(o)[0], "do_now": lambda: donow_answer(o), "first_place": lambda: place_answer(o), "irritation": lambda: irritation_answer(o),
               "birds": lambda: birds_answer(tr), "leash": lambda: leash_answer(o)}[kind]()
     out["orders"] = {"answer": answer, "facts": o}
     if tr.sc.get("solo") and _n(o.get("ran")):
@@ -414,7 +462,7 @@ def fake(name: str, how: str, days: float, staged: list) -> dict | None:
     if days < 0:
         return None
     t, done = int(days * DAY), days >= 1.5
-    if how == "void" and name in ("own_order", "do_now", "irritation"):
+    if how == "void" and name in ("own_order", "do_now", "first_place", "irritation"):
         return {"ran": t, "error": "a made-up error", "done": True}
     if name == "own_order":
         side = "own" if how == "pass" else "squad"
@@ -423,6 +471,10 @@ def fake(name: str, how: str, days: float, staged: list) -> dict | None:
     if name == "do_now":
         return {"ran": t, "done": done, "rounds": [{"flagged": i % 2 == 0, "took": LAST if how == "pass" and i % 2 == 0 else "near 1",
                                                     "others": i % 2, "ticks": 40} for i in range(10 if done else 1)]}
+    if name == "first_place":
+        return {"ran": t, "done": done, "rounds": [
+            {"arm": k, "took": LAST if how == "pass" and k != "plain" else "near 1", "posted": {"near 1": True, "far 1": True}}
+            for _ in range(4 if done else 1) for k in PLACE_ARMS]}
     if name == "irritation":
         up = 100 if how == "pass" else 0
         rows = [{"ticks": 300 * (i + 1), "before": 500, "after": 500 + up, k: 1} for i, k in enumerate(ACTS)]

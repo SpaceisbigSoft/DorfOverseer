@@ -10,6 +10,9 @@
 --   do_now      {rounds = 5, busy}  one stone carver alone allowed in two shops of three waiting jobs each, the LAST
 --                              job of the farther shop flagged do_now or not, in turn: which is taken first, until
 --                              so many rounds of each had a taker. busy: his other labours are left to him
+--               {arms = 'place'}   (scenario first_place) four arms instead, of that same job: 'plain'; 'place', first in its
+--                              shop's list (ai-shop-first); 'place_flag', and flagged; 'rivals', and the near shop's jobs
+--                              suspended. `posted`: which jobs stood on DF's job board (posting_index) before one was taken
 --   irritation  {jump = true}  plotinfo.outdoor_irritation read every 5 ticks beside each tree felled, plant
 --                              gathered and fish caught; last of all over the new year (the date set to its eve)
 --   birds       {count = 6, race}   the map's own threats taken off first (told in `removed`), then agitated giant birds set down 30-60 tiles from the citizens outside; every 10 ticks: the
@@ -294,7 +297,11 @@ local function shop_only(u)
     u.flags4.only_do_assigned_jobs = true
 end
 
+ARMS = {flag = {'flagged', 'plain'}, place = {'plain', 'place', 'place_flag', 'rivals'}}
+
 local function do_now(a, dry)
+    local arms = ARMS[a.arms or 'flag']
+    if not arms then return {ok = false, error = 'do_now: arms flag or place'} end
     local rounds = math.tointeger(tonumber(a.rounds or 5))
     if not rounds or rounds < 1 or rounds > 10 then return {ok = false, error = 'do_now: rounds 1-10'} end
     local q, why = shops_and_worker()
@@ -309,7 +316,12 @@ local function do_now(a, dry)
     local run = begin('do_now', true)
     run.unit, run.apart, run.want, run.rounds, run.busy = q.who.id, q.apart, rounds, {}, a.busy == true or nil
     local jobs, from, r, others
-    local took = {[true] = 0, [false] = 0}
+    local took, turn = {}, 0
+    for _, k in ipairs(arms) do took[k] = 0 end
+    local function all_taken()
+        for _, k in ipairs(arms) do if took[k] < rounds then return false end end
+        return true
+    end
     local c = centre(q.near)
     local function set_there()
         return dfhack.units.teleport(q.who, xyz2pos(c.x, c.y, c.z))
@@ -325,11 +337,14 @@ local function do_now(a, dry)
         for i = 1, SHOP_JOBS do jobs[shop_job(q.near)] = 'near ' .. i end
         for i = 1, SHOP_JOBS do jobs[shop_job(q.far)] = 'far ' .. i end
         -- in turn, so neither kind has the fresher fort; one round without a taker is played again
-        local last = run.rounds[#run.rounds]
-        local flag = not (last and last.flagged)
-        if took[flag] >= rounds then flag = not flag end
-        r = {flagged = flag, others = 0}
-        if flag then q.far.jobs[SHOP_JOBS - 1].flags.do_now = true end
+        repeat turn = turn % #arms + 1 until took[arms[turn]] < rounds
+        local arm, last = arms[turn], q.far.jobs[SHOP_JOBS - 1]
+        r = {arm = arm, flagged = arm == 'flagged' or arm == 'place_flag' or arm == 'rivals', others = 0, posted = {}}
+        if r.flagged then last.flags.do_now = true end
+        if (arm == 'place' or arm == 'place_flag' or arm == 'rivals') and reqscript('ai-shop-first').front({last}) ~= 1 then
+            error('the job could not be moved to the front of its shop')
+        end
+        if arm == 'rivals' then for _, j in ipairs(q.near.jobs) do j.flags.suspend = true end end
         table.insert(run.rounds, r)
         from = frame()
     end
@@ -340,6 +355,7 @@ local function do_now(a, dry)
             for _, j in ipairs(b.jobs) do
                 if jobs[j.id] then
                     left = left + 1
+                    if (try(function() return j.posting_index end) or -1) >= 0 then r.posted[jobs[j.id]] = true end
                     local w = dfhack.job.getWorker(j)
                     if w and not r.took then r.took, r.by = jobs[j.id], w.id end
                 end
@@ -357,8 +373,8 @@ local function do_now(a, dry)
         if not has and not r.took and apart(q.who.pos, c) > 3 then set_there() end
         if not r.took and left < 2 * SHOP_JOBS then r.lost = 2 * SHOP_JOBS - left end       -- (called off by the game)
         if r.took or r.lost or r.ticks >= ROUND_MAX then
-            if r.took then took[r.flagged] = took[r.flagged] + 1 end
-            if took[true] >= rounds and took[false] >= rounds or #run.rounds >= 4 * rounds or since(run) >= DONOW_MAX then return true end
+            if r.took then took[r.arm] = took[r.arm] + 1 end
+            if all_taken() or #run.rounds >= 2 * #arms * rounds or since(run) >= DONOW_MAX then return true end
             round()
         end
     end)

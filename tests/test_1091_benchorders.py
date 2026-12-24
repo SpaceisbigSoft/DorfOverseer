@@ -252,7 +252,7 @@ local env, W, src, H = ...
 local g, df, S, D = env.df.global, env.df, H.strict, env.dfhack
 -- DF's vectors: from 0, insert('#'), erase, resize; ipairs as DFHack's
 local V = {}
-V.__index = {insert = function(v, _, x) v[#v] = x end, resize = function(v, n) for i = #v - 1, n, -1 do v[i] = nil end end,
+V.__index = {insert = function(v, at, x) at = at == '#' and #v or at for i = #v, at + 1, -1 do rawset(v, i, v[i - 1]) end rawset(v, at, x) end, resize = function(v, n) for i = #v - 1, n, -1 do v[i] = nil end end,
              erase = function(v, i) for k = i, #v - 1 do v[k] = v[k + 1] end end}
 V.__len = function(v) local n = 0 while rawget(v, n) ~= nil do n = n + 1 end return n end
 local function vec(...) local v = setmetatable({}, V) for i, x in ipairs({...}) do rawset(v, i - 1, x) end return v end
@@ -373,7 +373,7 @@ def world():
 
     def ask(op, run="r1", **q):
         return back(env.handle(to({"op": op, "run": run, **q})))
-    ask.keep = tmp
+    ask.keep, ask.env = tmp, env
     return ask, w, lua
 
 
