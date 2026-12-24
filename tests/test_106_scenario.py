@@ -1018,10 +1018,13 @@ MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}
 env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end
 W.layer = function(g) W.gid = g end
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
-do      -- (0.109) the real drop_job
+do      -- (0.109) the real drop_job (read here: other test files take this text alone; run from the repo's root)
+    local f = assert(io.open('lua/ai-util-helpers.lua', 'rb'))
+    local helpers = f:read('a')
+    f:close()
     local henv = setmetatable({PARTS = {}}, {__index = env})
     henv.df = {job_type = {[9] = 'StoreItemInStockpile'}}
-    assert(load(HELPERS_SRC, 'ai-util-helpers', 't', henv))()
+    assert(load(helpers, 'ai-util-helpers', 't', henv))()
     MODS['ai-util'].drop_job = henv.drop_job
 end
 env.require = function(n)
@@ -1033,8 +1036,6 @@ end
 assert(load(src, 'ai-feat-scenario', 't', env))()
 return env, W
 """
-# (other test files run LUA_WORLD themselves: the helper's text goes inside it)
-LUA_WORLD = LUA_WORLD.replace("HELPERS_SRC", "[====[\n" + (ROOT / "lua/ai-util-helpers.lua").read_text(encoding="utf-8") + "]====]")
 
 
 TMPS: list[str] = []
