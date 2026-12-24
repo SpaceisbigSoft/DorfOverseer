@@ -150,14 +150,15 @@ function plan_lane(G, e, L)
     local why = nil
     local off = {}
     for _, r in ipairs(G.wing_keepouts(L.z) or {}) do
-        if r.kind == 'farm' or r.kind == 'depot' then off[#off + 1] = r end
+        if r.kind == 'farm' or r.kind == 'depot' or r.kind == 'road' then off[#off + 1] = r end
     end
     local piles
     local function ground(x, y, kinds)
         local t = G.T(x, y, L.z)
         if not t then return nil, 'off the map' end
         for _, r in ipairs(off) do
-            if x >= r.x1 - KEEP_OFF and x <= r.x2 + KEEP_OFF and y >= r.y1 - KEEP_OFF and y <= r.y2 + KEEP_OFF then
+            local m = r.kind == 'road' and 0 or KEEP_OFF
+            if x >= r.x1 - m and x <= r.x2 + m and y >= r.y1 - m and y <= r.y2 + m then
                 return nil, 'a ' .. r.kind .. ' near'
             end
         end

@@ -148,11 +148,24 @@ def _action(memory, traits: dict, kind: str) -> dict:
     return a
 
 
-def _there(sec: dict, memory, traits: dict) -> dict:
+def _missed(s: dict, memory, cfg: dict, key) -> bool:
+    """The fort's own rule of benches (planner_capacity) would build this shop anew once it is gone."""
+    kind, b = str(key).partition(":")[2], _d(s.get("buildings"))
+    shops = _d(b.get("workshops"))
+    if not _n(shops.get(kind)):
+        return False
+    from planner_capacity import wants
+    one_less = {**s, "buildings": {**b, "workshops": {**shops, kind: shops[kind] - 1}}}
+    return any(w.shop == kind for w in wants(one_less, cfg, memory))
+
+
+def _there(sec: dict, memory, traits: dict, s: dict, cfg: dict) -> dict:
     """What could change; a timbered fort's own wooden furniture only where wood is the fashion."""
     can = {k: _d(v) for k, v in _d(sec.get("can")).items() if k in WHY and _d(v).get("key")}
     if can.get("furniture", {}).get("wood_only") and not _action(memory, traits, "furniture").get("wood_ok"):
         del can["furniture"]
+    if can.get("workshop") and _missed(s, memory, cfg, can["workshop"]["key"]):
+        del can["workshop"]
     return can
 
 
@@ -169,7 +182,7 @@ def ruler_action(s: dict, memory, traits: dict, params: dict, cfg: dict) -> dict
     sec = read(s)
     if not cfg.get("renewal_on") or not sec or sec.get("now") or hold(s, memory, cfg):
         return None
-    can = _there(sec, memory, traits)
+    can = _there(sec, memory, traits, s, cfg)
     kind = params.get("what") if params.get("what") in can else next((k for k in CONFIG["renewal_kinds"] if k in can), None)
     return _action(memory, traits, kind) if kind else None
 
@@ -183,7 +196,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"renewal under way: {now.get('what')} ({_n(now.get('days'))} days"
                      + (f"; it waits: {now['waits']}" if now.get("waits") else "") + ")")
         return
-    sec = {**sec, "can": _there(sec, ctx.memory, ctx.traits)}
+    sec = {**sec, "can": _there(sec, ctx.memory, ctx.traits, s, ctx.cfg)}
     kinds = due(sec, s, ctx.memory, ctx.cfg)
     kind = pick(sec, kinds) if kinds else None
     if kind is None or hold(s, ctx.memory, ctx.cfg):
@@ -257,7 +270,7 @@ def ruler_row(s: dict, memory, cfg: dict) -> dict | None:
     age = years(s, memory)
     if not cfg.get("renewal_on") or not sec or age is None or age < _n(cfg["renewal_first_year"]):
         return None
-    can = _there(sec, memory, _d(_d(s.get("settings")).get("traits")))
+    can = _there(sec, memory, _d(_d(s.get("settings")).get("traits")), s, cfg)
     if not can:                                  # (one under way: what is next isn't looked for yet)
         return None
     have = done(s)

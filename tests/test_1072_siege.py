@@ -314,5 +314,15 @@ def _():
     assert r.state == "none" and "close the way" in r.why, dict(r)
 
 
+@test("w1-clash: the lane stops short of the ground where the wagons turn into the depot's road, no farther off")
+def _():
+    need_lua()
+    lua, gates, _, env = rig()
+    gates.wing_keepouts = lua.eval("function() return {{x1 = 21, y1 = 7, x2 = 21, y2 = 7, kind = 'road'}, "
+                                   "{x1 = 21, y1 = 8, x2 = 21, y2 = 8, kind = 'road'}} end")
+    r = row_of(env)
+    assert (r.state, r.length) == ("possible", 4), dict(r)
+
+
 if __name__ == "__main__":
     finish()

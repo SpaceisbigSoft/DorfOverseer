@@ -65,6 +65,19 @@ local function depot()
         end)
         if ok and here then return b end
     end
+    -- nobody at either: the one a caravan just left, its trader still called or the fort's goods in it
+    -- (else nobody ends the call or takes the goods out until the other depot is gone)
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        local ok, left = pcall(function()
+            if b:getBuildStage() < b:getMaxBuildStage() then return false end
+            if b.trade_flags.trader_requested or b.trade_flags.anyone_can_trade then return true end
+            for _, ci in ipairs(b.contained_items) do
+                if ci.use_mode == df.building_item_role_type.TEMP then return true end
+            end
+            return false
+        end)
+        if ok and left then return b end
+    end
     return first
 end
 
