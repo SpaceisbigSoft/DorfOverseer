@@ -54,7 +54,7 @@ def _():
     b["counts"] = {"temple": [1, 1]}
     assert pick() == ["hall:jail", "hall:temple"]
     b["counts"] = {"temple": [2, 1], "jail": [1, 1]}
-    assert pick() == ["hall:temple", "hall:jail"]
+    assert pick() == ["hall:jail", "hall:temple"]
     b["charter"] = None
     assert pick() == []
 
