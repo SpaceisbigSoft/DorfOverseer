@@ -333,7 +333,7 @@ def journal_counts(entries: list[dict], date: dict, timeline: list | None = None
         ok[t] += 1
         if t in GATE_WORKS and not r.get("dry_run") and not a.get("dry_run"):
             gate_works += 1                                         # (0.105.47) real works only
-        if t == "fortify_entrance" and a.get("style") == "sealed" and not r.get("dry_run"):
+        if t == "fortify_entrance" and a.get("style") == "sealed" and not a.get("second_way") and not r.get("dry_run"):
             ok["fortify_entrance:sealed"] += 1          # (0.105.47) a cavern opening walled
         if t == "bring_goods":
             trade_value += r.get("value") or 0

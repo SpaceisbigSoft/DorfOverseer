@@ -152,6 +152,7 @@ end
 -- or nil, why. The column at (cx, cy); fort_below: the fort is under the stranded ground.
 local function way_in_column(ctx, cx, cy, fort_below)
     local sz, target = ctx.z, ctx.target
+    if ctx.lid and not fort_below then return nil, WAY_IN_NO_GROUND end      -- (secondway) no lid goes on a stair up out of the fort's floor
     -- the stranded ground's end: the first level (from the far side) where it can be reached
     local top, top_key, out_tile, first
     local zs, ze, step = sz + WAY_IN_ZSPAN, sz - WAY_IN_ZSPAN, -1
@@ -167,7 +168,7 @@ local function way_in_column(ctx, cx, cy, fort_below)
             local okn, wn = ctx.dry_beside(cx, cy, z)
             if ok and okn then top, top_key, out_tile, first = z, 'j', {x = cx, y = cy, z = z}, z - 1 break end
             why = (not ok) and w or wn
-        elseif t and t.shape == 'WALL' then
+        elseif t and t.shape == 'WALL' and not ctx.lid then
             for _, s in ipairs(WAY_IN_SIDES) do
                 local nx, ny = cx + s[1], cy + s[2]
                 if way_in_ground(info(nx, ny, z), nx, ny, z, target) then
@@ -546,6 +547,23 @@ function way_in_pocket_dig(data, sx, sy, sz, target, fort, reserved, now, dry_ru
     return refuse(refused or 'no way out of the dug pocket')
 end
 
+-- (secondway) The switch gates_second_way_on, as the brain last set it (on when unread).
+function way_in_lid_on()
+    local ok, F = pcall(reqscript, 'ai-feat-gates')
+    return not (ok and type(F) == 'table' and type(F.SWITCH) == 'table' and F.SWITCH.second_way == false)
+end
+
+-- (secondway) The hatch that will close this way (ai-gates gate_dry_run, the gates' own
+-- planner over the tiles as dug): its tile, or nil and why. Not checked, not dug.
+function way_in_gate_plan(best)
+    local G = way_in_gates()
+    if not (G and type(G.gate_dry_run) == 'function') then return nil, 'the gates\' own plan could not be asked' end
+    local shapes, dug = {j = 'STAIR_DOWN', i = 'STAIR_UPDOWN', u = 'STAIR_UP'}, {}
+    for _, c in ipairs(best.cells) do table.insert(dug, {x = c.x, y = c.y, z = c.z, shape = shapes[c.key]}) end
+    for _, t in ipairs(best.tunnel) do table.insert(dug, {x = t.x, y = t.y, z = best.z_fort, shape = 'FLOOR'}) end
+    return G.gate_dry_run(dug)
+end
+
 function way_in_plan_and_dig(params, now, dry_run)
     local second = params.second == true
     local sx, sy, sz = math.tointeger(params.x), math.tointeger(params.y), math.tointeger(params.z)
@@ -665,6 +683,27 @@ function way_in_plan_and_dig(params, now, dry_run)
             end
         end
     end
+    -- (secondway, 24 Dec) a second way is dug only where one hatch on its top closes it:
+    -- C and E (5 Dec) dug theirs in a hillside, a tunnel tile level with the open ground
+    -- beside it; no gate fitted and both stood open to the run's end. So no dug tile under
+    -- the top may touch anything but rock or the fort's own inside on its level (the eight
+    -- round it: a walker steps corner to corner), nor a ramp on the level below.
+    -- Off: gates_second_way_on.
+    local lid = second and type(way_in_lid_on) == 'function' and way_in_lid_on()
+    local function open_beside(x, y, z)
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                if dx ~= 0 or dy ~= 0 then
+                    local nx, ny = x + dx, y + dy
+                    local n = info(nx, ny, z)
+                    if n and n.shape ~= 'WALL' and not inside(nx, ny, z) then return true end
+                    local b = info(nx, ny, z - 1)
+                    if b and b.shape == 'RAMP' and not inside(nx, ny, z - 1) then return true end
+                end
+            end
+        end
+        return false
+    end
     local memo_safe = {}
     local function safe(x, y, z)
         local k = wkey(x, y, z)
@@ -675,6 +714,9 @@ function way_in_plan_and_dig(params, now, dry_run)
             if okw then
                 local wt = wet(x, y, z)
                 if wt then okw, w = false, wt end
+                if okw and lid and open_beside(x, y, z) then
+                    okw, w = false, ('open ground beside x%d y%d z%d: no gate would close it'):format(x, y, ez(z))
+                end
             elseif w then
                 w = ('%s at x%d y%d z%d'):format(w, x, y, ez(z))
             end
@@ -764,7 +806,7 @@ function way_in_plan_and_dig(params, now, dry_run)
         end
     end
     local ctx = {z = sz, target = target, safe = safe, dry_beside = dry_beside, near = near, tunnel = tunnel,
-                 best_cost = WAY_IN_MAX_DIG + 1}
+                 lid = lid, best_cost = WAY_IN_MAX_DIG + 1}
     -- (0.105.33, L4) a column whose cells quickfort's dry run refuses is
     -- left out and the search run again (WAY_IN_TRIES times in all)
     local banned, refused_last = {}, nil
@@ -877,6 +919,18 @@ function way_in_plan_and_dig(params, now, dry_run)
             banned[best.y * 4096 + best.x] = true
             best = nil
             break
+        end
+    end
+    -- (secondway) the gate planned on the map as it will be, before the first tile is marked
+    if best and lid then
+        local okg, gate, gwhy = pcall(way_in_gate_plan, best)
+        if okg and gate then
+            out.gate = pos_out(gate)
+        else
+            refused_last = ('no gate would close a second way at x%d y%d (%s): it is not dug'):format(
+                best.x, best.y, tostring(okg and gwhy or gate):sub(1, 160))
+            banned[best.y * 4096 + best.x] = true
+            best = nil
         end
     end
     if best then break end

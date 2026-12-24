@@ -1120,6 +1120,7 @@ function scan_map(now_tick)
     pick_levers(entrances, inside)
     drive_levers(entrances)
     pcall(cut_survey, entrances, fstarts)        -- (0.105.0)
+    pcall(mark_second_ways, entrances)           -- (secondway)
     for _, e in ipairs(entrances) do
         for _, b in ipairs(e.equipment) do
           if not b.cavern_way then           -- (G2) the cavern way's pieces keep its names

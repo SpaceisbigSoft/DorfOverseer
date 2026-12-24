@@ -21,6 +21,9 @@ CONFIG = {
     "gates_lost_close_on": True,  # invaders in sight: a gate bridge that never came up is pulled again, the hatch kept shut
     "gates_canopy_on": True,  # an enemy under a tree stands outside, not inside the fort
     "gates_call_on": True,    # those shut out called to a gate that would open for them, a soldier's outdoor job dropped
+    "gates_second_way_on": True,  # a second way in dug only where a hatch closes it; one standing open gated or shut
+    "gates_second_way_ask_days": 3,  # ...its gate asked for again this often
+    "gates_second_way_days": 28,     # ...no gate after this many days open: shut for good (another way out open)
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
 }
@@ -53,7 +56,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{k}_on")), sec[k + "_on"]
     if want != have:
@@ -118,6 +121,83 @@ def tree_rule(s, ctx, proposals, notes) -> None:
         return
 
 
+def second_way_rule(s, ctx, proposals, notes) -> None:
+    """A second way in the AI dug that stands open with no gate (C and E, 5 Dec: to the
+    run's end, the gate rule's own retry doubling to months): its gate asked for every few
+    days; none after `gates_second_way_days`: walled for good, another way out open."""
+    from planner_core import Proposal, ask_player, player_rules
+    if not _cfg(ctx.cfg, "gates_second_way_on"):
+        return
+    ent = _d(s.get("entrances"))
+    if not ent.get("scanned") or watch_section(s).get("second_way_on") is not True:
+        return
+    es = [e for e in _l(ent.get("entrances")) if isinstance(e, dict)]
+    book = _ext(ctx.memory).setdefault("second_way", {})
+    ways = [e for e in es if e.get("kind") == "surface" and isinstance(e.get("second_way"), int)]
+    here = {str(e["second_way"]) for e in ways if not e.get("sealed")}      # (one being gated still counts its days)
+    if not ent.get("capped"):
+        for k in [k for k in book if k not in here]:
+            del book[k]                         # closed: counted afresh if it opens again
+    if not here or not player_rules(s).get("fortify_entrances", True):
+        return
+    off = _d(s.get("map")).get("elevation_offset")
+    off = off if isinstance(off, int) else 0
+    for e in ways:
+        pid = str(e["second_way"])
+        if pid not in here:
+            continue
+        rec = book.get(pid)
+        if not isinstance(rec, dict) or not isinstance(rec.get("since"), int) or ctx.now < rec["since"]:
+            rec = book[pid] = {"since": ctx.now}
+        days = (ctx.now - rec["since"]) // DAY
+        where = f"the second way in at x{e.get('x')} y{e.get('y')} elevation {(e.get('z') or 0) + off}"
+        over = days >= int(_cfg(ctx.cfg, "gates_second_way_days"))
+        if e.get("closing"):
+            if over:
+                notes.append(f"{where} has stood open {days} days: its gate or wall is planned and not built yet "
+                             "(a mason, stone and the way to it are needed)")
+            continue
+        if over and rec.get("shut_why"):
+            ask_player(notes, f"{where} has stood open {days} days: neither a gate nor a wall fits it "
+                              f"({str(rec['shut_why'])[:160]}); the AI goes on trying: wall it yourself if you can")
+        mine = [p for p in proposals if _d(getattr(p, "action", None)).get("entrance_id") == e.get("id")
+                and p.action.get("type") in ("fortify_entrance", "cut_entrance", "build_gate_doors")]
+        if mine and not over:
+            continue                            # the gate rule's own turn
+        last = rec.get("asked")
+        if isinstance(last, int) and 0 <= ctx.now - last < int(_cfg(ctx.cfg, "gates_second_way_ask_days")) * DAY:
+            continue
+        others = [x for x in es if x.get("kind") == "surface" and x.get("id") != e.get("id")
+                  and not isinstance(x.get("second_way"), int) and x.get("closed") is not True and not x.get("split")]
+        # past the limit the gate and the wall take turns: a gate that fits now is better than a wall
+        if over and others and not rec.get("wall_last"):
+            style, what = "sealed", f"no gate in {days} days: shut it for good (the fort keeps its other way out)"
+        elif isinstance(e.get("cut_hatches"), int) and e["cut_hatches"] > 0:
+            style, what = None, "a hatch on its stair"
+        else:
+            style, what = "plain", "its gate asked for again"
+        act = ({"type": "cut_entrance", "entrance_id": e["id"], "second_way": e["second_way"]} if style is None
+               else {"type": "fortify_entrance", "entrance_id": e["id"], "style": style, "second_way": e["second_way"]})
+        if mine:
+            proposals[:] = [p for p in proposals if p not in mine]
+        proposals.append(Proposal("second_way_shut" if style == "sealed" else "second_way_gate", act, f"{where} stands open with no gate ({days} days): {what}", 3))
+        return
+
+
+def note_second_way_ask(action, reply, memory, now) -> None:
+    """The second way's gate or wall asked for: when, and why the wall was refused."""
+    a, r = _d(action), _d(reply)
+    if a.get("type") not in ("fortify_entrance", "cut_entrance") or a.get("dry_run"):
+        return
+    pid = a.get("second_way")
+    rec = _d(_d(_ext(memory).get("second_way")).get(str(pid)))
+    if not rec:
+        return
+    rec["asked"], rec["wall_last"] = now, a.get("style") == "sealed"
+    if rec["wall_last"]:
+        rec["shut_why"] = str(r.get("error") or "no answer") if r.get("ok") is not True else ""
+
+
 def spot_filter(s, ctx, proposals, notes) -> None:
     """Every action whose `id` is an entrance's number names its spot too."""
     from planner_gates_open import with_spot
@@ -130,6 +210,7 @@ def spot_filter(s, ctx, proposals, notes) -> None:
 
 def record(action, reply, memory, now) -> None:
     a, r = _d(action), _d(reply)
+    note_second_way_ask(a, r, memory, now)
     if a.get("type") != "gates_fell_tree" or a.get("dry_run"):
         return
     asked = _ext(memory).setdefault("trees", {})
@@ -157,10 +238,13 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": NAME,
     "config": CONFIG,
-    "rules": [("safety", switch_rule), ("safety", stuck_rule), ("needs", tree_rule), ("filter", spot_filter)],
-    "classes": {"gates_switch": "survival", "gates_tree": "survival", "gates_fell_tree": "survival"},
+    "rules": [("safety", switch_rule), ("safety", stuck_rule), ("needs", tree_rule), ("needs", second_way_rule), ("filter", spot_filter)],
+    "classes": {"gates_switch": "survival", "gates_tree": "survival", "gates_fell_tree": "survival", "second_way_gate": "survival",
+                "second_way_shut": "survival"},
     "words": {"gates_fell_tree": "fell the tree under a stuck dwarf", "gates_switch": "set the gates' switches"},
-    "themes": {"gates_tree": "a citizen up a tree brought down", "gates_switch": "the gates' switches"},
+    "themes": {"gates_tree": "a citizen up a tree brought down", "gates_switch": "the gates' switches",
+               "second_way_gate": "a gate on the second way in",
+               "second_way_shut": "the second way in shut for good"},
     "no_cooldown": ["gates_switch"],
     "record": record,
     "journal": journal,
