@@ -413,5 +413,64 @@ def _():
     assert "has no world.sav: not a save DF can load" in said[0], said
 
 
+@test("0.109: DFHack's data (the AI's memory) torn beside a whole world.sav: passed over; absent or whole: not")
+def _():
+    import planner_config
+    import save_check
+    root = TMP / "dfE" / "save"
+    good = b'[\n\t{\n\t\t"k" : "ai-overseer/mem/working",\n\t\t"s" : "{}"\n\t}\n]'
+    a3, a2, a1 = (intact(root, f"autosave {n}", age) for n, age in ((3, 100), (2, 5000), (1, 9000)))
+    (a2 / "dfhack-entity-1430.dat").write_bytes(good)        # (a1 has none: never judged by it)
+    data = a3 / "dfhack-entity-1430.dat"
+    data.write_bytes(good)
+    assert save_check.damage(a3) is None and save_check.damage(a1) is None
+    # torn after the folder was judged whole (world.sav the same): seen all the same
+    for bad in (b"\0" * 500_000, good + b"\0" * 7, b""):
+        data.write_bytes(bad)
+        assert "dfhack-entity-1430.dat" in (save_check.damage(a3) or ""), bad[-10:]
+    data.write_bytes(b"\0" * 5000)
+    assert save_check.torn(save_check.damage(a3))
+    before = snapshot(root)
+    with Patched(root):
+        pin_to(TMP / "dfE", "autosave 3")
+        assert revive.load_candidates()[0] == ["autosave 2", "autosave 1"]
+    assert backup.newest_folder(root, "autosave 3").name == "autosave 2"
+    assert snapshot(root) == before
+    planner_config.PLANNER_CONFIG["safety_save_data_on"] = False
+    try:
+        assert save_check.damage(a3) is None
+    finally:
+        planner_config.PLANNER_CONFIG.pop("safety_save_data_on")
+
+
+@test("0.109: the logs copy of the memory all zeros (23 Dec): the save's own is read, and the copy written whole again")
+def _():
+    import memstore
+    from planner import Memory
+    from tokens import TokenBank
+    key = "W#1430"
+    m = Memory()
+    m.last_fired = {"beds": 100_900_000}
+    kinds = {k: {"fort": key, "text": t} for k, t in memstore.texts_of(m, TokenBank(), key).items()}
+
+    class Save:
+        def load_memory(self):
+            return {"kinds": kinds}
+
+    saved = memstore.FORTS_DIR
+    memstore.FORTS_DIR = TMP / "forts"
+    try:
+        f = memstore.fort_dir(key) / "memory.json"
+        f.parent.mkdir(parents=True)
+        f.write_bytes(b"\0" * 125_459)
+        got, bank = memstore.load(key, Save())
+        assert got._texts["source"] == "save" and got.last_fired == m.last_fired, got._texts["source"]
+        assert not got._texts["frozen"] and not got._texts["save_unread"]
+        memstore.save(key, got, bank)
+        assert set(json.loads(f.read_text())["kinds"]) == set(memstore.KINDS)
+    finally:
+        memstore.FORTS_DIR = saved
+
+
 if __name__ == "__main__":
     finish()

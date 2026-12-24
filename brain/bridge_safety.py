@@ -27,6 +27,7 @@ CONFIG = {
     "safety_rules_keep_on": True,     # a rules request refused while halted is kept
     "safety_batch_on": True,          # a malformed batch answer with a real action in it is not sent again
     "safety_window_on": True,         # the AI window's ledger unreadable or unwritable: closed
+    "safety_save_data_on": True,      # (0.109) a save whose DFHack data (the AI's memory) is torn is passed over (save_check.py)
     "safety_versions_on": True,       # the keeper checks DF against DFHack at its start
 }
 
