@@ -38,6 +38,7 @@ CUT_EVERY = 300                  -- (a shelter drawn afresh holds them again)
 ROOM_MAX = 150                   -- tiles of a room that can be shut
 ALARM_RETRY, ALARM_TRIES = 100, 20
 DRAFT_RETRY, DRAFT_N, DRAFT_MAX = 300, 2, 4
+ARM_TRIES = 3
 BARE_LEAST, BARE_ARMED = 3, 5    -- soldiers with empty hands sent only so many together: his hands empty; he armed
 MOOD_NEAR = 150                  -- a failing mood's clock (ticks) this low: looked at closely (safety CLOSE_TICKS)
 DOORS_KEY = 'ai-overseer/berserk-doors'
@@ -499,7 +500,12 @@ local function arm_up(S, t)
             local j = v.job.current_job
             local J = df.job_type
             if not j or j.job_type == J.PickupEquipment or j.job_type == J.Rest or j.job_type == J.Drink or j.job_type == J.DrinkItem or j.job_type == J.Eat then return end
-            if U.drop_job(v) then n = n + 1 end      -- (a dig's tile marked again)
+            -- (0.109.1) ARM_TRIES times each: with no weapon for him he took the same job up again, every DRAFT_RETRY;
+            -- a patient's care is never cancelled
+            S.arm_tries = S.arm_tries or {}
+            local k = tostring(v.id)
+            if (S.arm_tries[k] or 0) >= ARM_TRIES then return end
+            if U.drop_job(v, j.job_type ~= J.Sleep) then n, S.arm_tries[k] = n + 1, (S.arm_tries[k] or 0) + 1 end
         end)
     end
     local given = ok and type(r) == 'table' and r.ok and r.assigned or 0
@@ -538,7 +544,7 @@ local function finish(S)
     if next(S.drafted) ~= nil then send_home(S) end
     S.rows, S.cut_at, S.cut_tick = {}, {}, nil
     S.alarm_done, S.alarm_next, S.alarm_tries, S.draft_next, S.draft_why = nil, nil, nil, nil, nil
-    S.arm_next, S.empty = nil, nil
+    S.arm_next, S.empty, S.arm_tries = nil, nil, nil
 end
 
 local function one(S, u, t)

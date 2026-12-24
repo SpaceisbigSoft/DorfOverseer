@@ -242,7 +242,7 @@ function drop_out(G, u)
     if not job or u.mood >= 0 then return false end
     local name = tostring(df.job_type[job.job_type])
     for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return false end end
-    return U.drop_job(u) and true or false
+    return U.drop_job(u, true) and true or false      -- (0.109.1: a surgeon stays at his patient)
 end
 
 function send_home(squads)

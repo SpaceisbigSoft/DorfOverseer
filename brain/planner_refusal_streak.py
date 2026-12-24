@@ -81,6 +81,7 @@ import planner_attempts as _att
 from digest import _d
 from planner_config import PLANNER_CONFIG
 from planner_core import EMERGENCY, OWN_PACE, TICKS_PER_DAY, is_release, levels_done, refusal_key
+from planner_core_base import supply_order_kept
 from planner_core_threats import great_present
 from planner_backoff import care_post, real_ticks, REAL_CAP_MINUTES
 
@@ -310,6 +311,10 @@ def cap_ticks(p, r_or_rec: dict, cfg: dict, state=None) -> int:
         pass
     if care_post(p):
         days = min(days, float(cfg.get("r112_care_post_max_days", CARE_POST_DAYS) or CARE_POST_DAYS))
+    from order_effect import vital_days                     # (0.109.1) mechanisms, beds, coffins, weapons ...
+    vital = vital_days(p, cfg)
+    if vital is not None:
+        days = min(days, vital)
     ticks = max(1, int(days * TICKS_PER_DAY))
     if _prefixed(getattr(p, "rule", None), SHORT_CAP_RULES, SHORT_CAP_PREFIXES):
         # the safety steps keep game time (a mood or a tantrum runs in game days)
@@ -507,6 +512,9 @@ def _ledger_wait(memory, p, state, now: int, cfg):
         if got is None:
             return None
         rec = got[1]
+        from order_effect import vital_days
+        if vital_days(p, cfg) is not None and supply_order_kept(state, _d(p.action).get("recipe"), _d(cfg)):
+            return None                 # (0.109.1) drink or meals are short: never by the ledger
         cap = cap_ticks(p, rec, cfg, state)
         if cap < _ci(cfg, "r5p3_refusal_wait_max_days") * TICKS_PER_DAY:
             until = min(rec["u"], rec["at"] + cap)

@@ -185,6 +185,13 @@ end
 -- (dig_stall_days with nothing dug). Returns {ok, freed, renewed}: workers
 -- let go and jobs renewed, counted apart. A channel level (dig_done 'open')
 -- is never renewed: its tiles are floors a plain 'd' can't designate again.
+local DIGS = {Dig = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true, CarveUpDownStaircase = true,
+              CarveRamp = true, DigChannel = true}
+local function digs(j)
+    local kind = df.job_type and df.job_type[j.job_type]
+    return type(kind) ~= 'string' or DIGS[kind] == true      -- (not known: as before)
+end
+
 function free_dig_jobs(id)
     local data = load_projects()
     local p = find(data, id)
@@ -205,7 +212,8 @@ function free_dig_jobs(id)
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
-        if j and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+        -- (0.109.1) a dig alone: one asleep, at a drink or carrying a patient over a tile dug out was cancelled whole
+        if j and digs(j) and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
             local okw, w = pcall(dfhack.job.getWorker, j)
             if okw and w then table.insert(held, {j = j, w = w}) end
         end
