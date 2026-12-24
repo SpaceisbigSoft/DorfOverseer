@@ -42,6 +42,8 @@ FAMILY = {bedrooms = 'homes', workshops = 'works', storage = 'works', dining = '
 REACH = 38              -- tiles from the staircase at most, each way
 DRAWS = 14              -- compositions tried for one site
 ALIKE = 0.58            -- a level this like one of LIKENESS is thrown away (tools/grandplan_marks.py)
+-- shops and stores want straight walls: what their level's ways are where the others bend
+STRAIGHT = {spiral = 'loop', fan = 'cross', bow = 'spine', zigzag = 'comb'}
 HALL_TILES = 75         -- the commons have one hall of this many tiles at least
 WAY_TILES = {homes = 16, works = 26}      -- tiles of way for each room, or shop and store, at most
 BREATH = nil            -- called now and then in a long draw (a search in slices yields there)
@@ -573,6 +575,7 @@ local function lay(family, g, H, k, m, len, ok, rnd, twin)
     local t = k - 1
     local g2 = {}
     for kk, v in pairs(g) do g2[kk] = v end
+    if family == 'works' then g2.ways = STRAIGHT[g.ways] or g.ways end
     if g.relation == 'taper' then len = math.floor(len * (1 - 0.13 * t)) end
     if g.relation == 'swell' then len = math.floor(len * (1 - 0.13 * (m - k))) end
     if g.relation == 'mirror' and t % 2 == 1 then g2.bend = -g.bend end
@@ -845,7 +848,7 @@ function draw(ask, solid, i)
             local got = f == 'homes' and c.room or f == 'works' and c.bay + c.store or c.hall
             -- a hall that seats a fort: the heart, or a big one on a way
             local big = f ~= 'commons'
-            for _, s in ipairs(lv.segs) do big = big or s.hall == true end
+            for _, s in ipairs(lv.segs) do big = big or (s.hall == true and not H.voids[k]) end
             for _, u in ipairs(lv.units) do
                 if not big and u.kind == 'hall' then
                     local t = 0

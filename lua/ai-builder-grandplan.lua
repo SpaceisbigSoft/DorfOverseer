@@ -322,7 +322,7 @@ local function set_out(L0, hall)
     end
     -- the middle lines and the tiles before a way in stay free
     local function free(x, y)
-        if not open(x, y) or x == cx or y == cy then return false end
+        if not open(x, y) or x == cx or y == cy or hall.void[key(x, y)] then return false end
         for dx = -1, 1 do for dy = -1, 1 do if hall.front[key(x + dx, y + dy)] then return false end end end
         return true
     end
@@ -403,7 +403,7 @@ local function set_out(L0, hall)
         for k in pairs(hall.set) do
             local x, y = k // 1024, k % 1024
             if y > 512 then x, y = x + 1, y - 1024 end
-            if (x == cx or y == cy) and not hall.front[k] then
+            if (x == cx or y == cy) and not hall.front[k] and not hall.void[k] then
                 local far = (x - fx / fn) ^ 2 + (y - fy / fn) ^ 2
                 if not best or far > best[3] or (far == best[3] and (x < best[1] or (x == best[1] and y < best[2]))) then best = {x, y, far} end
             end
@@ -558,7 +558,10 @@ local function hall_of(d, k, u, G)
         end
     end)
     for _, s in ipairs(u == 'heart' and lv.segs or {}) do for _, t in ipairs(s.stairs or {}) do front[key(t[1], t[2])] = true end end
-    return {set = set, front = front, box = {x = x1, y = y1, w = x2 - x1 + 1, h = y2 - y1 + 1}}
+    -- (nothing stands where this floor will be cut open)
+    local void = {}
+    G.each_run(u == 'heart' and lv.void or nil, function(x, y) void[key(x, y)] = true end)
+    return {set = set, front = front, void = void, box = {x = x1, y = y1, w = x2 - x1 + 1, h = y2 - y1 + 1}}
 end
 
 -- The layouts level k could give for this ask: a list (halls: the smallest that takes it first), tried in turn.
@@ -644,7 +647,7 @@ function grand_site(params, reserved, data, ceil_z)
     if walk_group(st.x, st.y, z0) == 0 or not citizen_groups()[walk_group(st.x, st.y, z0)] then
         return nil, 'nobody can walk to the plan\'s staircase'
     end
-    local whys = {}
+    local whys, gone = {}, {}
     for k, lv in ipairs(d.plan.levels) do
         local z = d.z - k + 1
         if lv.family == family and not (ceil_z and z > ceil_z) then
@@ -668,7 +671,7 @@ function grand_site(params, reserved, data, ceil_z)
                     if good then
                         return {anchor = {x = st.x, y = st.y}, stair = st, z = z, extra = {}, extend = down, area = area,
                                 corridor = 0, new_corridor = 0, doors = 'open',
-                                grand = {level = k, units = o.units, segs = o.segs, family = family}}, o.L
+                                grand = {level = k, units = o.units, segs = o.segs, family = family, gone = gone}}, o.L
                     end
                     why = w
                     if #o.units > 0 and o.units[1] ~= 'heart' then
@@ -678,7 +681,7 @@ function grand_site(params, reserved, data, ceil_z)
                             G.each_run(lv.units[u].runs, function(x, y)
                                 if natural_wall(info(st.x + x, st.y + y, z)) ~= true then bad = true end
                             end)
-                            if bad then lv.units[u].lost, lost = true, true end
+                            if bad then lv.units[u].lost, lost = true, true; table.insert(gone, {k, u}) end
                         end
                     end
                 end
@@ -695,6 +698,8 @@ function grand_commit(site, id)
     local d = load_grand()
     local g = site.grand
     if type(d.plan) ~= 'table' or not g then return false end
+    reconcile(d, load_projects())
+    for _, t in ipairs(g.gone or {}) do d.plan.levels[t[1]].units[t[2]].lost = true end
     local lv = d.plan.levels[g.level]
     for _, i in ipairs(g.segs) do lv.segs[i].p = id end
     for _, u in ipairs(g.units) do if u == 'heart' then lv.heart_used = id else lv.units[u].p = id end end

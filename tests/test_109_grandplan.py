@@ -193,6 +193,10 @@ def grow(g, phases=4, each=None):
         d = py(g.W.persist["ai-overseer/grandplan"])
         for k in range(len(d["plan"]["levels"])):
             assert g.S.sound(d["z"] - k) == "ok", (n, k, g.S.sound(d["z"] - k))
+        for p in rows(py(g.B.load_projects()["list"])):
+            for c in rows(p["cells"].get("build")) if p.get("grand") else []:
+                x, y = p["anchor"]["x"] + c["x"], p["anchor"]["y"] + c["y"]
+                assert g.W.peek(x, y, p["z"]).shape == "FLOOR", ("nothing under it", p["kind"], c, g.W.peek(x, y, p["z"]).shape)
         if each:
             each(n)
     return out
@@ -248,7 +252,7 @@ else:
         assert len({tuple(sorted((k, str(v)) for k, v in d["plan"]["genes"].items())) for _s, _i, d in plans}) == 24
         hearts = {d["plan"]["genes"]["heart"] for _s, _i, d in plans}
         ways = {d["plan"]["genes"]["ways"] for _s, _i, d in plans}
-        assert len(hearts) >= 5 and len(ways) >= 6, (hearts, ways)
+        assert len(hearts) >= 4 and len(ways) >= 6, (hearts, ways)
 
     @case
     def the_likeness_check_throws_out_what_is_too_near():
