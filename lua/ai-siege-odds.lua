@@ -138,7 +138,12 @@ end
 local function settings(unread)
     local d = read(function() return df.global.plotinfo.main.custom_difficulty end)
     local out = {
-        attacks = read(function() return d.flags.sieges end),
+        -- (0.109.2) the bit df-structures calls `sieges` is Bay 12's ALL_ENTITY_ATTACKS_BANNED: set, nobody
+        -- may attack. Read the other way round until now, every fort of 24 Dec said "attacks_off"
+        attacks = read(function()
+            local banned = d.flags.sieges
+            if type(banned) == 'boolean' then return not banned end
+        end),
         preset = int(read(function() return d.difficulty_enemies end)),
         frequency = int(read(function() return d.siege_frequency end)),
         raids_before = int(read(function() return d.min_raids_before_siege end)),

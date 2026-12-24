@@ -358,6 +358,8 @@ def _():
     unit(id=9, isTitan=True, isGreatDanger=True, isDanger=True, x=0, y=149, z=170, name="Titan")
     W.run(1600)
     assert not W.b[7].door_flags.forbidden and rep(W).seen[1].waited_for == 1
+    o = rep(W).seen[1].open_for                       # (0.109.2) whom the open gate waits for
+    assert o.civilians == 1 and o.soldiers == 0 and o.civilians_until >= 400 and o.soldiers_until is None
     W.home(her)
     W.run(1700)
     r = rep(W).seen[1]

@@ -751,6 +751,13 @@ def measures(s: dict, j: dict) -> dict:
     if isinstance(hosp, list) and out.get("peak"):
         beds = sum(int(_d(z).get("beds") or 0) for h in hosp for z in _l(_d(h).get("zones")))
         out["hospital_beds_pk"] = round(100.0 * beds / out["peak"], 1)
+    # (0.109.2) Outsiders: DF's own petition orders the AI set, and the residents (both unread: no data)
+    pt = _d(s.get("petitions"))
+    orders = [v for k, v in _d(pt.get("orders")).items() if k != "citizenship" and _whole(v)]
+    if orders:
+        out["petition_kinds"] = sum(1 for v in orders if v == 1)
+    if _whole(pt.get("residents_n")):
+        out["residents_n"] = pt["residents_n"]
     # (option B) the floor measures, each only when it has a number: a state and a journal from
     # before the floors give the dict they always gave (tests/test_d0_scorecard.py pins it key
     # for key); a key that is not there reads None, "no data", like every other (m.get)
@@ -1134,9 +1141,11 @@ LINES = [
     ("Welfare", "good meals a dwarf", "good_meals_pd", {M, G}, {W}),
     ("Welfare", "drink kinds", "drink_kinds", {M, G}, set()),
     ("Welfare", "upset by the same booze, % (lowest wins)", "-same_booze_pct", {M, G}, set()),
-    # (0.105.26) "visitors on the map" gave way: D at Outsiders -150 had the most
-    ("Outsiders", "locations open to visitors, %", "visitors_open_pct", {ME}, {H, W}),
-    ("Outsiders", "days shut to visitors", "shut_days", {H, W}, {ME}),
+    # (0.109.2) taverns, temples and libraries are for the citizens in EVERY fort (the owner, 26 Nov
+    # 20:32): "locations open to visitors" and "days shut to visitors" read the same in all of
+    # them and measured the rule, not the slider. What Outsiders still decides is who may stay
+    ("Outsiders", "kinds of outsiders let stay, of 5", "petition_kinds", {ME}, {H, W}),
+    ("Outsiders", "outsiders living here", "residents_n", {ME}, {H, W}),
     ("Outsiders", "guildhalls", "guildhalls", {ME, M}, {H, W}),
     ("Outsiders", "petitions agreed", "petitions_yes", {ME, M}, {H, W}),
     ("Outsiders", "petitions declined", "petitions_no", {H, W}, {ME, M}),

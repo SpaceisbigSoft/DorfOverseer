@@ -292,6 +292,19 @@ function may_shut(outs, db, waited)
     return true
 end
 
+-- (0.109.2) Why a gate still stands open for a great beast on the surface: how many of the
+-- fort's own it waits for, at most, civilians and soldiers apart, and until when.
+-- 24 Dec: two titans, no gate shut, and the record did not say it was the squads going out
+function note_open(ep, outs, now)
+    local o = ep.open_for or {civilians = 0, soldiers = 0}
+    local civ, sol = 0, 0
+    for _, r in ipairs(outs) do if r.soldier then sol = sol + 1 else civ = civ + 1 end end
+    o.civilians, o.soldiers = math.max(o.civilians, civ), math.max(o.soldiers, sol)
+    if civ > 0 then o.civilians_until = now - ep.surface_tick end
+    if sol > 0 then o.soldiers_until = now - ep.surface_tick end
+    ep.open_for = o
+end
+
 -- The gate watcher armed; for a great beast each surface gate shut.
 local function gates_step(S, ep, outs, now)
     if ep.gates_over or now < (ep.gates_next or 0) then return end
@@ -349,6 +362,7 @@ local function gates_step(S, ep, outs, now)
             else
                 left = left + 1
                 ep.waited_for = #outs
+                note_open(ep, outs, now)
             end
         end
     end
@@ -1215,7 +1229,7 @@ local function act_leash(a)
 end
 
 local ROW = {'id', 'name', 'kind', 'count', 'near', 'great', 'came', 'place', 'hidden', 'surface_tick', 'sx', 'sy', 'sz', 'alarm_tick', 'alarm_by',
-             'alarm_why', 'outside_at', 'called_in', 'armed_tick', 'gates', 'gates_over', 'gates_why', 'waited_for',
+             'alarm_why', 'outside_at', 'called_in', 'armed_tick', 'gates', 'gates_over', 'gates_why', 'waited_for', 'open_for',
              'shut_tick', 'civilians_tick', 'inside_tick', 'outside_now', 'recall_tick', 'recall_why', 'below', 'over', 'over_why'}
 
 function report()
