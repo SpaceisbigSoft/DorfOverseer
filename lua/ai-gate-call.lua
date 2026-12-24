@@ -6,12 +6,13 @@
 -- (ai-society cover_cut_off, "free to roam"), so she stayed out there and was killed the day after.
 --
 -- While ai-feat-gates' waiter answers "nobody at the gate" (the beast is far enough: its own
--- judgement, judge()), the patch of those shut out is the open ground at that gate alone. The
+-- judgement, judge()) or the beast is nearly far enough (EARLY), the patch of those shut out is the open ground at that gate alone. The
 -- waiter opens it as before once one stands there. The beast near again, or the wait over: they
 -- have the patch where they stand back. Nothing here opens a gate.
 --
 --   step(G, e, r)       the waiter's answer r for entrance e
 --   patch(b, id, g)     the gate's ground drawn into the shelter b for one called: tiles, or nil (cover_cut_off)
+--   has(id)             is this citizen called now? (cover_cut_off draws theirs first)
 --   send_home(squads)   the outdoor jobs of these squads' members dropped: an order to the gate
 --                       or the shelter was given, and a soldier fishes on (the alarm holds civilians only)
 -- Off: gates_call_on.
@@ -21,6 +22,10 @@ local U = reqscript('ai-util')
 
 HOLD = 600                  -- ticks a call stands unless renewed (each look, 50 ticks, renews it)
 OFF_BRIDGE = 2              -- tiles kept clear of a bridge: it does not move with somebody beside it
+EARLY = 0.8                 -- of the distance asked of a great danger: called from here on, to be there when the gate can open
+LATE = 2 / 3                -- ...nearer than this: the call is over
+REST = 200                  -- ticks before a call ended by a danger is made again
+RESTS = RESTS or {}         -- [entrance spot] = the tick from which it may call again
 CALLS = CALLS or {}         -- [entrance spot] = {ids = {[id] = true}, tiles = {{x, y, z}}, group, till}
 
 local function feat() return reqscript('ai-feat-gates') end
@@ -55,9 +60,33 @@ local function near_bridge(e, x, y, z)
     return false
 end
 
--- The ground outside e, of walk group g, where one counts as standing at the gate.
+-- The ground outside e, of walk group g, where one counts as standing at the gate. Before a
+-- gatehouse's bridge where it has one: round the hatch alone that ground is the far side of
+-- the house's own walls, some 15 tiles' walk from the way in (fort B: hatch x108, bridge x112).
 function ground(G, e, g)
     local r, seen, out = feat().PULSE_STEPS or 5, {}, {}
+    for _, b in ipairs(feat().fronts(e)) do
+        for z = b.z - 1, b.z + 1 do
+            for y = b.y1 - r, b.y2 + r do
+                for x = b.x1 - r, b.x2 + r do
+                    local k = G.key(x, y, z)
+                    -- (its front: the bridge nearer than any tile of the entrance itself)
+                    local d = math.max(b.x1 - x, x - b.x2, b.y1 - y, y - b.y2, 0)
+                    local front = not seen[k] and not G.GATES.inside[k]
+                    seen[k] = true
+                    for ok in pairs(front and e.outs or {}) do
+                        local ox, oy = G.unkey(ok)
+                        if math.max(math.abs(ox - x), math.abs(oy - y)) <= d then front = false end
+                    end
+                    if front and group_at(x, y, z) == g and not near_bridge(e, x, y, z) then
+                        table.insert(out, {x = x, y = y, z = z})
+                    end
+                end
+            end
+        end
+    end
+    if #out > 0 then return out end
+    seen = {}
     local function round(x0, y0, z0)
         for z = z0 - 1, z0 + 1 do
             for y = y0 - r, y0 + r do
@@ -112,6 +141,11 @@ function patch(b, id, g)
     return nil
 end
 
+function has(id)
+    for _, c in pairs(CALLS) do if c.ids[id] and live(c) then return true end end
+    return false
+end
+
 -- The call over: a patch where each stands again.
 function release(spot)
     local c = CALLS[spot]
@@ -128,6 +162,8 @@ end
 local function call(G, e)
     local b, S = shelter()
     if not b then return 0 end
+    local wait = (RESTS[spot_of(e)] or 0) - U.abs_tick()
+    if wait > 0 and wait <= REST then return 0 end
     local rows = (G.stranded_citizens() or {}).list or {}
     local vis = G.visible_dangers()
     local spot, ids, g, n = spot_of(e), {}, nil, 0
@@ -161,9 +197,11 @@ function step(G, e, r)
     if not on() then return release(spot_of(e)) end
     if r.nobody_at_gate then return call(G, e) end
     if r.ok then return end                                   -- (opened for who came: they walk in)
+    local far = r.great and r.great_needs and r.great / r.great_needs
+    if not (r.unknown or r.nearest) and far and far >= EARLY then return call(G, e) end
     -- the beast nearer than two thirds of the distance asked of it, or an enemy at the gate
-    if r.unknown or r.nearest or r.great and r.great_needs and r.great < r.great_needs * 2 / 3 then
-        release(spot_of(e))
+    if (r.unknown or r.nearest or far and far < LATE) and release(spot_of(e)) then
+        RESTS[spot_of(e)] = U.abs_tick() + REST
     end
 end
 
@@ -195,5 +233,5 @@ function send_home(squads)
 end
 
 if dfhack and dfhack.onStateChange then
-    dfhack.onStateChange['ai-gate-call'] = function(sc) if sc == SC_MAP_UNLOADED then CALLS = {} end end
+    dfhack.onStateChange['ai-gate-call'] = function(sc) if sc == SC_MAP_UNLOADED then CALLS, RESTS = {}, {} end end
 end
