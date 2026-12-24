@@ -69,7 +69,7 @@ def _():
 
 
 @test("a citizen changed into a werebeast, no squad free: a busy squad takes them on too, else a small one all armed; "
-      "else said; (0.106) a plain berserk dwarf: nobody")
+      "else said; a plain berserk dwarf the same (the owner, 23 Dec)")
 def _():
     s = fort()
     s["civ_alert"] = True
@@ -79,8 +79,8 @@ def _():
     q2.update(members=8, power={"armed": 0}, ai_orders=0)
     props, notes = hazards(s)
     a = [p for p in props if p.rule == "squad_attack"]
-    s["hazards"]["berserk"][0]["changed"] = False                  # the owner's rule: the insane are never attacked
-    assert not [p for p in hazards(s)[0] if p.action.get("kill")]
+    s["hazards"]["berserk"][0]["changed"] = False                  # the owner, 23 Dec: a berserk one is killed
+    assert [p for p in hazards(s)[0] if 900 in (p.action.get("kill") or [])]
     s["hazards"]["berserk"][0]["changed"] = True
     assert a and a[0].action["squad_id"] == q1["id"] and set(a[0].action["kill"]) >= {900, 500, 501}, props
     assert not you(notes), notes
