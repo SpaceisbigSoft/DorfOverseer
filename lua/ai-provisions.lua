@@ -240,12 +240,10 @@ function stop_hunting(dry_run, txt)
                 else
                     u.status.labors[HUNT] = false
                 end
-                -- (needs an in-game look) the hunt under way dropped
+                -- the hunt under way dropped (0.109: a hunt has no building, removeWorker alone refused it)
                 pcall(function()
                     local j = u.job.current_job
-                    if j and df.job_type[j.job_type] == 'Hunt' and dfhack.job.removeWorker then
-                        dfhack.job.removeWorker(j, 0)
-                    end
+                    if j and df.job_type[j.job_type] == 'Hunt' then U.drop_job(u) end
                 end)
                 off = off + 1
             end

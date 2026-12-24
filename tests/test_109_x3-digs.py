@@ -145,5 +145,28 @@ def _():
     assert [dict(r) for r in g["env"].survey().miners_now.values()] == [{"id": 1, "job": "none", "pick": False}]
 
 
+@lua_test("lua: a boulder in hand (no subtype: reading it throws) hides no pick")
+def _():
+    import test_labor as TL
+    g = TL.game(TL.SEVEN, [TL.PICK], TL.DETAILS, dig=60)
+    g["lua"].execute("""local g, b = ...
+        local boulder = setmetatable({}, {__index = function(_, k) error('Cannot read field item_boulderst.' .. k .. ': not found.') end})
+        b[1].inventory = {{item = {subtype = {skill_melee = g.df.job_skill.MINING}}}, {item = boulder}}""", g["env"], g["by_id"])
+    rows = [dict(r) for r in g["env"].survey().miners_now.values()]
+    assert rows == [{"id": 1, "job": "none", "pick": True}], rows
+
+
+@lua_test("lua: the mark on or off, and the labours worked out anew each time (the mark alone changes none)")
+def _():
+    w, marks = world()
+    w.start(0, 1000)
+    w.x("""G.again = {}
+        E.dfhack.units.setAutomaticProfessions = function(u) table.insert(G.again, u.flags4.only_do_assigned_jobs) end
+        E.W.miners_on(2, E.W.VAULT_DO.tick() + 5000)""")
+    assert marks() == [2, 3] and list(w.G.again.values()) == [True, True]
+    w.x("E.W.miners_back(true)")
+    assert marks() == [] and list(w.G.again.values()) == [True, True, False, False]
+
+
 if __name__ == "__main__":
     finish()

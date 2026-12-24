@@ -707,6 +707,12 @@ local function miner_fit(u)
     return ok and yes == true
 end
 
+-- (0.109) the mark alone changes nothing: DF works the labours out anew only when told to (as ai-feat-homes, autolabor)
+local function assigned_only(u, on)
+    u.flags4.only_do_assigned_jobs = on
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+end
+
 -- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
 -- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
 -- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
@@ -733,7 +739,7 @@ function miners_on(want, till)
             else
                 if not have[u.id] then table.insert(ids, u.id) end
                 if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
-                u.flags4.only_do_assigned_jobs = true
+                assigned_only(u, true)
                 have[u.id], n = true, n + 1
             end
         end
@@ -758,7 +764,7 @@ function miners_back(all)
     end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
-        if u then u.flags4.only_do_assigned_jobs = false end
+        if u then assigned_only(u, false) end
     end
     Ut.site_put(MINERS_KEY, {ids = {}})
 end

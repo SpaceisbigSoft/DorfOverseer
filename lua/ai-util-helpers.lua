@@ -92,3 +92,30 @@ function enum_text(enum, v)
     if ok and n ~= nil then return tostring(n) end
     return tostring(v)
 end
+
+-- (0.109) A unit's job taken off it: true when it was. dfhack.job.removeWorker works for a building's own job
+-- alone (Job.cpp: no BUILDING_HOLDER, false): fishing, hunting, felling, gathering, digging and hauling went on.
+-- Those are cancelled whole; a dig, tree or plant order's tile is marked again (as DFHack's channel-safely does).
+local REMARK = {Dig = 'Default', FellTree = 'Default', GatherPlants = 'Default', CarveUpwardStaircase = 'UpStair',
+                CarveDownwardStaircase = 'DownStair', CarveUpDownStaircase = 'UpDownStair', CarveRamp = 'Ramp', DigChannel = 'Channel'}
+-- other orders on a tile, which would be lost: left to him
+local ORDERS = {SmoothWall = true, SmoothFloor = true, DetailWall = true, DetailFloor = true, CarveFortification = true,
+                CarveTrack = true, RemoveConstruction = true, RemoveStairs = true}
+function drop_job(u)
+    local j = u.job.current_job
+    if not j then return false end
+    if dfhack.job.removeWorker(j, 0) ~= false then return true end
+    local kind = df.job_type[j.job_type]
+    if ORDERS[kind] then return false end
+    local mark, p = REMARK[kind], nil
+    if mark then p = xyz2pos(j.pos.x, j.pos.y, j.pos.z) end        -- (read first: the job is freed)
+    if dfhack.job.removeJob(j) == false then return false end
+    if mark then
+        pcall(function()
+            local des = dfhack.maps.getTileFlags(p)
+            if des.dig == df.tile_dig_designation.No then des.dig = df.tile_dig_designation[mark] end
+            dfhack.maps.getTileBlock(p).flags.designated = true
+        end)
+    end
+    return true
+end
