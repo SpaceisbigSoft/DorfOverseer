@@ -507,7 +507,13 @@ def _():
     g.over(c.x, c.y, c.z, {"designated": False})
     row = g.env.report().works["magma:MagmaForge"]
     assert row.dig_left > 0 and row.dig_again == 1
+    # a miner at it: DF took the designation off too, and Quickfort would remove his job
     g.W.digs = g.d.lua.table()
+    g.env.job_on = lambda x, y, z: (x, y, z) == (c.x, c.y, c.z)
+    assert g.env.report().works["magma:MagmaForge"].dig_again == 0
+    g.step()
+    assert len(g.W.digs) == 0
+    g.env.job_on = lambda x, y, z: False
     g.step()
     assert len(g.W.digs) == 1 and g.env.report().works["magma:MagmaForge"].dig_again == 0
 

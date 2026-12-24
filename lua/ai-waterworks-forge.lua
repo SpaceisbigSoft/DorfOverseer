@@ -726,8 +726,8 @@ function forge_undesignated(cells)
     local out = {}
     for _, c in ipairs(cells) do
         local t = T(c.x, c.y, c.z)
-        if t and t.shape == 'WALL' and not t.designated then table.insert(out, c)
-        elseif t and c.text == 'h' and t.shape == 'FLOOR' and not t.designated then table.insert(out, c) end
+        if t and not t.designated and (t.shape == 'WALL' or c.text == 'h' and t.shape == 'FLOOR')
+                and not job_on(c.x, c.y, c.z) then table.insert(out, c) end      -- (one being dug is left to its miner)
     end
     return out
 end
