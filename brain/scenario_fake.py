@@ -245,7 +245,7 @@ class FakeSlot:
                          "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
                          "caught": [{"id": i} for i in self.staged] if lured else []},
                 "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
-                           "stage": "slab", "inside": [], "killed": [{"id": i} for i in self.staged] if fell else [],
+                           "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
