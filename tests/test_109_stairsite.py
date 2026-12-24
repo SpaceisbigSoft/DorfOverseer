@@ -192,7 +192,8 @@ def _():
             for i in range(2, 2 + f.gate.len):            # the way out is what it says: 3 wide, flat
                 for side in (-1, 0, 1):
                     t = B.tile_info(r.x + f.gate.dx * i + f.gate.dy * side, r.y + f.gate.dy * i + f.gate.dx * side, r.z)
-                    assert t.shape == "FLOOR" and not t.liquid, (name, r.x, r.y, dict(f.gate))
+                    # (0.109 u4) a trunk to fell may stand on it, and is counted
+                    assert (t.shape == "FLOOR" or t.material == "TREE" and f.gate.trees) and not t.liquid, (name, r.x, r.y, dict(f.gate))
             assert f.chosen.startswith("chosen: ") and "the dwarves" in f.chosen, f.chosen
 
 

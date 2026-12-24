@@ -21,9 +21,10 @@
 -- It reads only; a dry run saves nothing.
 --
 -- For other parts: stair_facts() -> the chosen site (founded or, in this session, picked):
---   {x, y, z, rock, dry, walk, water, water_kind, road, edge, soil, trees, ore, flat, ways,
---    gate = {dir, dx, dy, len} (a flat straight way out, 3 wide, len tiles, from 2 tiles off the
---    stair), hill = {dir, dx, dy, rise} (ground rise tiles higher SITE_HILL_REACH tiles that way),
+--   {x, y, z, rock, dry, fall (levels the ground drops within 8 tiles: the first rooms lie under that), walk, water, water_kind, road, edge, soil, trees, ore, flat, ways,
+--    gate = {dir, dx, dy, len, trees} (a flat straight way out, 3 wide, len tiles, from 2 tiles off the
+--    stair; trees: trunks to fell on it), hill = {dir, dx, dy, rise} (ground rise tiles higher SITE_HILL_REACH tiles that way),
+--    nature = nature_near()'s list (volcano, river, brook, lake, cliff within SITE_NATURE_FAR tiles), fire,
 --    score, seed, good, looked, chosen = 'hillside north-east of the wagon, ...'}
 --   road: tiles from the site to the map's edge over open ground (a coarse look: every 4th
 --   tile; ai-builder-deepdepot checks a real road), nil when none was seen.
@@ -46,14 +47,18 @@ SITE_GATE_FAR = 14
 SITE_GOOD = 12            -- points under the best that still count as good
 SITE_APART = 12           -- good places nearer to each other than this count as one
 SITE_HILL_REACH = 8
+SITE_FALL = 6             -- (0.109 u4) the ground 8 tiles from the stair may lie this many levels lower
+SITE_NATURE_FAR = 80      -- (0.109 u4) a natural feature this far from the stair is still the fort's
+SITE_CLIFF = 4            -- ... and ground this many levels higher within SITE_STEP tiles is a cliff
+SITE_TRIED = 400          -- (0.109 u4) nodes tried in all: one no stair fits into costs a few reads, not a look
 SITE_KEEP_GOING_S = 60    -- a survey older than this many seconds with no result is started again
 SITE_STUCK_TICKS = 7 * 1200   -- a chosen stair nobody can walk to is given up after this long
 
 -- what the fort wants when nobody says (brain/stairsite.py WANT is the same)
 SITE_WANT = {near = 1.5, water = 1, soil = 0.8, trees = 0.5, rock = 0.5, deep = 1.2, ore = 0.3, room = 0.8,
-             hill = 0.8, hold = 0.8, road = 0.5, hide = 0.3}
+             hill = 0.8, hold = 0.8, road = 0.5, hide = 0.3, fire = 0.3}
 
-SITE_KEYS = {'near', 'water', 'soil', 'trees', 'rock', 'deep', 'ore', 'room', 'hill', 'hold', 'road', 'hide'}
+SITE_KEYS = {'near', 'water', 'soil', 'trees', 'rock', 'deep', 'ore', 'room', 'hill', 'hold', 'road', 'hide', 'fire'}
 
 SITE_JOB = nil            -- the survey under way or done
 
@@ -160,6 +165,20 @@ function dry_below(x, y, z, read)
     return SITE_DEEP, nil, soil
 end
 
+-- (0.109 u4) The same 8 tiles from the stair, where a hillside's ground may lie lower: from level z down
+-- under the open sky to the ground, then the dry levels. n (counted from z), what ends them, how far it falls.
+function dry_beside(x, y, z, read)
+    local fall = 0
+    while fall < SITE_FALL do
+        local t = read(x, y, z - fall)
+        if not t or not t.outside or t.liquid or t.building or t.material == 'BROOK'
+                or (t.shape == 'WALL' and t.material ~= 'TREE') then break end
+        fall = fall + 1
+    end
+    local n, why = dry_below(x, y, z - fall + 1, read)
+    return n + fall, why, fall
+end
+
 -- --- the survey (a coroutine: `read` stops it when its slice is spent) ----------------------
 
 -- Distances over the grid from the nodes in `from`; cost(a, b, step) nil: no way.
@@ -186,6 +205,12 @@ local function spread(nodes, from, cost, pause, name)       -- name: {node = wor
     return dist
 end
 
+local function direction(dx, dy)
+    if math.max(math.abs(dx), math.abs(dy)) < 6 then return nil end
+    local a = math.floor(math.atan(dy, dx) / (math.pi / 4) + 0.5) % 8       -- 0 east, 2 south
+    return ({[0] = 'east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'})[a]
+end
+
 local function clamp01(v) return math.max(0, math.min(1, v)) end
 
 -- how well a site does on each thing the fort may want, 0-1 (nil: unknown, left out)
@@ -202,6 +227,8 @@ function site_marks(s, mw, mh)
         hill = clamp01((s.hill and s.hill.rise or 0) / 4),
         hold = clamp01(1 - (s.open - 2) / 6),
         road = s.road and clamp01(1 - (s.road - 12) / 70) or 0,
+        -- (0.109 u4) magma open to the sky: forges without fuel. Nobody wants the stair on its very rim
+        fire = s.fire and (s.fire < 12 and 0 or clamp01(1 - (s.fire - 16) / 60)) or nil,
         hide = clamp01((s.edge - 12) / (math.min(mw, mh) / 2 - 12)),
     }
 end
@@ -229,7 +256,7 @@ local function minimum(s)
     return nil
 end
 
-local function look_close(s, read)
+local function look_close(s, read, rough)
     -- the node's own tile, else one beside it, that takes the stair
     local spot, why
     for dy = 0, 3 do
@@ -248,16 +275,25 @@ local function look_close(s, read)
     s.x, s.y, s.rock = spot.x, spot.y, spot.rock
     -- the rock under it, and at 4 places round it where the first levels will spread
     s.dry, s.dry_end, s.soil = dry_below(s.x, s.y, s.z, read)
+    -- (0.109 u4: on real ground the sky beside a hillside counted as "open space" there, and the
+    -- hills were nearly all turned away; now the levels all of them have in common count)
+    s.fall = 0
     for _, c in ipairs({{8, 8}, {-8, 8}, {8, -8}, {-8, -8}}) do
-        local n, w = dry_below(s.x + c[1], s.y + c[2], s.z - s.rock + 1, read)
+        local n, w, fall
+        if rough then
+            n, w, fall = dry_beside(s.x + c[1], s.y + c[2], s.z - s.rock, read)
+            s.fall = math.max(s.fall, fall)
+        else n, w = dry_below(s.x + c[1], s.y + c[2], s.z - s.rock + 1, read) end
         n = n + s.rock - 1
         if n < s.dry then s.dry, s.dry_end = n, w end
     end
-    s.dry = math.max(0, s.dry - s.rock)
+    s.dry = math.max(0, s.dry - s.rock - s.fall)
     -- the room round it, and the straight 3-wide ways out
     local function flat(x, y)
         local t = read(x, y, s.z)
-        return t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and t.material ~= 'TREE', t
+        -- (0.109 u4: a trunk can be felled; one tree in 60 tiles turned most of a real forest away)
+        local tree = rough and t and t.shape == 'WALL' and t.material == 'TREE' and t.outside
+        return tree or (t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and t.material ~= 'TREE'), t, tree
     end
     s.flat, s.ore = 0, 0
     for dx = -5, 5 do
@@ -268,17 +304,84 @@ local function look_close(s, read)
         end
     end
     for i = 1, 7, 2 do
-        local d, len = EIGHT[i], 0
+        local d, len, trees = EIGHT[i], 0, 0
         for r = 2, SITE_GATE_FAR do
-            local all = true
+            local all, felled = true, 0
             for side = -1, 1 do
-                if not flat(s.x + d[1] * r + d[2] * side, s.y + d[2] * r + d[1] * side) then all = false break end
+                local ok, _, tree = flat(s.x + d[1] * r + d[2] * side, s.y + d[2] * r + d[1] * side)
+                if not ok then all = false break end
+                if tree then felled = felled + 1 end
             end
             if not all then break end
-            len = len + 1
+            len, trees = len + 1, trees + felled
         end
-        if len > (s.gate and s.gate.len or 0) then s.gate = {dir = d[3], dx = d[1], dy = d[2], len = len} end
+        -- (the longest; a tree on it counts as two tiles less)
+        if len > 0 and (not s.gate or len - 2 * trees > s.gate.len - 2 * (s.gate.trees or 0)) then
+            s.gate = {dir = d[3], dx = d[1], dy = d[2], len = len, trees = trees > 0 and trees or nil}
+        end
     end
+end
+
+-- (0.109 u4) What the land itself offers a fort to build by: {{kind = 'volcano' | 'river' | 'brook' |
+-- 'lake' | 'cliff', tiles (about), drop (a cliff's, in levels), nodes = {{x, y, z}, ..}}, ..}. Only what
+-- lies under the open sky: nothing the dwarves could not see.
+function land_features(nodes, list, pause)
+    local function kind_of(n)
+        if n.k == 'magma' then return 'volcano' end
+        if n.wet then                    -- (the water itself, or a brook that runs between this node and the next)
+            return n.wet == 'river' and 'river' or n.wet == 'brook' and 'brook' or n.wet == 'pool' and 'lake' or nil
+        end
+        if n.k ~= 'floor' and n.k ~= 'slope' then return nil end
+        for i = 1, 7, 2 do
+            local m = nodes[(n.i + EIGHT[i][1]) * 1000 + n.j + EIGHT[i][2]]
+            if m and (m.k == 'floor' or m.k == 'slope' or m.k == 'tree') and m.z - n.z >= SITE_CLIFF then
+                return 'cliff', m.z - n.z
+            end
+        end
+    end
+    local LEAST = {volcano = 1, river = 6, brook = 6, lake = 5, cliff = 4}     -- nodes: smaller ones have no name
+    local out, seen = {}, {}
+    for _, n in ipairs(list) do
+        pause()
+        local kind = not seen[n] and kind_of(n)
+        if kind then
+            local f, queue, drop = {kind = kind, nodes = {}}, {n}, 0
+            seen[n] = true
+            while #queue > 0 do
+                local a = table.remove(queue)
+                table.insert(f.nodes, a)
+                local _, d = kind_of(a)
+                drop = math.max(drop, d or 0)
+                for _, e in ipairs(EIGHT) do
+                    local b = nodes[(a.i + e[1]) * 1000 + a.j + e[2]]
+                    if b and not seen[b] and kind_of(b) == kind then seen[b] = true; table.insert(queue, b) end
+                end
+            end
+            if #f.nodes >= LEAST[kind] then
+                f.tiles, f.drop = #f.nodes * SITE_STEP * SITE_STEP, drop > 0 and drop or nil
+                table.insert(out, f)
+            end
+        end
+    end
+    return out
+end
+
+-- The land's features near a site, nearest of each kind, nearest first: {kind, x, y, z, dist, dir, drop, tiles}
+function nature_near(land, x, y)
+    local by = {}
+    for _, f in ipairs(land or {}) do
+        for _, n in ipairs(f.nodes) do
+            local d = math.max(math.abs(n.x - x), math.abs(n.y - y))
+            if d <= SITE_NATURE_FAR and (not by[f.kind] or d < by[f.kind].dist) then
+                by[f.kind] = {kind = f.kind, x = n.x, y = n.y, z = n.z, dist = d, drop = f.drop, tiles = f.tiles,
+                              dir = direction(n.x - x, n.y - y)}
+            end
+        end
+    end
+    local out = {}
+    for _, f in pairs(by) do table.insert(out, f) end
+    table.sort(out, function(a, b) return a.dist < b.dist or (a.dist == b.dist and a.kind < b.kind) end)
+    return out
 end
 
 -- (x, y, z) -> can a citizen walk there now (true when no citizen's walking area is known)
@@ -341,6 +444,12 @@ local function survey_sites(job, read, pause)
         for _, n in ipairs(wet) do kind[n] = n.wet end
         water = spread(nodes, wet, function(a, b, step) return step end, pause, kind)
     end
+    -- (0.109 u4) magma under the open sky: how far (only where there is some)
+    local hot, fire = {}, {}
+    if job.rough then
+        for _, n in ipairs(list) do if n.k == 'magma' then table.insert(hot, n) end end
+        if #hot > 0 then fire = spread(nodes, hot, function(a, b, step) return step end, pause) end
+    end
     local reached = walkers()
     -- 2. the squares' best nodes
     local margin = math.max(12, math.min(32, math.min(mw, mh) // 6))
@@ -349,7 +458,7 @@ local function survey_sites(job, read, pause)
         pause()
         local e = math.min(n.x, n.y, mw - 1 - n.x, mh - 1 - n.y)
         if n.k == 'floor' and e >= margin and walk[n] and walk[n] <= SITE_WALK_MAX then
-            local s = {x = n.x, y = n.y, z = n.z, walk = walk[n], road = road[n], edge = e, water = water[n],
+            local s = {x = n.x, y = n.y, z = n.z, walk = walk[n], road = road[n], edge = e, water = water[n], fire = fire[n],
                        any_water = #wet > 0, water_kind = kind[n], earth = EARTH[n.mat] or nil, open = 0, reached = reached}
             local around = 0
             for di = -4, 4 do
@@ -379,23 +488,25 @@ local function survey_sites(job, read, pause)
             table.insert(best[r], {s = s, score = score})
         end
     end
-    -- each square's best first, then the squares' second and third
+    -- each square's best first, then the squares' second, third, .. (0.109 u4: of 16 nodes in a square of
+    -- broken ground the best three were often all on a step of it)
     local turn = {}
     for r, l in pairs(best) do
         table.sort(l, function(a, b) return a.score > b.score end)
-        for i = 1, math.min(3, #l) do table.insert(turn, {s = l[i].s, score = l[i].score, i = i, r = r}) end
+        for i = 1, math.min(job.rough and 8 or 3, #l) do table.insert(turn, {s = l[i].s, score = l[i].score, i = i, r = r}) end
     end
     table.sort(turn, function(a, b)
         if a.i ~= b.i then return a.i < b.i end
         return a.score > b.score or (a.score == b.score and a.r < b.r)
     end)
     -- 3. tile by tile
-    local out, why, looked, has_one = {}, {}, 0, {}
+    local out, why, looked, has_one, tried = {}, {}, 0, {}, 0
     for _, e in ipairs(turn) do
-        if looked >= SITE_MOST then break end
+        if looked >= SITE_MOST or tried >= SITE_TRIED then break end
         if not has_one[e.r] then
-            looked = looked + 1
-            look_close(e.s, read)
+            tried = tried + 1
+            look_close(e.s, read, job.rough)
+            if e.s.rock or not job.rough then looked = looked + 1 end
             e.s.reached = nil
             local bad = minimum(e.s)
             if bad then why[bad] = (why[bad] or 0) + 1
@@ -415,7 +526,8 @@ local function survey_sites(job, read, pause)
             return va > vb or (va == vb and a.k < b.k)
         end)
     end
-    return {sites = out, looked = looked, why = why, near = c.what, center = {x = c.x, y = c.y}}
+    return {sites = out, looked = job.rough and tried or looked, why = why, near = c.what, center = {x = c.x, y = c.y},
+            land = job.nature and land_features(nodes, list, pause) or nil}
 end
 
 -- --- the choice ------------------------------------------------------------------------
@@ -465,12 +577,6 @@ function site_order(sites, seed, share)
     return good, n
 end
 
-local function direction(dx, dy)
-    if math.max(math.abs(dx), math.abs(dy)) < 6 then return nil end
-    local a = math.floor(math.atan(dy, dx) / (math.pi / 4) + 0.5) % 8       -- 0 east, 2 south
-    return ({[0] = 'east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'})[a]
-end
-
 -- The site and why, in words: "hillside north-east of the wagon, 14 tiles to the brook, ..."
 function site_words(s, center, near)
     local say = {
@@ -483,6 +589,7 @@ function site_words(s, center, near)
         room = s.flat and s.flat >= 90 and 'flat ground for a gate and a yard',
         hold = s.open <= 4 and ('only %d of 8 sides open'):format(s.open),
         road = s.road and ('a wagon road of %d tiles to the edge'):format(math.floor(s.road + 0.5)),
+        fire = s.fire and ('%d tiles from open magma'):format(math.floor(s.fire + 0.5)),
         hide = s.edge >= 40 and ('%d tiles from the edge'):format(s.edge),
         near = ('%d tiles\' walk from %s'):format(math.floor(s.walk + 0.5), near),
     }
@@ -498,10 +605,11 @@ end
 
 local function site_facts(s, r, job)
     local function whole(v) return v and math.floor(v + 0.5) or nil end
-    return {x = s.x, y = s.y, z = s.z, rock = s.rock, dry = s.dry, dry_end = s.dry_end, walk = whole(s.walk),
+    return {x = s.x, y = s.y, z = s.z, rock = s.rock, dry = s.dry, dry_end = s.dry_end, fall = s.fall, walk = whole(s.walk),
             water = whole(s.water), water_kind = s.water_kind, road = whole(s.road), edge = s.edge, soil = s.soil,
             trees = whole(s.trees), ore = s.ore, flat = s.flat, ways = s.open, gate = s.gate, hill = s.hill,
             score = whole(s.score), seed = job.seed, good = r.good, looked = r.looked,
+            fire = whole(s.fire), nature = r.land and nature_near(r.land, s.x, s.y) or nil,
             chosen = s.words or site_words(s, r.center, r.near)}
 end
 
@@ -523,8 +631,8 @@ local function survey_step(job, seconds)
     return job.result ~= nil or job.err ~= nil
 end
 
-local function new_job(seed, want)
-    local job = {seed = seed, want = want, map = map_key(), slices = 0, reads = 0, at = os.time()}
+local function new_job(seed, want, rough, nature)
+    local job = {seed = seed, want = want, rough = rough, nature = nature, map = map_key(), slices = 0, reads = 0, at = os.time()}
     local n = 0
     local function pause()
         n = n + 1
@@ -585,12 +693,14 @@ function stair_site(ask, dry_run)
         if job and seed and seed ~= job.seed then job = nil end
     end
     if not job then
-        job = new_job(seed or site_nonce(), want)
+        local rough = ask.rough ~= false              -- (brain/stairsite.py stairsite_rough)
+        if rec then rough = rec.rough == true end
+        job = new_job(seed or site_nonce(), want, rough, ask.nature ~= false)
         job.share = clean_share((rec or ask).share)
         SITE_JOB = job
     end
     if not rec and not dry_run then                    -- from now on this founding's own, in the save
-        site_put(SITE_SEED_KEY, {seed = job.seed, want = job.want, share = job.share})
+        site_put(SITE_SEED_KEY, {seed = job.seed, want = job.want, rough = job.rough, share = job.share})
     end
     if not survey_step(job, SITE_CALL_S) then
         survey_on(job)

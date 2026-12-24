@@ -2,10 +2,9 @@
 PART_VERSION = '0.108.0'
 -- ai-feat-weres: werebeasts held by rock, by the game's own clock (0.106 weres).
 --
--- F, 5 Dec 1012-1013: one bite, 13 dead. Each cursed dwarf was sent to a jail
--- in time, every moon; the jail's door did not hold, and the squads sent at
--- each beast were bitten in turn. The whole danger lasts about two of the
--- brain's cycles, so it is run here, inside the game, every WATCH_TICKS.
+-- F, 5 Dec 1012-1013: one bite, 13 dead: the jail's door did not hold, and the
+-- squads sent at each beast were bitten in turn. The danger lasts about two of
+-- the brain's cycles, so it is run here, inside the game, every WATCH_TICKS.
 --
 -- The moon is a formula: phase = floor(cur_year_tick * 364 / 403200) % 28 (13
 -- moons of 28 phases a year; checked against 124 season reports of 5 Dec and
@@ -43,9 +42,8 @@ PART_VERSION = '0.108.0'
 -- No vault ready: ai-threats' moon_cell takes the rest (a drawbridge cell,
 -- else a room with a door), called from here every beat, not once a day.
 --
--- Also here: the lock flag of every door a moon cell holds, read each beat;
--- a lock gone is logged with who wrote door flags since the last beat, and
--- locked again (lock_watch); whoever a werebeast wounded (`suspects`).
+-- Also here: the lock of every door a moon cell holds, read each beat
+-- (lock_watch); whoever a werebeast wounded (`suspects`).
 --
 -- State: site data 'ai-overseer/were-vault' = {want, vaults = {key = rec},
 -- inside = {uid = {key, tick, baby}}}; ai-threats' record of cells gets the
@@ -99,7 +97,8 @@ GAME.order_wall = function(p)
     local B = reqscript('ai-builder')
     return B.stat(B.quickfort_apply('build', {{x = p.x, y = p.y, text = 'Cw'}}, p.z, 0, 0), 'build_designated') >= 1
 end
-GAME.others_wait = function(vaults) return W().others_wait(vaults) end
+GAME.others_wait = function(n) return W().others_wait(n) end
+GAME.renew = function(v) return W().renew_dig(v) end
 GAME.building = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
 GAME.remove_wall = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
 GAME.occupied = function(p) return W().occupied(p) end
@@ -210,7 +209,7 @@ local function fighting(u)
     return ok and type(id) == 'number' and id ~= -1
 end
 
--- the mother's own babies among the citizens (a carried baby moves with her)
+-- the mother's own babies (a carried one moves with her)
 function babies_of(uid, list)
     local out = {}
     for _, b in ipairs(list or {}) do
@@ -232,7 +231,7 @@ function zone(key, d)
     return v and {id = key, x1 = v.x, y1 = v.y, x2 = v.x, y2 = v.y, z = v.z, side = true, vault = true} or nil
 end
 
--- Is the vault shut on every side now? true; false and why; nil: tiles unread.
+-- Shut on every side now? true; false and why; nil: unread.
 function shut(v)
     for y = v.y - 1, v.y + 1 do
         for x = v.x - 1, v.x + 1 do
@@ -274,10 +273,9 @@ function holds(uid, u)
     return ok and yes == true
 end
 
--- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too. They are cut
--- off by design: ai-gates' stranded_citizens leaves them out (B, 23 Dec: a way was asked to
--- be dug to the vaults). One kept past the time limit, or whose wall is coming down, is
--- not listed: whatever else can free them may.
+-- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too: cut off by
+-- design, no stranded_citizens of ai-gates'. One past the time limit, or whose wall is
+-- coming down, is not listed: whatever else can free them may.
 function kept_ids()
     local out = {}
     local t = GAME.tick()
@@ -299,7 +297,7 @@ function kept_ids()
     return out
 end
 
--- a corridor tile to be let out on: F, else a free floor tile near it on its walk group
+-- a corridor tile to be let out on: F, else a free floor tile near it
 local function way_out_tile(v)
     local function good(x, y)
         return GAME.shape(x, y, v.z) == 'FLOOR' and GAME.group(x, y, v.z) ~= nil
@@ -354,8 +352,7 @@ local function move(u, p, keep_job)
     return true
 end
 
--- hunger and thirst far on: set back, as the insane guard does (DFHack
--- full-heal's own way), so nobody starts a stay, or spends it, in need
+-- hunger and thirst far on: set back, as the insane guard does
 local function feed(u)
     local fed
     pcall(function()
@@ -690,14 +687,15 @@ local function new_site(d, list, near)
 end
 
 local function dig(v, t, now)                                   -- now: someone is cursed, before all other digging
-    v.dug = t
+    local old = now and v.dug and not v.first
+    v.dug, v.first = t, now or nil
     local text = now and 'd1' or 'd2'
     local ok, n = pcall(GAME.dig, {{x = v.door.x, y = v.door.y, text = text}, {x = v.x, y = v.y, text = text}}, v.z)
+    if old then pcall(GAME.renew, v) end                        -- (marked before the curse: its job waits at 2)
     if now then pcall(GAME.to_shelter) end                      -- (the alarm up: its miners may go there)
     return ok and (tonumber(n) or 0) or 0
 end
 
--- One look at every vault being made, and new ones begun up to `want`.
 function build(d, list, want, near, t)
     for key, v in pairs(d.vaults) do
         local door, room = GAME.shape(v.door.x, v.door.y, v.z), GAME.shape(v.x, v.y, v.z)
@@ -707,7 +705,7 @@ function build(d, list, want, near, t)
             elseif t - (v.tick or t) >= DIG_GIVE_UP then
                 v.phase, v.why = 'bad', 'not dug in 60 days'
                 say('gave_up', key .. ': not dug in 60 days, another place')
-            elseif t - (v.dug or 0) >= REDIG_TICKS then
+            elseif t - (v.dug or 0) >= REDIG_TICKS or near and not d.no_first and not v.first then
                 dig(v, t, near ~= nil)
             end
         end
@@ -746,15 +744,20 @@ function build(d, list, want, near, t)
     -- (0.109) someone cursed: all that are wanted begun in one look, other digging behind them
     local first = near and not d.no_first
     watch().no_site = nil
-    for _ = 1, first and 4 or 1 do
-        if standing(d, near and t) >= math.min(want, VAULT_MAX) or count(d.vaults) >= 3 * VAULT_MAX then break end
+    for _ = 1, first and VAULT_MAX or 1 do
+        if standing(d, near and t) >= math.min(want, VAULT_MAX) or standing(d) >= 3 * VAULT_MAX then break end
         local s = new_site(d, list, near)
         if not s then watch().no_site = true break end
         local v = {x = s.x, y = s.y, z = s.z, door = s.door, out = s.out, tick = t, phase = 'dig'}
         d.vaults[key_of(v)] = v
+        save_state(d)                    -- (the next site and the shelter read the save's record)
         say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
     end
-    local ok, ids = pcall(GAME.others_wait, first and d.vaults or {})
+    -- (one late, DIG_LATE, holds nobody up: others are begun for it)
+    local n = 0
+    for _, v in pairs(d.vaults) do if v.phase == 'dig' and t - (v.tick or t) < DIG_LATE then n = n + 1 end end
+    watch().digging = first and n or 0
+    local ok, ids = pcall(GAME.others_wait, watch().digging)
     if not ok then say('dig_yield_failed', tostring(ids):sub(1, 120))
     elseif #ids > 0 then say('dig_yields', 'levels ' .. table.concat(ids, ', ') .. ' dug after the vaults now') end
 end
@@ -773,8 +776,8 @@ end
 -- --- the locks of the door cells ----------------------------------------------------------
 -- F, 5 Dec: a jail door read unlocked at every look with no door write of ours
 -- since it was locked: DF or another script opens it, which is not known. Each
--- lock is read every beat; one gone is logged with the AI's door writes since the
--- last beat (0: not ours) and DF's flags on it, and it is locked again at once.
+-- lock is read every beat; one gone is logged, with the AI's door writes since the last
+-- beat (0: not ours), and locked again.
 function lock_watch(t)
     local S = watch()
     local td = T().load_state()
@@ -904,7 +907,7 @@ local function fallback(d, rest, all)
     end
 end
 
--- the other cells (bridges, doors) opened once the danger is over
+-- the other cells opened once the danger is over
 local function release_cells(d)
     local td = T().load_state()
     for _, c in pairs(td.cells) do
@@ -950,6 +953,7 @@ function pass()
         note_suspects(d, loose_beasts(), list, t)
     end
     S.waiting = {}
+    if slow then S.digging = 0 end
     if not halted and allowed then
         lock_watch(t)                                          -- (before moon_cell locks them again)
         if dng then
@@ -981,9 +985,8 @@ function pass()
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
--- The watcher itself failing, beat after beat: whoever's danger is known to be
--- over, or whose days are up, moved out (the wall down where that fails), with
--- nothing but the save's record. An unread moon keeps them till the limit.
+-- The watcher failing, beat after beat: whoever's danger is over, or whose days are up,
+-- moved out by the save's record alone. An unread moon keeps them till the limit.
 local function rescue()
     local d = load_state()
     local t = GAME.tick()
@@ -1050,8 +1053,7 @@ function on_load()
     ensure()
 end
 
--- the timer running, or an error the loader reports and tries again (ai-bridge-features
--- calls this from a frame timer of its own: a beat that failed to book its next is no end)
+-- the timer running, or an error the loader reports and tries again (from a frame timer)
 function ensure()
     if not alive() and not arm() then error(watch().error or 'the watcher\'s timer did not start') end
 end
@@ -1152,7 +1154,7 @@ function report()
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
                  beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
-                 no_site = S.no_site, dig_first = not d.no_first, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
+                 no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,

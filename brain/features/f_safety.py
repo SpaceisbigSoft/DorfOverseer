@@ -1,9 +1,13 @@
 """(0.106 safety) The owner's rule "insane dwarves are never killed" on the
-brain's side. The safe-side checks of the cycle, the preset and the keeper are
+brain's side. (0.109) But a berserk one is killed, by the owner's word of 23 Dec
+(safety_berserk_kill, on): the game does it itself within ticks (lua/ai-berserk.lua:
+the alarm, the squads, a door shut meanwhile, two drafted); here he is told, taken
+off the cells, and the squads are the brain's only where the game's look is not
+running. The other insane kinds are spared as before; switched off, the berserk too. The safe-side checks of the cycle, the preset and the keeper are
 core, in brain/bridge_safety.py: the brain must start without this file.
 
 The last word on a kill order is the game's (lua/ai-military-duty.lua
-kill_target_ok / insane_own: no switch turns that off). Here:
+kill_target_ok / insane_own: no switch turns that off but for the berserk). Here:
   spare_rule      every insane dwarf of the fort's taken off the kill orders,
                   the hunts and the cell guards any rule proposed this cycle
   cell_berserk    a loose berserk dwarf goes to a cell of the killers' (the
@@ -53,7 +57,36 @@ def _ext(memory) -> dict:
 
 # --- the insane -------------------------------------------------------------------
 
+def kill_on() -> bool:
+    return on("safety_on") and on("safety_berserk_kill")
+
+
+def killable_ids(s: dict) -> set:
+    """(0.109) The fort's own gone berserk, to be killed: by the hazards' rows (DF's mood
+    flag), none the insane section calls anything else."""
+    if not kill_on():
+        return set()
+    other = {r.get("id") for r in _l(_d(s.get("insane")).get("list")) if isinstance(r, dict)
+             and str(r.get("kind") or r.get("mood") or "").lower() != "berserk"}
+    return {r["id"] for r in berserk_rows(s)} - other
+
+
+def hunted_rows(s: dict) -> dict:
+    """What the game's own look does about each (section insane_spared.berserk): {id: row};
+    {} where it is not running (the brain's military rules then send the squads)."""
+    sec = _d(s.get("insane_spared"))
+    b = _d(sec.get("berserk"))
+    if "insane_spared" in _d(s.get("_errors")) or sec.get("watching") is not True or b.get("on") is not True:
+        return {}
+    return {r["id"]: r for r in _l(b.get("rows")) if isinstance(r, dict) and _int(r.get("id")) and r.get("state") != "error"}
+
+
 def insane_ids(s: dict) -> set:
+    """The fort's own insane no order may name: every one but the berserk to be killed."""
+    return all_insane_ids(s) - killable_ids(s)
+
+
+def all_insane_ids(s: dict) -> set:
     """The fort's own insane by the report: the insane section's rows, and the
     hazards' berserk rows that are no changed beast."""
     out = {r["id"] for r in _l(_d(s.get("insane")).get("list"))
@@ -173,6 +206,42 @@ def cell_berserk(s: dict, memory, proposals: list, now_s: float | None = None) -
     return True
 
 
+HUNT_WORDS = {"seen": "read as berserk just now, read again within ticks before any order", "hunted": "the soldiers are at them",
+              "shut": "shut in behind the doors of the room they stand in until a squad can go",
+              "loose": "no soldier can go yet"}
+
+
+def hunt_step(s: dict, proposals: list, notes: list) -> None:
+    """(0.109) The berserk to be killed: said, in no cell, and nobody fighting them taken out
+    of the fight (fix/loyaltycascade takes the defenders out too)."""
+    ids, game = killable_ids(s), hunted_rows(s)
+    if not ids:
+        return
+    keep = []
+    for p in proposals:
+        a = _d(p.action)
+        if a.get("type") == "break_fights":
+            continue
+        if a.get("type") == "killer_cell" and ids & set(_l(a.get("units"))):
+            units = [i for i in a["units"] if i not in ids]
+            if not units and not (set(_cells(s)) - ids):
+                continue
+            p.action = dict(a, units=units)
+            if "urgent" in a:
+                p.action["urgent"] = [i for i in _l(a["urgent"]) if i not in ids]
+        keep.append(p)
+    proposals[:] = keep
+    names, alarm = {r["id"]: r.get("name") for r in berserk_rows(s)}, _alarm_words(s, proposals)
+    for i in sorted(ids)[:5]:
+        r = _d(game.get(i))
+        does = HUNT_WORDS.get(r.get("state"), "the squads are sent by the military rules") if r else "the squads are sent by the military rules"
+        if r.get("squads"):
+            does += f" ({r.get('going')} armed, squad {', '.join(str(q) for q in r['squads'])})"
+        why = f" ({r['why']})" if r.get("why") and not r.get("squads") else ""
+        notes.append(f"{names.get(i) or 'a dwarf'} has gone berserk and is to be killed (the owner's word, 23 Dec; no other "
+                     f"insane dwarf is): {does}{why}; {alarm}")
+
+
 def _strip(s, ctx, proposals, notes) -> None:
     if _d(getattr(ctx, "cfg", None)).get("safety_on", True):
         spare(s, getattr(ctx, "memory", None), proposals)
@@ -185,6 +254,8 @@ def spare_rule(s, ctx, proposals, notes) -> None:
         return
     memory = getattr(ctx, "memory", None)
     spare(s, memory, proposals)
+    if kill_on():
+        return hunt_step(s, proposals, notes)
     rows = berserk_rows(s)
     if not rows:
         return
@@ -203,8 +274,25 @@ def spare_rule(s, ctx, proposals, notes) -> None:
                      f"{_held_words(s, c, asked)}")
 
 
+def adopt_alarm(s: dict, memory) -> bool:
+    """(0.109) The alarm the game's look sounded for a berserk dwarf is the AI's: the planner
+    lowers it once he is dead (as f_arrivals.adopt_alarm)."""
+    al = _d(_d(_d(s.get("insane_spared")).get("berserk")).get("alarm"))
+    if memory is None or s.get("civ_alert") is not True or getattr(memory, "ai_alert_raised", False) or not _int(al.get("tick")):
+        return False
+    from planner_alarm import note_alarm_change
+    from planner_switch import wall_now
+    memory.ai_alert_raised = True
+    memory.quiet_cycles = 0
+    name = str(al.get("name") or "a dwarf")
+    note_alarm_change(memory, al["tick"], True, f"{name} has gone berserk (the game's own look)", wall=wall_now(s),
+                      raiser={"id": al["id"], "name": name} if _int(al.get("id")) else None)
+    return True
+
+
 def note_cycle(s, memory, cfg) -> None:
     """The ones shut away taken off the hazards' list (kept as berserk_held)."""
+    adopt_alarm(s, memory)
     from planner_military_weres import held_mad_ids
     h, away = _d(s.get("hazards")), held_mad_ids(s)
     rows = h.get("berserk")
@@ -217,7 +305,14 @@ def note_cycle(s, memory, cfg) -> None:
 def hold_rule(s, ctx, proposals, notes) -> None:
     """The game's own look follows the setting."""
     have, cfg = _d(s.get("insane_spared")).get("mad_on"), _d(getattr(ctx, "cfg", None))
-    want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", False))
+    kill = bool(cfg.get("safety_on", True) and cfg.get("safety_berserk_kill", True))
+    want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", False) and not kill)
+    told = _d(_d(s.get("insane_spared")).get("berserk")).get("on")
+    if isinstance(told, bool) and told != kill:
+        from planner_core import Proposal
+        proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill},
+                                  "one of the fort's own gone berserk is " + ("killed by the soldiers" if kill else "spared")
+                                  + ", as the setting has it", 1))
     if isinstance(have, bool) and have != want:
         from planner_core import Proposal
         proposals.append(Proposal("berserk_hold", {"type": "berserk_hold", "on": want},
@@ -229,9 +324,10 @@ FEATURE = {
     "name": "safety",
     "config": CONFIG,
     "rules": [("safety", _strip), ("safety", hold_rule), ("filter", spare_rule)],
-    "classes": {"berserk_hold": "defence"},
-    "words": {"berserk_hold": "whoever goes berserk shut away"},
-    "themes": {"berserk_hold": "the berserk kept from the others"},
+    "classes": {"berserk_hold": "defence", "berserk_kill": "defence"},
+    "words": {"berserk_hold": "whoever goes berserk shut away", "berserk_kill": "the soldiers and a dwarf gone berserk"},
+    "themes": {"berserk_hold": "the berserk kept from the others", "berserk_kill": "the berserk kept from the others"},
+    "limit_exempt": ["berserk_kill"],
     "note_cycle": note_cycle,
     "sections": {"insane_spared": {}},
 }

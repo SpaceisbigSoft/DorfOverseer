@@ -125,6 +125,69 @@ def _():
     assert orders(_soap_rule, s) == {"make_soap_from_tallow": 1}
 
 
+def soap(have, infected, ban=False, shops=(), **sup):
+    s = state(row("DF-AI-F", "254-winter"))
+    s["supplies"].update(dict(dict(soap=have, tallow=0, fat=0, lye=0, ash=0, buckets=5), **sup))
+    s["locations"]["list"][0]["have"]["soap"] = have * 150
+    s["health"]["infected"] = infected
+    for w in shops:
+        s["buildings"]["workshops"].pop(w, None)
+    m, props = Memory(), []
+    m.fat_ban = ban
+    _soap_rule(s, PLANNER_CONFIG, props, [], [].append, m)
+    return props
+
+
+@test("review: a soap top-up is never urgent, by the workshops or the rush; the fat ban ends with the alarm")
+def _():
+    n = PLANNER_CONFIG["soap_rush_infected"]
+    keep = max(5, min(PLANNER_CONFIG["soap_keep_max"], -(-n // PLANNER_CONFIG["infected_per_soap"])))
+    top = soap(keep - 1, n, fat=5, ash=5)
+    assert top and all(p.priority == 7 and p.rule == "soap" for p in top), top
+    assert any(p.rule == "soap_rush" for p in soap(1, n, fat=5, ash=5))
+    top = soap(4, 3, shops=["SoapMaker"], tallow=4)
+    assert len(top) == 1 and top[0].priority == 7 and "urgent" not in top[0].action, top
+    assert soap(1, 3, shops=["SoapMaker"], tallow=4)[-1].action.get("urgent") is True
+    assert [p.action for p in soap(3, 3, ban=True)] == [{"type": "kitchen_fat", "ban": False}]
+
+
+@test("review: a part-used bar is topped up from lye and tallow at hand with no wood furnace standing")
+def _():
+    s = state(row("DF-AI-F", "255-spring"))            # 5 bars, 696 of 750
+    s["supplies"].update(lye=1, tallow=4)
+    s["buildings"]["furnaces"].pop("WoodFurnace")
+    assert orders(_soap_rule, s) == {"make_soap_from_tallow": 1}
+    s["supplies"]["lye"] = 0
+    assert not orders(_soap_rule, s)
+
+
+@test("review: the hospital's further bags don't hold the library's paper back, queued or not")
+def _():
+    import planner_industry_stone as st
+    s = state(row("DF-AI-C", "254-spring"))
+    s["buildings"]["workshops"].update(Tanners=1, Ashery=1, Craftsdwarfs=1)
+    s["supplies"].update(milk_of_lime=2, hides=3, sheets=0, blank_quires=0, quicklime=0, calcium_carbonate=0)
+    s["locations"]["list"].append({"id": 2, "type": "LIBRARY", "have": {"paper": 0}, "want": {"paper": 10}})
+    assert orders(_kiln_rules, s) == {"make_parchment": 2}
+    old = st.queued
+    st.queued = lambda s_, recipes, *a: 3 if "make_plaster_powder" in recipes else 0
+    try:
+        assert orders(_kiln_rules, s) == {"make_parchment": 2}
+        s["supplies"]["hides"] = 0                      # the paper waits
+        assert not orders(_kiln_rules, s)
+    finally:
+        st.queued = old
+    assert list(orders(_kiln_rules, s)) == ["make_plaster_powder"]
+
+
+@test("review: a bag where no citizen can walk is not on its way")
+def _():
+    s = state(row("DF-AI-C", "254-spring"))
+    s["locations"]["list"][0]["have"]["powder"] = 600
+    s["supplies"]["plaster"] = 5
+    assert not orders(_kiln_rules, s)
+    s["supplies"]["hospital"].update(plaster=4, cut_off={"plaster": 1, "soap": 0})
+    assert orders(_kiln_rules, s) == {"make_plaster_powder": 1}
 @test("soap: 24 wounds festering, 2 of 4 bars in the hospital, 8 wanted (Enxah, winter y73): still an alarm, the tallow kept from the cooks")
 def _():
     from digest import normalize
@@ -179,10 +242,13 @@ def _():
         BAR = {item('CREATURE:COW:SOAP', chest), item('CREATURE:COW:SOAP', chest), item('CREATURE:COW:SOAP', pile)},
       }, {__index = function() return {} end})
       df.global.world = {items = {other = other}}
+      env.citizen_walk_groups = function() return {[1] = true} end
+      d.items.getPosition = function(it) return (it.box == pile or it.box == bag_f) and 7 or 8, 1, 1 end
+      d.maps = {getWalkableGroup = function(p) return p.x == 7 and 2 or 0 end}     -- the pile: behind a shut gate
       local o = env.get_supplies()
-      return o.plaster, o.soap, o.hospital.plaster, o.hospital.soap
+      return o.plaster, o.soap, o.hospital.plaster, o.hospital.soap, o.hospital.cut_off.plaster, o.hospital.cut_off.soap
     """, H.module(), H)
-    assert tuple(r) == (2, 3, 1, 2), r
+    assert tuple(r) == (2, 3, 1, 2, 1, 1), r
 
 
 if __name__ == "__main__":

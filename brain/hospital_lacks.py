@@ -36,5 +36,7 @@ def lacks(s: dict, loc: dict | None, key: str) -> int:
     row = _location_short(loc, (key,)).get(key) if loc else None
     if not row:
         return 0
-    total = int(_d(s.get("supplies")).get(SUPPLY.get(key, key)) or 0)
+    sup, name = _d(s.get("supplies")), SUPPLY.get(key, key)
+    # less what lies where no citizen can walk (behind a shut gate): nobody can carry it in
+    total = int(sup.get(name) or 0) - int(_d(_d(sup.get("hospital")).get("cut_off")).get(name) or 0)
     return max(0, row[1] - row[0] - max(0, total - inside(s, loc, key)))

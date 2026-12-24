@@ -301,6 +301,24 @@ function check()
         local F = gates_feat()
         local siege = (invaders > 0 or great > 0) and not away and F ~= nil and F.SWITCH.lost_close ~= false
         GATES.seen_up = GATES.seen_up or {}        -- (nil in a record from before)
+        -- (review) while such a bridge is still to come up, no other piece found open lets the
+        -- entrance go: a lever's hatch reading open is shut again. Up is fully up, not on its way
+        -- (rising, lowering or unread: not up yet)
+        local closing = false
+        if siege and GATES.closed[e.id] and not GATES.opening[e.id] then
+            for _, g in ipairs(watched) do
+                local b = g.kind == 'bridge' and g.lever_id and ai_piece(e, g) and df.building.find(g.id)
+                if b then
+                    local ok, up = pcall(function()
+                        local f = b.gate_flags
+                        return f.raised and not f.raising and not f.lowering
+                    end)
+                    if ok and up then GATES.seen_up[g.id] = true end
+                    if not GATES.seen_up[g.id] then closing = true end
+                end
+            end
+        end
+        let_open = let_open and not closing
         for _, g in ipairs(watched) do
             local b = df.building.find(g.id)
             GATES.gone_ids = GATES.gone_ids or {}
@@ -335,9 +353,7 @@ function check()
                 local cp = GATES.close_pulled and GATES.close_pulled[g.id]
                 local tnow = now_tick_abs()
                 if not own_pull and cp and tnow and tnow >= cp and tnow - cp <= 10 * CHECK_TICKS then own_pull = true end
-                if not ok or not still then GATES.seen_up[g.id] = true end
-                local lost = siege and not GATES.seen_up[g.id]
-                if ok and still and let_open and not lost and not seal_has(held_by_seal, g) then
+                if ok and still and let_open and not seal_has(held_by_seal, g) then
                     if not own_pull then
                         drift_open, drift_let = true, true
                         GATES.let_open = (GATES.let_open or 0) + 1
@@ -347,7 +363,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         GATES.repulled[g.id] = now
-                        pcall(GATES.smasher and pull_instant or pull, g.lever_id)
+                        pcall((GATES.smasher or e.deep_road) and pull_instant or pull, g.lever_id)
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever
@@ -370,7 +386,7 @@ function check()
                 if door_shut(b) == false then drift_open = true end
             end
         end
-        if drift_open then
+        if drift_open and not closing then
             -- (0.105.48, K2) found open with no danger near (drift_let): the
             -- entrance's other pieces the AI shut are opened too (left shut and
             -- forgotten, the AI called its own lock the player's); a queued

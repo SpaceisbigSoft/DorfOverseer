@@ -45,9 +45,11 @@ df = {global = {cur_year = 250, cur_year_tick = 0, plotinfo = {caravans = P.cara
         world = {units = {active = P.units}, buildings = {all = P.blds, other = {TRADE_DEPOT = {}, TRAP = {}, ZONE_MEETING_HALL = {}}}}},
       building_type = enum{'Bridge', 'Trap', 'Door', 'Hatch', 'TradeDepot', 'Construction'},
       trap_type = enum{'Lever', 'CageTrap'}, construction_type = enum{'Wall', 'Fortification'},
-      caravan_state = {T_trade_state = enum{'Approaching', 'AtDepot', 'Leaving', 'None'}},
+      item_type = {}, caravan_state = {T_trade_state = enum{'Approaching', 'AtDepot', 'Leaving', 'None'}},
       building = {find = function(id) for _, b in ipairs(P.blds) do if b.id == id then return b end end end}}
 local function noop() end
+dfhack.timeout, dfhack.timeout_active = function() return 1 end, function() return true end
+df.job_type = enum{'DestroyBuilding', 'LinkBuildingToTrigger'}
 dfhack.units = {isDead = function(u) return u.dead == true end, isActive = function() return true end,
                 getCitizens = function() return P.citizens end, isCitizen = function(u) return u.citizen == true end,
                 isDanger = function(u) return u.bad == true end, isInvader = function(u) return u.bad == true end}
@@ -127,7 +129,7 @@ G.pull_instant = function(l)
   P.pulls = P.pulls + 1
   if P.stuck then return true end
   for t, ls in pairs(P.links) do if ls[1] == l then
-    local f = df.building.find(t).gate_flags; f.raised = not f.raised end end
+    local b = df.building.find(t); if b then b.gate_flags.raised = not b.gate_flags.raised end end end
   return true
 end
 dfhack.run_command_silent = function(c, op, _, id) if c == 'lever' and op == 'pull' then G.pull_instant(tonumber(id)) end return '', 0 end
@@ -196,22 +198,24 @@ function P.work()
   W.placed = {}
   for _, b in ipairs(P.blds) do b.stage = 1 end
   B.DEEP_CHECK = {}
+  P.said = P.env.guard()             -- (its timer, every 100 ticks in the game)
 end
 
 -- walked in from outside past what is shut (the hatch shut too): is the fort's stair reached? and the hall?
 function P.breach()
   G.cache, G.edge_cache = {}, {}
-  local seen, q, head = {}, {{0, 0, 80}}, 1
+  local seen, q, head = {}, {}, 1
   local function k(x, y, z) return (z * 4096 + y) * 4096 + x end
   local function go(x, y, z)
+    if x < 30 or y < 30 or x > 95 or y > 95 then return end      -- (open ground out to the edge)
     local t = G.tile(x, y, z)
     if not t or not t.walk or seen[k(x, y, z)] then return end
     local b = dfhack.buildings.findAtTile({x = x, y = y, z = z})
-    if b and (b.kind == 'Hatch' or b.kind == 'Bridge' and b.gate_flags.raised) then return end
+    if b and (b.kind == 'Hatch' or b.kind == 'Door' and b.door_flags.forbidden or b.kind == 'Bridge' and b.gate_flags.raised) then return end
     seen[k(x, y, z)] = true
     table.insert(q, {x, y, z})
   end
-  go(0, 0, 80)
+  go(30, 30, 80)
   while head <= #q do
     local c = q[head]; head = head + 1
     G.moves(c[1], c[2], c[3], G.tile(c[1], c[2], c[3]), go)
@@ -305,7 +309,7 @@ def until(step, most=40, walk=False):
 def _():
     lua, B, W, P = world()
     seen = until("move", walk=True)
-    assert seen == ["plan", "dig", "bridge", "lever", "link", "raise", "passage", "door", "scan", "lower"], seen
+    assert seen == ["plan", "dig", "bridge", "lever", "link", "raise", "passage", "door", "open", "scan", "lower"], seen
     d = B.deep_depot_data()
     es = [e for e in P.G.GATES.entrances.values() if e.deep_road]
     assert len(es) == 1 and es[0].sealed and [g.kind for g in es[0].equipment.values()] == ["bridge"], [back(e.equipment) for e in es]
@@ -317,9 +321,9 @@ def _():
     P.G.pull_instant(lv.id)
     assert P.breach() == (False, False), "shut: neither the fort nor the merchants are reached"
     P.G.pull_instant(lv.id)
-    # the game silent (accessible 0): 28 days clear by the AI's own check are the proof, not one less
+    # the game's flag still at no: a year clear by the AI's own check is the proof, not a day less
     assert not act()["ok"] and sec()["waiting"]
-    days(27)
+    days(334)
     assert sec()["waiting"], sec()
     days(2)
     r = act()
@@ -378,6 +382,148 @@ def _():
     assert P.pulls == 0
 
 
+def lose(P, lua, what):
+    d = _RT["B"].deep_depot_data()
+    b = P.env.look_at(d.gate).b
+    if what == "gone":
+        lua.eval("function(b) dfhack.buildings.deconstruct(b) end")(b)
+    elif what == "lever":
+        lua.eval("function(P, b) P.links[b.id] = nil; b.gate_flags.raised = false end")(P, b)
+    else:
+        b.gate_flags.raised = False
+
+
+@test("the gate lost, unlinked or let down at any moment before it is joined: no way in is ever open, and the work goes on to its end")
+def _():
+    for at in ("door", "open", "dug", "scan"):
+        for what in ("gone", "lever", "down"):
+            lua, B, W, P = world()
+            until("scan" if at in ("dug", "scan") else at)
+            if at == "open":
+                act()                                   # the last tile is marked, not dug
+            lose(P, lua, what)
+            P.env.guard()
+            assert P.breach()[0] is False, (at, what)
+            p = back(B.deep_depot_data().passage)[0]
+            if at == "open" and what != "down":
+                assert not W.get(p["x"], p["y"], p["z"]).designated, "the last rock stays"
+            P.work()
+            assert P.breach()[0] is False, (at, what)
+            until("move")
+            assert P.env.look_at(B.deep_depot_data().gate).built, (at, what)
+
+
+@test("at an alarm the passage's door is locked at once, while a dwarf walks to the lever; not on a dwarf in the hall")
+def _():
+    lua, B, W, P = world()
+    until("lower")
+    act()
+    P.work()
+    d = B.deep_depot_data()
+    e = next(e for e in P.G.GATES.entrances.values() if e.deep_road)
+    P.G.GATES.closed = lua.table_from({e.id: True})          # shut for the watcher, the bridge still down
+    P.env.guard()
+    assert P.breach()[0] is False
+    P.G.pull_instant(P.env.look_at(d.lever).id)
+    P.env.guard()
+    assert not P.env.look_at(d.door).b.door_flags.forbidden and P.breach() == (False, False), "the bridge is up: the hall is safe"
+    P.G.pull_instant(P.env.look_at(d.lever).id)
+    P.citizens[1].pos = d.depot
+    P.env.guard()
+    assert not P.env.look_at(d.door).b.door_flags.forbidden, "let in first"
+
+
+@test("the depot outside stays while the hall's road is blocked, though DFHack's check says a depot is reached")
+def _():
+    lua, B, W, P = world()
+    until("lower")
+    act()
+    keep = B.dfhack_wagon_access, B.wagon_building
+    lua.eval("function(B) B.dfhack_wagon_access = function() return true end end")(B)
+    d = B.deep_depot_data()
+    lua.eval("""function(B, d) local was = B.wagon_building
+      B.wagon_building = function(x, y, z) if x == d.start.x and y == d.start.y and z == d.start.z then
+        return {occ = 'Impassable', kind = 'Statue', id = 999} end return was(x, y, z) end end""")(B, d)
+    try:
+        for _ in range(8):
+            P.work()
+            days(5)
+            if not sec().get("waiting"):
+                act()
+        s = sec()
+        assert s["step"] == "move" and s["old"] == 1 and "statue" in s["why"], s
+    finally:
+        B.dfhack_wagon_access, B.wagon_building = keep
+
+
+@test("a clock that went back, a bridge on the move, a depot already coming down, a depot lost behind its raised gate")
+def _():
+    lua, B, W, P = world()
+    until("lower")
+    b = P.env.look_at(B.deep_depot_data().gate).b
+    b.gate_flags.lowering = True
+    pulls = P.pulls
+    assert sec()["waiting"] and "moving" in sec()["why"] and not act()["ok"] and P.pulls == pulls
+    b.gate_flags.lowering = False
+    lua.eval("function(P) dfhack.buildings.deconstruct(P.inner) end")(P)
+    assert B.deep_depot_status().gate_up and sec()["step"] == "lower", sec()
+    assert act()["ok"]
+    lua.eval("""function(P) P.inner = P.add('TradeDepot', P.inner.x1, P.inner.y1, P.inner.x2, P.inner.y2, P.inner.z, true, {accessible = 0}) end""")(P)
+    P.work()
+    act()
+    days(100)
+    lua.eval("function(B) local d = B.deep_depot_data(); d.clear_since = d.clear_since + 200 * 1200; B.site_put(B.DEEP_DEPOT_KEY, d) end")(B)
+    assert not sec().get("waiting") and not act()["ok"]
+    days(337)
+    lua.eval("function(P) table.insert(P.old.jobs, {job_type = df.job_type.DestroyBuilding}) end")(P)
+    s = sec()
+    assert s["waiting"] and "being taken down" in s["why"], s
+
+
+@test("Codex: a pond by the channel, water come to the passage, a suspended link, two depots outside, a wagon that came once")
+def _():
+    lua, B, W, P = world()
+    assert act()["ok"]
+    chan = [(t.x, t.y) for t in B.deep_depot_data().tiles.values() if t.r == "h"]
+    lua, B, W, P = world()
+    dx, dy = chan[-1][0] - chan[0][0], chan[-1][1] - chan[0][1]
+    pond = chan[-1][0] + (dx > 0) - (dx < 0), chan[-1][1] + (dy > 0) - (dy < 0)
+    W.set(pond[0], pond[1], 80, lua.table_from({"liquid": True}))
+    assert act()["ok"]
+    for t in B.deep_depot_data().tiles.values():
+        assert t.r != "h" or max(abs(t.x - pond[0]), abs(t.y - pond[1])) > 1, "the pond would run down the road"
+    # the link's job suspended: resumed
+    until("link")
+    d = B.deep_depot_data()
+    lua.eval("function(b) table.insert(b.jobs, {job_type = df.job_type.LinkBuildingToTrigger, flags = {suspend = true}}) end")(P.env.look_at(d.lever).b)
+    assert not sec().get("waiting") and act()["resumed"] and sec()["waiting"]
+    lua.eval("function(b) b.jobs = {} end")(P.env.look_at(d.lever).b)
+    # water beside the passage since it was planned: not dug again, given up, the fort closed off
+    until("passage")
+    assert act()["ok"]
+    t = back(B.deep_depot_data().passage)[2]
+    W.set(t["x"], t["y"], t["z"], lua.table_from({"designated": False}))
+    W.set(t["x"], t["y"], t["z"] - 1, lua.table_from({"liquid": True}))
+    r = act()
+    assert not r["ok"] and "given up" in r["error"] and not W.get(t["x"], t["y"], t["z"]).designated, r
+    assert sec()["step"] == "lower" and act()["ok"] and sec()["step"] == "none" and P.breach()[0] is False
+    # a wagon came once, the road is blocked since: no proof; two depots outside: neither goes
+    P.inner.times_wagon_completed_dropoff = 2
+    keep = B.wagon_building
+    lua.eval("""function(B, d) local was = B.wagon_building
+      B.wagon_building = function(x, y, z) if x == d.start.x and y == d.start.y then return {occ = 'Impassable', kind = 'Statue'} end
+        return was(x, y, z) end end""")(B, d)
+    B.DEEP_CHECK = lua.table()
+    said = P.env.proven(B.deep_depot_data(), True)
+    B.wagon_building = keep
+    assert said[0] is False, said
+    B.DEEP_CHECK = lua.table()
+    assert P.env.proven(B.deep_depot_data(), True)[:2] == (True, "a wagon unloaded there")
+    assert len(P.env.old_depots(B.deep_depot_data())) == 1
+    P.add("TradeDepot", 20, 20, 24, 24, 80, True)
+    assert len(P.env.old_depots(B.deep_depot_data())) == 0
+
+
 @test("no rock for a passage from any hall: no road is dug at all; the search says so")
 def _():
     lua, B, W, P = world()
@@ -394,7 +540,7 @@ def _():
 @test("the passage never touches the road before the gate (no way round it), and ends beside the fort's inside")
 def _():
     lua, B, W, P = world()
-    until("door")
+    until("scan")
     d = back(B.deep_depot_data())
     hall = d["hall"]
     road = {(t["x"], t["y"], t["z"]) for t in d["tiles"]
@@ -427,12 +573,18 @@ def _():
     until("lower")
     act()
     d = B.deep_depot_data()
+    P.work()
+    assert P.breach()[0] is True and not P.env.look_at(d.door).b.door_flags.forbidden, "open for all in peace"
     lua.eval("function(b) dfhack.buildings.deconstruct(b) end")(P.env.look_at(d.gate).b)
+    P.env.guard()
+    assert P.breach()[0] is False and P.G.GATES.scanned is False, "the door is locked before anything else"
     P.G.scan(1)
     e = next(e for e in P.G.GATES.entrances.values() if e.deep_road)
     assert e.sealed and [g.kind for g in e.equipment.values()] == ["door"], back(e.equipment)
-    s = sec()
-    assert s["step"] == "bridge" and act()["ok"], s
+    assert sec()["step"] == "bridge"
+    assert until("move", walk=True) == ["bridge", "link", "scan", "lower"]
+    P.env.guard()
+    assert P.breach()[0] is True, "its gate works again: the door is open"
 
 
 @test("goblins at the depot's road: the gates' own watcher raises its bridge with the merchants in, and says so")
@@ -463,6 +615,10 @@ def _():
     b = P.env.look_at(d.gate).b
     lua.eval("""function(P, b) table.insert(P.units, {pos = {x = b.x1, y = b.y1, z = b.z}, flags1 = {merchant = true}, civ_id = 7}) end""")(P, b)
     assert P.G.bridge_hold(b, True) == (True, "merchants on it")
+    P.units[1].pos.x = b.x1 - 1
+    assert P.G.bridge_hold(b, True) == (True, "merchants on it"), "one about to step on it"
+    lua.eval("""function(P, b) P.units[2] = {pos = {x = b.x1 + 40, y = b.y1, z = b.z + 1}, flags1 = {}, bad = true, civ_id = 9} end""")(P, b)
+    assert P.G.bridge_hold(b, True) is False, "an enemy 40 tiles off: no caravan holds the gate"
     lua.eval("""function(P, b) table.insert(P.units, {pos = {x = b.x1 + 5, y = b.y1, z = b.z}, flags1 = {}, bad = true, civ_id = 9}) end""")(P, b)
     assert P.G.bridge_hold(b, True) is False
 
@@ -531,6 +687,8 @@ def _():
     assert run(d, fn=PD.one_hole, mem=m, props=[sw])[0] == []
     m.ext["depot"]["since"] = 101_000_000 - 85 * 1200
     assert run(d, fn=PD.one_hole, mem=m, props=[sw])[0] == [sw]
+    m.ext["depot"]["since"] = 101_000_000 + 20 * 1200       # an older save loaded
+    assert run(d, fn=PD.one_hole, mem=m, props=[sw])[0] == []
     m = Memory()
     m.second_way = {"stranded_ever": 5}
     assert run(d, fn=PD.one_hole, mem=m, props=[sw])[0] == [sw]

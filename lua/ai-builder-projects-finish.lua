@@ -135,10 +135,19 @@ function renew_dig_jobs(p, level)
     local anchor, at = anchor_of(p), {}
     if p.dig_done ~= 'open' then
         for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
-            for y in pairs(col) do at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+            for y in pairs(col) do
+                -- (0.109 review) rock still: on a tile dug out a job is another's (a wall, furniture)
+                local t = tile_info(anchor.x + x, anchor.y + y, p.z)
+                if t and t.shape == 'WALL' then at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+            end
         end
     end
     for _, c in ipairs(way_tiles(p)) do at[c.x .. ',' .. c.y .. ',' .. c.z] = c.key end
+    return renew_dig_at(at, level)
+end
+
+-- the same for any tiles: {['x,y,z'] = dig key}
+function renew_dig_at(at, level)
     local gone, cleared, link = 0, {}, df.global.world.jobs.list.next
     while link do
         local j, nxt = link.item, link.next
@@ -205,7 +214,9 @@ function free_dig_jobs(id)
 end
 
 -- (0.104.128) the tiles of an open level still to dig raised to priority `pri`
-function prioritize_project(id, pri, dry_run)
+-- (0.109 review) lower (yield_dig): down to it, and only what is marked for digging now (a
+-- tile DF or the player took off is not marked again)
+function prioritize_project(id, pri, dry_run, lower)
     pri = math.max(1, math.min(3, math.tointeger(pri) or URGENT_DIG_PRIORITY))
     local data = load_projects()
     local p = find(data, id)
@@ -224,7 +235,7 @@ function prioritize_project(id, pri, dry_run)
     -- days on, its one job "no worker"); (0.104.135) each tile designated
     -- again at the new priority. (R37 1b) renew_dig_jobs, shared with free_dig_jobs.
     local function renew_jobs(level) return renew_dig_jobs(p, level) end
-    if p.dig_pri and p.dig_pri <= pri then          -- done before: its old jobs renewed
+    if not lower and p.dig_pri and p.dig_pri <= pri then          -- done before: its old jobs renewed
         if dry_run then return {ok = true, dry_run = true, already = true, priority = p.dig_pri} end
         local okr, gone = pcall(renew_jobs, p.dig_pri)
         return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0}
@@ -233,10 +244,20 @@ function prioritize_project(id, pri, dry_run)
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             local t = tile_info(anchor.x + x, anchor.y + y, p.z)
-            if t and t.shape == 'WALL' then table.insert(cells, {x = x, y = y, text = 'd' .. pri}) end
+            if t and t.shape == 'WALL' and (not lower or t.designated and not t.marked) then
+                table.insert(cells, {x = x, y = y, text = 'd' .. pri})
+            end
         end
     end
-    local way = way_tiles(p)                 -- (0.107.1) the staircase down to it first of all
+    local way = {}                           -- (0.107.1) the staircase down to it first of all
+    for _, c in ipairs(way_tiles(p)) do
+        local t = lower and tile_info(c.x, c.y, c.z)
+        if not lower or t and t.designated and not t.marked then table.insert(way, c) end
+    end
+    if lower and #cells == 0 and #way == 0 then
+        p.dig_pri = pri
+        save_projects(data)
+    end
     if #cells == 0 and #way == 0 then return {ok = false, rejected = true, error = 'nothing left to dig'} end
     if dry_run then return {ok = true, dry_run = true, tiles = #cells, way = #way, priority = pri} end
     local n, nway = 0, 0
@@ -263,19 +284,8 @@ function yield_dig(pri)
         end
     end
     for _, id in ipairs(ids) do
-        local data = load_projects()
-        local p = find(data, id)
-        local was = p.dig_pri
-        p.dig_pri = nil                                  -- (prioritize_project only ever raises)
-        save_projects(data)
-        local ok, r = pcall(prioritize_project, id, pri, false)
-        if ok and r.ok then
-            table.insert(out, id)
-        else
-            data = load_projects()
-            find(data, id).dig_pri = was
-            save_projects(data)
-        end
+        local ok, r = pcall(prioritize_project, id, pri, false, true)
+        if ok and r.ok then table.insert(out, id) end
     end
     return out
 end

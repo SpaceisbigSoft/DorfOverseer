@@ -31,7 +31,7 @@ from planner_core import Proposal, TICKS_PER_DAY, abs_tick
 from util import is_num
 
 __all__ = ["CONFIG", "SMALL", "BIG", "read", "years", "due", "hold", "pick", "rule", "record", "note", "journal",
-           "ruler_row"]
+           "ruler_row", "ruler_action", "done"]
 
 SMALL, BIG = ("fields", "furniture"), ("workshop", "hall")
 CONFIG = {
@@ -148,6 +148,32 @@ def _action(memory, traits: dict, kind: str) -> dict:
     return a
 
 
+def _there(sec: dict, memory, traits: dict) -> dict:
+    """What could change; a timbered fort's own wooden furniture only where wood is the fashion."""
+    can = {k: _d(v) for k, v in _d(sec.get("can")).items() if k in WHY and _d(v).get("key")}
+    if can.get("furniture", {}).get("wood_only") and not _action(memory, traits, "furniture").get("wood_ok"):
+        del can["furniture"]
+    return can
+
+
+def done(s: dict) -> int | None:
+    """How many were brought to their end (the ruler's measure); None: not read."""
+    sec = read(s)
+    if not sec:
+        return None
+    return _n(sec["done"]) if is_num(sec.get("done")) else sum(1 for p in _l(sec.get("past")) if _d(p).get("ok") is True)
+
+
+def ruler_action(s: dict, memory, traits: dict, params: dict, cfg: dict) -> dict | None:
+    """The step of the ruler's renewal: the one he chose, else what is there; None while one is under way."""
+    sec = read(s)
+    if not cfg.get("renewal_on") or not sec or sec.get("now") or hold(s, memory, cfg):
+        return None
+    can = _there(sec, memory, traits)
+    kind = params.get("what") if params.get("what") in can else next((k for k in CONFIG["renewal_kinds"] if k in can), None)
+    return _action(memory, traits, kind) if kind else None
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     sec = read(s)
     if not sec:
@@ -157,6 +183,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         notes.append(f"renewal under way: {now.get('what')} ({_n(now.get('days'))} days"
                      + (f"; it waits: {now['waits']}" if now.get("waits") else "") + ")")
         return
+    sec = {**sec, "can": _there(sec, ctx.memory, ctx.traits)}
     kinds = due(sec, s, ctx.memory, ctx.cfg)
     kind = pick(sec, kinds) if kinds else None
     if kind is None or hold(s, ctx.memory, ctx.cfg):
@@ -197,8 +224,12 @@ def note(s: dict, memory, cfg: dict) -> None:
         return
     e = memory.ext["renewal"]
     top, told = _n(sec["n"]), e.get("told")
-    if not is_num(told) or told > top:           # the first look, or an older save: from here on
-        e["told"] = told = top if not is_num(told) else min(told, top)
+    now, seen = abs_tick(s), e.get("at")
+    if not is_num(told):                         # the first look: from here on
+        told = top
+    elif told > top or (is_num(seen) and now < seen):       # an older save: from where it stood
+        told = min(top, _n(sec.get("was", top)))
+    e["at"] = now
     import chronicle
     for p in _l(sec.get("past")):
         if not isinstance(p, dict) or _n(p.get("n")) <= told:
@@ -226,13 +257,10 @@ def ruler_row(s: dict, memory, cfg: dict) -> dict | None:
     age = years(s, memory)
     if not cfg.get("renewal_on") or not sec or age is None or age < _n(cfg["renewal_first_year"]):
         return None
-    can = {k: _d(v) for k, v in _d(sec.get("can")).items() if k in WHY and _d(v).get("key")}
-    done = sum(1 for p in _l(sec.get("past")) if _d(p).get("ok") is True)
-    if not can and not sec.get("now"):
+    can = _there(sec, memory, _d(_d(s.get("settings")).get("traits")))
+    if not can:                                  # (one under way: what is next isn't looked for yet)
         return None
+    have = done(s)
     kinds = sorted(can, key=CONFIG["renewal_kinds"].index)
     why = "; ".join(f"{can[k].get('what')}: {WHY[k]}" for k in kinds)
-    block = [f"one is under way ({_d(sec['now']).get('what')})"] if sec.get("now") else []
-    wait = hold(s, memory, cfg)
-    return {"now": done, "target": done + 1, "why": why or "one is under way", "params": {"what": kinds},
-            "block": block + ([wait] if wait else [])}
+    return {"now": have, "target": have + 1, "why": why, "params": {"what": kinds}, "block": [hold(s, memory, cfg)]}

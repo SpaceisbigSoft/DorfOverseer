@@ -29,15 +29,25 @@ def read_config(path: Path | None = None) -> dict:
     return load_json(CONFIG_PATH if path is None else path, {})
 
 
-def write_atomic(path: Path, text: str) -> None:
+def write_atomic(path: Path, text: str, sure: bool = False) -> None:
     """(0.100) Write a file whole or not at all: to a temporary file beside it,
     then swapped in. The keeper may kill a stuck overseer mid-write, and a
     half-written report, index or last-fort file lost history or split a
-    fort's logs."""
+    fort's logs. (0.108.1) `sure`: on the disk before the swap. Windows writes
+    the swap first and the text up to half a minute later: after the blue screen
+    of 23 Dec, 03:42, five of six memory.json were zeros from end to end. For the
+    few files a restart needs; it costs some ms."""
     path = Path(path)
     tmp = path.with_name(path.name + f".{os.getpid()}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8")
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text)
+            if sure:
+                f.flush()
+                try:
+                    os.fsync(f.fileno())
+                except OSError:
+                    pass
         # (review) Windows refuses the swap while another program has the
         # file open (the reviver reading last-fort.json, a virus scan): a
         # few short tries, then the error; the temporary file never stays
