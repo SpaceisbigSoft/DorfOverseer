@@ -1021,7 +1021,7 @@ env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
 do      -- (0.109) the real drop_job
     local henv = setmetatable({PARTS = {}}, {__index = env})
     henv.df = {job_type = {[9] = 'StoreItemInStockpile'}}
-    assert(load(HELPERS, 'ai-util-helpers', 't', henv))()
+    assert(load(HELPERS_SRC, 'ai-util-helpers', 't', henv))()
     MODS['ai-util'].drop_job = henv.drop_job
 end
 env.require = function(n)
@@ -1033,6 +1033,8 @@ end
 assert(load(src, 'ai-feat-scenario', 't', env))()
 return env, W
 """
+# (other test files run LUA_WORLD themselves: the helper's text goes inside it)
+LUA_WORLD = LUA_WORLD.replace("HELPERS_SRC", "[====[\n" + (ROOT / "lua/ai-util-helpers.lua").read_text(encoding="utf-8") + "]====]")
 
 
 TMPS: list[str] = []
@@ -1045,7 +1047,6 @@ def lua_world(mark="r1"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
-    lua.globals().HELPERS = (ROOT / "lua/ai-util-helpers.lua").read_text(encoding="utf-8")
     env, w = lua.execute(LUA_WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
     w.decode = lambda t: lua.table_from(json.loads(t))
     tmp = tempfile.mkdtemp(prefix="dfai-scn-lua-")

@@ -47,8 +47,8 @@ end
 
 def world():
     need_lua()
-    import lupa
-    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
     lua.execute(WORLD, src("ai-util-helpers.lua"), lua.table_from(KINDS))
     return lua, lua.globals().R
 
