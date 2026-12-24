@@ -626,7 +626,7 @@ def push(s, ctx, proposals, notes) -> None:
     most = ctx.cfg.get("ruler_push_max")
     steps = steps[:most if type(most) is int else CONFIG["ruler_push_max"]]
     proposals[:] = kept + [p for _d, p in steps]
-    LIVE["pushed"] = [(held[0]["id"] if held else None, d, p.action) for d, p in steps]
+    LIVE["pushed"] = [(held[0]["id"] if held else None, d, p) for d, p in steps]      # (the step itself: its action may still change)
 
 
 def record(action, reply, memory, now) -> None:
@@ -635,7 +635,9 @@ def record(action, reply, memory, now) -> None:
     book = memory.ext.get("ruler")
     if not isinstance(book, dict) or not isinstance(action, dict):
         return
-    of = next((x for x in LIVE["pushed"] if x[2] is action or x[2] == action), None)
+    # known by the step, not by its first wording: the taboo, or select(), may have changed the action since
+    # (a hall without its statues, a smaller order): it went uncounted, and its lease never knew its building
+    of = next((x for x in LIVE["pushed"] if x[2].action is action or x[2].action == action), None)
     if of is None:
         return
     cat, ok = catalogue(), reply.get("ok") is True

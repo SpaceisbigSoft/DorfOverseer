@@ -160,6 +160,11 @@ def _start_hall(s, memory, lease, cfg, now) -> list:
             kind != "bedrooms" and any(_d(p).get("kind") == kind for p in s["projects"]["open"])):
         return []                               # the fort builds one itself
     last = _d(_d(side(memory).get("starts")).get(str(lease.get("id"))))
+    have, start, target = value(s, lease.get("measure"), memory), num(lease.get("start")), num(lease.get("target"))
+    if None not in (have, start, target) and (have >= target if target > start else have <= target):
+        return []                               # it stands: the lease is closed a day later, and no second is begun meanwhile
+    if last.get("seen") and (have is None or have == start):
+        return []                               # built or given up, its number not told yet: ruler_facts._site_lost judges in ten days
     gap = num(_d(cfg).get("ruler_restart_days"))
     gap = (RULER_CONFIG["ruler_restart_days"] if gap is None else gap) * DAY
     if type(last.get("at")) is int and 0 <= now - last["at"] < gap:
