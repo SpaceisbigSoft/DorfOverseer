@@ -1,0 +1,595 @@
+-- ai-builder-stairsite: where the first staircase goes, chosen from what the map shows.
+--
+-- A part of ai-builder (loaded into its environment right after ai-builder-projects-founding).
+-- Why: found_site took the first tile, in one fixed order, with rock near the wagon: six forts
+-- begun from one save (5 Dec) all dug at x108 y149. Here the whole embark is looked over:
+--
+--   1. a coarse grid (every SITE_STEP tiles): the ground's height, water, trees, soil; the walk
+--      from the wagon, the way a wagon can take to the map's edge, the distance to water;
+--   2. the best node of each SITE_REGION square looked at tile by tile: the column down to the
+--      rock, the dry rock under it (aquifer, water, cavern, warm stone), flat room, a straight
+--      3-wide way out of it, uncovered ore in a face (never ore inside the rock: the AI doesn't
+--      look through it, see ai-industry), a slope at its back, how many ways lead to it;
+--   3. what the fort wants (`want`: weights from its sliders, quirks and charter,
+--      brain/stairsite.py) gives each a score of 0-100, and the fort's seed draws one of the
+--      good ones (SITE_GOOD points under the best at most).
+--
+-- A site must pass the minimum (minimum() below) whatever its score; with none, found_fort looks
+-- near the wagon as before. The seed is drawn once a founding and saved with `want`
+-- (SITE_SEED_KEY), so a fort never changes its mind and a fresh start from the same save does.
+-- The survey runs in slices: SITE_CALL_S in each found_fort call, SITE_FRAME_S a frame between.
+-- It reads only; a dry run saves nothing.
+--
+-- For other parts: stair_facts() -> the chosen site (founded or, in this session, picked):
+--   {x, y, z, rock, dry, walk, water, water_kind, road, edge, soil, trees, ore, flat, ways,
+--    gate = {dir, dx, dy, len} (a flat straight way out, 3 wide, len tiles, from 2 tiles off the
+--    stair), hill = {dir, dx, dy, rise} (ground rise tiles higher SITE_HILL_REACH tiles that way),
+--    score, seed, good, looked, chosen = 'hillside north-east of the wagon, ...'}
+--   road: tiles from the site to the map's edge over open ground (a coarse look: every 4th
+--   tile; ai-builder-deepdepot checks a real road), nil when none was seen.
+
+if not PARTS then qerror('ai-builder-stairsite is a part of ai-builder; run ai-builder') end
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-stairsite'] = '0.108.0'   -- bumped with BRIDGE_VERSION
+
+SITE_SEED_KEY = 'ai-overseer/found_seed'
+SITE_STEP = 4             -- tiles between the grid's nodes
+SITE_REGION = 16          -- one candidate a square this wide
+SITE_MOST = 72            -- candidates looked at tile by tile
+SITE_CALL_S = 0.15        -- seconds of the survey in one found_fort call
+SITE_FRAME_S = 0.012      -- ... and in one frame between calls
+SITE_WALK_MAX = 90        -- tiles of walking from the wagon at most
+SITE_DEEP = 30            -- levels looked down
+SITE_DRY_MIN = 3          -- dry rock wanted under the first rock level, at least
+SITE_FLAT_MIN = 45        -- flat tiles of the 11x11 round the stair, at least
+SITE_GATE_MIN = 5         -- straight 3-wide way out, at least
+SITE_GATE_FAR = 14
+SITE_GOOD = 12            -- points under the best that still count as good
+SITE_APART = 12           -- good places nearer to each other than this count as one
+SITE_HILL_REACH = 8
+SITE_KEEP_GOING_S = 60    -- a survey older than this many seconds with no result is started again
+SITE_STUCK_TICKS = 7 * 1200   -- a chosen stair nobody can walk to is given up after this long
+
+-- what the fort wants when nobody says (brain/stairsite.py WANT is the same)
+SITE_WANT = {near = 1.5, water = 1, soil = 0.8, trees = 0.5, rock = 0.5, deep = 1.2, ore = 0.3, room = 0.8,
+             hill = 0.8, hold = 0.8, road = 0.5, hide = 0.3}
+
+SITE_KEYS = {'near', 'water', 'soil', 'trees', 'rock', 'deep', 'ore', 'room', 'hill', 'hold', 'road', 'hide'}
+
+SITE_JOB = nil            -- the survey under way or done
+
+local AIR = {EMPTY = true, NONE = true, RAMP_TOP = true, ENDLESS_PIT = true, BRANCH = true, TWIG = true,
+             TRUNK_BRANCH = true}
+local WATERS = {RIVER = 'river', BROOK = 'brook', POOL = 'pool', FROZEN_LIQUID = 'ice'}
+local EARTH = {SOIL = true, GRASS_LIGHT = true, GRASS_DARK = true, GRASS_DRY = true, GRASS_DEAD = true, PLANT = true}
+local EIGHT = {{0, -1, 'north'}, {1, -1, 'north-east'}, {1, 0, 'east'}, {1, 1, 'south-east'},
+               {0, 1, 'south'}, {-1, 1, 'south-west'}, {-1, 0, 'west'}, {-1, -1, 'north-west'}}
+
+-- --- the seed --------------------------------------------------------------------------
+
+-- 0 < r < 1, the same for the same numbers
+local function draw(...)
+    local h = 0x3C6EF372FE94F82B
+    for _, v in ipairs({...}) do
+        h = (h ~ v) * 0x5851F42D4C957F2D
+        h = h ~ (h >> 29)
+        h = h * 0x14057B7EF767814F
+        h = h ~ (h >> 32)
+    end
+    return ((h >> 12) + 1) / ((1 << 52) + 2)
+end
+
+local function number_of(s)
+    if math.type(s) == 'integer' then return s & 0x7fffffff end
+    local h = 5381
+    for i = 1, #tostring(s) do h = (h * 33 + tostring(s):byte(i)) & 0x7fffffff end
+    return h
+end
+
+-- a founding's own number: the clock, and where this table happens to lie in memory
+function site_nonce()
+    return number_of(('%d|%.6f|%s'):format(os.time(), os.clock(), tostring({})))
+end
+
+-- the map loaded now (another one: the survey in memory is not its)
+local function map_key()
+    local ok, k = pcall(function()
+        return tostring(df.global.world.cur_savegame.save_dir) .. '|' .. tostring(df.global.plotinfo.site_id)
+    end)
+    return ok and k or 'map'
+end
+
+function clean_want(want)
+    local out, any = {}, 0
+    for k, v in pairs(SITE_WANT) do
+        local n = type(want) == 'table' and tonumber(want[k]) or nil
+        out[k] = n and n == n and math.max(0, math.min(5, n)) or v
+        any = any + out[k]
+    end
+    if any <= 0 then for k, v in pairs(SITE_WANT) do out[k] = v end end
+    return out
+end
+
+-- --- the ground ------------------------------------------------------------------------
+
+-- The ground at (x, y), looked for from level z on: {z, k, shape, mat}; k: floor, slope, tree,
+-- water, brook (shallow enough to step over), magma, other. nil: no open ground there.
+function ground_at(x, y, z, read)
+    local _, _, depth = map_size()
+    read = read or tile_info
+    z = math.max(1, math.min(depth - 1, z))
+    local t = read(x, y, z)
+    while t and ((t.shape == 'WALL' and t.material ~= 'TREE') or t.hidden) do
+        z = z + 1
+        if z >= depth then return nil end
+        t = read(x, y, z)
+    end
+    local above
+    while t and not t.liquid and (AIR[t.shape] or t.material == 'TREE') do
+        above, z = t, z - 1
+        if z < 1 then return nil end
+        t = read(x, y, z)
+    end
+    if not t then return nil end
+    if t.shape == 'WALL' then                    -- a trunk stands on its own level, rock under it
+        return {z = z + 1, k = above and above.material == 'TREE' and 'tree' or 'other', mat = t.material}
+    end
+    if t.liquid or WATERS[t.material] then
+        local kind = t.magma and 'magma' or t.salt and 'salt water' or WATERS[t.material] or 'water'
+        return {z = z, k = t.magma and 'magma' or t.material == 'BROOK' and 'brook' or 'water', name = kind}
+    end
+    if not t.outside and not canopy_ground(x, y, z, t) then return nil end
+    return {z = z, k = FOUND_SURFACE[t.shape] and 'floor' or t.shape == 'RAMP' and 'slope' or 'other',
+            shape = t.shape, mat = t.material}
+end
+
+-- The dry, solid levels under (x, y, z): levels, what ends them (nil: SITE_DEEP reached), and how
+-- many of them are soil.
+function dry_below(x, y, z, read)
+    local soil = 0
+    for d = 1, SITE_DEEP do
+        local t = read(x, y, z - d)
+        local why = not t and 'the end of the map' or t.aquifer and 'an aquifer' or t.liquid and 'water or magma'
+            or t.feature and 'a cavern' or t.warm and 'warm stone' or t.shape ~= 'WALL' and 'open space'
+            or not NATURAL[t.material] and 'something built' or nil
+        if why then return d - 1, why, soil end
+        if t.material == 'SOIL' then soil = soil + 1 end
+    end
+    return SITE_DEEP, nil, soil
+end
+
+-- --- the survey (a coroutine: `read` stops it when its slice is spent) ----------------------
+
+-- Distances over the grid from the nodes in `from`; cost(a, b, step) nil: no way.
+local function spread(nodes, from, cost, pause)
+    local dist, queue, head, tail = {}, {}, 1, 0
+    for _, n in ipairs(from) do dist[n] = 0; tail = tail + 1; queue[tail] = n end
+    local waiting = {}
+    while queue[head] do
+        local a = queue[head]
+        queue[head] = nil
+        head = head + 1
+        waiting[a] = nil
+        pause()
+        for i, d in ipairs(EIGHT) do
+            local b = nodes[(a.i + d[1]) * 1000 + a.j + d[2]]
+            local c = b and cost(a, b, i % 2 == 1 and SITE_STEP or SITE_STEP * 1.4)
+            if c and dist[a] + c < (dist[b] or math.huge) - 0.01 then
+                dist[b] = dist[a] + c
+                if not waiting[b] then waiting[b] = true; tail = tail + 1; queue[tail] = b end
+            end
+        end
+    end
+    return dist
+end
+
+local function clamp01(v) return math.max(0, math.min(1, v)) end
+
+-- how well a site does on each thing the fort may want, 0-1 (nil: unknown, left out)
+function site_marks(s, mw, mh)
+    return {
+        near = clamp01(1 - (s.walk - 8) / (SITE_WALK_MAX - 8)),
+        water = s.any_water and clamp01(1 - ((s.water or 99) - 12) / 50) or nil,
+        soil = s.soil and clamp01(s.soil / 2) or (s.earth and 0.7 or 0),
+        trees = clamp01((s.trees or 0) / 25),
+        rock = s.rock and clamp01(1 - (s.rock - 1) / 7) or nil,
+        deep = s.dry and clamp01(s.dry / 20) or nil,
+        ore = s.ore and clamp01(s.ore / 3) or nil,
+        room = s.flat and clamp01((s.flat - 40) / 70) or nil,
+        hill = clamp01((s.hill and s.hill.rise or 0) / 4),
+        hold = clamp01(1 - (s.open - 2) / 6),
+        road = s.road and clamp01(1 - (s.road - 12) / 70) or 0,
+        hide = clamp01((s.edge - 12) / (math.min(mw, mh) / 2 - 12)),
+    }
+end
+
+function site_score(s, want, mw, mh)
+    local got, of, parts = 0, 0, {}
+    local marks = site_marks(s, mw, mh)
+    for _, k in ipairs(SITE_KEYS) do
+        local v = marks[k]
+        if v then
+            got, of = got + v * want[k], of + want[k]
+            table.insert(parts, {k = k, v = v * want[k]})
+        end
+    end
+    table.sort(parts, function(a, b) return a.v > b.v or (a.v == b.v and a.k < b.k) end)
+    return of > 0 and 100 * got / of or 0, parts
+end
+
+-- why a looked-at site is not good enough to live at, or nil
+local function minimum(s)
+    if not s.rock then return s.column or 'no rock near the surface' end
+    if s.dry < SITE_DRY_MIN then return ('%s under the first rock'):format(s.dry_end or 'nothing solid') end
+    if s.flat < SITE_FLAT_MIN then return 'no flat room' end
+    if not s.gate or s.gate.len < SITE_GATE_MIN then return 'no 3-wide way out' end
+    return nil
+end
+
+local function look_close(s, read)
+    -- the node's own tile, else one beside it, that takes the stair
+    local spot, why
+    for dy = 0, 3 do
+        for dx = 0, 3 do
+            local x, y = s.x + dx, s.y + dy
+            local t = not spot and read(x, y, s.z) or nil
+            if t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
+                    and (t.outside or canopy_ground(x, y, s.z, t)) and s.reached(x, y, s.z) then
+                local col, w = found_column(x, y, s.z)
+                if col and col.rock then spot = {x = x, y = y, rock = col.rock}
+                else why = why or w or 'no rock near the surface' end
+            end
+        end
+    end
+    if not spot then s.column = why or 'no ground a dwarf can walk to' return end
+    s.x, s.y, s.rock = spot.x, spot.y, spot.rock
+    -- the rock under it, and at 4 places round it where the first levels will spread
+    s.dry, s.dry_end, s.soil = dry_below(s.x, s.y, s.z, read)
+    for _, c in ipairs({{8, 8}, {-8, 8}, {8, -8}, {-8, -8}}) do
+        local n, w = dry_below(s.x + c[1], s.y + c[2], s.z - s.rock + 1, read)
+        n = n + s.rock - 1
+        if n < s.dry then s.dry, s.dry_end = n, w end
+    end
+    s.dry = math.max(0, s.dry - s.rock)
+    -- the room round it, and the straight 3-wide ways out
+    local function flat(x, y)
+        local t = read(x, y, s.z)
+        return t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and t.material ~= 'TREE', t
+    end
+    s.flat, s.ore = 0, 0
+    for dx = -5, 5 do
+        for dy = -5, 5 do
+            local ok, t = flat(s.x + dx, s.y + dy)
+            if ok then s.flat = s.flat + 1 end
+            if t and t.material == 'MINERAL' and not t.hidden then s.ore = s.ore + 1 end
+        end
+    end
+    for i = 1, 7, 2 do
+        local d, len = EIGHT[i], 0
+        for r = 2, SITE_GATE_FAR do
+            local all = true
+            for side = -1, 1 do
+                if not flat(s.x + d[1] * r + d[2] * side, s.y + d[2] * r + d[1] * side) then all = false break end
+            end
+            if not all then break end
+            len = len + 1
+        end
+        if len > (s.gate and s.gate.len or 0) then s.gate = {dir = d[3], dx = d[1], dy = d[2], len = len} end
+    end
+end
+
+-- The whole look: {sites (best first), looked, why = {reason: times}} or nil, why
+local function survey_sites(job, read, pause)
+    local mw, mh = map_size()
+    local c = found_center()
+    if not c then return nil, 'no citizens and no wagon' end
+    -- 1. the grid
+    local nodes, list, last = {}, {}, c.z
+    local ni, nj = (mw - 5) // SITE_STEP, (mh - 5) // SITE_STEP
+    for j = 0, nj do
+        for back = 0, ni do
+            local i = j % 2 == 0 and back or ni - back      -- (there and back: the next node is beside the last)
+            local x, y = 2 + i * SITE_STEP, 2 + j * SITE_STEP
+            local g = ground_at(x, y, last, read)
+            if g then
+                last = g.z
+                g.i, g.j, g.x, g.y = i, j, x, y
+                nodes[i * 1000 + j] = g
+                table.insert(list, g)
+            end
+        end
+    end
+    local start, near
+    for _, n in ipairs(list) do
+        local d = math.max(math.abs(n.x - c.x), math.abs(n.y - c.y)) + 4 * math.abs(n.z - c.z)
+        if (n.k == 'floor' or n.k == 'slope' or n.k == 'tree') and d < (near or math.huge) then start, near = n, d end
+    end
+    if not start then return nil, 'no open ground was found' end
+    local wet, edge = {}, {}
+    for _, n in ipairs(list) do
+        if (n.k == 'water' or n.k == 'brook') and n.name ~= 'salt water' then table.insert(wet, n) end
+        if (n.i == 0 or n.j == 0 or n.i == ni or n.j == nj) and n.k == 'floor' then table.insert(edge, n) end
+    end
+    local blocked = {water = true, magma = true, other = true}
+    local walk = spread(nodes, {start}, function(a, b, step)
+        if blocked[b.k] or math.abs(a.z - b.z) > 3 then return nil end
+        return step * (b.k == 'brook' and 3 or 1) + 2 * math.abs(a.z - b.z)
+    end, pause)
+    local road = spread(nodes, edge, function(a, b, step)
+        if (b.k ~= 'floor' and b.k ~= 'slope') or math.abs(a.z - b.z) > 1 then return nil end
+        return step + 3 * math.abs(a.z - b.z)
+    end, pause)
+    local water, kind = {}, {}
+    if #wet > 0 then
+        for _, n in ipairs(wet) do kind[n] = n.name end
+        water = spread(nodes, wet, function(a, b, step) return step end, pause)
+    end
+    -- the citizens' own walking area (the wagon's tile itself can't be walked on)
+    local groups = {}
+    for _, p in ipairs(citizen_positions()) do
+        local g = walk_group(p.x, p.y, p.z)
+        if g ~= 0 then groups[g] = true end
+    end
+    local function reached(x, y, z) return next(groups) == nil or groups[walk_group(x, y, z)] == true end
+    -- 2. the squares' best nodes
+    local margin = math.max(12, math.min(32, math.min(mw, mh) // 6))
+    local best = {}
+    for _, n in ipairs(list) do
+        pause()
+        local e = math.min(n.x, n.y, mw - 1 - n.x, mh - 1 - n.y)
+        if n.k == 'floor' and e >= margin and walk[n] and walk[n] <= SITE_WALK_MAX then
+            local s = {x = n.x, y = n.y, z = n.z, walk = walk[n], road = road[n], edge = e, water = water[n],
+                       any_water = #wet > 0, earth = EARTH[n.mat] or nil, open = 0, reached = reached}
+            local around = 0
+            for di = -4, 4 do
+                for dj = -4, 4 do
+                    local m = nodes[(n.i + di) * 1000 + n.j + dj]
+                    if m then
+                        around = around + 1
+                        if m.k == 'tree' then s.trees = (s.trees or 0) + 1 end
+                        if m.k == 'water' or m.k == 'brook' then
+                            local d = math.max(math.abs(di), math.abs(dj))
+                            if d < (s.wet_at or 99) then s.wet_at, s.water_kind = d, m.name end
+                        end
+                    end
+                end
+            end
+            s.trees = around > 0 and 100 * (s.trees or 0) / around or 0      -- (% of the ground round it)
+            local reach = SITE_HILL_REACH // SITE_STEP
+            for _, d in ipairs(EIGHT) do
+                local one = nodes[(n.i + d[1]) * 1000 + n.j + d[2]]
+                local two = nodes[(n.i + d[1] * reach) * 1000 + n.j + d[2] * reach]
+                if one and two and not blocked[one.k] and not blocked[two.k] and one.k ~= 'brook'
+                        and math.abs(one.z - n.z) <= 1 and math.abs(two.z - n.z) <= 1 then s.open = s.open + 1 end
+                local high = two and not blocked[two.k] and two.z - n.z or 0
+                if high >= 2 and high > (s.hill and s.hill.rise or 0) then
+                    s.hill = {dir = d[3], dx = d[1], dy = d[2], rise = high}
+                end
+            end
+            local score = site_score(s, job.want, mw, mh) + 6 * draw(job.seed, 1, n.x, n.y)
+            local r = (n.x // SITE_REGION) * 1000 + n.y // SITE_REGION
+            if not best[r] then best[r] = {} end
+            table.insert(best[r], {s = s, score = score})
+        end
+    end
+    -- each square's best first, then the squares' second and third
+    local turn = {}
+    for r, l in pairs(best) do
+        table.sort(l, function(a, b) return a.score > b.score end)
+        for i = 1, math.min(3, #l) do table.insert(turn, {s = l[i].s, score = l[i].score, i = i, r = r}) end
+    end
+    table.sort(turn, function(a, b)
+        if a.i ~= b.i then return a.i < b.i end
+        return a.score > b.score or (a.score == b.score and a.r < b.r)
+    end)
+    -- 3. tile by tile
+    local out, why, looked, has_one = {}, {}, 0, {}
+    for _, e in ipairs(turn) do
+        if looked >= SITE_MOST then break end
+        if not has_one[e.r] then
+            looked = looked + 1
+            look_close(e.s, read)
+            e.s.reached = nil
+            local bad = minimum(e.s)
+            if bad then why[bad] = (why[bad] or 0) + 1
+            else
+                has_one[e.r] = true
+                e.s.score, e.s.parts = site_score(e.s, job.want, mw, mh)
+                table.insert(out, e.s)
+            end
+        end
+    end
+    return {sites = out, looked = looked, why = why, near = c.what, center = {x = c.x, y = c.y}}
+end
+
+-- --- the choice ------------------------------------------------------------------------
+
+-- The sites in the order the seed draws them: the good ones first (a better one likelier), the
+-- rest that pass the minimum after them, by score. Second value: how many good ones.
+function site_order(sites, seed)
+    local by = {}
+    for _, s in ipairs(sites) do table.insert(by, s) end
+    table.sort(by, function(a, b)
+        if a.score ~= b.score then return a.score > b.score end
+        return a.y * 1000 + a.x < b.y * 1000 + b.x
+    end)
+    local good, rest = {}, {}
+    for _, s in ipairs(by) do
+        local own = s.score >= by[1].score - SITE_GOOD
+        for _, g in ipairs(good) do
+            if math.max(math.abs(g.x - s.x), math.abs(g.y - s.y)) < SITE_APART then own = false end
+        end
+        if own then
+            s.pull = -math.log(draw(seed, 2, s.x, s.y)) / 2 ^ ((s.score - by[1].score) / 6)
+            table.insert(good, s)
+        else table.insert(rest, s) end
+    end
+    table.sort(good, function(a, b) return a.pull < b.pull end)
+    local n = #good
+    for _, s in ipairs(rest) do table.insert(good, s) end
+    return good, n
+end
+
+local function direction(dx, dy)
+    if math.max(math.abs(dx), math.abs(dy)) < 6 then return nil end
+    local a = math.floor(math.atan(dy, dx) / (math.pi / 4) + 0.5) % 8       -- 0 east, 2 south
+    return ({[0] = 'east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'})[a]
+end
+
+-- The site and why, in words: "hillside north-east of the wagon, 14 tiles to the brook, ..."
+function site_words(s, center, near)
+    local say = {
+        water = s.water and ('%d tiles to the %s'):format(math.floor(s.water + 0.5), s.water_kind or 'water'),
+        soil = s.soil and s.soil > 0 and ('%d level%s of soil for farms'):format(s.soil, s.soil == 1 and '' or 's'),
+        trees = s.trees and s.trees >= 8 and 'wood close by',
+        rock = s.rock and ('rock %d level%s down'):format(s.rock, s.rock == 1 and '' or 's'),
+        deep = s.dry and (s.dry_end and ('%d dry levels before %s'):format(s.dry, s.dry_end) or 'dry rock far down'),
+        ore = (s.ore or 0) > 0 and 'ore in the open rock',
+        room = s.flat and s.flat >= 90 and 'flat ground for a gate and a yard',
+        hold = s.open <= 4 and ('only %d of 8 sides open'):format(s.open),
+        road = s.road and ('a wagon road of %d tiles to the edge'):format(math.floor(s.road + 0.5)),
+        hide = s.edge >= 40 and ('%d tiles from the edge'):format(s.edge),
+        near = ('%d tiles\' walk from %s'):format(math.floor(s.walk + 0.5), near),
+    }
+    local what = s.hill and 'hillside' or s.open >= 7 and 'open ground' or 'ground'
+    local dir = direction(s.x - center.x, s.y - center.y)
+    local out = {what .. (dir and (' %s of %s'):format(dir, near) or (' beside %s'):format(near))}
+    for _, p in ipairs(s.parts or {}) do
+        if #out > 4 then break end
+        if say[p.k] and p.v > 0 then table.insert(out, say[p.k]) end
+    end
+    return table.concat(out, ', ')
+end
+
+local function site_facts(s, r, job)
+    local function whole(v) return v and math.floor(v + 0.5) or nil end
+    return {x = s.x, y = s.y, z = s.z, rock = s.rock, dry = s.dry, dry_end = s.dry_end, walk = whole(s.walk),
+            water = whole(s.water), water_kind = s.water_kind, road = whole(s.road), edge = s.edge, soil = s.soil,
+            trees = whole(s.trees), ore = s.ore, flat = s.flat, ways = s.open, gate = s.gate, hill = s.hill,
+            score = whole(s.score), seed = job.seed, good = r.good, looked = r.looked,
+            chosen = s.words or site_words(s, r.center, r.near)}
+end
+
+-- --- the job ---------------------------------------------------------------------------
+
+-- The survey a slice further. true when it is done (job.result, or job.err).
+local function survey_step(job, seconds)
+    if job.result or job.err then return true end
+    job.stop = os.clock() + seconds
+    job.slices = job.slices + 1
+    local ok, r, why = coroutine.resume(job.co)
+    if not ok then job.err = tostring(r)
+    elseif coroutine.status(job.co) == 'dead' then
+        if r then
+            r.order, r.good = site_order(r.sites, job.seed)
+            job.result = r
+        else job.err = tostring(why) end
+    end
+    return job.result ~= nil or job.err ~= nil
+end
+
+local function new_job(seed, want)
+    local job = {seed = seed, want = want, map = map_key(), slices = 0, reads = 0, at = os.time()}
+    local n = 0
+    local function pause()
+        n = n + 1
+        if n >= 32 then
+            n = 0
+            if os.clock() >= job.stop then coroutine.yield() end
+        end
+    end
+    local function read(x, y, z)
+        job.reads = job.reads + 1
+        pause()
+        return tile_info(x, y, z)
+    end
+    job.co = coroutine.create(function() return survey_sites(job, read, pause) end)
+    return job
+end
+
+-- between calls: a little each frame until it is done (another map, another job: it stops)
+local function survey_on(job)
+    if job.timer or not dfhack.timeout then return end
+    job.timer = true
+    local function beat()
+        if SITE_JOB ~= job or job.map ~= map_key() or not dfhack.isMapLoaded() then return end
+        if not survey_step(job, SITE_FRAME_S) then dfhack.timeout(1, 'frames', beat) end
+    end
+    dfhack.timeout(1, 'frames', beat)
+end
+
+local function seed_record()
+    local ok, r = pcall(dfhack.persistent.getSiteData, SITE_SEED_KEY, nil)
+    return ok and type(r) == 'table' and math.tointeger(tonumber(r.seed)) and r or nil
+end
+
+-- The first stair's site: site, or nil and why; third value true while the survey is going on.
+-- ask: {want = {..}, seed = a number or word (else drawn once a founding)}
+function stair_site(ask, dry_run)
+    ask = type(ask) == 'table' and ask or {}
+    local rec = seed_record()
+    local job = SITE_JOB
+    if job and (job.map ~= map_key() or (rec and math.tointeger(tonumber(rec.seed)) ~= job.seed)
+                or (not job.result and os.time() - job.at > SITE_KEEP_GOING_S)) then job = nil end
+    if not job then
+        local seed = rec and math.tointeger(tonumber(rec.seed))
+            or ask.seed ~= nil and number_of(ask.seed) or site_nonce()
+        job = new_job(seed, clean_want(rec and rec.want or ask.want))
+        SITE_JOB = job
+    end
+    if not rec and not dry_run then                    -- from now on this founding's own, in the save
+        site_put(SITE_SEED_KEY, {seed = job.seed, want = job.want})
+    end
+    if not survey_step(job, SITE_CALL_S) then
+        survey_on(job)
+        return nil, ('the land is being looked over for the first staircase (%d tiles read)'):format(job.reads), true
+    end
+    if job.err then return nil, 'the survey of the land failed: ' .. job.err end
+    local r, banned = job.result, rec and type(rec.banned) == 'table' and rec.banned or {}
+    for i, s in ipairs(r.order) do
+        local out = false
+        for _, b in ipairs(banned) do if b == s.x * 100000 + s.y then out = true end end
+        -- (the survey is seconds old: the ground looked at again)
+        local t = tile_info(s.x, s.y, s.z)
+        local col = not out and t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
+            and found_column(s.x, s.y, s.z)
+        if col and col.rock then
+            s.words = ('chosen: %s (%s)'):format(site_words(s, r.center, r.near),
+                i > r.good and ('the next best of %d places looked at'):format(r.looked)
+                or r.good == 1 and ('the one good place of %d looked at'):format(r.looked)
+                or ('one of %d good places, %d looked at'):format(r.good, r.looked))
+            job.site = {x = s.x, y = s.y, z = s.z, rock = col.rock, near = r.near, facts = site_facts(s, r, job)}
+            return job.site
+        end
+    end
+    local whys = {}
+    for k in pairs(r.why) do table.insert(whys, k) end
+    table.sort(whys)
+    return nil, ('no good place on the embark for a staircase (%d looked at%s)'):format(
+        r.looked, #whys > 0 and ': ' .. table.concat(whys, ', ') or '')
+end
+
+-- A site that turned out not to work (the game would not designate it, nobody can get there):
+-- the next one is taken instead.
+function site_ban(x, y)
+    local rec = seed_record()
+    if not rec then return end
+    rec.banned = type(rec.banned) == 'table' and rec.banned or {}
+    table.insert(rec.banned, x * 100000 + y)
+    site_put(SITE_SEED_KEY, rec)
+end
+
+function stair_facts()
+    local ok, f = pcall(dfhack.persistent.getSiteData, FOUNDED_KEY, nil)
+    if ok and type(f) == 'table' and type(f.site) == 'table' then return f.site end
+    local j = SITE_JOB
+    return j and j.map == map_key() and j.site and j.site.facts or nil
+end
+
+-- another map: nothing of the last one is kept (a copy of the same save loaded again included)
+if dfhack and dfhack.onStateChange then
+    pcall(function()
+        dfhack.onStateChange['ai-builder-stairsite'] = function(sc)
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SITE_JOB = nil end
+        end
+    end)
+end

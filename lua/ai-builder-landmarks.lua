@@ -334,6 +334,7 @@ end
 -- they are. One site a (district, direction) at most.
 local function rock_sites(env, n, deadline)
     local stairs, why = find_stairs(STAIRS_TO_TRY)
+    if not stairs then stairs = known_stairs() end      -- (0.109) dug far from the wagon the dwarves are still at
     if not stairs then return nil, why end
     local reserved = reserved_boxes()
     local found, used, tried = {}, {}, {}

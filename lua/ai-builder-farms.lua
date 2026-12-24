@@ -994,6 +994,10 @@ function pasture_anchors()
     end
     if #out == 0 then
         local stair = find_main_stair()
+        if not stair then                 -- (0.109) dug far from the wagon the dwarves are still at
+            local okk, ks = pcall(known_stairs)
+            stair = okk and ks and ks[1] or nil
+        end
         if stair then table.insert(out, {x = stair.x, y = stair.y, z = stair.z_top}) end
     end
     return out
