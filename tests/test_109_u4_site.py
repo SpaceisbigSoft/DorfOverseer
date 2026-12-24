@@ -116,8 +116,9 @@ def _():
     for n in GW.NAMES:
         g = GW.ground(n)
         for f in nature.seen(land(n)):
-            k = g.k[f["y"] * g.X + f["x"]]
-            assert {"volcano": k == 7, "brook": k == 4, "river": k == 5, "lake": k == 6}.get(f["kind"], k in (0, 1, 2)), (n, f, k)
+            near = {g.k[(f["y"] + b) * g.X + f["x"] + a] for a in range(-3, 4) for b in range(-3, 4)
+                    if 0 <= f["x"] + a < g.X and 0 <= f["y"] + b < g.Y}           # (the grid looks at every 4th tile)
+            assert {"volcano": 7, "brook": 4, "river": 5, "lake": 6}.get(f["kind"], 0) in near, (n, f, near)
             assert 0 < f["dist"] <= 80 and (f["dir"] or f["dist"] < 6)
 
 
@@ -177,9 +178,11 @@ def _():
             a = props[0].action
             f = m.ext["stairsite"]["nature"]
             assert a["type"] == "blueprint_sites" and a["toward"] == {"x": f["x"], "y": f["y"]}, a
-            PD.note_design(props[0], {"ok": True, "sites": [{"id": "S1", "ground": "rock", "near": [], "facing": facing}]}, m, s, 1000)
+            PD.note_design(props[0], {"ok": True, "sites": [{"id": "S1", "ground": "rock", "near": [], "facing": facing}]}, s, m, 1000)
             props.clear()
             PD.run_landmarks(s, {}, {}, props, notes, m, "guided", 1001)
+            assert props, (notes, m.atlas)
+            assert "name" in props[0].action, (props[0].action, notes, m.atlas)
             name = props[0].action["name"]
             assert props[0].action["type"] == "build_blueprint" and (f["name"] in name) == bool(facing), (name, facing)
     finally:

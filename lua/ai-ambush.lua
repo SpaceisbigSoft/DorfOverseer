@@ -22,7 +22,8 @@
 -- fight nobody is needed: the watcher sees the beast on K and nobody of the fort's near, and springs the
 -- lever itself (ai-gates pull_instant, as for the gates: no dwarf walks to it).
 -- Refused: any planned or neighbouring tile that is open, wet, warm or a cavern's, DEPTH_BELOW levels
--- under it too; the ground round it is read again before every step and every arming (spoilt).
+-- under it too; the ground round it is read again before every step, every arming and every pull (spoilt),
+-- and kept from the AI's own digs (ai-util dig_keep_off): the fort's tunnels stop short of it.
 -- Armed only by its action, renewed by the brain about daily; not renewed for RENEW_TICKS (switched off,
 -- no brain): it stands down. Halted: nothing falls.
 --
@@ -45,7 +46,8 @@ RENEW_TICKS = 3 * DAY
 RESULT_TICKS = 600
 CLEAN_AFTER = 3 * DAY          -- the dust, and what the beast left
 REFUSED_RETRY = 28 * DAY
-MISSES_MAX = 3
+MISSES_MAX = 3                 -- falls that killed nothing, or pulls that dropped nothing
+LID_DAYS = 30
 KILLS_KEPT, LOG_KEEP = 10, 12
 local NATURAL = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 local DOWN = {STAIR_DOWN = true, STAIR_UPDOWN = true}
@@ -135,6 +137,16 @@ end
 
 -- something has opened beside, over or under it since: why, and true when that can't be told
 function spoilt(read, s) return round_fault(read, s, not_shut) end
+-- the same, and a dig ordered in that rock: it would open it (the fort's own tunnel, say)
+function dug_at(read, s)
+    return round_fault(read, s, function(t) return not_shut(t) or (t.designated and 'a dig ordered') or nil end)
+end
+-- the rock round it: {["x,y,z"] = true}, kept from every dig of the AI's (ai-util dig_keep_off)
+function shell(s)
+    local out = {}
+    round_fault(function(x, y, z) out[key({x = x, y = y, z = z})] = true; return {shape = 'WALL'} end, s, function() end)
+    return out
+end
 
 -- == What is to be done (pure: by what stands) ==
 
@@ -180,6 +192,12 @@ function GAME.great(u)
     local G = dfhack.units
     return (G.isGreatDanger(u) or G.isSemiMegabeast(u)) and not (u.flags1.caged or u.flags1.chained) and not D().GAME.folk(u)
 end
+function GAME.hidden(u) return dfhack.units.isHidden(u) end
+function GAME.keep_off(tiles) U().dig_keep_off('ambush', tiles, 'the rock round the ambush\'s pit') end
+-- what the game says it died of ('CAVEIN' under a fall), or nil
+function GAME.death_cause(id)
+    return try(function() return df.death_type[df.incident.find(df.unit.find(id).counters.death_id).death_cause] end)
+end
 function GAME.name_lever(id) pcall(function() df.building.find(id).name = LEVER_NAME end) end
 
 local function G() return D().GAME end
@@ -196,10 +214,11 @@ end
 -- One walk over the units: {ok, folk (the fort's where the fall or the beast would find them), room, slab,
 -- on (a great beast's id on a kill tile), in_pit = {ids}, near (the nearest one's distance)}
 local function look(s, ids)
-    local at, _, p = {}, nil, D().parts(s)
-    for i = -1, LENGTH + 2 do
-        for side = -3, 3 do for dz = 0, LEVELS - 1 do at[key(D().cell(s, i, side, dz))] = 'zone' end end
-    end
+    -- (its own tiles alone: a fort's room behind the rock beside it is not in the way)
+    local list, _, p = all_cells(s)
+    local at, pit = {}, {[key(D().cell(s, 0, 0, 0))] = true}
+    for _, c in ipairs(list) do at[key(c)] = 'zone' end
+    for _, c in ipairs(p.tunnel) do pit[key(c)] = true end
     at[key(D().cell(s, 0, 0, LEVELS))] = 'zone'
     for _, l in ipairs({p.deck, p.upper}) do for _, c in ipairs(l) do at[key(c)] = 'room' end end
     for _, c in ipairs(p.slab) do at[key(c)] = 'slab' end
@@ -213,12 +232,13 @@ local function look(s, ids)
         for _, u in ipairs(G().units()) do
             n = n + 1
             local x, y, z = G().pos(u)
-            local w = at[key({x = x, y = y, z = z})]
+            local here = key({x = x, y = y, z = z})
+            local w = at[here]
             local dist = math.max(math.abs(x - mid.x), math.abs(y - mid.y), 3 * math.abs(z - mid.z))
             if (w or dist <= WATCH_TILES) and not G().dead(u) then
-                if w and mine[u.id] then table.insert(r.in_pit, u.id) end
+                if pit[here] and mine[u.id] then table.insert(r.in_pit, u.id) end
                 if GAME.great(u) then
-                    if not r.near or dist < r.near then r.near = dist end
+                    if (not r.near or dist < r.near) and (w or not GAME.hidden(u)) then r.near = dist end
                     if w == 'kill' then r.on, r.name = u.id, try(function() return BA().GAME.unit(u.id).name end) end
                 elseif w and G().folk(u) then
                     r.folk = r.folk + 1
@@ -304,6 +324,7 @@ local function find_place(d, dry)
     d.site, d.refused, d.lever = s, nil, nil
     log(d, 'site found')
     GAME.save(d)
+    GAME.keep_off(shell(s))
     return {ok = true, stage = 'site', site = s}
 end
 
@@ -321,20 +342,23 @@ local function dig_levels(cells, text)
     return ok
 end
 
--- the next step of finding, building, or building again after a fall
-function step(dry)
+-- the next step of finding, building, or building again after a fall. rescue: only whoever is shut in, let out
+function step(dry, rescue)
     local d, t = GAME.load(), G().tick()
-    if d.fired and not d.fired.done then return wait('it has just fallen') end
-    if d.fired and t - d.fired.done < CLEAN_AFTER then return wait('it fell: nobody goes in for a while') end
-    if type(d.site) ~= 'table' then return find_place(d, dry) end
+    if type(d.site) ~= 'table' then return not rescue and find_place(d, dry) or wait('no site') end
     local s = d.site
-    local near = try(BA().GAME.dangers, D().cell(s, 0, 0, LEVELS))
-    if type(near) ~= 'table' then return wait('the dangers near could not be read') end
-    if #near > 0 then return wait(('the ambush\'s builders wait: %s is %s tiles from it'):format(tostring(near[1].name), tostring(near[1].d))) end
     local f = facts(d)
     local job = f.job
     if job.stage == 'unread' then return wait('the site or its units could not be read') end
     local letting_out = job.stage == 'open_lids' and f.who.room > 0
+    if not letting_out then
+        if rescue then return wait('nobody is shut in') end
+        if d.fired and not d.fired.done then return wait('it has just fallen') end
+        if d.fired and t - d.fired.done < CLEAN_AFTER then return wait('it fell: nobody goes in for a while') end
+    end
+    local near = try(BA().GAME.dangers, D().cell(s, 0, 0, LEVELS))
+    if type(near) ~= 'table' then return wait('the dangers near could not be read') end
+    if #near > 0 then return wait(('the ambush\'s builders wait: %s is %s tiles from it'):format(tostring(near[1].name), tostring(near[1].d))) end
     if not letting_out then
         if (d.misses or 0) >= MISSES_MAX then
             return {ok = false, rejected = true, given_up = true, error = d.misses .. ' falls killed nothing: no more are built'}
@@ -342,13 +366,15 @@ function step(dry)
         if job.stage == 'pit' and #job.digs == LEVELS + 1 + LENGTH then
             local why = site_fault(read, G().forbid, s)
             if why then
-                if not dry then d.site = nil; log(d, 'its place is taken: ' .. why); GAME.save(d) end
+                if not dry then d.site = nil; log(d, 'its place is taken: ' .. why); GAME.save(d); GAME.keep_off(nil) end
                 return {ok = false, rejected = true, error = 'its place is taken: ' .. why}
             end
         end
         local why, unread = spoilt(read, s)
         if unread then return wait(why) end
         if why then return {ok = false, rejected = true, spoilt = true, error = 'the ground round the ambush is no longer whole: ' .. why} end
+        why = dug_at(read, s)
+        if why then return wait('the ambush waits: ' .. why) end
     end
     if job.stage == 'ready' then return {ok = true, stage = 'ready', nothing = true} end
     if job.wait then return wait('its ' .. job.stage:gsub('_', ' ') .. ' is under way', {stage = job.stage}) end
@@ -376,7 +402,9 @@ function step(dry)
         ok, why = r.ok, r.error
     else ok, why = false, 'an unknown step: ' .. tostring(job.stage) end
     if ok then log(d, job.stage) end
+    if job.stage == 'lid' then d.lidded = t end          -- (watched, the brain on or off: whoever built them from inside)
     GAME.save(d)
+    if d.lidded then watch_start() end
     if not ok then return {ok = false, stage = job.stage, error = why or ('the game would not take its ' .. job.stage:gsub('_', ' '))} end
     return {ok = true, stage = job.stage}
 end
@@ -388,7 +416,7 @@ local function arm_why(d, f)
     if f.job.stage ~= 'ready' then return 'it is not built (' .. tostring(f.job.stage) .. ')' end
     if #f.b.targets ~= 1 then return 'its lever works something else too' end
     if f.who.folk > 0 then return f.who.folk .. ' of the fort\'s are in it' end
-    local why = spoilt(read, d.site)
+    local why = dug_at(read, d.site)
     return why and 'the ground round it is not whole: ' .. why or nil
 end
 
@@ -401,6 +429,7 @@ function arm(dry)
         local why = arm_why(d, f)
         if why then return wait(why) end
         if dry then return {ok = true, dry_run = true, stage = 'armed'} end
+        d.lidded = nil                                   -- (its walls stand and nobody is in)
         d.armed = {tick = G().tick(), support = f.b.support_id, lever = f.b.lever_id}
         log(d, 'armed')
     elseif dry then return {ok = true, dry_run = true, stage = 'kept'} end
@@ -427,25 +456,31 @@ local function fired_look(d, t)
     local a, g = d.fired, G()
     local gone = g.building(D().parts(d.site).support, 'Support') == nil
     if gone and not a.fell then a.fell = t - a.tick end
-    if not a.killed and try(g.beast_dead, a.beast) == true then a.killed = t - a.tick end
-    if not gone and not a.killed then
-        -- the pull did not take: once more, then the support's own bit, each only while the beast still stands there alone
+    if not a.killed and not a.other and try(g.beast_dead, a.beast) == true then
+        -- the fall's kill: dead no sooner than it fell, and nothing else named by the game
+        a.cause = GAME.death_cause(a.beast)
+        if gone and (a.cause == nil or a.cause:gsub('_', '') == 'CAVEIN') then a.killed = t - a.tick else a.other = true end
+    end
+    local late = t - a.tick >= RESULT_TICKS
+    if not (gone or a.killed or a.other or late) then
+        -- the pull did not take: once more, then the support's own bit, each only while that same beast still
+        -- stands there alone and the ground is whole
         local w = look(d.site)
-        if w.ok and w.on and w.folk == 0 and try(g.halted) == false and as_armed(d, a) then
+        if w.ok and w.on == a.beast and w.folk == 0 and try(g.halted) == false and as_armed(d, a) and not spoilt(read, d.site) then
             if a.pulls == 1 and t - a.tick >= 10 then a.pulls = 2; g.pull(a.lever)
             elseif a.pulls == 2 and t - a.tick >= 20 then a.pulls = 3; g.trigger(a.support) end
         end
     end
-    if t - a.tick < RESULT_TICKS and not (gone and a.killed) then return end
+    if not late and not (gone and (a.killed or a.other)) then return end
     a.done = t
-    if a.killed and gone then
+    if a.killed then
         a.result, d.misses = 'killed', 0
         d.killed = type(d.killed) == 'table' and d.killed or {}
-        table.insert(d.killed, {id = a.beast, name = a.name, tick = t})
+        table.insert(d.killed, {id = a.beast, name = a.name, tick = t, cause = a.cause})
         while #d.killed > KILLS_KEPT do table.remove(d.killed, 1) end
-    elseif gone then a.result, d.misses = 'missed', (d.misses or 0) + 1
-    else a.result = 'no fall' end
-    log(d, 'fall: ' .. a.result, {fell = a.fell, killed = a.killed, pulls = a.pulls, beast = a.beast})
+    elseif a.other then a.result = 'died otherwise'
+    else a.result, d.misses = gone and 'missed' or 'no fall', (d.misses or 0) + 1 end
+    log(d, 'fall: ' .. a.result, {fell = a.fell, killed = a.killed, cause = a.cause, pulls = a.pulls, beast = a.beast})
     g.say(('the ambush on %s: %s'):format(tostring(a.name or 'a great beast'), a.result), a.result ~= 'killed')
 end
 
@@ -459,6 +494,16 @@ function beat(S)
         return NEAR_BEAT
     end
     local a = d.armed
+    if not a and d.lidded then
+        -- its walls ordered: whoever is behind them let out, until they stand (or none is ordered) and nobody is
+        if try(g.halted) ~= false then return FAR_BEAT end
+        step(false, true)
+        d = GAME.load()
+        local w, open = look(d.site), 0
+        for _, c in ipairs(D().parts(d.site).lids) do if g.planned(c) then open = open + 1 end end
+        if w.ok and w.room == 0 and open == 0 or t - d.lidded >= LID_DAYS * DAY then d.lidded = nil; GAME.save(d) end
+        return d.lidded and FAR_BEAT or nil
+    end
     if not a then return nil end
     if t < a.renewed or t - a.renewed >= RENEW_TICKS then
         stand_down(d, 'the brain no longer asks for it')
@@ -470,10 +515,14 @@ function beat(S)
     S.near, S.held = w.near, nil
     if not w.ok then S.held = 'the units can\'t be read'; return NEAR_BEAT end
     local slow = not S.slow or t < S.slow or t - S.slow >= SLOW_EVERY
-    if (w.on or slow) and not as_armed(d, a) then
-        stand_down(d, 'its lever or its support is not the one that was armed')
-        GAME.save(d)
-        return nil
+    if w.on or slow then
+        local why, unread = spoilt(read, d.site)
+        if unread then S.held = why; return w.near and NEAR_BEAT or FAR_BEAT end
+        if why or not as_armed(d, a) then
+            stand_down(d, why and 'the ground round it is not whole: ' .. why or 'its lever or its support is not the one that was armed')
+            GAME.save(d)
+            return nil
+        end
     end
     if slow then S.slow = t end
     if w.on and w.folk > 0 then
@@ -509,12 +558,14 @@ end
 function watch_stop()
     local S = dfhack[WATCH_KEY]
     dfhack[WATCH_KEY] = nil
+    try(GAME.keep_off, nil)
     if type(S) == 'table' and S.timer and dfhack.timeout_active then pcall(dfhack.timeout_active, S.timer, nil) end
 end
 
 function resume()
     local d = GAME.load()
-    if d.armed or (d.fired and not d.fired.done) then watch_start() end
+    GAME.keep_off(type(d.site) == 'table' and shell(d.site) or nil)
+    if d.armed or d.lidded or (d.fired and not d.fired.done) then watch_start() end
 end
 
 -- == What others read ==
@@ -530,6 +581,7 @@ function report()
         return out
     end
     local s = d.site
+    try(GAME.keep_off, shell(s))
     out.stair, out.log = D().cell(s, 0, 0, LEVELS), {}
     for i = math.max(1, #(d.log or {}) - 5), #(d.log or {}) do table.insert(out.log, d.log[i]) end
     out.given_up = (d.misses or 0) >= MISSES_MAX or nil
@@ -540,7 +592,7 @@ function report()
     out.trapped = f.job.stage == 'open_lids' and (f.who.room or 0) > 0 or nil
     if d.fired then
         out.fired = {beast = d.fired.beast, name = d.fired.name, result = d.fired.result, fell_ticks = d.fired.fell,
-                     killed_ticks = d.fired.killed, pulls = d.fired.pulls}
+                     killed_ticks = d.fired.killed, cause = d.fired.cause, pulls = d.fired.pulls}
         if not d.fired.done then out.state = 'fired'; return out end
         if t - d.fired.done < CLEAN_AFTER then out.state = 'resting'; return out end
     end

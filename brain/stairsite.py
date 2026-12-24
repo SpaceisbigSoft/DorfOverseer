@@ -19,11 +19,13 @@ the fort's quirks and the ruler's charter. Pure: no game access.
 
 from __future__ import annotations
 
+import fort_seed
+
 __all__ = ["CONFIG", "WANT", "want", "ask_filter"]
 
 CONFIG = {
     "stairsite_on": True,       # False: the first fit beside the wagon, as before
-    "stairsite_seed": 0,        # 0: each founding draws its own; else forts with the same number choose alike
+    "stairsite_seed": 0,        # 0: the fort's own seed (brain/fort_seed.py); else forts with the same number choose alike
     "stairsite_rough": True,    # hillsides and woods judged as they are (0.109 u4); False: any slope or tree counts against
     "stairsite_nature": True,   # the volcano, river or cliff near the stair becomes part of the fort (brain/nature.py)
 }
@@ -104,6 +106,11 @@ def ask_filter(s, ctx, proposals, notes) -> None:
         ask = {"want": want(ctx.traits, quirks, ruler_charter.current(memory, cfg))}
         if cfg.get("stairsite_seed"):
             ask["seed"] = cfg["stairsite_seed"]
+        elif _d(getattr(memory, "culture", None)).get("seed"):
+            ask["seed"] = str(memory.culture["seed"])       # (a founding lost to a crash digs there again)
+            share = fort_seed.share(ask["seed"])
+            if share:
+                ask["share"] = share            # sisters begun together on one embark: none digs where another may
         for key in ("rough", "nature"):
             if cfg.get("stairsite_" + key, True) is False:
                 ask[key] = False
