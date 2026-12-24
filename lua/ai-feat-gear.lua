@@ -5,6 +5,7 @@ PART_VERSION = '0.108.1'
 --   gear_mode {on}                        the config's gear_on, told to the bridge
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
 --   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work
+--   orders_first {orders}                 (0.109) the same, asked by f_orders for any needed order (not the soldiers')
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
@@ -212,7 +213,7 @@ function gear_now(a)
     local ok, mine = pcall(function() return reqscript('ai-bridge').ai_orders().ids end)
     if not ok or type(mine) ~= 'table' then return {ok = false, error = 'the AI\'s orders can\'t be read'} end
     for _, id in ipairs(type(a.orders) == 'table' and a.orders or {}) do
-        if not whole(id) then return reject('gear_now needs orders: order ids') end
+        if not whole(id) then return reject((a.type or 'gear_now') .. ' needs orders: order ids') end
         if mine[tostring(whole(id))] then want[whole(id)], any = true, true end
     end
     if not any then return reject('none of these orders is the AI\'s') end
@@ -236,8 +237,8 @@ end
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_drill_zone = drill_zone, gear_now = gear_now},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now'},
+               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first'},
     halted_ok = {},
     sections = {},
     pulse = {},

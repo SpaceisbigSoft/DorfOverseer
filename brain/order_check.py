@@ -30,7 +30,7 @@ from digest import _d, _l
 from planner_core import GEAR_METALS, PLANNER_CONFIG, SHOP_ALIASES, TICKS_PER_DAY, _has_shop
 
 __all__ = ["order_feasible", "order_needs", "snapshot", "miss_key", "order_gate", "note_order_loop",
-           "approve_on_place", "hold_lifted", "approve_repeat", "ORDER_CHECK_EXEMPT"]
+           "approve_on_place", "twin_ahead", "hold_lifted", "approve_repeat", "ORDER_CHECK_EXEMPT"]
 
 # rules whose orders are not checked here: the fort's drink and food (their
 # rules pick the recipe by what can be brewed or cooked), a strange mood's
@@ -339,6 +339,22 @@ def miss_key(recipe, material=None) -> str:
     if not mat.startswith("INORGANIC:"):
         mat = ""
     return f"{recipe}|{mat}"
+
+
+def twin_ahead(orders, o: dict):
+    """(0.109) The AI's identical one-time order (recipe and material) this one waits behind, or None.
+    DF puts one job of a kind at a bench: of two orders alike only the first has a job, the other none
+    until that one is done (188 saved states of the six forts: 60 such sets, never two with a job). It was called stuck at 14 days, cancelled, and its recipe held up to 56 days as "no
+    free workshop, or no material" (mechanisms, beds, buckets, barrels, bins)."""
+    def one(x):
+        return (isinstance(x, dict) and x.get("by_ai") and x.get("recipe") and not x.get("repeats")
+                and x.get("active") and x.get("validated") is not False)
+    if not one(o) or _int(_d(o.get("jobs")).get("n")):
+        return None
+    key = miss_key(o["recipe"], o.get("material"))
+    return next((x for x in _l(orders) if x is not o and one(x) and x.get("id") != o.get("id")
+                 and (_int(_d(x.get("jobs")).get("n")) or 0) > 0
+                 and miss_key(x["recipe"], x.get("material")) == key), None)
 
 
 def _book(memory) -> dict:
