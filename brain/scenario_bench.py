@@ -17,6 +17,8 @@ a marked copy of a save and writes a verdict.
     python brain\scenario_bench.py batch --scenarios all --minutes 90 --slot-dir ... --game-dir ... --save ... --out-dir ...
         no scenario is started that by its estimate (see list) would end after 90 real
         minutes: it is told as skipped, and a shorter one after it may still fit
+    python brain\scenario_bench.py firsts --slot-dir ... --game-dir ... --save "autosave 3" --out-dir ...
+        the built features never seen working in a game (brain/scenario_firsts.py; not in `all`)
     python brain\scenario_bench.py compare "D:\old\1-grow.json" "D:\new\1-grow.json" [--out "D:\results\compare.json"]
         two results' numbers side by side (two versions on the same save)
         with ruler_off.json and ruler_scripted.json (or ruler_live.json): the pair, and what was lost with the ruler
@@ -70,6 +72,7 @@ ROOT = HERE.parent
 THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
+import scenario_firsts  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
 import scenario_times  # noqa: E402
@@ -383,8 +386,15 @@ class Slot:
     def ruler(self) -> dict:
         return scenario_ruler.read(self.rundir, self.journal())
 
+    def first(self) -> dict:
+        return scenario_firsts.read(self.rundir)
+
+    def first_bundle(self) -> dict:
+        return scenario_firsts.bundle(self.rundir, SCENARIOS[self.scenario]["rule"]["feature"], self.journal())
+
     def start_ai(self) -> None:
         self.ruler_settings()
+        scenario_firsts.write_settings(self.rundir, self.scenario)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
         if SCENARIOS[self.scenario].get("config"):            # (0.109) for this run's overseer alone (_overseer)
             write_json(self.rundir / RUN_CONFIG, SCENARIOS[self.scenario]["config"])
@@ -498,7 +508,7 @@ class Play:
         self.good_at = self.good_at if self.good_at is not None else now
         f = None
         try:
-            f = self.slot.ask("watch", units=list(units))
+            f = self.slot.ask("watch", units=list(units), **self.sc.get("ask", {}))
             if f.get("ok") is not True or abs_tick(f) is None:
                 self.last_error, f = f.get("error") or "no date", None
         except Exception as e:  # noqa: BLE001  (no answer: a save, a slow frame)
@@ -613,6 +623,8 @@ class Play:
             out.update(scenario_rules.from_journal(kind, self.slot.journal(), self.track.staged))
         if kind in scenario_ruler.KINDS and self.track.day() >= self.days:      # (whole logs: read once, at the end)
             out["ruler"] = self.slot.ruler()
+        if kind in scenario_firsts.KINDS:
+            out["first"] = self.slot.first()
         return out
 
     def verdict(self):
@@ -717,6 +729,12 @@ class Play:
             if self.second is not None:
                 t = self.second
                 out["second"] = {"staged": t.staged_reply, "chain": t.chain(), "timeline": t.timeline}
+            if self.sc["rule"]["kind"] in scenario_firsts.KINDS:      # (0.109) the rows once, and what a fail is read by
+                (out.get("ai") or {}).pop("first", None)
+                try:
+                    out["first"] = {"feature": self.sc["rule"]["feature"], "bundle": s.first_bundle()}
+                except Exception as e:  # noqa: BLE001
+                    out.setdefault("trouble", []).append(f"the evidence bundle: {type(e).__name__}: {e}")
             out.update(per_head=tr.more.now or None, per_head_low=tr.more.low or None)
             try:
                 import scenario_health
@@ -840,6 +858,24 @@ def cmd_list(a) -> int:
     return 0
 
 
+def cmd_firsts(a) -> int:
+    """(0.109) The features never seen working, each on the save it needs (brain/scenario_firsts.py)."""
+    rows = scenario_firsts.old_saves(a.game_dir)
+    if a.saves:
+        print(scenario_firsts.saves_text(rows))
+        return 0
+    if not (a.slot_dir and a.save and a.out_dir):
+        say("firsts needs --slot-dir, --save and --out-dir (or --saves alone: which old saves there are)")
+        return 3
+    late = a.late_save or scenario_firsts.pick_late(rows)
+    a.saves_of = scenario_firsts.saves_for(scenario_firsts.GROUP, a.save, late)
+    if late:
+        say(f"The late fort's save: {late}" + ("" if a.late_save else " (another: --late-save; the list: --saves)"))
+    else:
+        say("No late fort's save was found (--late-save PATH): only what the early one can show is played")
+    return one_slot(a, [n for n in scenario_firsts.GROUP if n in a.saves_of], subprocess.Popen)
+
+
 def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = False) -> list[str]:
     """The command line of one run in slot `s` ({"slot_dir", "game_dir", "save"})."""
     cmd = [sys.executable, "-u", str(THIS), "run", "--scenario", scenario, "--slot-dir", s["slot_dir"],
@@ -861,7 +897,8 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     """The scenarios one after another in one slot; a void or a fail stops nothing."""
     s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
     out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
-    why = bad_out(out_dir / "batch.json", a.game_dir, a.save)
+    saves_of = getattr(a, "saves_of", None) or {}                # (0.109) a scenario's own save
+    why = next((w for x in {a.save, *saves_of.values()} if (w := bad_out(out_dir / "batch.json", a.game_dir, x))), None)
     if why:
         say(f"--out-dir {a.out_dir}: refused: {why}")
         return 3
@@ -883,6 +920,7 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
                     continue
             out = out_dir / f"{i + 1}-{name}.json"
             say(f"--- {i + 1} of {len(names)}: {name}")
+            s = {**s, "save": saves_of.get(name, a.save)}
             try:
                 stop.wait(popen(run_cmd(name, s, out, a.days, args, getattr(a, "spend_tokens", False))))
             except OSError as e:
@@ -903,7 +941,8 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     names = [n for part in getattr(a, "scenarios", None) or [] for n in re.split(r"[,;\s]+", part) if n]
     if names:
         if names == ["all"]:
-            names = [n for n in SCENARIOS if not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False)]
+            names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
+                     and not scenario_firsts.grouped(n)]                 # (they need saves of their own: `firsts`)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
@@ -1002,6 +1041,7 @@ def _overseer(argv: list[str]) -> int:
     ruler settings, laid over config.json's in this process."""
     from dfhack import logs_dir
     scenario_ruler.install(logs_dir(), THIS)
+    scenario_firsts.install(logs_dir())
     import backup
     backup.maybe = lambda *a, **k: None
     import overseer
@@ -1029,6 +1069,16 @@ def main(argv=None) -> int:
     raw = argparse.RawDescriptionHelpFormatter
     ap = argparse.ArgumentParser(prog="scenario_bench.py", formatter_class=raw, description=__doc__)
     sub = ap.add_subparsers(dest="cmd", required=True)
+    fi = sub.add_parser("firsts", help="the built features never seen working in a game, one after another in one slot",
+                        formatter_class=raw, description=scenario_firsts.__doc__)
+    fi.add_argument("--slot-dir")
+    fi.add_argument("--game-dir", required=True)
+    fi.add_argument("--save", help="the early fort: the slot's own save")
+    fi.add_argument("--late-save", help="a full path: a fort with 90 dwarves or so (else the best found under old-saves)")
+    fi.add_argument("--out-dir")
+    fi.add_argument("--minutes", type=float, default=90, help="start none that would end after this many real minutes (90)")
+    fi.add_argument("--saves", action="store_true", help="only list the old saves it could use")
+    fi.set_defaults(args=None, days=0)
     li = sub.add_parser("list", help="the scenarios, each with the real minutes it takes")
     li.add_argument("--results", help="a folder of results whose times count too (else: this slot's own past runs)")
     cmp_ = sub.add_parser("compare", help="the numbers of two results side by side")
@@ -1073,7 +1123,7 @@ def main(argv=None) -> int:
         say(f"--args: {e}")
         return 3
     return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch, "clean": cmd_clean,
-            "compare": cmd_compare}[a.cmd](a)
+            "compare": cmd_compare, "firsts": cmd_firsts}[a.cmd](a)
 
 
 if __name__ == "__main__":
