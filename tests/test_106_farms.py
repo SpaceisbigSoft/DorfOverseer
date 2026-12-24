@@ -29,7 +29,7 @@ FIX = json.loads((ROOT / "tests/fixtures/f106/farms.json").read_text(encoding="u
 DAY = 1200
 
 WORLD = r"""
-local H, farms_src, feat_src = ...
+local H, farms_src, feat_src, donow = ...
 local strict = H.strict
 local W = {seeds = {}, site = {}, ground = {}, removed = 0, assigned = {}, danger = {}, spots = 0, halted = false}
 local env = setmetatable({}, {__index = _G})
@@ -76,6 +76,7 @@ function df_now() return env.df.global.cur_year * 403200 + env.df.global.cur_yea
 env.reqscript = function(n)
   if n == 'ai-util' then return U end
   if n == 'ai-feat-farms' then return env.feat end
+  if n == 'ai-feat-donow' then return donow end
   if n == 'ai-builder' then return env end
   if n == 'ai-status' then return {is_halted = function() return W.halted end} end
   if n == 'ai-mood-help' then return {shelter_burrow = function() return {id = 1} end} end
@@ -178,11 +179,12 @@ return W
 
 def world():
     from strict_fakes import install
+    from lua_modules_util import donow
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
     src = [(ROOT / "lua" / f).read_text(encoding="utf-8") for f in ("ai-builder-farms.lua", "ai-feat-farms.lua")]
-    return lua, lua.execute(WORLD, H, *src)
+    return lua, lua.execute(WORLD, H, *src, donow(lua))
 
 
 def seq(t):

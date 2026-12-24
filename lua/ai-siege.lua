@@ -890,7 +890,9 @@ function place_mood_shop(kind, dry_run)
     if out.ok and not dry_run and out.at then
         pcall(function()
             local b = dfhack.buildings.findAtTile(xyz2pos(out.at.x, out.at.y, out.at.z))
-            for _, j in ipairs(b and b.jobs or {}) do j.flags.do_now = true; out.do_now = true end
+            local jobs = {}
+            for _, j in ipairs(b and b.jobs or {}) do table.insert(jobs, j) end
+            out.do_now = #jobs > 0 and reqscript('ai-feat-donow').want('shops', jobs).first > 0 or nil
         end)
     end
     out.kind = kind

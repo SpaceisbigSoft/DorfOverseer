@@ -27,7 +27,7 @@ import test_1072_army as TA  # noqa: E402
 import test_item22_recreation as TR  # noqa: E402
 import test_trade as TT  # noqa: E402
 harness.finish = finish
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import donow, module_src  # noqa: E402
 from digest import normalize  # noqa: E402
 from planner import Memory, PLANNER_CONFIG  # noqa: E402
 from planner_core import _traits  # noqa: E402
@@ -193,7 +193,7 @@ def _():
 
 
 GEAR_NOW = r"""
-local src = ...
+local src, donow = ...
 local worked = {}
 local function job(o, f) return {order_id = o, flags = f or {}} end
 local jobs = {job(110), job(98), job(110, {suspend = true}), job(110), job(7)}
@@ -203,7 +203,7 @@ for i = #jobs, 1, -1 do link = {item = jobs[i], next = link} end
 local env = setmetatable({}, {__index = _G})
 env.df = {global = {world = {jobs = {list = {next = link}}}}}
 env.dfhack = {job = {getWorker = function(j) return worked[j] end}}
-env.reqscript = function() return {ai_orders = function() return {ids = {['110'] = true, ['98'] = true}} end} end
+env.reqscript = function(n) if n == 'ai-feat-donow' then return donow end return {ai_orders = function() return {ids = {['110'] = true, ['98'] = true}} end} end
 assert(load(src, 'ai-feat-gear', 't', env))()
 local act = env.FEATURE.actions.gear_now
 assert(act({orders = {7}}).rejected and act({}).rejected, 'never an order of the player')
@@ -218,7 +218,8 @@ return 'ok'
 @test("lua: gear_now sets DF's do-now on the waiting jobs of the AI's own orders alone")
 def _():
     need_lua()
-    assert rt().execute(GEAR_NOW, module_src("ai-feat-gear.lua")) == "ok"
+    lua = rt()
+    assert lua.execute(GEAR_NOW, module_src("ai-feat-gear.lua"), donow(lua)) == "ok"
 
 
 # --- the recreation burrow --------------------------------------------------------------------------

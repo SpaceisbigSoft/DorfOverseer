@@ -1,0 +1,283 @@
+--@module = true
+PART_VERSION = '0.108.1'
+-- ai-feat-donow (0.109): the one place that sets DF's "do now" on a job (job.flags.do_now, DO_ME_NOW).
+--
+-- The flag is one bit, no rank: DF gives such a job out before those without it, and DFHack's
+-- `prioritize` warns that with too many of them every other job is left lying, the very thing the
+-- flag is for. Seven rules set it, each with its own count or none, and nobody ever took it off:
+-- in a fort of 11 all the brews, three cells, the axes and two orders could be "first" at once.
+-- So a rule asks here, want(class, jobs), and here is kept:
+--
+--   a ledger   job id -> its class, when asked, until when; in the save, as the flags are
+--   a ceiling  half the dwarves who can take work for what keeps the fort alive (rank 1-4), a
+--              quarter for the rest, those included; asked beyond it waits its turn
+--   an order   CLASSES' ranks; one marked STALE_DAYS that nobody took goes behind all that aren't
+--   an end     the job gone, its class's reason gone (`still`), no longer among those asked for
+--              (`whole`), or its lease run out: the flag comes off. The rule asks again if it must
+--
+-- A flag the player (or DFHack) set is never counted, taken off or put back. A dig level's
+-- priority (prioritize_dig, d1..d7) is not this flag: it orders the miners' tiles among themselves.
+--
+--   section do_now       {on, waiting, cap, cap_rest, workers, classes = {class = {on, waiting}}, others, off}
+--   action donow_mode    {on}: the config's orders_donow_on. Off: as before, every flag asked for is set
+-- `ensure` settles it every DOG_FRAMES (ai-bridge-features), so no bridge call is needed for an end.
+
+KEY = 'ai-overseer/do-now'
+DAY = 1200
+CLASSES = {                       -- rank: 1 first; days: the lease from the last time it was asked for
+    water   = {rank = 1, days = 3},      -- the brews while drink is short
+    cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
+    gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
+    weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
+    moods   = {rank = 5, days = 7},      -- what a strange mood waits for
+    shops   = {rank = 5, days = 14},     -- a workshop for the moods
+    dead    = {rank = 6, days = 14},     -- a memorial's slab
+    orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
+}
+VITAL = 4                         -- ranks up to this one may take the whole ceiling
+VITAL_MAX, REST_MAX = 20, 10
+WORKERS_UNREAD = 8
+STALE_DAYS = 3
+AGAIN_TICKS = 600                 -- one taken off for another isn't put back sooner (never for the vital)
+
+local U = reqscript('ai-util')
+
+local function reject(why) return {ok = false, rejected = true, error = why} end
+
+-- --- what is asked of the game (tests replace these) ---------------------------------
+GAME = GAME or {}
+GAME.tick = function() return U.abs_tick() end
+GAME.halted = function() return reqscript('ai-status').is_halted() == true end
+GAME.worker = function(j) return dfhack.job.getWorker(j) end
+-- every job of the fort by its id
+GAME.jobs = function()
+    local by, link = {}, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        if j then by[tostring(j.id)] = j end
+        link = link.next
+    end
+    return by
+end
+-- the grown, sane, unhurt dwarves of no squad: who can take a job
+GAME.workers = function()
+    local n = 0
+    for _, u in ipairs(U.citizens(true)) do
+        local ok, can = pcall(function()
+            return dfhack.units.isAdult(u) and u.mood == -1 and u.military.squad_id == -1
+                and not u.flags1.caged and not u.flags1.chained
+                and not (u.health and u.health.flags.needs_healthcare)
+        end)
+        if not ok or can then n = n + 1 end
+    end
+    return n
+end
+GAME.moody = function()
+    for _, u in ipairs(U.citizens(true, true)) do
+        if u.mood >= 0 and u.mood <= df.mood_type.Fell then return true end
+    end
+    return false
+end
+
+-- a class's reason that can be read here: false when it has passed (an error, nil: it stands)
+STILL = {moods = function() return GAME.moody() end}
+
+-- --- the ledger ----------------------------------------------------------------------
+
+local function load_state()
+    local d = U.site_get(KEY, {})
+    d = type(d) == 'table' and d or {}
+    d.jobs = type(d.jobs) == 'table' and d.jobs or {}
+    return d
+end
+
+local function empty(d) return next(d.jobs) == nil end
+
+local function rank(e) return (CLASSES[e.c] or CLASSES.orders).rank end
+
+-- {the vital's ceiling, the rest's}, from the workers counted at most once a day (sooner when half are gone)
+local function ceilings(d, t)
+    local ok, n = pcall(GAME.workers)
+    n = ok and tonumber(n) or d.workers or WORKERS_UNREAD
+    if not d.workers or not d.counted or t < d.counted or t - d.counted >= DAY or n * 2 <= d.workers then
+        d.workers, d.counted = n, t
+    end
+    local function part(k, most) return math.max(1, math.min(most, math.ceil(d.workers / k))) end
+    return part(2, VITAL_MAX), part(4, REST_MAX)
+end
+
+OFF = OFF or {}                   -- why -> how many flags came off, since the script was loaded
+OTHERS = OTHERS or nil            -- flags in the fort that are not ours, at the last look
+
+-- The flags as the ledger says. by: job id -> job, or nil (read here). Returns false when the
+-- jobs can't be read or the record not saved: then nothing new is marked.
+local function settle_state(d, t, extra)
+    local okj, by = pcall(GAME.jobs)
+    if not okj then return false end
+    for id, j in pairs(extra or {}) do by[id] = by[id] or j end
+    local halted = select(2, pcall(GAME.halted)) == true
+    local passed, take_off, rows = {}, {}, {}
+    local function drop(id, e, why)
+        if e.on and by[id] then take_off[id] = why end
+        d.jobs[id] = nil
+    end
+    for _, id in ipairs((function() local l = {} for id in pairs(d.jobs) do table.insert(l, id) end return l end)()) do
+        local e, j = d.jobs[id], by[id]
+        if passed[e.c] == nil then
+            local ok, v = pcall(STILL[e.c] or function() return true end)
+            passed[e.c] = ok and v == false
+        end
+        if not j then drop(id, e)
+        elseif halted then drop(id, e, 'halted')
+        elseif passed[e.c] then drop(id, e, 'reason passed')
+        elseif t >= e.till or t < e.at then drop(id, e, 'lease over')
+        else
+            if e.on and not j.flags.do_now then e.on, e.hands = nil, true end   -- (the player took it off: his word)
+            local okw, w = pcall(GAME.worker, j)
+            local worked = okw and w ~= nil and w ~= false
+            if worked then e.stale, e.since = nil, e.on and t or nil
+            elseif e.on and t - (e.since or t) >= STALE_DAYS * DAY then e.stale = true end
+            if not e.hands and not j.flags.suspend then
+                table.insert(rows, {id = id, e = e, n = tonumber(id) or 0, r = rank(e)})
+            elseif e.on then e.on, e.since = nil, nil; take_off[id] = 'suspended' end
+        end
+    end
+    table.sort(rows, function(a, b)
+        local x, y = a.e, b.e
+        if (x.stale or false) ~= (y.stale or false) then return not x.stale end
+        if a.r ~= b.r then return a.r < b.r end
+        if (x.on or false) ~= (y.on or false) then return x.on == true end
+        if (x.o or 0) ~= (y.o or 0) then return (x.o or 0) < (y.o or 0) end
+        return a.n < b.n
+    end)
+    local n, put_on = 0, {}
+    if #rows > 0 then
+        local vital, rest = ceilings(d, t)
+        for _, w in ipairs(rows) do
+            local e = w.e
+            local room = n < (w.r <= VITAL and vital or rest)
+            if room and not e.on and w.r > VITAL and e.off_at and t - e.off_at < AGAIN_TICKS then room = false end
+            if room then
+                n = n + 1
+                if not e.on then e.on, e.since, put_on[w.id] = true, t, e end
+            elseif e.on then
+                e.on, e.since, e.off_at = nil, nil, t
+                take_off[w.id] = 'others first'
+            end
+        end
+    end
+    if U.site_put(KEY, d) == false then return false end      -- (no record, no change: tried again at the next look)
+    for id, why in pairs(take_off) do
+        by[id].flags.do_now = false
+        OFF[why] = (OFF[why] or 0) + 1
+    end
+    for id in pairs(put_on) do by[id].flags.do_now = true end
+    OTHERS = 0
+    for id, j in pairs(by) do
+        if j.flags and j.flags.do_now and not (d.jobs[id] and d.jobs[id].on) then OTHERS = OTHERS + 1 end
+    end
+    return true
+end
+
+-- The ledger looked over: ends found, waiting ones moved up. Safe at any time.
+function settle()
+    local d = load_state()
+    if empty(d) then return true end
+    return settle_state(d, GAME.tick())
+end
+
+-- These jobs before other work, for `class`, the most pressing first in the list.
+-- o.whole: they are all the class wants now (any other of it comes off); o.dry: nothing is changed.
+-- {first = marked now (dry: to be asked for), waiting = asked for and waiting its turn, already}
+function want(class, jobs, o)
+    local C = CLASSES[class] or error('ai-feat-donow: no class ' .. tostring(class))
+    o = o or {}
+    local d, t = load_state(), GAME.tick()
+    local out, fresh, extra, named = {first = 0, waiting = 0, already = 0}, {}, {}, {}
+    for i, j in ipairs(jobs) do
+        local id = j.id ~= nil and tostring(j.id) or nil
+        local e = id and d.jobs[id]
+        if e then
+            named[id] = true
+            out.already = out.already + 1
+            if C.rank < rank(e) then e.c = class end
+            if e.c == class then e.till, e.o = math.max(e.till, t + C.days * DAY), i end
+        elseif j.flags.do_now then out.already = out.already + 1          -- (the player's own, or DFHack's)
+        elseif d.off or not id then
+            out.first = out.first + 1
+            if not o.dry then j.flags.do_now = true end
+        else
+            named[id], extra[id] = true, j
+            table.insert(fresh, id)
+            d.jobs[id] = {c = class, at = t, till = t + C.days * DAY, o = i}
+        end
+    end
+    if o.dry then out.first = out.first + #fresh return out end
+    local over = false
+    if o.whole then
+        for id, e in pairs(d.jobs) do
+            if e.c == class and not named[id] then e.till, over = t, true end
+        end
+    end
+    if not over and #fresh == 0 and next(named) == nil then return out end
+    if not settle_state(d, t, extra) then return out end
+    for _, id in ipairs(fresh) do
+        local e = d.jobs[id]
+        if e and e.on then out.first = out.first + 1 else out.waiting = out.waiting + 1 end
+    end
+    return out
+end
+
+-- The pull a dwarf is to make at this lever (a gate's), before other work.
+function lever(id)
+    local lv, jobs = df.building.find(id), {}
+    for _, j in ipairs(lv and lv.jobs or {}) do
+        if j.job_type == df.job_type.PullLever then table.insert(jobs, j) end
+    end
+    return want('gates', jobs)
+end
+
+-- {job id = true}: asked for, marked or waiting its turn (a report's "first": not to be asked again)
+function held()
+    local out = {}
+    for id in pairs(load_state().jobs) do out[id] = true end
+    return out
+end
+
+function report()
+    local d = load_state()
+    local out = {mode = not d.off, on = 0, waiting = 0, classes = {}, off = next(OFF) and OFF or nil}
+    for _, e in pairs(d.jobs) do
+        local c = out.classes[e.c] or {on = 0, waiting = 0}
+        out.classes[e.c] = c
+        local k = e.on and 'on' or 'waiting'
+        c[k], out[k] = c[k] + 1, out[k] + 1
+    end
+    if not empty(d) then
+        out.workers, out.others = d.workers, OTHERS
+        out.cap, out.cap_rest = ceilings(d, GAME.tick())
+    end
+    return out
+end
+
+-- the config's orders_donow_on. Off: ours come off first, so none is left that nobody keeps
+function mode(a)
+    if type(a.on) ~= 'boolean' then return reject('donow_mode needs on: true or false') end
+    local d = load_state()
+    if (not d.off) == a.on then return reject('the bridge is set so already') end
+    if a.dry_run then return {ok = true, dry_run = true, on = a.on} end
+    for _, e in pairs(d.jobs) do e.till = 0 end
+    d.off = not a.on or nil
+    if not settle_state(d, GAME.tick()) then return {ok = false, error = 'the jobs could not be read, or the setting not saved'} end
+    return {ok = true, on = a.on}
+end
+
+FEATURE = {
+    name = 'donow',
+    actions = {donow_mode = mode},
+    dry_ok = {'donow_mode'},
+    halted_ok = {},
+    sections = {do_now = function() return report() end},
+    pulse = {},
+    ensure = settle,
+}

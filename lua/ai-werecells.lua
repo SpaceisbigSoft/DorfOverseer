@@ -779,21 +779,27 @@ function miners_back(all)
     Ut.site_put(MINERS_KEY, {ids = {}})
 end
 
--- (0.109) The dig and wall jobs on these tiles ({'x,y,z' = true}) set to "do now" (DF's DO_ME_NOW, as
+-- (0.109) The dig and wall jobs on these tiles ({'x,y,z' = n}) set to "do now" (DF's DO_ME_NOW, as
 -- DFHack's prioritize does), so they go before the hauling and smelting that keep everybody busy: a wall
 -- is any dwarf's work, which the miners kept to digging don't help. How many wait, how many are worked on.
+-- (0.109) at's numbers: the most pressing first (ai-feat-donow marks as many as there is room for, and
+-- takes the flag off those no longer among them).
 function jobs_first(at)
-    local wait, worked, link = 0, 0, df.global.world.jobs.list.next
+    local wait, worked, rows, link = 0, 0, {}, next(at) and df.global.world.jobs.list.next or nil
     while link do
         local j = link.item
         link = link.next
         if j and (j.job_type == df.job_type.Dig or j.job_type == df.job_type.ConstructBuilding)
                 and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
-            if not j.flags.do_now then j.flags.do_now = true end
+            table.insert(rows, {j = j, o = at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z], n = #rows})
             local ok, w = pcall(dfhack.job.getWorker, j)
             if ok and w then worked = worked + 1 else wait = wait + 1 end
         end
     end
+    table.sort(rows, function(a, b) if a.o ~= b.o then return a.o < b.o end return a.n < b.n end)
+    local jobs = {}
+    for i, r in ipairs(rows) do jobs[i] = r.j end
+    reqscript('ai-feat-donow').want('cells', jobs, {whole = true})
     return wait, worked
 end
 
@@ -815,11 +821,11 @@ function hurry(vaults, n, t, late)
     end)
     for i = 1, math.min(#rows, n) do
         local v = rows[i].v
-        at[v.door.x .. ',' .. v.door.y .. ',' .. v.z] = true
-        at[v.x .. ',' .. v.y .. ',' .. v.z] = true
+        at[v.door.x .. ',' .. v.door.y .. ',' .. v.z] = i
+        at[v.x .. ',' .. v.y .. ',' .. v.z] = i
     end
+    local wait, worked = jobs_first(at)          -- (none: those marked before come off)
     if next(at) == nil then return nil end
-    local wait, worked = jobs_first(at)
     return {wait = wait, worked = worked}
 end
 

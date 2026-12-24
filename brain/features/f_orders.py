@@ -14,6 +14,9 @@ bench three of the four orders gear_now had hurried were made (two within about 
 - At most `orders_first_max` such jobs at a time, one a bench, or everything would be first. An order
   hurried `orders_first_tries` times that still made nothing lacks something else: left to the
   stuck rules. Nothing under the alarm or with an enemy in reach (gear_now's hour).
+- Every rule's "do now" goes through one ledger in the bridge (lua/ai-feat-donow.lua): a ceiling from
+  the dwarves who can work, water, cells, gates and weapons before the rest, and an end to each.
+  `orders_donow_on` False: every flag a rule asks for is set and stays, as before.
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ CONFIG = {
     "orders_first_tries": 3,        # hurried so often and nothing made: not a matter of hands
     "orders_first_again_days": 3,   # the same order again after this (DF dropped the job and made a new one)
     "orders_first_cooldown_ticks": 1200,
+    "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
 }
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
 LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue")
@@ -109,6 +113,14 @@ def first_rule(s, ctx, proposals, notes) -> None:
                                   + ": it goes before other work", 3))
 
 
+def ledger_rule(s, ctx, proposals, notes) -> None:
+    """The bridge's ledger of "do now" jobs follows the switch."""
+    have, want = _d(s.get("do_now")).get("mode"), ctx.cfg.get("orders_donow_on") is not False
+    if isinstance(have, bool) and have != want:
+        proposals.append(Proposal("donow_mode", {"type": "donow_mode", "on": want},
+                                  "the bridge's count of jobs done before others follows the setting orders_donow_on", 5))
+
+
 def record(action: dict, reply: dict, memory, now: int) -> None:
     if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
         return
@@ -121,10 +133,12 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
 FEATURE = {
     "name": "orders",
     "config": CONFIG,
-    "rules": [("works", first_rule)],
-    "classes": {RULE: "survival"},
-    "words": {"orders_first": "a needed job that stood at its bench goes first"},
-    "themes": {RULE: "the work orders kept moving"},
+    "rules": [("works", first_rule), ("late", ledger_rule)],
+    "classes": {RULE: "survival", "donow_mode": "survival"},
+    "sections": {"do_now": {}},
+    "words": {"orders_first": "a needed job that stood at its bench goes first",
+              "donow_mode": "how jobs done before others are counted"},
+    "themes": {RULE: "the work orders kept moving", "donow_mode": "the work orders kept moving"},
     "limit_exempt": [RULE],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,
 }

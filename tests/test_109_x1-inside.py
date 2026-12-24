@@ -20,6 +20,7 @@ import planner_military_weres as PW  # noqa: E402
 import test_106_weres as W6  # noqa: E402
 from features import f_safety as F  # noqa: E402
 from planner_core import PLANNER_CONFIG, Proposal  # noqa: E402
+from lua_modules_util import donow  # noqa: E402
 from test_1071_bench import lua_world  # noqa: E402
 from test_109_berserk import MAD, MIL, POT, World, need  # noqa: E402
 
@@ -149,7 +150,8 @@ BUSY = """
         local last = head
         for _, j in ipairs(G.jobs) do
             j.flags = j.flags or {do_now = false}
-            last.next = {item = {src = j, job_type = j.what == 'dig' and 1 or 2, pos = {x = j.x, y = j.y, z = j.z}, flags = j.flags}}
+            if not j.id then G.last_id = (G.last_id or 0) + 1; j.id = G.last_id end
+            last.next = {item = {id = j.id, src = j, job_type = j.what == 'dig' and 1 or 2, pos = {x = j.x, y = j.y, z = j.z}, flags = j.flags}}
             last = last.next
         end
         return head
@@ -162,6 +164,12 @@ PUSH = "for _, j in ipairs(G.jobs) do if j.flags and j.flags.do_now and j.at > 1
 def busy(first=None):
     w = W6.World()
     w.x(BUSY)
+    d = donow(w.lua)                               # the real ledger, 8 workers: four at once
+    w.x('''local D = a; local rq = E.reqscript
+        D.GAME.tick = function() return E.F.GAME.tick() end
+        D.GAME.jobs = function() local by, l = {}, E.df.global.world.jobs.list.next
+            while l do by[tostring(l.item.id)] = l.item; l = l.next end return by end
+        E.W.reqscript = function(n) if n == 'ai-feat-donow' then return D end return rq(n) end''', d)
     if first is not None:
         w.F.act_watch(w.lua.table_from({"on": True, "dig_first": first}))
     w.start(0, STAGED)
@@ -179,7 +187,7 @@ def _():
     w.run(29984, each)                             # the change of 23 Dec
     assert [w.held(i) for i in (1, 2, 3)] == [True] * 3, w.log()      # (old code: nobody)
     assert w.ready() >= 3
-    assert 0 < max(seen) <= 8, seen                # two tiles each for the four wanted, no more
+    assert 0 < max(seen) <= 4, seen                # half of eight workers, no more
     r = w.F.report()
     assert r.jobs is None or r.jobs.wait == 0
 
@@ -192,7 +200,7 @@ def _():
     jobs = w.x("local o = {} for _, j in ipairs(G.jobs) do table.insert(o, tostring(j.x) .. ',' .. tostring(j.y) .. '=' .. tostring(j.flags and j.flags.do_now)) end return table.concat(o, ' ')")
     assert "20,50=false" in jobs, jobs
     vs = list(w.state().vaults.values())
-    assert len(vs) == 8 and jobs.count("=true") == 16, jobs          # the four late, then the four begun for them
+    assert len(vs) == 8 and jobs.count("=true") == 4, jobs           # (16 before the ledger: more than the fort has hands)
     assert w.F.report().jobs.wait == 8
     w, each, seen = busy(first=False)
     w.run(29984, each)

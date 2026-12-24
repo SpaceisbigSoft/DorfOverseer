@@ -260,7 +260,7 @@ def _():
     cat = (LUA / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
     assert "    place_mood_shop = function(a)" in cat and "'place_mood_shop'," in cat
     sg = (LUA / "ai-siege.lua").read_text(encoding="utf-8")
-    assert "function place_mood_shop(kind, dry_run)" in sg and "do_now = true" in sg
+    assert "function place_mood_shop(kind, dry_run)" in sg and "want('shops', jobs)" in sg
     import overseer
     import hold_classes
     assert "place_mood_shop" in overseer.SHORT_WORDS

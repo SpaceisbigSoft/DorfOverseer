@@ -4,7 +4,7 @@ PART_VERSION = '0.108.1'
 --   gear_tools {jobs}                      soldiers off the miners', woodcutters' and hunters' work
 --   gear_mode {on}                        the config's gear_on, told to the bridge
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
---   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work
+--   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work (ai-feat-donow's ledger)
 --   orders_first {orders}                 (0.109) the same, asked by f_orders for any needed order (not the soldiers')
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
@@ -217,21 +217,19 @@ function gear_now(a)
         if mine[tostring(whole(id))] then want[whole(id)], any = true, true end
     end
     if not any then return reject('none of these orders is the AI\'s') end
-    local first, already = 0, 0
+    local jobs = {}
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
         if j and want[j.order_id] and not j.flags.suspend and not dfhack.job.getWorker(j) then
-            if j.flags.do_now then already = already + 1
-            else
-                first = first + 1
-                if not a.dry_run then j.flags.do_now = true end
-            end
+            table.insert(jobs, j)
         end
         link = link.next
     end
-    if first == 0 then return reject('nothing to hurry: no job of these orders waits for a worker') end
-    return {ok = true, dry_run = a.dry_run or nil, first = first, already = already}
+    local r = reqscript('ai-feat-donow').want(a.type == 'orders_first' and 'orders' or 'weapons', jobs, {dry = a.dry_run == true})
+    if r.first + r.waiting == 0 then return reject('nothing to hurry: no job of these orders waits for a worker') end
+    return {ok = true, dry_run = a.dry_run or nil, first = r.first, already = r.already,
+            waiting = r.waiting > 0 and r.waiting or nil}
 end
 
 FEATURE = {
