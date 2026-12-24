@@ -106,8 +106,9 @@ function site_fault(read, forbid, s)
 end
 
 -- The nearest place APART_MIN..APART_MAX tiles from an entrance and no nearer to any other.
--- anchors {{x, y, z}}; usable(p): may this ground tile be the stair (its walk area, a zone, the edge).
-function plan_site(read, forbid, anchors, usable, clock)
+-- anchors {{x, y, z}}; usable(p): may this ground tile be the stair (its walk area, a zone, the edge);
+-- fault: another pit's own site_fault (ai-ambush).
+function plan_site(read, forbid, anchors, usable, clock, fault)
     if #anchors == 0 then return nil, 'no surface entrance is mapped' end
     clock = clock or os.clock
     local stop, memo = clock() + SEARCH_SECONDS, {}
@@ -131,7 +132,7 @@ function plan_site(read, forbid, anchors, usable, clock)
                         if far and not ground_fault(R(s.x, s.y, s.z)) and usable(s) then
                             for _, d in ipairs(DIRS) do
                                 local site = {x = s.x, y = s.y, z = s.z, dx = d[1], dy = d[2]}
-                                local why = site_fault(R, forbid, site)
+                                local why = (fault or site_fault)(R, forbid, site)
                                 if not why then return site end
                                 last = why
                             end
