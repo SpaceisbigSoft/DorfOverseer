@@ -272,6 +272,7 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
+    'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
     'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
     'ai-bait', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)

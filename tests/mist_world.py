@@ -169,3 +169,29 @@ def step(lua, env, **kw):
         if isinstance(v, (list, tuple)):
             kw[k] = lua.table_from(list(v))
     return env.step("mist", lua.table_from(kw))
+
+
+def forts_world(path, citizens, river):
+    """The ground of a real fort as the bridge would read it (ai-builder tile_info's fields), the citizens set down
+    on `citizens`, the survey's river tile `river`. Only for looking: nothing is dug there."""
+    sys.path.insert(0, str(ROOT / "tools"))
+    import study_forts as F
+    f = F.Fort.load(path)
+    lua = lua_runtime()
+    env = _env(lua, module_src("ai-waterworks.lua"))
+    W, T = env.W, lambda **k: lua.table_from(k)
+    W.mx, W.my = f.X, f.Y
+
+    def read(x, y, z):
+        if not f.ok(x, y, z):
+            return None
+        i = y * f.X + x
+        t, st, lq = f.tt[z][i], f.st[z][i], f.lq[z][i]
+        return T(shape=f.shape[t], material=f.tmat[t], aquifer=bool(st & F.AQUIFER), liquid=(lq & 7) > 0, depth=lq & 7,
+                 magma=bool(lq & 7 and lq & F.MAGMA), feature=bool(st & (F.FEAT_LOCAL | F.FEAT_GLOBAL)),
+                 feature_local=bool(st & F.FEAT_LOCAL), feature_global=bool(st & F.FEAT_GLOBAL), outside=bool(st & F.OUTSIDE),
+                 smoothed=f.special[t] == "SMOOTH", building=bool(f.at.get(f.n(x, y, z))), hidden=bool(st & F.HIDDEN))
+    env.T = read
+    W.citizens = lua.table_from([T(x=x, y=y, z=z, id=n) for n, (x, y, z) in enumerate(citizens)])
+    W.survey = T(bodies=lua.table_from([T(kind="river", tiles=300, nearest=T(x=river[0], y=river[1], z=river[2]))]))
+    return lua, env, W, f

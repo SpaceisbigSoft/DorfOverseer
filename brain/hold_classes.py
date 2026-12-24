@@ -68,7 +68,7 @@ _EXPANSION_RULES = {
     # the herd's extras
     "tame_wild", "train_hunt", "herd_breeders",
     # waterworks begun or advanced (their shut, retire and recheck still go: SAFE_FLAGS)
-    "waterworks_moat", "waterworks_magma", "waterworks_power", "waterworks_irrigation", "waterworks_pump",
+    "waterworks_moat", "waterworks_magma", "waterworks_power", "waterworks_mist", "waterworks_irrigation", "waterworks_pump",
     "waterworks_pump_labor",
     # Extreme-low Growth sends a dwarf away
     "expel",

@@ -95,3 +95,72 @@ def compare(cells: dict, got: dict, zs) -> dict:
                   "within1": round(sum(abs(a - b) <= 1.0 for a, b in rows) / n, 3),
                   "full_map": sum(a == 7 for a, _ in rows), "full_sim": sum(b >= 6.5 for _, b in rows)}
     return out
+
+
+# --- the cases ------------------------------------------------------------------------------
+# Each: the box(es), where the water comes in, where it leaves the box, the levels to compare, what is stopped
+# in the counter-trial. `only`: the works' own tiles (a lake beside them in the box is no part of them).
+
+def shaft_case(folder):
+    """A stream down a stairwell of 65 levels into a ring under the floor's bars, led off by a canal to a cavern."""
+    f = F.Fort.load(Path(folder) / "Obsidian-Fortress.json.gz")
+    cells = tiles(f, (24, 116, 129, 40, 136, 193))
+    cells.update(tiles(f, (24, 20, 126, 60, 136, 128)))
+    sinks = [c for c in cells if c[2] == 126]
+    stopped = {c: v for c, v in cells.items() if c != (32, 44, 128)}
+    return {"cells": cells, "sources": [(32, 116, 193, 193)], "sinks": sinks, "zs": [130, 129, 128], "steps": 5000,
+            "stopped": (stopped, [])}
+
+
+def cascade_case(folder):
+    """A cascade over a stepped roof into a grated ring, four falling columns, and a ring canal under them."""
+    f = F.Fort.load(Path(folder) / "waterfallpyramid.json.gz")
+    cells = tiles(f, (76, 60, 97, 142, 122, 103))
+    cells.update(tiles(f, (90, 72, 92, 128, 110, 96)))
+    src = [(*c, 103) for c, (_k, d, _s) in cells.items() if c[2] == 103 and d == 7 and c[0] in (92, 126)]
+    return {"cells": cells, "sources": src, "sinks": [(113, 91, 92)], "zs": [98, 97, 96, 95, 94, 93], "steps": 3000, "stopped": None}
+
+
+def spill_case(folder):
+    """A closed tank (begun full to its brim, as nothing says how fast it filled) that spills through bars over its lip."""
+    f = F.Fort.load(Path(folder) / "waterfallpyramid.json.gz")
+    cells = tiles(f, (140, 76, 86, 191, 106, 92))
+    return {"cells": cells, "sources": [(157, 91, 91, 91, 0.4)], "sinks": [], "zs": [90, 89, 88], "steps": 1200, "stopped": None,
+            "start": lambda c, d: d if c[2] <= 89 and c[0] < 169 and d == 7 else 0}
+
+
+CASES = {"shaft": shaft_case, "cascade": cascade_case, "spill": spill_case}
+
+
+def levels(cells, got, zs):
+    """By level: tiles, then on the map and foretold: wet tiles, water in all, full tiles."""
+    out = {}
+    for z in zs:
+        own = [c for c in cells if c[2] == z]
+        m, s = [cells[c][1] for c in own], [got.get(c, (0, 0))[0] for c in own]
+        out[z] = {"tiles": len(own), "map_wet": sum(v > 0 for v in m), "sim_wet": sum(v > .25 for v in s), "map_water": sum(m),
+                  "sim_water": round(sum(s), 1), "map_full": sum(v == 7 for v in m), "sim_full": sum(v >= 6.5 for v in s)}
+    return out
+
+
+def play(case, stopped=False):
+    cells, sinks = case["stopped"] if stopped else (case["cells"], case["sinks"])
+    got, inflow, outflow = run(cells, case["sources"], sinks, steps=case["steps"], start=case.get("start", lambda c, d: 0))
+    return levels(cells, got, case["zs"]), inflow, outflow
+
+
+def main(argv=None) -> int:
+    folder = (argv or sys.argv[1:] or ["/home/claude/evid/forts"])
+    want = folder[1:] or list(CASES)
+    for name in want:
+        case = CASES[name](folder[0])
+        for stopped in ([False, True] if case["stopped"] else [False]):
+            rows, i, o = play(case, stopped)
+            print(f"{name}{' (drain stopped)' if stopped else ''}: in {i:.2f}, out {o:.2f} a step", flush=True)
+            for z, r in rows.items():
+                print(f"  z{z}: {r}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

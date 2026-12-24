@@ -27,11 +27,9 @@
 -- citizen in deep water: both gates shut at once, no dwarf needed. It also counts who passes (the benefit).
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-mist is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.108.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
-local L = WATERWORKS_PART_LOCALS
-local OPEN, key, rock, N4, N8, depth_at = L.OPEN, L.key, L.rock, L.N4, L.N8, L.depth_at
-local designate_all, undug = L.designate_all, L.undug
+local OPEN, key, rock, N4, N8, depth_at, designate_all, undug = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.rock, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8, WATERWORKS_PART_LOCALS.depth_at, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug
 
 MIST_FORMS = {'fall', 'curtain', 'basin', 'run'}
 MIST_FALL_MIN, MIST_FALL_MAX = 2, 40    -- levels from the feed down to the hall's floor (mist: more than one)
@@ -316,6 +314,7 @@ local function assemble(f, s, inlet, feed, drain, edge)
     local way = {}                              -- from the fall out to the river; the plug is left standing
     for i = #feed, 1, -1 do table.insert(way, {x = feed[i].x, y = feed[i].y, z = zs}) end
     for i = 6, 2, -1 do table.insert(way, inlet.line[i]) end
+    p.feed_end = {x = way[1].x, y = way[1].y, z = zs}
     runs(way, 'the feed')
     local t = inlet.line
     p.plug = {x = t[1].x, y = t[1].y, z = zs, text = 'd'}
@@ -629,6 +628,13 @@ local function opened(g, lever)
     return false
 end
 
+-- water in the fall now, or at the end of its feed (the fall comes in gulps: all of it is empty for moments)
+local function flowing(p)
+    if p.feed_end and depth_at(p.feed_end) > 0 then return true end
+    for _, l in ipairs({p.landing, p.falls}) do for _, c in ipairs(l) do if depth_at(c) > 0 then return true end end end
+    return false
+end
+
 -- a citizen on one of these tiles
 local function someone(tiles)
     local set = {}
@@ -806,7 +812,7 @@ function mist_step(opts)
         save()
         return {ok = true, stage = 'filling', plug_dug = true}
     end
-    local function dry_side() return depth_at(p.landing[1]) == 0 end
+    local function dry_side() return not flowing(p) end
     if not wk.run then                          -- A held alone (the river stands before it), now open it behind a shut B
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         if not b.closed then
@@ -850,7 +856,7 @@ function mist_step(opts)
     end
     if wk.stage == 'filling' then
         wk.depth = depth_at(p.landing[1])
-        if wk.depth > 0 and not dry then wk.wet_at = wk.wet_at or now() end
+        if flowing(p) and not dry then wk.wet_at = wk.wet_at or now() end
         if not wk.wet_at then
             if now() - (wk.run_at or now()) > FILL_STALL_DAYS * DAY then return hold('no water reached the fall') end
             return wait('water on its way to the fall')
@@ -886,7 +892,6 @@ function mist_beat(S)
     local wk = st.works.mist
     if type(wk) ~= 'table' or type(wk.plan) ~= 'table' or (wk.stage ~= 'filling' and wk.stage ~= 'done') then return nil end
     local p, t = wk.plan, now()
-    local b = gate_b(p)
     if not wk.shut then
         local why, at = mist_alarm(p)
         -- twice in a row: a splash that dries is no flood
@@ -902,6 +907,7 @@ function mist_beat(S)
         S.next = t + 2 * MIST_BEAT
         local n = S.count
         if not n then n = {passes = 0, in_mist = 0, who = {}, seen = {}, from = t}; S.count = n end
+        n.ran = n.ran or not wk.shut and flowing(p) or nil
         local zone = {}
         for _, c in ipairs(p.zone) do zone[key(c.x, c.y, c.z)] = true end
         local okm, mist = pcall(mist_tiles)
@@ -918,7 +924,7 @@ function mist_beat(S)
             end
         end
         if t - n.from >= DAY then                -- a day's count kept: running, or shut (what passes anyway)
-            local on = not wk.shut and b and not b.closed and depth_at(p.landing[1]) > 0
+            local on = not wk.shut and n.ran == true
             local m = wk.benefit or {on = {days = 0, passes = 0, in_mist = 0}, off = {days = 0, passes = 0, in_mist = 0}, dwarves = 0}
             local d = on and m.on or m.off
             d.days, d.passes, d.in_mist = d.days + 1, d.passes + n.passes, d.in_mist + n.in_mist
@@ -965,12 +971,13 @@ end
 -- the report's row (steps: report), its own part
 function mist_row(row, wk)
     local p = wk.plan
+    mist_resume()                               -- (after a load the watcher is started again by the first report)
     row.form, row.fall, row.streams, row.trial = p.form, p.fall, #p.landing, p.trial
     row.feed_tiles, row.drain_tiles, row.at = p.feed_tiles, p.drain_tiles, {x = p.site.x, y = p.site.y, e = ez(p.site.z)}
     row.benefit, row.thoughts_before = wk.benefit, wk.thoughts_before
     local a = gate_a(p)
     row.gate2 = a and (a.built and (a.closed and 'shut' or 'open') or 'planned') or nil
-    row.wet_landing, row.gate_b_held = depth_at(p.landing[1]), wk.gate_b_held and true or nil
+    row.flowing, row.gate_b_held = flowing(p), wk.gate_b_held and true or nil
     local S = dfhack[MIST_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
     if wk.stage == 'digging' then row.dig_left, row.phase = #left(p.dig), p.phases[wk.phase].name end
