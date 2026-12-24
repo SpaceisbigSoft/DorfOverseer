@@ -56,15 +56,17 @@ What made six forts from `region4` alike, and what parts them now:
 The founders, the site and the caravans of the first year stay the same: they are in the save. Lessons in
 `logs\player-memory.json` stay in each folder through a fresh start.
 
-**Before:** this version in all six folders.
+**Before:** this version in all six folders, and the PC's clone of the repo pulled to it: a delivery
+brings `lua`, `brain`, `tests` and `docs` only, so `tools\` is in the clone, not in `DF-AI`.
 Keepers stopped (S in their window) and the six games closed.
 
 1. In PowerShell. The launcher's new file, a look, then the writing:
 
 ```
-Copy-Item "$HOME\Documents\DF-AI\tools\launch\keepers-common.ps1" "$HOME\Documents"
-python "$HOME\Documents\DF-AI\tools\six_forts.py"
-python "$HOME\Documents\DF-AI\tools\six_forts.py" --apply
+$Tools = "$HOME\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer\tools"
+Copy-Item "$Tools\launch\keepers-common.ps1" "$HOME\Documents"
+python "$Tools\six_forts.py"
+python "$Tools\six_forts.py" --apply
 ```
 
 2. To Claude: `Run fresh_fort for A to F from region4, preview then apply; don't start the keepers.`
@@ -72,10 +74,10 @@ python "$HOME\Documents\DF-AI\tools\six_forts.py" --apply
 4. After a game year or more, the report and the picture (`DF-AI\logs\differences`):
 
 ```
-python "$HOME\Documents\DF-AI\tools\fort_differences.py"
+python "$Tools\fort_differences.py"
 ```
 
-Back to twins (A/A, A/B): `python "$HOME\Documents\DF-AI\tools\six_forts.py" --twins --apply`, then fresh forts.
+(`$Tools` as in step 1.) Back to twins (A/A, A/B): `python "$Tools\six_forts.py" --twins --apply`, then fresh forts.
 
 **Several sites.** `region4` holds one fort already begun, so by itself it gives one site. Another site needs a save of
 its own, made once by hand: on a copy of the save, embark somewhere else (retire the fort first, or use a world saved
