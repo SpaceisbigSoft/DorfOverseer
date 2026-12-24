@@ -236,7 +236,7 @@ def _carry(s: dict, cfg: dict, paper: dict, proposals: list) -> None:
     and F: 45 to 78 such jobs, none taken). A few at a time go first (lua/ai-paper.lua library_first)."""
     c = _d(paper.get("to_carry"))
     sheets, books = int(c.get("paper") or 0), int(c.get("books") or 0)
-    if not cfg.get("library_first_on") or sheets + books <= 0 or s.get("civ_alert") is True:
+    if not cfg.get("library_first_on") or cfg.get("orders_donow_on") is False or sheets + books <= 0 or s.get("civ_alert") is True:
         return
     what = " and ".join(x for x in (f"{sheets} quire(s) or scroll(s)" if sheets else "", f"{books} book(s)" if books else "") if x)
     proposals.append(Proposal("library_first", {"type": "library_first"},

@@ -290,6 +290,7 @@ def _():
     lua = LuaRuntime(unpack_returned_tuples=True)
     n = lua.execute(r"""
       df = {building_type = {Workshop = 1, Stockpile = 2}, global = {plotinfo = {race_id = 7}, world = {items = {other = {SHOES = {}}}}}}
+      U = {abs_tick = function() return 1000 end}
       xyz2pos = function(x, y, z) return {x = x} end
       local function b(t) return t and {getType = function() return t end} or nil end
       dfhack = {items = {getHolderBuilding = function(it) return b(it.at == 'shop' and 1 or nil) end,
@@ -297,7 +298,7 @@ def _():
                 buildings = {findAtTile = function(p) return b((p.x == 1 or p.x == 3) and 2 or nil) end},
                 maps = {getWalkableGroup = function(p) return p.x == 3 and 9 or 1 end}}
       local function add(id, race, at, wear, flag)
-        table.insert(df.global.world.items.other.SHOES, {subtype = {id = 'ITEM_SHOES_' .. id}, maker_race = race, at = at,
+        table.insert(df.global.world.items.other.SHOES, {id = #df.global.world.items.other.SHOES + 1, subtype = {id = 'ITEM_SHOES_' .. id}, maker_race = race, at = at,
                                                         wear = wear or 0, flags = flag and {[flag] = true} or {}}) end
       """ + cut + r"""
       add('SHOES', 7, 'pile') add('SHOES', 7, 'pile', 1) add('SHOES', 7, 'shop')
@@ -305,6 +306,164 @@ def _():
       add('SHOES', 7, 'pile', 2) add('SHOES', 7, 'pile', 0, 'owned')
       return wearable_count('SHOES', {[1] = true})""")
     assert (n.stockpile, n.workshop) == (2, 1), (n.stockpile, n.workshop)
+
+
+# --- (0.109.1 review) places at "do now"
+
+def ledger(workers):
+    from test_109_donow import Fort, on
+    return Fort(workers), on
+
+
+@test("lua: the library's hauls take only the places left: never one from a mood, a shop or an order, stale or not")
+def _():
+    need_lua()
+    f, on = ledger(23)
+    m, sh, o, lib = f.jobs(3), f.jobs(2), f.jobs(1), f.jobs(9)
+    f.ask("moods", m), f.ask("shops", sh), f.ask("orders", o)
+    for d in range(0, 7):
+        if d % 2 == 0:
+            k = d // 2 % 3
+            f.ask("library", lib[3 * k:3 * k + 3], whole=True)
+        assert (on(m), on(sh), on(o), on(lib)) == (3, 2, 1, 0), (d, on(m), on(sh), on(o), on(lib))
+        f.later(DAY)
+    f.finish(*m, *sh)
+    f.later(DAY)
+    assert on(lib) == 3
+
+
+@test("lua: the ledger off (orders_donow_on false): the library's flags come off and none is set, which nobody would take off")
+def _():
+    need_lua()
+    f, on = ledger(23)
+    lib = f.jobs(9)
+    f.ask("library", lib[:3], whole=True)
+    assert on(lib) == 3 and f.D.FEATURE.actions.donow_mode(f.L.table_from({"on": False})).ok and on(lib) == 0
+    f.ask("library", lib[3:6], whole=True)
+    assert on(lib) == 0
+    assert not [x for x in paper(fort(to_carry={"paper": 4, "books": 6}), orders_donow_on=False)[0] if x.rule == "library_first"]
+
+
+@test("lua: meals go before the archers' fortifications; the brain names them, the bridge keeps the rest as orders")
+def _():
+    need_lua()
+    f, on = ledger(12)
+    posts, food = f.jobs(8), f.jobs(1)
+    f.ask("posts", posts)
+    assert on(posts) == 3
+    f.ask("food", food)
+    f.later(DAY)
+    assert (on(food), on(posts)) == (1, 2)
+    from lupa.lua53 import LuaRuntime
+    env = LuaRuntime(unpack_returned_tuples=True).execute(r"""
+      local env = setmetatable({}, {__index = _G})
+      env.asked = {}
+      local function job(id) return {order_id = id, flags = {}} end
+      env.df = {global = {world = {jobs = {list = {next = {item = job(1), next = {item = job(2)}}}}}}}
+      env.dfhack = {job = {getWorker = function() end}}
+      env.reqscript = function(n) return ({['ai-bridge'] = {ai_orders = function() return {ids = {['1'] = true, ['2'] = true}} end},
+        ['ai-feat-donow'] = {want = function(c, jobs) for _, j in ipairs(jobs) do env.asked[j.order_id] = c end
+          return {first = #jobs, waiting = 0, already = 0} end}})[n] or {} end
+      assert(load(..., 'ai-feat-gear', 't', env))()
+      env.r = env.FEATURE.actions.orders_first({type = 'orders_first', orders = {1, 2}, food = {2}})
+      return env""", (ROOT / "lua" / "ai-feat-gear.lua").read_text(encoding="utf-8"))
+    assert dict(env.asked) == {1: "orders", 2: "food"} and env.r.ok and env.r.first == 2
+
+
+def firsts(rows, days, bolts=60):
+    """The orders put first day by day, as f_orders marks them: {recipe: day}."""
+    s, m = army(bolts)
+    s["stocks"] = {"drink": 0, "prepared_meals": 0}
+    s["dead"] = {"unburied": 1}
+    s["orders"] = [{"id": i, "recipe": r, "by_ai": True, "amount_left": 2, "amount_total": 2,
+                    "jobs": {"n": 1, "working": 0, "suspended": 0, "at_id": i, "holders": 9}} for i, r in enumerate(rows, 1)]
+    m.order_watch = {str(o["id"]): {"left": 2, "since": abs_tick(s), "by_ai": True} for o in s["orders"]}
+    out = {}
+    for d in range(days + 1):
+        p = []
+        f_orders.first_rule(s, ctx(m), p, [])
+        for x in p:
+            for i in x.action["orders"]:
+                o = s["orders"][i - 1]
+                o["jobs"]["first"] = 1
+                out[o["recipe"]] = (d, o["id"] in x.action.get("food", []))
+            f_orders.record(x.action, {"ok": True}, m, abs_tick(s))
+        s["date"]["tick"] += DAY
+    return out
+
+
+@test("bolts take one place at most, and none that drink, meals or a coffin need: those go first on day 5 as without them")
+def _():
+    from unittest import mock
+    with mock.patch.object(f_orders, "supply_order_kept", lambda s, r, c: True):
+        got = firsts(["metal_bolts", "wooden_bolts", "brew_drink", "prepare_fine_meal", "stone_coffin"], 12)
+        assert [k for k in got if k.endswith("bolts")] == ["metal_bolts"], got
+        assert got["brew_drink"] == (5, True) and got["prepare_fine_meal"] == (5, True), got
+        got = firsts(["wooden_barrel", "metal_bolts", "stone_coffin"], 6)
+        assert got["stone_coffin"][0] == 5, got
+
+
+@test("the crossbows leave bolt_wood_keep logs: 12 logs, 2 lots; 10 logs, none of wood")
+def _():
+    def wood(n):
+        s, m = army(60)
+        s["orders"], s["military"]["gear"]["bars"], p = [], {}, []
+        PB.bolts_order(s, s["military"]["gear"], {**CFG, "gear_bolts_on": False}, p, m, 10, 500, True, n)
+        return [(x.action["recipe"], x.action["amount"]) for x in p]
+    keep = CFG.get("bolt_wood_keep", 10)
+    assert wood(keep + 2) == [("wooden_bolts", 2)] and wood(keep) == [] and wood(1) == []
+
+
+@test("lua: shoes in a bin on a stockpile count, in a bin elsewhere or on a dwarf not; those a week at the bench no more")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    src = (ROOT / "lua" / "ai-society-needs.lua").read_text(encoding="utf-8")
+    cut = src[src.index("NOT_WORN = {"):src.index("local WORN_MODE")]
+    n = LuaRuntime(unpack_returned_tuples=True).execute(r"""
+      df = {building_type = {Workshop = 1, Stockpile = 2}, global = {plotinfo = {race_id = 7}, world = {items = {other = {SHOES = {}}}}}}
+      NOW = 1000
+      U = {abs_tick = function() return NOW end}
+      xyz2pos = function(x, y, z) return {x = x} end
+      local function b(t) return t and {getType = function() return t end} or nil end
+      dfhack = {items = {getHolderBuilding = function(it) return b(it.at == 'shop' and 1 or nil) end,
+                         getContainer = function(it) return it.bin end, getHolderUnit = function(it) return it.unit end,
+                         getPosition = function(it) return (it.bin or it).at == 'pile' and 1 or 2, 0, 0 end},
+                buildings = {findAtTile = function(p) return b(p.x == 1 and 2 or nil) end},
+                maps = {getWalkableGroup = function() return 1 end}}
+      local function add(id, t)
+        t.id, t.subtype, t.maker_race, t.wear, t.flags = id, {id = 'ITEM_SHOES_SHOES'}, 7, 0, {in_inventory = (t.bin or t.unit) and true or nil}
+        table.insert(df.global.world.items.other.SHOES, t) end
+      """ + cut + r"""
+      local bin = {at = 'pile', flags = {}}
+      add(1, {bin = bin}) add(2, {bin = {at = 'floor', flags = {}}}) add(3, {unit = {}}) add(4, {bin = {at = 'pile', flags = {forbid = true}}})
+      add(5, {at = 'shop'})
+      local a = wearable_count('SHOES')
+      NOW = NOW + 6 * 1200
+      add(6, {at = 'shop'})
+      local c = wearable_count('SHOES')
+      NOW = NOW + 2 * 1200
+      local e = wearable_count('SHOES')
+      return {a.stockpile, a.workshop, c.workshop, e.stockpile, e.workshop}""")
+    assert list(n.values()) == [1, 1, 2, 1, 1], list(n.values())
+
+
+@test("lua: a kiln nobody can reach, or 84 days unbuilt, holds no new one back")
+def _():
+    need_lua()
+    from test_109_partsfirst import game
+    lua, env, W = game(0)
+    lua.globals().E = env
+    lua.execute("""
+      local t = E.df.building_type; t.Furnace = #t + 1; t[#t + 1] = 'Furnace'
+      E.df.furnace_type = {[5] = 'Kiln'}
+      E.dfhack.maps.getWalkableGroup = function(p) return p.x > 50 and 9 or 1 end""")
+    W.add(60, "Furnace", 10, None)
+    W.add(61, "Furnace", 90, None)
+    env.df.building.find(60).type, env.df.building.find(61).type = 5, 5
+    assert dict(env.watch().shops) == {"Kiln": 1}
+    env.df["global"].cur_year_tick = 84 * DAY
+    assert env.watch().shops is None
 
 
 if __name__ == "__main__":
