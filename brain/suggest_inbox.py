@@ -26,8 +26,8 @@ The detectors (thresholds are the module constants below):
   flip              one rule's choice (a position or an on/off state in the
                     action, else the result's per-item stage, e.g. well_shaft's
                     wells[{project_id, stage, was}]) for one subject changing
-                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN, or reversed
-                    within FLIP_QUICK_MIN (C: beast_hunt's squad_station for
+                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN (and FLIP_GAME_DAYS), or reversed
+                    within FLIP_QUICK_MIN (and FLIP_QUICK_DAYS; C: beast_hunt's squad_station for
                     squad 182; well_shaft closed then opened in 42 s; civ_alert)
   same_warning      the same warning phrase in a rule's reason (numbers,
                     bracketed asides and quoted DF names taken out) WARN_MIN+
@@ -98,7 +98,9 @@ SETTLE_MIN = 120          # any other same ok action this often ...
 SETTLE_WINDOW_MIN = 180   # ... inside this window (every cycle for hours): never_settles, ranked last
 FLIP_CHANGES = 3          # choice changes for one subject inside FLIP_WINDOW_MIN
 FLIP_WINDOW_MIN = 15
+FLIP_GAME_DAYS = 28       # ... and inside so many game days (a quick game runs a season in a quarter of an hour)
 FLIP_QUICK_MIN = 5        # A -> B -> A with B held under this long: a flip on its own
+FLIP_QUICK_DAYS = 3       # ... and this many game days
 WARN_MIN = 8              # cycles with the same warning phrase, running
 WARN_SPAN_MIN = 60        # ... over at least this much real time
 WARN_GAP_MIN = 30         # a longer silence ends the run
@@ -463,6 +465,12 @@ def _repeats(fort: str, repeat: dict) -> list:
     return hits
 
 
+def _game_day(row) -> float | None:
+    d = row.get("date") if isinstance(row.get("date"), dict) else {}
+    y, k = d.get("year", 0), d.get("tick")
+    return (y * YEAR_TICKS + k) / 1200 if isinstance(y, int) and isinstance(k, int) else None
+
+
 def _flips(fort: str, choices: dict) -> list:
     hits = []
     for (rule, typ, ids), xs in choices.items():
@@ -483,9 +491,15 @@ def _flips(fort: str, choices: dict) -> list:
             continue
         ctimes = [xs[i][0] for i in changes]
         top, end = _max_in_window(ctimes, FLIP_WINDOW_MIN)
+        days = [_game_day(xs[i][2]) for i in changes]
+        if None not in days:
+            while top >= FLIP_CHANGES and abs(days[end] - days[end - top + 1]) > FLIP_GAME_DAYS:
+                top -= 1                  # the last changes of that stretch only
         quick = []                        # a state reversed within FLIP_QUICK_MIN: into B at a, back at b
         for a, b in zip(changes, changes[1:]):
-            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN):
+            da, db = _game_day(xs[a][2]), _game_day(xs[b][2])
+            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN) \
+                    and (da is None or db is None or abs(db - da) <= FLIP_QUICK_DAYS):
                 quick.append((a, b))
         if top < FLIP_CHANGES and not quick:
             continue

@@ -452,6 +452,19 @@ def _():
     assert SI.merge(store, [hit], NOW)["reopened"] == 1 and e["state"] == "open" and "went stale" in e["why"]
 
 
+@test("(0.109.2) a flip is judged by the game's days too: the same changes a fortnight apart in a quick game are none")
+def _():
+    def rows(step):
+        out = []
+        for i in range(8):
+            d = _dec(T0 + timedelta(seconds=100 * i), "wood_focus", {"type": "wood_focus", "on": i % 2 == 0})
+            d["date"] = {"year": 250, "tick": 1200 * step * i}
+            out.append((X(d), d))
+        return out
+    flips = lambda step: [h for h in SI.detect_fort("A", rows(step)) if h["detector"] == "flip"]  # noqa: E731
+    assert flips(1) and flips(5) and not flips(15)
+
+
 @test("(0.109.2) game time watched: each stretch once however the scans overlap, per version, no jump to another save")
 def _():
     t0, line = datetime(2026, 12, 24, 3, 0, 0), [(datetime(2026, 12, 24, 0, 0), "0.109.0"), (datetime(2026, 12, 24, 5, 0), "0.109.1")]

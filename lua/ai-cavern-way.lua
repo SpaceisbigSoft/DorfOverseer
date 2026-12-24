@@ -984,7 +984,7 @@ function build_step(a, dry_run, layers)
         local ok = B().qf_try('dig', {{x = 0, y = 0, text = 'd'}}, plan.door.z, plan.door.x, plan.door.y, false, 1, false)
         if not ok then return {ok = false, error = 'the game would not dig the last tile into the cavern'} end
         d.lever_id, d.hatch_id = st.lever.id, st.hatch.id
-        d.open_for, d.opened_tick = 'build', t
+        d.open_for, d.opened_tick, d.breach_marks = 'build', t, (d.breach_marks or 0) + 1
         save(d)
         watch_start()
         return {ok = true, stage = 'breach'}
