@@ -440,7 +440,7 @@ def _():
     need_lua()
     ask, w, to = lua_world()
     w.set_job(2)
-    r = ask("berserk")
+    r = ask("berserk", args={"way": "set"})
     assert r["ok"] is True and r["units"] == [2] and r["kind"] == "Berserk" and w.units[2].mood == 7, r
     assert w.units[2].job.current_job is None
     f = ask("watch", units=[2])
@@ -457,10 +457,10 @@ def _():
     ask, w, to = lua_world()
     for i in (2, 3, 4):
         w.units[i].pos.x = 60                                   # all outside
-    assert ask("berserk")["rejected"] is True and w.units[2].mood == -1
+    assert ask("berserk", args={"way": "set"})["rejected"] is True and w.units[2].mood == -1
     ask, w, to = lua_world()
     w.never_mad = True
-    r = ask("berserk")
+    r = ask("berserk", args={"way": "set"})
     assert r["ok"] is False and "still reads as sane" in r["error"], r
 
 

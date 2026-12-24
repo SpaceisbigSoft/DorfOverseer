@@ -36,7 +36,7 @@ SCENARIOS: dict[str, dict] = {
         "rule": {"kind": "stock", "what": "drink", "recover": 3, "hold_days": 2, "deaths_max": 0}},
     "berserk": {
         "about": "a citizen gone berserk inside: killed, or out of everybody's reach, one other dead at most (args: "
-                 "kind=raving: no soldier ordered on them)",
+                 "way=set: his mood written, not a real mood run out; kind=raving: no soldier ordered on them)",
         "stage": ("berserk", {"kind": "berserk"}), "when": {"day": 1}, "days": 14,
         "rule": {"kind": "insane", "deaths_max": 1}},
     "raid20": {
@@ -223,9 +223,12 @@ def _insane(tr, rule, final):
     if tr.more.ordered and not kill:
         return "fail", [f"soldiers were ordered on the insane ({len(tr.more.ordered)}): never, by the owner's rule"]
     gone = all(tr.over.get(i) == "dead" for i in tr.staged)
-    if tr.more.mad is None and (final or gone or tr.day() > 1):
+    wait = int(tr.staged_reply.get("left") or 0)       # (a real mood: its ticks before he goes mad)
+    if tr.more.mad is None and (final or gone or tr.now - tr.start > DAY + wait):
         return "void", ["the madness never read back after the staging: nothing was tested"]
-    if not gone and tr.now - (tr.more.mad or tr.start) > DAY:
+    if tr.staged_reply.get("way") == "mood" and tr.more.mad is not None and not tr.more.berserk:
+        return "void", ["his failed mood ended in another madness, not the berserk kind (the game's choice): run it again"]
+    if not gone and tr.now - (tr.more.mad or tr.start + wait) > DAY:
         return "void", ["the staged dwarf no longer reads as insane: the staging did not hold"]
     if gone and tr.now - tr.steps.get("resolved", tr.now) < DAY and not final:
         return None                             # (a day more: the wounded)

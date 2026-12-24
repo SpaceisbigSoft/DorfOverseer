@@ -90,6 +90,24 @@ end
 local function far(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
 local function group(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
 
+-- (0.109.1) DF ends a berserk dwarf's membership at once: his link to the fort turns from
+-- MEMBER into FORMER_MEMBER, so DFHack's isOwnGroup and isCitizen both say no (24 Dec: A, C and F
+-- in one night, no order given); his civ stays. (The dead raving kept MEMBER.) Of our civ with that
+-- link to the fort's own group, and no guest: a visitor or merchant of our civ never had it.
+function was_own(u)
+    local ok, yes = pcall(function()
+        local un, p = dfhack.units, df.global.plotinfo
+        if u.civ_id ~= p.civ_id or un.isMerchant(u) or un.isDiplomat(u) then return false end
+        if un.isVisiting and un.isVisiting(u) or un.isForest and un.isForest(u) then return false end
+        local hf = df.historical_figure.find(u.hist_figure_id)
+        for _, l in ipairs(hf and hf.entity_links or {}) do
+            if l.entity_id == p.group_id and l:getType() == df.histfig_entity_link_type.FORMER_MEMBER then return true end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- One of the fort's own, living, in their own form, berserk by DF's own flag. Anything
 -- unread: false (then it is insane like the others, and spared).
 function berserk_own(u)
@@ -97,7 +115,7 @@ function berserk_own(u)
         if u.mood ~= df.mood_type.Berserk or dfhack.units.isDead(u) then return false end
         if u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race then return false end
         if dfhack.units.isMerchant(u) or dfhack.units.isDiplomat(u) then return false end
-        return dfhack.units.isCitizen(u, true) or dfhack.units.isOwnGroup(u)
+        return dfhack.units.isCitizen(u, true) or dfhack.units.isOwnGroup(u) or was_own(u)
     end)
     return ok and yes == true
 end

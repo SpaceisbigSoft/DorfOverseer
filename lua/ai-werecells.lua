@@ -948,7 +948,8 @@ function mad_own()
     local out, B = {}, df.mood_type.Berserk
     for _, u in ipairs(df.global.world.units.active) do
         if u.mood == B and not dfhack.units.isDead(u) and u.civ_id == df.global.plotinfo.civ_id
-                and (dfhack.units.isOwnGroup(u) or dfhack.units.isCitizen(u, true)) then table.insert(out, u) end
+                and (dfhack.units.isOwnGroup(u) or dfhack.units.isCitizen(u, true)
+                     or reqscript('ai-berserk').was_own(u)) then table.insert(out, u) end
     end
     return out
 end

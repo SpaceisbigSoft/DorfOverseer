@@ -827,6 +827,19 @@ local function drop_job(u)
     return not u.job.current_job
 end
 
+-- DF's own strange mood on this one (DFHack's strangemood): true when it began; else what
+-- was said, and whether nobody else need be asked
+local function begin_mood(who, kind, skill)
+    if not drop_job(who) then return false, plain_name(who) .. ' keeps his job' end
+    local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
+    if skill then table.insert(args, '--skill') table.insert(args, skill) end
+    local out, rv = dfhack.run_command_silent(table.unpack(args))
+    if who.flags1.has_mood then return true end
+    local said = tostring(out):gsub('%s+$', ''):sub(1, 200)
+    -- (moods off in this game's settings: true of everybody)
+    return false, said, rv == CR_OK or said:find('not enabled') or said:find('disabled')
+end
+
 local function mood(a, dry)
     local kind = a.kind or 'fey'
     if not MOOD_TYPES[kind] then return reject('mood: kind fey, secretive, possessed, fell or macabre') end
@@ -847,20 +860,13 @@ local function mood(a, dry)
     local before = try(function() return #df.global.world.artifacts.all end)
     local last
     for _, who in ipairs(free) do
-        if drop_job(who) then
-            local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
-            if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
-            local out, rv = dfhack.run_command_silent(table.unpack(args))
-            if who.flags1.has_mood then
-                return {ok = true, units = {who.id}, name = plain_name(who), kind = tostring(df.mood_type[who.mood]),
-                        skill = a.skill, artifacts = before}
-            end
-            last = tostring(out):gsub('%s+$', ''):sub(1, 200)
-            -- (moods off in this game's settings: true of everybody)
-            if rv == CR_OK or last:find('not enabled') or last:find('disabled') then break end
-        else
-            last = plain_name(who) .. ' keeps his job'
+        local began, said, stop = begin_mood(who, kind, a.skill)
+        if began then
+            return {ok = true, units = {who.id}, name = plain_name(who), kind = tostring(df.mood_type[who.mood]),
+                    skill = a.skill, artifacts = before}
         end
+        last = said
+        if stop then break end
     end
     return reject('no mood began: ' .. tostring(last))
 end
@@ -899,13 +905,25 @@ local function thirst(a, dry)
 end
 
 MAD_MOODS = {berserk = 'Berserk', raving = 'Raving'}
+MOOD_LEFT = 10                  -- ticks left of the mood that is to fail
 
--- (0.107.1) A citizen inside goes mad: the mood itself, as DF sets it (unit.mood;
--- dfhack.units.isSane reads just that). A civilian in no mood, their job dropped.
+-- (0.107.1) A citizen inside goes mad: a civilian in no mood, their job dropped. Two ways:
+--   way = 'mood'  (0.109.1, a berserk's default) DF's own strange mood with its clock run down
+--                 (unit.job.mood_timeout = `left`): DF drives him mad itself and takes his
+--                 membership of the fort, as in a real fort. Which madness is DF's choice (mood = the
+--                 kind of mood): the bench calls a run void when it was not the berserk kind;
+--   way = 'set'   unit.mood written, as before (raving: always): he stays a member of the fort,
+--                 which no real berserk dwarf does (24 Dec: why the bench passed and three forts failed).
 local function berserk(a, dry)
     local kind = a.kind or 'berserk'
     local mood_name = MAD_MOODS[kind]
     if not mood_name then return reject('berserk: kind berserk or raving') end
+    local way = a.way or (kind == 'berserk' and 'mood' or 'set')
+    if way ~= 'set' and (way ~= 'mood' or kind ~= 'berserk') then return reject('berserk: way mood (kind berserk only) or set') end
+    local strange, left = a.mood or 'fell', count_of(a.left, MOOD_LEFT, 50000)
+    if not MOOD_TYPES[strange] or not left then return reject('berserk: mood fey, secretive, possessed, fell or macabre; left 1-50000') end
+    local m = way == 'mood' and moody()
+    if m then return reject(plain_name(m) .. ' is in a mood already') end
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local ig = interior_group()
@@ -913,29 +931,45 @@ local function berserk(a, dry)
     -- (0.109) the one farthest from anybody else: a dwarf goes mad after a failed mood, alone at a
     -- bench, not in the stair. 23 Dec 22:51: the first civilian of the list stood beside another,
     -- dead 30 ticks after; no watch nor soldier could have come between
-    local pick, room
+    local fit = {}
     local all = dfhack.units.getCitizens(true)
     for _, u in ipairs(all) do
         if dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
                 and dfhack.units.isSane(u) and not u.flags1.has_mood and not u.flags1.caged and not u.flags1.chained
                 and not were_cursed(u) and outside(u.pos) == false and group(u.pos) == ig then
-            local near = 1000
+            local near = way == 'mood' and u.flags1.had_mood and -1 or 1000         -- (nobody has two)
             for _, o in ipairs(all) do
                 if o.id ~= u.id then
                     near = math.min(near, math.max(math.abs(o.pos.x - u.pos.x), math.abs(o.pos.y - u.pos.y)) + 5 * math.abs(o.pos.z - u.pos.z))
                 end
             end
-            if not room or near > room then pick, room = u, near end
+            if near >= 0 then table.insert(fit, {u = u, room = near, i = #fit}) end
         end
     end
+    table.sort(fit, function(x, y) return x.room > y.room or x.room == y.room and x.i < y.i end)
+    local pick, room = fit[1] and fit[1].u, fit[1] and fit[1].room
     if not pick then return reject('no grown civilian inside who is sane and in no mood') end
-    if dry then return {ok = true, dry_run = true, units = {pick.id}, kind = mood_name} end
+    if dry then return {ok = true, dry_run = true, units = {pick.id}, kind = mood_name, way = way} end
+    if way == 'mood' then
+        local last
+        for _, r in ipairs(fit) do
+            local began, said, stop = begin_mood(r.u, strange)
+            if began then
+                r.u.job.mood_timeout = left
+                if r.u.job.mood_timeout ~= left then return {ok = false, units = {r.u.id}, error = 'the clock of the mood did not take'} end
+                return {ok = true, units = {r.u.id}, name = plain_name(r.u), kind = mood_name, room = r.room, way = way, mood = strange, left = left}
+            end
+            last = said
+            if stop then break end
+        end
+        return reject('no mood began: ' .. tostring(last))
+    end
     drop_job(pick)
     pick.mood = df.mood_type[mood_name]
     if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
-    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room}
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way}
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
