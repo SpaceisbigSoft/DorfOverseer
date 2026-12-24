@@ -354,7 +354,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     line; refused `way_in_max_refusals` times, the AI goes on trying every
     8 days (it never stops for the player)."""
     status = status if isinstance(status, dict) else {}
-    from planner_gates_open import up_tree          # (0.105.153) no stair brings one down a tree
+    from planner_gates_open import off_ground, up_tree     # (0.105.153) no stair brings one down a tree
     ent = _d(s.get("entrances"))
     done = gate_exhausted(s, memory, cfg)
     explained, given_up = set(), set()
@@ -365,8 +365,11 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     rows = [r for r in _l(ent.get("stranded")) if isinstance(r, dict) and id(r) not in explained
             and (id(r) in given_up or ((r.get("cause") == "no_path" or player_gate_row(r))
                                        and (r.get("out_ticks") or 0) >= after))
-            and not r.get("in_cavern") and not up_tree(r, cfg)
+            and not r.get("in_cavern") and not up_tree(r, cfg) and not off_ground(r, cfg)
             and all(isinstance(r.get(k), int) for k in ("x", "y", "z"))]
+    if not rows and any(isinstance(r, dict) and off_ground(r, cfg) for r in _l(ent.get("stranded"))):
+        status["when"] = "once they stand on the ground (they hang in the air or are in water now: no stair can start there)"
+        return ""
     if len(rows) < max(1, int(cfg.get("way_in_min_stranded", 1))):
         status["when"] = (f"once they've been out {int(cfg.get('way_in_after_days', 2))} day(s) "
                           "(they may find their own way)")
@@ -550,10 +553,11 @@ def note_second_way(s: dict, memory) -> None:
     if memory is None:
         return
     after = int(PLANNER_CONFIG.get("stranded_after_ticks", 200))
-    from planner_gates_open import up_tree
+    from planner_gates_open import off_ground, up_tree
     for r in _l(_d(s.get("entrances")).get("stranded")):
         if (isinstance(r, dict) and (r.get("out_ticks") or 0) >= after
                 and not up_tree(r, PLANNER_CONFIG)          # (0.106.3) no second way brings one down a tree
+                and not off_ground(r, PLANNER_CONFIG)
                 and (r.get("cause") in ("no_path", "gate_stuck") or r.get("stuck_gate") is not None)):
             sw = dict(_d(getattr(memory, "second_way", None)))
             if not sw.get("stranded_ever"):

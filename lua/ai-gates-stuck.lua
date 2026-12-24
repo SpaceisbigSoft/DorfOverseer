@@ -1020,7 +1020,7 @@ end
 -- Pure: is a danger live? (vis: visible_dangers(); nearest: to the gates)
 function live_danger(vis, nearest)
     for _, d in ipairs(vis or {}) do
-        if d.invader or d.great then return true end
+        if d.invader or d.great or d.great_below then return true end      -- (0.109.1) no map: which gate is a cavern's isn't known
     end
     return type(nearest) == 'number' and nearest <= WIDE
 end
@@ -1040,7 +1040,7 @@ function saved_gates_danger(saved)
         for _, d in ipairs(vis) do
             out.seen = out.seen + 1
             if d.invader then out.invaders = out.invaders + 1 end
-            if d.great then out.great = out.great + 1 end
+            if d.great or d.great_below then out.great = out.great + 1 end
         end
         if (unread or 0) > 0 and gates_feat() then error('a creature that could not be read') end   -- (0.105.153)
         local spots = {}

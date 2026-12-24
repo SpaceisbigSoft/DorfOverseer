@@ -205,6 +205,12 @@ end
 ---------------------------------------------------------------------------
 
 STRANDED_SINCE = STRANDED_SINCE or {}      -- unit id -> abs tick first seen outside
+-- (0.109.1) A citizen on no walkable ground: since when, and where. Those "cut off
+-- outside" at z170 in A, B, C and F (24 Dec, over 100 stairs refused, the orchard's
+-- trees felled under them) were picking fruit off a stepladder: a spot in the open air
+-- beside the crown, another tree each time, "out" for as long as they had been outdoors.
+OFF_GROUND = OFF_GROUND or {}              -- unit id -> {since, x, y, z}
+PICK_STUCK = 3 * 1200                      -- a fruit picker on the same tile this long is stuck after all
 STRANDED_MAX = 20                          -- rows reported at most
 STRANDED_OUTS = 40                         -- each entrance's outside tiles read for their walk groups
 
@@ -357,6 +363,26 @@ function stranded_cause(g, interior_group, ways, splits)
     return nil
 end
 
+-- Ticks a citizen has been on no walkable ground, in a row as the looks saw it. A fruit
+-- picker (DFHack's warn-stranded lets them be too): 0, until PICK_STUCK on one tile.
+function off_ground(u, now)
+    local p, r = u.pos, OFF_GROUND[u.id]
+    if not r or r.since > now then
+        r = {since = now, x = p.x, y = p.y, z = p.z}
+        OFF_GROUND[u.id] = r
+    end
+    local ok, picks = pcall(function()
+        local j = u.job.current_job
+        return j ~= nil and j.job_type == df.job_type.GatherPlants
+    end)
+    if ok and picks then
+        if r.x ~= p.x or r.y ~= p.y or r.z ~= p.z then r.since = now end
+        r.x, r.y, r.z = p.x, p.y, p.z
+        if now - r.since < PICK_STUCK then return 0 end
+    end
+    return now - r.since
+end
+
 -- {interior, list = [{id, name, x, y, z, out_ticks, out_days, cause,
 -- in_cavern?, entrance?, by_ai?, danger_near?, gate_danger?, stuck_gate?}],
 -- total} or nil without a map of the inside.
@@ -402,7 +428,7 @@ function stranded_citizens()
         local out = not GATES.inside[k]
         for _, po in ipairs(porches) do if po[k] then out = true end end
         if not out or kept[u.id] then
-            STRANDED_SINCE[u.id] = nil
+            STRANDED_SINCE[u.id], OFF_GROUND[u.id] = nil, nil
         else
             STRANDED_SINCE[u.id] = STRANDED_SINCE[u.id] or now
             local g = wgroup(p.x, p.y, p.z)
@@ -410,11 +436,15 @@ function stranded_citizens()
             -- (0.105.153) out for a while and on no walkable ground (up a tree, in
             -- the water): no walk group, so no way in either (was not reported)
             local F = gates_feat()
-            if F and not cause and g == 0 and now - STRANDED_SINCE[u.id] >= 200 then cause = 'no_path' end
+            local off
+            if g == 0 then off = off_ground(u, now)
+            elseif cause == 'no_path' then off_ground(u, now)       -- (a branch or ledge of its own walk group: the clock runs on)
+            else OFF_GROUND[u.id] = nil end
+            if F and not cause and g == 0 and off >= 200 then cause = 'no_path' end
             if cause then
                 total = total + 1
                 if #list < STRANDED_MAX then
-                    local t = now - STRANDED_SINCE[u.id]
+                    local t = off or now - STRANDED_SINCE[u.id]       -- (0.109.1) off the ground: since then, not since they went out
                     local row = {id = u.id, name = readable(u), x = p.x, y = p.y, z = p.z, cause = cause,
                                  out_ticks = t, out_days = t // DAY_TICKS, group = g}
                     if on_cavern_tile(p) then row.in_cavern = true end
@@ -425,8 +455,10 @@ function stranded_citizens()
                     end
                     local near = math.huge
                     for _, d in ipairs(vis) do
-                        near = math.min(near, math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
-                                        + 3 * math.abs(d.pos.z - p.z))
+                        if row.in_cavern or not d.sealed then
+                            near = math.min(near, math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
+                                            + 3 * math.abs(d.pos.z - p.z))
+                        end
                     end
                     if near < math.huge then row.danger_near = near end
                     if w then
@@ -449,7 +481,7 @@ function stranded_citizens()
             end
         end
     end
-    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id] = nil end end
+    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id], OFF_GROUND[id] = nil, nil end end
     return {interior = interior, list = list, total = total}
 end
 
