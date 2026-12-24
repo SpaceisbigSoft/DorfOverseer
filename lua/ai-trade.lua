@@ -769,6 +769,9 @@ function want_matches(key, c)
         local m = tostring(c.cat):match('^BAR:(.+)$')
         return m ~= nil and m ~= 'COAL' and m ~= 'POTASH' and m ~= 'PEARLASH' and m ~= 'ASH'
     end
+    -- (0.109.1) ROUGH:GLASS:GREEN: that glass only (a mood names its kind; the 5 crystal ones bought were no use)
+    local glass = tostring(key):match('^ROUGH:GLASS:([A-Z]+)$')
+    if glass then return c.cat == 'ROUGH:GLASS' and type(c.sub) == 'string' and c.sub:upper() == glass end
     local base, fibre = tostring(key):match('^([A-Z_]+):([A-Z]+)$')
     return base ~= nil and (base == 'CLOTH' or base == 'THREAD') and c.cat == base
         and type(c.sub) == 'string' and c.sub:upper() == fibre
@@ -854,6 +857,10 @@ end
 local FIBRE_TYPES = {CLOTH = true, THREAD = true}
 local function fibre_of(item)
     local ok, k = pcall(function()
+        if df.item_type[item:getType()] == 'ROUGH' then       -- (0.109.1) raw glass: green, clear, crystal
+            local g = tostring(dfhack.matinfo.decode(item):getToken()):match('^GLASS_([A-Z]+)')
+            return g and g:lower() or nil
+        end
         if not FIBRE_TYPES[df.item_type[item:getType()]] then return nil end
         return reqscript('ai-moods').cloth_kind(item)
     end)

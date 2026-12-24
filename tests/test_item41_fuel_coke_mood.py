@@ -119,7 +119,7 @@ def _():
     acts, why = planner_moods._mood_make(s, x, "glass_rough", Memory(), CFG, mood={"name": "Urist", "unit_id": 9})
     assert not acts and "no sand on this map" in why and "caravans" in why, (acts, why)
     wants = planner_moods.mood_trade_wants(s)
-    assert {"key": "ROUGH:GLASS", "count": 3} in wants, wants
+    assert {"key": "ROUGH:GLASS:GREEN", "count": 3} in wants, wants
     mem = Memory()
     mem.moods_seen = {"9": abs_tick(s) - 2 * TICKS_PER_DAY}
     n1, n2 = [], []

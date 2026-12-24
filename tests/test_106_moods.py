@@ -128,11 +128,11 @@ def _():
 
 @test("replay, D's silk and yarn, E's and F's raw glass: asked of the caravans from day 0, the mood's first")
 def _():
-    for name, key in (("Mebzuth", "CLOTH:SILK"), ("Gethsazir", "CLOTH:YARN"), ("Fikod Ogg", "ROUGH:GLASS"),
-                      ("Adasdastot", "ROUGH:GLASS")):
+    for name, key in (("Mebzuth", "CLOTH:SILK"), ("Gethsazir", "CLOTH:YARN"), ("Fikod Ogg", "ROUGH:GLASS:GREEN"),
+                      ("Adasdastot", "ROUGH:GLASS:GREEN")):
         wants = replay(name)[1]
         assert wants[0] == key, (name, wants)
-    assert "ROUGH:GLASS" not in replay("Fikod Ogg", on=False)[1]        # the old list waited for the workshop
+    assert "ROUGH:GLASS:GREEN" not in replay("Fikod Ogg", on=False)[1]        # the old list waited for the workshop
 
 
 @test("replay, near misses: a bar on hand, never fetched, leather lacking further down: made again from day 5")
@@ -321,12 +321,12 @@ def _():
     MK.note_cycle(s, m, CFG)
     wants = {w["kind"]: w["n"] for w in m.ext["moods"]["wants"]}
     assert wants["CLOTH:SILK"] == 3 and wants["CLOTH:YARN"] == 2 and wants["CLOTH:PLANT"] == 1, wants
-    assert wants["BAR:METAL"] == 3 and wants["ROUGH:GLASS"] == 3 and wants["SKIN_TANNED"] >= 4, wants
+    assert wants["BAR:METAL"] == 3 and wants["ROUGH:GLASS:GREEN"] == 3 and wants["SKIN_TANNED"] >= 4, wants
     assert all(w["why"] for w in m.ext["moods"]["wants"]) and len(json.dumps(m.ext)) < 4000
     keys = [w["key"] for w in trade_wants(s, CFG, 60)]
-    assert "FOOD" not in keys or keys.index("ROUGH:GLASS") < keys.index("FOOD"), keys
-    s["supplies"]["sand_layers"] = ["SAND_TAN"]
-    assert "ROUGH:GLASS" not in [w["key"] for w in MK.stock_wants(s, CFG)]
+    assert "FOOD" not in keys or keys.index("ROUGH:GLASS:GREEN") < keys.index("FOOD"), keys
+    s["supplies"]["sand_layers"] = ["SAND_TAN"]                # (0.109.1) sand or none: a caravan's costs 12
+    assert "ROUGH:GLASS:GREEN" in [w["key"] for w in MK.stock_wants(s, CFG)]
 
 
 @test("the feature: logs short and trees in reach -> felled, then not again for 3 days; the mood's jobs rushed")

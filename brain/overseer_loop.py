@@ -16,6 +16,7 @@ from dfhack import DFHackError, GameNotRunning
 from planner import TICKS_PER_YEAR
 from planner_meetings import (meeting_answer_due, meeting_answer_wait, meeting_open_due, meeting_open_said,
                               meeting_reopen_wait)
+from planner_mood_kit import liaison_action
 import fallen
 import game_speed
 import memstore
@@ -245,7 +246,7 @@ def _run(args) -> int:
                                            MEETING_ANSWER_S)):
                 answer_tried, answer_wait = nowt, 30.0
                 try:
-                    r = bridge.act({"type": "answer_meeting"})
+                    r = bridge.act(liaison_action())          # (0.109.1) with what the moods lack
                     journal_meeting("answer_meeting", r, nowt - held_since)
                     answer_wait = meeting_answer_wait(30.0, bool(r.get("ok")))
                     if r.get("pressed") and not r.get("ok"):

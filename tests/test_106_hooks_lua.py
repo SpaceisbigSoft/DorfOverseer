@@ -27,7 +27,7 @@ LUA_DIR = ROOT / "lua"
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", HUB, re.M).group(1)
 NAMES = ("upkeep, squadown, alarm, weres, gates, caverns, arrivals, gear, muster, moods, safety, trade, benches, wood, "
-         "built, homes, missions, speed, farms, saga, sixpage, seasons, artifacts, drop, fps, scenario, firstyear, siege, years, bait, naming, renewal, depot, ambush, grandplan, donow, tree").split(", ")
+         "built, homes, missions, speed, farms, saga, sixpage, seasons, artifacts, drop, fps, scenario, firstyear, siege, years, bait, naming, renewal, depot, ambush, grandplan, donow, tree, marks").split(", ")
 
 GAME = r"""
 local dir = ...
