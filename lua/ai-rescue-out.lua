@@ -17,7 +17,9 @@ local U = reqscript('ai-util')
 NEAR, CLOSE = 40, 25              -- tiles: none this near to begin; it ends when one is nearer than the second
 FLY_NEAR, FLY_CLOSE = 70, 50      -- ...a flier's
 MOST = 3                          -- wounded at once
-OUT = OUT or {}                   -- unit id -> {tiles, x, y, z}
+-- Site data (the tiles are in the save's burrow, so their record is too): unit id -> {tiles, x, y, z}.
+-- A record goes only when every tile of it is out of the shelter again.
+KEY = 'ai-overseer/rescue-out'
 WATCH = WATCH or {offered = 0, fetched = 0, ended = 0}
 
 local function group_at(x, y, z)
@@ -51,18 +53,24 @@ local function safe(G, p, begun)
     for _, d in ipairs(dangers) do
         local ok, flies = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER end)
         local far = (not ok or flies) and (begun and FLY_CLOSE or FLY_NEAR) or (begun and CLOSE or NEAR)
-        if reqscript('ai-past-beast').passes(p, gate, d.pos) < far then return false end
+        -- (one shut in the caverns, ai-gates-watch sealed_below, is none up here)
+        if not d.sealed and reqscript('ai-past-beast').passes(p, gate, d.pos) < far then return false end
     end
     return true
 end
 
-local function take_back(b, id, group)
-    local r = OUT[id]
-    OUT[id] = nil
+-- A record's tiles out of the shelter, whatever walk group they are in by now; true when none is left in it.
+local function take_back(b, r)
+    local left = false
     for _, t in ipairs(b and r.tiles or {}) do
-        -- (cut off since: those tiles are his own patch now, ai-society cover_cut_off)
-        if group_at(t.x, t.y, t.z) == group then dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), false) end
+        local p = xyz2pos(t.x, t.y, t.z)
+        local ok, still = pcall(function()
+            dfhack.burrows.setAssignedTile(b, p, false)
+            return dfhack.burrows.isAssignedTile(b, p)
+        end)
+        if not ok or still then left = true end
     end
+    return not left
 end
 
 -- One pass; returns whether to look again.
@@ -70,18 +78,26 @@ function look()
     local G = reqscript('ai-gates')
     local home = G.GATES.inside and G.fort_interior() or nil
     local group = home and home.group
+    local out = U.site_get(KEY, {})
     local okh, halt = pcall(function() return reqscript('ai-status').is_halted() end)
     local b = shelter()
     local live = b and group and okh and halt == false and U.site_get('ai-overseer/gear-far-off', {}).rescue ~= true
     if not live then
-        local S = reqscript('ai-society')
-        for id in pairs(OUT) do take_back(b or S.find_burrow(S.SHELTER_NAME), id, group) end
-        return b ~= nil
+        -- (after a load too: what an alarm before the save left)
+        local S, n = reqscript('ai-society'), 0
+        for id, r in pairs(out) do if take_back(b or S.find_burrow(S.SHELTER_NAME), r) then out[id] = nil end n = n + 1 end
+        if n > 0 then
+            U.site_put(KEY, out)
+            if b then pcall(S.cover_cut_off, b) end
+        end
+        return b ~= nil or next(out) ~= nil
     end
-    local n, here = 0, {}
+    local n, here, changed = 0, {}, false
+    for id in pairs(out) do if df.unit.find(tonumber(id)) then n = n + 1 end end
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         pcall(function()
-            local r = OUT[u.id]
+            local id = tostring(u.id)
+            local r = out[id]
             if not r and n >= MOST or not lying(u) then return end
             local x, y, z = dfhack.units.getPosition(u)
             if not x or G.GATES.inside[G.key(x, y, z)] or group_at(x, y, z) ~= group then return end
@@ -98,7 +114,9 @@ function look()
                         end
                     end
                 end
-                OUT[u.id] = r
+                out[id] = r
+                if not U.site_put(KEY, out) then out[id] = nil return end            -- (kept first, drawn after)
+                n = n + 1
                 WATCH.offered = WATCH.offered + 1
                 pcall(function()
                     reqscript('ai-feat-gates').note('rescue_out', ('%s lies wounded outside at x%d y%d z%d, no enemy near: he may be fetched during the alarm')
@@ -106,16 +124,21 @@ function look()
                 end)
             end
             for _, t in ipairs(r.tiles) do dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), true) end   -- (the shelter drawn again)
-            here[u.id], n = true, n + 1
+            here[id] = true
         end)
     end
-    for id in pairs(OUT) do
-        if not here[id] then
-            local u = df.unit.find(id)
+    for id, r in pairs(out) do
+        if not here[id] and take_back(b, r) then
+            local u = df.unit.find(tonumber(id))
             local up = u and not dfhack.units.isDead(u) and not lying(u)
             WATCH[up and 'fetched' or 'ended'] = WATCH[up and 'fetched' or 'ended'] + 1
-            take_back(b, id, group)
+            out[id], changed = nil, true
         end
+    end
+    if changed then
+        U.site_put(KEY, out)
+        -- (one cut off meanwhile has his own patch again)
+        pcall(function() reqscript('ai-society').cover_cut_off(b) end)
     end
     return true
 end

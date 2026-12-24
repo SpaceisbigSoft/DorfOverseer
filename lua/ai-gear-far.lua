@@ -99,6 +99,16 @@ local function erase(v, id)
     return n
 end
 
+-- DF asked to look at every kind of gear again (as ai-military-draft does after a release): a place emptied
+-- here is filled from the store, and after the calm from what was let go.
+local FLAGS = {'weapon', 'armor', 'shoes', 'shield', 'helm', 'gloves', 'ammo', 'pants', 'backpack', 'quiver', 'flask'}
+local function ask_again()
+    for _, f in ipairs(FLAGS) do pcall(function() df.global.plotinfo.equipment.update[f] = true end) end
+    for _, sid in ipairs(U.fort_entity().squads) do
+        for _, f in ipairs(FLAGS) do pcall(function() df.squad.find(sid).ammo.update[f] = true end) end
+    end
+end
+
 -- One look at the squads: every id on their lists that lies out taken off. Returns the rows
 -- {it, weapon} and how many soldiers were stopped.
 local function strip(G)
@@ -162,18 +172,14 @@ local function strip(G)
             end)
         end
         pcall(function()
-            local hit = false
             for _, a in ipairs(sq.ammo.ammunition) do
-                each(a.assigned, nil, function(i) a.assigned:erase(i) hit = true end)
+                each(a.assigned, nil, function(i) a.assigned:erase(i) end)
             end
             local v, w = sq.ammo.ammo_items, sq.ammo.ammo_units
-            each(v, nil, function(i) v:erase(i) if i < #w then w:erase(i) end hit = true end)     -- (pairs)
-            if hit then
-                sq.ammo.update.ammo = true
-                if eq then eq.update.ammo = true end
-            end
+            each(v, nil, function(i) v:erase(i) if i < #w then w:erase(i) end end)     -- (pairs)
         end)
     end
+    if #rows > 0 then ask_again() end
     return rows, stopped
 end
 
@@ -190,6 +196,7 @@ local function release(mark)
             if it and it.flags.forbid then it.flags.forbid = false n = n + 1 end
         end)
     end
+    if n > 0 then pcall(ask_again) end
     U.site_put(KEY, {})
     WATCH.freed = WATCH.freed + n
     if n > 0 then note(('calm: %d piece(s) of gear and ammunition lying far outside let go for the haulers'):format(n)) end

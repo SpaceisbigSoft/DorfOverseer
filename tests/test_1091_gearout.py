@@ -73,7 +73,7 @@ mods['ai-military-gear'] = {equipment_lists = function() return EQ end, AW_LEDGE
     assign_weapons = function(_, n) GAVE = GAVE + n return {ok = true} end}
 mods['ai-military'] = {}
 mods['ai-feat-gates'] = {note = function(k, t) table.insert(NOTES, k .. ': ' .. t) end}
-mods['ai-society'] = {SHELTER_NAME = 'S', find_burrow = function() return SHELTER end}
+mods['ai-society'] = {SHELTER_NAME = 'S', find_burrow = function() return SHELTER end, cover_cut_off = function() COVERED = (COVERED or 0) + 1 end}
 WOUNDED = {id = 9, x = 170, flags1 = {on_ground = true}, health = {flags = {needs_healthcare = true}}}
 local function load_mod(src, name)
     local env = setmetatable({}, {__index = _G})
@@ -84,7 +84,7 @@ local function load_mod(src, name)
         item = {find = function(id) return ITEMS[id] end}, squad = {find = function() return SQ end},
         historical_figure = {find = function(id) return {unit_id = id} end},
         unit = {find = function(id) return ({[7] = MAN, [8] = MATE, [9] = WOUNDED})[id] or {enemy = {caste_flags = {FLIER = id == 66}}} end},
-        global = {plotinfo = {alerts = {civ_alert_idx = ALERT, list = {[1] = {burrows = {3}}}}}}}
+        global = {plotinfo = {equipment = EQ, alerts = {civ_alert_idx = ALERT, list = {[1] = {burrows = {3}}}}}}}
     setmetatable(env.df.global.plotinfo.alerts, {__index = function(_, k) if k == 'civ_alert_idx' then return ALERT end end})
     env.df.global.plotinfo.alerts.civ_alert_idx = nil
     env.dfhack = {timeout = function() return 1 end, timeout_active = function() return true end,
@@ -238,6 +238,76 @@ def _():
     g.WOUNDED.x = 160                                # (carried)
     g.RES.look()
     assert g.tiles() == 0
+
+
+@test("the rescue's tiles never stay behind: a gate shut, the gates unmapped or the game loaded in between, then an enemy beside him")
+def _():
+    beside = "DANGERS = {{id = 65, pos = {x = 171, y = 2, z = 5}}}"
+    for one, two in (("CUT = true", "CUT = false"), ("KEEP = G.GATES.inside G.GATES.inside = nil", "G.GATES.inside = KEEP"),
+                     ("for k in pairs(RES.OUT or {}) do RES.OUT[k] = nil end", "")):
+        L, g = stage()
+        g.ALERT = 1
+        g.RES.look()
+        assert g.tiles() == 9
+        L.execute(one)
+        if two:
+            g.RES.look()
+            assert g.tiles() == 0, one               # (whatever the walk group)
+            L.execute(two)
+            g.RES.look()
+        L.execute(beside)
+        g.RES.look()
+        assert g.tiles() == 0, one
+    L, g = stage()                                   # loaded with the alarm down: the leftovers go
+    g.ALERT = 1
+    g.RES.look()
+    L.execute("for k in pairs(RES.OUT or {}) do RES.OUT[k] = nil end")
+    g.ALERT = 0
+    g.RES.look()
+    assert g.tiles() == 0 and L.eval("next(SITE['ai-overseer/rescue-out'])") is None
+
+
+@test("a tile that would not come out keeps its record, and is tried again")
+def _():
+    L, g = stage()
+    g.ALERT = 1
+    g.RES.look()
+    L.execute("SET = RES.dfhack.burrows.setAssignedTile RES.dfhack.burrows.setAssignedTile = function() error('no') end")
+    g.ALERT = 0
+    assert g.RES.look() is True and g.tiles() == 9
+    L.execute("RES.dfhack.burrows.setAssignedTile = SET")
+    assert g.RES.look() is False and g.tiles() == 0
+
+
+@test("a beast shut in the caverns below does not keep the rescuers in; the same one loose does")
+def _():
+    for sealed, n in (("true", 9), ("false", 0)):
+        L, g = stage()
+        g.ALERT = 1
+        L.execute("DANGERS = {{id = 65, sealed = %s, pos = {x = 172, y = 1, z = -20}}}" % sealed)
+        g.RES.look()
+        assert g.tiles() == n, sealed
+
+
+@test("armour taken off is asked for again, at once and after the calm: every kind's update flag")
+def _():
+    L, g = stage()
+    L.execute("""ITEMS[91].x, ITEMS[20].x, ITEMS[21].x, ITEMS[30] = 50, 50, 50, nil
+        item(30, 25, 200)
+        SQ.positions[0].equipment.uniform[0] = vec({{assigned = vec({30})}})""")
+    kinds = ("weapon", "armor", "shoes", "shield", "helm", "gloves", "pants", "ammo", "backpack", "quiver", "flask")
+    g.ALERT = 1
+    g.FARM.look()
+    assert g.ITEMS[30].flags.forbid
+    assert all(g.EQ.update[k] and g.SQ.ammo.update[k] for k in kinds), dict(g.EQ.update)
+    L.execute("EQ.update, SQ.ammo.update = {}, {}")
+    g.T += 100
+    g.FARM.look()
+    assert not dict(g.EQ.update)                     # (nothing more taken: DF is not asked at every look)
+    g.ALERT = 0
+    g.T += 1300
+    g.FARM.look()
+    assert not g.ITEMS[30].flags.forbid and all(g.EQ.update[k] and g.SQ.ammo.update[k] for k in kinds)
 
 
 @test("the note says what he lacks: B's marksdwarf had his crossbow in hand")
