@@ -187,6 +187,16 @@ def ruler_action(s: dict, memory, traits: dict, params: dict, cfg: dict) -> dict
     return _action(memory, traits, kind) if kind else None
 
 
+def _rulers(ctx) -> bool:
+    """Has the ruler a renewal open? Then the choice is his: the fort's own rule took the work from under his
+    lease, another part than the one he named, and his undertaking ended as "the rules did it"."""
+    import ruler_place
+    if not ruler_place.on(ctx.cfg) or ctx.cfg.get("ruler_on", True) is False or ctx.cfg.get("ruler_slot_on", True) is not True:
+        return False
+    book = _d(_d(getattr(ctx.memory, "ext", None)).get("ruler"))
+    return any(_d(e).get("kind") == "renewal" and _d(e).get("state") == "open" for e in _l(book.get("leases")))
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     sec = read(s)
     if not sec:
@@ -199,7 +209,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     sec = {**sec, "can": _there(sec, ctx.memory, ctx.traits, s, ctx.cfg)}
     kinds = due(sec, s, ctx.memory, ctx.cfg)
     kind = pick(sec, kinds) if kinds else None
-    if kind is None or hold(s, ctx.memory, ctx.cfg):
+    if kind is None or hold(s, ctx.memory, ctx.cfg) or _rulers(ctx):
         return
     row = _d(sec["can"][kind])
     proposals.append(Proposal("renewal_begin", _action(ctx.memory, ctx.traits, kind),
