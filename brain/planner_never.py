@@ -19,8 +19,9 @@ code that enforces each):
   never_kill_citizen   the insane are never killed (handoff, 24 Nov 22:36;
                        planner_insane), no kill order on any citizen: as
                        ai-military-duty kill_target_ok, only a sane citizen
-                       changed into a beast (a were) is DF's enemy; (0.106)
-                       a berserk one never
+                       changed into a beast (a were) is DF's enemy; (0.109)
+                       but a berserk one is killed (the owner, 23 Dec: the
+                       switch safety_berserk_kill), and no other insane one
   never_sealed_in      no gate shut or way walled that leaves no way to the
                        map edge, unless a live danger is present
                        (planner_way_out.live_cause / sealed)
@@ -202,6 +203,8 @@ def never_kill_citizen(action: dict, s: dict, memory) -> str | None:
                 enemy.add(r.get("id"))
             else:
                 insane.setdefault(r.get("id"), {"kind": "berserk"})
+    from bridge_safety import on
+    kill_berserk = on("safety_berserk_kill")
     for r in _l(_d(s.get("killers")).get("list")):
         if not isinstance(r, dict):
             continue
@@ -216,6 +219,8 @@ def never_kill_citizen(action: dict, s: dict, memory) -> str | None:
             enemy.add(t.get("id"))
     for i in targets:
         r = insane.get(i)
+        if r is not None and kill_berserk and str(r.get("kind") or r.get("mood") or "").lower() == "berserk":
+            continue                       # (the game reads his mood itself, twice: ai-berserk killable)
         if r is not None:
             return f"unit {i} is insane ({r.get('kind') or r.get('mood') or 'insane'}): the insane are never killed"
         if i in citizens and i not in enemy:

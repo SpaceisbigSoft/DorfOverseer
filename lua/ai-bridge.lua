@@ -274,6 +274,7 @@ BRIDGE_MODULES = {
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
+    'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

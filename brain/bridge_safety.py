@@ -18,7 +18,8 @@ STALE_SAY_S = 600.0
 CONFIG = {
     "safety_on": True,                # the insane taken off every kill order proposed (the game refuses them anyway)
     "safety_cell_on": True,           # a loose berserk dwarf shut in a cell
-    "safety_hold_on": False,          # (OFF: walls one in for life, against "never sealed in" until the owner says yes) ...by the game's own look, within ticks (lua/ai-feat-safety.lua mad_look)
+    "safety_berserk_kill": True,      # (0.109, the owner's word of 23 Dec) one of the fort's own gone berserk is killed (lua/ai-berserk.lua); only berserk
+    "safety_hold_on": False,          # (OFF: not used while berserk are killed; walls one in for life) ...by the game's own look, within ticks (lua/ai-feat-safety.lua mad_look)
     "safety_catatonic_on": False,     # (OFF: his choice to make, asked 23 Dec) insane_water for the catatonic too (planner_insane)
     "safety_ice_far_on": True,        # winter's traffic round the water up to 120 tiles off (planner_ice)
     "safety_stale_on": True,          # a report from another bridge version, a pulse too: nothing sent at all
