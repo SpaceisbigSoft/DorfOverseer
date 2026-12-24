@@ -1007,6 +1007,11 @@ STAGE = {goods = goods, thirst = thirst, berserk = berserk, raid20 = raid20, car
          goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
+-- (0.109.1) The group `orders` (lua/ai-scenario-orders.lua)
+for _, op in ipairs({'own_order', 'do_now', 'irritation', 'birds', 'leash'}) do
+    STAGE[op] = function(a, dry) return reqscript('ai-scenario-orders').stage(op, a, dry) end
+end
+
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
     if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
@@ -1018,6 +1023,7 @@ function handle(q)
     local ok, r
     if q.op == 'watch' then
         ok, r = pcall(watch, q.units)
+        if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)

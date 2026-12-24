@@ -10,6 +10,7 @@ An entry of SCENARIOS:
               (0.109) {"ready": section, "days": n} once the facts call that section ready, within n days
     config    (0.109) the overseer's own settings for this run alone, e.g. a switch that is off by default
     days      the deadline: game days after the staging
+    solo      (0.109.1) True: no overseer is started; it asks the game, not the AI (brain/scenario_orders.py)
     rule      the pass rule (see judge)
 
 The judge answers None (go on), or (outcome, reasons): "pass", "fail" or "void".
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
 import scenario_firsts as SF     # (0.109) built features never seen working in a game
+import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
 
@@ -90,6 +92,7 @@ SCENARIOS: dict[str, dict] = {
     **SRU.SCENARIOS,
     **SBE.SCENARIOS,
     **SF.SCENARIOS,
+    **SO.SCENARIOS,
 }
 
 
@@ -484,7 +487,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SF.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
@@ -523,13 +526,13 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     if got and got[0] == "pass":
         # never a pass on evidence that isn't there
         bad = []
-        if not evidence.get("cycles"):
+        if not evidence.get("cycles") and not tr.sc.get("solo"):
             bad.append("the overseer wrote no cycle since the staging")
         if "errors_max" in rule and not isinstance(evidence.get("errors"), int):
             bad.append("the overseer's error log could not be read")
         if tr.unknown:
             bad.append(f"{len(tr.unknown)} citizen(s) vanished and what became of them could not be read")
-        if tr.max_gap > GAP_DAYS * DAY:
+        if tr.max_gap > GAP_DAYS * DAY and not tr.sc.get("solo"):        # (solo: the game measured it itself)
             bad.append(f"no facts for {tr.max_gap / DAY:.1f} game days")
         if bad:
             return "void", bad

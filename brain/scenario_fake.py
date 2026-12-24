@@ -5,6 +5,7 @@ script of what happens to each staged danger ("pass", "fail" or "void")."""
 from __future__ import annotations
 
 import scenario_firsts
+import scenario_orders
 from scenario_defs import DAY, SCENARIOS, YEAR
 
 TICKS_PER_S = 100            # DF's usual cap
@@ -51,6 +52,8 @@ class FakeSlot:
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
             self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
+        if scenario_orders.grouped(name):        # (0.109.1)
+            self.s.update(scenario_orders.fake_script(name, play))
         self.s.update(script or {})
         self.t = 0.0                      # real seconds
         self.zero = 250 * YEAR + 1000     # the game's date at t = 0
@@ -170,6 +173,8 @@ class FakeSlot:
             self.second_at, self.enemies = self.abs(), [900 + i for i in range(q["args"]["count"])]
             return {"ok": True, "units": self.enemies, "name": "the second"}
         self.stage_at = self.abs()
+        if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
+            return scenario_orders.fake_stage(op)
         if op in ("thirst", "caravan", "goods"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
@@ -248,6 +253,7 @@ class FakeSlot:
                 "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
                            "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
+                "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:
