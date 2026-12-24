@@ -21,7 +21,8 @@ FIELDS = ["day", "date", "population", "adults", "idle_pct", "unhappy", "unhappy
           "arrivals", "threats_reaching", "alert_on", "projects_open", "projects_finished",
           "ai_actions", "tokens_used", "fps", "report_ms",
           "moods", "artifacts", "insanity", "tantrums", "ghosts", "crimes",
-          "idle_free_pct"]     # (r5 p2) the truly idle non-soldiers' share (idle_pct: the old measure)
+          "idle_free_pct",     # (r5 p2) the truly idle non-soldiers' share (idle_pct: the old measure)
+          "irritation", "irritation_chance", "trees_removed"]     # (0.109.1) planner_tree.day_numbers
 
 # announcement topics counted each day (lua/ai-reports.lua)
 REPORT_COUNTS = {"moods": "mood", "artifacts": "artifact_made", "insanity": "insanity",
@@ -47,7 +48,8 @@ def day_row(day: int, state: dict, events: list[dict], *, ai_actions: int = 0, t
     # (r5 p2) a ghost put to rest is no ghost risen (an older bridge filed it under `ghost`)
     topics = [e.get("topic") for e in events if e.get("kind") == "report" and not is_rest(e)]
     counts = {field: topics.count(topic) for field, topic in REPORT_COUNTS.items()}
-    return {**counts,
+    from planner_tree import day_numbers
+    return {**counts, **day_numbers(s),
         "day": day,
         "date": f"{d.get('day')} {d.get('month')} {d.get('year')}",
         "population": pop,
