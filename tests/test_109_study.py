@@ -561,9 +561,9 @@ def stage(name="Obsidian Fortress"):
 
 
 def slot_of(s):
-    for m in [k for k, v in sys.modules.items() if getattr(v, "__file__", None) and "/brain/" in str(v.__file__)]:
+    for m in [k for k, v in sys.modules.items() if getattr(v, "__file__", None) and "/brain/" in Path(v.__file__).as_posix()]:
         del sys.modules[m]                       # (each stage has its own brain folder, as the slot on the PC)
-    sys.path[:] = [p for p in sys.path if not p.endswith("/brain")]
+    sys.path[:] = [p for p in sys.path if not Path(p).as_posix().endswith("/brain")]
     Slot, bench = S.slot_class(s.slot)
     x = Slot(s.slot, s.game, s.src, s.out / "work")
     log = []
