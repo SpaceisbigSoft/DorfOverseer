@@ -162,6 +162,8 @@ function level_areas()
     for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do
         table.insert(out, a)
     end
+    -- (0.109 u1) the ground a fort's own plan keeps (ai-builder-grandplan)
+    for _, a in ipairs(type(grand_boxes) == 'function' and grand_boxes() or {}) do table.insert(out, a) end
     -- (0.105.23, 14.1 step 4c) the underground depot's road and hall, one box
     -- a level: the quarry and vein drifts keep out of its walls too
     local okd, deep = pcall(function() return deep_depot_data() end)
@@ -671,7 +673,7 @@ function join_workshop_level(params, data, now, dry_run, open, ceil_z)
     local any_group = next(groups) == nil
     local cands = {}
     for _, p in ipairs(data.list) do
-        if p.kind == 'workshops' and p.parent == nil and p.floor == nil   -- (layout B) a floor's shops are no classic level
+        if p.kind == 'workshops' and p.parent == nil and p.floor == nil and p.grand == nil   -- (layout B) a floor's shops are no classic level
                 and JOIN_PHASES[p.phase] and not p.unreached
                 and type(p.params) == 'table' and type(p.params.shops) == 'table' and #p.params.shops > 0
                 and type(p.cells) == 'table' and type(anchor_of(p)) == 'table' and math.tointeger(p.z)
@@ -847,7 +849,16 @@ function start_project(params, now, dry_run)
     -- (0.105.23, 14.1 step 4c) max_elev: no level above it (the Deep mine keeps under the surface)
     local ceil = math.tointeger(params.max_elev)
     local site, why2, floor_why, floor_marks, floor_big
-    if floors_on then
+    -- (0.109 u1) the fort's own plan first (params.grand); every other level keeps off its ground
+    local grand_why
+    if params.grand == true and type(grand_site) == 'function' then
+        local okg, s1, L1 = pcall(grand_site, params, reserved, data, ceil and (ceil - OFFSET) or nil)
+        if okg and s1 then site, L = s1, L1 else grand_why = tostring(okg and L1 or s1):sub(1, 200) end
+    end
+    if not site and type(grand_boxes) == 'function' then
+        for _, r in ipairs(grand_boxes()) do table.insert(reserved, r) end
+    end
+    if floors_on and not site then
         local okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
         -- (dev109) a charter's clusters found no place: the usual rows, on a floor or the classic way
         if not (okf and s2) then
@@ -949,6 +960,7 @@ function start_project(params, now, dry_run)
                 area = site.area, tiles = expected, summary = L.summary, furniture = furniture,
                 decoration = {smooth = #decor.smooth, engrave = #decor.engrave},
                 ground_z = ground.ground_z, ground_elevation = ground.ground_elevation, cover = ground.cover,
+                grand = site.grand and {level = site.grand.level, family = site.grand.family}, not_in_plan = grand_why,
                 floor = site.floor_result, not_on_floor = floor_why}     -- (layout B)
     end
 
@@ -999,6 +1011,7 @@ function start_project(params, now, dry_run)
     }
     -- (layout B) a floor's level: its new hall tiles are its links (links = site.links or extra_list(site.extra))
     if site.links then p.links = site.links end
+    if site.grand then p.grand = {level = site.grand.level, family = site.grand.family} end   -- (0.109 u1)
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
     local saved = save_projects(data)
@@ -1006,6 +1019,7 @@ function start_project(params, now, dry_run)
         undo_dig(dig, stairs_cells, site.z, a, stair)
         return {ok = false, error = 'could not save the project with the fort, so it was undone'}
     end
+    if site.grand then grand_commit(site, p.id) end      -- (0.109 u1)
     -- (layout B) the floor's record: the level booked on it, or why it went the classic way
     if site.floor and type(floor_commit) == 'function' then
         pcall(floor_commit, site, p.id)
@@ -1013,6 +1027,7 @@ function start_project(params, now, dry_run)
         pcall(floor_fallback, kind, floor_why, ez(site.z), floor_marks)
     end
     return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
+            grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
             floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
             floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
             extends_stairs = site.extend, in_district = site.in_district,

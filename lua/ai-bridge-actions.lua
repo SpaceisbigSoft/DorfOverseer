@@ -595,6 +595,7 @@ function act_start_project(a)
         p.max_elev = int_in(a.max_elev, -400, 400)
         if not p.max_elev then return reject('max_elev must be -400 to 400') end
     end
+    p.grand = a.grand == true or nil       -- (0.109 u1) the fort's own plan is offered it first
     if a.ruler == true then      -- (0.109) the ruler's own place, and no other: not a need's nor an urgent level's
         p.ruler, p.urgent, p.mood, p.crossbows, p.need = true, nil, nil, nil, nil
     end
