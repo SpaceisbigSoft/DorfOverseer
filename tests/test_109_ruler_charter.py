@@ -291,7 +291,7 @@ def _():
     assert got is None and any("taboo" in p for p in problems)
 
 
-@test("no wood furniture: stone where there is some, else it waits and is counted once a month; beds, doors, tables, "
+@test("no wood furniture: stone where there is some, else it waits and is counted once a month; beds, doors, tables, chairs, "
       "coffins, a mood's makings and a young fort go free; a stuck order never falls back to wood")
 def _():
     s = state("c-y253-summer")
@@ -299,16 +299,20 @@ def _():
     s["stone_use"] = {"usable": 0}
     s["orders"] = []
     keep = [order("wooden_bed"), order("wooden_door"), order("wooden_coffin"), order("wooden_table"),
-            order("wooden_cabinet", rule="mood")]
+            order("wooden_chair"), order("wooden_cabinet", rule="mood")]
     ps, notes = filtered(m, s, [order("wooden_cabinet"), *keep])
     assert ps == keep and C.cost(m)["n"] == 5 and "5 cabinet(s) not made of wood" in notes[0], notes
     filtered(m, s, [order("wooden_cabinet")])
     assert C.cost(m)["n"] == 5, "the same wait isn't counted each cycle"
     s["stone_use"] = {"usable": 200}
     s["buildings"]["workshops"]["Masons"] = 1
-    ps, _n = filtered(m, s, [order("wooden_chair")])
-    assert ps[0].action["recipe"] == "stone_chair" and C.cost(m)["n"] == 5
-    s["stone_use"] = {"usable": 0}
+    ps, _n = filtered(m, s, [order("wooden_bookcase")])
+    assert ps[0].action["recipe"] == "stone_bookcase" and C.cost(m)["n"] == 5
+    for left, there in ((6, 1), (12, 0)):            # some on order in stone already: more of it; plenty: it waits
+        s["orders"] = [{"recipe": "stone_cabinet", "amount_left": left, "amount_total": left, "by_ai": True}]
+        ps, _n = filtered(m, s, [order("wooden_cabinet")])
+        assert [p.action["recipe"] for p in ps] == ["stone_cabinet"] * there, (left, ps)
+    s["orders"], s["stone_use"] = [], {"usable": 0}
     from planner_building_stores import stuck_fallback
     s["stocks"]["wood"] = 5000
     s["buildings"]["workshops"]["Carpenters"] = 1
@@ -319,8 +323,8 @@ def _():
     assert stuck_fallback(stuck, s, m, ON, 0)["recipe"] == "wooden_cabinet"
     young, y = state(), ruled(charter(taboo=C.NO_WOOD))
     young["stone_use"] = {"usable": 0}
-    ps, _n = filtered(y, young, [order("wooden_chair", 1)])
-    assert len(ps) == 1 and C.cost(y)["n"] == 0, "the manager's first chair"
+    ps, _n = filtered(y, young, [order("wooden_chest", 1)])
+    assert len(ps) == 1 and C.cost(y)["n"] == 0, "the first rooms of a young fort"
 
 
 @test("an order remade in wood under the taboo: the old order isn't taken off either")

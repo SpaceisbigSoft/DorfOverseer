@@ -391,7 +391,7 @@ def _():
 def _():
     w = World().install()
     cat = sys.modules["ruler_catalog"]
-    cat.stance_traits = lambda s, stance: {"militarism": 60} if stance["name"] == "arm" else None
+    cat.stance_traits = lambda s, stance, cfg: {"militarism": 60} if stance["name"] == "arm" else None
     s, seen = dict(w.state(), settings={"mode": "autopilot", "traits": {"militarism": 0}}), []
     own = s["settings"]
 

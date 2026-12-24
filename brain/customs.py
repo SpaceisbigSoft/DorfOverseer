@@ -81,10 +81,10 @@ def taboo_lifted():
 
 def forbids_recipe(recipe) -> bool:
     """Wooden furniture under its taboo. Never beds (they are only made of wood), coffins (the
-    dead), tables (the dining halls wait for them) nor doors (a level waits for them, and they
+    dead), tables and chairs (the halls wait for them) nor doors (a level waits for them, and they
     shut danger out)."""
     return TABOO == TABOO_WOOD and isinstance(recipe, str) and recipe.startswith("wooden_") \
-        and recipe[7:] in ("chair", "cabinet", "chest", "armor_stand", "weapon_rack", "bookcase")
+        and recipe[7:] in ("cabinet", "chest", "armor_stand", "weapon_rack", "bookcase")
 
 
 def keeps_under(traits: dict | None) -> bool:

@@ -19,12 +19,12 @@ from digest import _d, _l
 from ruler_facts import (MEASURES, RULER_CONFIG, failed, flags, gear, hospital_short, low_now, num,  # noqa: F401
                          open_kinds, population, shops_coming, slice_, value, values)
 from ruler_place import own_project, side
+from ruler_turn import ROW_KINDS
 from ruler_push import (STANCE_BUNDLES, can_begin, decree_step, dispatched, push, stance_traits)  # noqa: F401
 
 __all__ = ["RULER_CONFIG", "ROW_KINDS", "CRAFTS", "MEASURES", "menu", "decrees", "decree_seen", "value", "values",
            "flags", "slice_", "push", "decree_step", "dispatched", "STANCE_BUNDLES", "stance_traits", "ROOM_NAMES"]
 
-ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits")
 HALLS = ("temple", "jail", "archery", "library", "tavern", "dining", "bedrooms", "craft")
 STOPS = ["danger_long", "owner_off", "food_low", "drink_low"]
 # kind: (title, measure, deadline in days, cost (hands 1-5, stone, wood, days as a rule), params, stop signs)
