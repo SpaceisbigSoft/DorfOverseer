@@ -168,7 +168,8 @@ end
 function caravan_about()
     local ok, yes = pcall(function()
         for _, c in ipairs(df.global.plotinfo.caravans) do
-            if c.trade_state ~= df.caravan_state.T_trade_state.None and c.time_remaining > 0 then return true end
+            local state = try(function() return df.caravan_state.T_trade_state[c.trade_state] end)
+            if state ~= 'None' and c.time_remaining > 0 then return true end
         end
         for _, u in ipairs(df.global.world.units.active) do
             if u.flags1.merchant and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then return true end
