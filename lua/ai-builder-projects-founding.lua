@@ -394,6 +394,11 @@ function cancel_project(id, unreached)
             stairs_undo = all
         end
     end
+    -- (0.109 u1) a plan's level: the ways another of its projects goes by stay designated
+    if p.grand and type(grand_release) == 'function' then
+        local okg, rest, stairs_too = pcall(grand_release, p, data)
+        if okg and type(rest) == 'table' then dig_undo, stairs_undo = rest, stairs_too and stairs_undo or nil end
+    end
     undo_dig(dig_undo, stairs_undo, p.z, anchor_of(p), p.stair)
     return {ok = true, project_id = id}
 end

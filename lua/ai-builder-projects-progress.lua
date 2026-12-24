@@ -244,7 +244,7 @@ end
 -- same hall: for a floor level a building counts only when its middle tile is one the level dug.
 -- nil for any other level (its box is its own).
 function own_tile_test(p)
-    if type(p.floor) ~= 'table' then return nil end
+    if type(p.floor) ~= 'table' and type(p.grand) ~= 'table' then return nil end      -- (0.109 u1) nor a plan's level
     local a = anchor_of(p)
     if type(a) ~= 'table' then return nil end
     local own = layouts.tiles_from_dig(cells_of(p, 'dig'))
@@ -260,7 +260,7 @@ end
 -- of the level's own room tiles -- never the main hall (its links), never a neighbour's room.
 function own_areas(p)
     local a, box = anchor_of(p), p.area
-    if type(p.floor) ~= 'table' or type(a) ~= 'table' or type(box) ~= 'table' then return project_areas(p) end
+    if type(p.floor) ~= 'table' and type(p.grand) ~= 'table' or type(a) ~= 'table' or type(box) ~= 'table' then return project_areas(p) end
     local own = layouts.tiles_from_dig(cells_of(p, 'dig'))
     for _, l in ipairs(type(p.links) == 'table' and p.links or {}) do
         if type(l) == 'table' and l.x ~= nil and own[l.x] then own[l.x][l.y] = nil end
