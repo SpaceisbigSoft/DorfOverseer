@@ -72,6 +72,12 @@ class RateLimited(RuntimeError):
         self.overage = overage
 
 
+class PaidSignIn(RuntimeError):
+    """(0.109.2) Claude Code on this PC would bill an API key (a Console sign-in, a key helper): the
+    subscription backend asks nothing that way. The player spends no extra money."""
+    paid_key = True
+
+
 def is_rate_limit(e: BaseException) -> bool:
     """A refusal for a rate or usage limit, from either backend (never raises)."""
     try:
@@ -262,8 +268,10 @@ class SubscriptionBackend:
                 "the Claude Agent SDK isn't installed (pip install claude-agent-sdk)") from e
         # An API key in the environment would take priority over the subscription
         # sign-in. Remove it from THIS program's environment so the plan is used.
-        os.environ.pop("ANTHROPIC_API_KEY", None)
-        os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+        # (0.109.2) So would a cloud's billing or a gateway: ruler_call.paid_name.
+        from ruler_call import paid_name
+        for key in [k for k in os.environ if paid_name(k)]:
+            os.environ.pop(key, None)
         SANDBOX.mkdir(parents=True, exist_ok=True)
         self.model = cfg.get("strategist_model", "haiku")
         self.model_events = cfg.get("strategist_model_events", "sonnet")
@@ -308,6 +316,9 @@ class SubscriptionBackend:
         async for msg in query(prompt=message, options=options):
             if isinstance(msg, ResultMessage):
                 result = msg
+            elif _paid_key(msg):
+                raise PaidSignIn("Claude Code on this PC is signed in with a paid API key, not with the subscription: "
+                                 "call dropped. Run `claude`, type /login and choose the claude.ai account")
             elif _overage_event(msg):
                 # (r4 merge) pay-as-you-go "extra usage" would be (or is being) used: the player
                 # spends no extra money, so the call is dropped at once and the AI stays off
@@ -331,6 +342,17 @@ class SubscriptionBackend:
                      output_tokens=u.get("output_tokens", 0) or 0,
                      cache_write_tokens=u.get("cache_creation_input_tokens", 0) or 0,
                      cache_read_tokens=u.get("cache_read_input_tokens", 0) or 0)
+
+
+def _paid_key(msg) -> bool:
+    """(0.109.2) The session's first message says where its API key came from: "none" with the claude.ai
+    sign-in; "/login managed key" (a Console sign-in, stored outside the environment), "apiKeyHelper" or a
+    key's name are paid use. Older versions don't say."""
+    if type(msg).__name__ != "SystemMessage" or getattr(msg, "subtype", None) != "init":
+        return False
+    data = getattr(msg, "data", None)
+    source = data.get("apiKeySource") if isinstance(data, dict) else None
+    return source not in (None, "", "none", "oauth")
 
 
 def _info_get(info, k):

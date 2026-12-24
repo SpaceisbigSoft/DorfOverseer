@@ -694,11 +694,13 @@ def step(book, values, flags, now, cfg) -> list:
         # suspended too long is danger's doing, whatever else is short that day; the owner's word stands
         if (decision is None or decision[0] == "stopped") and entry["held_ticks"] + elapsed > max_held:
             decision = "danger", "suspended too long"
+        at_target = _at_target(entry, value)
+        if decision is not None and decision[0] in ("danger", "stopped") and at_target:
+            decision = "met", "target held"          # what stands is no failure, whatever stops the work now
         if decision is not None:
             _close(book, entry, *decision, now)
             continue
 
-        at_target = _at_target(entry, value)
         if not at_target:
             entry["met_since"] = None
         if suspended:
@@ -718,7 +720,7 @@ def step(book, values, flags, now, cfg) -> list:
                 entry["met_since"] = now
             elif now - entry["met_since"] >= DAY:
                 _close(book, entry, "met", "target held", now)
-                continue
+            continue                    # (reached on the last day: it has its day to hold)
         decision = _deadline(entry, value, now)
         if decision is not None:
             _close(book, entry, *decision, now)
