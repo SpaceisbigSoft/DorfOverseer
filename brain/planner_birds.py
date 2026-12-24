@@ -73,7 +73,15 @@ def merged(s: dict, rows: list) -> list:
 
 
 def agitated(s: dict, cfg=None) -> list:
-    return [t for t in _threats(s).values() if t.get("agitated") and is_bird(t, cfg)]
+    return [t for t in _threats(s).values() if t.get("agitated") and is_bird(t, cfg)
+            and not str(t.get("layer") or "").startswith("Cavern")]
+
+
+def striking(s: dict, cfg=None) -> list:
+    """The field watch's birds, agitated or not, on a dwarf or on the ground: what `send` posts squads at."""
+    return [r for r in merged(s, [r for r in _l(_d(s.get("field_watch")).get("wild"))
+                                  if isinstance(r, dict) and _int(r.get("id")) is not None])
+            if (r.get("attacking") or r.get("reach") is True) and is_bird(r, cfg)]
 
 
 def killer_bird(t: dict, cfg=None) -> bool:
@@ -81,12 +89,14 @@ def killer_bird(t: dict, cfg=None) -> bool:
 
 
 def near_bird(s: dict, cfg, ids=None) -> bool:
-    """An agitated flier (one of `ids`, when given) alive within wild_flier_keep_tiles of a dwarf."""
+    """An agitated flier (one of `ids`, when given) alive within wild_flier_keep_tiles of a dwarf, or any
+    bird striking near one."""
     if not on(cfg):
         return False
     lim = float(conf(cfg, "wild_flier_keep_tiles"))
     return any((ids is None or t["id"] in ids) and _num(t.get("distance_to_nearest_dwarf")) is not None
-               and t["distance_to_nearest_dwarf"] <= lim for t in agitated(s, cfg))
+               and t["distance_to_nearest_dwarf"] <= lim for t in agitated(s, cfg)) or any(
+                   ids is None or r["id"] in ids for r in striking(s, cfg))
 
 
 # --- which squad ------------------------------------------------------------------------------
@@ -115,16 +125,27 @@ def shooters(q: dict, rows: list, cfg) -> bool:
             and ratio(rows, q) >= float(conf(cfg, "wild_flier_ratio")))
 
 
+def resting(s: dict, memory) -> set:
+    """The squads let off a post to eat, sleep and train (planner_army's book: three days on, two off)."""
+    from planner_military_few import _resting
+    off = _resting(s, memory)
+    return {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and str(q.get("id")) in off}
+
+
 def strongest(squads: list, rows: list, cfg, fit):
     able = [q for q in squads if fit(q, rows, cfg)]
     return max(able, key=lambda q: (ratio(rows, q), -q["id"])) if able else None
 
 
-def stand_in(s: dict, squads: list, rows: list, cfg):
+def stand_in(s: dict, squads: list, rows: list, cfg, memory=None):
     """(planner_muster) The squad that goes instead of one short of weapons: for birds a veteran one or none."""
     squads = list(squads)
     if on(cfg) and rows and all(is_bird(t, cfg) for t in rows):
-        return strongest(squads, rows, cfg, veteran)
+        if worse(s, memory, cfg):
+            return None
+        off = resting(s, memory)
+        q = strongest([q for q in squads if q["id"] not in off], rows, cfg, veteran)
+        return None if q is None or _for_caravan(s, cfg, q) else q
     return squads[0] if squads else None
 
 
@@ -148,9 +169,32 @@ def posts(s: dict, memory) -> list:
     for q in _l(_d(s.get("military")).get("squads")):
         r = _d(own.get(str(q.get("id")))) if isinstance(q, dict) else {}
         at = _xyz(q.get("stationed")) if r else None
-        if at and r.get("rule") == RULE and r.get("what") == "post":
+        if at and r.get("rule") == RULE and r.get("what") == "post" and at == _xyz(r.get("at")):
             out.append((q, at, _int(r.get("tick"))))
     return out
+
+
+def worse(s: dict, memory, cfg: dict) -> str:
+    """Why no melee squad may stand out against birds now: an enemy that is no bird in reach, or invaders outside."""
+    from planner_core import _traits, reachable_threats
+    from planner_gates import gate_invaders
+    birds = {t["id"] for t in agitated(s, cfg) + striking(s, cfg)}
+    if set(reachable_threats(s, _traits(s), cfg)) - birds:
+        return "a worse enemy than the birds can reach the dwarves"
+    return "invaders are outside the gates" if gate_invaders(s) else ""
+
+
+def _spare(s: dict, cfg: dict, but=None) -> bool:
+    """A squad at home that could go at a caravan's attacker now, beside `but`."""
+    from planner_muster import may_go
+    return any(isinstance(q, dict) and q.get("id") != but and not q.get("ai_orders") and not (q.get("orders") or 0)
+               and not (_int(q.get("parched")) or 0) and may_go(q, cfg)
+               for q in _l(_d(s.get("military")).get("squads")))
+
+
+def _for_caravan(s: dict, cfg: dict, q: dict) -> bool:
+    """Merchants are here and `q` is the last squad at home that could guard them."""
+    return bool(_int(_d(s.get("field_watch")).get("merchants")) or 0) and not _spare(s, cfg, q["id"])
 
 
 def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, free: list) -> None:
@@ -178,14 +222,19 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
         at = _spot(r)
         return at and any(max(abs(at["x"] - p["x"]), abs(at["y"] - p["y"])) <= lim for _q, p, _t in out)
     left = [r for r in down if not covered(r)]
+    bad = worse(s, memory, cfg)
     if down and not left:
         notes.append(f"{names} ({what}): a squad stands guard there already")
         return
     if left:
         at = next((x for x in map(_spot, left) if x), None)
-        v = strongest(free, rows, cfg, veteran) if len(out) < int(conf(cfg, "wild_flier_posts")) else None
+        v = strongest(free, rows, cfg, veteran) if (
+            not bad and len(out) < int(conf(cfg, "wild_flier_posts"))) else None
+        if v is not None and _for_caravan(s, cfg, v):
+            notes.append(f"{names} ({what}): {v.get('name') or 'the last squad'} stays in for the caravan")
+            v = None
         moved = False
-        if v is None and at and out:
+        if v is None and at and out and not bad:
             now = abs_tick(s)
             due = [(q, t) for q, _p, t in out if t is None or now - t >= int(conf(cfg, "wild_flier_move_ticks"))]
             if not due:
@@ -209,18 +258,30 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
 
 
 def release(s: dict, memory, cfg: dict, proposals: list) -> None:
-    """An enemy that is no bird can reach the dwarves: the posts are given up. The defence sends new orders
-    to squads at home or with a kill order, not to one on a post."""
-    from planner_core import Proposal, _traits, reachable_threats
+    """plan()'s last step (after the filters, which drop orders and must not drop this): a worse enemy, and
+    every post without another order this cycle is given up; a caravan under attack and no squad at home for
+    it, one of them."""
+    from actuator_claims import ordered_squads
+    from planner_core import Proposal
     out = posts(s, memory)
-    if not out or not set(reachable_threats(s, _traits(s), cfg)) - {t["id"] for t in agitated(s, cfg)}:
+    if not out:
         return
-    sent = {p.action.get("squad_id") for p in proposals if str(p.action.get("type")).startswith("squad_")}
-    for q, _at, _t in out:
-        if q["id"] not in sent:
-            proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
-                                      f"a worse enemy than the birds can reach the dwarves: {q.get('name') or 'the squad'} "
-                                      "leaves its post for it", 0))
+    why, most = worse(s, memory, cfg), len(out)
+    if not why:
+        fw = _d(s.get("field_watch"))
+        lim = _num(_d(cfg).get("caravan_guard_tiles")) or 12
+        if not ((_int(fw.get("merchants")) or 0) and not _spare(s, cfg) and any(
+                isinstance(r, dict) and _num(r.get("distance")) is not None and r["distance"] <= lim
+                for r in _l(fw.get("caravan")))):
+            return
+        why, most = "the caravan is under attack and no squad is at home for it", 1
+    ours = {q["id"] for q, _at, _t in out}
+    proposals[:] = [p for p in proposals if not (p.rule == RULE and p.action.get("type") == "squad_station"
+                                                 and p.action.get("squad_id") in ours)]
+    sent = {i for p in proposals for i in ordered_squads(p.action)}
+    for q in [q for q, _at, _t in out if q["id"] not in sent][:most]:
+        proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                  f"{why}: {q.get('name') or 'the squad'} leaves its post against the birds", 0))
 
 
 # --- how many crossbow squads -------------------------------------------------------------------
@@ -237,7 +298,7 @@ def ranged_squads(s: dict, memory, cfg, squads: list, peaceful: bool = False) ->
     bad = next((t for t in rows if killer_bird(t, cfg)), None)
     if bad is not None or len(rows) >= int(conf(cfg, "bird_flock")):
         why = f"{bad.get('name') or 'a bird'} has killed" if bad is not None else f"a flock of {len(rows)} birds came"
-        ext["birds"] = {"tick": now, "why": str(why)[:100]}
+        ext["birds"] = dict(_d(ext.get("birds")), tick=now, why=str(why)[:100])
     r = _d(ext.get("birds"))
     t = _int(r.get("tick"))
     if t is None or not 0 <= now - t <= int(conf(cfg, "second_crossbow_ticks")):
@@ -259,3 +320,16 @@ def second_squad(pool: list, cfg):
         return v if v is not None else float("inf")          # not read: not chosen
     able = [q for q in pool if not is_ranged(q) and p(q) < float(conf(cfg, "wild_flier_melee_power"))]
     return min(able, key=lambda q: (-(_int(q.get("members")) or 0), p(q), -q["id"])) if able else None
+
+
+def note_second(memory, q: dict) -> None:
+    """Which squad was made the second to shoot: it is the one that goes back to its axes."""
+    ext = getattr(memory, "ext", None)
+    if isinstance(ext, dict):
+        ext["birds"] = dict(_d(ext.get("birds")), second=q["id"])
+
+
+def gives_back(memory, ranged: list):
+    """The second crossbow squad among `ranged` (None: not known, planner_military_squads' own choice)."""
+    i = _d(_d(getattr(memory, "ext", None)).get("birds")).get("second")
+    return next((q for q in ranged if q["id"] == i), None) if i is not None else None

@@ -537,7 +537,6 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     if not _on(s, "wildlife_hunts"):
         return []
     import planner_birds
-    planner_birds.release(s, memory, cfg, proposals)
     f = field_of(s)
     near, reach_lim = _c(cfg, "wild_near_tiles"), _c(cfg, "wild_reach_tiles")
     rows = [r for r in _l(f.get("wild")) if isinstance(r, dict) and isinstance(r.get("id"), int)
@@ -565,7 +564,14 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     from planner_core import wild_pack
     wp = wild_pack(s, cfg)
     pack = set(wp["ids"]) if wp["danger"] else set()
-    if pack and not wp["fight"] and pack & {r["id"] for r in ok}:
+    # (0.109.1) birds come down are fought as in the air (planner_birds.send), not by crossbows alone
+    birds_down = {r["id"] for r in planner_birds.striking(s, cfg)} if planner_birds.on(cfg) else set()
+    birds_down &= {r["id"] for r in ok}
+    if birds_down and not planner_birds.worse(s, memory, cfg):
+        proposals[:] = [p for p in proposals if not (
+            p.rule == "squad_attack" and p.action.get("type") == "squad_orders" and _l(p.action.get("kill"))
+            and set(p.action["kill"]) <= birds_down)]
+    if pack and not wp["fight"] and pack & {r["id"] for r in ok} and not pack <= birds_down:
         notes.append(f"{wp['danger']}: no squad is sent at them")
         return []
     if s.get("civ_alert") and not (pack and pack & {r["id"] for r in ok}):
@@ -580,7 +586,8 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     if planner_birds.on(cfg):
         birds = [r for r in new if planner_birds.is_bird(r, cfg)]
         if birds:
-            taken = {i for p in proposals if p.action.get("type") in ("squad_station", "hunt_send")
+            taken = planner_birds.resting(s, memory)        # veterans take turns
+            taken |= {i for p in proposals if p.action.get("type") in ("squad_station", "hunt_send")
                      for i in [p.action.get("squad_id"), *_l(p.action.get("squad_ids"))]}
             planner_birds.send(s, memory, cfg, proposals, notes, birds,
                                [q for q in _free_squads(s, cfg, proposals, rows=birds) if q["id"] not in taken])
