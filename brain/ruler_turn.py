@@ -74,7 +74,7 @@ _MESSAGE_LIMIT = 5500
 _CUT = "[Some data was cut to fit.]"
 _OMIT = object()
 _CONTAINER = re.compile(r"[\[{]")
-_OBJECT_START = re.compile(r'\{\s*"')
+_OBJECT_START = re.compile(r'\{\s*(?:"|\Z)')
 _UNSAFE_CATEGORIES = frozenset(("Cc", "Cf", "Cs", "Zl", "Zp"))
 
 _COUNCIL_FIELDS = ("agenda", "stance", "decrees", "close", "line", "wish")
@@ -115,21 +115,22 @@ def _index(rows, id_type: type) -> dict:
     return indexed
 
 
-def _data(value, depth: int = 0):
+def _data(value, depth: int = 0, inside: tuple = ()):
     """Drop unusable game data and bound recursion on corrupt or cyclic inputs."""
     kind = type(value)
     if value is None or kind in (str, int, bool):
         return value
     if kind is float and math.isfinite(value):
         return value
-    if depth < 24:
+    if depth < 24 and id(value) not in inside:      # a list in itself twice over would double at each level
+        inside = (*inside, id(value))
         if kind is dict:
             return {
                 key: clean for key, item in value.items()
-                if type(key) is str and (clean := _data(item, depth + 1)) is not _OMIT
+                if type(key) is str and (clean := _data(item, depth + 1, inside)) is not _OMIT
             }
         if kind is list:
-            return [clean for item in value if (clean := _data(item, depth + 1)) is not _OMIT]
+            return [clean for item in value if (clean := _data(item, depth + 1, inside)) is not _OMIT]
     return _OMIT
 
 
@@ -423,7 +424,10 @@ def check_council(text, menu, decrees, book, now, cfg) -> tuple[dict | None, lis
     _fields(obj, _COUNCIL_FIELDS, "council", problems)
     agenda, orders = [], []
     menu_rows, decree_rows = _index(menu, str), _index(decrees, str)
-    for index, item in enumerate(_items(obj["agenda"], "agenda", problems, 3) or []):
+    items = _items(obj["agenda"], "agenda", problems, 3)
+    if items is None:                    # no list is no answer; an empty one means "keep"
+        return None, problems
+    for index, item in enumerate(items):
         checked = _agenda_item(item, menu_rows, f"agenda[{index}]", problems)
         if checked is not None:
             agenda.append(checked)
