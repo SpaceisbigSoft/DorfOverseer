@@ -1,0 +1,387 @@
+-- ai-scenario-siege (0.109.2): a REAL siege for the bench's scenario `siege` (brain/scenario_siegerun.py):
+-- an army of DF's own, sent or led to the fort, never invaders set down by us. What walks onto the
+-- map, with which diggers, engineers, rams and trolls, is the game's own making.
+--
+-- Called by ai-feat-scenario alone, which refuses every fort but a marked copy of the bench's own
+-- before it comes here; no action of the bridge names it.
+--
+-- stage(a, dry, tools):
+--   1. the copy's difficulty made Custom: attacks not banned (the bit `sieges` is Bay 12's
+--      ALL_ENTITY_ATTACKS_BANNED), every attack a siege (siege_frequency 100), no raids owed first, the
+--      invaders' digging, building, breaking and freeing on, the first three levels passed by this fort.
+--      Their own costs and speeds of digging are left as the save has them. All old values are told (`was`)
+--   2. the civilisation is at war with the fort's (both sides' diplomacy)
+--   3. way = 'event' (default): DF's own timed event EvaluateAttackAndSendImmediateArmy with that
+--      civilisation, each of CIVS_MAX in turn for WAIT days: goblins on the fort's landmass first (they
+--      bring trolls and diggers), then by distance, elves last
+--      way = 'march': an army DF already has on the road to invade some other site, of a goblin
+--      civilisation, is given the fort's site as its goal and set MARCH_FROM world tiles off. Only
+--      numbers in objects DF made are changed: nothing is created (DFHack's army-controller-sanity
+--      plugin names what must agree: army.controller_id with its controller, and that is left alone)
+--   civ = <id>: that one alone; min_citizens (60): a younger fort is refused
+-- facts(): what came, tick by tick (the bench asks with every look): state 'waiting' | 'army' | 'here' |
+--   'over' | 'no_army', tried, sieges, raids, invaders (ever, alive, at most), roles, races, plans (what
+--   their paths go through, by DF's own record), digs, breach {tick, gates, race, role, cleared, ordered}.
+--
+-- NOT KNOWN before the first run: whether DF sends an army for that event from 21-36 tiles (from 51-53,
+-- over the water, it sent none on 25 Nov), and whether an army so led arrives.
+--@ module = true
+
+local U = reqscript('ai-util')
+
+BEAT = 100                  -- ticks between looks
+WAIT = 3 * 1200             -- an army looked for this long before the next civilisation is asked
+CIVS_MAX = 4
+OVER = 600                  -- no invader alive on the map this long: the siege is over
+MARCH_FROM = 2              -- world tiles from the fort
+BLOCKS = 48                 -- an army's coordinates in a world tile (as ai-siege-invite's ARMY_SCALE)
+MIN_CITIZENS = 60
+
+S = S or nil                -- the run under way (kept from one command to the next)
+
+local function try(f, ...)
+    local ok, v = pcall(f, ...)
+    if ok then return v end
+end
+local function reject(why) return {ok = false, rejected = true, error = why} end
+local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
+
+-- --- the civilisations ---------------------------------------------------------------
+
+-- Pure: the civs to ask, best first. rows: ai-siege-odds' (id, race, nearest_land, ...): only those with a
+-- site on the fort's landmass; goblins first (diggers and trolls), elves last, then the nearest.
+function rank(rows, only)
+    local out = {}
+    for _, r in ipairs(rows or {}) do
+        if (only == nil or r.id == only) and type(r.nearest_land) == 'number' then
+            table.insert(out, {id = r.id, name = r.name, race = r.race, relation = r.relation, reach = r.nearest_land})
+        end
+    end
+    local function class(r) return r.race == 'GOBLIN' and 1 or r.race == 'ELF' and 3 or 2 end
+    table.sort(out, function(x, y)
+        if class(x) ~= class(y) then return class(x) < class(y) end
+        if x.reach ~= y.reach then return x.reach < y.reach end
+        return x.id < y.id
+    end)
+    while #out > CIVS_MAX do table.remove(out) end
+    return out
+end
+
+-- one side's word on the other set to TotalWar; kept sorted by group_id, as DF has it
+local function set_war(ent, other)
+    local st = ent.relations.diplomacy.state
+    for _, s in ipairs(st) do
+        if s.group_id == other then
+            s.relation = df.diplomacy_state_type.TotalWar
+            return
+        end
+    end
+    local at = 0
+    for i, s in ipairs(st) do if s.group_id < other then at = i + 1 end end
+    st:insert(at, {new = df.diplomacy_statest, group_id = other, relation = df.diplomacy_state_type.TotalWar,
+                   war_event_collection = -1})
+end
+
+local function war_with(id)
+    local mine, theirs = df.historical_entity.find(df.global.plotinfo.civ_id), df.historical_entity.find(id)
+    if not mine or not theirs then return false end
+    set_war(mine, id)
+    set_war(theirs, mine.id)
+    local a, b = false, false
+    for _, s in ipairs(mine.relations.diplomacy.state) do a = a or s.group_id == id and s.relation == df.diplomacy_state_type.TotalWar end
+    for _, s in ipairs(theirs.relations.diplomacy.state) do b = b or s.group_id == mine.id and s.relation == df.diplomacy_state_type.TotalWar end
+    return a and b
+end
+
+-- --- the difficulty -------------------------------------------------------------------
+
+local BANS = {'sieges', 'no_digging_invaders', 'no_deconstructing_invaders', 'no_building_invaders', 'no_freeing_invaders'}
+
+-- the settings read back: nil and why when one did not take
+local function set_difficulty(was)
+    local d = df.global.plotinfo.main.custom_difficulty
+    was.preset, was.frequency = tonumber(d.difficulty_enemies), d.siege_frequency
+    was.raids_before, was.raids_between = d.min_raids_before_siege, d.min_raids_between_sieges
+    was.bans = {}
+    for _, k in ipairs(BANS) do if d.flags[k] then table.insert(was.bans, k) end end
+    was.dig = {speed = d.invader_dig_speed, sideways = d.invader_dig_path_weight_horizontal,
+               down = d.invader_dig_path_weight_vertical, down_after_days = d.invader_vertical_dig_day_delay,
+               build = d.invader_construct_path_weight, break_ = d.invader_deconstruct_path_weight}
+    d.difficulty_enemies = df.setting_difficulty_enemies_type.Custom
+    d.siege_frequency, d.min_raids_before_siege, d.min_raids_between_sieges = 100, 0, 0
+    for _, k in ipairs(BANS) do d.flags[k] = false end
+    local wealth = df.global.plotinfo.tasks.wealth
+    local have = {enemy_pop_trigger = #dfhack.units.getCitizens(true, true), enemy_prod_trigger = wealth.total,
+                  enemy_trade_trigger = wealth.exported}
+    for k, n in pairs(have) do
+        was[k] = {}
+        for i = 0, 2 do                          -- (levels 1-3: a siege needs the third)
+            was[k][i + 1] = d[k][i]
+            if d[k][i] <= 0 or d[k][i] > n then d[k][i] = math.max(1, n) end
+        end
+    end
+    if d.siege_frequency ~= 100 or d.min_raids_before_siege ~= 0 or d.min_raids_between_sieges ~= 0 then return nil, 'the difficulty did not take' end
+    for _, k in ipairs(BANS) do if d.flags[k] ~= false then return nil, 'the difficulty\'s ' .. k .. ' did not take' end end
+    return true
+end
+
+-- --- the two ways ---------------------------------------------------------------------
+
+local function fort_site() return dfhack.world.getCurrentSite() end
+
+-- DF's own event for this civilisation, as DFHack's `force` queues one (which names none for this type)
+local function send(run, civ)
+    local v = df.timed_event_type.EvaluateAttackAndSendImmediateArmy
+    local ent = df.historical_entity.find(civ.id)
+    local tr = {id = civ.id, name = civ.name, race = civ.race, reach = civ.reach, tick = now(), at_war = war_with(civ.id)}
+    table.insert(run.tried, tr)
+    df.global.timed_events:insert('#', {new = true, type = v, season = df.global.cur_season,
+                                        season_ticks = df.global.cur_season_tick, entity = ent, feature_ind = -1})
+    local last = df.global.timed_events[#df.global.timed_events - 1]
+    tr.queued = last ~= nil and last.type == v and last.entity ~= nil and last.entity.id == civ.id
+    run.asked = tr.tick
+    return tr.queued
+end
+
+-- the top civilisation of an entity (its PARENT link), as ai-missions' site_owner has it
+local function civ_of(id)
+    local e = df.historical_entity.find(id)
+    if not e then return nil end
+    if e.type == df.historical_entity_type.Civilization then return e end
+    for _, l in ipairs(e.entity_links) do
+        if l.type == df.entity_entity_link_type.PARENT then
+            local p = df.historical_entity.find(l.target)
+            if p and p.type == df.historical_entity_type.Civilization then return p end
+        end
+    end
+end
+
+-- an army of a snatching civilisation on its way to invade a site: the largest. {army, ctl, civ, n}
+local function marching(only)
+    local best
+    for _, a in ipairs(df.global.world.armies.all) do
+        pcall(function()
+            local c = a.controller
+            if not c or c.id ~= a.controller_id or c.goal ~= df.army_controller_goal_type.SITE_INVASION or a.flags.player then return end
+            local g = c.data.goal_site_invasion
+            if not g or g.flag.RETURNING_HOME then return end
+            local civ = civ_of(c.entity_id)
+            if not civ or not civ.entity_raw.flags.BABYSNATCHER or only and civ.id ~= only then return end
+            local n = #a.members
+            for _, q in ipairs(a.squads) do n = n + q.count end
+            if n > 0 and (not best or n > best.n) then best = {army = a, ctl = c, civ = civ, n = n} end
+        end)
+    end
+    return best
+end
+
+-- a world tile MARCH_FROM off on the fort's own landmass, or nil
+local function start_tile(site)
+    local M = reqscript('ai-missions')
+    local land = M.landmass_at(site.pos.x, site.pos.y)
+    if not land then return nil end
+    local r = MARCH_FROM
+    for _, d in ipairs({{r, 0}, {-r, 0}, {0, r}, {0, -r}, {r, r}, {-r, r}, {r, -r}, {-r, -r}}) do
+        local x, y = site.pos.x + d[1], site.pos.y + d[2]
+        if M.landmass_at(x, y) == land then return {x = x, y = y} end
+    end
+end
+
+local function lead(run, m, t)
+    local site, a, c = fort_site(), m.army, m.ctl
+    local old = c.site_id
+    -- (the orders above it name the same goal: a parent still aimed elsewhere might call it back)
+    for _, id in ipairs({c.parent_id, c.master_id}) do
+        local p = id and id >= 0 and df.army_controller.find(id)
+        if p and p.site_id == old then p.site_id = site.id end
+    end
+    c.site_id = site.id
+    local g = c.data.goal_site_invasion
+    g.invasion_intent, g.invasion_stage = df.invasion_intent_type.OBLITERATION, df.invasion_stage_type.TRAVEL
+    g.arrive_year, g.arrive_season_count = -1, -1
+    local bx, by = t.x * BLOCKS + BLOCKS // 2, t.y * BLOCKS + BLOCKS // 2
+    a.pos.x, a.pos.y, a.last_pos.x, a.last_pos.y = bx, by, bx, by
+    for _, k in ipairs({'block_path_x', 'block_path_y', 'path_x', 'path_y'}) do a[k]:resize(0) end
+    local tr = {id = m.civ.id, name = try(dfhack.translation.translateName, m.civ.name, true), race = 'GOBLIN', tick = now(),
+                army = a.id, size = m.n, from = old, at_war = war_with(m.civ.id), queued = c.site_id == site.id and a.pos.x == bx}
+    local cr = try(function() return df.creature_raw.find(m.civ.race).creature_id end)
+    tr.race = cr or tr.race
+    table.insert(run.tried, tr)
+    run.asked = tr.tick
+    return tr.queued
+end
+
+-- --- the look -------------------------------------------------------------------------
+
+local function names(enum, v) return tostring(enum[v] or v) end
+
+-- armies or their controllers of a tried civilisation bound for the fort
+local function coming(run)
+    local site, mine, n = fort_site(), {}, 0
+    for _, t in ipairs(run.tried) do mine[t.id] = true end
+    local function ours(c)
+        if not c or c.site_id ~= site.id or c.goal ~= df.army_controller_goal_type.SITE_INVASION then return false end
+        local civ = civ_of(c.entity_id)
+        return civ ~= nil and mine[civ.id] == true
+    end
+    for _, a in ipairs(df.global.world.armies.all) do if ours(a.controller) then n = n + 1 end end
+    for _, c in ipairs(df.global.world.army_controllers.all) do if ours(c) then n = n + 1 end end
+    return n
+end
+
+-- every gated way in shut; nil when not read, false with a way in that has no gate or stands open
+local function all_shut(run)
+    local rows = run.tools.entrances and run.tools.entrances()
+    if not rows or #rows == 0 then return nil end
+    for _, e in ipairs(rows) do
+        if e.kind ~= 'cavern' and e.shut ~= true then
+            if e.shut == nil then return nil end
+            return false
+        end
+    end
+    return true
+end
+
+local function look(run)
+    local t = now()
+    -- DF's own record of the attacks made since the staging, by a civilisation
+    local live = {}
+    run.sieges, run.raids = 0, 0
+    for _, v in ipairs(df.global.plotinfo.invasions.list) do
+        if v.id >= run.first_id and v.civ_id >= 0 then
+            live[v.id] = v
+            if v.flags.siege then run.sieges = run.sieges + 1 else run.raids = run.raids + 1 end
+            run.digs = math.max(run.digs or 0, v.next_dig_progress_ind)
+            for _, p in ipairs(v.plan) do
+                for _, k in ipairs({'path_has_liquid', 'path_has_construction', 'path_has_gap', 'path_has_natural_wall'}) do
+                    if p.flag[k] then run.plans[k] = true end
+                end
+            end
+        end
+    end
+    local G = reqscript('ai-gates')
+    local inside = G.GATES and G.GATES.scanned and G.GATES.inside or nil
+    if not inside then run.inside_unread = true end
+    local ids, within, first = {}, {}, nil
+    for _, u in ipairs(df.global.world.units.active) do
+        if live[u.invasion_id] then
+            if not run.seen[u.id] then
+                run.seen[u.id] = true
+                run.total = run.total + 1
+                local role = names(df.army_controller_section_role_type, u.invasion_role)
+                local race = try(function() return df.creature_raw.find(u.race).creature_id end) or '?'
+                run.roles[role], run.races[race] = (run.roles[role] or 0) + 1, (run.races[race] or 0) + 1
+            end
+            if dfhack.units.isActive(u) and not dfhack.units.isDead(u) and not u.flags1.caged and not u.flags1.chained then
+                table.insert(ids, u.id)
+                if inside and inside[G.key(u.pos.x, u.pos.y, u.pos.z)] then
+                    table.insert(within, u.id)
+                    first = first or u
+                end
+            end
+        end
+    end
+    run.alive, run.most, run.within, run.ids = #ids, math.max(run.most or 0, #ids), within, ids
+    if #ids > 0 then
+        run.arrived, run.last_seen = run.arrived or t, t
+        if run.sieges > 0 then run.siege_at = run.siege_at or t end
+        if not run.alarm_at and run.tools.alarm_on and run.tools.alarm_on() == true then run.alarm_at = t end
+        run.state = 'here'
+    end
+    if first and not run.breach then
+        run.breach = {tick = t, id = first.id, race = try(function() return df.creature_raw.find(first.race).creature_id end),
+                      role = names(df.army_controller_section_role_type, first.invasion_role), shut = all_shut(run),
+                      x = first.pos.x, y = first.pos.y, z = first.pos.z}
+    end
+    local b = run.breach
+    if b then
+        b.most = math.max(b.most or 0, #within)
+        if not b.ordered and run.tools.ordered and #(run.tools.ordered(ids) or {}) > 0 then b.ordered = t end
+        if #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
+    end
+    if run.arrived then
+        if #ids == 0 and t - run.last_seen >= OVER then run.state = 'over' end
+        return
+    end
+    if coming(run) > 0 then
+        run.state, run.army_at = 'army', run.army_at or t
+        return
+    end
+    -- (an army that was seen may leave DF's lists as it enters the map: not asked again for a while)
+    if t - math.max(run.asked, run.army_at or 0) < WAIT then return end
+    run.tried[#run.tried].outcome = run.army_at and 'an army that never came' or 'no army'
+    if run.way == 'event' and #run.left > 0 then
+        run.army_at = nil
+        send(run, table.remove(run.left, 1))
+        run.state = 'waiting'
+    else
+        run.state = 'no_army'
+    end
+end
+
+local function every(run)
+    local function beat()
+        if S ~= run or run.state == 'over' or run.state == 'no_army' then return end
+        local ok, err = pcall(look, run)
+        if not ok then
+            run.errors, run.error = (run.errors or 0) + 1, tostring(err):sub(1, 300)
+            if run.errors >= 20 then return end
+        end
+        dfhack.timeout(BEAT, 'ticks', beat)
+    end
+    dfhack.timeout(BEAT, 'ticks', beat)
+end
+
+function facts()
+    local r = S
+    if not r then return nil end
+    return {state = r.state, way = r.way, since = r.tick, tried = r.tried, left = #r.left, sieges = r.sieges, raids = r.raids,
+            army_at = r.army_at, arrived = r.arrived, siege_at = r.siege_at, last_seen = r.last_seen, alarm_at = r.alarm_at,
+            total = r.total, alive = r.alive, most = r.most, roles = r.roles, races = r.races, plans = r.plans, digs = r.digs,
+            inside = r.within and #r.within or 0, inside_unread = r.inside_unread, breach = r.breach,
+            errors = r.errors, error = r.error}
+end
+
+function stage(a, dry, tools)
+    local way = a.way or 'event'
+    if way ~= 'event' and way ~= 'march' then return reject('siege: way event or march') end
+    local least = math.tointeger(tonumber(a.min_citizens or MIN_CITIZENS))
+    if not least or least < 1 then return reject('siege: min_citizens is a number') end
+    local only = a.civ ~= nil and math.tointeger(tonumber(a.civ)) or nil
+    if a.civ ~= nil and not only then return reject('siege: civ is an id') end
+    if S and S.state ~= 'over' and S.state ~= 'no_army' then return reject('a siege is staged already') end
+    local n = #dfhack.units.getCitizens(true, true)
+    if n < least then return {ok = false, error = ('only %d citizens: a siege is for a grown fort (%d)'):format(n, least)} end
+    if #df.global.plotinfo.invasions.list > 0 then
+        for _, v in ipairs(df.global.plotinfo.invasions.list) do
+            if v.flags.active and v.civ_id >= 0 then return reject('an attack is under way already') end
+        end
+    end
+    if not fort_site() then return {ok = false, error = 'no site'} end
+    local list, m, t = {}, nil, nil
+    if way == 'event' then
+        list = rank(reqscript('ai-siege-odds').survey().civs, only)
+        if #list == 0 then return {ok = false, error = 'no civilisation holds a site on the fort\'s landmass: no army can walk here'} end
+    else
+        m = marching(only)
+        if not m then return {ok = false, error = 'no goblin army is on its way to invade a site now'} end
+        t = start_tile(fort_site())
+        if not t then return {ok = false, error = 'no land beside the fort to lead the army to'} end
+    end
+    if dry then
+        return {ok = true, dry_run = true, what = 'siege', way = way, civs = list, army = m and {id = m.army.id, size = m.n, civ = m.civ.id}}
+    end
+    local was = {}
+    local took, why = set_difficulty(was)
+    if not took then return {ok = false, error = why, was = was} end
+    local run = {way = way, tools = tools or {}, tick = now(), first_id = df.global.plotinfo.invasions.next_id, tried = {}, left = list,
+                 state = 'waiting', seen = {}, total = 0, alive = 0, roles = {}, races = {}, plans = {}, sieges = 0, raids = 0}
+    local good
+    if way == 'event' then good = send(run, table.remove(list, 1)) else good = lead(run, m, t) end
+    local tr = run.tried[1]
+    if not good then return {ok = false, error = 'the army event or the army\'s goal did not read back', was = was, tried = run.tried} end
+    S = run
+    every(run)
+    return {ok = true, what = 'siege', units = {}, name = tr.name, way = way, civ = tr.id, race = tr.race, reach = tr.reach,
+            at_war = tr.at_war, army = tr.army, size = tr.size, was = was}
+end
