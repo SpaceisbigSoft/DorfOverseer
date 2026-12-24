@@ -230,7 +230,10 @@ function found_fort(dry_run, wide, site_ask)
     local f = founded_site()
     if f then
         local t = tile_info(f.x, f.y, f.z)
-        if t and (t.designated or (t.shape or ''):find('^STAIR'))
+        -- (review) DF takes the designation off a tile while a dwarf digs it
+        local okj, jobs = pcall(job_tiles)
+        local digging = okj and type(jobs) == 'table' and jobs[('%d,%d,%d'):format(f.x, f.y, f.z)] ~= nil
+        if t and (t.designated or digging or (t.shape or ''):find('^STAIR'))
                 and not (not dry_run and t.designated and founding_given_up(f)) then
             return {ok = false, rejected = true, waiting = true,
                     error = ('the first staircase at x%d y%d is being dug; waiting for the miners'):format(f.x, f.y)}

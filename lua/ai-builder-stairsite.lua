@@ -91,7 +91,10 @@ function site_nonce()
 end
 
 -- the map loaded now (another one: the survey in memory is not its)
+-- (review) by the fort's own name and site: the seasonal autosave renames the save's folder
 local function map_key()
+    local oku, id = pcall(function() return util_module().fort_id() end)
+    if oku and type(id) == 'string' then return id end
     local ok, k = pcall(function()
         return tostring(df.global.world.cur_savegame.save_dir) .. '|' .. tostring(df.global.plotinfo.site_id)
     end)
@@ -277,6 +280,16 @@ local function look_close(s, read)
     end
 end
 
+-- (x, y, z) -> can a citizen walk there now (true when no citizen's walking area is known)
+local function walkers()
+    local groups = {}
+    for _, p in ipairs(citizen_positions()) do
+        local g = walk_group(p.x, p.y, p.z)
+        if g ~= 0 then groups[g] = true end
+    end
+    return function(x, y, z) return next(groups) == nil or groups[walk_group(x, y, z)] == true end
+end
+
 -- The whole look: {sites (best first), looked, why = {reason: times}} or nil, why
 local function survey_sites(job, read, pause)
     local mw, mh = map_size()
@@ -323,13 +336,7 @@ local function survey_sites(job, read, pause)
         for _, n in ipairs(wet) do kind[n] = n.name end
         water = spread(nodes, wet, function(a, b, step) return step end, pause)
     end
-    -- the citizens' own walking area (the wagon's tile itself can't be walked on)
-    local groups = {}
-    for _, p in ipairs(citizen_positions()) do
-        local g = walk_group(p.x, p.y, p.z)
-        if g ~= 0 then groups[g] = true end
-    end
-    local function reached(x, y, z) return next(groups) == nil or groups[walk_group(x, y, z)] == true end
+    local reached = walkers()
     -- 2. the squares' best nodes
     local margin = math.max(12, math.min(32, math.min(mw, mh) // 6))
     local best = {}
@@ -346,7 +353,7 @@ local function survey_sites(job, read, pause)
                     if m then
                         around = around + 1
                         if m.k == 'tree' then s.trees = (s.trees or 0) + 1 end
-                        if m.k == 'water' or m.k == 'brook' then
+                        if (m.k == 'water' or m.k == 'brook') and m.name ~= 'salt water' then
                             local d = math.max(math.abs(di), math.abs(dj))
                             if d < (s.wet_at or 99) then s.wet_at, s.water_kind = d, m.name end
                         end
@@ -539,10 +546,16 @@ function stair_site(ask, dry_run)
     local job = SITE_JOB
     if job and (job.map ~= map_key() or (rec and math.tointeger(tonumber(rec.seed)) ~= job.seed)
                 or (not job.result and os.time() - job.at > SITE_KEEP_GOING_S)) then job = nil end
+    local want = clean_want(rec and rec.want or ask.want)
+    local seed = rec and math.tointeger(tonumber(rec.seed)) or ask.seed ~= nil and number_of(ask.seed) or nil
+    if job and not rec then       -- (review) begun by a dry run that asked for something else
+        for k, v in pairs(want) do
+            if job and job.want[k] ~= v then seed, job = seed or job.seed, nil end
+        end
+        if job and seed and seed ~= job.seed then job = nil end
+    end
     if not job then
-        local seed = rec and math.tointeger(tonumber(rec.seed))
-            or ask.seed ~= nil and number_of(ask.seed) or site_nonce()
-        job = new_job(seed, clean_want(rec and rec.want or ask.want))
+        job = new_job(seed or site_nonce(), want)
         SITE_JOB = job
     end
     if not rec and not dry_run then                    -- from now on this founding's own, in the save
@@ -554,8 +567,9 @@ function stair_site(ask, dry_run)
     end
     if job.err then return nil, 'the survey of the land failed: ' .. job.err end
     local r, banned = job.result, rec and type(rec.banned) == 'table' and rec.banned or {}
+    local reached = walkers()
     for i, s in ipairs(r.order) do
-        local out = false
+        local out = not reached(s.x, s.y, s.z)
         for _, b in ipairs(banned) do if b == s.x * 100000 + s.y then out = true end end
         -- (the survey is seconds old: the ground looked at again)
         local t = tile_info(s.x, s.y, s.z)
