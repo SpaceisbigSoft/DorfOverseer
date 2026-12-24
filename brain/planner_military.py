@@ -51,7 +51,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     ai_gate_lever(s, memory, cfg, rules_, mil, any_reach, open_up, sortie, proposals)
 
     # Squads at threats: kill orders the AI gives, and clears again.
-    able = [q for q in squads if can_fight(q, cfg)]
+    able = [q for q in squads if can_send(s, q, cfg, reach)]
     policy = rules_["attack_policy"]
     # (0.105.40b) a fire breather is no melee squad's target, great or not
     # (planner_firebreath: crossbows from inside only, and the note why)

@@ -235,22 +235,25 @@ end
 -- Jobs a soldier is left at (ai-feat-arrivals KEEP_JOBS).
 local KEEP = {'Rest', 'Sleep', 'Wounded', 'Patient', 'Water', 'Food', 'Strange', 'Lever', 'Drink', 'Eat'}
 
+-- His outdoor job dropped: was there one?
+function drop_out(G, u)
+    if not G.GATES.inside or G.GATES.inside[G.key(u.pos.x, u.pos.y, u.pos.z)] then return false end
+    local job = u.job.current_job
+    if not job or u.mood >= 0 then return false end
+    local name = tostring(df.job_type[job.job_type])
+    for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return false end end
+    return U.drop_job(u) and true or false
+end
+
 function send_home(squads)
     local n = 0
-    if not on() then return n end
     local G = reqscript('ai-gates')
     local want = {}
     for _, id in ipairs(squads) do want[id] = true end
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        pcall(function()
-            if not want[u.military.squad_id] or not G.GATES.inside or G.GATES.inside[G.key(u.pos.x, u.pos.y, u.pos.z)] then return end
-            local job = u.job.current_job
-            if not job or u.mood >= 0 then return end
-            local name = tostring(df.job_type[job.job_type])
-            for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return end end
-            if not U.fetching_gear(u) and U.drop_job(u) then n = n + 1 end
-        end)
+    for _, u in ipairs(on() and dfhack.units.getCitizens(true) or {}) do
+        pcall(function() if want[u.military.squad_id] and not U.fetching_gear(u) and drop_out(G, u) then n = n + 1 end end)
     end
+    pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109 canfight) no unarmed one past a beast
     return n
 end
 

@@ -147,7 +147,7 @@ def unbeatable(s: dict, memory, cfg: dict, dangers: list) -> tuple[bool, str]:
         return True, "a fight with it was called off"
     if player_rules(s).get("attack_policy") == "never":
         return True, "the Rules tab says never attack"
-    able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_fight(q, cfg)]
+    able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_fight(q, cfg, given=True)]
     if not able:
         return True, "no squad able to fight"
     ff = _d(getattr(memory, "fight_factor", None)) if memory is not None else {}
