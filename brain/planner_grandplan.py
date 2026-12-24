@@ -16,6 +16,8 @@ level follows the one over it, voids, where it grows). Here:
 
 from __future__ import annotations
 
+import zlib
+
 from digest import _d, game_text
 from planner_core import Proposal, young_fort
 
@@ -24,7 +26,7 @@ __all__ = ["CONFIG", "GENES", "KINDS", "lean", "size", "plan_rule", "offer", "jo
 CONFIG = {
     "grandplan_on": False,
     "grandplan_min_citizens": 30,
-    "grandplan_seed": 0,                    # 0: the founding's own seed
+    "grandplan_seed": 0,                    # 0: the fort's own seed
     "grand_plan_cooldown_ticks": 300,
 }
 KINDS = ("bedrooms", "workshops", "storage", "dining", "tavern", "temple", "library", "barracks", "memorial", "tombs")
@@ -120,8 +122,11 @@ def plan_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     act = {"type": "grand_plan", "step": "compose", "n": size(ctx.citizens),
            "room": room_size(ctx.traits),
            "lean": lean(ctx.traits, ruler_charter.current(ctx.memory, cfg))}
+    own = _d(getattr(ctx.memory, "culture", None)).get("seed")
     if cfg.get("grandplan_seed"):
         act["seed"] = int(cfg["grandplan_seed"])
+    elif own:                               # the fort's own (brain/fort_seed.py): forts of one save part here too
+        act["seed"] = zlib.crc32(str(own).encode())
     proposals.append(Proposal("grand_plan", act, "draw the fort whole: its levels, halls and voids on one staircase, "
                                                  "as its own rock and character have it", 6))
 

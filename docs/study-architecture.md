@@ -153,7 +153,7 @@ wall on the air; the same steps on five levels. (Obsidian Fortress z 178-184)
 - **Drawn from independent choices**: what lies at the heart (a well, terraces that narrow, a cloister, a pillared grove, a nave, nothing
   but a street), its shape, the symmetry (or none), how the ways run (nine kinds, spiral and branching among them), the shape of
   halls, how a level follows the one over it, which level holds what, how stores and shops stand, widths, room form, one stair or two.
-  The charter and sliders weigh the choices, the seed draws, and the rock decides: the plan grows where most rock is whole, ways end and rooms are left out
+  The charter and sliders weigh the choices, the fort's own seed draws, and the rock decides: the plan grows where most rock is whole, ways end and rooms are left out
   at caverns, water, magma, aquifers and old holes. It does not follow ore: the AI does not look through rock.
 - **Refused**: anything cut off, any gap at a corner, a floor nothing holds, a void over rock, too few rooms, and any level that is
   58% or more alike with one of the 17 marked floors of the forts above, however turned or mirrored.

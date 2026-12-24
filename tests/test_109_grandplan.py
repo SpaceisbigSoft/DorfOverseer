@@ -388,6 +388,13 @@ def it_ships_off_and_the_brain_asks_only_for_what_may_wait():
         ps, notes = [], []
         P.plan_rule(_state(step="compose"), _ctx(), ps, notes)
         assert [p.action["step"] for p in ps] == ["compose"] and ps[0].action["n"] == 80
+        seeds = []
+        for own in ("W~A.5000~1#7", "W~B.5001~1#7"):
+            c, one = _ctx(), []
+            c.memory.culture = {"seed": own}
+            P.plan_rule(_state(step="compose"), c, one, notes)
+            seeds.append(one[0].action["seed"])
+        assert seeds[0] != seeds[1]
         ps = []
         P.plan_rule(_state(step="compose"), _ctx(citizens=20), ps, notes)
         assert not ps
