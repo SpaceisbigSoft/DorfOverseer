@@ -38,12 +38,9 @@ from planner_core import PLANNER_CONFIG, TICKS_PER_YEAR
 __all__ = ["SWITCH_CONFIG", "Switch", "wall_now", "SWITCH_KEEP", "enemy_within", "note_switches", "note_switch",
            "cycle_count", "CYCLE_KEY"]
 
-SWITCH_CONFIG = {
-    "switch_hold_seconds": 120,      # real seconds between two flips of one switch (at least)
-    "switch_hold_cycles": 2,         # ...and planner cycles (both must pass; the seconds carry the weight)
-    "switch_emergency_tiles": 12,    # an enemy that can reach the dwarves this close: a safety switch flips at once
-}
-PLANNER_CONFIG.update({k: v for k, v in SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
+# (0.109.2) the numbers: planner_config_rounds
+SWITCH_CONFIG = {k: PLANNER_CONFIG[k] for k in (
+    "switch_hold_seconds", "switch_hold_cycles", "switch_emergency_tiles")}
 
 SWITCH_KEEP = 64                     # switches kept in memory (the oldest forgotten)
 CYCLE_KEY = "_cycle"                 # Memory.switches[CYCLE_KEY]: {n}: the planner cycles counted (note_switches)

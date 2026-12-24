@@ -12,8 +12,12 @@ from util import hold_fps
 # 2 days, then 4, 8 ... at most WAIT_BACKOFF_MAX_DAYS (B, 24 Nov: unload_depot
 # answered "4 item(s) are being hauled out of the depot" 107 times in 2 hours,
 # the same 4 items on a job for hours, every 2 days of a fast game)
-WAIT_BACKOFF_TYPES = {"unload_depot"}
+# (0.109.2) cistern_step too: its steps only look at the dwarves' work and the
+# water; what shuts the floodgate never waits (planner_cistern_wait:
+# cistern_shut_now reads the report, cistern_never_waits books no wait)
+WAIT_BACKOFF_TYPES = {"unload_depot", "cistern_step"}
 WAIT_BACKOFF_MAX_DAYS = 28
+WAIT_BACKOFF_CAPS = {"cistern_step": 8}      # its stage moves on by itself: looked at within the week
 
 
 def _first_int(text) -> int | None:

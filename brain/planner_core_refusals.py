@@ -113,6 +113,8 @@ def refusal_key(p: Proposal) -> str:
     # once, not a year on (fort B, 23 Dec: held 313 days while 16 new tiles by the ice lay open)
     # (0.107.3) nor of the ponds past its radius: the month's 60 tiles met is not the ice's 120
     keys += ("levels", "x", "y", "radius") if a.get("type") == "restrict_water" else ()
+    # (0.109.2) nor the cistern's next step its shut, relink or retire
+    keys += ("shut", "relink", "retire") if a.get("type") == "cistern_step" else ()
     if isinstance(a.get("entrance_spot"), str):                # (0.105.148 B3) the spot, not the renumbered id
         keys = tuple(k for k in keys if k != "entrance_id")
     # (0.107.1) the ice's rule and the month's ask the same thing of the same water: one record
@@ -269,6 +271,9 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         return
     if r.get("ok") is not False or r.get("halted") or p.rule in EMERGENCY or p.action.get("type") in OWN_PACE:
         return                     # unknown, or stopped by the in-game halt: not the game saying no
+    from planner_cistern_wait import cistern_never_waits
+    if cistern_never_waits(p, r):  # (0.109.2) the cistern's floodgate not shut: asked again at once
+        return
     if r.get("waiting") and p.action.get("type") in WAIT_BACKOFF_TYPES:
         # (item4) the same "wait" again and again: longer each time it comes
         # back word for word (counts too), the refusal count kept (an answer
@@ -276,7 +281,7 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         old = _d(memory.refusals.get(key))
         why = str(r.get("error") or "")[:120]
         w = int(old.get("w") or 0) + 1 if old.get("why") == why else 1
-        days = min(WAIT_BACKOFF_MAX_DAYS, 2 * 2 ** (w - 1))
+        days = min(WAIT_BACKOFF_CAPS.get(p.action.get("type"), WAIT_BACKOFF_MAX_DAYS), 2 * 2 ** (w - 1))
         memory.refusals[key] = {"n": int(old.get("n") or 0), "w": w, "until": now + days * TICKS_PER_DAY,
                                 "at": now, "why": why}
         if bridge:

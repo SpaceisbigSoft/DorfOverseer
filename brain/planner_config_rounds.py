@@ -476,3 +476,31 @@ PART.update({
     "claim_expiry_seconds": 1800,         # real seconds, the same
     "claim_persist_kinds": ["lever", "gate", "alarm", "burrow", "zone"],   # "squad" not yet: planner_military's recall
 })
+
+# (0.109.2) numbers that stood outside PLANNER_CONFIG, or came into it only once their
+# module was imported, so what a tool or a test read hung on the import order: the
+# Switch's own (planner_switch), the weather burrow's (planner_weather), the gate
+# leash's (planner_near_gates), the map's facts and the survey (planner_water_facts)
+PART.update({
+    "switch_hold_seconds": 120,          # real seconds between two flips of one switch (at least)
+    "switch_hold_cycles": 2,             # ...and planner cycles (both must pass; the seconds carry the weight)
+    "switch_emergency_tiles": 12,        # an enemy that can reach the dwarves this close: a safety switch flips at once
+    "weather_burrow_hold_s": 600,        # kept in this many real seconds at least before let out
+    "weather_out_absent_s": 300,         # ...and the cloud gone this many real seconds
+    # (fix149) the spell's cap (weather_alarm_max_days game days) ends the keep-in
+    # only once this many real seconds have passed too since the spell began
+    # (4 game days pass in ~100 s on a fast fort)
+    "weather_cap_min_s": 1800,
+    "near_gates_hold_s": 900,
+    # (0.106.3) ...unless the fort is quiet by the alarm's own measure (_all_quiet): then
+    # this many real seconds after it was taken up are enough (False: always the 900)
+    "near_gates_quiet_on": True,
+    "near_gates_quiet_s": 30,
+    "near_gates_standing_on": True,      # (0.109.1) birds, or a stalker past the short days: the leash's drawing
+    "near_gates_short_days": 5,
+    "near_gates_plain_days": 14,         # that drawing not to be had: the old one so long...
+    "near_gates_plain_off_days": 7,      # ...then none so long
+    "map_fact_hold_days": 336,           # a refusal that is a fact of the map: asked again after a game year...
+    "map_fact_real_hours": 6.0,          # ...and this many real hours
+    "water_survey_real_hours": 6.0,      # the whole-map water survey no sooner than this after the last
+})

@@ -38,6 +38,7 @@ PART = {
     # gate, the cavern lake beside the fort, not under it)
     "cavern_well_gallery": 80,         # a tunnel this long at most out to a column over the cavern lake (0: none)
     "well_shore_reach": 60,            # a well on a pond's bank this far from a surface gate (40 before)
+    "cistern_relink_done_on": True,    # (0.109.2) a built cistern's lost lever or link made again (planner_cistern_wait)
     "cistern_tunnel_max": 70,          # the cistern's tunnel to still water this long at most (30 before)
     # (0.105.38) far sources (the player, 12 Nov: the whole map, not only near
     # the fort). The keys above stay the near reach, tried first as before;
