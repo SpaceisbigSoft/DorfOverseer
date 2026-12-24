@@ -400,7 +400,8 @@ function squad_ammo(sq)
     end
     if not shoots then return nil end
     -- (item2) reserve / reserve_units: the combat-only entries (0: none; said so the brain knows the bridge splits)
-    local out = {specs = 0, wanted = 0, assigned = 0, items = 0, units = 0, reserve = 0, reserve_units = 0}
+    local out = {specs = 0, wanted = 0, assigned = 0, items = 0, units = 0, reserve = 0, reserve_units = 0,
+                 raises = true}     -- (0.109.1) split_bolts raises a reserve that is there
     pcall(function()
         for _, a in ipairs(sq.ammo.ammunition) do
             out.specs = out.specs + 1
@@ -562,6 +563,43 @@ function squad_bolts(squad_id, dry_run)
     return {ok = true, bolts = n}
 end
 
+-- (0.109.1) The combat-only entry raised by `more` bolts, taken from the training entry: a reserve is split off once, for
+-- the soldiers of that day (B: 25 bolts for one, and still 25 with ten soldiers six years on).
+function raise_reserve(sq, more, dry_run)
+    local res, src
+    for _, e in ipairs(sq.ammo.ammunition) do
+        pcall(function()
+            if e.item_type ~= df.item_type.AMMO then return end
+            if not e.flags.use_training then res = res or (e.flags.use_combat and e or nil)
+            elseif (e.amount or 0) > more then src = src or e end
+        end)
+    end
+    if not res or not src then
+        return {ok = false, rejected = true, error = 'no training entry with more than ' .. more .. ' bolts to take them from'}
+    end
+    local want = res.amount + more
+    if dry_run then return {ok = true, dry_run = true, reserve = want, training = src.amount - more} end
+    res.amount, src.amount = want, src.amount - more
+    local moved, units, have = 0, 0, stack_units(res.assigned)
+    for i = #src.assigned - 1, 0, -1 do
+        if have + units >= want then break end
+        local id = src.assigned[i]
+        local n = stack_units({id})
+        if n > 0 then
+            src.assigned:erase(i)
+            res.assigned:insert('#', id)
+            units, moved = units + n, moved + 1
+        end
+    end
+    pcall(function()
+        sq.ammo.update.ammo = true
+        sq.ammo.update.quiver = true
+        df.global.plotinfo.equipment.update.ammo = true
+        df.global.plotinfo.equipment.update.quiver = true
+    end)
+    return {ok = true, reserve = want, training = src.amount, moved_stacks = moved, moved_bolts = units, raised = more}
+end
+
 -- (item2) A war stock the range doesn't shoot away. A, the War-hold (25 Nov):
 -- 10 crossbow soldiers training at their range with live bolts, 125 -> 61 ->
 -- 19 -> 0 in an hour, the squad's one entry (combat and training) emptied
@@ -576,8 +614,11 @@ function split_bolts(squad_id, reserve, dry_run)
     if not sq then return {ok = false, rejected = true, error = 'no such squad in this fort'} end
     local a = squad_ammo(sq)
     if not a then return {ok = false, rejected = true, error = 'the squad has no crossbows'} end
-    if a.reserve > 0 then return {ok = false, rejected = true, error = 'the squad already keeps a combat-only reserve'} end
     reserve = tonumber(reserve) or 0
+    if a.reserve > 0 then
+        if reserve > a.reserve then return raise_reserve(sq, reserve - a.reserve, dry_run) end
+        return {ok = false, rejected = true, error = 'the squad already keeps a combat-only reserve'}
+    end
     local v = sq.ammo.ammunition
     local src
     for i = 0, #v - 1 do

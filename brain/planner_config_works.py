@@ -56,6 +56,10 @@ PART = {
     # to this; one standing still this many days gets another material beside it
     "bolts_order_max": 10,
     "bolts_stall_days": 7,
+    "bolts_low_on": True,              # (0.109.1) under a quarter of the bolts wanted (until half): their job first at the bench
+    "bolts_low_stall_days": 2,         # ...another material beside an order that stands so long
+    "bolts_low_first_days": 1,         # ...and its job done first after this
+    "bolts_reserve_grows_on": True,    # (0.109.1) the combat-only bolts follow the squad's size
     "bolts_reserve_per_soldier": 25,   # at war: a combat-only share of each crossbow squad's bolts (0: none)
     "max_quiver_order": 5,         # (0.100) leather quivers for crossbow soldiers, per order
     # (0.100) bars a job takes (DF wiki); boots and gloves are ordered by the
