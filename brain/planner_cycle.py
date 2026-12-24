@@ -233,6 +233,9 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
 
     _step(moods_seen)
 
+    from planner_fliers import note as note_fliers
+    _step(note_fliers, s, memory, cfg)                          # (0.109.2) which birds count, before anyone asks
+
     def threats_seen():
         if "others_on_map" not in errors:
             ids = reachable_threats(s, _traits(s), cfg)

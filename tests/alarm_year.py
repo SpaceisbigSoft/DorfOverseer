@@ -64,6 +64,20 @@ FOES = {
     "far": dict(n=3, pos=lambda d: (65 + 10 * (d % 4)) if d >= 3 else None, wary=True),    # never within 30 of a dwarf
     "beaten": dict(n=2, pos=lambda d: 25 if d % 60 >= 3 else None),
     "siege": dict(n=20, pos=lambda d: 25 if 3 <= d < 60 else None, wary=True),
+    # (0.109.2) agitated animals: `dist` tiles from the nearest dwarf, wherever he works; in the air four days of
+    # five (no walk group), perched the fifth. B's cardinals: 200 days, 29-137 tiles off, over the dwarves now and then
+    "birds": dict(n=6, pos=lambda d: 45 if 3 <= d < 203 else None, wild=True, flier=True, wary=True, size=20000,
+                  dist=lambda d: (12, 45, 80, 110, 90, 70, 55, 28, 60, 100, 130, 120, 95, 85)[d % 14]),
+    "birds_over": dict(n=6, pos=lambda d: 15 if 3 <= d < 203 else None, wild=True, flier=True, wary=True, size=20000,
+                       dist=lambda d: 8 + d % 20),
+    "birds_far": dict(n=6, pos=lambda d: 100 if 3 <= d < 203 else None, wild=True, flier=True, wary=True, size=20000,
+                      dist=lambda d: 80 + d % 50),
+    "bird_folk": dict(n=6, pos=lambda d: 45 if 3 <= d < 63 else None, wild=True, flier=True, wary=True, size=4000, folk=True,
+                      dist=lambda d: (111, 80, 45, 12, 30, 70, 100)[d % 7]),
+    "walkers": dict(n=4, pos=lambda d: 45 if 3 <= d < 63 else None, wild=True, wary=True, size=25000,
+                    dist=lambda d: (138, 90, 45, 20, 10, 40, 80)[d % 7]),
+    # F's: spotted, a day later hidden again, and alive on the map for good; twice a year
+    "ambusher": dict(n=1, pos=lambda d: 60 if d % 168 in (10, 11) else None, wary=True, hides=True, dist=lambda d: 114),
 }
 
 
@@ -95,7 +109,7 @@ class World:
         self.cfg = cfg or dict(PLANNER_CONFIG)
         self.s0, self.m = base(n), Memory()
         self.up = self.armed = self.shut = False
-        self.work_in = False
+        self.work_in = self.near_gates = False
         self.squads = {q["id"]: dict(q) for q in self.s0["military"].get("squads") or []}
         self.on = {}                    # squad -> days it has been out at them
         self.watch: list = []
@@ -110,7 +124,7 @@ class World:
         self.log: list = []             # (day, up)
         self.r = {"alarm": 0, "flips": 0, "raises": 0, "outside": 0, "dig": 0, "danger": 0.0, "wood_min": 1e9,
                   "drink_min": 1e9, "food_min": 1e9, "trades": 0, "caravans": 0, "migrants_met": 0, "unburied": 0,
-                  "killed": 0, "lost": 0, "cut": 0, "dry": 0, "hungry": 0}
+                  "killed": 0, "lost": 0, "cut": 0, "dry": 0, "hungry": 0, "over": 0, "over_far": 0}
         self.whys: list = []
         self.notes: list = []
 
@@ -161,11 +175,21 @@ class World:
             dist = max(0, pos - OUT) if workers and pos > OUT else 2 if workers else pos + 4
             if self.newcomers:
                 dist = min(dist, max(2, abs(pos - 50)))
+        if ids and self.f.get("dist"):
+            dist = self.f["dist"](d)
+        air = bool(ids and self.f.get("flier")) and d % 5 != 4
+        if ids and self.f.get("flier"):
+            reach = not air
         self.ids, self.pos, self.dist, self.reach = ids, pos, dist, reach
         rows = [{"id": i, "name": "Goblin", "race": "GOBLIN", "invader": True, "can_reach_dwarves": reach,
                  "distance_to_nearest_dwarf": dist, "levels_from_nearest_dwarf": 0, "layer": "upper_levels",
                  "size": self.f.get("size", 6000), "pos": {"x": 100 - pos, "y": 149, "z": 170}, "hostile": True}
                 for i in ids]
+        if self.f.get("wild"):
+            for r in rows:
+                r.update(name="Agitated Giant Cardinal" if self.f.get("flier") else "Agitated Giant Marmot", agitated=True,
+                         invader=False, can_reach_dwarves=None if air else reach)
+                r.update({"flier": True} if self.f.get("flier") else {}, **({} if self.f.get("folk") else {"animal": True}))
         o = s["others_on_map"]
         o["threats"], o["threats_that_can_reach_dwarves"] = rows, len(rows) if reach else 0
         o["merchants"] = 3 if self.caravan(d) else 0
@@ -181,7 +205,10 @@ class World:
         s["military"]["squads"] = [copy.deepcopy(q) for q in self.squads.values()]
         s["military"]["soldiers"] = sum(q["members"] for q in self.squads.values())
         s["alarm_foes"] = {"n": len(self.watch), "lurk": 0, "watch": {
-            str(i): "dead" if i in self.dead_foes else "here" if i in ids else "left" for i in self.watch}}
+            str(i): "dead" if i in self.dead_foes else "here" if i in ids or self.f.get("hides") else "left" for i in self.watch}}
+        if self.f.get("hides") and self.watch and not ids:
+            s["alarm_foes"]["lurk"] = 1
+        s["near_gates"] = {"on": self.near_gates, "members": 0, "radius": 25, "gates": 1, "far": [], "far_total": 0}
         s["stocks"].update(drink=int(max(0, self.drink)), prepared_meals=int(max(0, self.food)), wood=int(self.wood))
         s["dead"].update(unburied=self.unburied)
         return s
@@ -205,6 +232,8 @@ class World:
             self.armed = True
         elif t == "open_gates":
             self.armed = self.shut = False
+        elif t == "near_gates":
+            self.near_gates = bool(a["on"])
         elif t == "alarm_watch":
             self.watch = list(a["ids"])
         elif t == "alarm_work_in":
@@ -283,6 +312,9 @@ class World:
                 r["danger"] += out - self.newcomers
             if self.newcomers and self.pos <= 62:
                 r["migrants_met"] += self.newcomers
+        # an agitated animal within 30 tiles with people out: those near the gates, those anywhere
+        if self.f.get("wild") and self.ids and self.dist <= 30 and calm and open_:
+            r["over" if self.near_gates else "over_far"] += 1
         share_out = 0.6 if n < 20 else 0.35 if n < 60 else 0.2       # of the food: gathered, fished, hunted
         made = (1.15 * ((1 - share_out) + share_out * open_)) if calm else 0.5 if self.work_in else 0.0
         self.food += n * 2 / 84 * (made - 1)
@@ -340,7 +372,7 @@ class World:
 
 
 COLS = ("alarm", "raises", "outside", "dig", "danger", "killed", "lost", "trades", "food_min", "drink_min", "wood_min", "dry",
-        "hungry", "migrants_met", "cut", "unburied")
+        "hungry", "migrants_met", "cut", "unburied", "over", "over_far")
 
 
 def main() -> int:

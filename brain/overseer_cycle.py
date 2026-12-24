@@ -306,6 +306,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         learned_now = cycle_step(memory, state, "observe", lambda: learning.observe(state, memory, line, write_pc=autopilot),
                                  default=[])   # before note_cycle: it reads the tools
         cycle_step(memory, state, "expire_adjustments", lambda: expire_adjustments(memory, state))
+        from planner_fliers import note_kills
+        cycle_step(memory, state, "note_kills", lambda: note_kills(state, memory, events))      # (0.109.2) who killed a citizen
         notes = list(cycle_step(memory, state, "note_cycle", lambda: note_cycle(state, memory)) or [])
         # (0.105.36, D7) a date-failed report returned above, so the date is good from here
 

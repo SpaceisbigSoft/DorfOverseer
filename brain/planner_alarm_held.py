@@ -85,6 +85,9 @@ def held_rows(s: dict, cfg: dict, inside_ok: bool = False) -> list:
     if (not rows or any(t.get("can_reach_dwarves") is not False or not _plain(t) for t in rows)
             or e.get("scanned") is not True or _l(e.get("intruders_inside"))):
         return []
+    from planner_fliers import hovering          # (0.109.2) a bird about: no gate stops it
+    if hovering(s, cfg, alarm=not inside_ok):
+        return []
     lurk = _d(s.get("alarm_foes")).get("lurk")
     if _int(lurk) and lurk > 0 or _d(s.get("alarm_foes")).get("lurk_unread"):
         return []
@@ -137,7 +140,8 @@ def note(s: dict, memory, cfg: dict) -> None:
     rows = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
     old = _d(g.get("afar"))
     lim = _c(cfg, "alarm_far_off_tiles" if old.get("on") else "alarm_far_tiles")
-    far = bool(ids) and s.get("civ_alert") is False and not siege_party(s, cfg, ids) and all(
+    from planner_fliers import hovering
+    far = bool(ids) and not hovering(s, cfg) and s.get("civ_alert") is False and not siege_party(s, cfg, ids) and all(
         i in rows and _plain(rows[i]) and _num(rows[i].get("distance_to_nearest_dwarf"))
         and rows[i]["distance_to_nearest_dwarf"] >= lim for i in ids) and not set(ids) - set(_l(old.get("ids")) or ids)
     if far:
