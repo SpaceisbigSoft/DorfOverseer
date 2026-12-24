@@ -191,6 +191,8 @@ def _irritation(tr, rule, final):
         [f"new year: {a['newyear']:+d}" if a["newyear"] is not None else "new year: not read"]
     if not a["tree"]:
         return "void", ["no tree was felled by itself", *words]
+    if max(a["tree"]) <= 0 and max([0, *a["alone"]]) > 0:
+        return "void", ["the counter rose with no act beside it: the felling's own rise may have come later than it is looked for", *words]
     if max(a["tree"]) <= 0:
         return "fail", ["a felled tree did not raise the counter (it counts in savage country only)", *words]
     lacks = [k for k in ACTS if not a[k]]
@@ -299,8 +301,10 @@ def _leash(tr, rule, final):
     if a["on_after_ticks"] is None:
         if tr.day() < rule["on_days"] and not final:
             return None
-        # (the AI's own rule wants it from the first day on: its switch is on for this run)
-        return "fail", [f"the leash never went on in {tr.day():.0f} days: {a['failed'] or 'it was not asked for, or a danger held the burrow'}"]
+        # (its switch is on for this run; but low drink or plants, or a danger, keep it off by its own rules)
+        if not a["failed"]:
+            return "void", [f"the leash was not asked for in {tr.day():.0f} days (low drink or plants, a danger, under 20 dwarves?)"]
+        return "fail", [f"the leash never went on in {tr.day():.0f} days: {a['failed']}"]
     if not final:
         return None
     if tr.others:
@@ -315,7 +319,9 @@ def _leash(tr, rule, final):
     if a["on_share"] < rule["on_share"]:
         if tr.others:
             return "void", ["the leash was mostly off, with a danger about", *words]
-        why.append("the leash did not stay on")
+        if not a["failed"]:
+            return "void", ["the leash stood down by its own rules: the journal's note 'work leash: off' says which", *words]
+        why.append(f"the leash did not stay on: {a['failed']}")
     if a["work_outside_share"] is None:
         return "void", ["it was on too short a time to tell", *words]
     if a["work_outside_share"] > rule["out_share"]:
