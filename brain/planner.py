@@ -1144,6 +1144,8 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     said = _guard(refusal_streak.notes, memory, cfg)
     notes.extend(n for n in (said or []) if n not in notes)
     features.run("filter", s, ctx, proposals, notes, _guard)     # the feature files' filters, last
+    from planner_birds import release as birds_release           # (0.109.1) after them: a post left for a worse enemy
+    _guard(birds_release, s, memory, cfg, proposals)
     proposals.sort(key=lambda p: p.priority)
     return proposals, notes
 

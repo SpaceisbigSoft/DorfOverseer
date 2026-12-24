@@ -162,8 +162,19 @@ def on_post(m):
     [p], _n = wild_rule(s, m)
     sent(m, p, s)
     squads = b255()
-    squads[3] = dict(squads[3], ai_orders=1, orders=1, stationed=dict(HIT["spot"]))
+    squads[3] = dict(squads[3], ai_orders=1, orders=1, sheltering=True, stationed=dict(HIT["spot"]))   # (as the bridge says it)
     return squads
+
+
+GOB = {"id": 9, "name": "goblin", "invader": True, "hostile": True, "can_reach_dwarves": True, "size": 60000,
+       "distance_to_nearest_dwarf": 20, "layer": "upper_levels", "pos": {"x": 60, "y": 60, "z": 169}}
+
+
+def posted(s, m, cfg=CFG):
+    """The whole plan: (squads called off their post or sent in, the bird orders)."""
+    props, _n = plan(s, m, cfg)
+    return ({p.action["squad_id"] for p in props if p.rule == "squad_recall" and p.action.get("clear")},
+            [(p.action["type"], p.action["squad_id"]) for p in props if p.rule == "wild_hunt"])
 
 
 @test("a post holds while an agitated flier lives within 60 tiles (no 'no more threats'); over when it is far or "
@@ -222,12 +233,115 @@ def _():
     assert [(x.action["squad_id"], x.action["x"]) for x in p] == [(203, 170)], p
 
 
+@test("plan(): a were the melee squads are kept from, or invaders outside the gates: the post is called in, no "
+      "filter drops that, and none is posted again; a bird alone: it stays")
+def _():
+    were = {"id": 700, "name": "Weregiraffe", "hostile": True, "transformed": True, "were_curse": True, "size": 200000,
+            "strength": 2000, "can_reach_dwarves": None, "distance_to_nearest_dwarf": 10, "layer": "upper_levels",
+            "pos": {"x": 60, "y": 60, "z": 169}}
+    b = bird()
+    for foes, want in (([], set()), ([were], {203}), ([dict(GOB, id=900 + i, can_reach_dwarves=False) for i in range(20)], {203})):
+        m = Memory()
+        squads = on_post(m)
+        back, orders = posted(fort(squads, [b] + foes, [field(b, **HIT)]), m)
+        assert back == want and not orders, (len(foes), back, orders)
+    assert wild_rule(fort(b255(held=1), [b] + [dict(GOB, can_reach_dwarves=False)], [field(b, **HIT)]))[0] == []
+    assert wild_rule(fort(b255(), [b] + [dict(GOB, can_reach_dwarves=False)], [field(b, **HIT)]))[0][0].action[
+        "squad_id"] == 200                    # invaders outside: crossbows as before, no veterans posted
+
+
+@test("a bird that is not agitated, or in no threats row: the post at it holds while it strikes; a flier in the "
+      "caverns holds none")
+def _():
+    m = Memory()
+    squads = on_post(m)
+    b = bird(agitated=None)
+
+    def back(birds, wild):
+        props = []
+        SO.recall_rule(fort(squads, birds, wild), m, CFG, squads, props, [])
+        return [p.action["squad_id"] for p in props]
+    assert back([], [field(b, **HIT)]) == [] and back([b], [field(b, reach=True)]) == []
+    assert back([], [field(b)]) == [203]
+    assert back([bird(d=50, layer="Cavern1")], []) == [203]
+
+
+@test("a squad let off its post to rest is not posted again: the next veterans take the turn")
+def _():
+    m = Memory()
+    b = bird()
+    s = fort(b255(held=1), [b], [field(b, **HIT)])
+    m.shelter_rest = {"203": abs_tick(s) + DAY, "206": abs_tick(s) - 1}
+    assert [p.action["squad_id"] for p in wild_rule(s, m)[0]] == [206]
+    assert PB.stand_in(s, b255(), [b], CFG, m)["id"] == 206
+
+
+@test("a squad standing elsewhere than its record says is not on our post")
+def _():
+    m = Memory()
+    squads = on_post(m)
+    assert [q["id"] for q, _a, _t in PB.posts(fort(squads), m)] == [203]
+    squads[3]["stationed"] = {"x": 1, "y": 2, "z": 3}
+    assert PB.posts(fort(squads), m) == []
+
+
+@test("three birds on the ground (the alarm up for them): the veterans, as in the air, not the crossbow squad with "
+      "one weapon; with the switch off as before")
+def _():
+    bs = [bird(i, can_reach_dwarves=True) for i in (1, 2, 3)]
+    for alarm in (False, True):
+        s = fort(b255(held=1), bs, [field(b, reach=True, **HIT) for b in bs], civ_alert=alarm)
+        props, _n = plan(copy.deepcopy(s), Memory())
+        sent_ = [(p.rule, p.action["type"], p.action["squad_id"]) for p in props
+                 if p.rule in ("squad_attack", "wild_hunt") and "squad_id" in p.action]
+        assert sent_ == [("wild_hunt", "squad_station", 203)], (alarm, sent_)
+        props, _n = plan(copy.deepcopy(s), Memory(), OFF)
+        assert not [p for p in props if p.rule == "wild_hunt"], alarm
+
+
+@test("a caravan in a fort of two squads: the only squad fit to guard it stays in; posted already, it comes back "
+      "when the caravan is attacked")
+def _():
+    b = bird()
+    two = [sq(200, 7, 4.0, 23.4, 1, held=1), sq(203, 10, 116.0)]
+    s = fort(two, [b], [field(b, **HIT)])
+    assert [p.action["squad_id"] for p in wild_rule(copy.deepcopy(s))[0]] == [203]
+    s["field_watch"]["merchants"] = 5
+    p, n = wild_rule(s)
+    assert p == [] and any("stays in for the caravan" in x for x in n), (p, n)
+    m = Memory()
+    squads = [q for q in on_post(m) if q["id"] == 203] + two[:1]
+    s = fort(squads, [b], [field(b, **HIT)])
+    s["field_watch"].update(merchants=5, caravan=[{"id": 800, "name": "goblin", "distance": 5, "outside": True}])
+    props = []
+    PB.release(s, m, CFG, props)
+    assert [p.action["squad_id"] for p in props] == [203] and "caravan" in props[0].reason, props
+    s["field_watch"]["caravan"][0]["distance"] = 30
+    props = []
+    PB.release(s, m, CFG, props)
+    assert props == []
+
+
+@test("a gathering squad short of weapons does not hold back the ready one its rule finds")
+def _():
+    at = {"x": 31, "y": 140, "z": 173}
+    a = sq(200, 7, 4.0, 23.4, 1, held=1, ai_orders=1, orders=1, sheltering=True, stationed=at)
+    s = fort([a, sq(203, 10, 116.0)])
+    s["field_watch"].update(merchants=5, caravan=[{"id": 800, "name": "goblin", "distance": 5, "outside": True}])
+    m = Memory()
+    PM._book(m)["m"] = {"caravan_guard": {"t": PM._wall(s) - 5, "at": at, "limit": 20, "stage": "gather",
+                                          "squads": [200], "kill": [800], "why": "x", "rule": "caravan_guard", "pri": 1}}
+    p = Proposal("caravan_guard", {"type": "squad_orders", "squad_id": 203, "kill": [800]}, "a goblin", 1)
+    props = [p]
+    PM.muster_filter(s, m, CFG, props, [])
+    assert [x.action["squad_id"] for x in props if x.action.get("squad_id") == 203], [x.action for x in props]
+
+
 @test("an enemy that is no bird in reach: the post is given up for it")
 def _():
     m = Memory()
     squads = on_post(m)
-    gob = {"id": 9, "name": "goblin", "invader": True, "can_reach_dwarves": True, "distance_to_nearest_dwarf": 20,
-           "layer": "upper_levels"}
+    gob = GOB
     props = []
     PB.release(fort(squads, [bird()]), m, CFG, props)
     assert props == []
@@ -324,7 +438,7 @@ def _():
     two[2] = dict(sq(201, 10, 5.0, 12.0, 3))
     assert uniforms(two, [], m, made=[200, 201]) == []                       # the birds gone: kept
     assert uniforms(two[1:4], [], m, made=[200, 201]) == []                  # one squad fewer: kept
-    assert uniforms(two, [], m, later=2, made=[200, 201]) == [(200, False)]  # a year on: one again
+    assert uniforms(two, [], m, later=2, made=[200, 201]) == [(201, False)]  # a year on: the second gives back
     only_vets = [q for q in b255() if q["id"] in (200, 203, 206, 214, 215)]
     assert uniforms(only_vets, flock, Memory(), made=[200, 203, 206, 214, 215]) == []
 
