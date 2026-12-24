@@ -429,5 +429,68 @@ def _():
     assert na == nb and a.culture == b.culture
 
 
+
+# --- the second review (Codex and Gemini, 23 Dec) -----------------------------------------------------
+
+@test("review: a culture still marked Guided takes no look while the owner's switch is at Scripts")
+def _():
+    s, m = state(design="scripts"), ruled(charter(shape="round", spacing="wide"))
+    m.culture["design"] = {"mode": "guided", "lang": {"hall": "plain"}}
+    C.apply(m.ext["ruler"]["charter"], m, s, ON)
+    assert design.current(m.culture)["hall"] == "plain" and design.spacing(0, m.culture) == 0
+
+
+@test("review: a young fort's wooden chest goes ahead beside the stone ones queued")
+def _():
+    s, m = state(), ruled(charter(taboo=C.NO_WOOD))
+    s["stone_use"] = {"usable": 200}
+    s["buildings"]["workshops"] = {"Masons": 1}
+    s["orders"] = [{"id": 1, "recipe": "stone_chest", "amount_left": 50, "by_ai": True}]
+    ps, _n = filtered(m, s, [order("wooden_chest")])
+    assert len(ps) == 1 and C.cost(m)["n"] == 0
+
+
+@test("review: switched off and on again, the charter starts no second founding stance and keeps its taboo's count")
+def _():
+    s, m = state("c-y253-summer"), ruled(charter(stance="craft", taboo=C.NO_STATUES))
+    filtered(m, s, [order("stone_statue", 3, "noble_value")])
+    assert m.ext["ruler"]["stance"]["name"] == "craft"
+    m.ext["ruler"]["stance"] = None
+    C.sync(m, s, dict(ON, charter_on=False))
+    C.sync(m, s, ON)
+    assert m.ext["ruler"]["stance"] is None and C.cost(m)["n"] == 3
+    m.ext["ruler"]["charter"] = charter(stance="grow", taboo=C.NO_STATUES)
+    C.sync(m, s, ON)
+    assert m.ext["ruler"]["stance"]["name"] == "grow", "another charter has its own first stance"
+
+
+@test("review: a charter's statues and a kind's emphasis together stay one step over the sliders")
+def _():
+    h = {"design": {"mode": "guided", "lang": {"emphasis": ["dining"]}}, "charter": {"look": C.language({"motif": "ring"})}}
+    for base in (0, 1, 2):
+        p = {"hall": "plain", "smooth": 1, "statues": base, "entry_doors": False, "palette": "any"}
+        design.apply(p, h, {})
+        assert culture.layout_style(p, "dining")["statues"] == base + 1
+
+
+@test("review: a broken taboo in the save has no cost and raises nothing; half a step on a slider is the owner's too")
+def _():
+    m = Memory()
+    m.culture = {"charter": {"taboo": []}}
+    assert C.cost(m) is None
+    assert "caution" not in C._lean("hides", {"caution": -0.5}) and "caution" in C._lean("hides", {"caution": 0.5})
+
+
+@test("review: apart takes the move that reaches every sister, though the sum of the distances does not grow")
+def _():
+    a = charter(shape="plain", stone="dark", motif="cross", spacing="close", taboo=C.NO_WOOD)
+    b = copy.deepcopy(a)
+    b["grammar"].update(stone="light", spacing="even")
+    c = dict(copy.deepcopy(a), taboo=C.NO_ARMS, danger="hides", stance="build")
+    c["grammar"]["motif"] = "ring"
+    may = {"motif": ["cross", "ring"], "shape": ["plain"], "stone": ["dark"], "spacing": ["close"]}
+    out, changed = C.apart(a, [b, c], may)
+    assert changed == ["motif"] and min(C.distance(out, b), C.distance(out, c)) == 3
+
 if __name__ == "__main__":
     finish()

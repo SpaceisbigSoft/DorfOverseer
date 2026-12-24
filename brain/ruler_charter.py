@@ -317,9 +317,10 @@ def apart(charter, others, may, least: int = 3) -> tuple[dict, list[str]]:
         used = [_d(o.get("grammar")).get(key) for o in rest]
         best = max((x for x in _l(_d(may).get(key)) if isinstance(x, str)), default=None,
                    key=lambda x: (near(dict(out, grammar=dict(out["grammar"], **{key: x}))), -used.count(x)))
-        if best is not None and best != out["grammar"].get(key) and \
-                sum(distance(dict(out, grammar=dict(out["grammar"], **{key: best})), o) for o in rest) > \
-                sum(distance(out, o) for o in rest):
+        if best is None or best == out["grammar"].get(key):
+            continue
+        moved = dict(out, grammar=dict(out["grammar"], **{key: best}))
+        if (near(moved), sum(distance(moved, o) for o in rest)) > (near(out), sum(distance(out, o) for o in rest)):
             out["grammar"][key] = best
             changed.append(key)
     return out, changed
@@ -403,9 +404,13 @@ def language(look: dict) -> dict:
     return out
 
 
+def _slider(v) -> float:
+    return v if isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) < 1e12 else 0
+
+
 def _lean(danger, traits: dict) -> dict:
     """The attitude's lean, without any part that goes against a slider the owner moved."""
-    return {k: v for k, v in LEANS.get(danger, {}).items() if _n(traits.get(k)) * v >= 0}
+    return {k: v for k, v in LEANS.get(danger, {}).items() if _slider(traits.get(k)) * v >= 0}
 
 
 def _key(c: dict) -> str:
@@ -438,13 +443,13 @@ def apply(charter, memory, state, cfg=None) -> dict:
     rec = {"key": key, "since": old["since"] if old.get("key") == key and isinstance(old.get("since"), int) else now}
     look = c.get("grammar") or {}
     if look:
-        rec["look"] = language(look)
-        shift = SPACING_SHIFT.get(look.get("spacing"), 0)
-        if shift:
-            rec["spacing"] = shift
         if design.mode(state) == "scripts":
             held.append({"field": "grammar", "why": "Design is at Scripts: the look is the layout library's"})
         else:
+            rec["look"] = language(look)
+            shift = SPACING_SHIFT.get(look.get("spacing"), 0)
+            if shift:
+                rec["spacing"] = shift
             applied += [f"grammar.{k}" for k in ("shape", "stone", "motif", "spacing") if k in look]
             own = _n(traits.get("spacing"))
             if own * shift < 0:
@@ -466,14 +471,19 @@ def apply(charter, memory, state, cfg=None) -> dict:
         rec["taboo"] = c["taboo"]
         applied.append("taboo")
     book = _d(_d(getattr(memory, "ext", None)).get("ruler"))
+    own = _own(memory)                             # (kept while the charter is switched off)
     if c.get("stance"):
-        if book and old.get("key") != key and book.get("stance") is None:
-            book["stance"] = {"name": c["stance"], "until": now + SEASON}
+        if book and own.get("stance_of") != key:
+            if old.get("key") != key and book.get("stance") is None:
+                book["stance"] = {"name": c["stance"], "until": now + SEASON}
+            own["stance_of"] = key                 # once for each charter
         applied.append("stance")
     if rec != old:
         memory.culture["charter"] = rec
-    if old.get("taboo") != rec.get("taboo"):
-        _own(memory).clear()                       # another taboo: its cost starts at nothing
+    if own.get("taboo", old.get("taboo")) != rec.get("taboo"):
+        for k in ("cost", "seen", "lost"):         # another taboo: its cost starts at nothing
+            own.pop(k, None)
+    own["taboo"] = rec.get("taboo")
     customs.set_taboo(rec.get("taboo"))
     return {"applied": applied, "held": held}
 
@@ -538,7 +548,7 @@ def _count(memory, key: str, n: int, now: int) -> None:
 def cost(memory) -> dict | None:
     """What the taboo has cost so far: {"taboo", "n", "unit"}, None without one."""
     t = _d(_d(getattr(memory, "culture", None)).get("charter")).get("taboo")
-    if t not in COST_UNIT:
+    if not isinstance(t, str) or t not in COST_UNIT:
         return None
     return {"taboo": t, "n": _n(_d(_d(getattr(memory, "ext", None)).get("charter")).get("cost")), "unit": COST_UNIT[t]}
 
@@ -580,8 +590,8 @@ def _no_wood(s, ctx, proposals) -> list[str]:
             p.action = dict(a, recipe=stone)
             p.reason += " (stone: the ruler allows no wooden furniture)"
             ordered.add(stone)
-        elif young and not have_stone:
-            continue                               # the first rooms come first
+        elif young:
+            continue                               # the first rooms come first, whatever is queued
         else:
             drop.append(p)
             remade = remade or p.rule == "order_remake"
