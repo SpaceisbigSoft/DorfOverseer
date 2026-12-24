@@ -134,11 +134,12 @@ end
 function renew_dig_jobs(p, level)
     local anchor, at = anchor_of(p), {}
     if p.dig_done ~= 'open' then
+        local keys = stair_keys(p)              -- (0.109.2) a stair cell stays a stair
         for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
             for y in pairs(col) do
                 -- (0.109 review) rock still: on a tile dug out a job is another's (a wall, furniture)
                 local t = tile_info(anchor.x + x, anchor.y + y, p.z)
-                if t and t.shape == 'WALL' then at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+                if t and t.shape == 'WALL' then at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = keys[x .. ',' .. y] or 'd' end
             end
         end
     end
@@ -259,12 +260,12 @@ function prioritize_project(id, pri, dry_run, lower)
         local okr, gone = pcall(renew_jobs, p.dig_pri)
         return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0}
     end
-    local anchor, cells = anchor_of(p), {}
+    local anchor, cells, keys = anchor_of(p), {}, stair_keys(p)
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             local t = tile_info(anchor.x + x, anchor.y + y, p.z)
             if t and t.shape == 'WALL' and (not lower or t.designated and not t.marked) then
-                table.insert(cells, {x = x, y = y, text = 'd' .. pri})
+                table.insert(cells, {x = x, y = y, text = (keys[x .. ',' .. y] or 'd') .. pri})
             end
         end
     end

@@ -157,7 +157,8 @@ def dig_all():
     for t in W.tiles.values():
         if t.designated:
             text = t.dig_text or "d"
-            t.shape = "EMPTY" if text.startswith("h") else "FLOOR"
+            # (0.109.2) a stair is dug as a stair: a level whose way down is a floor isn't dug out
+            t.shape = {"h": "EMPTY", "j": "STAIR_DOWN", "u": "STAIR_UP", "i": "STAIR_UPDOWN"}.get(text[0], "FLOOR")
             t.designated = False
 
 
