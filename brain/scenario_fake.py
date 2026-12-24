@@ -35,7 +35,7 @@ class FakeSlot:
             self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
-                           "beast_gate": {"gone": 99}, "beast_bait": {"lured": None},
+                           "beast_gate": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"ordered": 1},
                            "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99},
                            "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
@@ -46,7 +46,7 @@ class FakeSlot:
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
                            "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
                            "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
-                           "beast_bait": {"room": None}}.get(
+                           "beast_bait": {"room": None}, "beast_ambush": {"room": None}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         self.s.update(script or {})
         self.t = 0.0                      # real seconds
@@ -197,6 +197,10 @@ class FakeSlot:
         if self.kind == "bait":
             for r in rows:
                 r.update(held=lured)
+        fell = self.kind == "rockfall" and self.past("lured")
+        if fell:
+            for r in rows:
+                r.update(dead=True)
         since = -1.0 if self.second_at is None else (t - self.second_at) / DAY       # the second danger's days
         foe_gone = since >= self.s["gone"]
         rows += [{"id": i, "found": True, "dead": foe_gone, "active": True, "hidden": False, "danger": True, "citizen": False,
@@ -228,6 +232,9 @@ class FakeSlot:
                 "bait": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
                          "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
                          "caught": [{"id": i} for i in self.staged] if lured else []},
+                "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
+                           "stage": "slab", "inside": [], "killed": [{"id": i} for i in self.staged] if fell else [],
+                           "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:

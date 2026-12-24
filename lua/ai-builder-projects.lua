@@ -174,6 +174,8 @@ function level_areas()
             b.x2, b.y2 = math.max(b.x2, t.x), math.max(b.y2, t.y)
         end
         for _, b in pairs(box) do table.insert(out, b) end
+        -- (0.109) and its passage to the fort, a box a straight run
+        for _, b in ipairs(deep.passage_boxes or {}) do table.insert(out, b) end
     end
     return out
 end

@@ -931,6 +931,10 @@ function trap_tiles(e, n, starts)
     -- C 29 Nov, a trap on the bridge's tile kept the bridge from being built
     local reserved = {}
     pcall(function() reserved = reqscript('ai-cavern-way').own_keys() or {} end)
+    -- (0.109) nor on the depot's wagon road or in its hall: a wagon passes no trap
+    -- (behind that gate they go in the passage to the fort, past the 9 tiles of the hall)
+    for k in pairs(deep_road_keys(true)) do reserved[k] = true end
+    local far = e.deep_road and 24 or 8
     while head <= #queue and #picks < n do
         local k = queue[head]
         head = head + 1
@@ -941,7 +945,7 @@ function trap_tiles(e, n, starts)
                 local nk = key(nx, ny, nz)
                 if dist[nk] or not inside[nk] then return end
                 dist[nk] = dist[k] + 1
-                if dist[nk] <= 8 then table.insert(queue, nk) end
+                if dist[nk] <= far then table.insert(queue, nk) end
             end)
         end
         local d = dist[k]

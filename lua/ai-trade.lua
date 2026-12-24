@@ -45,9 +45,24 @@ function trade_terms()
 end
 
 local function depot()
+    local first, n = nil, 0
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
-        if b:getBuildStage() >= b:getMaxBuildStage() then return b end
+        if b:getBuildStage() >= b:getMaxBuildStage() then first, n = first or b, n + 1 end
     end
+    if n < 2 then return first end
+    -- (0.109) two stand while the inside one is proven: the one the merchants are at
+    for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
+        local ok, here = pcall(function()
+            if b:getBuildStage() < b:getMaxBuildStage() then return false end
+            for _, u in ipairs(df.global.world.units.active) do
+                if u.flags1.merchant and not dfhack.units.isDead(u) and u.pos.z == b.z and u.pos.x >= b.x1
+                        and u.pos.x <= b.x2 and u.pos.y >= b.y1 and u.pos.y <= b.y2 then return true end
+            end
+            return false
+        end)
+        if ok and here then return b end
+    end
+    return first
 end
 
 -- Caravans coming or at the depot: {{civ, state}}.

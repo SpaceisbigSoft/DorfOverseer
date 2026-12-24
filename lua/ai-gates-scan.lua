@@ -757,6 +757,14 @@ function find_entrances(starts, buildings, now_tick, wait_since)
             for k in pairs(building_keys_of(b)) do blocked[k] = true end
         end
         if #cands > 0 and seals(starts, g, blocked) then
+            -- (0.109) the wagon road's own drawbridge is the last let go: with the
+            -- passage's door kept in its place the depot's hall lay open in a siege
+            if e.deep_road then
+                local rest, bridges = {}, {}
+                for _, b in ipairs(cands) do table.insert(b.kind == 'bridge' and bridges or rest, b) end
+                for _, b in ipairs(bridges) do table.insert(rest, b) end
+                cands = rest
+            end
             -- keep only the ones it needs
             local keep = {}
             for _, b in ipairs(cands) do keep[b.id] = b end

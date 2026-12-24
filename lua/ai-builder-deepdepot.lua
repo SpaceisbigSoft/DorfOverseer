@@ -477,7 +477,9 @@ local function deep_start_ok(x, y, z, d, ground)
 end
 
 -- The road and hall nearest the fort's ways in: the plan, or nil and why.
-function find_deep_depot(reserved)
+-- (0.109) accept(plan): one more test of a plan that is safe to dig (ai-feat-depot: a
+-- passage from its hall to the fort); false and why: the search goes on.
+function find_deep_depot(reserved, accept)
     local anchors = pasture_anchors()
     if #anchors == 0 then return nil, 'no surface entrance or staircase to start from' end
     local groups = {}
@@ -591,7 +593,8 @@ function find_deep_depot(reserved)
             if ok then
                 plan.start = {x = c.x, y = c.y, z = c.z}
                 plan.dir = c.d
-                return plan
+                if accept then ok, why = accept(plan) end
+                if ok then return plan end
             end
             last = why
         end

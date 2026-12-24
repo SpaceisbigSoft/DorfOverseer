@@ -702,6 +702,9 @@ local function place(key_text, pos)
     return ok, why
 end
 
+-- (0.109) for ai-feat-depot: a gate piece of the AI's placed and recorded as its own
+function place_piece(key_text, pos) return place(key_text, pos) end
+
 -- What's on a tile, in a few words, so a refusal says why ("SAPLING, a
 -- building"). nil if it can't be read.
 function what_is_there(pos)
