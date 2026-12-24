@@ -3,18 +3,24 @@ the game's side is lua/ai-feat-farms.lua."""
 
 from __future__ import annotations
 
+import planner_booze as _b
 import planner_farms_supply as _f
 
 FEATURE = {
     "name": "farms",
-    "config": dict(_f.DEFAULTS, farms_brew_cooldown_ticks=1200, farms_containers_cooldown_ticks=8400,
+    "config": dict(_f.DEFAULTS, **_b.DEFAULTS, farms_kinds_cooldown_ticks=1200, farms_field_cooldown_ticks=28 * 1200,
+                   farms_brew_cooldown_ticks=1200, farms_containers_cooldown_ticks=8400,
                    farms_mode_cooldown_ticks=1200),
-    "rules": [("needs", _f.brew_rule), ("needs", _f.containers_rule)],
+    "rules": [("needs", _f.brew_rule), ("needs", _f.containers_rule), ("needs", _b.kinds_rule),
+              ("needs", _b.field_rule)],
     "classes": {"farms_brew": "survival", "farms_brew_now": "survival", "farms_containers": "survival",
-                "farms_mode": "expansion", "farms_free_hands": "survival"},
+                "farms_mode": "expansion", "farms_free_hands": "survival",
+                "farms_kinds": "survival", "farms_brew_kinds": "survival", "farms_field": "survival"},
     "sections": {"farms_watch": {}, "farms_kitchen": {}},
-    "words": {"farms_brew_now": "brew first", "farms_mode": "one crop a season", "farms_free_hands": "empty the hands"},
+    "words": {"farms_brew_now": "brew first", "farms_mode": "one crop a season", "farms_free_hands": "empty the hands",
+              "farms_brew_kinds": "brew another drink"},
     "themes": {"farms_brew": "keep the drink flowing", "farms_containers": "keep the drink flowing",
+               "farms_kinds": "drinks of more kinds", "farms_field": "drinks of more kinds",
                "farms_mode": "tend the farms"},
     "note_cycle": _f.note_cycle,
     "record": _f.record,

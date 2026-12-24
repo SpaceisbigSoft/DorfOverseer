@@ -102,6 +102,66 @@ function crop_stands(is_now, seeds, b, others)
     return not is_now or seeds > 0 or others == 0 or sown(b) ~= false
 end
 
+-- (0.109.1) Drinks of several kinds. The night of 24 Dec: 25-32 of 28-37 plots in
+-- A, B and C grew plump helmets in every season, 97-100% of 1,000-1,400 drinks was
+-- their wine, and 43-63 citizens were upset by the same booze for years.
+-- set_farm_crops variety gave a second crop one plot at most, so its seeds never
+-- multiplied. crop_kinds: how many plots each brewable crop has in each season;
+-- other(): the crop to take over a plot of the commonest one, which keeps half
+-- the brewing plots; each other crop gets as many plots as its seeds sow (one at least).
+function crop_kinds(plots, brews)
+    local n, total, main = {[0] = {}, {}, {}, {}}, {}, {}
+    for _, b in ipairs(plots) do
+        for s = 0, 3 do
+            local idx = b.plant_id[s]
+            local raw = idx and idx >= 0 and df.plant_raw.find(idx)
+            if raw and brews(raw) ~= nil then
+                n[s][idx] = (n[s][idx] or 0) + 1
+                total[s] = (total[s] or 0) + 1
+                local m = main[s]
+                if not m or n[s][idx] > n[s][m] or (n[s][idx] == n[s][m] and idx < m) then main[s] = idx end
+            end
+        end
+    end
+    local function other(s, cur, cands, tiles)
+        if cur ~= main[s] or n[s][cur] - 1 < math.ceil(total[s] / 2) then return nil end
+        local best
+        for _, c in ipairs(cands) do
+            local have = n[s][c.idx] or 0
+            if c.brews and c.idx ~= cur and have < math.max(1, c.seeds // math.max(1, tiles)) then
+                local bh = best and (n[s][best.idx] or 0)
+                if not best or have < bh or (have == bh and (c.seeds > best.seeds
+                        or (c.seeds == best.seeds and c.idx < best.idx))) then best = c end
+            end
+        end
+        if best then
+            n[s][best.idx] = (n[s][best.idx] or 0) + 1
+            n[s][cur] = n[s][cur] - 1
+        end
+        return best
+    end
+    return {n = n, main = main, other = other}
+end
+
+-- (0.109.1) The test for a plot's tile under the sky: a surface crop the fort has
+-- seeds of grows in its biome. 3-4 plots in A, B and C lay on the mountain's side of
+-- the embark, where none does. nil (no test) while there is no such seed.
+function surface_grows(seeds)
+    local B = reqscript('ai-builder')
+    local raws = {}
+    for idx, n in pairs(seeds) do
+        local raw = n > 0 and df.plant_raw.find(idx)
+        if raw and not B.crop_underground(raw) then table.insert(raws, raw) end
+    end
+    if #raws == 0 then return nil end
+    return function(x, y, z)
+        local place = B.plot_place(x, y, z)
+        if place.under then return true end
+        for _, raw in ipairs(raws) do if B.crop_grows_on(raw, place) then return true end end
+        return false
+    end
+end
+
 ---------------------------------------------------------------------------
 -- The hands
 ---------------------------------------------------------------------------
@@ -338,6 +398,88 @@ function brew_now(a)
     return out
 end
 
+-- (0.109.1) Which plant a brew takes: DF's brewer takes the nearest, and with 2,000
+-- plump helmets by the still and 22-68 pig tails the wine is all he ever makes. A
+-- brew job nobody has begun is asked for a plant by name (the job's own material,
+-- as DF's job details and DFHack's `job item-material` set it).
+KIND_KEEP = 10           -- plants of a fibre crop left for the thresher
+KIND_JOBS = 3            -- brews named at most in one call, and half the waiting ones
+
+-- the job's plant (its reagent with a drink), nil: not read, or begun
+local function brew_plant(j)
+    if j.reaction_name ~= 'BREW_DRINK_FROM_PLANT' or #j.items > 0 or dfhack.job.getWorker(j) then return nil end
+    for _, el in ipairs(j.job_items.elements) do
+        if el.has_material_reaction_product == 'DRINK_MAT' then return el end
+    end
+    return nil
+end
+
+-- the brewable plants free in store, by kind: {idx, mat_type, stacks, units}, the most units first
+local function brew_store()
+    local B, by, out = reqscript('ai-builder'), {}, {}
+    for _, it in ipairs(df.global.world.items.other.PLANT) do
+        local f = it.flags
+        if not (f.forbid or f.dump or f.in_job or f.trader or f.rotten or f.in_building or f.removed) then
+            local k = it.mat_index
+            local e = by[k]
+            if e == nil then
+                local raw = df.plant_raw.find(k)
+                e = raw and B.plant_brews(raw) == 'plant'
+                    and {idx = k, mat_type = it.mat_type, id = raw.id, fibre = B.plant_thread(raw) and true or false,
+                         stacks = 0, units = 0} or false
+                by[k] = e
+                if e then table.insert(out, e) end
+            end
+            if e then e.stacks, e.units = e.stacks + 1, e.units + it:getStackSize() end
+        end
+    end
+    table.sort(out, function(a, b) return a.units > b.units or (a.units == b.units and a.idx < b.idx) end)
+    return out
+end
+
+-- the kinds to brew beside the commonest, and the waiting jobs not named yet
+local function brew_choice()
+    local kinds, jobs, waiting, named = {}, {}, 0, {}
+    for _, w in ipairs(stills()) do
+        for _, j in ipairs(w.jobs) do
+            local ok, el = pcall(brew_plant, j)
+            if ok and el then
+                waiting = waiting + 1
+                if el.mat_index == -1 then table.insert(jobs, el)
+                else named[el.mat_index] = (named[el.mat_index] or 0) + 1 end
+            end
+        end
+    end
+    for i, k in ipairs(brew_store()) do
+        k.stacks = k.stacks - (named[k.idx] or 0)
+        if i > 1 and k.stacks > 0 and (not k.fibre or k.units > KIND_KEEP) then table.insert(kinds, k) end
+    end
+    local n = 0
+    for _, c in pairs(named) do n = n + c end
+    return kinds, jobs, math.max(0, math.min(KIND_JOBS, (waiting + 1) // 2) - n)
+end
+
+function brew_kinds(a)
+    local dry = a.dry_run == true
+    local kinds, jobs, max = brew_choice()
+    local out = {ok = true, dry_run = dry or nil, named = 0, kinds = {}}
+    local i = 0
+    while #kinds > 0 and out.named < max and jobs[out.named + 1] do
+        i = i % #kinds + 1
+        local k, el = kinds[i], jobs[out.named + 1]
+        if not dry then el.mat_type, el.mat_index = k.mat_type, k.idx end
+        out.named = out.named + 1
+        out.kinds[k.id] = (out.kinds[k.id] or 0) + 1
+        k.stacks = k.stacks - 1
+        if k.stacks <= 0 then table.remove(kinds, i); i = i - 1 end
+    end
+    if out.named == 0 then
+        return {ok = false, rejected = true, error = #kinds == 0 and 'no other plant to brew in store'
+            or 'no brew job waits that isn\'t begun or named already'}
+    end
+    return out
+end
+
 -- A danger come near the tiles put in the shelter for the stills: out again.
 local function watch_tiles()
     local S = state()
@@ -388,6 +530,11 @@ function kitchen_report()
     for _, h in pairs(holds) do held[h.t .. ':' .. h.s .. ':' .. h.mt .. ':' .. h.mi] = true end
     local keys, kept = B.cheap_cook_kinds(3)
     local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0}
+    pcall(function()            -- (0.109.1) kinds of plant to brew beside the commonest
+        local list = brew_store()
+        out.brew_kinds = {}
+        for i = 2, math.min(6, #list) do out.brew_kinds[list[i].id] = list[i].units end
+    end)
     for _, k in ipairs(keys) do
         if not held[k.t .. ':' .. k.s .. ':' .. k.mt .. ':' .. k.mi] then out.cheap_new = out.cheap_new + 1 end
     end
@@ -446,9 +593,9 @@ end
 
 FEATURE = {
     name = 'farms',
-    actions = {farms_brew_now = brew_now, farms_mode = mode,
+    actions = {farms_brew_now = brew_now, farms_brew_kinds = brew_kinds, farms_mode = mode,
                farms_free_hands = function(a) return look_hands(a.dry_run == true) end},
-    dry_ok = {'farms_brew_now', 'farms_mode', 'farms_free_hands'},
+    dry_ok = {'farms_brew_now', 'farms_brew_kinds', 'farms_mode', 'farms_free_hands'},
     sections = {farms_watch = function() return report() end, farms_kitchen = function() return kitchen_report() end},
     pulse = {'farms_watch'},
     on_load = start,

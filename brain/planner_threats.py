@@ -558,6 +558,14 @@ def _were_outsiders(s, cfg, w, proposals, notes):
     One squad at a time; one already after them is left on them."""
     rows = [x for x in _l(w.get("outsiders")) if isinstance(x, dict) and x.get("id") is not None
             and not x.get("caged")]
+    # (0.109.1) our own civ's merchant bitten in the fort (C, 11 Sandstone 253: Mosus,
+    # come with the autumn caravan; 13 kill orders asked and refused till it left): no
+    # kill order, the bridge gives none; it leaves with the caravan, watched till then
+    ours = [x for x in rows if x.get("trader") is True]
+    if ours:
+        notes.append(f"{', '.join(str(x.get('name')) for x in ours[:3])}: of our own civ's caravan, with the werebeast "
+                     "curse, in their own form now: not killed, they leave with the caravan; changed, the squads take them")
+    rows = [x for x in rows if x not in ours]
     if not rows:
         return
     names = ", ".join(str(x.get("name")) for x in rows[:3])

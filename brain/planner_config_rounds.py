@@ -274,6 +274,7 @@ PART.update({
     # the cap held for strain (planner_growth._pop_cap_rule): F flipped 29 times, E 11 (100 <-> 20)
     "h9_pop_cap_min_hold_days": 28,       # a hold (or its end) stands this long before the cap may go the other way
     "h9_pop_cap_release_days": 14,        # the strain gone this long, without a break, before the hold ends
+    "h9_strain_unhappy_clear_days": 28,   # (0.109.1) ...and again only after this long under the line to let go
     "h9_strain_unhappy_max_days": 168,    # unhappiness alone holds newcomers out at most this long (E: 3 years at 20),
                                           # unless beds are short (crowding): then the hold stays
     # no migrants for seasons (brain/planner_outside.py)

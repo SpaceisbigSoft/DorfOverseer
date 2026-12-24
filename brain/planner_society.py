@@ -715,7 +715,8 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     if n < max(cfg["booze_variety_min"], citizens * cfg["booze_variety_share"]):
         return
     su, b = _d(s.get("supplies")), _d(s.get("buildings"))
-    kinds = su.get("drink_kinds")
+    import planner_booze as _bz                    # (0.109.1) a unit of another wine is no kind
+    kinds = _bz.kinds_real(s, cfg)
     if isinstance(kinds, int) and kinds >= cfg["booze_kinds_enough"]:
         notes.append(f"{n} citizens upset by drinking the same booze, with {kinds} kinds of drink in store")
         return
@@ -753,11 +754,16 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     brew = [k for k, c in crops.items() if c.get("brews")]
     planted = [k for k in brew if int(crops[k].get("planted") or 0) > 0]
     spare = [k for k in brew if k not in planted and grows(crops[k])]
+    # (0.109.1) from the plots themselves: 52 of 65 asks changed nothing (a surface
+    # crop named while the one live surface plot grew hemp, or one plot already changed)
+    swap = _bz.crop_swap(s) if _bz.on(cfg) else ()
+    if swap != ():
+        planted, spare = ([swap[0]], [swap[1]]) if swap else ([], [])
     if crops_owned(s, memory) and len(planted) <= 1 and spare:
         proposals.append(Proposal("booze_variety", {"type": "set_farm_crops", "variety": True,
                                                     "drink": drink_known_short_s(s, cfg)},
                                   f"{n} citizens are upset at drinking the same booze and the farms grow "
-                                  f"{'only ' + planted[0].lower().replace('_', ' ') if planted else 'no brewable crop'} "
+                                  f"{('mostly ' if swap else 'only ') + planted[0].lower().replace('_', ' ') if planted else 'no brewable crop'} "
                                   f"this season: a plot of {spare[0].lower().replace('_', ' ')} too (another drink)", 4))
         did.append("crops")
     if fruit_now:

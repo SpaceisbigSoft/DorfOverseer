@@ -180,6 +180,9 @@ def _farm_crops_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if not thread_plants_here(s) and any(_d(c).get("thread") and int(_d(c).get("seeds") or 0) > 0
                                          for c in _d(fm.get("crops")).values()):
         action["thread"] = True
+    import planner_booze as _bz                    # (0.109.1) one booze only: the plots newly set brew another
+    if _bz.on(cfg) and _bz.wanted(s, cfg):
+        action["variety"] = True
     if more:
         action.update(thread=True, thread_plots=fibre)
     why = (f"{len(idle)} of {len(plots)} farm plot(s) lie fallow (or hold a crop that can't grow there) "
