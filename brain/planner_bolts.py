@@ -153,8 +153,9 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     if metal and g.get("forges"):
         n = min(jobs, int(bars.get(metal) or 0) - cfg["bolt_bars_keep"])
         cands.append(("metal_bolts", n, {"material": f"INORGANIC:{metal}"}, f"in {metal.lower()}"))
-    if shop and wood >= 1:
-        cands.append(("wooden_bolts", min(jobs, wood), {}, "of wooden bolts"))
+    logs = wood - int(cfg.get("bolt_wood_keep", 10))       # (0.109.1) never the last logs: beds, buckets, barrels
+    if shop and logs >= 1:
+        cands.append(("wooden_bolts", min(jobs, logs), {}, "of wooden bolts"))
     if wood_first and len(cands) == 2:
         cands.reverse()
     # (106 gear) metal bolts for the combat reserve; what the range shoots away is wood, then bone

@@ -218,16 +218,22 @@ function gear_now(a)
         if mine[tostring(whole(id))] then want[whole(id)], any = true, true end
     end
     if not any then return reject('none of these orders is the AI\'s') end
-    local jobs = {}
+    local jobs, meals, food = {}, {}, {}
+    for _, id in ipairs(type(a.food) == 'table' and a.food or {}) do if whole(id) then food[whole(id)] = true end end
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
         if j and want[j.order_id] and not j.flags.suspend and not dfhack.job.getWorker(j) then
-            table.insert(jobs, j)
+            table.insert(a.type == 'orders_first' and food[j.order_id] and meals or jobs, j)
         end
         link = link.next
     end
-    local r = reqscript('ai-feat-donow').want(a.type == 'orders_first' and 'orders' or 'weapons', jobs, {dry = a.dry_run == true})
+    local D, dry = reqscript('ai-feat-donow'), {dry = a.dry_run == true}
+    local r = D.want(a.type == 'orders_first' and 'orders' or 'weapons', jobs, dry)
+    if #meals > 0 then                       -- (0.109.1) the fort's meals and drink while short: a class of their own
+        local m = D.want('food', meals, dry)
+        r = {first = r.first + m.first, waiting = r.waiting + m.waiting, already = r.already + m.already}
+    end
     if r.first + r.waiting == 0 then return reject('nothing to hurry: no job of these orders waits for a worker') end
     return {ok = true, dry_run = a.dry_run or nil, first = r.first, already = r.already,
             waiting = r.waiting > 0 and r.waiting or nil}

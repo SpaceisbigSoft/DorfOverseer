@@ -223,7 +223,8 @@ def _():
         if p.name != "ai-feat-donow.lua":
             bad += [(p.name, m) for m in re.findall(r"do_now'?\]?\s*=\s*(?:true|false)\b.*", p.read_text(encoding="utf-8"))
                     if "entry.do_now" not in m and not m.startswith("do_now = true end\n")]
-    bad = [b for b in bad if b[0] != "ai-bridge-report-world.lua"]    # (its row's own field)
+    # (the report's own field; the scenario that measures the flag, on the test fort alone)
+    bad = [b for b in bad if b[0] not in ("ai-bridge-report-world.lua", "ai-scenario-orders.lua")]
     assert not bad, bad
 
 

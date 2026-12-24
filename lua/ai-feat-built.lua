@@ -42,6 +42,7 @@ GONE_MAX = 30
 OWED_MAX, OWED_TRIES = 12, 14      -- taken off and refused by the game: asked again once a day, so often
 IDS_MAX = 8                 -- replanned a call
 FIRST_MAX = 12              -- put first in the queues of parts a call
+SHOP_WAIT_DAYS = 84         -- (0.109.1) a workshop unbuilt so long is no longer in `shops`
 
 -- quickfort's keys of what may be placed again as it was
 AGAIN = {Door = 'd', Bed = 'b', Table = 't', Chair = 'c', Cabinet = 'f', Box = 'h', Statue = 's',
@@ -321,7 +322,9 @@ function watch()
         local shops = {}
         for _, o in ipairs(open_) do
             local kind = shop_kind(o.b)
-            if kind then shops[kind] = (shops[kind] or 0) + 1 end
+            -- (0.109.1) one out of reach, or this old, won't come: it holds no new one back
+            local days = (now - o.rec.t) // DAY
+            if kind and days < SHOP_WAIT_DAYS and reached(o.b, tools.groups) ~= false then shops[kind] = (shops[kind] or 0) + 1 end
         end
         if next(shops) then out.shops = shops end
     end)
