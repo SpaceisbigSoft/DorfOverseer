@@ -34,7 +34,7 @@ and from three other wagons. Places passing the minimum, before and after:
 
 | map | before | after | what turned good ground away |
 |---|---|---|---|
-| hill (O) | 21 | 38 | the sky beside a slope read as "open space under the first rock" |
+| hill (O) | 20 | 38 | the sky beside a slope read as "open space under the first rock" |
 | volcano (G) | 9 | 21 | the same, and one tree in the 11x11 or on the way out |
 | brook (W) | 59 | 64 | nothing much |
 
