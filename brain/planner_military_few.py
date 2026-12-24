@@ -86,9 +86,10 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
                     key=lambda q: (-in_hand(q), -int(q.get("members") or 0), q["id"]))
     # (0.109) a handful leaves it at the few's own odds only (few_rule): the bench's three recruits,
     # 23 Dec, were sent from the gate at one goblin of five, about 0.7 to 1; two died
-    if guards and sum(in_hand(q) for q in there + guards) <= int(cfg.get("gear_guards_few", CONFIG["gear_guards_few"])):
+    if guards and sum(in_hand(q) for q in guards) <= int(cfg.get("gear_guards_few", CONFIG["gear_guards_few"])):
         from planner_muster import held_view
-        near = any(_near(t, cfg.get("gear_few_near", 5)) for t in rows) or any(q.get("ai_orders") for q in there)
+        near = any(_near(t, cfg.get("gear_few_near", 5)) for t in rows) or any(
+            q.get("ai_orders") and set(ins) & set(_l(q.get("kill_ids"))) for q in there)      # (on them already)
         if matchup(rows, [held_view(q) for q in there + guards], inside=True)[0] \
                 < float(cfg.get("gear_few_rescue" if near else "gear_few_odds", 1.0)):
             return
