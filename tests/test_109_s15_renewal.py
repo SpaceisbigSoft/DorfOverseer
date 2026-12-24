@@ -558,6 +558,8 @@ if LuaRuntime:
         assert got[:2] == ["dig d x30", "zone h(10x3) x1"] and sorted(c.split()[1] for c in got[2:]) == ["Chair"] * 3 + ["Table"] * 3, got
         for x in range(20, 30):
             assert w.tile(x, 17, 5).shape == "FLOOR" and w.tile(x, 16, 5).shape == "WALL"
+        zone = lambda **k: lua.table_from({"x1": 20, "y1": 17, "x2": 29, "y2": 19, "z": 5, **k})
+        assert w.env.is_strip(zone()) and not w.env.is_strip(zone(y2=24))        # (w1-clash: no noble's own)
         assert "nothing there" in refused(w, "hall")
 
     @test("hall: never toward water, a cavern, the sky, warm rock, another room, a level being dug, deep danger; large enough: never")

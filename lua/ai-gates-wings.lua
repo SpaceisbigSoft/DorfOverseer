@@ -84,7 +84,8 @@ local function note_wings(e, pieces)
 end
 
 -- Zones, farm plots and depots on level z: {{x1, y1, x2, y2, kind}} with kind
--- 'zone', 'pasture', 'farm' or 'depot' (tests replace this).
+-- 'zone', 'pasture', 'farm' or 'depot' (tests replace this). (0.109) And 'road': the ground
+-- where the wagons turn into the depot's road: a wall there and no wagon reaches the depot.
 function wing_keepouts(z)
     local out = {}
     pcall(function()
@@ -98,6 +99,11 @@ function wing_keepouts(z)
                 elseif t == 'TradeDepot' then kind = 'depot' end
                 if kind then table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, kind = kind}) end
             end
+        end
+    end)
+    pcall(function()
+        for _, t in ipairs(reqscript('ai-builder').deep_depot_mouth() or {}) do
+            if t.z == z then table.insert(out, {x1 = t.x, y1 = t.y, x2 = t.x, y2 = t.y, kind = 'road'}) end
         end
     end)
     return out
@@ -150,7 +156,7 @@ function plan_wings(e)
     local keepouts = wing_keepouts(z) or {}
     local function kept_off(x, y)
         for _, r in ipairs(keepouts) do
-            local m = (r.kind == 'zone') and 0 or WING_KEEP_OFF
+            local m = (r.kind == 'zone' or r.kind == 'road') and 0 or WING_KEEP_OFF
             if x >= r.x1 - m and x <= r.x2 + m and y >= r.y1 - m and y <= r.y2 + m then return r.kind end
         end
         return nil
