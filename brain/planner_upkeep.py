@@ -61,6 +61,8 @@ DEFAULTS = {
     "upkeep_bowyer_min_soldiers": 4,   # (0.107.1) soldiers before a bowyer's shop is dug for them (a flier or fire breather met: at once)
     "upkeep_cook_stuck_days": 7,   # (0.107.1) meals waiting this long at the one kept cook's kitchen open it to all (0: off)
     "upkeep_cook_open_days": 56,   # ... and it stays open this long
+    "upkeep_order_waits_on": True,     # (0.109) furniture and mugs ordered again and again for what never gets them: held (order_effect)
+    "upkeep_weave_rest_on": True,      # (0.109) weaving for the mood reserve that adds no cloth to it rests (planner_moods._weave_ok)
     **_so.DEFAULTS,                # (0.107.3) who gets the slots first, and what needs none
     **_cs.DEFAULTS,                # (0.109) a calm fort's slots for the steps that waited longest
 }

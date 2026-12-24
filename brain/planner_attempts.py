@@ -116,10 +116,13 @@ def _quantity(k, v) -> bool:
 
 def attempt_text(action) -> str:
     """The action's type and its parameters, canonicalised (dry_run and
-    (fix148 B1) the quantities aside: QUANTITY_KEYS)."""
+    (fix148 B1) the quantities aside: QUANTITY_KEYS; (0.109) a work order's
+    `approve` too: booked with it and looked up without, no order's hold ever held)."""
     a = {k: v for k, v in _d(action).items() if k != "dry_run" and not _quantity(k, v)}
     if isinstance(a.get("entrance_spot"), str):          # (0.105.148 B3) the spot, not the renumbered id
         a.pop("entrance_id", None)
+    if a.get("type") == "work_order":                    # (0.109) select() adds it after the hold was looked up
+        a.pop("approve", None)
     return json.dumps(_canon(a), sort_keys=True, default=str, separators=(",", ":"))
 
 

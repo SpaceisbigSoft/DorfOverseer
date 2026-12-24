@@ -1776,6 +1776,50 @@ def _process_placed(s: dict, memory) -> None:
         memory.reserve_process["last"] = _plant_counts(s)
 
 
+WEAVE_PAUSE_MAX_DAYS = 112
+WEAVES = {"weave_plant_cloth": "plant_cloth", "weave_silk_cloth": "silk_cloth", "weave_yarn_cloth": "yarn_cloth"}
+
+
+def _weave_rec(memory, recipe) -> dict:
+    return memory.reserve_process.setdefault(recipe, {})
+
+
+def _weave_ok(s: dict, memory, cfg: dict, recipe: str, head: str, notes: list) -> bool:
+    """(0.109) The reserve may weave: _process_ok's counter for each fibre, judged on
+    its whole cloths. C, 2 Dec: "2 silk cloth, a reserve of 2: weave silk cloth" six
+    times an hour, 536 orders in six forts, the count never higher (the cloth
+    cut up or carried off as it was made). PROCESS_FRUITLESS orders in a row that
+    added none: a rest of PROCESS_PAUSE_DAYS, twice as long each time (at most
+    WEAVE_PAUSE_MAX_DAYS). Ended early by a lower count: some was used, and is replaced."""
+    from planner_upkeep import cfg_of
+    if memory is None or not cfg_of(cfg, "upkeep_weave_rest_on") or queued(s, {recipe}):
+        return True                       # (an order still out: not judged, and order() places none)
+    rec, now, have = _weave_rec(memory, recipe), abs_tick(s), _reserve_counts_all(s).get(WEAVES[recipe])
+    until = rec.get("until")
+    if isinstance(until, int) and not isinstance(have, int):
+        return now >= until
+    if isinstance(until, int):
+        if now < until and have >= int(rec.get("have") or 0):
+            return False
+        for k in ("until", "have", "last"):
+            rec.pop(k, None)
+        rec["fruitless"] = 0
+    last = rec.pop("last", None)
+    if isinstance(last, int) and isinstance(have, int):
+        if have > last:
+            rec["fruitless"] = rec["rests"] = 0
+        else:
+            rec["fruitless"] = int(rec.get("fruitless") or 0) + 1
+    if int(rec.get("fruitless") or 0) < int(cfg.get("reserve_process_fruitless", PROCESS_FRUITLESS)):
+        return True
+    days = min(WEAVE_PAUSE_MAX_DAYS, int(cfg.get("reserve_process_pause_days", PROCESS_PAUSE_DAYS))
+               * 2 ** min(int(rec.get("rests") or 0), 8))
+    rec.update(until=now + days * TICKS_PER_DAY, have=have, rests=int(rec.get("rests") or 0) + 1)
+    notes.append(f"{head}: {rec['fruitless']} orders in a row to weave it added none (it is used or carried off as it "
+                 f"is made), so none is woven for the reserve for {days} days, sooner if the count falls")
+    return False
+
+
 def note_reserve_order(p, r: dict, s: dict, memory) -> None:
     """(cross round) record(): the baseline is booked when the bridge took the
     order. It was booked as the order was proposed: with the cycle's slots full
@@ -1789,6 +1833,10 @@ def note_reserve_order(p, r: dict, s: dict, memory) -> None:
         _process_placed(s, memory)
     elif a.get("recipe") in ("shear_creature", "spin_thread"):
         _yarn_placed(s, memory)
+    elif a.get("recipe") in WEAVES and memory is not None:
+        have = _reserve_counts_all(s).get(WEAVES[a["recipe"]])
+        if isinstance(have, int):
+            _weave_rec(memory, a["recipe"])["last"] = have
 
 
 def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
@@ -1828,7 +1876,8 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         thread = _d(su.get("thread_kinds"))
         route = _plant_cloth_route(s)
         if route == "thread" and _has_shop(b, "Loom"):
-            if order("weave_plant_cloth", min(n, int(thread.get("plant") or 0)), f"{head}: weave plant cloth"):
+            if _weave_ok(s, memory, cfg, "weave_plant_cloth", head, notes) and order(
+                    "weave_plant_cloth", min(n, int(thread.get("plant") or 0)), f"{head}: weave plant cloth"):
                 return
         elif route == "plants" and _has_shop(b, "Farmers"):
             # (0.105.31 reserve fixes) never the drink's plants: not while drink
@@ -1866,7 +1915,8 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         head = f"{have} silk cloth, a reserve of {want} {FOR}"
         thread = usable_thread(s, cfg)           # (0.105.47, J1) thread DF will weave
         if int(thread.get("silk") or 0) > 0 and _has_shop(b, "Loom") and not dead_order(s, "weave_silk_cloth", cfg):
-            if order("weave_silk_cloth", min(n, int(thread.get("silk") or 0)), f"{head}: weave silk cloth"):
+            if _weave_ok(s, memory, cfg, "weave_silk_cloth", head, notes) and order(
+                    "weave_silk_cloth", min(n, int(thread.get("silk") or 0)), f"{head}: weave silk cloth"):
                 return
         # (0.105.47, J1) no thread to weave: silk from the webs a weaver can reach
         # (I7a: silk cloth 0 in A all run; 20 moods died on silk, no route)
@@ -1880,7 +1930,8 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         head = f"{have} yarn cloth, a reserve of {want} {FOR}"
         thread = usable_thread(s, cfg)
         if int(thread.get("yarn") or 0) > 0 and _has_shop(b, "Loom") and not dead_order(s, "weave_yarn_cloth", cfg):
-            if order("weave_yarn_cloth", min(n, int(thread.get("yarn") or 0)), f"{head}: weave yarn cloth"):
+            if _weave_ok(s, memory, cfg, "weave_yarn_cloth", head, notes) and order(
+                    "weave_yarn_cloth", min(n, int(thread.get("yarn") or 0)), f"{head}: weave yarn cloth"):
                 return
         elif (wool_route(s) and not dead_order(s, "shear_creature", cfg) and not dead_order(s, "spin_thread", cfg)
               and not queued(s, {"weave_yarn_cloth", "shear_creature", "spin_thread"})
