@@ -19,6 +19,7 @@ FEATURE = {
         "seasons_place_on": True,          # (0.109) the season's hall has the next building place that comes free
         "seasons_place_min_dwarves": 10,   # ...in a fort of this many (and not a young one)
         "seasons_place_hold_days": 28,     # ...other rules' expansion levels wait this long for it, with a place free
+        "seasons_place_wait": 3,           # cycles the action limit holds its start; then it goes beside the others
     },
     "rules": [("filter", _p.hold)],
     "note_cycle": _p.book,

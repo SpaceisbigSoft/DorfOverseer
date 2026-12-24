@@ -16,7 +16,8 @@ workshops level). Now the season's hall has the next one:
              seasons_place_hold_days the others wait no longer
 
 One hall a season, an ordinary level in one of the fort's own places: no urgent mark, no
-extra place. The ruler's own place (ruler_place.py, 0.109) is beside these: a lease of the
+extra place; its one action, once the limit has held it seasons_place_wait cycles, goes
+beside the cycle's own (planner_upkeep.Slots), so no other step is put off for it. The ruler's own place (ruler_place.py, 0.109) is beside these: a lease of the
 same kind under way counts as the season's hall, and a ruler's step is never held here.
 """
 
@@ -243,6 +244,16 @@ def choose(s: dict, traits: dict, cfg: dict, memory, cands: list, need: dict | N
     return dict(act), why if own is None else f"{why} (the season's choice)"
 
 
+def is_mine(p, s: dict, cfg: dict, memory) -> bool:
+    """The start of the season's hall (planner_upkeep's slots: held a few cycles by the action
+    limit, it goes beside the others, once a season: no step of the fort's is put off for it)."""
+    a = _d(p.action)
+    if p.rule != "build" or a.get("type") != "start_project" or a.get("urgent"):
+        return False
+    sc = wish(s, cfg, memory)
+    return bool(sc) and (a.get("set_piece") or a.get("kind")) == _kind(sc)
+
+
 def _waits(p, s: dict) -> bool:
     """An ordinary level another rule wants that can wait for the season's hall."""
     a = _d(p.action)
@@ -269,8 +280,7 @@ def hold(s: dict, ctx, proposals: list, notes: list) -> None:
         return
     if free > 1:
         return
-    mine = [p for p in proposals if p.rule == "build" and _d(p.action).get("type") == "start_project"
-            and not p.action.get("urgent") and (p.action.get("set_piece") or p.action.get("kind")) == kind]
+    mine = [p for p in proposals if is_mine(p, s, cfg, memory)]
     ordinary = [p for p in proposals if _d(p.action).get("type") == "start_project" and p not in mine
                 and not any(_d(p.action).get(k) for k in ("urgent", "need", "mood", "ruler", "crossbows"))
                 and _d(p.action).get("kind") not in ("farms", "were_cells")]       # (places of their own)

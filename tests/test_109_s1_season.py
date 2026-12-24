@@ -144,6 +144,25 @@ def _():
     assert place.wish(s, PLANNER_CONFIG, m)["choice"] == "raise:archery"
 
 
+@test("the action limit holds it three cycles, then it goes beside the others: no other step is put off")
+def _():
+    def cycles(wait):
+        s, m = report("a-y254-summer"), Memory()
+        m.culture = {}
+        season.apply({"choice": "raise:library"}, s, m)
+        cfg = dict(PLANNER_CONFIG, max_actions_per_cycle=1, years_slots=False, seasons_place_wait=wait)
+        out = []
+        for _ in range(6):
+            planner.note_cycle(s, m)
+            out.append(planner.select(planner.plan(s, m, cfg)[0], s, m, cfg)[0])
+        return [[(p.rule, p.action.get("type"), p.action.get("kind")) for p in al] for al in out]
+    new, old = cycles(3), cycles(999)
+    hall = ("build", "start_project", "library")
+    at = next(i for i, al in enumerate(new) if hall in al)
+    assert at == 3 and not any(hall in al for al in old[:4]), (at, old)
+    assert new[:3] == old[:3] and [x for x in new[3] if x != hall] == old[3], (new[3], old[3])
+
+
 @test("forts of other character build other halls into the same freed place")
 def _():
     built = {}
