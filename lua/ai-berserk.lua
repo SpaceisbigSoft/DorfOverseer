@@ -55,10 +55,7 @@ local function is(f, ...)
     return ok and v == true
 end
 
-local function name_of(u)
-    local ok, n = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
-    return ok and tostring(n) or 'unit ' .. tostring(u and u.id)
-end
+local function name_of(u) return U.name_of(u, dfhack.df2utf) end   -- (r6) ai-util's
 
 local function say(what, text)
     local S = state()
