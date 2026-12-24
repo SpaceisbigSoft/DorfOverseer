@@ -40,6 +40,7 @@ MODES = ("off", "scripted", "frozen", "live")
 CONFIG = {
     "ruler_on": True,
     "ruler_mode": "off",               # off | scripted | frozen | live (config.json, or here)
+    "ruler_charter": "",               # scripted: one of ruler_charter.EXAMPLES ("The Warden"); "": drawn from the seed
     "ruler_spotlight": "auto",         # the fort with a council each season: its letter, folder or key; auto: another each day
     "ruler_model_founding": "opus",    # names as in backends.py (the subscription's)
     "ruler_model_council": "sonnet",
@@ -402,7 +403,10 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
                 LIVE["waiting"] = LIVE["waiting"] or "waits for its charter"
                 return events
     if book["charter"] is None:
-        events += _set_charter(book, charter.scripted_charter(s, _seed(run), list(LIVE["sisters"].values())), now, False)
+        given = charter.EXAMPLES.get(cfg.get("ruler_charter")) if mode == "scripted" else None
+        events += _set_charter(book, deepcopy(given) if given else charter.scripted_charter(
+            s, _seed(run), list(LIVE["sisters"].values())), now, False)
+        LIVE["spot_at"] = None         # told to the sisters at the next cycle: forts begun together part from it
     if peril or book["pending"] is not None:
         return events
     have, state = dict(s=s, memory=memory, cfg=cfg, now=now, book=book), None

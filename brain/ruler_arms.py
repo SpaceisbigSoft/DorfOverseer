@@ -126,7 +126,8 @@ def _decrees(book, rows, now) -> list[dict]:
         if not isinstance(rid, str) or rid in ids:
             continue
         if params == "name":
-            return [{"id": rid, "param": _pick(SQUAD_NAMES if rid.startswith("name_squad") else HALL_NAMES, rid, book.get("next"))}]
+            return [{"id": rid, "param": _pick(SQUAD_NAMES if rid.startswith("name_squad") else HALL_NAMES, rid, book.get("next"),
+                                                _dict(book.get("charter")).get("obsession"))}]
         if isinstance(params, list) and params:
             return [{"id": rid, "param": params[0]}]
     return []

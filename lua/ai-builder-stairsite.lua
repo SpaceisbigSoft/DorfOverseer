@@ -422,21 +422,40 @@ end
 
 -- The sites in the order the seed draws them: the good ones first (a better one likelier), the
 -- rest that pass the minimum after them, by score. Second value: how many good ones.
-function site_order(sites, seed)
+-- share {i, n}: one of n forts begun together on one embark draws from its own squares of the map
+-- (SITE_SQUARE wide, dealt out in turn), so no two dig in one place...
+SITE_SQUARE = 24
+SITE_SHARE = 30        -- ...unless its squares' best is this many points of 100 under the map's
+local function in_share(s, share)
+    return (s.x // SITE_SQUARE + 2 * (s.y // SITE_SQUARE)) % share[2] == share[1]
+end
+function clean_share(v)
+    local i, n = type(v) == 'table' and math.tointeger(tonumber(v[1])), type(v) == 'table' and math.tointeger(tonumber(v[2]))
+    return i and n and n >= 2 and n <= 12 and i >= 0 and i < n and {i, n} or nil
+end
+function site_order(sites, seed, share)
     local by = {}
     for _, s in ipairs(sites) do table.insert(by, s) end
     table.sort(by, function(a, b)
         if a.score ~= b.score then return a.score > b.score end
         return a.y * 1000 + a.x < b.y * 1000 + b.x
     end)
+    local top = by[1]
+    if share then
+        for _, s in ipairs(by) do
+            if in_share(s, share) then top = s.score >= by[1].score - SITE_SHARE and s or nil break end
+            top = nil
+        end
+        if not top then share, top = nil, by[1] end
+    end
     local good, rest = {}, {}
     for _, s in ipairs(by) do
-        local own = s.score >= by[1].score - SITE_GOOD
+        local own = s.score >= top.score - SITE_GOOD and (not share or in_share(s, share))
         for _, g in ipairs(good) do
             if math.max(math.abs(g.x - s.x), math.abs(g.y - s.y)) < SITE_APART then own = false end
         end
         if own then
-            s.pull = -math.log(draw(seed, 2, s.x, s.y)) / 2 ^ ((s.score - by[1].score) / 6)
+            s.pull = -math.log(draw(seed, 2, s.x, s.y)) / 2 ^ ((s.score - top.score) / 6)
             table.insert(good, s)
         else table.insert(rest, s) end
     end
@@ -497,7 +516,7 @@ local function survey_step(job, seconds)
     if not ok then job.err = tostring(r)
     elseif coroutine.status(job.co) == 'dead' then
         if r then
-            r.order, r.good = site_order(r.sites, job.seed)
+            r.order, r.good = site_order(r.sites, job.seed, job.share)
             job.result = r
         else job.err = tostring(why) end
     end
@@ -550,7 +569,7 @@ function site_bans()
 end
 
 -- The first stair's site: site, or nil and why; third value true while the survey is going on.
--- ask: {want = {..}, seed = a number or word (else drawn once a founding)}
+-- ask: {want = {..}, seed = a number or word (else drawn once a founding), share = {i, n}}
 function stair_site(ask, dry_run)
     ask = type(ask) == 'table' and ask or {}
     local rec = seed_record()
@@ -567,10 +586,11 @@ function stair_site(ask, dry_run)
     end
     if not job then
         job = new_job(seed or site_nonce(), want)
+        job.share = clean_share((rec or ask).share)
         SITE_JOB = job
     end
     if not rec and not dry_run then                    -- from now on this founding's own, in the save
-        site_put(SITE_SEED_KEY, {seed = job.seed, want = job.want})
+        site_put(SITE_SEED_KEY, {seed = job.seed, want = job.want, share = job.share})
     end
     if not survey_step(job, SITE_CALL_S) then
         survey_on(job)
