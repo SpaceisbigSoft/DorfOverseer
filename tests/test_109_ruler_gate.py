@@ -19,6 +19,7 @@ from harness import finish, test  # noqa: E402
 import planner  # noqa: E402
 import ruler_gate as G  # noqa: E402
 from planner_core import Proposal  # noqa: E402
+import ruler_works  # noqa: E402
 from ruler_catalog import ROW_KINDS, STANCE_BUNDLES  # noqa: E402
 
 FOLDER = ROOT / "tests" / "fixtures" / "f106" / "states"
@@ -85,7 +86,8 @@ def _():
             offered.add(kind)
             ok, lost = G.check(G.real_plan(seen=seen), [r], lease)
             assert ok, (kind, lost)
-    assert offered == set(ROW_KINDS), set(ROW_KINDS) - offered
+    great = set(ruler_works.KINDS)       # (their sections are 0.109's: test_109_ruler_works)
+    assert offered == set(ROW_KINDS) - great, set(ROW_KINDS) - great ^ offered
     assert {"temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "renewal"} <= went, went
 
 

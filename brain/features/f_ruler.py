@@ -8,6 +8,7 @@ the PC's token cap. config.json may hold any `ruler_...` key (read when the over
 from __future__ import annotations
 
 import ruler_loop as loop
+import ruler_works
 
 ERROR = ""
 
@@ -46,6 +47,7 @@ def ruler(s, ctx, proposals, notes):
 
 
 def record(action, reply, memory, now):
+    ruler_works.record(action, reply, memory)
     if loop.LIVE["pushed"]:
         loop.record(action, reply, memory, now)
 

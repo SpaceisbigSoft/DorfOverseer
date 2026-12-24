@@ -33,17 +33,20 @@ def _():
     assert pick({"hall:tavern": now + 5}) == ["hall:bolts"]                       # a need from an undone future is none
     for r in menu:
         r["cost"] = {"labour": 2, "stone": 0, "wood": 0, "days": 10}
+    menu = [r for r in menu if r["kind"] != "ambush"]
+    pick = lambda needs=None, m=menu: [x["row"] for x in A.scripted(b, m, [], now, {}, needs)["agenda"]]  # noqa: E731
     assert pick() == ["hall:archery"]                                             # all equal, no charter: by id
     b["charter"] = {"plan": ["library", "jail"], "stance": "craft"}
     assert pick() == ["hall:library"]
     b["locked"]["hall:library"] = [now + 9 * DAY, 60]
-    menu[KINDS.index("jail")]["blockers"] = ["no cage"]
+    at = lambda kind: next(r for r in menu if r["kind"] == kind)  # noqa: E731
+    at("jail")["blockers"] = ["no cage"]
     assert pick() == ["hall:archery"]
     b["counts"] = {"archery": [1, 1]}
-    assert pick() == ["hall:bedrooms"], "each kind once before one comes again"
+    assert pick() == ["hall:bait"], "each kind once before one comes again"
     b["counts"] = {}
-    del menu[KINDS.index("archery")]["cost"]                                      # no price known: never the cheap one
-    assert pick() == ["hall:bedrooms"]
+    del at("archery")["cost"]                                      # no price known: never the cheap one
+    assert pick() == ["hall:bait"]
     a = A.scripted(b, [], [], now, {})
     assert a["agenda"] == [] and a["stance"] == "craft"
     assert A.scripted(b, [None, {}, {"id": 5}, "x"], None, now, None)["agenda"] == []
