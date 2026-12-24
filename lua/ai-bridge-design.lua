@@ -31,7 +31,7 @@ local function purpose_of(a)
     return a.purpose
 end
 
--- blueprint_sites {env = {w 5-31, h 5-31, levels 1-5, ground}, purpose, n 1-4}:
+-- blueprint_sites {env = {w 5-31, h 5-31, levels 1-5, ground}, purpose, n 1-4, toward {x, y}?}:
 -- up to n sites, each an id and words (lua/ai-builder-landmarks.lua).
 function act_blueprint_sites(a)
     local env = type(a.env) == 'table' and a.env or nil
@@ -48,7 +48,12 @@ function act_blueprint_sites(a)
         n = int_in(a.n, 1, 4)
         if not n then return reject('n must be 1-4') end
     end
-    return reqscript('ai-builder').landmark_sites(e, purpose, n)
+    local toward
+    if type(a.toward) == 'table' then                        -- (0.109 u4) a natural feature to lie by
+        toward = {x = int_in(a.toward.x, 0, 767), y = int_in(a.toward.y, 0, 767)}
+        if not toward.x or not toward.y then return reject('toward must be {x, y}') end
+    end
+    return reqscript('ai-builder').landmark_sites(e, purpose, n, toward)
 end
 
 -- build_blueprint {bp, site 'S1'-'S4', name, purpose, cap 400-2500, deity_hf?,

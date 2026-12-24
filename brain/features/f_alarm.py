@@ -249,6 +249,8 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -
         return
     e = _ext(memory, create=True)
     if not on:
+        from planner_gates import _lockdown
+        e["was_seen"] = [i for i in _l(_d(_lockdown(memory)).get("seen")) if _int(i)]      # (0.109) new_band
         if isinstance(e.get("up"), dict):
             _close(e, e["up"], now, str(reason or ""))
         return
@@ -301,11 +303,9 @@ def new_band(s: dict, memory, cfg: dict) -> int:
     least, st = int(_c(cfg, "alarm_band_min") or 0), s.get("stocks")
     if not least or memory is None or (isinstance(st, dict) and st.get("drink") == 0):
         return 0                            # (shut in with nothing to drink is no safety: siege_party)
-    from planner_gates import _lockdown
-    lock, off = _d(_lockdown(memory)), _d(_d(getattr(memory, "alarm_gov", None)).get("last_off")).get("tick")
-    known = set(_l(_ext(memory).get("was")))
-    if not (_int(lock.get("new")) and _int(off) and lock["new"] > off):
-        known |= set(_l(lock.get("seen")))
+    off, now = _d(_d(getattr(memory, "alarm_gov", None)).get("last_off")).get("tick"), abs_tick(s)
+    e = _ext(memory)                        # (known when it came down; an older save knows none of them)
+    known = set() if _int(off) and _int(now) and now < off else set(_l(e.get("was"))) | set(_l(e.get("was_seen")))
     n = len({t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)
              and t.get("invader") is True and t.get("can_reach_dwarves") is True and t.get("id") not in known})
     return n if n >= least else 0

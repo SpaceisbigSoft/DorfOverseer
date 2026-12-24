@@ -326,13 +326,22 @@ local function extend_site(L, stair, z, d, reserved, deadline, below)
     end
 end
 
+-- (0.109 u4) The directions, those that face (dx, dy) first (a volcano, a river: brain/nature.py), else as given.
+function facing_first(dirs, dx, dy)
+    local out = {}
+    for i, d in ipairs(dirs) do table.insert(out, {d = d, i = i, f = d.x * dx + d.y * dy}) end
+    table.sort(out, function(a, b) return a.f > b.f or (a.f == b.f and a.i < b.i) end)
+    for i, o in ipairs(out) do out[i] = o.d end
+    return out
+end
+
 -- The rock search: for each district of the plan (then none), each
 -- direction (the plan's first), the stairs (the spine first) and their
 -- levels (the band's first), the first site where the whole envelope fits:
 -- level 1 beside the stair, joined by a corridor to the join (offset_sites,
 -- or the stair extended down: extend_site), the levels below it checked as
 -- they are. One site a (district, direction) at most.
-local function rock_sites(env, n, deadline)
+local function rock_sites(env, n, deadline, toward)
     local stairs, why = find_stairs(STAIRS_TO_TRY)
     if not stairs then stairs = known_stairs() end      -- (0.109) dug far from the wagon the dwarves are still at
     if not stairs then return nil, why end
@@ -343,6 +352,7 @@ local function rock_sites(env, n, deadline)
     for _, plan in ipairs(landmark_plans()) do
         local band = plan and plan_band(plan) or nil
         local dirs = plan_dirs(plan or nil)
+        if toward and stairs[1] then dirs = facing_first(dirs, toward.x - stairs[1].x, toward.y - stairs[1].y) end
         local list = plan and spine_first(stairs, plan, band) or stairs
         local district = plan and plan.district or nil
         for _, d in ipairs(dirs) do
@@ -548,13 +558,15 @@ end
 -- = {{id, ground, w, h, levels, elevation, district, near, stone, words}}}
 -- (no coordinates), the full records kept in BP_SITES_KEY for BP_SITES_DAYS.
 -- env = {w, h, levels, ground}; purpose a landmark kind (only kept).
-function landmark_sites(env, purpose, n)
+-- toward (0.109 u4): {x, y} of a natural feature the landmark is to lie by: the sites that way are looked
+-- for first and say `facing`.
+function landmark_sites(env, purpose, n, toward)
     OFFSET = elevation_offset()
     n = math.max(1, math.min(4, math.tointeger(n) or 4))
     local now = now_tick()
     CACHE = {}
     local deadline = os.clock() + SEARCH_SECONDS
-    local ok, found, why = pcall(env.ground == 'surface' and surface_sites or rock_sites, env, n, deadline)
+    local ok, found, why = pcall(env.ground == 'surface' and surface_sites or rock_sites, env, n, deadline, toward)
     CACHE = nil
     if not ok then return {ok = false, error = 'the site search failed: ' .. tostring(found):sub(1, 160)} end
     if not found then return {ok = false, error = why or 'no site found'} end
@@ -565,9 +577,15 @@ function landmark_sites(env, purpose, n)
         r.w, r.h, r.levels = env.w, env.h, env.levels
         r.elevation = ez(r.z)
         r.words = site_words(r, env)
+        if toward and r.stair then
+            local vx, vy = r.anchor.x - r.stair.x, r.anchor.y - r.stair.y
+            local dx, dy = toward.x - r.stair.x, toward.y - r.stair.y
+            local long = math.max(math.abs(vx), math.abs(vy)) * math.max(math.abs(dx), math.abs(dy))
+            r.facing = long > 0 and vx * dx + vy * dy >= 0.7 * long or nil
+        end
         table.insert(kept, r)
         table.insert(out, {id = r.id, ground = r.ground, w = r.w, h = r.h, levels = r.levels,
-                           elevation = r.elevation, district = r.district, near = r.near,
+                           elevation = r.elevation, district = r.district, near = r.near, facing = r.facing,
                            stone = stone_words(r.stone), words = r.words})
     end
     site_put(BP_SITES_KEY, {asked = now, purpose = purpose, env = {w = env.w, h = env.h, levels = env.levels,

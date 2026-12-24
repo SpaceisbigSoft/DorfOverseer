@@ -1654,7 +1654,7 @@ def _():
     assert select([q], s, m, dict(PLANNER_CONFIG))[0]
 
 
-@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf of ours is never attacked (0.106); a flood shuts the cistern")
+@test("hazards: fire or a cloud near the dwarves sounds the alarm (and keeps it up); a berserk dwarf of ours is killed (the owner, 23 Dec); a flood shuts the cistern")
 def _():
     s = fort()
     s["civ_alert"], s["civ_alert_ready"] = False, True
@@ -1666,7 +1666,7 @@ def _():
     s["hazards"] = {"berserk": [{"id": 9, "name": "Kib"}]}
     s["military"]["squads"] = [{"id": 3, "members": 6, "name": "Axes"}]
     k = [p for p in plan(s, Memory())[0] if p.rule == "squad_attack"]
-    assert not k, k                                 # the owner's rule: insane dwarves are never killed
+    assert k and k[0].action == {"type": "squad_orders", "squad_id": 3, "kill": [9]}, k      # the owner, 23 Dec: only the berserk
     s["hazards"] = {"wet": [{"id": 1, "name": "A"}, {"id": 2, "name": "B"}]}
     s["water"] = {"cistern_status": {"v": 2, "stage": "done", "gate": "open", "depth": 6}}
     props, notes = plan(s, Memory())

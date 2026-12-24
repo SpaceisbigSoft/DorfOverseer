@@ -28,7 +28,7 @@ from planner_core import Proposal, TICKS_PER_DAY, abs_tick, player_rules
 from util import num_or_none as _num
 
 __all__ = ["DEFAULTS", "conf", "enabled", "ext", "civ_margin", "record_trade", "asked_wants", "lacks",
-           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "dealt",
+           "fallback_wants", "surplus", "terms_for", "trade_terms_rule", "dealt", "kept_cups",
            "goods_wait", "first_goods_rule", "first_goods_filter", "take_back", "note_trade", "trade_journal"]
 
 DEFAULTS = {
@@ -53,6 +53,7 @@ DEFAULTS = {
     "trade_stop_after_deal": True,      # (0.107) no more goods hauled out once this visit's deal is made
     "trade_goods_wait_days": 3,         # (0.107) the deal waits this long for goods still on their way (0: never)
     "trade_first_goods": 30,            # (0.107) goods to sell the fort has ready for the autumn caravan (0: no such rule)
+    "trade_cups_home": True,            # (0.109) cups to drink from stay home: one a dwarf to 10, then one for three
     "trade_first_arms": 3,              # (0.107) soldiers armed before cloth and leather are bought
 }
 
@@ -423,6 +424,21 @@ def goods_wait(s: dict, tr: dict, cfg: dict, memory) -> str:
     if coming > here and now - since < days * TICKS_PER_DAY:
         return f"{coming} of the fort's goods are still on their way to the depot ({here} there)"
     return ""
+
+
+def kept_cups(s: dict, cfg: dict) -> int:
+    """(0.109) The free cups that don't go to a caravan. The bench, 23 Dec: 48 free cups, all
+    taken to the depot for 27 days and nine sold; the next day five of eleven had drunk without
+    one, none was free, and ten were ordered. A location's own (never for sale) aren't counted."""
+    if not enabled(cfg) or not conf(cfg, "trade_cups_home"):
+        return 0
+    cl = _d(_d(s.get("needs")).get("clothing"))
+    free = _count(cl, "free_cups")
+    if free is None:
+        return 0                     # not counted: as before
+    free -= _count(_d(_d(cl.get("free_cups_detail")).get("why")), "location") or 0
+    pop = _count(_d(s.get("dwarves")), "total") or 0
+    return max(0, min(free, max(min(10, pop), -(-pop // 3))))
 
 
 FIRST_WINDOW = (201_600 - 70 * TICKS_PER_DAY, 201_600 + 12 * TICKS_PER_DAY)     # before the home caravan (Limestone)

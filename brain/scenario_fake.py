@@ -37,7 +37,7 @@ class FakeSlot:
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
                            "beast_gate": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
-                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"ordered": 1},
+                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99},
                            "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
                            "ruler_hang": {"stall": 180.0}, "ruler_live": {"result": "missed"}}
@@ -202,7 +202,8 @@ class FakeSlot:
                  "sane": not (mood_over and self.s.get("mood_mad"))} for i in self.staged]
         if self.kind == "insane":
             for r in rows:
-                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False)
+                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False,
+                         dead=r["dead"] or self.s["mad"] and self.past("gone"))
         lured = self.kind == "bait" and self.past("lured")
         if self.kind == "bait":
             for r in rows:
@@ -245,7 +246,7 @@ class FakeSlot:
                          "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
                          "caught": [{"id": i} for i in self.staged] if lured else []},
                 "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
-                           "stage": "slab", "inside": [], "killed": [{"id": i} for i in self.staged] if fell else [],
+                           "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 

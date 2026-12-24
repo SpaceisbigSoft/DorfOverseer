@@ -51,6 +51,17 @@ class Off:
         PLANNER_CONFIG.pop(self.name, None)
 
 
+def spared(fn):
+    """The berserk spared like the other insane, as before 0.109 (the switch off)."""
+    def run_():
+        PLANNER_CONFIG["safety_berserk_kill"] = False
+        try:
+            fn()
+        finally:
+            PLANNER_CONFIG["safety_berserk_kill"] = True
+    return run_
+
+
 # --- (1) the insane, the game's side ---------------------------------------------
 
 FAKE = r"""
@@ -204,7 +215,8 @@ def run(s, props, notes=None, memory=None):
     return props, notes
 
 
-@test("filter: the insane off every kill order and hunt; the others stay targets; a changed were too")
+@test("(safety_berserk_kill off) filter: the insane off every kill order and hunt; the others stay targets; a changed were too")
+@spared
 def _():
     k = lambda ids, **kw: Proposal("squad_attack", {"type": "squad_orders", "squad_id": 1, "kill": ids, **kw}, "x", 0)
     s = mad_fort()
@@ -214,7 +226,8 @@ def _():
     assert kills == [[50], [12]] and not any(p.action["type"] == "hunt_send" for p in props), props
 
 
-@test("filter, on the real rules: a berserk dwarf gets no squad, the alarm sounds, a cell is asked for, and it is said")
+@test("(safety_berserk_kill off) filter, on the real rules: a berserk dwarf gets no squad, the alarm sounds, a cell is asked for, and it is said")
+@spared
 def _():
     import planner_military_threats as T
     s = mad_fort(civ_alert=False, civ_alert_ready=True, date={"year": 256, "tick": 5000})
@@ -239,7 +252,8 @@ def _():
     assert F.insane_ids(s) == {17009} and run(s, [kill]) == ([], [])
 
 
-@test("cell: joined to the killers' own list; unread cells: nothing asked; locked: not asked again nor let out")
+@test("(safety_berserk_kill off) cell: joined to the killers' own list; unread cells: nothing asked; locked: not asked again nor let out")
+@spared
 def _():
     p = Proposal("killer", {"type": "killer_cell", "units": [30, 31]}, "lock", 1)
     props, _n = run(mad_fort(), [p])

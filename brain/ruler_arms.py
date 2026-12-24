@@ -38,6 +38,7 @@ WORDS = {
     "bedrooms": (("Doors of Their Own", "Quiet Row", "Bed Each"), "A dwarf with a door of his own complains less"),
     "bolts": (("Full Quiver", "Hundred Shafts", "Stock the Range"), "Crossbows without bolts are clubs"),
     "stores": (("Before the Blood", "Splints and Soap", "Ready Ward"), "Better to have it before the wounded come"),
+    "renewal": (("Old Stone, New Life", "Founders' Due", "What the First Years Left"), "A fort that never changes forgets its founders"),
     "suits": (("Steel for the Line", "Mail Before Mourning", "Armourer's Year"), "Unarmoured soldiers die first"),
 }
 HALL_NAMES = ("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward", "the First Pick", "Long Winters",

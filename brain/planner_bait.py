@@ -41,9 +41,9 @@ def section(s: dict) -> dict | None:
 
 
 def _gated(s: dict) -> bool:
-    """A way in from the surface that shuts: without one, a bait near it only calls the beast in."""
-    return any(isinstance(e, dict) and e.get("kind") != "cavern" and e.get("sealed") is True
-               for e in _l(_d(s.get("entrances")).get("entrances")))
+    """Every way in from the surface shuts: by one that doesn't, a bait only calls the beast in."""
+    ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and e.get("kind") != "cavern"]
+    return bool(ways) and all(e.get("sealed") is True for e in ways)
 
 
 def _avoiders(s: dict) -> list:

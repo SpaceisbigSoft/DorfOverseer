@@ -833,7 +833,7 @@ function make_squad(dry_run, txt, opts)
             cands = fit
         end
         local pick = okc and pick_soldiers(cands, 1)[1]
-        leader = pick and pick.unit
+        leader = type(opts) == 'table' and opts.leader or pick and pick.unit     -- (0.109: ai-berserk's own pick)
         appointed = true
     end
     if not leader then return fail({ok = false, rejected = true, error = 'no dwarf fit to lead a squad'}) end

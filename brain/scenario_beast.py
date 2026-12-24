@@ -7,7 +7,8 @@
                 same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
 
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
-the bait was not what did it. Still loose at the end, or its table broken: a fail.
+the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
+table (it had crossed every trap): a fail.
 
     beast_ambush  the ambush built and armed by the AI itself, then a beast that springs no trap (one of
                   the world's titans or forgotten beasts that walks and breaks buildings; a semi-megabeast
@@ -84,6 +85,8 @@ def _bait(tr, rule: dict, final: bool):
     if "resolved" in tr.steps:
         if tr.now - tr.steps["resolved"] < DAY / 4 and not final:
             return None                         # (the trap's facts may come a look later)
+        if got["broken"] and "left" not in how:
+            return "fail", ["the beast broke the table and no trap of the room held it"]
         what = {"held": "caged, but not in the bait room", "dead": "killed before it was caught",
                 "left": "walked off the map"}.get(next(iter(how)), "over")
         return "void", [f"the beast was {what}: the bait was not what did it" if "left" not in how else
@@ -103,7 +106,7 @@ def _note_fall(tr, f: dict) -> None:
         return
     got = getattr(tr, "fall", None)
     if got is None:
-        got = tr.fall = {"in": False, "killed": False, "result": None}
+        got = tr.fall = {"in": False, "killed": False, "result": None, "cause": None}
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the ambush's pit")
@@ -112,14 +115,17 @@ def _note_fall(tr, f: dict) -> None:
         got["in"], got["result"] = True, fired["result"]
         tr.note(f"the slab's fall: {fired['result']}", fell_ticks=fired.get("fell_ticks"), killed_ticks=fired.get("killed_ticks"),
                 pulls=fired.get("pulls"))
-    if {k.get("id") for k in _list(b.get("killed")) if isinstance(k, dict)} & set(tr.staged):
-        got["killed"] = True
+    for k in _list(b.get("killed")):
+        if isinstance(k, dict) and k.get("id") in tr.staged:
+            got["killed"], got["cause"] = True, k.get("cause")
 
 
 def _rockfall(tr, rule: dict, final: bool):
     got = getattr(tr, "fall", None)
     if got is None:
         return ("void", ["the ambush could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["killed"] and str(got["cause"] or "").replace("_", "") != "CAVEIN":
+        return "void", ["the beast died as the slab fell, but the game's cause of death was not read"]
     if got["killed"]:
         return "pass", [f"killed by the ambush's slab by day {tr.day()}"]
     if "resolved" in tr.steps:

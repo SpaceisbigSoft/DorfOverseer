@@ -11,7 +11,7 @@ STANCES = ("build", "arm", "craft", "comfort", "grow")
 # (each is kept in the plan and has a counted cost: ruler_charter.taboo_filter; the words are customs.TABOO_*)
 TABOOS = ("no wood furniture", "no arms sold to traders", "statues only for gods and the dead", "no hall above ground")
 # the kinds of undertaking, one list for the menu (ruler_catalog), the charter's plan and the free arms
-ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits")
+ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits", "renewal")
 _DANGERS = ("hides", "holds", "baits", "duels")
 
 FRONT = """You are the ruler of a Dwarf Fortress fort. Your choices give it a character and a direction over
@@ -77,7 +77,8 @@ grammar: the look of new halls; shape, stone, motif and spacing, each from CHOIC
 plan: up to eight kinds from CHOICES, the order in which you want them.
   temple, tavern, library (the hall only), jail, dining (a large dining hall), bedrooms (one for every
   adult), craft (workshops for trades it lacks), archery (a range for crossbow soldiers), bolts,
-  stores (a stocked hospital), suits (twenty suits of armour, over a year of work).
+  stores (a stocked hospital), suits (twenty suits of armour, over a year of work),
+  renewal (an old part of the fort made new, from its fourth year).
 
 An example, invented for another site; make your own:
 {"ambition":["A road the traders remember"],"obsession":"honest scales","taboo":"statues only for gods and the dead",

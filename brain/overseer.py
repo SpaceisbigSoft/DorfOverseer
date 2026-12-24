@@ -909,7 +909,7 @@ def note_preset(key: str, name: str, design: str | None = None, world: str | Non
     try:
         from dfhack import write_atomic
         PRESET_FILE.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(PRESET_FILE, json.dumps(done, indent=1))
+        write_atomic(PRESET_FILE, json.dumps(done, indent=1), sure=True)
     except OSError:
         pass
 
