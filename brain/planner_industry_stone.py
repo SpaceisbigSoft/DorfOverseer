@@ -45,7 +45,13 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     hosp, lib = _location(s, "HOSPITAL"), _location(s, "LIBRARY")
     powder_short = _location_short(hosp, ("powder",)).get("powder") if hosp else None
     paper_short = _location_short(lib, ("paper",)).get("paper") if lib else None
-    need_plaster = bool(powder_short) and (sup.get("plaster") or 0) == 0 and (sup.get("gypsum") or 0) > 0
+    # (0.109 s2) the bags still to make: `plaster` counts the hospital's own bags too, so
+    # "none in the fort" stopped every fort after its first (150 of 750 for 756 days)
+    import hospital_lacks
+    whole = hospital_lacks.on(cfg)
+    n_plaster = hospital_lacks.lacks(s, hosp, "powder") if whole else int(
+        bool(powder_short) and (sup.get("plaster") or 0) == 0)
+    need_plaster = n_plaster > 0 and (sup.get("gypsum") or 0) > 0
     need_paper = bool(paper_short) and (sup.get("blank_quires") or 0) < paper_short[1] - paper_short[0]
     if not (need_plaster or need_paper):
         return
@@ -72,7 +78,9 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     step = None
     if need_plaster and _has_shop(b, "Kiln"):
         if bags and fuel:
-            step = ("make_plaster_powder", 1, f"the hospital has {powder_short[0]} of {powder_short[1]} plaster "
+            # half the bags and fuel at most: seeds, the library and the forges want them too
+            n_plaster = min(n_plaster, sup.get("gypsum") or 0, (bags + 1) // 2, (fuel + 1) // 2)
+            step = ("make_plaster_powder", n_plaster, f"the hospital has {powder_short[0]} of {powder_short[1]} plaster "
                                                f"powder for casts: burn a gypsum boulder into plaster")
         else:
             notes.append(f"plaster for the hospital waits for an empty bag ({bags}) and fuel ({fuel})")
@@ -106,8 +114,10 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             notes.append("quicklime for the library's paper waits for an empty bag")
     if step:
         recipe, amount, what = step
+        # (0.109 s2) the first bag as ever; the rest fill up behind the entrance's traps (6)
+        topup = whole and recipe == "make_plaster_powder" and powder_short[0] > 0
         proposals.append(Proposal("kiln", {"type": "work_order", "recipe": recipe, "amount": max(1, amount)},
-                                  what, 5, True))
+                                  what, 7 if topup else 5, True))
 
 
 INDUSTRY_SHOPS = ["WoodFurnace", "Smelter", "MetalsmithsForge"]
