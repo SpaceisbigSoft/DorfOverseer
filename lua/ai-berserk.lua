@@ -49,7 +49,8 @@ SPOT_MIN, SPOT_LEAVE = 12, 7     -- the spot to gather: this far from him; left 
 RING, RING_TILES = 18, 800       -- the spot looked for: steps from him, tiles
 READY, CONTACT = 4, 6            -- at the spot; at him (not called back any more)
 BACK_TICKS = 100                 -- called back: not sent again before
-LATE, LATE_N = 900, 5            -- he is loose and they can't get stronger: this many go together all the same
+LATE, LATE_N = 600, 3            -- half a day and still not enough for him: this many go together all the same, picks or bare hands...
+LATE_MORE = 300                  -- ...this long after wherever each stands; too few even so and he shut in: the drafted go home
 TRACE_EVERY, TRACE_MAX = 100, 25 -- where each soldier is, in the log
 POSTS_KEY = 'ai-overseer/berserk-posts'      -- {rows = {{squad, x, y, z}}}: the squads gathering, by our order
 ARM_TRIES = 3
@@ -258,7 +259,7 @@ function room_doors(u, list)
             for dx = -1, 1 do
                 local x, y = p.x + dx, p.y + dy
                 local k = x .. ',' .. y
-                if not seen[k] and group({x = x, y = y, z = z}) ~= 0 then
+                if not seen[k] and (group({x = x, y = y, z = z}) ~= 0 or door_at(x, y, z)) then
                     seen[k] = true
                     local d = door_at(x, y, z)
                     if d then
@@ -330,15 +331,42 @@ local function shut_in(S, u, list)
     return true
 end
 
--- the walk groups he can be got at from (behind our own doors: the tiles outside them too)
+-- the doors locked by this module, all of them: {{x, y, z}}
+local function our_doors()
+    local out = {}
+    for _, id in ipairs(doors_held() and doors_saved() or {}) do
+        local b = df.building.find(id)
+        if b then table.insert(out, {x = b.centerx, y = b.centery, z = b.z}) end
+    end
+    return out
+end
+
+-- The walk groups he can be got at from, as if every door of ours stood open. (Not only those of the room
+-- he is in: the bench, 24 Dec 15:44: two doors shut, he slipped through one of them, a third shut; the
+-- place outside the third was still behind the first, so "no soldier can walk to him" for 14 days, by our
+-- own locks. Another's lock counts as a wall: we don't open it.)
 local function groups_of(S, u)
-    local g = {[group(u.pos)] = true}
-    if S.shut and S.shut.id == u.id then
-        for _, p in pairs(S.shut.doors) do
-            for dy = -1, 1 do for dx = -1, 1 do g[group({x = p.x + dx, y = p.y + dy, z = p.z})] = true end end
-        end
+    local g, sides = {[group(u.pos)] = true}, {}
+    for _, p in ipairs(our_doors()) do
+        local s = {}
+        for dy = -1, 1 do for dx = -1, 1 do s[group({x = p.x + dx, y = p.y + dy, z = p.z})] = true end end
+        s[0] = nil
+        table.insert(sides, s)
     end
     g[0] = nil
+    local more = true
+    while more do
+        more = false
+        for i = #sides, 1, -1 do
+            local touches = false
+            for k in pairs(sides[i]) do touches = touches or g[k] end
+            if touches then
+                for k in pairs(sides[i]) do g[k] = true end
+                table.remove(sides, i)
+                more = true
+            end
+        end
+    end
     return g
 end
 
@@ -537,11 +565,12 @@ local function no_players_order(Mi, q)
 end
 
 -- men: the armed there are already ({w, p} each), too few for him: only those with a weapon join them
-local function draft(S, u, t, men)
+-- (need: this many of anybody, armed or not)
+local function draft(S, u, t, men, need)
     if S.draft_next and t < S.draft_next then return end
     local had = 0
     for _ in pairs(S.drafted) do had = had + 1 end
-    local least = men and #men > 0 and 0 or DRAFT_N
+    local least = need or men and #men > 0 and 0 or DRAFT_N
     local most = together_on() and DRAFT_MAX or DRAFT_MAX_OLD
     if had + math.max(least, 1) > most then return end
     S.draft_next = t + DRAFT_RETRY
@@ -783,13 +812,13 @@ local function goers(S, b, u, men, his, at, crowd, t)
                 touch = touch or apart(m.u.pos, u.pos) <= CONTACT
             end
         end
-        if #still > 0 and (touch or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
+        if #still > 0 and (touch or b.late and #still >= LATE_N or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
             for _, m in ipairs(men) do if m.w and not b.go[m.u.id] then table.insert(still, m) end end   -- armed since: after them
             local melee = {}
             for _, m in ipairs(still) do if not m.bow then table.insert(melee, m) end end
             return crowd and enough(melee, his, his_w, at) and melee or still
         end
-        b.go, b.back, b.since = nil, t, t
+        b.go, b.back, b.since, b.late, b.called = nil, t, t, nil, nil
         say('back', ('%d left of those sent, strength %.1f against %.1f: called back to go together'):format(#still, p, his))
     end
     if b.back and t - b.back < BACK_TICKS and not at then return nil end
@@ -805,13 +834,19 @@ local function goers(S, b, u, men, his, at, crowd, t)
     if got and (#got > 1 or his_w) then return got end
     -- one alone, or none: his hands empty, or nobody armed: the empty-handed go along
     if not (his_w and #armed > 0) then got = party(men, S.spot, span, ok) or got end
-    if not got and t - b.since >= LATE and not S.shut then
+    -- (0.109.1) bounded, shut in or not: together if they can, then from wherever they are
+    if not got and t - b.since >= LATE then
         got = party(men, S.spot, span, function(set) local _, p = enough(set, his, his_w, at) return #set >= LATE_N, p end)
+        if not got and t - b.since >= LATE + LATE_MORE and #men >= LATE_N then got = men end
+        if got then
+            if not b.late then say('late', ('half a day waited: %d go as they are'):format(#got)) end
+            b.late = true
+        end
     end
     return got
 end
 
--- The floors SPOT_MIN to RING steps' walk from him (or from the doors we locked on him), RING_TILES looked over at most
+-- The floors SPOT_MIN to RING steps' walk from him (through the doors we locked), RING_TILES looked over at most
 local function ring(S, u)
     local out, seen, queue, head, Basic = {}, {}, {}, 1, df.tiletype_shape_basic
     local function shape(x, y, z)
@@ -822,17 +857,17 @@ local function ring(S, u)
         if not seen[k] then seen[k] = true; table.insert(queue, {x = x, y = y, z = z, d = d}) end
     end
     add(u.pos.x, u.pos.y, u.pos.z, 0)
-    for _, p in pairs(S.shut and S.shut.id == u.id and S.shut.doors or {}) do
-        for dy = -1, 1 do for dx = -1, 1 do if group({x = p.x + dx, y = p.y + dy, z = p.z}) ~= 0 then add(p.x + dx, p.y + dy, p.z, 1) end end end
-    end
+    local ours = {}
+    for _, p in ipairs(our_doors()) do ours[p.x .. ',' .. p.y .. ',' .. p.z] = true end
     while queue[head] and head <= RING_TILES do
         local p = queue[head]
         head = head + 1
-        local kind, g = shape(p.x, p.y, p.z), group(p)
+        local kind, g, door = shape(p.x, p.y, p.z), group(p), ours[p.x .. ',' .. p.y .. ',' .. p.z]
         if p.d >= SPOT_MIN and kind == Basic.Floor then table.insert(out, p) end
         if p.d < RING then
             for dy = -1, 1 do for dx = -1, 1 do
-                if group({x = p.x + dx, y = p.y + dy, z = p.z}) == g then add(p.x + dx, p.y + dy, p.z, p.d + 1) end
+                local q = group({x = p.x + dx, y = p.y + dy, z = p.z})
+                if q == g or door and q ~= 0 or ours[(p.x + dx) .. ',' .. (p.y + dy) .. ',' .. p.z] then add(p.x + dx, p.y + dy, p.z, p.d + 1) end
             end end
             -- (DFHack's canStepBetween is not there for Lua) a stair under a stair, of one walk group
             for dz = -1, 1, 2 do
@@ -847,7 +882,10 @@ end
 -- Where they gather, out of his reach: of the floors a short walk from him the nearest to them all;
 -- else where one of them, or another of the fort's, stands.
 local function find_spot(S, u, men, list)
-    local groups = groups_of(S, u)
+    -- (where they can walk now: behind our doors with him is no place to gather)
+    local groups = {}
+    for _, m in ipairs(men) do groups[group(m.u.pos)] = true end
+    if #men == 0 then groups = groups_of(S, u) end
     local function away(p)
         local d
         for _, x in ipairs(S.found or {u}) do local a = apart(p, x.pos); if not d or a < d then d = a end end
@@ -952,8 +990,14 @@ local function as_one(S, u, t, row, list, at)
     end
     read()
     local have = with_weapon(men)
-    if (armed == 0 or #have > 0 and not enough(have, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, have) then read() end
-    if armed < all then arm_up(S, t) end
+    if b.gave then
+        -- (given up: nobody is called again; the squads there are still go when they are enough)
+    elseif (armed == 0 or #have > 0 and not enough(have, his, weapon_of(u) ~= nil, at)) and draft(S, u, t, have) then read() end
+    if t - b.since >= LATE and #men < LATE_N and not b.called and not b.gave then
+        b.called, S.draft_next = true, nil
+        if draft(S, u, t, have, LATE_N - #men) then read() end
+    end
+    if armed < all and not b.gave then arm_up(S, t) end
     row.soldiers, row.armed, row.his = all, armed, weapon_of(u)
     local go = goers(S, b, u, men, his, at, civilians_near(u, list, CROWD_TILES) >= CROWD, t)
     if go then
@@ -989,7 +1033,7 @@ local function as_one(S, u, t, row, list, at)
             return row
         end
     end
-    local squads = gather(S, u, rows, men, list)
+    local squads = b.gave and {} or gather(S, u, rows, men, list)
     local why = row.why
     if #men == 0 then why = why or S.draft_why or 'no soldier can walk to him'
     elseif armed == 0 then why = why or S.draft_why or 'no soldier holds a weapon'
@@ -1002,6 +1046,19 @@ local function as_one(S, u, t, row, list, at)
     row.why = why
     row.gather_why = #squads == 0 and S.gather_why or nil
     local ok, no = shut_in(S, u, list)
+    if not ok and b.gave then b.gave, b.since, b.called = nil, t, nil end        -- (he is out: from the start)
+    if ok and not b.gave and t - b.since >= LATE + LATE_MORE and #men < LATE_N and next(S.lent or {}) == nil then
+        b.gave = t
+        say('gave up', ('%s stays shut in: only %d can go at him after %d ticks (%s)'):format(name_of(u), #men, t - b.since, why))
+        local all = true
+        for _, o in ipairs(S.found or {}) do all = all and S.bouts[o.id] ~= nil and S.bouts[o.id].gave ~= nil end
+        if all then
+            posts_off(S)
+            S.spot, squads = nil, {}
+            send_home(S)
+        end
+    end
+    row.gave = b.gave and true or nil
     if #squads > 0 then row.squads, row.going = squads, #have end
     row.state = #squads > 0 and 'gathering' or ok and 'shut' or 'loose'
     row.shut = ok or nil

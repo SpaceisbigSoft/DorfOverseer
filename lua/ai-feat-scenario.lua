@@ -153,6 +153,15 @@ local function last_seen() return try(reqscript, 'ai-last-seen') end
 -- (0.107.1) how a staged beast is kept here: the way, the times it was set back, its goals and flags
 local function stay_facts(id) return try(function() return reqscript('ai-beast-stay').facts(id) end) end
 
+-- what DF's own berserk dwarf and a staged one can be held side by side by
+local function standing(u)
+    local un = dfhack.units
+    local ok, was = pcall(function() return reqscript('ai-berserk').was_own(u) end)
+    return {member = try(un.isOwnGroup, u), former = ok and was == true, civ = try(un.isOwnCiv, u), sane = try(un.isSane, u),
+            offices = try(function() return #un.getNoblePositions(u) end) or 0, danger = try(un.isDanger, u),
+            has_mood = try(function() return u.flags1.has_mood end), visiting = try(un.isVisiting, u)}
+end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
     if not u then
@@ -178,6 +187,7 @@ local function unit_row(id, ig)
         row.mood = u.mood >= 0 and tostring(df.mood_type[u.mood]) or 'None'
         row.sane = dfhack.units.isSane(u)
     end)
+    if row.sane == false then row.standing = standing(u) end
     return row
 end
 
@@ -908,12 +918,12 @@ MAD_MOODS = {berserk = 'Berserk', raving = 'Raving'}
 MOOD_LEFT = 10                  -- ticks left of the mood that is to fail
 
 -- (0.107.1) A citizen inside goes mad: a civilian in no mood, their job dropped. Two ways:
---   way = 'mood'  (0.109.1, a berserk's default) DF's own strange mood with its clock run down
+--   way = 'mood'  (0.109.1) DF's own strange mood with its clock run down
 --                 (unit.job.mood_timeout = `left`): DF drives him mad itself and takes his
 --                 membership of the fort, as in a real fort. Which madness is DF's choice (mood = the
---                 kind of mood): the bench calls a run void when it was not the berserk kind;
---   way = 'set'   unit.mood written, as before (raving: always); a berserk one's membership is ended
---                 by hand (24 Dec: he stayed a member, why the bench passed and three forts failed).
+--                 kind of mood): the bench calls a run void when it was not the berserk kind (4 of 5, 24 Dec);
+--   way = 'set'   the default: unit.mood written; a berserk one's membership and offices are ended by
+--                 hand, as DF does (24 Dec: he stayed a member, why the bench passed and three forts failed).
 -- (as DFHack's makeown entity_link: the new link in the old one's place; no event, a throwaway copy)
 local function end_membership(u)
     local LT, group, n = df.histfig_entity_link_type, df.global.plotinfo.group_id, 0
@@ -931,11 +941,34 @@ local function end_membership(u)
     return n > 0 and not dfhack.units.isOwnGroup(u)
 end
 
+-- ...and his offices: DF's "bookkeeper" was a plain miner once berserk (24 Dec 15:44). As DFHack's removeFromSquad does it
+local function end_offices(u)
+    local group, n = df.global.plotinfo.group_id, 0
+    local hf = df.historical_figure.find(u.hist_figure_id)
+    for _, a in ipairs(df.historical_entity.find(group).positions.assignments) do
+        if a.histfig == hf.id then
+            a.histfig, a.histfig2 = -1, -1
+            for i = #hf.entity_links - 1, 0, -1 do
+                local old = hf.entity_links[i]
+                if old.entity_id == group and old:getType() == df.histfig_entity_link_type.POSITION and old.assignment_id == a.id then
+                    local new = df.histfig_entity_link_former_positionst:new()
+                    new.entity_id, new.assignment_id, new.link_strength = group, a.id, old.link_strength
+                    new.start_year, new.end_year = old.start_year, df.global.cur_year
+                    hf.entity_links[i] = new
+                    old:delete()
+                end
+            end
+            n = n + 1
+        end
+    end
+    return n
+end
+
 local function berserk(a, dry)
     local kind = a.kind or 'berserk'
     local mood_name = MAD_MOODS[kind]
     if not mood_name then return reject('berserk: kind berserk or raving') end
-    local way = a.way or (kind == 'berserk' and 'mood' or 'set')
+    local way = a.way or 'set'
     if way ~= 'set' and (way ~= 'mood' or kind ~= 'berserk') then return reject('berserk: way mood (kind berserk only) or set') end
     local strange, left = a.mood or 'fell', count_of(a.left, MOOD_LEFT, 50000)
     if not MOOD_TYPES[strange] or not left then return reject('berserk: mood fey, secretive, possessed, fell or macabre; left 1-50000') end
@@ -987,7 +1020,8 @@ local function berserk(a, dry)
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
     return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way,
-            former = kind == 'berserk' and try(end_membership, pick) == true or nil}          -- (nil: a member still)
+            former = kind == 'berserk' and try(end_membership, pick) == true or nil,          -- (nil: a member still)
+            offices = kind == 'berserk' and try(end_offices, pick) or nil}
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
