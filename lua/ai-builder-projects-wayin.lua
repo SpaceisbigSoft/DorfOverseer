@@ -886,7 +886,7 @@ function way_in_plan_and_dig(params, now, dry_run)
     if GM and type(GM.visible_dangers) == 'function' then
         local okv, vis = pcall(GM.visible_dangers)
         for _, d in ipairs(okv and type(vis) == 'table' and vis or {}) do
-            if (d.invader or d.great) and d.pos then
+            if (d.invader or d.great or d.great_below) and d.pos then
                 for _, e in ipairs({best.from, best.to}) do
                     local dd = e and math.max(math.abs(d.pos.x - e.x), math.abs(d.pos.y - e.y), math.abs(d.pos.z - e.z))
                     if dd and dd <= WAY_IN_INVADER_NEAR then
