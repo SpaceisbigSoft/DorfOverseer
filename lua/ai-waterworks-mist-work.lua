@@ -25,7 +25,7 @@ local function order_lost(cells)
     local out = {}
     for _, c in ipairs(cells) do
         local t = T(c.x, c.y, c.z)
-        if t and not t.designated and not t.smoothing then table.insert(out, c) end
+        if t and not t.designated and not t.smoothing and not job_on(c.x, c.y, c.z) then table.insert(out, c) end
     end
     return out
 end

@@ -449,6 +449,10 @@ def _():
         W.todo = lua.table_from([])                # every order of the phase called off
         assert env.report().works.mist.dig_again
         n = len(W.designated)
+        env.job_on = lambda x, y, z: True      # (dwarves at work on them: DF took the orders off too)
+        step(lua, env)
+        assert len(W.designated) == n and not env.report().works.mist.dig_again
+        env.job_on = lambda x, y, z: False
         assert step(lua, env).waiting and len(W.designated) > n and len(W.todo) == env.report().works.mist.dig_left
         lost += 1
         for c in W.todo.values():
