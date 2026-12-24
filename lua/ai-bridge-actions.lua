@@ -228,6 +228,13 @@ local function parse_style(st)
         if type(st.grand) ~= 'boolean' then return nil, 'style.grand must be true or false' end
         grand = st.grand
     end
+    -- (dev109) a ruler's charter: how rooms stand together (the layouts' own list), the motif in the floors
+    local rooms, inlay
+    if st.rooms ~= nil then
+        local okr, plans = pcall(function() return reqscript('ai-layouts').ROOM_PLANS end)
+        if okr and type(plans) == 'table' and type(st.rooms) == 'string' and plans[st.rooms] then rooms = st.rooms end
+    end
+    if st.inlay == true then inlay = true end
     local customs        -- (0.105.29) fort customs the layouts read; unknown names dropped
     for _, c in ipairs(type(st.customs) == 'table' and st.customs or {}) do
         -- (0.105.33) the layouts' own list (ai-layouts.LAYOUT_CUSTOMS), so a new custom isn't dropped here
@@ -239,7 +246,8 @@ local function parse_style(st)
     end
     return {hall = hall, smooth = smooth, statues = statues, entry_door = st.entry_door == true,
             spacing = spacing, orient = orient, rhythm = rhythm, customs = customs,
-            scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand}
+            scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand,
+            rooms = rooms, inlay = inlay}
 end
 
 -- The overseer's master plan for a new level: a hint where to put it (the

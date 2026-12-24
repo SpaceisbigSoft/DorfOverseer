@@ -488,8 +488,10 @@ local function on_floor(c, stair, z, extend, floor, is_new)
     local room = shop_room(G)
     if c.kind == 'workshops' then
         for i, u in ipairs(c.units) do
-            local name = type(u.tag) == 'string' and u.tag:match('^shop:(.+)$') or nil
-            if name and not shop_of[name] then shop_of[name] = i end
+            for _, tag in ipairs(type(u.tags) == 'table' and u.tags or {u.tag}) do     -- (dev109) a cluster: several
+                local name = type(tag) == 'string' and tag:match('^shop:(.+)$') or nil
+                if name and not shop_of[name] then shop_of[name] = i end
+            end
             cl_cols[i], cl_piles[i] = u.w, {}
         end
     end
@@ -507,6 +509,8 @@ local function on_floor(c, stair, z, extend, floor, is_new)
         cl_cols[i] = cl_cols[i] + G.gap + w
         return i
     end
+    local L_rooms = type(c.uinfo.style) == 'table' and c.uinfo.style.rooms ~= nil
+    local own_places = {}
     -- the level's own pile room (the ore_piles custom): beside the first shop it can feed
     local own_pile_at = {}
     if c.kind == 'workshops' then
@@ -556,8 +560,10 @@ local function on_floor(c, stair, z, extend, floor, is_new)
                     c.pile_cache[key] = unit
                 end
                 local at = unit and join_cluster(pu.shop, unit.w) or nil
-                if unit and at then
-                    table.insert(cl_piles[at], #units + 1)
+                -- (dev109) no room beside a cluster of workshops: a place of its own after it
+                local apart = unit and not at and L_rooms and unit.w <= room
+                if unit and (at or apart) then
+                    table.insert(at and cl_piles[at] or own_places, #units + 1)
                     table.insert(units, unit)
                     table.insert(extra_units, unit)
                     table.insert(req_units, req_unit(unit, 'pile', pu.flag))
@@ -587,6 +593,7 @@ local function on_floor(c, stair, z, extend, floor, is_new)
                 table.insert(clusters, cl)
             end
         end
+        for _, k in ipairs(own_places) do table.insert(clusters, {k}) end
     end
     local req = {kind = c.kind, tag = hint.tag, group = hint.group, zone = hint.zone, units = req_units,
                  together = c.kind == 'workshops', clusters = clusters, axial = c.axial, min_u = nil}
@@ -800,6 +807,14 @@ local function floor_search(params, stairs, reserved, data, ceil_z)
     local hint = floor_hint(params)
     local G = M.plan.grammar(hint)
     if type(G) ~= 'table' then return nil, 'no floor grammar' end
+    -- (dev109) a cluster of rooms wider than what a run leaves: the lead gives way, then what is kept ahead
+    if type(uinfo.style) == 'table' and uinfo.style.rooms then
+        local wide = 0
+        for _, u in ipairs(units) do wide = math.max(wide, u.w) end
+        while shop_room(G) < wide and (G.lead > 0 or G.ahead > 0) do
+            if G.lead > 0 then G.lead = G.lead - 1 else G.ahead = G.ahead - 1 end
+        end
+    end
     -- (r3 g2) a floor full by its grammar opens another arm out of the hub before 'no room'
     -- (ai-floorplace spill), unless the brain's hint says spill = false or FLOOR_SPILL is off
     G.spill = FLOOR_SPILL ~= false and hint.spill ~= false

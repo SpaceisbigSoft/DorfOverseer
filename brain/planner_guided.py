@@ -42,6 +42,7 @@ except ImportError:       # pragma: no cover
     design = None
 
 # The keys an urgent level takes from the language: its form, never its size or finish
+CHARTER_KEYS = ("rooms", "inlay")        # (dev109) more digging and smoothing: not while the fort is young
 URGENT_KEYS = ("hall", "arms", "motif", "orient", "rhythm")
 
 
@@ -68,6 +69,8 @@ def level_style(profile: dict, memory, kind: str, young: bool, urgent: bool) -> 
         pass
     if young:
         want.update(smooth=0, statues=0)       # a young fort builds plain, as the ladder does
+        for k in CHARTER_KEYS:
+            want.pop(k, None)
     if urgent:
         want = {k: v for k, v in want.items() if k in URGENT_KEYS}
     return want

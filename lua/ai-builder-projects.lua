@@ -719,6 +719,17 @@ function join_workshop_level(params, data, now, dry_run, open, ceil_z)
     return nil, #whys > 0 and table.concat(whys, '; ') or nil
 end
 
+-- (dev109) The level again with its rooms in the usual rows, when its style (a ruler's charter) stood them
+-- in clusters: params.style loses the key too, so the saved level is the one dug. nil: it had none.
+local function plain_rooms(kind, params)
+    if kind ~= 'bedrooms' and kind ~= 'workshops' then return nil end
+    if type(params.style) ~= 'table' or params.style.rooms == nil then return nil end
+    local st = {}
+    for k, v in pairs(params.style) do if k ~= 'rooms' then st[k] = v end end
+    params.style = st
+    return (layouts.make(kind, params))
+end
+
 -- params: kind + layout params (rooms, room_size, tables, piles, shops).
 -- dry_run: find the site and check it with Quickfort, but change nothing.
 function start_project(params, now, dry_run)
@@ -836,6 +847,14 @@ function start_project(params, now, dry_run)
     local site, why2, floor_why, floor_marks, floor_big
     if floors_on then
         local okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+        -- (dev109) a charter's clusters found no place: the usual rows, on a floor or the classic way
+        if not (okf and s2) then
+            local plain = plain_rooms(kind, params)
+            if plain then
+                L = plain
+                okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+            end
+        end
         if okf and s2 then
             site, L = s2, L2      -- everything below reads the floor's composed layout
         else
@@ -865,7 +884,14 @@ function start_project(params, now, dry_run)
             for _, r in ipairs(keep) do table.insert(reserved, r) end
         end
     end
-    if not site then site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil) end
+    if not site then
+        site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
+        if plain then
+            L = plain
+            site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        end
+    end
     reserved = reserved_open
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
