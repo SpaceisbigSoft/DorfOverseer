@@ -193,7 +193,8 @@ function step(kind, opts)
                 -- each time; E/F: "no still, fresh water ..." once a game month, 10-11 times)
                 local old = type(st.refused[id]) == 'table' and st.refused[id] or {}
                 local times = (not later and old.why == why) and (tonumber(old.times) or 1) + 1 or 1
-                st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times}
+                st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times,
+                                  hall = kind == 'magma' and opts.forge and true or nil}      -- (0.109 w3) a hall's refusal, not a one-pit workshop's
                 save_state(st)
             end
             return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent}
@@ -201,7 +202,7 @@ function step(kind, opts)
         local path = path_check(plan)
         if not path.ok then
             local why2 = ('dry run: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e)
-            if not dry then st.refused[id] = {tick = now(), why = why2}; save_state(st) end
+            if not dry then st.refused[id] = {tick = now(), why = why2, hall = kind == 'magma' and opts.forge and true or nil}; save_state(st) end
             return {ok = false, rejected = true, error = why2, path = path}
         end
         if dry then return {ok = true, dry_run = true, stage = 'planned', plan = plan, path = path} end
