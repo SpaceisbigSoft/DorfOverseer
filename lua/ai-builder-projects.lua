@@ -1011,7 +1011,7 @@ function start_project(params, now, dry_run)
     }
     -- (layout B) a floor's level: its new hall tiles are its links (links = site.links or extra_list(site.extra))
     if site.links then p.links = site.links end
-    if site.grand then p.grand = {level = site.grand.level, family = site.grand.family} end   -- (0.109 u1)
+    if site.grand then p.grand = {level = site.grand.level, family = site.grand.family}; p.cells.dig = site.grand.all end   -- (0.109 u1)
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
     local saved = save_projects(data)
@@ -1019,7 +1019,14 @@ function start_project(params, now, dry_run)
         undo_dig(dig, stairs_cells, site.z, a, stair)
         return {ok = false, error = 'could not save the project with the fort, so it was undone'}
     end
-    if site.grand then grand_commit(site, p.id) end      -- (0.109 u1)
+    if site.grand and not grand_commit(site, p.id) then      -- (0.109 u1) not booked: its rooms would be given twice
+        for i = #data.list, 1, -1 do if data.list[i].id == p.id then table.remove(data.list, i) end end
+        if not save_projects(data) then
+            return {ok = false, project_id = p.id, error = 'the plan could not be saved, and its project could not be taken back'}
+        end
+        undo_dig(dig, stairs_cells, site.z, a, stair)
+        return {ok = false, error = 'the fort\'s plan could not be saved, so the level was undone'}
+    end
     -- (layout B) the floor's record: the level booked on it, or why it went the classic way
     if site.floor and type(floor_commit) == 'function' then
         pcall(floor_commit, site, p.id)

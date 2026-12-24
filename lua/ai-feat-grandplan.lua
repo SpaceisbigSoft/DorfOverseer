@@ -20,5 +20,6 @@ FEATURE = {
     name = 'grandplan',
     actions = {grand_plan = grand_plan},
     dry_ok = {'grand_plan'},
+    on_unload = function() B().GRAND_JOB = nil end,
     sections = {grand_plan = function() return B().grand_report() end},
 }
