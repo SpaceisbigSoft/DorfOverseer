@@ -374,7 +374,7 @@ function room_tiles(z, data)
     end
     if type(data) ~= 'table' or type(data.list) ~= 'table' then return out end
     local shop_keys = {}
-    for _, key in pairs(layouts.WORKSHOPS or {}) do shop_keys[key] = true end
+    for _, key in pairs(layouts.LEVEL_SHOPS or layouts.WORKSHOPS or {}) do shop_keys[key] = true end
     local function rect(ax, ay, x, y, w, h)
         for dx = 0, w - 1 do
             for dy = 0, h - 1 do add(out, ax + x + dx, ay + y + dy) end

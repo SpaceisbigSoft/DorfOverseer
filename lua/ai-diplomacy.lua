@@ -437,6 +437,9 @@ function world_report(txt)
             pcall(function() if v.flags.siege then e.sieges_army = (e.sieges_army or 0) + 1 end end)
             pcall(function() if v.flags.active then e.active = true end end)
             per[cid] = e
+        else
+            -- (inbox2) of no civ (a lone artifact seeker): no row, yet the bridge sends no squad out meanwhile
+            pcall(function() if v.flags.active then out.active_no_civ = true end end)
         end
     end
     for cid, e in pairs(per) do

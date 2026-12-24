@@ -431,10 +431,11 @@ end
 
 -- A free room still empty in the game: its middle 3x3 dug (or being dug,
 -- while the level digs) with nothing built on it.
-local function room_empty(p, r)
+local function room_empty(p, r, half)
     local a = anchor_of(p)
-    for dx = -1, 1 do
-        for dy = -1, 1 do
+    half = half or 1
+    for dx = -half, half do
+        for dy = -half, half do
             local t = tile_info(a.x + r.x + dx, a.y + r.y + dy, p.z)
             if not t or t.building then return false end
             if p.phase ~= 'dig' and t.shape == 'WALL' then return false end
@@ -447,7 +448,9 @@ end
 -- the pile room (a stone user), else the first. nil when they don't all fit.
 local function pick_rooms(p, shops, rooms, pile)
     local left = {}
-    for _, r in ipairs(rooms) do if room_empty(p, r) then table.insert(left, r) end end
+    local half = 1                       -- (inbox2) a siege workshop fills its 5x5 room
+    for _, name in ipairs(shops) do if name == 'Siege' then half = 2 end end
+    for _, r in ipairs(rooms) do if room_empty(p, r, half) then table.insert(left, r) end end
     if #left < #shops then return nil end
     local out = {}
     for i, name in ipairs(shops) do
@@ -470,7 +473,7 @@ end
 local function shop_cells(shops, rooms)
     local build, furniture = {}, {}
     for i, name in ipairs(shops) do
-        table.insert(build, {x = rooms[i].x, y = rooms[i].y, text = layouts.WORKSHOPS[name]})
+        table.insert(build, {x = rooms[i].x, y = rooms[i].y, text = (layouts.LEVEL_SHOPS or layouts.WORKSHOPS)[name]})
         furniture[name] = (furniture[name] or 0) + 1
     end
     return build, furniture

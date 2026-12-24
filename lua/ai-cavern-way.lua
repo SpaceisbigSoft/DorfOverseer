@@ -258,7 +258,7 @@ function plan_way(read, forbid, starts, layer, opts)
         tostring(layer.name))
 end
 
--- A cell's state on the map: 'done', 'marked' or 'open'
+-- 'done', 'marked' or 'open'
 function cell_state(read, c)
     local t = read(c.x, c.y, c.z)
     if not t then return 'open' end
@@ -287,6 +287,7 @@ end
 
 local function read(x, y, z)
     local ok, t = pcall(function() return B().tile_info(x, y, z) end)
+    pcall(function() reqscript('ai-cavern-dig').jobbed(t, x, y, z) end)
     return ok and t or nil
 end
 
