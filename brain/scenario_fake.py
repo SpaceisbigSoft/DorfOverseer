@@ -132,7 +132,7 @@ class FakeSlot:
 
     def first(self) -> dict:
         return scenario_firsts.fake_read(self.name, self.s["first_days"] is not None and self.past_start(self.s["first_days"]),
-                                         self.s["first_void"])
+                                         self.s["first_void"], (self.stage_at or self.zero) + 1, self.abs())
 
     def first_bundle(self) -> dict:
         return {"field": "(a dry run)"}

@@ -416,7 +416,7 @@ def _():
     s = T({"x": 25, "y": 50, "z": 95, "d": T([1, 0]), "p": T([0, 1]), "c": 2})       # its stream at x 27, beside x 26
     line = T([T({"x": 20 + i, "y": 50, "z": 99}) for i in range(1, 7)])
     inlets = T({99: T([T({"water": T({"x": 20, "y": 50, "z": 99}), "line": line})])})
-    r = env.mist_at(env.mist_form("fall", 1), s, inlets, 100, 100, 1e9)
+    r = env.mist_at(env.mist_form("fall", 1), s, inlets, 100, 100)
     p = r[0] if isinstance(r, tuple) else r
     assert not p or all(abs(c.x - 27) + abs(c.y - 50) != 1 for c in p.tiles.values() if c.z == 99), "straight into the shaft"
     assert not p

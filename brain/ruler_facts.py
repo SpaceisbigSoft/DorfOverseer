@@ -10,13 +10,14 @@ from __future__ import annotations
 import re
 
 from digest import _d, _l
+import ruler_works as works
 from ruler_place import RULER_SLOT_CONFIG, danger, own_project, side
 
 __all__ = ["RULER_CONFIG", "MEASURES", "value", "values", "low_now", "flags", "slice_", "num", "failed", "open_kinds", "shops_coming",
            "population", "gear", "hospital_short"]
 
 DAY = 1200
-RULER_CONFIG = dict(RULER_SLOT_CONFIG, **{
+RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
     "ruler_restart_days": 14,         # a start answered yes is given this long to show in the report before another
     # the stop signs, each only once it has held ruler_low_days
     "ruler_low_days": 10,
@@ -136,7 +137,7 @@ def _renewals(s, _memory):
 MEASURES = {"temples": _place("TEMPLE"), "taverns": _place("INN_TAVERN"), "libraries": _place("LIBRARY"),
             "jail_cells": _zone("Dungeon"), "archery_ranges": _zone("ArcheryRange"), "hall_tables": _dining,
             "adults_roomless": _roomless, "bolts": _bolts, "hospital_short": _stores, "body_armour": _suits,
-            "renewals": _renewals}
+            "renewals": _renewals, **works.VALUES}
 
 
 def value(s, measure, memory=None):
@@ -240,9 +241,11 @@ def flags(s, memory, cfg, book, now) -> dict:
         since = e.get("since")
         if e.get("state") == "suspended" and type(since) is int and now - since >= c["ruler_danger_long_days"] * DAY:
             out["danger_long"] = True
-        if _site_lost(s, e, own, now):
+        if _site_lost(s, e, own, now) or e.get("kind") in works.KINDS and works.lost(s, memory, e, now):
             out["site_lost"] = True
         try:
+            if e.get("kind") in works.KINDS and works.owner_off(s, e["kind"]):
+                out["owner_off"] = True
             from planner_core import level_refused
             if level_refused(s, e.get("kind")):
                 out["owner_off"] = True
@@ -282,7 +285,7 @@ def _lease_project(s, own: dict, e: dict) -> dict | None:
     start = _d(_d(own.get("starts")).get(str(e.get("id"))))
     if start.get("project") is not None:
         return p if p.get("id") == start["project"] else None
-    return p if p.get("kind") == ("workshops" if e.get("kind") == "craft" else e.get("kind")) else None
+    return p if p.get("kind") == {"craft": "workshops", "nature": "landmark"}.get(e.get("kind"), e.get("kind")) else None
 
 
 def _step_of(p: dict) -> list:
@@ -296,6 +299,10 @@ def _note_progress(s, memory, own: dict, leases: list, now) -> None:
     for e in leases:
         r = {k: v for k, v in _d(had.get(str(e.get("id")))).items() if not k.endswith("_at") or (type(v) is int and v <= now)}
         v, p = value(s, e.get("measure"), memory), _lease_project(s, own, e)
+        if e.get("kind") in works.KINDS:
+            b, p = works.progress(s, memory, e["kind"])[0], None
+            if r.get("b") != b or "b_at" not in r:
+                r.update(b=b, b_at=now)
         if v is not None and (r.get("v") != v or "v_at" not in r):
             first = "v" not in r and v == e.get("start") and type(e.get("opened")) is int
             r.update(v=v, v_at=min(now, e["opened"]) if first else now)
@@ -344,6 +351,10 @@ def lease_work(s, memory, e: dict, now) -> dict:
             from ruler_push import order_recipes
             what = "wooden stores" if kind == "stores" else kind
             out["work"] = f"an order for {what} is open now" if queued(s, order_recipes(kind)) else f"no order for {what} is open now"
+        return out
+    if kind in works.KINDS:
+        out["work"] = works.progress(s, memory, kind)[1]
+        still(r.get("b_at"), False)
         return out
     if kind == "renewal":
         still(r.get("v_at"), False)

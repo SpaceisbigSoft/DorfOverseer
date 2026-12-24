@@ -11,10 +11,13 @@ the slowest quarter of those times (docs/ruler-catalog.md), not the middle. Left
 finished once: artifacts on display, a whole hospital (plaster), linked feeders, a second forge,
 scholars, missions, the garden, the great hall. A landmark's levels still take the fort's own
 places, so it waits too.
+The great works (the mist fall, the magma hall, a hall towards the land, the plan of the whole fort, the depot
+inside, the ambush, the bait room) are in ruler_works: unproven in a real fort, two rows at a time at most.
 """
 
 from __future__ import annotations
 
+import ruler_works as works
 from digest import _d, _l
 from ruler_facts import (MEASURES, RULER_CONFIG, failed, flags, gear, hospital_short, low_now, num,  # noqa: F401
                          open_kinds, population, shops_coming, slice_, value, values)
@@ -42,6 +45,7 @@ TABLE = {
     "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 85), {}, []),
     "suits": ("Twenty more suits of armour", "body_armour", 670, (5, 0, 0, 420), {}, []),
     "renewal": ("An old part made new", "renewals", 200, (2, 0, 0, 60), {}, []),
+    **{k: (title, measure, days, cost, {}, stops) for k, (title, measure, days, cost, stops) in works.TABLE.items()},
 }
 # a craft's workshop, by its name in the bridge: its title, and what it needs to be of use
 CRAFTS = {
@@ -235,6 +239,26 @@ def _craft_rows(s, memory, cfg, n, book, block) -> list:
     return [r for _, r in sorted(out, key=lambda x: x[0])][:3]
 
 
+def _great_rows(s, memory, cfg, book, block) -> list:
+    """The great works this fort can have: those that can begin first, the least tried, the charter's own; so many
+    at most, and always the ones the book holds."""
+    from ruler_charter import order
+    plan, out = order(_d(book).get("charter")), []
+    held = {_d(x).get("row") for k in ("agenda", "leases") for x in _l(_d(book).get(k))}
+    for i, kind in enumerate(works.KINDS):
+        try:
+            r = works.row(kind, s, memory, cfg)
+        except Exception:  # noqa: BLE001  (an odd report value: no such row this time)
+            continue
+        if r is None or r["now"] is None or r["now"] == r["target"]:
+            continue
+        x = _row(kind, r["now"], r["target"], r["why"], block + r["block"], book, f"great:{kind}", params=r["params"], repeat=False)
+        out.append((x["id"] not in held, bool(x["blockers"]), x["past"]["tries"],
+                    plan.index(kind) if kind in plan else len(plan), i, x))
+    out.sort(key=lambda x: x[:5])
+    return [x[5] for x in out[:max(int(_limit(cfg, "ruler_works_rows")), sum(1 for x in out if not x[0]))]]
+
+
 def menu(s, memory, book, cfg) -> list[dict]:
     """The rows for this fort now. Nothing is asked of the game; a rule failing leaves its row out."""
     n = population(s)
@@ -245,6 +269,8 @@ def menu(s, memory, book, cfg) -> list[dict]:
            if low_now(s, cfg).get(code)]
     under_way, rows = open_kinds(s), []
     for kind in ROW_KINDS:
+        if kind in works.KINDS:
+            continue
         try:
             if _off(s, kind):
                 continue
@@ -263,7 +289,7 @@ def menu(s, memory, book, cfg) -> list[dict]:
                 rows.append(_row(kind, r["now"], r["target"], r["why"], block + r.get("block", []), book, **over))
         except Exception:  # noqa: BLE001  (an odd report value: no such row this time)
             continue
-    return rows
+    return rows + _great_rows(s, memory, cfg, book, low)
 
 
 # --- the small decrees --------------------------------------------------------------------

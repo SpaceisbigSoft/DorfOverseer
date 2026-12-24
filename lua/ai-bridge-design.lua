@@ -78,7 +78,8 @@ function act_build_blueprint(a)
         deity = whole_number(a.deity_hf)
         if not deity or not df.historical_figure.find(deity) then return reject('no such deity') end
     end
-    local meta = {name = a.name, purpose = purpose, by = a.by, cap = cap, deity_hf = deity}
+    local meta = {name = a.name, purpose = purpose, by = a.by, cap = cap, deity_hf = deity,
+                  ruler = a.ruler == true or nil}      -- (0.109) in the ruler's own building place
     return reqscript('ai-builder').build_landmark(a.bp, a.site, meta, get_date(), a.dry_run == true)
 end
 

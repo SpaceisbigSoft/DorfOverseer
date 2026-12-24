@@ -290,6 +290,18 @@ def adopt_alarm(s: dict, memory) -> bool:
     return True
 
 
+def journal(s, memory) -> list:
+    """(0.109) What the game's look did about a berserk dwarf (its own log, by tick), each line once:
+    the bench of 23 Dec 22:51 could not tell when the squad was sent."""
+    rows = [x for x in _l(_d(_d(s.get("insane_spared")).get("berserk")).get("log")) if isinstance(x, dict) and _int(x.get("tick"))]
+    book = _ext(memory)
+    said = _l(book.get("hunt_said"))
+    out = [x for x in rows if f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" not in said]
+    if out:
+        book["hunt_said"] = (said + [f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" for x in out])[-40:]
+    return [{"kind": "berserk", "at": x["tick"], "what": x.get("what"), "text": str(x.get("text") or "")[:200]} for x in out]
+
+
 def note_cycle(s, memory, cfg) -> None:
     """The ones shut away taken off the hazards' list (kept as berserk_held)."""
     adopt_alarm(s, memory)
@@ -329,5 +341,6 @@ FEATURE = {
     "themes": {"berserk_hold": "the berserk kept from the others", "berserk_kill": "the berserk kept from the others"},
     "limit_exempt": ["berserk_kill"],
     "note_cycle": note_cycle,
+    "journal": journal,
     "sections": {"insane_spared": {}},
 }

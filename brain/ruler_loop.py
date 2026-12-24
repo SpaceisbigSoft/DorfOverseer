@@ -666,12 +666,33 @@ def planned(plan, s, memory, cfg):
         except Exception:  # noqa: BLE001  (the owner's sliders, then)
             traits = None
     if not isinstance(traits, dict):
-        return plan(s, memory, cfg)
+        return with_works(plan, s, memory, cfg)
     s["settings"] = dict(settings, traits=traits)
     try:
-        return plan(s, memory, cfg)
+        return with_works(plan, s, memory, cfg)
     finally:
         s["settings"] = settings
+
+
+def with_works(plan, s, memory, cfg):
+    """The plan with the ruler's great works switched on (ruler_works). In every mode: what a lease began is brought
+    to its end, or called off, with the ruler switched off too."""
+    import ruler_works
+    said, own = [], cfg
+    try:
+        own = ruler_works.apply(s, memory, cfg)
+    except Exception as e:  # noqa: BLE001
+        said.append(f"ruler: the great works' switches failed ({type(e).__name__}: {str(e)[:100]})")
+    out = plan(s, memory, own)
+    try:
+        more = ruler_works.closers(s, memory, cfg)
+        if more:
+            out[0].extend(more)
+    except Exception as e:  # noqa: BLE001
+        said.append(f"ruler: calling a great work off failed ({type(e).__name__}: {str(e)[:100]})")
+    if said and isinstance(out, tuple):
+        out[1].extend(said)
+    return out
 
 
 # --- the card -------------------------------------------------------------------------------------

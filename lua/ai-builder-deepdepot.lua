@@ -119,7 +119,7 @@ end
 -- wagon goes up there); the open top of a ramp counts when the ramp under it
 -- is walkable (it goes down). And the 3-wide way must reach the map's edge.
 DEEP_WAGON_NODES = 20000     -- wagon positions looked at, at most, between the road and the map's edge
-DEEP_WAGON_SECONDS = 0.8     -- and that long at most
+DEEP_WAGON_SECONDS = 0.8     -- and that long at most (a search spread over calls: no limit but the positions)
 DEEP_WAGON_CHECK_TICKS = 1200    -- the report's check is kept this long (an in-game day)
 DEEP_FIX_MAX = 9             -- blocking tiles a fix marks in one call
 
@@ -263,6 +263,7 @@ local function wagon_look(info)
             if v == nil then v = walk_group(x, y, z) or 0; gcache[k] = v end
             return v
         end,
+        regroup = function() gcache = {} end,      -- (0.109 w2) after a pause: the areas may be numbered anew
     }
 end
 
@@ -296,7 +297,7 @@ end
 -- positions that failed, nearest the map's edge first, those the AI could
 -- clear (trees, boulders) ahead of the rest. `dead`: positions already known
 -- to lead nowhere (filled here when the edge isn't reached).
-function wagon_reaches_edge(look, seeds, g, skip, dead)
+function wagon_reaches_edge(look, seeds, g, skip, dead, breath)
     local W, H = map_size()
     local function edge_d(x, y) return math.min(x, y, W - 1 - x, H - 1 - y) end
     local seen, heap = {}, {}
@@ -339,7 +340,8 @@ function wagon_reaches_edge(look, seeds, g, skip, dead)
     local n, failed = 0, {}
     local visited = {}
     while #heap > 0 do
-        if n >= DEEP_WAGON_NODES or os.clock() > deadline then return {reached = false, cut = true, n = n} end
+        if breath and breath() then g = look.group(seeds[1].x, seeds[1].y, seeds[1].z) end
+        if n >= DEEP_WAGON_NODES or not breath and os.clock() > deadline then return {reached = false, cut = true, n = n} end
         local p = hpop()
         table.insert(visited, key(p.x, p.y, p.z))
         if dead and dead[key(p.x, p.y, p.z)] then
@@ -487,13 +489,30 @@ end
 -- The road and hall nearest the fort's ways in: the plan, or nil and why.
 -- (0.109) accept(plan): one more test of a plan that is safe to dig (ai-feat-depot: a
 -- passage from its hall to the fort); false and why: the search goes on.
-function find_deep_depot(reserved, accept)
+-- (0.109 w2) breath: ai-slices hunt's (deep_depot_hunt): the search pauses there, and has no deadline.
+function find_deep_depot(reserved, accept, breath)
     local anchors = pasture_anchors()
     if #anchors == 0 then return nil, 'no surface entrance or staircase to start from' end
-    local groups = {}
-    for _, p in ipairs(citizen_positions()) do
-        local g = walk_group(p.x, p.y, p.z)
-        if g ~= 0 then groups[g] = true end
+    local groups
+    local function walked_now()
+        groups = {}
+        for _, p in ipairs(citizen_positions()) do
+            local g = walk_group(p.x, p.y, p.z)
+            if g ~= 0 then groups[g] = true end
+        end
+    end
+    walked_now()
+    local deadline = os.clock() + DEEP_DEPOT_SECONDS
+    local look
+    local pause = breath and function()
+        if not breath() then return false end
+        walked_now()                               -- (a dig meanwhile numbers the walking areas anew)
+        if look then look.regroup() end
+        return true
+    end
+    local function late()
+        if pause then pause() return false end
+        return os.clock() > deadline
     end
     local mw, mh = map_size()
     local cache = {}
@@ -521,13 +540,13 @@ function find_deep_depot(reserved, accept)
         gcache[k] = v
         return v
     end
-    local deadline = os.clock() + DEEP_DEPOT_SECONDS
     local cands, seen = {}, {}
     for _, a in ipairs(anchors) do
         for z = a.z + 1, a.z - 1, -1 do
             for y = a.y - DEEP_DEPOT_REACH, a.y + DEEP_DEPOT_REACH do
-                if os.clock() > deadline then break end
+                if late() then break end
                 for x = a.x - DEEP_DEPOT_REACH, a.x + DEEP_DEPOT_REACH do
+                    if pause then pause() end
                     local k = (z * 4096 + y) * 4096 + x
                     if not seen[k] and ground(x, y, z) then
                         seen[k] = true
@@ -555,7 +574,8 @@ function find_deep_depot(reserved, accept)
     end)
     local last = 'no way down'
     -- (0.105.30) the wagons' way from the map's edge to the road's start
-    local look, dead = wagon_look(info), {}
+    local dead = {}
+    look = wagon_look(info)
     local edge_ok = {}            -- start (x, y, z, dir) -> the flood's answer
     local function wagons_reach(c)
         local px, py = -c.d[2], c.d[1]
@@ -563,17 +583,18 @@ function find_deep_depot(reserved, accept)
         for v = -1, 1 do table.insert(seeds, {x = c.x + v * px, y = c.y + v * py, z = c.z}) end
         local g = look.group(c.x, c.y, c.z)
         if g == 0 then return false, 'its start is not ground the dwarves walk' end
-        local res = wagon_reaches_edge(look, seeds, g, nil, dead)
+        local res = wagon_reaches_edge(look, seeds, g, nil, dead, pause)
         if res.reached or res.cut then return true end         -- (cut short: not known, not ruled out)
         local b = res.blocks and res.blocks[1]
         return false, b and ('no 3-wide way for wagons from the map\'s edge to its start (%s at x%d y%d)')
             :format(b.what, b.x, b.y) or 'no 3-wide way for wagons from the map\'s edge to its start'
     end
     for i, c in ipairs(cands) do
-        if os.clock() > deadline then
+        if late() then
             return nil, ('the search ran out of time after %d of %d starts (%s)'):format(i - 1, #cands, last)
         end
         for k = 1, DEEP_DEPOT_LEVELS do
+            if pause then pause() end
             local plan = deep_depot_layout(c.x, c.y, c.z, c.d, k)
             -- the surface channel's ramp needs rock under the start row too
             local ok, why = true, nil
@@ -601,7 +622,7 @@ function find_deep_depot(reserved, accept)
             if ok then
                 plan.start = {x = c.x, y = c.y, z = c.z}
                 plan.dir = c.d
-                if accept then ok, why = accept(plan) end
+                if accept then ok, why = accept(plan, pause) end
                 if ok then return plan end
             end
             last = why
@@ -609,6 +630,25 @@ function find_deep_depot(reserved, accept)
     end
     return nil, ('no wagon road of %d tiles at most and %d levels down through safe rock from near the way in (%s)')
         :format(DEEP_ROAD_MAX, DEEP_DEPOT_LEVELS, last)
+end
+
+-- (0.109 w2) find_deep_depot spread over several calls: its state (ai-slices hunt), then plan, why. A plan found
+-- over more than one call is looked at once more on the ground as it is now.
+function deep_depot_hunt(accept)
+    local function find(breath) return find_deep_depot(level_areas(), accept, breath) end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' then return 'done', find() end
+    return S.hunt('deep_depot', {key = accept and 'inside' or 'first', now = deep_now(), fn = find, check = function(plan)
+        if not plan then return true end
+        local s = plan.start
+        local function ground(x, y, z)
+            local t = tile_info(x, y, z)
+            return t ~= nil and t.outside == true and not t.liquid and not t.building and not t.designated
+                and GROUND[t.shape] == true and not is_tree(t) and not tile_taken(x, y, z)
+        end
+        return deep_start_ok(s.x, s.y, s.z, plan.dir, ground) and deep_plan_ok(plan, s.z, level_areas(), tile_info)
+            and (not accept or accept(plan)) and true or false
+    end})
 end
 
 -- The depot standing in the hall, if any.

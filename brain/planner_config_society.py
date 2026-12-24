@@ -52,6 +52,7 @@ PART = {
     "convict_rest_days": 84,
     "dig_raise_days": 14,               # (0.104.128) a level with nothing dug this long is dug before the rest
     "dig_raise_again_days": 7,         # (0.104.134) ...and again a week on while still nothing is dug
+    "dig_keep_miners": 2,              # (0.109 x3) miners kept to digging, half of them at most, while a level in reach stands still (0: off)
     # (0.105.31) small reserves of what strange moods ask for most, kept so a
     # mood (about 40 days, too short to grow fibre) finds them on hand (F, 8
     # Nov: two weavers died wanting plant cloth): made by the existing

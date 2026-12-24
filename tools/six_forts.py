@@ -36,11 +36,15 @@ PRESETS = "fort-presets.txt"
 def wanted(cfg: dict, letter: str, twins: bool) -> dict:
     """The fort's config.json as it should be; every other key is left alone."""
     out = dict(cfg)
+    out.pop("stairsite_seed", None)              # (one number for all, or one of its own: it beats the fort's seed)
     if twins:
         out.pop("ruler_charter", None)
         out.update({"ruler_mode": "off", fort_seed.KEY: 0})
     else:
         out.pop(fort_seed.KEY, None)
+        for key in ("ruler_on", "charter_on", "stairsite_on"):       # switched off, the charter or the stair would not count
+            if key in out and out[key] is not True:
+                del out[key]
         out.update({"ruler_mode": "scripted", "ruler_charter": CAST[letter][1]})
     return out
 

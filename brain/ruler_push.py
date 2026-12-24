@@ -17,6 +17,7 @@ gives: the fort's own proposals are then the very same with a lease as without.
 
 from __future__ import annotations
 
+import ruler_works as works
 from digest import _d, _l
 from ruler_facts import RULER_CONFIG, _lease_project, failed, gear, hospital_short, num, population, shops_coming, value
 from ruler_place import RULE, TYPES, danger, on, own_project, side
@@ -263,6 +264,8 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
         if kind and _d(lease).get("state") == "open":
             if kind == "renewal":
                 return _renewal(s, memory, lease, cfg)
+            if kind in works.KINDS:             # (its own rule asks for its steps: ruler_works)
+                return _last_pieces(s, memory, lease, cfg) if kind == "nature" else []
             if kind in WORK:
                 rules, recipes = COPIES[kind]
                 return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]

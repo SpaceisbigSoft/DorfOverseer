@@ -136,7 +136,7 @@ NO_CHANGE = {
     "recreation": lambda a, r: r.get("unchanged") is True or _none(r, "added", "released"),
     "give_trinkets": lambda a, r: _none(r, "given"),
     "paint_traffic": lambda a, r: a.get("audit") is True and _none(r, "repainted"),
-    "prioritize_dig": lambda a, r: r.get("already") is True and _none(r, "tiles", "renewed"),
+    "prioritize_dig": lambda a, r: r.get("already") is True and _none(r, "tiles", "renewed") and not r.get("kept"),
     "free_dig_jobs": lambda a, r: _none(r, "freed", "renewed"),
     "assign_labor": lambda a, r: _none(r, "assigned", "repaired"),
     # (`placed` is only sent when a room was placed: ai-homes.lua)

@@ -103,7 +103,7 @@ def _():
 def _():
     text = _read("start-keepers.ps1")
     stop = text[text.index("function Stop-All"):text.index("function Kill-Stuck")]
-    assert "Stop all six keepers? (Y/N)" in stop and "'keepers window key S'" in stop
+    assert "Stop all keepers? (Y/N)" in stop and "'keepers window key S'" in stop
     assert stop.index("Set-OwnerStop") < stop.index("Write-StopFile")    # the marker first
     start = text[text.index("function Start-Missing"):text.index("function Stop-All")]
     assert "Clear-OwnerStop" in start

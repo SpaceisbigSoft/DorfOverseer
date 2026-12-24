@@ -15,6 +15,7 @@
 --
 --   new{tile = f(x, y, z) -> SOLID | FLOOR | FALL [, depth] [, sink], sources = {{x, y, z, top = z, rate = n}},
 --       pumps = {{from = {x, y, z}, to = {x, y, z}}}, seed = n, dry = 1 in n}
+--       pause(): called after every step (0.109 w2: a trial spread over several calls)
 --       (rate: at most so much a step; none: as much as it can push)
 --   s:run(steps, watch)   watch(s): stops when it returns true
 --   s:depth(x, y, z), s:settle(steps) -> the mean depth of each wet tile over those steps
@@ -33,7 +34,7 @@ local S = {}
 S.__index = S
 
 function new(o)
-    local s = setmetatable({read = o.tile, class = {}, d = {}, list = {}, listed = {}, sink = {}, src = {}, pumps = {},
+    local s = setmetatable({read = o.tile, pause = o.pause, class = {}, d = {}, list = {}, listed = {}, sink = {}, src = {}, pumps = {},
                             seed = o.seed or 1, dry = o.dry or 4000, snugs = {}, steps = 0, added = 0, drained = 0, dried = 0, reach = {}}, S)
     for _, c in ipairs(o.sources or {}) do table.insert(s.src, {k = key(c.x, c.y, c.z), top = c.top or c.z - 1, rate = c.rate, owed = 0}) end
     for _, p in ipairs(o.pumps or {}) do
@@ -198,6 +199,7 @@ end
 function S:run(steps, watch)
     for _ = 1, steps do
         self:step()
+        if self.pause then self.pause() end
         if watch and watch(self) then return true end
     end
     return false
