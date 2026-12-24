@@ -480,8 +480,11 @@ class Slots:
             return False
 
     def take(self, p, limit: int) -> None:
-        if self.calm:
-            self.calm.saw(p)
+        self._charge(p, limit)
+        if self.calm:            # after its slot: a new level is no reason against itself
+            self.calm.saw(p, str(self.key_of(p)))
+
+    def _charge(self, p, limit: int) -> None:
         if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
         key = str(self.key_of(p))
