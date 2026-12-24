@@ -186,10 +186,11 @@ def _():
     fake = constant("test_106_arrivals.py", "FAKE")
     line = "W.F = load_mod(src, 'ai-feat-arrivals')\n"
     assert fake.count(line) == 1
-    fake = fake.replace("local src, gsrc, nsrc = ...", "local src, gsrc, nsrc, lsrc = ...").replace(
+    fake = fake.replace("local src, gsrc, nsrc, csrc = ...", "local src, gsrc, nsrc, csrc, lsrc = ...").replace(
         line, "mods['ai-last-seen'] = load_mod(lsrc, 'ai-last-seen')\n" + line)
     L = LuaRuntime(unpack_returned_tuples=True)
-    W = L.execute(fake, *(module_src(n) for n in ("ai-feat-arrivals.lua", "ai-gates.lua", "ai-near-gates.lua", "ai-last-seen.lua")))
+    W = L.execute(fake, *(module_src(n) for n in ("ai-feat-arrivals.lua", "ai-gates.lua", "ai-near-gates.lua", "ai-gate-call.lua",
+                                               "ai-last-seen.lua")))
 
     def over(x):
         W.env.df["global"].cur_year_tick += 1000
