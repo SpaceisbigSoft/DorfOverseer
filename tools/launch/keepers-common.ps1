@@ -16,6 +16,10 @@
 #   DF-AI\logs\keeper-owner-stop.json       holds all six, as it always did (made by hand)
 # The preset, one for all six: the first line of DF-AI\logs\aa-preset.txt (a
 # line starting with # is a remark), else War-hold.
+# Which forts run: DF-AI\logs\forts-on.txt, its first line their letters
+# ("A B C F"; # is a remark). The others rest: neither "Start keepers" nor the
+# watchdog starts them ("Start keeper D.bat" still does). No file, or a line
+# with anything but A-F: all six. (23 Dec, the owner: four for now, for the RAM)
 
 $Docs = $PSScriptRoot
 if (-not $Docs) { $Docs = Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -66,6 +70,20 @@ function Get-SharedPreset {
     return $DefaultPreset
 }
 foreach ($f in $Forts) { $f.Preset = Get-SharedPreset }
+
+# The letters of the forts that run (read at each start), all six without a usable file
+$FortsOnFile = Join-Path $MainLogs 'forts-on.txt'
+function Get-FortsOn {
+    $all = @($Forts | ForEach-Object { $_.L })
+    if (-not (Test-Path -LiteralPath $FortsOnFile)) { return $all }
+    try {
+        $line = @([System.IO.File]::ReadAllLines($FortsOnFile) | ForEach-Object { $_.Trim() } |
+                  Where-Object { $_ -and -not $_.StartsWith('#') })[0]
+    } catch { return $all }
+    if (-not $line -or $line -notmatch '^[A-Fa-f](\s*[,\s]\s*[A-Fa-f])*$') { return $all }
+    return @($all | Where-Object { $line.ToUpper().Contains($_) })
+}
+function Test-On($f) { @(Get-FortsOn) -contains $f.L }
 
 # A keeper holds a lock on logs\keeper.lock while it runs (brain\util.py
 # folder_lock), in the window's way, the watchdog's or an old console window.
