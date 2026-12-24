@@ -405,7 +405,7 @@ def test_clock_rebases_locks_agenda_and_outer_timers_after_json_reload():
     assert state["turns"] == {"council": 87 * D, "founding": 80 * D}
     assert state["stance"]["until"] == 117 * D and state["pending"]["asked"] == 89 * D
     assert state["decrees"][0]["at"] == 84 * D and state["decrees"][0]["seen"] == 86 * D
-    assert state["ledger"][0]["closed"] == 100 * D
+    assert state["ledger"][0]["closed"] == 80 * D       # (council_due counts from it)
     assert not ruler.can_open(state, row(), 140 * D - 1, {})[0]
     assert ruler.can_open(state, row(), 140 * D, {})[0]
     assert ruler.next_agenda(state, [offer], 150 * D - 1, {}) is None

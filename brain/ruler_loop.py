@@ -594,8 +594,8 @@ def push(s, ctx, proposals, notes) -> None:
     held = [x for x in book["leases"] if x.get("state") == "open"]
     if not held and any(x.get("state") == "suspended" for x in book["leases"]):
         return
-    kept, given = list(proposals), deepcopy(proposals)     # it reads copies: the fort's own can't be changed
-    ids = {id(p) for p in given}
+    kept, copies = list(proposals), deepcopy(proposals)    # it gets copies: the fort's own can't be changed
+    given, ids = list(copies), {id(p) for p in copies}     # (`copies` stays: an id is one's own only while it lives)
     got = by_name(cat.push, lease=held[0] if held else None, s=s, ctx=SimpleNamespace(**vars(ctx)), memory=ctx.memory,
                   cfg=ctx.cfg, now=ctx.now, book=book, proposals=given, notes=notes, stance=book.get("stance"))
     steps = [(None, p) for p in (got if isinstance(got, list) else given) if id(p) not in ids]
