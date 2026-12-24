@@ -42,6 +42,8 @@ FAMILY = {bedrooms = 'homes', workshops = 'works', storage = 'works', dining = '
 REACH = 38              -- tiles from the staircase at most, each way
 DRAWS = 14              -- compositions tried for one site
 ALIKE = 0.58            -- a level this like one of LIKENESS is thrown away (tools/grandplan_marks.py)
+HALL_TILES = 75         -- the commons have one hall of this many tiles at least
+WAY_TILES = {homes = 16, works = 26}      -- tiles of way for each room, or shop and store, at most
 BREATH = nil            -- called now and then in a long draw (a search in slices yields there)
 SEG = 9                 -- a way is dug in pieces about this long
 
@@ -603,7 +605,63 @@ local function lay(family, g, H, k, m, len, ok, rnd, twin)
         end
     end
     lv:heal()
+    lv:rejoin()
     return lv, syms, ends
+end
+
+-- The segments made whole: each one piece, and each hanging on the one it is reached by from the staircase
+-- (ways cross: a piece past a crossing hangs on the way it crossed).
+function Level:rejoin()
+    local segs, at = {}, {}
+    for i, s in ipairs(self.segs) do
+        local left = {}
+        for k in pairs(s.set) do left[#left + 1] = k end
+        table.sort(left)
+        for _, k0 in ipairs(left) do
+            if not at[k0] then
+                local set, q, h = {[k0] = true}, {k0}, 1
+                at[k0] = #segs + 1
+                while h <= #q do
+                    local x, y = unkey(q[h]); h = h + 1
+                    for _, d in ipairs(SIDES) do
+                        local n = key(x + d[1], y + d[2])
+                        -- (the staircase itself joins the floor round it)
+                        if s.set[n] and not at[n] then at[n] = #segs + 1; set[n] = true; table.insert(q, n) end
+                    end
+                end
+                local e = {set = set, hall = s.hall, keep = s.keep}
+                for _, t in ipairs(s.stairs or {}) do if set[key(t[1], t[2])] then e.stairs = s.stairs end end
+                table.insert(segs, e)
+            end
+        end
+    end
+    local near = {}
+    for k, i in pairs(at) do
+        local x, y = unkey(k)
+        for _, d in ipairs(SIDES) do
+            local j = at[key(x + d[1], y + d[2])]
+            if j and j ~= i then near[i] = near[i] or {}; near[i][j] = true end
+        end
+    end
+    local order, new = {1}, {[1] = 1}
+    local h = 1
+    while h <= #order do
+        local list = {}
+        for j in pairs(near[order[h]] or {}) do table.insert(list, j) end
+        table.sort(list)
+        for _, j in ipairs(list) do
+            if not new[j] then
+                table.insert(order, j)
+                new[j], segs[j].from = #order, h
+            end
+        end
+        h = h + 1
+    end
+    self.segs, self.open, self.owner = {}, {}, {}
+    for i, j in ipairs(order) do
+        self.segs[i] = segs[j]
+        for k in pairs(segs[j].set) do self.open[k], self.owner[k] = true, i end
+    end
 end
 
 -- two open tiles that meet only at a corner: one of the two between them opened
@@ -649,8 +707,8 @@ local function fill(lv, g, H, syms, ends, want, rnd)
             elseif g.works == 'woven' then stores = s * 2 < b
             else stores = b >= want.bays end
             if b >= want.bays then stores = true elseif s >= want.stores then stores = false end
-            if stores then return {store(1), store(2), store(3), store(4)} end
-            return {bay}
+            if stores then return b < want.bays and {store(1), store(2), store(3), store(4), bay} or {store(1), store(2), store(3), store(4)} end
+            return s < want.stores and {bay, store(4)} or {bay}
         end, syms, want.bays + want.stores)
     else
         -- the halls: the biggest at the ways' ends, then along them
@@ -723,7 +781,7 @@ end
 
 -- One draw. nil and why when it doesn't come to a fort.
 function draw(ask, solid, i)
-    local rnd = stream(ask.seed or 0, 'plan', i)
+    local rnd = stream(ask.seed or 0, 'plan', i, ask.site or '')
     local g = draw_genes(rnd, ask.lean)
     -- (choices that would not hold together, or stand for what LIKENESS keeps out)
     if g.symmetry == 'both' and g.heart_shape ~= 'square' and g.ways == 'cross' then g.symmetry = 'turned' end
@@ -770,7 +828,7 @@ function draw(ask, solid, i)
     if g.stairs == 'two' and g.heart ~= 'street' then twin = {H.cx + a + 2, H.cy} end
     local nh = 0
     for _, f in ipairs(fam) do if f == 'homes' then nh = nh + 1 end end
-    local want = {rooms = math.ceil(n * 1.05 / nh), bays = 8 + n // 12, stores = 5 + n // 20, halls = 4 + n // 25}
+    local want = {rooms = math.ceil(n * 1.05 / nh), bays = 6 + n // 16, stores = 4 + n // 25, halls = 4 + n // 25}
     local plan = {v = 1, seed = ask.seed or 0, draw = i, genes = g, dir = dir, flip = flip, n = n, levels = {}, count = {}}
     local hx, hy = T(H.cx, H.cy)
     plan.heart = {x = hx, y = hy}
@@ -785,14 +843,30 @@ function draw(ask, solid, i)
             if not lv then return nil, ('level %d: %s'):format(k, syms) end
             local c = fill(lv, g, H, syms, ends, want, rnd)
             local got = f == 'homes' and c.room or f == 'works' and c.bay + c.store or c.hall
-            if not best or got > best.got then best = {lv = lv, got = got, c = c} end
-            if got >= goal then break end
+            -- a hall that seats a fort: the heart, or a big one on a way
+            local big = f ~= 'commons'
+            for _, s in ipairs(lv.segs) do big = big or s.hall == true end
+            for _, u in ipairs(lv.units) do
+                if not big and u.kind == 'hall' then
+                    local t = 0
+                    for _ in pairs(u.set) do t = t + 1 end
+                    big = t >= HALL_TILES
+                end
+            end
+            if big and (not best or got > best.got) then best = {lv = lv, got = got, c = c} end
+            if big and got >= goal then break end
         end
-        if best.got < goal * 0.6 or (f == 'works' and (best.c.bay < 4 or best.c.store < 2)) then
+        if not best then return nil, ('level %d: no hall that seats the fort'):format(k) end
+        if best.got < goal * (f == 'homes' and 0.75 or 0.65) or (f == 'works' and (best.c.bay < 4 or best.c.store < 2)) then
             return nil, ('level %d (%s): place for %d of %d'):format(k, f, best.got, goal)
         end
         for u, c in pairs(best.c) do plan.count[u] = (plan.count[u] or 0) + c end
         prune(best.lv)
+        local ways = 0
+        for _, s in ipairs(best.lv.segs) do if not s.keep then for _ in pairs(s.set) do ways = ways + 1 end end end
+        if WAY_TILES[f] and ways > WAY_TILES[f] * best.got then
+            return nil, ('level %d (%s): %d tiles of way for %d'):format(k, f, ways, best.got)
+        end
         lvs[k] = best.lv
     end
     if twin then for _, lv in ipairs(lvs) do if not lv.twin then twin = nil end end end

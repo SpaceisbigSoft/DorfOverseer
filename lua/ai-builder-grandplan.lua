@@ -149,8 +149,10 @@ local function windows(st, m, solid)
         if fine then
             local most = 1
             for _, c in pairs(side) do most = math.max(most, c) end
+            -- (the same seed in other rock: another fort)
+            local site = ('%d %d %d %d'):format(side.east, side.south, side.west, side.north)
             for d, c in pairs(side) do side[d] = 3 * (c / most) ^ 3 end      -- it grows where the rock is whole
-            table.insert(out, {top = top, v = v / m - 0.02 * (from - top), dirs = side})
+            table.insert(out, {top = top, v = v / m - 0.02 * (from - top), dirs = side, site = site})
         end
     end
     table.sort(out, function(a, b) if a.v ~= b.v then return a.v > b.v end return a.top > b.top end)
@@ -208,7 +210,7 @@ function grand_compose(ask, now, dry_run)
             if #wins == 0 then return nil, 'no ' .. m .. ' levels of sound rock on the staircase' end
             local words
             for i = 1, math.min(#wins, GRAND_WINDOWS) do
-                ask.dirs = wins[i].dirs
+                ask.dirs, ask.site = wins[i].dirs, wins[i].site
                 local p, w = G.compose(ask, function(l, x, y) return read(wins[i].top - l + 1, x, y) end)
                 if p then return p, wins[i].top end
                 words = w
@@ -287,6 +289,7 @@ end
 -- What stands in a hall, set out in rows about its middle. hall: {set, box, front = its opening's tiles and the
 -- ways that open on it}. nil when it doesn't all go in.
 local function set_out(L0, hall)
+    local middle = L0.kind == 'dining' or L0.kind == 'tavern'      -- (they sit together; the rest stands at the walls)
     local b = hall.box
     local cx, cy = b.x + (b.w - 1) // 2, b.y + (b.h - 1) // 2
     local function open(x, y) return hall.set[key(x, y)] == true end
@@ -349,7 +352,7 @@ local function set_out(L0, hall)
     end end
     table.sort(spots, function(p, q)
         local a, c = math.abs(p[2] - cy), math.abs(q[2] - cy)
-        if a ~= c then return a > c end
+        if a ~= c then return (a > c) ~= middle end
         a, c = math.abs(p[1] - cx), math.abs(q[1] - cx)
         if a ~= c then return a < c end
         if p[2] ~= q[2] then return p[2] < q[2] end
@@ -387,10 +390,31 @@ local function set_out(L0, hall)
         end
         return #q == total - n
     end
-    for i = #spots, 1, -1 do
+    -- the first across from the way in, the others at the walls
+    local fx, fy, fn = 0, 0, 0
+    for k in pairs(hall.front) do
+        local x, y = k // 1024, k % 1024
+        if y > 512 then x, y = x + 1, y - 1024 end
+        fx, fy, fn = fx + x, fy + y, fn + 1
+    end
+    local places = {}
+    if fn > 0 then
+        local best
+        for k in pairs(hall.set) do
+            local x, y = k // 1024, k % 1024
+            if y > 512 then x, y = x + 1, y - 1024 end
+            if (x == cx or y == cy) and not hall.front[k] then
+                local far = (x - fx / fn) ^ 2 + (y - fy / fn) ^ 2
+                if not best or far > best[3] or (far == best[3] and (x < best[1] or (x == best[1] and y < best[2]))) then best = {x, y, far} end
+            end
+        end
+        if best then table.insert(places, best) end
+    end
+    for i = 1, #spots do table.insert(places, spots[middle and #spots + 1 - i or i]) end
+    for i = 1, #places do
         if n >= #statues then break end
-        local x, y = spots[i][1], spots[i][2]
-        if not taken[key(x, y)] and (not open(x - 1, y) or not open(x + 1, y)) then
+        local x, y = places[i][1], places[i][2]
+        if not taken[key(x, y)] and (i == 1 or not open(x - 1, y) or not open(x + 1, y)) then
             block[key(x, y)], n = true, n + 1
             if all_reached() then
                 taken[key(x, y)] = true
@@ -419,7 +443,7 @@ local function layout_of(d, k, us, L0, G)
     local L = {kind = L0.kind, dig = {}, build = {}, place = {}, zone = {}, tiles = {}, furniture = L0.furniture, summary = L0.summary,
                halls = {}, courts = {}, rooms_at = {}, style = L0.style, engrave_all = L0.engrave_all}
     local segs = {}
-    for _, u in ipairs(us) do chain(lv, u == 'heart' and nil or lv.units[u].seg, segs) end
+    for _, u in ipairs(us) do if u ~= 'heart' then chain(lv, lv.units[u].seg, segs) end end
     -- the first project of a level digs its heart too: the plan shows from the start
     local begun = false
     for _, s in ipairs(lv.segs) do if s.p then begun = true end end
@@ -510,7 +534,8 @@ end
 local function hall_of(d, k, u, G)
     local lv = d.plan.levels[k]
     local set, front, x1, y1, x2, y2 = {}, {}, 999, 999, -999, -999
-    local runs = u == 'heart' and nil or lv.units[u].runs
+    local runs = nil
+    if u ~= 'heart' then runs = lv.units[u].runs end
     local outside = {}
     for _, s in ipairs(lv.segs) do
         if u == 'heart' and s.hall then runs = s.runs

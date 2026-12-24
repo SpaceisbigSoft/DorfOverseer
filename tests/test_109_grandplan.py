@@ -287,6 +287,7 @@ else:
         for a in GROWTH[0]:
             r = py(g.S.start(g.t(a)))
             assert r.get("grand"), r
+            g.S.dig()
         ps = py(g.B.load_projects()["list"])
         by = {p["kind"]: p for p in ps}
         beds = [c for c in by["bedrooms"]["cells"]["build"] if c["text"] == "b"]
