@@ -24,6 +24,8 @@ a marked copy of a save and writes a verdict.
         with ruler_off.json and ruler_scripted.json (or ruler_live.json): the pair, and what was lost with the ruler
     python brain\scenario_bench.py run --scenario ruler_live --spend-tokens --slot-dir ... --game-dir ... --save ... --out ...
         the one scenario that spends subscription tokens; refused without --spend-tokens, and left out of `all`
+    python brain\scenario_bench.py make-slot --from "C:\...\DF-AI-D"
+        this folder (a fresh checkout) made a test slot on a resting fort's game (brain/scenario_slot.py)
     python brain\scenario_bench.py dry-run --scenario goblins [--play pass|fail|void]
         the whole run against a made-up game (brain/scenario_fake.py): nothing is started
 
@@ -75,6 +77,7 @@ sys.path.insert(0, str(HERE))
 import scenario_firsts  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
+import scenario_slot  # noqa: E402
 import scenario_times  # noqa: E402
 from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
                           table)
@@ -137,6 +140,7 @@ class Slot:
         self.run_id = f"scn-{self.now:%Y%m%d%H%M%S}-{secrets.token_hex(2)}"
         self.rundir = self.slot / "logs" / "scenario-runs" / self.run_id
         self.info: dict = {"run_id": self.run_id, "logs": str(self.rundir)}
+        self.fort_lock = None                    # (0.109) a test slot: the lock of the fort whose game it borrows
         self.lock = self.bridge = self.copy = self.source = self.start_report = None
         self.exe = self.proc = self.keeper = None
         self.kept: dict[str, dict] = {}
@@ -152,6 +156,7 @@ class Slot:
         self.lock = folder_lock(self.slot / "logs")
         if self.lock is None:
             raise Void("a keeper (or another run) is already at work in this slot's folder")
+        self.borrow()
         self.rundir.mkdir(parents=True)
         os.environ["DFAI_LOG_DIR"] = str(self.rundir)
         learned = self.slot / "logs" / "player-memory.json"
@@ -163,6 +168,35 @@ class Slot:
             raise Void(f"the slot's df_launch ({self.exe}) is not the .exe of the game folder {self.game}")
         self.idle()
         self.make_copy()
+
+    def borrow(self) -> None:
+        """(0.109) Whose lua the game loads: this slot's own; or, in a test slot (brain/scenario_slot.py),
+        a fort's: its keeper's lock is held, and launch() points the running game here."""
+        from dfhack import read_config
+        from util import folder_lock, same_path
+        fort = scenario_slot.fort_folder(self.game)
+        self.borrowed = scenario_slot.is_slot(read_config())
+        if not self.borrowed:
+            if fort is not None and not same_path(fort, self.slot.resolve()):
+                raise Void(f"the game loads the lua of {fort}, not of this slot (its script-paths.txt): make this "
+                           "folder a test slot (make-slot --help)")
+            return
+        if fort is None or same_path(fort, self.slot.resolve()) or not (fort / "logs").is_dir():
+            raise Void(f"a test slot borrows a fort's game, and {self.game}'s script-paths.txt names none ({fort})")
+        self.fort_lock = folder_lock(fort / "logs")
+        if self.fort_lock is None:
+            raise Void(f"the fort's own keeper (or a run) is at work in {fort}: its game is not borrowed")
+        self.info["borrowed_from"] = str(fort)
+
+    borrowed = False
+
+    def own_lua(self, look) -> None:
+        """(0.109) A test slot: the game's DFHack uses this folder's lua (`look`: point it there, or check), or Void."""
+        if self.borrowed:
+            why = look(self.bridge.df, self.slot.resolve() / "lua")
+            if why:
+                raise Void(why)
+            self.info["lua"] = str(self.slot.resolve() / "lua")
 
     def pids(self) -> list[int] | None:
         import revive
@@ -265,6 +299,7 @@ class Slot:
                 raise Void(f"the game did not reach its title screen in {UP_S} s ({state})")
             time.sleep(3)
         self.ours()
+        self.own_lua(scenario_slot.point)
 
     def listener(self) -> int | None:
         """The process listening on the slot's DFHack port (None: can't tell)."""
@@ -331,6 +366,7 @@ class Slot:
         from expected_bridge import EXPECTED_BRIDGE_VERSION as want
         from util import same_path
         self.ours()
+        self.own_lua(scenario_slot.check)
         info = self.bridge.handshake()
         if info.get("bridge_version") != want:
             raise Void(f"the game runs ai-bridge {info.get('bridge_version')}, this code expects {want}")
@@ -458,9 +494,10 @@ class Slot:
         return self.bridge.state(include_units=False)
 
     def release(self) -> None:
-        if self.lock is not None:
-            self.lock.close()
-            self.lock = None
+        for lock in (self.lock, self.fort_lock):
+            if lock is not None:
+                lock.close()
+        self.lock = self.fort_lock = None
 
 
 # --- the run -----------------------------------------------------------------------
@@ -1011,6 +1048,12 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
         return batch_end(rows, out_dir, {"scenario": a.scenario}, "slot_dir")
 
 
+def cmd_make_slot(a) -> int:
+    why = scenario_slot.make(a.fort, ROOT)
+    say(f"Refused: {why}" if why else f"{ROOT} is a test slot now, on the game of {a.fort}: only its config.json and logs were written")
+    return 3 if why else 0
+
+
 def cmd_clean(a) -> int:
     import scenario_clean
     return scenario_clean.main(a.game_dir, a.delete, print)
@@ -1097,6 +1140,9 @@ def main(argv=None) -> int:
                        formatter_class=raw, description=BATCH_HELP)
     c = sub.add_parser("clean", help="list (or delete) the copies the runs left in a game's save folder",
                        formatter_class=raw, description=CLEAN_HELP)
+    m = sub.add_parser("make-slot", help="this folder (a fresh checkout) made a test slot on a resting fort's game",
+                       formatter_class=raw, description=scenario_slot.__doc__)
+    m.add_argument("--from", dest="fort", required=True, help="the DF-AI folder of the fort whose game it borrows")
     for p in (r, d, b):
         p.add_argument("--scenario", required=p is not b, choices=list(SCENARIOS))
         p.add_argument("--days", type=float, default=0, help="the deadline in game days after the staging")
@@ -1129,7 +1175,7 @@ def main(argv=None) -> int:
         say(f"--args: {e}")
         return 3
     return {"list": cmd_list, "run": cmd_run, "dry-run": cmd_dry, "batch": cmd_batch, "clean": cmd_clean,
-            "compare": cmd_compare, "firsts": cmd_firsts}[a.cmd](a)
+            "compare": cmd_compare, "firsts": cmd_firsts, "make-slot": cmd_make_slot}[a.cmd](a)
 
 
 if __name__ == "__main__":
