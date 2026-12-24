@@ -70,7 +70,7 @@ class Stage:
         self.cfg.update(ruler_mode="live", ruler_on=True)
         ruler_loop.CALLS = True
         self.sisters, self.call, self.args = {}, None, None
-        ruler_ask.refresh = lambda cfg, charter, tell: tell(True, dict(self.sisters))
+        ruler_ask.refresh = lambda cfg, charter, tell, live=True: tell(True, dict(self.sisters))
         ruler_ask.start = self._start
         for name in ("council_message", "founding_message"):
             setattr(ruler_turn, name, self._watch(getattr(ruler_turn, name)))
