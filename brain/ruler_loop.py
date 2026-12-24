@@ -430,8 +430,14 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
 def _shown(text) -> list[str]:
     """The rows the council really saw: a long message is cut by whole lines (ruler_turn._message)."""
     lines = text.split("\n")
-    rows = lines[lines.index("MENU") + 1:lines.index("DECREES")]
-    return [r["id"] for r in map(json.loads, rows) if isinstance(r, dict) and isinstance(r.get("id"), str)]
+    out = []
+    for line in lines[lines.index("MENU") + 1:] if "MENU" in lines else ():
+        if not line.startswith("{"):
+            break                   # the next part: NOT NOW, the ledger (its rows are objects too)
+        row = json.loads(line)
+        if isinstance(row.get("id"), str):
+            out.append(row["id"])
+    return out
 
 
 def _offers(cat, book, s, memory, cfg, now, notes) -> list[dict]:
