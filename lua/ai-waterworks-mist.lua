@@ -200,6 +200,13 @@ local function once_each(f)
     end
 end
 
+-- the plug's tile: it touches the river, but it must be let be dug, with nothing open or wet over it, nor wet under it
+local function plug_rock(x, y, z)
+    local up, down = Tc(x, y, z + 1), Tc(x, y, z - 1)
+    return rock(Tc(x, y, z)) and not dig_guard_why(x, y, z) and up ~= nil and not (FALLS[up.shape] or up.liquid or up.aquifer)
+        and not (down and down.liquid)
+end
+
 -- Where the river can be let in: {water = {x, y, z}, line = 6 tiles straight away from it}: the plug, the
 -- grate, gate A, a tile, gate B, a tile. By level.
 local function river_inlets()
@@ -215,7 +222,7 @@ local function river_inlets()
             seen[key(x, y, n.z)] = true
             if t and t.liquid and not t.magma and not t.salt and (t.material == 'RIVER' or t.material == 'BROOK') then
                 for _, d in ipairs(N4) do
-                    local line, good = {}, rock(Tc(x + d[1], y + d[2], n.z))
+                    local line, good = {}, plug_rock(x + d[1], y + d[2], n.z)
                     for i = 1, 6 do
                         if not good then break end
                         local lx, ly = x + d[1] * i, y + d[2] * i
@@ -418,7 +425,7 @@ function mist_trial(p)
     local spare = math.max(MIST_SPARE_LEAST, MIST_SPARE * a.inflow)
     local b = mist_run(p, {steps = steps, spare = spare})
     if b.spilt then return ('the trial: with %.1f a step instead of %.1f water would come out'):format(spare, a.inflow) .. where(b.spilt) end
-    if b.outflow < 0.9 * b.inflow or b.chamber > MIST_CHAMBER_MAX then
+    if b.inflow < 0.9 * spare or b.outflow < 0.9 * spare or b.chamber > MIST_CHAMBER_MAX then
         return ('the trial: the drain would not take %.1f a step (%.1f comes in)'):format(spare, a.inflow)
     end
     for i, g in ipairs({p.gate2, p.gate}) do
@@ -493,8 +500,9 @@ function find_mist(opts)
             for _, k in ipairs(MIST_FORMS) do if k == n then table.insert(forms, mist_form(n, opts.size)) end end
         end
     end end
-    local tried, late = 0, false
+    local late = false
     for _, f in ipairs(forms) do
+        local tried = 0                         -- (each form its own: one that never fits leaves the others theirs)
         for _, q in ipairs(sites) do
             if os.clock() > deadline then late = true break end
             if tried >= MIST_SITES then break end
@@ -562,11 +570,15 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                 local from = list[i].line[6]
                 local lined = {}
                 for _, c in ipairs(list[i].line) do for _, d in ipairs({{0, 0}, table.unpack(N8)}) do lined[key(c.x + d[1], c.y + d[2], zs)] = true end end
-                local feed, cut2 = mist_route(from, function(x, y)
+                local start = from
+                for _, c in ipairs(list[i].line) do if beside(c.x, c.y) == 'side' then start = nil end end
+                -- (the line itself beside the shaft: the river's weight would go straight down it)
+                local feed, cut2 = nil, nil
+                if start then feed, cut2 = mist_route(start, function(x, y)
                     return pass(x, y) and (not lined[key(x, y, zs)] or math.abs(x - from.x) + math.abs(y - from.y) == 1
                         and not (x == list[i].line[5].x and y == list[i].line[5].y))
                 end, function(x, y) return beside(x, y) == 'corner' end,
-                    function(x, y) return math.max(0, math.abs(x - streams[1].x) + math.abs(y - streams[1].y) - #streams - 1) end, MIST_FEED_MAX, deadline)
+                    function(x, y) return math.max(0, math.abs(x - streams[1].x) + math.abs(y - streams[1].y) - #streams - 1) end, MIST_FEED_MAX, deadline) end
                 if feed then
                     local p = mist_tiles_of(f, s, list[i], feed, drain, edge)
                     local avoid = {}
@@ -604,6 +616,15 @@ local function mdug(t, c)
     return #undug({c}) == 0
 end
 local function still_undug(cells) local out = {}; for _, c in ipairs(cells) do if not mdug(T(c.x, c.y, c.z), c) then table.insert(out, c) end end return out end
+-- those of them the game took the order off (damp or warm stone found, a job called off)
+local function order_lost(cells)
+    local out = {}
+    for _, c in ipairs(cells) do
+        local t = T(c.x, c.y, c.z)
+        if t and not t.designated and not t.smoothing then table.insert(out, c) end
+    end
+    return out
+end
 local function gate_a(p) return building(p.gate2.x, p.gate2.y, p.gate2.z, 'Floodgate') end
 local function gate_b(p) return building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate') end
 
@@ -674,7 +695,7 @@ function mist_step(opts)
         return out
     end
     local function hold(why)
-        if not dry then mist_shut(wk); wk.stage, wk.why = 'held', why; save() end
+        if not dry then mist_shut(wk); wk.stage, wk.why = 'held', why; save(); mist_watch_start() end
         return {ok = false, rejected = true, stage = 'held', error = why}
     end
     if opts.shut or opts.retire then
@@ -694,6 +715,7 @@ function mist_step(opts)
             if wk.shuts >= SHUTS_MAX then wk.stage, wk.why = 'held', ('shut %d times (%s)'):format(wk.shuts, wk.shut) end
         end
         save()
+        mist_watch_start()                      -- (it sees to it that both do shut)
         return {ok = true, stage = wk.stage, shut = true}
     end
     if not wk or wk.stage == 'retired' then
@@ -717,10 +739,22 @@ function mist_step(opts)
     if wk.stage == 'held' then return {ok = false, rejected = true, stage = 'held', error = wk.why} end
     if wk.stage == 'planned' or wk.stage == 'digging' then
         if wk.stage == 'digging' then
-            local n = #still_undug(p.dig)
+            local rest = still_undug(p.dig)
+            local n, lost = #rest, order_lost(rest)
+            if #lost > 0 and not dry then
+                local digs = lost[1].text ~= 's' and lost[1].text ~= 'F'
+                local bad = digs and next_segment_bad(p, lost)
+                if bad then return hold(('%s, ordered again: %s'):format(p.phases[wk.phase].name, bad)) end
+                if not designate_all(lost, 'dig') then return wait('an order the game took off could not be given again') end
+            end
             if n > 0 then return wait(('%d tile(s) left to dig: %s'):format(n, p.phases[wk.phase].name)) end
         end
         local nx = p.phases[(wk.phase or 0) + 1]
+        -- something may have been opened beside what is dug or still to dig: dry or not, it would be a way in
+        local path = path_check(p, true)
+        if not path.ok then
+            return hold(('before %s: %s at x%d y%d, elevation %d'):format(nx and nx.name or 'its floodgates', path.why, path.at.x, path.at.y, path.at.e))
+        end
         if not nx then return advance('building') end
         if nx.cells[1].text ~= 's' and nx.cells[1].text ~= 'F' then
             local bad = next_segment_bad(p, nx.cells)
@@ -752,7 +786,8 @@ function mist_step(opts)
             if #cells > 0 then return place(cells, g.name .. ' and its lever') end
             -- never sealed in: someone between gate B, just built, and the grate
             if g.id == 'lever_id' and b.built and b.closed and folk_on(p.upstream) and not dry then
-                if wk[g.id] and is_linked(l.id, b.id) then pull(l.id, true) else remove_building(b.id) end
+                if not (wk[g.id] and is_linked(l.id, b.id)) then remove_building(b.id)
+                elseif gate_moving(b.id) ~= 'opening' then pull(l.id, true) end
                 return wait('someone stands behind gate B: let out')
             end
             if not (b.built and l.built) then return wait('being built: ' .. g.name .. (l.built and '' or ', its lever')) end
@@ -781,7 +816,9 @@ function mist_step(opts)
             return wait(('shut (%s) under %d days ago: not opened yet'):format(wk.shut, REOPEN_AFTER_DAYS))
         end
         if dry then return {ok = true, dry_run = true, stage = wk.stage, reopen = true} end
+        if mist_shut(wk) then return wait('waiting for both floodgates to shut before they are opened again') end
         wk.shut, wk.shut_at, wk.shut_open, wk.run, wk.run_at = nil, nil, nil, nil, now()
+        wk.open_from, wk.gate_test = nil, nil          -- (what was waited for before the shut)
         save()
         return {ok = true, stage = wk.stage, reopened = true}
     end
@@ -793,7 +830,7 @@ function mist_step(opts)
     -- the water let in: shut both, dig the plug, A alone, then B
     if not mdug(T(p.plug.x, p.plug.y, p.plug.z), p.plug) then
         if folk_on(p.upstream) then
-            if not dry and b.closed then pull(wk.lever_id, true) end
+            if not dry and b.closed and gate_moving(b.id) ~= 'opening' then pull(wk.lever_id, true) end
             return wait('someone is in the feed: let out first')
         end
         local path = path_check(p)
@@ -806,7 +843,14 @@ function mist_step(opts)
         if gwhy then return hold('the plug is left alone: ' .. gwhy) end
         designate({{x = p.plug.x, y = p.plug.y, text = 'd'}}, p.plug.z, 'dig')
         dig_now(p.plug.x, p.plug.y, p.plug.z)
-        if not mdug(T(p.plug.x, p.plug.y, p.plug.z), p.plug) then return wait('the plug is being dug (DFHack dig-now did not dig it)') end
+        if not mdug(T(p.plug.x, p.plug.y, p.plug.z), p.plug) then
+            -- nobody can walk to it, behind the grate and two shut gates: only dig-now digs it
+            undesignate({p.plug}); cancel_dig_jobs({p.plug})
+            wk.plug_tries = (wk.plug_tries or 0) + 1
+            if wk.plug_tries >= 3 then return hold('the plug could not be dug (DFHack dig-now, 3 times)') end
+            save()
+            return wait('DFHack dig-now did not dig the plug: tried again')
+        end
         wk.thoughts_before = (function() local ok, n = pcall(waterfall_thoughts); return ok and n or nil end)()
         wk.run_at = now()
         save()
@@ -890,9 +934,14 @@ end
 function mist_beat(S)
     local st = load_state()
     local wk = st.works.mist
-    if type(wk) ~= 'table' or type(wk.plan) ~= 'table' or (wk.stage ~= 'filling' and wk.stage ~= 'done') then return nil end
+    if type(wk) ~= 'table' or type(wk.plan) ~= 'table' then return nil end
     local p, t = wk.plan, now()
-    if not wk.shut then
+    if S.last and t < S.last then S.next, S.count, S.bad = nil, nil, 0 end      -- (an earlier save was loaded)
+    S.last = t
+    -- shut, held or retired: a pull can fail, so the gates are looked at until both are shut
+    if wk.stage == 'held' or wk.stage == 'retired' then return mist_shut(wk) and MIST_BEAT or nil end
+    if wk.stage ~= 'filling' and wk.stage ~= 'done' then return nil end
+    if wk.shut then mist_shut(wk) else
         local why, at = mist_alarm(p)
         -- twice in a row: a splash that dries is no flood
         S.bad = why and (S.bad or 0) + 1 or 0
@@ -965,7 +1014,7 @@ function mist_watch_stop()
 end
 function mist_resume()
     local wk = load_state().works.mist
-    if type(wk) == 'table' and (wk.stage == 'filling' or wk.stage == 'done') then mist_watch_start() end
+    if type(wk) == 'table' and wk.lever2_id then mist_watch_start() end      -- (it stops by itself when there is nothing to watch)
 end
 
 -- the report's row (steps: report), its own part
@@ -980,7 +1029,12 @@ function mist_row(row, wk)
     row.flowing, row.gate_b_held = fall_wet(p), wk.gate_b_held and true or nil
     local S = dfhack[MIST_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
-    if wk.stage == 'digging' then row.dig_left, row.phase = #still_undug(p.dig), p.phases[wk.phase].name end
+    if wk.stage == 'digging' then
+        local rest = still_undug(p.dig)
+        row.dig_left, row.phase, row.dig_again = #rest, p.phases[wk.phase].name, #order_lost(rest) > 0 or nil
+    end
+    -- done and let run, but not running yet: the steps that open it are still to be asked for
+    row.restarting = wk.stage == 'done' and not wk.shut and not wk.gate_test and wk.run ~= 'B' or nil
     if wk.stage == 'building' then
         local l = {}
         for _, q in ipairs({{p.grate, 'GrateWall'}, {p.gate2, 'Floodgate'}, {p.lever2, 'Trap'}, {p.gate, 'Floodgate'}, {p.lever, 'Trap'}}) do

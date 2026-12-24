@@ -91,7 +91,7 @@ function S:push(from, top)
         if self:kind(c) == FALL and look(c - KK) then break end
         if (c // KK) + 1 <= top and self:kind(c + KK) == FALL and look(c + KK) then break end
     end
-    for _, c in ipairs(q) do known[c] = found or false end
+    known[from] = found or false         -- (for this tile alone: another's nearest may be another)
     return found
 end
 

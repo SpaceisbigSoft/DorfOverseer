@@ -118,7 +118,11 @@ function W.water(steps, src, blocked)
         local fall = t.shape == 'EMPTY' or t.shape == 'STAIR_DOWN' or t.shape == 'STAIR_UPDOWN'
         return fall and 2 or 1, t.liquid and t.depth or 0, not blocked and (x == 0 or y == 0 or x == mx - 1 or y == my - 1)
     end}
-    for k, t in pairs(W.tiles) do
+    local names = {}                      -- in one order: Lua's own for text keys differs from run to run
+    for k in pairs(W.tiles) do names[#names + 1] = k end
+    table.sort(names)
+    for _, k in ipairs(names) do
+        local t = W.tiles[k]
         if t.liquid and t.material ~= 'RIVER' then
             local x, y, z = k:match('(-?%d+),(-?%d+),(-?%d+)')
             s:kind(sim.key(tonumber(x), tonumber(y), tonumber(z)))
