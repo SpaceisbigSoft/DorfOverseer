@@ -110,6 +110,7 @@ def free_squad_for(p: Proposal, claimed: dict, state: dict, cfg: dict, proposed:
     # home stay home (the second order folds into the first instead)
     if memory is not None and getattr(memory, "matchup_judged", None) == abs_tick(state):
         return None
+    free = []
     for q in _l(_d(state.get("military")).get("squads")):
         if not isinstance(q, dict) or q.get("id") is None or q["id"] in claimed or q["id"] in proposed:
             continue
@@ -118,8 +119,13 @@ def free_squad_for(p: Proposal, claimed: dict, state: dict, cfg: dict, proposed:
         if int(q.get("orders") or 0) > int(q.get("ai_orders") or 0):
             continue
         if can_fight(q, cfg):
-            return q
-    return None
+            free.append(q)
+    if not free:
+        return None
+    from planner_birds import stand_in               # (0.109.1) recruits are no stand-in at birds
+    from planner_muster import _rows
+    rows = _rows(state)
+    return stand_in(state, free, [rows[i] for i in _l(a.get("kill")) if i in rows], cfg, memory)
 
 
 def select(proposals: list[Proposal], state: dict, memory: Memory,

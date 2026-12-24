@@ -561,6 +561,14 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
     if isinstance(g.get("crossbows_total"), int) and not isinstance(g.get("crossbows_total"), bool):
         have = max(have, g["crossbows_total"])
     short = members - have - queued(s, {"wooden_crossbow", "metal_crossbow"})
+    second = gives_back(memory, ranged) if short > 0 and len(ranged) > 1 else None
+    if second is not None and short <= int(second.get("members") or 0):
+        # (0.109.1) the first squad has its crossbows: its bolts before the second one's crossbows
+        from planner_bolts import BOLT_RECIPES, bolts_order
+        first_n = members - int(second.get("members") or 0)
+        bolts_order(s, g, cfg, proposals, memory, first_n, first_n * cfg["bolts_per_soldier"], shop, wood)
+        if any(p.action.get("recipe") in BOLT_RECIPES for p in proposals):
+            return
     if short > 0:
         # (r2h4) wood at the bowyer's, else metal at the forge
         if _crossbow_order(s, g, cfg, proposals, members, short, shop, wood):

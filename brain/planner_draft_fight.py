@@ -51,9 +51,10 @@ def danger_here(s: dict, cfg: dict) -> str:
     from planner_military_weres import were_alert, were_beasts
     if were_alert(s) or any(w["own"] for w in were_beasts(s)):
         return "a werebeast is loose"
+    from planner_birds import matters
     near = [t for t in _l(_d(s.get("others_on_map")).get("threats"))
             if isinstance(t, dict) and t.get("agitated") and t.get("flier") and not t.get("caged")
-            and _num(t.get("distance_to_nearest_dwarf"))
+            and matters(t, cfg) and _num(t.get("distance_to_nearest_dwarf"))
             and t["distance_to_nearest_dwarf"] <= cfg.get("near_threat_tiles", 30)]
     return f"{near[0].get('name') or 'an agitated flier'} is near the dwarves" if near else ""
 

@@ -550,6 +550,7 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
              and _num(r.get("distance_outside")) and r["distance_outside"] <= near]
     if isinstance(s.get("others_on_map"), dict):
         rows += _wild_threat_rows(s, cfg, {r["id"] for r in rows})
+        rows += planner_birds.alarming(s, cfg, {r["id"] for r in rows})
     if not rows:
         return []
     policy = player_rules(s)["attack_policy"]
@@ -564,24 +565,18 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     from planner_core import wild_pack
     wp = wild_pack(s, cfg)
     pack = set(wp["ids"]) if wp["danger"] else set()
-    # (0.109.1) birds come down are fought as in the air (planner_birds.send), not by crossbows alone
-    birds_down = {r["id"] for r in planner_birds.striking(s, cfg)} if planner_birds.on(cfg) else set()
-    birds_down &= {r["id"] for r in ok}
-    if birds_down and not planner_birds.worse(s, memory, cfg):
-        proposals[:] = [p for p in proposals if not (
-            p.rule == "squad_attack" and p.action.get("type") == "squad_orders" and _l(p.action.get("kill"))
-            and set(p.action["kill"]) <= birds_down)]
-    if pack and not wp["fight"] and pack & {r["id"] for r in ok} and not pack <= birds_down:
-        # (0.109.1) the birds the alarm is up for are planner_birds' all the same: its own bar, its posts
-        birds = [r for r in ok if planner_birds.on(cfg) and planner_birds.is_bird(r, cfg)] if any(
-            r.get("flier_near") for r in wp["rows"]) else []
+    # (0.109.1) the birds are planner_birds' whatever the pack or the alarm for them: its own bar, its posts
+    birds = [r for r in ok if planner_birds.on(cfg) and planner_birds.is_bird(r, cfg)]
+    if pack and not wp["fight"] and pack & {r["id"] for r in ok}:
         if len(birds) < len(ok):
             notes.append(f"{wp['danger']}: no squad is sent at them")
         if not birds:
             return []
         ok = birds
     if s.get("civ_alert") and not (pack and pack & {r["id"] for r in ok}):
-        return []                       # the alarm is up for something else: the squads have that
+        if not birds or planner_birds.worse(s, memory, cfg):
+            return []                   # the alarm is up for something else: the squads have that
+        ok = birds
     if _held(s, cfg, f"{names} near the dwarves outside", notes):
         return []
     done = _targeted(s, proposals)

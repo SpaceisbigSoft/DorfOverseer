@@ -547,6 +547,8 @@ def _hunt_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
     lone = lone_beast(s, cfg, targets, proposals, memory)
     allow = {lone} if lone is not None else set()
     allow |= {_id(h.get("target_id")) for h in hunts if _id(h.get("target_id")) is not None}
+    from planner_birds import not_the_defences       # (0.109.1) the defence sends nobody at these: no hunter comes home for them
+    allow |= not_the_defences(s, cfg, military_reach(s, cfg) or [])
     if mode == "off":
         recall_all = "hunting is off on the Rules tab"
     else:

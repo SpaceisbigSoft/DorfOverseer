@@ -24,6 +24,7 @@ from harness import test, finish  # noqa: E402
 from planner import Memory, PLANNER_CONFIG, plan, select  # noqa: E402
 from planner_core import Proposal, abs_tick  # noqa: E402
 import planner_birds as PB  # noqa: E402
+import planner_fliers as F  # noqa: E402
 import planner_hunt as PH  # noqa: E402
 import planner_muster as PM  # noqa: E402
 import planner_siege as PS  # noqa: E402
@@ -448,6 +449,141 @@ def _():
     assert uniforms(two, [], m, later=2, made=[200, 201]) == [(201, False)]  # a year on: the second gives back
     only_vets = [q for q in b255() if q["id"] in (200, 203, 206, 214, 215)]
     assert uniforms(only_vets, flock, Memory(), made=[200, 203, 206, 214, 215]) == []
+
+
+# --- with the defence and the alarm ------------------------------------------------------------------
+
+def all_policy(s):
+    s = copy.deepcopy(s)
+    s["settings"]["attack_policy"] = "all"
+    return s
+
+
+def orders_of(s, m=None, cfg=CFG):
+    props, _n = plan(s, m or Memory(), cfg)
+    return [(p.rule, p.action["type"], p.action["squad_id"], p.action.get("kill")) for p in props
+            if p.rule in ("squad_attack", "wild_hunt") and "squad_id" in p.action]
+
+
+@test("attack policy 'all': one bird on a dwarf and one in the air, the alarm up: the veterans posted, no order of the "
+      "defence at birds; a goblin with them stays the defence's")
+def _():
+    a, b = bird(1, 5), bird(2, 20, pos={"x": 130, "y": 100, "z": 172})
+    s = all_policy(fort(b255(held=1), [a, b], [field(a, **HIT), field(b)], civ_alert=True))
+    m = Memory()
+    F.note(s, m, CFG)
+    got = orders_of(s, m)
+    assert [x[:3] for x in got] == [("wild_hunt", "squad_station", 203)], got
+    s = all_policy(fort(b255(held=1), [a, b, dict(GOB)], [field(a, **HIT), field(b)], civ_alert=True))
+    m = Memory()
+    F.note(s, m, CFG)
+    got = [x for x in orders_of(s, m) if x[0] == "squad_attack"]
+    assert got and all(x[3] in (None, [9]) for x in got), got
+
+
+@test("the defence keeps the great, the burning, bird folk and a bird inside the fort; switched off, or the wildlife "
+      "hunts off, all of them")
+def _():
+    rows = [bird(1), bird(2, great_danger=True), bird(3, fire_breather=True), bird(4, animal=None), bird(5),
+            bird(6, size=120)]
+    s = fort(b255(), rows)
+    s["entrances"]["intruders_inside"] = [5]
+    ids = [1, 2, 3, 4, 5, 6]
+    assert PB.not_the_defences(s, CFG, ids) == {1} and PB.not_the_defences(s, OFF, ids) == set()
+    s["settings"]["wildlife_hunts"] = False
+    assert PB.not_the_defences(s, CFG, ids) == set()
+
+
+@test("a bird the alarm is up for, 50 tiles from anybody: the strong crossbows go, no veteran is posted there")
+def _():
+    named = 'Kithang "Scarcered", Agitated Giant Sparrow'
+    b = bird(1, 50, name=named, can_reach_dwarves=True)
+    for squads, want in (([sq(200, 9, 10.0, 90.0, 9), sq(203, 10, 116.0)], [200]), (b255(), [])):
+        s = all_policy(fort(squads, [b], civ_alert=True))
+        m = Memory()
+        F.note(s, m, CFG)
+        got = orders_of(s, m)
+        assert [x[2] for x in got] == want, got
+
+
+@test("select(): a kill order at a bird whose squad is taken goes to a veteran squad, never the recruits; at a wolf "
+      "to the first free one, as before")
+def _():
+    from planner_select import free_squad_for
+    for who, want in ((bird(), 203), (bird(flier=False, name="wolf"), 192)):
+        s = fort(b255(), [who])
+        p = Proposal("squad_attack", {"type": "squad_orders", "squad_id": 200, "kill": [who["id"]]}, "x", 0)
+        assert free_squad_for(p, {200: p}, s, CFG, {200}, Memory())["id"] == want, who["name"]
+    s = fort([q for q in b255() if q["id"] in (192, 200, 201)], [bird()])
+    p = Proposal("squad_attack", {"type": "squad_orders", "squad_id": 200, "kill": [18971]}, "x", 0)
+    assert free_squad_for(p, {200: p}, s, CFG, {200}, Memory()) is None
+
+
+@test("ravens of 120 are no flock and hold up no draft, unless one has killed")
+def _():
+    from planner_draft_fight import danger_here
+    tiny = [bird(i, 10, size=120, name="Agitated Raven") for i in (1, 2, 3)]
+    s = fort(b255(), tiny)
+    assert PB.agitated(s, CFG) == [] and uniforms(b255(), tiny, Memory()) == []
+    assert "near the dwarves" not in danger_here(s, CFG)
+    tiny[0]["kills"] = 1
+    s = fort(b255(), tiny)
+    assert len(PB.agitated(s, CFG)) == 1 and "Raven" in danger_here(s, CFG)
+
+
+@test("a hunt is not called home because birds are in reach: nobody else goes for them; a goblin in reach does call it")
+def _():
+    _r, _m, s, _n = hunt(since=DAY)
+    s = copy.deepcopy(s)
+    s["others_on_map"]["threats"].append(bird(77, 8, can_reach_dwarves=True))
+    F.note(s, Memory(), CFG)
+
+    def back(s):
+        props = []
+        PH._hunt_rule(s, dict(CFG), props, [], Memory())
+        return [p.action["type"] for p in props]
+    assert "hunt_recall" not in back(s)
+    s["others_on_map"]["threats"].append(dict(GOB, invader=False))
+    assert "hunt_recall" in back(s)
+
+
+@test("bolts short: the first crossbow squad's bolts are ordered before the second one's crossbows; with the bolts there "
+      "or on their way, the crossbows")
+def _():
+    two = [sq(200, 10, 10.0, 40.0, 9), sq(201, 10, 5.0, 12.0, 0), sq(203, 10, 116.0), sq(206, 10, 113.0)]
+
+    def recipes(bolts, m, orders=()):
+        s = fort(two)
+        s["buildings"]["workshops"] = dict(s["buildings"].get("workshops") or {}, Bowyers=1)
+        s["stocks"] = dict(s.get("stocks") or {}, wood=300)
+        s["orders"] = list(orders)
+        g = {"soldiers": 40, "armed": 30, "ranged_armed": 10, "spare_crossbows": 0, "crossbows_total": 10, "bolts": bolts,
+             "bars": {}, "forges": 0}
+        s["military"]["gear"] = g
+        props = []
+        _ranged_squad_rule(s, g, two, TEMPLATES, CFG, props, [200, 201], False, m, {})
+        return [p.action["recipe"] for p in props if p.action.get("type") == "work_order"
+                and "quiver" not in p.action["recipe"]]
+    m = Memory()
+    uniforms(b255(), [bird(kills=1)], m)
+    assert m.ext["birds"]["second"] == 201
+    assert recipes(150, m) == ["wooden_bolts"], recipes(150, m)
+    assert recipes(500, m) == ["wooden_crossbow"]
+    assert recipes(150, m, [{"id": 1, "recipe": "wooden_bolts", "amount_left": 5, "by_ai": True}]) == ["wooden_crossbow"]
+
+
+@test("a crossbow squad called to eat is not gathered again the same day; after that it is")
+def _():
+    at = {"x": 31, "y": 140, "z": 173}
+    ext = {}
+
+    def left(wall, parched):
+        s = fort([sq(200, 7, 4.0, 23.4, 5, **({"parched": 2} if parched else {}))], wall_time=wall)
+        p = Proposal("squad_attack", {"type": "squad_station", "squad_id": 200, **at, "what": SO.MUSTER_WHAT}, "x", 0)
+        props = [p]
+        SO.rest_filter(s, ext, CFG, props, [])
+        return props == [p]
+    assert left(1000.0, False) and not left(1003.0, True) and not left(1006.0, False) and left(1200.0, False)
 
 
 # --- the bridge -------------------------------------------------------------------------------------

@@ -96,9 +96,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # the alarm keeps the civilians in, no sortie at it (under `ordinary`)
     wp = wild_pack(s, cfg)
     no_sortie = set(wp["ids"]) if wp["danger"] and not wp["fight"] else set()
-    # (0.109.1) a bird in the air, counted for the alarm: planner_birds' squads go, not the defence's
-    no_sortie |= {r["id"] for r in wp["rows"] if r.get("flier_near") and r.get("can_reach_dwarves") is not True}
-    targets = [i for i in reach if (policy == "all" and i not in off and i not in fire
+    # (0.109.1) the agitated birds outside: planner_birds' squads go, not the defence's, under `all` too
+    from planner_birds import not_the_defences
+    birds = not_the_defences(s, cfg, reach)
+    no_sortie |= birds
+    targets = [i for i in reach if (policy == "all" and i not in off and i not in fire and i not in birds
                                     and i not in cloud and (not threats[i].get("great_danger") or fight))
                or (policy == "ordinary" and i not in off and i not in fire and i not in no_sortie
                    and i not in cloud and (not threats[i].get("great_danger") or fight))
