@@ -318,8 +318,9 @@ def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None
     cap = pr.get("max_open")
     if not isinstance(cap, int) or isinstance(cap, bool) or "error" in pr or "projects" in _d(s.get("_errors")):
         return
-    if any(_d(p.action).get("type") in FREEING_TYPES for p in proposals):
-        return
+    from features import f_decor
+    cfg_all = cfg if cfg is not None else PLANNER_CONFIG
+    freeing = any(_d(p.action).get("type") in FREEING_TYPES for p in proposals)
     n_open = sum(1 for p in _open(s) if p.get("phase") in ("dig", "furnish"))
     held = []
     for p in list(proposals):
@@ -338,6 +339,9 @@ def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None
             # a time: were_cells_rule starts none while one is open). F, 5 Dec: 5 open of 2
             extra += WERE_EXTRA
         if n_open >= cap + extra:
+            # (0.109.2) a workshop or two need no level: free floor in a workshop hall (C and F never had a kiln)
+            if f_decor.instead(s, cfg_all, p) or freeing:
+                continue
             proposals.remove(p)
             held.append(f"{p.rule} ({kind})")
     if held:

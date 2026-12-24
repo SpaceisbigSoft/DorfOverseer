@@ -632,6 +632,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "donow_mode": lambda f: [{"on": True}, {"on": False}],
     "free_miners": lambda f: {},
     "smooth_tidy": lambda f: [{"cap": 40}, {"all": True}],
+    "shop_in_hall": lambda f: {"shops": ["Kiln"]},
     "gear_drill_zone": lambda f: {"squad_id": f.squad},
     "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],
     "mood_rush": lambda f: {},

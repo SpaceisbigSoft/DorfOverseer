@@ -355,7 +355,7 @@ opening. So no dwarf is walled in.
 | --- | --- | --- |
 | `dig` | rooms, corridors and stairs are designated | every tile is dug out |
 | `furnish` | doors, beds, tables, workshops, stockpiles, room zones; smoothing designated | everything placed is built (a storage level, with only stockpiles, finishes at once) |
-| `decorate` | (only if the style engraves) waits for the smoothing; no longer takes a building slot | smoothing is done, then the halls are engraved |
+| `decorate` | (only if the style engraves) waits for the smoothing, read from the tiles (0.109.2: DF clears a mark once it has made the job); no longer takes a building slot | every tile of its rock is smooth, then the halls are engraved; after 60 days what is smooth is engraved and the rest waited for, three times at most |
 | `done` | nothing more to do | |
 
 Furniture is placed through DFHack's **buildingplan**, so missing beds or doors

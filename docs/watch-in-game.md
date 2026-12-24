@@ -530,3 +530,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **`leak_now`** (water over an open cistern) is followed by `cistern_shut` in the same cycle.
 - **Siege workshop.** `place_siege_shop` names the entrance with `posts` (the great gate), not entrance 1.
 - **Killer cells.** `killers.cells[]`: `drink` and `food` both over 0 within the 2 days the doors stand open (`stocking`); two piles, "AI cell larder N" and "AI cell larder meals N", each taking from another pile. `feed_error`: none of the AI's own piles holds any. **Record**: whether an empty barrel stays on the drink's tile and keeps the next one out, and "cancels Store Item" lines while the doors are locked.
+
+## 0.109.2: the halls finished
+- **State.** state.json `halls`: `list[]` (`kind`, `state`, `smooth` and `engraved` in percent, `value`, `days` since read), `finished`, `unread` (0 within a few reports). Old halls show `smooth` 100 with `engraved` near 0, or both low: their engraving was lost; `polish` takes them up again, suites and dining halls first.
+- **Engraving orders.** Journal `engrave_project`: `engraved` near the level's `engrave_total` (was 0 in 34 of 53); `step` `smooth` means dropped marks put back.
+- **Record**: whether `value` agrees with the room's own screen; whether `smoothing.good` stays under the cap while stores and corridors wait.
+- **A kiln without a slot.** Journal rule `kiln`, action `shop_in_hall`: `placed[]` with its tile; then a Kiln in `buildings.furnaces`. Look at the spot: in an empty room, no doorway or walkway shut. `halls.no_shop_room`: every workshop hall is full.

@@ -7,7 +7,10 @@ hands, many under furniture not yet built, which is held up by them.
                again, the oldest set aside down to it; under half of it, marked again. Nothing is lost:
                the tiles are in the save. While on, the builder marks no floor under what is not yet
                built: it is marked once that stands. What was marked before: the marks feature.
-  polish       (the filter) no further level smoothed while there is that much open or set aside.
+  polish       (the filter) no further level smoothed while there is that much open or set aside; (0.109.2)
+               in the rooms people use: a store's or corridor's backlog holds no dining hall up.
+(0.109.2, smooth_worth_on) What goes first when hands are few is the room's worth (lua/ai-feat-decor.lua):
+the nobles' own, dining, temple, tavern, bedrooms; workshops, corridors and stores last.
 """
 
 from __future__ import annotations
@@ -22,6 +25,7 @@ CONFIG = {
     "smooth_per_hand": 4,       # open smoothing and engraving jobs for each grown dwarf
     "smooth_min": 40,
     "smooth_max": 200,
+    "smooth_worth_on": True,    # the rooms worth most first; off: by age alone
     "smooth_tidy_cooldown_ticks": 1200,
 }
 
@@ -48,12 +52,18 @@ def tidy_rule(s, ctx, proposals, notes) -> None:
         why = "smooth_on is on: smoothing kept to the hands there are"
     else:
         return
-    proposals.append(Proposal(RULE, {"type": "smooth_tidy", "cap": most}, why, 4))
+    action = {"type": "smooth_tidy", "cap": most}
+    if not ctx.cfg.get("smooth_worth_on", True):
+        action["worth"] = False
+    proposals.append(Proposal(RULE, action, why, 4))
 
 
 def polish_filter(s, ctx, proposals, notes) -> None:
     x = _section(s)
-    if (_int(x.get("open")) or 0) + (_int(x.get("later")) or 0) >= cap(s, ctx.cfg):
+    n = _int(x.get("good")) if ctx.cfg.get("smooth_worth_on", True) else None
+    if n is None:
+        n = (_int(x.get("open")) or 0) + (_int(x.get("later")) or 0)
+    if n >= cap(s, ctx.cfg):
         proposals[:] = [p for p in proposals if p.action.get("type") != "polish"]
 
 

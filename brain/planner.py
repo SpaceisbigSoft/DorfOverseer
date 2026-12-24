@@ -915,10 +915,13 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
             # (0.105.33) Industriousness: a driven fort polishes from fewer idle hands
             share = (idle_line(s, cfg, "polish_idle_share") / factor(traits, "industriousness")
                      / (2 if memory is not None and has_rule(memory.culture, "engrave_history") else 1))
-            if idle >= share and not (memory is not None and memory.polished_upto is not None
-                                                         and memory.polished_upto == finished_n) \
-                    and not polish_paused(memory, abs_tick(s), cfg) \
-                    and _d(s.get("projects")).get("polish") not in ("wait", "none"):
+            # (0.109.2) the bridge reads the halls' tiles: what it names is there to do, whatever an
+            # older "every finished level is polished" said (those halls had lost their engraving)
+            pick = _d(s.get("projects")).get("polish")
+            if idle >= share and (pick in ("smooth", "engrave") or not (
+                    memory is not None and memory.polished_upto is not None and memory.polished_upto == finished_n)
+                    and not polish_paused(memory, abs_tick(s), cfg)) \
+                    and pick not in ("wait", "none"):
                 # (0.105.119 item39) the projects report's own pick: a level still
                 # being smoothed (E 37, B 10 refusals in 3.5 h) or none left (D 7)
                 proposals.append(Proposal("polish", {"type": "polish"},

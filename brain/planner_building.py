@@ -201,6 +201,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                                       "cancelled by the game (e.g. damp stone); give up on this spot", 3))
         elif step == "engrave":
             proposals.append(Proposal("project", {"type": "engrave_project", "project_id": p["id"]},
+                                      f"{what}: {_d(p.get('decor')).get('smooth_lost')} tiles of rock are rough and "
+                                      "nobody was asked: marked again" if _d(p.get("decor")).get("smooth_lost") else
                                       f"{what} is smoothed: engrave its halls", 3))
         elif step != "furnish" and p.get("phase") == "dig" and (dig.get("stuck") or dig.get("marked")):
             if dig.get("marked"):

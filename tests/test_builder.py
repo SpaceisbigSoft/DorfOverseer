@@ -3584,42 +3584,53 @@ def _():
     assert not pasture(20).ok
 
 
-@test("polish: the dining hall before bedrooms; smoothed, then engraved two weeks on; one level at a time")
+@test("polish: the dining hall before bedrooms; smoothed, then engraved once it is smooth; one level at a time")
 def _():
-    pick = B.polish_pick
     mk = lambda pid, kind, phase="done", pol=None: LUA.table_from(
         {"id": pid, "kind": kind, "phase": phase, **({"polish": LUA.table_from(pol)} if pol else {})})
-    lst = LUA.table_from([mk(1, "bedrooms"), mk(2, "dining"), mk(3, "workshops"), mk(4, "tavern", "furnish")])
-    p, what = pick(lst, 10000)
+    zero = dict(rough=0, waiting=0, marked=0, plain=0, engraving=0)
+
+    def pick(lst, now, **halls):
+        return B.polish_pick(LUA.table_from(lst), now, LUA.table_from(
+            {int(k[1:]): LUA.table_from({**zero, **v}) for k, v in halls.items()}))
+    rough = {"rough": 9}
+    p, what = pick([mk(1, "bedrooms"), mk(2, "dining"), mk(3, "workshops"), mk(4, "tavern", "furnish")], 10000, h1=rough, h2=rough, h3=rough, h4=rough)
     assert p.id == 2 and what == "smooth", (p.id, what)
-    lst = LUA.table_from([mk(1, "bedrooms"), mk(2, "dining", pol={"step": "smooth", "at": 10000})])
-    p, why = pick(lst, 10000 + 5 * 1200)
+    asked = [mk(1, "bedrooms"), mk(2, "dining", pol={"step": "smooth", "at": 10000})]
+    p, why = pick(asked, 10000 + 30 * 1200, h1=rough, h2={"waiting": 1, "plain": 8})
     assert p is None and "being smoothed" in why, (p, why)
-    p, what = pick(lst, 10000 + 15 * 1200)
+    p, what = pick(asked, 10000 + 1200, h1=rough, h2={"plain": 9})
     assert p.id == 2 and what == "engrave", (p.id, what)
-    lst = LUA.table_from([mk(1, "bedrooms", pol={"step": "engraved", "at": 1}), mk(3, "workshops")])
-    p, why = pick(lst, 99999)
+    p, why = pick([mk(1, "bedrooms"), mk(3, "workshops")], 99999, h1={}, h3=rough)
     assert p is None and why is None
+    p, why = pick([mk(1, "bedrooms")], 99999)
+    assert p is None and "read" in why
 
 
-@test("polish: smoothing designated over the level's dug tiles, recorded, then engraving")
+@test("polish: smoothing designated over the level's dug tiles and the walls round them, then engraving once they are smooth")
 def _():
     r = start(kind="dining", tables=8)
     assert r.ok, r.error
+    finish_digging()
     data = B.load_projects()
     data.list[1].phase = "done"
     B.save_projects(data)
+    B.HALLS = LUA.table()
     B.now_tick = LUA.eval("function() return 5000 end")
     d = B.polish_next(True)
     assert d.ok and d.dry_run and d.step == "smooth" and d.tiles > 10, dict(d)
     x = B.polish_next(False)
     assert x.ok and x.step == "smooth", dict(x)
     assert B.load_projects().list[1].polish.step == "smooth"
-    w = B.polish_next(False)
-    assert not w.ok and w.waiting, dict(w)
     B.now_tick = LUA.eval("function() return 5000 + 15 * 1200 end")
+    w = B.polish_next(False)
+    assert not w.ok and w.waiting, "two weeks on, nothing smooth yet: " + str(dict(w))
+    for t in W.tiles.values():
+        if t.smoothing:
+            t.smoothing, t.smoothed = False, True
+    B.now_tick = LUA.eval("function() return 5000 + 19 * 1200 end")
     e = B.polish_next(False)
-    assert e.ok and e.step == "engrave", dict(e)
+    assert e.ok and e.step == "engrave" and e.designated == x.designated, dict(e)
     assert B.load_projects().list[1].polish.step == "engraved"
 
 @test("feeder stockpile: the nearest free 3x3 two tiles or more from the workshop, on free floor only")
