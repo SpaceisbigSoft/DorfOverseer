@@ -512,10 +512,11 @@ function get_supplies()
     end)
     each('SPLINT', function(it) out.splints = out.splints + it:getStackSize() end)
     each('CRUTCH', function(it) out.crutches = out.crutches + it:getStackSize() end)
+    local med = {soap = {}, plaster = {}}     -- (0.109 s2) asked below which lie in the hospital
     each('BAR', function(it)
         local _, mi = mat_flags(it)
         local token = mi and mi:getToken() or ''
-        if token:find('SOAP') then out.soap = out.soap + it:getStackSize() end
+        if token:find('SOAP') then out.soap = out.soap + it:getStackSize(); table.insert(med.soap, it) end
         if token == 'ASH' then out.ash = out.ash + it:getStackSize() end
         if token:find('^COAL') then out.fuel = (out.fuel or 0) + it:getStackSize() end   -- charcoal, coke
     end)
@@ -636,7 +637,7 @@ function get_supplies()
         local _, mi = mat_flags(it)
         local token = mi and mi:getToken() or ''
         if token:find('QUICKLIME') then out.quicklime = out.quicklime + 1
-        elseif token:find('PLASTER') then out.plaster = out.plaster + 1 end
+        elseif token:find('PLASTER') then out.plaster = out.plaster + 1; table.insert(med.plaster, it) end
     end)
     each('SHEET', function(it) out.sheets = out.sheets + it:getStackSize() end)
     local function has_product(mat, id)
@@ -674,6 +675,15 @@ function get_supplies()
     -- re-ordered six times from it; F's silk/yarn looked met by it)
     out.hospital = {thread = 0, cloth = 0}
     local in_hospital = hospital_store_test()
+    -- (0.109 s2) the hospital's own soap (bars) and plaster (bags): `soap` and `plaster`
+    -- above count them too (six forts: one bag in the chest read as plaster at hand)
+    for what, list in pairs(med) do
+        local n = 0
+        for _, it in ipairs(list) do
+            n = n + (in_hospital(it) and (what == 'soap' and it:getStackSize() or 1) or 0)
+        end
+        out.hospital[what] = n
+    end
     -- (0.105.47, J1) the kind by ai-moods' own test (cloth_kind), as the moods count it
     local okmk, MK = pcall(reqscript, 'ai-moods')
     local function kind_of(it)

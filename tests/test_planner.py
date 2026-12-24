@@ -4741,7 +4741,7 @@ def _():
     s["supplies"]["empty_bags"] = 3
     k = by_rule(plan(s, Memory())[0], "kiln")
     assert k and k[0].action["recipe"] == "make_plaster_powder", k
-    s["supplies"]["plaster"] = 1                                   # plaster there: the paper chain
+    s["supplies"]["plaster"] = 5                                   # (0.109: all five bags) plaster there: the paper chain
     s["supplies"]["calcium_carbonate"] = 20
     s["buildings"]["workshops"].update(Tanners=1, Ashery=1, Craftsdwarfs=1)
     seq = []

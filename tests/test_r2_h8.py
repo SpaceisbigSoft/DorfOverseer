@@ -311,6 +311,7 @@ def season_fort(militarism, training=0.5, social=0.3, pop=40):
     s["settings"] = dict(s["settings"], traits={"militarism": militarism} if militarism is not None else {})
     s["needs"] = {"needs": {"MartialTraining": {"distracted": int(training * pop)},
                             "BeWithFriends": {"distracted": int(social * pop)}}}
+    (s["buildings"].get("zones") or {}).pop("Barracks", None)    # (0.109) enough barracks: no choice any more
     return s
 
 
