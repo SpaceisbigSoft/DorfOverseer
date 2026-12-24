@@ -449,8 +449,16 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
 
 
 def _offers(cat, book, s, memory, cfg, now, notes) -> list[dict]:
-    rows = _safe(notes, "decrees", [], cat.decrees, s=s, memory=memory, cfg=cfg, now=now, book=book)
+    rows = _safe(notes, "decrees", [], cat.decrees, s=s, memory=memory, cfg=cfg, now=now, book=book,
+                 actions=_naming())
     return [r for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
+
+
+def _naming() -> tuple:
+    """The naming actions, when this version has them (bridge and brain are always of one version:
+    bridge_safety.stale_stop)."""
+    from dfhack import PROJECT_ROOT
+    return ("name_hall", "name_squad") if (PROJECT_ROOT / "lua" / "ai-feat-naming.lua").is_file() else ()
 
 
 def _ready(book) -> bool:
@@ -508,7 +516,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, notes) -> list[dict]
         return [{"event": "dropped", "why": "the call was lost at a restart"}]
     if now - p["asked"] > _days(cfg, "ruler_answer_days"):
         job.stop()
-        LIVE["job"], book["pending"] = None, None
+        LIVE["job"], book["pending"], LIVE["again_at"] = None, None, time.monotonic() + AGAIN_OTHER_S
         return [{"event": "dropped", "why": "the answer came too late"}]
     r = job.result
     if r is None:

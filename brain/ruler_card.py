@@ -120,5 +120,5 @@ def _section(c: dict) -> str:
 
 
 CSS = """.rul{margin-bottom:5px;font-size:15px;line-height:1.36}.rul b{font-weight:600}.rul span{display:block;color:var(--soft);font-size:14px}
-section.ruler li{margin-bottom:4px}section.ruler li .no{font-style:normal}
+section.ruler li{margin-bottom:4px}section.ruler li em{font-style:normal;font-size:inherit}
 """

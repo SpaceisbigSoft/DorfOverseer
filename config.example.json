@@ -8,5 +8,6 @@
   "pc_token_cap": 250000,
   "fresh_start_hours": 3,
   "fresh_start_max_wait_hours": 2,
-  "strategist_shadow": true
+  "strategist_shadow": true,
+  "ruler_mode": "off"
 }
