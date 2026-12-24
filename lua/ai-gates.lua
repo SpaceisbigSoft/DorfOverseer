@@ -103,6 +103,17 @@ function tile(x, y, z)
     }
 end
 
+-- (0.109) Ground under a tree's crown: the open surface, though DF marks it not outside.
+-- The bench's goblins (23 Dec, z169, 40 tiles west of the gate) stood under trees, were
+-- told as "inside the fort", and the gate's two recruits were sent out after them.
+-- Off: gates_canopy_on. False when it can't be read.
+function canopy_at(x, y, z)
+    local okf, F = pcall(function() return reqscript('ai-feat-gates') end)
+    if okf and type(F) == 'table' and type(F.SWITCH) == 'table' and F.SWITCH.canopy == false then return false end
+    local ok, t = pcall(tile, x, y, z)
+    return ok and t ~= nil and t.canopy == true
+end
+
 -- (0.105.40, 13e) Is tile(x, y, z) a ramp? The same answer as
 -- `local t = tile(x, y, z); t and t.shape == 'RAMP'` from the two reads it
 -- rests on, not tile()'s twenty-odd: the walks look at the eight tiles below

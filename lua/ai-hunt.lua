@@ -181,7 +181,9 @@ local function name_of(u, txt) return U.name_of_then(u, txt) end   -- (r6) ai-ut
 
 local function outside_at(p)
     local ok, des = pcall(dfhack.maps.getTileFlags, p.x, p.y, p.z)
-    return ok and des and des.outside and true or false
+    if ok and des and des.outside then return true end
+    local okc, canopy = pcall(function() return reqscript('ai-gates').canopy_at(p.x, p.y, p.z) end)      -- (0.109) under a tree
+    return okc and canopy == true
 end
 
 local function group_at(p)

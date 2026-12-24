@@ -17,6 +17,7 @@ import atlas
 import calibrate
 import chronicle
 import defence
+import fort_seed
 import learning
 import masterplan
 import leanings
@@ -331,8 +332,8 @@ def culture_update(state: dict, memory, events: list[dict], key: str) -> None:
     if "settings" in s["_errors"]:
         return
     traits = _d(s["settings"].get("traits"))
-    # the fort's own seed: settles close calls the same way every time
-    memory.culture.setdefault("seed", key)
+    # the fort's own seed: settles close calls the same way every time, and not as its sisters do
+    fort_seed.settle(memory.culture, key, getattr(memory, "fort_run", None))
     # (0.95) its own leanings (drawn once from the seed) and the site's (read
     # again from each full report), leaning the style engine beyond the sliders
     for change in leanings.update(memory.culture, state):
