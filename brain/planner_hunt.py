@@ -124,16 +124,38 @@ def hunt_off_ids(s: dict, memory, cfg: dict) -> dict:
     out = {}
     now = abs_tick(s)
     rest = int(cfg.get("hunt_rest_days", 5)) * TICKS_PER_DAY
+    killers = _killers(s, cfg)
     for k, v in _d(hunt_seen(memory).get("off")).items():
         try:
             i = int(k)
         except (TypeError, ValueError):
             continue
         v = _d(v)
+        if i in killers:                # (0.109.1) rested, never given up (marked before it killed, too)
+            v = dict(v, why="time")
         if v.get("why") == "time" and isinstance(v.get("tick"), int) and now - v["tick"] >= rest:
             continue
         out[i] = v.get("why") or "lost"
     return out
+
+
+def _killers(s: dict, cfg: dict) -> set:
+    """(0.109.1) The birds on the map with a kill (planner_birds.killer_bird): the hunt's rows
+    or the threats'."""
+    from planner_birds import killer_bird, on
+    if not on(cfg):
+        return set()
+    rows = _l(_d(s.get("hunt")).get("targets")) + _l(_d(s.get("others_on_map")).get("threats"))
+    return {t["id"] for t in rows if isinstance(t, dict) and _id(t.get("id")) is not None and killer_bird(t, cfg)}
+
+
+def _bows(s: dict) -> dict:
+    """(0.109.1) {squad id: how many of it can shoot now (None: not said)} of the squads in the
+    crossbow uniform. The hunt section's `ranged` says only whether half of them hold bolts NOW: F's
+    crossbow squad, 4 of 9 with bolts left, was called back four times as "no crossbows"."""
+    from planner_core import is_ranged as uniform
+    return {q["id"]: _id(_d(q.get("power")).get("ranged")) for q in _l(_d(s.get("military")).get("squads"))
+            if isinstance(q, dict) and _id(q.get("id")) is not None and uniform(q)}
 
 
 def hunt_rows(s: dict) -> tuple[list, list, list, list] | None:
@@ -246,6 +268,9 @@ def party_for(t: dict, free: list, all_soldiers: int, home_squads: int, home_sol
     leaves the reserve home. (squads, why) - squads None with the why not."""
     if t.get("fire_breather") is True or t.get("flier") is True:
         pool = [q for q in free if is_ranged(q)]
+        from planner_birds import conf, is_bird, on
+        if on(cfg) and is_bird(t, cfg):          # (0.109.1) B's green shooters died one by one under the birds
+            ratio = max(ratio, float(conf(cfg, "wild_flier_ratio")))
         what = "breathes fire" if t.get("fire_breather") is True else "flies"
         if not pool:
             return None, f"it {what} and no free squad of crossbows can go (never melee at it)"
@@ -422,6 +447,9 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
     max_ticks = float(cfg.get("hunt_max_days", 3)) * TICKS_PER_DAY
     seen = hunt_seen(memory)
     hunted = set()
+    bows, killers = _bows(s), _killers(s, cfg)
+    parched = {q.get("id") for q in _l(_d(s.get("military")).get("squads"))
+               if isinstance(q, dict) and _int(q.get("parched")) > 0}
     for tid, hs in sorted(_group_hunts(hunts).items()):
         hunted.add(tid)
         if any(h.get("target_alive") is False for h in hs):
@@ -434,7 +462,16 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
         left = sum(_int(h.get("soldiers_now")) for h in hs)
         hurt = sum(_int(h.get("wounded")) for h in hs)
         since = min([_int(h.get("since_tick")) for h in hs if _num(h.get("since_tick")) is not None] or [now])
-        ranged = bool(party) and all(is_ranged(q) for q in party)
+        ranged = bool(party) and all(is_ranged(q) or q["id"] in bows for q in party)
+        shoot = [bows.get(q["id"]) for q in party]
+        # (0.109.1) sent with half of them able to shoot, back for bolts with under a quarter
+        empty = (ranged and all(n is not None for n in shoot) and not all(is_ranged(q) for q in party)
+                 and sum(shoot) * 4 < sum(_int(q.get("soldiers")) for q in party))
+        limit = max_ticks
+        if tid in killers and not parched & set(ids):
+            from planner_birds import near_bird
+            if near_bird(s, cfg, {tid}):
+                limit = max_ticks * 2            # (0.109.1) a killer near the dwarves: until they thirst, or twice as long
         why, kind = None, None
         if recall_all:
             why, kind = recall_all, None
@@ -448,8 +485,10 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
             why, kind = "it breathes fire and the party fights in melee", "ability"
         elif t.get("flier") is True and not ranged:
             why, kind = "it flies and the party has no crossbows", "ability"
-        elif now - since > max_ticks:
-            why, kind = f"the hunt has gone on over {cfg.get('hunt_max_days', 3)} days", "time"
+        elif empty and (t.get("flier") is True or t.get("fire_breather") is True):
+            why = f"only {sum(shoot)} of its crossbow soldiers have bolts left: they fetch more"
+        elif now - since > limit:
+            why, kind = f"the hunt has gone on over {limit / TICKS_PER_DAY:g} days", "time"
         if why is None:
             notes.append(f"hunt: {', '.join(str(squads.get(i, {}).get('name') or i) for i in ids)} after "
                          f"{_head(t)}: {left} of {start} soldiers, {hurt} wounded, "
@@ -460,7 +499,10 @@ def _retreat(s: dict, memory, cfg: dict, targets: dict, squads: dict, hunts: lis
             if not isinstance(off, dict):
                 off = seen["off"] = {}
             old = _d(off.get(str(tid)))
-            if kind == "time":
+            if tid in killers:                       # (0.109.1) rested, however the hunt ended
+                kind = "time"
+                off[str(tid)] = {"tick": now, "why": "time", "tries": _int(old.get("tries")) + 1}
+            elif kind == "time":
                 # (R29 W6) E 25 Nov: 207 sent at one Agitated Giant Wren 7 times, each
                 # recalled after 3 days (setdefault kept the first time-out's tick, so
                 # after the first rest every later time-out rested 0 days). Each
