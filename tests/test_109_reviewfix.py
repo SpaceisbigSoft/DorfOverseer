@@ -35,6 +35,16 @@ def founded(tmp, model, **cfg):
     return w
 
 
+def asked(w):
+    """Days until a call is out: the spotlight's look, beside the cycle, takes one or more."""
+    for _ in range(500):
+        w.day()
+        if w.book["pending"]:
+            return
+        time.sleep(0.01)
+    raise AssertionError("no call")
+
+
 def stopped():
     """The call under way ended before its folder goes."""
     job = L.LIVE["job"]
@@ -148,9 +158,7 @@ def _():
         with tempfile.TemporaryDirectory() as tmp:
             w = founded(tmp, Model(lambda kind, m: council(m)))
             try:
-                w.day()
-                settle()
-                w.day()
+                asked(w)
                 settle()
                 assert w.book["pending"]["kind"] == "council"
                 w.cfg["ruler_mode"] = mode
@@ -171,11 +179,9 @@ def _():
         cat.menu = lambda s, memory, cfg, now: [dict(r, id=f"{r['id']}:{i}", why_now="w" * 100)
                                                 for i in range(4) for r in menu(s, memory, cfg, now)]
         try:
-            w.day()
-            settle()
-            w.day()
-            for _ in range(500):
-                if w.book["pending"] and L.ask.CALL.asked:
+            asked(w)
+            for _ in range(1000):
+                if L.ask.CALL.asked:
                     break
                 time.sleep(0.01)
             text, rows = L.ask.CALL.asked[0][1], w.book["pending"]["rows"]
@@ -202,9 +208,7 @@ def _():
     with tempfile.TemporaryDirectory() as tmp:
         w = founded(tmp, Model(lambda kind, m: None))
         try:
-            w.day()
-            settle()
-            w.day()
+            asked(w)
             job = L.LIVE["job"]
             w.book["pending"]["ticket"] = "an older one"
             L.LIVE["again_at"] = float("inf")
