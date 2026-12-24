@@ -247,6 +247,21 @@ def _():
     assert B.surface_field(s, m, CFG) is None
 
 
+@test("5. no field while an agitated bird is about")
+def _():
+    from types import SimpleNamespace as NS
+    m = Memory()
+    m.farm_steer = "crops"
+    s = bored({"PH": 1304}, farms=farms([plot(1, "PH")], {"PH": PH, "STRAW": STRAW}))
+    p, notes = [], []
+    B.field_rule(s, NS(cfg=CFG, memory=m), p, notes)
+    assert [x.rule for x in p] == ["farms_field"]
+    s["others_on_map"] = {"threats": [{"id": 7, "name": "Agitated Giant Raven", "agitated": True, "flier": True, "size": 50000}]}
+    p = []
+    B.field_rule(s, NS(cfg=CFG, memory=m), p, notes)
+    assert not p and any("Raven" in n for n in notes), (p, notes)
+
+
 @test("5. waiting brews are asked for another plant by name; not while drink is thin, nor with kinds enough")
 def _():
     from types import SimpleNamespace as NS
@@ -279,6 +294,19 @@ def _():
     assert got["booze_variety"]["variety"] is True
 
 
+def part(name, a, b):
+    t = (ROOT / "lua" / name).read_text(encoding="utf-8")
+    assert a in t, f"{name}: no {a}"
+    return t[t.index(a):t.index(b)]
+
+
+def near_src():
+    t = (ROOT / "lua" / "ai-near-gates.lua").read_text(encoding="utf-8")
+    i, j = t.index("function reach("), t.index("-- A citizen's verdict")
+    k, m = t.index("function gate_list("), t.index("-- The distance (x/y")
+    return "local N = {} ; local NEAR_Z = 3 ; local _ENV = setmetatable(N, {__index = _G}); " + t[k:m] + t[i:j] + " return N"
+
+
 def farm_world():
     import test_106_farms as F
     lua, w = F.world()
@@ -307,18 +335,57 @@ def _():
     assert [b.plant_id[0] for b in plots].count(4) == 4
 
 
+def links(lua, w, still, *piles):
+    """What brew_kinds reads of the map: the dwarves walk everywhere but x 999; the still's linked piles."""
+    lua.execute("""local w, still, piles = ...
+      rawset(still, 'profile', {links = {take_from_pile = piles}})
+      w.env.citizen_groups = function() return {[1] = true} end
+      w.env.walk_group = function(x) return x == 999 and 2 or 1 end
+      w.env.dfhack.buildings = {containsTile = function(p, x, y) return x >= p.x1 and x <= p.x2 end}""",
+                w, still, lua.table_from(list(piles)))
+
+
+@test("5. bridge: named brews: no plant out of reach or outside the still's linked piles, never a repeat job")
+def _():
+    need_lua()
+    lua, w = farm_world()
+    b = w.still(4)
+    job_items = "{elements = {{has_material_reaction_product = 'DRINK_MAT', mat_type = -1, mat_index = -1}}}"
+    for i in range(1, 5):
+        b.jobs[i].items, b.jobs[i].flags, b.jobs[i].job_items = lua.table(), lua.table(), lua.eval(job_items)
+    mk = lua.eval("function(k, n, x) return {id = k, mat_type = 419, mat_index = k, flags = {}, pos = {x = x, y = 1, z = 169}, "
+                  "getStackSize = function() return n end} end")
+
+    def store(*rows):
+        w.env.df["global"].world["items"].other.PLANT = lua.table_from([mk(*r) for r in rows])
+    links(lua, w, b)
+    store((1, 500, 10), (4, 5, 999))                         # the radishes out of reach
+    assert w.feat.brew_kinds(lua.table()).ok is False
+    links(lua, w, b, lua.eval("{x1 = 10, x2 = 12, z = 169}"))
+    store((1, 500, 10), (4, 5, 40))                          # ... in a pile the still may not take from
+    assert w.feat.brew_kinds(lua.table()).ok is False
+    store((1, 500, 10), (4, 5, 11), (4, 5, 12), (4, 5, 12))
+    for i in (1, 2, 3):
+        b.jobs[i].flags["repeat"] = True
+    r = w.feat.brew_kinds(lua.table())
+    got = [b.jobs[i].job_items.elements[1].mat_index for i in range(1, 5)]
+    assert r.ok and got == [-1, -1, -1, 4], (dict(r), got)
+
+
 @test("5. bridge: a brew nobody has begun is asked for the scarcer plant by name; begun ones and half of them left alone")
 def _():
     need_lua()
     lua, w = farm_world()
     b = w.still(4)
     for i in range(1, 5):
-        b.jobs[i].items = lua.table()
+        b.jobs[i].items, b.jobs[i].flags = lua.table(), lua.table()
         b.jobs[i].job_items = lua.eval("{elements = {{has_material_reaction_product = 'x', mat_type = -1, mat_index = -1},"
                                        " {has_material_reaction_product = 'DRINK_MAT', mat_type = -1, mat_index = -1}}}")
     b.jobs[1].items = lua.eval("{{}}")                        # begun
-    mk = lua.eval("function(k, n) return {mat_type = 419, mat_index = k, flags = {}, getStackSize = function() return n end} end")
+    mk = lua.eval("function(k, n) return {mat_type = 419, mat_index = k, flags = {}, pos = {x = 113, y = 143, z = 169}, "
+                  "id = 1, getStackSize = function() return n end} end")
     w.env.df["global"].world["items"].other.PLANT = lua.table_from([mk(1, 500), mk(1, 500), mk(4, 5), mk(2, 50)])
+    links(lua, w, b)
     r = w.feat.brew_kinds(lua.table_from({"dry_run": True}))
     assert r.named == 1 and b.jobs[2].job_items.elements[2].mat_index == -1
     r = w.feat.brew_kinds(lua.table())
@@ -337,6 +404,73 @@ def _():
     ok = w.feat.surface_grows(lua.table_from({4: 30}))
     assert ok(1, 1, 1) is True and ok(9, 1, 1) is False
     assert w.feat.surface_grows(lua.table()) is None
+    w.env.df["global"].cur_year_tick = 100800                  # summer
+    assert w.feat.surface_grows(lua.table_from({4: 30}), True)(1, 1, 1) is True
+    w.raws[2].flags = lua.eval("setmetatable({SEED = true, BIOME_FOREST = true}, {__index = function() return false end})")
+    assert w.feat.surface_grows(lua.table_from({2: 30})) is None          # apple seeds: a tree has no season
+    assert w.feat.surface_grows(lua.table_from({2: 30}), True)(1, 1, 1) is False
+    w.raws[3].flags = w.raws[4].flags                                    # cabbage: in season, brews nothing
+    assert w.feat.surface_grows(lua.table_from({3: 30}), True)(1, 1, 1) is False
+    w.env.df["global"].cur_year_tick = 200 * 1200                         # autumn: the radish not before next summer
+    assert w.feat.surface_grows(lua.table_from({4: 30}), True)(1, 1, 1) is False
+
+
+@test("5. bridge: the field goes near a gate (within 25), not to the first fit from the corner; none near: anywhere")
+def _():
+    need_lua()
+    lua, _w = farm_world()
+    src = (ROOT / "lua" / "ai-builder-farms.lua").read_text(encoding="utf-8")
+    src = src[src.index("FARM_MAX_SIDE"):src.index("SOIL_RADIUS = 30")]
+    find = lua.execute("""local src, feat, near = ...
+      return function(gx, soil_max)
+        local N = {reach = nil}
+        local env = setmetatable({}, {__index = _G})
+        local fenv = setmetatable({reqscript = function(n)
+          if n == 'ai-near-gates' then return near end
+          if n == 'ai-gates' then return {GATES = {scanned = true, entrances = {{kind = 'surface', x = gx, y = 50, z = 10}}}} end
+        end}, {__index = _G})
+        assert(load(feat, 'f', 't', fenv))()
+        env.reqscript = function(n)
+          if n == 'ai-feat-farms' then return {near_gate = fenv.near_gate, surface_grows = function() return nil end} end
+          error(n) end
+        env.fort_scan_area = function() return {groups = {[1] = true}, levels = {{z = 10}}, x1 = 0, y1 = 0, x2 = 120, y2 = 99} end
+        env.floor_material = function() return true end
+        env.tile_info = function(x) return {shape = 'FLOOR', material = x <= soil_max and 'SOIL' or 'STONE', outside = true} end
+        env.inside_any = function() return false end
+        env.walk_group = function() return 1 end
+        env.mud_at = function() return false end
+        env.tile_taken = function() return false end
+        env.surface_levels = function() return {10} end
+        env.ez = function(z) return z end
+        env.seed_stock = function() return {} end
+        assert(load(src, 'b', 't', env))()
+        env.SURFACE_ONLY = true
+        local s = env.find_farm_spots(30, {}, true)
+        return s[1] and s[1].x, s[1] and s[1].y
+      end""", src, part("ai-feat-farms.lua", "NEAR_GATE = 25", "-- (0.109.1) The test for a plot's tile under"),
+                       lua.execute(near_src()))
+    x, y = find(80, 120)
+    assert abs(x - 80) <= 25 and abs(y - 50) <= 25, (x, y)
+    assert find(110, 40) == (0, 0)                             # no soil near it: the first fit
+
+
+@test("5. the leash's area takes in a field past its radius with a crop set this season, not a fallow one")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    src = part("ai-feat-arrivals.lua", "local function reasons(N", "-- (keep: {gates, radius}")
+    n = lua.execute("""local src, near = ...
+      local function plot(x, crop) return {x1 = x, y1 = 5, x2 = x + 4, y2 = 9, z = 10, plant_id = {[0] = -1, crop, -1, -1},
+        getType = function() return 7 end, getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end} end
+      local env = setmetatable({df = {building_type = {FarmPlot = 7, TradeDepot = 1, Well = 2, Civzone = 3}, civzone_type = {},
+          global = {cur_year_tick = 150000, world = {buildings = {all = {plot(100, 4), plot(200, -1), plot(12, 4)}}, jobs = {list = {}},
+                    items = {other = {CORPSE = {}}}}}},
+        dfhack = {maps = {getTileFlags = function() return {outside = true} end}},
+        utils = {listpairs = pairs}, xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end}, {__index = _G})
+      local r = assert(load(src .. ' return reasons', 'r', 't', env))()(near, {{x = 10, y = 10, z = 10}}, 40)
+      return #r, r[1] and r[1][1]""", src, lua.execute(near_src()))
+    assert n == (1, 98), n
 
 
 @test("1. bridge: off_map counts the soldiers out by id: called up but still here no, gone yes")

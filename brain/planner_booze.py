@@ -110,8 +110,12 @@ def surface_field(s: dict, memory, cfg: dict) -> dict | None:
     fm = _d(s.get("farms"))
     if not on(cfg) or not crops_owned(s, memory):
         return None
+    # a crop of this season or the next (the bridge's own test, surface_grows)
+    names = ("spring", "summer", "autumn", "winter")
+    i = names.index(fm["season"]) if fm.get("season") in names else 0
+    soon = {names[i], names[(i + 1) % 4]}
     seeds = sum(_n(v.get("seeds")) for v in _d(fm.get("crops")).values()
-                if isinstance(v, dict) and v.get("brews") and not v.get("underground") and _l(v.get("seasons")))
+                if isinstance(v, dict) and v.get("brews") and not v.get("underground") and soon & set(_l(v.get("seasons"))))
     have = sum(_n(p.get("tiles")) for p in farm_plots_live(s) if not p.get("underground") and not p.get("dead"))
     want = min(int(conf(cfg, "farms_booze_tiles")), seeds) - have
     if seeds < conf(cfg, "farms_booze_seeds") or want < 9:
@@ -123,6 +127,11 @@ def field_rule(s, ctx, proposals, notes) -> None:
     n = wanted(s, ctx.cfg)
     a = surface_field(s, ctx.memory, ctx.cfg) if n else None
     if a is None or s.get("civ_alert") is True or any(p.rule == "surface_farm" for p in proposals):
+        return
+    birds = [t for t in _l(_d(s.get("others_on_map")).get("threats"))
+             if isinstance(t, dict) and t.get("agitated") and t.get("flier") and not t.get("caged")]
+    if birds:                                     # they come for whoever works out there
+        notes.append(f"a field for other drinks waits: {birds[0].get('name') or 'an agitated flier'} is about")
         return
     proposals.append(Proposal("farms_field", a, f"{n} citizens are upset at drinking the same booze and the seeds of "
                               "brewable surface crops have too few plots where they grow: a field of "

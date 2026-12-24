@@ -631,6 +631,13 @@ local function reasons(N, gates, radius)
             end
         end)
     end
+    for _, b in ipairs(df.global.world.buildings.all) do      -- (0.109.1) a field with a crop set this season
+        pcall(function()
+            if b:getType() == df.building_type.FarmPlot and b.plant_id[df.global.cur_year_tick // 100800] >= 0 then
+                add(b.x1, b.y1, b.x2, b.y2, b.z)
+            end
+        end)
+    end
     pcall(function()
         for _, job in utils.listpairs(df.global.world.jobs.list) do
             if #out >= 40 then break end

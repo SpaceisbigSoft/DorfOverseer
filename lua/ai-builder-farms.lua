@@ -50,13 +50,16 @@ function find_farm_spots(want, reserved, outside)
     end
 
     -- (0.109.1) under the sky only where a seed in store grows (ai-feat-farms surface_grows)
-    local okg, surface_ok = pcall(function() return outside and reqscript('ai-feat-farms').surface_grows(seed_stock()) or nil end)
+    local okg, surface_ok = pcall(function() return outside and reqscript('ai-feat-farms').surface_grows(seed_stock(), SURFACE_ONLY) or nil end)
     if not okg then surface_ok = nil end
+    local okn, near_gate = pcall(function() return outside and reqscript('ai-feat-farms').near_gate() or nil end)
+    if not okn then near_gate = nil end
+    local near_only = false
     local good_cache, used = {}, {}
     local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
     local function good(x, y, z)
         local k = key(x, y, z)
-        if used[k] then return false end
+        if used[k] or near_only and not near_gate(x, y, z) then return false end
         local v = good_cache[k]
         if v ~= nil then return v end
         if not floor_material(x, y, z) then
@@ -95,8 +98,10 @@ function find_farm_spots(want, reserved, outside)
 
     local spots, total, cut = {}, 0, false
     local deadline
-    for pass = outside and SURFACE_ONLY and 2 or 1, outside and 2 or 1 do
-    PASS_OUTSIDE = pass == 2
+    -- (0.109.1) under the sky near a gate first (near_gate), anywhere after
+    for _, pass in ipairs({not (outside and SURFACE_ONLY) and 1 or 0, outside and near_gate and 2 or 0, outside and 3 or 0}) do
+    if pass > 0 then
+    PASS_OUTSIDE, near_only = pass > 1, pass == 2
     good_cache = {}
     -- (0.99.7) each pass gets its own time, and the outdoor pass searches
     -- the surface's levels, not only those most dwarves stand on (region2:
@@ -152,6 +157,7 @@ function find_farm_spots(want, reserved, outside)
                 end
             end
         end
+    end
     end
     end
     PASS_OUTSIDE = false
