@@ -549,6 +549,39 @@ own rule of thumb: a cow about 38, a horse 33, a llama 16, a sheep or goat 6.
 - Nowhere: Needs you, with the reason. The Rules tab's "Put grazing animals
   in a pasture" switch turns all of this off.
 
+## The trade depot inside (0.109)
+
+Most forts move their depot behind a gate (`brain/planner_depot.py`,
+`lua/ai-feat-depot.lua`; switch `depot_on`, place `depot_where` auto, inside or
+outside). The first depot still goes up outside in the first summer. From 20
+dwarves, in quiet times, one step a call:
+
+1. **Road and hall.** The deep depot's search (`ai-builder-deepdepot`): a
+   3-wide way to the map's edge, ramps down 1-3 levels, a 9x9 hall; and rock
+   for a passage from the hall to the fort, or no road is dug.
+2. **Gate.** A raising bridge 3 wide across the road before the hall, its lever
+   where the dwarves are, linked. Lowered, wagons roll over it.
+3. **Raised once**, with nobody in the hall, no caravan and no danger near. Not
+   seen to rise: nothing more is dug.
+4. **Passage and door**, behind the raised bridge: the hall joins the fort. The
+   passage never touches the road before the gate.
+5. **Scan.** The gates must list the road as an entrance that this bridge
+   closes; only then is it lowered. From here every gate, siege, alarm and
+   werebeast rule works it as any entrance, and it is the fort's second way to
+   the surface (that rule waits while it is dug, 84 days at most).
+6. **The depot outside goes** once the wagons are proven (the game's
+   `accessible`, a wagon that unloaded, or our wagon check clear for 28 days)
+   and no caravan is about.
+
+In an alarm the bridge goes up when any gate would. Merchants in the hall wait
+it out there; those outside go home. A caravan's wagon on the bridge holds the
+raise for a look, but not with an enemy within 12 tiles. Traps go in the passage
+only. If the bridge is lost the passage's door is the gate until it is rebuilt.
+
+It stays outside for an open merchant fort (Trade and Outsiders 60+,
+Fortification and Caution under 40) and a hidden hold, unless the charter's
+danger is `hides` or `holds`.
+
 ## Not yet
 
 - Grand design above ground: towers, second storeys, surface houses, a walled

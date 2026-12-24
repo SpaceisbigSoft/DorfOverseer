@@ -19,7 +19,7 @@ MODES = {"advisor": "Advisor", "copilot": "Co-pilot", "autopilot": "Autopilot"}
 # What the co-pilot asks you about first (in the game's on-screen panel).
 BIG_MOVES = {"start_project", "cancel_project", "cancel_work_order", "squad_fill", "import_orders",
              "build_gate_doors", "fortify_entrance", "expel_dwarf", "place_well", "link_lever", "place_traps",
-             "remove_workshops", "deep_depot",      # (0.105.23) a wagon road and a hall dug
+             "remove_workshops", "deep_depot", "inner_depot",      # (0.105.23) a wagon road and a hall dug
              "cut_entrance",                     # (0.105.0) hatches across the fort's stairs: asked first
              "build_gatehouse",                  # (0.105.23) walls and a drawbridge on the surface
              "place_hall", "build_wings",        # (0.105.30) a hall above ground; wall arms at the gatehouse

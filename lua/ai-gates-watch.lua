@@ -214,9 +214,14 @@ end
 --   unknown a unit standing within NEAR_BOX (one level), not hostile, whose isCitizen can't be read
 --           and whose civ isn't the fort's (fix3: never a danger or invader)
 BRIDGE_PATH_STEPS = 3
+-- (0.109) of a caravan: a merchant, its guard, pack animal or wagon
+function trader_unit(u)
+    local ok, yes = pcall(function() return u.flags1.merchant end)
+    return ok and yes == true
+end
 local NEAR_BOX = BRIDGE_PATH_STEPS + 1     -- tiles: past this no step or ring tile can touch the bridge
 function bridge_watch(b)
-    local w = {on = false, near = false, enemy = false, unknown = false, blind = false}
+    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false}
     -- (fix2) the fort's civ unread: own by isCitizen alone; the units list
     -- unread: blind (nothing seen: bridge_hold doesn't hold, as before item2)
     local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
@@ -275,6 +280,8 @@ function bridge_watch(b)
                                 end)
                             end
                         end
+                    elseif dz == 0 and d == 0 and trader_unit(u) then
+                        w.merchant = true              -- (0.109) a merchant, a pack animal or a wagon on it
                     elseif not okc and dz <= 1 and d <= NEAR_BOX then
                         w.unknown = true               -- at the bridge, not hostile, who it is unread
                     end
@@ -307,12 +314,16 @@ end
 --     hold it (a siege gate must still close)
 --   else one of the fort's own near, or a unit read standing at the bridge
 --     whose other fields can't be read: waits
+--   (0.109) one of a caravan's on it: waits, but not with an enemy within IMMINENT
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
 function bridge_hold(b, close)
     local w = bridge_watch(b)
     if w.on then return true, 'own on it' end
     if not w.blind and not (close and w.enemy) then
         if w.near then return true, 'own near' end
+        -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
+        -- never with an enemy near (the fort first; those outside go home)
+        if w.merchant then return true, 'merchants on it' end
         if w.unknown then return true, "can't tell" end
     end
     if not close and bridge_occupied(b) then return true, 'occupied' end

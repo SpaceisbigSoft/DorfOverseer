@@ -292,6 +292,16 @@ local function deep_check_cached(d)
     return res
 end
 
+-- (0.109) Is the inside depot's own drawbridge up (or going up)? nil: none there, or not read.
+function deep_gate_up(d)
+    local ok, up = pcall(function()
+        local b = dfhack.buildings.findAtTile(xyz2pos(d.gate.x, d.gate.y, d.gate.z))
+        return b.gate_flags.raised or b.gate_flags.raising
+    end)
+    if ok then return up == true end
+    return nil
+end
+
 -- The report's view, once begun: {stage, x, y, elevation, levels, road,
 -- tiles_left, stalled, depot = none|building|built, wagon_access, why}.
 -- (0.105.30) built and the wagons not known to get there: dfhack_wagon_access
@@ -317,13 +327,15 @@ function deep_depot_status()
             local built = depot_built(b)
             out.depot = built == false and 'building' or 'built'
             if built ~= false then out.wagon_access = depot_wagon_access(b) end
-            if built ~= false and out.wagon_access ~= true then
+            -- (0.109) its own gate up (a siege, or while the passage is dug): nothing to clear on the road
+            if d.gate then out.gate_up = deep_gate_up(d) or nil end
+            if built ~= false and out.wagon_access ~= true and not out.gate_up then
                 out.dfhack_wagon_access = dfhack_wagon_access()
                 if out.dfhack_wagon_access ~= true then
                     local chk = deep_check_cached(d)
                     out.wagon_check = chk.state
                     out.wagon_block = block_report(chk.block)
-                    if chk.opens then
+                    if chk.opens and not d.joined then      -- (0.109: joined on purpose, behind its gate)
                         out.opens_fort = {x = chk.opens.x, y = chk.opens.y, elevation = ez(chk.opens.z)}
                     end
                 end
@@ -333,10 +345,14 @@ function deep_depot_status()
     return out
 end
 
--- One step of the underground depot (see above).
-function place_deep_depot(dry_run)
+-- One step of the underground depot (see above). (0.109) opts, from ai-feat-depot:
+-- inside = true: the depot of a fort that has one outside already (it goes once this
+-- one is proven); accept: find_deep_depot's.
+function place_deep_depot(dry_run, opts)
     OFFSET = elevation_offset()
+    opts = opts or {}
     local d = deep_depot_data()
+    local beside = opts.inside == true or (d ~= nil and d.inside == true)
     if d and d.stage == 'no_road' then
         local now = deep_now()
         if not (now and d.tick and now - d.tick >= DEEP_DEPOT_RETRY_TICKS) then
@@ -346,10 +362,10 @@ function place_deep_depot(dry_run)
         d = nil
     end
     if not d then
-        if any_depot() then
+        if any_depot() and not beside then
             return {ok = false, rejected = true, error = 'a trade depot already stands'}
         end
-        local plan, why = find_deep_depot(level_areas())
+        local plan, why = find_deep_depot(level_areas(), opts.accept)
         if not plan then
             if not dry_run then save_deep_depot({stage = 'no_road', why = why, tick = deep_now()}) end
             return {ok = false, rejected = true, no_road = true, error = why, dry_run = dry_run or nil}
@@ -377,7 +393,7 @@ function place_deep_depot(dry_run)
         for _, z in ipairs(zs) do pcall(quickfort_apply, 'dig', by_z[z], z, 0, 0) end
         save_deep_depot({stage = 'digging', tiles = plan.tiles, depot = plan.depot, hall = plan.hall,
                          levels = plan.levels, road = plan.road, start = plan.start,
-                         dir = {plan.dir[1], plan.dir[2]}})
+                         dir = {plan.dir[1], plan.dir[2]}, inside = opts.inside == true or nil})
         return out
     end
     if d.stage == 'digging' then
@@ -408,7 +424,7 @@ function place_deep_depot(dry_run)
                      error = 'the underground trade depot is placed'}
         -- (0.105.30) built, and the game doesn't say the wagons get there:
         -- the first thing in their way, cleared when the AI can
-        if built == false or acc == true then return out end
+        if built == false or acc == true or (d.gate and deep_gate_up(d)) then return out end
         out.dfhack_wagon_access = dfhack_wagon_access()
         if out.dfhack_wagon_access == true then return out end
         local okc, chk = pcall(deep_wagon_check, d)
@@ -441,7 +457,7 @@ function place_deep_depot(dry_run)
         end
         return out
     end
-    if any_depot() then return {ok = false, rejected = true, error = 'a trade depot already stands'} end
+    if any_depot() and not beside then return {ok = false, rejected = true, error = 'a trade depot already stands'} end
     local c = d.depot
     local good, failed = qf_try('build', {{x = 0, y = 0, text = 'D'}}, c.z, c.x, c.y, dry_run)
     if failed == 'dry' then

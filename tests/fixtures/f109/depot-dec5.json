@@ -1,0 +1,116 @@
+{
+ "DF-AI": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 100
+ },
+ "DF-AI-B": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 91
+ },
+ "DF-AI-C": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 100
+ },
+ "DF-AI-D": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 99
+ },
+ "DF-AI-E": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 98
+ },
+ "DF-AI-F": {
+  "traits": {
+   "caution": 60,
+   "deference": 40,
+   "engineering": 60,
+   "fortification": 120,
+   "grandeur": -40,
+   "justice": 80,
+   "militarism": 150,
+   "mining": 40,
+   "outsiders": -80,
+   "piety": -30,
+   "spacing": -60,
+   "welfare": -40
+  },
+  "depot": true,
+  "deep_depot": null,
+  "citizens": 99
+ }
+}

@@ -482,3 +482,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.105.98 item7: the `threats` section's cost (live 23 Nov 22:12, C and F)
 - **All, state.json**: `threats._ms.openings` well under its old 170 ms (C) and 157 ms (F) (31-59 in A, B, D, E); `perf.sections.threats` down by about as much. `threats.openings.cost` = `{project_reads: 1, doors_checked: N}` (N: the cavern well doors and hatches on record).
 - **Same rows**: `threats.openings.list` the same openings with the same `lockable`, `well_blocked`, `seal_skip` and `sealed` as before (compare one report before and after); `entrances` scan unchanged (the cavern wells' shaft hatches still not taken for entrance hatches).
+
+## 0.109: the trade depot inside, behind its own gate
+- **State.** state.json `inner_depot`: `step` goes plan, dig, bridge, lever, link, raise, passage, door, scan, lower, move, done; `why` names a wait. The journal has a line (`inner_depot`) at each change.
+- **The road is a gate.** After `scan`, `entrances.entrances[]` has one with `deep_road: true`, `sealed: true` and a bridge as its equipment.
+- **Wagons.** `buildings.deep_depot.wagon_access` true, or `inner_depot.proven_by` "a wagon unloaded there" (wagons come only to a fort with a baron or higher). "our wagon check" is only our word: look whether wagons really come.
+- **An alarm with a caravan in.** `inner_depot.gate_up` true with `merchants_in` above 0; the bridge down again after, and the caravan leaves.
