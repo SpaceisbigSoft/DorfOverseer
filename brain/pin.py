@@ -88,7 +88,7 @@ def take(started: float, at_title: bool = False, log=None) -> dict | None:
     try:
         PIN_FILE.parent.mkdir(parents=True, exist_ok=True)
         from dfhack import write_atomic
-        write_atomic(PIN_FILE, json.dumps(p))
+        write_atomic(PIN_FILE, json.dumps(p), sure=True)
     except OSError:
         return None
     if log:

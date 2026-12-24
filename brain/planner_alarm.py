@@ -267,6 +267,8 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
     age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
+    if age_t is not None and age_t < 0:
+        return ""                                   # (0.109) an older save: that lowering hasn't happened
     least_t, least_s = _c(cfg, "alarm_rehold_ticks"), hold_s(_c(cfg, "alarm_rehold_s"), s, days=10)
     if age_s is not None and age_s >= 0:
         left = least_s.left_since(off_s, now_s, age_t)      # (0.107.4) by the days that passed, whatever the speed since
@@ -584,7 +586,7 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
     if memory is None or not ids:
         return ""
     capped = _gov(memory).get("reach_capped")
-    if not _int(capped):
+    if not _int(capped) or (_int(abs_tick(s)) and abs_tick(s) < capped):      # (0.109) (or an older save)
         return ""
     if siege_party(s, cfg, ids) and not _gov(memory).get("reach_capped_siege"):
         return ""

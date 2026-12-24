@@ -685,11 +685,17 @@ end
 -- miners take the nearest of one priority, so thirteen vaults of 2 tiles each stood undug
 -- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
 -- walled in after four). The ids put back; the brain raises them again later.
-function others_wait(vaults)
-    for _, v in pairs(vaults) do
-        if v.phase == 'dig' then return reqscript('ai-builder').yield_dig(2) end
+function others_wait(n)
+    return n > 0 and reqscript('ai-builder').yield_dig(2) or {}
+end
+
+-- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1
+function renew_dig(v)
+    local at = {}
+    for _, p in ipairs({v.door, v}) do
+        if shape_at(p.x, p.y, v.z) == 'WALL' then at[p.x .. ',' .. p.y .. ',' .. v.z] = 'd' end
     end
-    return {}
+    return reqscript('ai-builder').renew_dig_at(at, 1)
 end
 
 function side_dig(site, dry_run)

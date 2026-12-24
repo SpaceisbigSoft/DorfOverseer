@@ -73,7 +73,7 @@ function under_tree(x, y, z)
         local m = info.material
         if m == 'TREE' or m == 'ROOT' or m == 'PLANT' then return true end
         local shape = info.shape
-        if shape ~= 'EMPTY' and shape ~= 'NONE' then return false end      -- a roof or rock: not a tree's shade
+        if shape ~= 'EMPTY' and shape ~= 'NONE' and shape ~= 'RAMP_TOP' then return false end      -- a roof or rock: not a tree's shade
     end
     return false
 end
