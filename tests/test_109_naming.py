@@ -44,7 +44,8 @@ env.df = {building = {find = function(id) return W.bld[id] end}, building_type =
 env.dfhack = {utf2df = utf2df, df2utf = df2utf,
               military = {getSquadName = function(id) return W.squads[id].alias end},
               world = {getCurrentSite = function()
-                  return {buildings = {{id = 3, getContents = function() return {building_ids = {1, 2}} end}}} end}}
+                  return {buildings = {{id = 3, getContents = function() return {building_ids = {1, 2}} end},
+                                       {id = 8, getContents = function() return nil end}}} end}}
 env.reqscript = function(n)
     if n == 'ai-util' then
         return {fort_entity = function() return W.fort end,
@@ -128,6 +129,8 @@ def _():
     r = g.act("name_hall", location_id=3, name="Feast Hall")
     assert r["ok"] and (g.W.bld[1].name, g.W.bld[2].name) == ("Feast Hall", "Feast Hall"), r
     assert g.act("name_hall", location_id=4, name="Feast Hall")["rejected"]
+    # a building of the site that is no location holds no contents: refused, no Lua error
+    assert g.act("name_hall", location_id=8, name="Feast Hall")["rejected"]
 
 
 @test("name_squad: the alias of a squad of this fort; the player's stays; dry run writes nothing")

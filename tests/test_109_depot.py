@@ -413,6 +413,41 @@ def _():
             assert P.env.look_at(B.deep_depot_data().gate).built, (at, what)
 
 
+@test("the last tile's dig job is taken off once: a freed job is not reached for again while the game stands paused")
+def _():
+    lua, B, W, P = world()
+    until("open")
+    act()                                               # the last tile is marked
+    src = (ROOT / "lua/ai-builder.lua").read_text(encoding="utf-8")
+    body = src[src.index("local JOB_TILES = {"):src.index("function map_size()")]
+    lose(P, lua, "down")
+    kept = B.job_tiles
+    try:
+        got = lua.eval("""function(P, B, body)
+          local env = setmetatable({}, {__index = _G})
+          assert(load(body, 'job_tiles', 't', env))()      -- (the builder's own, not the harness's)
+          B.job_tiles = env.job_tiles
+          local p = B.deep_depot_data().passage[1]
+          local freed, bad = {}, 0
+          local job = {pos = {x = p.x, y = p.y, z = p.z}, job_type = 1}
+          df.global.world.jobs = {list = {next = {item = job}}}
+          dfhack.job = dfhack.job or {}
+          dfhack.job.removeJob = function(j)               -- (deletes the job, as Job::removeJob does)
+            if freed[j] then bad = bad + 1 end
+            freed[j] = true
+            df.global.world.jobs.list.next = nil
+          end
+          env.job_tiles()                                  -- (read earlier in the same moment)
+          P.env.guard(); P.env.guard()
+          local left = next(B.job_tiles()) ~= nil
+          return {n = freed[job] and 1 or 0, bad = bad, left = left}
+        end""")(P, B, body)
+        assert (got.n, got.bad, got.left) == (1, 0, False), back(got)
+    finally:
+        B.job_tiles = kept
+        lua.execute("df.global.world.jobs = nil")
+
+
 @test("at an alarm the passage's door is locked at once, while a dwarf walks to the lever; not on a dwarf in the hall")
 def _():
     lua, B, W, P = world()

@@ -97,7 +97,8 @@ local function zones_of(location_id)
     for _, loc in ipairs(site and site.buildings or {}) do
         if loc.id == location_id then
             local out = {}
-            for _, id in ipairs(loc:getContents().building_ids) do table.insert(out, id) end
+            local c = loc:getContents()              -- (nil for a building of the site that is no location)
+            for _, id in ipairs(c and c.building_ids or {}) do table.insert(out, id) end
             return out
         end
     end
