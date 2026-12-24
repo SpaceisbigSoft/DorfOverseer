@@ -12,7 +12,7 @@
 --                              so many rounds of each had a taker. busy: his other labours are left to him
 --   irritation  {jump = true}  plotinfo.outdoor_irritation read every 5 ticks beside each tree felled, plant
 --                              gathered and fish caught; last of all over the new year (the date set to its eve)
---   birds       {count = 6, race}   the map's own threats taken off first (told in `removed`), then agitated giant birds set down 30-90 tiles from the depot; every 10 ticks: the
+--   birds       {count = 6, race}   the map's own threats taken off first (told in `removed`), then agitated giant birds set down 30-60 tiles from the citizens outside; every 10 ticks: the
 --                              alarm, the squads ordered on them, each new wound, who gave it, the bird in the air or not
 --   leash       {}             nothing staged: every 100 ticks who works outside the leash's burrow, digging, hauling
 -- facts(): what was measured so far (the bench asks with every look).
@@ -487,6 +487,16 @@ end
 
 -- --- birds ---------------------------------------------------------------------------
 
+-- an agitated bird (or bat) of the map's own: one more of the danger, not another
+local FLIES = {}
+local function flier(u)
+    local k = u.race .. '/' .. u.caste
+    if FLIES[k] == nil then
+        FLIES[k] = try(function() return df.global.world.raws.creatures.all[u.race].caste[u.caste].flags.FLIER end) == true
+    end
+    return FLIES[k]
+end
+
 local function flying_race(id)
     for _, c in ipairs(df.global.world.raws.creatures.all) do
         if c.creature_id == id then
@@ -506,7 +516,7 @@ local function in_air(u)
 end
 
 CLEAR_TRIES = 3          -- birds: so often the map's own threats are taken off; wild animals still there then don't stop it
-QUIET_WAIT = 2 * 1200    -- ... and so long, at most, the alarm is waited down and people out
+QUIET_WAIT = 2 * 1200    -- ... and so long, at most, the alarm is waited down
 READY = READY or nil     -- {frame, tries, removed} from the first asking on
 
 -- Those on the map now who would be taken for the staged danger, or for a second one: {unit, wild}. Not the hidden,
@@ -537,7 +547,12 @@ local function made_ready()
     local d
     for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do d = b break end
     if not d then return nil, 'no trade depot to aim at' end
-    READY = READY or {frame = frame(), tries = 0, removed = {}, told = {}}
+    if not READY then
+        READY = {frame = frame(), tries = 0, removed = {}, told = {}, anger = df.global.plotinfo.outdoor_irritation}
+        -- An angry country sends the next flock as soon as one is gone (24 Dec: cardinals for the raven, deer for
+        -- the falcon): the counter, on this copy, back to nothing before any is taken off
+        df.global.plotinfo.outdoor_irritation = 0
+    end
     local list, below = threats(group({x = d.centerx, y = d.centery, z = d.z}))
     READY.below, READY.left = #below, nil
     if #list > 0 then
@@ -568,32 +583,85 @@ local function weapon_kind(u)
     return not st.held and 'none' or st.ranged and st.bolts > 0 and 'ranged' or st.ranged and 'ranged, no bolts' or 'melee'
 end
 
+OUT_MIN = 5                      -- birds: so many civilians outside
+COME_NEAR, COME_FAR = 30, 60     -- ... set down so far from the nearest of those outside; the danger's own marks too
+LOOK_ROW = 100                   -- ... ticks between two rows of `looks`
+
+local function gap(p, q) return math.max(apart(p, q), math.abs(p.z - q.z)) end
+
+local function people_out()
+    local out = {}
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
+        if f and f.outside then table.insert(out, u) end
+    end
+    return out
+end
+
+-- Open ground COME_NEAR..COME_FAR tiles from the nearest of these, by the one with the most of them round him
+local function by_the_people(outs)
+    local SP, L = reqscript('ai-spawn'), try(reqscript, 'ai-last-seen')
+    local rows = {}
+    for i, u in ipairs(outs) do
+        local n = 0
+        for _, o in ipairs(outs) do if gap(u.pos, o.pos) <= COME_NEAR then n = n + 1 end end
+        table.insert(rows, {u = u, n = n, i = i})
+    end
+    table.sort(rows, function(x, y) return x.n > y.n or x.n == y.n and x.i < y.i end)
+    for k = 1, math.min(#rows, 5) do
+        local at0 = rows[k].u.pos
+        for _, r in ipairs({35, 40, 45, 50, 55}) do
+            for dx = -r, r, 5 do
+                for dy = -r, r, (math.abs(dx) == r) and 5 or 2 * r do
+                    local x, y = at0.x + dx, at0.y + dy
+                    if not L or (try(L.edge_distance, x, y) or 0) >= 10 then
+                        for h = 0, 20 do
+                            local p = {x = x, y = y, z = at0.z + (h % 2 == 0 and h // 2 or -(h + 1) // 2)}
+                            if SP.standable(p.x, p.y, p.z, true) then
+                                local near
+                                for _, o in ipairs(outs) do local g = gap(p, o.pos) if not near or g < near then near = g end end
+                                if near >= COME_NEAR and near <= COME_FAR then p.away = near return p end
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- the squads under an order, each with what it names: '189 kill:25004,25005; 204 move:90,240,173'
+local function posts()
+    local M, out = reqscript('ai-military'), {}
+    for _, sid in ipairs(U.fort_entity().squads) do
+        for _, o in ipairs(try(function() return df.squad.find(sid).orders end) or {}) do
+            table.insert(out, sid .. ' ' .. (try(M.order_sig, o) or 'another order'):sub(1, 60))
+        end
+    end
+    return #out, table.concat(out, '; '):sub(1, 400)
+end
+
 local function birds(a, dry)
     local n = math.tointeger(tonumber(a.count or 6))
     if not n or n < 1 or n > 10 then return reject('birds: count 1-10') end
     local race
     for _, id in ipairs(a.race and {a.race} or BIRDS) do if flying_race(id) then race = id break end end
     if not race then return {ok = false, error = 'no such giant bird that flies in this world\'s raws'} end
-    local pos, why = reqscript('ai-feat-scenario').surface_spot()
-    if not pos then return reject(why) end
     if not dry then
         local ready, not_yet = made_ready()
         if not ready then return reject(not_yet) end
     end
+    local outs = people_out()
     local out = 0
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        local f = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
-        if u.military.squad_id == -1 and f and f.outside then out = out + 1 end
-    end
+    for _, u in ipairs(outs) do if u.military.squad_id == -1 then out = out + 1 end end
+    local pos = out > 0 and by_the_people(outs) or nil
     if dry then return {ok = true, dry_run = true, race = race, spot = pos, outside = out} end
     -- (the raven's alarm of 24 Dec has to go down first: with it up nobody is out, and none can go up)
     local up = df.global.plotinfo.alerts.civ_alert_idx ~= 0
-    if (up or out < 3) and frame() - READY.frame < QUIET_WAIT then
-        return reject(up and 'the alarm is still up' or ('only %d civilians are outside'):format(out))
-    end
-    -- an angry country sends birds of its own into the test: the counter, on this copy, back to nothing
-    local anger = df.global.plotinfo.outdoor_irritation
-    df.global.plotinfo.outdoor_irritation = 0
+    if up and frame() - READY.frame < QUIET_WAIT then return reject('the alarm is still up') end
+    if out < OUT_MIN then return reject(('only %d civilians are outside'):format(out)) end
+    if not pos then return reject(('no open ground %d-%d tiles from those outside'):format(COME_NEAR, COME_FAR)) end
     local ids, whyn = reqscript('ai-spawn').spawn_units{race = race, count = n, pos = pos, spread = 3, civ_id = -1, flags = {}}
     local good = {}
     for _, id in ipairs(ids or {}) do
@@ -612,7 +680,8 @@ local function birds(a, dry)
     end
     local run = begin('birds')
     run.race, run.outside, run.alarm, run.squads, run.wounds, run.birds = race, out, {}, {}, {}, {}
-    run.removed, run.not_removed, run.below, run.irritation_was, run.alarm_was_up = READY.removed, READY.left, READY.below, anger, up
+    run.removed, run.not_removed, run.below, run.irritation_was, run.alarm_was_up = READY.removed, READY.left, READY.below, READY.anger, up
+    run.away, run.looks, run.guests, run.flock = pos.away, {}, {}, {}
     run.closest, run.bitten, run.goals = nil, {}, {}
     run.up, run.ticks, run.hits = 0, 0, {melee_air = 0, melee_ground = 0, ranged_air = 0, ranged_ground = 0, other = 0}
     local seen, air, was, last, look = {}, {}, nil, frame(), 0
@@ -620,12 +689,30 @@ local function birds(a, dry)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         for _, w in ipairs(u.body.wounds or {}) do old_wounds[u.id .. '/' .. w.id] = true end
     end
-    for _, id in ipairs(good) do seen[id], run.birds[tostring(id)] = {}, 'about' end
+    for _, id in ipairs(good) do
+        seen[id], run.birds[tostring(id)] = {}, 'about'
+        table.insert(run.flock, id)
+    end
+    local crew, known, said, rowed = {}, {}, nil, 0
+    for _, u in ipairs(dfhack.units.getCitizens(true, true)) do table.insert(crew, u.id) end
     every(10, run, function()
         local step = frame() - last
         last = frame()
         run.ticks, look = run.ticks + step, look + 1
-        local people = look % 5 == 0 and dfhack.units.getCitizens(true) or {}
+        local whole = look % 5 == 0
+        local people, outs = whole and dfhack.units.getCitizens(true) or {}, whole and people_out() or {}
+        for _, u in ipairs(whole and df.global.world.units.active or {}) do      -- the country's own, come meanwhile
+            if not known[u.id] and not seen[u.id] and dfhack.units.isAgitated(u) and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
+                known[u.id] = true
+                local f = flier(u)
+                if #run.guests < 40 then
+                    table.insert(run.guests, {id = u.id, bird = f, ticks = since(run),
+                                              name = (tostring(dfhack.units.getReadableName(u)):gsub('[\128-\255]+', '?'))})
+                end
+                if f and #run.flock < 40 then seen[u.id], run.birds[tostring(u.id)] = {}, 'about' table.insert(run.flock, u.id) end
+            end
+        end
+        local nearest, within = nil, 0
         for _, c in ipairs(people) do            -- does a bird go for anybody at all?
             for _, w in ipairs(c.body.wounds or {}) do
                 local k = c.id .. '/' .. w.id
@@ -636,7 +723,7 @@ local function birds(a, dry)
             end
         end
         local alive, shown = 0, 0
-        for _, id in ipairs(good) do
+        for _, id in ipairs(run.flock) do
             local u = df.unit.find(id)
             local dead = u and dfhack.units.isDead(u)
             local here = u and not dead and dfhack.units.isActive(u)
@@ -646,12 +733,14 @@ local function birds(a, dry)
                 if not dfhack.units.isHidden(u) then shown = shown + 1 end
                 -- (it never turns home by itself within the test: the game's countdown to leaving kept up)
                 pcall(function() if u.animal.leave_countdown < 20000 then u.animal.leave_countdown = 99999 end end)
-                if look % 5 == 0 then
+                if whole then
                     local goal = tostring(df.unit_path_goal[u.path.goal])
                     run.goals[goal] = (run.goals[goal] or 0) + 1
-                    for _, c in ipairs(people) do
-                        local gap = math.max(apart(u.pos, c.pos), math.abs(u.pos.z - c.pos.z))
-                        if not run.closest or gap < run.closest then run.closest = gap end
+                    local d
+                    for _, c in ipairs(outs) do d = math.min(d or 9999, gap(u.pos, c.pos)) end
+                    if d then
+                        nearest = math.min(nearest or 9999, d)
+                        if d <= COME_FAR and not dfhack.units.isHidden(u) then within = within + 1 end
                     end
                 end
             end
@@ -672,11 +761,33 @@ local function birds(a, dry)
             if u then air[id] = fly end
             run.birds[tostring(id)] = here and 'about' or dead and 'dead' or run.birds[tostring(id)] == 'dead' and 'dead' or 'gone'
         end
+        if whole then
+            run.near, run.within = nearest, within
+            if nearest then run.closest = math.min(run.closest or 9999, nearest) end
+            -- (the clock of the alarm: by then the fort has something to answer)
+            if not run.danger and (nearest and nearest <= COME_NEAR or #run.bitten > 0 or within >= 3) then
+                run.danger, run.danger_tick = since(run), now()
+                run.danger_why = nearest and nearest <= COME_NEAR and 'one within 30' or #run.bitten > 0 and 'a bite' or 'three within 60'
+            end
+        end
         run.alive, run.shown, run.last_alive = alive, shown, alive > 0 and since(run) or run.last_alive
         local on = df.global.plotinfo.alerts.civ_alert_idx ~= 0
         if on then run.up = run.up + step end
-        if on ~= was then add(run.alarm, {ticks = since(run), on = on, alive = alive, shown = shown}) end
+        if on ~= was then add(run.alarm, {ticks = since(run), on = on, alive = alive, shown = shown, near = run.near}) end
         was = on
+        if since(run) - rowed >= LOOK_ROW and #run.looks < 120 then
+            rowed = since(run)
+            local lost = 0
+            for _, id in ipairs(crew) do
+                local c = df.unit.find(id)
+                if c and dfhack.units.isDead(c) then lost = lost + 1 end
+            end
+            local nd = try(function() return U.site_get(reqscript('ai-near-gates').STATE_KEY, {}) end) or {}
+            local n_out, text = posts()
+            table.insert(run.looks, {t = rowed, near = run.near, within = run.within, alive = alive, alarm = on, burrow = nd.on == true,
+                                     radius = nd.on == true and nd.radius or nil, squads = n_out, posts = text ~= said and text or nil, dead = lost})
+            said = text
+        end
         for _, sid in ipairs(U.fort_entity().squads) do
             local sq, hit = df.squad.find(sid), false
             for _, o in ipairs(sq and sq.orders or {}) do

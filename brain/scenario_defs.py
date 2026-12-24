@@ -504,6 +504,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     if evidence.get("ruler"):
         tr.more.ruler = evidence["ruler"]
     SF.from_evidence(tr.more, evidence)
+    SO.from_evidence(tr, evidence)
     if tr.rule["kind"] not in ("quiet", "grow", *SRU.KINDS, *SF.KINDS) and not tr.staged and not tr.staged_reply.get("what"):
         return "void", ["the danger was not placed"]
     # a danger of the game's own is told before the deaths it may have caused
