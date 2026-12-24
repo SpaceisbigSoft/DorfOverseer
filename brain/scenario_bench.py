@@ -85,6 +85,7 @@ BLIND_S = 240              # no facts for this long: no evidence
 STOP_S = 90                # the keeper stops by itself within this
 CLOSE_S = 120
 PHASE_DAYS = 28            # a moon: the longest wait for its phase
+RUN_CONFIG = "scenario-config.json"
 STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried again this long
 
 
@@ -388,6 +389,8 @@ class Slot:
     def start_ai(self) -> None:
         self.ruler_settings()
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        if SCENARIOS[self.scenario].get("config"):            # (0.109) for this run's overseer alone (_overseer)
+            write_json(self.rundir / RUN_CONFIG, SCENARIOS[self.scenario]["config"])
         self.console = (self.rundir / "keeper-console.txt").open("w", encoding="utf-8")
         self.keeper = subprocess.Popen([sys.executable, "-u", str(THIS), "_keeper"], cwd=str(ROOT),
                                        stdin=subprocess.DEVNULL, stdout=self.console, stderr=subprocess.STDOUT,
@@ -538,6 +541,14 @@ class Play:
                 if "day" in when:
                     if gone >= when["day"]:
                         return f
+                elif "ready" in when:                # (0.109) what the AI has to build first
+                    d = f.get(when["ready"])
+                    d = d if isinstance(d, dict) else {}
+                    if d.get("state") == "ready":
+                        return f
+                    if gone > when["days"]:
+                        told = [str(d[k]) for k in ("state", "stage", "why", "wait") if d.get(k)] or ["not read"]
+                        raise Void(f"the {when['ready']} was not ready in {when['days']} days ({', '.join(told)}): nothing was tested")
                 else:
                     ph, (a, b) = f.get("phase"), when["phase"]
                     if isinstance(ph, int) and a <= ph <= b:
@@ -904,7 +915,8 @@ def cmd_list(a) -> int:
     past = scenario_times.past(ROOT, getattr(a, "results", None))
     for n, sc in SCENARIOS.items():
         w = sc["when"]
-        when = f"day {w['day']}" if "day" in w else f"moon phase {w['phase'][0]}-{w['phase'][1]}"
+        when = f"day {w['day']}" if "day" in w else f"{w['ready']} ready" if "ready" in w \
+            else f"moon phase {w['phase'][0]}-{w['phase'][1]}"
         est, by = scenario_times.estimate(n, sc, None, past)
         print(f"{n:14} {when:18} {sc['days']:>3} days  ~{est:.0f} real min ({by})\n{'':14} {sc['about']}")
     return 0
@@ -1076,6 +1088,22 @@ def _keeper() -> int:
     return keeper.main([])
 
 
+def run_config(rundir, config: dict) -> dict:
+    """(0.109) The entry's `config`, written by start_ai into the run's own log folder, put into the
+    planner's settings in this process. A key the planner does not have is an error: the run would
+    test nothing. No file: nothing is changed."""
+    p = Path(rundir) / RUN_CONFIG if rundir else None
+    if p is None or not p.is_file():
+        return {}
+    d = json.loads(p.read_text(encoding="utf-8"))
+    bad = [k for k in d if k not in config]
+    if bad:
+        raise KeyError(f"no such planner setting: {', '.join(bad)}")
+    config.update(d)
+    say(f"This run's own settings: {d}")
+    return d
+
+
 def _overseer(argv: list[str]) -> int:
     """The real overseer, but the daily copy of the save is not made: the test
     copy has no place among the slot's backups. (0.109) First of all the run's own
@@ -1085,6 +1113,7 @@ def _overseer(argv: list[str]) -> int:
     import backup
     backup.maybe = lambda *a, **k: None
     import overseer
+    run_config(os.environ.get("DFAI_LOG_DIR"), overseer.PLANNER_CONFIG)
     sys.argv = ["overseer.py", *argv]
     return overseer.main()
 

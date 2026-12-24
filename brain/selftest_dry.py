@@ -606,6 +606,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "game_speed": lambda f: [{"cap": 300, "low": 100, "known": [f.unit]}, {"restore": True}],
     "drop": lambda f: [{"step": "build", "shaft": False, "bait": "animal"}, {"step": "arm"}, {"step": "keep"}],
     "drop_disarm": lambda f: {"why": "the self-test"},
+    "bait_room": lambda f: {},
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
     "gear_mode": lambda f: {"on": False},
