@@ -319,10 +319,16 @@ def _squad_matchup_filter(s: dict, memory, cfg: dict, proposals: list, notes: li
     # killed inside; sent only once it had changed back)
     from planner_military_weres import were_ids
     weres = were_ids(s)
+    from planner_alarm_held import judged
+    from planner_core import reachable_threats
+    reach = set(reachable_threats(s, _d(_d(s.get("settings")).get("traits")), cfg))
     drop, add = set(), []
     for key, ps in groups.items():
         if key & weres:
             continue
+        if judged(memory, key) and not set(key) & reach:
+            memory.matchup_judged = abs_tick(s)
+            continue                     # (0.109.1) the sortie's party, picked at its own higher bar
         rows = _target_rows(s, key)
         if not rows or any(t.get("great_danger") for t in rows):
             continue                     # a great danger: fight_or_hide's judgement, not this one

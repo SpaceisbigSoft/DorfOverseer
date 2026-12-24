@@ -258,6 +258,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     elif great and fight:
         notes.append(f"{len(great)} great danger(s) can reach the dwarves: the squads go ({verdict})")
     _fight_outcome(s, memory, cfg)
+    from planner_alarm_held import sortie_rule       # (0.109.1) clearly the stronger: at the ones held off outside
+    sortie_ids = sortie_rule(s, memory, cfg, proposals, notes) if not any_reach else set()
     # (0.104.140) after an attack, once all is clear: the enemies' corpses at
     # the gate rot away now (miasma, a necromancer's fuel), not at the year's end
     lt = int(getattr(memory, "last_threat_tick", 0) or 0)
@@ -272,7 +274,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     if not any_reach and not berserk_now:
         # (0.106 muster) only squads whose owner's end condition has come (brain/planner_squad_owner.py)
         from planner_squad_owner import recall_rule
-        recall_rule(s, memory, cfg, squads, proposals, notes)
+        recall_rule(s, memory, cfg, [q for q in squads if q.get("id") not in sortie_ids], proposals, notes)
 
     # Training: a squad with soldiers sitting off duty.
     routines = [r for r in _l(mil.get("routines")) if isinstance(r, str)]

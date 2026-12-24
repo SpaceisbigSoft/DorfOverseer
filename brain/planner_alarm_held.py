@@ -1,0 +1,315 @@
+"""(0.109.1 alarm) The alarm only where it protects someone.
+
+A game year through the real planner (tests/alarm_year.py): the caps on a long alarm
+(planner_alarm.reach_alarm_over, planner_war_hold.unfought) all ask for enemies that CAN reach
+the dwarves. Once the watcher has shut the gate behind the last one in, none can, and the same
+enemies "held off" kept the alarm up for as long as one stood on the map: 333 of 336 days for
+five that never came, nothing dug, nobody buried, no trade. Four rules, each its own switch:
+
+  * held: every enemy held off outside, all the citizens in, for `alarm_held_ticks`: the shut
+    gate protects them and the shelter adds nothing. The alarm comes down, the gates stay shut,
+    work goes on inside. Again within a month: twice, then four times as long first. It goes up
+    again for one that gets near or a new one (planner_alarm.reach_raise_held). Never with a
+    great danger, a flier, one that breaks buildings or breathes fire, one hidden, a siege
+    party (`reach_alarm_siege_days` at most) or a report that couldn't be read.
+  * sortie: the squads sent at them were called off when the gate shut. With the odds clearly
+    good (`alarm_sortie_ratio`; the owner's "fight back" is about even) they go on: the alarm
+    up, the gates opened for them (planner_gates_lockdown.sortie_out). `alarm_sortie_ticks` at
+    most, and the same enemies not again for `alarm_sortie_rest_ticks`.
+  * far: no work outside "while an enemy can reach the dwarves", however far: one that never
+    came within 60 tiles stopped it all year. With the alarm down and none within
+    `alarm_far_tiles` for `alarm_far_ticks` it goes on, till one is within `alarm_far_off_tiles`,
+    or a new one comes.
+  * lift: held off, the alarm down, and none within `reach_gate_clear_tiles` of a gate for
+    `alarm_lift_ticks` (longer after each time): the gates open again, armed as ever ("never
+    sealed in"). The alarm's cap did this only for enemies in reach.
+
+State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
+on, ids}, clear {since}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick, great_present, held_off_threats, reachable_threats
+from util import conf_get as _c, is_int as _int, is_num as _num
+
+HELD_CONFIG = {
+    "alarm_held_on": True,
+    "alarm_held_ticks": 2 * TICKS_PER_DAY,
+    "alarm_shut_out_ticks": 14 * TICKS_PER_DAY,     # up again for citizens shut out, no oftener than this
+    "alarm_sortie_on": True,
+    "alarm_sortie_ratio": 2.0,          # the squads with weapons in hand against all of them: they go...
+    "alarm_sortie_keep_ratio": 1.4,     # ...and go on down to this
+    "alarm_sortie_ticks": 6 * TICKS_PER_DAY,
+    "alarm_sortie_rest_ticks": 28 * TICKS_PER_DAY,
+    "alarm_far_on": True,
+    "alarm_far_tiles": 45,
+    "alarm_far_off_tiles": 35,
+    "alarm_far_ticks": 2 * TICKS_PER_DAY,
+    "alarm_lift_on": True,
+    "alarm_lift_ticks": 10 * TICKS_PER_DAY,
+}
+PLANNER_CONFIG.update({k: v for k, v in HELD_CONFIG.items() if k not in PLANNER_CONFIG})
+MONTH = 28 * TICKS_PER_DAY
+HELD_WHY = "every enemy left is held off outside"
+OUT_WHY = "shut out with enemies about"
+
+
+def _gov(memory) -> dict:
+    g = getattr(memory, "alarm_gov", None) if memory is not None else None
+    return g if isinstance(g, dict) else {}
+
+
+def _reach(s: dict, cfg: dict) -> list:
+    return reachable_threats(s, _d(_d(s.get("settings")).get("traits")), cfg)
+
+
+def _plain(t: dict) -> bool:
+    """An enemy a shut gate stops and a squad may go at."""
+    from planner_matchup import fire_breather
+    return not (t.get("great_danger") or t.get("flier") or t.get("destroyer") or fire_breather(t)
+                or t.get("hidden") or t.get("ambush") or t.get("were_curse") or t.get("transformed"))
+
+
+def _unread(s: dict) -> bool:
+    err = _d(s.get("_errors"))
+    return any(k in err or not isinstance(s.get(k), dict) for k in ("others_on_map", "entrances")) or "civ_alert" in err
+
+
+def held_rows(s: dict, cfg: dict, inside_ok: bool = False) -> list:
+    """The enemies held off outside when they are all there is and a shut gate (or their own
+    ground) stops them; [] otherwise. inside_ok: the citizens still out aren't looked at."""
+    if _unread(s) or _reach(s, cfg) or great_present(s):
+        return []
+    rows, e = held_off_threats(s), s["entrances"]
+    if (not rows or any(t.get("can_reach_dwarves") is not False or not _plain(t) for t in rows)
+            or e.get("scanned") is not True or _l(e.get("intruders_inside"))):
+        return []
+    lurk = _d(s.get("alarm_foes")).get("lurk")
+    if _int(lurk) and lurk > 0 or _d(s.get("alarm_foes")).get("lurk_unread"):
+        return []
+    return rows if inside_ok or e.get("citizens_outside") == 0 else []
+
+
+def _entrance_gap(s: dict, rows: list):
+    """Tiles (a level counts 3) from the nearest of these to an entrance with a gate; None: not known."""
+    es = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and _l(e.get("equipment"))]
+    best = None
+    for t in rows:
+        p = _d(t.get("pos"))
+        for e in es:
+            if not all(_num(v.get(k)) for v in (p, e) for k in "xyz"):
+                return None
+            d = max(abs(p["x"] - e["x"]), abs(p["y"] - e["y"])) + 3 * abs(p["z"] - e["z"])
+            best = d if best is None else min(best, d)
+    return best
+
+
+def _since(rec, now: int) -> int:
+    t = _d(rec).get("since")
+    return t if _int(t) and t <= now else now
+
+
+def note(s: dict, memory, cfg: dict) -> None:
+    now = abs_tick(s)
+    if memory is None or not _int(now):
+        return
+    from planner_alarm import siege_party
+    g = dict(_gov(memory))
+    held = held_rows(s, cfg)
+    if held:
+        g["held"] = {"since": _since(g.get("held"), now)}
+    elif not _unread(s):
+        g.pop("held", None)
+    # none near a gate, for the lift
+    away = held_rows(s, cfg, True) if _d(s.get("entrances")).get("armed") and s.get("civ_alert") is False else []
+    gap = _entrance_gap(s, away) if away else None
+    if gap is not None and gap > _c(cfg, "reach_gate_clear_tiles"):
+        g["clear"] = {"since": _since(g.get("clear"), now)}
+    else:
+        g.pop("clear", None)
+    was = _d(_gov(memory).get("clear"))
+    if was and _d(s.get("entrances")).get("armed") is False and now - _since(was, now) >= _lift_wait(cfg, g):
+        g["lifts"] = _l(g.get("lifts")) + [now]          # it opened them: longer before the next time
+    g["lifts"] = [t for t in _l(g.get("lifts")) if _int(t) and 0 <= now - t < 4 * MONTH]
+    # work outside with all of them far
+    ids = [] if _unread(s) else _reach(s, cfg)
+    rows = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
+    old = _d(g.get("afar"))
+    lim = _c(cfg, "alarm_far_off_tiles" if old.get("on") else "alarm_far_tiles")
+    far = bool(ids) and s.get("civ_alert") is False and not siege_party(s, cfg, ids) and all(
+        i in rows and _plain(rows[i]) and _num(rows[i].get("distance_to_nearest_dwarf"))
+        and rows[i]["distance_to_nearest_dwarf"] >= lim for i in ids) and not set(ids) - set(_l(old.get("ids")) or ids)
+    if far:
+        t = _since(old, now)
+        g["afar"] = {"since": t, "on": bool(old.get("on")) or now - t >= _c(cfg, "alarm_far_ticks"), "ids": ids[:50]}
+    else:
+        g.pop("afar", None)
+    # near as the alarm goes up: planner_alarm.note_alarm_change takes it over (_near_quiet sees later cycles)
+    g.pop("raise_near", None)
+    if ids and s.get("civ_alert") is False and _c(cfg, "alarm_far_on"):
+        from planner_alarm import reach_near, reach_never_capped
+        from planner_gates_lockdown import few_near
+        near = {"few_at": few_near(s, cfg, ids), "near_at": bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
+        g["raise_near"] = {k: now for k, v in near.items() if v}
+    _note_sortie(s, memory, cfg, g, now)
+    memory.alarm_gov = {k: v for k, v in g.items() if v or k in _gov(memory)}
+
+
+# --- the alarm ---------------------------------------------------------------------------
+
+def held_over(s: dict, memory, cfg: dict) -> str:
+    """Why the AI's alarm comes down with enemies about, all held off ("" if it stays)."""
+    from planner_alarm import _siege_size
+    from planner_military import hazard_alert
+    from planner_threats import alarm_held, unseen_intrusion
+    g, now = _gov(memory), abs_tick(s)
+    on = _d(g.get("on"))
+    if (not _c(cfg, "alarm_held_on") or s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False)
+            or not _int(now) or not _int(on.get("tick")) or not g.get("held") or g.get("sortie")):
+        return ""
+    if on.get("cause") not in ("reach", "other", "intruder", "snatcher"):
+        return ""                            # fire, a cloud, a cavern beast, weather: their own ends
+    rows = held_rows(s, cfg)
+    if not rows or now - _since(g["held"], now) < _c(cfg, "alarm_held_ticks") * 2 ** min(on.get("back") or 0, 2):
+        return ""
+    if _siege_size(dict(s, others_on_map={"threats": [dict(t, can_reach_dwarves=True) for t in rows]}), cfg,
+                   [t.get("id") for t in rows]) and now - on["tick"] < _c(cfg, "reach_alarm_siege_days") * TICKS_PER_DAY:
+        return ""
+    if hazard_alert(s, cfg) or unseen_intrusion(s, memory, cfg) or alarm_held(s, memory, cfg):
+        return ""
+    return (f"{HELD_WHY} ({len(rows)}) and every citizen has been in for {(now - g['held']['since']) // TICKS_PER_DAY} "
+            "days: the shut gates protect them, so the alarm comes down and work goes on inside (the gates stay "
+            "shut; it sounds again for one that gets near a dwarf, or a new one)")
+
+
+def out_raise(s: dict, memory, cfg: dict) -> str:
+    """The alarm up again for citizens shut out (migrants walking in) once it came down on held-off
+    enemies: ai-gate-call calls them to the gate only under it."""
+    from planner_gates_lockdown import ai_gates_shut
+    g, now = _gov(memory), abs_tick(s)
+    n = _d(s.get("entrances")).get("citizens_outside")
+    if (not _c(cfg, "alarm_held_on") or s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or _unread(s)
+            or not _int(n) or n <= 0 or not _int(now) or not g.get("held_down") or not ai_gates_shut(s, memory)
+            or not _reach(s, cfg)):
+        return ""
+    last = g.get("out_raise")
+    if _int(last) and 0 <= now - last < _c(cfg, "alarm_shut_out_ticks"):
+        return ""
+    return f"{n} citizen(s) {OUT_WHY}: the alarm calls them to the gate"
+
+
+def shut_out(s: dict, memory) -> int:
+    """How many enemies the AI's shut gates hold off now: no work outside for them."""
+    from planner_gates_lockdown import ai_gates_shut
+    if not isinstance(s.get("others_on_map"), dict) or not ai_gates_shut(s, memory):
+        return 0
+    return len(held_off_threats(s))
+
+
+def far_work(s: dict, memory, cfg: dict, ids: list) -> bool:
+    """These, in reach, are all far, and have been for a while: work outside goes on."""
+    a = _d(_gov(memory).get("afar"))
+    return bool(_c(cfg, "alarm_far_on") and a.get("on") and s.get("civ_alert") is False and set(ids) <= set(_l(a.get("ids"))))
+
+
+# --- the gates ---------------------------------------------------------------------------
+
+def _lift_wait(cfg: dict, g: dict) -> int:
+    return _c(cfg, "alarm_lift_ticks") * 2 ** min(len(_l(g.get("lifts"))), 2)
+
+
+def lift(s: dict, memory, cfg: dict) -> str:
+    """Why the gates open with enemies held off, all far from them ("" if they stay shut)."""
+    from planner_gates_lockdown import ai_gates_shut
+    g, now = _gov(memory), abs_tick(s)
+    if not _c(cfg, "alarm_lift_on") or not g.get("clear") or not _int(now) or not ai_gates_shut(s, memory):
+        return ""
+    wait = _lift_wait(cfg, g)
+    if now - _since(g["clear"], now) < wait or not held_rows(s, cfg, True):
+        return ""
+    return (f"no enemy within {_c(cfg, 'reach_gate_clear_tiles')} tiles of a gate for {wait // TICKS_PER_DAY} days: the gates "
+            "open again (armed: they close when one comes within 12 tiles, or near with everyone inside)")
+
+
+# --- the squads --------------------------------------------------------------------------
+
+def _party(s: dict, memory, cfg: dict, rows: list, bar: float) -> tuple[list, float]:
+    """(the strongest squads, as few as reach the bar; their odds), by the weapons they hold."""
+    from planner_core import can_fight
+    from planner_holdfast import regrouping
+    from planner_military_threats import _players
+    from planner_muster import held_view
+    from planner_war_hold import _can_go, _ratio
+    rest = regrouping(s, memory, cfg)
+    qs = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("id") is not None
+          and can_fight(q, cfg) and not _players(q) and str(q["id"]) not in rest and not int(q.get("parched") or 0)
+          and all(_can_go(q, t) for t in rows)]
+    qs = sorted((held_view(q) for q in qs), key=lambda q: -float(_d(q.get("power")).get("power") or 0))
+    for n in range(1, len(qs) + 1):
+        r = _ratio(s, memory, rows, qs[:n])
+        if r >= bar:
+            return qs[:n], r
+    return qs, _ratio(s, memory, rows, qs)
+
+
+def _note_sortie(s: dict, memory, cfg: dict, g: dict, now: int) -> None:
+    from planner_core import player_rules
+    tried = {k: t for k, t in _d(g.get("sortie_tried")).items() if _int(t) and 0 <= now - t < _c(cfg, "alarm_sortie_rest_ticks")}
+    rec, here = _d(g.get("sortie")), {t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
+    rows = held_rows(s, cfg, True)
+    want = [t for t in rows if _int(t.get("id"))]
+    if rec:
+        ids = [i for i in _l(rec.get("ids")) if i in here]
+        since = _since(rec, now)
+        if _unread(s) and now - since < _c(cfg, "alarm_sortie_ticks"):
+            return
+        over = not ids or now - since >= _c(cfg, "alarm_sortie_ticks") or bool(rows and _party(
+            s, memory, cfg, rows, _c(cfg, "alarm_sortie_keep_ratio"))[1] < _c(cfg, "alarm_sortie_keep_ratio"))
+        if over:
+            tried.update({str(i): now for i in ids})
+            g.pop("sortie", None)
+        else:
+            g["sortie"] = {"since": since, "ids": ids + [t["id"] for t in want if t["id"] not in ids][:50]}
+    elif (_c(cfg, "alarm_sortie_on") and want and len(want) == len(rows)
+          and player_rules(s).get("attack_policy") != "never" and s.get("civ_alert_ready") is True
+          and shut_out(s, memory) and any(str(t["id"]) not in tried for t in want)):
+        bar = _c(cfg, "alarm_sortie_ratio")
+        if all(t.get("invader") for t in want) and _party(s, memory, cfg, rows, bar)[1] >= bar:
+            g["sortie"] = {"since": now, "ids": [t["id"] for t in want][:50]}
+    g["sortie_tried"] = tried
+
+
+def sortie_raise(s: dict, memory, cfg: dict) -> str:
+    """The alarm goes up before the gates open for the squads."""
+    rec = _d(_gov(memory).get("sortie"))
+    if not rec or s.get("civ_alert") is not False or not held_rows(s, cfg, True):
+        return ""
+    return f"the squads go out at the {len(rec['ids'])} enemies held off outside: the civilians in while the gates are open"
+
+
+def sortie_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> set:
+    """The kill orders on the enemies the shut gates hold off; the squads that have or get one."""
+    from planner_core import Proposal
+    rec, rows = _d(_gov(memory).get("sortie")), held_rows(s, cfg, True)
+    if not rec or not rows or s.get("civ_alert") is not True:
+        return set()
+    ids = [t["id"] for t in rows]
+    party, r = _party(s, memory, cfg, rows, _c(cfg, "alarm_sortie_ratio"))
+    out = {q["id"] for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and q.get("ai_orders")
+           and set(_l(q.get("kill_ids"))) & set(ids)}
+    names = ", ".join(sorted({str(t.get("name") or "?") for t in rows}))[:60]
+    if not out:
+        for q in party:
+            proposals.append(Proposal("squad_attack", {"type": "squad_orders", "squad_id": q["id"], "kill": ids[:50]},
+                                      f"{len(ids)} enemies held off outside ({names}): send {q.get('name') or 'the squad'} "
+                                      f"({r:.1f}x: clearly the stronger), so the fort needn't stay shut", 0))
+    notes.append(f"{names}: {len(out or party)} squad(s) go at the {len(ids)} held off outside ({r:.1f}x); the alarm "
+                 "stays up meanwhile")
+    return out | {q["id"] for q in party}
+
+
+def judged(memory, kill) -> bool:
+    """These targets are the sortie's: its party was picked by its own, higher bar."""
+    ids = set(_l(_d(_gov(memory).get("sortie")).get("ids")))
+    return bool(kill) and bool(ids) and set(kill) <= ids
