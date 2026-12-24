@@ -233,6 +233,18 @@ def _():
     assert set(design.MOTIF_FORM.values()) >= {"ring", "cross", "star", "spiral", "wave"}
 
 
+@test("the bridge takes the two keys, drops an unknown plan, and sends none of its own")
+def _():
+    import test_d1_guided as G1
+    lua, parse = G1.parse_style_env()
+
+    def got(st):
+        out = parse(G1.lua_value(lua, st))
+        return out.rooms, out.inlay
+    assert got({"hall": "round", "rooms": "rotunda", "inlay": True}) == ("rotunda", True)
+    assert got({"rooms": "maze", "inlay": 1}) == got({"rooms": 4}) == got({"hall": "round"}) == (None, None)
+
+
 @test("no two example charters share 45 % of a homes floor (without the clusters: up to 55 %)")
 def _():
     import draw_charters as D
