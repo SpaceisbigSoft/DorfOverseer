@@ -1,6 +1,6 @@
 """(0.109 buildtime) Where a level's time goes, and three waits taken out.
 
-Six forts, 5 Dec 2026, 311 levels finished: digging took half the days of the small
+Six forts, 5 Dec 2026, 324 levels finished: digging took half the days of the small
 levels, furnishing two thirds of the barracks (42 days dug, 115 furnished), suites
 (59, 138), bedrooms (51, 96) and taverns (14, 101). Behind that:
 
@@ -11,8 +11,8 @@ levels, furnishing two thirds of the barracks (42 days dug, 115 furnished), suit
                (0.107's own check knows this; the older 56-day rule did not.) Now it
                keeps its place in the queue while that is so.
   short        one open order of a kind held back the rest: of 320 kinds of piece that
-               levels waited for, 86 had an order for only a part (48 beds behind an
-               order of 10). The missing pieces are ordered beside it, at the bench
+               levels waited for, 86 had an order for only a part (35 beds behind an
+               order of 6). The missing pieces are ordered beside it, at the bench
                with less to do.
   early        only bedrooms had their beds and doors made while they were dug. The
                other levels too now, while the benches have little else to do.
