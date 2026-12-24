@@ -611,7 +611,14 @@ end
 
 -- Places past the radius the fort has a reason to go to: the trade depot, what
 -- is being built or dug, its wells and water zones (nobody goes thirsty for the
--- leash), one of its own dead not yet buried. {{x1, y1, x2, y2, z}}
+-- leash), one of its own wounded lying there, or dead not yet buried. {{x1, y1, x2, y2, z}}
+local function lies_wounded(u)
+    local ok, yes = pcall(function()
+        return u.flags1.on_ground and u.health and u.health.flags.needs_healthcare and not dfhack.units.isDead(u)
+    end)
+    return ok and yes == true
+end
+
 local function reasons(N, gates, radius)
     local out = {}
     local function add(x1, y1, x2, y2, z)
@@ -621,12 +628,22 @@ local function reasons(N, gates, radius)
         local _, near = N.reach({x = x1, y = y1, z = z}, gates, radius)
         if not near then table.insert(out, {x1 - 2, y1 - 2, x2 + 2, y2 + 2, z}) end
     end
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if lies_wounded(u) then add(u.pos.x, u.pos.y, u.pos.x, u.pos.y, u.pos.z) end
+    end
     for _, b in ipairs(df.global.world.buildings.all) do
         pcall(function()
             local kind = b:getType()
             if kind == df.building_type.TradeDepot or kind == df.building_type.Well
                     or kind == df.building_type.Civzone and b.type == df.civzone_type.WaterSource
                     or b:getBuildStage() < b:getMaxBuildStage() then
+                add(b.x1, b.y1, b.x2, b.y2, b.z)
+            end
+        end)
+    end
+    for _, b in ipairs(df.global.world.buildings.all) do      -- (0.109.1) a field with a crop set this season
+        pcall(function()
+            if b:getType() == df.building_type.FarmPlot and b.plant_id[df.global.cur_year_tick // 100800] >= 0 then
                 add(b.x1, b.y1, b.x2, b.y2, b.z)
             end
         end)
@@ -797,8 +814,8 @@ local function parched(S, now)
     return n
 end
 
--- Jobs called off in the last day for reasons a burrow can be the cause of: not for
--- want of a material ("Needs ..."), nor by an enemy ("Interrupted by ...").
+-- Jobs called off in the last day, but for those an enemy broke off ("Interrupted by
+-- ..."). For want of a material ("Needs ...") too: it may lie where nobody may go.
 local function cancels(now)
     local ok, n = pcall(function()
         local list, n = df.global.world.status.announcements, 0
@@ -807,8 +824,7 @@ local function cancels(now)
             local t = r.year * 403200 + r.time
             if now - t > 1200 then break end
             if t <= now and r.type == df.announcement_type.CANCEL_JOB and not r.flags.continuation then
-                local text = tostring(r.text):lower()
-                if not text:find(': needs', 1, true) and not text:find('interrupted', 1, true) then
+                if not tostring(r.text):lower():find('interrupted', 1, true) then
                     n = n + 1 + math.max(0, r.repeat_count or 0)
                 end
             end
@@ -833,8 +849,13 @@ sweep = function(S)
     local b = burrow_of(N)
     if not b then return end
     local A, T = mod('ai-society'), mod('ai-tantrums')
-    local out = {}
+    local out, hurt = {}, {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if lies_wounded(u) then                                  -- where nobody leashed could fetch him: his place joins
+            local x, y, z = u.pos.x, u.pos.y, u.pos.z
+            local ok, has = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(x, y, z))
+            if ok and not has then table.insert(hurt, {x - 2, y - 2, x + 2, y + 2, z}) end
+        end
         if nd.members[tostring(u.id)] or guests[tostring(u.id)] then
             local free = false
             pcall(function()
@@ -855,6 +876,14 @@ sweep = function(S)
             local ok, below = pcall(function() return mod('ai-threats').citizens_in_caverns(cavern_levels(S)) end)
             for _, u in ipairs(ok and below or {}) do table.insert(out, u) end
             break
+        end
+    end
+    if #hurt > 0 then
+        each_box_tile(b, hurt, true)
+        if leash_live(S.cfg, nd) then                            -- (taken out again by the look over the leash)
+            S.cfg.leash.boxes = S.cfg.leash.boxes or {}
+            for _, r in ipairs(hurt) do table.insert(S.cfg.leash.boxes, r) end
+            save(S.cfg)
         end
     end
     if #out > 0 then S.freed = (S.freed or 0) + free_from_leash(out) end

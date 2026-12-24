@@ -217,6 +217,9 @@ function release_ai_burrows(dry_run)
         -- (fb-round fix, verifier 141 #1) the cavern recall's members too (lua/ai-cavern-recall.lua)
         {'cavern_recall', function() return reqscript('ai-cavern-recall').status().members end,
          function() return reqscript('ai-cavern-recall').release(dry_run, 'the AI stood down') end},
+        -- (0.109.1) the work leash's, the curfew's and the danger's
+        {'near_gates', function() return reqscript('ai-near-gates').held() end,
+         function() return reqscript('ai-near-gates').set(false, nil, dry_run) end},
     }
     for _, s in ipairs(steps) do
         local okn, n = pcall(s[2])

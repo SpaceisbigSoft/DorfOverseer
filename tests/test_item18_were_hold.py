@@ -152,6 +152,29 @@ def _():
     assert ok and U.lock_door(G.door, False, "gate")[1]        # no cell: unlocked as before
 
 
+@test("(0.109.1) lua: a cell takes a dwarf out of the work leash (AI near gates) and off its list, and never gives it back, "
+      "not by an older record either")
+def _():
+    LUA, E = lua_env()
+    if LUA is None:
+        return
+    G = E.G
+    LUA.execute("""local E = ...; local G = E.G
+        G.near = {id = 8, name = 'AI near gates', units = {[4] = true}}
+        E.df.global.plotinfo.burrows.list:insert('#', G.near)
+        local real = E.reqscript
+        E.reqscript = function(n) if n == 'ai-near-gates' then return {forget = function(l) G.forgot = l[1].id end} end return real(n) end
+        G.units[4] = {id = 4, name = 'Uzol', race = 1, enemy = {normal_race = -1}, pos = {x = 40, y = 40, z = 10},
+                      job = {current_job = {id = 1}}}
+        G.shelter.units[4] = true""", E)
+    E.moon_cell(LUA.table_from([4]), False, False)
+    left = G.saved["ai-overseer/threats"].cells["4"].burrows_left
+    assert not G.near.units[4] and G.forgot == 4 and list(left.values()) == [5], list(left.values())
+    LUA.execute("local E = ...; table.insert(E.G.saved['ai-overseer/threats'].cells['4'].burrows_left, 8)", E)
+    E.moon_cell(LUA.table_from([]), True, False)
+    assert G.shelter.units[4] is True and not G.near.units[4]
+
+
 @test("lua: move_in moves at once; never with someone else inside, nor one in beast form or a fight")
 def _():
     LUA, E = lua_env()

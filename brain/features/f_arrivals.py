@@ -14,10 +14,13 @@ outdoor work stays within arrivals_leash_radius of the gates once the fort has
 arrivals_leash_citizens or arrivals_leash_wealth, or for a season after a danger
 was on the surface. With few logs within reach of the leashed (or the count
 unread) the wood cutters and a few haulers go free: wood must never run out for it.
-(0.109.1) It is on too while an agitated flier (a raven the woods sent) is about, and
+(0.109.1) It is OFF as shipped: `"arrivals_leash_on": true` in a fort's config.json (read
+when the overseer starts) switches it on there, the agitated fliers' with it; the curfew
+is not its matter. It is on too while an agitated flier (a raven the woods sent) is about, and
 arrivals_leash_flier_days after: arrivals_leash_fliers_on. And it is ended, and left off for
 arrivals_leash_rest_days, when it does harm (leash_stop): members grown thirsty or
-hungry in it, or far more jobs called off a day than before it.
+hungry in it, far more jobs called off a day than before it, or drink or brewable plants
+under the planner's own low marks (it does not go on while they are).
 
 The bridge without this feature reports no `arrivals`: nothing is proposed.
 """
@@ -38,7 +41,7 @@ CONFIG = {
     "arrivals_curfew_on": True,           # civilians near the gates from moon phase 26 to 1
     "arrivals_curfew_citizens": 30,       # ...in a fort of this many
     "arrivals_curfew_radius": 25,
-    "arrivals_leash_on": True,
+    "arrivals_leash_on": False,           # config.json's own word wins (_own_word)
     "arrivals_leash_radius": 40,
     "arrivals_leash_citizens": 70,
     "arrivals_leash_wealth": 80000,
@@ -57,6 +60,19 @@ CONFIG = {
     "arrivals_wood_low": 30,              # free logs within the leash: the cutters go free at this few...
     "arrivals_wood_ok": 60,               # ...and are called back at this many
 }
+
+
+def _own_word(cfg: dict) -> dict:
+    """config.json's `arrivals_leash_on`, true or false; anything else is not taken."""
+    try:
+        from dfhack import read_config
+        v = read_config().get("arrivals_leash_on")
+        return {**cfg, "arrivals_leash_on": v} if isinstance(v, bool) else cfg
+    except Exception:  # noqa: BLE001  (no config: as shipped)
+        return cfg
+
+
+CONFIG = _own_word(CONFIG)
 
 
 def _c(cfg, k):
@@ -149,6 +165,15 @@ def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False)
     return ""
 
 
+def _want(s: dict, cfg: dict) -> str:
+    """Drink or brewable plants under the planner's own low marks: every hand far and wide."""
+    from planner_core import PLANNER_CONFIG
+    from planner_farms import drink_known_short
+    from planner_farms_supply import brew_plants_low
+    cfg = {**PLANNER_CONFIG, **cfg}
+    return "drink runs low" if drink_known_short(s, cfg) else "plants to brew run low" if brew_plants_low(s, cfg) else ""
+
+
 def leash_stop(s: dict, cfg: dict, book: dict) -> str:
     """Why the leash must be off now, for the harm it did ("" if it need not). The
     jobs called off a day are measured while no burrow holds the work (book:
@@ -160,7 +185,7 @@ def leash_stop(s: dict, cfg: dict, book: dict) -> str:
     if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, "arrivals_leash_rest_days")) * TICKS_PER_DAY:
         return str(rest.get("why") or "it did harm")
     leash, near = _d(a.get("leash")), _d(s.get("near_gates"))
-    n, why = leash.get("cancels"), ""
+    n, why = leash.get("cancels"), _want(s, cfg)
     if leash.get("on") is not True:
         book.pop("leash_bad", None)
         read = book.get("leash_read")
@@ -168,9 +193,9 @@ def leash_stop(s: dict, cfg: dict, book: dict) -> str:
             was = book.get("leash_cancels")
             book["leash_cancels"] = round(was * 0.8 + n * 0.2, 1) if _num(was) else n
             book["leash_read"] = now
-        return ""
+        return why
     dry = leash.get("parched")
-    if _int(dry) and dry >= int(_c(cfg, "arrivals_leash_parched")):
+    if not why and _int(dry) and dry >= int(_c(cfg, "arrivals_leash_parched")):
         why = f"{dry} let out of it thirsty or hungry within 3 days"
     was, since = book.get("leash_cancels"), near.get("since")
     if not why and _int(n) and _num(was) and _int(since) and now - since > TICKS_PER_DAY:

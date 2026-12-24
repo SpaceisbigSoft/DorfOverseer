@@ -231,5 +231,28 @@ def _():
     assert "'cavern_recall'" in body and "ai-cavern-recall" in body and ".release(dry_run" in body, body[-600:]
 
 
+@test("(0.109.1) stand down: the near gates burrow (the leash's, the danger's) let go too, only when it holds someone")
+def _():
+    if g2.LuaRuntime is None:
+        skip("lupa not installed")
+    src = (ROOT / "lua" / "ai-society-burrows-weather.lua").read_text(encoding="utf-8")
+    i = src.index("function release_ai_burrows")
+    L = g2.LuaRuntime(unpack_returned_tuples=True)
+    run = L.execute("""local body = ...
+        return function(held, dry)
+            local none = function() return {members = {}} end
+            local calls = {}
+            local e = setmetatable({rec_state = none, hb_state = none, calm_state = none, wk_state = none,
+                reqscript = function(n)
+                    if n == 'ai-cavern-recall' then return {status = function() return {members = 0} end} end
+                    return {held = function() return held end,
+                            set = function(on, r, d) table.insert(calls, tostring(on) .. tostring(d)); return {ok = true, released = held} end}
+                end}, {__index = _G})
+            assert(load(body, 'w', 't', e))()
+            return e.release_ai_burrows(dry).near_gates, calls[1]
+        end""", src[i:src.index("\nend", i) + 4])
+    assert run(7, False) == (7, "falsefalse") and run(7, True) == (7, "falsetrue") and run(0, False) == (None, None)
+
+
 if __name__ == "__main__":
     finish()

@@ -472,13 +472,13 @@ function hold_cell_doors(d)
     return ids
 end
 
--- (0.105.115 item18) A cursed dwarf confined to the cell: the cell's burrow
--- is their only one (taken out of every other burrow, the burrows kept on
--- the cell's record to give back at the release). DF's civilian alarm sends every civilian to its burrows
--- whatever they belong to, so the move below (CELL_MOVE_TICKS) is what
--- gets them in at last.
+-- (0.105.115 item18) A cursed dwarf confined: the cell's burrow is their only
+-- one (the others kept on its record to give back; never "AI near gates": its
+-- list has them no more). DF's civilian alarm sends every civilian to its own
+-- burrows, so the move below (CELL_MOVE_TICKS) gets them in at last.
 CELL_MOVE_TICKS = 1200        -- a day placed and still outside: moved in
 CELL_SWAP_AFTER = 3           -- (0.105.136) moves refused for another dwarf inside: another room
+local NEAR = 'AI near gates'
 local function confine(u, c)
     local own = CELL_PREFIX .. tostring(u.id)
     c.burrows_left = type(c.burrows_left) == 'table' and c.burrows_left or {}
@@ -487,11 +487,10 @@ local function confine(u, c)
         for _, b in ipairs(df.global.plotinfo.burrows.list) do
             if tostring(b.name) ~= own then
                 local okm, member = pcall(dfhack.burrows.isAssignedUnit, b, u)
-                if okm and member then
-                    if pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
-                        table.insert(c.burrows_left, b.id)
-                        n = n + 1
-                    end
+                if okm and member and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+                    -- (not given back)
+                    if b.name == NEAR then pcall(function() reqscript('ai-near-gates').forget({u}) end) else table.insert(c.burrows_left, b.id) end
+                    n = n + 1
                 end
             end
         end
@@ -505,7 +504,7 @@ local function unconfine(u, c)
     for _, bid in ipairs(c.burrows_left) do
         pcall(function()
             for _, b in ipairs(df.global.plotinfo.burrows.list) do
-                if b.id == tonumber(bid) then dfhack.burrows.setAssignedUnit(b, u, true) end
+                if b.id == tonumber(bid) and b.name ~= NEAR then dfhack.burrows.setAssignedUnit(b, u, true) end
             end
         end)
     end
