@@ -33,7 +33,9 @@ import json
 
 import customs
 import design
+import nature
 from ruler_turn import ROW_KINDS, STANCES, TABOOS
+from util import as_dict as _d, as_list as _l
 
 DAY = 1200
 SEASON = 84 * DAY
@@ -79,14 +81,6 @@ COST_KEYS = 12
 STONE_QUEUE = 12               # so many of a piece on order in stone: more wouldn't come sooner, the wooden one waits
 
 FIELDS = ("taboo", "danger", "stance", "shape", "stone", "motif", "spacing", "plan")
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
 
 
 def _n(v) -> int:
@@ -197,6 +191,9 @@ def facts(state, kinds=None) -> dict:
             "trees_the_elves_allow": dip.get("tree_cap") if isinstance(dip.get("tree_cap"), int) else None}
     civs = [{"name": game_text(_d(c).get("name") or "", 40), "race": str(_d(c).get("race") or "")[:20].lower(),
              "relation": str(_d(c).get("relation") or "")[:20]} for c in _l(dip.get("civs"))[:6]]
+    land = nature.lead(s)                   # (0.109 u4) what lies beside the first stair, to build by
+    if land:
+        site["nature"] = land
     likes = _d(taste.get("likes"))
     founders = {"adults": _n(_d(s.get("dwarves")).get("adults")),
                 "professions": sorted(str(k)[:30] for k in _d(_d(s.get("dwarves")).get("professions")))[:10],
@@ -231,6 +228,8 @@ def seeds(fact: dict, seed) -> list[str]:
         out.append(f"One of them loves {_pick(people['love'], seed, 'love')}.")
     if isinstance(site.get("first_cavern_levels_down"), int):
         out.append(f"The first cavern lies {site['first_cavern_levels_down']} levels under their feet.")
+    if isinstance(site.get("nature"), str):
+        out.append(f"{site['nature']} A hall can be made to lie towards it and carry its name.")
     if _l(site.get("ore_seen")):
         out.append(f"Ore in the rock: {', '.join(site['ore_seen'][:3])}.")
     a = _pick(ARCHETYPES, seed, "lead")

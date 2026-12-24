@@ -11,7 +11,7 @@ wagon. lua/ai-builder-stairsite.lua now looks the whole embark over and scores e
     deep   dry rock far down: no aquifer or cavern soon  ore    ore in the open rock
     room   flat ground round the stair                   hill   a slope or cliff at its back
     hold   few ways lead to it                           road   a short, open wagon way to the edge
-    hide   far from the map's edges
+    hide   far from the map's edges                      fire   magma open to the sky, not on its rim
 
 Weights are 0 to 4. The attitude (a hold hides, a merchant sits by the road) comes from the sliders,
 the fort's quirks and the ruler's charter. Pure: no game access.
@@ -19,15 +19,20 @@ the fort's quirks and the ruler's charter. Pure: no game access.
 
 from __future__ import annotations
 
+import fort_seed
+from util import as_dict as _d
+
 __all__ = ["CONFIG", "WANT", "want", "ask_filter"]
 
 CONFIG = {
     "stairsite_on": True,       # False: the first fit beside the wagon, as before
-    "stairsite_seed": 0,        # 0: each founding draws its own; else forts with the same number choose alike
+    "stairsite_seed": 0,        # 0: the fort's own seed (brain/fort_seed.py); else forts with the same number choose alike
+    "stairsite_rough": True,    # hillsides and woods judged as they are (0.109 u4); False: any slope or tree counts against
+    "stairsite_nature": True,   # the volcano, river or cliff near the stair becomes part of the fort (brain/nature.py)
 }
 # as lua/ai-builder-stairsite.lua SITE_WANT
 WANT = {"near": 1.5, "water": 1.0, "soil": 0.8, "trees": 0.5, "rock": 0.5, "deep": 1.2, "ore": 0.3, "room": 0.8,
-        "hill": 0.8, "hold": 0.8, "road": 0.5, "hide": 0.3}
+        "hill": 0.8, "hold": 0.8, "road": 0.5, "hide": 0.3, "fire": 0.3}
 MOST = 4.0
 # slider: what +100 adds (-100 takes away)
 SLIDERS = {
@@ -39,7 +44,7 @@ SLIDERS = {
     "surface": {"room": 1.0, "trees": 0.6, "hill": -0.8, "soil": 0.3},
     "verticality": {"deep": 1.0, "rock": 0.4},
     "mining": {"ore": 0.9, "rock": 0.5, "deep": 0.3},
-    "engineering": {"water": 0.8},
+    "engineering": {"water": 0.8, "fire": 0.5},
     "agriculture": {"soil": 1.0, "water": 0.3},
     "husbandry": {"soil": 0.4, "room": 0.4},
     "grandeur": {"room": 0.4, "hill": 0.3},
@@ -52,7 +57,7 @@ QUIRKS = {
     "sealed_halls": {"hold": 0.8, "hill": 0.5}, "grudge_keepers": {"hold": 0.5}, "goblin_haunted": {"hold": 0.6},
     "last_stand": {"hold": 0.8}, "stonebound": {"rock": 0.8}, "one_stone": {"rock": 0.4},
     "great_shaft": {"deep": 1.0}, "deep_ambition": {"deep": 0.8}, "hundred_stairs": {"deep": 0.6},
-    "sky_reachers": {"room": 0.8}, "forge_born": {"ore": 0.8}, "gem_mad": {"ore": 0.5},
+    "sky_reachers": {"room": 0.8}, "forge_born": {"ore": 0.8, "fire": 1.5}, "gem_mad": {"ore": 0.5},
     "living_walls": {"trees": 0.6, "soil": 0.4}, "beast_friends": {"soil": 0.4, "room": 0.4},
     "warren": {"hill": 0.4},
 }
@@ -64,10 +69,6 @@ DANGER = {
     "duels": {"room": 1.0, "road": 0.6, "hold": -0.5, "hide": -0.3},
 }
 SPACING = {"close": {"hill": 0.2}, "wide": {"room": 0.5}}
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
 
 
 def _n(v) -> float:
@@ -102,5 +103,13 @@ def ask_filter(s, ctx, proposals, notes) -> None:
         ask = {"want": want(ctx.traits, quirks, ruler_charter.current(memory, cfg))}
         if cfg.get("stairsite_seed"):
             ask["seed"] = cfg["stairsite_seed"]
+        elif _d(getattr(memory, "culture", None)).get("seed"):
+            ask["seed"] = str(memory.culture["seed"])       # (a founding lost to a crash digs there again)
+            share = fort_seed.share(ask["seed"])
+            if share:
+                ask["share"] = share            # sisters begun together on one embark: none digs where another may
+        for key in ("rough", "nature"):
+            if cfg.get("stairsite_" + key, True) is False:
+                ask[key] = False
         p.action = dict(p.action, site=ask)
         p.reason += "; the place is chosen from the whole embark, by what this fort wants most"

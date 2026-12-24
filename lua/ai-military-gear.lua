@@ -663,6 +663,17 @@ local SPARE_OK = {in_job = true, held = true}
 local CROSSBOW_OK = {in_job = true, in_building = true, held = true}
 local HELD_OK = {held = true}
 
+-- Is this weapon on the soldier? In his hand, or (0.109) strapped to him: at work a soldier
+-- on Ready carries axe and shield on his back (the bench, 23 Dec, grow: both soldiers with a
+-- steel axe WEAPON(Strapped), "soldiers armed 0 of 2" for 120 days, the fort never ready for
+-- a siege). A pick or a training weapon on the back arms nobody.
+local function weapon_on(item, how, strapped)
+    if how == 'Weapon' then return true end
+    if how ~= 'Strapped' or not strapped then return false end
+    local ok, id = pcall(function() return item.subtype.id end)
+    return ok and id ~= nil and id ~= 'ITEM_WEAPON_PICK' and not tostring(id):find('_TRAINING', 1, true)
+end
+
 local gear_report_body
 function gear_report()
     -- (0.105.33 review) the claim sets built once for the whole report
@@ -713,7 +724,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
                             local w, a, h, p, g, b, sh = false, false, false, false, false, false, false
                             for _, inv in ipairs(u.inventory) do
                                 local t, how = inv.item:getType(), inv_mode_name(inv.mode)
-                                if t == df.item_type.WEAPON and how == 'Weapon' then w = true end
+                                if t == df.item_type.WEAPON and weapon_on(inv.item, how, out.mode) then w = true end
                                 if t == df.item_type.ARMOR and how == 'Worn' then a = true end
                                 if t == df.item_type.HELM and how == 'Worn' then h = true end
                                 -- the rest of a kit, metal only (cloth and leather are clothes)
@@ -726,7 +737,8 @@ gear_report_body = function()        -- (the local declared above gear_report)
                                 if t == df.item_type.SHIELD and how ~= 'Hauled' then sh = true end
                             end
                             for _, inv in ipairs(u.inventory) do
-                                if inv.item:getType() == df.item_type.WEAPON and inv_mode_name(inv.mode) == 'Weapon' then
+                                if inv.item:getType() == df.item_type.WEAPON
+                                        and weapon_on(inv.item, inv_mode_name(inv.mode), out.mode) then
                                     local okc, id = pcall(function() return inv.item.subtype.id end)
                                     if okc and id == 'ITEM_WEAPON_CROSSBOW' then
                                         out.held.ranged_armed = out.held.ranged_armed + 1
@@ -903,7 +915,7 @@ PARTS = {'why', 'ammo', 'fixes', 'kit'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
-PART_VERSIONS = {['ai-military-gear'] = '0.108.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-military-gear'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

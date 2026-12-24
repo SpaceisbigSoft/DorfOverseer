@@ -363,6 +363,11 @@ function levels_of(ev)
     return out, max
 end
 
+local function left_alone(u)
+    local ok, yes = pcall(function() return reqscript('ai-berserk').left_alone(u) end)
+    return ok and yes == true
+end
+
 -- One conflict read: {ours = bool, why, ids, units = {{id, u, kind, name, tantrum, berserk}}, died}
 function judge(ev)
     local j = {ours = true, ids = {}, units = {}, died = false}
@@ -379,6 +384,12 @@ function judge(ev)
                     j.why_id = j.why_id or id   -- (0.105.106) the unit that made it not the fort's own
                 else
                     if kind == 'dead' then j.died = true end
+                    -- (0.109) a berserk dwarf is to be killed (the owner, 23 Dec): his fights are left
+                    -- alone, nobody defending themselves is taken out of one or held to a brawl. The bench,
+                    -- 20:31: 196 taken out in 630 ticks, he killed five meanwhile
+                    if kind == 'citizen' and berserk(u) and left_alone(u) then
+                        j.ours, j.why, j.why_id = false, 'gone berserk: left to the soldiers', id
+                    end
                     table.insert(j.units, {id = id, u = u, kind = kind})
                 end
             end
@@ -779,7 +790,7 @@ PART_LOCALS = {attack_row = attack_row, attacks_of = attacks_of, bump = bump, co
 PARTS = {'scan'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-fights'] = '0.108.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-fights'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

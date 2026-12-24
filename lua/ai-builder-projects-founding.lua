@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-founding'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-founding'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local find = PROJECTS_PART_LOCALS.find
@@ -55,10 +55,11 @@ end
 
 -- The column under a surface tile: {depth to the first rock level, or nil}
 -- or nil, why (aquifer, water, cavern, warm stone, open space, not natural).
-function found_column(x, y, z)
+function found_column(x, y, z, read)      -- read (0.109): the survey's own, which stops when its slice is spent
     local rock
+    read = read or tile_info
     for d = 1, FOUND_MAX_DEPTH do
-        local t = tile_info(x, y, z - d)
+        local t = read(x, y, z - d)
         if not t then return nil, 'the map ends' end
         if t.aquifer then return nil, ('an aquifer %d level(s) down'):format(d) end
         if t.liquid then return nil, ('water or magma %d level(s) down'):format(d) end
@@ -68,7 +69,7 @@ function found_column(x, y, z)
         if not NATURAL[t.material] then return nil, ('%s %d level(s) down'):format(tostring(t.material), d) end
         -- and around it: digging the stair opens its sides to anything beside
         for _, n in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}}) do
-            local nt = tile_info(x + n[1], y + n[2], z - d)
+            local nt = read(x + n[1], y + n[2], z - d)
             if nt and nt.aquifer then return nil, ('an aquifer beside it %d level(s) down'):format(d) end
             if nt and nt.liquid then return nil, ('water or magma beside it %d level(s) down'):format(d) end
             if nt and nt.feature then return nil, ('a cavern beside it %d level(s) down'):format(d) end
@@ -89,6 +90,7 @@ function found_site(radius)
     local best, best_score, why_not = nil, nil, {}
     local w, h = map_size()
     local t0 = os.clock()
+    local banned = site_bans()       -- (0.109) given up already: nobody could walk there, or the game refused it
     for r = 2, radius do
         -- (0.105.35) a wide search stops short of the bridge's answer time (tried again soon)
         if radius > FOUND_RADIUS and not best and os.clock() - t0 > SEARCH_SECONDS then
@@ -99,7 +101,8 @@ function found_site(radius)
                 if math.max(math.abs(dx), math.abs(dy)) == r then
                     local x, y = c.x + dx, c.y + dy
                     local t = (x > 1 and y > 1 and x < w - 2 and y < h - 2) and tile_info(x, y, c.z) or nil
-                    if t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated then
+                    if t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and not t.designated
+                            and not banned[x * 100000 + y] then
                         local col, why = found_column(x, y, c.z)
                         if col then
                             -- near the wagon, and rock not far down
@@ -230,7 +233,10 @@ function found_fort(dry_run, wide, site_ask)
     local f = founded_site()
     if f then
         local t = tile_info(f.x, f.y, f.z)
-        if t and (t.designated or (t.shape or ''):find('^STAIR'))
+        -- (review) DF takes the designation off a tile while a dwarf digs it
+        local okj, jobs = pcall(job_tiles)
+        local digging = okj and type(jobs) == 'table' and jobs[('%d,%d,%d'):format(f.x, f.y, f.z)] ~= nil
+        if t and (t.designated or digging or (t.shape or ''):find('^STAIR'))
                 and not (not dry_run and t.designated and founding_given_up(f)) then
             return {ok = false, rejected = true, waiting = true,
                     error = ('the first staircase at x%d y%d is being dug; waiting for the miners'):format(f.x, f.y)}

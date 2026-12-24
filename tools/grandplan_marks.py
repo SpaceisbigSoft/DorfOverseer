@@ -78,7 +78,7 @@ def main() -> int:
     got = marks(Path(sys.argv[1]))
     lines = ["-- ai-grandplan-marks: floor plans the AI's own compositions must not come out like (tools/grandplan_marks.py).",
              "-- Each is a 24 x 24 net of 0-9, how open the ground is there. Read by ai-grandplan's likeness check alone:",
-             "-- nothing is drawn, chosen or built from it.", "--@ module = true", "", "PART_VERSION = '0.108.0'", "", "MARKS = {"]
+             "-- nothing is drawn, chosen or built from it.", "--@ module = true", "", "PART_VERSION = '0.108.1'", "", "MARKS = {"]
     lines += [f"    {k} = '{v}'," for k, v in got.items()] + ["}", ""]
     (ROOT / "lua" / "ai-grandplan-marks.lua").write_text("\n".join(lines), encoding="utf-8")
     print(len(got), "marks")

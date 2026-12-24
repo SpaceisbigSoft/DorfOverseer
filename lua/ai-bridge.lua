@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.108.0'
+BRIDGE_VERSION = '0.108.1'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -245,7 +245,7 @@ BRIDGE_MODULES = {
     'ai-recovery',   -- (0.105.46, I4)
     'ai-floorplan',   -- (layout B) the hallway-first floor plans
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
-    'ai-cavern-feet', 'ai-cavern-ways',   -- (0.106) the caverns' foot walls and the survey of ways
+    'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-garden',   -- (0.106) the caverns' foot walls and the survey of ways
     'ai-mood-animals',
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
@@ -272,9 +272,12 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
+    'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
+    'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
     'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
     'ai-bait', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
+    'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

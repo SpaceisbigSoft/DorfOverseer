@@ -6,7 +6,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, gate_name = U, key, unkey, gate_name   -- (13e) the hub's and earlier parts' locals
 
@@ -221,7 +221,7 @@ function trader_unit(u)
 end
 local NEAR_BOX = BRIDGE_PATH_STEPS + 1     -- tiles: past this no step or ring tile can touch the bridge
 function bridge_watch(b)
-    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false}
+    local w = {on = false, near = false, enemy = false, unknown = false, blind = false, merchant = false, coming = false}
     -- (fix2) the fort's civ unread: own by isCitizen alone; the units list
     -- unread: blind (nothing seen: bridge_hold doesn't hold, as before item2)
     local okc, civ = pcall(function() return df.global.plotinfo.civ_id end)
@@ -233,6 +233,7 @@ function bridge_watch(b)
     end
     local x1, x2, y1, y2, z = b.x1, b.x2, b.y1, b.y2, b.z
     local reach = IMMINENT or 12
+    local wide = math.max(reach, WIDE or reach)
     local function on(x, y, zz)
         return zz == z and x >= x1 and x <= x2 and y >= y1 and y <= y2
     end
@@ -248,6 +249,14 @@ function bridge_watch(b)
                 return math.max(x1 - p.x, p.x - x2, y1 - p.y, p.y - y2, 0), math.abs(p.z - z)
             end)
             -- (fix2) a unit whose position can't be read is no evidence: not counted
+            if okp and not w.coming and (dz > 3 or d > reach) and dz <= 10 and d <= wide then
+                -- (0.109) an enemy on its way: no caravan holds the gate for it
+                local okx, foe = pcall(function()
+                    return not dfhack.units.isDead(u) and (dfhack.units.isDanger(u) or dfhack.units.isInvader(u))
+                        and not u.flags1.caged and not u.flags1.chained
+                end)
+                if okx and foe then w.coming = true end
+            end
             if okp and dz <= 3 and d <= reach then
                 local okdead, dead = pcall(function() return dfhack.units.isDead(u) end)
                 if not (okdead and dead) then
@@ -280,8 +289,8 @@ function bridge_watch(b)
                                 end)
                             end
                         end
-                    elseif dz == 0 and d == 0 and trader_unit(u) then
-                        w.merchant = true              -- (0.109) a merchant, a pack animal or a wagon on it
+                    elseif dz <= 1 and d <= 1 and (dz == 0 or d == 1) and trader_unit(u) then
+                        w.merchant = true              -- (0.109) a merchant, a pack animal or a wagon on it or beside it
                     elseif not okc and dz <= 1 and d <= NEAR_BOX then
                         w.unknown = true               -- at the bridge, not hostile, who it is unread
                     end
@@ -314,7 +323,7 @@ end
 --     hold it (a siege gate must still close)
 --   else one of the fort's own near, or a unit read standing at the bridge
 --     whose other fields can't be read: waits
---   (0.109) one of a caravan's on it: waits, but not with an enemy within IMMINENT
+--   (0.109) one of a caravan's on it: waits, but not a close with an enemy within WIDE
 --   a lowering also waits while anyone at all is on its tiles (bridge_occupied)
 function bridge_hold(b, close)
     local w = bridge_watch(b)
@@ -322,8 +331,8 @@ function bridge_hold(b, close)
     if not w.blind and not (close and w.enemy) then
         if w.near then return true, 'own near' end
         -- (0.109) a caravan rolling over the inside depot's gate: it waits a look,
-        -- never with an enemy near (the fort first; those outside go home)
-        if w.merchant then return true, 'merchants on it' end
+        -- never with an enemy in sight within WIDE (the fort first; those outside go home)
+        if w.merchant and not (close and w.coming) then return true, 'merchants on it' end
         if w.unknown then return true, "can't tell" end
     end
     if not close and bridge_occupied(b) then return true, 'occupied' end
@@ -647,7 +656,7 @@ local function set_entrance(e, close, was_opening)
     -- (0.107.1) shut against a building destroyer: at once too. The hatch shut by an
     -- instant pull while the bridge in front of it waited for a dwarf (under the alarm,
     -- in the shelter): the hatch is all there is then, and such a beast breaks it
-    local at_once = close and GATES.smasher == true
+    local at_once = close and (GATES.smasher == true or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
     if not close then
         local okc, n = pcall(citizens_outside)
         at_once = okc and type(n) == 'number' and n > 0

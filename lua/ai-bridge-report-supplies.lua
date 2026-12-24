@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-supplies is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-supplies'] = '0.108.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-supplies'] = '0.108.1'   -- bumped with BRIDGE_VERSION
 
 local inc, usable = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.usable
 
@@ -677,10 +677,21 @@ function get_supplies()
     local in_hospital = hospital_store_test()
     -- (0.109 s2) the hospital's own soap (bars) and plaster (bags): `soap` and `plaster`
     -- above count them too (six forts: one bag in the chest read as plaster at hand)
+    -- cut_off: those outside it where no citizen can walk (group 0, a bench's own tile, is unknown)
+    local groups = citizen_walk_groups()
+    out.hospital.cut_off = {soap = 0, plaster = 0}
     for what, list in pairs(med) do
         local n = 0
         for _, it in ipairs(list) do
-            n = n + (in_hospital(it) and (what == 'soap' and it:getStackSize() or 1) or 0)
+            local k = what == 'soap' and it:getStackSize() or 1
+            if in_hospital(it) == true then n = n + k
+            elseif groups then
+                pcall(function()
+                    local x, y, z = dfhack.items.getPosition(it)
+                    local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+                    if g ~= 0 and not groups[g] then out.hospital.cut_off[what] = out.hospital.cut_off[what] + k end
+                end)
+            end
         end
         out.hospital[what] = n
     end

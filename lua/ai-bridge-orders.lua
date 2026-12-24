@@ -8,7 +8,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 
 ---------------------------------------------------------------------------
@@ -233,6 +233,7 @@ ORDER_RECIPES = {
     mechanisms = {job = 'ConstructMechanisms', kind = 'stone'},
     -- (0.92.1) the cistern's floodgate, at the mason's
     stone_floodgate = {job = 'ConstructFloodgate', kind = 'stone'},
+    stone_grate = {job = 'ConstructGrate', kind = 'stone'},                 -- (0.109 u2) the mist work's intake
     stone_hatch_cover = {job = 'ConstructHatchCover', kind = 'stone'},      -- (0.104.105) a hatch over a stair needs one
     -- soldiers' gear, in a named weapon-grade metal (steel, iron, bronze...)
     metal_battle_axe = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_AXE_BATTLE', kind = 'metal'},
@@ -432,7 +433,8 @@ function order_jobs(ids)
                 local e = by[oid] or {n = 0, suspended = 0, working = 0}
                 e.n = e.n + 1
                 if j.flags.suspend then e.suspended = e.suspended + 1 end
-                if dfhack.job.getWorker(j) then e.working = e.working + 1 end
+                if dfhack.job.getWorker(j) then e.working = e.working + 1
+                elseif j.flags.do_now and not j.flags.suspend then e.first = (e.first or 0) + 1 end   -- (0.109) done before others
                 -- (0.104.73) where an unworked job waits, and the labour and
                 -- skill it calls for (Enxah: 4 instrument orders, each one
                 -- job nobody took)

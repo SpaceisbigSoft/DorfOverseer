@@ -46,6 +46,13 @@ def orders(s: dict, m=None, cfg=CFG) -> dict:
     return {p.action["recipe"]: p for p in ps if p.rule == "buildtime"}
 
 
+def alone(s, m=None, cfg=CFG) -> dict:
+    from planner_build_time import pieces
+    ps: list = []
+    pieces(s, m, cfg, ps)
+    return {p.action["recipe"]: p for p in ps}
+
+
 @test("E, spring 254: a bedrooms and a barracks level in reach, the miners elsewhere: not given up at 56 days")
 def _():
     s = later(state("e-y254-spring"), 12)               # 64 and 58 days old, nothing dug
@@ -131,6 +138,8 @@ def _():
     for p in got.values():
         features.record(p.action, {"ok": True}, m, abs_tick(s), CFG)
     assert m.ext["buildtime"]["early"]["25"], m.ext
+    s["orders"] += [{"id": 8000 + i, "by_ai": True, "recipe": r, "amount_left": p.action["amount"]}
+                    for i, (r, p) in enumerate(got.items())]
     assert not orders(s, m), "asked again for the same level"
 
 
@@ -162,6 +171,74 @@ def _():
     assert left(stuck="wooden_bed") == 1, "a stuck order alone goes as before"
     s["orders"][1]["amount_left"] = 40
     assert left() == 1, "more on order than waited for: a copy"
+
+
+@test("review: logs promised to open orders are not spent again (a mood's and the bucket's five stay)")
+def _():
+    s = state("f-y254-summer")
+    s["orders"] = [{"id": 1, "by_ai": True, "recipe": "wooden_bed", "amount_left": 6}]
+    s["supplies"]["wood_reach"] = 10
+    assert "wooden_bed" not in orders(s), "10 logs, 6 promised, 5 kept"
+    s["supplies"]["wood_reach"] = 16
+    s["orders"].append({"id": 2, "by_ai": True, "recipe": "wooden_barrel", "amount_left": 1, "jobs": {"n": 1}})
+    got = alone(s)["wooden_bed"].action["amount"]
+    assert got == 16 - 5 - 6 - 2, got
+
+
+@test("review: free pieces in store count for what levels wait for")
+def _():
+    s = state("f-y254-summer")
+    s["supplies"]["beds"] = 20
+    assert "wooden_bed" not in orders(s)
+
+
+def two_barracks():
+    s, m = state("a-y251-winter"), Memory()
+    p = next(p for p in s["projects"]["open"] if p["id"] == 25)
+    p["furniture"] = {"Armorstand": 6}
+    s["projects"]["open"].append(dict(copy.deepcopy(p), id=26))
+    s["projects"]["open"] = [q for q in s["projects"]["open"] if q is p or q["id"] == 26 and q.get("kind") == "barracks"]
+    m.ext["buildtime"] = {}
+    return s, m
+
+
+@test("review: part of the pieces made ahead is booked as that part; an old open level is never forgotten")
+def _():
+    from planner_build_time import record_early
+    s, m = two_barracks()
+    small, made = dict(CFG, max_order=8), []
+    for _i in range(4):
+        got = alone(s, m, small)
+        for p in got.values():
+            made.append(p.action["amount"])
+            record_early(p.action, {"ok": True}, m)
+        for i in range(100, 150):                       # fifty newer levels come and go
+            m.ext["buildtime"]["early"][str(i)] = {"Box": 1}
+    assert made == [8, 4], made
+    alone(s, m, small)
+    assert set(m.ext["buildtime"]["early"]) == {"25", "26"}, m.ext
+
+
+@test("review: with the shortfall switch off, a finished level's order is not taken for a dug one's")
+def _():
+    s, m = two_barracks()
+    s["projects"]["open"].append({"id": 9, "kind": "barracks", "phase": "furnish",
+                                  "furnish": {"placed": 10, "done": 0, "waiting": {"Armorstand": 5}}})
+    s["orders"].append({"id": 1, "by_ai": True, "recipe": "stone_armor_stand", "amount_left": 5})
+    got = alone(s, m, dict(CFG, buildtime_short=False))
+    assert sum(p.action["amount"] for p in got.values()) == 12, got
+
+
+@test("review: a doubled order stays when the rest without it would not do")
+def _():
+    from planner_build_time import copies_kept
+    from planner_core import Proposal
+    s = state("f-y254-summer")
+    s["supplies"]["beds"] = 0
+    s["orders"] = [{"id": i, "by_ai": True, "recipe": "wooden_bed", "amount_left": n} for i, n in ((1, 7), (2, 20), (3, 7))]
+    ps = [Proposal("stuck_order", {"type": "cancel_work_order", "order_id": i}, "copy", 6) for i in (1, 3)]
+    copies_kept(s, CFG, ps)
+    assert [p.action["order_id"] for p in ps] == [1], "24 waited for: one of the two sevens goes, not both"
 
 
 if __name__ == "__main__":

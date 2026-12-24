@@ -26,7 +26,7 @@ RULES = (RULE, STEP)
 MODES = ("scripted", "frozen", "live")
 # what a lease, a stance's slot or a decree may ask for: work, never a gate, a squad or an alarm
 TYPES = frozenset({"start_project", "work_order", "give_room", "engrave_memorials", "place_slabs", "polish_room",
-                   "furnish_liked", "name_hall", "name_squad"})
+                   "furnish_liked", "name_hall", "name_squad", "renewal_begin"})
 # the steps of a project under way that go with it
 STEP_TYPES = frozenset({"furnish_project", "finish_project", "engrave_project", "cancel_project", "park_project",
                         "prioritize_dig", "unmark_project_dig", "free_dig_jobs"})

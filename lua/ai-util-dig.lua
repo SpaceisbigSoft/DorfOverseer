@@ -8,7 +8,7 @@
 -- the helpers defined there and in the parts before it are in reach.
 
 if not PARTS then qerror('ai-util-dig is a part of ai-util; run ai-util') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-dig'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-dig'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- the dig guard (0.105.40b) ----------------------------------------------------
 --
@@ -426,7 +426,12 @@ local function guard_read(x, y, z, m)
     return nil, anyerr or err
 end
 
--- Why digging (x, y, z) is refused, or nil: the tile itself is the deep's,
+-- (0.109) Rock another part of the AI needs whole (the ambush's pit: a tunnel through its wall is a way
+-- into the fort): name -> {tiles = {["x,y,z"] = true}, why}; tiles nil: let go.
+KEEP_OFF = KEEP_OFF or {}
+function dig_keep_off(name, tiles, why) KEEP_OFF[name] = tiles and {tiles = tiles, why = why} or nil end
+
+-- Why digging (x, y, z) is refused, or nil: kept off (dig_keep_off), the tile itself is the deep's,
 -- or one of the 8 beside it on its level, or the one over or under it.
 -- (0.105.40b fix) nil at once above the deep floor where levels z-1..z+1
 -- hold nothing deep; GUARD_ERR where the guard could not read a tile at or
@@ -434,6 +439,9 @@ end
 function dig_forbidden(x, y, z)
     x, y, z = math.tointeger(x), math.tointeger(y), math.tointeger(z)
     if not (x and y and z) then return nil end
+    for _, k in pairs(KEEP_OFF) do
+        if k.tiles[x .. ',' .. y .. ',' .. z] then return k.why end
+    end
     local okm, m = pcall(memo)
     local dm = okm and m and m.map or nil
     if dm and dm.ok and dm.floor and z - 1 > dm.floor then

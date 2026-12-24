@@ -33,6 +33,7 @@ import json
 import re
 
 from digest import _d, _l, game_text
+import nature
 from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _idle_share, abs_tick,  # noqa: F401
                           food_per_dwarf, idle_line, young_fort)
 
@@ -408,6 +409,13 @@ def _new_landmark(memory, wish: dict, now: int, by: str) -> dict:
     return e
 
 
+def _nature_off(e: dict) -> None:
+    """(0.109 u4) It won't lie by the natural feature after all: neither the claim nor the name stays."""
+    was = _d(e.pop("nature", None)).get("was")
+    if was:
+        e["name"] = was
+
+
 def _sites_for(memory, e: dict, now: int) -> list:
     lm = landmarks_of(memory)
     st = _d(lm and lm.get("sites"))
@@ -436,6 +444,7 @@ def _build_action(s, e, bp, site, name, by, traits) -> dict:
 def _fallback(s, e, memory, traits, now, proposals, notes) -> None:
     """The landmark one step down: the library drawing of its kind, else a
     library level (FALLBACK), else dropped."""
+    _nature_off(e)
     if library().get(e["kind"]) is not None:
         _to_fallback(e)
         return
@@ -490,6 +499,8 @@ def mark_built(memory, e: dict, now: int, partial: bool = False) -> None:
     """(r2 h8) A landmark built (or a part of it standing): its (kind, for)
     kept, so no second copy of it is ever started."""
     e.update(status="built", done=now)
+    if e.get("nature"):
+        nature.kept(memory)
     if partial:
         e["partial"] = True
     lm = landmarks_of(memory, create=True)
@@ -642,6 +653,12 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             _fallback(s, e, memory, traits, now, proposals, notes)
             return
         e = _new_landmark(memory, wish, now, by)
+        # (0.109 u4) the land's own feature: a name, and which way the hall lies
+        by_it = nature.claim(s, memory, cfg, wish, _l(landmarks_of(memory).get("list")))
+        if by_it:
+            e["nature"] = dict(by_it, was=e["name"])
+            e["name"] = clean_name(f"{e['name']} by {by_it['name']}", e["name"])
+            notes.append(f"design: {game_text(e['name'], 40)} is to lie towards the {by_it['kind']}")
     st = e.get("status")
     if st == "building":
         rep = _report_entry(s, e)
@@ -699,7 +716,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             w, h, lv, g = e.get("env") or LANDMARK_ENV.get(e["kind"], (15, 15, 1, "rock"))
             proposals.append(Proposal("landmark_sites", {"type": "blueprint_sites",
                                                    "env": {"w": w, "h": h, "levels": lv, "ground": g},
-                                                   "purpose": e["kind"], "n": SITES_N},
+                                                   "purpose": e["kind"], "n": SITES_N,
+                                                   **({"toward": e["nature"]["toward"]} if e.get("nature") else {})},
                                       f"design: look for sites for {game_text(e.get('name'), 40)}", 6))
             return
     # (r2 h8) an earlier copy of this landmark (its slot freed): built once a
@@ -752,11 +770,13 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
     site = None
     if design_rules is not None:
         try:
-            site = design_rules.pick_site(left, e["kind"], lang)
+            site = design_rules.pick_site(left, e["kind"], lang, _d(e.get("nature")).get("kind"))
         except Exception:  # noqa: BLE001
             site = None
     if site not in {x["id"] for x in left}:
         site = left[0]["id"]
+    if e.get("nature") and design_rules is not None and not design_rules.lies_by(next(x for x in left if x["id"] == site), e["nature"]["kind"]):
+        _nature_off(e)
     proposals.append(Proposal("landmark", _build_action(s, e, bp, site, e["name"], "library", traits),
                               f"design: start the landmark {game_text(e.get('name'), 40)} (library, site "
                               f"{game_text(site, 4)})", 6))
@@ -874,7 +894,7 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
             lm = landmarks_of(memory, create=True)
             lm["sites"] = {"for": e["id"], "asked": now, "env": list(e.get("env") or []),
                            "list": [{k: x.get(k) for k in ("id", "ground", "w", "h", "levels", "elevation", "district",
-                                                             "near", "stone", "words")} for x in sites]}
+                                                             "near", "facing", "stone", "words")} for x in sites]}
             if sites:
                 e["status"] = "drawing" if e.get("by") == "ai" else "sites"
                 e["asked_at"] = now

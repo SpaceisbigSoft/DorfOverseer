@@ -21,6 +21,7 @@ from digest import _d, _l
 from planner_core import (EMERGENCY, LIMIT_EXEMPT, LOOP_EXEMPT, NO_COOLDOWN, PLANNER_CONFIG, STEER_PROTECTED,
                           TICKS_PER_YEAR, Proposal, player_rules, young_fort, _traits, queued)
 from planner_hazards import magma_shut_works
+import planner_mist
 
 # (0.105.35) the pump labour given at most once a fortnight (assign_labor adds
 # dwarves each time; the bridge holds the stack after its own stall wait)
@@ -30,7 +31,7 @@ __all__ = ["_waterworks_rule", "LEAK_WATCH_HOLDS", "leak_watch_hold", "WORK_WORD
            "irrigation_wanted", "pump_wanted", "river_found", "near_river_found", "far_args", "magma_choice", "power_wanted", "power_line"]
 
 WORK_WORDS = {"moat": "the moat", "pump": "the pump stack", "irrigation": "the muddied farm level",
-              "magma": "the magma workshop", "power": "the pump stack's power"}
+              "magma": "the magma workshop", "power": "the pump stack's power", "mist": "the mist work"}
 STAGE_WORDS = {"planned": "planned (its water's path checked)", "digging": "being dug",
                "building": "its floodgate, lever and buildings being built", "linking": "its lever being linked",
                "filling": "filling", "drying": "drying", "finishing": "being finished", "done": "done",
@@ -343,6 +344,10 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
         line += f", floodgate {row['gate']}"
     if kind == "power" and power_line(row):        # (0.105.37 E3)
         line += f", {power_line(row)}"
+    if kind == "mist":                             # (0.109 u2)
+        line += f", a {row.get('form')} of {row.get('fall')} levels"
+        if planner_mist.benefit_line(row):
+            line += f": {planner_mist.benefit_line(row)}"
     if row.get("why"):
         line += f" ({row['why']})"
     gp = _d(row.get("gate_proven"))
@@ -452,7 +457,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
 # ever made the part (the cistern's rule orders its own, the works' didn't).
 WORK_PARTS = {"Floodgate": ("stone_floodgate", "floodgates", "a floodgate"),
               "Hatch": ("stone_hatch_cover", "hatches", "a hatch cover"),
-              "Lever": ("mechanisms", "mechanisms", "a mechanism")}
+              "Lever": ("mechanisms", "mechanisms", "a mechanism"),
+              "GrateWall": ("stone_grate", "grates", "a grate")}       # (0.109 u2) the mist work's intake
 MAGMA_PART_RECIPES = {"floodgates": ("stone_floodgate", "floodgate"), "hatches": ("stone_hatch_cover", "hatch cover"),
                       "mechanisms": ("mechanisms", "mechanism")}
 MAGMA_PARTS_WANT = {"floodgates": 1, "hatches": 1, "mechanisms": 3}
@@ -522,6 +528,8 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     busy = False
     magma_near = magma_shut_works(s, cfg)     # (0.105.41 review) kept shut by spilt magma
     for id_, row in sorted(works.items()):
+        if row.get("kind") == "mist" and planner_mist.switched_off(row, cfg, proposals, notes):
+            continue
         busy = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg) or busy
     for id_, r in sorted(refused.items()):
         notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
@@ -648,3 +656,10 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   + ("water wheel on the river" if source == "wheel" else "windmill")
                                   + ", joined to its top pump by axles and gears through solid rock, switched by a "
                                   "lever (\"AI pump power\") to keep the reservoir filled (no dwarf at the pumps)", 6))
+        return
+    # (6) (0.109 u2) the mist work, off by default: a comfort, after everything the fort needs
+    why = planner_mist.wanted(s, cfg, river_found(s, cfg))
+    if why and not started("mist") and retry_ok("mist"):
+        proposals.append(Proposal("waterworks_mist", {"type": "water_work", "kind": "mist", **planner_mist.wish(s, memory, tr)},
+                                  f"{why}: let river water fall beside a hall, through two floodgates (levers \"AI mist\" "
+                                  "and \"AI mist intake\") into a drain over the map's edge", 7))

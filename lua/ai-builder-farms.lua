@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -412,7 +412,7 @@ end
 
 -- (0.105.5) Per plot: where it is, what it holds each season, whether that
 -- grows there, and what it could grow from the seeds in store (DF's menu).
-function farm_plot_list(seeds, season)
+function farm_plot_list(seeds, season, all)
     local out = {}
     -- (0.105.33 B4) the crops the AI set itself (ai_now: this season's is
     -- the AI's), so the brain asks for a drink swap only where the bridge makes one
@@ -420,7 +420,7 @@ function farm_plot_list(seeds, season)
     local set = okd and type(cd) == 'table' and type(cd.set) == 'table' and cd.set or {}
     local F = okd and type(cd) == 'table' and settler(cd) or nil
     for _, b in ipairs(farm_plot_buildings()) do
-        if #out >= 40 then break end
+        if #out >= 40 and not all then break end
         local place = plot_place(b.centerx, b.centery, b.z)
         local p = {id = b.id, x = b.centerx, y = b.centery, elevation = ez(b.z),
                    tiles = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1),

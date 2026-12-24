@@ -21,6 +21,7 @@ from harness import finish, test  # noqa: E402
 import planner_clothes as C  # noqa: E402
 from order_check import CLOTH_KIND, order_needs  # noqa: E402
 from planner import Memory, PLANNER_CONFIG, note_cycle, plan, select  # noqa: E402
+from planner_core import abs_tick  # noqa: E402
 from planner_moods import MOOD_CLOTH_BLOCKS, mood_blocked  # noqa: E402
 
 FIX = ROOT / "tests/fixtures/f109"
@@ -151,6 +152,90 @@ def _():
     s["military"]["gear"]["bars"]["COPPER"] = s["military"]["gear"]["all_bars"]["COPPER"] = 20
     made = {(p.action["recipe"], p.action.get("material")) for p in cycle(s)[0] if p.rule in ("arms", "arms_kit")}
     assert ("metal_gauntlets", "INORGANIC:COPPER") in made or ("metal_high_boots", "INORGANIC:COPPER") in made, made
+
+
+@test("review: a claimed cloth isn't the tailor's; an unread tailor isn't counted on; a held recipe gives way to another")
+def _():
+    s = copy.deepcopy(B)
+    s["needs"]["clothing"]["without"] = {"shoes": 0, "legs": 0, "body": 5}
+    s["supplies"]["cloth_kinds"] = {"plant": 16, "silk": 0, "yarn": 8}
+    s["orders"] = [{"id": 9001, "recipe": "cloth_bag", "by_ai": True, "amount_left": 6, "amount_total": 6}]
+    assert sewn(s) == [("cloth_shirt", 5)], sewn(s)
+    s["orders"], s["supplies"]["cloth_kinds"] = [], {"plant": 16, "silk": 0, "yarn": 0}
+    assert sewn(s) == []                                # the tailor's six are enough
+    s["tools"].pop("tailor")
+    assert sewn(s) == [("cloth_shirt", 5)]
+    s["supplies"]["cloth_kinds"] = {"plant": 10, "silk": 0, "yarn": 9}
+    s["needs"]["clothing"]["without"] = {"shoes": 0, "legs": 9, "body": 5}
+    now = abs_tick(s)
+    for recipes, got in (((), "cloth_trousers"), (("cloth_trousers",), "cloth_shirt"),
+                         (("cloth_trousers", "cloth_shirt"), "yarn_trousers")):
+        for book in ("misses", "stuck"):
+            m, ps = Memory(), []
+            if book == "misses":
+                m.order_loop = {"misses": {f"{r}|": {"tick": now, "n": 2, "missing": None, "snap": {}} for r in recipes}}
+            else:
+                m.stuck_cancelled = {r: {"tick": now, "n": 2} for r in recipes}
+            C.sew(s, PLANNER_CONFIG, 60, ps, m)
+            assert [p.action["recipe"] for p in ps] == [got], (book, recipes, ps)
+
+
+@test("review: quivers on order don't stand in for the shop they need; the tanner's holds no leatherworks up; gear_on off: neither rule")
+def _():
+    from types import SimpleNamespace
+    s = dict(copy.deepcopy(A), civ_alert=False)
+    s["orders"].append({"id": 9001, "recipe": "leather_quiver", "by_ai": True, "amount_left": 9, "amount_total": 9})
+
+    def asked(fn, x, cfg):
+        ps = []
+        fn(x, SimpleNamespace(cfg=cfg, memory=Memory()), ps, [])
+        return ps
+    assert asked(C.leather_shop, s, PLANNER_CONFIG)
+    off = dict(PLANNER_CONFIG, gear_on=False)
+    assert asked(C.copper_limbs, C254, PLANNER_CONFIG)
+    assert not asked(C.leather_shop, s, off) and not asked(C.copper_limbs, C254, off)
+    assert PLANNER_CONFIG["gear_leather_shop_cooldown_ticks"] <= 2 * 1200
+    # copper: sized in ore stones (four bars each), the iron's fuel left alone
+    big = copy.deepcopy(C254)
+    assert asked(C.copper_limbs, big, PLANNER_CONFIG)[0].action["amount"] == 5
+    big["supplies"]["fuel"], iron = 20, sum(v["n"] for v in big["industry"]["ore_stock_by"].values() if "IRON" in v["metals"])
+    big["industry"]["ore_stock_by"]["HEMATITE"]["n"] += 10 - iron
+    tight = dict(PLANNER_CONFIG, gear_copper_fuel=12)
+    big["supplies"]["fuel"] = 12
+    assert asked(C.copper_limbs, big, tight)[0].action["amount"] == 2
+    big["supplies"]["fuel"] = 10
+    assert not asked(C.copper_limbs, big, dict(tight, gear_copper_fuel=1))
+
+
+@test("review: an order for copper ore that has run out doesn't hold the iron's; one for iron ore, or any ore, still counts")
+def _():
+    def left(mat):
+        s = copy.deepcopy(C254)
+        s["orders"] = [{"id": 1, "recipe": "smelt_ore", "material": mat, "by_ai": True, "amount_left": 3}]
+        return len(C.iron_view(s, PLANNER_CONFIG)["orders"])
+    assert left("INORGANIC:MALACHITE") == 0 and left("INORGANIC:TETRAHEDRITE") == 0
+    assert left("INORGANIC:LIMONITE") == 1 and left(None) == 1
+
+
+@test("review: clothes in a sealed part are not free ones; socks are no shoes")
+def _():
+    from lupa.lua53 import LuaRuntime
+    from test_society import FAKE, module_src
+    env = LuaRuntime(unpack_returned_tuples=True).execute(FAKE, module_src("ai-society.lua"))[0]
+    out = env["load"]("""
+      local function worn(...) local t = {} for i, id in ipairs({...}) do
+          t[i] = {mode = 2, item = {wear = 0, subtype = {id = id}, getType = function() return 7 end}} end return t end
+      df.item_type = setmetatable({[7] = 'SHOES'}, {__index = df.item_type})
+      dfhack.units.isBaby = function() return false end
+      df.global.world.items = {other = {PANTS = {[0] = {flags = {}, subtype = {id = 'ITEM_PANTS_PANTS'}, wear = 0}}}}
+      dfhack.items.getHolderBuilding = function() return nil end
+      dfhack.items.getPosition = function() return 1, 1, 1 end
+      dfhack.maps = {getWalkableGroup = function() return 5 end}
+      xyz2pos = xyz2pos or function(x, y, z) return {x = x, y = y, z = z} end
+      local c = clothing_census({{inventory = worn('ITEM_SHOES_SOCKS')}, {inventory = worn('ITEM_SHOES_SHOES')}})
+      return {c.without.shoes, free_items_count('PANTS', true, {[5] = true}).n, free_items_count('PANTS', true, {[4] = true}).n}
+    """, "t", "t", env)()
+    assert [out[1], out[2], out[3]] == [1, 1, 0], [out[1], out[2], out[3]]
 
 
 if __name__ == "__main__":

@@ -157,7 +157,8 @@ class Fort:
         the ground, not part of a cavern, a river or a magma pipe, and not hidden."""
         n = len(self.tmat)
         built = [1 if self.tmat[t] == "CONSTRUCTION" else 0 for t in range(n)]
-        worked = [1 if self.special[t] in ("SMOOTH", "TRACK") or self.shape[t] == "FORTIFICATION" else 0 for t in range(n)]
+        worked = [1 if (self.special[t] in ("SMOOTH", "TRACK") and self.tmat[t] not in ("TREE", "MUSHROOM"))   # (a trunk is
+                  or self.shape[t] == "FORTIFICATION" else 0 for t in range(n)]                        # "smooth" too)
         dug = [1 if (self.kinds[t] in (FLOOR, UP, DOWN, UPDOWN, RAMP, FORT) and self.tmat[t] in ROCK)
                or (self.kinds[t] in (OPEN, RTOP) and self.tmat[t] in ("AIR", "NONE", "")) else 0 for t in range(n)]
         dug[self.nothing] = 0

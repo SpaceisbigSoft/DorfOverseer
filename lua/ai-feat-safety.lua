@@ -1,5 +1,6 @@
 -- ai-feat-safety: the AI's kill orders kept off the fort's own insane (the
--- owner's rule: insane dwarves are never killed). ai-military-duty refuses
+-- owner's rule: insane dwarves are never killed; (0.109) but a berserk one is, by his word
+-- of 23 Dec: ai-berserk, run by the look here). ai-military-duty refuses
 -- them when an order is made; a dwarf can go mad under a standing one, so a
 -- look every LOOK_TICKS takes them off it. The player's own orders stay. It
 -- only ever makes things safer, so it runs while the AI is halted too.
@@ -8,9 +9,10 @@
 -- away at once, unhurt: into a ready were vault (ai-feat-weres mad_look), else into
 -- a cell room with a door (ai-killers hold_mad). D and F, 5 Dec: two whose moods had
 -- failed were struck down by whoever stood near, 66 ticks after, with no order given;
--- the brain's own look comes about a day later. Not while the AI is halted.
+-- the brain's own look comes about a day later. Not while the AI is halted. (0.109) Off:
+-- kept for a fort whose berserk are not killed (safety_berserk_kill off, safety_hold_on).
 --@module = true
-PART_VERSION = '0.108.0'
+PART_VERSION = '0.108.1'
 
 LOOK_TICKS = 25
 ROOM_TICKS = 100                         -- a cell room asked for again at most this often
@@ -32,7 +34,7 @@ local function split(M, o)
     for _, id in ipairs(o.units) do
         local u = df.unit.find(id)
         if u and not dfhack.units.isDead(u) then
-            table.insert(M.insane_own(u) and mad or rest, id)
+            table.insert(M.spared(u) and mad or rest, id)
         end
     end
     return mad, rest
@@ -119,7 +121,12 @@ local function look(gen)
     if S.gen ~= gen or not dfhack.isMapLoaded() then return end       -- a newer load, or unloaded
     local ok, err = pcall(sweep, false)
     local okm, errm = pcall(mad_look)
-    S.error = not ok and tostring(err):sub(1, 160) or not okm and tostring(errm):sub(1, 160) or nil
+    local okb, errb = pcall(function()
+        local okh, h = pcall(function() return reqscript('ai-status').is_halted() end)
+        reqscript('ai-berserk').look(not okh or h == true)         -- (can't tell: as halted)
+    end)
+    S.error = not ok and tostring(err):sub(1, 160) or not okm and tostring(errm):sub(1, 160)
+        or not okb and tostring(errb):sub(1, 160) or nil
     S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
 end
 
@@ -136,12 +143,25 @@ function stop()
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
     S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own
     S.mad, S.room, S.mad_go = nil, nil, nil
+    pcall(function() reqscript('ai-berserk').reset() end)
+end
+
+local function berserk_report()
+    local ok, r = pcall(function() return reqscript('ai-berserk').report() end)
+    return ok and r or nil
 end
 
 function report()
     local S = state()
     return {orders = S.orders, units = S.units, year = S.year, tick = S.tick, watching = S.timer ~= nil, error = S.error,
-            mad = S.mad, mad_on = S.mad_go == true}
+            mad = S.mad, mad_on = S.mad_go == true, berserk = berserk_report()}
+end
+
+-- berserk_kill{on}: one of the fort's own gone berserk killed by the soldiers, or spared as before
+function act_kill(a)
+    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_kill needs on = true or false'} end
+    if a.dry_run ~= true then reqscript('ai-berserk').set(a.on) end
+    return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
 -- berserk_hold{on}: whoever goes berserk shut away at once, or not
@@ -153,8 +173,8 @@ end
 
 FEATURE = {
     name = 'safety',
-    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold},
-    dry_ok = {'spare_insane', 'berserk_hold'},
+    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill},
+    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill'},
     halted_ok = {'spare_insane'},
     sections = {insane_spared = function() return report() end},
     pulse = {'insane_spared'},

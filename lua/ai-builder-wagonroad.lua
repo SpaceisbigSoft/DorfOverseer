@@ -9,7 +9,7 @@
 -- with ai-builder-deepdepot come from DEPOT_PART_LOCALS.
 
 if not PARTS then qerror('ai-builder-wagonroad is a part of ai-builder; run ai-builder') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wagonroad'] = '0.108.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wagonroad'] = '0.108.1'   -- bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 local save_deep_depot, deep_now, wagon_ground, building_blocks = DEPOT_PART_LOCALS.save_deep_depot, DEPOT_PART_LOCALS.deep_now, DEPOT_PART_LOCALS.wagon_ground, DEPOT_PART_LOCALS.building_blocks
@@ -292,6 +292,14 @@ local function deep_check_cached(d)
     return res
 end
 
+-- (0.109) DFHack's wagon check answers for all the depots together (true when any is
+-- reached): asked only while the hall's is the one there is.
+local function dfhack_access_here()
+    local ok, n = pcall(function() return #df.global.world.buildings.other.TRADE_DEPOT end)
+    if ok and n == 1 then return dfhack_wagon_access() end
+    return nil
+end
+
 -- (0.109) Is the inside depot's own drawbridge up (or going up)? nil: none there, or not read.
 function deep_gate_up(d)
     local ok, up = pcall(function()
@@ -320,6 +328,8 @@ function deep_depot_status()
     local left, stalled = deep_dig_left(d)
     out.tiles_left, out.stalled = left, #stalled
     if d.stage == 'placed' then
+        -- (0.109) its own gate up (a siege, or while the passage is dug): nothing to clear on the road
+        if d.gate then out.gate_up = deep_gate_up(d) or nil end
         local b = deep_depot_building(d)
         if not b then
             out.depot = 'none'
@@ -327,10 +337,8 @@ function deep_depot_status()
             local built = depot_built(b)
             out.depot = built == false and 'building' or 'built'
             if built ~= false then out.wagon_access = depot_wagon_access(b) end
-            -- (0.109) its own gate up (a siege, or while the passage is dug): nothing to clear on the road
-            if d.gate then out.gate_up = deep_gate_up(d) or nil end
             if built ~= false and out.wagon_access ~= true and not out.gate_up then
-                out.dfhack_wagon_access = dfhack_wagon_access()
+                out.dfhack_wagon_access = dfhack_access_here()
                 if out.dfhack_wagon_access ~= true then
                     local chk = deep_check_cached(d)
                     out.wagon_check = chk.state
@@ -425,7 +433,7 @@ function place_deep_depot(dry_run, opts)
         -- (0.105.30) built, and the game doesn't say the wagons get there:
         -- the first thing in their way, cleared when the AI can
         if built == false or acc == true or (d.gate and deep_gate_up(d)) then return out end
-        out.dfhack_wagon_access = dfhack_wagon_access()
+        out.dfhack_wagon_access = dfhack_access_here()
         if out.dfhack_wagon_access == true then return out end
         local okc, chk = pcall(deep_wagon_check, d)
         if not okc then out.error = 'the wagons\' way could not be checked: ' .. tostring(chk) return out end
