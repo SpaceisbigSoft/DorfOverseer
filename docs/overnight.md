@@ -4,7 +4,7 @@ Paste each block whole into a normal PowerShell window (not as administrator). B
 
 **First, the one real risk: the PC.** The last night run (0.105.152, 23 Dec) ended after 57 minutes with a blue screen (03:42), one of 19 since 22 Nov, with the CPU undervolted (-0.180 V; -0.160 V since that afternoon) and the RAM at 7000. No update to the AI changes that, and nothing below touches those settings. After a blue screen nothing starts again by itself; see "If the PC went down".
 
-**Before block 1:** 0.109.2 has passed its bench in the test slot (`docs/bench-0.109.1.md`). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.2: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
+**Before block 1:** the bench of 0.109.2 has been read, and nothing in it speaks against a night (`docs/bench-0.109.2.md` says what each scenario tells; its results are not in this file). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.2: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
 
 ## 1. Check (changes nothing)
 ```powershell
@@ -133,32 +133,29 @@ Close the keepers' window first (S, then Q); put in the folder name block 2 prin
 Copy-Item -Path 'C:\Users\skulr\Documents\launchers-before-PUT-THE-NUMBER-HERE\*' -Destination 'C:\Users\skulr\Documents' -Force
 ```
 
-## Back to 0.109.0
-0.109.0 reads the AI's memory as 0.109.1 wrote it (tried with the four forts' memory). A few things in the save it would not take back, so they are undone first, with 0.109.1 still in place.
+## Back to 0.109.1
+0.109.1's planner reads the AI's memory as 0.109.2 wrote it: tried with the four forts' memory and seasonal reports (of 0.109.0's night), no crash, nothing lost. 0.109.1's Lua was tried on what 0.109.2 leaves in a save, on made-up forts only. Two things it would not take back, so they are undone first, with 0.109.2 still in place. Neither was in any of the four forts after the night of 24 Dec (no killer in a cell, no cistern): most likely there is nothing to undo.
 
-1. Stop every keeper (S). **Leave the games open.** Best with no alarm up and nobody berserk: let either end first.
+1. Stop every keeper (S). **Leave the games open.** Nobody berserk and no alarm up: let either end first, with the game running. The shelter tiles painted round people then come out by themselves, within 25 ticks of his end (saved before that, they stay until 0.109.1 draws the shelter anew).
 2. Ask Claude to run the way back. In each open fort, through the bridge (`act`), in this order:
-   - `{"type":"gear_far_mode","far":false,"rescue":false}`: gear forbidden far outside let go, the rescue's tiles out of the shelter. The `gear_far` section then says held 0.
-   - `{"type":"set_uniform","squad_id":<id>,"kind":"metal"}` for the second crossbow squad (`second` under `ext.birds` in the memory; its uniform still says Crossbows; `leather` where its armour is). **Not to be left out:** with two, 0.109.0 takes the crossbows from the older, trained one (A: 207).
-   - `{"type":"free_miners"}`: the kept miners have their other work again ("no miner is kept": nothing to do).
-   - `{"type":"arrivals_leash","on":false}`, only where `config.json` had the leash on.
-   - `{"type":"smooth_tidy","all":true}`, again until it says there is nothing to mark (800 a call). May be left out: 0.109.0 then never smooths those tiles.
-   - Then a copy of `logs\forts\<fort>\timeline.csv`: 0.109.0 starts that file anew (its columns are fewer).
+   - Only with a cistern whose floodgate is open (`water.cistern_status`: `gate` open; not at `stage` opening): `{"type":"cistern_step","shut":true}`. A lever linked anew stands the wrong way round: 0.109.1's first emergency pull would answer "shut" and leave the water running. Refused with "no cistern lever linked now": `{"type":"cistern_step","relink":true}`, again until it is linked, then the shut. 0.109.1 opens it again by itself when it wants water.
+   - Only with a killer in a cell (`killers.cells`), **last, the game paused, and saved at once after**: `{"type":"killer_cell","units":[]}`. **Not to be left out there:** 0.109.2 gives a cell two piles, linked to the AI's food piles. 0.109.1 counts one of them only (it reads "no meals" and opens the doors for more), and when it frees the cell it leaves the meals' pile behind and the food piles linked to a pile that is gone; what DF does with such a link is not known, a crash is possible. The act **lets the killers out**; 0.109.1 locks them up again.
 3. Save and close every game yourself.
-4. Ask Claude to deliver 0.109.0 (the runner's `deliver` with base = 0.109.1's commit, head = `f01f755a`, then `verify`).
-5. A delivery never removes a file: 0.109.1's new ones stay behind. 0.109.0 plays on with them, but says `feature ... not loaded` for three, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
+4. Ask Claude to deliver 0.109.1 (the runner's `deliver` with base = 0.109.2's commit, head = `c0c77379`, then `verify`).
+5. A delivery never removes a file: 0.109.2's new ones stay behind. 0.109.1 plays on with them, but says `feature decor not loaded`, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
 ```powershell
 & {
+$Back = '0.109.1'; $Commit = 'c0c77379'
 $Docs = 'C:\Users\skulr\Documents'
 $Clone = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer'
-$new = @(git -C $Clone diff --name-only --no-renames --diff-filter=A f01f755a main -- lua brain tests docs)
+$new = @(git -C $Clone diff --name-only --no-renames --diff-filter=A $Commit main -- lua brain tests docs)
 if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing moved' -ForegroundColor Red } else {
   foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') {
     $r = Join-Path $Docs $d; $n = 0
-    if (-not (Select-String -LiteralPath "$r\brain\expected_bridge.py" -SimpleMatch '"0.109.0"' -Quiet)) { Write-Host "$d is not 0.109.0: nothing moved" -ForegroundColor Yellow; continue }
+    if (-not (Select-String -LiteralPath "$r\brain\expected_bridge.py" -SimpleMatch "`"$Back`"" -Quiet)) { Write-Host "$d is not ${Back}: nothing moved" -ForegroundColor Yellow; continue }
     foreach ($p in $new) {
       $f = Join-Path $r $p; if (-not (Test-Path -LiteralPath $f)) { continue }
-      $to = Join-Path "$r\logs\files-of-0.109.1" $p
+      $to = Join-Path "$r\logs\files-of-0.109.2" $p
       New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
       Move-Item -LiteralPath $f -Destination $to -Force; $n++
     }
@@ -167,4 +164,17 @@ if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing m
 }
 }
 ```
-`main` in the clone must still be 0.109.1. The lines of 0.109.1 in `config.json` (`switches_off`, `restart_backup_on` and the like) do nothing in 0.109.0: a switch turned off that 0.109.0 has too is on again there.
+`main` in the clone must still be 0.109.2. The list it finds:
+- `brain`: `features/f_decor.py`, `planner_carry.py`, `planner_gate_fails.py`, `planner_siege_spot.py`, `save_first.py`, `scenario_siegerun.py`
+- `lua`: `ai-berserk-near.lua`, `ai-carry.lua`, `ai-feat-decor.lua`, `ai-scenario-siege.lua`, `ai-shop-first.lua`
+- `docs`: `bench-0.109.2.md`; `tests`: `berserk_replay.py`, `test_first_place.py` and the ten `test_1092_*.py` that are new
+
+**May be left as it is:**
+- "Do now" flags on carrying jobs: 0.109.1 takes them over and off again when the job is done, or after two weeks. A job moved to the front of its shop's list stays there. (Only if somebody turned `orders_first_rivals_on` on, off as shipped: first `{"type":"donow_mode","on":true,"rivals":false}`, or the jobs it holds stay suspended.)
+- Smoothing marks, on walls too: the dwarves finish them. What was set aside is on the same record and comes back. 0.109.1 again goes by age, and orders a hall engraved two weeks after its smoothing, smooth or not.
+- A relinked lever: 0.109.1 works it. One toppled later is not linked again.
+- Workshops put in a hall, corner coffins (with 40 or more on record, the full ones too, 0.109.1 plants no more), links of the cavern way, the inbox's stale entries.
+- Settings: `config.json` needs no change. A 0.109.2 name in `switches_off` gets a warning line and is passed over.
+
+## Further back, to 0.109.0
+The version these forts last played. Its planner reads 0.109.2's memory too (tried the same way). Steps 1 and 2 above, with these acts before the cell's: `{"type":"gear_far_mode","far":false,"rescue":false}`; `{"type":"set_uniform","squad_id":<id>,"kind":"metal"}` for the second crossbow squad (**not to be left out**; `second` under `ext.birds` in the memory); `{"type":"free_miners"}`; `{"type":"arrivals_leash","on":false}` where the leash was on; a copy of `timeline.csv`. Why, and what may be left out: this file at commit `c0c77379`. Then head = `f01f755a`, and in the block `$Back = '0.109.0'; $Commit = 'f01f755a'`.

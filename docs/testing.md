@@ -172,4 +172,4 @@ of a save in a resting fort's game and writes pass, fail or void with its
 reasons. Two groups need a grown fort's save and are not in `all`: `firsts`
 (built features never seen working) and `orders` (five open questions: whose
 order a soldier follows, whether do-now works, what irritates the wilderness,
-giant birds, the work leash). Rules and steps of `orders`: `docs/bench-0.109.1.md`.
+giant birds, the work leash). Rules and steps of `orders`: `docs/bench-0.109.1.md`. The bench of 0.109.2, how to read each verdict: `docs/bench-0.109.2.md`.
