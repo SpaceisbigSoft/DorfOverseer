@@ -6,7 +6,9 @@ An entry of SCENARIOS:
     about     what it asks of the AI, in a line
     stage     (op, args) of ai-feat-scenario, or None (nothing is staged)
     when      {"day": n} game days after the AI's first cycle, or
-              {"phase": [a, b]} the first moment DF's moon stands in a..b
+              {"phase": [a, b]} the first moment DF's moon stands in a..b, or
+              (0.109) {"ready": section, "days": n} once the facts call that section ready, within n days
+    config    (0.109) the overseer's own settings for this run alone, e.g. a switch that is off by default
     days      the deadline: game days after the staging
     rule      the pass rule (see judge)
 
@@ -17,6 +19,7 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 
 from __future__ import annotations
 
+import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 
 DAY = 1200
@@ -82,6 +85,7 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("mood", {"kind": "fey"}), "when": {"day": 1}, "days": 50,
         "rule": {"kind": "mood"}},
     **SR.SCENARIOS,
+    **SBE.SCENARIOS,
 }
 
 
@@ -212,6 +216,7 @@ class Track:
         self._about(f, t - before)
         self._gates(f, t)
         self.more.update(self, f, t)
+        SBE.note(self, f, t)
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
                 self.new_cursed.add(i)
@@ -465,7 +470,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
     return ("pass", ["the days passed quietly"]) if final else None
 
 
-KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS}
+KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS, **SBE.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
