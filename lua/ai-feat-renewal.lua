@@ -51,7 +51,7 @@ SHOPS = {                  -- the first of a kind: its name, and what it becomes
 }
 SEATS = {Chair = 'c', Table = 't'}
 
-local function U() return reqscript('ai-util') end
+local U = reqscript('ai-util')
 function builder() return reqscript('ai-builder') end
 function furnish() return reqscript('ai-homes-furnish') end
 -- nil when it is quiet and the AI acts, else why not (swapped by the tests)
@@ -63,10 +63,10 @@ end
 local function int(v) return math.tointeger(tonumber(v)) end
 local function idk(v) return tostring(int(v)) end         -- (json may hand a whole number back as 7.0)
 local function no(why) return {ok = false, rejected = true, error = why} end
-local function now_tick() return U().abs_tick() end
+local function now_tick() return U.abs_tick() end             -- (r6) not protected: an error goes to the caller
 
 function load_state()
-    local d = U().site_get(KEY, {})
+    local d = U.site_get(KEY, {})
     d = type(d) == 'table' and d or {}
     for _, k in ipairs({'past', 'tried', 'bare', 'idle', 'shut', 'can'}) do
         d[k] = type(d[k]) == 'table' and d[k] or {}
@@ -74,7 +74,7 @@ function load_state()
     d.n = int(d.n) or 0
     return d
 end
-local function save(d) return U().site_put(KEY, d) end
+local function save(d) return U.site_put(KEY, d) end
 
 -- --- small reads -----------------------------------------------------------------------
 
@@ -84,7 +84,7 @@ local function at(x, y, z) return dfhack.buildings.findAtTile(xyz2pos(x, y, z)) 
 local function kind_of(b) return df.building_type[b:getType()] end
 local function built(b) return b:getBuildStage() >= b:getMaxBuildStage() end
 local function plain(b) return tostring(b.name or '') == '' end
-local function free(it) return it ~= nil and it.flags.on_ground and U().item_free(it) == true end
+local function free(it) return it ~= nil and it.flags.on_ground and U.item_free(it) == true end
 local function has_job(b, what)
     for _, j in ipairs(b.jobs) do if not what or df.job_type[j.job_type] == what then return true end end
     return false

@@ -34,6 +34,7 @@ import json
 import customs
 import design
 from ruler_turn import ROW_KINDS, STANCES, TABOOS
+from util import as_dict as _d, as_list as _l
 
 DAY = 1200
 SEASON = 84 * DAY
@@ -79,14 +80,6 @@ COST_KEYS = 12
 STONE_QUEUE = 12               # so many of a piece on order in stone: more wouldn't come sooner, the wooden one waits
 
 FIELDS = ("taboo", "danger", "stance", "shape", "stone", "motif", "spacing", "plan")
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
 
 
 def _n(v) -> int:

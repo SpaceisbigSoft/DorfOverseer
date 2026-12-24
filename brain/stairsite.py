@@ -19,6 +19,8 @@ the fort's quirks and the ruler's charter. Pure: no game access.
 
 from __future__ import annotations
 
+from util import as_dict as _d
+
 __all__ = ["CONFIG", "WANT", "want", "ask_filter"]
 
 CONFIG = {
@@ -64,10 +66,6 @@ DANGER = {
     "duels": {"room": 1.0, "road": 0.6, "hold": -0.5, "hide": -0.3},
 }
 SPACING = {"close": {"hill": 0.2}, "wide": {"room": 0.5}}
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
 
 
 def _n(v) -> float:
