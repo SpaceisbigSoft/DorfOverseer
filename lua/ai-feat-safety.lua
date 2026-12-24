@@ -12,7 +12,7 @@
 -- the brain's own look comes about a day later. Not while the AI is halted. (0.109) Off:
 -- kept for a fort whose berserk are not killed (safety_berserk_kill off, safety_hold_on).
 --@module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 
 LOOK_TICKS = 25
 CLOSE_TICKS = 3                          -- ...while one is read as berserk once only (ai-berserk unsure)

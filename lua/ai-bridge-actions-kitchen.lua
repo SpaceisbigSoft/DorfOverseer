@@ -7,7 +7,7 @@
 -- and the bridge's shared helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-kitchen is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-kitchen'] = '0.108.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-kitchen'] = '0.109.0'   -- bumped with BRIDGE_VERSION
 
 -- (0.100) Cooking eats brewable plants and fruit, and keeps no seed (brewing
 -- does): while drink is short the AI bans cooking them in the kitchen

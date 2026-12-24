@@ -28,7 +28,7 @@
 --     their mechanisms are free at once, and the link takes them before buildingplan's next look
 --@module = true
 
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 
 local U = reqscript('ai-util')
 

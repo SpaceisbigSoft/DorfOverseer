@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 -- ai-feat-drop: the Drop's action and section (all the work: ai-drop.lua).
 -- drop {step = 'build' | 'arm' | 'keep' | 'disarm', shaft, bait}. Disarming also works while halted.
 
