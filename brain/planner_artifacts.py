@@ -59,7 +59,12 @@ different displays. Each hold lasts the longer of its game days and its real
 minutes (a game day passes in 15-40 real seconds), doubling per hold to the caps;
 it ends at its time, never on a toggle (a side cause's hold is flat: the
 report says it each cycle; the streak's doubles). An artifact the report marks so is
-skipped the same cycle, before any hold."""
+skipped the same cycle, before any hold.
+
+(0.106) With the feature artifacts on (artifacts_on, brain/features/f_artifacts.py)
+the display part of the rule is the feature's: the artifact is assigned to the
+display as the game's menu does, from a bin too. Only the secrets and the claims
+are this rule's then. Everything above about jobs and holds is the switch off."""
 
 from __future__ import annotations
 
@@ -90,6 +95,7 @@ ROOM_WORDS = {"TEMPLE": "temple", "LIBRARY": "library", "INN_TAVERN": "tavern", 
 
 
 from util import int_or_none as _id  # noqa: E402  (r6 c2) was a copy here
+from util import paced_age  # noqa: E402
 
 
 def artifact_rooms(a: dict, cfg: dict) -> list:
@@ -148,31 +154,38 @@ def _item_book(memory) -> dict:
     return repeat_book(memory, ITEM_BOOK)
 
 
-def item_held(memory, s: dict, item_id):
+def item_held(memory, s: dict, item_id, book=None):
     """(fix148 X6) The item's own hold record while it runs (both its game tick
-    and its real time not yet past), else None."""
-    rec = _item_book(memory).get(str(item_id))
+    and its real time not yet past), else None. (0.106) book: another rule's own."""
+    rec = (_item_book(memory) if book is None else book).get(str(item_id))
     if not isinstance(rec, dict):
         return None
     from planner_switch import wall_now
     now = abs_tick(s)
     tu, wu = rec.get("tu"), rec.get("wu")
     if (isinstance(now, int) and isinstance(tu, int) and now < tu) or \
-            (isinstance(wu, (int, float)) and wall_now(s) < wu):
+            (isinstance(wu, (int, float)) and _until(rec, wall_now(s)) < wu):
         return rec
     return None
 
 
-def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None:
+def _until(rec: dict, wall: float) -> float:
+    """(0.106 fps) The clock its real-time end is held against: from its start by the
+    game's pace at a raised speed cap (a hold booked before that: the plain clock)."""
+    w0 = rec.get("w0")
+    return w0 + paced_age(w0, wall) if isinstance(w0, (int, float)) else wall
+
+
+def hold_item(memory, s: dict, item_id, kind: str, why: str = "", book=None, keep=ITEM_KEEP) -> dict | None:
     """(fix148 X6) Hold this artifact (every display) in the rule's own record:
     kind "side" (an item-side cause) or "streak" (held on two displays). The
     longer of game days and real minutes, doubling with each hold of the item;
     a running hold is left as it is. Returns the record when a hold began."""
-    book = _item_book(memory)
+    book = _item_book(memory) if book is None else book
     now = abs_tick(s)
     if memory is None or not isinstance(now, int):
         return None
-    if item_held(memory, s, item_id) is not None:
+    if item_held(memory, s, item_id, book) is not None:
         return None
     from planner_switch import wall_now
     k = str(item_id)
@@ -183,12 +196,13 @@ def hold_item(memory, s: dict, item_id, kind: str, why: str = "") -> dict | None
     from planner_core import TICKS_PER_DAY
     from real_hold import hold_s
     rec = {"tu": now + int(min(days * f, ITEM_MAX_DAYS) * TICKS_PER_DAY),
-           "wu": wall_now(s) + hold_s(60.0 * min(mins * f, ITEM_MAX_MINUTES), s, days=min(max(days * f, 10), ITEM_MAX_DAYS)), "n": n, "k": kind, "why": str(why)[:60],
-           "at": now}
+           "wu": wall_now(s) + hold_s(60.0 * min(mins * f, ITEM_MAX_MINUTES), s,
+                                      days=min(max(days * f, 10), ITEM_MAX_DAYS)).paced,
+           "n": n, "k": kind, "why": str(why)[:60], "at": now, "w0": wall_now(s)}
     book[k] = rec
-    if len(book) > ITEM_KEEP:                        # the ones ended first go, then the oldest
-        order = sorted(book, key=lambda x: (item_held(memory, s, x) is not None, _d(book[x]).get("at") or 0))
-        for x in order[:len(book) - ITEM_KEEP]:
+    if len(book) > keep:                             # the ones ended first go, then the oldest
+        order = sorted(book, key=lambda x: (item_held(memory, s, x, book) is not None, _d(book[x]).get("at") or 0))
+        for x in order[:len(book) - keep]:
             if x != k:
                 del book[x]
     return rec
@@ -343,6 +357,8 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
         break
     if not rules_.get("display_artifacts", True):
         return
+    if cfg.get("artifacts_on"):
+        return                                          # (0.106) f_artifacts shows them
     loose = [r for r in arts if r.get("mine") and r.get("state") == "loose" and _id(r.get("item_id")) is not None]
     waiting = [r for r in loose if _pending(r)]       # (item5) its job waits: not asked again
     loose = [r for r in loose if not _pending(r)]

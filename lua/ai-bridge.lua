@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.107.0'
+BRIDGE_VERSION = '0.108.1'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -251,6 +251,7 @@ BRIDGE_MODULES = {
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
     'ai-way-guard',   -- (fix2way) the cavern way's opening for its drawbridge's builders
     'ai-cavern-plug',   -- (G1) the cavern way walled shut while no drawbridge works in its tunnel
+    'ai-drop',   -- (0.106) a slab over the cavern way for a lured great beast
     'ai-cavern-dig',   -- (item16) the cavern way's dig: cells quickfort refuses kept blocked
     'ai-mood-help',   -- (0.105.47, J1) job cancels, webs, the moods' tiles in the shelter
     'ai-screen-buttons', 'ai-meeting-open',   -- (0.105.47) buttons kept for every save; the meeting opened
@@ -271,7 +272,9 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
-    'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-bait', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
+    'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

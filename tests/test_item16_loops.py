@@ -39,7 +39,7 @@ import planner_siege_search as SS  # noqa: E402
 from planner_core_outcomes import _record_any_outcome  # noqa: E402
 
 LUA_DIR = ROOT / "lua"
-CFG = dict(PLANNER_CONFIG)
+CFG = dict(PLANNER_CONFIG, artifacts_on=False)   # (0.106) the old way, artifacts_on off
 
 
 def lua(name: str) -> str:

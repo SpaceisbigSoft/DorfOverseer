@@ -679,6 +679,25 @@ function dig(cells, z)
     return okv and tonumber(n) or 0
 end
 
+-- (0.109) Someone cursed and a vault still to be dug: every AI level raised to priority 1
+-- goes back to 2, behind the vaults' own 1. The bench, 23 Dec 20:12: a tavern of 61 tiles
+-- raised to 1 two days before the curse (0.107.1's rule for a level begun and left); DF's
+-- miners take the nearest of one priority, so thirteen vaults of 2 tiles each stood undug
+-- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
+-- walled in after four). The ids put back; the brain raises them again later.
+function others_wait(n)
+    return n > 0 and reqscript('ai-builder').yield_dig(2) or {}
+end
+
+-- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1
+function renew_dig(v)
+    local at = {}
+    for _, p in ipairs({v.door, v}) do
+        if shape_at(p.x, p.y, v.z) == 'WALL' then at[p.x .. ',' .. p.y .. ',' .. v.z] = 'd' end
+    end
+    return reqscript('ai-builder').renew_dig_at(at, 1)
+end
+
 function side_dig(site, dry_run)
     if dry_run then return 2 end
     return dig({{x = site.door.x, y = site.door.y, text = 'd'}, {x = site.x, y = site.y, text = 'd'}}, site.z)

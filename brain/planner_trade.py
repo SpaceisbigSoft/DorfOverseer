@@ -66,7 +66,11 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
     keep_trinkets = acq >= cfg["needs_note_at"] and isinstance(nd.get("trinkets"), int) and nd["trinkets"] < acq
     # (0.106) goods_more: the surplus meals and spare armour the terms sell
     more = int(tr.get("goods_more") or 0) if TERMS.enabled(cfg) and not mood_only else 0
-    if cs and (tr.get("goods") or 0) + more > 0 and not TERMS.dealt(tr, cs, cfg):     # (0.107) one deal a visit
+    goods_n = int(tr.get("goods") or 0)
+    cups = 0 if mood_only else TERMS.kept_cups(s, cfg)
+    if cups:
+        goods_n = max(0, goods_n - cups)
+    if cs and goods_n + more > 0 and not TERMS.dealt(tr, cs, cfg):     # (0.107) one deal a visit
         # (0.105.33) a grasping fort keeps its treasures home whatever its
         # Trade: the 0.105.13 "Trade 50+ sells them" turned Greed off in the one
         # fort that reached it (the Merchant city, Greed 80, Trade 120), so only
@@ -80,13 +84,15 @@ def _trade_rules(s: dict, cfg: dict, citizens: int, proposals: list, notes: list
         per = cfg["bring_goods_full"] if full else max(10, min(120, round(40 * factor(traits or _traits(s), "trade"))))
         if mood_only:
             per = int(cfg.get("g6_mood_trade_goods", 10))      # (R1 g6) enough to pay for a mood's goods
-        n_goods = max(1, min(per, int(tr.get("goods") or 0)))      # (0.106) 0 crafts: the meals and armour alone
+        n_goods = max(1, min(per, goods_n))      # (0.106) 0 crafts: the meals and armour alone
         proposals.append(Proposal("trade", {"type": "bring_goods", "count": n_goods}
                                   | ({"keep_treasures": True} if keep else {})
-                                  | ({"keep_trinkets": True} if keep_trinkets else {}),
+                                  | ({"keep_trinkets": True} if keep_trinkets else {})
+                                  | ({"keep_cups": cups} if cups else {}),
                                   f"a caravan from {cs[0].get('civ')} is "
                                   f"{ {'AtDepot': 'at the depot', 'Approaching': 'coming'}.get(str(cs[0].get('state')), 'coming') }: "
-                                  f"take up to {min(per, int(tr.get('goods') or 0))} crafts to the depot"
+                                  f"take up to {min(per, goods_n)} crafts to the depot"
+                                  + (f" ({cups} cups stay for the dwarves to drink from)" if cups else "")
                                   + (f", and {more} loads of surplus meals and spare armour" if more else "")
                                   + (" (the goods piles are full)" if full else ""), 3))
     trader = _d(tr.get("trader"))

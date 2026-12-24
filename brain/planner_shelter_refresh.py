@@ -83,6 +83,6 @@ def refresh_due(s: dict, sup: dict, wall: float | None = None, cfg=None) -> tupl
         return True, why
     if age_t < _cfg(cfg, "shelter_refresh_quiet_ticks"):
         return False, ""
-    if _num(wall) and _num(sup.get("wall")) and 0 <= wall - sup["wall"] < hold_s(_cfg(cfg, "shelter_refresh_quiet_s"), s):
+    if _num(wall) and _num(sup.get("wall")) and hold_s(_cfg(cfg, "shelter_refresh_quiet_s"), s).on(sup["wall"], wall):
         return False, ""
     return True, f"a game day since the last ({age_t // TICKS_PER_DAY} day(s))"

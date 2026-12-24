@@ -56,6 +56,7 @@ FIXED_MODES = ("EverybodyDoesThis", "NobodyDoesThis")
 
 
 from util import int_or_zero as _int  # noqa: E402  (r6 c2) was a copy here
+from util import paced_age  # noqa: E402
 
 
 def provisions(s: dict) -> dict | None:
@@ -342,6 +343,12 @@ CAVERN_FARM_REFUSED_DAYS = 7          # each held this many game days ...
 CAVERN_FARM_REFUSED_MINUTES = 360     # ... and this many real minutes, the longer
 
 
+def _until(r: dict, held: float, wall: float) -> float:
+    """(0.106 fps) The clock a refused spot's end (wu) is held against: by the game's pace from its start."""
+    w0 = r.get("w0") if isinstance(r.get("w0"), (int, float)) else float(r.get("wu") or 0) - held
+    return w0 + paced_age(w0, wall)
+
+
 def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
     """(fix148 B8) The (x, y, z) spots the bridge refused lately: the report's
     refused_at booked in Memory.repeat_book["cavern_farm"]["refused"]; a spot
@@ -358,11 +365,12 @@ def _cavern_farm_refused(s: dict, cv: dict, memory) -> set:
     now, wall = abs_tick(s), wall_now(s)
     if not isinstance(now, int):
         return {here} if here else set()
-    spots = [r for r in spots if now < int(r.get("tu") or 0) or wall < float(r.get("wu") or 0)]
+    held = 60.0 * CAVERN_FARM_REFUSED_MINUTES         # (0.106 fps) from its start, by the game's pace
+    spots = [r for r in spots if now < int(r.get("tu") or 0) or _until(r, held, wall) < float(r.get("wu") or 0)]
     if here:
         spots = [r for r in spots if tuple(r["at"]) != here]
         spots.append({"at": list(here), "tu": now + CAVERN_FARM_REFUSED_DAYS * TICKS_PER_DAY,
-                      "wu": wall + hold_s(60.0 * CAVERN_FARM_REFUSED_MINUTES, s)})
+                      "w0": wall, "wu": wall + hold_s(held, s).paced})
     book["refused"] = spots[-CAVERN_FARM_REFUSED_KEEP:]
     return {tuple(r["at"]) for r in book["refused"]}
 

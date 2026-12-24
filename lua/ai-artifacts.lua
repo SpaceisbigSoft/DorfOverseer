@@ -28,6 +28,17 @@
 --                       on display why, where readable (`why_not` codes, `why`
 --                       words, `display`: the last job, waiting or gone).
 --
+-- (0.106) The three steps that show one the way the game's own menu does
+-- (DFHack's internal/caravan/pedestal.lua): the item ASSIGNED to the display
+-- (a BUILDING_DISPLAY_FURNITURE ref on the item, its id in the building's
+-- displayed_items) and no job made; DF makes the job itself. A put-on-display
+-- job on an item assigned to nothing is what display_artifact made: A, 5 Dec,
+-- 37 of them, all gone, none shown.
+--   show_artifact(o, dry)     assigned to a display of the AI's.
+--   takeout_artifact(o, dry)  an assigned one that no hauler fetched from its
+--                             bin, laid on the bin's own tile.
+--   unshow_artifact(o, dry)   an assignment that came to nothing taken back.
+--
 -- Whose artifacts: the AI moves only the ones made since it first looked
 -- (an artifact id at or past `first_id`, kept in the save the first time the
 -- report runs). An artifact that was in the world before is the player's:
@@ -139,6 +150,7 @@ function registry()
     if type(d) ~= 'table' then d = {} end
     if type(d.displays) ~= 'table' then d.displays = {} end
     if type(d.tries) ~= 'table' then d.tries = {} end
+    if type(d.shows) ~= 'table' then d.shows = {} end      -- (0.106) [item id as text] = the display the AI assigned it to
     return d
 end
 
@@ -310,15 +322,16 @@ end
 -- (shut), a door or hatch, or an open way (anything else that isn't wall
 -- or fortification). (doors, openings)
 function ways_out(r, B)
-    local doors, open = 0, 0
+    local doors, open, unread = 0, 0, 0
     local function look(x, y)
         local t = B.tile_info(x, y, r.z)
+        if not t then unread = unread + 1 end                -- (0.106) said, for f_artifacts
         if not t or t.shape == 'WALL' or t.shape == 'FORTIFICATION' then return end
         if t.building and B.door_at(x, y, r.z) then doors = doors + 1 else open = open + 1 end
     end
     for x = r.x1 - 1, r.x2 + 1 do look(x, r.y1 - 1); look(x, r.y2 + 1) end
     for y = r.y1, r.y2 do look(r.x1 - 1, y); look(r.x2 + 1, y) end
-    return doors, open
+    return doors, open, unread
 end
 
 -- The candidate rooms that are the AI's own (centre in a level the AI dug),
@@ -331,10 +344,11 @@ function ai_rooms(B)
     for _, r in ipairs(room_candidates()) do
         local cx, cy = (r.x1 + r.x2) // 2, (r.y1 + r.y2) // 2
         if in_boxes(boxes, cx, cy, r.z) then
-            local okw, doors, open = pcall(ways_out, r, B)
+            local okw, doors, open, unread = pcall(ways_out, r, B)
             r.doors, r.openings = okw and doors or nil, okw and open or nil
             local okt, t = pcall(B.tile_info, cx, cy, r.z)
-            r.outside = okt and t and t.outside or nil
+            if okt and t then r.outside = t.outside == true end       -- (0.106) nil: not read
+            r.unread = (not okw or unread > 0) or nil
             r.secure = okw and doors > 0 and open == 0 or false
             table.insert(out, r)
             if #out >= ROOMS_MAX then break end
@@ -385,6 +399,21 @@ function state_of(it, kind, assigned, displays)
         return 'in_building'
     end
     return 'loose'
+end
+
+-- (0.106) the display furniture an item is assigned to (its id), or nil
+function assigned_to(it)
+    local ok, id = pcall(function()
+        local ref = dfhack.items.getGeneralRef(it, df.general_ref_type.BUILDING_DISPLAY_FURNITURE)
+        return ref and ref.building_id
+    end)
+    return ok and int(id) or nil
+end
+
+-- (0.106) the bin, chest or bag an item lies in, or nil
+function container_of(it)
+    local ok, c = pcall(dfhack.items.getContainer, it)
+    return ok and c or nil
 end
 
 -- the entity ids that claim an artifact other than the fort's group and civ
@@ -525,6 +554,7 @@ WHY_WORDS = {
     near_danger = 'it is near a danger',
     display_unreachable = 'its display is out of the citizens\' reach',       -- (fix148 X6)
     display_near_danger = 'its display is near a danger',
+    assigned = 'it is assigned to a display and waits for a hauler',             -- (0.106)
 }
 local STATE_WHY = {carried = 'held', in_job = 'in_job', forbidden = 'forbidden', owned = 'owned',
                    written = 'written', gear = 'gear', in_building = 'in_building'}
@@ -612,6 +642,12 @@ function report()
             local row = {id = aid, item_id = it.id, kind = kind, state = st, mine = mine, building_id = bid}
             local x, y, z = U.item_pos(it)
             row.x, row.y, row.z = x, y, z
+            if mine then                                     -- (0.106)
+                row.assigned = assigned_to(it)
+                row.assigned_by_ai = row.assigned ~= nil and int(d.shows[tostring(it.id)]) == row.assigned or nil
+                local c = st == 'loose' and container_of(it) or nil
+                row.in_container = c and c.id or nil
+            end
             row.name = a and words(a.name) or nil
             local cl = a and claims_of(a) or {}
             if #cl > 0 then
@@ -627,6 +663,7 @@ function report()
             -- (item5) why the AI's one isn't on display, where readable
             if mine and st ~= 'displayed' then
                 local okw, codes, info = pcall(why_not, it, st, d, by_item)
+                if okw and type(codes) == 'table' and row.assigned then table.insert(codes, 1, 'assigned') end
                 if okw and type(codes) == 'table' and #codes > 0 then
                     row.why_not = codes
                     local w = {}
@@ -635,7 +672,7 @@ function report()
                 end
                 if okw and type(info) == 'table' and next(info) then row.display = info end
                 if okw and info and info.pending then counts.display_pending = counts.display_pending + 1 end
-                if okw and codes and codes[1] == 'job_gone' then counts.display_gone = counts.display_gone + 1 end
+                if okw and codes and (codes[1] == 'job_gone' or codes[2] == 'job_gone') then counts.display_gone = counts.display_gone + 1 end
             end
             if st == 'displayed' then
                 counts.displayed = counts.displayed + 1
@@ -787,4 +824,170 @@ function display_artifact(o, dry_run)
     local okt, t = pcall(note_try, it.id, b.id, job.id)      -- (item5) followed in the next reports
     return {ok = true, job_id = job.id, item_id = it.id, building_id = b.id, kind = kind,
             name = words(a.name), tries = okt and t and t.n or nil}
+end
+
+-- --- (0.106) shown the way the game's menu does it ---------------------------------
+
+-- the artifact and what must be true of it before the AI touches it: (item, record) or (nil, refusal)
+local function own_artifact(item_id)
+    local it = df.item.find(item_id)
+    if not it then return nil, reject('no item ' .. tostring(item_id), {gone = true}) end
+    if not it.flags.artifact then return nil, reject('item ' .. it.id .. ' is no artifact') end
+    local a = record_of(it)
+    if not a or int(a.id) == nil or int(a.id) < first_id() then
+        return nil, reject('that artifact was the fort\'s before the AI came: the player\'s to place')
+    end
+    return it, a
+end
+
+local function own_display(building_id)
+    local b = df.building.find(building_id)
+    if not b or not is_mine_display(registry(), b.id) then
+        return nil, reject('building ' .. tostring(building_id) .. ' is no display furniture the AI placed')
+    end
+    return b
+end
+
+-- As haul_guard, but what could not be read refuses too (nil: go).
+local function strict_guard(it, b)
+    local oks, spots = pcall(danger_spots)
+    if not oks or type(spots) ~= 'table' then return 'where the dangers could not be read' end
+    local groups = citizen_groups()
+    if not groups then return 'where the citizens\' reach could not be read' end
+    local x, y, z = U.item_pos(it)
+    local g = x and walk_group(x, y, z)
+    if not g or not groups[g] then return 'out of the citizens\' reach' end
+    if U.near_danger(spots, x, y, z) then return 'near a danger' end
+    if U.near_danger(spots, b.centerx, b.centery, b.z) then return 'near a danger (the display)' end
+    for dx = -1, 1 do
+        for dy = -1, 1 do
+            local gb = walk_group(b.centerx + dx, b.centery + dy, b.z)
+            if gb and groups[gb] then return nil end
+        end
+    end
+    return 'out of the citizens\' reach (the display)'
+end
+
+-- the assignment on record as the AI's own, or cleared (building nil)
+local function note_show(item_id, building_id)
+    local d = registry()
+    d.shows[tostring(item_id)] = building_id
+    save(d)
+end
+
+-- The artifact's live assignment is the one the AI made to building_id: nil;
+-- else the refusal, with gone = true (nothing of the AI's is left to undo).
+local function not_ours(it, building_id)
+    local at = assigned_to(it)
+    if at ~= nil and at == int(building_id) and int(registry().shows[tostring(it.id)]) == at
+            and is_mine_display(registry(), at) then return nil end
+    return reject(at and 'that artifact\'s place on a display is not the one the AI gave it: left to the player'
+        or 'that artifact is assigned to no display', {gone = true})
+end
+
+-- every assignment of the item to a display taken back (its ref and its id in displayed_items)
+local function unassign(it)
+    local n = 0
+    for i = #it.general_refs - 1, 0, -1 do
+        local ref = it.general_refs[i]
+        if ref:getType() == df.general_ref_type.BUILDING_DISPLAY_FURNITURE then
+            local b = df.building.find(ref.building_id)
+            for k = b and #b.displayed_items - 1 or -1, 0, -1 do
+                if b.displayed_items[k] == it.id then b.displayed_items:erase(k) end
+            end
+            it.general_refs:erase(i)
+            ref:delete()
+            n = n + 1
+        end
+    end
+    return n
+end
+
+-- o: {item_id, building_id}: the artifact assigned to that display. No job is
+-- made here: the game sends a hauler itself, to a bin too.
+function show_artifact(o, dry_run)
+    local it, a = own_artifact(o.item_id)
+    if not it then return a end
+    local b, no = own_display(o.building_id)
+    if not b then return no end
+    if not built(b) then return reject('that display is not built yet') end
+    local st = state_of(it, U.item_kind(it), assigned_ids(), {})
+    if st ~= 'loose' then return reject('that artifact is ' .. st .. ': left where it is') end
+    local kind, n = display_state(b)
+    local c = container_of(it)
+    local out = {ok = true, item_id = it.id, building_id = b.id, kind = kind, name = words(a.name),
+                 in_container = c and c.id or nil}
+    local at = assigned_to(it)
+    if at and not_ours(it, at) then return reject('the player gave that artifact a place on a display: left to it') end
+    if at == b.id then out.already = true; return out end
+    if n >= (CAP[kind] or 1) then return reject(('that %s holds %d already'):format(kind, n)) end
+    local guard = strict_guard(it, b)
+    if guard then return reject('that artifact lies ' .. guard .. ': no hauler sent') end
+    if dry_run then out.dry_run = true; return out end
+    if at then unassign(it) end
+    local ref = df.general_ref_building_display_furniturest:new()
+    ref.building_id = b.id
+    it.general_refs:insert('#', ref)
+    b.displayed_items:insert('#', it.id)
+    if assigned_to(it) ~= b.id then
+        return {ok = false, error = 'the game did not keep the assignment of the artifact to the display'}
+    end
+    note_show(it.id, b.id)
+    return out
+end
+
+-- o: {item_id, building_id}: an artifact assigned to a display of the AI's that still lies
+-- in a container laid on the ground where the container stands.
+function takeout_artifact(o, dry_run)
+    local it, a = own_artifact(o.item_id)
+    if not it then return a end
+    local no = not_ours(it, o.building_id)
+    if no then return no end
+    local at = int(o.building_id)
+    local b = df.building.find(at)
+    if not b or not built(b) then return reject('its display no longer stands: left in its container') end
+    local st = state_of(it, U.item_kind(it), assigned_ids(), {})
+    if st ~= 'loose' then return reject('that artifact is ' .. st .. ': left where it is') end
+    local c = container_of(it)
+    if not c then return {ok = true, already = true, item_id = it.id, building_id = at} end
+    -- the container in a dwarf's hands, a job or a building (a room's chest): left alone
+    local okh, u = pcall(dfhack.items.getHolderUnit, c)
+    if not okh or u or c.flags.in_job or c.flags.in_building or container_of(c) then
+        return reject('its container is in use: left where it is')
+    end
+    local x, y, z = U.item_pos(it)
+    local guard = strict_guard(it, b)
+    if not x or guard then return reject('that artifact lies ' .. (guard or 'nowhere on the map') .. ': left in its container') end
+    local out = {ok = true, item_id = it.id, building_id = at, container_id = c.id, name = words(a.name), x = x, y = y, z = z}
+    if dry_run then out.dry_run = true; return out end
+    if dfhack.items.moveToGround(it, xyz2pos(x, y, z)) ~= true or container_of(it) then
+        return {ok = false, error = 'the game would not take the artifact out of its container'}
+    end
+    return out
+end
+
+-- o: {item_id, building_id}: the assignment to a display of the AI's taken back, with DF's
+-- own put-on-display job for it; one shown already stays shown.
+function unshow_artifact(o, dry_run)
+    local it, a = own_artifact(o.item_id)
+    if not it then return a end
+    local no = not_ours(it, o.building_id)
+    if no then
+        if not dry_run and registry().shows[tostring(it.id)] then note_show(it.id, nil) end
+        return no
+    end
+    local at = int(o.building_id)
+    local okb, hb = pcall(dfhack.items.getHolderBuilding, it)
+    if not okb then return reject('where the artifact is could not be read: left as it is') end
+    if hb and hb.id == at then return {ok = true, shown = true, item_id = it.id, building_id = at} end
+    if dry_run then return {ok = true, dry_run = true, item_id = it.id, building_id = at} end
+    if it.flags.in_job then
+        local ref = dfhack.items.getSpecificRef(it, df.specific_ref_type.JOB)
+        local j = ref and ref.data.job
+        if not j or not is_display_job(j) then return reject('another job holds that artifact: asked again later') end
+        dfhack.job.removeJob(j)
+    end
+    unassign(it)
+    if assigned_to(it) == nil then note_show(it.id, nil) end
+    return {ok = assigned_to(it) == nil, item_id = it.id, building_id = at}
 end

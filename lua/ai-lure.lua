@@ -279,10 +279,10 @@ end
 -- A building destroyer (it can break a door), from the caste's raws; nil unread.
 function destroyer(u)
     local ok, v = pcall(function()
-        local c = df.creature_raw.find(u.race).caste[u.caste]
-        return c.flags.BUILDINGDESTROYER
+        -- (0.109: a number in the caste's misc, 1 or 2; there is no such caste flag, so this was always nil)
+        return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer
     end)
-    if ok and v ~= nil then return v == true end
+    if ok and type(v) == 'number' then return v > 0 end
     return nil
 end
 
@@ -639,6 +639,7 @@ function held_open()
             if b then out[b.id] = true end
         end
     end
+    pcall(function() for id in pairs(reqscript('ai-drop').held_open()) do out[id] = true end end)   -- (0.106) the armed Drop's door
     return out
 end
 

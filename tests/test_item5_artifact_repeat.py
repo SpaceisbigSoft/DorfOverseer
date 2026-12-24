@@ -39,7 +39,7 @@ import planner_artifacts as PA  # noqa: E402
 import planner_attempts as A  # noqa: E402
 import digest  # noqa: E402
 
-CFG = dict(PLANNER_CONFIG)
+CFG = dict(PLANNER_CONFIG, artifacts_on=False)   # (0.106) the old way, artifacts_on off
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
 ITEM, PED, PED2 = 24186, 493, 494
 LUA = (ROOT / "lua" / "ai-artifacts.lua").read_text(encoding="utf-8")

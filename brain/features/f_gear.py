@@ -10,8 +10,10 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged, player_rules
+from planner_clothes import GEAR_CONFIG as CLOTHES_CONFIG, copper_limbs, leather_shop
 from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
 from planner_military_few import CONFIG as FEW_CONFIG
+from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -46,6 +48,8 @@ CONFIG = {
     "gear_small_ready_on": True,       # a small fort's squad works in uniform (Ready), never off duty
     "gear_drill_cooldown_ticks": 5 * TICKS_PER_DAY,
     "gear_drill_on": True,             # a training ground in a hall while no barracks stands
+    **CLOTHES_CONFIG,                  # (0.109) quivers, the leatherworks, copper for boots and gauntlets
+    **NOW_CONFIG,                      # (planner_gear_now) the lacking weapon first at the forge in a danger
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
 }
@@ -266,18 +270,22 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("needs", tool_soldiers), ("works", even_barracks), ("works", drill_ground), ("filter", swap_brakes), ("filter", quivers_first)],
+    "rules": [("needs", tool_soldiers), ("needs", forge_first), ("works", even_barracks), ("works", drill_ground),
+              ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first)],
     "classes": {"arms_kit": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
                 "gear_barracks_move": "defence", "gear_mode": "defence",
-                "gear_drill": "defence", "gear_drill_zone": "defence"},
-    "words": {"gear_tools": "soldiers off the miners' and woodcutters' lists",
+                "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
+                "gear_now": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
+    "words": {"gear_now": "the soldiers' weapon first at the forge",
+              "gear_tools": "soldiers off the miners' and woodcutters' lists",
               "gear_barracks_move": "a squad to an emptier barracks",
               "gear_mode": "the bridge's side of the gear switch",
               "gear_drill_zone": "a training ground for the squads"},
-    "themes": {"arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
+    "themes": {"gear_now": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
-               "gear_mode": "arm and armour the soldiers", "gear_drill": "house the squads"},
-    "limit_exempt": ["gear_drill"],                       # (0.107 x3) once in a fort's life: takes no place from a gate
+               "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",
+               "gear_copper_limbs": "arm and armour the soldiers", "gear_drill": "house the squads"},
+    "limit_exempt": ["gear_now", "gear_drill", "gear_leather_shop", "gear_copper_limbs"],   # (0.107 x3) seldom: no place taken from a gate
     "note_cycle": note,
     "record": record,
     "journal": journal,

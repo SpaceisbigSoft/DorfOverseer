@@ -329,6 +329,13 @@ local function outside_at(x, y, z)
     return ok and des and des.outside and true or false
 end
 
+-- (0.109) outside, or under a tree's crown (DF marks that not outside)
+function open_ground(x, y, z)
+    if outside_at(x, y, z) then return true end
+    local ok, canopy = pcall(function() return reqscript('ai-gates').canopy_at(x, y, z) end)
+    return ok and canopy == true
+end
+
 local function citizens()
     local list, groups = {}, {}
     for _, u in ipairs(report_citizens(true)) do
@@ -512,7 +519,7 @@ local function thieves_report(d, t, cit, groups, txt)
                 d.thieves.kinds = type(d.thieves.kinds) == 'table' and d.thieves.kinds or {}
                 d.thieves.kinds[kind] = true
                 local row = {id = u.id, name = name_of(u, txt), kind = kind, profession = prof, goal = goal,
-                             can_reach_dwarves = reaches(pos, groups), inside = not outside_at(pos.x, pos.y, pos.z),
+                             can_reach_dwarves = reaches(pos, groups), inside = not open_ground(pos.x, pos.y, pos.z),
                              distance = dist_to(pos, cit), pos = pos,
                              invader = is(dfhack.units.isInvader, u) or nil}
                 -- (0.105.51) the crowd round them: no squad sent into a tavern full of guests
@@ -1187,7 +1194,7 @@ PART_LOCALS = {U = U, report_citizens = report_citizens, report_units = report_u
 PARTS = {'survey', 'actions', 'seal'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-threats'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-threats'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

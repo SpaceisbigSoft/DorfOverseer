@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from culture import layout_style, new_history, pick_stone, profile_from, stone_for
 from learning import held_levels
 import customs
+import hospital_lacks
 import masterplan
 import phases
 from planner_food import food_containers_want  # (0.105.40b, M6)
@@ -186,8 +187,13 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
         # "crutches 3 of 5" never cleared (Teacheroar, 83 days)
         loc0 = _location(s, "HOSPITAL")
         lshort = _location_short(loc0, ("splints", "crutches")) if loc0 is not None else {}
-        wants = [(k, r, max(n, (sup.get(k) or 0) + (lshort[k][1] - lshort[k][0]) if k in lshort else n))
-                 for k, r, n in wants]
+        # (0.109 s2) ...until as many as it wants lie about, waiting to be carried in: each cycle
+        # asked for the whole shortage again (B: 29 splints and 15 crutches made for its 5 and 5)
+        def more(k: str) -> int:
+            have, full = lshort[k]
+            free = max(0, (sup.get(k) or 0) - have) if hospital_lacks.on(cfg) else 0
+            return max(0, min(full - have, full - have + full - free))
+        wants = [(k, r, max(n, (sup.get(k) or 0) + more(k) if k in lshort else n)) for k, r, n in wants]
         short = [(k, r, n - (sup.get(k) or 0) - queued(s, {r})) for k, r, n in wants]
         short = [(k, r, n) for k, r, n in short if n > 0]
         if short:
@@ -293,22 +299,34 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # (0.104.37) and the bars the hospital keeps (its location stock, 150 a bar):
     # the loose count alone kept the fat ban and the soap orders on for good
     hosp = _location(s, "HOSPITAL")
-    if hosp is not None:
-        soap += int(_d(hosp.get("have")).get("soap") or 0) // LOCATION_UNITS["soap"]
+    whole, lacks = hospital_lacks.on(cfg), 0
+    stored = int(_d(_d(hosp).get("have")).get("soap") or 0) // LOCATION_UNITS["soap"]
+    if hosp is not None and whole:
+        # (0.109 s2) `soap` holds the hospital's bars already: added again, 3 bars read
+        # as 6 and nothing more was made (F: 696 of 750 for two seasons)
+        soap = max(soap, stored)
+        lacks = hospital_lacks.lacks(s, hosp, "soap")
+    elif hosp is not None:
+        soap += stored
     # (0.104.121) more kept while many wounds fester (Teacheroar: 29 infected,
     # 5 kept, a bar made at a time and used up as it came)
     keep = max(cfg["soap_keep"], min(cfg["soap_keep_max"], math.ceil(
         int(_d(s.get("health")).get("infected") or 0) / cfg["infected_per_soap"])))
-    if soap >= keep:
-        if memory is not None and memory.fat_ban:
-            proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
-                                      f"{soap} soap kept: fat and tallow may be cooked again", 5))
+    # the alarm goes as before 0.109, when a bar in the hospital counted twice; without it a top-up
+    # that takes no urgent slot (F, winter 254: 4 of 5 bars put the entrance's traps off) and no ban.
+    # Bars lying loose count once (Enxah, winter y73: 2 of 4 in the hospital, 8 wanted, 24 infected:
+    # "half of it is enough" took the fat ban off while 529 tallow lay beside the kitchens)
+    low = (soap + stored if whole else soap) < keep
+    if not low and memory is not None and memory.fat_ban:     # (the alarm is over, not only at the full stock)
+        proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
+                                  f"{soap} soap kept: fat and tallow may be cooked again", 5))
+    if soap >= keep and not lacks:
         return
     tallow, fat = int(sup.get("tallow") or 0), int(sup.get("fat") or 0)
     # (0.104.30) the cooks ate the soap's fat and tallow (Enxah: 149 fat, then
     # 13 tallow, gone into meals): kept from the kitchens while wounds fester
     # (a week apart, so new kinds from the butcher are kept too)
-    if memory is not None and (tallow or fat) and int(_d(s.get("health")).get("infected") or 0) > 0:
+    if memory is not None and low and (tallow or fat) and int(_d(s.get("health")).get("infected") or 0) > 0:
         proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": True},
                                   f"{tallow} tallow and {fat} fat for soap, wounds infected and no soap: keep them "
                                   "from the cooks", 3))
@@ -333,8 +351,12 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     if not _has_shop(b, "WoodFurnace"):
         missing.append("WoodFurnace")
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
+    if missing and soap >= keep:              # a part-used bar to top up: no workshops for that
+        if not (lye and tallow and _has_shop(b, "SoapMaker")) or queued(s, {"make_soap_from_tallow"}):
+            return
+        missing = []                          # the last step is at hand
     if missing:
-        infected = int(_d(s.get("health")).get("infected") or 0)
+        infected = int(_d(s.get("health")).get("infected") or 0) if low else 0     # a top-up is never urgent
         # (0.104.14) festering wounds don't wait behind another workshops level
         # (Enxah, spring y62: a kiln level at 0 of 47 tiles since winter held
         # the soap shops back, 149 fat, 8 infected wounds) unless one being
@@ -362,17 +384,17 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
             proposals.append(Proposal("soap", action,
                                       f"{soap} soap for the hospital and {tallow + fat} tallow or fat to make it: "
                                       f"build {', '.join(missing)}" + (f" ({infected} wounds infected: urgent)" if infected else ""),
-                                      3 if infected else 5))
+                                      3 if infected else 5 if low or not whole else 7))
         return
     # (0.104.32) each step waits only on its own order: a render_fat order
     # left with no fat to render (Enxah, summer y63: 25 tallow, 5 ash, 29
     # buckets, 16 infected wounds) held the lye and the soap back for weeks
-    need = keep - soap
+    need = max(keep - soap, lacks)
     # (0.104.168) many wounds festering (Teacheroar: 77 infected, a bar of
     # ash, then of lye, then of soap, one step every 2 days): bigger batches,
     # and a second step of the chain in the same cycle (rule soap_rush)
     infected_n = int(_d(s.get("health")).get("infected") or 0)
-    rush = infected_n >= cfg["soap_rush_infected"]
+    rush = low and infected_n >= cfg["soap_rush_infected"]
     if rush:
         need = max(need, cfg["soap_rush_batch"])
     steps = []
@@ -394,7 +416,7 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     recipe, amount, what = step
     proposals.append(Proposal("soap", {"type": "work_order", "recipe": recipe, "amount": max(1, amount)},
                               f"{soap} soap for the hospital (lye {lye}, tallow {tallow}, fat {fat}, ash {ash}): {what}",
-                              3 if int(_d(s.get("health")).get("infected") or 0) else 5, True))
+                              3 if low and int(_d(s.get("health")).get("infected") or 0) else 5 if low or not whole else 7, True))
     if rush:      # (0.104.168) the next step of the chain too, not two days later
         nxt = next((st for st in steps if st[0] != recipe and not queued(s, {st[0]})), None)
         if nxt is not None:

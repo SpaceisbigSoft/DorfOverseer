@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.107.0'
+PART_VERSION = '0.108.1'
 
 local U = reqscript('ai-util')
 
@@ -269,6 +269,9 @@ local function caravan_now()
     end)
 end
 
+-- (0.109) the bait room, and who of these is in it (nil: not read)
+local function bait_facts(units) return try(function() return reqscript('ai-bait').bench(units) end) end
+
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
     local ig = interior_group()
@@ -285,6 +288,7 @@ function watch(units)
     if inside then out.beyond = {} end
     out.stock = {drink = stock('drink'), food = stock('food')}      -- (0.107.1)
     out.caravan, out.ordered = caravan_now(), ordered(units)
+    out.bait = bait_facts(units)                                     -- (0.109)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
@@ -533,18 +537,78 @@ end
 
 SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
 
+-- (0.109) What the raws say of a race's castes: {avoids = one of them never springs a trap, breaks = the
+-- least building-breaking level among them}; {} when not read
+local function race_facts(id)
+    local _, c = creature(id)
+    return try(function()
+        local out = {avoids = false}
+        for _, cs in ipairs(c.caste) do
+            out.avoids = out.avoids or cs.flags.TRAPAVOID == true
+            out.breaks = math.min(out.breaks or 9, cs.misc.buildingdestroyer)
+        end
+        return out
+    end) or {}
+end
+
+-- (0.109) Near an opening. beast_surface's own spot is the farthest that fits: the three Cyclopes of
+-- 23 Dec were set down some 30 tiles from the map's edge, 125-130 from the nearest dwarf, and
+-- all walked off. Here: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
+-- 'gate'), or from the bait room's stair (near = 'bait'), on open ground, the far end first, and
+-- on that opening's own walk area: it can walk in from where it stands.
+NEAR_MIN, NEAR_MAX = 15, 25
+local function near_spot(what)
+    local aims, g = {}, nil
+    if what == 'bait' then
+        local b = bait_facts({})
+        if not b or b.state ~= 'ready' then return nil, 'the bait room is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
+        aims, g = {b.stair}, group(b.stair)
+    else
+        g = interior_group()
+        local G = gates()
+        for _, e in ipairs(G and G.GATES and G.GATES.scanned and G.GATES.entrances or {}) do
+            if e.kind ~= 'cavern' and e.x then table.insert(aims, {x = e.x, y = e.y, z = e.z}) end
+        end
+    end
+    if #aims == 0 or not g or g <= 0 then return nil, 'no opening to set it down by (not mapped, or not read)' end
+    local SP, L = reqscript('ai-spawn'), last_seen()
+    for r = NEAR_MAX, NEAR_MIN, -1 do
+        for _, a in ipairs(aims) do
+            for dx = -r, r do
+                for dy = -r, r, (math.abs(dx) == r) and 1 or 2 * r do
+                    local x, y = a.x + dx, a.y + dy
+                    if L and (L.edge_distance(x, y) or 0) >= EDGE_KEEP[#EDGE_KEEP] then
+                        for _, dz in ipairs({0, 1, -1, 2, -2}) do
+                            local p = {x = x, y = y, z = a.z + dz}
+                            if SP.standable(x, y, p.z, true) and group(p) == g then return p end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil, ('no open ground %d-%d tiles from it with a way in (every gate shut?)'):format(NEAR_MIN, NEAR_MAX)
+end
+
 local function beast_surface(a, dry)
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    local race
+    if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' then return reject('beast_surface: near is gate or bait') end
+    local race, facts, found
     for _, id in ipairs(a.race and {a.race} or SURFACE_RACES) do
-        if creature(id) then race = id break end
+        if creature(id) then
+            found, facts = true, race_facts(id)
+            -- (the bait room is for one that breaks furniture and springs traps: any other is no test of it)
+            if a.near ~= 'bait' or (facts.avoids == false and (facts.breaks or 0) >= 2) then race = id break end
+        end
     end
-    if not race then return reject('no such creature in this world\'s raws') end
-    local pos, why = surface_spot()
+    if not found then return reject('no such creature in this world\'s raws') end
+    if not race then return reject('none of these breaks furniture and springs traps by the raws: no test of the bait room') end
+    local pos, why
+    if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
     if not pos then return reject(why) end
-    if dry then return {ok = true, dry_run = true, race = race, spot = pos} end
-    return put_beast(race, pos, {})
+    if dry then return {ok = true, dry_run = true, race = race, spot = pos, near = a.near} end
+    return put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)

@@ -7,7 +7,7 @@
 -- (r8) Cut from ai-builder-wells.lua, which had grown to 133 KB; loaded right
 -- after it and its parts before this one, in the old file's order.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-watch'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-wells-watch'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local STAIR_DOWN_SHAPE, shaft_bottom, hatch_at, job_of =
@@ -136,7 +136,13 @@ function shaft_hold(pid, sg, now)
     t = (okc and type(t) == 'number') and t or nil
     if type(wall) == 'table' and wall.tick == shut_at and type(wall.t) == 'number' and t and t >= wall.t then
         local seen_t = (type(g.seen_wall) == 'number' and g.seen_wall >= wall.t) and g.seen_wall or wall.t
-        local left = math.max(SHAFT_MIN_SHUT_SECONDS - (t - wall.t), SHAFT_CLEAR_SECONDS - (t - seen_t))
+        -- (0.108 xb) with DF's speed cap raised (ai-feat-fps) the seconds count by the game's
+        -- ticks too, as the brain's holds do (util.paced_age): at 300 ticks a second 180 real
+        -- seconds were 45 game days without the well for a troll that passed by
+        local tps = 100          -- DF's default cap: the speed these seconds were set at (brain/util.py HOLD_TPS)
+        local shut_s = math.max(t - wall.t, (now - shut_at) / tps)
+        local clear_s = math.max(t - seen_t, (now - seen) / tps)
+        local left = math.max(SHAFT_MIN_SHUT_SECONDS - shut_s, SHAFT_CLEAR_SECONDS - clear_s)
         if left > 0 then ticks = math.max(ticks, math.ceil(left * SHAFT_TICKS_A_SECOND)) end
     end
     return ticks

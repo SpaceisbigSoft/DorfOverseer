@@ -30,8 +30,8 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core_base import TICKS_PER_DAY
-from util import conf_soft as _c
 from real_hold import hold_s
+from util import conf_soft as _c, paced_age
 
 __all__ = ["RESCUE_BOOK", "FACTS_BOOK", "MAP_FACT_HOLD_DAYS", "MAP_FACT_REAL_HOURS", "rescue_key", "rescue_no_way",
            "fact_kind", "fact_spot", "map_fact_held", "note_water_facts", "WATER_SURVEY_REAL_HOURS",
@@ -147,7 +147,7 @@ def map_fact_held(s: dict, memory, kind: str, cfg: dict | None = None) -> str:
     now, at = _now(s), rec.get("tick")
     game_left = isinstance(at, int) and 0 <= now - at < days * TICKS_PER_DAY
     wall = rec.get("wall")
-    real_left = isinstance(wall, (int, float)) and 0 <= _wall(s) - wall < hours * 3600
+    real_left = isinstance(wall, (int, float)) and 0 <= paced_age(wall, _wall(s)) < hours * 3600
     if not (game_left or real_left):
         return ""
     return (f"{rec.get('why') or 'refused'} (a fact of the map: asked again after a game year and "
@@ -237,7 +237,7 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
         known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
         book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
     wall, last = _wall(s), book.get("wall")
-    if isinstance(last, (int, float)) and 0 <= wall - last < hold_s(float(_c(cfg, "built_cistern_real_minutes") or 0) * 60, s):
+    if isinstance(last, (int, float)) and hold_s(float(_c(cfg, "built_cistern_real_minutes") or 0) * 60, s).on(last, wall):
         return ""
     days = (_now(s) - at) / TICKS_PER_DAY
     why = ""

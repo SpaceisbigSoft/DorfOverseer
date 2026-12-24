@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.107.0'
+PART_VERSION = '0.108.1'
 -- ai-feat-homes (0.106): what the homes feature (brain/planner_comfort.py)
 -- needs from the game.
 --   action stress_release {unit_id}   a soldier near breaking out of the squad

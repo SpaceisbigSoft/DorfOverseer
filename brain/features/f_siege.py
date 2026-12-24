@@ -9,7 +9,7 @@ FEATURE = {
     "config": dict(sl.CONFIG),
     "rules": [("works", sl.lane_rule), ("works", sl.cage_rule), ("filter", sl.foyer_filter)],
     "classes": {"siege_lane": "defence", "siege_traps": "defence", "siege_cages": "defence"},
-    "sections": {"siege_lane": {}},
+    "sections": {"siege_lane": {}, "siege_odds": {}},
     "words": {"siege_lane": "wall and trap the way in"},
     "themes": {"siege_lane": "a trapped way in", "siege_traps": "a trapped way in", "siege_cages": "arm the traps"},
     "record": sl.record,

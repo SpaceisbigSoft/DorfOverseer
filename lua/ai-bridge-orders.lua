@@ -8,7 +8,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 
 ---------------------------------------------------------------------------
@@ -136,6 +136,15 @@ ORDER_RECIPES = {
     -- clothing shoes (not metal boots), for nobles' mandates
     leather_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'leather'}},
     cloth_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'cloth'}},
+    -- (0.109) clothes from the cloth DFHack's tailor leaves alone (planner_clothes.sew)
+    cloth_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'cloth'}},
+    cloth_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'cloth'}},
+    silk_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'silk'}},
+    silk_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'silk'}},
+    silk_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'silk'}},
+    yarn_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'yarn'}},
+    yarn_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'yarn'}},
+    yarn_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'yarn'}},
     cloth_socks = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SOCKS', material_category = {'cloth'}},
     leather_low_boots = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_BOOTS_LOW', material_category = {'leather'}},
     -- (0.100) crossbow soldiers carry bolts in a quiver (DFHack's military.json order)
@@ -423,7 +432,8 @@ function order_jobs(ids)
                 local e = by[oid] or {n = 0, suspended = 0, working = 0}
                 e.n = e.n + 1
                 if j.flags.suspend then e.suspended = e.suspended + 1 end
-                if dfhack.job.getWorker(j) then e.working = e.working + 1 end
+                if dfhack.job.getWorker(j) then e.working = e.working + 1
+                elseif j.flags.do_now and not j.flags.suspend then e.first = (e.first or 0) + 1 end   -- (0.109) done before others
                 -- (0.104.73) where an unworked job waits, and the labour and
                 -- skill it calls for (Enxah: 4 instrument orders, each one
                 -- job nobody took)

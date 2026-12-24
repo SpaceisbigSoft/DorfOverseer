@@ -8,7 +8,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-duty is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-duty'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, report_units, gear, save_shelter_marks, order_tick, is_guard_order, is_ai_order = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.report_units, MILITARY_PART_LOCALS.gear, MILITARY_PART_LOCALS.save_shelter_marks, MILITARY_PART_LOCALS.order_tick, MILITARY_PART_LOCALS.is_guard_order, MILITARY_PART_LOCALS.is_ai_order   -- (r8) the hub's locals
 
@@ -26,7 +26,8 @@ function set_routine(squad_id, name)
 end
 
 -- (0.106) One of the fort's own gone insane: never a target, whatever else they
--- are (the owner's rule; no switch). The insane are no citizens to DFHack's
+-- are (the owner's rule). (0.109) But a berserk one is killed (the owner, 23 Dec: ai-berserk
+-- killable, read on two looks); the others never, no switch. The insane are no citizens to DFHack's
 -- isCitizen without its second argument. A mood that can't be read counts as insane.
 INSANE_MOODS = {'Melancholy', 'Raving', 'Berserk', 'Traumatized'}
 
@@ -47,8 +48,15 @@ function insane_own(u)
     return false
 end
 
+-- (0.109) an insane dwarf no kill order may name: all but a berserk one confirmed
+local function berserk_ok(u)
+    local ok, yes = pcall(function() return reqscript('ai-berserk').killable(u) end)
+    return ok and yes == true
+end
+function spared(u) return insane_own(u) and not berserk_ok(u) end
+
 -- (0.106) a berserk dwarf of the fort's within reach of a post: the soldiers
--- standing there would kill them
+-- standing there would kill them (one to be killed anyway keeps no post empty)
 STATION_CLEAR = 3
 
 function berserk_at(x, y, z)
@@ -58,7 +66,7 @@ function berserk_at(x, y, z)
             -- each on its own: one that can't be read hides no other
             local ok, near = pcall(function()
                 return u.pos.z == z and math.abs(u.pos.x - x) <= STATION_CLEAR and math.abs(u.pos.y - y) <= STATION_CLEAR
-                    and not dfhack.units.isDead(u) and insane_own(u)
+                    and not dfhack.units.isDead(u) and spared(u)
             end)
             if ok and near then
                 local okm, mood = pcall(function() return u.mood end)
@@ -71,12 +79,12 @@ end
 
 -- (0.100, security pass) whom a kill order may name: what the report calls a
 -- threat (DFHack's isDanger, or an invader) or an outsider gone berserk, never a
--- merchant, a diplomat, a tame animal or a citizen, sane or (0.106) insane. The rules only send
+-- merchant, a diplomat, a tame animal or a citizen, sane or (0.106) insane (but a berserk one). The rules only send
 -- these; this keeps a bad id from turning a squad on the fort.
 function kill_target_ok(u)
     local U = dfhack.units
     local function is(f) local ok, v = pcall(f, u); return ok and v end
-    if insane_own(u) then return false end
+    if insane_own(u) then return berserk_ok(u) end
     if u.mood == df.mood_type.Berserk then return true end
     -- (0.104.140) a citizen changed into a beast (a werebeast) for now
     local okc, changed = pcall(function()
@@ -172,7 +180,7 @@ function orders(squad_id, kill, clear, stay_at)
     if n == 0 then
         o:delete()
         return {ok = false, rejected = true, refused = refused,
-                error = refused > 0 and 'none of those units is a threat (a dangerous creature or an invader; the fort\'s insane are never killed)'
+                error = refused > 0 and 'none of those units is a threat (a dangerous creature or an invader; the fort\'s insane are never killed, but one berserk)'
                     or 'none of those units is on the map and alive'}
     end
     local stays

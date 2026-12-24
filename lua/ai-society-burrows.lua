@@ -16,7 +16,7 @@ local function report_units(...) return U.report_units(...) end   -- (r6) ai-uti
 local S = reqscript('ai-society')   -- find_burrow, new_burrow
 -- (r9) the hub's and its parts' version marks; started afresh at each load, so a part
 -- that failed to load shows as unmarked (as ai-gates does)
-PART_VERSIONS = {['ai-society-burrows'] = '0.107.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-society-burrows'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- --- (0.104.78) the recreation burrow ----------------------------------------
 --
@@ -991,7 +991,10 @@ function recreation_tick(max, days, dry_run, txt, friends, friend_days, release,
         -- (asked every cycle and refused before, 17:45)
         return {ok = true, unchanged = true, members = count + fcount + scount}
     end
-    return {ok = true, burrow_id = b.id, tiles = tiles, added = added, released = released,
+    -- (0.109) the weekly refill of a burrow nobody goes in or out of is no change (the bench, 23 Dec, grow:
+    -- the lonely are all office holders or friendless: eight asks in 120 days, "added" none each time)
+    local idle = #added == 0 and #released == 0 and not out_why and count + fcount + scount == 0
+    return {ok = true, unchanged = idle or nil, burrow_id = b.id, tiles = tiles, added = added, released = released,
             members = count + fcount + scount, dry_run = dry_run or nil, out_why = out_why,
             labors_off = laboff > 0 and laboff or nil, no_close_friend = nofriend > 0 and nofriend or nil}
 end

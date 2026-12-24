@@ -32,7 +32,7 @@ except ImportError:
     LuaRuntime = None
 
 LUA_DIR = ROOT / "lua"
-CFG = PLANNER_CONFIG
+CFG = dict(PLANNER_CONFIG, artifacts_on=False)   # (0.106) the old way, artifacts_on off
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 ACTS = bridge_part_src("ai-bridge-actions")
 
@@ -639,7 +639,7 @@ def _():
       "digest line; nothing without the section")
 def _():
     s = fort(section([art(1)], [room(11)], [disp(51, 11)]))
-    props, _ = plan(s, Memory())
+    props, _ = plan(s, Memory(), CFG)
     assert any(p.rule == "artifact_display" for p in props), [p.rule for p in props]
     for r in ("artifact_display", "artifact_furniture", "artifact_pedestals"):
         assert f"{r}_cooldown_ticks" in CFG
@@ -660,7 +660,7 @@ def _():
     assert line.startswith("ARTIFACTS 3 on the map (1 the AI's)") and "claimed by others 1 (the Elves)" in line, line
     assert digest.artifacts_line(fort()) == ""
     assert "ARTIFACTS" in digest.digest(fort(sec))
-    props, notes = plan(fort(), Memory())
+    props, notes = plan(fort(), Memory(), CFG)
     assert not any(p.rule.startswith("artifact_") for p in props)
 
 

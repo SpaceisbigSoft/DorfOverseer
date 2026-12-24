@@ -19,7 +19,10 @@ def journal(s, memory) -> list:
     waits = {k: int(_u.waited(memory, k, wall)) for k in b["wait"]}
     top = max(waits, key=waits.get) if waits else None
     return [{"kind": "upkeep", "noop_holds": len(b["noop"]), "waiting": len(waits),
-             "longest_wait_s": waits.get(top, 0), "longest_wait": top}]
+             "longest_wait_s": waits.get(top, 0), "longest_wait": top,
+             "longest_wait_cycles": _u.waited_cycles(memory, top, wall) if top else 0,
+             # (0.109) steps that went in a calm fort's own slots since the last line; why it has none now ("": it has)
+             "calm_slots": int(b.pop("calm_n", 0) or 0), "calm": b.get("calm_why")}]
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:

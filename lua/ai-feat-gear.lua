@@ -1,9 +1,10 @@
 --@module = true
-PART_VERSION = '0.107.0'
+PART_VERSION = '0.108.1'
 -- ai-feat-gear (106 gear): the bridge's side of brain/features/f_gear.py.
 --   gear_tools {jobs}                      soldiers off the miners', woodcutters' and hunters' work
 --   gear_mode {on}                        the config's gear_on, told to the bridge
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
+--   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
@@ -204,11 +205,39 @@ function gear_mode_set(a)
     return {ok = true, on = a.on}
 end
 
+-- (0.109) The jobs already at the forge for these orders (the AI's own) done before others (DF's
+-- "do now"): three soldiers without a weapon and a cyclops at the gate, their axes one order of six.
+function gear_now(a)
+    local want, any = {}, false
+    local ok, mine = pcall(function() return reqscript('ai-bridge').ai_orders().ids end)
+    if not ok or type(mine) ~= 'table' then return {ok = false, error = 'the AI\'s orders can\'t be read'} end
+    for _, id in ipairs(type(a.orders) == 'table' and a.orders or {}) do
+        if not whole(id) then return reject('gear_now needs orders: order ids') end
+        if mine[tostring(whole(id))] then want[whole(id)], any = true, true end
+    end
+    if not any then return reject('none of these orders is the AI\'s') end
+    local first, already = 0, 0
+    local link = df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        if j and want[j.order_id] and not j.flags.suspend and not dfhack.job.getWorker(j) then
+            if j.flags.do_now then already = already + 1
+            else
+                first = first + 1
+                if not a.dry_run then j.flags.do_now = true end
+            end
+        end
+        link = link.next
+    end
+    if first == 0 then return reject('nothing to hurry: no job of these orders waits for a worker') end
+    return {ok = true, dry_run = a.dry_run or nil, first = first, already = already}
+end
+
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_drill_zone = drill_zone},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone'},
+               gear_drill_zone = drill_zone, gear_now = gear_now},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now'},
     halted_ok = {},
     sections = {},
     pulse = {},

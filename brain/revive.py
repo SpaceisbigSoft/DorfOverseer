@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from backup import newest_folder
+from util import load_json
 from dfhack import (PROJECT_ROOT, DFHack, DFHackError, GameNotRunning, NoAnswer, configured_port,  # noqa: E501
                     port_env, read_config, save_root)
 
@@ -84,7 +85,7 @@ def write_last_fort(df_path: str | None, save_dir: str | None, fort: str | None,
             return
         LAST_FORT.parent.mkdir(parents=True, exist_ok=True)
         from dfhack import write_atomic
-        write_atomic(LAST_FORT, json.dumps(data))   # (0.100) the reviver may be reading it
+        write_atomic(LAST_FORT, json.dumps(data), sure=True)   # (0.100) the reviver may be reading it
     except (OSError, ValueError):
         pass
 
@@ -98,6 +99,28 @@ def save_to_load() -> str | None:
         return None
     folder = newest_folder(save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save", d["save_dir"])
     return folder.name if folder else None
+
+
+def last_fort() -> dict:
+    """logs/last-fort.json; when it is there but not readable (0.108.1: zeros after the PC went
+    down), the fort of this folder's newest backup copy, whose mark says its world and save
+    folder, in this folder's own game. {} when neither is known."""
+    try:
+        d = json.loads(LAST_FORT.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except OSError:
+        return {}                # never written: a folder that has run no fort
+    except ValueError:
+        pass
+    import backup
+    from util import own_df_folder
+    own = own_df_folder()
+    marks = [m for m in (load_json(p, {}) for p in backup.BACKUP_DIR.glob("*/*.fort.json"))
+             if m.get("world") and backup.safe_save_dir(m.get("save_dir")) and isinstance(m.get("save_mtime"), (int, float))]
+    if not own or not marks:
+        return {}
+    m = max(marks, key=lambda x: x["save_mtime"])
+    return {"df_path": str(own), "save_dir": m["save_dir"], "world": m["world"]}
 
 
 def load_candidates() -> tuple[list[str], str | None]:
@@ -114,10 +137,7 @@ def load_candidates() -> tuple[list[str], str | None]:
     if p:
         d = {"df_path": p.get("df_path"), "save_dir": p.get("save_dir"), "world": p.get("world")}
     else:
-        try:
-            d = json.loads(LAST_FORT.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return [], None
+        d = last_fort()
     if not d.get("df_path") or not d.get("save_dir"):
         return [], d.get("world")
     root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"   # (0.99.13)
@@ -490,7 +510,7 @@ def save_stamp(folder: str) -> float | None:
 def _fort_root() -> Path:
     """The pinned (or last) fort's save root. Raises when unknown."""
     import pin
-    p = pin.current() or json.loads(LAST_FORT.read_text(encoding="utf-8"))
+    p = pin.current() or last_fort()
     return save_root(p["df_path"], p["save_dir"]) or Path(p["df_path"]) / "save"
 
 

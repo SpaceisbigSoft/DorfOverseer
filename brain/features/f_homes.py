@@ -1,6 +1,7 @@
 """Rooms, prayer, clothes, ghosts, the stressed (brain/planner_comfort.py)."""
 from __future__ import annotations
 
+import planner_clothes as cl
 import planner_comfort as pc
 import planner_minds as pm
 from planner_core import MULTI_PER_CYCLE, PLANNER_CONFIG, STUCK_HOLD_EXEMPT
@@ -31,6 +32,7 @@ def _order(s, ctx, proposals, notes):
     pc.furniture_order(s, ctx.cfg, proposals)
     pc.bags_wait(s, ctx.cfg, proposals, notes)
     pm.cloth_first(s, ctx.cfg, ctx.citizens, proposals)
+    cl.sew(s, ctx.cfg, ctx.citizens, proposals, ctx.memory)
     pm.slabs(s, ctx.memory, ctx.cfg, proposals)
 
 
@@ -64,7 +66,7 @@ def _journal(s, memory):
 
 FEATURE = {
     "name": "homes",
-    "config": dict(pc.CONFIG, **pm.CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
+    "config": dict(pc.CONFIG, **pm.CONFIG, **cl.HOMES_CONFIG, homes_furniture_cooldown_ticks=1200, homes_temple_cooldown_ticks=7 * 1200,
                    homes_ghost_slab_cooldown_ticks=3 * 1200, homes_slabs_cooldown_ticks=28 * 1200,
                    stress_danger_cooldown_ticks=1200,
                    minds_quiet_cooldown_ticks=1200, minds_slab_cooldown_ticks=3 * 1200,
@@ -73,16 +75,17 @@ FEATURE = {
     "classes": {"homes_furniture": "survival", "homes_temple": "survival", "homes_ghost_slab": "survival",
                 "homes_slabs": "expansion", "stress_danger": "survival", "stress_release": "survival",
                 "minds_quiet": "survival", "mind_quiet": "survival", "minds_slab": "survival",
-                "minds_silk": "survival", "minds_cloth": "survival"},
+                "minds_silk": "survival", "minds_cloth": "survival", "homes_sew": "survival"},
     "sections": {"minds": {}},
     "words": {"mind_quiet": "lighter days for a dwarf near breaking", "stress_release": "a soldier near breaking leaves the squad"},
     "themes": {"homes_furniture": "furnish the new levels", "homes_temple": "a place to pray",
                "homes_ghost_slab": "lay the ghosts", "homes_slabs": "lay the ghosts",
                "stress_danger": "care for dwarves near breaking", "minds_quiet": "care for dwarves near breaking",
-               "minds_slab": "lay the ghosts", "minds_silk": "clothes for all", "minds_cloth": "clothes for all"},
+               "minds_slab": "lay the ghosts", "minds_silk": "clothes for all", "minds_cloth": "clothes for all",
+               "homes_sew": "clothes for all"},
     # seldom and small (their cooldowns): they take no slot from the traps and the levers
     "limit_exempt": ["homes_furniture", "homes_temple", "homes_ghost_slab", "homes_slabs", "stress_danger",
-                     "minds_quiet", "minds_slab", "minds_cloth", "minds_silk"],
+                     "minds_quiet", "minds_slab", "minds_cloth", "minds_silk", "homes_sew"],
     "note_cycle": _note,
     "record": _record,
     "journal": _journal,

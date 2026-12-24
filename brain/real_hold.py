@@ -13,16 +13,26 @@ waits a few looks at the fort. A Switch keeps its own floor besides (`least`: th
 planner's switch_hold_seconds). The game's speed is the report's perf.fps; without
 one, or with `real_hold_days_on` False, the seconds stand as written.
 
+(0.108) With DF's speed cap raised over 100 (game_speed) a hold lasts as many game days
+as it would at 100: its written seconds count by the game's ticks (util.paced_age). Only
+what stands for looks at the fort stays real: HOLD_CYCLES (a look takes LOOK_LEAST_S at
+least) and `least`.
+
     hold_s(seconds, state, days=None, least=None)   real seconds to hold now (a Hold)
-    hold.left(age_s, age_ticks)                     what is left of one that began then
-    bound_ticks(ticks, minutes, days=None)          the same for planner_backoff.real_ticks
+    as_written(seconds, least)                      the same with no days of its own
+    hold.on(since, now, age_ticks)                  whether one that began then still holds
+    hold.left_since(since, now, age_ticks)          the real seconds left of it
+    hold.paced                                      its length as util.paced_age counts, to be
+                                                    kept in a record or compared with one
+    bound_ticks(ticks, minutes, days=None, f=None)  the same for planner_backoff.real_ticks
 """
 
 from __future__ import annotations
 
 from planner_core import PLANNER_CONFIG
+from util import HOLD_TPS, pace_raised, paced_age
 
-__all__ = ["Hold", "HOLD_CONFIG", "HOLD_DAYS_MOST", "HOLD_CYCLES", "hold_s", "switch_hold_s", "bound_ticks"]
+__all__ = ["Hold", "HOLD_CONFIG", "HOLD_DAYS_MOST", "HOLD_CYCLES", "hold_s", "as_written", "switch_hold_s", "bound_ticks"]
 
 TICKS_PER_DAY = 1200
 HOLD_CONFIG = {"real_hold_days_on": True}
@@ -30,10 +40,16 @@ PLANNER_CONFIG.update({k: v for k, v in HOLD_CONFIG.items() if k not in PLANNER_
 HOLD_DAYS_MOST = 28          # a month, where the caller names no days of its own
 HOLD_CYCLES = 3              # never fewer looks at the fort than this...
 CYCLE_EXTRA_S = 1.0          # ...each a game day and the poll's lag
+LOOK_LEAST_S = 3.0           # ...or, when a day is over sooner, a report, a plan and its orders
 
 
 def _on() -> bool:
     return PLANNER_CONFIG.get("real_hold_days_on", True) is not False
+
+
+def _look_s(f: float) -> float:
+    """Real seconds from one look at the fort to the next."""
+    return max(TICKS_PER_DAY / f + CYCLE_EXTRA_S, LOOK_LEAST_S)
 
 
 def _days(minutes: float, days) -> float:
@@ -50,12 +66,32 @@ class Hold(float):
     least: float = 0.0
     fps: float = 0.0
 
-    def left(self, age_s, age_ticks=None) -> float:
-        """Real seconds left after `age_s` seconds and `age_ticks` game ticks (0: over)."""
-        if self.ticks is None or age_ticks is None or age_ticks < 0:
+    @property
+    def paced(self) -> float:
+        """Its length in the seconds util.paced_age counts (the real ones, but at a raised cap)."""
+        return float(self) * (self.fps / HOLD_TPS if self.fps > HOLD_TPS and pace_raised() else 1.0)
+
+    def left(self, age_s, age_ticks=None, paced=None) -> float:
+        """Real seconds left after `age_s` seconds and `age_ticks` game ticks (0: over);
+        `paced`: that age as util.paced_age counts it, when some of it ran at a raised cap."""
+        if paced is None:
+            paced = age_s
+        if age_ticks is None and paced > age_s:        # not known: told from the paced clock
+            age_ticks = paced * min(self.fps, HOLD_TPS)
+        written = min(self.seconds - age_s, max(self.seconds - paced, self.least - age_s))
+        if self.ticks is None:
+            return max(0.0, written)
+        if age_ticks is None or age_ticks < 0:
             return max(0.0, float(self) - age_s)
         by_game = max((self.ticks - age_ticks) / self.fps, self.least - age_s)
-        return max(0.0, min(self.seconds - age_s, by_game))
+        return max(0.0, min(written, by_game))
+
+    def left_since(self, since, now, age_ticks=None) -> float:
+        return self.left(now - since, age_ticks, paced_age(since, now))
+
+    def on(self, since, now, age_ticks=None) -> bool:
+        """It still holds (one that began after now, an older save: no)."""
+        return since <= now and self.left_since(since, now, age_ticks) > 0
 
 
 def _hold(value: float, seconds: float, ticks=None, least: float = 0.0, f: float = 0.0) -> Hold:
@@ -64,15 +100,23 @@ def _hold(value: float, seconds: float, ticks=None, least: float = 0.0, f: float
     return h
 
 
+def as_written(seconds, least=0.0) -> Hold:
+    """The seconds as they stand (by the game's pace at a raised cap), at least `least` real ones."""
+    return _hold(float(seconds), float(seconds), least=float(least or 0))
+
+
 def hold_s(seconds, state, days=None, least=None, cycles: int = HOLD_CYCLES) -> Hold:
     seconds = float(seconds)
     from planner_backoff import fps
     f = fps(state)
-    if not f or not _on():
-        return _hold(seconds, seconds)
+    fast = bool(f) and f > HOLD_TPS and pace_raised()
+    floor = max(cycles * _look_s(f) if f and cycles else 0.0, float(least or 0))
+    if not f or not (_on() or fast):
+        return _hold(seconds, seconds, least=float(least or 0), f=f or 0.0)
     day = TICKS_PER_DAY / f
-    floor = max(cycles * (day + CYCLE_EXTRA_S) if cycles else 0.0, float(least or 0))
-    n = _days(seconds / 60, days)
+    n = _days(seconds / 60, days) if _on() else float("inf")
+    if fast:                         # the days its seconds are at 100 ticks a second
+        n = min(n, seconds * HOLD_TPS / TICKS_PER_DAY)
     return _hold(min(seconds, max(n * day, floor)), seconds, n * TICKS_PER_DAY, floor, f)
 
 
@@ -82,8 +126,9 @@ def switch_hold_s(seconds, state, cfg=None, days=None) -> Hold:
     return hold_s(seconds, state, days, least=_cfg(cfg, "switch_hold_seconds"))
 
 
-def bound_ticks(ticks: int, minutes: float, days=None) -> int:
-    """`minutes` real minutes, given in ticks at the fort's speed, at most the days above."""
+def bound_ticks(ticks: int, minutes: float, days=None, f=None) -> int:
+    """`minutes` real minutes, given in ticks at the fort's speed (f a second), at most the days above."""
     if not _on():
         return int(ticks)
-    return int(min(ticks, max(_days(minutes, days), HOLD_CYCLES) * TICKS_PER_DAY))
+    looks = HOLD_CYCLES * max(TICKS_PER_DAY, LOOK_LEAST_S * (f or 0))
+    return int(min(ticks, max(_days(minutes, days) * TICKS_PER_DAY, looks)))

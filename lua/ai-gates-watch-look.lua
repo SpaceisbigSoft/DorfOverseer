@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.107.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -230,6 +230,10 @@ function check()
             end
         end
         if not GATES.closed[e.id] then GATES.opening[e.id] = nil end
+        if not GATES.closed[e.id] or GATES.opening[e.id] then       -- (0.109) the next close starts anew
+            GATES.seen_up = GATES.seen_up or {}
+            for id in pairs(entrance_gate_ids(e)) do GATES.seen_up[id] = nil end
+        end
         if GATES.opening[e.id] and #e.equipment > 0 then
             -- (0.105.33) being opened (a dwarf on the way to the lever): its
             -- bridge still up, or down already, isn't a lost close. Danger
@@ -289,6 +293,32 @@ function check()
         for _, p in ipairs(ds) do near_e = math.min(near_e, distance_to(e, p)) end
         local let_open = near_e > WIDE or (away and near_e > IMMINENT) or halted
         local held_by_seal = nil
+        -- (0.109) with an invader or a great danger in sight, a bridge not seen up since
+        -- the AI's close is a close not done yet (its pull lost, or taken away for the
+        -- guards beside it), not one found open: pulled again, the hatch behind it kept.
+        -- The bench's goblins (23 Dec): five in sight over WIDE off, the bridge still down,
+        -- the hatch opened "found open", two recruits dead outside. Off: gates_lost_close_on
+        local F = gates_feat()
+        local siege = (invaders > 0 or great > 0) and not away and F ~= nil and F.SWITCH.lost_close ~= false
+        GATES.seen_up = GATES.seen_up or {}        -- (nil in a record from before)
+        -- (review) while such a bridge is still to come up, no other piece found open lets the
+        -- entrance go: a lever's hatch reading open is shut again. Up is fully up, not on its way
+        -- (rising, lowering or unread: not up yet)
+        local closing = false
+        if siege and GATES.closed[e.id] and not GATES.opening[e.id] then
+            for _, g in ipairs(watched) do
+                local b = g.kind == 'bridge' and g.lever_id and ai_piece(e, g) and df.building.find(g.id)
+                if b then
+                    local ok, up = pcall(function()
+                        local f = b.gate_flags
+                        return f.raised and not f.raising and not f.lowering
+                    end)
+                    if ok and up then GATES.seen_up[g.id] = true end
+                    if not GATES.seen_up[g.id] then closing = true end
+                end
+            end
+        end
+        let_open = let_open and not closing
         for _, g in ipairs(watched) do
             local b = df.building.find(g.id)
             GATES.gone_ids = GATES.gone_ids or {}
@@ -356,7 +386,7 @@ function check()
                 if door_shut(b) == false then drift_open = true end
             end
         end
-        if drift_open then
+        if drift_open and not closing then
             -- (0.105.48, K2) found open with no danger near (drift_let): the
             -- entrance's other pieces the AI shut are opened too (left shut and
             -- forgotten, the AI called its own lock the player's); a queued

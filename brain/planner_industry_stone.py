@@ -45,12 +45,25 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     hosp, lib = _location(s, "HOSPITAL"), _location(s, "LIBRARY")
     powder_short = _location_short(hosp, ("powder",)).get("powder") if hosp else None
     paper_short = _location_short(lib, ("paper",)).get("paper") if lib else None
-    need_plaster = bool(powder_short) and (sup.get("plaster") or 0) == 0 and (sup.get("gypsum") or 0) > 0
+    # (0.109 s2) the bags still to make: `plaster` counts the hospital's own bags too, so
+    # "none in the fort" stopped every fort after its first (150 of 750 for 756 days)
+    import hospital_lacks
+    whole = hospital_lacks.on(cfg)
+    n_plaster = hospital_lacks.lacks(s, hosp, "powder") if whole else int(
+        bool(powder_short) and (sup.get("plaster") or 0) == 0)
+    need_plaster = n_plaster > 0 and (sup.get("gypsum") or 0) > 0
     need_paper = bool(paper_short) and (sup.get("blank_quires") or 0) < paper_short[1] - paper_short[0]
     if not (need_plaster or need_paper):
         return
     chain = ("make_plaster_powder", "make_quicklime", "make_milk_of_lime", "make_parchment", "make_quire")
-    if any(queued(s, {r}) for r in chain):
+    # (0.109 s2) the hospital's further bags never hold the library's paper back, nor wait on it
+    topup = whole and need_plaster and powder_short[0] > 0
+    if topup:
+        need_plaster = not queued(s, {"make_plaster_powder"})
+        need_paper = need_paper and not any(queued(s, {r}) for r in chain[1:])
+        if not (need_plaster or need_paper):
+            return
+    elif any(queued(s, {r}) for r in chain):
         return
     bags, buckets, fuel = int(sup.get("empty_bags") or 0), int(sup.get("buckets") or 0), int(sup.get("fuel") or 0)
     missing = []
@@ -69,13 +82,17 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
             proposals.append(Proposal("kiln", {"type": "start_project", "kind": "workshops", "shops": missing},
                                       f"{' and '.join(why)}: build {', '.join(missing)}", 6))
         return
-    step = None
+    step = plaster = None
     if need_plaster and _has_shop(b, "Kiln"):
         if bags and fuel:
-            step = ("make_plaster_powder", 1, f"the hospital has {powder_short[0]} of {powder_short[1]} plaster "
-                                               f"powder for casts: burn a gypsum boulder into plaster")
+            # half the bags and fuel at most: seeds, the library and the forges want them too
+            n_plaster = min(n_plaster, sup.get("gypsum") or 0, (bags + 1) // 2, (fuel + 1) // 2)
+            plaster = ("make_plaster_powder", n_plaster, f"the hospital has {powder_short[0]} of {powder_short[1]} plaster "
+                                                  f"powder for casts: burn a gypsum boulder into plaster")
         else:
             notes.append(f"plaster for the hospital waits for an empty bag ({bags}) and fuel ({fuel})")
+    if not topup:
+        step = plaster
     if step is None and need_paper:
         short = paper_short[1] - paper_short[0] - (sup.get("blank_quires") or 0)
         sheets, milk, hides = int(sup.get("sheets") or 0), int(sup.get("milk_of_lime") or 0), int(sup.get("hides") or 0)
@@ -87,8 +104,9 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         sheets = sheets_usable(s) if sheets else 0
         if stall and not sheets:
             notes.append(f"the library's quires wait: {stall}")
-            return
-        if sheets and _has_shop(b, "Craftsdwarfs"):
+            if not plaster:
+                return
+        elif sheets and _has_shop(b, "Craftsdwarfs"):
             step = ("make_quire", min(sheets, short, 5), f"the library has {paper_short[0]} of {paper_short[1]} "
                                                           f"writing materials: bind {min(sheets, short, 5)} sheet(s) into quires")
         elif milk and hides and _has_shop(b, "Tanners"):
@@ -104,10 +122,11 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                          "comes from plants instead (a quern and a screw press: planner_paper)")
         elif not bags:
             notes.append("quicklime for the library's paper waits for an empty bag")
+    step = step or plaster
     if step:
-        recipe, amount, what = step
+        recipe, amount, what = step        # the first bag as ever; the rest fill up behind the entrance's traps (6)
         proposals.append(Proposal("kiln", {"type": "work_order", "recipe": recipe, "amount": max(1, amount)},
-                                  what, 5, True))
+                                  what, 7 if topup and step is plaster else 5, True))
 
 
 INDUSTRY_SHOPS = ["WoodFurnace", "Smelter", "MetalsmithsForge"]
@@ -199,8 +218,9 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     # smelting library only, which current bridges no longer use)
     # (0.104.96) a magma smelter needs no fuel
     magma = bool(furnaces.get("MagmaSmelter"))
+    from planner_clothes import iron_view            # (0.109) the limbs' copper order never holds the iron's
     if ((furnaces.get("Smelter") or magma) and by_ore and (fuel > 0 or magma) and total < cfg["smelt_when_bars_below"]
-            and player_rules(s)["import_smelting"] and not queued(s, {"smelt_ore"}, ai_only=True)):
+            and player_rules(s)["import_smelting"] and not queued(iron_view(s, cfg), {"smelt_ore"}, ai_only=True)):
         def rank(item):
             ore, v = item
             metals = [m for m in _l(v.get("metals")) if isinstance(m, str)]

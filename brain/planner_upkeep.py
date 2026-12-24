@@ -24,8 +24,10 @@ Three parts, all switched by upkeep_on:
 4. (0.107.3) Survival and defence before the fort's other work, and settings that cost
    nothing outside the slots: planner_slot_order.
 
+5. (0.109) A calm fort has upkeep_calm_slots more for the steps held longest: planner_calm_slots.
+
 At most max_actions_per_cycle + upkeep_slots + 1 capped actions go in a cycle
-(and upkeep_free_max settings).
+(and upkeep_free_max settings, and the calm slots).
 State: memory.ext["upkeep"] = {"noop": {...}, "wait": {...}}, under 4 KB.
 Times are planner_switch.wall_now (real seconds; a replay's "wall_time")."""
 
@@ -35,11 +37,13 @@ import hashlib
 import json
 
 import hold_classes as _hc
+import planner_calm_slots as _cs
 import planner_slot_order as _so
 from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY, abs_tick, limit_exempt
 from planner_switch import wall_now
 from real_hold import hold_s
+from util import paced_age
 
 DEFAULTS = {
     "upkeep_on": True,
@@ -58,9 +62,10 @@ DEFAULTS = {
     "upkeep_cook_stuck_days": 7,   # (0.107.1) meals waiting this long at the one kept cook's kitchen open it to all (0: off)
     "upkeep_cook_open_days": 56,   # ... and it stays open this long
     **_so.DEFAULTS,                # (0.107.3) who gets the slots first, and what needs none
+    **_cs.DEFAULTS,                # (0.109) a calm fort's slots for the steps that waited longest
 }
 AGE_FLOOR = 3            # ageing never lifts a step above this rank (0-2: urgent)
-WAIT_GAP_S = 300         # not held by the limit for this long: its wait is over
+WAIT_GAP_S = 300         # not held by the limit for this long: its wait is over (0.109: or since the last cycle, _gap)
 NOOP_KEEP = 16
 WAIT_KEEP = 32
 FORGET_S = 4 * 3600      # a hold long over: its doubling is forgotten
@@ -240,13 +245,13 @@ def note_answer(memory, p, r, now: int, state=None, cfg=None) -> str | None:
     key, inputs = request_key(a), _inputs(a, state)
     old = _d(holds.get(key))
     again = (old and _same_inputs(old.get("f"), inputs) and int(old.get("at") or 0) <= now
-             and 0 <= wall - float(old.get("w") or 0) < FORGET_S)
+             and 0 <= paced_age(float(old.get("w") or 0), wall) < FORGET_S)
     n = min(int(old.get("n") or 0) + 1, 20) if again else 1
     most = min(float(cfg_of(cfg, "upkeep_noop_max_s")), NOOP_CAP_S.get(a["type"], float("inf")))
     if _thin(a, r):
         most = min(most, float(cfg_of(cfg, "upkeep_noop_first_s")))
     first = max(float(cfg_of(cfg, "upkeep_noop_first_s")), NOOP_FIRST_S.get(a["type"], 0))
-    rec = {"n": n, "at": now, "w": int(wall), "s": int(hold_s(min(most, first * 2 ** (n - 1)), state))}
+    rec = {"n": n, "at": now, "w": int(wall), "s": int(hold_s(min(most, first * 2 ** (n - 1)), state).paced)}
     if inputs:
         rec["f"] = inputs
     if a["type"] == "recreation" and r.get("members") != 0:     # someone inside, or unknown
@@ -270,7 +275,7 @@ def noop_held(memory, p, state, cfg=None) -> str | None:
     if not _same_inputs(rec.get("f"), _inputs(a, state)):
         del holds[key]                  # over for good, also when the input changes back
         return None
-    now, gone = abs_tick(state), wall_now(state) - float(rec.get("w") or 0)
+    now, gone = abs_tick(state), paced_age(float(rec.get("w") or 0), wall_now(state))
     if (now < int(rec.get("at") or 0) or not 0 <= gone < float(rec.get("s") or 0)
             or (rec.get("d") and now - int(rec.get("at") or 0) >= rec["d"] * TICKS_PER_DAY)):
         return None
@@ -296,19 +301,41 @@ def lane(p) -> str:
 
 
 def waited(memory, key: str, wall: float) -> float:
-    """Real seconds this step has been held by the limit (0: it is not waiting)."""
+    """Seconds this step has been held by the limit (0: it is not waiting); by the
+    game's pace at a raised speed cap (util.paced_age)."""
+    v = _waiting(memory, key, wall)
+    return max(0.0, paced_age(v[0], wall)) if v else 0.0
+
+
+def _waiting(memory, key: str, wall: float):
+    """The wait's record [since, last held, cycles], or None when it is over."""
     v = book(memory)["wait"].get(key)
-    if not (isinstance(v, list) and len(v) in (2, 3)) or not 0 <= wall - v[1] <= WAIT_GAP_S:
-        return 0.0
-    return max(0.0, wall - v[0])
+    return v if isinstance(v, list) and len(v) in (2, 3) and 0 <= paced_age(v[1], wall) <= _gap(memory) else None
+
+
+def _gap(memory) -> float:
+    return max(WAIT_GAP_S, float(book(memory).get("gap") or 0))
+
+
+def _note_gap(b: dict, now: int, wall: float) -> None:
+    """(0.109) The seconds since the last cycle, when they are more than WAIT_GAP_S because the game runs
+    slowly. Under 4 ticks a second (8 with the slow game's cycles two days apart) every wait was
+    "over" by the next cycle: none aged, and what the first slots left out waited for ever."""
+    at, tick = b.get("at"), b.get("tick")
+    b["at"] = int(wall)
+    if not isinstance(at, int) or not isinstance(tick, int):
+        return
+    gone = paced_age(at, wall)
+    if WAIT_GAP_S < gone + 1 and 0 < gone <= now - tick:      # (under a tick a second the game stood: a wait is over)
+        b["gap"] = int(gone) + 2
+    else:
+        b.pop("gap", None)
 
 
 def waited_cycles(memory, key: str, wall: float) -> int:
     """The cycles in a row the limit held it (none known of a save from before: one)."""
-    v = book(memory)["wait"].get(key)
-    if not (isinstance(v, list) and len(v) in (2, 3)) or not 0 <= wall - v[1] <= WAIT_GAP_S:
-        return 0
-    return int(v[2]) if len(v) == 3 else 1
+    v = _waiting(memory, key, wall)
+    return 0 if v is None else int(v[2]) if len(v) == 3 else 1
 
 
 def no_slot(p) -> bool:
@@ -325,14 +352,15 @@ class Slots:
     """One cycle's action slots (planner_select.select)."""
 
     def __init__(self, memory, state, cfg, key_of):
-        self.memory, self.cfg, self.key_of = memory, cfg, key_of
+        self.memory, self.cfg, self.key_of, self.state = memory, cfg, key_of, state
         self.on = on(cfg)
         self.first = self.on and _so.on(cfg)       # (0.107.3) survival and defence first
         self.free = self.vital = 0
+        self.calm = None         # (0.109) the calm fort's slots
         self.turn = None         # the other work whose turn the extra slot is
         self.wall = wall_now(state)
-        self.age_s = hold_s(cfg_of(cfg, "upkeep_age_s"), state, days=2, cycles=0)
-        self.overdue_s = hold_s(cfg_of(cfg, "upkeep_overdue_s"), state)
+        self.age_s = hold_s(cfg_of(cfg, "upkeep_age_s"), state, days=2, cycles=0).paced      # (as waited() counts)
+        self.overdue_s = hold_s(cfg_of(cfg, "upkeep_overdue_s"), state).paced
         self.ordinary = self.upkeep = 0
         self.extra = False
         if not self.on:
@@ -345,7 +373,12 @@ class Slots:
         if now is not None:
             if now < int(b.get("tick") or 0):      # an older save: nothing has waited in it
                 b["wait"].clear()
+            if cfg_of(cfg, "upkeep_calm_on"):
+                _note_gap(b, now, self.wall)
+            else:
+                b.pop("gap", None)
             b["tick"] = now
+        self.calm = _cs.Calm(state, memory, cfg)
 
     def _upkeep_room(self, limit: int) -> int:
         limit = min(limit, int(self.cfg["max_actions_per_cycle"]))      # a crisis' extra slots are recovery's
@@ -386,7 +419,8 @@ class Slots:
         out = [next(queues[k]) for k in (lane_(p) for p in base) if k != "upkeep"]
         if self.first:
             out = _so.first(out)
-            self.turn = self._longest([p for p in out if not _so.vital(p)])
+            self.turn = self._longest([p for p in out if not _so.vital(p) and not self._season(p)])
+        self.calm.choose(self._held_last(proposals))
         return out + sorted(lanes.get("upkeep", []), key=lambda p: (-self._wait(p), prio(p)))
 
     def full(self, p, limit: int, waits: bool = True) -> bool:
@@ -402,13 +436,23 @@ class Slots:
             return full
         if limit > 0 and not self.extra and (self._wait(p) >= self.overdue_s or self._low_turn(p)):
             return False
+        key = str(self.key_of(p))
+        if limit > 0 and (self._season(p) or self.calm.lets(key, p)):
+            return False
         if not waits:
             return True
         waits = book(self.memory)["wait"]
-        key = str(self.key_of(p))
-        first = self.wall - waited(self.memory, key, self.wall)
+        first = min((_waiting(self.memory, key, self.wall) or [self.wall])[0], self.wall)
         waits[key] = [int(first), int(self.wall), waited_cycles(self.memory, key, self.wall) + 1]
         return True
+
+    def _held_last(self, steps: list) -> list:
+        """(0.109) [(key, cycles, seconds, step)] of the steps the limit held in the last cycle that held
+        any (one that something else holds since then is passed over). Read before this cycle books its own."""
+        waits = book(self.memory)["wait"]
+        rows = [(k, n, self._wait(p), p) for p in steps for k in [str(self.key_of(p))] if (n := self._cycles(p))]
+        last = max((waits[k][1] for k, *_ in rows), default=None)
+        return [r for r in rows if waits[r[0]][1] == last]
 
     def _longest(self, work: list):
         """(0.107.3) The step the limit held longest, upkeep_low_wait cycles or more, up to the last
@@ -419,31 +463,52 @@ class Slots:
         last = max((waits[k][1] for k in long), default=None)
         return max((k for k in long if waits[k][1] == last), key=long.get, default=None)
 
+    def _over(self, p, limit: int) -> bool:
+        return self.upkeep >= self._upkeep_room(limit) if is_upkeep(p) else self.ordinary >= limit
+
     def _low_turn(self, p) -> bool:
         """The extra slot is p's: its turn, and survival or defence has some of the others."""
         return bool(self.first and self.vital and self.turn is not None and str(self.key_of(p)) == self.turn)
 
+    def _season(self, p) -> bool:
+        """(0.109 s1) The season's hall, held a few cycles: a slot beside the others, once a season."""
+        try:
+            import planner_season_place as sp
+            return (self._cycles(p) >= max(1, int(self.cfg.get("seasons_place_wait") or 1))
+                    and sp.is_mine(p, self.state, self.cfg, self.memory))
+        except Exception:  # noqa: BLE001  (it waits as before)
+            return False
+
     def take(self, p, limit: int) -> None:
+        self._charge(p, limit)
+        if self.calm:            # after its slot: a new level is no reason against itself
+            self.calm.saw(p, str(self.key_of(p)))
+
+    def _charge(self, p, limit: int) -> None:
         if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
+        key = str(self.key_of(p))
         if self._is_free(p, limit):
             self.free += 1
+        elif self.on and self._over(p, limit) and self.calm.lets(key, p):
+            self.calm.took(key)
         elif self.on and is_upkeep(p):
             if self.upkeep >= self._upkeep_room(limit):
                 self.extra = True
             self.upkeep += 1
         elif self.on and self.ordinary >= limit:
-            self.extra = True
+            self.extra = self.extra or not self._season(p)
         else:
             self.ordinary += 1
             self.vital += self.first and _so.vital(p)
         if self.on:
-            book(self.memory)["wait"].pop(str(self.key_of(p)), None)
+            book(self.memory)["wait"].pop(key, None)
 
     def close(self) -> None:
         """The waits that ended are dropped; the newest go first when there are too many."""
         if not self.on:
             return
+        _cs.note(book(self.memory), self.calm)
         waits = book(self.memory)["wait"]
         for k in [k for k in waits if not waited(self.memory, k, self.wall) and _l(waits[k])[1:2] != [int(self.wall)]]:
             del waits[k]

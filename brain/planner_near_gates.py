@@ -269,17 +269,17 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         book["last"], book["who"] = now, names[:120]
         book["last_wall"] = wall
     last, last_w = book.get("last"), book.get("last_wall")
-    from real_hold import switch_hold_s
+    from real_hold import as_written, switch_hold_s
+    # (0.108) `hold_s` by the game's pace at a raised cap, never under the Switch's own real seconds
     hold_s = switch_hold_s(cfg.get("near_gates_hold_s", 900), s, cfg, days=5)
     # (fix148 S3) kept `near_gates_hold_days` game days after the last danger left
     # AND `near_gates_hold_s` real seconds (a game day passes in ~25 s)
     # (the danger's own burrow alone: the standing leash keeps its hold)
     if (not bad and _d(_d(call("arrivals", "section", None, s)).get("leash")).get("on") is not True
             and _all_quiet(s, memory, cfg)):
-        hold_s = min(hold_s, float(cfg.get("near_gates_quiet_s", 30)))
-    age = wall - last_w if isinstance(last_w, (int, float)) else None
-    left = 0.0 if age is None or age < 0 else (
-        hold_s.left(age, now - last if isinstance(last, int) else None) if hasattr(hold_s, "left") else hold_s - age)
+        hold_s = min(hold_s, as_written(cfg.get("near_gates_quiet_s", 30), hold_s.least))
+    left = hold_s.left_since(last_w, wall, now - last if isinstance(last, int) else None) \
+        if isinstance(last_w, (int, float)) and last_w <= wall else 0.0
     held = (not bad and ((isinstance(last, int) and 0 <= now - last < cfg.get("near_gates_hold_days", 3) * TICKS_PER_DAY)
                          or left > 0))
     want = bad or held

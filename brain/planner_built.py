@@ -377,7 +377,7 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             rec = book[k] = {"d": day}
         rec["n"] = len(g["rows"])
         rec["ids"] = [r.get("id") for r in g["rows"]][:IDS_KEPT]
-        rested = not 0 <= wall - float(rec.get("w") or 0) < hold_s(cfg.get("built_real_seconds", 900), s, days=14)
+        rested = not hold_s(cfg.get("built_real_seconds", 900), s, days=14).on(float(rec.get("w") or 0), wall)
         by_tries: dict = {0: [], 1: []}
         for r in g["rows"]:
             n, last = (tried.get(str(r.get("id"))) or [0, 0])[:2]

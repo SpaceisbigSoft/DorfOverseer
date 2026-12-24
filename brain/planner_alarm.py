@@ -212,7 +212,8 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
                  for p in ons)
     if ons and not urgent:
         from feature_part import call
-        urgent = bool(call("alarm", "new_great", "", s, memory, cfg))       # (0.107.3)
+        urgent = bool(call("alarm", "new_great", "", s, memory, cfg)        # (0.107.3)
+                      or call("alarm", "new_band", 0, s, memory, cfg))      # (0.109)
     # (0.106) its enemies known to be gone: the short hold
     off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
@@ -266,9 +267,11 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     off_s = last.get("wall") if _num(last.get("wall")) else rec.get("at")
     age_s = now_s - off_s if _num(off_s) else None
     age_t = now_t - last["tick"] if _int(last.get("tick")) and _int(now_t) else None
-    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), switch_hold_s(_c(cfg, "alarm_rehold_s"), s, cfg, days=10)
+    if age_t is not None and age_t < 0:
+        return ""                                   # (0.109) an older save: that lowering hasn't happened
+    least_t, least_s = _c(cfg, "alarm_rehold_ticks"), hold_s(_c(cfg, "alarm_rehold_s"), s, days=10)
     if age_s is not None and age_s >= 0:
-        left = least_s.left(age_s, age_t)      # (0.107.4) by the days that passed, whatever the speed since
+        left = least_s.left_since(off_s, now_s, age_t)      # (0.107.4) by the days that passed, whatever the speed since
         least_s = max(least_s, age_s + left) if left else min(least_s, age_s)
     # (0.106) an alarm that came down early (its enemies gone) is held down as
     # long as if it had stood its `alarm_off_hold_s`: no shorter protection
@@ -281,6 +284,9 @@ def _rehold(s: dict, memory, cfg: dict, sw, ons: list) -> str:
     ids = _reach_ids(s)
     if ids and siege_party(s, cfg, ids):
         return ""                                   # a siege that can walk in is no far lone enemy
+    from feature_part import call
+    if call("alarm", "new_band", 0, s, memory, cfg):
+        return ""                                   # (0.109) nor is a new band
     near = reach_near(s, cfg, ids) if ids else []
     big = reach_never_capped(s, cfg, ids) if ids else ""
     if near or big or enemy_within(s, _c(cfg, "reach_alarm_near_tiles")):
@@ -389,7 +395,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
             c["clear_wall"], c["clear_tick"] = now_s, now_t
             cw = now_s
         ct = c.get("clear_tick")
-        if not hold.left(now_s - cw, now_t - ct if _int(ct) and _int(now_t) else None):
+        if not hold.on(cw, now_s, now_t - ct if _int(ct) and _int(now_t) else None):
             clocks.pop(key)                     # nobody in its cavern long enough: the cause ended
         elif key == cur_key:
             here = (name, 0, where)
@@ -408,7 +414,7 @@ def _cause_holds(s, memory, cfg, proposals, notes, alert_on) -> None:
     least_t, least_s = days_t * TICKS_PER_DAY, hold_s(_c(cfg, "alarm_cavern_max_s"), s, days=14)
     age_t = now_t - c["tick"] if _int(c.get("tick")) and _int(now_t) else None
     age_s = now_s - c["wall"] if _num(c.get("wall")) else None
-    if (age_t is None or age_t >= least_t) and (age_s is None or not least_s.left(age_s, age_t)) \
+    if (age_t is None or age_t >= least_t) and (age_s is None or not least_s.on(c["wall"], now_s, age_t)) \
             and (age_t is not None or age_s is not None):
         name, n, where = here
         notes.append(f"the alarm comes down though {name} is still in {where}"
@@ -447,7 +453,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
             wl = (g.get("off_wall") or {}).get(key) if isinstance(g.get("off_wall"), dict) else None
             cool_s = hold_s(_c(cfg, "alarm_cavern_cooldown_s"), s, days=10)
             age_s = wall_now(s) - wl if _num(wl) else None
-            if age_s is not None and age_s >= 0 and cool_s.left(age_s, now - last if _int(last) else None):
+            if age_s is not None and cool_s.on(wl, wall_now(s), now - last if _int(last) else None):
                 dropped.append((p, f"it was lowered {int(age_s)} s ago for the same cavern beast; "
                                    f"not raised again for it within {int(cool_s)} s"))
                 continue
@@ -580,7 +586,7 @@ def reach_raise_held(s: dict, memory, cfg: dict, ids) -> str:
     if memory is None or not ids:
         return ""
     capped = _gov(memory).get("reach_capped")
-    if not _int(capped):
+    if not _int(capped) or (_int(abs_tick(s)) and abs_tick(s) < capped):      # (0.109) (or an older save)
         return ""
     if siege_party(s, cfg, ids) and not _gov(memory).get("reach_capped_siege"):
         return ""

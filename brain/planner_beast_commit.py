@@ -24,7 +24,7 @@ nearest door to a beast that walked about), and its verdict flipped between
 from __future__ import annotations
 
 from digest import _d, _l
-from util import is_num as _num
+from util import is_num as _num, paced_age
 from real_hold import hold_s, switch_hold_s
 
 COMMIT_CONFIG = {
@@ -164,13 +164,13 @@ def station_due(s: dict, h: dict, squad: dict, at: dict, cfg=None) -> bool:
     st = _xyz(_d(squad).get("stationed"))
     if st is not None and st != _xyz(at):
         return True                                  # moved elsewhere since: sent again
-    age = wall_now(s) - float(sent["t"])
+    age = paced_age(float(sent["t"]), wall_now(s))      # (0.106 fps) the squad's walk is game time
     # (0.106) a squad row that was read and shows no station: the order was taken off
     # (a recall, a kill order), not on its way. A thirsty squad is refused one: it waits
     if (st is None and "ai_orders" in _d(squad) and not _d(squad).get("parched")
             and "military" not in _d(s.get("_errors")) and age >= STATION_SEEN_S):
         return True
-    return not (0 <= age < hold_s(_conf(cfg, "beast_station_resend_s"), s, days=3))
+    return not hold_s(_conf(cfg, "beast_station_resend_s"), s, days=3).on(float(sent["t"]), wall_now(s))
 
 
 def note_sent(s: dict, h: dict, squad_id, at: dict) -> None:

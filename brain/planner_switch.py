@@ -212,7 +212,7 @@ class Switch:
         now = wall_now(s) if now is None else float(now)
         age = now - rec["at"] if _num(rec.get("at")) else None
         n = cycle_count(self.memory) - int(rec["c"]) if _num(rec.get("c")) else self.hold_cycles
-        left = self._left(age, rec, s) if age is not None and age >= 0 else 0.0
+        left = self._left(age, rec, s, now) if age is not None and age >= 0 else 0.0
         if not left and (age is None or age < 0 or n >= self.hold_cycles):
             self.state = sig
             return sig
@@ -222,12 +222,12 @@ class Switch:
         self.state = seen
         return seen
 
-    def _left(self, age: float, rec: dict, s) -> float:
+    def _left(self, age: float, rec: dict, s, now: float) -> float:
         """Real seconds left of the hold; a Hold in game days by those that passed since the flip."""
-        if not hasattr(self.hold_s, "left"):
+        if not hasattr(self.hold_s, "left_since"):
             return max(0.0, self.hold_s - age)
         t = _tick(s)
-        return self.hold_s.left(age, t - rec["t"] if t is not None and _num(rec.get("t")) else None)
+        return self.hold_s.left_since(now - age, now, t - rec["t"] if t is not None and _num(rec.get("t")) else None)
 
     def act(self, observed) -> bool:
         """Set-state: the rule acts only when the game differs from the state wanted."""

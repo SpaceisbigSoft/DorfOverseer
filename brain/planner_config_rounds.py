@@ -459,6 +459,7 @@ PART.update({
 # lua/ai-mood-help.lua act_hospital_cap). B, 24 Nov: four hospitals at DF's 5 thread and 5 cloth
 # each held 17 of the fort's 19 plant threads; the strange moods failed for want of free thread
 PART.update({
+    "hospital_whole_on": True,            # (0.109 s2) hospital_lacks.py: its plaster, soap, splints by what is still to make
     "hospital_stock_base": 2,             # whole thread (and cloth) the hospitals keep with no patient waiting
     "hospital_stock_per_patient": 1,      # one more for each patient waiting for sutures or dressings
     "hospital_stock_max": 5,              # never more than this (DF's own default quota per hospital)

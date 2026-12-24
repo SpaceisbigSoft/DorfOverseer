@@ -24,19 +24,21 @@ class FakeSlot:
                   "second": True}
         if name == "thirst":
             self.s.update(drink_low=1, drink_back=15)
-        if name == "ambush":
+        if name in ("ambush", "beast_gate"):
             self.s["alarm"] = 0.1
+        self.s.update(room=3, lured=2)       # (0.109) the day the bait room is ready, and the days until the beast is caught
         if play == "fail":
             self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
-                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"ordered": 1},
+                           "beast_gate": {"gone": 99}, "beast_bait": {"lured": None},
+                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
             self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
-                           "caravan": {"comes": None}, "two": {"second": False}}.get(
+                           "caravan": {"comes": None}, "two": {"second": False}, "beast_bait": {"room": None}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         self.s.update(script or {})
         self.t = 0.0                      # real seconds
@@ -165,7 +167,12 @@ class FakeSlot:
                  "sane": not (mood_over and self.s.get("mood_mad"))} for i in self.staged]
         if self.kind == "insane":
             for r in rows:
-                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False)
+                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False,
+                         dead=r["dead"] or self.s["mad"] and self.past("gone"))
+        lured = self.kind == "bait" and self.past("lured")
+        if self.kind == "bait":
+            for r in rows:
+                r.update(held=lured)
         since = -1.0 if self.second_at is None else (t - self.second_at) / DAY       # the second danger's days
         foe_gone = since >= self.s["gone"]
         rows += [{"id": i, "found": True, "dead": foe_gone, "active": True, "hidden": False, "danger": True, "citizen": False,
@@ -194,6 +201,9 @@ class FakeSlot:
                 if self.s["stock_read"] else {},
                 "caravan": {"state": "AtDepot" if here else "None",
                             "depot_goods": 12 if here and self.past("goods") else 0},
+                "bait": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
+                         "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
+                         "caught": [{"id": i} for i in self.staged] if lured else []},
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:
