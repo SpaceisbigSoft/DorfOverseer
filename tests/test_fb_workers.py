@@ -267,5 +267,37 @@ def _():
     assert r.skipped == "the seal plan is stale" and not E.G.recall.assigned[2], dict(r)
 
 
+
+@test("(0.109.1) those the work leash holds (AI near gates) are called up as anyone, and taken out of it: the seal waits for "
+      "them; one in another burrow is not")
+def _():
+    if g2.LuaRuntime is None:
+        skip("lupa not installed")
+    L, E, R = rig()
+    citizens(L, E, [g2.DWARF1, g2.DWARF2, dict(g2.FB, x=60, y=60, z=4), g2.HOME])
+    G = E.G
+    L.execute("""local G = ...; local R = G.recall
+        R.burrows['AI near gates'] = {id = 70, name = 'AI near gates'}
+        R.forgot = 0
+        G.units[1].burrows, G.units[2].burrows = {70}, {70, 71}""", G)
+    log = L.execute("""local R, G = ...; local log = {}
+        R.dfhack.burrows.setAssignedUnit = function(b, u, on)
+            table.insert(log, b.id .. (on and '+' or '-') .. u.id)
+            G.recall.assigned[u.id] = on and b.id or nil end
+        return log""", R, G)
+    below = L.table_from([G.units[1], G.units[2]])
+    r = R.call_up(below, True)
+    assert r.recallable == 1 and r.added == 1 and not list(log.values()), dict(r)
+    r = R.call_up(below, False)
+    u = G.units[1].id
+    assert r.recallable == 1 and r.added == 1 and r.skipped == 1 and sorted(log.values()) == sorted([f"70-{u}", f"1+{u}"]), list(log.values())
+    # the seal: it waits for the leashed one
+    door = G.tiles["5,5,21"]
+    opts = g2.T(L, {"beast_zs": [[2, 8]], "beast_ids": [50], "recall": True, "recall_ticks": 300, "recall_near": 25})
+    E.df["global"].cur_year_tick = 100
+    r = E.seal_cavern("all caverns", g2.T(L, [{"x": 5, "y": 5, "z": 21}]), False, False, 1, 20, False, opts)
+    assert r.waiting and r.recalling and not door.door_flags.forbidden, dict(r)
+
+
 if __name__ == "__main__":
     finish()

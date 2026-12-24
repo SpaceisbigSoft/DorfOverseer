@@ -27,7 +27,7 @@ except ImportError:
     LuaRuntime = None
 
 C = json.loads((ROOT / "tests/fixtures/f106/arrivals_c_cyclops.json").read_text(encoding="utf-8"))
-CFG = {**PLANNER_CONFIG, **FA.CONFIG}
+CFG = {**PLANNER_CONFIG, **FA.CONFIG, "arrivals_leash_on": True}
 SET = {"watch": True, "curfew": True, "gates": True, "curfew_min": 30, "curfew_radius": 25, "on": True}
 
 
@@ -209,7 +209,10 @@ env.dfhack = {
   burrows = {clearTiles = function() W.tiles, W.rock_in = {}, false end,
              setAssignedTile = function(_, p, on) W.tiles[k(p)] = on or nil end,
              isAssignedTile = function(_, p) return W.tiles[k(p)] or W.rock_in or false end,
-             setAssignedUnit = function(b, u, on) u.burrows = on and {b.id} or {} end},
+             setAssignedUnit = function(b, u, on)
+               u.burrows = on and {b.id} or {}
+               for i = #(b.units or {}), 1, -1 do if b.units[i] == u.id then table.remove(b.units, i) end end
+               if on and b.units then table.insert(b.units, u.id) end end},
   units = {},
 }
 local D = env.dfhack.units
@@ -229,7 +232,7 @@ end
 local mods = {}
 env.reqscript = function(n) if mods[n] then return mods[n] end error('no ' .. n) end
 mods['ai-society'] = {find_burrow = function() return W.burrow end,
-  new_burrow = function(name) W.burrow = {id = 3, name = name, block_x = {1}}; return W.burrow end, is_patient = function(u) return u.sick == true end,
+  new_burrow = function(name) W.burrow = {id = 3, name = name, block_x = {1}, units = {}}; return W.burrow end, is_patient = function(u) return u.sick == true end,
   fill_shelter = function() W.fill = W.fill + 1; return 500 end,
   ai_alarm_mine = function() return env.df.global.plotinfo.alerts.civ_alert_idx ~= 0 end}
 mods['ai-status'] = {is_halted = function() if W.unread then error('unread') end return W.halted end}
@@ -509,6 +512,46 @@ def _():
     assert W.recalls == 1 and len(man[0].burrows) == 0 and len(man[4].burrows) == 1
 
 
+@test("one in the burrow who is not on its list (a cell's give-back): fit for it, onto the list; a soldier, let out; the leash "
+      "off empties it of both; held and forget")
+def _():
+    L, W, unit = world(1000)
+    a, b, c = (unit(id=i, citizen=True, x=108, y=149, z=170, squad=q) for i, q in ((1, None), (2, None), (3, 5)))
+    W.arm()
+    go = W.F.FEATURE.actions.arrivals_leash
+    on = L.table_from({"on": True, "radius": 40})
+    assert go(on).ok
+    W.N.forget(L.table_from([a]))
+    assert len(a.burrows) == 0 and W.N.held() == 1
+    put = W.env.dfhack.burrows.setAssignedUnit
+    put(W.burrow, a, True)
+    put(W.burrow, c, True)
+    assert W.N.held() == 3 and go(on).ok
+    assert [len(u.burrows) for u in (a, b, c)] == [1, 1, 0] and W.site["ai-overseer/near-gates"].members["1"]
+    put(W.burrow, c, True)
+    assert W.N.set(False).ok and [len(u.burrows) for u in (a, b, c)] == [0, 0, 0]
+    put(W.burrow, a, True)                                    # the leash off already
+    assert W.N.set(False).released == 1 and len(a.burrows) == 0 and W.N.set(False).rejected
+
+
+@test("a wounded dwarf (a soldier too) lying outside the leash: his place joins within 200 ticks, and is out again once he is home")
+def _():
+    L, W, unit = world(1000)
+    unit(id=1, citizen=True, x=108, y=149, z=170)
+    him = unit(id=2, citizen=True, squad=5, x=208, y=149, z=170)
+    W.arm()
+    go = lambda: W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))  # noqa: E731
+    assert go().ok and not W.tiles["208,149,170"]
+    W.env.dfhack.burrows.isAssignedTile = L.eval("function(W) return function(_, p) "
+                                                 "return W.tiles[p.x .. ',' .. p.y .. ',' .. p.z] or p.z < 160 end end")(W)
+    him.flags1.on_ground, him.health = True, L.eval("{flags = {needs_healthcare = true}}")
+    W.run(1300)
+    assert W.tiles["208,149,170"] and W.tiles["206,147,170"]
+    assert go().reasons == 1 and W.tiles["208,149,170"]       # the look over the leash keeps it
+    him.flags1.on_ground = False
+    assert go().reasons == 0 and not W.tiles["208,149,170"]
+
+
 def titan(unit, **kw):
     return unit(**{**dict(id=9, isTitan=True, isGreatDanger=True, isDanger=True, x=0, y=149, z=170, name="Titan"), **kw})
 
@@ -757,7 +800,7 @@ def _():
 
 
 @test("leash: a member far gone in thirst or hunger is let out at once and counted, not one at his drink; a day's cancelled jobs "
-      "counted, not those for want of a material or by an enemy")
+      "counted, those for want of a material too, not by an enemy")
 def _():
     L, W, unit = world(5000)
     man = [unit(id=i, citizen=True, x=108, y=149, z=170) for i in range(1, 6)]
@@ -775,7 +818,7 @@ def _():
     W.run(5300)
     assert [len(m.burrows) for m in man] == [0, 0, 1, 1, 1]
     r = rep(W).leash
-    assert r.parched == 2 and r.cancels == 3, (r.parched, r.cancels)
+    assert r.parched == 2 and r.cancels == 4, (r.parched, r.cancels)
 
 
 @test("the brain's guard: three let out thirsty -> off at once and left off a month; jobs called off three times as often on two "
@@ -800,6 +843,47 @@ def _():
     assert run(st(near=near, a=arr(leash={**lea, "cancels": 60}), tick=51300), m)[0] == []
     a, notes = run(st(near=near, a=arr(leash={**lea, "cancels": 60}), tick=52600), m)
     assert a == [{"type": "near_gates", "on": False}] and any("60 jobs" in n for n in notes)
+
+
+@test("off as shipped, the fliers' too; config.json's true or false decides, nothing else does; the curfew is kept as it was")
+def _():
+    import dfhack
+    raven = {"id": 5, "name": "Agitated Raven", "agitated": True, "flier": True, "layer": "upper_levels"}
+    shipped = {k: v for k, v in CFG.items() if k != "arrivals_leash_on"}
+    real = dfhack.read_config
+    try:
+        for word, want in ((None, False), (True, True), (False, False), ("yes", False), (1, False)):
+            dfhack.read_config = lambda path=None, w=word: {} if w is None else {"arrivals_leash_on": w}
+            assert FA._own_word({"arrivals_leash_on": False})["arrivals_leash_on"] is want, word
+        dfhack.read_config = lambda path=None: {"arrivals_leash_on": False}
+        assert FA._own_word({"arrivals_leash_on": True})["arrivals_leash_on"] is False
+    finally:
+        dfhack.read_config = real
+    src = (ROOT / "brain/features/f_arrivals.py").read_text(encoding="utf-8")
+    assert '"arrivals_leash_on": False' in src and FA.FEATURE["config"] is FA.CONFIG
+    off = {**shipped, "arrivals_leash_on": False}
+    assert run(st(a=arr(), pop=90, others_on_map={"threats": [raven]}), cfg=off)[0] == []
+    assert run(st(a={"watch": False, "curfew": False, "on": False, "seen": []}, pop=30), cfg=off)[0][0]["curfew"] is True
+
+
+@test("drink or brewable plants under the planner's low marks: the leash is not taken up, one on is ended and left off a month")
+def _():
+    now = 253 * 403200 + 50000
+    near = {"on": True, "radius": 40, "far": [], "since": now - 9000}
+    lea = {"on": True, "radius": 40, "wood": False, "tick": now}
+    dry = {"stocks": {"drink": 100}}                                                       # 80 dwarves, two each: 160
+    bare = {"stocks": {"drink": 400}, "supplies": {"brewable_plants": 10, "brewable_growths": 0}}
+    full = {"stocks": {"drink": 900}, "supplies": {"brewable_plants": 10, "brewable_growths": 0}}
+    for low, word in ((dry, "drink"), (bare, "plants")):
+        a, notes = run(st(a=arr(), **low))
+        assert a == [] and any(word in n for n in notes), (a, notes)
+        m = Memory()
+        a, notes = run(st(near=near, a=arr(leash=lea), **low), m)
+        assert a == [{"type": "near_gates", "on": False}] and any(word in n for n in notes), a
+        assert run(st(a=arr(), tick=50000 + 20 * 1200, **full), m)[0] == []
+        assert run(st(a=arr(), tick=50000 + 29 * 1200, **full), m)[0][0]["type"] == "arrivals_leash"
+    assert run(st(a=arr(), **full))[0][0]["type"] == "arrivals_leash"
+    assert run(st(a=arr()))[0][0]["type"] == "arrivals_leash"                              # unread: no reason
 
 
 @test("the leash is on while an agitated flier is about and a week after; not for a caged-in one below, not switched off")
