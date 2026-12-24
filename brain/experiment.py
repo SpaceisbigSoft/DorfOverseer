@@ -69,6 +69,7 @@ SLOT_LAYOUT = {
     "F": (r"D:\DF-F", r"C:\Users\skulr\Documents\DF-AI-F", 5005),
 }
 CONFIG_KEY = "experiment_adjust"      # config.json: the arm's numbers, read by the overseer each cycle
+SEED_KEY = "fort_seed"                # config.json: 0 = identical forts (brain/fort_seed.py)
 
 CLASSES_BY_VERSION = {1: ("thirst", "great_beast", "were", "insane_brawl", "other")}
 CLASSES_BY_VERSION[2] = CLASSES_BY_VERSION[1]
@@ -227,14 +228,15 @@ def plan(spec: dict) -> list[dict]:
             {"do": "keepers", "args": {"action": "stop", "forts": [fort], "apply": True}},
             {"do": "close_game", "args": {"fort": fort}},
             {"do": "fresh_fort", "args": {"fort": fort, "from": spec["base"], "preview_then_apply": True}},
-            {"do": "write_config", "args": {"path": ai + r"\config.json", "set": {CONFIG_KEY: dict(a.get("adjust") or {})}}},
+            {"do": "write_config", "args": {"path": ai + r"\config.json", "set": {
+                CONFIG_KEY: dict(a.get("adjust") or {}), SEED_KEY: 0}}},      # (0.109) twins: one seed, one stair
         ]
         if a.get("commit"):
             s.append({"do": "BLOCKED", "why": f"rule-code arm (commit {a['commit']}): release delivers to all six; "
                                              "a per-slot delivery is needed first"})
         s.append({"do": "start_keeper", "args": {"fort": fort, "preset": spec["preset"], "ai": False}})
         # (verifier 141) after the last mark: the arm's numbers taken out again
-        s.append({"do": "after_run", "args": {"path": ai + r"\config.json", "remove": [CONFIG_KEY],
+        s.append({"do": "after_run", "args": {"path": ai + r"\config.json", "remove": [CONFIG_KEY, SEED_KEY],
                                               "after_h": max(spec.get("marks_h") or [0])}})
         steps.append({"fort": fort, "arm": arm, "game": game, "ai_folder": ai, "port": port, "steps": s})
     return steps
