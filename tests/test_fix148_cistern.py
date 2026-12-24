@@ -434,5 +434,33 @@ if LuaRuntime is not None:
         assert B.cistern_data().leaks == 1 and r.leak == B.cistern_data().leak
         assert B.cistern_status().leak_now is None                 # shut: the step's own guard has it
 
+    @test("bridge 0.109.2 review: a lever linked anew stands at 0 by an open floodgate: its first instant pull shuts it "
+          "(lever.lua sends the state, then turns the lever over)")
+    def _():
+        plan, gate = built_cistern(depth=4, closed=False)
+        c = plan.cistern
+        BW.set(c.x1 - 1, c.y1, plan.well.z, T({"shape": "FLOOR", "liquid": True, "depth": 2}))
+        lever = BL.execute("""
+          local gate = ...
+          local lever = {id = 5, state = 0, jobs = {}, linked_mechanisms = setmetatable({[0] = {}}, {__len = function() return 1 end})}
+          KEEP = {df.building, dfhack.run_command_silent, dfhack.items, df.general_ref_type}
+          df.building = {find = function(id) if id == 5 then return lever end return KEEP[1] and KEEP[1].find(id) end}
+          df.general_ref_type = df.general_ref_type or {BUILDING_HOLDER = 1}
+          df.building_type.Floodgate = 1
+          dfhack.items = setmetatable({getGeneralRef = function() return {getBuilding = function() return gate end} end}, {__index = KEEP[3]})
+          dfhack.run_command_silent = function()
+            gate.gate_flags.closed = lever.state == 1
+            lever.state = lever.state == 1 and 0 or 1
+            return '', CR_OK
+          end
+          return lever""", gate)
+        try:
+            r = B.cistern_shut(False)
+            assert r.ok and gate.gate_flags.closed is True and lever.state == 0, (dict(r), lever.state)
+        finally:
+            BL.execute("""local gate = ...
+              df.building, dfhack.run_command_silent, dfhack.items = KEEP[1], KEEP[2], KEEP[3]
+              df.general_ref_type = KEEP[4]""", gate)
+
 
 finish(None if LuaRuntime is not None else "the bridge's tests need the lupa package (pip install lupa)")

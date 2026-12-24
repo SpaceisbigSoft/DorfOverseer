@@ -45,6 +45,11 @@ function what_of(it)
     return KINDS[k] or 'other'
 end
 
+-- another save's job numbers mean nothing here (ai-feat-built, on_load and on_unload)
+function forget()
+    ASKED, SEEN, TALLY = {}, {}, {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
+end
+
 -- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
 function jobs()
     local out, link = {}, df.global.world.jobs.list.next

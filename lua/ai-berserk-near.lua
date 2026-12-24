@@ -145,7 +145,7 @@ local function patches(S)
     if not S.patch then
         S.patch = {}
         local d = U.site_get(PATCH_KEY, {})
-        for _, r in ipairs(type(d) == 'table' and type(d.rows) == 'table' and d.rows or {}) do S.patch[key(r.x, r.y, r.z)] = {x = r.x, y = r.y, z = r.z} end
+        for _, r in ipairs(type(d) == 'table' and type(d.rows) == 'table' and d.rows or {}) do S.patch[key(r.x, r.y, r.z)] = {x = r.x, y = r.y, z = r.z, t = r.t} end
     end
     return S.patch
 end
@@ -160,10 +160,10 @@ end
 local function draw(S, b, c, found)
     local g, new = group(c.pos), {}
     if g == 0 then return 0 end
-    local have, z = patches(S), c.pos.z
+    local have, z, at = patches(S), c.pos.z, U.abs_tick()
     for y = c.pos.y - PATCH, c.pos.y + PATCH do
         for x = c.pos.x - PATCH, c.pos.x + PATCH do
-            local p, k = {x = x, y = y, z = z}, key(x, y, z)
+            local p, k = {x = x, y = y, z = z, t = at}, key(x, y, z)
             local ok = dfhack.maps.isValidTilePos(x, y, z) and group(p) == g and not S.cut[k]
                 and not dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z))
             for _, u in ipairs(found) do ok = ok and not (math.abs(u.pos.z - z) <= 1 and flat(p, u.pos) <= B().CUT_TILES) end
@@ -222,8 +222,11 @@ function over(S)
         return So.find_burrow(So.SHELTER_NAME)
     end)
     if not ok then return end                                 -- (tried again)
+    -- a shelter drawn afresh since (cleared first) has none of ours: what stands there now is its own
+    local okd, drawn = pcall(function() return tonumber(U.site_get(reqscript('ai-society').SHELTER_DRAWN_KEY, {}).tick) end)
+    drawn = okd and drawn or nil
     for _, p in pairs(S.patch) do
-        if b then pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(p.x, p.y, p.z), false) end
+        if b and not (drawn and p.t and drawn > p.t) then pcall(dfhack.burrows.setAssignedTile, b, xyz2pos(p.x, p.y, p.z), false) end
     end
     S.patch = {}
     keep(S)
