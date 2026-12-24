@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.108.0'
+PART_VERSION = '0.108.1'
 -- ai-feat-naming (dev109): the ruler's two naming decrees. Both change a name the game shows and nothing else.
 --   name_hall  {zone_id = n | location_id = n, name, dry_run}  the zone's own name (a location's: all its zones)
 --   name_squad {squad_id = n, name, dry_run}                   the squad's alias (what the squad list shows)

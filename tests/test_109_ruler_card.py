@@ -84,7 +84,7 @@ def _():
 def _():
     import overseer_cycle
     w = World().install()
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         fort = Path(tmp) / "DF-AI-C" / "logs" / "forts" / "k-1"
         fort.mkdir(parents=True)
         said = []

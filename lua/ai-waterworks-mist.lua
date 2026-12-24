@@ -27,7 +27,7 @@
 -- citizen in deep water: both gates shut at once, no dwarf needed. It also counts who passes (the benefit).
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-mist is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.108.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local OPEN, key, rock, N4, N8, depth_at, designate_all, undug = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.rock, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8, WATERWORKS_PART_LOCALS.depth_at, WATERWORKS_PART_LOCALS.designate_all, WATERWORKS_PART_LOCALS.undug
 
