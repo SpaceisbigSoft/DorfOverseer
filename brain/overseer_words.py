@@ -31,7 +31,10 @@ DECLINE_DAYS = 7          # a "No" holds this many in-game days before it may as
 def is_big(action: dict) -> bool:
     return (action["type"] in BIG_MOVES or (action["type"] == "tool" and action.get("enabled") is False)
             # plots on existing floor are routine; digging a farm level is a project
-            or (action["type"] == "farm_plots" and action.get("dig") is True))
+            or (action["type"] == "farm_plots" and action.get("dig") is True)
+            # a second way to the surface by design is a project and a new hole in the fort; the way dug in
+            # to dwarves cut off (no `second`) is a rescue and never waits
+            or (action["type"] == "dig_way_in" and action.get("second") is True))
 
 
 ID_KEYS = ("type", "kind", "name", "size", "project_id", "order_id", "recipe", "squad_id")
