@@ -26,7 +26,7 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 HUB = "ai-waterworks"
-PARTS = ["ai-waterworks-plans", "ai-waterworks-power", "ai-waterworks-mist", "ai-waterworks-steps"]   # (0.109 u2) mist: new, no part of the old file
+PARTS = ["ai-waterworks-plans", "ai-waterworks-power", "ai-waterworks-forge", "ai-waterworks-mist", "ai-waterworks-steps"]   # (0.109 u2, u3) mist, forge: new, no part of the old file
 FAMILY = [HUB] + PARTS
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
@@ -46,7 +46,7 @@ def _():
 @test("hub: PARTS lists the three parts in the old file's order; the tests' helpers read the family")
 def _():
     hub = text(HUB)
-    assert re.search(r"^PARTS = \{'plans', 'power', 'mist', 'steps'\}$", hub, re.M)
+    assert re.search(r"^PARTS = \{'plans', 'power', 'forge', 'mist', 'steps'\}$", hub, re.M)
     assert "ai-waterworks.lua" in SPLIT and split_parts("ai-waterworks.lua") == PARTS
     assert split_src("ai-waterworks.lua") == "\n".join(text(n) for n in FAMILY)
     # still the module the bridge and the other modules take by name; the parts are no modules
@@ -75,7 +75,7 @@ SCAFFOLD = [
     r"if not WATERWORKS_PART_LOCALS then qerror\('ai-waterworks-\w+ is a part of ai-waterworks; run ai-waterworks'\) end",
     r"PART_VERSIONS = PART_VERSIONS or \{\}; PART_VERSIONS\['ai-waterworks-\w+'\] = '[^']+'   -- .*",
     r"PART_VERSIONS = \{\['ai-waterworks'\] = '[^']+'\}   -- .*",
-    r"PARTS = \{'plans', 'power', 'mist', 'steps'\}",
+    r"PARTS = \{'plans', 'power', 'forge', 'mist', 'steps'\}",
     r"local [\w, ]+ = WATERWORKS_PART_LOCALS\.\w+(, WATERWORKS_PART_LOCALS\.\w+)*",
     r"WATERWORKS_PART_LOCALS = \{[\w =,]+\}",
     r"WATERWORKS_PART_LOCALS\.\w+(, WATERWORKS_PART_LOCALS\.\w+)* = [\w, ]+",
@@ -220,7 +220,7 @@ def _():
     texts = {n: text(n) for n in FAMILY}
     handed = [k for n in FAMILY for k in _handed(texts[n])]
     assert sorted(handed) == sorted(["OPEN", "key", "rock", "cavern_tile", "ground", "still_water", "l_path", "N4",
-                                     "N8", "wet_beside", "seg_cells", "dug", "designate_all", "undug",
+                                     "N8", "wet_beside", "seg_cells", "item_magma_safe", "dug", "designate_all", "undug",
                                      "left_to_dig", "leak", "depth_at"]), handed
     for n, t in texts.items():
         for i, l in enumerate(t.split("\n"), 1):
@@ -299,11 +299,11 @@ def _():
     same = L.eval('rawequal')
     for e in (env, filed):
         assert dict(e.PART_VERSIONS) == {n: VERSION for n in FAMILY}, dict(e.PART_VERSIONS)
-        assert list(e.PARTS.values()) == ["plans", "power", "mist", "steps"]
+        assert list(e.PARTS.values()) == ["plans", "power", "forge", "mist", "steps"]
         # PLANNERS (plans) holds the plans' own functions, defined in the hub's environment
         assert same(e.PLANNERS.moat, e.plan_moat) and same(e.PLANNERS.magma, e.plan_magma)
         shared = e.WATERWORKS_PART_LOCALS
-        assert len(list(shared.keys())) == 17
+        assert len(list(shared.keys())) == 18
         assert shared.key(1, 2, 3) == "1,2,3"
         assert shared.OPEN.EMPTY is True and len(shared.N4) == 4 and len(shared.N8) == 8
     # a part run alone refuses

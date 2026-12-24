@@ -436,7 +436,8 @@ function link_roles()
     return nil
 end
 
-function link_lever(lever_id, target_id, dry_run)
+-- (0.109 u3) target_ok(item): only a mechanism it takes goes into the target (a magma gate's: magma-safe)
+function link_lever(lever_id, target_id, dry_run, target_ok)
     local lever = df.building.find(lever_id)
     if not lever or lever:getType() ~= df.building_type.Trap or lever.trap_type ~= df.trap_type.Lever then
         return {ok = false, rejected = true, error = 'no lever with id ' .. tostring(lever_id)}
@@ -476,7 +477,16 @@ function link_lever(lever_id, target_id, dry_run)
             and dfhack.job.addGeneralRef and dfhack.job.attachJobItem and dfhack.job.linkIntoWorld) then
         return {ok = false, rejected = true, error = 'this DF version has no lever-link job'}
     end
-    local mechs, unreachable = free_mechanisms(2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    local mechs, unreachable = free_mechanisms(target_ok and 200 or 2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    if target_ok then
+        local first
+        for i, m in ipairs(mechs) do if target_ok(m) then first = table.remove(mechs, i) break end end
+        if not first then
+            return {ok = false, error = ('none of the %d free mechanism(s) in reach may go into the target'):format(#mechs), mechanisms = 0,
+                    free_mechanisms = #mechs, mechanisms_needed = 2}
+        end
+        mechs = {first, mechs[1]}
+    end
     if #mechs < 2 then
         local held = {}
         local okc, c = pcall(mechanism_counts)

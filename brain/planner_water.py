@@ -21,11 +21,16 @@ from digest import _d, _l
 from planner_core import (EMERGENCY, LIMIT_EXEMPT, LOOP_EXEMPT, NO_COOLDOWN, PLANNER_CONFIG, STEER_PROTECTED,
                           TICKS_PER_YEAR, Proposal, player_rules, young_fort, _traits, queued)
 from planner_hazards import magma_shut_works
+import planner_magma_forge as forge
 import planner_mist
 
 # (0.105.35) the pump labour given at most once a fortnight (assign_labor adds
 # dwarves each time; the bridge holds the stack after its own stall wait)
 PLANNER_CONFIG.setdefault("waterworks_pump_labor_cooldown_ticks", 14 * 1200)
+# (0.109 u3) the magma forge hall (brain/planner_magma_forge.py, lua/ai-waterworks-forge.lua): magma led to a hall of
+# several shops from any pipe, volcano, pool or the sea; off: the one-pit magma workshop as before
+PLANNER_CONFIG.setdefault("magma_forge_on", False)
+PLANNER_CONFIG.setdefault("magma_forge_shops_max", 6)
 
 __all__ = ["_waterworks_rule", "LEAK_WATCH_HOLDS", "leak_watch_hold", "WORK_WORDS", "STAGE_WORDS", "moat_wanted", "magma_shop_wanted",
            "irrigation_wanted", "pump_wanted", "river_found", "near_river_found", "far_args", "magma_choice", "power_wanted", "power_line"]
@@ -418,7 +423,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
         # refusal book asks again every couple of days
         # (R29 W3) and the emergency gate test under way (the floodgate shut by
         # its lever, then opened again): asked until it passes
-        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing"):
+        # (0.109 u3) or a magma hall whose basin ran low (its gate opened again)
+        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing" or row.get("low")):
             proposals.append(Proposal("waterworks_check", step,
                                       f"{words}: done: " + ("the emergency gate test" if row.get("gate_test") == "testing"
                                                             else "the leak check"), 7))
@@ -442,7 +448,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
     # (0.105.119 item39) the dig or the building the step waits on (the report
     # counts it as the step does): not asked until it is done (D: "# tile(s)
     # left to dig" 43 times in 3.5 h; B/C: "being built: the floodgate")
-    if (stage == "digging" and isinstance(row.get("dig_left"), int) and row["dig_left"] > 0) or \
+    # (0.109 u3) unless the game took designations off (warm stone): the step designates them again
+    if (stage == "digging" and isinstance(row.get("dig_left"), int) and row["dig_left"] > 0 and not row.get("dig_again")) or \
             (stage == "building" and isinstance(row.get("build_left"), int) and row["build_left"] > 0):
         return True
     proposals.append(Proposal(f"waterworks_{kind}", step, f"{words}: {STAGE_WORDS.get(stage, stage)}: the next step", 5))
@@ -491,6 +498,8 @@ def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, 
     have = row.get("magma_parts")
     if kind == "magma" and stage == "digging" and isinstance(have, dict):
         for key, want in MAGMA_PARTS_WANT.items():
+            if key == "hatches" and row.get("style") == "hall":
+                continue                       # (0.109 u3) no service stair, no hatch
             short = want - int(have.get(key) or 0)
             recipe, what = MAGMA_PART_RECIPES[key]
             if short <= 0 or _queued(s, recipe):
@@ -591,6 +600,9 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # (0.105.38) the whole-map survey's magma bodies count too (a pipe found
     # far off; the magma sea): the cheapest, a pipe before the sea
     choice, opens = magma_choice(s, cfg) if shop else ("", False)
+    hall = shop and forge.on(cfg)
+    if hall:                       # (0.109 u3) the magma forge hall: any pipe, volcano, pool or sea a hall can be led from
+        choice, opens = forge.choice(s), False
     wait = magma_soldiers_wait(s, cfg) if shop and not choice else None
     if shop and rules_["magma_workshops"] and (mg or choice or wait) and eng > -150:
         id_ = f"magma:{shop}"
@@ -606,6 +618,14 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         elif not started(id_) and retry_ok(id_):
             from planner_building import magma_access
             acc = magma_access(_d(s.get("water")), s.get("map"))
+            if hall:
+                want = forge.wants(s, memory, cfg, shop)
+                act = {"type": "water_work", "kind": "magma", "shop": shop, **far_args(cfg), "forge": want}
+                proposals.append(Proposal("waterworks_magma", act,
+                                          f"lead magma from the {choice} to a hall for {len(want['shops'])} magma workshop(s), "
+                                          f"the {shop} first: its gate (lever \"AI magma\") proven open and shut before the "
+                                          "magma is let to it", 6))
+                return
             if choice == "near" and acc and acc.startswith("cavern:") and not any(
                     isinstance(b, dict) and b.get("kind") == "magma" and not b.get("opens_cavern")
                     for b in _l(_d(s.get("water")).get("waters"))):
