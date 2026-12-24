@@ -243,6 +243,9 @@ function undesignate(cells)
             if des and des.dig ~= df.tile_dig_designation.No then
                 des.dig = df.tile_dig_designation.No
                 n = n + 1
+            elseif des and (tonumber(des.smooth) or 0) > 0 then      -- (0.109) a smoothing or carving (the mist work's map edge)
+                des.smooth = 0
+                n = n + 1
             end
         end)
         if not ok then break end
@@ -252,7 +255,13 @@ end
 -- (0.105.38 review) the dig jobs already made for these tiles (the AI's own
 -- plan tiles only) removed: how many
 local DIG_JOBS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
-                  CarveUpDownStaircase = true, CarveRamp = true}
+                  CarveUpDownStaircase = true, CarveRamp = true, SmoothWall = true, CarveFortification = true}
+-- (0.109) a dwarf's job on this tile: DF takes the designation off while it is dug, and Quickfort removes the job
+-- of a tile designated again (dig.lua do_run_impl): such a tile is not one the game gave up. Not known: false.
+function job_on(x, y, z)
+    local ok, yes = pcall(function() return reqscript('ai-builder').job_tiles()[key(x, y, z)] ~= nil end)
+    return ok and yes
+end
 function cancel_dig_jobs(cells)
     local want = {}
     for _, c in ipairs(cells) do want[key(c.x, c.y, c.z)] = true end
