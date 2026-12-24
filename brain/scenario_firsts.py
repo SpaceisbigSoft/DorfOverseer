@@ -371,8 +371,8 @@ def lacks(feature: str, row: dict) -> str | None:
         return "no artifact of the fort's own that lies loose"
     if feature == "renewal" and (f["years"] is None or f["years"] < 3):
         return f"the fort is {'of unknown age' if f['years'] is None else str(f['years']) + ' year(s) old'}, 3 needed"
-    if feature == "hospital" and (not f["hospitals"] or not any(f["short"].values())):
-        return "no hospital" if not f["hospitals"] else "its hospital is short of nothing already"
+    if feature == "hospital" and (not f["hospitals"] or not (any(f["short"].values()) or to_carry(f))):
+        return "no hospital" if not f["hospitals"] else "its hospital is short of nothing already, and nothing waits to be carried in"
     if feature == "books" and not f["libraries"]:
         return "no library"
     if feature == "depot" and f.get("joined") is not None:
@@ -427,6 +427,12 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
         if had and all(k in b["short"] for k in had) and not any(b["short"].values()) and b["hospitals"] >= a["hospitals"] \
                 and not to_carry(b):
             return "short of nothing; before: " + ", ".join(sorted({x for k in had for x in a["short"][k]}))
+        # (fort A: full by DF's count from the first day, its goods never carried in) the promises of the first day kept
+        due, c = to_carry(a), _d(b.get("carry"))
+        moved = sum(_n(c.get(k)) - _n(_d(a.get("carry")).get(k)) for k in ("came", "plain_came"))
+        if not had and due and not any(b["short"].values()) and b["hospitals"] >= a["hospitals"] and c and not to_carry(b) \
+                and moved >= sum(due.values()):
+            return "all that waited to be carried in is there: " + ", ".join(f"{v} {k}" for k, v in due.items()) + carried(b)
     elif feature == "place":
         old = {p["id"] for p in a["open"]}
         for p in b["open"]:
