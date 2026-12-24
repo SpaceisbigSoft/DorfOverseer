@@ -250,7 +250,7 @@ function unforbid_spares(dry_run, limit)
     if not fort or not eq then return {n = 0, melt = 0, danger = 0} end
     local entry, place = claim_map()
     local ctx = {entry = entry, place = place, work = id_set(eq.work_weapons), una = id_set(eq.items_unassigned.WEAPON)}
-    local spots = danger_spots()
+    local spots, far = danger_spots(), far_test(true)
     local taken, out = {}, {n = 0, melt = 0, danger = 0, items = {}}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
@@ -281,7 +281,7 @@ function unforbid_spares(dry_run, limit)
                                     local x, y, z = dfhack.items.getPosition(it)
                                     if f.melt then
                                         melt_seen = true
-                                    elseif x and near_danger(spots, x, y, z) then
+                                    elseif x and (near_danger(spots, x, y, z) or far(x, y, z)) then
                                         danger_seen = true
                                     elseif x then
                                         local okw, walk = pcall(dfhack.maps.canWalkBetween, upos, xyz2pos(x, y, z))

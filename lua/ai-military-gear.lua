@@ -657,6 +657,12 @@ function weapons_away()
     return {n = n, forge = forge, fillable = okf and r and r.swapped or 0}
 end
 
+-- (0.109.1) ai-gear-far's test for a tile, made once a walk; always false when it can't be asked
+function far_test(now)
+    local ok, fn = pcall(function() return reqscript('ai-gear-far').tester(now) end)
+    return ok and type(fn) == 'function' and fn or function() return false end
+end
+
 -- away: a free weapon in reach also takes the place of a given one the soldier cannot walk to
 function assign_weapons(dry_run, limit, away)
     local eq = equipment_lists()
@@ -668,13 +674,13 @@ function assign_weapons(dry_run, limit, away)
     local una = eq_ids(eq, 'items_unassigned', 'WEAPON')
     -- free weapons DF could hand out: on its unassigned list, not forbidden,
     -- not on a job, nobody's tool or claim
-    local pool = {}
+    local pool, far = {}, far_test(true)
     for _, it in ipairs(gear_items('WEAPON')) do
         local f = it.flags
         if una[it.id] and not claimed[it.id] and free_gear(it, work) and not f.forbid and not f.in_job
                 and not f.dump and not f.melt then
             local x, y, z = dfhack.items.getPosition(it)
-            if x then table.insert(pool, {it = it, sub = it:getSubtype(), pos = xyz2pos(x, y, z)}) end
+            if x and not far(x, y, z) then table.insert(pool, {it = it, sub = it:getSubtype(), pos = xyz2pos(x, y, z)}) end
         end
     end
     keep_axes(pool, work)          -- (106 gear) never the woodcutters' last axes

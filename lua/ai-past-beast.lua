@@ -8,7 +8,7 @@
 --
 -- Judged on the straight line to the entrance nearest him: the bridge reads no paths of soldiers.
 -- With no way in at all (the gate shut on him) only a danger already near moves him.
--- Not the armed, nor one ai-gate-call has called to a gate. It opens nothing. An unread thing: no order.
+-- Not the armed (a crossbow without a bolt is none: `lacks` says which), nor one ai-gate-call has called to a gate. It opens nothing. An unread thing: no order.
 -- Not seen in a game yet: that a soldier's own order goes before the squad's (as ai-feat-muster).
 --
 --   start()     after an order to the shelter, a post or the gate (ai-gate-call send_home), and at each report
@@ -66,6 +66,16 @@ function blocked(a, b, dangers, held)
         if near < (held and CLEAR or NEAR) and now - near >= (held and 1 or CLOSER) then return true end
     end
     return false
+end
+
+-- (0.109.1) Pure: what soldier_state says he lacks to fight. B, 24 Dec 08:53: a marksdwarf, crossbow in
+-- hand and no bolt, was written down as "unarmed".
+function lacks(st)
+    if not st.held then return 'no weapon in hand' end
+    if st.ranged and not (st.bolts and st.bolts > 0) then
+        return st.quiver == false and 'a crossbow, no quiver and no bolts' or 'a crossbow, no bolts in the quiver'
+    end
+    return 'not ready to fight'
 end
 
 local function nearest(p, dangers)
@@ -213,7 +223,8 @@ function look()
                     local r = marks[id]
                     -- (in another squad since: his order stands on his old place there, for whoever is given it)
                     if r and r.sid ~= sid then lift(r); r = nil; marks[id] = nil; moved = true end
-                    if not x or G.GATES.inside[G.key(x, y, z)] or Mu.soldier_state(u).ready or Mu.needy(u)
+                    local st = Mu.soldier_state(u)
+                    if not x or G.GATES.inside[G.key(x, y, z)] or st.ready or Mu.needy(u)
                             or reqscript('ai-gate-call').has(u.id) or Mu.has_own_order(sq, pos) then return end
                     if not dangers then
                         dangers = {}
@@ -236,8 +247,8 @@ function look()
                     if not r then
                         reqscript('ai-gate-call').drop_out(G, u)
                         pcall(function()
-                            reqscript('ai-feat-gates').note('past_beast', ('%s, unarmed at x%d y%d z%d: the way in leads past a danger; sent %s, x%d y%d z%d')
-                                :format(U.name_of(u, dfhack.df2utf), x, y, z, how, t.x, t.y, t.z), {unit = u.id})
+                            reqscript('ai-feat-gates').note('past_beast', ('%s at x%d y%d z%d (%s): the way in leads past a danger; sent %s, x%d y%d z%d')
+                                :format(U.name_of(u, dfhack.df2utf), x, y, z, lacks(st), how, t.x, t.y, t.z), {unit = u.id})
                         end)
                     end
                 end)

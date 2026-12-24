@@ -6,6 +6,7 @@ PART_VERSION = '0.109.0'
 --   gear_barracks_move {squad_id, from, to} one squad from a crowded barracks to another
 --   gear_now {orders}                     (0.109) the waiting jobs of these orders of the AI's go before other work (ai-feat-donow's ledger)
 --   orders_first {orders}                 (0.109) the same, asked by f_orders for any needed order (not the soldiers')
+--   gear_far_mode {far, rescue}           (0.109.1) gear lying far outside in a danger, the wounded there (ai-gear-far, ai-rescue-out)
 --   gear_drill_zone {squad_id}            a small training ground on the floor of a hall the fort has, while no
 --                                         barracks stands (0.107 x3)
 -- (interface: build/INTERFACE.md; the counts live in ai-military-gear.lua and ai-military-draft.lua)
@@ -235,9 +236,12 @@ end
 FEATURE = {
     name = 'gear',
     actions = {gear_mode = gear_mode_set, gear_tools = tools_off, gear_barracks_move = barracks_move,
-               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now},
-    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first'},
+               gear_drill_zone = drill_zone, gear_now = gear_now, orders_first = gear_now,
+               gear_far_mode = function(a) return reqscript('ai-gear-far').mode(a) end},
+    dry_ok = {'gear_mode', 'gear_tools', 'gear_barracks_move', 'gear_drill_zone', 'gear_now', 'orders_first', 'gear_far_mode'},
     halted_ok = {},
-    sections = {},
-    pulse = {},
+    sections = {gear_far = function() return reqscript('ai-gear-far').report() end},      -- (0.109.1)
+    pulse = {'gear_far'},
+    ensure = function() reqscript('ai-gear-far').start() end,
+    on_unload = function() reqscript('ai-gear-far').stop() end,
 }
