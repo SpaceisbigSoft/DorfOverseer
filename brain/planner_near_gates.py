@@ -43,6 +43,15 @@ season after a danger (action `arrivals_leash`); a danger draws it in to
 `near_gates_radius`. While the full moon's curfew (the game's own,
 lua/ai-feat-arrivals.lua) holds the burrow nothing here loosens it.
 
+(0.109.1) Birds stay for months, and the danger's drawing (open, dug, walkable tiles)
+stops every dig. So for birds, and for a stalker past `near_gates_short_days`, the burrow
+is drawn as the leash's is (action `arrivals_leash` with `birds`: all that is under the
+ground, building sites, fields, wells and wounded farther out, the wood cutters free
+while logs are few) and rests for harm as it does (leash_stop). The leash stays off: its
+switch is not asked. If that drawing fails, or the game's side lacks it, the old one
+stands `near_gates_plain_days` and is let go for `near_gates_plain_off_days`. A great
+danger draws the old one again at once.
+
 With `near_gates` False in the
 config nothing is proposed. Without the `near_gates` section (an older
 bridge) nothing is proposed or noted.
@@ -67,6 +76,10 @@ NEAR_GATES_SWITCH_CONFIG = {
     # this many real seconds after it was taken up are enough (False: always the 900)
     "near_gates_quiet_on": True,
     "near_gates_quiet_s": 30,
+    "near_gates_standing_on": True,       # (0.109.1) birds, or a stalker past the short days: the leash's drawing
+    "near_gates_short_days": 5,
+    "near_gates_plain_days": 14,          # that drawing not to be had: the old one so long...
+    "near_gates_plain_off_days": 7,       # ...then none so long
 }
 PLANNER_CONFIG.update({k: v for k, v in NEAR_GATES_SWITCH_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -210,31 +223,56 @@ def _names(rows: list) -> str:
     return ", ".join(names) + (f" and {more} more" if more > 0 else "")
 
 
-def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: list, notes: list) -> None:
+def _plain(s: dict, cfg: dict, book: dict) -> str:
+    """The leash's drawing for a burrow that stands: "" (to be had), or the old one instead:
+    "on" (its days) or "off" (its rest). Asked only while one is to stand."""
+    now, arr = abs_tick(s), _d(s.get("arrivals"))
+    leash = _d(arr.get("leash"))
+    failed = leash.get("tick") if leash.get("failed") else None
+    p, off = _d(book.get("plain")), int(cfg.get("near_gates_plain_off_days", 7)) * TICKS_PER_DAY
+    if p:
+        age, idle = now - p["at"], now - p["last"]
+        if 0 <= age < int(cfg.get("near_gates_plain_days", 14)) * TICKS_PER_DAY + off and 0 <= idle <= off:
+            p["last"] = now
+            return "on" if age < int(cfg.get("near_gates_plain_days", 14)) * TICKS_PER_DAY else "off"
+        book.pop("plain", None)
+        book["plain_seen"] = failed                      # (that failure has had its days: tried again)
+    from feature_part import call
+    if (call("arrivals", "section", None, s) is None or not cfg.get("arrivals_on", True)
+            or failed is not None and failed != book.get("plain_seen")):
+        book["plain"] = {"at": now, "last": now}
+        return "on"
+    return ""
+
+
+def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: list, notes: list, birds: int = 0) -> None:
     """The standing leash on: the burrow at its radius, the wood cutters free while
-    logs are few, looked over every few days (newcomers, new reasons to go farther)."""
+    logs are few, looked over every few days (newcomers, new reasons to go farther).
+    birds: the radius of the burrow that stands for birds, drawn the same way."""
     from features.f_arrivals import _c, leash_radius, section, wood_free
-    radius = leash_radius(cfg)
+    radius = birds or leash_radius(cfg)
+    what, live = ("near gates", "birds") if birds else ("work leash", "on")
     leash = _d(_d(section(s)).get("leash"))
     wood = wood_free(s, memory, cfg)
     tick = leash.get("tick")
     old = not isinstance(tick, int) or not (0 <= abs_tick(s) - tick
                                             < int(_c(cfg, "arrivals_leash_refresh_days")) * TICKS_PER_DAY)
-    if leash.get("failed") and not old:
+    if leash.get("failed") and not old and not birds:
         notes.append(f"work leash: not on, {str(leash['failed'])[:120]}; tried again in a few days")
         return
     logs = _d(section(s)).get("logs_near")
     if wood.state:
-        notes.append(f"work leash: {'uncounted' if logs is None else logs} free log(s) within {radius} tiles of the "
+        notes.append(f"{what}: {'uncounted' if logs is None else logs} free log(s) within {radius} tiles of the "
                      "gates: the wood cutters and a few haulers may go farther")
-    if sec.get("on") is True and leash.get("on") is True and sec.get("radius") == radius and not old \
+    if sec.get("on") is True and leash.get(live) is True and sec.get("radius") == radius and not old \
             and (leash.get("wood") is True) == bool(wood.state):
         return
     proposals.append(Proposal("arrivals_leash",
-                              {"type": "arrivals_leash", "on": True, "radius": radius, "wood": bool(wood.state)},
+                              {"type": "arrivals_leash", "on": True, "radius": radius, "wood": bool(wood.state),
+                               **({"birds": True} if birds else {})},
                               f"{why}: outdoor work stays within {radius} tiles of the gates (building sites, the depot "
                               "and the fort's own dead farther out excepted"
-                              + ("; the wood cutters go free, logs are few)" if wood.state else ")"), 3))
+                              + ("; the wood cutters go free, logs are few)" if wood.state else ")"), 1 if birds else 3))
     sw.expect("arrivals_leash", {"type": "arrivals_leash", "on": True})
     wood.expect("arrivals_leash", {"type": "arrivals_leash", "wood": bool(wood.state)})
 
@@ -253,6 +291,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     bad, why = unbeatable(s, memory, cfg, dangers)
     names = ", ".join(str(t.get("name") or t.get("id")) for t in dangers[:3])
     danger = bool(dangers)
+    what_for, fresh = "danger" if bad else "", False      # fresh: a stalker in its short days
     if not bad:
         # (r34b) a stalker out of the deep layers (a hidden hostile, a were, a night
         # creature, a hostile arrival: planner_hostile_arrivals) hunts the dwarves out
@@ -261,12 +300,21 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         prowl = stalker_rows(s)
         if prowl:
             bad = danger = True
+            what_for = "stalker"
+            if isinstance(now, int):
+                st, short = _d(book.get("stalk")), int(cfg.get("near_gates_short_days", 5)) * TICKS_PER_DAY
+                if not (isinstance(st.get("last"), int) and 0 <= now - st["last"] <= short):
+                    st = {"at": now}
+                book["stalk"] = {"at": st["at"], "last": now}
+                fresh = now - st["at"] < short
             why = stalker_why(s, prowl)
             names = ", ".join(str(t.get("name") or t.get("id")) for t in prowl[:3])
-    if not bad:
+    if what_for != "danger":
         from planner_fliers import work_near        # (0.109.1) agitated birds about the dwarves
         birds = work_near(s, memory, cfg)
         if birds:
+            what_for = "birds"
+        if birds and not bad:
             bad = danger = True
             why = "agitated, over the dwarves outside"
             names = ", ".join(str(t.get("name") or t.get("id")) for t in birds[:3])
@@ -275,6 +323,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if bad:
         book["last"], book["who"] = now, names[:120]
         book["last_wall"] = wall
+        book["for"] = what_for
     last, last_w = book.get("last"), book.get("last_wall")
     from real_hold import as_written, switch_hold_s
     # (0.108) `hold_s` by the game's pace at a raised cap, never under the Switch's own real seconds
@@ -301,6 +350,23 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # they are let out, a danger puts it back on at once (the emergency).
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
     from planner_weather import keep_in_active
+    # (0.109.1) one that stands (birds; a stalker past the short days): drawn as the leash's
+    drawn = _d(_d(arr).get("leash")).get("birds") is True
+    standing = want and bool(cfg.get("near_gates_standing_on", True)) and isinstance(now, int) and (
+        book.get("for") == "birds" or book.get("for") == "stalker" and (drawn or bad and not fresh))
+    rest, plain = "", ""
+    if standing:
+        plain = _plain(s, cfg, book)
+        rest = call("arrivals", "leash_stop", "", s, cfg, book, True, on)
+        if rest:
+            rest = f"{rest}: everyone may work anywhere for a while"
+        elif plain == "off":
+            rest = (f"it has stood {cfg.get('near_gates_plain_days', 14)} days as drawn for a short danger (no digging in it): "
+                    f"let go for {cfg.get('near_gates_plain_off_days', 7)}")
+        if rest:
+            notes.append(f"near gates: {'the short drawing only' if bad and fresh else 'off'} with {book.get('who') or 'birds'} about, {rest}")
+            standing = False
+            want = bad = bad and fresh           # (a stalker's own few days are kept, drawn as ever)
     leash = call("arrivals", "leash_wanted", "", s, cfg, book, danger, on)
     harm = call("arrivals", "leash_stop", "", s, cfg, book)        # (0.109.1) it starves people or stops the work
     leash_on = _d(_d(arr).get("leash")).get("on") is True
@@ -320,7 +386,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         notes.append("near gates: the full moon's curfew holds the civilians near the gates")
         return
     sw.decide(want or bool(leash), s, observed=on,
-              emergency=True if bad else False if harm and leash_on and not want else None)
+              emergency=True if bad else False if (rest and not leash or harm and leash_on) and not want else None)
     if leash and not want:
         if sw.state is not True:
             notes.append(f"work leash: not taken up again yet ({sw.held_words()})")
@@ -328,7 +394,12 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         _leash_step(s, memory, cfg, sec, sw, leash, proposals, notes)
         return
     far = [r for r in _l(sec.get("far")) if isinstance(r, dict)]
-    if want != on and sw.held:
+    moon = call("arrivals", "curfew_on", False, s)              # (it holds the burrow: drawn anew after it)
+    if standing and not plain and sw.state is True and not (moon and not on):
+        if not moon:
+            _leash_step(s, memory, cfg, sec, sw, f"{names or book.get('who') or 'birds'} ({why or 'seen lately'})", proposals,
+                        notes, birds=radius)
+    elif want != on and sw.held:
         notes.append(f"near gates: the burrow stays {'on' if on else 'off'} a while yet "
                      f"({sw.held_words()})")
     elif want and not on:
@@ -339,6 +410,11 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   f"{what}: the civilians' work outside stays within {radius} tiles of the gates "
                                   "(the AI near gates burrow), so the alarm finds them near home "
                                   "(C's fishers 60-200 tiles out died before they got in)", 1))
+        sw.expect("near_gates", {"type": "near_gates", "on": True})
+    elif want and on and drawn and not standing:
+        proposals.append(Proposal("near_gates", {"type": "near_gates", "on": True, "radius": radius},
+                                  f"{names or book.get('who') or 'a great danger'}: the burrow drawn for birds, with its places "
+                                  "farther out, is drawn anew without them", 1))
         sw.expect("near_gates", {"type": "near_gates", "on": True})
     elif (want and on and isinstance(sec.get("radius"), int) and sec["radius"] != radius
           and (_d(_d(arr).get("leash")).get("on") is True            # the leash drawn in, or the moon's
@@ -356,6 +432,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     elif not want and on:
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": False},
                                   f"the work leash does harm ({harm}): surface work goes anywhere again" if harm and leash_on else
+                                  rest if rest else
                                   "no great danger the squads can't beat has been on the map for "
                                   f"{cfg.get('near_gates_hold_days', 3)} days: surface work goes anywhere again", 4))
         sw.expect("near_gates", {"type": "near_gates", "on": False})

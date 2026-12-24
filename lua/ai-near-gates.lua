@@ -296,7 +296,8 @@ function set(on, radius, dry_run, txt, drawer)
     if not (S and S.new_burrow and S.find_burrow) then
         return {ok = false, error = 'ai-society could not be loaded'}
     end
-    local sig = sig_of(gates, radius)
+    -- (0.109.1) which drawing it is belongs to it: a great danger draws the birds' one in anew
+    local sig = sig_of(gates, radius) .. (drawer and ';whole' or '')
     local drawn = false
     if dry_run then
         drawn = not b or d.sig ~= sig

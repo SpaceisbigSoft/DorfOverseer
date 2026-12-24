@@ -55,6 +55,7 @@ CONFIG = {
     "arrivals_leash_cancel_times": 3.0,   # jobs called off in a day: this many times what they were before it...
     "arrivals_leash_cancel_least": 40,    # ...and at least this many, on two days
     "arrivals_leash_rest_days": 28,       # then left off this long
+    "arrivals_birds_rest_days": 7,        # ...the near-gates burrow that stands for birds, this long
     "arrivals_leash_cooldown_ticks": 300,
     "arrivals_set_cooldown_ticks": 300,
     "arrivals_wood_low": 30,              # free logs within the leash: the cutters go free at this few...
@@ -174,20 +175,24 @@ def _want(s: dict, cfg: dict) -> str:
     return "drink runs low" if drink_known_short(s, cfg) else "plants to brew run low" if brew_plants_low(s, cfg) else ""
 
 
-def leash_stop(s: dict, cfg: dict, book: dict) -> str:
+def leash_stop(s: dict, cfg: dict, book: dict, birds: bool = False, standing: bool = False) -> str:
     """Why the leash must be off now, for the harm it did ("" if it need not). The
     jobs called off a day are measured while no burrow holds the work (book:
-    leash_cancels, a running mean) and compared on two days with it on."""
+    leash_cancels, a running mean) and compared on two days with it on.
+    birds: asked for the burrow that stands for birds (planner_near_gates; `standing`:
+    it does now), which rests by its own book and days."""
     a, now = section(s), abs_tick(s)
-    if a is None or not _int(now) or not _c(cfg, "arrivals_leash_guard_on"):
+    if a is None and not birds or not _int(now) or not _c(cfg, "arrivals_leash_guard_on"):
         return ""
-    rest = _d(book.get("leash_rest"))
-    if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, "arrivals_leash_rest_days")) * TICKS_PER_DAY:
+    rkey, bkey, days = ("birds_rest", "birds_bad", "arrivals_birds_rest_days") if birds else \
+        ("leash_rest", "leash_bad", "arrivals_leash_rest_days")
+    rest = _d(book.get(rkey))
+    if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, days)) * TICKS_PER_DAY:
         return str(rest.get("why") or "it did harm")
-    leash, near = _d(a.get("leash")), _d(s.get("near_gates"))
+    leash, near = _d(_d(a).get("leash")), _d(s.get("near_gates"))
     n, why = leash.get("cancels"), _want(s, cfg)
-    if leash.get("on") is not True:
-        book.pop("leash_bad", None)
+    if not (standing if birds else leash.get("on") is True):
+        book.pop(bkey, None)
         read = book.get("leash_read")
         if _int(n) and near.get("on") is not True and not (_int(read) and 0 <= now - read < TICKS_PER_DAY):
             was = book.get("leash_cancels")
@@ -199,16 +204,16 @@ def leash_stop(s: dict, cfg: dict, book: dict) -> str:
         why = f"{dry} let out of it thirsty or hungry within 3 days"
     was, since = book.get("leash_cancels"), near.get("since")
     if not why and _int(n) and _num(was) and _int(since) and now - since > TICKS_PER_DAY:
-        bad = _d(book.get("leash_bad"))
+        bad = _d(book.get(bkey))
         if n < max(int(_c(cfg, "arrivals_leash_cancel_least")), was * float(_c(cfg, "arrivals_leash_cancel_times"))):
-            book.pop("leash_bad", None)
+            book.pop(bkey, None)
         elif not _int(bad.get("at")):
-            book["leash_bad"] = {"at": now}
+            book[bkey] = {"at": now}
         elif now - bad["at"] >= TICKS_PER_DAY:
             why = f"{n} jobs called off in a day, {was:g} before it"
     if why:
-        book["leash_rest"] = {"at": now, "why": why}
-        book.pop("leash_bad", None)
+        book[rkey] = {"at": now, "why": why}
+        book.pop(bkey, None)
     return why
 
 
@@ -223,7 +228,7 @@ def wood_free(s: dict, memory, cfg: dict):
     leash = _d(a.get("leash"))
     sw = Switch(memory, "arrivals_wood", on_at=low, off_at=max(ok, low + 1), cfg=cfg)
     short = n is None or n <= low
-    sw.decide(True if n is None else n, s, observed=leash.get("wood") is True if leash.get("on") else None,
+    sw.decide(True if n is None else n, s, observed=leash.get("wood") is True if leash.get("on") or leash.get("birds") else None,
               emergency=True if short else None)
     if sw.state is None:
         sw.state = n < ok                         # a new leash, between the marks: free until there is enough
