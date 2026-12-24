@@ -13,7 +13,10 @@ whatever the Militarism slider says. From then on the AI:
   cycle into open places: dwarves with combat skills first, and among the
   rest those whose best trade skill is lowest, so the legendary crafters stay
   at their workshops. Children, nobles with an office and dwarves in
-  hospital care are never drafted. It never touches the captain's place. In
+  hospital care are never drafted. While an enemy can reach the dwarves (and
+  a day after) nobody is drafted beyond the guard of 3, for a month at most,
+  and never into a squad out to kill (`gear_draft_hold_on`). Soldiers away on
+  a mission count among the citizens. It never touches the captain's place. In
   Co-pilot mode it asks first.
 - **Trains them.** Every squad with soldiers sitting "Off duty" goes on
   "Staggered training" (not while a threat is about, and not at Militarism

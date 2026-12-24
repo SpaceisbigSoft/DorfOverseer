@@ -107,6 +107,14 @@ def _break_report(e: dict) -> bool:
     return topic == "mood" and ("POSSESS" in typ or "possessed" in text)
 
 
+def _berserk_rows(s: dict) -> list:
+    return [b for b in _l(_d(s.get("hazards")).get("berserk")) if isinstance(b, dict)]
+
+
+def _own_changed(s: dict) -> bool:
+    return any(b.get("changed") for b in _berserk_rows(s))
+
+
 def note_tantrum_book(state: dict, memory, events: list) -> int:
     """Bookkeeping (overseer, beside note_tantrums): the tick of each tantrum,
     berserk or possession report (the loyalty fix's trigger), and when a
@@ -118,6 +126,12 @@ def note_tantrum_book(state: dict, memory, events: list) -> int:
     if n:
         breaks.append(now)
     book["breaks"] = breaks[-30:]
+    # (0.109.1) one of the fort's own weres back in their own form: the fights over them, once
+    if _own_changed(state):
+        book["were_on"] = True
+        book.pop("were_over", None)
+    elif "hazards" not in _d(state.get("_errors")) and book.pop("were_on", None):
+        book["were_over"] = now
     if loose_tantrums(state) > 0:
         book["loose_last"] = now
     elif isinstance(book.get("loose_last"), int) and book["loose_last"] > now:
@@ -128,7 +142,10 @@ def note_tantrum_book(state: dict, memory, events: list) -> int:
 
 def mind_break_why(s: dict, memory, cfg: dict) -> str | None:
     """Why the loyalty fix runs now, before anyone dies: a report this recent,
-    a tantrum loose, a citizen berserk or possessed. None: no reason."""
+    a tantrum loose, a citizen berserk or possessed. None: no reason.
+    (0.109.1) A were of the fort's own in beast form is no berserk citizen (A, 24 Dec:
+    110 runs, every cycle of each full moon, and the script takes the soldiers out
+    of their fight with it): one run when the change is over, for what is left."""
     now = abs_tick(s)
     win = cfg["break_fights_report_ticks"]
     book = _d(getattr(memory, "tantrum_book", None))
@@ -140,10 +157,13 @@ def mind_break_why(s: dict, memory, cfg: dict) -> str | None:
     sec = tantrum_section(s)
     if loose_tantrums(s):
         return f"{loose_tantrums(s)} citizen(s) in a tantrum"
-    if int(sec.get("berserk") or 0) or _l(_d(s.get("hazards")).get("berserk")):
+    if int(sec.get("berserk") or 0) or any(not b.get("changed") for b in _berserk_rows(s)):
         return "a citizen gone berserk"
     if int(sec.get("possessed") or 0):
         return "a citizen possessed"
+    over = book.get("were_over")
+    if isinstance(over, int) and 0 <= now - over < win and not _own_changed(s):
+        return "a were of the fort's own is back in their own form"
     return None
 
 

@@ -129,10 +129,13 @@ def civilian_cap(s: dict, cfg: dict) -> int | None:
     adults less a floor of civilians (`civilians_min`, or `civilians_min_share`
     of the adults, the larger). War-hold (2 Nov) at Militarism 150 Extreme
     drafted 29 of 36 adults: the economy and the mood fell (unhappy 77%).
-    None when the report has no adult count."""
+    None when the report has no adult count. (0.109.1) The soldiers away on a
+    mission are adults of the fort too (soldiers_wanted)."""
     adults = _d(s.get("dwarves")).get("adults")
     if not isinstance(adults, int) or isinstance(adults, bool) or adults <= 0:
         return None
+    from planner_recovery import soldiers_away
+    adults += soldiers_away(s)
     floor = max(cfg["civilians_min"], math.ceil(adults * cfg["civilians_min_share"]))
     return max(0, adults - floor)
 
@@ -145,7 +148,13 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     shrinks with the slider (gone at -100); never past the civilian cap.
     (0.105.54) Never below the defence floor by threat (planner_defence_floor:
     enough to win an even fight against the biggest threat seen or here),
-    whatever the Militarism; the slider's number stays when larger."""
+    whatever the Militarism; the slider's number stays when larger.
+    (0.109.1) The soldiers away on a mission count among the citizens: the squads'
+    members do (`have`), the dwarves on the map don't. A, 24 Dec: each raid of 20
+    made "66 soldiers, the fort wants 52", three were sent home, and three others
+    drafted once the squads were back, 14 raids long."""
+    from planner_recovery import soldiers_away
+    citizens += soldiers_away(s)
     want = _soldiers_wanted(s, citizens, cfg, idle)
     from planner_defence_floor import defence_floor
     f = floor if isinstance(floor, dict) else defence_floor(s, memory, cfg, citizens)

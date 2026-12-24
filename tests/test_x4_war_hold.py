@@ -170,7 +170,11 @@ def _():
     s["settings"]["traits"] = {"militarism": 40}
     m = Memory()
     m.defence_floor = {"peak": {"power": 400.0, "tick": abs_tick(s) - DAY, "why": "goblins"}}
-    p, notes = plan(s, m)
+    # (0.109.1 drafts) with the fight's draft hold on, 10 soldiers wait until the goblin is gone
+    held, said = plan(copy.deepcopy(s), Memory())
+    assert not [x for x in held if x.rule in ("squad_fill", "squad_make")], [x.reason for x in held]
+    assert any("nobody is drafted while" in n for n in said), said
+    p, notes = plan(s, m, dict(CFG, gear_draft_hold_on=False))
     assert not any("armed first" in n and "before more soldiers are drafted" in n for n in notes), \
         [n for n in notes if "armed first" in n]
     fills = [x for x in p if x.rule in ("squad_fill", "squad_make")]

@@ -12,6 +12,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged, player_rules
 from planner_clothes import GEAR_CONFIG as CLOTHES_CONFIG, copper_limbs, leather_shop
 from planner_draft_guard import CONFIG as GUARD_CONFIG, note_danger
+from planner_draft_fight import CONFIG as FIGHT_CONFIG, note_hold
 from planner_military_few import CONFIG as FEW_CONFIG
 from planner_gear_away import CONFIG as AWAY_CONFIG, swap_near
 from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
@@ -56,6 +57,7 @@ CONFIG = {
     **AWAY_CONFIG,                     # (planner_gear_away) a given weapon nobody can walk to is none
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
+    **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
 }
 
 # the report names a soldier by his profession: these are never green
@@ -252,6 +254,7 @@ def note(s, memory, cfg) -> None:
     training ground taken out of the zones counted as barracks: the building rules
     go on and dig the real one."""
     note_danger(s, memory, cfg)
+    note_hold(s, memory, cfg)
     zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
     if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):
         s["_drills_out"] = n                             # (once a report, however often it is planned)
