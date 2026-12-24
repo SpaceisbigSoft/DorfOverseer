@@ -143,17 +143,37 @@ function crop_kinds(plots, brews)
     return {n = n, main = main, other = other}
 end
 
+NEAR_GATE = 25           -- a field under the sky within this of a way in, where there is room: the
+                         -- first fit from the north-west corner lay past the leash
+
+-- (0.109.1) Is a tile near one of the surface gates? nil: no gate known.
+function near_gate()
+    local N, G = reqscript('ai-near-gates'), reqscript('ai-gates').GATES
+    local gates = type(G) == 'table' and G.scanned and N.gate_list(G.entrances) or {}
+    if #gates == 0 then return nil end
+    return function(x, y, z)
+        local _, near = N.reach({x = x, y = y, z = z}, gates, NEAR_GATE)
+        return near
+    end
+end
+
 -- (0.109.1) The test for a plot's tile under the sky: a surface crop the fort has
 -- seeds of grows in its biome. 3-4 plots in A, B and C lay on the mountain's side of
--- the embark, where none does. nil (no test) while there is no such seed.
-function surface_grows(seeds)
+-- the embark, where none does. nil (no test) while there is no such seed. A tree's
+-- seed has no season and is none. drink (a field for other drinks): a crop a still
+-- brews that grows this season or the next, else no tile will do.
+function surface_grows(seeds, drink)
     local B = reqscript('ai-builder')
     local raws = {}
     for idx, n in pairs(seeds) do
         local raw = n > 0 and df.plant_raw.find(idx)
-        if raw and not B.crop_underground(raw) then table.insert(raws, raw) end
+        local grows = false
+        for k = 0, 3 do
+            if raw and B.crop_in_season(raw, k) and (not drink or (k - B.current_season()) % 4 <= 1) then grows = true end
+        end
+        if grows and not B.crop_underground(raw) and (not drink or B.plant_brews(raw) ~= nil) then table.insert(raws, raw) end
     end
-    if #raws == 0 then return nil end
+    if #raws == 0 then return drink and function() return false end or nil end
     return function(x, y, z)
         local place = B.plot_place(x, y, z)
         if place.under then return true end
@@ -405,76 +425,106 @@ end
 KIND_KEEP = 10           -- plants of a fibre crop left for the thresher
 KIND_JOBS = 3            -- brews named at most in one call, and half the waiting ones
 
--- the job's plant (its reagent with a drink), nil: not read, or begun
+-- the job's plant (its reagent with a drink), nil: not read, begun, or a repeat job
+-- (it would ask for the same plant for good)
 local function brew_plant(j)
-    if j.reaction_name ~= 'BREW_DRINK_FROM_PLANT' or #j.items > 0 or dfhack.job.getWorker(j) then return nil end
+    if j.flags['repeat'] or j.reaction_name ~= 'BREW_DRINK_FROM_PLANT' or #j.items > 0 or dfhack.job.getWorker(j) then return nil end
     for _, el in ipairs(j.job_items.elements) do
         if el.has_material_reaction_product == 'DRINK_MAT' then return el end
     end
     return nil
 end
 
--- the brewable plants free in store, by kind: {idx, mat_type, stacks, units}, the most units first
-local function brew_store()
-    local B, by, out = reqscript('ai-builder'), {}, {}
+-- the brewable plants free in store that the dwarves can walk to: {{kind, n, x, y, z}}
+local function brew_plants()
+    local B, raws, out = reqscript('ai-builder'), {}, {}
+    local groups = B.citizen_groups()
     for _, it in ipairs(df.global.world.items.other.PLANT) do
         local f = it.flags
         if not (f.forbid or f.dump or f.in_job or f.trader or f.rotten or f.in_building or f.removed) then
             local k = it.mat_index
-            local e = by[k]
-            if e == nil then
+            if raws[k] == nil then
                 local raw = df.plant_raw.find(k)
-                e = raw and B.plant_brews(raw) == 'plant'
-                    and {idx = k, mat_type = it.mat_type, id = raw.id, fibre = B.plant_thread(raw) and true or false,
-                         stacks = 0, units = 0} or false
-                by[k] = e
-                if e then table.insert(out, e) end
+                raws[k] = raw and B.plant_brews(raw) == 'plant'
+                    and {idx = k, mat_type = it.mat_type, id = raw.id, fibre = B.plant_thread(raw) and true or false} or false
             end
-            if e then e.stacks, e.units = e.stacks + 1, e.units + it:getStackSize() end
+            local x, y, z = dfhack.items.getPosition(it)
+            if raws[k] and x and groups[B.walk_group(x, y, z)] and not dfhack.items.getHolderUnit(it) then
+                table.insert(out, {kind = raws[k], n = it:getStackSize(), x = x, y = y, z = z})
+            end
         end
     end
-    table.sort(out, function(a, b) return a.units > b.units or (a.units == b.units and a.idx < b.idx) end)
     return out
 end
 
--- the kinds to brew beside the commonest, and the waiting jobs not named yet
+-- Of those, the kinds this still may take beside its commonest ({idx, id, stacks,
+-- units}, the most units first): from the piles linked to it alone, when any are.
+local function still_kinds(w, plants)
+    local piles, by, list, out = {}, {}, {}, {}
+    for _, p in ipairs(w.profile.links.take_from_pile) do table.insert(piles, p) end
+    for _, it in ipairs(plants) do
+        local ok = #piles == 0
+        for _, p in ipairs(piles) do
+            if it.z == p.z and dfhack.buildings.containsTile(p, it.x, it.y) then ok = true break end
+        end
+        if ok then
+            local k = by[it.kind.idx]
+            if not k then
+                k = {idx = it.kind.idx, mat_type = it.kind.mat_type, id = it.kind.id, fibre = it.kind.fibre, stacks = 0, units = 0}
+                by[k.idx] = k
+                table.insert(list, k)
+            end
+            k.stacks, k.units = k.stacks + 1, k.units + it.n
+        end
+    end
+    table.sort(list, function(a, b) return a.units > b.units or (a.units == b.units and a.idx < b.idx) end)
+    for i = 2, #list do
+        if not list[i].fibre or list[i].units > KIND_KEEP then table.insert(out, list[i]) end
+    end
+    return out
+end
+
+-- Per still {kinds, jobs not named yet}; the brews named already by plant; how many more to name.
 local function brew_choice()
-    local kinds, jobs, waiting, named = {}, {}, 0, {}
+    local rows, waiting, named, n = {}, 0, {}, 0
+    local plants = brew_plants()
     for _, w in ipairs(stills()) do
+        local jobs = {}
         for _, j in ipairs(w.jobs) do
             local ok, el = pcall(brew_plant, j)
             if ok and el then
                 waiting = waiting + 1
                 if el.mat_index == -1 then table.insert(jobs, el)
-                else named[el.mat_index] = (named[el.mat_index] or 0) + 1 end
+                else named[el.mat_index], n = (named[el.mat_index] or 0) + 1, n + 1 end
             end
         end
+        local ok, kinds = pcall(still_kinds, w, plants)       -- its links can't be read: left alone
+        if ok then table.insert(rows, {kinds = kinds, jobs = jobs}) end
     end
-    for i, k in ipairs(brew_store()) do
-        k.stacks = k.stacks - (named[k.idx] or 0)
-        if i > 1 and k.stacks > 0 and (not k.fibre or k.units > KIND_KEEP) then table.insert(kinds, k) end
-    end
-    local n = 0
-    for _, c in pairs(named) do n = n + c end
-    return kinds, jobs, math.max(0, math.min(KIND_JOBS, (waiting + 1) // 2) - n)
+    return rows, named, math.max(0, math.min(KIND_JOBS, (waiting + 1) // 2) - n)
 end
 
 function brew_kinds(a)
     local dry = a.dry_run == true
-    local kinds, jobs, max = brew_choice()
-    local out = {ok = true, dry_run = dry or nil, named = 0, kinds = {}}
-    local i = 0
-    while #kinds > 0 and out.named < max and jobs[out.named + 1] do
-        i = i % #kinds + 1
-        local k, el = kinds[i], jobs[out.named + 1]
-        if not dry then el.mat_type, el.mat_index = k.mat_type, k.idx end
-        out.named = out.named + 1
-        out.kinds[k.id] = (out.kinds[k.id] or 0) + 1
-        k.stacks = k.stacks - 1
-        if k.stacks <= 0 then table.remove(kinds, i); i = i - 1 end
+    local rows, named, max = brew_choice()
+    local out, any = {ok = true, dry_run = dry or nil, named = 0, kinds = {}}, false
+    for _, r in ipairs(rows) do
+        any = any or #r.kinds > 0
+        for _, el in ipairs(r.jobs) do
+            local best                                         -- the kind asked for least, with a stack left
+            for _, k in ipairs(r.kinds) do
+                local n = named[k.idx] or 0
+                if n < k.stacks and (not best or n < (named[best.idx] or 0)) then best = k end
+            end
+            if not best or out.named >= max then break end
+            if not dry then el.mat_type, el.mat_index = best.mat_type, best.idx end
+            named[best.idx] = (named[best.idx] or 0) + 1
+            out.named = out.named + 1
+            out.kinds[best.id] = (out.kinds[best.id] or 0) + 1
+        end
     end
     if out.named == 0 then
-        return {ok = false, rejected = true, error = #kinds == 0 and 'no other plant to brew in store'
+        return {ok = false, rejected = true, error = not any and 'no other plant to brew in reach of a still'
             or 'no brew job waits that isn\'t begun or named already'}
     end
     return out
@@ -531,9 +581,9 @@ function kitchen_report()
     local keys, kept = B.cheap_cook_kinds(3)
     local out = {cheap_new = 0, cheap_kept = kept, drinks_new = 0}
     pcall(function()            -- (0.109.1) kinds of plant to brew beside the commonest
-        local list = brew_store()
+        local rows = brew_choice()
         out.brew_kinds = {}
-        for i = 2, math.min(6, #list) do out.brew_kinds[list[i].id] = list[i].units end
+        for _, r in ipairs(rows) do for _, k in ipairs(r.kinds) do out.brew_kinds[k.id] = k.units end end
     end)
     for _, k in ipairs(keys) do
         if not held[k.t .. ':' .. k.s .. ':' .. k.mt .. ':' .. k.mi] then out.cheap_new = out.cheap_new + 1 end
