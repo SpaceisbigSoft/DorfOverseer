@@ -261,18 +261,19 @@ end
 
 -- What plan_passage reads, or nil and why.
 local function passage_ctx()
-    local fort, why = B().way_in_fort()
+    local B = B()                                   -- (0.109 perf) looked up once, not for every tile
+    local fort, why = B.way_in_fort()
     if not fort then return nil, why end
     if not fort.set then return nil, 'the entrances are not mapped yet (scan them first)' end
     local memo, busy = {}, {}
     local function tile(x, y, z)
         local k = key(x, y, z)
-        if memo[k] == nil then memo[k] = B().tile_info(x, y, z) or false end
+        if memo[k] == nil then memo[k] = B.tile_info(x, y, z) or false end
         return memo[k] or nil
     end
     -- levels still being dug or furnished; a finished one's rock may be crossed
-    for _, p in ipairs(B().open_projects(B().load_projects())) do
-        for _, a in ipairs(B().project_areas(p)) do table.insert(busy, a) end
+    for _, p in ipairs(B.open_projects(B.load_projects())) do
+        for _, a in ipairs(B.project_areas(p)) do table.insert(busy, a) end
     end
     -- the fort's inside by level, once: is any of it within r tiles of this box?
     local by_z = {}
@@ -288,14 +289,14 @@ local function passage_ctx()
         end
         return false
     end
-    return {tile = tile, near = near, taken = function(x, y, z) return B().tile_taken(x, y, z) end,
+    return {tile = tile, near = near, taken = function(x, y, z) return B.tile_taken(x, y, z) end,
         -- (0.109 w2) after a pause: the walking areas may be numbered anew
-        renew = function() local f = B().way_in_fort(); if f and f.set then fort = f end end,
+        renew = function() local f = B.way_in_fort(); if f and f.set then fort = f end end,
         inside = function(x, y, z)
             local t = tile(x, y, z)
-            return fort.set[key(x, y, z)] == true and t ~= nil and not t.outside and B().walk_group(x, y, z) == fort.group
+            return fort.set[key(x, y, z)] == true and t ~= nil and not t.outside and B.walk_group(x, y, z) == fort.group
         end,
-        barred = function(x, y, z) return B().inside_any(busy, x, y, z) or B().dig_forbidden(x, y, z) and true or false end}
+        barred = function(x, y, z) return B.inside_any(busy, x, y, z) or B.dig_forbidden(x, y, z) and true or false end}
 end
 
 -- The ground before each gatehouse where its walled lane goes (ai-feat-siege): the road's mouth
@@ -369,8 +370,10 @@ local function plug(d)
     local p = d.passage and d.passage[1]
     if not p then return false, false end
     local t = B().tile_info(p.x, p.y, p.z)
+    -- (0.109 perf) dug through: no walk of the fort's whole job list (the guard's look every 100 ticks, for good)
+    if t == nil or t.shape ~= 'WALL' then return true, false end
     local job = B().job_tiles()[('%d,%d,%d'):format(p.x, p.y, p.z)]
-    return t == nil or t.shape ~= 'WALL', t ~= nil and t.designated == true or job ~= nil, job     -- (not read: open)
+    return false, t ~= nil and t.designated == true or job ~= nil, job     -- (not read: open)
 end
 
 -- The way in the gates see on this road: the entrance, and whether a bridge closes it (this one,

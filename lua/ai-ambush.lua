@@ -232,9 +232,10 @@ local function look(s, ids)
         for _, u in ipairs(G().units()) do
             n = n + 1
             local x, y, z = G().pos(u)
-            local here = key({x = x, y = y, z = z})
-            local w = at[here]
             local dist = math.max(math.abs(x - mid.x), math.abs(y - mid.y), 3 * math.abs(z - mid.z))
+            -- (0.109 perf) the tile's name made only near it: every tile of the pit is (a look every 5 ticks, all units)
+            local here = dist <= WATCH_TILES and key({x = x, y = y, z = z}) or nil
+            local w = here and at[here]
             if (w or dist <= WATCH_TILES) and not G().dead(u) then
                 if pit[here] and mine[u.id] then table.insert(r.in_pit, u.id) end
                 if GAME.great(u) then

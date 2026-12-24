@@ -203,7 +203,8 @@ end
 -- (0.105.40b fix) why the dig guard refuses (x, y, z), or nil; `by`: the
 -- refusal counted (once per tile)
 function dig_guard_why(x, y, z, by)
-    local okg, why = pcall(function() return reqscript('ai-builder').dig_forbidden(x, y, z) end)
+    -- (0.109 perf) BUILDER, as T: asked for every tile of a search, and reqscript looks on the disk
+    local okg, why = pcall(function() BUILDER = BUILDER or reqscript('ai-builder'); return BUILDER.dig_forbidden(x, y, z) end)
     if not (okg and why) then return nil end
     if by then pcall(function() reqscript('ai-util').dig_refused(by, x, y, z, why) end) end
     return why
@@ -226,7 +227,7 @@ end
 function citizens() return reqscript('ai-builder').citizen_positions() end
 -- (0.105.38 review) the walk group of a tile (0: none), and the citizens' ({[group] = true})
 function walk_group(x, y, z)
-    local ok, g = pcall(function() return reqscript('ai-builder').walk_group(x, y, z) end)
+    local ok, g = pcall(function() BUILDER = BUILDER or reqscript('ai-builder'); return BUILDER.walk_group(x, y, z) end)
     return ok and g or 0
 end
 function citizen_groups()

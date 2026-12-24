@@ -43,6 +43,11 @@ local DIRS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}
 
 local function U() return reqscript('ai-util') end
 local function B() return reqscript('ai-builder') end
+-- (0.109 perf) the tile reads' own hold on the two: reqscript looks the script's file up on the disk at every call
+-- (DFHack: each script path tried, the file's date read twice), and a search reads thousands of tiles. The module's
+-- table stays the same when DFHack loads a changed file again; every other call here still asks
+local KEPT = {}
+local function kept(name) local m = KEPT[name]; if not m then m = reqscript(name); KEPT[name] = m end return m end
 local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
 local function at_text(c) return (' at x%d y%d z%d'):format(c.x, c.y, c.z) end
 
@@ -144,7 +149,7 @@ function plan_site(read, forbid, anchors, usable, clock, fault, breath)
                             for _, d in ipairs(DIRS) do
                                 local site = {x = s.x, y = s.y, z = s.z, dx = d[1], dy = d[2]}
                                 local why = (fault or site_fault)(R, forbid, site)
-                                if breath then breath() end
+                                if breath then breath(true) end      -- (a whole pit's tiles: a long round)
                                 if not why then return site end
                                 last = why
                             end
@@ -198,9 +203,9 @@ end
 
 GAME = GAME or {}
 function GAME.tick() return U().abs_tick() end
-function GAME.read(x, y, z) return try(function() return B().tile_info(x, y, z) end) end
+function GAME.read(x, y, z) return try(function() return kept('ai-builder').tile_info(x, y, z) end) end
 function GAME.forbid(x, y, z)
-    local ok, why = pcall(function() return U().dig_forbidden(x, y, z) end)
+    local ok, why = pcall(function() return kept('ai-util').dig_forbidden(x, y, z) end)
     if not ok then return 'the dig guard could not be asked' end
     return why
 end
@@ -232,8 +237,8 @@ function GAME.home()
 end
 function GAME.group(p) return try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z)) end
 function GAME.free_ground(p)
-    local d = try(function() return reqscript('ai-last-seen').edge_distance(p.x, p.y) end)
-    return d ~= nil and d >= EDGE and not B().tile_taken(p.x, p.y, p.z)
+    local d = try(function() return kept('ai-last-seen').edge_distance(p.x, p.y) end)
+    return d ~= nil and d >= EDGE and not kept('ai-builder').tile_taken(p.x, p.y, p.z)
 end
 function GAME.dangers(p) return reqscript('ai-cavern-way').dangers_near(p, DANGER_TILES) end
 function GAME.mechanisms() return try(function() return reqscript('ai-gates').free_mechanism_count(30) end) end

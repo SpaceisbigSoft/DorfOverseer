@@ -208,12 +208,13 @@ end
 
 function FIND.furniture(st, now, a)
     local stock = furnish().stock_furniture()
+    local group_at = builder().walk_group
     local worth = {}                                   -- (each piece's worth and wood read once: 0.109 w2)
     for kind in pairs(SEATS) do                        -- the finest first
         for _, r in ipairs(stock[kind] or {}) do
             worth[r] = dfhack.items.getValue(r.it)
             r.wood = wooden(r.it)
-            r.group = builder().walk_group(r.pos.x, r.pos.y, r.pos.z)
+            r.group = group_at(r.pos.x, r.pos.y, r.pos.z)
         end
         table.sort(stock[kind] or {}, function(p, q)
             if worth[p] ~= worth[q] then return worth[p] > worth[q] end
@@ -231,7 +232,7 @@ function FIND.furniture(st, now, a)
                     if kind and built(b) and plain(b) and not has_job(b) then
                         local old, best = piece(b), nil
                         if old and not old.flags.artifact then
-                            local g, vo, wo = builder().walk_group(x, y, h.z), dfhack.items.getValue(old), wooden(old)
+                            local g, vo, wo = group_at(x, y, h.z), dfhack.items.getValue(old), wooden(old)
                             for _, r in ipairs(stock[kind] or {}) do
                                 if worth[r] < vo then break end      -- none finer after it
                                 if not taken[r.it.id] and r.group == g and g ~= 0 and finer(worth[r], r.wood, vo, wo, a and a.wood_ok) then
