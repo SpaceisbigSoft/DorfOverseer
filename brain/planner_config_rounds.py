@@ -477,7 +477,7 @@ PART.update({
     "claim_persist_kinds": ["lever", "gate", "alarm", "burrow", "zone"],   # "squad" not yet: planner_military's recall
 })
 
-# (0.109.2) numbers that stood outside PLANNER_CONFIG, or came into it only once their
+# (0.109.2) numbers that stood outside the planner's config, or came into it only once their
 # module was imported, so what a tool or a test read hung on the import order: the
 # Switch's own (planner_switch), the weather burrow's (planner_weather), the gate
 # leash's (planner_near_gates), the map's facts and the survey (planner_water_facts)

@@ -281,6 +281,7 @@ def note_refusal(memory: Memory, p: Proposal, r: dict, now: int, bridge: str | N
         old = _d(memory.refusals.get(key))
         why = str(r.get("error") or "")[:120]
         w = int(old.get("w") or 0) + 1 if old.get("why") == why else 1
+        from planner_backoff import WAIT_BACKOFF_CAPS
         days = min(WAIT_BACKOFF_CAPS.get(p.action.get("type"), WAIT_BACKOFF_MAX_DAYS), 2 * 2 ** (w - 1))
         memory.refusals[key] = {"n": int(old.get("n") or 0), "w": w, "until": now + days * TICKS_PER_DAY,
                                 "at": now, "why": why}

@@ -16,7 +16,7 @@ killed. The causes, in lua/ai-killers.lua:
     meals no tile.
 Now the doors open while the pile holds no drink OR no meal while the fort
 has free meals (never while the killer rages), the switches are written in
-the type they read, barrels are tiles - 1, and a killer whose pile has no
+the type they read, barrels are none (0.109.2), and a killer whose pile has no
 meal is let out at HUNGER_OUT only when no meal can reach it (the fort has
 none free, or none came MEAL_WAIT after the doors opened for the haulers);
 else at HUNGER_LAST, the last resort.
@@ -199,20 +199,20 @@ row = W.row()
 assert(f.meat[1] == 0 and row.pile_fixed == 1, 'put right again, as numbers')
 return 'ok'
 """,
-    # 5. barrels: tiles - 1, an old pile's put right each cycle
+    # 5. barrels: none (0.109.2), an old pile's put right each cycle
     "barrels": r"""
 local env, W = ...
 local u, d = W.fort()
 local sp = W.piles[1]
-assert(sp.x2 - sp.x1 + sp.y2 - sp.y1 == 1 and sp.storage.max_barrels == 1, 'a 1x2 pile: 1 barrel')
+assert(sp.x2 - sp.x1 + sp.y2 - sp.y1 == 1 and sp.storage.max_barrels == 0, 'no empty barrel sent for (0.109.2)')
 sp.storage.max_barrels = 2                      -- as B's were made
 env.report()
-assert(sp.storage.max_barrels == 1, 'put right by the report')
+assert(sp.storage.max_barrels == 0, 'put right by the report')
 sp.storage.max_barrels = 2
 env.cell({units = {3}}, false)
-assert(sp.storage.max_barrels == 1, 'and by the cell action')
+assert(sp.storage.max_barrels == 0, 'and by the cell action')
 sp.x2 = sp.x1; sp.y2 = sp.y1
-assert(env.larder_barrels(sp) == 1, 'a 1-tile pile keeps 1')
+assert(env.larder_barrels(sp) == 0, 'nor a 1-tile pile')
 return 'ok'
 """,
 }
@@ -251,10 +251,10 @@ def _():
 @test("ai-killers: the switches written in the type they read (DF's 0/1)")
 def _():
     st = re.search(r"\nfunction larder_settings\(.*?\nend\n", SRC, re.S).group(0)
-    assert "pcall(larder_put, v, i, want)" in st and "pcall(larder_put, f, 'prepared_meals', true)" in st
+    assert "pcall(larder_put, v, i, want)" in st and "pcall(larder_put, f, 'prepared_meals', meals)" in st
     put = re.search(r"\nlocal function larder_put\(.*?\nend\n", SRC, re.S).group(0)
     assert "want and 1 or 0" in put
-    assert "not larder_on(f.prepared_meals)" in SRC
+    assert "larder_on(f.prepared_meals) ~= meals" in SRC
 
 
 @test("ai-killers: hungry let out at HUNGER_OUT only when no meal can reach the pile")

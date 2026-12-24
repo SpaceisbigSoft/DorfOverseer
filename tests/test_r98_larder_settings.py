@@ -193,7 +193,7 @@ def _():
     u, sp = made(lua, env, w)
     ok, bad = exact(lua, sp)
     assert ok, bad
-    assert sp.storage.max_barrels == 1 and not py(w.commands)   # (item 5) tiles - 1   # (an empty Lua table reads as {})
+    assert sp.storage.max_barrels == 0 and not py(w.commands)   # (0.109.2)  # (an empty Lua table reads as {})
     c = py(env.report())["cells"][0]
     assert "pile_all_food" not in c and "pile_fixed" not in c, c
 
@@ -211,7 +211,7 @@ def _():
     ok, bad = exact(lua, sp)
     assert ok, bad
     assert c["pile_fixed"] == 1 and "pile_all_food" not in c and c["pile"] == sp.id, c
-    assert sp.storage.max_barrels == 1                               # (item 5) tiles - 1, each cycle
+    assert sp.storage.max_barrels == 0                               # (0.109.2) none, each cycle
     c = py(env.report())["cells"][0]
     assert c["pile_fixed"] == 1, c                                   # right now: not written again
 
