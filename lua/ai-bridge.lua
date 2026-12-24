@@ -280,6 +280,7 @@ BRIDGE_MODULES = {
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
     'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
     'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
+    'ai-berserk-near',   -- (0.109.2) the people round him: who goes at once, who is turned back
     'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
     'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
