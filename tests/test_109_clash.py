@@ -161,8 +161,11 @@ def _():
     w.x("G.cit[3].status.labors[1] = false")                                        # the labour rules took his mining
     keep()
     assert again()[2:] == ["2-", "3-", "4+", "5+"] and w.G.n == 2, again()
+    w.G.cit[4].military.squad_id = 7
+    w.x("E.W.miners_back(false)")                                                   # not due yet: only the drafted one
+    assert again()[6:] == ["4-"], again()
     w.x("E.W.miners_back(true)")
-    assert again()[6:] == ["4-", "5-"], again()
+    assert again()[7:] == ["5-"], again()
 
 
 if __name__ == "__main__":

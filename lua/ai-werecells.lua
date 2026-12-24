@@ -698,15 +698,6 @@ end
 -- same for two of them. On record, and taken off as soon as nothing is left to dig.
 MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
 
--- (0.109 clash) The mark by itself changes nothing: a dwarf's labours are worked out from it only
--- when the game does that (DFHack's own autolabor calls this after each change of the mark). Left
--- out, the kept miners hauled on, or, once another rule had worked them out, came back without
--- the work everybody does.
-local function mark_miner(u, on)
-    u.flags4.only_do_assigned_jobs = on
-    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
-end
-
 local function miner_fit(u)
     local ok, yes = pcall(function()
         return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
@@ -714,6 +705,12 @@ local function miner_fit(u)
             and not (u.health and u.health.flags.needs_healthcare)
     end)
     return ok and yes == true
+end
+
+-- (0.109) the mark alone changes nothing: DF works the labours out anew only when told to (as ai-feat-homes, autolabor)
+local function assigned_only(u, on)
+    u.flags4.only_do_assigned_jobs = on
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
 end
 
 -- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
@@ -740,7 +737,7 @@ function miners_on(want, till)
         elseif u then table.insert(gone, u) end
     end
     if #keep < #ids then
-        for _, u in ipairs(gone) do mark_miner(u, false) end
+        for _, u in ipairs(gone) do assigned_only(u, false) end
         ids = keep
         if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end
     end
@@ -752,7 +749,7 @@ function miners_on(want, till)
             else
                 if not have[u.id] then table.insert(ids, u.id) end
                 if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
-                mark_miner(u, true)
+                assigned_only(u, true)
                 have[u.id], n = true, n + 1
             end
         end
@@ -773,11 +770,11 @@ function miners_back(all)
             end
             return false
         end)
-        if not ok or open then return end          -- (a level still being dug, or it can't be told: till then)
+        if not ok or open then miners_on(0) return end          -- (a level still being dug, or it can't be told: till then; those no miners any more go now)
     end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
-        if u then mark_miner(u, false) end
+        if u then assigned_only(u, false) end
     end
     Ut.site_put(MINERS_KEY, {ids = {}})
 end

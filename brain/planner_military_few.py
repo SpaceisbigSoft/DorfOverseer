@@ -125,15 +125,18 @@ def _resting(s: dict, memory) -> set:
 
 
 def is_bare(q: dict, cfg: dict) -> bool:
-    """A squad with nobody who holds a weapon: the alarm's shelter is its place, no choke and no post."""
-    return on(cfg, "gear_bare_in_on") and int(q.get("members") or 0) > 0 and in_hand(q) == 0
+    """A squad with nobody who holds a weapon: the alarm's shelter is its place, no choke and no post.
+    (Crossbows without bolts are not: they keep what the other rules give them.)"""
+    from planner_muster import held_n
+    return on(cfg, "gear_bare_in_on") and int(q.get("members") or 0) > 0 and held_n(q) == 0
 
 
 def bare_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """(0.109 clash) After the squads' own rules, whatever they do: few_rule is asked only while no squad
     is fit to fight and an enemy can walk in, so one armed squad, the shut gate or a beast among the
     dwarves left an unarmed pair at its work outside the shelter for the whole alarm."""
-    bare_in(s, cfg, [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)], proposals, notes, memory)
+    bare_in(s, cfg, [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and is_bare(q, cfg)],
+            proposals, notes, memory)
 
 
 def bare_in(s: dict, cfg: dict, squads: list, proposals: list, notes: list, memory=None) -> None:
@@ -148,7 +151,7 @@ def bare_in(s: dict, cfg: dict, squads: list, proposals: list, notes: list, memo
     from actuator_claims import ordered_squads
     sent = {i for p in proposals for i in ordered_squads(p.action)}
     out = _resting(s, memory)
-    go = [q["id"] for q in squads if q.get("id") is not None and is_bare(q, cfg)
+    go = [q["id"] for q in squads if q.get("id") is not None and int(q.get("members") or 0) > 0 and in_hand(q) == 0
           and not _players(q) and not q.get("guarding") and not q.get("sheltering") and not q.get("stationed")
           and not int(q.get("parched") or 0) and not _l(q.get("kill_ids")) and q["id"] not in sent
           and str(q["id"]) not in out]

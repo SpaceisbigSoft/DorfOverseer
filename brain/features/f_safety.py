@@ -221,6 +221,8 @@ def keep_hunters(s: dict, proposals: list, notes: list) -> None:
     within 25 ticks, and nobody got to him. An order that names others too gets him added; a parched
     squad's leave to drink goes. It ends by itself: a dwarf dead, calm, shut in or out of every squad's
     reach is not "hunted" there any more, and the other rules have the squads back."""
+    if not on("safety_hunters_on"):
+        return
     ids, mine = killable_ids(s), {}
     for i, r in hunted_rows(s).items():
         if i in ids and r.get("state") == "hunted":
