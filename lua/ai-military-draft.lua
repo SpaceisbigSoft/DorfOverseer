@@ -581,7 +581,8 @@ end
 -- longs for (the calm burrow never takes a soldier, and his squad stands
 -- round him armed): E, 24 Nov 00:15, Medtob Sefollòr, a tantrum among squad
 -- 191, struck down Goden; only a squad leader stays.
-function release(unit_id, dry_run, txt, mother, tantrum)
+-- `force`: (0.109.1) one drafted for a berserk dwarf only goes home whatever he longs for.
+function release(unit_id, dry_run, txt, mother, tantrum, force)
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
@@ -598,7 +599,9 @@ function release(unit_id, dry_run, txt, mother, tantrum)
             return {ok = false, rejected = true, error = 'not in a tantrum now'}
         end
     end
-    if wants_fight(u) and not mother and not tantrum then return {ok = false, rejected = true, error = 'longs to fight or train: the squad is what meets that'} end
+    if not force then
+        if wants_fight(u) and not mother and not tantrum then return {ok = false, rejected = true, error = 'longs to fight or train: the squad is what meets that'} end
+    end
     local sq = df.squad.find(u.military.squad_id)
     if sq and #sq.orders > 0 then return {ok = false, rejected = true, error = 'the squad is out on orders'} end
     local name = (txt or tostring)(dfhack.units.getReadableName(u))

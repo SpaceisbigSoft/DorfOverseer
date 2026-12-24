@@ -163,7 +163,7 @@ def _():
     assert "T.count(d, u.id, T.STAFF_DAYS, now) > 0" in d
     # (item4) the bar by reason; draft_bar but for the training squad, post_bar for every squad
     assert "local why = (not training and draft_bar(c.unit)) or post_bar(c.unit, care)" in d and "pcall(TSQ.marks)" in d
-    assert "function release(unit_id, dry_run, txt, mother, tantrum)" in d
+    assert "function release(unit_id, dry_run, txt, mother, tantrum, force)" in d
     assert "if wants_fight(u) and not mother and not tantrum then" in d and "'not in a tantrum now'" in d
     c = src("ai-bridge-actions-civic.lua")
     assert "a.mother == true, a.tantrum == true)" in c

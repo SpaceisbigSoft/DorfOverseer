@@ -42,7 +42,7 @@ CUT_LEAVE = 40                   -- never fewer shelter tiles left than this
 CUT_EVERY = 300                  -- (a shelter drawn afresh holds them again)
 ROOM_MAX = 150                   -- tiles of a room that can be shut
 ALARM_RETRY, ALARM_TRIES = 100, 20
-DRAFT_RETRY, DRAFT_N, DRAFT_MAX = 300, 2, 6
+DRAFT_RETRY, DRAFT_N, DRAFT_MAX, DRAFT_MAX_OLD = 300, 2, 6, 4      -- (OLD: safety_berserk_together_on off)
 WIN, CLEAR, HOLD = 1, 2, 0.75    -- their power against his: three or more go at WIN, two at CLEAR (the brain's fight_even_ratio, fight_ratio); under HOLD they come back
 SPAN, SPAN_HELP = 5, 12          -- tiles between the first and the last to reach him (he is at somebody)
 SPOT_MIN, SPOT_LEAVE = 12, 7     -- the spot to gather: this far from him; left when he comes this near
@@ -56,7 +56,7 @@ ARM_TRIES = 3
 BARE_LEAST, BARE_ARMED = 3, 5    -- soldiers with empty hands sent only so many together: his hands empty; he armed
 MOOD_NEAR = 150                  -- a failing mood's clock (ticks) this low: looked at closely (safety CLOSE_TICKS)
 DOORS_KEY = 'ai-overseer/berserk-doors'
-DRAFT_KEY = 'ai-overseer/berserk-drafted'    -- {rows = {{id, squad}}}: a save loaded again still sends them home
+DRAFT_KEY = 'ai-overseer/berserk-drafted'    -- {rows = {{id, squad, item, from}}}: a save loaded again still sends them home
 local FIGHT = {'AXE', 'SWORD', 'SPEAR', 'MACE', 'HAMMER', 'PIKE', 'WRESTLING', 'MINING', 'MELEE_COMBAT'}
 local KEY = 'ai_berserk_state'   -- outlives a reload of this file
 
@@ -510,7 +510,10 @@ end
 -- S.drafted [unit id] = the squad he was put in; on the save's record as well
 local function drafted_keep(S)
     local rows = {}
-    for id, sid in pairs(S.drafted) do table.insert(rows, {id = id, squad = sid}) end
+    for id, sid in pairs(S.drafted) do
+        local k = S.kept and S.kept[id] or {}
+        table.insert(rows, {id = id, squad = sid, item = k.item, from = k.from})
+    end
     U.site_put(DRAFT_KEY, {rows = rows})
 end
 
@@ -519,7 +522,11 @@ local function drafted_read(S)
     S.drafted_known = true
     local d = U.site_get(DRAFT_KEY, {})
     for _, r in ipairs(type(d) == 'table' and type(d.rows) == 'table' and d.rows or {}) do
-        if S.drafted[r.id] == nil then S.drafted[r.id] = r.squad end
+        if S.drafted[r.id] == nil then
+            S.drafted[r.id] = r.squad
+            S.kept = S.kept or {}
+            S.kept[r.id] = r.item and {item = r.item, from = r.from} or nil
+        end
     end
 end
 
@@ -535,7 +542,8 @@ local function draft(S, u, t, men)
     local had = 0
     for _ in pairs(S.drafted) do had = had + 1 end
     local least = men and #men > 0 and 0 or DRAFT_N
-    if had + math.max(least, 1) > DRAFT_MAX then return end
+    local most = together_on() and DRAFT_MAX or DRAFT_MAX_OLD
+    if had + math.max(least, 1) > most then return end
     S.draft_next = t + DRAFT_RETRY
     local Mi, groups, cands = M(), groups_of(S, u), {}
     local mothers = Mi.nursing_mothers()
@@ -558,7 +566,7 @@ local function draft(S, u, t, men)
         for _, m in ipairs(men or {}) do table.insert(all, m) end
         for i, c in ipairs(cands) do
             local w = weapon_of(c.u)
-            if i > least and (not w or had + i > DRAFT_MAX or enough(all, his, weapon_of(u) ~= nil, false)) then break end
+            if i > least and (not w or had + i > most or enough(all, his, weapon_of(u) ~= nil, false)) then break end
             table.insert(all, {w = w, p = power(c.u)})
             want = math.max(want, i)
         end
@@ -597,7 +605,11 @@ local function draft(S, u, t, men)
         S.drafted[c.id] = sq.id
         table.insert(names, name_of(c))
         -- his own axe or pick is his weapon in the squad: DF had them put it down and fetch the squad's
-        if together_on() then pcall(Mi.keep_weapon, c) end
+        if together_on() then
+            local ok, yes, item, from = pcall(Mi.keep_weapon, c)
+            S.kept = S.kept or {}
+            S.kept[c.id] = ok and yes and item and {item = item, from = from} or nil
+        end
     end
     if #got > 0 then drafted_keep(S) end
     S.draft_why = #got < want and 'the squad took only ' .. #got or nil
@@ -688,11 +700,19 @@ local function send_home(S)
             if sq and #sq.orders > 0 then
                 left[id] = sid
             else
-                local ok, r = pcall(Mi.release, id, false, name_of)
+                -- (0.109.1) whoever longs to fight too: he was taken for this one dwarf only
+                local ok, r = pcall(Mi.release, id, false, name_of, nil, nil, true)
                 if not ok or type(r) == 'table' and not r.ok and not r.rejected then left[id] = sid end
             end
         end
-        if left[id] == nil then changed = true end
+        if left[id] == nil then
+            changed = true
+            -- his own axe or pick back where it came from, once he is out of that squad; one of the miners' or
+            -- woodcutters' also when he stays (a new squad's leader): the fort digs with it
+            local k = S.kept and S.kept[id]
+            if k and (k.from == 'work' or not u or dfhack.units.isDead(u) or u.military.squad_id ~= sid) then pcall(Mi.return_weapon, sid, k.item, k.from) end
+            if k then S.kept[id] = nil end
+        end
     end
     S.drafted = left
     if changed then drafted_keep(S) end
