@@ -366,7 +366,18 @@ also refuses the messenger while any DIPLOMACY controller of the fort or its civ
 
 One bit on a job, no rank (df.job.xml). DFHack's `prioritize` only sets it, and its docs warn that too many such jobs leave the
 others lying; it never watches dig and smooth jobs, as that "will overwhelm the DF job scheduler". How DF weighs it is
-in no source we have, nor proven in a run of ours. Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
+in no source we have, nor proven in a run of ours. What orders work (after 0.109.1; read 24 Dec):
+- the board (seen in the refs): `world.jobs.postings`, a heap of applications {applicant, posting, value}; the auction runs
+  at tick 35 of every 100, building updates at 20, new jobs at 99 (timestream.cpp). labormanager.rst: it prefers skilled dwarves.
+- shop jobs (seen on the bench, two runs, 16 takers): only the FIRST job of a shop's `building.jobs` was ever taken, and the
+  nearer shop in 14 of 16. Those runs flagged the third job, so they say nothing of the flag on a first job. Inferred: a shop
+  puts only its first job that is not suspended on the board. `first_place` on the bench tells both, and what was posted.
+- also bound: the shop's `profile` (permitted_workers, min_level, max_level) and the labour details. No source says that a
+  manager order's place in the list weighs once its jobs stand in a shop (untested).
+- hauling, construction, dig, levers: a job each, with no list before it, so the flag may work there; DFHack's `prioritize`,
+  quickfort and buildingplan rest on it ("playtested by the community"). Never measured by us.
+So a flagged shop job is also moved to the front of its list (`lua/ai-shop-first.lua`, `orders_first_place_on`).
+ Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
 (0.109.1) DF clears a tile's smooth mark (`designation.smooth`) once it has made the job (dig.cpp reads the jobs for it), so
 "no mark" is not "not asked for": look at the job on the tile. suspendmanager suspends a building over a SmoothFloor or
 DetailFloor job as over a mark. `flags4.only_do_assigned_jobs` ends only the "everybody does this" details.

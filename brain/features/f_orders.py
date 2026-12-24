@@ -38,7 +38,11 @@ CONFIG = {
     "orders_vital_on": True,        # an order the fort lives by is never held longer than ...
     "orders_vital_days": 7,         # ... this by a refusal or by "done, nothing changed" (order_effect)
     "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
+    "orders_first_place_on": True,  # a "do now" job of a workshop also stands first in its shop's list (lua/ai-shop-first.lua)
+    "orders_first_rivals_on": False,   # ...and, untaken for half a day, other shops' jobs for the same hands are suspended as
+                                    # long: only the bench (first_place) can say whether that is needed
 }
+PLACE = {"place": "orders_first_place_on", "rivals": "orders_first_rivals_on"}      # the report's word -> the setting
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
 LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue")
 NEVER = {"encrust_goods", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
@@ -134,9 +138,12 @@ def first_rule(s, ctx, proposals, notes) -> None:
 def ledger_rule(s, ctx, proposals, notes) -> None:
     """The bridge's ledger of "do now" jobs follows the switch."""
     have, want = _d(s.get("do_now")).get("mode"), ctx.cfg.get("orders_donow_on") is not False
-    if isinstance(have, bool) and have != want:
-        proposals.append(Proposal("donow_mode", {"type": "donow_mode", "on": want},
-                                  "the bridge's count of jobs done before others follows the setting orders_donow_on", 5))
+    d = _d(s.get("do_now"))
+    also = {k: bool(ctx.cfg.get(key, CONFIG[key])) for k, key in PLACE.items() if isinstance(d.get(k), bool)}
+    if isinstance(have, bool) and (have != want or any(d[k] != v for k, v in also.items())):
+        proposals.append(Proposal("donow_mode", {"type": "donow_mode", "on": want, **also},
+                                  "the bridge's count of jobs done before others follows the settings orders_donow_on, "
+                                  + " and ".join(PLACE.values()), 5))
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
