@@ -10,10 +10,10 @@ workshops level). Now the season's hall has the next one:
              can't be built is no choice)
   choose()   planner_building's ladder: the season's hall before the ladder's best and
              before what is only ahead of need; never before a need
-  hold()     (the features' filter stage) the last free place kept for it: other rules'
-             expansion levels wait, a survival or defence level never does and goes first
-  book()     (note_cycle) started or not, and since when a place has stood free: after
-             seasons_place_hold_days the others wait no longer
+  hold()     (the features' filter stage) one free place kept for it: other rules' expansion
+             levels wait, seasons_place_hold_days at most. It isn't proposed at all while a
+             survival or defence level waits for the place
+  book()     (note_cycle) dug out: its wish is met
 
 One hall a season, an ordinary level in one of the fort's own places: no urgent mark, no
 extra place; its one action, once the limit has held it seasons_place_wait cycles, goes
@@ -162,6 +162,8 @@ def cannot(state: dict, memory, cfg: dict | None = None) -> dict:
         traits = _d(_d(s.get("settings")).get("traits"))
     except Exception:  # noqa: BLE001
         return {}
+    if any(k in _d(s.get("_errors")) for k in ("buildings", "locations", "dwarves", "projects")):
+        return {}
     for kind in RAISE:
         try:
             act, why = hall(kind, s, traits, cfg, memory)
@@ -177,8 +179,12 @@ def wish(s: dict, cfg: dict, memory) -> dict | None:
     if not on(cfg) or memory is None:
         return None
     import season
-    sc = season.active(memory, abs_tick(s))
-    return sc if str(sc.get("choice") or "").startswith("raise:") and not sc.get("met") else None
+    now = abs_tick(s)
+    sc = season.active(memory, now)
+    if not str(sc.get("choice") or "").startswith("raise:"):
+        return None
+    met = sc.get("met")
+    return None if met and not (isinstance(met, int) and met > now) else sc      # (met later than now: an older save)
 
 
 def rests(s: dict, cfg: dict, memory) -> str:
@@ -226,35 +232,59 @@ def ahead_only(action: dict | None, s: dict) -> bool:
 
 
 def needed_behind(s: dict, cfg: dict, memory) -> str:
-    """A need the ladder's one answer hides: it names more storage (or rooms ahead) before it
-    looks at tombs or a hospital, so the season must not read "only ahead of need" from it."""
+    """A need the ladder's one answer hides: it names rooms ahead or more storage before it looks
+    at the needs below them, so the season must not read "only ahead of need" from it. The same
+    tests as the ladder's own (planner_building), so nothing is waited for that it wouldn't dig."""
+    import phases
+    from learning import held_levels
     from planner_building_rooms import tombs_short
+    from planner_core import _office_held, care_waiting
     from planner_growth import BASIC_WORKSHOPS
     b, kinds = _d(s.get("buildings")), {p.get("kind") for p in _open(s)}
     levels, shops = _d(player_rules(s)["levels"]), _d(b.get("workshops"))
+    held = {**held_levels(memory, abs_tick(s)), **phases.held_kinds(memory, abs_tick(s))} if memory is not None else {}
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
     if not _d(b.get("zones")).get("DiningHall") and citizens >= cfg["min_dwarves_for_dining"] and "dining" not in kinds:
         return "dining"
     if "workshops" not in kinds and any(not shops.get(w) for w in BASIC_WORKSHOPS):
         return "workshops"
-    if levels.get("tombs", True) and "tombs" not in kinds and tombs_short(s, citizens, cfg, memory) > 0:
+    if levels.get("tombs", True) and not {"tombs"} & (kinds | set(held)) and tombs_short(s, citizens, cfg, memory) > 0:
         return "tombs"
-    if (levels.get("hospital", True) and "hospital" not in kinds and citizens >= cfg["min_dwarves_for_small_hospital"]
-            and not _d(_d(s.get("locations")).get("count")).get("HOSPITAL")):
+    if not b.get("stockpiles") and "storage" not in kinds:
+        return "storage"
+    small = citizens >= cfg["min_dwarves_for_small_hospital"]
+    if (levels.get("hospital", True) and not {"hospital"} & (kinds | set(held))
+            and not _d(_d(s.get("locations")).get("count")).get("HOSPITAL")
+            and (citizens >= cfg["min_dwarves_for_hospital"]
+                 or (small and (_office_held(s, "CHIEF_MEDICAL_DWARF") or care_waiting(s) >= 2)))):
         return "hospital"
     return ""
+
+
+def soldiers_first(s: dict, cfg: dict, memory, cands: list, kind: str):
+    """The ladder's first range for a crossbow squad, or first barracks for soldiers there are:
+    defence, so the season's hall doesn't go ahead of it. (action, reason) or None."""
+    if kind in ("barracks", "archery") or not int(_d(s.get("military")).get("soldiers") or 0):
+        return None
+    return next((c for c in cands if c[0].get("kind") in ("barracks", "archery") and not c[0].get("growth")
+                 and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version")) is None),
+                None)
 
 
 def choose(s: dict, traits: dict, cfg: dict, memory, cands: list, need: dict | None, notes: list):
     """(action, reason) of the season's hall for the place that is free now, or None: the
     ladder goes on as it did. `need` is the level the fort needs, `cands` the ladder's."""
     got = _hall_now(s, traits, cfg, memory)
-    if not got:
+    if not got or wish(s, cfg, memory).get("let_go"):
         return None
     first = need.get("kind") if need is not None and not ahead_only(need, s) else needed_behind(s, cfg, memory)
     if first:
         notes.append(f"the season's {_kind(wish(s, cfg, memory))} waits: the {first} level is needed first")
         return None
+    arms = soldiers_first(s, cfg, memory, cands, _kind(wish(s, cfg, memory)))
+    if arms:
+        notes.append(f"the season's {_kind(wish(s, cfg, memory))} waits: the soldiers' first {arms[0]['kind']} goes first")
+        return arms
     if need is not None:
         notes.append(f"the season's {_kind(wish(s, cfg, memory))} goes ahead of the {need.get('kind')} level, "
                      "which is only ahead of need")
@@ -262,6 +292,7 @@ def choose(s: dict, traits: dict, cfg: dict, memory, cands: list, need: dict | N
     own = next((c for c in cands if (c[0].get("set_piece") or c[0].get("kind")) == _kind(wish(s, cfg, memory))
                 and _refused_wait(memory, Proposal("build", c[0], c[1], 6), abs_tick(s), s.get("bridge_version")) is None), None)
     act, why = own or got
+    s.pop("_character_slot", None)              # (its own hold: hold() below)
     return dict(act), why if own is None else f"{why} (the season's choice)"
 
 
@@ -299,42 +330,45 @@ def hold(s: dict, ctx, proposals: list, notes: list) -> None:
     if free == 0:
         notes.append(f"the next building place that comes free is the season's: {kind}")
         return
-    if free > 1:
-        return
     mine = [p for p in proposals if is_mine(p, s, cfg, memory)]
-    ordinary = [p for p in proposals if _d(p.action).get("type") == "start_project" and p not in mine
-                and not any(_d(p.action).get(k) for k in ("urgent", "need", "mood", "ruler", "crossbows"))
-                and _d(p.action).get("kind") not in ("farms", "were_cells")]       # (places of their own)
-    if not mine and any(p.rule == "build" for p in ordinary):
-        return                                  # the fort's own need has this place (choose said so)
-    first = [p for p in ordinary if not _waits(p, s)]
-    if first and mine:                       # it goes after them, whatever their priority: they may take the place
-        for p in mine:
-            p.priority = max([p.priority] + [q.priority for q in first])
-        proposals[:] = [p for p in proposals if p not in mine] + mine
-        notes.append(f"the season's {kind} goes after what is needed: "
-                     + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in first})))
+    if not mine or sc.get("let_go"):            # not on offer (a need, a digging backlog): nobody waits for it
+        sc.pop("free_since", None)
+        return
+    others = [p for p in proposals if _d(p.action).get("type") == "start_project" and p not in mine
+              and not any(_d(p.action).get(k) for k in ("need", "mood", "ruler", "crossbows"))
+              and _d(p.action).get("kind") not in ("farms", "were_cells")]         # (places of their own)
+    needs = [p for p in others if not _waits(p, s) and _refused_wait(memory, p, abs_tick(s), s.get("bridge_version")) is None]
+    twin = [p for p in others if p.action.get("kind") == mine[0].action.get("kind")]
+    if len(needs) >= free or twin:              # survival and defence first: whatever slot or cooldown they still wait for
+        proposals[:] = [p for p in proposals if p not in mine]
+        sc.pop("free_since", None)
+        notes.append(f"the season's {kind} waits for what is needed first: "
+                     + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in needs + twin})))
+        return
     since = sc.get("free_since")
-    if isinstance(since, int) and abs_tick(s) - since > cfg["seasons_place_hold_days"] * TICKS_PER_DAY:
+    if not isinstance(since, int) or since > abs_tick(s):
+        since = sc["free_since"] = abs_tick(s)
+    if abs_tick(s) - since > cfg["seasons_place_hold_days"] * TICKS_PER_DAY:
+        sc["let_go"] = True                     # this season's wish goes: the ladder and the others as ever
         notes.append(f"the season's {kind} has not begun in {cfg['seasons_place_hold_days']} days with a place free: "
                      "the others wait no longer")
         return
-    ordinary = [p for p in ordinary if p not in first]
-    if ordinary:
-        proposals[:] = [p for p in proposals if p not in ordinary]
+    late = sorted((p for p in others if _waits(p, s)), key=lambda p: p.priority)[free - len(needs) - 1:]
+    if late:
+        proposals[:] = [p for p in proposals if p not in late]
         notes.append(f"the last building place is the season's ({kind}): "
-                     + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in ordinary})) + " wait")
+                     + ", ".join(sorted({f"{p.action.get('kind')} ({p.rule})" for p in late})) + " wait")
 
 
 def book(s: dict, memory, cfg: dict) -> None:
-    """note_cycle: the season's hall under way (its wish is met), and since when a place is free."""
+    """note_cycle: the season's wish is met once its hall is dug out (a dig given up is no hall).
+    A great hall reads as any dining level: the plan's own place, filled, ends that wish (hall())."""
     sc = wish(s, cfg, memory)
     if not sc or "projects" in _d(s.get("_errors")) or not isinstance(_d(s.get("projects")).get("open"), list):
         return
-    if _under_way(_kind(sc), _open(s)):
+    kind = _kind(sc)
+    if kind != "great hall" and _under_way(kind, [p for p in _open(s) if p.get("phase") != "dig"]):
         sc["met"] = abs_tick(s)
         sc.pop("free_since", None)
     elif not free_places(s) or rests(s, cfg, memory):
         sc.pop("free_since", None)
-    elif not isinstance(sc.get("free_since"), int) or sc["free_since"] > abs_tick(s):
-        sc["free_since"] = abs_tick(s)
