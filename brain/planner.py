@@ -124,6 +124,7 @@ from planner_holdfast import (_destroyer_gate_rule, _intruder_guard_rule,  # noq
                               _kill_hold_filter, _squad_matchup_filter, note_holdfast, note_holdfast_cycle)
 from planner_army import (_army_gear_rule, _quiver_rule, _bolts_rule, _flask_rule,  # noqa: E402  (0.105.0, round 2)
                           _shelter_squads_rule, _gate_cut_rule)
+from planner_military_few import bare_rule
 from planner_select import (SHOPS_RETRY_DAYS, SHOPS_RETRY_MAX, SQUAD_ORDER_KEYS, SQUAD_WHOLE,  # noqa: E402,F401  (r7 d2)
                             ordered_squads, _is_kill, squad_claim, free_squad_for, select)
 from planner_record import record, RECORD_STEPS, ACTION_LOG_MAX  # noqa: E402,F401  (r7 d2)
@@ -677,6 +678,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
         _guard(_bolts_rule, s, memory, cfg, proposals, notes)
         _guard(_flask_rule, s, memory, cfg, proposals, notes)     # (0.105.26)
         _guard(_shelter_squads_rule, s, memory, cfg, proposals, notes)
+        _guard(bare_rule, s, memory, cfg, proposals, notes)       # (0.109 clash) unarmed squads in under any alarm
         # (0.105.40b) a fire breather: no melee squad at it, crossbows from inside only
         _guard(_fire_breather_rule, s, memory, cfg, proposals, notes)
         # (item5) ballistae, the archers' fortifications and posts, the caravan guarded,

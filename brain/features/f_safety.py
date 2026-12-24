@@ -211,6 +211,52 @@ HUNT_WORDS = {"seen": "read as berserk just now, read again within ticks before 
               "loose": "no soldier can go yet"}
 
 
+HUNT_ORDERS = {"squad_orders", "squad_station", "shelter_squads", "guard_gate", "archer_post", "hunt_recall", "hospital_guard",
+               "hunt_send"}
+
+
+def keep_hunters(s: dict, proposals: list, notes: list) -> None:
+    """(0.109 clash) The squads the game's own look has at a berserk dwarf now stay at him: with an enemy in
+    reach the brain called them to the shelter or the choke each cycle, the look sent them out again
+    within 25 ticks, and nobody got to him. An order that names others too gets him added; a parched
+    squad's leave to drink goes. It ends by itself: a dwarf dead, calm, shut in or out of every squad's
+    reach is not "hunted" there any more, and the other rules have the squads back."""
+    ids, mine = killable_ids(s), {}
+    for i, r in hunted_rows(s).items():
+        if i in ids and r.get("state") == "hunted":
+            for q in _l(r.get("squads")):
+                mine.setdefault(q, []).append(i)
+    if not mine:
+        return
+    dry = {q.get("id") for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and int(q.get("parched") or 0) > 0}
+    keep, off = [], 0
+    for p in proposals:
+        a = _d(p.action)
+        one = a.get("squad_id")
+        if a.get("type") not in HUNT_ORDERS:
+            pass
+        elif one in mine:
+            if a["type"] == "squad_orders" and _l(a.get("kill")):
+                p.action = dict(a, kill=list(dict.fromkeys(mine[one] + a["kill"]))[:50])
+            elif not (a.get("clear") and one in dry):
+                off += 1
+                continue
+        else:
+            for k in ("squads", "squad_ids"):
+                if isinstance(a.get(k), list) and set(mine) & set(a[k]):
+                    off += 1
+                    p.action = a = dict(a, **{k: [q for q in a[k] if q not in mine]})
+                    if not a[k]:
+                        break
+            else:
+                keep.append(p)
+            continue
+        keep.append(p)
+    proposals[:] = keep
+    if off:
+        notes.append(f"{len(mine)} squad(s) at a berserk dwarf are left at him: the shelter, the posts and the gate have them after")
+
+
 def hunt_step(s: dict, proposals: list, notes: list) -> None:
     """(0.109) The berserk to be killed: said, in no cell, and nobody fighting them taken out
     of the fight (fix/loyaltycascade takes the defenders out too)."""
@@ -255,6 +301,7 @@ def spare_rule(s, ctx, proposals, notes) -> None:
     memory = getattr(ctx, "memory", None)
     spare(s, memory, proposals)
     if kill_on():
+        keep_hunters(s, proposals, notes)
         return hunt_step(s, proposals, notes)
     rows = berserk_rows(s)
     if not rows:

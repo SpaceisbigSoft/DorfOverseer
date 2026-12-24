@@ -228,7 +228,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (0.107 x3) one or two armed: the fight inside, or the choke (planner_military_few)
         from planner_military_few import few_rule, guards_in
         guards_in(s, cfg, able, [i for i in targets if i in inside_], threats, recalled, proposals)
-        if not able and not few_rule(s, cfg, squads, targets, threats, inside_, proposals, notes):
+        if not able and not few_rule(s, cfg, squads, targets, threats, inside_, proposals, notes, memory):
             # (0.105.35) said, not asked: the alarm and the gates keep the dwarves
             # in meanwhile, and the squads are filled and armed by the rules below
             notes.append(f"{len(targets)} enemies can reach the dwarves and no squad has "

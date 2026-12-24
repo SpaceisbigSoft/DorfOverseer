@@ -502,7 +502,8 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
         # walk to the shelter, else the barracks; never in the civilians' shelter
         if plan_ready(s):
             spot = squad_station_spot(s, cfg, proposals)
-            ready = [q for q in squads if (q.get("members") or 0) > 0
+            from planner_military_few import is_bare      # (0.109 clash) one with no weapon shelters: bare_in's
+            ready = [q for q in squads if (q.get("members") or 0) > 0 and not is_bare(q, cfg)
                      and str(q["id"]) not in rest and not int(q.get("parched") or 0)
                      and not (q.get("orders") or 0) > int(q.get("ai_orders") or 0)]
             if spot:
@@ -523,7 +524,7 @@ def _shelter_squads_rule(s: dict, memory, cfg: dict, proposals: list, notes: lis
                 return
             notes.append("the dwarves hide from a great danger: no choke between it and the shelter and no "
                          "barracks away from it, so the squads keep their routine (never in the civilians' shelter)")
-            for q in [q for q in inside if not q.get("stationed") and q not in long_in
+            for q in [q for q in inside if not q.get("stationed") and q not in long_in and not is_bare(q, cfg)
                       and not int(q.get("parched") or 0)]:
                 proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
                                           f"{q.get('name') or 'the squad'} leaves the civilians' shelter: a beast "

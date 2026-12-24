@@ -698,6 +698,15 @@ end
 -- same for two of them. On record, and taken off as soon as nothing is left to dig.
 MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
 
+-- (0.109 clash) The mark by itself changes nothing: a dwarf's labours are worked out from it only
+-- when the game does that (DFHack's own autolabor calls this after each change of the mark). Left
+-- out, the kept miners hauled on, or, once another rule had worked them out, came back without
+-- the work everybody does.
+local function mark_miner(u, on)
+    u.flags4.only_do_assigned_jobs = on
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+end
+
 local function miner_fit(u)
     local ok, yes = pcall(function()
         return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
@@ -720,10 +729,20 @@ function miners_on(want, till)
         till = math.max(till, tonumber(rec.till) or 0)
         if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
     else till = rec.till end
+    -- (0.109 clash) one drafted, hurt, cursed or no miner any more is let go here: marked, he does no other work
+    local keep, gone = {}, {}
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
-        have[id] = true
-        if u and miner_fit(u) and u.flags4.only_do_assigned_jobs then n = n + 1 end
+        if u and miner_fit(u) then
+            have[id] = true
+            table.insert(keep, id)
+            if u.flags4.only_do_assigned_jobs then n = n + 1 end
+        elseif u then table.insert(gone, u) end
+    end
+    if #keep < #ids then
+        for _, u in ipairs(gone) do mark_miner(u, false) end
+        ids = keep
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end
     end
     for _, u in ipairs(Ut.citizens(false, true)) do
         if n >= want then break end
@@ -733,7 +752,7 @@ function miners_on(want, till)
             else
                 if not have[u.id] then table.insert(ids, u.id) end
                 if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
-                u.flags4.only_do_assigned_jobs = true
+                mark_miner(u, true)
                 have[u.id], n = true, n + 1
             end
         end
@@ -758,7 +777,7 @@ function miners_back(all)
     end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
-        if u then u.flags4.only_do_assigned_jobs = false end
+        if u then mark_miner(u, false) end
     end
     Ut.site_put(MINERS_KEY, {ids = {}})
 end

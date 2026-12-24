@@ -82,7 +82,7 @@ def _():
     assert marks() == [3, 4], marks()              # (old code: none)
     w.G.cit[3].military.squad_id = 7               # drafted: another in his place
     w.run(STAGED + 800)
-    assert marks() == [3, 4, 5]
+    assert marks() == [4, 5], marks()              # (clash: the drafted one let go)
     w.x("G.halted = true")                         # the AI halted: everybody as before
     w.run(STAGED + 1200)
     assert marks() == []
