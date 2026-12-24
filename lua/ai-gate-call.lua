@@ -213,16 +213,6 @@ end
 -- Jobs a soldier is left at (ai-feat-arrivals KEEP_JOBS).
 local KEEP = {'Rest', 'Sleep', 'Wounded', 'Patient', 'Water', 'Food', 'Strange', 'Lever', 'Drink', 'Eat'}
 
--- The job taken off a dwarf: true when he has none left. DFHack's removeWorker is for a
--- building's own job (Job.cpp: false without a holder building, false for a special one), so
--- fishing, hauling, gathering and felling went on; those are cancelled whole, and DF makes
--- them again from the mark, the item or the zone.
-function drop_job(u)
-    if u.job.current_job then pcall(dfhack.job.removeWorker, u.job.current_job, 0) end
-    if u.job.current_job then pcall(dfhack.job.removeJob, u.job.current_job) end
-    return not u.job.current_job
-end
-
 function send_home(squads)
     local n = 0
     if not on() then return n end
@@ -236,7 +226,7 @@ function send_home(squads)
             if not job or u.mood >= 0 then return end
             local name = tostring(df.job_type[job.job_type])
             for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return end end
-            if drop_job(u) then n = n + 1 end
+            if U.drop_job(u) then n = n + 1 end
         end)
     end
     return n

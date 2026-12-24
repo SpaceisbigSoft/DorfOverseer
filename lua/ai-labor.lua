@@ -535,8 +535,8 @@ function miners_now(limit)
             if j then r.job = tostring(df.job_type[j.job_type]) end
             local ok = pcall(function()
                 for _, it in ipairs(u.inventory) do
-                    local d = it.item.subtype
-                    local oks, s = pcall(function() return d.skill_melee end)
+                    -- (inside the pcall: a boulder or a flask has no subtype, and reading it throws)
+                    local oks, s = pcall(function() return it.item.subtype.skill_melee end)
                     if oks and s ~= nil and s == sk then r.pick = true end
                 end
             end)

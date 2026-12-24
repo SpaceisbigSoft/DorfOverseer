@@ -240,6 +240,11 @@ W.G = M
 mods['ai-near-gates'] = load_mod(nsrc, 'ai-near-gates')
 W.N = mods['ai-near-gates']
 mods['ai-util'] = mods['ai-util'] or {}
+mods['ai-util'].drop_job = function(u)              -- (the real one: test_109_fields2)
+  local j = u.job.current_job
+  if not j then return false end
+  return env.dfhack.job.removeWorker(j, 0) or env.dfhack.job.removeJob(j)
+end
 mods['ai-gate-call'] = load_mod(csrc, 'ai-gate-call')
 W.F = load_mod(src, 'ai-feat-arrivals')
 function W.reload() W.F = load_mod(src, 'ai-feat-arrivals'); W.F.FEATURE.on_load() end
