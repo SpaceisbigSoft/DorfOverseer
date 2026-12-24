@@ -1,5 +1,5 @@
 """A wanted job stands first in its workshop's list (lua/ai-shop-first.lua, through ai-feat-donow), other shops' jobs give
-way for a bounded time (off until the bench says so), and the bench's `first_place` that tells whether either helps.
+way for a bounded time (off until the bench says so), and the bench's `shop_front` that tells whether either helps.
 
     python tests/test_first_place.py
 """
@@ -228,7 +228,7 @@ def arms(**took):
     return {"done": True, "rounds": [{"arm": k, "took": t, "posted": {"near 1": True}} for k, ts in took.items() for t in ts]}
 
 
-@test("first_place: which arm is enough; none is a fail; a job taken first where it stands, or too few rounds, tells nothing")
+@test("shop_front: which arm is enough; none is a fail; a job taken first where it stands, or too few rounds, tells nothing")
 def _():
     x, n = ["far 3"] * 4, ["near 1"] * 4
     for f, want, word in ((arms(plain=n, place=x, place_flag=x, rivals=x), "pass", "list is enough"),
@@ -238,7 +238,7 @@ def _():
                           (arms(plain=n, place=n, place_flag=n, rivals=x[:2] + n[:2]), "void", "unclear"),
                           (arms(plain=x, place=x, place_flag=x, rivals=x), "void", "where it stands"),
                           (arms(plain=n, place=x[:2], place_flag=x, rivals=x), "void", "too few")):
-        got, why, _tr = judged("first_place", f)
+        got, why, _tr = judged("shop_front", f)
         assert got == want and word in why[0], (want, got, why)
 
 
@@ -268,7 +268,7 @@ end
 """
 
 
-@lua_test("Lua first_place: sixteen rounds, four of each arm; where the flag counts for the first job that is said, else that the rival must rest")
+@lua_test("Lua shop_front: sixteen rounds, four of each arm; where the flag counts for the first job that is said, else that the rival must rest")
 def _():
     for how, word in (("flag", "flag counts"), ("way", "must be suspended")):
         ask, w, lua = world()
@@ -278,7 +278,7 @@ def _():
         f = played(ask, w, "do_now", {"rounds": 4, "arms": "place"}, looks=80)
         assert f["done"] is True and f.get("error") is None, f
         assert [r["arm"] for r in f["rounds"]] == ["plain", "place", "place_flag", "rivals"] * 4, f["rounds"]
-        got, why, _tr = judged("first_place", f)
+        got, why, _tr = judged("shop_front", f)
         assert got == "pass" and word in why[0], (how, got, why)
         plain, place = f["rounds"][0]["posted"], f["rounds"][1]["posted"]
         assert set(plain) == {"near 1", "far 1"} and set(place) == {"near 1", "far 3"}, (plain, place)

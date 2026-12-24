@@ -40,7 +40,7 @@ CONFIG = {
     "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
     "orders_first_place_on": True,  # a "do now" job of a workshop also stands first in its shop's list (lua/ai-shop-first.lua)
     "orders_first_rivals_on": False,   # ...and, untaken for half a day, other shops' jobs for the same hands are suspended as
-                                    # long: only the bench (first_place) can say whether that is needed
+                                    # long: only the bench (shop_front) can say whether that is needed
 }
 PLACE = {"place": "orders_first_place_on", "rivals": "orders_first_rivals_on"}      # the report's word -> the setting
 MARK_DAYS = 14                      # a hurried job counts against the most for so long

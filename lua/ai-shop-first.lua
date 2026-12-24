@@ -4,7 +4,7 @@
 -- 100, the job auction at 35). A shop's jobs stand in building.jobs; the bench of 24 Dec, two shops of three jobs, saw
 -- 16 takers in 16 rounds go to the FIRST job of a shop, never the second or third. So a job behind others is most
 -- likely not on the board at all, and "do now" (a flag on the job) has nothing to act on: that run flagged a third job.
--- Whether the flag then counts for a job that IS first, the bench's `first_place` tells.
+-- Whether the flag then counts for a job that IS first, the bench's `shop_front` tells.
 --
 --   front(jobs)              each job (the most pressing first) before the others waiting in its shop; those a dwarf
 --                            is at stay where they are. How many were moved. Nothing is made, freed or suspended.

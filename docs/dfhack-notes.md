@@ -371,7 +371,7 @@ in no source we have, nor proven in a run of ours. What orders work (after 0.109
   at tick 35 of every 100, building updates at 20, new jobs at 99 (timestream.cpp). labormanager.rst: it prefers skilled dwarves.
 - shop jobs (seen on the bench, two runs, 16 takers): only the FIRST job of a shop's `building.jobs` was ever taken, and the
   nearer shop in 14 of 16. Those runs flagged the third job, so they say nothing of the flag on a first job. Inferred: a shop
-  puts only its first job that is not suspended on the board. `first_place` on the bench tells both, and what was posted.
+  puts only its first job that is not suspended on the board. `shop_front` on the bench tells both, and what was posted.
 - also bound: the shop's `profile` (permitted_workers, min_level, max_level) and the labour details. No source says that a
   manager order's place in the list weighs once its jobs stand in a shop (untested).
 - hauling, construction, dig, levers: a job each, with no list before it, so the flag may work there; DFHack's `prioritize`,
