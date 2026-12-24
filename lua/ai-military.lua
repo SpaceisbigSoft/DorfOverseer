@@ -554,6 +554,20 @@ local function soldier_facts(u, pos)
     return f
 end
 
+-- (0.109.1, ai-berserk) one dwarf's power, soldier or not, by the weapon ON him (`weapon`: 'weapon', 'pick'
+-- or nil): one only given does not count, a miner's pick does, with his mining for its skill.
+function fighter_power(u, weapon)
+    local f = soldier_facts(u, nil)
+    f.has_weapon = weapon ~= nil
+    if weapon == 'pick' then
+        f.ranged = nil
+        local ok, v = pcall(dfhack.units.getNominalSkill, u, df.job_skill.MINING, true)
+        if ok and v then f.skill = math.max(f.skill, v) end
+    end
+    local m, r = soldier_power(f)
+    return m + r
+end
+
 local function r1(x) return math.floor(x * 10 + 0.5) / 10 end
 
 function squad_power(sq)
@@ -770,6 +784,7 @@ for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_we
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out
                        'split_bolts',   -- (item2) a combat-only reserve
                        'month_dressed', 'keep_axes', 'axes_owed', 'kept_axe_ids', 'release_axe',   -- (106 gear)
+                       'keep_weapon',   -- (0.109.1)
                        'ranged_report'}) do   -- (0.105.151 item14) where each ranged place's crossbow and quiver are
     _ENV[name] = function(...) return gear()[name](...) end
 end

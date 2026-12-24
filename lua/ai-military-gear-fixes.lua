@@ -145,6 +145,46 @@ function release_axe(dry_run, cuts, from)
     return {ok = true, item = best.id, squad_id = best.sid, was_held = best.held}
 end
 
+-- (0.109.1, ai-berserk) One just drafted keeps the axe or pick on him: put on his place's weapon entry
+-- as assign_weapons puts one, so that DF does not have him lay it down and fetch the squad's (the bench,
+-- 24 Dec: two drafted with an axe and a pick, none armed 500 ticks after). Not seen in a game yet: that
+-- DF leaves a pick given so in his hands.
+function keep_weapon(u)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(u.military.squad_id)
+    local pos = sq and sq.positions[u.military.squad_position]
+    if not pos then return false, 'no place' end
+    local held
+    for _, inv in ipairs(u.inventory) do
+        local how = inv_mode_name(inv.mode)
+        if inv.item:getType() == df.item_type.WEAPON and (how == 'Weapon' or how == 'Strapped') then
+            local def = weapon_def(inv.item)
+            if not tostring(def and def.id):find('_TRAINING', 1, true) then held = held or inv.item end
+        end
+    end
+    if not held then return false, 'no weapon' end
+    local spec
+    for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+        if sp.item_type == df.item_type.WEAPON and (sp.item_subtype == -1 or sp.item_subtype == held:getSubtype()) then spec = spec or sp end
+    end
+    if not spec then return false, 'no entry for it' end
+    if #spec.assigned == 1 and spec.assigned[0] == held.id then return true end
+    for i = #spec.assigned - 1, 0, -1 do                 -- what the entry had is free again
+        local id = spec.assigned[i]
+        spec.assigned:erase(i)
+        vec_remove(pos.equipment.assigned_items, id)
+        vec_remove(eq.items_assigned.WEAPON, id)
+        vec_add(eq.items_unassigned.WEAPON, id)
+        AW_LEDGER[id] = nil
+    end
+    spec.assigned:insert('#', held.id)
+    vec_add(pos.equipment.assigned_items, held.id)
+    vec_remove(eq.items_unassigned.WEAPON, held.id)
+    pcall(function() vec_remove(eq.work_weapons, held.id) end)
+    vec_add(eq.items_assigned.WEAPON, held.id)
+    return true
+end
+
 local function loosen_material(dry_run)
     local fort = U.fort_entity()
     local eq = equipment_lists()

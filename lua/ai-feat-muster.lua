@@ -227,7 +227,8 @@ local function plan_stays(sq, at)
         local u = occupant(pos)
         -- a soldier with an order of his own already (the player's): left to it
         -- (0.109) at.go {unit id = true}: sent as they are (ai-berserk: a miner with his pick)
-        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and not soldier_state(u).ready then
+        -- (0.109.1) at.rest: the armed not named stay as well (they would reach him one by one)
+        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and (at.rest or not soldier_state(u).ready) then
             local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
             if not spot then
                 local x, y, z = dfhack.units.getPosition(u)
@@ -293,14 +294,14 @@ function stays_for(sq, id, at)
     return {n = #rows, put = put}
 end
 
--- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: his
--- weapon fetched since, or named in go {unit id = true}?
+-- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: named in
+-- go {unit id = true}; without go, his weapon fetched since?
 function ready_now(id, go)
     local sq, mark = df.squad.find(id), U.site_get(STAY_KEY, {})[tostring(id)]
     for _, r in ipairs(sq and mark and mark.rows or {}) do
         local pos = place(sq, r.i)
         local u = pos and occupant(pos)
-        if u and u.id == r.unit and (go and go[u.id] or soldier_state(u).ready) then return true end
+        if u and u.id == r.unit and (go and go[u.id] or not go and soldier_state(u).ready) then return true end
     end
     return false
 end

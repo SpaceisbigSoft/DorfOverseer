@@ -281,6 +281,7 @@ def _():
     w = World()
     w.squad(MIL)
     w.W.units[POT].inventory = w.lua.table_from({})
+    w.W.units[16787].inventory = w.lua.table_from({})      # (0.109.1: the miner would be drafted to go with him)
     w.move(16964, 60, 149, 167)
     w.mad()
     w.W.look(3)

@@ -492,6 +492,7 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 
 ## 0.109: a berserk dwarf (bench 23 Dec 22:51)
 - **Who goes.** state.json `insane_spared.berserk.rows[]`: `armed` counts weapons on the soldiers (in hand or strapped), `going` those sent, `his` his own weapon, `bare` true when empty hands go along. `log`: seen, alarm, `arm`, drafted, sent, dead, each with its tick.
+- **Together (0.109.1).** `state` `gathering` (with `shut` true: behind his locked door), `why` their strength against his; `log`: `gather` (the spot), `sent`, `back` (called back: weapons lost or too few), and `men` every 100 ticks: each soldier's id, weapon, place, `sent`, `own order`. From two `men` lines: does one marked `own order` stay while the squad's kill order stands (his own order wins), and do the drafted still have their axe or pick 100 ticks after `drafted`? Off: `safety_berserk_together_on`.
 - **Record**: whether soldiers with a weapon assigned fetch it (job PickupEquipment) after an `arm` line, and whether a drafted miner keeps his pick.
 - **The bench's JSON**: `hunt` (that log, in ticks after the staging), `deaths[].day` by DF's own time, `deaths_after` (dead between the verdict and the end).
 

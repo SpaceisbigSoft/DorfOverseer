@@ -208,6 +208,7 @@ def cell_berserk(s: dict, memory, proposals: list, now_s: float | None = None) -
 
 HUNT_WORDS = {"seen": "read as berserk just now, read again within ticks before any order", "hunted": "the soldiers are at them",
               "shut": "shut in behind the doors of the room they stand in until a squad can go",
+              "gathering": "the soldiers gather out of their reach, to go together",
               "loose": "no soldier can go yet"}
 
 
@@ -223,11 +224,16 @@ def keep_hunters(s: dict, proposals: list, notes: list) -> None:
     reach is not "hunted" there any more, and the other rules have the squads back."""
     if not on("safety_hunters_on"):
         return
-    ids, mine = killable_ids(s), {}
+    ids, mine, waiting = killable_ids(s), {}, set()
+    n = _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves")
+    others = _int(n) and n > 0
     for i, r in hunted_rows(s).items():
-        if i in ids and r.get("state") == "hunted":
+        # (0.109.1) gathering while he is shut in: another enemy in reach has the squads first
+        if i in ids and (r.get("state") == "hunted" or r.get("state") == "gathering" and not (r.get("shut") and others)):
             for q in _l(r.get("squads")):
                 mine.setdefault(q, []).append(i)
+                if r["state"] != "hunted":        # (0.109.1) gathering: another enemy may have them, he is not put on that order yet
+                    waiting.add(i)
     sec = _d(s.get("insane_spared"))
     if ids and not (sec.get("watching") is True and _d(sec.get("berserk")).get("on") is True):
         # (that look not running: the military rules sent them, and sheltered them the cycle after)
@@ -246,7 +252,7 @@ def keep_hunters(s: dict, proposals: list, notes: list) -> None:
             pass
         elif one in mine:
             if a["type"] == "squad_orders" and _l(a.get("kill")):
-                p.action = dict(a, kill=list(dict.fromkeys(mine[one] + a["kill"]))[:50])
+                p.action = dict(a, kill=list(dict.fromkeys([i for i in mine[one] if i not in waiting] + a["kill"]))[:50])
             elif not (a.get("clear") and one in dry):
                 off += 1
                 continue
@@ -290,7 +296,9 @@ def hunt_step(s: dict, proposals: list, notes: list) -> None:
     for i in sorted(ids)[:5]:
         r = _d(game.get(i))
         does = HUNT_WORDS.get(r.get("state"), "the squads are sent by the military rules") if r else "the squads are sent by the military rules"
-        if r.get("squads"):
+        if r.get("squads") and r.get("state") != "hunted":
+            does += f" ({r.get('going')} armed, squad {', '.join(str(q) for q in r['squads'])}; {r.get('why')})"
+        elif r.get("squads"):
             does += f" ({r.get('going')} {'going, not all with a weapon' if r.get('bare') else 'armed'}, squad {', '.join(str(q) for q in r['squads'])})"
         why = f" ({r['why']})" if r.get("why") and not r.get("squads") else ""
         notes.append(f"{names.get(i) or 'a dwarf'} has gone berserk and is to be killed (the owner's word, 23 Dec; no other "
@@ -375,10 +383,12 @@ def hold_rule(s, ctx, proposals, notes) -> None:
     have, cfg = _d(s.get("insane_spared")).get("mad_on"), _d(getattr(ctx, "cfg", None))
     kill = bool(cfg.get("safety_on", True) and cfg.get("safety_berserk_kill", True))
     want = bool(cfg.get("safety_on", True) and cfg.get("safety_hold_on", False) and not kill)
-    told = _d(_d(s.get("insane_spared")).get("berserk")).get("on")
-    if isinstance(told, bool) and told != kill:
+    row = _d(_d(s.get("insane_spared")).get("berserk"))
+    told, one, together = row.get("on"), row.get("together"), bool(cfg.get("safety_berserk_together_on", True))
+    apart = isinstance(one, bool) and one != together
+    if isinstance(told, bool) and (told != kill or apart):
         from planner_core import Proposal
-        proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill},
+        proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill, **({"together": together} if apart else {})},
                                   "one of the fort's own gone berserk is " + ("killed by the soldiers" if kill else "spared")
                                   + ", as the setting has it", 1))
     # (here, not in f_mood_guard: a feature switched off has no rule to say so with)

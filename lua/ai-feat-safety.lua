@@ -162,10 +162,14 @@ function report()
             mad = S.mad, mad_on = S.mad_go == true, berserk = berserk_report()}
 end
 
--- berserk_kill{on}: one of the fort's own gone berserk killed by the soldiers, or spared as before
+-- berserk_kill{on, together}: one of the fort's own gone berserk killed by the soldiers, or spared as before;
+-- (0.109.1) together: they gather first and go at one time, or each squad as soon as it can
 function act_kill(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_kill needs on = true or false'} end
-    if a.dry_run ~= true then reqscript('ai-berserk').set(a.on) end
+    if a.dry_run ~= true then
+        reqscript('ai-berserk').set(a.on)
+        if type(a.together) == 'boolean' then reqscript('ai-berserk').set_together(a.together) end
+    end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
