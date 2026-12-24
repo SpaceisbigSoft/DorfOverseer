@@ -1,0 +1,458 @@
+"""Keep subscription calls and their filesystem work off the fort's update loop."""
+
+from __future__ import annotations
+
+import ctypes
+import errno
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import threading
+import time
+import uuid
+from collections import OrderedDict
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+    from ctypes import wintypes
+else:
+    import fcntl
+
+
+_SCRIPT = Path(__file__).resolve()
+_QUEUE = _SCRIPT.parents[1] / "logs" / "ruler-queue"
+_DEFAULT_TIMEOUT = 180
+_MAX_WIRE = 1024 * 1024
+_TICKET = re.compile(r"[0-9a-f]{32}")
+_CREDENTIALS = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AUTH_TOKEN"}
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_LOCK = threading.Lock()
+_RESULTS: OrderedDict[str, dict] = OrderedDict()
+
+
+@dataclass
+class _Call:
+    deadline: float
+    stop: threading.Event = field(default_factory=threading.Event)
+    cancelled: bool = False
+
+
+_LIVE: dict[str, _Call] = {}
+
+
+def _error(reason: str, limit: bool = False) -> dict:
+    return {"text": "", "used": 0, "error": reason, "limit": limit}
+
+
+def _complete(ticket: str, call: _Call, result: dict) -> None:
+    with _LOCK:
+        if call.cancelled:
+            result = _error("killed")
+        elif time.monotonic() >= call.deadline:
+            result = _error("timeout")
+        _LIVE.pop(ticket, None)
+        _RESULTS[ticket] = result
+        # The game can discard a ticket when it cancels a turn.
+        if len(_RESULTS) > 128:
+            _RESULTS.popitem(last=False)
+
+
+def start(kind, front, message, model, cfg, *, command=None) -> str:
+    """Return a ticket before starting the watchdog or touching the queue."""
+    began = time.monotonic()
+    cfg = cfg if type(cfg) is dict else {}
+    timeout = cfg.get("ruler_call_s")
+    if type(timeout) not in (int, float) or not 0 < timeout <= threading.TIMEOUT_MAX:
+        timeout = _DEFAULT_TIMEOUT
+    queue = cfg.get("ruler_call_dir")
+    if not isinstance(queue, (str, Path)) or queue == "":
+        queue = _QUEUE
+    if type(model) is not str or not model:
+        model = cfg.get("strategist_model")
+    if type(model) is not str or not model:
+        model = "haiku"
+
+    ticket = uuid.uuid4().hex
+    call = _Call(began + timeout)
+    if cfg.get("strategist_backend") == "api":
+        _complete(ticket, call, _error("api backend refused"))
+        return ticket
+    if type(kind) is not str or kind not in ("council", "founding"):
+        _complete(ticket, call, _error("invalid request"))
+        return ticket
+    if type(front) is not str or type(message) is not str:
+        _complete(ticket, call, _error("invalid request"))
+        return ticket
+
+    request = {"kind": kind, "front": front, "message": message, "model": model}
+    with _LOCK:
+        _LIVE[ticket] = call
+    try:
+        threading.Thread(target=_run, args=(ticket, call, request, queue, command), daemon=True).start()
+    except RuntimeError:
+        _complete(ticket, call, _error("could not start call"))
+    return ticket
+
+
+def poll(ticket) -> dict | None:
+    """Take a terminal result once, without consulting a process or the queue."""
+    if type(ticket) is not str or _TICKET.fullmatch(ticket) is None:
+        return None
+    with _LOCK:
+        if ticket in _LIVE:
+            return None
+        result = _RESULTS.pop(ticket, None)
+    return result if result is not None else _error("unknown ticket")
+
+
+def kill(ticket) -> None:
+    """Ask the watchdog to stop, leaving termination and reaping off the game thread."""
+    if type(ticket) is not str or _TICKET.fullmatch(ticket) is None:
+        return
+    with _LOCK:
+        call = _LIVE.get(ticket)
+        if call is not None:
+            if time.monotonic() < call.deadline:
+                call.cancelled = True
+            call.stop.set()
+
+
+def orphans(dir) -> None:
+    """Schedule a sweep of abandoned calls while other forts can keep calling."""
+    if not isinstance(dir, (str, Path)) or dir == "":
+        return
+    try:
+        threading.Thread(target=_sweep, args=(dir,), daemon=True).start()
+    except RuntimeError:
+        return
+
+
+def _env() -> dict:
+    return {key: value for key, value in os.environ.copy().items() if key.upper() not in _CREDENTIALS}
+
+
+def _pack(value: dict) -> bytes:
+    data = json.dumps(value, separators=(",", ":")).encode("ascii")
+    if len(data) > _MAX_WIRE:
+        raise ValueError("queue message too large")
+    return data
+
+
+def _unpack(data: bytes) -> dict:
+    if len(data) > _MAX_WIRE:
+        raise ValueError("queue message too large")
+    value = json.loads(data.decode("utf-8"))
+    if type(value) is not dict:
+        raise ValueError("expected a queue object")
+    return value
+
+
+def _reply(value: dict) -> dict:
+    text, used, error, limit = (value.get(key) for key in ("text", "used", "error", "limit"))
+    if type(text) is not str or (error is not None and type(error) is not str) or type(limit) is not bool:
+        raise ValueError("invalid reply")
+    if "error" not in value:
+        raise ValueError("missing error field")
+    # Zero makes the purse charge its reservation if the usage is missing or unusable.
+    if type(used) is not int or used < 0:
+        used = 0
+    return {"text": text, "used": used, "error": error, "limit": limit}
+
+
+def _send(stream, payload: bytes, call: _Call) -> None:
+    """Keeping the write end open gives the watchdog a parent-death signal."""
+    try:
+        with stream:
+            if not call.stop.is_set() and time.monotonic() < call.deadline:
+                stream.write(payload + b"\n")
+                stream.flush()
+                call.stop.wait(max(0, call.deadline - time.monotonic()))
+    except OSError:
+        pass
+
+
+def _run(ticket: str, call: _Call, request: dict, queue: Path | str, command) -> None:
+    result = _error("could not run call")
+    try:
+        if command is not None:
+            if type(command) not in (tuple, list) or not command:
+                raise ValueError("invalid command")
+            if any(type(arg) is not str or "\0" in arg for arg in command) or not command[0]:
+                raise ValueError("invalid command")
+            command = list(command)
+        payload = _pack({"queue": str(queue), "command": command, "request": request})
+        if call.stop.is_set() or time.monotonic() >= call.deadline:
+            return
+
+        argv = [sys.executable, str(_SCRIPT), "--watch", ticket]
+        with subprocess.Popen(
+            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            env=_env(), close_fds=True, creationflags=_NO_WINDOW,
+        ) as watchdog:
+            sender = threading.Thread(target=_send, args=(watchdog.stdin, payload, call), daemon=True)
+            sender.start()
+            try:
+                raw = watchdog.stdout.read(_MAX_WIRE + 1)
+                if len(raw) > _MAX_WIRE:
+                    watchdog.stdout.close()
+                code = watchdog.wait()
+            finally:
+                call.stop.set()
+                sender.join()
+        if code == 0:
+            result = _reply(_unpack(raw))
+        else:
+            result = _error("watchdog exited")
+    except (OSError, ValueError, RuntimeError, TypeError):
+        pass
+    finally:
+        _complete(ticket, call, result)
+
+
+@contextmanager
+def _lock(path: Path, wait: bool = True):
+    """Use an OS lock so a dead watchdog cannot leave an apparently live ticket."""
+    with path.open("a+b") as stream:
+        stream.seek(0)
+        while True:
+            try:
+                if os.name == "nt":
+                    msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError as exc:
+                if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
+                    raise
+                if not wait:
+                    yield False
+                    return
+                time.sleep(0.01)
+        try:
+            yield True
+        finally:
+            if os.name == "nt":
+                msvcrt.locking(stream.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(stream.fileno(), fcntl.LOCK_UN)
+
+
+def _sweep(directory: str | Path) -> None:
+    try:
+        root = Path(directory)
+        if not root.is_dir():
+            return
+        with _lock(root / ".ruler.lock"):
+            for folder in root.iterdir():
+                if not folder.name.startswith("ruler-") or not _TICKET.fullmatch(folder.name[6:]):
+                    continue
+                try:
+                    if folder.is_symlink() or not folder.is_dir():
+                        continue
+                    # Close the lease before removing its directory on Windows.
+                    with _lock(folder / ".live", wait=False) as abandoned:
+                        pass
+                    if abandoned:
+                        shutil.rmtree(folder)
+                except OSError:
+                    continue
+    except (OSError, ValueError):
+        pass
+
+
+def _windows_job() -> None:
+    """Put the watchdog and every subsequently launched child in a kill-on-close job."""
+    class BasicLimits(ctypes.Structure):
+        _fields_ = [
+            ("process_time", ctypes.c_longlong), ("job_time", ctypes.c_longlong),
+            ("flags", wintypes.DWORD), ("min_working_set", ctypes.c_size_t),
+            ("max_working_set", ctypes.c_size_t), ("active_processes", wintypes.DWORD),
+            ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD),
+            ("scheduling", wintypes.DWORD),
+        ]
+
+    class ExtendedLimits(ctypes.Structure):
+        _fields_ = [
+            ("basic", BasicLimits), ("io_counters", ctypes.c_ulonglong * 6),
+            ("process_memory", ctypes.c_size_t), ("job_memory", ctypes.c_size_t),
+            ("peak_process_memory", ctypes.c_size_t), ("peak_job_memory", ctypes.c_size_t),
+        ]
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.CreateJobObjectW.argtypes = (ctypes.c_void_p, wintypes.LPCWSTR)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.SetInformationJobObject.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD)
+    kernel.SetInformationJobObject.restype = wintypes.BOOL
+    kernel.GetCurrentProcess.argtypes = ()
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    job = kernel.CreateJobObjectW(None, None)
+    if not job:
+        raise ctypes.WinError(ctypes.get_last_error())
+    limits = ExtendedLimits()
+    limits.basic.flags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    extended_information = 9
+    if not kernel.SetInformationJobObject(job, extended_information, ctypes.byref(limits), ctypes.sizeof(limits)):
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel.CloseHandle(job)
+        raise error
+    if not kernel.AssignProcessToJobObject(job, kernel.GetCurrentProcess()):
+        error = ctypes.WinError(ctypes.get_last_error())
+        kernel.CloseHandle(job)
+        raise error
+    # The handle is non-inheritable and stays open until this process exits.
+
+
+def _parent_pipe(stop: threading.Event) -> None:
+    try:
+        os.read(sys.stdin.fileno(), 1)
+    except OSError:
+        pass
+    finally:
+        stop.set()
+
+
+def _exited(process: subprocess.Popen) -> bool:
+    if os.name == "nt":
+        return process.poll() is not None
+    # Holding the unreaped leader pins the process-group ID until we signal it.
+    info = os.waitid(os.P_PID, process.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    return info is not None and info.si_pid != 0
+
+
+def _workload(argv: list[str], request: Path, stop: threading.Event) -> dict:
+    if stop.is_set():
+        return _error("killed")
+    process = subprocess.Popen(
+        [*argv, str(request)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL, env=_env(), close_fds=True,
+        creationflags=_NO_WINDOW, start_new_session=os.name != "nt",
+    )
+    try:
+        while not stop.is_set() and not _exited(process):
+            stop.wait(0.01)
+    finally:
+        try:
+            if os.name != "nt":
+                os.killpg(process.pid, signal.SIGKILL)
+            elif process.returncode is None:
+                process.kill()
+        except ProcessLookupError:
+            pass
+        finally:
+            code = process.wait()
+
+    if stop.is_set():
+        return _error("killed")
+    if code != 0:
+        return _error("worker exited")
+    try:
+        with request.with_name("answer.json").open("rb") as stream:
+            return _reply(_unpack(stream.read(_MAX_WIRE + 1)))
+    except (OSError, ValueError, RecursionError):
+        return _error("invalid reply")
+
+
+def _serve(ticket: str, payload: dict, stop: threading.Event) -> dict:
+    root = Path(payload["queue"]).absolute()
+    folder = root / f"ruler-{ticket}"
+    queue_lock = root / ".ruler.lock"
+    root.mkdir(parents=True, exist_ok=True)
+    created = False
+    try:
+        with ExitStack() as lease:
+            with _lock(queue_lock):
+                folder.mkdir()
+                created = True
+                lease.enter_context(_lock(folder / ".live"))
+            request = folder / "request.json"
+            request.write_bytes(_pack(payload["request"]))
+            argv = payload["command"] or [sys.executable, str(_SCRIPT), "--child"]
+            return _workload(argv, request, stop)
+    finally:
+        if created:
+            with _lock(queue_lock):
+                shutil.rmtree(folder, ignore_errors=True)
+
+
+def _watch(ticket: str) -> int:
+    if _TICKET.fullmatch(ticket) is None:
+        return 2
+    line = sys.stdin.buffer.readline(_MAX_WIRE + 1)
+    if not line.endswith(b"\n"):
+        return 2
+    stop = threading.Event()
+    threading.Thread(target=_parent_pipe, args=(stop,), daemon=True).start()
+    try:
+        if os.name == "nt":
+            _windows_job()
+        result = _serve(ticket, _unpack(line[:-1]), stop)
+        reply = _pack(result)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        reply = _pack(_error("could not run call"))
+    try:
+        sys.stdout.buffer.write(reply)
+        sys.stdout.buffer.flush()
+    except OSError:
+        return 1
+    return 0
+
+
+def _subscription(request: dict) -> dict:
+    # Exception details can contain credentials or prompt text that belong outside the queue.
+    try:
+        import backends
+    except ImportError:
+        return _error("backend unavailable")
+
+    try:
+        backend = backends.SubscriptionBackend({"strategist_model": request["model"]})
+        reply = backend.ask(request["front"], request["message"])
+        return _reply({"text": reply.text, "used": reply.budget_tokens, "error": None, "limit": False})
+    except backends.BackendUnavailable:
+        return _error("backend unavailable")
+    except Exception as exc:
+        if getattr(exc, "overage", False) is True:
+            return _error("overage", limit=True)
+        if backends.is_rate_limit(exc):
+            return _error("rate limit", limit=True)
+        return _error("backend failed")
+
+
+def _child(request: Path) -> int:
+    for key in tuple(os.environ):
+        if key.upper() in _CREDENTIALS:
+            os.environ.pop(key, None)
+    try:
+        with request.open("rb") as stream:
+            payload = _unpack(stream.read(_MAX_WIRE + 1))
+        result = _subscription(payload)
+        try:
+            data = _pack(result)
+        except ValueError:
+            data = _pack(_error("reply too large"))
+        temporary = request.with_name("answer.tmp")
+        temporary.write_bytes(data)
+        os.replace(temporary, request.with_name("answer.json"))
+    except (OSError, ValueError, RecursionError):
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--child":
+        raise SystemExit(_child(Path(sys.argv[2])))
+    if len(sys.argv) == 3 and sys.argv[1] == "--watch":
+        raise SystemExit(_watch(sys.argv[2]))
+    raise SystemExit(2)
