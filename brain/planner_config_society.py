@@ -334,6 +334,9 @@ PART = {
     "craft_shops_max": 8,              # (0.104.53: 4 -> 8; Enxah: 31 badly wanting to craft, 4 shops)
     "craft_shop_citizens": 15,         # (0.104.137) ...or one per this many dwarves
     "needs_shops_cooldown_ticks": 7 * 1200,
+    # (0.109.2) once a week for all who want by then: the need comes back to a few dwarves every day or two, and
+    # the 24 Dec forts gave 416-542 times each, 3 or 4 trinkets a time (0.75 of a day: as before)
+    "needs_trinkets_cooldown_ticks": 7 * 1200,
     "trinkets_per_cycle": 25,          # (0.104.137) or a quarter of those wanting, up to 50
     "trinket_order_max": 60,           # (0.104.137) crafts ordered at a time: half of those wanting, 20 to this
     "trinket_parallel": 2,             # (0.104.141) trinket orders of different materials at once
