@@ -12,7 +12,7 @@
 --   seed, genes, dir, flip, n (dwarves it is for), heart = {x, y}
 --   levels[k] = {family, segs, units, void}
 --     segs[i]  = {runs = {{y, x1, x2}..}, from = the segment it leaves, heart = true: the heart's floor,
---                 hall = true: which is a hall too,
+--                 core = true: the part of it that will be cut open, hall = true: which is a hall too,
 --                 stairs = {{x, y}..}}
 --     units[i] = {kind = 'room'|'bay'|'store'|'hall', seg, x, y, w, h (its box), runs, way = {{x, y}..}}
 --                way: its door or its opening; runs: all it digs, the way too
@@ -696,7 +696,7 @@ local STORES = {{9, 7}, {7, 7}, {7, 5}, {5, 5}}
 local function fill(lv, g, H, syms, ends, want, rnd)
     local n = {room = 0, bay = 0, store = 0, hall = 0}
     if lv.family == 'homes' then
-        n.room = lv:line_ways(function() return {{kind = 'room', w = H.room.w, d = H.room.d, gap = 1}} end, syms, want.rooms)
+        lv:line_ways(function() return {{kind = 'room', w = H.room.w, d = H.room.d, gap = 1}} end, syms, want.rooms)
     elseif lv.family == 'works' then
         local function store(i) local s = STORES[i]; return {kind = 'store', w = s[1], d = s[2], gap = 3} end
         local bay = {kind = 'bay', w = 5, d = 5, gap = 3}
@@ -763,7 +763,7 @@ end
 local function export(lv, T, void)
     local out = {family = lv.family, segs = {}, units = {}}
     for i, s in ipairs(lv.segs) do
-        local e = {runs = runs_of(moved(s.set, T)), from = s.from, hall = s.hall, heart = s.keep}
+        local e = {runs = runs_of(moved(s.set, T)), from = s.from, hall = s.hall, heart = s.keep, core = s.core}
         if s.stairs then e.stairs = {}; for j, t in ipairs(s.stairs) do local x, y = T(t[1], t[2]); e.stairs[j] = {x, y} end end
         out.segs[i] = e
     end
@@ -867,6 +867,16 @@ function draw(ask, solid, i)
         for _, s in ipairs(best.lv.segs) do if not s.keep then for _ in pairs(s.set) do ways = ways + 1 end end end
         if WAY_TILES[f] and ways > WAY_TILES[f] * best.got then
             return nil, ('level %d (%s): %d tiles of way for %d'):format(k, f, ways, best.got)
+        end
+        -- the floor that will be cut open is a piece of its own: dug when the rooms stand, not before them
+        local void = H.voids[k]
+        for i = 1, void and #best.lv.segs or 0 do
+            local s, core, any = best.lv.segs[i], {}, false
+            for t in pairs(s.set) do if void[t] then core[t], any = true, true end end
+            if any then
+                for t in pairs(core) do s.set[t] = nil end
+                table.insert(best.lv.segs, {set = core, from = i, core = true})
+            end
         end
         lvs[k] = best.lv
     end

@@ -159,6 +159,6 @@ wall on the air; the same steps on five levels. (Obsidian Fortress z 178-184)
   58% or more alike with one of the 17 marked floors of the forts above, however turned or mirrored.
 - **Dug as asked for.** Each ordinary new level of the fort takes the next free rooms of its kind from the plan, with the ways that lead to
   them. What the plan can't take goes where it went before.
-- **Voids last**: once the floor and the floor under it are dug, the highest level first, from the middle out, a ring at a time, never in danger.
+- **Beds first, voids last**: rooms that need the least new way come first; the void's own floor is dug only when no level it touches is being dug or furnished. Once the floor and the floor under it are dug, the highest level first, from the middle out, a ring at a time, never in danger.
 
 Pictures: `python tools/draw_grandplans.py <folder>`.

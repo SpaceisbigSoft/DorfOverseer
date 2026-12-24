@@ -24,6 +24,7 @@ GRAND_SOUND = 0.55            -- so much of a level's probes in good rock, at le
 GRAND_WINDOWS = 3             -- places tried
 GRAND_WAVE_DAYS = 10          -- a ring of the void waiting this long is designated again
 GRAND_WAVE_TRIES = 3
+GRAND_OWN = 0                 -- a way dug for the void itself, by no project (their ids begin at 1)
 
 local function planner()
     local G = reqscript('ai-grandplan')
@@ -201,9 +202,9 @@ function grand_compose(ask, now, dry_run)
     local G = planner()
     local k = job_key(seed, st)
     local t0 = 0
-    if not GRAND_JOB or GRAND_JOB.key ~= k then
+    if not GRAND_JOB or GRAND_JOB.key ~= k or tick < GRAND_JOB.at then     -- (an older save loaded: begun again)
         local reserved = grand_reserved(nil, stairs)
-        GRAND_JOB = {key = k, cache = {}, co = coroutine.create(function()
+        GRAND_JOB = {key = k, at = tick, cache = {}, co = coroutine.create(function()
             local m = G.levels_for(ask.n)
             local read = rock_reader(st, reserved)
             local wins = windows(st, m, read)
@@ -219,6 +220,7 @@ function grand_compose(ask, now, dry_run)
         end)}
     end
     local job = GRAND_JOB
+    job.at = tick
     t0 = os.clock()
     CACHE = job.cache
     G.BREATH = function() if os.clock() - t0 > GRAND_SECONDS then coroutine.yield('more') end end
@@ -265,12 +267,14 @@ function grand_boxes()
 end
 
 -- What belongs to a project given up is free again. (A project no longer listed was finished long ago.)
+-- begun: some of it may be dug already, and is still the plan's own.
+local function let_go(o) o.p, o.begun = nil, true end
 local function reconcile(d, data)
     local off = {}
     for _, p in ipairs(data.list) do if p.phase == 'cancelled' then off[p.id] = true end end
     for _, lv in ipairs(d.plan.levels) do
-        for _, s in ipairs(lv.segs) do if s.p and off[s.p] then s.p = nil end end
-        for _, u in ipairs(lv.units) do if u.p and off[u.p] then u.p = nil end end
+        for _, s in ipairs(lv.segs) do if s.p and off[s.p] then let_go(s) end end
+        for _, u in ipairs(lv.units) do if u.p and off[u.p] then let_go(u) end end
         if lv.heart_used and off[lv.heart_used] then lv.heart_used = nil end
     end
 end
@@ -440,28 +444,27 @@ end
 -- A layout of the units `us` (indexes) of level k and their ways, as ai-layouts makes one.
 local function layout_of(d, k, us, L0, G)
     local lv = d.plan.levels[k]
-    local L = {kind = L0.kind, dig = {}, build = {}, place = {}, zone = {}, tiles = {}, furniture = L0.furniture, summary = L0.summary,
+    local furniture = {}
+    for name, n in pairs(L0.furniture or {}) do furniture[name] = n end
+    local L = {kind = L0.kind, dig = {}, build = {}, place = {}, zone = {}, tiles = {}, furniture = furniture, summary = L0.summary,
                halls = {}, courts = {}, rooms_at = {}, style = L0.style, engrave_all = L0.engrave_all}
-    local segs = {}
+    local segs, own = {}, {}
     for _, u in ipairs(us) do if u ~= 'heart' then chain(lv, lv.units[u].seg, segs) end end
-    -- the first project of a level digs its heart too: the plan shows from the start
-    local begun = false
-    for _, s in ipairs(lv.segs) do if s.p then begun = true end end
-    for i, s in ipairs(lv.segs) do
-        if s.heart and not s.p and (not begun or lv.void or us[1] == 'heart') then chain(lv, i, segs) end
-    end
+    -- (only what leads to them: a great heart is dug when a room lies past it, its void once the rooms stand)
+    for i, s in ipairs(lv.segs) do if s.heart and us[1] == 'heart' then chain(lv, i, segs) end end
     if not lv.segs[1].p then segs[1] = true end
     local order = {}
     for i in pairs(segs) do table.insert(order, i) end
     table.sort(order)
     local z = d.z - k + 1
-    local function dig(runs, pri, not_at)
+    local function dig(runs, pri, not_at, cover)
         for _, r in ipairs(runs) do
             local a
             for x = r[2], r[3] + 1 do
                 -- (what is open already, the staircase's own floor, is not dug again)
                 local t = x <= r[3] and info(d.stair.x + x, d.stair.y + r[1], z) or nil
                 local yes = x <= r[3] and not (dry_floor(t) or (not_at and not_at[key(x, r[1])]))
+                if yes or (x <= r[3] and not (not_at and not_at[key(x, r[1])]) and cover) then add(own, x, r[1]) end
                 if yes then a = a or x; add(L.tiles, x, r[1])
                 elseif a then
                     table.insert(L.dig, {x = a, y = r[1], text = ('d%d(%dx1)'):format(pri, x - a)})
@@ -475,13 +478,22 @@ local function layout_of(d, k, us, L0, G)
         local s, not_at = lv.segs[i], {}
         for _, t in ipairs(s.stairs or {}) do
             not_at[key(t[1], t[2])] = true
-            add(L.tiles, t[1], t[2])
+            add(L.tiles, t[1], t[2]); add(own, t[1], t[2])
             table.insert(L.dig, {x = t[1], y = t[2], text = k == 1 and 'j' or k == #d.plan.levels and 'u' or 'i'})
         end
         dig(s.runs, 4, not_at)
     end
-    for _, u in ipairs(us) do if u ~= 'heart' then dig(lv.units[u].runs, 4) end end
+    for _, u in ipairs(us) do if u ~= 'heart' then dig(lv.units[u].runs, 4, nil, true) end end
     for _, c in ipairs(L.dig) do c.text = c.text:gsub('^d%d%((%d+)x1%)$', function(n) return n == '1' and 'd' or ('d(%sx1)'):format(n) end) end
+    -- all the level is made of, dug before or not: its progress, its zones and its furniture are counted on these
+    if us[1] == 'heart' then
+        for _, s in ipairs(lv.segs) do if s.heart then for _, r in ipairs(s.runs) do for x = r[2], r[3] do add(own, x, r[1]) end end end end
+    end
+    local all = {}
+    for _, c in ipairs(L.dig) do if not c.text:match('^d') then own[c.x][c.y] = nil; table.insert(all, c) end end
+    for x, col in pairs(own) do for y in pairs(col) do table.insert(all, {x = x, y = y, text = 'd'}) end end
+    table.sort(all, function(a, b) if a.y ~= b.y then return a.y < b.y end return a.x < b.x end)
+    L.all = all
     return L, order
 end
 
@@ -544,6 +556,7 @@ local function hall_of(d, k, u, G)
     if not runs then return nil end
     G.each_run(runs, function(x, y) set[key(x, y)] = true end)
     if u == 'heart' then
+        for _, s in ipairs(lv.segs) do if s.core then G.each_run(s.runs, function(x, y) set[key(x, y)], outside[key(x, y)] = true, nil end) end end
         for _, o in ipairs(lv.units) do for _, t in ipairs(o.way) do outside[key(t[1], t[2])] = true end end
         outside[key(0, 0)] = true
     else
@@ -569,7 +582,22 @@ local function offers(d, k, kind, params, G)
     local lv, out = d.plan.levels[k], {}
     local function free(of)
         local l = {}
-        for i, u in ipairs(lv.units) do if u.kind == of and not u.p and not u.lost then table.insert(l, i) end end
+        -- (those that need the least new way first: beds and shops before the great floor they will look on)
+        local cost, known = {}, {}
+        local function way(s)
+            if not s or not lv.segs[s] then return 0 end
+            if not known[s] then
+                known[s] = 0
+                local n = 0
+                if not lv.segs[s].p then G.each_run(lv.segs[s].runs, function() n = n + 1 end) end
+                known[s] = n + way(lv.segs[s].from)
+            end
+            return known[s]
+        end
+        for i, u in ipairs(lv.units) do
+            if u.kind == of and not u.p and not u.lost then table.insert(l, i); cost[i] = way(u.seg) end
+        end
+        table.sort(l, function(a, b) if cost[a] ~= cost[b] then return cost[a] < cost[b] end return a < b end)
         return l
     end
     local L0 = plain_level(kind, params)
@@ -589,8 +617,9 @@ local function offers(d, k, kind, params, G)
         local L, segs = layout_of(d, k, us, L0, G)
         for i, u in ipairs(us) do furnish_unit(L, lv.units[u], of, what and what[i]) end
         if kind == 'bedrooms' then
-            local s = math.min(lv.units[us[1]].w, lv.units[us[1]].h)
-            L.furniture = {Door = n, Bed = n, Cabinet = s >= 3 and n or nil, Box = s >= 3 and n or nil}
+            local u1 = lv.units[us[1]]
+            local s, span = math.min(u1.w, u1.h), u1.dy ~= 0 and u1.w or u1.h
+            L.furniture = {Door = n, Bed = n, Cabinet = span >= 3 and n or nil, Box = span >= 3 and n or nil}
             L.summary = {rooms = n, room_size = s, beds = n}
         end
         table.insert(out, {L = finish(L, lv, G), segs = segs, units = us})
@@ -658,12 +687,16 @@ function grand_site(params, reserved, data, ceil_z)
             local mine = {}
             for _, s in ipairs(lv.segs) do if s.p then G.each_run(s.runs, function(x, y) mine[key(x, y)] = true end) end end
             for _, u in ipairs(lv.units) do if u.p then G.each_run(u.runs, function(x, y) mine[key(x, y)] = true end) end end
+            local was = {}               -- ... or dug in part before its project was given up
+            for _, l in ipairs({lv.segs, lv.units}) do
+                for _, o in ipairs(l) do if o.begun and not o.p then G.each_run(o.runs, function(x, y) was[key(x, y)] = true end) end end
+            end
             local function exempt(x, y, t)
                 local rx, ry = x - st.x, y - st.y
                 return t ~= nil and not t.liquid and not t.aquifer and not t.outside
-                    and (mine[key(rx, ry)] == true or (math.abs(rx) <= 1 and math.abs(ry) <= 1 and dry_floor(t)))
+                    and (mine[key(rx, ry)] == true or ((was[key(rx, ry)] or math.abs(rx) <= 1 and math.abs(ry) <= 1) and dry_floor(t)))
             end
-            for _ = 1, ok and 3 or 0 do                      -- (a unit that meets a hole dug since is left out)
+            while ok do                      -- (a unit that meets a hole dug since is left out: at most as often as there are units)
                 local list = offers(d, k, kind, params, G)
                 local lost = false
                 for _, o in ipairs(list) do
@@ -671,7 +704,7 @@ function grand_site(params, reserved, data, ceil_z)
                     if good then
                         return {anchor = {x = st.x, y = st.y}, stair = st, z = z, extra = {}, extend = down, area = area,
                                 corridor = 0, new_corridor = 0, doors = 'open',
-                                grand = {level = k, units = o.units, segs = o.segs, family = family, gone = gone}}, o.L
+                                grand = {level = k, units = o.units, segs = o.segs, family = family, gone = gone, all = o.L.all}}, o.L
                     end
                     why = w
                     if #o.units > 0 and o.units[1] ~= 'heart' then
@@ -679,7 +712,8 @@ function grand_site(params, reserved, data, ceil_z)
                         for _, u in ipairs(o.units) do
                             local bad = false
                             G.each_run(lv.units[u].runs, function(x, y)
-                                if natural_wall(info(st.x + x, st.y + y, z)) ~= true then bad = true end
+                                local t = info(st.x + x, st.y + y, z)
+                                if natural_wall(t) ~= true and not (was[key(x, y)] and dry_floor(t)) then bad = true end
                             end)
                             if bad then lv.units[u].lost, lost = true, true; table.insert(gone, {k, u}) end
                         end
@@ -725,20 +759,29 @@ function grand_release(p, data)
         if l.heart_used and l.heart_used ~= p.id and k >= p.grand.level then below = true end
     end
     for i, u in ipairs(lv.units) do
-        if u.p == p.id then u.p = nil elseif u.p then up(u.seg, u.p) end
+        if u.p == p.id then let_go(u) elseif u.p then up(u.seg, u.p) end
     end
     if lv.heart_used == p.id then lv.heart_used = nil
     elseif lv.heart_used then for i, s in ipairs(lv.segs) do if s.heart then up(i, lv.heart_used) end end end
     for i, s in ipairs(lv.segs) do if s.p and s.p ~= p.id and live[s.p] then up(i, s.p) end end
-    local stay = {}
+    local stay, rest = {}, {}
+    local own = layouts.tiles_from_dig(p.cells.dig)
     for i, s in ipairs(lv.segs) do
-        if s.p == p.id then
+        local was = s.p == p.id
+        if was then
+            s.begun = true
             s.p = needs[i]
-            if needs[i] then G.each_run(s.runs, function(x, y) stay[key(x, y)] = true end) end
+        end
+        if s.p then G.each_run(s.runs, function(x, y) stay[key(x, y)] = true end)
+        elseif was then
+            -- (a way taken over from a project given up before is in no blueprint of this one)
+            G.each_run(s.runs, function(x, y)
+                local t = not has(own, x, y) and tile_info(d.stair.x + x, d.stair.y + y, p.z) or nil
+                if t and t.shape == 'WALL' and t.designated then table.insert(rest, {x = x, y = y, text = 'd'}) end
+            end)
         end
     end
     save_grand(d)
-    local rest = {}
     for _, c in ipairs(p.cells.dig) do
         if c.text:sub(1, 1) == 'd' then
             for x, col in pairs(layouts.tiles_from_dig({c})) do for y in pairs(col) do
@@ -753,29 +796,96 @@ end
 -- The voids
 ---------------------------------------------------------------------------
 
-local function is_cut(t) return t ~= nil and t.shape ~= 'WALL' and t.shape ~= 'FLOOR' end
+local function is_cut(t) return t ~= nil and (t.shape == 'EMPTY' or t.shape == 'RAMP_TOP') end
+local FLOORS = {FLOOR = true, BOULDER = true, PEBBLES = true}
+-- a dry dug floor: only such a one is cut open, and only over such a one
+local function sound_floor(t)
+    return t ~= nil and FLOORS[t.shape] == true and not t.liquid and not t.aquifer and not t.feature and not t.outside
+end
 
--- What the voids wait on: {step = 'void' (ready), 'cutting', 'wait', 'done'}, k, wave, cells (left), left
+-- What the voids wait on. {step, k, z, cells, wave, waves, left, why}:
+--   'hollow'  the rooms asked for stand and the ring or the void's own floor is still rock: dug, on level k
+--   'void'    a ring of it to cut                'cut'   level k is open: to be noted
+--   'wait'    left tiles not ready, or why       'blocked'  given up at level k: nothing under it is cut
+--   'done'
 local function void_state(d)
     d.cut = type(d.cut) == 'table' and d.cut or {}
+    local function rec(k) return type(d.cut[tostring(k)]) == 'table' and d.cut[tostring(k)] or {} end
+    local busy, ids = {}, {}
+    for _, p in ipairs(load_projects().list) do
+        ids[p.id] = p
+        if p.z and (p.phase == 'dig' or p.phase == 'furnish' and not p.parked) then busy[p.z] = busy[p.z] or p.id end
+    end
     for k, lv in ipairs(d.plan.levels) do
-        local c = d.cut[tostring(k)]
-        if lv.void and not (type(c) == 'table' and c.done) then
+        if lv.void and not rec(k).done then
+            if rec(k).gave_up then return {step = 'blocked', k = k} end
             local z = d.z - k + 1
-            local waves, left, undug = 0, {}, 0
+            local waves, left, off = 0, {}, 0
+            local rock = {[k] = {}, [k + 1] = {}}
+            local under = {}                  -- the next level's own core
+            for _, s in ipairs(d.plan.levels[k + 1].segs) do
+                if s.core then for _, r in ipairs(s.runs) do for x = r[2], r[3] do under[key(x, r[1])] = true end end end
+            end
             for _, r in ipairs(lv.void) do
                 waves = math.max(waves, r[4])
                 for x = r[2], r[3] do
                     local X, Y = d.stair.x + x, d.stair.y + r[1]
                     local t, u = info(X, Y, z), info(X, Y, z - 1)
-                    if not t or t.shape == 'WALL' or not u or u.shape == 'WALL' or u.liquid then undug = undug + 1 end
                     if not is_cut(t) then
+                        if t and t.shape == 'WALL' then
+                            table.insert(rock[k], {x = X, y = Y, text = 'd6', on = t.designated or false})
+                        elseif not sound_floor(t) or t.building then off = off + 1 end
+                        if u and u.shape == 'WALL' and under[key(x, r[1])] then
+                            table.insert(rock[k + 1], {x = X, y = Y, text = 'd6', on = u.designated or false})
+                        elseif not sound_floor(u) then off = off + 1 end
                         left[r[4]] = left[r[4]] or {}
                         table.insert(left[r[4]], {x = X, y = Y, text = 'h', on = t and t.designated or false})
                     end
                 end
             end
-            if undug > 0 then return {step = 'wait', k = k, left = undug} end      -- (the levels under it wait too)
+            local open = next(left) ~= nil
+            if open then
+                -- beds, shops and halls first: nothing of the void while a level it touches is dug or furnished
+                local by = busy[z] or busy[z - 1]
+                if by then return {step = 'wait', k = k, left = 0, why = ('level %d: the void waits for project %d'):format(k, by)} end
+                -- and only where the ring round it is dug on both levels: what no room has asked for is dug now
+                for _, j in ipairs({k + 1, k}) do
+                    local l, begun, ring, cells = d.plan.levels[j], false, {}, {}
+                    for _, s in ipairs(l.segs) do if s.p and s.p ~= GRAND_OWN then begun = true end end
+                    for i, s in ipairs(l.segs) do
+                        local at = s.heart and i or nil              -- it, and the way to it
+                        while at and (not l.segs[at].p or l.segs[at].p == GRAND_OWN) do
+                            table.insert(ring, at)
+                            at = l.segs[at].from
+                        end
+                    end
+                    if #ring > 0 and not begun then return {step = 'wait', k = k, left = off, why = ('level %d is not begun yet'):format(j)} end
+                    local seen, zz = {}, d.z - j + 1
+                    for _, i in ipairs(ring) do
+                        local stair = {}
+                        for _, t in ipairs(l.segs[i].stairs or {}) do stair[key(t[1], t[2])] = true end
+                        for _, r in ipairs(l.segs[i].runs) do for x = r[2], r[3] do
+                            local t = not seen[key(x, r[1])] and info(d.stair.x + x, d.stair.y + r[1], zz) or nil
+                            seen[key(x, r[1])] = true
+                            if t and t.shape == 'WALL' then
+                                table.insert(cells, {x = d.stair.x + x, y = d.stair.y + r[1], on = t.designated or false,
+                                    text = not stair[key(x, r[1])] and 'd6' or j == 1 and 'j' or j == #d.plan.levels and 'u' or 'i'})
+                            end
+                        end end
+                    end
+                    if #cells > 0 then
+                        if rec(j).gave_up then return {step = 'blocked', k = j} end
+                        return {step = 'hollow', k = j, wave = -1, waves = waves, cells = cells, z = zz, ring = ring}
+                    end
+                end
+            end
+            if off > 0 then return {step = 'wait', k = k, left = off} end      -- (the levels under it wait too)
+            for _, j in ipairs({k + 1, k}) do
+                if #rock[j] > 0 then
+                    if rec(j).gave_up then return {step = 'blocked', k = j} end
+                    return {step = 'hollow', k = j, wave = 0, waves = waves, cells = rock[j], z = d.z - j + 1}
+                end
+            end
             for w = 1, waves do
                 if left[w] and #left[w] > 0 then return {step = 'void', k = k, wave = w, waves = waves, cells = left[w], z = z} end
             end
@@ -785,7 +895,7 @@ local function void_state(d)
     return {step = 'done'}
 end
 
--- The next ring of the next void designated. One ring at a time, one level at a time.
+-- The next piece of the next void: its own floor dug, then a ring cut. One ring at a time, one level at a time.
 function grand_step(dry_run)
     OFFSET = elevation_offset()
     local d = load_grand()
@@ -793,45 +903,58 @@ function grand_step(dry_run)
     local s = void_state(d)
     local function rec(k) d.cut[tostring(k)] = type(d.cut[tostring(k)]) == 'table' and d.cut[tostring(k)] or {}; return d.cut[tostring(k)] end
     while s.step == 'cut' do rec(s.k).done = true; s = void_state(d) end
-    if s.step ~= 'void' then
+    if s.step ~= 'void' and s.step ~= 'hollow' then
         if not dry_run then save_grand(d) end
         return {ok = s.step == 'done', rejected = s.step ~= 'done' or nil, waiting = s.step == 'wait' or nil, step = s.step,
-                error = s.step == 'wait' and ('level %d: %d tiles of the void still to be dug, or under it'):format(s.k, s.left) or nil}
+                error = s.why or (s.step == 'wait' and ('level %d: %d tiles of the void still to be dug, or under it'):format(s.k, s.left))
+                    or (s.step == 'blocked' and ('level %d: its void could not be cut; those under it stay whole'):format(s.k)) or nil}
     end
     local c, tick = rec(s.k), now_tick()
-    local on = 0
-    for _, t in ipairs(s.cells) do if t.on then on = on + 1 end end
-    if c.wave == s.wave and on > 0 and tick - (tonumber(c.at) or 0) < GRAND_WAVE_DAYS * 1200 then
+    -- (a tile whose job a miner holds is designated no more)
+    local on, jobs = 0, job_tiles()
+    for _, t in ipairs(s.cells) do
+        t.on = t.on or jobs[t.x .. ',' .. t.y .. ',' .. s.z] ~= nil
+        if t.on then on = on + 1 end
+    end
+    local at = tonumber(c.at) or 0
+    if c.wave == s.wave and on > 0 and tick >= at and tick - at < GRAND_WAVE_DAYS * 1200 then
         return {ok = false, rejected = true, waiting = true, step = 'cutting', left = #s.cells, error = 'the dwarves are cutting it'}
     end
+    local danger = type(ruler_danger) == 'function' and ruler_danger() or nil
+    if danger then return {ok = false, rejected = true, waiting = true, step = s.step, error = 'the void waits: ' .. danger} end
     if c.wave == s.wave then
         c.tries = (math.tointeger(c.tries) or 0) + 1
-        if c.tries > GRAND_WAVE_TRIES then                    -- it won't be cut: the floor stays, whole and safe
-            if not dry_run then c.done, c.gave_up = true, s.wave; save_grand(d) end
+        if c.tries > GRAND_WAVE_TRIES then
+            -- it won't be cut: the orders taken back, the floor stays; no void under it is cut either
+            if not dry_run then
+                c.gave_up = s.wave
+                save_grand(d)
+                local off = {}
+                for _, t in ipairs(s.cells) do table.insert(off, {x = t.x, y = t.y, text = t.text}) end
+                pcall(quickfort_apply, 'dig', off, s.z, 0, 0, 'undo')
+            end
             return {ok = false, rejected = true, step = 'given_up', error = ('level %d: its void could not be cut'):format(s.k)}
         end
     else
         c.wave, c.tries = s.wave, 0
     end
-    local danger = type(ruler_danger) == 'function' and ruler_danger() or nil
-    if danger then return {ok = false, rejected = true, waiting = true, step = 'void', error = 'the void waits: ' .. danger} end
-    local cells = {}
-    for _, t in ipairs(s.cells) do if not t.on then table.insert(cells, {x = t.x, y = t.y, text = 'h'}) end end
-    if #cells > 0 then
-        local good, failed, res = qf_try('dig', cells, s.z, 0, 0, dry_run)
-        if not good then return {ok = false, step = 'void', error = ('the game would not cut the void of level %d (%s)'):format(s.k, tostring(failed))} end
-    end
     c.at = tick
-    if not dry_run then save_grand(d) end
-    return {ok = true, step = 'void', level = s.k, wave = s.wave, waves = s.waves, tiles = #cells, elevation = ez(s.z), dry_run = dry_run or nil}
+    for _, i in ipairs(s.ring or {}) do d.plan.levels[s.k].segs[i].p = GRAND_OWN end
+    local cells = {}
+    for _, t in ipairs(s.cells) do if not t.on then table.insert(cells, {x = t.x, y = t.y, text = t.text}) end end
+    local good, failed = true, nil
+    if #cells > 0 then good, failed = qf_try('dig', cells, s.z, 0, 0, dry_run) end
+    if not dry_run then save_grand(d) end          -- (a refusal counts as a try too)
+    if not good then return {ok = false, step = s.step, error = ('the game would not cut the void of level %d (%s)'):format(s.k, tostring(failed))} end
+    return {ok = true, step = s.step, level = s.k, wave = s.wave, waves = s.waves, tiles = #cells, elevation = ez(s.z), dry_run = dry_run or nil}
 end
 
 -- The report's words on it.
 function grand_report()
     local d = load_grand()
     if type(d.plan) ~= 'table' then
-        local n = d.none
-        if n and now_tick() - (tonumber(n.at) or 0) < GRAND_AGAIN then return {step = 'none', why = n.why} end
+        local n, tick = d.none, now_tick()
+        if n and tick >= (tonumber(n.at) or 0) and tick - (tonumber(n.at) or 0) < GRAND_AGAIN then return {step = 'none', why = n.why} end
         return {step = 'compose', searching = GRAND_JOB and true or nil}
     end
     local out = {step = 'build', levels = {}, genes = d.plan.genes, for_dwarves = d.plan.n, likeness = d.plan.like, elevation_top = ez(d.z),
@@ -844,7 +967,7 @@ function grand_report()
     local ok, s = pcall(void_state, d)
     if ok then
         out.void = s.step
-        if s.step == 'void' or s.step == 'cut' then out.step = 'void' end
+        if s.step == 'void' or s.step == 'cut' or s.step == 'hollow' then out.step = 'void' end
     end
     return out
 end

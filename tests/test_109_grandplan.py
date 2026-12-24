@@ -213,6 +213,7 @@ def cut_voids(g):
         g.S.dig()
         z = r["elevation"]
         assert g.S.sound(z) == "ok", (r, g.S.sound(z))
+        rings -= r["step"] == "hollow"
     return rings
 
 
@@ -229,6 +230,7 @@ elif not have_lua():
     test("the whole fort's plan, in a Lua engine")(need_lua)
 else:
     g = boot()
+    WELLS = {"heart": {"well": 9, "terraces": 9, "street": 0, "grove": 0, "nave": 0, "cloister": 0}}
 
     @case
     def twelve_seeds_on_two_sites_come_out_apart_and_unlike_the_marks():
@@ -278,7 +280,7 @@ else:
     def a_growing_fort_digs_its_plan_level_by_level_and_nothing_hangs():
         got, cut = 0, 0
         for site, seed in (("open", 1), ("open", 2), ("open", 3), ("edge", 4), ("edge", 5), ("open", 6), ("edge", 7)):
-            composed(g, site, seed)
+            composed(g, site, seed, lean=WELLS if seed % 2 == 0 else None)
             r = grow(g)
             got += r["in"]
             cut += r["cut"]
@@ -324,10 +326,11 @@ else:
         seen = []
         for _ in range(60):
             r = py(g.B.grand_step(False))
-            if r.get("step") != "void":
+            if r.get("step") not in ("void", "hollow"):
                 break
             assert py(g.B.grand_step(False)).get("waiting"), "one ring at a time"
-            seen.append((r["elevation"], r["wave"]))
+            if r["step"] == "void":
+                seen.append((r["elevation"], r["wave"]))
             g.S.dig()
         assert seen and seen == sorted(seen, key=lambda t: (-t[0], t[1])), seen
         assert py(g.B.grand_step(False))["step"] == "done"
@@ -367,6 +370,179 @@ else:
         b = py(g.B.start_project(g.t(dict(kind="bedrooms", rooms=8, room_size=3)), g.t({"year": 250, "tick": 0}), False))
         assert a["ok"] and b["ok"] and a["z"] == b["z"] and a["anchor"] == b["anchor"], (a, b)
 
+
+
+    def core_tiles(d, k):
+        return {(x, y) for s in d["plan"]["levels"][k]["segs"] if s.get("core") for y, a, b in s["runs"] for x in range(a, b + 1)}
+
+    def first(d, family):
+        return next(i for i, lv in enumerate(d["plan"]["levels"]) if lv["family"] == family)
+
+    def plan_now():
+        return py(g.W.persist["ai-overseer/grandplan"])
+
+    def standing(seed=9):
+        """A plan with a void, every level begun and dug, nothing of the void yet."""
+        d = composed(g, "open", seed, lean=WELLS)
+        for a in GROWTH[0] + GROWTH[1] + [dict(kind="bedrooms", rooms=20, room_size=3)] * 2:
+            g.S.start(g.t(a))
+            g.S.dig()
+        return d
+
+    def until_void():
+        for _ in range(9):
+            r = py(g.B.grand_step(False))
+            assert g.S.sound(plan_now()["z"]) == "ok"
+            if r["step"] != "hollow":
+                return r
+            g.S.dig()
+        raise AssertionError(r)
+
+    @case
+    def beds_come_before_the_void_and_only_the_way_to_them_is_dug():
+        for seed in (9, 3, 11, 14):
+            d = composed(g, "open", seed, lean=WELLS)
+            k = first(d, "homes")
+            r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=4, room_size=3))))
+            assert r["grand"], r
+            p = py(g.B.load_projects()["list"])[0]
+            dug = {(x, y) for x, col in p_tiles(g, p).items() for y in col}
+            assert not dug & core_tiles(d, k) and any(core_tiles(d, j) for j in range(len(d["plan"]["levels"]))), (seed, r["tiles"])
+            assert r["tiles"] <= 190, (seed, r["tiles"])
+        d = composed(g, "open", 9, lean=WELLS)
+        assert d["plan"]["count"]["room"] == sum(u["kind"] == "room" for lv in d["plan"]["levels"] for u in lv["units"])
+
+    @case
+    def the_void_waits_for_the_rooms_and_never_opens_over_a_shaft_or_under_water():
+        d = standing()
+        k = next(i for i, lv in enumerate(d["plan"]["levels"]) if lv.get("void"))
+        y, x, _b, _w = d["plan"]["levels"][k]["void"][-1]
+        r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=2, room_size=3))))
+        if r.get("grand") and r["grand"]["level"] in (k + 1, k + 2):
+            w = py(g.B.grand_step(False))
+            assert w.get("waiting") and "project" in w["error"], w
+        g.S.dig()
+        assert until_void()["step"] == "void"
+        z = d["z"] - k
+        for at, what in ((z - 1, {"shape": "EMPTY"}), (z, {"liquid": True}), (z - 1, {"feature": True})):
+            old = {f: g.W.peek(60 + x, 60 + y, at)[f] for f in what}
+            g.W.set(60 + x, 60 + y, at, g.t(what))
+            assert py(g.B.grand_step(False))["step"] == "wait", what
+            g.W.set(60 + x, 60 + y, at, g.t(old))
+
+    @case
+    def a_ring_nobody_cuts_is_taken_back_and_nothing_under_it_is_cut():
+        standing()
+        assert until_void()["step"] == "void"
+        steps = []
+        for _ in range(6):
+            g.S.tick = g.S.tick + 11 * 1200
+            steps.append(py(g.B.grand_step(False))["step"])
+        assert "given_up" in steps and steps[-1] == "blocked", steps
+        left = g.lua.eval("function() local n = 0 for _, t in pairs(S.W.tiles) do if t.designated then n = n + 1 end end return n end")()
+        assert left == 0, left
+
+    @case
+    def a_refused_ring_is_not_asked_for_ever_and_a_job_a_miner_holds_is_no_lost_order():
+        standing()
+        assert until_void()["step"] == "void"
+        g.lua.execute("for n, t in pairs(S.W.tiles) do if t.designated then t.designated = false; S.W.jobs[n] = {} end end")
+        for _ in range(8):
+            assert py(g.B.grand_step(False)).get("waiting")
+        standing()
+        while py(g.B.grand_step(True))["step"] == "hollow":
+            g.B.grand_step(False)
+            g.S.dig()
+        real = g.B.qf_try
+        g.B.qf_try = g.lua.eval("function() return false, 'dry' end")
+        try:
+            steps = [py(g.B.grand_step(False))["step"] for _ in range(7)]
+        finally:
+            g.B.qf_try = real
+        assert "given_up" in steps and steps[-1] == "blocked", steps
+
+    @case
+    def a_dining_hall_in_a_heart_dug_before_it_still_gets_its_floor():
+        n = 0
+        for seed in range(1, 9):
+            d = composed(g, "open", seed, lean={"heart": {"grove": 9, "nave": 9, "well": 0, "terraces": 0, "street": 0, "cloister": 0}})
+            for a in (dict(kind="temple", size="shrine"), dict(kind="library", bookcases=6), dict(kind="tombs", coffins=6)):
+                g.S.start(g.t(a))
+                g.S.dig()
+            r = py(g.S.start(g.t(dict(kind="dining", tables=8))))
+            p = py(g.B.load_projects()["list"])[-1]
+            if r.get("grand") and plan_now()["plan"]["levels"][first(d, "commons")].get("heart_used"):
+                n += 1
+                own = {(x, y) for x, col in p_tiles(g, p).items() for y in col}
+                assert {(c["x"], c["y"]) for c in p["cells"]["build"]} <= own and len(own) > 40, (seed, len(own))
+        assert n >= 4, n
+
+    @case
+    def given_up_twice_leaves_no_way_marked_and_a_level_dug_in_part_is_used_again():
+        d = composed(g, "open", 1)
+        a = py(g.S.start(g.t(dict(kind="bedrooms", rooms=8, room_size=3))))
+        b = py(g.S.start(g.t(dict(kind="bedrooms", rooms=6, room_size=3))))
+        assert a["grand"] and b["grand"]
+        g.B.cancel_project(a["project_id"])
+        g.B.cancel_project(b["project_id"])
+        marked = g.lua.eval("function() local n = 0 for _, t in pairs(S.W.tiles) do if t.designated then n = n + 1 end end return n end")
+        assert marked() == 0, marked()
+        k = first(d, "homes")
+        r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=8, room_size=3))))
+        g.lua.execute("local n = 0 for x = 1, 191 do for y = 1, 191 do local t = S.W.peek(x, y, ...) "
+                      "if t.designated and n < 60 then n = n + 1; t.designated = false; t.shape = 'FLOOR' end end end", d["z"] - k)
+        g.B.cancel_project(r["project_id"])
+        r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=8, room_size=3))))
+        assert r.get("grand") and r["z"] == d["z"] - k, r
+
+    @case
+    def many_damaged_rooms_are_passed_over_in_one_go():
+        d = composed(g, "open", 1)
+        k = first(d, "homes")
+        us = d["plan"]["levels"][k]["units"]
+        spoiled = us[:len(us) - 3]
+        for u in spoiled:
+            g.W.set(60 + u["x"] + u["w"] // 2, 60 + u["y"] + u["h"] // 2, d["z"] - k, g.t({"shape": "FLOOR"}))
+        r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=2, room_size=3))))
+        assert r.get("grand") and r["z"] == d["z"] - k, r
+
+    @case
+    def a_plan_that_cannot_be_saved_starts_nothing_and_an_older_save_searches_anew():
+        composed(g, "open", 1)
+        real = g.B.grand_commit
+        g.B.grand_commit = g.lua.eval("function() return false end")
+        try:
+            r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=8, room_size=3))))
+        finally:
+            g.B.grand_commit = real
+        assert not r["ok"] and not rows(py(g.B.load_projects()["list"])), r
+        assert not any(t.designated for t in g.W.tiles.values())
+        g.S.begin("open")
+        g.lua.execute("S.B.GRAND_JOB = nil; S.B.GRAND_SECONDS = 0")
+        try:
+            assert py(g.B.grand_compose(g.t({"seed": 3}), None, False))["step"] == "composing"
+            job = g.B.GRAND_JOB
+            g.S.tick = g.S.tick - 500
+            g.B.grand_compose(g.t({"seed": 3}), None, False)
+            assert not g.lua.eval("rawequal")(g.B.GRAND_JOB, job)
+        finally:
+            g.lua.execute("S.B.GRAND_JOB = nil; S.B.GRAND_SECONDS = 0.25")
+        g.W.persist["ai-overseer/grandplan"] = g.t({"none": {"at": g.S.tick + 9000, "why": "x"}})
+        assert py(g.B.grand_report())["step"] == "compose"
+
+    @case
+    def what_a_level_says_it_holds_is_what_it_holds():
+        for seed in (1, 2, 4, 6):
+            for size in (2, 3):
+                g.S.begin("open")
+                assert py(g.S.compose(g.t({"seed": seed, "n": 60, "room": size})))["ok"]
+                r = py(g.S.start(g.t(dict(kind="bedrooms", rooms=4, room_size=size))))
+                assert r.get("grand"), r
+                p = py(g.B.load_projects()["list"])[-1]
+                texts = [c["text"] for c in p["cells"]["build"]]
+                f = p["furniture"]
+                assert (texts.count("b"), texts.count("f"), texts.count("h"), texts.count("d")) == (
+                    f["Bed"], f.get("Cabinet", 0), f.get("Box", 0), f["Door"]), (seed, size, f)
 
 
 def _ctx(citizens=50, **cfg):
