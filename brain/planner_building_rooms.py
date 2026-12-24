@@ -367,7 +367,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     # tiles took the miners (the bench, 23 Dec: no cell dug in five days, 3 dead)
     ww = _d(s.get("werewatch"))
     vaults = (cursed and cfg.get("weres_dig_first_on") is not False and ww.get("on") is not False
-              and any(_d(r).get("phase") == "dig" for r in _l(ww.get("rows"))))
+              and isinstance(ww.get("digging"), int) and ww["digging"] > 0)
 
     def rush(p):
         """(0.107.3) Other levels that are urgent and still being dug."""
@@ -426,7 +426,9 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         if finish and first and days < yield_days and any(
                 now - int(_d(seen.get(str(q.get("id")))).get("tick") or now) < fin_days * TICKS_PER_DAY for q in first):
             finish = False
-        if (dug < total and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
+        if vaults and int(rec.get("raised_pri") or 0) == 1:
+            rec["raised_pri"] = 2                # (the game put it back: at 1 again when next due, not a week later)
+        if (dug < total and not (vaults and raised) and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or (p.get("kind") in DIG_FIRST_KINDS and (p.get("kind") != "tombs" or tombs_now))
                      # (R37 merge) an early (not urgent) were-cell level once anyone is cursed
@@ -434,8 +436,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                          and bool((((s.get("threats") or {}).get("were") or {}).get("list"))))
                      or finish
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
-            pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first \
-                and not vaults else 2
+            pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri},
                                       f"{what}: {dug} of {total} tiles dug"
                                       + (f", none for {days} days" if days else "")
