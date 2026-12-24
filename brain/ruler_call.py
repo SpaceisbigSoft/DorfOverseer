@@ -64,16 +64,22 @@ def _complete(ticket: str, call: _Call, result: dict) -> None:
             _RESULTS.popitem(last=False)
 
 
+def timeout_s(cfg) -> float:
+    """How long a call may take: the queue, the purse's reservation and the waiting thread all go by it."""
+    value = cfg.get("ruler_call_s")
+    return value if type(value) in (int, float) and 0 < value <= threading.TIMEOUT_MAX else _DEFAULT_TIMEOUT
+
+
+def queue_dir(cfg):
+    queue = cfg.get("ruler_call_dir")
+    return queue if isinstance(queue, (str, Path)) and queue != "" else _QUEUE
+
+
 def start(kind, front, message, model, cfg, *, command=None) -> str:
     """Return a ticket before starting the watchdog or touching the queue."""
     began = time.monotonic()
     cfg = cfg if type(cfg) is dict else {}
-    timeout = cfg.get("ruler_call_s")
-    if type(timeout) not in (int, float) or not 0 < timeout <= threading.TIMEOUT_MAX:
-        timeout = _DEFAULT_TIMEOUT
-    queue = cfg.get("ruler_call_dir")
-    if not isinstance(queue, (str, Path)) or queue == "":
-        queue = _QUEUE
+    timeout, queue = timeout_s(cfg), queue_dir(cfg)
     if type(model) is not str or not model:
         model = cfg.get("strategist_model")
     if type(model) is not str or not model:
@@ -192,10 +198,15 @@ def _run(ticket: str, call: _Call, request: dict, queue: Path | str, command) ->
             return
 
         argv = [sys.executable, str(_SCRIPT), "--watch", ticket]
-        with subprocess.Popen(
-            argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            env=_env(), close_fds=True, creationflags=_NO_WINDOW,
-        ) as watchdog:
+        try:
+            watchdog = subprocess.Popen(
+                argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                env=_env(), close_fds=True, creationflags=_NO_WINDOW,
+            )
+        except OSError:
+            result = _error("could not start call")       # nothing was sent: the purse gives it back
+            return
+        with watchdog:
             sender = threading.Thread(target=_send, args=(watchdog.stdin, payload, call), daemon=True)
             sender.start()
             try:
@@ -217,7 +228,7 @@ def _run(ticket: str, call: _Call, request: dict, queue: Path | str, command) ->
 
 
 @contextmanager
-def _lock(path: Path, wait: bool = True):
+def _lock(path: Path, wait: bool = True, stop: threading.Event | None = None):
     """Use an OS lock so a dead watchdog cannot leave an apparently live ticket."""
     with path.open("a+b") as stream:
         stream.seek(0)
@@ -231,7 +242,7 @@ def _lock(path: Path, wait: bool = True):
             except OSError as exc:
                 if exc.errno not in (errno.EACCES, errno.EAGAIN, errno.EDEADLK):
                     raise
-                if not wait:
+                if not wait or (stop is not None and stop.is_set()):
                     yield False
                     return
                 time.sleep(0.01)
@@ -372,7 +383,9 @@ def _serve(ticket: str, payload: dict, stop: threading.Event) -> dict:
     created = False
     try:
         with ExitStack() as lease:
-            with _lock(queue_lock):
+            with _lock(queue_lock, stop=stop) as mine:
+                if not mine:
+                    return _error("killed")
                 folder.mkdir()
                 created = True
                 lease.enter_context(_lock(folder / ".live"))
@@ -382,8 +395,9 @@ def _serve(ticket: str, payload: dict, stop: threading.Event) -> dict:
             return _workload(argv, request, stop)
     finally:
         if created:
-            with _lock(queue_lock):
-                shutil.rmtree(folder, ignore_errors=True)
+            with _lock(queue_lock, stop=stop) as mine:
+                if mine:                       # else the next start's sweep clears it (orphans)
+                    shutil.rmtree(folder, ignore_errors=True)
 
 
 def _watch(ticket: str) -> int:
