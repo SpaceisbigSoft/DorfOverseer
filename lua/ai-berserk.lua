@@ -492,16 +492,14 @@ end
 local function arm_up(S, t)
     if S.arm_next and t < S.arm_next then return end
     S.arm_next = t + DRAFT_RETRY
-    local ok, r = pcall(function() return M().assign_weapons(false, 10) end)
+    local ok, r = pcall(function() return M().assign_weapons(false, 10, true) end)
     local n = 0
     for _, v in ipairs(S.empty or {}) do
         pcall(function()
             local j = v.job.current_job
             local J = df.job_type
             if not j or j.job_type == J.PickupEquipment or j.job_type == J.Rest or j.job_type == J.Drink or j.job_type == J.Eat then return end
-            dfhack.job.removeWorker(j, 0)
-            if v.job.current_job then dfhack.job.removeJob(v.job.current_job) end
-            n = n + 1
+            if U.drop_job(v) then n = n + 1 end         -- (a miner's or woodcutter's tile keeps its mark)
         end)
     end
     local given = ok and type(r) == 'table' and r.ok and r.assigned or 0

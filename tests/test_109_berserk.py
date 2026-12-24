@@ -520,6 +520,7 @@ def _():
         W.env.df.job_type = {PickupEquipment = 1, Rest = 2, Drink = 3, Eat = 4}
         W.env.dfhack.job = {removeWorker = function() return false end, removeJob = function(j) W.units[j.of].job.current_job = nil return true end}
         W.M.assign_weapons = function() W.handed = (W.handed or 0) + 1 return {ok = true, assigned = 2} end
+        W.mods['ai-util'].drop_job = function(u) return W.env.dfhack.job.removeJob(u.job.current_job) end      -- (ai-util-helpers)
         W.units[16786].job = {current_job = {of = 16786, job_type = 9}}
         W.units[16990].job = {current_job = {of = 16990, job_type = 2}}""", w.W)
     w.mad()

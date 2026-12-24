@@ -18,6 +18,7 @@
 -- and stockpiles that fill_shelter left out only for standing near an open
 -- entrance; never a tile under the sky (evil weather, and the way there), nor one with a live enemy within `clear` tiles of it, never while the shelter
 -- is picked away from a danger. The next refresh of the shelter drops them.
+-- With `smithy` (a soldier has no weapon) the forges, smelters and wood furnaces too (0.109).
 --@ module = true
 
 PART_VERSION = '0.108.1'
@@ -227,7 +228,13 @@ function work_in(a)
                 if (what == 'Still' or what == 'Kitchen') and building(bl, 1) then
                     local k = what == 'Still' and 'stills' or 'kitchens'
                     r[k] = r[k] + 1
+                elseif a.smithy == true and (what == 'MetalsmithsForge' or what == 'MagmaForge') and building(bl, 1) then
+                    r.forges = (r.forges or 0) + 1
                 end
+            elseif a.smithy == true and t == df.building_type.Furnace then
+                -- (their bars and their charcoal)
+                local what = df.furnace_type[bl.type]
+                if what == 'Smelter' or what == 'MagmaSmelter' or what == 'WoodFurnace' then building(bl, 1) end
             elseif t == df.building_type.Stockpile and not in_hall(bl) and building(bl, 0) then
                 r.piles = r.piles + 1
             end
