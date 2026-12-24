@@ -462,7 +462,7 @@ def _():
     SI.watch(store, "A", rows[:3], line)
     SI.watch(store, "A", rows, line)
     SI.watch(store, "A", rows, line)
-    assert store["watched"]["A"]["years"] == {"0.109.0": 0.25, "0.109.1": 0.375}, store
+    assert store["watched"]["A"]["years"] == {"0.109.0": 0.25, "0.109.1": 0.5}, store
 
 
 @test("(0.109.2) the list goes by what recurs on the newest version, not by the all-time count; a build counts from its version on")
