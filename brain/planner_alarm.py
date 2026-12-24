@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from planner_core import PLANNER_CONFIG, TICKS_PER_DAY, abs_tick
 import planner_switch  # noqa: F401,E402  (F2a) its config keys into PLANNER_CONFIG at import
+import planner_alarm_held as held_off  # noqa: E402  (0.109.1) enemies held off outside, or far
 
 __all__ = ["ALARM_CONFIG", "alarm_cause", "govern_alarm", "note_alarm_change", "GOVERNED", "REACH_CAP_WHY",
            "reach_near", "reach_never_capped", "reach_alarm_over", "reach_raise_held", "SNATCH_CAP_WHY", "snatch_alarm",
@@ -148,9 +149,10 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     now = abs_tick(s)
     if not _int(now):
         return
+    alert_on = s.get("civ_alert") is True
+    _held_rules(s, memory, cfg, proposals)
     g = _gov(memory)
     on = g.get("on") if isinstance(g.get("on"), dict) else {}
-    alert_on = s.get("civ_alert") is True
     # 0. (0.106) every enemy it was raised for dead, caged or gone, and no other danger: down
     facts = _facts_off(s, memory, cfg, proposals, notes, alert_on)
     # 1. the minimum time on
@@ -172,6 +174,16 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     _cause_holds(s, memory, cfg, proposals, notes, alert_on)
     # 3. (F2a) the planner's one Switch: the alarm flips at most once a hold
     _alarm_switch(s, memory, cfg, proposals, notes, alert_on, facts)
+
+
+def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
+    """(0.109.1) planner_alarm_held: down with every enemy held off; up before the squads' sortie."""
+    from planner_core import Proposal
+    if any(p.action in (ON, OFF) for p in proposals):
+        return
+    down, up = held_off.held_over(s, memory, cfg), held_off.sortie_raise(s, memory, cfg)
+    if down or up:
+        proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
 
 def _near_quiet(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool, now: int) -> None:
@@ -263,7 +275,12 @@ def _alarm_switch(s: dict, memory, cfg: dict, proposals: list, notes: list, aler
         urgent = bool(call("alarm", "new_great", "", s, memory, cfg)        # (0.107.3)
                       or call("alarm", "new_band", 0, s, memory, cfg))      # (0.109)
     # (0.106) its enemies known to be gone: the short hold
-    off_s = _facts_hold(cfg) if facts is True else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
+    # (0.109.1) and for one held off, or capped with none near since it went up: both come back only
+    # for one that gets near or a new one (reach_raise_held), so the long hold has nothing to stop
+    short = facts is True or bool(offs) and (str(offs[0].reason).startswith(held_off.HELD_WHY) or (
+        _c(cfg, "alarm_far_on") and str(offs[0].reason).startswith(REACH_CAP_WHY) and not _int(
+            (_gov(memory).get("on") or {}).get("near_at"))))
+    off_s = _facts_hold(cfg) if short else switch_hold_s(_c(cfg, "alarm_off_hold_s"), s, cfg)
     sw = Switch(memory, "alarm", cfg=cfg, hold_s=off_s if signal is False else None)
     sw.decide(signal, s, observed=alert_on, emergency=True if urgent else None)
     if signal is None or signal == alert_on:
@@ -659,6 +676,9 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
     if on:
         cause, key = alarm_cause(reason)
         g["on"] = {"tick": now, "cause": cause, "key": key, "why": str(reason or "")[:100]}
+        near = g.pop("raise_near", None)
+        if cause == "reach" and isinstance(near, dict):
+            g["on"].update(near)
         if _num(wall):
             g["on"]["wall"] = float(wall)
         # (inbox2) how many times running enemies in reach raised it soon after it came down (_near_quiet)
@@ -695,7 +715,7 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
         up_s = wall - on_["wall"] if _num(wall) and _num(on_.get("wall")) else None
         if str(reason or "").startswith(FACTS_WHY) and up_s is not None and up_s >= 0:
             g["last_off"]["facts_age"] = up_s
-        if str(reason or "").startswith(REACH_CAP_WHY):
+        if str(reason or "").startswith((REACH_CAP_WHY, held_off.HELD_WHY)):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
             g["reach_capped_siege"] = SIEGE_CAP_WHY in str(reason)
     if on:

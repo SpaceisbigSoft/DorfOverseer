@@ -70,11 +70,13 @@ def _():
     assert len(alarms(in_and_out, 5, days=45, cfg=dict(CFG, alarm_near_quiet_on=False))) >= 5
 
 
-@test("gone far for good: it comes down once none was near for alarm_near_quiet_ticks; one far enemy: as before")
+@test("gone far for good: it comes down once none was near for alarm_near_quiet_ticks; five far ones: "
+      "after three days (0.109.1; switched off: ten)")
 def _():
     got = alarms(lambda d: 22 if d < 9 else 60, 5, days=30)
     assert got == [(0, True), (8 + CFG["alarm_near_quiet_ticks"] // TICKS_PER_DAY, False)], got
-    assert alarms(lambda d: 60, 5, days=20) == [(0, True), (10, False)]
+    assert alarms(lambda d: 60, 5, days=20) == [(0, True), (3, False)]
+    assert alarms(lambda d: 60, 5, days=20, cfg=dict(CFG, alarm_far_on=False)) == [(0, True), (10, False)]
 
 
 @test("the shelter dry: no longer than before")

@@ -79,6 +79,7 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
             notes.append(hold["why"])
             hunted = []
     released = lockdown_released(memory)
+    from planner_alarm_held import lift as held_lift
     from planner_gates_why import release_void, released_text, entrances_not_shutting, cant_text
     if released and release_void(s, cfg, _lockdown_ids(s, traits if traits is not None else _traits(s), cfg)):
         released = False                    # (R32 b) a destroyer, a flier or one among the dwarves: not lifted
@@ -121,6 +122,8 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                                      if int(ent.get("citizens_outside") or 0) else "a squad sent at them")
                                   + ": open the gates (the squads go out, the citizens come in)" if hunted else
                                   released_text(s, memory, cfg, traits), 0))
+    elif not any_reach and ent.get("armed") and held_lift(s, memory, cfg):
+        proposals.append(Proposal("gates", {"type": "open_gates"}, held_lift(s, memory, cfg), 0))     # (0.109.1)
     elif not any_reach and ent.get("armed") and all_clear(s, memory, cfg)[0]:
         proposals.append(Proposal("gates", {"type": "open_gates"},
                                   f"no threat for {memory.quiet_cycles} cycles: open the gates", 1))
