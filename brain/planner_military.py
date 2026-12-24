@@ -336,6 +336,10 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (item8) never on the defence floor (E: the floor's 31 made 39)
         by_slider_q = soldiers_wanted(s, citizens, cfg, many_idle, None, {"soldiers": 0})
         extra = min(citizens, round(by_slider_q * 1.25))
+        # (0.109.1, the owner, 24 Dec: War-hold at about 52 in 100, for more workers) the quarter is for a
+        # fort whose slider asks a few: at Goblin-haunted War-holds it made 52 into 66
+        from planner_recovery import soldiers_away
+        extra = min(extra, max(by_slider_q, round((citizens + soldiers_away(s)) * cfg["more_soldiers_share_max"])))
         if cfg.get("gear_guard_on", True) and civilian_cap(s, cfg) is not None:
             # (0.106.2) this quarter stays under the cap; (0.109.1) with an enemy in reach too: F's wanted
             # number went 66 -> 79 the moment one came, and ten civilians were drafted for it
@@ -374,10 +378,16 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         trim = trim_plan(s, memory, cfg, have, want, floor_, any_reach, berserk_now)
         if trim.get("count"):
             count = trim["count"]
-            proposals.append(Proposal("squad_trim", {"type": "squad_trim", "count": count},
+            act_ = {"type": "squad_trim", "count": count}
+            veterans = (traits.get("militarism", 0) or 0) >= cfg["trim_veterans_militarism"]
+            if veterans:
+                act_["veterans_stay"] = True
+            proposals.append(Proposal("squad_trim", act_,
                                       f"{have} soldiers, the fort wants {want} (Militarism "
                                       f"{int(traits.get('militarism', 0) or 0):+d}{floor_tag}): {count} go back to "
-                                      f"work, the unhappiest and least skilled first ({trim['why']})", 5))
+                                      + ("work, the least skilled first, the veterans and the crossbow squads kept"
+                                         if veterans else "work, the unhappiest and least skilled first")
+                                      + f" ({trim['why']})", 5))
         elif trim.get("note"):
             notes.append(f"{have} soldiers, the fort wants {want}: {trim['note']}")
     from planner_gear_arms import draft_pace        # (106 gear) beyond the guard, no faster than the weapons

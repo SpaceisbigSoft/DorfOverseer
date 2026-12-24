@@ -655,7 +655,7 @@ def _():
     assert w["choice"] in ("raise:barracks", "raise:archery", "raise:jail"), w
     assert m["choice"] in ("raise:temple", "raise:memorial", "raise:garden", "raise:great hall"), m
     # the reason names the sliders; (0.109) no beast was slain here, so the memorial Piety asks for can't be built
-    assert "Militarism +150" in w["why"] and "Grandeur +60" in m["why"], got
+    assert "Militarism +124" in w["why"] and "Grandeur +60" in m["why"], got
     assert m["choice"] == "raise:garden" and "memorial to its dead can't come now (no slain beast" in m["why"], m
     old = season.pick(forts["Monastery"], planner.Memory(), dict(planner.PLANNER_CONFIG, seasons_place_on=False))
     assert old["choice"] == "raise:memorial" and "Piety +150" in old["why"], old

@@ -255,6 +255,8 @@ def note(s, memory, cfg) -> None:
     go on and dig the real one."""
     note_danger(s, memory, cfg)
     note_hold(s, memory, cfg)
+    from planner_squad_trim import note_slider
+    note_slider(s, memory)                               # (0.109.1) Militarism lowered: the trim begins
     zones, n = _d(_d(s.get("buildings")).get("zones")), len(_drills(s))
     if n and isinstance(zones.get("Barracks"), int) and not s.get("_drills_out"):
         s["_drills_out"] = n                             # (once a report, however often it is planned)

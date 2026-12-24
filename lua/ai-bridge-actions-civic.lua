@@ -532,7 +532,7 @@ end
 function act_squad_trim(a)
     local n = int_in(a.count, 1, 5)
     if not n then return reject('squad_trim needs count 1-5') end
-    return reqscript('ai-military').trim(n, a.dry_run == true, txt)
+    return reqscript('ai-military').trim(n, a.dry_run == true, txt, a.veterans_stay == true)
 end
 
 function act_squad_fill(a)
@@ -704,6 +704,13 @@ end
 -- refused, naming the known ones. Allowed while halted (DISPLAY_ONLY): it
 -- changes the player's settings, as the window may, not the fort.
 function act_apply_preset(a)
+    if a.upgrade == true then              -- (0.109.1) a preset's changed slider brought to a fort that has it, once
+        local S = reqscript('ai-overseer-settings')
+        local u = S.upgrade_preset(a.dry_run == true)
+        local ai = S.for_ai(S.load_settings())
+        ai.preset = S.current_preset()
+        return {ok = true, upgrade = u, settings = ai, dry_run = a.dry_run == true or nil}
+    end
     if type(a.name) ~= 'string' or a.name == '' then return reject('apply_preset needs a preset name') end
     local S = reqscript('ai-overseer-settings')
     local before = S.current_preset()

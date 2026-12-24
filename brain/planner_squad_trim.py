@@ -32,9 +32,29 @@ training squad):
 from __future__ import annotations
 
 from digest import _d
-from planner_core import TICKS_PER_DAY, abs_tick
+from planner_core import TICKS_PER_DAY, _traits, abs_tick
 
-__all__ = ["trim_plan", "trimmed_since"]
+__all__ = ["trim_plan", "trimmed_since", "note_slider"]
+
+
+def note_slider(s: dict, memory) -> None:
+    """(0.109.1) Each cycle before planning: when Militarism was last lowered (the first look
+    counts as lowered: the War-hold preset fell from 150 to 124 with this version)."""
+    if memory is None or "settings" in _d(s.get("_errors")) or not isinstance(s.get("settings"), dict):
+        return
+    from planner_gear_state import gear_mem
+    m, v = gear_mem(memory), _traits(s).get("militarism", 0) or 0
+    rec = _d(m.get("slider"))
+    was = rec.get("mil")
+    if was == v:
+        return
+    m["slider"] = {"mil": v, "lowered": abs_tick(s) if was is None or v < was else None}
+
+
+def _lowered(s: dict, memory, cfg: dict) -> bool:
+    from planner_gear_state import gear_mem
+    t = _d(gear_mem(memory).get("slider")).get("lowered") if memory is not None else None
+    return isinstance(t, int) and 0 <= abs_tick(s) - t < cfg["trim_lowered_days"] * TICKS_PER_DAY
 
 
 def trimmed_since(memory, now: int, days: float) -> int:
@@ -60,7 +80,11 @@ def trim_plan(s: dict, memory, cfg: dict, have: int, want: int, floor_: dict | N
     now = abs_tick(s)
     margin = max(cfg["trim_margin_min"], round(want * cfg["trim_margin_share"]))
     begun = trimmed_since(memory, now, cfg.get("trim_continue_days", 28)) > 0
-    if over <= margin and not begun:
+    # (0.109.1) begun, it goes on over the season's pause (at most 4 a season: 28 days after the fourth it
+    # counted as not begun, and 62 soldiers for 52 wanted stayed 62), down to trim_margin_min over
+    longer = over > cfg["trim_margin_min"] and (trimmed_since(memory, now, cfg["trim_long_days"]) > 0
+                                                or _lowered(s, memory, cfg))
+    if over <= margin and not begun and not longer:
         return {}
     f = _d(floor_)
     if any_reach or float(f.get("real") or 0) > 0:
