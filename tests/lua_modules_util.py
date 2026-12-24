@@ -179,3 +179,28 @@ def builder_part_src(name: str) -> str:
     listed = ["ai-builder-" + p for p in re.findall(r"'([\w-]+)'", re.search(r"^PARTS = \{(.*?)\}", hub, re.M | re.S).group(1))]
     return "\n".join((LUA_DIR / (n + ".lua")).read_text(encoding="utf-8")
                      for n in listed if n == stem or n.startswith(stem + "-"))
+
+
+# The real ai-feat-donow on a fort of the test's: a table G {t, halted, workers, jobs = {job, ...},
+# saved}, with jobs {id, flags, worker}. Jobs without an id (older fakes) are marked straight.
+DONOW = r"""
+local src, G = ...
+G = G or {}
+G.t, G.jobs = G.t or 1000, G.jobs or {}
+local function copy(x) if type(x) ~= 'table' then return x end local o = {} for k, v in pairs(x) do o[k] = copy(v) end return o end
+local U = {abs_tick = function() return G.t end, citizens = function() return {} end,
+           site_get = function(_, d) return copy(G.saved or d) end,
+           site_put = function(_, v) if G.unsaved then return false end G.saved = copy(v) return true end}
+local e = setmetatable({reqscript = function(n) return n == 'ai-util' and U or error('no ' .. n) end}, {__index = _G})
+e._G = e
+assert(load(src, 'ai-feat-donow', 't', e))()
+e.GAME.halted = function() return G.halted == true end
+e.GAME.worker = function(j) return j.worker end
+e.GAME.workers = function() return G.workers or 8 end
+e.GAME.moody = function() return G.moody ~= false end
+e.GAME.jobs = function() local by = {} for _, j in ipairs(G.jobs) do by[tostring(j.id)] = j end return by end
+return e"""
+
+
+def donow(lua, game=None):
+    return lua.execute(DONOW, (LUA_DIR / "ai-feat-donow.lua").read_text(encoding="utf-8"), game)

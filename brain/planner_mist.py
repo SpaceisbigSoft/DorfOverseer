@@ -1,8 +1,9 @@
 """(0.109 u2) The mist work: river water falling beside a much used hall (lua/ai-waterworks-mist.lua has the
 drawing and the safety; docs/study-water.md the engineering). Dwarves who walk through mist are glad of it.
 
-Off by default (`mist_on`): no water work of the AI has run in a game yet. Off, nothing new is begun, one half
-built stands still, and one that runs has both its floodgates shut; on again, they are opened.
+Off by default (`mist_on`): no water work of the AI has run in a game yet. Off, nothing new is begun; one still
+being dug is called off (its designations taken back), one whose gates are being built stands still behind its rock,
+and one that runs has both its floodgates shut; on again, they are opened.
 
 The bridge finds the place and the height; the brain says which forms it would like best (from the shape its
 halls have: the design language, a ruler's charter over it), how large, and the seed that settles the rest.
@@ -23,9 +24,10 @@ CONFIG = {
 for _k, _v in CONFIG.items():
     PLANNER_CONFIG.setdefault(_k, _v)
 
-__all__ = ["CONFIG", "OFF", "FORMS", "wish", "wanted", "switched_off", "benefit_line"]
+__all__ = ["CONFIG", "OFF", "DRY", "FORMS", "wish", "wanted", "switched_off", "benefit_line"]
 
 OFF = "switched off"
+DRY = ("planned", "digging")           # rock still between it and its water
 # the best form first, by the halls' shape; the bridge tries the others after these
 FORMS = {"round": ("basin", "fall"), "octagonal": ("basin", "curtain"), "rounded": ("curtain", "basin"),
          "nave": ("run", "curtain"), "plain": ("run", "fall"), "pillared": ("fall", "curtain"), "cruciform": ("fall", "basin")}
@@ -62,7 +64,10 @@ def switched_off(row: dict, cfg: dict, proposals: list, notes: list) -> bool:
     """The work's row while the switch is off: True, and nothing else is asked of it."""
     if cfg.get("mist_on") is True:
         return False
-    if "open" in (row.get("gate"), row.get("gate2")) and row.get("stage") not in ("building", "retired") and row.get("shut") != OFF:
+    if row.get("stage") in DRY:
+        proposals.append(Proposal("waterworks_shut", {"type": "water_work", "kind": "mist", "retire": True, "why": OFF},
+                                  "the mist work is switched off: its digging taken back", 1))
+    elif "open" in (row.get("gate"), row.get("gate2")) and row.get("stage") not in ("building", "retired") and row.get("shut") != OFF:
         proposals.append(Proposal("waterworks_shut", {"type": "water_work", "kind": "mist", "shut": True, "why": OFF},
                                   "the mist work is switched off: both its floodgates are shut", 1))
     elif row.get("stage") not in ("done", "retired"):

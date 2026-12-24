@@ -96,7 +96,7 @@ def _():
 @test("lua: the given axe outside is counted, and swapped for one in reach; never one in reach, or in someone's hands")
 def _():
     need_lua()
-    from lupa import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     lua = LuaRuntime(unpack_returned_tuples=True)
     fake = TM.ARMS_FAKE.replace("assert(load(src", """
 where[99] = {200, 0, 0}                                  -- the third axeman's own axe, beyond the gate

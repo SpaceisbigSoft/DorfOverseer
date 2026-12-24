@@ -35,7 +35,7 @@ __all__ = ["CONFIG", "SMALL", "BIG", "read", "years", "due", "hold", "pick", "ru
 
 SMALL, BIG = ("fields", "furniture"), ("workshop", "hall")
 CONFIG = {
-    "renewal_on": True,
+    "renewal_on": True,                 # off: nothing begun nor looked for; one under way is brought to its end
     "renewal_kinds": [*SMALL, *BIG],
     "renewal_first_year": 3,            # whole years the fort has stood
     "renewal_gap_days": 336,            # between two small ones
@@ -45,6 +45,7 @@ CONFIG = {
     "renewal_idle": 2,                  # grown dwarves with nothing to do
     "renewal_backlog": 60,              # hauls waiting for days: above this, no
     "renewal_begin_cooldown_ticks": 7 * TICKS_PER_DAY,
+    "renewal_switch_cooldown_ticks": TICKS_PER_DAY,
 }
 WHY = {
     "fields": "nothing has grown there for a year, and the living fields feed the fort",
@@ -187,9 +188,21 @@ def ruler_action(s: dict, memory, traits: dict, params: dict, cfg: dict) -> dict
     return _action(memory, traits, kind) if kind else None
 
 
+def switch(s: dict, ctx, proposals: list, notes: list) -> bool:
+    """The game's own survey (every few days, by itself) set as `renewal_on` has it. True: it was not."""
+    sec = read(s)
+    want = _d(ctx.cfg).get("renewal_on", True) is not False
+    if not sec or (sec.get("off") is not True) == want:
+        return False
+    proposals.append(Proposal("renewal_switch", {"type": "renewal_switch", "on": want},
+                              "the look for old parts to renew is switched " + ("on" if want else "off: one under way is "
+                                                                                "still brought to its end"), 5))
+    return True
+
+
 def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     sec = read(s)
-    if not sec:
+    if not sec or switch(s, ctx, proposals, notes):
         return
     now = _d(sec.get("now"))
     if now:

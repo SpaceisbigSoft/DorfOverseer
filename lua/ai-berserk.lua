@@ -22,6 +22,7 @@
 --   5. dead, calm or gone: doors open, tiles back, the drafted home. The alarm is the
 --      brain's to lower (`alarm` in the report: the AI's own).
 -- ai-fights leaves his fights alone (left_alone), so those defending themselves can.
+-- Before: a strange mood in its last day is guarded by ai-mood-guard, run by the same look.
 -- Halted, or the switch off (berserk_kill{on = false}): no order; doors opened, tiles back.
 --@ module = true
 
@@ -519,6 +520,16 @@ local function send_home(S)
     S.drafted = {}
 end
 
+-- for ai-mood-guard: the same soldiers, doors and draft, a day earlier
+TOOLS = {fit = fit, occupant = occupant, weapon_of = weapon_of, others = others, say = say, draft = draft, arm_up = arm_up, shut_in = shut_in}
+
+local function guard(S, idle, t)
+    local ok, r = pcall(function() return reqscript('ai-mood-guard').look(S, idle, t) end)
+    S.guard_error = not ok and tostring(r):sub(1, 160) or nil
+    if not ok then pcall(function() reqscript('ai-mood-guard').drop(S) end) end
+    return ok and r == true
+end
+
 -- --- one look -------------------------------------------------------------------------------------
 local function finish(S)
     open_doors('nobody berserk any more')
@@ -569,7 +580,8 @@ function look(halted)
     local t = now()
     if halted or not on() then
         S.near = nil
-        if next(S.seen) ~= nil or doors_held() then S.seen = {}; finish(S) end
+        guard(S, false, t)
+        if next(S.seen) ~= nil or next(S.drafted) ~= nil or doors_held() then S.seen = {}; finish(S) end
         return
     end
     local found, here = {}, {}
@@ -595,6 +607,7 @@ function look(halted)
             S.seen[id] = nil
         end
     end
+    if guard(S, #found == 0 and #S.rows == 0, t) then return end
     if #found == 0 then
         if #S.rows > 0 or S.shut or next(S.cut) ~= nil or next(S.drafted) ~= nil or doors_held() then finish(S) end
         return
@@ -616,6 +629,8 @@ function report()
     local out = {on = on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why}
     local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
     if ok and mine then out.alarm = S.alarm end
+    local okg, g = pcall(function() return reqscript('ai-mood-guard').report(S) end)
+    if okg then out.guard, out.guard_error = g, S.guard_error end
     return out
 end
 

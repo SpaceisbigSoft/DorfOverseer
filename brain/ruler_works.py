@@ -29,7 +29,8 @@ __all__ = ["KINDS", "CONFIG", "VALUES", "TABLE", "row", "phase", "apply", "close
 
 DAY = 1200
 CONFIG = {
-    "ruler_works_on": True,             # the great works may stand on the menu
+    "ruler_works_on": True,             # the great works may stand on the menu; off: what is begun is called off or
+                                        # finished, and nothing is tended any more (a fall shut, an ambush disarmed)
     "ruler_works_rows": 2,              # so many of them at a time
     "ruler_work_close_days": 168,       # a lease over: so long to bring what is begun to its end
 }
@@ -346,7 +347,8 @@ def _leases(memory) -> dict:
 def _sync(s, memory, cfg) -> dict:
     """The entries brought up to this report; {} (and nothing written) for a fort without any."""
     on = cfg.get("ruler_mode") in ("scripted", "frozen", "live") and cfg.get("ruler_on", True) is not False
-    leases, works = _leases(memory) if on else {}, entries(memory)
+    allowed = cfg.get("ruler_works_on", True) is True
+    leases, works = _leases(memory) if on and allowed else {}, entries(memory)
     if not leases and not works:
         return {}
     now, out = _tick(s), {}
@@ -364,7 +366,7 @@ def _sync(s, memory, cfg) -> dict:
         if at == "none":
             continue                        # never begun, or called off: nothing of it is left to tend
         if at == "done":
-            if kind in KEPT:
+            if kind in KEPT and allowed:
                 out[kind] = {"id": e.get("id"), "state": "kept", "at": now}
             continue
         since = e.get("at") if e.get("state") == "closing" and type(e.get("at")) is int else now
@@ -392,7 +394,7 @@ def _called_off(s, memory, cfg, kind, e) -> str:
     """Why a work still behind its rock is called off now, or ""."""
     if e["state"] == "closing":
         days = _num(cfg.get("ruler_work_close_days"))
-        if owner_off(s, kind):
+        if owner_off(s, kind) or cfg.get("ruler_works_on") is not True:
             return "switched off by the owner"
         if _tick(s) - e["at"] >= (CONFIG["ruler_work_close_days"] if days is None else days) * DAY:
             return "the ruler let it go"

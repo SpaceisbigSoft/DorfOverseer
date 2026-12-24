@@ -135,7 +135,7 @@ def _():
         env.dfhack.units.getCitizens = function() return l end
         local rq = env.reqscript
         env.reqscript = function(n)
-            if n == 'ai-gate-call' then N.req = N.req + 1 return {patch = function() N.asked = N.asked + 1 end} end
+            if n == 'ai-gate-call' then N.req = N.req + 1 return {has = function() N.asked = N.asked + 1 end, patch = function() end} end
             return rq(n)
         end""", env)
     tiles, people = env.cover_cut_off(lua.table())[:2]

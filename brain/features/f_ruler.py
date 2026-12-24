@@ -52,6 +52,11 @@ def record(action, reply, memory, now):
         loop.record(action, reply, memory, now)
 
 
+def off(s, ctx, proposals, notes):
+    """`ruler_on` False: a call under way is stopped (loop.cycle does no more in mode "off")."""
+    loop.cycle(s, ctx.memory, dict(ctx.cfg, ruler_on=False))
+
+
 def journal(s, memory):
     return loop.drain()
 
@@ -64,4 +69,5 @@ FEATURE = {
     "note_cycle": note_cycle,
     "record": record,
     "journal": journal,
+    "off": off,
 }

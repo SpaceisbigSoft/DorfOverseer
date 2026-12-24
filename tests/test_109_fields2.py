@@ -61,8 +61,8 @@ return R
 
 def rig():
     need_lua()
-    import lupa
-    lua = lupa.LuaRuntime(unpack_returned_tuples=True)
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
     src = [(ROOT / "lua" / n).read_text(encoding="utf-8") for n in ("ai-util-helpers.lua", "ai-gate-call.lua", "ai-feat-arrivals.lua")]
     return lua, lua.execute(FAKE, *src)
 

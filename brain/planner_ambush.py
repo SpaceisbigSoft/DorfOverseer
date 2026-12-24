@@ -8,8 +8,9 @@ unproven; the bench's `beast_ambush` judges both.
                 its lever and link, the table, the slab cut free, the walls; the same again after a fall
   ambush_parts  mechanisms and a table made for it
   ambush_arm    built and whole: armed, and renewed about daily, in peace and with a beast about
-                alike (no dwarf is needed for it). The bridge's watcher springs it. Not renewed (this
-                switched off, the brain gone) it stands down by itself after three days
+                alike (no dwarf is needed for it). The bridge's watcher springs it. Not renewed (the
+                brain gone) it stands down by itself after three days
+  off           `ambush_on` False: disarmed at once; what is built stands, whoever is shut in is let out
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick, queued, young_fort
 from planner_siege_lane import _links_short, lane_quiet
 from util import is_int as _int, is_num as _num
 
-__all__ = ["CONFIG", "section", "build", "arm", "journal"]
+__all__ = ["CONFIG", "section", "build", "arm", "off", "journal"]
 
 CONFIG = {
     "ambush_on": False,                     # off until the bench's beast_ambush has passed
@@ -56,6 +57,18 @@ def arm(s: dict, ctx, proposals: list, notes: list) -> None:
             notes.append(f"the ambush is not armed: {game_text(d['arm_why'], 120)}")
         else:
             proposals.append(Proposal("ambush_arm", act, "the pit outside the gates is built and empty: armed", 1))
+
+
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """Switched off (or its lease over): never left armed."""
+    d = section(s)
+    if d is None:
+        return
+    if d.get("trapped"):
+        proposals.append(Proposal("ambush_build", dict(STEP), "someone is shut in the ambush's rooms: let out", 0))
+    if d.get("armed") is True or d["state"] == "armed":
+        proposals.append(Proposal("ambush_arm", {"type": "ambush_disarm", "why": "switched off"},
+                                  "the ambush is switched off: disarmed", 1))
 
 
 def build(s: dict, ctx, proposals: list, notes: list) -> None:

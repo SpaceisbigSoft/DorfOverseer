@@ -17,4 +17,5 @@ FEATURE = {
                "ambush_arm": "a slab to drop on a great beast outside the gates"},
     "limit_exempt": ["ambush_arm"],
     "journal": _p.journal,
+    "off": _p.off,
 }

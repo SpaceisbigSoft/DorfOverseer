@@ -167,6 +167,13 @@ function act_kill(a)
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
+-- mood_guard{on}: soldiers near a strange mood about to fail (ai-mood-guard), or not
+function act_guard(a)
+    if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'mood_guard needs on = true or false'} end
+    if a.dry_run ~= true then reqscript('ai-mood-guard').set(a.on) end
+    return {ok = true, on = a.on, dry_run = a.dry_run or nil}
+end
+
 -- berserk_hold{on}: whoever goes berserk shut away at once, or not
 function act_hold(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_hold needs on = true or false'} end
@@ -176,8 +183,8 @@ end
 
 FEATURE = {
     name = 'safety',
-    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill},
-    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill'},
+    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill, mood_guard = act_guard},
+    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill', 'mood_guard'},
     halted_ok = {'spare_insane'},
     sections = {insane_spared = function() return report() end},
     pulse = {'insane_spared'},

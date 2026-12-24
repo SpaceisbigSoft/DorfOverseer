@@ -10,6 +10,9 @@ wagons are proven to reach the new one.
                 walls) and a hidden hold (it digs no second hole); a charter whose danger is "hides"
                 or "holds" puts it inside whatever the sliders; `depot_where` overrules
   depot_rule    the next step, in quiet times only (`inner_depot`); mechanisms for its lever
+  off           `depot_on` False: nothing more is dug or built. What stands is safe as it stands (the bridge
+                keeps the passage shut until its gate works); a finished one whose gate the AI still holds up is
+                let down once, in quiet times, or no wagon would ever reach it
   one_hole      the second way to the surface (planner_gates_stuck) waits while this one is dug: the
                 wagon road is that second way
 """
@@ -21,7 +24,7 @@ from digest import _d, _l, game_text
 from planner_core import TICKS_PER_DAY, Proposal, queued, young_fort
 from util import is_int as _int
 
-__all__ = ["CONFIG", "wanted", "depot_rule", "one_hole", "journal"]
+__all__ = ["CONFIG", "wanted", "depot_rule", "one_hole", "off", "journal"]
 
 CONFIG = {
     "depot_on": True,
@@ -59,7 +62,7 @@ def wanted(traits: dict, memory, cfg: dict) -> tuple[bool, str]:
 
 def _section(s: dict) -> dict | None:
     d = s.get("inner_depot")
-    if not isinstance(d, dict) or not d.get("step") or "error" in d or "inner_depot" in _d(s.get("_errors")):
+    if not isinstance(d, dict) or not isinstance(d.get("step"), str) or not d["step"] or "error" in d or "inner_depot" in _d(s.get("_errors")):
         return None
     return d
 
@@ -123,6 +126,15 @@ def depot_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         text = f"the wagons reach the depot inside ({why}): take down the one outside"
     proposals.append(Proposal("inner_depot", {"type": "inner_depot"},
                               text + (f" ({because})" if step == "plan" else ""), 7))
+
+
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    from planner_siege_lane import lane_quiet
+    d = _section(s)
+    if d is not None and d.get("joined") is not None and d["step"] == "lower" and not d.get("waiting") \
+            and lane_quiet(s, ctx.memory, ctx.traits, ctx.cfg):
+        proposals.append(Proposal("inner_depot", {"type": "inner_depot"}, "the depot inside is switched off with its gate "
+                                  "still held up: lowered for the caravans, then left as it is", 7))
 
 
 def one_hole(s: dict, ctx, proposals: list, notes: list) -> None:

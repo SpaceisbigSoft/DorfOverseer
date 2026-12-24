@@ -381,6 +381,14 @@ def hold_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill},
                                   "one of the fort's own gone berserk is " + ("killed by the soldiers" if kill else "spared")
                                   + ", as the setting has it", 1))
+    # (here, not in f_mood_guard: a feature switched off has no rule to say so with)
+    guard = bool(cfg.get("mood_guard_on", True))
+    told = _d(_d(_d(s.get("insane_spared")).get("berserk")).get("guard")).get("on")
+    if isinstance(told, bool) and told != guard:
+        from planner_core import Proposal
+        proposals.append(Proposal("mood_guard", {"type": "mood_guard", "on": guard},
+                                  "a strange mood about to fail is " + ("guarded: two soldiers near, the others kept away"
+                                                                        if guard else "left unguarded") + ", as the setting has it", 2))
     if isinstance(have, bool) and have != want:
         from planner_core import Proposal
         proposals.append(Proposal("berserk_hold", {"type": "berserk_hold", "on": want},
@@ -398,5 +406,6 @@ FEATURE = {
     "limit_exempt": ["berserk_kill"],
     "note_cycle": note_cycle,
     "journal": journal,
+    "off": hold_rule,         # safety_on False reaches the game's own look too
     "sections": {"insane_spared": {}},
 }

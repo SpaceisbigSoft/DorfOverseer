@@ -320,7 +320,8 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                                                                       "clear": True}, p.reason, 0)
         else:
             proposals.remove(p)
-    together(s, ids, mine, proposals, notes)
+    if cfg.get("weres_together_on", True) is not False:
+        together(s, ids, mine, proposals, notes)
     if back:
         left = len(mine) - len(back)
         notes.append(f"a werebeast {'outdoors' if outdoors else 'indoors'}: {', '.join(back[:4])} kept from it (its bite "

@@ -737,6 +737,31 @@ if LuaRuntime:
         w.site["ai-overseer/renewal"].past = lua.eval("{{n = 1, begun = 253}, {n = 2, begun = 253}, {n = 3, begun = 253}}")
         assert "3 renewals this year" in refused(w, "furniture")
 
+    @test("switched off: nothing looked for nor begun, one under way goes on to its end; on, looked for afresh")
+    def _():
+        w = world(FIELDS)
+        days(w, 342)
+        assert py(w.env.begin(lua.table_from({"kind": "fields"})))["ok"]
+        off = py(w.env.switch(lua.table_from({"on": False})))
+        assert off["ok"] is True
+        seen = days(w, 250)
+        assert "now" in seen[0] and "now" not in seen[-1] and seen[-1]["past"][-1]["ok"] is True, "left half done"
+        assert all(r["off"] is True and not r["can"] for r in seen)
+        assert "switched off" in refused(w, "fields")
+        real = w.env.survey
+        lua.execute("local W = ...; W.env.survey = function() error('looked') end", w)
+        days(w, 20)
+        assert "on = true or false" in py(w.env.switch(lua.table_from({})))["error"]
+        assert py(w.env.switch(lua.table_from({"on": True, "dry_run": True})))["ok"] and py(w.env.report()).get("off") is True
+        w.env.survey = real
+        w = world(FIELDS)
+        days(w, 342)
+        w.env.switch(lua.table_from({"on": False}))
+        assert not any(r["can"] for r in days(w, 10))
+        w.env.switch(lua.table_from({"on": True}))
+        assert not any(r["can"].get("fields") for r in days(w, 300) if r["can"]), "a year seen bare, not a year unseen"
+        assert days(w, 45)[-1]["can"]["fields"]["n"] == 3
+
 
 if __name__ == "__main__":
     finish()
