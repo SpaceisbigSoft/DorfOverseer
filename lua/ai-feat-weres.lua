@@ -343,7 +343,7 @@ end
 -- the unit teleported, its job and path dropped, looked at again
 local function move(u, p, keep_job)
     if not keep_job then
-        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(function() U().drop_job(u, true) end)
     end
     local ok, done = pcall(GAME.teleport, u, p)
     if not ok or done == false then return false, 'the move was refused: ' .. tostring(done):sub(1, 60) end

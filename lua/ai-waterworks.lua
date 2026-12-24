@@ -280,6 +280,7 @@ function cancel_dig_jobs(cells)
         for _, job in ipairs(found) do
             if dfhack.job.removeJob(job) then n = n + 1 end
         end
+        if n > 0 then reqscript('ai-builder').job_tiles(true) end      -- (0.109) freed: not kept for this moment's readers
     end)
     return n
 end

@@ -515,10 +515,14 @@ def _():
     give(w, MAD, "ITEM_WEAPON_AXE_BATTLE")
     give(w, 16787)
     w.squad(MIL, POT)
+    w.lua.globals().ROOT_LUA = str(ROOT / "lua") + "/"
     w.lua.execute(r"""
         local W = ...
         W.env.df.job_type = {PickupEquipment = 1, Rest = 2, Drink = 3, Eat = 4}
         W.env.dfhack.job = {removeWorker = function() return false end, removeJob = function(j) W.units[j.of].job.current_job = nil return true end}
+        W.env.PARTS = {}
+        assert(loadfile(ROOT_LUA .. 'ai-util-helpers.lua', 't', W.env))()
+        W.env.reqscript('ai-util').drop_job = W.env.drop_job
         W.M.assign_weapons = function() W.handed = (W.handed or 0) + 1 return {ok = true, assigned = 2} end
         W.units[16786].job = {current_job = {of = 16786, job_type = 9}}
         W.units[16990].job = {current_job = {of = 16990, job_type = 2}}""", w.W)

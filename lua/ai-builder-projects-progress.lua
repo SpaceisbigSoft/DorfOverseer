@@ -531,6 +531,9 @@ function projects_report()
     OFFSET = elevation_offset()
     local data = load_projects()
     local out, decorating, finished = {}, {}, 0
+    -- (0.109) dig_progress reads the jobs themselves: any freed since this moment's map was made (by another
+    -- rule, Quickfort, or the player while paused) must not be in it
+    pcall(job_tiles, true)
     for _, p in ipairs(data.list) do
         if p.phase == 'dig' or p.phase == 'furnish' or p.phase == 'decorate' then
             local r = {id = p.id, kind = p.kind, phase = p.phase, z = p.z, elevation = ez(p.z),
@@ -608,6 +611,7 @@ end
 function redig_projects(dry_run)
     local data = load_projects()
     local n, projects, changed = 0, {}, false
+    pcall(job_tiles, true)      -- (0.109) as projects_report
     for _, p in ipairs(data.list) do
         if p.phase == 'dig' then
             local d = dig_progress(p, true, dry_run == true)

@@ -296,7 +296,7 @@ function hold_mad(u)
         local spot = reqscript('ai-threats').cell_spot(z)
         if not spot then return nil, 'no floor in the cell to stand on' end
         pcall(function() reqscript('makeown').remove_from_conflict(u) end)
-        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(function() reqscript('ai-util').drop_job(u, true) end)
         local ok, done = pcall(dfhack.units.teleport, u, spot)
         if not ok or done == false then return nil, 'the move was refused' end
         pcall(function() reqscript('ai-threats').drop_path(u) end)

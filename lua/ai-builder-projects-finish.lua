@@ -201,16 +201,26 @@ function free_dig_jobs(id)
         for y in pairs(col) do tiles[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
     end
     for _, c in ipairs(way_tiles(p)) do tiles[c.x .. ',' .. c.y .. ',' .. c.z] = true end
-    local freed = 0
+    local freed, held = 0, {}
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
         if j and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
             local okw, w = pcall(dfhack.job.getWorker, j)
-            if okw and w and pcall(dfhack.job.removeWorker, j, 0) then freed = freed + 1 end
+            if okw and w then table.insert(held, {j = j, w = w}) end
         end
         link = link.next
     end
+    -- (0.109) removeWorker answers false for a dig (no building): it was counted as freed, and its miner kept it.
+    -- Now cancelled whole, its tile marked again (ai-util drop_job)
+    for _, h in ipairs(held) do
+        local ok, let = pcall(dfhack.job.removeWorker, h.j, 0)
+        if ok and let == false then
+            ok, let = pcall(function() return h.w.job.current_job.id == h.j.id and util_module().drop_job(h.w) end)
+        end
+        if ok and let ~= false then freed = freed + 1 end
+    end
+    if freed > 0 then pcall(job_tiles, true) end
     return {ok = true, freed = freed, renewed = renewed}
 end
 
@@ -445,6 +455,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if p.kind == 'way_in' then
         return {ok = false, rejected = true, error = 'a way in is finished when every step is dug, never furnished'}
     end
+    pcall(job_tiles, true)      -- (0.109) as projects_report
     local prog = dig_progress(p)
     local accept_rock = prog.stuck > 0 and prog.dug + prog.stuck + prog.marked == prog.total
         and prog.stuck * 5 <= prog.total and prog.shaft_open ~= false    -- (0.104.13) never over a closed shaft

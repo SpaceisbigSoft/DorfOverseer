@@ -910,7 +910,7 @@ local function unit(id, x, o)
 end
 W.unit = unit
 W.set_job = function(i, holder, special) 
-    local j = S('job', {id = i})
+    local j = S('job', {id = i, job_type = 9})
     W.jobs[j] = {who = i, holder = holder, special = special}
     W.units[i].job.current_job = j
 end
@@ -1018,6 +1018,12 @@ MODS['ai-water'] = {layer_names = function() return {[7] = {name = 'Underworld'}
 env.dfhack.maps.getTileBlock = function() return {global_feature = W.gid or -1} end
 W.layer = function(g) W.gid = g end
 env.reqscript = function(n) return MODS[n] or error('reqscript ' .. n) end
+do      -- (0.109) the real drop_job
+    local henv = setmetatable({PARTS = {}}, {__index = env})
+    henv.df = {job_type = {[9] = 'StoreItemInStockpile'}}
+    assert(load(HELPERS, 'ai-util-helpers', 't', henv))()
+    MODS['ai-util'].drop_job = henv.drop_job
+end
 env.require = function(n)
     if n == 'json' then return {decode = W.decode} end
     assert(n == 'syndrome-util', n)
@@ -1039,6 +1045,7 @@ def lua_world(mark="r1"):
     lua = LuaRuntime(unpack_returned_tuples=True)
     H = lua.table()
     install(lua, H)
+    lua.globals().HELPERS = (ROOT / "lua/ai-util-helpers.lua").read_text(encoding="utf-8")
     env, w = lua.execute(LUA_WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
     w.decode = lambda t: lua.table_from(json.loads(t))
     tmp = tempfile.mkdtemp(prefix="dfai-scn-lua-")

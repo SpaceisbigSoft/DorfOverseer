@@ -516,7 +516,7 @@ end
 -- a cursed dwarf placed CELL_MOVE_TICKS ago and still outside, or any once
 -- the brain says the change is close (move_in). Never one in beast form, in
 -- a fight, caged or chained; never with anyone else in the cell. Their job is
--- dropped first (DF's removeWorker) so they don't walk off to it.
+-- dropped first (ai-util drop_job) so they don't walk off to it.
 -- Returns true when moved, or nil and why not.
 -- (R30b) DFHack's units.teleport sets the
 -- position and leaves the unit's path (unit.path) as it was: DF walks the unit
@@ -541,7 +541,7 @@ local function move_in(u, z, uid)
     if other_in_zone(z, uid) then return nil, 'someone else in the cell' end
     local p = cell_spot(z)
     if not p then return nil, 'no floor in the cell to stand on' end
-    pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+    pcall(function() U.drop_job(u, true) end)
     local ok, done = pcall(dfhack.units.teleport, u, p)
     if not ok or done == false then return nil, 'the move was refused: ' .. tostring(done):sub(1, 60) end
     drop_path(u)
