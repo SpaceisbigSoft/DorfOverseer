@@ -96,7 +96,7 @@ def size(citizens: int) -> int:
 
 def _section(s: dict) -> dict | None:
     d = s.get("grand_plan")
-    if not isinstance(d, dict) or not d.get("step") or "grand_plan" in _d(s.get("_errors")):
+    if not isinstance(d, dict) or not isinstance(d.get("step"), str) or not d["step"] or "grand_plan" in _d(s.get("_errors")):
         return None
     return d
 

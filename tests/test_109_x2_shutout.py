@@ -134,6 +134,19 @@ def _():
     assert not walk(G, F, 900) and TG.shut(G) and G.citizens[1].pos.x == 150
 
 
+@test("switched off half-way (gates_call_on, or all of gates_on): she has the patch where she stands back at once, the gate stays shut")
+def _():
+    for change in ({"call": False}, {"on": False}):
+        E, G, F, C = shut_out(308)
+        walk(G, F, 100)
+        p = G.citizens[1].pos
+        assert 112 < p.x < 150 and (p.x, p.y, 171) not in shelter()
+        F.switch(TG.t(change))
+        assert (p.x, p.y, 171) in shelter() and TG.shut(G), change
+        x = p.x
+        assert not walk(G, F, 200) and G.citizens[1].pos.x == x and TG.shut(G), change
+
+
 @test("the beast too near for the gate to open (26 tiles, as at the start): nobody is called and nothing opens")
 def _():
     E, G, F, C = shut_out(134)

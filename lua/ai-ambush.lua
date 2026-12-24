@@ -570,7 +570,7 @@ end
 
 function report()
     local d, t = GAME.load(), G().tick()
-    local out = {state = 'none', misses = d.misses, killed = d.killed, mechanisms = try(G().mechanisms), tables = try(BA().GAME.tables)}
+    local out = {state = 'none', misses = d.misses, killed = d.killed}
     if type(d.site) ~= 'table' then
         if d.refused then
             out.state, out.why = 'refused', d.refused.why
@@ -579,6 +579,7 @@ function report()
         return out
     end
     local s = d.site
+    out.mechanisms, out.tables = try(G().mechanisms), try(BA().GAME.tables)      -- (a walk over the items: only with a site)
     try(GAME.keep_off, shell(s))
     out.stair, out.log = D().cell(s, 0, 0, LEVELS), {}
     for i = math.max(1, #(d.log or {}) - 5), #(d.log or {}) do table.insert(out.log, d.log[i]) end

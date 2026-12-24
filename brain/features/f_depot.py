@@ -12,4 +12,5 @@ FEATURE = {
     "words": {"inner_depot": "the next step of the trade depot inside, behind its own gate"},
     "themes": {"inner_depot": "a depot behind a gate", "depot_parts": "a depot behind a gate"},
     "journal": _p.journal,
+    "off": _p.off,
 }

@@ -230,7 +230,22 @@ def normalize(s: dict) -> dict:
     """If a report section failed inside the game it arrives as {"error": ...}.
     Swap in an empty default so everything else still works, and list the
     failures in s["_errors"]. Safe to call more than once on the same report:
-    errors found earlier are kept."""
+    errors found earlier are kept.
+
+    (0.109) A rule's own view of the report (read_guard.TrackedState) counts what is read: what is
+    looked at here is no reading of the rule's. One helper that normalized the view (outcomes.measure)
+    had every new level, building and piece of furniture held for any failed section at all."""
+    read = getattr(s, "read", None)
+    if not isinstance(read, set):
+        return _normalize(s)
+    before = set(read)
+    try:
+        return _normalize(s)
+    finally:
+        read.intersection_update(before)
+
+
+def _normalize(s: dict) -> dict:
     errors = dict(s.get("_errors") or {})
     for key, default in SECTION_DEFAULTS.items():
         v = s.get(key)

@@ -49,12 +49,13 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     sec = watch_section(s)
     if not isinstance(sec.get("on"), bool):
         return                                  # an older bridge, or the section not read
-    want = {"on": bool(_cfg(ctx.cfg, "gates_on")), "pulse": bool(_cfg(ctx.cfg, "gates_pulse_on")),
-            "split": bool(_cfg(ctx.cfg, "gates_split_on"))}
+    on = bool(_cfg(ctx.cfg, "gates_on"))        # (off: every part of it, each read by itself in the game's scripts)
+    want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
+            "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
     for k in ("let_in", "lost_close", "canopy", "call"):
         if isinstance(sec.get(k + "_on"), bool):
-            want[k], have[k] = bool(_cfg(ctx.cfg, f"gates_{k}_on")), sec[k + "_on"]
+            want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{k}_on")), sec[k + "_on"]
     if want != have:
         proposals.append(Proposal("gates_switch", dict({"type": "gates_switch"}, **want),
                                   "the gates' switches in the game set as the AI's settings have them", 0))
@@ -163,4 +164,5 @@ FEATURE = {
     "no_cooldown": ["gates_switch"],
     "record": record,
     "journal": journal,
+    "off": switch_rule,       # gates_on False reaches the game too (its waiter and its calls go on by themselves)
 }

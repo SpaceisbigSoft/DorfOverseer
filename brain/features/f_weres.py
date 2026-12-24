@@ -19,6 +19,7 @@ CONFIG = {
     "weres_min_pop": 20,            # ...from this many dwarves on
     "weres_stay_ticks": 7200,       # the watcher's own limit (6 days): past it here, someone is let out by the planner
     "weres_fight_filter_on": True,
+    "weres_together_on": True,      # (0.109) few armed soldiers go at one beast together, not one at each
     "weres_dig_first_on": True,     # someone cursed: their walled cells begun all at once and dug before every raised level
     "were_vault_cooldown_ticks": 1200,
     "weres_watch_cooldown_ticks": 1200,
@@ -122,4 +123,5 @@ FEATURE = {
                "vault_open": "let the walled-in out"},
     "emergency": ["vault_open"],
     "limit_exempt": ["weres_watch", "vault_open", "were_vault"],
+    "off": watch_rule,        # weres_on False reaches the game's watcher too; whoever is walled in is still let out
 }

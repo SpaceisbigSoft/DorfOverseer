@@ -617,6 +617,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "name_hall": lambda f: {"zone_id": 1, "name": "Test Hall"},
     "name_squad": lambda f: {"squad_id": 1, "name": "Test Squad"},
     "renewal_begin": lambda f: [{"kind": k} for k in ("fields", "furniture", "workshop", "hall")],
+    "renewal_switch": lambda f: [{"on": True}, {"on": False}],
     "grand_plan": lambda f: [{"step": "compose", "seed": 1, "n": 60}, {"step": "void"}],
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},

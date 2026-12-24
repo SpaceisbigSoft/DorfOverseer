@@ -116,6 +116,10 @@ def _sweep_once(cfg) -> None:
 
 
 def _call(job, front, message, model, estimate, cfg) -> dict:
+    # the last lock before a token: whoever asks, only a ruler switched on is answered (frozen: its founding alone)
+    if cfg.get("ruler_on", True) is not True or cfg.get("ruler_mode") not in ("live", "frozen") \
+            or (cfg["ruler_mode"] == "frozen" and job.kind != "founding"):
+        return {"denied": "the ruler is switched off"}
     where, who = folder(cfg), label()
     got = ruler_purse.ask(where, who, job.kind, estimate, time.time(), purse_cfg(cfg))
     if not got["ok"]:

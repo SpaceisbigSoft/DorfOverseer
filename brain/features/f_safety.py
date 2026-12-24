@@ -342,5 +342,6 @@ FEATURE = {
     "limit_exempt": ["berserk_kill"],
     "note_cycle": note_cycle,
     "journal": journal,
+    "off": hold_rule,         # safety_on False reaches the game's own look too
     "sections": {"insane_spared": {}},
 }

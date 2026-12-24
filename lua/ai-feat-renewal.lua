@@ -21,6 +21,7 @@ PART_VERSION = '0.108.1'
 --                         here, a step a day, while the AI acts and no danger is about
 --   action renewal_begin  {kind, wood_ok, dry_run}: looked at again on the spot; never two at once,
 --                         never the same thing twice (`tried`), never more than YEAR_MAX a year
+--   action renewal_switch {on, dry_run}: off, nothing is looked for either (kept with the save)
 -- The brain switched off (renewal_on): nothing new begins; one under way is brought to its end,
 -- so no hall is left with a piece missing.
 
@@ -632,6 +633,7 @@ function tick()
     local st, now = load_state(), now_tick()
     local w, was = st.now, st.n
     if not w then
+        if st.off then return st, now, was end
         if not int(st.at) or st.at > now or now - st.at >= SURVEY_DAYS * DAY then
             if survey(st, now) then save(st) end
         end
@@ -653,7 +655,8 @@ end
 
 function report()
     local st, now, was = tick()
-    local out = {n = st.n, was = was, done = st.done, past = st.past, can = st.now and {} or st.can, errors = st.errors, shut = #st.shut}
+    local out = {n = st.n, was = was, done = st.done, past = st.past, can = (st.now or st.off) and {} or st.can,
+                 errors = st.errors, shut = #st.shut, off = st.off}
     local w = st.now
     if w then
         out.now = {kind = w.kind, key = w.key, what = w.what, days = (now - w.since) // DAY, waits = w.waits, error = w.error}
@@ -664,6 +667,7 @@ end
 function begin(a)
     if not FIND[a.kind or ''] then return no('renewal_begin: kind is fields, furniture, workshop or hall') end
     local st, now = load_state(), now_tick()
+    if st.off then return no('renewals are switched off') end
     if st.now then return no('one renewal is under way: ' .. tostring(st.now.what)) end
     local n = 0
     for _, p in ipairs(st.past) do if p.begun == df.global.cur_year then n = n + 1 end end
@@ -689,6 +693,18 @@ function begin(a)
     return out
 end
 
+function switch(a)
+    if type(a.on) ~= 'boolean' then return no('renewal_switch needs on = true or false') end
+    if a.dry_run ~= true then
+        local st = load_state()
+        st.off = not a.on or nil
+        if not a.on then st.can, st.bare, st.idle = {}, {}, {} end      -- (bare or idle at every look since: none is made now)
+        if a.on then st.at = nil end                 -- (looked at afresh)
+        if save(st) == false then return {ok = false, error = 'it could not be kept with the fort'} end
+    end
+    return {ok = true, on = a.on, dry_run = a.dry_run or nil}
+end
+
 -- The ground of fields taken down: no plot is laid there again (ai-builder-farms find_farm_spots).
 function shut_fields()
     local ok, st = pcall(load_state)
@@ -708,7 +724,7 @@ end
 
 FEATURE = {
     name = 'renewal',
-    actions = {renewal_begin = begin},
-    dry_ok = {'renewal_begin'},
+    actions = {renewal_begin = begin, renewal_switch = switch},
+    dry_ok = {'renewal_begin', 'renewal_switch'},
     sections = {renewal = report},
 }

@@ -10,6 +10,9 @@ one proven gate into a basin under several shops. No form is the standard. What 
   place   by the magma for a small or a careful fort (a short channel), else by the fort (short ways for the haulers)
 
 The bridge tries these against the rock and takes the first that fits.
+
+Switched off: no hall is begun; one still being dug is called off (its designations taken back). One whose gate and lever
+are placed is finished: half a gate over magma is what must never be left, and the magma is let to a proven gate only.
 """
 
 from __future__ import annotations
@@ -17,9 +20,10 @@ from __future__ import annotations
 import zlib
 
 from digest import _d, _l
+from planner_core import Proposal
 from util import int_or_none as _int
 
-__all__ = ["on", "choice", "wants"]
+__all__ = ["on", "choice", "wants", "switched_off"]
 
 FORMS = ("row", "facing", "court")
 SHAPE_FORMS = {"plain": ("row", "facing"), "rounded": ("row", "court"), "nave": ("facing", "row"),
@@ -34,6 +38,17 @@ STAIR_MAX = 60             # lua/ai-waterworks.lua MAGMA_STAIR_MAX
 
 def on(cfg) -> bool:
     return _d(cfg).get("magma_forge_on") is True
+
+
+def switched_off(row: dict, cfg, proposals: list) -> bool:
+    """A hall behind its rock while the switch is off: called off (True)."""
+    if on(cfg) or row.get("style") != "hall" or row.get("stage") not in ("planned", "digging"):
+        return False
+    act = {"type": "water_work", "kind": "magma", "retire": True, "why": "switched off"}
+    if row.get("shop"):
+        act["shop"] = row["shop"]
+    proposals.append(Proposal("waterworks_shut", act, "the magma forge hall is switched off: its digging taken back", 1))
+    return True
 
 
 def choice(s: dict) -> str:

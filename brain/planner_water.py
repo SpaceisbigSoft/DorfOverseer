@@ -541,6 +541,8 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     for id_, row in sorted(works.items()):
         if row.get("kind") == "mist" and planner_mist.switched_off(row, cfg, proposals, notes):
             continue
+        if row.get("kind") == "magma" and forge.switched_off(row, cfg, proposals):
+            continue
         under_way = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg)
         if row.get("style") == "hall":
             hall_busy = under_way or hall_busy

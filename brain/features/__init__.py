@@ -13,6 +13,7 @@ loader merges them into the planner, so a feature needs no edit in a shared file
       "note_cycle": fn(s, memory, cfg),         # before planning; may return notes (a list of str)
       "record": fn(action, reply, memory, now), # after each action answered (reply["ok"] True/False/None)
       "journal": fn(s, memory),                 # -> list of dicts, the journal's lines
+      "off": fn(s, ctx, proposals, notes),      # in the safety stage while <name>_on is False, instead of all the rest
     }
 
 ctx: memory, cfg, traits, citizens, rules (the Rules tab), now (the absolute tick).
@@ -31,7 +32,9 @@ What the loader does:
     FEATURE or a name already taken (by the base or by an earlier feature) leaves
     it out: printed once, and a "rule feature_<name> failed" note every cycle (the
     health check's standing lines). The others and the base go on;
-  * `<name>_on` False in the config: none of the feature's functions is called;
+  * `<name>_on` False in the config: none of the feature's functions is called but `off`,
+    which stops what the game's side goes on with by itself (a watcher, a survey, an armed
+    trap). It gets a list of its own (it can only add) and must not write to memory;
   * every function runs guarded: a failure is a note, never fatal. A filter that
     fails is undone, and a rule of another stage that fails keeps only the steps it
     had added (as a base rule's do): the others' steps are put back as they were. A
@@ -64,7 +67,8 @@ NAMES = ("upkeep", "squadown", "alarm", "weres", "gates", "caverns", "arrivals",
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,
         "themes": dict, "emergency": (list, tuple, set, frozenset), "no_cooldown": (list, tuple, set, frozenset),
-        "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None}
+        "limit_exempt": (list, tuple, set, frozenset), "note_cycle": None, "record": None, "journal": None,
+        "off": None}
 HOOKS = ("note_cycle", "record", "journal")
 EXT_WARN = 4096                  # the contract: a feature's memory stays under this (said when over)
 EXT_BYTES = 32768                # the cap, for a runaway only: past it an update is refused (_settle)
@@ -335,6 +339,17 @@ def _rule(name: str, stage: str, fn):
     return run_rule
 
 
+def _off_rule(name: str, fn):
+    """`off` as plan() runs it: the fort's proposals are out of its reach, and no memory is made for it."""
+    def run_off(s, ctx, proposals, notes):
+        from planner_core import Proposal
+        own: list = []
+        fn(s, ctx, own, notes)
+        proposals += [p for p in own if isinstance(p, Proposal)]
+    run_off.__name__ = run_off.__qualname__ = f"feature_{name}_off"
+    return run_off
+
+
 def context(s: dict, memory, cfg: dict, traits: dict, citizens: int, rules) -> SimpleNamespace:
     from planner_core import abs_tick
     return SimpleNamespace(memory=memory, cfg=cfg, traits=traits, citizens=citizens, rules=rules, now=abs_tick(s))
@@ -348,6 +363,9 @@ def run(stage: str, s: dict, ctx, proposals: list, notes: list, guard) -> None:
         for st, fn in FEATURES[name]["_run"]:
             if st == stage:
                 guard(fn, s, ctx, proposals, notes)
+    if stage == "safety":
+        for name in [n for n in _STATE["names"] if n in FEATURES and FEATURES[n].get("off") and not _on(n, ctx.cfg)]:
+            guard(_off_rule(name, FEATURES[name]["off"]), s, ctx, proposals, notes)
 
 
 def _hooks(hook: str, memory, cfg, now):
