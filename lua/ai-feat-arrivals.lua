@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.2'
 -- ai-feat-arrivals: the watch for great beasts, semi-megabeasts and weres, the
 -- standing work leash's burrow, and the full moon's evening curfew.
 --

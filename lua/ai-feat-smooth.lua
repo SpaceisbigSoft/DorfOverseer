@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.2'
 -- ai-feat-smooth (0.109.1, brain/features/f_smooth.py): the open smoothing and engraving jobs kept to
 -- what the fort's hands can do, and no floor marked where something is still to be built.
 --

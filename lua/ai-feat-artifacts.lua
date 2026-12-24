@@ -9,7 +9,7 @@
 --                      read it (lua/ai-camera.lua shots()), for the journal
 --@ module = true
 
-PART_VERSION = '0.109.1'      -- bumped with BRIDGE_VERSION
+PART_VERSION = '0.109.2'      -- bumped with BRIDGE_VERSION
 
 local function id_of(v)
     local n = math.tointeger(tonumber(v))
