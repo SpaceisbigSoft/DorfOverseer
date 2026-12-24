@@ -86,6 +86,8 @@ local env, W = ...
 W.calls = 0
 local nb = env.neighbours
 env.neighbours = function(...) W.calls = W.calls + 1; return nb(...) end
+-- (0.109 pauses) the walk has its own loop; the tiles it went on from are counted there
+W.work = function() return W.calls + env.TILES_WALKED end
 W.range = {97, 101}
 env.reqscript('ai-society').shelter_level_range = function() return W.range[1], W.range[2] end
 """
@@ -155,15 +157,15 @@ def _():
     people(lua, w)
     whole = py(env.report(None, "daily"))
     assert whole["danger"] and len(whole["candidates"]) >= 3, whole
-    whole_calls = w.calls
+    whole_calls = w.work()
     lua2, env2, w2 = shelter_fort()
     people(lua2, w2)
     sliced(env2)
     per, r = [], None
     for _ in range(400):
-        before = w2.calls
+        before = w2.work()
         r = py(env2.report(None, "pulse"))
-        per.append(w2.calls - before)
+        per.append(w2.work() - before)
         if not r.get("walking"):
             break
     assert not r.get("walking") and r.get("candidates"), r
@@ -206,9 +208,9 @@ def _():
     lua.execute("local b = ...; b.hidden = true", b)
     py(env.report(None, "pulse"))
     lua.execute("local b = ...; b.hidden = false", b)
-    calls = w.calls
+    calls = w.work()
     r = py(env.report(None, "pulse"))
-    assert r.get("candidates") and not r.get("walking") and w.calls - calls <= 2, (r, w.calls - calls)
+    assert r.get("candidates") and not r.get("walking") and w.work() - calls <= 2, (r, w.work() - calls)
     # a calm that lasts (a day): dropped, as before; the plan begun again
     lua.execute("local b = ...; b.hidden = true", b)
     py(env.report(None, "pulse"))

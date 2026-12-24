@@ -87,11 +87,23 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 first, last = S.i, S.i
                 if S.i > CISTERN_LEVELS then first, last = CISTERN_LEVELS + 1, CISTERN_LEVELS + CISTERN_RIVER_LEVELS end
                 local okp, p1, w1
-                -- the level's own search within what is left of this call's time
-                local full = CISTERN_SECONDS
-                CISTERN_SECONDS = math.max(0.5, full - (os.clock() - t0))
-                okp, p1, w1, c1 = pcall(plan_cistern, first, last, {tunnel = CISTERN_TUNNEL_ASKED})
-                CISTERN_SECONDS = full
+                -- (0.109 pauses) spread over the frames where it can be
+                local okh, st, hp, hw = pcall(cistern_hunt, 'cistern_step', first, last, CISTERN_TUNNEL_ASKED)
+                if okh and st == 'looking' then
+                    CISTERN_SEARCH = S
+                    return {ok = false, rejected = true, waiting = true, searching = true, level = first,
+                            error = ('looking for a cistern site: fort level %d being searched'):format(first)}
+                end
+                if not okh then okp, p1, w1, c1 = true, nil, tostring(st):sub(1, 160), nil
+                elseif st == 'done' then okp, p1, w1, c1 = true, hp, hw, nil
+                elseif st then okp, p1, w1, c1 = true, nil, nil, true       -- (changed, late: searched in part)
+                else
+                    -- the level's own search within what is left of this call's time
+                    local full = CISTERN_SECONDS
+                    CISTERN_SECONDS = math.max(0.5, full - (os.clock() - t0))
+                    okp, p1, w1, c1 = pcall(plan_cistern, first, last, {tunnel = CISTERN_TUNNEL_ASKED})
+                    CISTERN_SECONDS = full
+                end
                 if not okp then p1, w1, c1 = nil, tostring(p1):sub(1, 160), nil end
                 if p1 and (not S.best or p1.score < S.best.score) then S.best = p1 end
                 if c1 then S.cut = (S.cut or 0) + 1
@@ -103,7 +115,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
                 end
                 if not more then break end
                 S.i = S.i + 1
-                if os.clock() - t0 > CISTERN_SECONDS * 2 / 3 then
+                if os.clock() - t0 > (st and 0.15 or CISTERN_SECONDS * 2 / 3) then
                     CISTERN_SEARCH = S
                     return {ok = false, rejected = true, waiting = true, searching = true, level = first,
                             error = ('looking for a cistern site: fort level %d searched%s, the next one next time%s')

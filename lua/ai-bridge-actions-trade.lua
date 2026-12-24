@@ -138,10 +138,21 @@ function act_survey_water(a)
     local last_i = i
     if i > nlev then last_i = nlev + (B.CISTERN_RIVER_LEVELS or 10) end
     local again = a.again ~= false
-    WATER_PLAN.rs = again and (WATER_PLAN.rs or {}) or nil
-    local okp, plan, why, cut = pcall(B.plan_cistern, i, last_i, {
-        tunnel = tun and math.max(2, math.min(tun, map_width())) or nil,
-        resume = WATER_PLAN.rs, seconds = (WATER_PLAN.cuts or 0) > 0 and CISTERN_AGAIN_SECONDS or nil})
+    tun = tun and math.max(2, math.min(tun, map_width())) or nil
+    -- (0.109 pauses) the level's search spread over the frames: the game stood still 1-3 s a level for it
+    local okp, plan, why, cut
+    local okh, st, hp, hw = true, nil, nil, nil
+    if B.cistern_hunt then okh, st, hp, hw = pcall(B.cistern_hunt, 'cistern_survey', i, last_i, tun) end
+    if okh and st == 'looking' then return {ok = true, done = false, planning = true, level = i, looking = true} end
+    if not okh then okp, plan = false, st
+    elseif st == 'done' then okp, plan, why = true, hp, hw
+    elseif st then                          -- (changed, late: no answer for this level)
+        okp, WATER_PLAN.cut_why = true, WATER_PLAN.cut_why or ('search cut short: ' .. (st == 'late' and 'it took too long' or 'the ground changed meanwhile'))
+    else
+        WATER_PLAN.rs = again and (WATER_PLAN.rs or {}) or nil
+        okp, plan, why, cut = pcall(B.plan_cistern, i, last_i, {
+            tunnel = tun, resume = WATER_PLAN.rs, seconds = (WATER_PLAN.cuts or 0) > 0 and CISTERN_AGAIN_SECONDS or nil})
+    end
     if again and okp and not plan and cut then
         WATER_PLAN.cuts = (WATER_PLAN.cuts or 0) + 1
         if WATER_PLAN.cuts <= CISTERN_AGAIN_MAX then
