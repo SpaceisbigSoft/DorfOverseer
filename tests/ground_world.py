@@ -32,7 +32,13 @@ local WET, WETSTONE = wall('SOIL', {aquifer = true}), wall('STONE', {aquifer = t
 local WARM = wall('STONE', {warm = true})
 local CAVE = {shape = 'EMPTY', material = 'AIR', feature = true, hidden = true}
 local FULL = {shape = 'EMPTY', material = 'AIR', liquid = true, hidden = true}
-local TRUNK = {shape = 'WALL', material = 'TREE', outside = true}
+-- as DF has it (three real maps, 8,846 trunks): a trunk is never `outside`; the ground and the air under its
+-- crown are neither outside nor subterranean, with the crown's branches over them
+local TRUNK = {shape = 'WALL', material = 'TREE', subterranean = false}
+local CROWN = {shape = 'BRANCH', material = 'TREE', outside = true}
+local UNDER = {shape = 'EMPTY', material = 'AIR', subterranean = false}
+local SHADE = {[0] = {shape = 'FLOOR', material = 'GRASS_LIGHT', subterranean = false},
+  {shape = 'FLOOR', material = 'STONE', subterranean = false}, {shape = 'RAMP', material = 'STONE', subterranean = false}}
 local TOP = {[0] = {shape = 'FLOOR', material = 'GRASS_LIGHT', outside = true},
   {shape = 'FLOOR', material = 'STONE', outside = true}, {shape = 'RAMP', material = 'STONE', outside = true}, TRUNK,
   {shape = 'BROOK_TOP', material = 'BROOK', outside = true},
@@ -41,7 +47,7 @@ local TOP = {[0] = {shape = 'FLOOR', material = 'GRASS_LIGHT', outside = true},
   {shape = 'EMPTY', material = 'AIR', liquid = true, magma = true, warm = true, feature = true, outside = true},
   {shape = 'RAMP', material = 'STONE', outside = true}}
 local ENDING = {[1] = WETSTONE, [2] = FULL, [3] = CAVE, [4] = WARM}
-function W.ground(w, h, depth, H, K, SO, DR, EN, GR, wx, wy)
+function W.ground(w, h, depth, H, K, SO, DR, EN, GR, CA, wx, wy)
   W.tiles, W.idx, W.persist, W.placed, W.calls, W.jobs = {}, {}, {}, {}, {}, {}
   W.size = {w, h, depth}
   W.soil_levels = {}
@@ -55,8 +61,12 @@ function W.ground(w, h, depth, H, K, SO, DR, EN, GR, wx, wy)
     if put then return put end
     local top = at(H, x, y)
     local k = at(K, x, y)
-    if z > top then return k == 3 and z <= top + 3 and TRUNK or AIR end
-    if z == top then return TOP[k] end
+    local crown = at(CA, x, y)
+    if z > top then
+      if k == 3 and z <= top + 3 then return TRUNK end
+      return z == crown and CROWN or z < crown and UNDER or AIR
+    end
+    if z == top then return crown > top and SHADE[k] or TOP[k] end
     if k == 7 then return TOP[7] end
     local down = top - z
     if down <= at(DR, x, y) then return down <= at(SO, x, y) and SOIL or STONE end
@@ -89,6 +99,7 @@ end
 """
 LUA.execute(WORLD, W, B)
 _seen: dict = {}
+_crown: dict = {}
 
 
 def ground(name) -> G.Ground:
@@ -97,10 +108,25 @@ def ground(name) -> G.Ground:
     return _seen[name]
 
 
+def _crowns(name) -> bytes:
+    """The level of the branches over each tile beside a trunk (3 over its foot), else 0."""
+    if name not in _crown:
+        g = ground(name)
+        out = bytearray(g.X * g.Y)
+        for i, k in enumerate(g.k):
+            if k == 3:
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)):
+                    x, y = i % g.X + dx, i // g.X + dy
+                    if 0 <= x < g.X and 0 <= y < g.Y and g.h[y * g.X + x] < g.h[i] + 3:
+                        out[y * g.X + x] = max(out[y * g.X + x], g.h[i] + 3)
+        _crown[name] = bytes(out)
+    return _crown[name]
+
+
 def load(name, wagon=None):
     g = ground(name)
     x, y = wagon or g.info["middle"]
-    W.ground(g.X, g.Y, g.info["levels"], g.h, g.k, g.soil, g.dry, g.end, g.group, x, y)
+    W.ground(g.X, g.Y, g.info["levels"], g.h, g.k, g.soil, g.dry, g.end, g.group, _crowns(name), x, y)
     return B, W
 
 

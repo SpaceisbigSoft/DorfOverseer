@@ -171,7 +171,9 @@ function dry_beside(x, y, z, read)
     local fall = 0
     while fall < SITE_FALL do
         local t = read(x, y, z - fall)
-        if not t or not t.outside or t.liquid or t.building or t.material == 'BROOK'
+        -- (under a tree's crown DF calls the open air neither outside nor subterranean)
+        local open = t and (t.outside or t.material == 'TREE' or t.subterranean == false)
+        if not open or t.liquid or t.building or t.material == 'BROOK'
                 or (t.shape == 'WALL' and t.material ~= 'TREE') then break end
         fall = fall + 1
     end
@@ -292,7 +294,13 @@ local function look_close(s, read, rough)
     local function flat(x, y)
         local t = read(x, y, s.z)
         -- (0.109 u4: a trunk can be felled; one tree in 60 tiles turned most of a real forest away)
-        local tree = rough and t and t.shape == 'WALL' and t.material == 'TREE' and t.outside
+        -- Its foot only, on whole ground: a trunk from further down the slope leaves a hole. (`outside` is no
+        -- test: DF has it off on every trunk's foot, 8,846 of 8,846 on three real maps.)
+        local tree = rough and t and t.shape == 'WALL' and t.material == 'TREE'
+        if tree then
+            local under = read(x, y, s.z - 1)
+            tree = under and under.shape == 'WALL' and under.material ~= 'TREE'
+        end
         return tree or (t and FOUND_SURFACE[t.shape] and not t.liquid and not t.building and t.material ~= 'TREE'), t, tree
     end
     s.flat, s.ore = 0, 0
@@ -316,7 +324,10 @@ local function look_close(s, read, rough)
             len, trees = len + 1, trees + felled
         end
         -- (the longest; a tree on it counts as two tiles less)
-        if len > 0 and (not s.gate or len - 2 * trees > s.gate.len - 2 * (s.gate.trees or 0)) then
+        -- (a lane too short to do never beats one that does)
+        local done, best = len >= SITE_GATE_MIN, s.gate ~= nil and s.gate.len >= SITE_GATE_MIN
+        if len > 0 and (not s.gate or done and not best
+                or done == best and len - 2 * trees > s.gate.len - 2 * (s.gate.trees or 0)) then
             s.gate = {dir = d[3], dx = d[1], dy = d[2], len = len, trees = trees > 0 and trees or nil}
         end
     end
@@ -348,6 +359,7 @@ function land_features(nodes, list, pause)
             local f, queue, drop = {kind = kind, nodes = {}}, {n}, 0
             seen[n] = true
             while #queue > 0 do
+                pause()
                 local a = table.remove(queue)
                 table.insert(f.nodes, a)
                 local _, d = kind_of(a)
@@ -685,6 +697,10 @@ function stair_site(ask, dry_run)
     if job and (job.map ~= map_key() or (rec and math.tointeger(tonumber(rec.seed)) ~= job.seed)
                 or (not job.result and os.time() - job.at > SITE_KEEP_GOING_S)) then job = nil end
     local want = clean_want(rec and rec.want or ask.want)
+    -- (brain/stairsite.py stairsite_rough, stairsite_nature) A record from before 0.109 u4 has no `rough`: that
+    -- founding began under the old rules and keeps the place they gave it
+    local rough, nature = ask.rough ~= false, ask.nature ~= false
+    if rec then rough = rec.rough == true end
     local seed = rec and math.tointeger(tonumber(rec.seed)) or ask.seed ~= nil and number_of(ask.seed) or nil
     if job and not rec then       -- (review) begun by a dry run that asked for something else
         for k, v in pairs(want) do
@@ -692,10 +708,9 @@ function stair_site(ask, dry_run)
         end
         if job and seed and seed ~= job.seed then job = nil end
     end
+    if job and (job.rough ~= rough or job.nature ~= nature) then seed, job = seed or job.seed, nil end
     if not job then
-        local rough = ask.rough ~= false              -- (brain/stairsite.py stairsite_rough)
-        if rec then rough = rec.rough == true end
-        job = new_job(seed or site_nonce(), want, rough, ask.nature ~= false)
+        job = new_job(seed or site_nonce(), want, rough, nature)
         job.share = clean_share((rec or ask).share)
         SITE_JOB = job
     end
