@@ -227,7 +227,7 @@ function hold_weapon(u, id)
         end
     end
     local other = false
-    for _, q in ipairs(df.global.world.squads.all) do
+    for _, q in ipairs(fort_squads()) do
         for _, o in ipairs(q.positions) do
             if o ~= pos then for _, sp in ipairs(o.equipment.uniform[df.uniform_category.weapon]) do
                 for _, a in ipairs(sp.assigned) do other = other or a == id end
