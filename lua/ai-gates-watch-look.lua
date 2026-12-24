@@ -230,6 +230,10 @@ function check()
             end
         end
         if not GATES.closed[e.id] then GATES.opening[e.id] = nil end
+        if not GATES.closed[e.id] or GATES.opening[e.id] then       -- (0.109) the next close starts anew
+            GATES.seen_up = GATES.seen_up or {}
+            for id in pairs(entrance_gate_ids(e)) do GATES.seen_up[id] = nil end
+        end
         if GATES.opening[e.id] and #e.equipment > 0 then
             -- (0.105.33) being opened (a dwarf on the way to the lever): its
             -- bridge still up, or down already, isn't a lost close. Danger
@@ -289,6 +293,14 @@ function check()
         for _, p in ipairs(ds) do near_e = math.min(near_e, distance_to(e, p)) end
         local let_open = near_e > WIDE or (away and near_e > IMMINENT) or halted
         local held_by_seal = nil
+        -- (0.109) with an invader or a great danger in sight, a bridge not seen up since
+        -- the AI's close is a close not done yet (its pull lost, or taken away for the
+        -- guards beside it), not one found open: pulled again, the hatch behind it kept.
+        -- The bench's goblins (23 Dec): five in sight over WIDE off, the bridge still down,
+        -- the hatch opened "found open", two recruits dead outside. Off: gates_lost_close_on
+        local F = gates_feat()
+        local siege = (invaders > 0 or great > 0) and not away and F ~= nil and F.SWITCH.lost_close ~= false
+        GATES.seen_up = GATES.seen_up or {}        -- (nil in a record from before)
         for _, g in ipairs(watched) do
             local b = df.building.find(g.id)
             GATES.gone_ids = GATES.gone_ids or {}
@@ -323,7 +335,9 @@ function check()
                 local cp = GATES.close_pulled and GATES.close_pulled[g.id]
                 local tnow = now_tick_abs()
                 if not own_pull and cp and tnow and tnow >= cp and tnow - cp <= 10 * CHECK_TICKS then own_pull = true end
-                if ok and still and let_open and not seal_has(held_by_seal, g) then
+                if not ok or not still then GATES.seen_up[g.id] = true end
+                local lost = siege and not GATES.seen_up[g.id]
+                if ok and still and let_open and not lost and not seal_has(held_by_seal, g) then
                     if not own_pull then
                         drift_open, drift_let = true, true
                         GATES.let_open = (GATES.let_open or 0) + 1

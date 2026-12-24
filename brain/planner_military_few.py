@@ -28,6 +28,7 @@ CONFIG = {
     "gear_few_odds": 1.0,       # their strength against the enemies inside
     "gear_few_rescue": 0.5,     # ...while one of these stands on a dwarf
     "gear_few_near": 5,         # tiles to the nearest dwarf
+    "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
 }
 
@@ -83,6 +84,14 @@ def guards_in(s: dict, cfg: dict, squads: list, ins: list, threats: dict, recall
     guards = sorted((q for q in squads if q.get("guarding") and q.get("id") not in recalled | sent
                      and not _players(q) and not int(q.get("parched") or 0) and in_hand(q) > 0),
                     key=lambda q: (-in_hand(q), -int(q.get("members") or 0), q["id"]))
+    # (0.109) a handful leaves it at the few's own odds only (few_rule): the bench's three recruits,
+    # 23 Dec, were sent from the gate at one goblin of five, about 0.7 to 1; two died
+    if guards and sum(in_hand(q) for q in there + guards) <= int(cfg.get("gear_guards_few", CONFIG["gear_guards_few"])):
+        from planner_muster import held_view
+        near = any(_near(t, cfg.get("gear_few_near", 5)) for t in rows) or any(q.get("ai_orders") for q in there)
+        if matchup(rows, [held_view(q) for q in there + guards], inside=True)[0] \
+                < float(cfg.get("gear_few_rescue" if near else "gear_few_odds", 1.0)):
+            return
     for q in guards:
         if there and matchup(rows, there, inside=True)[0] >= float(cfg.get("gear_few_odds", 1.0)):
             return
