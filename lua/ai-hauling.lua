@@ -439,7 +439,9 @@ function job_haul_labor(job)
 end
 
 -- The haul jobs: waiting (nobody on it, not suspended) and taken, by labour,
--- with the waiting ones' ages in days.
+-- with the waiting ones' ages in days. (0.109 s3) `oldest`: the longest waiting
+-- one's job, item and place, so a haul that never gets done can be looked up
+-- (5 Dec 2026, fort C: one of 459 days, and no report said what it was).
 function backlog(now)
     local by, total = {}, {waiting = 0, taken = 0, old = 0, oldest_days = 0}
     local seen, prev = {}, SEEN or {}
@@ -462,7 +464,14 @@ function backlog(now)
                 seen[key] = since
                 local days = now and since and math.max(0, (now - since) // 1200) or 0
                 if days > row.oldest_days then row.oldest_days = days end
-                if days > total.oldest_days then total.oldest_days = days end
+                if days > total.oldest_days then
+                    total.oldest_days = days
+                    local x, y, z
+                    if it then pcall(function() x, y, z = U.item_pos(it) end) end
+                    total.oldest = {job = df.job_type[job.job_type], job_id = job.id, days = days,
+                                    item = it and U.item_kind(it) or nil, item_id = it and it.id or nil,
+                                    x = x, y = y, z = z}
+                end
                 if days >= 1 then total.old = total.old + 1 end
             end
         end

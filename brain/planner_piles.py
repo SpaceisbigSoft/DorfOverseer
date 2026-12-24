@@ -33,6 +33,13 @@ workshop's jobs and those being worked, days empty or idle while linked.
     fed from the AI's bigger pile of its kind on its level when there is
     one, taking from links only).
 
+(0.109 s3) feeder_links_on False (the default): no feeder is linked, and the
+links the AI made are taken off, one a cycle. A workshop takes the nearest
+material within reach without a link, so the pile beside it is used anyway;
+a link only forbids it every other pile (DF wiki, Workshop, Stockpile). The
+5 Dec 2026 run: the linked carpenter's pile stood empty 3 days with work
+waiting in 4 of 6 forts (A, B, D, F), and no feeder ever had a main pile.
+
 Without a `pile_links` section nothing here proposes or says anything.
 """
 
@@ -109,6 +116,15 @@ def _barrow_order(p: dict, s: dict, cfg: dict, proposals: list) -> None:
 
 def _feeder_links(p: dict, cfg: dict, proposals: list) -> None:
     rows = [r for r in _l(p.get("feeders")) if isinstance(r, dict) and isinstance(r.get("pile_id"), int)]
+    if not cfg.get("feeder_links_on"):
+        def starved(r):                      # work waits and its one pile is empty: first, and soon
+            return _int(r.get("jobs")) > 0 and _int(r.get("used")) <= 0
+        r = next(iter(sorted((r for r in rows if r.get("linked")), key=lambda r: not starved(r))), None)
+        if r is not None:
+            proposals.append(Proposal("feeder_link", {"type": "feeder_link", "pile_id": r["pile_id"], "unlink": True},
+                                      f"the {r.get('kind')} is linked to its feeder and may take from no other pile: "
+                                      "unlink it (it takes the nearest by itself)", 5 if starved(r) else 8))
+        return
     for r in rows:
         if not r.get("linked") or _int(r.get("jobs")) <= 0:
             continue
