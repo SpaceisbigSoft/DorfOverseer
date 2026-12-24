@@ -46,6 +46,10 @@ SITE_KEY = 'ai-overseer/pile-links'   -- {feeders = {{id, shop, kind, flag, x, y
 -- any of it: the stone, wood, leather, thread or cloth its feeder holds)
 LINKABLE = {Masons = true, Carpenters = true, WoodFurnace = true, Leatherworks = true, Loom = true,
             Clothiers = true}
+-- (0.109 s3) false: a finished floor's piles are booked as feeders and not linked
+-- (ai-builder-floorpiles); the planner's half is feeder_links_on. A workshop takes
+-- the nearest material by itself; a link only forbids it every other pile.
+LINKS_ON = false
 FEEDERS_MAX = 120     -- feeder piles remembered at most
 PILES_MAX = 40        -- AI stone piles listed at most
 BARROWS_MAX = 10      -- a pile's max wheelbarrows at most
