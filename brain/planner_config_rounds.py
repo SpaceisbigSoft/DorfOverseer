@@ -63,7 +63,7 @@ PART.update({
 })
 # (0.105.47, J17) the raid policy by the fort's character (brain/planner_raids.py)
 PART.update({
-    "raid_aggressive_militarism": 100,    # Militarism at or past this (the War-hold's 150): aggressive
+    "raid_aggressive_militarism": 100,    # Militarism at or past this (the War-hold's 124): aggressive
     "raid_timid_militarism": -50,         # at or below this (the Monastery's -60): only a sure win, a threat close by
     "raid_retaliate_years": 3,            # a civ that attacked the fort within this many years may be raided back
     "raid_near_tiles": 8,                 # a hostile (or ownerless) camp or fort this near: removed before it grows

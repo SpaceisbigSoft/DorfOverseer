@@ -472,6 +472,10 @@ PART = {
     "trim_week_max": 3,                # (item8) soldiers trimmed a week at most...
     "trim_season_max": 4,              # ...and 4 a season (trim_season_days; the player, 26 Nov 14:31: "slower")
     "trim_season_days": 84,
+    "trim_long_days": 112,             # (0.109.1) ...and past the season's pause while it is more than trim_margin_min over
+    "trim_lowered_days": 672,          # (0.109.1) Militarism lowered this lately: the trim begins at trim_margin_min over
+    "trim_veterans_militarism": 50,    # (0.109.1) from here the trim never sends a veteran or a crossbow squad's soldier home
+    "more_soldiers_share_max": 0.5,    # (0.109.1) Oathbound / Goblin-haunted: their quarter takes no army past this share
     "trim_continue_days": 28,          # ...once begun (a trim this recent) it goes on down to the wanted number
     "squad_trim_cooldown_ticks": 1200,  # (0.105.97) a day (was 3): a floor that fell lets the extra go a few a day
     "bootstrap_chair_cooldown_ticks": 7 * 1200,   # (0.101.4) one chair job a week at most

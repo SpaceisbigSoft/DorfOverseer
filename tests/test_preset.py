@@ -119,16 +119,54 @@ def _():
     r = act({"type": "apply_preset", "name": "War-hold"})
     assert r.ok and r.preset == "War-hold" and r.previous is None and r.action == "apply_preset", dict(r)
     s = saved()
-    assert s.traits.militarism.value == 75 and s.traits.militarism.extreme is True     # 150: 75 with Extreme
+    assert s.traits.militarism.value == 62 and s.traits.militarism.extreme is True     # 124: 62 with Extreme
     assert s.traits.caution.value == 60 and s.traits.caution.extreme is False
     assert s.traits.piety.value == -30 and s.traits.growth.value == 0                  # not named: balanced
     assert s.attack_policy == "all" and s.fill_squads is True and s.fortify_entrances is True
     assert s.levels.garden is False
-    assert r.traits.militarism == 150 and r.traits.fortification == 120 and r.traits.growth is None
+    assert r.traits.militarism == 124 and r.traits.fortification == 120 and r.traits.growth is None
     assert list(r.extreme.values()) == ["fortification", "militarism"], list(r.extreme.values())
     assert r.rules.attack_policy == "all" and r.rules.levels.garden is False
     assert H.persist["ai-overseer/preset"].name == "War-hold" and H.persist["ai-overseer/preset"].by == "keeper"
     assert r.settings.preset == "War-hold"
+
+
+def war(value, extreme, name="War-hold"):
+    act({"type": "apply_preset", "name": "War-hold"})
+    H.persist["ai-overseer/settings"].traits.militarism = t({"value": value, "extreme": extreme})
+    H.persist["ai-overseer/settings"].traits.piety = t({"value": 20, "extreme": False})     # moved by the player
+    H.persist["ai-overseer/preset"] = t({"name": name, "by": "keeper"})
+
+
+UP = {"type": "apply_preset", "name": "War-hold", "upgrade": True}
+
+
+@test("(0.109.1) upgrade: a War-hold's save at 150 goes to 124 once, nothing else touched; a later 150 stays")
+def _():
+    war(75, True)
+    assert act(dict(UP, dry_run=True)).upgrade.done is True and saved().traits.militarism.value == 75
+    r = act(UP)
+    assert (r.upgrade.done, r.upgrade.was, r.upgrade.now) == (True, 150, 124), dict(r.upgrade)
+    assert r.settings.traits.militarism == 124 and r.settings.preset == "War-hold"
+    assert saved().traits.militarism.value == 62 and saved().traits.militarism.extreme is True
+    assert saved().traits.piety.value == 20 and saved().attack_policy == "all"
+    H.persist["ai-overseer/settings"].traits.militarism = t({"value": 75, "extreme": True})
+    assert act(UP).upgrade.done is False and saved().traits.militarism.value == 75
+
+
+@test("(0.109.1) upgrade: a slider the player moved, another preset, the player's own War-hold file: left")
+def _():
+    war(70, True)
+    assert act(UP).upgrade.done is False and saved().traits.militarism.value == 70
+    H.persist["ai-overseer/settings"].traits.militarism = t({"value": 75, "extreme": True})
+    assert act(UP).upgrade.done is False                        # looked at before: his own 150 now
+    reset()
+    war(75, True, name="Monastery")
+    assert act(UP).upgrade.done is False and saved().traits.militarism.value == 75
+    reset()
+    war(75, True)
+    H.settings().save_preset("War-hold", H.settings().load_settings())
+    assert act(UP).upgrade.done is False and saved().traits.militarism.value == 75
 
 
 @test("apply_preset: the same as the window's Load preset (load_preset on the saved settings), whatever came before")

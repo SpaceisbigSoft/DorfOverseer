@@ -520,7 +520,9 @@ end
 -- leader, a dwarf who longs to fight, or a squad out on orders.
 -- (0.105.97) the unhappiest and those badly missing friends, a drink or
 -- prayer go first (trim_misery), then the least suited as before.
-function trim(count, dry_run, txt)
+-- veterans: (0.109.1, the owner, 24 Dec) a warlike fort's trim: the skilled and the
+-- crossbow squads' soldiers never, the least skilled at arms before the unhappiest.
+function trim(count, dry_run, txt, veterans)
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
@@ -531,7 +533,12 @@ function trim(count, dry_run, txt)
     local tmarks = okt and TS.marks() or {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
-        if sq and #sq.orders == 0 and not tmarks[tostring(sid)] then
+        local shoots = false
+        if sq and veterans then
+            local okr, r = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(sid)]) end)
+            shoots = okr and r or false
+        end
+        if sq and #sq.orders == 0 and not tmarks[tostring(sid)] and not shoots then
             for i, pos in ipairs(sq.positions) do
                 if i > 0 and pos.occupant ~= -1 then
                     local hf = df.historical_figure.find(pos.occupant)
@@ -544,18 +551,23 @@ function trim(count, dry_run, txt)
                             if is_combat then combat = combat + sk.rating
                             elseif sk.rating > best then best = sk.rating end
                         end
-                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, misery = trim_misery(u)})
+                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, combat = combat, misery = trim_misery(u)})
                     end
                 end
             end
         end
     end
     local oks, sk = false, nil
-    if gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
+    if veterans or gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
     local keep = {}
     for _, id in ipairs(oks and sk or {}) do keep[id] = true end
+    if veterans then
+        if not oks then return {ok = false, error = 'the skilled soldiers could not be read'} end
+        for i = #list, 1, -1 do if keep[list[i].u.id] then table.remove(list, i) end end
+    end
     table.sort(list, function(a, b)
         if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
+        if veterans and a.combat ~= b.combat then return a.combat < b.combat end
         if a.misery ~= b.misery then return a.misery > b.misery end   -- (0.105.97) the unhappiest first
         if a.score ~= b.score then return a.score < b.score end
         return a.u.id < b.u.id
