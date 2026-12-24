@@ -300,20 +300,23 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # the loose count alone kept the fat ban and the soap orders on for good
     hosp = _location(s, "HOSPITAL")
     whole, lacks = hospital_lacks.on(cfg), 0
+    stored = int(_d(_d(hosp).get("have")).get("soap") or 0) // LOCATION_UNITS["soap"]
     if hosp is not None and whole:
         # (0.109 s2) `soap` holds the hospital's bars already: added again, 3 bars read
         # as 6 and nothing more was made (F: 696 of 750 for two seasons)
-        soap = max(soap, int(_d(hosp.get("have")).get("soap") or 0) // LOCATION_UNITS["soap"])
+        soap = max(soap, stored)
         lacks = hospital_lacks.lacks(s, hosp, "soap")
     elif hosp is not None:
-        soap += int(_d(hosp.get("have")).get("soap") or 0) // LOCATION_UNITS["soap"]
+        soap += stored
     # (0.104.121) more kept while many wounds fester (Teacheroar: 29 infected,
     # 5 kept, a bar made at a time and used up as it came)
     keep = max(cfg["soap_keep"], min(cfg["soap_keep_max"], math.ceil(
         int(_d(s.get("health")).get("infected") or 0) / cfg["infected_per_soap"])))
-    # under half of it is an alarm (as before 0.109, when each bar counted twice); above, a top-up
-    # that takes no urgent slot (F, winter 254: 4 of 5 bars put the entrance's traps off) and no ban
-    low = soap * 2 < keep if whole else soap < keep
+    # the alarm goes as before 0.109, when a bar in the hospital counted twice; without it a top-up
+    # that takes no urgent slot (F, winter 254: 4 of 5 bars put the entrance's traps off) and no ban.
+    # Bars lying loose count once (Enxah, winter y73: 2 of 4 in the hospital, 8 wanted, 24 infected:
+    # "half of it is enough" took the fat ban off while 529 tallow lay beside the kitchens)
+    low = (soap + stored if whole else soap) < keep
     if soap >= keep:
         if memory is not None and memory.fat_ban:
             proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},

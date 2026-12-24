@@ -184,10 +184,9 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:4fd7d110e9b41a7c085273ac",
+   "props": "sha256:56db63f206b2cc19363bd71d",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -226,10 +225,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:fa4a52f8846acd9022ac77d7",
+   "props": "sha256:afda63836fe41b1744fcb193",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -267,10 +265,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:508f92eba6ff1da06affc3a5",
+   "props": "sha256:eca538b9e4f6a4af432b6143",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -311,10 +308,9 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:1d54210acc6c22f89675941f",
-   "props": "sha256:2c5703a1fb738c74eb660514",
+   "props": "sha256:05e0e6434cb9b1a63fec36b4",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -355,10 +351,9 @@
   },
   {
    "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:4c41b87c8c9bee035816f37f",
+   "props": "sha256:83c76431f785108e23a1a74a",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -398,10 +393,9 @@
   },
   {
    "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:87f78f5c51b3200dcf0667c4",
+   "props": "sha256:edfaafd5518f8def368f67ed",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -444,10 +438,9 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:d8737d8cf05b896b10570ad3",
-   "props": "sha256:4145e9cfbe1489a84db9624f",
+   "props": "sha256:6147aef34a539b220c67a0c7",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -484,10 +477,9 @@
   },
   {
    "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:020868152d3038763b7cb283",
+   "props": "sha256:fb0a4c73907f3fce53b5b171",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -523,10 +515,9 @@
   },
   {
    "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:64e9fc14bca7bd057afb27be",
+   "props": "sha256:4c826a531c6cec74631a364b",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -565,10 +556,9 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:a67e39d50a50b92f215c9892",
-   "props": "sha256:202aaed7740f83c4d0024c21",
+   "props": "sha256:59111442ef61e82ded5f18a3",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -608,10 +598,9 @@
   },
   {
    "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:3aad8c1bbd91dc831f3fd767",
+   "props": "sha256:313e2141cb38327346cfb388",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -650,10 +639,9 @@
   },
   {
    "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:cee4b49a5798e9c9b560d9e7",
+   "props": "sha256:4c0efbaf62012ddc4d3088a8",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -695,10 +683,9 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:0825f5818f727f9c3aa6a770",
-   "props": "sha256:bdc067a360bbb5f81e2fcfed",
+   "props": "sha256:66ec89f44d6ba57cb421ec2b",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -734,10 +721,9 @@
   },
   {
    "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:3e8467fcff0d27db269fdce9",
+   "props": "sha256:f353f03bb6f3b966137d9198",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -772,10 +758,10 @@
   },
   {
    "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:6a099dd670e7170abe7b589a",
+   "props": "sha256:7340b5ea94b48aa087af48ca",
    "rules": [
+    "well",
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -792,7 +778,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "squad_trim",
     "needs_meal",
@@ -813,10 +798,9 @@
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
    "notes": "sha256:8b663b55d962e247c281516d",
-   "props": "sha256:0a727fda885bb61df6f16809",
+   "props": "sha256:680e84caded78d98801c94ef",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -852,10 +836,9 @@
   },
   {
    "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:4f258150654cc55944eac6fd",
+   "props": "sha256:cc5e9dcfad2c4b3e4d80fce9",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -890,10 +873,9 @@
   },
   {
    "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:d9ff8e8dd70904a26f635a12",
+   "props": "sha256:72f460e63000c6ec65f1c5b4",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -931,10 +913,9 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:d57776739cb3012bb35b38b9",
+   "props": "sha256:b665deec6351840b37b270b8",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -972,10 +953,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:674c9540bccde7d2aa4823ec",
+   "props": "sha256:ac4366d4f670ee2083b0f5d9",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -1012,10 +992,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:1197800ffef349d893534ea7",
+   "props": "sha256:7416fcc4de71061044d627c0",
    "rules": [
     "build",
-    "hospital",
     "stress_danger",
     "cistern",
     "water_traffic",
@@ -1549,7 +1528,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:caf2661b9e98be4ad0e7ad0b",
+   "props": "sha256:bc82787bc0ad34dfc81301fa",
    "rules": [
     "build",
     "appoint",
@@ -1558,7 +1537,6 @@
     "train",
     "gear_tools",
     "smelting",
-    "prospect",
     "polish",
     "join_levels"
    ]
@@ -2370,9 +2348,10 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0b1c2140b6a7896cf32de7c2",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:c95f00b76ef35712c722bff6",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2387,10 +2366,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -2483,9 +2461,10 @@
    ]
   },
   {
-   "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:8dd94311859a713945838136",
+   "notes": "sha256:158a62e128394dded716412e",
+   "props": "sha256:f12db34c5413677cf50cf8b3",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2501,10 +2480,9 @@
     "labor",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -2592,9 +2570,10 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:23052c7bc9fc7801b789a25b",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:33bd76dc31942b07f274d7db",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2610,10 +2589,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -2704,9 +2682,10 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:c4f9396ca8ebbb702b9bf52e",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:e584b1265244b373231bb5f2",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2722,10 +2701,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -2807,9 +2785,10 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:ee7c41aef95730e5ae2d9d31",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:7d41ff6fa39b1da9c40990a2",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2821,10 +2800,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -2908,9 +2886,10 @@
    ]
   },
   {
-   "notes": "sha256:8350a73451ec265e076fd581",
-   "props": "sha256:6f8c33287789b139e51c5b60",
+   "notes": "sha256:0ed345dd0ba29c6b321a92c5",
+   "props": "sha256:a15faf42e3e8b83b79ca4049",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -2925,9 +2904,8 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",
@@ -3013,9 +2991,10 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0d1996497f8165ca6c8b4707",
+   "notes": "sha256:5616464e6ed5439ab0e37fa2",
+   "props": "sha256:e62ddf12697e6554f05e1545",
    "rules": [
+    "well",
     "hospital",
     "hospital_stock",
     "staff",
@@ -3030,10 +3009,9 @@
     "gear_tools",
     "unload_depot",
     "recreation",
-    "well",
-    "farms",
     "squad_trim",
     "needs_meal",
+    "waterworks_irrigation",
     "tavern",
     "instruments",
     "feeder",

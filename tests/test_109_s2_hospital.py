@@ -125,6 +125,18 @@ def _():
     assert orders(_soap_rule, s) == {"make_soap_from_tallow": 1}
 
 
+@test("soap: 24 wounds festering, 2 of 4 bars in the hospital, 8 wanted (Enxah, winter y73): still an alarm, the tallow kept from the cooks")
+def _():
+    from digest import normalize
+    s = normalize(json.loads((ROOT / "tests/fixtures/real/enxah-0.104.52-y73-winter.json").read_text(encoding="utf-8")))
+    assert (s["supplies"]["soap"], s["health"]["infected"]) == (4, 24)
+    for cfg in (PLANNER_CONFIG, OFF):
+        props = []
+        _soap_rule(s, cfg, props, [], [].append, Memory())
+        assert [p.action["ban"] for p in props if p.rule == "fat_ban"] == [True], props
+        assert [p.priority for p in props if p.rule == "soap"] == [3], props
+
+
 @test("splints: a new hospital nobody has filled yet (B, spring 253: 26 lie ready, 0 of 5 inside) wants no more")
 def _():
     s = state(row("DF-AI-B", "253-spring"))
