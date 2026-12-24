@@ -59,6 +59,11 @@ def _mid(v: list, part: float = 0.5):
     return v[min(len(v) - 1, int(len(v) * part))] if v else None
 
 
+def _in_hand(p: dict) -> int | None:
+    n = _n(p.get("in_hand"))
+    return _n(p.get("armed")) if n is None else n
+
+
 def of_state(s: dict | None) -> dict:
     """The numbers of one full report ({} for none)."""
     s = _d(s)
@@ -86,10 +91,14 @@ def of_state(s: dict | None) -> dict:
     if isinstance(mil.get("squads"), list) or mil.get("squads") == {}:
         sq = [q for q in _l(mil.get("squads")) if isinstance(q, dict)]
         out["squads"] = len(sq)
+        # (in hand: `armed` counts a weapon only given too, one shut outside the gate: "1 squad with a weapon
+        # in every hand" beside "0 soldiers armed", goblins of 23 Dec)
         out["squads_armed"] = sum(1 for q in sq if (_n(q.get("members")) or 0) > 0
-                                  and (_n(_d(q.get("power")).get("armed")) or 0) >= q["members"])
+                                  and (_in_hand(_d(q.get("power"))) or 0) >= q["members"])
     gear = _d(mil.get("gear"))
-    out["soldiers"], out["soldiers_armed"] = _n(gear.get("soldiers")), _n(gear.get("armed"))
+    out["soldiers"], out["soldiers_armed"] = _n(gear.get("soldiers")), _n(_d(gear.get("held")).get("armed"))
+    if out["soldiers_armed"] is None:                 # (an older bridge: the squads on duty alone)
+        out["soldiers_armed"] = _n(gear.get("armed"))
     out["orders"] = len(s["orders"]) if isinstance(s.get("orders"), list) else None
     stuck = _d(s.get("stuck")).get("list")
     if isinstance(stuck, (list, dict)):
