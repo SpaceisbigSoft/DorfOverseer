@@ -579,7 +579,7 @@ def _():
     sets = list(w.F.open_tiles().values())
     assert len(sets) == 1 and len(sets[0]) == 3
     f = w.F.FEATURE
-    assert f.name == "weres" and set(f.actions.keys()) == {"weres_watch", "were_vault", "vault_open", "free_miners"}
+    assert f.name == "weres" and set(f.actions.keys()) == {"weres_watch", "were_vault", "vault_open"}
     assert list(f.pulse.values()) == ["werewatch"] and f.sections.werewatch is not None
     for a, bad in ((f.actions.weres_watch, {}), (f.actions.were_vault, {"want": 99}), (f.actions.were_vault, {})):
         assert a(w.lua.table_from(bad)).rejected

@@ -192,9 +192,17 @@ function smooth_tidy(a)
     return out
 end
 
+-- (here for room: ai-feat-weres is full) drink or meals are short: the miners kept to digging (ai-werecells
+-- miners_on, brain/dig_keepers.py) have their other work again
+function free_miners(a)
+    local n = reqscript('ai-werecells').miners_free(a.dry_run == true)
+    if n == 0 then return reject('no miner is kept to digging') end
+    return {ok = true, freed = n, dry_run = a.dry_run == true or nil}
+end
+
 FEATURE = {
     name = 'smooth',
-    actions = {smooth_tidy = smooth_tidy},
-    dry_ok = {'smooth_tidy'},
+    actions = {smooth_tidy = smooth_tidy, free_miners = free_miners},
+    dry_ok = {'smooth_tidy', 'free_miners'},
     sections = {smoothing = section},
 }
