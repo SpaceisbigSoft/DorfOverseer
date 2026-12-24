@@ -299,16 +299,23 @@ def _():
         assert not [p for p in props if p.rule == "wild_hunt"], alarm
 
 
-@test("a caravan in a fort of two squads: the only squad fit to guard it stays in; posted already, it comes back "
-      "when the caravan is attacked")
+@test("a caravan in a fort of two squads: the only squad fit to guard it goes for a dwarf under attack, not for a bird "
+      "that only came down, nor while the caravan is attacked; posted already, it comes back for that")
 def _():
     b = bird()
     two = [sq(200, 7, 4.0, 23.4, 1, held=1), sq(203, 10, 116.0)]
     s = fort(two, [b], [field(b, **HIT)])
     assert [p.action["squad_id"] for p in wild_rule(copy.deepcopy(s))[0]] == [203]
     s["field_watch"]["merchants"] = 5
-    p, n = wild_rule(s)
-    assert p == [] and any("stays in for the caravan" in x for x in n), (p, n)
+    p, n = wild_rule(copy.deepcopy(s))
+    assert [(x.action["type"], x.action["squad_id"]) for x in p] == [("squad_station", 203)], (p, n)
+    hit = copy.deepcopy(s)
+    hit["field_watch"]["caravan"] = [{"id": 800, "name": "goblin", "distance": 5, "outside": True}]
+    down = fort(two, [b], [field(b, reach=True, spot=HIT["spot"])])
+    down["field_watch"]["merchants"] = 5
+    for x in (hit, down):
+        p, n = wild_rule(x)
+        assert p == [] and any("stays in for the caravan" in y for y in n), (p, n)
     m = Memory()
     squads = [q for q in on_post(m) if q["id"] == 203] + two[:1]
     s = fort(squads, [b], [field(b, **HIT)])

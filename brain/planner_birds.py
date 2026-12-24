@@ -145,7 +145,7 @@ def stand_in(s: dict, squads: list, rows: list, cfg, memory=None):
             return None
         off = resting(s, memory)
         q = strongest([q for q in squads if q["id"] not in off], rows, cfg, veteran)
-        return None if q is None or _for_caravan(s, cfg, q) else q
+        return None if q is None or _for_caravan(s, cfg, q, rows) else q
     return squads[0] if squads else None
 
 
@@ -192,9 +192,19 @@ def _spare(s: dict, cfg: dict, but=None) -> bool:
                for q in _l(_d(s.get("military")).get("squads")))
 
 
-def _for_caravan(s: dict, cfg: dict, q: dict) -> bool:
-    """Merchants are here and `q` is the last squad at home that could guard them."""
-    return bool(_int(_d(s.get("field_watch")).get("merchants")) or 0) and not _spare(s, cfg, q["id"])
+def _caravan_hit(s: dict, cfg: dict) -> bool:
+    fw = _d(s.get("field_watch"))
+    lim = _num(_d(cfg).get("caravan_guard_tiles")) or 12
+    return bool(_int(fw.get("merchants")) or 0) and any(
+        isinstance(r, dict) and _num(r.get("distance")) is not None and r["distance"] <= lim for r in _l(fw.get("caravan")))
+
+
+def _for_caravan(s: dict, cfg: dict, q: dict, rows: list) -> bool:
+    """Merchants are here and `q` is the last squad at home that could guard them: it stays, but for a dwarf
+    under attack while nobody attacks the caravan."""
+    if not (_int(_d(s.get("field_watch")).get("merchants")) or 0) or _spare(s, cfg, q["id"]):
+        return False
+    return _caravan_hit(s, cfg) or not any(r.get("attacking") for r in rows)
 
 
 def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, free: list) -> None:
@@ -230,7 +240,7 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
         at = next((x for x in map(_spot, left) if x), None)
         v = strongest(free, rows, cfg, veteran) if (
             not bad and len(out) < int(conf(cfg, "wild_flier_posts"))) else None
-        if v is not None and _for_caravan(s, cfg, v):
+        if v is not None and _for_caravan(s, cfg, v, rows):
             notes.append(f"{names} ({what}): {v.get('name') or 'the last squad'} stays in for the caravan")
             v = None
         moved = False
@@ -268,11 +278,7 @@ def release(s: dict, memory, cfg: dict, proposals: list) -> None:
         return
     why, most = worse(s, memory, cfg), len(out)
     if not why:
-        fw = _d(s.get("field_watch"))
-        lim = _num(_d(cfg).get("caravan_guard_tiles")) or 12
-        if not ((_int(fw.get("merchants")) or 0) and not _spare(s, cfg) and any(
-                isinstance(r, dict) and _num(r.get("distance")) is not None and r["distance"] <= lim
-                for r in _l(fw.get("caravan")))):
+        if _spare(s, cfg) or not _caravan_hit(s, cfg):
             return
         why, most = "the caravan is under attack and no squad is at home for it", 1
     ours = {q["id"] for q, _at, _t in out}
