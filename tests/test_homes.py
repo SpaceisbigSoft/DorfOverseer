@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 from lua_modules_util import module_src  # (13c lua-modules) the modules' sources, with lua/ai-util.lua
@@ -181,6 +182,11 @@ def game(units, zones, ai_rooms=None):
 BED = [{"v": 10}]
 
 
+def lua_runtime(env):
+    """The runtime an env of game() lives in."""
+    return SimpleNamespace(execute=lambda code: env.load(code)())
+
+
 @test("census: couples in two rooms, in none, children by their parents' room, free rooms, rough sleepers")
 def _():
     units = [{"id": 1, "spouse": 2}, {"id": 2, "spouse": 1},                    # two rooms
@@ -199,6 +205,20 @@ def _():
     assert c.adults_roomless == 3 and c.rooms_wanted == 3, dict(c)     # couple 3+4 (one room), 7, child 6
     assert c.free_bedrooms == 1 and c.free_suites == 1 and c.free_bedless == 1, dict(c)
     assert c.rough == 3 and c.rough_housed == 1 and c.rough_unreachable == 1 and c.lack_room == 1, dict(c)
+
+
+@test("(0.109) a free bedroom that is a cell (a werebeast's, a killer's) is no free bedroom in the census either")
+def _():
+    env, _, _ = game([{"id": 7}], [{"id": 13, "items": BED}, {"id": 14, "items": BED}])
+    parts = lua_runtime(env).execute("""return function(n)
+        if n == 'ai-threats' then return {load_state = function() return {cells = {{zone = 13}}} end} end
+        if n == 'ai-killers' then return {state = function() return {cells = {{zone = 14}}} end} end
+        error('none') end""")
+    assert env.census().free_bedrooms == 2
+    env.reqscript = parts
+    c = env.census()
+    assert c.free_bedrooms == 0 and c.rooms_reachable == 0, dict(c)      # and house() says: nothing to give
+    assert env.house(1, 0, False).rejected
 
 
 @test("a couple in two rooms keeps the better one for both and frees the other; both have it")

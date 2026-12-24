@@ -277,6 +277,10 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
             # while they are short or the alarm is up
             if p.action.get("type") == "work_order" and sc and supply_order_kept(state, p.action.get("recipe"), cfg):
                 sc = {}
+            if sc and p.rule == "mechanisms":
+                from planner_built import link_order      # (0.109) a gate's lever link never waits for an old cancel
+                if link_order(p, state, cfg):
+                    sc = {}
             if (p.action.get("type") == "work_order" and p.rule not in STUCK_HOLD_EXEMPT
                     and isinstance(sc.get("tick"), int)
                     and 0 <= now - sc["tick"] < hold_days * TICKS_PER_DAY):

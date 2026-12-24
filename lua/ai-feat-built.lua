@@ -19,6 +19,13 @@
 --     Never one a dwarf is working on, a named one, a lever, a bridge, a
 --     floodgate, a hatch or a well (their own rules keep those).
 --   `more` in the section: the ids of the unfinished ones not among its rows.
+--   (0.109) buildingplan gives each part to whichever building asked first (one queue a part, by age): on 5 and
+--     23 Dec the wells waited up to 135 days for a mechanism behind 11 traps, the gates' lever links too.
+--   `first` in the section: the wells, the levers and the AI's gate pieces that wait for a part, each with its
+--     places in the queues; `spare`: the AI's planned traps that hold a mechanism but wait for another part.
+--   action built_first   {ids}: these to the front of their queues, the first named first
+--   spare_mechanisms(n)  (link_lever's `spare`): so many of those traps placed again, at the end of the queue:
+--     their mechanisms are free at once, and the link takes them before buildingplan's next look
 --@module = true
 
 PART_VERSION = '0.108.1'
@@ -32,6 +39,7 @@ WALLS_MAX = 15              -- ...of them constructions (walls, floors)
 SEEN_MAX = 400              -- buildings kept in the save
 GONE_MAX = 30
 IDS_MAX = 8                 -- replanned a call
+FIRST_MAX = 12              -- put first in the queues of parts a call
 
 -- quickfort's keys of what may be placed again as it was
 AGAIN = {Door = 'd', Bed = 'b', Table = 't', Chair = 'c', Cabinet = 'f', Box = 'h', Statue = 's',
@@ -150,6 +158,46 @@ local function describe(b, rec, now, tools)
     return r
 end
 
+-- What may not wait behind traps and furniture: a well, a lever, the AI's gate pieces. 0: nothing special.
+GATE_PIECE = {Bridge = true, Floodgate = true, Hatch = true, Door = true}
+function essential(b)
+    local kind = kind_of(b)
+    return kind == 'Well' or kind == 'Trap' and trap_of(b) == 'Lever' or GATE_PIECE[kind] == true and own(b)
+end
+
+-- buildingplan's own words for each part of a planned building: {want, n still wanted, thing}
+local function wants_of(b, bp)
+    local out, j = {}, job_of(b)
+    local okn, n = pcall(function() return #j.job_items.elements end)
+    for k = 0, (okn and n or 0) - 1 do
+        local okd, d = pcall(bp.getDescString, b, k)
+        local left, thing = tostring(okd and d or ''):match('^%s*(%d+)%s+(.+)$')
+        if left then
+            local okq, q = pcall(bp.getQueuePosition, b, k)
+            table.insert(out, {left = tonumber(left), thing = thing:gsub('%s*%(.*%)$', ''):lower(),
+                               q = okq and tonumber(q) or nil})
+        end
+    end
+    return out
+end
+
+local function is_planned(b, bp)
+    local ok, yes = pcall(function() return bp and bp.isPlannedBuilding(b) end)
+    return ok and yes == true
+end
+
+-- An AI trap not begun that holds its mechanism and waits for something else?
+function spare_trap(b, bp)
+    if kind_of(b) ~= 'Trap' or not TRAPS[trap_of(b) or ''] or not is_planned(b, bp) then return false end
+    if replan_key(b, 'again') == nil then return false end
+    local held, short = false, false
+    for _, w in ipairs(wants_of(b, bp)) do
+        if w.thing:find('^mechanism') then held = w.left == 0
+        elseif w.left > 0 then short = true end
+    end
+    return held and short
+end
+
 function watch()
     local now = now_tick()
     local st = load_state()
@@ -210,6 +258,48 @@ function watch()
         else table.insert(more, o.b.id) end
     end
     if #more > 0 then out.more = more end
+    local first, spare = {}, 0
+    for _, o in ipairs(open_) do
+        pcall(function()
+            if #first < FIRST_MAX and is_planned(o.b, tools.bp) and essential(o.b) then
+                local q
+                for _, w in ipairs(wants_of(o.b, tools.bp)) do
+                    if w.left > 0 and w.q and w.q > 0 then q = q or {}; q[w.thing] = w.q end
+                end
+                if q then
+                    local kind = kind_of(o.b)
+                    table.insert(first, {id = o.b.id, kind = kind == 'Trap' and 'Lever' or kind, x = o.b.centerx,
+                                         y = o.b.centery, e = tools.ez(o.b.z), days = math.max(0, (now - o.rec.t) // DAY),
+                                         q = q})
+                end
+            elseif spare_trap(o.b, tools.bp) then spare = spare + 1 end
+        end)
+    end
+    if #first > 0 then out.first = first end
+    if spare > 0 then out.spare = spare end
+    return out
+end
+
+local function plan_tool()
+    local ok, bp = pcall(require, 'plugins.buildingplan')
+    return ok and bp and bp.makeTopPriority and bp or nil
+end
+
+function make_first(a)
+    if type(a.ids) ~= 'table' or #a.ids == 0 then return {ok = false, rejected = true, error = 'built_first needs ids'} end
+    local bp = plan_tool()
+    if not bp then return {ok = false, error = 'buildingplan has no makeTopPriority here'} end
+    local out = {ok = true, moved = {}, dry_run = a.dry_run or nil}
+    for i = math.min(#a.ids, FIRST_MAX), 1, -1 do        -- the last first: each goes before those put there already
+        local id = math.tointeger(tonumber(a.ids[i]))
+        local b = id and df.building.find(id) or nil
+        if b and unfinished(b) and is_planned(b, bp) and essential(b)
+                and (a.dry_run or pcall(bp.makeTopPriority, b)) then
+            table.insert(out.moved, 1, id)
+        end
+    end
+    if not a.dry_run then LAST = nil end
+    if #out.moved == 0 then return {ok = false, rejected = true, error = 'none of them waits for a part any more'} end
     return out
 end
 
@@ -290,6 +380,33 @@ function replan(a)
     return out
 end
 
+-- Mechanisms let go by n planned traps that wait for another part; the traps are placed again. How many.
+function spare_mechanisms(n)
+    local bp, ids = plan_tool(), {}
+    if not bp then return 0 end
+    for _, b in ipairs(df.global.world.buildings.all) do
+        local ok, yes = pcall(function() return unfinished(b) and spare_trap(b, bp) end)
+        if ok and yes then table.insert(ids, b.id) end
+    end
+    table.sort(ids, function(p, q) return p > q end)      -- the newest first: the oldest is nearest to done
+    while #ids > n do table.remove(ids) end
+    if #ids == 0 then return 0 end
+    local ages = {}
+    for _, id in ipairs(ids) do
+        local b, rec = df.building.find(id), load_state().seen[tostring(id)]
+        ages[('%d,%d,%d'):format(b.centerx, b.centery, b.z)] = type(rec) == 'table' and rec.t or nil
+    end
+    local r = replan({ids = ids, as = 'again'})
+    -- the same traps, not new ones: their age and their right to one replan kept
+    local st = load_state()
+    for _, id in ipairs(r.placed or {}) do
+        local rec = st.seen[tostring(id)]
+        if rec then rec.t, rec.re = ages[('%d,%d,%d'):format(rec.x, rec.y, rec.z)] or rec.t, nil end
+    end
+    U.site_put(KEY, st)
+    return #(r.placed or {})
+end
+
 -- Read again once half a game day has passed (every building is walked).
 LAST = LAST or nil
 function report()
@@ -300,8 +417,8 @@ end
 
 FEATURE = {
     name = 'built',
-    actions = {built_replan = replan},
-    dry_ok = {'built_replan'},
+    actions = {built_replan = replan, built_first = make_first},
+    dry_ok = {'built_replan', 'built_first'},
     sections = {built_watch = function() return report() end},
     on_load = function() LAST = nil end,
     on_unload = function() LAST = nil end,

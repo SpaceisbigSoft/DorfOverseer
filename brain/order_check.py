@@ -287,7 +287,7 @@ def _label(key: str) -> str:
 
 
 def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLANNER_CONFIG,
-                   extra=(), exclude_id=None) -> dict:
+                   extra=(), exclude_id=None, claims=True) -> dict:
     """{"ok": True} or {"ok": False, "missing": "inputs"|"fuel"|"workshop"|
     "labour", "what": words}. Unknown counts never hold an order."""
     n = order_needs(recipe, action, cfg)
@@ -297,7 +297,7 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
         have = _gross(key, s)
         if have is not None:
             from planner_years import anvil_first
-            free = have if anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id)
+            free = have if not claims or anvil_first(recipe, have, cfg) else have - _claimed(key, s, cfg, extra, exclude_id)
             if free < per:
                 label = _label(key)
                 miss = {"ok": False, "missing": "inputs", "key": key, "have": have,
@@ -428,7 +428,9 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
         return None
     recipe = str(a.get("recipe"))
     extra = [q.action for q in allowed if q.action.get("type") == "work_order"]
-    chk = order_feasible(recipe, s, a, cfg, extra=extra)
+    from planner_built import link_order
+    link = link_order(p, s, cfg)
+    chk = order_feasible(recipe, s, a, cfg, extra=extra, claims=not link)
     if not chk["ok"]:
         return f"{p.rule}: no {recipe} order: {chk['what']}"
     if recipe == "prepare_lavish_meal" and p.rule != "food":
@@ -442,6 +444,11 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
             if isinstance(a.get("amount"), int) and a["amount"] > kept // LAVISH_NEEDS:
                 p.action = dict(a, amount=kept // LAVISH_NEEDS)
     rec = _miss_for(memory, recipe, a.get("material"))
+    if link:                # (0.109) a gate with no lever, for want of 2 mechanisms (D 49 days, A 36): no more than those
+        held = order_feasible(recipe, s, a, cfg, extra=extra)["ok"] is False or rec
+        if held and isinstance(a.get("amount"), int) and a["amount"] > link:
+            p.action = dict(a, amount=link)
+        rec = None
     if rec and isinstance(rec.get("tick"), int) and _supply_kept(s, recipe, cfg):
         rec = None          # (r1g8) drink and meals short or under the alarm: no stuck hold
     if rec and isinstance(rec.get("tick"), int):

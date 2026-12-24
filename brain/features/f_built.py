@@ -6,11 +6,14 @@ import planner_built as pb
 FEATURE = {
     "name": "built",
     "config": dict(pb.CONFIG),
-    "rules": [("works", pb.parts_rule), ("late", pb.follow_rule), ("filter", pb.parts_filter)],
-    "classes": {"built_parts": "defence", "built_again": "defence", "built_replan": "defence"},
+    "rules": [("works", pb.parts_rule), ("works", pb.first_rule), ("late", pb.follow_rule), ("filter", pb.parts_filter)],
+    "classes": {"built_parts": "defence", "built_again": "defence", "built_replan": "defence", "built_first": "survival"},
     "sections": {"built_watch": {}},
-    "words": {"built_replan": "place what was never built another way"},
-    "themes": {"built_parts": "arm the traps", "built_again": "finish what was ordered"},
+    "words": {"built_replan": "place what was never built another way",
+              "built_first": "put wells, levers and gates before traps in line for parts"},
+    "themes": {"built_parts": "arm the traps", "built_again": "finish what was ordered",
+               "built_first": "the wells and gates before the traps"},
+    "limit_exempt": ["built_first"],
     "record": pb.record,
     "journal": pb.journal,
 }

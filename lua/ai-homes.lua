@@ -308,6 +308,34 @@ local function can_walk(u, pos)
     return not ok or r ~= false
 end
 
+-- The free bedrooms no one may be given: {[zone id] = true} (0.109: the census counts none of them either;
+-- were_inside, 23 Dec: "1 with no bedroom and 2 free", both cells, asked and refused four times)
+function held_rooms()
+    -- (0.104.169) never a room an AI calm burrow holds now (a dwarf in a
+    -- tantrum kept there: lua/ai-society.lua, the calm-down burrows)
+    local calm = {}
+    pcall(function()
+        local d = dfhack.persistent.getSiteData('ai-overseer/calm-burrow', {})
+        for _, m in pairs(type(d) == 'table' and type(d.members) == 'table' and d.members or {}) do
+            if type(m) == 'table' and m.room then calm[tonumber(m.room)] = true end
+        end
+    end)
+    -- (0.105.115 item18) never a room a werebeast's moon cell or a killer's
+    -- cell holds (E, 25 Nov 07:31:56: a free bedroom held as a cell was handed
+    -- out as a better room the cycle the cell was locked)
+    pcall(function()
+        for _, c in pairs(reqscript('ai-threats').load_state().cells or {}) do
+            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
+        end
+    end)
+    pcall(function()
+        for _, c in pairs(reqscript('ai-killers').state().cells or {}) do
+            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
+        end
+    end)
+    return calm
+end
+
 -- The report's `homes` section (cheap: each citizen's own buildings and
 -- relations, the bedroom zones' contents, and the thoughts of the last 28
 -- days; no item values).
@@ -385,9 +413,9 @@ function census(units, txt)
         end
     end
     local free_beds = {}
-    local loc = location_zone_ids()
+    local loc, cell = location_zone_ids(), held_rooms()
     for _, z in ipairs(bedroom_zones()) do
-        if z.assigned_unit_id == -1 and not loc[z.id] then
+        if z.assigned_unit_id == -1 and not loc[z.id] and not cell[z.id] then
             local f = furnish(z)
             if not f.bed then c.free_bedless = c.free_bedless + 1
             elseif f.statue then c.free_suites = c.free_suites + 1
@@ -853,28 +881,7 @@ function house(n_house, n_upgrade, dry_run, txt, units, place)
     local function name(p) return txt(dfhack.units.getReadableName(p.u)) end
     local ctx = place and place_ctx(by, order) or nil
     local pool = {}
-    -- (0.104.169) never a room an AI calm burrow holds now (a dwarf in a
-    -- tantrum kept there: lua/ai-society.lua, the calm-down burrows)
-    local calm = {}
-    pcall(function()
-        local d = dfhack.persistent.getSiteData('ai-overseer/calm-burrow', {})
-        for _, m in pairs(type(d) == 'table' and type(d.members) == 'table' and d.members or {}) do
-            if type(m) == 'table' and m.room then calm[tonumber(m.room)] = true end
-        end
-    end)
-    -- (0.105.115 item18) never a room a werebeast's moon cell or a killer's
-    -- cell holds (E, 25 Nov 07:31:56: a free bedroom held as a cell was handed
-    -- out as a better room the cycle the cell was locked)
-    pcall(function()
-        for _, c in pairs(reqscript('ai-threats').load_state().cells or {}) do
-            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
-        end
-    end)
-    pcall(function()
-        for _, c in pairs(reqscript('ai-killers').state().cells or {}) do
-            if type(c) == 'table' and tonumber(c.zone) then calm[tonumber(c.zone)] = true end
-        end
-    end)
+    local calm = held_rooms()
     local loc = location_zone_ids()
     for _, z in ipairs(bedroom_zones()) do
         if z.assigned_unit_id == -1 and not calm[z.id] and not loc[z.id] then

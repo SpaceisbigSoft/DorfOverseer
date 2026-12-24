@@ -978,15 +978,16 @@ def stairwell_district(memory, deepest: bool = False) -> dict | None:
     if not ds:
         return None
     order = {id(d): i for i, d in enumerate(ds)}
+    # (verifier) the builder starts a stairwell 2-10 levels above the
+    # district's bottom on the main stair: a district whose bottom is
+    # within 2 of the stair's top can't get one (D's defence, 41-42, stair to 42;
+    # 0.109: nor the style's own stairwells: A asked for the same district 7 times on 5 Dec)
+    top = _d(_peek(memory).get("spine")).get("top")
+    ds = [d for d in ds if (not isinstance(d.get("lo"), (int, float)) and not deepest)
+          or (isinstance(d.get("lo"), (int, float)) and (not isinstance(top, int) or d["lo"] <= top - 2))]
+    if not ds:
+        return None
     if deepest:
-        # (verifier) the builder starts a stairwell 2-10 levels above the
-        # district's bottom on the main stair: a district whose bottom is
-        # within 2 of the stair's top can't get one (D's defence, 41-42, stair to 42)
-        top = _d(_peek(memory).get("spine")).get("top")
-        ds = [d for d in ds if isinstance(d.get("lo"), (int, float))
-              and (not isinstance(top, int) or d["lo"] <= top - 2)]
-        if not ds:
-            return None
         return sorted(ds, key=lambda d: (d["lo"], order[id(d)]))[0]
     return sorted(ds, key=lambda d: (-len(_l(d.get("levels"))), order[id(d)]))[0]
 

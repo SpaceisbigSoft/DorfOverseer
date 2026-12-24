@@ -452,6 +452,14 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             -- no dig-now here: the old way (the gate opened, a miner digs it),
             -- never down a shaft (the miner would drown fleeing it)
             if p.shaft then
+                -- (0.109) the order taken back: left standing, a miner may go down and dig it (E, 29 Nov: refused
+                -- at 06:14, the water in by 06:38)
+                pcall(function()
+                    local W = reqscript('ai-waterworks')
+                    W.undesignate({{x = p.plug.x, y = p.plug.y, z = zi}})
+                    W.cancel_dig_jobs({{x = p.plug.x, y = p.plug.y, z = zi}})
+                    job_tiles(true)
+                end)
                 return {ok = false, rejected = true, needs_player = true,
                         error = 'DFHack\'s dig-now didn\'t dig the plug, and a miner digging it would drown in the shaft'}
             end
