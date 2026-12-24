@@ -1,14 +1,14 @@
-# The night run on 0.109.1 (four forts: A, B, C, F; 6-8 h, 24 Dec 2026)
+# The night run on 0.109.2 (four forts: A, B, C, F; 6-8 h, 24 Dec 2026)
 
-Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts. (For 0.109.0: this file at commit `f01f755a`.)
+Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts. (For 0.109.1: this file at commit `c0c77379`.)
 
 **First, the one real risk: the PC.** The last night run (0.105.152, 23 Dec) ended after 57 minutes with a blue screen (03:42), one of 19 since 22 Nov, with the CPU undervolted (-0.180 V; -0.160 V since that afternoon) and the RAM at 7000. No update to the AI changes that, and nothing below touches those settings. After a blue screen nothing starts again by itself; see "If the PC went down".
 
-**Before block 1:** 0.109.1 has passed its bench in the test slot (`docs/bench-0.109.1.md`). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.1: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
+**Before block 1:** 0.109.2 has passed its bench in the test slot (`docs/bench-0.109.1.md`). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.2: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
 
 ## 1. Check (changes nothing)
 ```powershell
-$Want = '0.109.1'
+$Want = '0.109.2'
 $Docs = 'C:\Users\skulr\Documents'
 $run = @(Get-Process 'Dwarf Fortress' -ErrorAction SilentlyContinue).Count
 "Dwarf Fortress running: $run (want 0)"
@@ -50,7 +50,7 @@ Go on when all six say OK. `DF-AI` shows `logs\ai-window.json is there` in red: 
 ## 2. The launchers (the old ones are kept)
 ```powershell
 & {
-$Want = '0.109.1'
+$Want = '0.109.2'
 $Docs = 'C:\Users\skulr\Documents'
 $From = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer\tools\launch'
 $Keep = Join-Path $Docs ('launchers-before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -70,11 +70,11 @@ elseif ($all.Count -lt 13) { Write-Host "Only $($all.Count) files in $From (want
 This does not install the watchdog.
 
 ## 3. Start
-One fort first, for about 10 minutes: 0.109.1 has never played a real fort; 0.109.0 played these four the night of 24 Dec.
+One fort first, for about 10 minutes: 0.109.2 has never played a real fort, nor has 0.109.1; 0.109.0 played these four the night of 24 Dec.
 ```powershell
 & 'C:\Users\skulr\Documents\Start keeper F.bat'
 ```
-Run block 4. When fort F shows `Connected: bridge 0.109.1` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
+Run block 4. When fort F shows `Connected: bridge 0.109.2` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
 ```powershell
 & 'C:\Users\skulr\Documents\Start keepers.bat'
 ```
@@ -95,9 +95,9 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
   Get-Content -LiteralPath "$g\unattended.log" -Tail 4000 -Encoding UTF8 | Select-String -Pattern 'Connected: bridge|loading the save|proposal\(s\)|nothing is acted on|Traceback|short runs|left at the title|failed cycle' | Select-Object -Last 4 | ForEach-Object { $s = $_.Line; $s.Substring(0, [Math]::Min(170, $s.Length)) }
 }
 ```
-**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.109.1`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
+**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.109.2`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
 
-**The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.109.1, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
+**The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.109.2, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
 
 **New on the first days, and right** (the four forts' memory and last seasonal reports through the new planner; not seen in a game):
 - **The smoothing:** the oldest jobs over 4 a grown dwarf are set aside, 800 a game day at most: about 6 days for F (4,294 open). They are in the save, marked again later. A short stop may show at each.
