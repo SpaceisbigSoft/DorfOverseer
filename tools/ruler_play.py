@@ -7,10 +7,10 @@ make   runs the real cycle (ruler_loop, mode live) on saved reports with the cal
        prompt is what the live call would send: front, an empty line, message. Real: the report, its menu,
        state, decrees, how long each need has stood. INVENTED: the charter (one of ruler_charter.EXAMPLES
        for each fort), the ledger (0-3 past undertakings, booked through ruler_lease itself and fitted to
-       the report's numbers), a planted lease, the sister forts of a founding. The kinds of case:
+       the report's numbers), a planted lease with its building site, the sister forts of a founding. The kinds of case:
          plain    n councils without a lease: the choice
-         stall    12 with a lease long under way that never moved: it should be closed
-         healthy  4 with a lease well on its way: it should be left alone
+         stall    12 with a lease long under way whose number, or building, stands still: it should be closed
+         healthy  4 with one that goes on (two halls being built, two of orders): it should be left alone
          founding 6 (one a fort, its first report)
        cases/<id>/prompt.md is one case. packs/<id>/prompt.md holds --pack cases at once (cheaper, but the
        model sees several forts together: not the live call to the letter). Run one of the two. The key
@@ -40,7 +40,9 @@ sys.path[:0] = [str(ROOT / "brain"), str(ROOT / "tools")]
 DAY = 1200
 STALLS, HEALTHY, FOUNDINGS = 12, 4, 6
 CHARS = 3.5                     # characters a token, as ruler_turn.estimate reckons
-WELL = ("suits", "bolts", "stores", "bedrooms")     # their number moves bit by bit; a hall's only at the end
+ORDERS = ("suits", "bolts", "stores")               # their number moves bit by bit; a hall's only at the end
+PIECES = {"library": {"Bookcase": 6, "Table": 4, "Chair": 4, "Door": 1}, "tavern": {"Table": 8, "Chair": 16, "Box": 2, "Door": 1},
+          "temple": {"Altar": 1, "Statue": 4, "Door": 1}, "bedrooms": {"Bed": 14, "Cabinet": 14, "Box": 14, "Door": 14}}
 NAMES = {"temple": "the Quiet Altar", "jail": "Three Locks", "archery": "the Long Lane", "library": "Shelves of Slate",
          "tavern": "the Copper Mug", "dining": "the Wide Table", "craft": "Steady Hands", "bedrooms": "A Door Each",
          "bolts": "Full Quivers", "stores": "Clean Bandages", "suits": "Iron for Twenty"}
@@ -86,7 +88,7 @@ class Stage:
         self.call = {"kind": kind, "front": front, "message": message, "estimate": estimate, "model": model}
         return SimpleNamespace(id="play", result=None, stop=lambda: None)
 
-    def run(self, path, book=None, needs=None, sisters=None) -> dict:
+    def run(self, path, book=None, needs=None, sisters=None, slot=None, site=None) -> dict:
         """{"call": what would be sent or None, "args": what it was made of, "s", "memory", "now", "waiting"}"""
         import planner
         import ruler_gate as gate
@@ -102,6 +104,10 @@ class Stage:
             now = L._tick(s)
             if book is not None:
                 m.ext["ruler"] = book
+            if slot is not None:
+                m.ext["ruler_slot"] = copy.deepcopy(slot)
+            if site is not None:
+                s["projects"]["open"].append(copy.deepcopy(site))
             L.reset()
             L.LIVE.update(run=L.run_of(s, m), needs=dict(needs or {}))
             planner.note_cycle(s, m)
@@ -136,7 +142,7 @@ def survey(stage, files) -> list[dict]:
         first.setdefault(home, got["now"])
         if got["call"] is None or got["call"]["kind"] != "council":
             continue
-        _charter, book, _slice, menu, _decrees, cfg = got["args"]
+        _charter, book, _slice, menu, _decrees, cfg = got["args"][:6]
         able = ruler_arms.feasible(book, menu, got["now"], cfg)
         if len(able) >= 2:
             out.append({"path": path, "fort": fort, "now": got["now"], "founded": first[home], "needs": got["needs"],
@@ -191,25 +197,60 @@ def past(rng, r, until, cfg) -> dict:
     return book
 
 
+def site(rng, kind, dead: bool, now) -> dict:
+    """The ruler's building site as the report would show it: at the digging or at the furniture."""
+    tiles, pieces = rng.randint(70, 190), PIECES[kind]
+    total = sum(pieces.values())
+    p = {"id": 9001, "kind": kind, "ruler": True, "next": False, "z": 160, "elevation": 31, "furniture": pieces, "summary": {}}
+    if rng.random() < 0.5:
+        dug = int(tiles * (rng.uniform(0.1, 0.5) if dead else rng.uniform(0.55, 0.9)))
+        return dict(p, phase="dig", dig={"dug": dug, "total": tiles, "digging": 0 if dead else 3, "marked": 0, "stuck": 0, "waiting": []})
+    lack = max(pieces, key=pieces.get)
+    n = max(1, pieces[lack] // 2)
+    return dict(p, phase="furnish", furnish={"done": total - n, "placed": total, "waiting": {lack: n}, "sig": f"{lack}:{n}", "days": 1})
+
+
+def slot_of(rng, x, row, now, place, moved) -> dict:
+    """memory.ext["ruler_slot"] beside the lease: when its number, or its building, last moved."""
+    from ruler_facts import _step_of
+    seen = {"v": row["now_value"], "v_at": x["opened"] if x["start"] == row["now_value"] else moved}
+    if place is None:
+        return {"progress": {str(x["id"]): seen}, "starts": {}}
+    return {"progress": {str(x["id"]): dict(seen, b=_step_of(place), b_at=moved)},
+            "starts": {str(x["id"]): {"at": x["opened"] + 3 * DAY, "project": place["id"], "seen": True}}}
+
+
 def stall(rng, r, row, cfg):
     """A lease of this row that has moved nothing in three quarters of its time, longer than such work takes
     as a rule, and with weeks still to run: closing it frees the ruler's place, waiting only costs."""
     now, days = r["now"], row["deadline_days"]
     age = int(days * rng.uniform(0.74, 0.8))
-    if now - age * DAY < r["founded"] + 30 * DAY or age < max(101, row["cost"]["days"]):
+    if now - age * DAY < r["founded"] + 30 * DAY or age < row["cost"]["days"]:
         return None
     book = past(rng, r, now - age * DAY, cfg)
     book["locked"].pop(row["id"], None)
     x = _begin(book, row, row["now_value"], row["target"], now - age * DAY, cfg)
-    x.update(did=rng.randint(1, 5), checks=[row["now_value"], row["now_value"], row["now_value"]])
-    return book, x["id"]
+    v = row["now_value"]
+    # half the halls were never even begun; the others stand still since the first third of their time
+    place = site(rng, row["kind"], True, now) if row["kind"] in PIECES and rng.random() < 0.55 else None
+    x.update(did=rng.randint(1, 5) if row["kind"] in ORDERS else 1 if place else 0, checks=[v, v, v if age >= 100 else None])
+    return book, x["id"], slot_of(rng, x, row, now, place, now - int(age * rng.uniform(0.6, 0.75)) * DAY), place
 
 
 def healthy(rng, r, row, cfg):
-    """More than half the way in less than half the time."""
+    """More than half the way in less than half the time; a hall: its building goes on, a step in the last days."""
     v, kind, now = row["now_value"], row["kind"], r["now"]
-    start, target = {"suits": (v - 14, v + 6), "bolts": (max(0, v - 160), 250), "stores": (v + 3, 0),
-                     "bedrooms": (v * 3 + 4, 0)}[kind]
+    moved = now - rng.randint(1, 4) * DAY
+    if kind in PIECES:
+        age = int(row["cost"]["days"] * rng.uniform(0.45, 0.7))
+        if now - age * DAY < r["founded"] + 30 * DAY:
+            return None
+        book = past(rng, r, now - age * DAY, cfg)
+        book["locked"].pop(row["id"], None)
+        x, place = _begin(book, row, v, row["target"], now - age * DAY, cfg), site(rng, kind, False, now)
+        x.update(did=1, checks=[v if age >= d else None for d in (10, 30, 100)])
+        return book, x["id"], slot_of(rng, x, row, now, place, moved), place
+    start, target = {"suits": (v - 14, v + 6), "bolts": (max(0, v - 160), 250), "stores": (v + 3, 0)}[kind]
     age = int(row["deadline_days"] * rng.uniform(0.3, 0.42))
     if start < 0 or abs(v - start) < abs(target - start) * 0.55 or now - age * DAY < r["founded"] + 30 * DAY:
         return None
@@ -220,25 +261,25 @@ def healthy(rng, r, row, cfg):
     x = _begin(book, row, start, target, now - age * DAY, cfg)
     way = [start + round((v - start) * min(1, d / age) * 0.9) for d in (10, 30, 100)]
     x.update(did=rng.randint(4, 12), last=v, checks=[w if age > d else None for w, d in zip(way, (10, 30, 100))])
-    return book, x["id"]
+    return book, x["id"], slot_of(rng, x, row, now, None, moved), None
 
 
 # --- make -----------------------------------------------------------------------------------------------
 
-def council_case(stage, r, book, kind, lease_id=None) -> dict | None:
+def council_case(stage, r, book, kind, lease_id=None, slot=None, place=None) -> dict | None:
     import ruler_arms
     # the last council a season ago: the spotlight fort's turn has come again
     book["turns"]["council"] = max(r["founded"], r["now"] - 84 * DAY)
     book["_tick"] = r["now"] - DAY                      # yesterday's cycle: the ruler was not away
-    got = stage.run(r["path"], book, r["needs"])
+    got = stage.run(r["path"], book, r["needs"], slot=slot, site=place)
     if got["call"] is None or got["call"]["kind"] != "council":
         return None
-    _charter, book, _slice, menu, decrees, cfg = got["args"]
+    _charter, book, _slice, menu, decrees, cfg = got["args"][:6]
     open_ids = [x["id"] for x in book["leases"]]
     if open_ids != ([lease_id] if lease_id else []):
         return None                                     # the cycle itself ended it (deadline, target, a stop)
     able = [x["id"] for x in ruler_arms.feasible(book, menu, r["now"], cfg)]
-    shown = [x["id"] for x in menu if f'"id":"{x["id"]}"' in got["call"]["message"].split("\nMENU\n")[-1]]
+    shown = [x["id"] for x in menu if f'"id":"{x["id"]}"' in got["call"]["message"].split("\nMENU\n")[-1].split("\nNOT NOW\n")[0]]
     pick = ruler_arms.scripted(book, menu, decrees, r["now"], cfg, r["needs"])
     return {"type": kind, "path": str(r["path"]), "fort": r["fort"], **got["call"], "menu": menu, "decrees": decrees,
             "book": json.loads(json.dumps(book)), "now": r["now"], "lease": lease_id, "able": able, "shown": shown,
@@ -287,7 +328,7 @@ def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS
                     if (key in used) or (not again and r["path"] in used):
                         continue
                     got = make(rng, r, row, stage.cfg)
-                    c = got and council_case(stage, r, got[0], kind, got[1])
+                    c = got and council_case(stage, r, got[0], kind, *got[1:])
                     if c:
                         used.update((r["path"], (r["path"], kind)))
                         per[kind, row["kind"]] += 1
@@ -296,8 +337,9 @@ def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS
                         break
                 else:
                     break
-    plant(well, healthy, "healthy", WELL)
-    plant(stalls, stall, "stall", ("bolts", "stores", "bedrooms", "suits", "library", "tavern"))
+    plant(well - well // 2, healthy, "healthy", ("library", "tavern"))
+    plant(well, healthy, "healthy", ORDERS)
+    plant(stalls, stall, "stall", (*ORDERS, "bedrooms", "library", "tavern", "temple"))
     for again in (False, True):
         for r in turns:
             if sum(c["type"] == "plain" for c in out) >= n:
@@ -354,7 +396,7 @@ def make(a) -> None:
               f"the cases alone {sum(tokens(c['front'] + c['message']) for c in got)}")
     print(f"cut to fit: {sum(c['cut'] for c in councils)} of {len(councils)}; rows that could begin but are not shown: "
           f"{sum(len(set(c['able']) - set(c['shown'])) for c in councils)} of {sum(len(c['able']) for c in councils)}; "
-          f"locked rows shown as free: {sum(x['id'] in c['shown'] and x['id'] not in c['able'] and not x['blockers'] for c in councils for x in c['menu'])}")
+          f"rows shown as free that can't begin: {sum(len(set(c['shown']) - set(c['able'])) for c in councils)}")
     print(f"key: {key}")
 
 
@@ -500,6 +542,43 @@ falsehood; [] when none. Use no tools and read no files.
 """
 
 
+STYLE = {
+    "temple": (("Hall of Small Prayers", "The Patient Altar", "Candle Hall"), "Those who pray need a roof for it"),
+    "jail": (("The Cold Door", "Iron Manners", "The Quiet Cells"), "Justice should not mean broken bones"),
+    "archery": (("The Straight Mile", "Bolt and Butt", "Far Eye Range"), "A crossbow is only as good as its practice"),
+    "library": (("House of Ink", "The Listening Shelves", "Slate and Quill"), "What is learned here should outlive us"),
+    "tavern": (("The Bent Tankard", "Last Lantern", "The Loud Room"), "Tired dwarves need somewhere to be merry"),
+    "dining": (("The Long Bench", "Hall of Full Plates", "Room for Everyone"), "A fort that eats together holds together"),
+    "craft": (("The Idle Bench Filled", "New Trade", "Good Work Shop"), "One trade more keeps idle hands busy"),
+    "bedrooms": (("Doors of Their Own", "The Quiet Row", "A Bed Each"), "A dwarf with a door of his own complains less"),
+    "bolts": (("A Full Quiver", "The Hundred Shafts", "Stock the Range"), "Crossbows without bolts are clubs"),
+    "stores": (("Before the Blood", "Splints and Soap", "The Ready Ward"), "Better to have it before the wounded come"),
+    "suits": (("Steel for the Line", "Mail Before Mourning", "The Armourer's Year"), "Unarmoured soldiers die first"),
+}
+
+
+def in_style(c, rng, lengths) -> dict:
+    """The scripted choice worded as the others word theirs, for the blind sheet only: names and reasons from a
+    list, and as many rows as the others gave (what the same rule would take next)."""
+    import ruler_arms
+    kinds, menu = {x["id"]: x for x in c["menu"]}, list(c["menu"])
+    agenda = [dict(x) for x in c["scripted"]["agenda"]]
+    while agenda and len(agenda) < min(3, sorted(lengths)[len(lengths) // 2] if lengths else 1):
+        menu = [x for x in menu if x["id"] not in {y["row"] for y in agenda}]
+        more = ruler_arms.scripted(c["book"], menu, [], c["now"], c["cfg"], {})["agenda"]
+        if not more:
+            break
+        agenda += more
+    for x in agenda:
+        names, why = STYLE[kinds[x["row"]]["kind"]]
+        x["name"], fact = rng.choice(names), str(kinds[x["row"]].get("why_now") or "")
+        whole = f"{why}: {fact}."
+        x["why"] = whole if fact and len(whole) <= 120 else why + "."
+    decrees = [dict(d, param=rng.choice(("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward"))) if any(
+        x["id"] == d["id"] and x.get("params") == "name" for x in c["decrees"]) else d for d in c["scripted"]["decrees"]]
+    return dict(c["scripted"], agenda=agenda, decrees=decrees)
+
+
 def judge_pack(key, results, out, size=6, most=24) -> dict:
     """The cases where the rulers differ (or a lease was planted), choices lettered in another order each time."""
     rng, letters_of, sheets = random.Random(7), {}, []
@@ -509,7 +588,7 @@ def judge_pack(key, results, out, size=6, most=24) -> dict:
         got = {m: r[c["id"]]["answer"] for m, r in results.items() if r.get(c["id"], {}).get("answer")}
         if len(got) < 2 and not (got and c["type"] == "plain"):
             continue
-        got["scripted"] = c["scripted"]
+        got["scripted"] = in_style(c, rng, [len(v["agenda"]) for v in got.values()])
         same = {json.dumps([[x["row"] for x in v["agenda"]], v["close"]]) for v in got.values()}
         if len(same) > 1 or c["lease"]:
             sheets.append((c, got))
@@ -522,9 +601,9 @@ def judge_pack(key, results, out, size=6, most=24) -> dict:
             who = list(got)
             rng.shuffle(who)
             letters_of[f"{name}/{n}"] = {"case": c["id"], "type": c["type"], **{chr(65 + k): m for k, m in enumerate(who)}}
-            text += f"\n--- CASE {n} ---\n{c['message']}\n\nTHE CHOICES\n"
+            text += f"\n--- CASE {n} ---\n{c['message']}\n\nTHE CHOICES (their spoken lines left out)\n"
             for k, m in enumerate(who):
-                v = {f: got[m][f] for f in ("agenda", "stance", "decrees", "close", "line", "wish")}
+                v = {f: got[m][f] for f in ("agenda", "stance", "decrees", "close")}
                 text += f"{chr(65 + k)}: {json.dumps(v, ensure_ascii=False)}\n"
         (out / "judge" / name).mkdir(parents=True, exist_ok=True)
         (out / "judge" / name / "prompt.md").write_text(text, encoding="utf-8")

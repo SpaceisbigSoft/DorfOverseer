@@ -30,9 +30,9 @@ STATES = Path(__file__).resolve().parent / "fixtures" / "f106" / "states"
 
 def answer(message):
     """A council's reply: the first two rows of the menu it was shown."""
-    menu = [json.loads(x) for x in message.split("MENU\n")[1].split("DECREES")[0].splitlines() if x.startswith("{")]
+    menu = [json.loads(x) for x in message.split("\nMENU\n")[1].split("\nNOT NOW")[0].splitlines() if x.startswith("{")]
     return "Here is my word.\n" + json.dumps({
-        "agenda": [{"row": r["id"], "name": f"Hall of Åth {r['kind']}", "why": "It answers the winter.",
+        "agenda": [{"row": r["id"], "name": f"Hall of Åth {r['id'].split(':')[1]}", "why": "It answers the winter.",
                     "params": {"size": "large"}} for r in menu[:2]],
         "stance": "craft", "decrees": [], "close": [], "line": "Give the masons their hall.", "wish": "a tower"})
 
