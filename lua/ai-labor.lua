@@ -230,12 +230,15 @@ end
 -- mark is a dig designation on a shrub).
 local function count_designations(limit)
     local dig, gather = 0, 0
-    local SHRUB = df.tiletype_shape.SHRUB
+    -- (0.109 pauses) half of this section's time at each report: the enum and the column looked up once, not per tile
+    local SHRUB, NO = df.tiletype_shape.SHRUB, df.tile_dig_designation.No
     for _, block in ipairs(df.global.world.map.map_blocks) do
         if block.flags.designated then
+            local des = block.designation
             for x = 0, 15 do
+                local col = des[x]
                 for y = 0, 15 do
-                    if block.designation[x][y].dig ~= df.tile_dig_designation.No then
+                    if col[y].dig ~= NO then
                         if shape_of(block, x, y) == SHRUB then gather = gather + 1
                         else dig = dig + 1 end
                         if dig >= limit then return dig, gather end

@@ -113,8 +113,9 @@ end
 -- is whole. The levels' walk in slices stops inside one level's walk (one
 -- level's walk over a 100,000-tile fort was ~0.5 s, more than a report's
 -- budget, and the slice could not stop in it); bfs() is the two at once.
-function bfs_begin(grid, seeds, cap, zone)
-    local st = {grid = grid, cap = cap or SHELTER_PLAN_CAP, zone = zone, dist = {}, q = {}, head = 1, n = 0,
+-- ramps (optional): the levels with a ramp on them; no other level is looked at for one.
+function bfs_begin(grid, seeds, cap, zone, ramps)
+    local st = {grid = grid, cap = cap or SHELTER_PLAN_CAP, zone = zone, ramps = ramps, dist = {}, q = {}, head = 1, n = 0,
                 bad = zone and {} or nil, capped = false, done = false}
     local dist, q, bad = st.dist, st.q, st.bad
     for _, k in ipairs(seeds) do
@@ -127,32 +128,59 @@ function bfs_begin(grid, seeds, cap, zone)
     return st
 end
 
+TILES_WALKED = 0             -- (tests) tiles the walks went on from
 function bfs_step(st, max_tiles)
     if st.done then return true end
     local grid, dist, q, zone, bad, cap = st.grid, st.dist, st.q, st.zone, st.bad, st.cap
     local head, n = st.head, st.n
     local capped = false
     local walked = 0
+    local ramps = st.ramps
+    local d, kb
+    local function reach(nk)
+        if not dist[nk] then
+            if n >= cap then capped = true; return end
+            dist[nk] = d
+            n = n + 1
+            q[n] = nk
+            if bad and (kb or zone[nk]) then bad[nk] = true end
+        elseif bad and bad[nk] and dist[nk] == d and not kb and not zone[nk] then
+            bad[nk] = nil            -- a clean walk as short: not yet walked from, so it holds
+        end
+    end
     while head <= n do
         if max_tiles and walked >= max_tiles then break end
         local k = q[head]
         head = head + 1
         walked = walked + 1
-        local d = dist[k] + 1
-        local kb = bad and bad[k] or false
-        neighbours(grid, k, function(nk)
-            if not dist[nk] then
-                if n >= cap then capped = true; return end
-                dist[nk] = d
-                n = n + 1
-                q[n] = nk
-                if bad and (kb or zone[nk]) then bad[nk] = true end
-            elseif bad and bad[nk] and dist[nk] == d and not kb and not zone[nk] then
-                bad[nk] = nil            -- a clean walk as short: not yet walked from, so it holds
+        d = dist[k] + 1
+        kb = bad and bad[k] or false
+        -- (0.109 pauses) neighbours(), its key sums done in place, in its own order (this loop is
+        -- the plan's cost). A step off the map's edge gives a key no tile has (a map is under 1,023
+        -- tiles wide), so x and y are not taken apart; a tile already reached needs a call only for `bad`.
+        local f = grid[k]
+        if f then
+            local ramp = (f // RAMP) % 2 == 1
+            local below = not ramps or ramps[k // 1048576 - 1]
+            for row = k - 1024, k + 1024, 1024 do
+                for nk = row - 1, row + 1 do
+                    if nk ~= k then
+                        if grid[nk] and (bad or not dist[nk]) then reach(nk) end
+                        if ramp then
+                            local uk = nk + 1048576
+                            if grid[uk] and (bad or not dist[uk]) then reach(uk) end
+                        end
+                        local df_ = below and grid[nk - 1048576]
+                        if df_ and (df_ // RAMP) % 2 == 1 and (bad or not dist[nk - 1048576]) then reach(nk - 1048576) end
+                    end
+                end
             end
-        end)
+            if (f // UP) % 2 == 1 and has(grid[k + 1048576], DOWN) then reach(k + 1048576) end
+            if (f // DOWN) % 2 == 1 and has(grid[k - 1048576], UP) then reach(k - 1048576) end
+        end
         if capped then break end
     end
+    TILES_WALKED = TILES_WALKED + walked
     st.head, st.n = head, n
     if capped then st.capped = true end
     if capped or head > n then st.done = true end
@@ -632,10 +660,13 @@ local function grid_visit(acc, item)
     for x = 0, 15 do
         local dcol, tcol = des[x], tts[x]
         for y = 0, 15 do
-            local f, ins = tile_from(dcol[y], tcol, y)
-            if f and ins then
-                grid[K(bx + x, by + y, z)] = f + INSIDE
-                n = n + 1
+            -- (0.109 pauses) the shape first: most tiles are rock or air, and need no look at their designation
+            if tt_flag(tcol[y]) then
+                local f, ins = tile_from(dcol[y], tcol, y)
+                if f and ins then
+                    grid[K(bx + x, by + y, z)] = f + INSIDE
+                    n = n + 1
+                end
             end
         end
     end
@@ -643,8 +674,9 @@ local function grid_visit(acc, item)
 end
 
 -- The tiles within SHELTER_PLAN_NEAR of each point (outside, cavern ones
--- too: to join a way in to the inside), added to grid.
-local function grid_near(grid, points)
+-- too: to join a way in to the inside), added to grid (or to `into`, grid only read).
+local function grid_near(grid, points, into)
+    into = into or grid
     local near = SHELTER_PLAN_NEAR
     local done = {}
     for _, p in ipairs(points or {}) do
@@ -658,7 +690,7 @@ local function grid_near(grid, points)
                             local block = block_at(x, y, z)
                             if block then
                                 local okt, f, ins = pcall(tile_at, block, x % 16, y % 16)
-                                if okt and f then grid[k] = ins and f + INSIDE or f end
+                                if okt and f then into[k] = ins and f + INSIDE or f end
                             end
                         end
                     end
@@ -808,12 +840,55 @@ local MEMO = nil     -- the last finished plan: {tick, sig, grid, cands, rest, k
 local WALK_CTX = nil -- the levels' walk under way: what it walks over
 CALM_SINCE = nil     -- (0.105.48, K1) the tick since which no danger that can come is on the map
 
+-- (0.109 pauses) The grid and the levels' walks kept while a danger stays, for the next plan: a walk
+-- reads the grid, the zone round the dangers inside and its seeds (the grid's own), nothing else, so
+-- with these unchanged it is the same walk. Where the citizens, the dangers and the drink are is
+-- looked up in it anew each time. {base, added, grid, by_z, n, zone, walks = {[key] = bfs state}}
+SHELTER_KEEP_ON = true
+KEPT = nil
+KEPT_USED = 0                -- (tests, a look in the game) walks not walked again
+
+local function same_set(a, b)
+    if a == b then return true end
+    if type(a) ~= 'table' or type(b) ~= 'table' then return false end
+    for k, v in pairs(a) do if b[k] ~= v then return false end end
+    for k in pairs(b) do if a[k] == nil then return false end end
+    return true
+end
+
+-- the inside tiles just walked, or the last ones when not a tile differs (so what was made from them holds)
+local function same_base(acc)
+    local old = SHELTER_KEEP_ON and KEPT and KEPT.base
+    return old and same_set(old.counts, acc.counts) and same_set(old.grid, acc.grid) and old or acc
+end
+
+-- the inside tiles with those near the points: {base, added, grid, by_z, n, walks}, the last one while it is the same
+local function whole_grid(base, points)
+    local added = {}
+    grid_near(base.grid, points, added)
+    if SHELTER_KEEP_ON and KEPT and KEPT.base == base and same_set(KEPT.added, added) then return KEPT end
+    local grid, by_z, ramps, n = {}, {}, {}, 0
+    for k, f in pairs(base.grid) do grid[k] = f end
+    for k, f in pairs(added) do grid[k] = f end
+    -- each level's inside tiles, in one pass over the grid
+    for k, f in pairs(grid) do
+        n = n + 1
+        if has(f, RAMP) then ramps[k // 1048576] = true end
+        if f >= INSIDE then
+            local z = k // 1048576
+            by_z[z] = by_z[z] or {}
+            table.insert(by_z[z], k)
+        end
+    end
+    KEPT = {base = base, added = added, grid = grid, by_z = by_z, ramps = ramps, n = n, zone = {}, walks = {}}
+    return KEPT
+end
+
 -- the levels' walk: its items (one candidate each), over the inside tiles
 -- (base) and the tiles near the ways in and the dangers
 local function walk_items(base, info)
-    local grid = {}
-    for k, f in pairs(base.grid) do grid[k] = f end
-    grid_near(grid, info.points)
+    local whole = whole_grid(base, info.points)
+    local grid = whole.grid
     local counts = base.counts
     -- the sources: the ways in (on the grid)
     local sources, src_rows = {}, {}
@@ -842,6 +917,7 @@ local function walk_items(base, info)
         local okz, zz, nn = pcall(danger_zone, grid, inside)
         if okz then zone, zone_n = zz, nn end
     end
+    if not same_set(whole.zone, zone) then whole.zone, whole.walks = zone, {} end
     -- the civilians: citizens not in a squad
     local civs, civ_out = {}, 0
     for _, u in ipairs(U.citizens and U.citizens(true) or dfhack.units.getCitizens(true)) do
@@ -879,16 +955,7 @@ local function walk_items(base, info)
         if a.far ~= b.far then return a.far > b.far end
         return wa > wb
     end)
-    -- each level's inside tiles, in one pass over the grid
-    local by_z, ngrid = {}, 0
-    for k, f in pairs(grid) do
-        ngrid = ngrid + 1
-        if f >= INSIDE then
-            local z = k // 1048576
-            by_z[z] = by_z[z] or {}
-            table.insert(by_z[z], k)
-        end
-    end
+    local by_z, ngrid = whole.by_z, whole.n
     local walk = {}
     for i, c in ipairs(all) do
         if i > SHELTER_PLAN_MAX_BFS then break end
@@ -913,7 +980,7 @@ local function walk_items(base, info)
         end
     end
     local ctx = {grid = grid, sources = sources, src_rows = src_rows, civs = civs, civ_out = civ_out,
-                 keep_key = keep_key, rest = rest, info = info, inside = inside_keys, zone = zone, zone_n = zone_n}
+                 keep_key = keep_key, rest = rest, info = info, inside = inside_keys, ramps = whole.ramps, zone = zone, zone_n = zone_n, kept = SHELTER_KEEP_ON and whole.walks or nil}
     WALK_CTX = ctx
     -- (r5 p4) each candidate's walk in parts of SHELTER_WALK_CHUNK tiles (a
     -- walk reaches at most every grid tile: the last part finishes it, then
@@ -931,10 +998,13 @@ local function walk_visit(acc, it)
     local ctx, c = it.ctx, it.c
     local zone = ctx.zone
     if zone and next(zone) == nil then zone = nil end
+    local name = c.pick and 'pick ' .. table.concat(c.levels, ' ') or c.z
+    local whole = ctx.kept and ctx.kept[name]
+    if whole and it.part < it.parts then return end
     -- the walk under way (a part that threw starts it again: a whole walk)
-    local st = acc.walks[c]
+    local st = whole or acc.walks[c]
     if not st then
-        st = bfs_begin(ctx.grid, c.seeds or {}, nil, zone)
+        st = bfs_begin(ctx.grid, c.seeds or {}, nil, zone, ctx.ramps)
         acc.walks[c] = st
     end
     if it.part < it.parts then
@@ -943,6 +1013,7 @@ local function walk_visit(acc, it)
     end
     bfs_step(st)
     acc.walks[c] = nil
+    if whole then KEPT_USED = KEPT_USED + 1 elseif ctx.kept then ctx.kept[name], st.q = st, nil end
     local kept = plan_one(ctx.grid, c, st.dist, st.n, st.capped, st.bad, ctx.sources, ctx.civs, ctx.inside or {},
                           {keep = ctx.keep_key, zone = ctx.zone}, zone)
     table.insert(acc.cands, c)
@@ -1036,6 +1107,7 @@ function report(txt, tier)
         if out.calm_ticks >= (tonumber(SHELTER_CALM_KEEP_TICKS) or 0) then
             MEMO = nil
             RANGE = nil
+            KEPT = nil
         end
         return out
     end
@@ -1077,7 +1149,7 @@ function report(txt, tier)
             key = lo .. '-' .. hi, now = now, ttl = SHELTER_GRID_TICKS,
             items = function() return block_list(lo, hi) end,
             init = function() return {grid = {}, counts = {}} end,
-            visit = grid_visit, finish = function(acc) return acc end, max_ms = budget})
+            visit = grid_visit, finish = same_base, max_ms = budget})
     end
     if base and not fresh then
         local info = {points = points, ways = ways, lo = lo, hi = hi, cur = cur, now = now, sig = signature, dsig = dsig,
@@ -1180,7 +1252,7 @@ if dfhack and dfhack.onStateChange then
     pcall(function()
         dfhack.onStateChange['ai-shelter-plan'] = function(sc)
             if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then
-                MEMO, WALK_CTX, CALM_SINCE, FAKE_BLOCKS = nil, nil, nil, nil
+                MEMO, WALK_CTX, CALM_SINCE, FAKE_BLOCKS, KEPT = nil, nil, nil, nil, nil
             end
         end
     end)
