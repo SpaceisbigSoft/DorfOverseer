@@ -149,7 +149,8 @@ function building(x, y, z, kind)
     return {id = b.id, built = b:getBuildStage() >= b:getMaxBuildStage(), closed = closed}
 end
 
-function link(lever_id, target_id) return reqscript('ai-gates').link_lever(lever_id, target_id, false) end
+-- (0.109 u3) target_ok(item): only such a mechanism goes into the target (a magma gate's must be magma-safe)
+function link(lever_id, target_id, target_ok) return reqscript('ai-gates').link_lever(lever_id, target_id, false, target_ok) end
 
 -- every lever's links (ai-gates), or nil
 function lever_links()
@@ -875,13 +876,13 @@ end
 -- (r8) This file's locals the later parts use, handed on in one table (each
 -- part takes back the ones it uses as locals of its own). All are functions
 -- or tables that are never assigned again, so every part holds the same ones.
-WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cavern_tile, ground = ground, still_water = still_water, l_path = l_path, N4 = N4, N8 = N8, wet_beside = wet_beside, seg_cells = seg_cells}
+WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cavern_tile, ground = ground, still_water = still_water, l_path = l_path, N4 = N4, N8 = N8, wet_beside = wet_beside, seg_cells = seg_cells, item_magma_safe = item_magma_safe}
 
 ---------------------------------------------------------------------------
 -- (r8) The rest of the water works lives in parts beside this file
 -- (ai-waterworks-<part>.lua): plans (the fort's box, the lever's spot, the
 -- plans of the moat, the pump stack, the muddied farm level and the magma
--- workshop), power (the steps' helpers, and W7: the pump stack's power, its
+-- workshop), forge (0.109: the magma forge hall, off by default), power (the steps' helpers, and W7: the pump stack's power, its
 -- plan and its step) and steps (step, one step of a work, and the report).
 -- Each runs in this module's own environment, so its names stay
 -- reqscript('ai-waterworks').name for the bridge and the other modules, and
@@ -891,7 +892,7 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'plans', 'power', 'steps'}
+PARTS = {'plans', 'power', 'forge', 'steps'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
