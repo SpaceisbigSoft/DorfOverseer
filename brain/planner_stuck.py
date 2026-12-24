@@ -366,6 +366,10 @@ def _stuck_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         if still < limit or age < limit:
             continue
         why_not = _skip(r, proj, order, cfg, s.get("dead"))
+        if not why_not and order and cfg.get("order_twin_on", True):
+            from order_check import twin_ahead
+            if twin_ahead(s.get("orders"), order):
+                why_not = "it waits behind an identical order that has the job"
         if why_not:
             continue
         # (r1g8) the fort's drink and meals while short or under the alarm: never given up

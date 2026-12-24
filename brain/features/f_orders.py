@@ -1,0 +1,130 @@
+"""Orders kept moving (0.109): a needed job that nobody takes at its bench goes before other work.
+
+The six forts of 23 Dec and the bench's were_inside (0.108.1: 6 of 14 orders unmoved for 14 days or
+more): most stuck orders had what they needed. Their one job stood at the workshop, every dwarf held
+the labour, and the dwarves were busy with hauling, gathering (160 plant jobs at once in each fort's
+spring) and digging; at 28 days the order was cancelled and its recipe held for weeks. On the same
+bench three of the four orders gear_now had hurried were made (two within about 5 days, one within
+13); the fourth, a shield, still stood after 13. A help, not a cure.
+
+- An AI order whose job has waited `orders_first_days` with nobody at it: that job done first (DF's
+  "do now", the bridge's gear_now under a name of its own). The fort's drink and meals while short and
+  coffins and slabs for the waiting dead first of all, then beds, buckets and what the hospital and the
+  wells use, then the rest. Crafts, jewellery, statues and gems never.
+- At most `orders_first_max` such jobs at a time, one a bench, or everything would be first. An order
+  hurried `orders_first_tries` times that still made nothing lacks something else: left to the
+  stuck rules. Nothing under the alarm or with an enemy in reach (gear_now's hour).
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from order_check import LAVISH_NEEDS
+from planner_core import Proposal, _traits, abs_tick, reachable_threats, stuck_days, supply_order_kept
+from planner_core_base import TICKS_PER_DAY
+from util import int_or_none as _int
+
+RULE = "orders_first"
+CONFIG = {
+    "orders_on": True,
+    "orders_first_days": 5,         # a job waiting this long at its bench with nobody at it goes first
+    "orders_first_max": 2,          # so many at a time in the whole fort
+    "orders_first_tries": 3,        # hurried so often and nothing made: not a matter of hands
+    "orders_first_again_days": 3,   # the same order again after this (DF dropped the job and made a new one)
+    "orders_first_cooldown_ticks": 1200,
+}
+MARK_DAYS = 14                      # a hurried job counts against the most for so long
+LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue")
+NEVER = {"encrust_goods", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
+SOON = {"wooden_bed", "wooden_bucket", "wooden_splint", "wooden_crutch", "cloth_rope", "yarn_rope", "silk_rope",
+        "metal_chain", "mechanisms", "stone_blocks", "traction_bench"}
+
+
+def _book(memory) -> dict:
+    return memory.ext.setdefault("orders", {}).setdefault("first", {})
+
+
+def rank(s: dict, recipe: str, cfg: dict) -> int | None:
+    """0 before 1 before 2; None: never hurried."""
+    if not recipe or recipe in NEVER or recipe.endswith(LUXURY):
+        return None
+    if recipe.startswith("brew_") or recipe.endswith("_meal"):
+        if recipe == "prepare_lavish_meal" and (_int(_d(s.get("farms_kitchen")).get("cheap_kept")) or 0) < LAVISH_NEEDS:
+            return None                             # its ingredients aren't there: the cook drops it again
+        return 0 if supply_order_kept(s, recipe, cfg) else 2
+    dead = _d(s.get("dead"))
+    if recipe.endswith(("_coffin", "_slab")):
+        return 0 if (_int(dead.get("unburied")) or 0) + (_int(dead.get("ghosts")) or 0) > 0 else 2
+    return 1 if recipe in SOON else 2
+
+
+def first_rule(s, ctx, proposals, notes) -> None:
+    m, cfg = ctx.memory, ctx.cfg
+    if m is None or "orders" in _d(s.get("_errors")) or s.get("civ_alert") is True \
+            or reachable_threats(s, ctx.traits or _traits(s), cfg):
+        return
+    now, c = abs_tick(s), {k: cfg.get(k, v) for k, v in CONFIG.items()}
+    rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
+    book = _book(m)
+    for k in set(book) - {str(o["id"]) for o in rows}:
+        del book[k]
+    benches, marked, due = set(), 0, []
+    for o in rows:
+        j, b = _d(o.get("jobs")), _d(book.get(str(o["id"])))
+        since = now - b["at"] if _int(b.get("at")) is not None and b["at"] <= now else None
+        if _int(j.get("first")):                    # hurried already (by gear_now too)
+            if since is None or since < MARK_DAYS * TICKS_PER_DAY:
+                marked += 1
+                benches.add(j.get("at_id"))
+            continue
+        w = _d(m.order_watch.get(str(o["id"])))
+        free = (_int(j.get("n")) or 0) - (_int(j.get("suspended")) or 0)
+        if (o.get("repeats") or free <= 0 or _int(j.get("working")) or j.get("holders") == 0
+                or _int(w.get("since")) is None):
+            continue
+        days = stuck_days(w, now)
+        r = rank(s, str(o.get("recipe") or ""), cfg)
+        if r is None or days < c["orders_first_days"]:
+            continue
+        if b.get("left") == o.get("amount_left") and since is not None and (
+                (_int(b.get("n")) or 0) >= c["orders_first_tries"]
+                or since < c["orders_first_again_days"] * TICKS_PER_DAY):
+            continue
+        due.append((r, -days, o["id"], o))
+    due.sort(key=lambda t: t[:3])
+    take = []
+    for r, d, i, o in due:
+        at = _d(o.get("jobs")).get("at_id")
+        if marked + len(take) >= c["orders_first_max"]:
+            break
+        if at is not None and at in benches:
+            continue
+        benches.add(at)
+        take.append((o, -d))
+    if take:
+        proposals.append(Proposal(RULE, {"type": "orders_first", "orders": [o["id"] for o, _ in take],
+                                         "left": [o.get("amount_left") for o, _ in take]},
+                                  "; ".join(f"the {str(o['recipe']).replace('_', ' ')} job has waited {d} days at its bench "
+                                            "with nobody at it" for o, d in take)
+                                  + ": it goes before other work", 3))
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
+        return
+    book = _book(memory)
+    for i, left in zip(_l(action.get("orders")), _l(action.get("left"))):
+        b = _d(book.get(str(i)))
+        book[str(i)] = {"at": now, "left": left, "n": (_int(b.get("n")) or 0) + 1 if b.get("left") == left else 1}
+
+
+FEATURE = {
+    "name": "orders",
+    "config": CONFIG,
+    "rules": [("works", first_rule)],
+    "classes": {RULE: "survival"},
+    "words": {"orders_first": "a needed job that stood at its bench goes first"},
+    "themes": {RULE: "the work orders kept moving"},
+    "limit_exempt": [RULE],             # once a day, and it adds no work: no place taken from the fort's
+    "record": record,
+}

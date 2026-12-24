@@ -335,6 +335,7 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
         # Work orders that don't move, and a population that doesn't (the
         # watchdog: _watchdog_notes reads these)
         if "orders" not in errors:
+            from order_check import twin_ahead
             seen = set()
             for o in _l(s.get("orders")):
                 if not isinstance(o, dict) or o.get("repeats") or o.get("id") is None:
@@ -361,6 +362,10 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 if s.get("civ_alert") is True and isinstance(last, int) and 0 < now - last:
                     w["paused"] = int(w.get("paused") or 0) + (now - last)
                 w["seen"] = now
+                # (0.109) nor is one that waits behind its twin at the bench: its days count from
+                # when the twin is done (a twin that stands still is the stuck one)
+                if cfg.get("order_twin_on", True) and twin_ahead(s.get("orders"), o):
+                    w["since"] = now
             for k in [k for k in memory.order_watch if k not in seen]:
                 del memory.order_watch[k]
 
