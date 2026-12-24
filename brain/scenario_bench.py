@@ -683,6 +683,23 @@ class Play:
         except Exception as e:  # noqa: BLE001
             self.end_why = f"{type(e).__name__}: {str(e)[:200]}"
 
+    after = None
+
+    def after_verdict(self) -> None:
+        """(0.109) The citizens dead between the verdict's look and the overseer's end: told beside
+        the verdict (23 Dec, berserk: 2 told, a third dead by the end report). Never raises."""
+        tr = self.track
+        if tr is None:
+            return
+        try:
+            f = self.slot.ask("watch", units=list(tr.staged), **self.sc.get("ask", {}))
+            gone = tr.missing(f) if f.get("ok") is True and isinstance(f.get("citizens"), list) else []
+            r = self.slot.ask("fate", ids=gone) if gone else {}
+            self.after = [{k: x.get(k) for k in ("id", "name", "cause", "killer", "killer_id")} | {"staged": x.get("id") in tr.staged}
+                          for x in as_list(r.get("rows")) if x.get("dead") is True]
+        except Exception as e:  # noqa: BLE001
+            self.log(f"The deaths after the verdict could not be read: {type(e).__name__}: {str(e)[:200]}")
+
     def run(self) -> dict:
         out = {"scenario": self.name, "about": self.sc["about"], "days": self.days, "args": self.args,
                "started": datetime.now().isoformat(timespec="seconds"), "outcome": "void", "reasons": []}
@@ -703,7 +720,7 @@ class Play:
         except ValueError:
             pass
         # the overseer first: nothing acts on the fort while its game closes
-        for name, step in (("stopping the overseer", s.stop_ai), ("the report at the end", self.end_report), ("closing the game", s.close),
+        for name, step in (("stopping the overseer", s.stop_ai), ("the last look", self.after_verdict), ("the report at the end", self.end_report), ("closing the game", s.close),
                            ("the saves after the run", s.saves_after)):
             try:
                 step()
@@ -735,6 +752,10 @@ class Play:
                     out["first"] = {"feature": self.sc["rule"]["feature"], "bundle": s.first_bundle()}
                 except Exception as e:  # noqa: BLE001
                     out.setdefault("trouble", []).append(f"the evidence bundle: {type(e).__name__}: {e}")
+            if self.after:
+                out["deaths_after"] = self.after
+            if tr.more.hunt:
+                out["hunt"] = tr.more.hunt
             out.update(per_head=tr.more.now or None, per_head_low=tr.more.low or None)
             try:
                 import scenario_health

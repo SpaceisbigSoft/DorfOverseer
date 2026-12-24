@@ -175,8 +175,9 @@ local function walkable(x, y, z)
 end
 
 -- Does the soldier have an order of his own? The copies DF hands out of the
--- squad's AI orders don't count: a new order takes them off.
-local function has_own_order(sq, pos)
+-- squad's AI orders don't count: a new order takes them off. (0.109) Nor does our own
+-- stay order of mark row r: read as the player's, a squad ordered anew kept it for good.
+local function has_own_order(sq, pos, r, mark)
     if #pos.orders == 0 then return false end
     local sigs = {}
     for _, o in ipairs(sq.orders) do
@@ -185,7 +186,7 @@ local function has_own_order(sq, pos)
     end
     for j = 0, #pos.orders - 1 do
         local s = M.order_sig(pos.orders[j])
-        if not s or not sigs[s] then return true end
+        if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then return true end
     end
     return false
 end
@@ -195,10 +196,13 @@ end
 -- inside. nil, why: one of them has no such place.
 local function plan_stays(sq, at)
     local rows, spot = {}, walkable(at.x, at.y, at.z)
+    local mark, was = U.site_get(STAY_KEY, {})[tostring(sq.id)], {}
+    for _, r in ipairs(mark and mark.rows or {}) do was[r.i] = r end
     for i, pos in ipairs(sq.positions) do
         local u = occupant(pos)
         -- a soldier with an order of his own already (the player's): left to it
-        if u and not has_own_order(sq, pos) and not needy(u) and not soldier_state(u).ready then
+        -- (0.109) at.go {unit id = true}: sent as they are (ai-berserk: a miner with his pick)
+        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and not soldier_state(u).ready then
             local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
             if not spot then
                 local x, y, z = dfhack.units.getPosition(u)
@@ -218,10 +222,13 @@ end
 -- orders made, nothing on the squad yet. What can fail fails here. Returns
 -- put(), which puts them on (after the squad's old orders are off); or nil, why.
 local function ready_stays(sq, id, rows)
-    if #rows == 0 then return function() return true end end
     local marks = U.site_get(STAY_KEY, {})
     local key = tostring(id)
     local old = marks[key]
+    if #rows == 0 then
+        -- (0.109) those that stand from before end with the new order
+        return function() return pcall(function() for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end end) end
+    end
     local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows}
     local made = {}
     local ok, why = pcall(function()
@@ -259,6 +266,18 @@ function stays_for(sq, id, at)
     local put, no = ready_stays(sq, id, rows)
     if not put then return nil, no end
     return {n = #rows, put = put}
+end
+
+-- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: his
+-- weapon fetched since, or named in go {unit id = true}?
+function ready_now(id, go)
+    local sq, mark = df.squad.find(id), U.site_get(STAY_KEY, {})[tostring(id)]
+    for _, r in ipairs(sq and mark and mark.rows or {}) do
+        local pos = place(sq, r.i)
+        local u = pos and occupant(pos)
+        if u and u.id == r.unit and (go and go[u.id] or soldier_state(u).ready) then return true end
+    end
+    return false
 end
 
 function stay(a)

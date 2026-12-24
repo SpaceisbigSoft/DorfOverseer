@@ -180,10 +180,14 @@ class Track:
             i = r.get("id")
             if r.get("dead") is True:
                 self.unknown.discard(i)
-                self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(), "cause": r.get("cause"),
+                # (0.109) DF's own time of it where it reads and fits; else the look's, up to 300 ticks after
+                at = abs_tick({"year": r.get("death_year"), "tick": r.get("death_tick")})
+                at = at if at is not None and self.start <= at <= self.now else None
+                self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(at), "cause": r.get("cause"),
                                     "killer": r.get("killer"), "killer_id": r.get("killer_id"),
                                     "soldier": i in self.soldiers, "staged": i in self.staged})
-                self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"))
+                self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"),
+                          at=self.day(at) if at is not None else None)
             elif r.get("found") and r.get("active") is False:
                 self.unknown.discard(i)
                 self.gone.add(i)

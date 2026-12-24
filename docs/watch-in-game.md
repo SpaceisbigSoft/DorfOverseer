@@ -489,3 +489,8 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Wagons.** `buildings.deep_depot.wagon_access` true, or `inner_depot.proven_by` "a wagon unloaded there" (wagons come only to a fort with a baron or higher). "our wagon check" is only our word: look whether wagons really come.
 - **The guard.** `inner_depot.door_locked` true (and `guard` says why) from the last tile dug to the scan, and whenever the gate is lost; false in peace after.
 - **An alarm with a caravan in.** `inner_depot.gate_up` true with `merchants_in` above 0; the bridge down again after, and the caravan leaves.
+
+## 0.109: a berserk dwarf (bench 23 Dec 22:51)
+- **Who goes.** state.json `insane_spared.berserk.rows[]`: `armed` counts weapons on the soldiers (in hand or strapped), `going` those sent, `his` his own weapon, `bare` true when empty hands go along. `log`: seen, alarm, `arm`, drafted, sent, dead, each with its tick.
+- **Record**: whether soldiers with a weapon assigned fetch it (job PickupEquipment) after an `arm` line, and whether a drafted miner keeps his pick.
+- **The bench's JSON**: `hunt` (that log, in ticks after the staging), `deaths[].day` by DF's own time, `deaths_after` (dead between the verdict and the end).

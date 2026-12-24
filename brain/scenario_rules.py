@@ -88,6 +88,7 @@ class Facts:
         self.berserk = False            # (insane) it was the berserk kind: to be killed (the owner, 23 Dec)
         self.away = None                # (insane) no way from him to the others since this tick
         self.ordered: set = set()       # staged units a squad's kill order named
+        self.hunt: dict = {}            # (0.109) the game's own look at a berserk dwarf (ai-berserk): {"log", "rows"}
         self.cut: dict = {}             # citizen -> outside with no way in since this tick
         self.here = False               # the caravan was about
 
@@ -111,8 +112,23 @@ class Facts:
                     away = r.get("reach") is False and r.get("dead") is False
                     self.away = (self.away if self.away is not None else t) if away else None
             self.told_order(tr, _list(f.get("ordered")), "a squad's kill order names the insane")
+            self._hunt(tr, f.get("hunt"))
         if rule["kind"] == "caravan":
             self._caravan(tr, f, t)
+
+    def _hunt(self, tr, h) -> None:
+        """Its log by its own ticks (these looks are some 250 apart), and the last row of him."""
+        if not isinstance(h, dict):
+            return
+        log = self.hunt.setdefault("log", [])
+        for x in _list(h.get("log")):
+            at = x.get("tick") if isinstance(x, dict) else None
+            row = {"ticks": at - tr.start, "what": x.get("what"), "text": x.get("text")} if isinstance(at, int) else None
+            if row and row["ticks"] >= 0 and row not in log:
+                log.append(row)
+        rows = [r for r in _list(h.get("rows")) if isinstance(r, dict) and r.get("id") in tr.staged]
+        if rows:
+            self.hunt["row"] = rows[0]
 
     def told_order(self, tr, ids, what: str) -> None:
         for i in ids:
