@@ -7,9 +7,11 @@ running under this keeper, counted from the moment the reviver saw it load
 the fort (not the keeper's start), the keeper (brain/keeper.py, --revive
 only: the reviver reopens the game) asks for a fresh start:
 
-  * staggered: on this keeper's first period, (port - 5000) sixths of a
-    period later (5000-5005: 0, 30, 60 ... 150 min at 3 h), so the six forts
-    started together don't all close together; and never while another fort's
+  * staggered: on this keeper's first period, a step later per port (5000-5005:
+    0, 12, 24 ... 60 min; `fresh_start_stagger_max_min`, 60, over all six), so the
+    six forts started together don't all close together. (0.109.1; it was up to
+    150 min: F's first game ran 5.5 h and slowed to half);
+    and sooner than its time when this game has slowed (brain/fresh_early.py); and never while another fort's
     game is starting, loading or being freshly started (each keeper writes its
     own small file in the PC-wide folder beside the token cap's day file,
     %LOCALAPPDATA%\\DF-AI\\fresh-starts\\; brain/tokens.py pc_file_from);
@@ -45,6 +47,7 @@ from pathlib import Path
 
 DEFAULT_HOURS = 3.0
 DEFAULT_MAX_WAIT_H = 2.0
+DEFAULT_STAGGER_MAX_MIN = 60.0   # (0.109.1) the last fort's turn at most this long after the first's
 FORTS = 6                     # the keepers on the owner's PC (start-keepers.ps1)
 BASE_PORT = 5000
 CALM_STALE_S = 1200           # the overseer's word older than this: not known (it's stopped, or stuck)
@@ -92,12 +95,13 @@ def settings(cfg: dict | None = None) -> tuple[float, float]:
             _hours_or(cfg.get("fresh_start_max_wait_hours", DEFAULT_MAX_WAIT_H), DEFAULT_MAX_WAIT_H))
 
 
-def stagger_s(port: int | None, hours: float) -> float:
-    """This fort's offset on its first period: (port - 5000) sixths of it
-    (the six keepers' ports are 5000-5005); 0 for an unknown port."""
+def stagger_s(port: int | None, hours: float, max_min: float = DEFAULT_STAGGER_MAX_MIN) -> float:
+    """This fort's offset on its first period: (port - 5000) steps, a step a
+    sixth of the period but all of them within `max_min` (the six keepers'
+    ports are 5000-5005); 0 for an unknown port."""
     if not isinstance(port, int) or isinstance(port, bool):
         return 0.0
-    return ((port - BASE_PORT) % FORTS) * hours * 3600.0 / FORTS
+    return ((port - BASE_PORT) % FORTS) * min(hours * 3600.0 / FORTS, max_min * 60.0 / (FORTS - 1))
 
 
 # ---------------------------------------------------------------------------
@@ -105,6 +109,7 @@ def stagger_s(port: int | None, hours: float) -> float:
 # ---------------------------------------------------------------------------
 
 _LIVE: dict = {}
+_FPS: list = []               # (0.109.1) (when, FPS) of the last minute's polls, the game running
 _WRITTEN: dict = {"at": float("-inf"), "text": ""}
 WRITE_EVERY_S = 60
 
@@ -158,7 +163,7 @@ def _write(now: float, force: bool = False) -> None:
     try:
         # (0.105.100, verifier) compared without its times: status_at changes each
         # poll, so the file was written at every poll instead of once a minute
-        text = json.dumps({k: v for k, v in _LIVE.items() if k not in ("status_at", "cycle_at")},
+        text = json.dumps({k: v for k, v in _LIVE.items() if k not in ("status_at", "cycle_at", "fps", "fps_at")},
                           sort_keys=True)
         same = text == _WRITTEN["text"]
         if same and not force and now - _WRITTEN["at"] < WRITE_EVERY_S:
@@ -178,6 +183,12 @@ def note_status(st: dict, halted: bool = False, season_end: bool = False, now: f
     st = _d(st)
     _LIVE.update(status_at=now, in_fort=bool(st.get("in_fort")), paused=bool(st.get("paused")),
                  halted=bool(halted), saving=bool(st.get("saving")), season_end=bool(season_end))
+    # (0.109.1) the FPS for the keeper (brain/fresh_early.py): the last minute's median, time running
+    fps = st.get("fps")
+    if (isinstance(fps, (int, float)) and not isinstance(fps, bool) and fps > 0 and st.get("in_fort")
+            and not (st.get("paused") or st.get("saving") or st.get("meeting") or st.get("trade_open"))):
+        _FPS[:] = [x for x in _FPS if 0 <= now - x[0] <= 60] + [(now, fps)]
+        _LIVE.update(fps=sorted(f for _, f in _FPS)[len(_FPS) // 2], fps_at=now)
     _write(now)
 
 
@@ -249,13 +260,14 @@ def _safe(name: str) -> str:
     return "".join(c if c.isalnum() or c in "-_." else "_" for c in name)[:60] or "fort"
 
 
-def publish(me: str, busy: str | None, since: float | None, now: float) -> None:
+def publish(me: str, busy: str | None, since: float | None, now: float, pace: list | None = None) -> None:
     """This keeper's own line in the PC-wide folder, written whole."""
     try:
         d = pc_dir()
         d.mkdir(parents=True, exist_ok=True)
         from dfhack import write_atomic
-        write_atomic(d / f"{_safe(me)}.json", json.dumps({"label": me, "busy": busy, "since": since, "at": now}))
+        write_atomic(d / f"{_safe(me)}.json", json.dumps({"label": me, "busy": busy, "since": since, "at": now,
+                                                             "pace": pace}))
     except Exception:  # noqa: BLE001
         pass
 
@@ -286,6 +298,23 @@ def others_busy(me: str, now: float) -> list[tuple[str, str, float]]:
     return sorted(out, key=lambda x: (x[2], x[0]))
 
 
+def others_pace(me: str, now: float) -> list:
+    """(0.109.1) The other running keepers' own FPS shares (fresh_early.Pace.share; None: it doesn't say)."""
+    out = []
+    try:
+        files = [f for f in pc_dir().glob("*.json") if f.stem != _safe(me)]
+    except OSError:
+        return []
+    for f in files:
+        try:
+            d = _d(json.loads(f.read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            continue
+        if isinstance(d.get("at"), (int, float)) and now - d["at"] <= PC_ALIVE_S:
+            out.append(d.get("pace"))
+    return out
+
+
 def reviver_busy(rv) -> tuple[str | None, float | None]:
     """What this keeper's game is doing that the others should wait out:
     starting (down), at the title screen, loading; or None."""
@@ -313,6 +342,12 @@ class FreshStart:
                  after_fresh: bool = False, me: str | None = None):
         self.log, self.rv, self.clock = log, reviver, clock
         self.hours, self.max_wait_h = settings(cfg)
+        if cfg is None:
+            from dfhack import read_config
+            cfg = read_config()
+        cfg = cfg if isinstance(cfg, dict) else {}
+        from fresh_early import Pace
+        self.pace = Pace(cfg)                 # (0.109.1) this game's FPS since it loaded
         if port is None:
             try:
                 from dfhack import configured_port
@@ -322,7 +357,8 @@ class FreshStart:
         self.port = port
         # the stagger on this keeper's first period only: a keeper started by
         # a fresh start keeps the spacing its predecessor had
-        self.offset = 0.0 if after_fresh else stagger_s(port, self.hours)
+        self.offset = 0.0 if after_fresh else stagger_s(
+            port, self.hours, _hours_or(cfg.get("fresh_start_stagger_max_min"), DEFAULT_STAGGER_MAX_MIN))
         self.me = me or label()
         self.first_load: float | None = None
         self.load_seen: float | None = None
@@ -394,16 +430,24 @@ class FreshStart:
         if not self.on() or now < self.retry_at:
             return None
         due = self.due_at()
-        if due is None or now < due:
+        early = None
+        if due is None:
             return None
+        if now < due:
+            early = self.early(now)
+            if not early:
+                return None
         if self._held():
             return None
-        self.due_since = self.due_since or now
+        if not early:
+            self.due_since = self.due_since or now
         hours = (now - self.loaded_at()) / 3600.0
         calm, why, threat = read_calm(now)
         how = None
         if calm:
-            how = "calm"
+            how = "calm" if not early else f"calm (early: this game has slowed: {early})"
+        elif early:
+            return None                 # (0.109.1) never past an alarm or a fight, nor waited for aloud
         elif calm is not None and now - self.due_since >= self.max_wait_h * 3600 and not threat:
             how = (f"not calm for {self.max_wait_h:g} h ({'; '.join(why)}) but no threat on the map")
         if how is None:
@@ -427,9 +471,32 @@ class FreshStart:
         self.busy, self.busy_since = "saving for a fresh start", now
         return {"hours": hours, "how": how, "due_since": self.due_since}
 
+    def early(self, now: float) -> str | None:
+        """(0.109.1) Why a restart before its time helps (brain/fresh_early.py), or None: not slow, or
+        the other forts are slow too (the PC's slump, not this game's age)."""
+        from fresh_early import pc_wide
+        why = self.pace.slow(now)
+        if not why:
+            return None
+        if pc_wide(others_pace(self.me, now)):
+            self._say("pc_slow", now, f"Fresh start: this game is slow ({why}), but no other fort is known to run at "
+                                      "its usual speed: likely the PC, so no early restart.")
+            return None
+        return why
+
+    def note_pace(self, now: float) -> list | None:
+        """(0.109.1) The overseer's last FPS sampled; this game's share for the other keepers."""
+        try:
+            word = _d(json.loads(calm_file().read_text(encoding="utf-8")))
+        except (OSError, ValueError):
+            word = {}
+        self.pace.note(now, self.loaded_at(), word)
+        return self.pace.share(now)
+
     def publish_state(self, now: float | None = None) -> None:
         """This keeper's word for the others (every chore; written when it changes or every few minutes)."""
         now = self.clock() if now is None else now
+        pace = self.note_pace(now)
         busy, since = (self.busy, self.busy_since) if self.busy else reviver_busy(self.rv)
         # (0.105.100, verifier) the start of the whole busy stretch, not of its
         # last step: a game that tries a load every few minutes at the title
@@ -444,7 +511,7 @@ class FreshStart:
         if (busy, since) == last and now - at < PC_WRITE_EVERY_S:
             return
         self.pc_written = ((busy, since), now)
-        publish(self.me, busy, since, now)
+        publish(self.me, busy, since, now, pace)
 
     def put_off(self, now: float, why: str) -> None:
         """A fresh start that couldn't be done: the game runs on; tried again in an hour."""

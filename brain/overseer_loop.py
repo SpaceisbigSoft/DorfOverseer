@@ -14,7 +14,8 @@ from datetime import datetime
 from bridge import BridgeError
 from dfhack import DFHackError, GameNotRunning
 from planner import TICKS_PER_YEAR
-from planner_meetings import meeting_open_due, meeting_open_said, meeting_reopen_wait
+from planner_meetings import (meeting_answer_due, meeting_answer_wait, meeting_open_due, meeting_open_said,
+                              meeting_reopen_wait)
 import fallen
 import game_speed
 import memstore
@@ -76,7 +77,8 @@ SOAK_EVERY_S = 600
 
 
 MEETING_CLOSE_S = 600.0          # (0.104.0, unattended) a meeting screen holding the game this long is left
-MEETING_ANSWER_S = 20.0          # (0.105.0) a meeting screen holding the game this long is answered (every 30 s)
+MEETING_ANSWER_S = 20.0          # (0.105.0) a meeting screen holding the game this long is answered (every 30 s;
+                                 # (0.109.1) with meeting_fast_on, planner_meetings.MEETING_FAST_S for both)
 MEETING_GIVEUP_S = 120.0         # (0.105.24) left this soon when the AI knows it can't answer it (no button shown
                                  # yet, or a press changed nothing): nobody else will, so no 10-minute stall
 
@@ -124,6 +126,7 @@ def _run(args) -> int:
     date_since = 0.0
     held_date, held_since, meeting_tried = None, 0.0, float("-inf")   # (0.104.0) paused or not: for meetings
     answer_tried = float("-inf")  # (0.105.0) the last try at answering the meeting screen
+    answer_wait, meeting_seen = 30.0, None      # (0.109.1) the wait to the next answer; the screen first seen open
     answer_dead = None           # (0.105.0 review) held_since of a meeting where a press changed nothing: no more presses
     answer_cant = None           # (0.105.24) held_since of a meeting the AI can't answer (no button, a dead press)
     open_meeting_tried = float("-inf")   # (0.105.47) the last click on DF's diplomacy light
@@ -234,13 +237,17 @@ def _run(args) -> int:
             # (0.105.0 review) only when the run is unattended (--unattended, or the
             # keeper's DFAI_PIN): a player at the screen answers it; and after a press
             # that changed nothing, no more presses for that meeting
+            meeting_seen = None if not st.get("meeting") else nowt if meeting_seen is None else meeting_seen
             if (args.autopilot and meeting_unattended(args) and st.get("in_fort") and st.get("meeting")
                     and not controls["halted"] and not held_pin and answer_dead != held_since
-                    and not _ov.STOP_FILE.exists() and MEETING_ANSWER_S <= nowt - held_since < MEETING_CLOSE_S and nowt - answer_tried >= 30):
-                answer_tried = nowt
+                    and not _ov.STOP_FILE.exists() and nowt - held_since < MEETING_CLOSE_S
+                    and meeting_answer_due(nowt - held_since, nowt - meeting_seen, nowt - answer_tried, answer_wait,
+                                           MEETING_ANSWER_S)):
+                answer_tried, answer_wait = nowt, 30.0
                 try:
                     r = bridge.act({"type": "answer_meeting"})
                     journal_meeting("answer_meeting", r, nowt - held_since)
+                    answer_wait = meeting_answer_wait(30.0, bool(r.get("ok")))
                     if r.get("pressed") and not r.get("ok"):
                         answer_dead = held_since
                     # (0.105.35) or a topic the AI can't answer (a barony's holder): left soon,

@@ -400,6 +400,17 @@ DEADMAN_HOLD_LUA = "pcall(function() reqscript('ai-status').deadman_hold({s}) en
 FRESH_HOOKS: dict = {"wait_saved": None, "close": None, "respawn": None}
 
 
+def restart_copy(folder: str) -> str | None:
+    """(0.109.1) The save just written copied to backups/ (brain/restart_backup.py). Never raises."""
+    try:
+        import fresh_start
+        import restart_backup
+        name, _stamp, path = fresh_start.newest_save()
+        return restart_backup.take(path) if name == folder else None
+    except Exception as e:  # noqa: BLE001
+        return f"no copy of the save at this restart ({type(e).__name__}: {str(e)[:120]})"
+
+
 def do_fresh_start(info: dict) -> bool:
     """(0.105.100) Save the game, wait for the save, close the game (by its pid).
     True when the game is closed (the keeper then starts again); False when
@@ -459,6 +470,9 @@ def do_fresh_start(info: dict) -> bool:
     if not close(rv, log):
         fs.put_off(time.time(), "the game couldn't be closed")
         return False
+    copy = (FRESH_HOOKS.get("backup") or restart_copy)(folder)     # (0.109.1) the game closed: a whole save
+    if copy:
+        log(f"Fresh start: {copy}.")
     now = time.time()
     rv.world_since = None       # (0.105.100, verifier) closed: no old load counts (planned_done, the next period)
     run_start = EXTRAS.get("run_start")
@@ -466,7 +480,8 @@ def do_fresh_start(info: dict) -> bool:
         "phase": "closed", "closed_at": now, "folder": folder, "hours": round(info["hours"], 2),
         "run_start": run_start.isoformat() if isinstance(run_start, datetime) else None,
         "last_check": EXTRAS.get("last_check"), "check_copy": EXTRAS.get("check_copy"),
-        "last_summary": EXTRAS.get("last_summary")})
+        "last_summary": EXTRAS.get("last_summary"),
+        "fps_usual": fs.pace.base() or fs.pace.before})     # (0.109.1) this game's own usual FPS
     fs.busy, fs.busy_since = "reopening after a fresh start", now
     fs.publish_state()
     return True
@@ -766,6 +781,7 @@ def main(argv=None, popen=subprocess.Popen, sleep=None, max_runs: int | None = N
             try:
                 import fresh_start
                 fs = fresh_start.FreshStart(log, rv, after_fresh=bool(mark))
+                fs.pace.carry((mark or {}).get("fps_usual"))
                 if fs.on():
                     EXTRAS["fresh"] = fs
                     log(fs.first_line())
