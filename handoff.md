@@ -25,7 +25,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **The PC is the main risk:** a blue screen after 57 minutes last night, 19 since 22 Nov (CPU undervolt -0.180 V, RAM at 7000). The AI can't fix that; easing the undervolt is his call.
 
-**The branches:** `main` = 0.108.1; `dev-0.109` = the ruler (token AI, off), a chosen stair site, the depot inside, renewal, the bait and ambush for great beasts, hall styles, six different forts, eight first-time checks: built and tested, never run in a game.
+**The branches:** `main` = 0.108.1; `dev-0.109` (1dcf6d5, 23 Dec 23:41: all 659 test files pass on the PC, never run in a game) = the ruler (token AI, off) with the great works on its menu, a stair site chosen by the land, the depot inside, renewal, hall styles, six different forts, slow searches sliced, miners kept to a level that stands still, those shut out called to the gate, a berserk read again after 3 ticks; off by default: waterfall (`mist_on`), magma forge (`magma_forge_on`), whole-fort plans (`grandplan_on`), bait and ambush.
 
 ## Current plan and checklist
 
@@ -176,7 +176,7 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 1. **The bench on 0.108.1** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios goblins were_inside berserk two beast_gate`, out `Work\bench-0.108.1`; beast_cavern can't on B; `clean --game-dir D:\DF-B` lists the copies left behind, `--delete` on his word; the keepers never load them. **Look in `Work\bench-*` and `DF-AI-B\logs\scenario-runs` before saying it hasn't run.**
 2. **The overnight run:** `docs/overnight.md` (checks, launchers, start, morning look, stopping with S, after a blue screen).
 3. Its reading: deaths by cause (`summary`, `journal`), against 32 on 5 Dec (0.105.150, ~6.4 h: A 0, B 4, C 9, D 2, E 1, F 16; weres, great beasts, shut out, failed moods).
-4. **0.109:** merge what is left, full suite, Codex and Gemini on the new parts, release, the `firsts` bench.
+4. **0.109:** complete and reviewed. Version bump, release (nothing running), the bench again (berserk, were_inside, beast_gate), then `firsts` (two of eight run on `autosave 3`; the other six need an old, bigger fort's save, to be found on the PC).
 5. **Live checks nobody could do on fakes:** the Ready routine keeps gear on; the vault's teleport and wall; a trade counter-offer; an artifact hauled from its bin; the speed cap over 100 (`tools/measure_speed.py`); the berserk killed (`insane_spared.berserk`); the gate bridge counted up only when fully up.
 
 **The full suite takes ~80 s on the PC** when no game runs: push the branch, `run_tests` `branch`. Never beside running forts. In the cloud ~25 minutes.
