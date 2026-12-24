@@ -457,6 +457,94 @@ def draw(folder: str) -> None:
         print(name, W.reads, len(spots_), "places")
 
 
+@test("(review 3) a survey longer than a minute goes on where it was; only one that failed is begun again")
+def _():
+    world("river")
+    whole = B.found_fort(True, False, ask(5))
+    B.SITE_JOB, B.SITE_CALL_S = None, 0.0
+    try:
+        for i in range(4000):
+            r = B.found_fort(False, False, ask(5))
+            if not r.searching:
+                break
+            B.SITE_JOB.at = B.SITE_JOB.at - 61            # (each call a minute after the last)
+        assert r.ok and (r.x, r.y) == (whole.x, whole.y), (i, r.error)
+    finally:
+        B.SITE_CALL_S = 60
+    world("hills")
+    B.found_fort(True, False, ask(5))
+    B.SITE_JOB.result, B.SITE_JOB.err, B.SITE_JOB.at = None, "x", B.SITE_JOB.at - 61
+    assert B.found_fort(True, False, ask(5)).ok and B.SITE_JOB.err is None
+
+
+@test("(review 3) a preview without the fort's share never fixes the real founding's")
+def _():
+    world("hills")
+    B.found_fort(True, False, ask(77))
+    a = ask(77)
+    a["share"] = LUA.table_from([2, 6])
+    B.found_fort(False, False, a)
+    assert list(W.persist["ai-overseer/found_seed"].share.values()) == [2, 6]
+    world("hills")
+    B.found_fort(True, False, ask(77))
+    B.found_fort(False, False, table({"want": stairsite.want({}), "seed": 77, "rough": False}))
+    assert W.persist["ai-overseer/found_seed"].rough is False
+
+
+@test("(review 3) its best site banned, a fort takes its own next one before a sister's better one")
+def _():
+    order = LUA.eval("""function(B) return B.site_order({{x = 5, y = 5, score = 85}, {x = 149, y = 5, score = 70},
+        {x = 30, y = 5, score = 90}, {x = 5, y = 77, score = 40}}, 7, {0, 6}) end""")(B)[0]
+    assert [s.score for s in order.values()] == [85, 70, 90, 40], [s.score for s in order.values()]
+
+
+@test("(review 3) one great lake is walked in slices too")
+def _():
+    n = LUA.eval("""function(B)
+        local nodes, list, n = {}, {}, 0
+        for i = 1, 40 do for j = 1, 40 do
+            local a = {i = i, j = j, x = i * 4, y = j * 4, z = 9, k = 'water', wet = 'pool'}
+            nodes[i * 1000 + j] = a; table.insert(list, a)
+        end end
+        local most, last = 0, 0
+        local f = B.land_features(nodes, list, function() n = n + 1 end)
+        assert(#f == 1 and #f[1].nodes == 1600)
+        return n
+    end""")(B)
+    assert n >= 3200, n
+
+
+@test("(review 3) a way out long enough, with a tree on it, is kept before a bare one that is too short")
+def _():
+    gate = LUA.eval("""function(B)
+        local function find(f, name, seen)
+            if seen[f] then return end
+            seen[f] = true
+            for i = 1, 60 do
+                local n, v = debug.getupvalue(f, i)
+                if not n then return end
+                if n == name then return v end
+                local got = type(v) == 'function' and find(v, name, seen)
+                if got then return got end
+            end
+        end
+        local close = find(B.stair_site, 'look_close', {})
+        local function read(x, y, z)
+            if z < 9 then return {shape = 'WALL', material = 'STONE'} end
+            local dx, dy = x - 50, y - 50
+            local east = dx >= 0 and dx <= 6 and math.abs(dy) <= 1
+            local north = dy <= 0 and dy >= -5 and math.abs(dx) <= 1
+            if dx == 4 and dy == 0 then return {shape = 'WALL', material = 'TREE', outside = true} end
+            if east or north then return {shape = 'FLOOR', material = 'GRASS_LIGHT', outside = true} end
+            return {shape = 'WALL', material = 'STONE'}
+        end
+        local s = {x = 50, y = 50, z = 9, reached = function() return true end}
+        close(s, read, true)
+        return s.gate
+    end""")(B)
+    assert gate and gate.len == 5 and gate.trees == 1, gate and dict(gate)
+
+
 if __name__ == "__main__":
     if "--draw" in sys.argv:
         draw(sys.argv[sys.argv.index("--draw") + 1])
