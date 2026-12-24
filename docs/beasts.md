@@ -22,8 +22,8 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 
 - **Before:** all of it is dug and built in quiet times. A danger within 40 tiles stops the work. The table is set before the slab is cut free.
 - **During:** no dwarf is needed. The bridge's watcher looks every 5 ticks while a great beast is within 40 tiles. The beast on one of the three tiles and nobody of the fort's in the pit: the lever is sprung by script (`lever pull --instant`, as the gates' levers are). A purist may call that a cheat: no dwarf walks to the lever.
-- **After:** three days nobody goes in, then a new slab of built floors, a new support and link. Three falls that kill nothing, and no more are built.
-- **Caverns:** a place is refused when any tile of it, beside it, over its rooms or two levels under it is a cavern's, open, wet or warm. That ground is read again before each step and each arming. If it has opened, the work stops for good and the report says `spoilt`. The pit is not filled in.
+- **After:** three days nobody goes in, then a new slab of built floors, a new support and link. Three falls that kill nothing, or pulls that drop nothing, and no more are built.
+- **Caverns:** a place is refused when any tile of it, beside it, over its rooms or two levels under it is a cavern's, open, wet or warm. That ground is read again before each step, arming and pull, and the AI's own digs are kept off it. If it has opened, the work stops for good and the report says `spoilt`. The pit is not filled in.
 - **Switched off, or no brain:** it stands down by itself after three days.
 
 ### What it should answer
@@ -46,5 +46,5 @@ A stair in open ground 12-24 tiles from a way in, four levels down to a dead end
 `python brain/scenario_bench.py list` has `beast_ambush`: the AI builds and arms the pit on a marked copy, then one of the world's own walking titans or forgotten beasts is set down 15-25 tiles off. If the world has none, a cyclops or the like stands in: `avoids_traps` in the staging's reply is then false, and the run says nothing of titans.
 
 - The journal's `ambush` lines: `state` going `building`, `ready`, `armed`, `fired`, `resting`.
-- `fired.result` = `killed`, with `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.
+- `fired.result` = `killed`, with `cause` (`CAVEIN` expected; without it the bench calls the run void), `fell_ticks` (pull to fall) and `killed_ticks`. `missed`: it fell and the beast lived. `no fall`: the lever did nothing.
 - The run's reason "never went into the pit": the table does not draw it in 53.17. Then the bait has to change, for the bait room too.

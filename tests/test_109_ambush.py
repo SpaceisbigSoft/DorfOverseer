@@ -116,6 +116,10 @@ A.great = function(u) return u.kind == 'beast' end
 A.load = function() return copy(W.store) end
 A.save = function(d) W.store = copy(d) end
 A.name_lever = function() end
+A.hidden = function(u) return u.hidden == true end
+A.keep_off = function(tiles) W.kept = tiles end
+A.death_cause = function(id) return W.cause ~= 'unread' and W.cause or nil end
+W.cause = 'CAVEIN'
 B.anchors = function() if W.unmapped then return nil end return {{x = 100, y = 100, z = 99}} end
 B.home = function() return 1 end
 B.group = function() return W.group end
@@ -495,6 +499,148 @@ def _():
     assert act(lua, W)["stage"] == "bait" and not W.store.armed
 
 
+@test("(review) the rock round the pit is kept from the AI's digs from the first step on; a dig ordered in it stops the work and "
+      "the arming until it is gone; a room of the fort's behind that rock holds nothing up")
+def _():
+    lua, W = world()
+    act(lua, W)
+    kept = back(W.kept)
+    walls = [cell(W, 3, 1), cell(W, 3, 2, 1), cell(W, -1), cell(W, 7), cell(W, 4, 0, -2), cell(W, 4, 1, 3)]
+    assert all(W.k(*c) in kept for c in walls) and not any(W.k(*cell(W, i)) in kept for i in range(7))
+    # the review's case: one dig of the pit called off, a tunnel ordered up to its wall
+    act(lua, W)
+    W.tiles[W.k(*cell(W, 3))] = None
+    W.orders = lua.table_from([o for o in W.orders.values() if xyz(o) != cell(W, 3)])
+    W.work()
+    W.set(*cell(W, 3, 1), "WALL", None, lua.table_from({"designated": True}))
+    r = act(lua, W)
+    assert r["waiting"] and "a dig ordered" in r["error"] and len(W.orders) == 0, r
+    W.tiles[W.k(*cell(W, 3, 1))] = None
+    build_all(lua, W)
+    W.set(*cell(W, 3, 1), "WALL", None, lua.table_from({"designated": True}))
+    assert "a dig ordered" in act(lua, W, "arm")["error"]
+    W.tiles[W.k(*cell(W, 3, 1))] = None
+    u = unit(W, lua, "dwarf", cell(W, 4, 3), 2)
+    W.set(*cell(W, 4, 3), "FLOOR")
+    assert act(lua, W, "arm")["ok"]
+    put(unit(W, lua, "beast", (300, 300, 100), 50), cell(W, 4))
+    W["pass"](10)
+    assert W.pulls == 1 and u["dead"] is None
+    W.F.on_unload()
+    assert W.kept is None
+
+
+@test("(review) the guard every dig of the AI's asks refuses the kept rock, and lets it go again")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    U = lua.execute("local e = setmetatable({PARTS = {}}, {__index = _G}); assert(load(..., 'ai-util-dig', 't', e))(); return e",
+                    (ROOT / "lua/ai-util-dig.lua").read_text(encoding="utf-8"))
+    U.dig_keep_off("ambush", lua.table_from({"5,6,150": True}), "the rock round the ambush's pit")
+    assert "ambush" in U.dig_forbidden(5, 6, 150) and U.dig_forbidden(5, 7, 150) is None
+    U.dig_keep_off("ambush", None)
+    assert U.dig_forbidden(5, 6, 150) is None
+
+
+@test("(review) the ground opened after the arming: not pulled, stood down; opened between two pulls: no second; unread: held")
+def _():
+    def breach(W, lua):
+        W.set(*cell(W, 5, 1, -1), "FLOOR", None, lua.table_from({"feature": True}))
+    lua, W = armed()
+    put(unit(W, lua, "beast", (300, 300, 100), 50), cell(W, 4))
+    breach(W, lua)
+    W["pass"](300)
+    assert W.pulls == 0 and not W.store.armed and "not whole" in back(W.store.log)[-1]["text"]
+    lua, W = armed()
+    W.take_pull = 9
+    put(unit(W, lua, "beast", (300, 300, 100), 50), cell(W, 4))
+    W["pass"](7)
+    breach(W, lua)
+    W["pass"](300)
+    assert W.pulls == 1 and not W.triggered
+    lua, W = armed()
+    put(unit(W, lua, "beast", (300, 300, 100), 50), cell(W, 4))
+    W.unread = lua.table_from({W.k(*cell(W, 4, 0, -2)): True})
+    W["pass"](300)
+    assert W.pulls == 0 and W.store.armed
+    W.unread = None
+    W["pass"](10)
+    assert W.pulls == 1
+
+
+@test("(review) one shut in by the walls is let out by the watcher, no brain asking; not while halted or a danger is near; "
+      "the rest after a fall does not keep him in")
+def _():
+    lua, W = world()
+    while act(lua, W, dry_run=True)["stage"] != "lid":
+        act(lua, W)
+        W.work()
+    act(lua, W)
+    W.work()
+    u = unit(W, lua, "dwarf", cell(W, 2, 0, 1), 2)
+    W.halted = True
+    W["pass"](300)
+    assert len(W.orders) == 0
+    W.halted = False
+    W.dangers = lua.table_from([lua.table_from({"name": "Titan", "d": 5})])
+    W["pass"](300)
+    assert len(W.orders) == 0
+    W.dangers = lua.table()
+    W["pass"](300)
+    assert [o["text"] for o in W.orders.values()] == ["x", "x"]
+    W.work()
+    put(u, (1, 1, 90))
+    W["pass"](300)
+    assert not W.store.lidded
+    lua, W = armed()
+    unit(W, lua, "dwarf", cell(W, 2, 0, 1), 2)
+    W.store.armed = None
+    W.store.fired = lua.table_from({"tick": W.tick, "done": W.tick, "result": "missed"})
+    assert act(lua, W)["stage"] == "open_lids"
+
+
+@test("(review) the kill is the fall's only: dead before it fell, or by another cause: 'died otherwise', no kill and no miss; "
+      "another beast under the slab gets no second pull; a pull that drops nothing counts to the three")
+def _():
+    lua, W = armed()
+    W.take_pull = 9
+    b = unit(W, lua, "beast", cell(W, 4), 50)
+    W["pass"](7)
+    b["dead"] = True
+    W["pass"](700)
+    f = sec(W)["fired"]
+    assert f["result"] == "died otherwise" and "killed" not in sec(W) and not W.store.misses and W.pulls == 1, f
+    for cause, want in (("STRUCK_DOWN", "died otherwise"), ("CAVE_IN", "killed"), ("unread", "killed")):
+        lua, W = armed()
+        W.cause = cause
+        unit(W, lua, "beast", cell(W, 4), 50)
+        W["pass"](700)
+        assert sec(W)["fired"]["result"] == want, cause
+    lua, W = armed()
+    W.take_pull = 9
+    b = unit(W, lua, "beast", cell(W, 4), 50)
+    W["pass"](7)
+    put(b, (300, 300, 100))
+    unit(W, lua, "beast", cell(W, 4), 51)
+    W["pass"](700)
+    assert W.pulls == 1 and sec(W)["fired"]["result"] == "no fall" and W.store.misses == 1
+
+
+@test("(review) on the stair's top is not in the pit; a hidden beast in a cavern close under does not hurry the watcher")
+def _():
+    lua, W = armed()
+    b = unit(W, lua, "beast", cell(W, 0, 0, 4), 50)
+    inside = lambda: back(W.env.bench(lua.table_from([50])))["inside"]      # noqa: E731
+    assert not inside()
+    put(b, cell(W, 0))
+    assert inside() == [50]
+    lua, W = armed()
+    unit(W, lua, "beast", (*cell(W, 4)[:2], 88), 50)["hidden"] = True
+    W["pass"](1000)
+    assert sec(W)["watch"]["beats"] <= 12 and sec(W)["watch"].get("near") is None
+
+
 # --- the brain --------------------------------------------------------------------------------
 
 def st(d, **kw):
@@ -596,8 +742,10 @@ def judged(rows, days=10):
       "alive after the fall fails")
 def _():
     room = {"state": "ready", "inside": []}
-    done = dict(room, killed=[{"id": 900}], fired={"beast": 900, "result": "killed"})
+    done = dict(room, killed=[{"id": 900, "cause": "CAVEIN"}], fired={"beast": 900, "result": "killed"})
     assert judged(lambda d: ({"dead": d > 2}, done if d > 2.5 else room))[0] == "pass"
+    got = judged(lambda d: ({"dead": d > 2}, dict(done, killed=[{"id": 900}]) if d > 2 else room))
+    assert got[0] == "void" and "cause of death" in got[1][0], got
     for u, word in (({"held": True}, "caged"), ({"dead": True}, "not by the fall"), ({"active": False}, "walked off")):
         got = judged(lambda d, u=u: (u if d > 2 else {}, room))
         assert got[0] == "void" and word in got[1][0], got

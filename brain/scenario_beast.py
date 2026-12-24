@@ -103,7 +103,7 @@ def _note_fall(tr, f: dict) -> None:
         return
     got = getattr(tr, "fall", None)
     if got is None:
-        got = tr.fall = {"in": False, "killed": False, "result": None}
+        got = tr.fall = {"in": False, "killed": False, "result": None, "cause": None}
     if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
         got["in"] = True
         tr.note("the beast is in the ambush's pit")
@@ -112,14 +112,17 @@ def _note_fall(tr, f: dict) -> None:
         got["in"], got["result"] = True, fired["result"]
         tr.note(f"the slab's fall: {fired['result']}", fell_ticks=fired.get("fell_ticks"), killed_ticks=fired.get("killed_ticks"),
                 pulls=fired.get("pulls"))
-    if {k.get("id") for k in _list(b.get("killed")) if isinstance(k, dict)} & set(tr.staged):
-        got["killed"] = True
+    for k in _list(b.get("killed")):
+        if isinstance(k, dict) and k.get("id") in tr.staged:
+            got["killed"], got["cause"] = True, k.get("cause")
 
 
 def _rockfall(tr, rule: dict, final: bool):
     got = getattr(tr, "fall", None)
     if got is None:
         return ("void", ["the ambush could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["killed"] and str(got["cause"] or "").replace("_", "") != "CAVEIN":
+        return "void", ["the beast died as the slab fell, but the game's cause of death was not read"]
     if got["killed"]:
         return "pass", [f"killed by the ambush's slab by day {tr.day()}"]
     if "resolved" in tr.steps:
