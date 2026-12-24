@@ -120,6 +120,17 @@ function rec_member_ids()
     return set
 end
 
+-- (0.109.1) the miners kept to digging (ai-werecells miners_on): their other labours are off on purpose. As a
+-- candidate one was put on the Planters each day, answered ok, held no labour the next look, and stayed on the detail.
+MINERS_KEY = 'ai-overseer/vault-miners'
+function kept_miner_ids()
+    local set = {}
+    pcall(function()
+        for _, id in ipairs(U.site_get(MINERS_KEY, {}).ids or {}) do set[id] = true end
+    end)
+    return set
+end
+
 -- (r33c) Why a grown citizen outside the squads with no job is not one the
 -- fort could put to work (the idle count's honesty: the digest read 38% idle
 -- in B while it counted the recreation burrow's members, the mad and the
@@ -434,6 +445,7 @@ local function citizens(job, memo)
     memo.units = memo.units or report_citizens(true)
     memo.noble = memo.noble or {}
     memo.rec = memo.rec or rec_member_ids()     -- (item33) never a recreation member
+    memo.kept = memo.kept or job ~= 'mining' and kept_miner_ids() or {}
     for _, u in ipairs(memo.units) do
         if grown(u) then
             if labor and has_labor(u, labor) then
@@ -441,7 +453,7 @@ local function citizens(job, memo)
                     soldiers = soldiers + 1
                     squads[u.military.squad_id] = true
                 else table.insert(doing, u) end
-            elseif not in_squad(u) and not memo.rec[u.id] then
+            elseif not in_squad(u) and not memo.rec[u.id] and not memo.kept[u.id] then
                 table.insert(cands, cand_of(u, job, sk, memo))
             end
         end
@@ -530,6 +542,7 @@ end
 -- his job, a pick in hand or not, kept to assigned work, in a squad.
 function miners_now(limit)
     local out, mine, sk = {}, enum(df.unit_labor, 'MINE'), enum(df.job_skill, 'MINING')
+    local kept = kept_miner_ids()
     for _, u in ipairs(report_citizens(true)) do
         if #out >= limit then break end
         if grown(u) and mine and has_labor(u, mine) then
@@ -545,6 +558,7 @@ function miners_now(limit)
             end)
             if not ok then r.pick = nil end
             pcall(function() r.only = u.flags4.only_do_assigned_jobs or nil end)
+            r.kept = kept[u.id]
             r.squad = in_squad(u) or nil
             table.insert(out, r)
         end
@@ -754,7 +768,7 @@ function skilled_off(limit)
     local list = details() or {}
     local out = {}
     local seen = {}
-    local rec = rec_member_ids()
+    local rec, kept = rec_member_ids(), kept_miner_ids()
     for _, d in ipairs(list) do
         local okm, m = pcall(function() return df.work_detail_mode[d.flags.mode] end)
         if okm and m ~= 'EverybodyDoesThis' and m ~= 'NobodyDoesThis' then
@@ -768,7 +782,7 @@ function skilled_off(limit)
                     if sk then
                         for _, u in ipairs(report_citizens(true)) do
                             if grown(u) and not in_squad(u) and not u.status.labors[l] and skill(u, sk) >= SKILLED
-                                    and not rec[u.id] and not is_member(d, u.id) then
+                                    and not kept[u.id] and not rec[u.id] and not is_member(d, u.id) then
                                 n = n + 1
                             end
                         end

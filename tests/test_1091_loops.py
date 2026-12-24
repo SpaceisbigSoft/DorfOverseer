@@ -98,6 +98,7 @@ local e = setmetatable({reqscript = function(n) return n == 'ai-util' and U or e
 assert(load(src, 'ai-feat-smooth', 't', e))()
 G.E = e
 function G.job(id, x, y, z, k, busy) table.insert(G.jobs, {id = id, x = x, y = y, z = z, k = k or 's', busy = busy or false, job = id}) end
+function G.one(k) return {{x = 110, y = 210, text = k}} end
 function G.lua_cells() return {{x = 10, y = 10, text = 's'}, {x = 11, y = 10, text = 's'}} end
 function G.site(x, y, z) G.sites[x .. ',' .. y .. ',' .. z] = {x = x, y = y, z = z} end
 e.GAME.jobs = function() return copy(G.jobs) end
@@ -135,6 +136,9 @@ def _():
     G.site(110, 210, 5)
     assert act(all=True).ok and sec()["mode"] is False and keep() == [(10, 10), (11, 10)] and sec()["later"] == 0
     assert act(all=True).ok is False and act(cap=40).ok and sec()["mode"] is True
+    # smoothing that waits there is not turned into engraving, which rough rock can't take
+    cut = lambda k: len(G.E.keep_off(G.one(k), 5, 0, 0))  # noqa: E731
+    assert cut("s") == 0 and cut("e") == 0 and G.saved["5|s"] == "210:110-110" and G.saved["5|e"] is None, dict(G.saved)
 
 
 @lua_test("lua smooth_tidy: past the cap the oldest go, the newest stay; under half of it they come back, no more than the cap; between, nothing")
@@ -207,6 +211,113 @@ def _():
     assert lab(2) == [True, False, True]
     w.x("E.W.miners_back(true)")
     assert marks() == [] and lab(2) == [True, True, True]
+
+
+KEEPERS = """
+    E.df.unit_labor = {MINE = 1, PLANT = 2, SURGERY = 3, BREWER = 4, COOK = 5, FISH = 6, 'MINE', 'PLANT', 'SURGERY', 'BREWER', 'COOK', 'FISH'}
+    G.own = {}
+    function G.lab(i, ...) local l = {false, false, false, false, false, false}
+        for _, n in ipairs({...}) do l[E.df.unit_labor[n]] = true end G.own[G.cit[i].id] = l
+        G.cit[i].status.labors = {table.unpack(l)} end
+    for i in pairs(G.cit) do G.lab(i) end
+    E.dfhack.units.setAutomaticProfessions = function(u) u.status.labors = {table.unpack(G.own[u.id])} end
+    function G.keep(n) G.n = E.W.miners_on(n or 2, E.W.VAULT_DO.tick() + 14 * 1200) end"""
+
+
+def keepers():
+    import importlib
+    w, marks = importlib.import_module("test_109_x3-digs").world()
+    w.start(0, 1000)
+    w.x(KEEPERS)
+    w.x("G.day = E.W.VAULT_DO.tick(); E.W.VAULT_DO.tick = function() return G.day end")
+    return w, marks
+
+
+@lua_test("lua miners kept: never the last brewer, planter or cook; one who is it by now is let go")
+def _():
+    w, marks = keepers()
+    w.x("G.lab(2, 'MINE', 'BREWER'); G.lab(3, 'MINE', 'COOK'); G.lab(4, 'MINE', 'PLANT'); G.lab(5, 'MINE'); G.keep()")
+    assert marks() == [5] and w.G.n == 1, marks()
+    w.x("G.lab(1, 'BREWER'); G.keep()")
+    assert marks() == [2, 5], marks()
+    w.x("G.cit[1].military.squad_id = 3; G.keep(0)")
+    assert marks() == [5] and w.G.cit[2].status.labors[4] is True, marks()
+
+
+@lua_test("lua miners kept: 14 days at most though asked for again each week, then 14 of rest while others take their turn")
+def _():
+    w, marks = keepers()
+    w.x("for i = 2, 5 do G.lab(i, 'MINE') end")
+    seen = []
+    for week in range(6):
+        w.x("G.keep()")
+        seen.append(tuple(marks()))
+        w.x("G.day = G.day + 7 * 1200")
+    assert seen == [(2, 3), (2, 3), (4, 5), (4, 5), (2, 3), (2, 3)], seen
+
+
+@lua_test("lua miners kept: one marked by another who has work besides doesn't fill the quota; one who only digs does")
+def _():
+    w, marks = keepers()
+    w.x("for i = 2, 5 do G.lab(i, 'MINE') end; G.lab(2, 'MINE', 'FISH'); G.cit[2].flags4.only_do_assigned_jobs = true; G.keep()")
+    assert marks() == [2, 3, 4] and w.G.n == 2, marks()
+    w, marks = keepers()
+    w.x("for i = 2, 5 do G.lab(i, 'MINE') end; G.cit[2].flags4.only_do_assigned_jobs = true; G.keep()")
+    assert marks() == [2, 3] and w.G.n == 2, marks()
+
+
+@lua_test("lua free_miners: all let go, nobody kept for three days; a labour no work detail carries is given back")
+def _():
+    w, marks = keepers()
+    w.x("""for i = 2, 5 do G.lab(i, 'MINE') end; G.lab(1, 'PLANT')
+        E.df.global = E.df.global or {}; E.df.global.plotinfo = {labor_info = {work_details = {{allowed_labors = {true, true}}}}}
+        G.cit[2].status.labors[6] = true; G.cit[2].status.labors[2] = true; G.keep()""")
+    lab = lambda: list(w.G.cit[2].status.labors.values())  # noqa: E731
+    assert marks() == [2, 3] and lab() == [True] + [False] * 5
+    assert w.x("G.r = E.W.miners_free(true)") is None and w.G.r == 2 and marks() == [2, 3]
+    w.x("G.r = E.W.miners_free(false); G.keep()")
+    assert marks() == [] and w.G.n == 0 and lab() == [True] + [False] * 4 + [True], lab()
+    w.x("G.day = G.day + 3 * 1200; G.keep()")
+    assert marks() == [2, 3], marks()
+
+
+@lua_test("lua labour rule: a kept miner is no candidate for the other work, nor counted as skilled and off it")
+def _():
+    import test_labor as TL
+    g = TL.game([{"id": 1, "labors": ["MINE"], "skills": [("PLANT", 9)]}, {"id": 4, "skills": [("PLANT", 1)]}], [],
+                [dict(d, mode=3) if d["name"] == "Planters" else d for d in TL.DETAILS])
+    g["lua"].execute("""local env = ...
+        env.dfhack.persistent = {getSiteData = function(k, d) return k == 'ai-overseer/vault-miners' and {ids = {1}} or d end,
+                                 saveSiteData = function() end}""", g["env"])
+    env = g["env"]
+    assert env.kept_miner_ids()[1] and env.miners_now(5)[1].kept is True
+    assert len(env.skilled_off(10)) == 0
+    r = env.assign("farming", 1, False)
+    assert r.ok and TL.members(g, 4) == [4], (dict(r), TL.members(g, 4))
+    assert env.assign("farming", 1, False).ok is False, "nobody else left"
+
+
+@test("miners kept: nobody under one and a half times the urgent line of drink or meals; those kept let go at the line; unread: nobody")
+def _():
+    import dig_keepers as DK
+    from planner_building_rooms import _dig_stall_rule
+    dig = {"queued": 5, "waiting": ["x1 y1 z1: Dig, no worker (dessource, priority 1)"]}
+
+    def s(drink=99, meals=99, **kw):
+        return {"date": {"year": 251, "tick": 0}, "dwarves": {"total": 8}, "stocks": {"drink": drink, "prepared_meals": meals},
+                "labor": {"miners": 4, "miners_now": [{"id": 1, "job": "Dig", "kept": True}, {"id": 2, "only": True}]}, **kw}
+    n = lambda *a, **kw: DK.keep_miners(s(*a, **kw), CFG, dig)  # noqa: E731
+    assert (n(), n(24, 24), n(23), n(99, 23), n(0, 0), n(_errors={"stocks": "x"})) == (2, 2, 0, 0, 0, 0)
+    assert DK.keep_miners({"labor": {"miners": 1}, "dwarves": {"total": 8}, "stocks": {"drink": 0, "prepared_meals": 0}}, CFG, dig) == 0
+
+    def freed(st):
+        ps = []
+        _dig_stall_rule(st, Memory(), CFG, [], ps, [])
+        return [p.action for p in ps]
+    assert freed(s(15)) == [{"type": "free_miners"}] == freed(s(99, 15)) and freed(s(16, 16)) == []
+    st = s(0)
+    st["labor"]["miners_now"][0].pop("kept")
+    assert freed(st) == [], "a mark that isn't ours"
 
 
 # ---- the raid DF doesn't offer, the cistern ----------------------------------------------------
