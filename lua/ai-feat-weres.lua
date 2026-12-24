@@ -1179,10 +1179,17 @@ function report()
     return out
 end
 
+-- (0.109.1) drink or meals are short: the miners kept to digging (ai-werecells miners_on) have their other work again
+function act_free_miners(a)
+    local n = W().miners_free(a.dry_run == true)
+    if n == 0 then return {ok = false, rejected = true, error = 'no miner is kept to digging'} end
+    return {ok = true, freed = n, dry_run = a.dry_run == true or nil}
+end
+
 FEATURE = {
     name = 'weres',
-    actions = {weres_watch = act_watch, were_vault = act_vault, vault_open = act_open},
-    dry_ok = {'weres_watch', 'were_vault', 'vault_open'},
+    actions = {weres_watch = act_watch, were_vault = act_vault, vault_open = act_open, free_miners = act_free_miners},
+    dry_ok = {'weres_watch', 'were_vault', 'vault_open', 'free_miners'},
     halted_ok = {'vault_open'},
     sections = {werewatch = function() return report() end},
     pulse = {'werewatch'},

@@ -353,6 +353,7 @@ ARGS: dict[str, Builder] = {
     "petition_orders": lambda f: {"orders": _petitions(f)},
     "set_uniform_weapon": lambda f: {"squad_id": f.squad, "weapon": "ITEM_WEAPON_CROSSBOW"},
     "allow_stone": lambda f: [{"stone": "GRANITE", "keep": True}, {"stone": "HEMATITE", "ore": True}],
+    "free_miners": lambda f: {},
     "prioritize_dig": lambda f: {"project_id": f.project, "priority": 2},
     "renew_well_dig": lambda f: {"project_id": f.project, "priority": 3},
     "redig_projects": lambda f: {},

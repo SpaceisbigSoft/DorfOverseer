@@ -132,7 +132,10 @@ function keep_off(cells, z, ax, ay)
         end
         if #held == 0 then return cells end
         local later = unpack_tiles(U.site_get(KEY, {}))
-        for _, t in ipairs(held) do later[tkey(t.x, t.y, t.z)] = t end
+        for _, t in ipairs(held) do
+            local k = tkey(t.x, t.y, t.z)
+            if not later[k] then later[k] = t end        -- (one waiting to be smoothed can't be engraved first)
+        end
         return U.site_put(KEY, pack(later)) ~= false and free or cells
     end)
     return ok and out or cells

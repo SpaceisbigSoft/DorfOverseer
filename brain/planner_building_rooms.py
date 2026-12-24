@@ -352,6 +352,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     still nothing after dig_stall_furnish_days and 90%+ dug: furnished
     without the last tiles."""
     import dig_keepers      # (0.109 x3) the miners kept to a level that stands still
+    dig_keepers.free_miners(s, cfg, proposals)
     now = abs_tick(s)
     seen = _d(memory.dig_seen)
     memory.dig_seen = seen
