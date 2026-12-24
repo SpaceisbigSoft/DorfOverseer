@@ -986,6 +986,24 @@ function wild_animal(u)
     return true
 end
 
+-- (0.109.1) Where a squad can stand against a flier: by the citizen it went for (within 10 tiles),
+-- else on the ground under it (15 levels down), on a tile the citizens can walk to. nil: none.
+function flier_spot(u, pos, cits, groups)
+    local function stands(p)
+        local ok, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
+        return ok and g and g ~= 0 and groups[g] == true
+    end
+    local okc, c = pcall(function() return cits[u.opponent.unit_id] end)
+    if okc and c and math.max(math.abs(c.pos.x - pos.x), math.abs(c.pos.y - pos.y)) <= 10 then
+        local p = {x = c.pos.x, y = c.pos.y, z = c.pos.z}
+        if stands(p) then return p end
+    end
+    for z = pos.z, math.max(0, pos.z - 15), -1 do
+        local p = {x = pos.x, y = pos.y, z = z}
+        if stands(p) then return p end
+    end
+end
+
 function field_watch(txt)
     local out = {merchants = 0, caravan = {}, wild = {}, wild_total = 0}
     local cit_all, cit_out, groups = {}, {}, {}
@@ -1057,6 +1075,9 @@ function field_watch(txt)
                         for k, v in pairs(row) do r[k] = v end
                         r.distance = dm
                         table.insert(out.caravan, r)
+                    end
+                    if wild and outside and row.flier then
+                        pcall(function() row.spot = flier_spot(u, pos, cit_ids, groups) end)
                     end
                     if wild and outside then
                         local d_out, d_all = nearest(pos, cit_out), nearest(pos, cit_all)

@@ -190,6 +190,10 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
     if any(rows[i].get("can_reach_dwarves") is None for i in foes & set(live)):
         return "whether their target can reach the dwarves isn't known"
     now = _wall(s)
+    from planner_birds import near_bird
+    if near_bird(s, cfg, set(live)):                 # (0.109.1) in the air a bird has no reach and is soon back
+        rec["seen"] = now
+        return "an agitated flier of theirs is alive near the dwarves"
     if set(live) & _near_ids(s, cfg):
         rec["seen"] = now
         return "a target of theirs is alive near the dwarves"
@@ -218,6 +222,9 @@ def _post_holds(s: dict, memory, cfg: dict, q: dict, rec: dict) -> str:
     bad = _unread(s, "others_on_map")
     if bad:
         return bad
+    if rule == "wild_hunt":                          # (0.109.1) the post against the birds
+        from planner_birds import near_bird
+        return "an agitated flier is alive near the dwarves" if near_bird(s, cfg) else ""
     if rule == "archer_post":
         return "enemies are outside the gates" if gate_invaders(s) or beasts_outside(s) else ""
     # a station ahead of a beast inside (squad_attack): while one can come to the dwarves

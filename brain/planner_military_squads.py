@@ -511,7 +511,18 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
                                   + f": make {best.get('name') or 'a newer squad'} a crossbow squad (they shoot from "
                                   "behind the gates)", 4))
         return
-    if len(ranged) > 1 and not peaceful:
+    from planner_birds import ranged_squads, second_squad
+    want_n, birds_why = ranged_squads(s, memory, cfg, manned, peaceful)
+    if ranged and len(ranged) < want_n:
+        # (0.109.1) a second one after a killer bird or a flock, never of the melee squads that are good at it
+        q = second_squad([q for q in mine if q["id"] != first], cfg)
+        if q is not None:
+            proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind_of(q),
+                                                  "ranged": True},
+                                      f"{birds_why}: make {q.get('name') or 'a newer squad'} a second crossbow squad "
+                                      "(for a year after the last such bird)", 4))
+            return
+    if len(ranged) > want_n and not peaceful:
         # one crossbow squad is enough: the others back to their melee uniform
         keep = best if best is not None and is_ranged(best) else max(ranged, key=lambda q: q["id"])
         q = min((q for q in ranged if q["id"] != keep["id"]), key=lambda q: q["id"])

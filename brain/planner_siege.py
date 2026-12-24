@@ -116,7 +116,8 @@ SIEGE_CONFIG = {
     "invite_siege_cooldown_ticks": TICKS_PER_DAY,     # (R29 W2) the test switch's action, a day apart at most
     "invite_beast_cooldown_ticks": TICKS_PER_DAY,     # (0.105.142) the beast test switch's action, a day apart at most
 }
-for _k, _v in SIEGE_CONFIG.items():
+from planner_birds import CONFIG as _BIRDS  # noqa: E402  (0.109.1)
+for _k, _v in {**SIEGE_CONFIG, **_BIRDS}.items():
     PLANNER_CONFIG.setdefault(_k, _v)
 for _r, _shop in (("ballista_parts", "Siege"), ("catapult_parts", "Siege"), ("ballista_arrows", "Siege"),
                   ("ballista_arrowheads", "MetalsmithsForge")):
@@ -428,6 +429,11 @@ def _shoots(q: dict) -> bool:
 
 
 def _free_squad(s: dict, cfg: dict, proposals: list, big: bool = False, shooters: bool = False, rows=None):
+    free = _free_squads(s, cfg, proposals, big, shooters, rows)
+    return free[0] if free else None
+
+
+def _free_squads(s: dict, cfg: dict, proposals: list, big: bool = False, shooters: bool = False, rows=None) -> list:
     ordered = {p.action.get("squad_id") for p in proposals if p.action.get("type") in ("squad_orders", "archer_post",
                                                                                       "guard_gate")}
     for p in proposals:
@@ -450,7 +456,7 @@ def _free_squad(s: dict, cfg: dict, proposals: list, big: bool = False, shooters
                 and _d(q.get("power"))["power"] >= _c(cfg, "wild_big_power")]
     if shooters:
         free = [q for q in free if _shoots(q)]
-    return free[0] if free else None
+    return free
 
 
 def _held(s: dict, cfg: dict, what: str, notes: list) -> bool:
@@ -522,6 +528,8 @@ def _wild_threat_rows(s: dict, cfg: dict, have: set) -> list:
 def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     if not _on(s, "wildlife_hunts"):
         return []
+    import planner_birds
+    planner_birds.release(s, memory, cfg, proposals)
     f = field_of(s)
     near, reach_lim = _c(cfg, "wild_near_tiles"), _c(cfg, "wild_reach_tiles")
     rows = [r for r in _l(f.get("wild")) if isinstance(r, dict) and isinstance(r.get("id"), int)
@@ -560,6 +568,18 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     new = [r for r in ok if r["id"] not in done]
     if not new:
         return [r["id"] for r in ok]
+    # (0.109.1) the birds: strong crossbows, else a veteran melee squad where they strike (planner_birds)
+    if planner_birds.on(cfg):
+        birds = [r for r in new if planner_birds.is_bird(r, cfg)]
+        if birds:
+            taken = {i for p in proposals if p.action.get("type") in ("squad_station", "hunt_send")
+                     for i in [p.action.get("squad_id"), *_l(p.action.get("squad_ids"))]}
+            planner_birds.send(s, memory, cfg, proposals, notes, birds,
+                               [q for q in _free_squads(s, cfg, proposals, rows=birds) if q["id"] not in taken])
+            new = [r for r in new if r not in birds]
+            names = ", ".join(str(r.get("name") or "?") for r in new[:3])
+            if not new:
+                return [r["id"] for r in ok]
     big = any(_num(r.get("size")) and r["size"] >= _c(cfg, "wild_big_size") for r in new)
     # (0.105.48, K1) never melee at a flier: crossbows with bolts, or nothing
     fliers = all(r.get("flier") for r in new)

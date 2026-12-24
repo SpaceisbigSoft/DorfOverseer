@@ -444,8 +444,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         if go:
             if not able and key != "attack" and not isinstance(r, dict):
                 # the one squad its rule picked holds too few weapons: another free one that does
-                alt = next((q for q in squads.values() if may_go(q, cfg) and not q.get("ai_orders")
-                            and not q.get("orders") and q["id"] not in ordered), None)
+                from planner_birds import stand_in       # (0.109.1) recruits are no stand-in at birds
+                alt = stand_in(s, [q for q in squads.values() if may_go(q, cfg) and not q.get("ai_orders")
+                                   and not q.get("orders") and q["id"] not in ordered], rs, cfg)
                 if alt is not None and left:
                     p = left[0][0]
                     p.action = dict(p.action, squad_id=alt["id"])
