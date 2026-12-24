@@ -403,8 +403,11 @@ function stranded_citizens()
     end
     local porches = {}
     for _, e in ipairs(GATES.entrances or {}) do if e.porch then table.insert(porches, e.porch) end end
-    local okv, vis = pcall(visible_dangers)
+    local okv, vis, unread = pcall(visible_dangers)
     vis = okv and vis or {}
+    -- (0.109.1) every danger there is is shut in the caverns (and none the watcher saw is out of sight)
+    local below = #vis > 0 and unread == 0 and not (GATES.armed and (type(GATES.peak) ~= 'number' or #vis < GATES.peak))
+    for _, d in ipairs(vis) do if not d.sealed then below = false end end
     local shared_at, links = {}, nil     -- (0.105.35 merge) an entrance's shared player lever, once a call
     local function shared_of(e)
         if shared_at[e.id] == nil then
@@ -461,6 +464,7 @@ function stranded_citizens()
                         end
                     end
                     if near < math.huge then row.danger_near = near end
+                    if below and not row.in_cavern then row.danger_sealed = true end
                     if w then
                         row.entrance = {id = w.e.id, kind = w.e.kind, x = w.e.x, y = w.e.y, z = w.e.z}
                         row.by_ai = w.by_ai
@@ -634,3 +638,68 @@ end
 -- them back as locals of its own)
 _ENV.wgroup, _ENV.on_cavern_tile = wgroup, on_cavern_tile
 _ENV.entrance_ways = entrance_ways     -- (0.105.48, K2) for the tests
+
+---------------------------------------------------------------------------
+-- (0.109.1) The trees marked for a citizen up in one (ai-feat-gates fell_tree): a
+-- woodcutter goes out to each, so its mark is taken back when a danger comes. Kept
+-- with the save; looked at every CHECK_TICKS while one stands.
+---------------------------------------------------------------------------
+FELL_KEY = 'ai-overseer/gates-fells'
+FELL_ENEMY = 30          -- tiles, twice that for a flier
+FELL_LONG = 1200         -- stuck this long, no walker farther off stops it; a great flier always does
+FELL_TIMER = FELL_TIMER or {}
+
+-- The danger (of visible_dangers' rows) that stops a felling at pos: its distance, or nil.
+function fell_danger(vis, pos, stuck)
+    for _, d in ipairs(vis) do
+        if not d.sealed then
+            local ok, f = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER end)
+            local flies = not (ok and f == false)          -- (unread: it may)
+            local dd = math.max(math.abs(d.pos.x - pos.x), math.abs(d.pos.y - pos.y))
+            if dd <= (flies and 2 or 1) * FELL_ENEMY or (d.great and (flies or stuck < FELL_LONG)) then return dd end
+        end
+    end
+    return nil
+end
+
+local function fells()
+    local rec = U.site_get(FELL_KEY, {})
+    return type(rec) == 'table' and type(rec.list) == 'table' and rec.list or {}
+end
+
+function fell_look()
+    FELL_TIMER.id = nil
+    local list = fells()
+    if #list == 0 then return 0 end
+    local F, kept, now = gates_feat(), {}, U.abs_tick()
+    local vis = F and not ai_halted() and F.read_dangers() or nil
+    for _, r in ipairs(list) do
+        local okp, plant = pcall(dfhack.maps.getPlantAtTile, r.x, r.y, r.z)
+        local okm, marked = pcall(function() return plant and dfhack.designations.isPlantMarked(plant) end)
+        local dd = vis and fell_danger(vis, r, (r.stuck or 0) + math.max(0, now - (r.tick or now)))
+        if okp and okm and not marked then
+            -- felled, or the mark gone
+        elseif dd and okp and plant and pcall(dfhack.designations.unmarkPlant, plant) then
+            F.note('tree_back', ('the tree at %d,%d,%d is not felled for now: an enemy is %d tiles from it'):format(r.x, r.y, r.z, dd),
+                   {unit_id = r.unit})
+        else
+            table.insert(kept, r)
+        end
+    end
+    if #kept ~= #list then U.site_put(FELL_KEY, {list = kept}) end
+    if #kept > 0 then FELL_TIMER.id = dfhack.timeout(CHECK_TICKS, 'ticks', function() fell_look() end) end
+    return #kept
+end
+
+-- The look going again (each report; a load drops the timer).
+function fell_watch()
+    local ok, active = pcall(function() return FELL_TIMER.id and dfhack.timeout_active(FELL_TIMER.id) end)
+    if not (ok and active) then fell_look() end
+end
+
+-- True once the mark to come is in the save; else none is made.
+function fell_book(r)
+    local list = fells()
+    table.insert(list, r)
+    return U.site_put(FELL_KEY, {list = list}) and true or false
+end

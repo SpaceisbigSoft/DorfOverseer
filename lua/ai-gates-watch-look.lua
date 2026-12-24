@@ -186,10 +186,11 @@ function check()
     if not GATES.armed or not GATES.entrances then return end
     local vis = visible_dangers()
     local ds, invaders, great_up, below = {}, 0, 0, 0      -- (0.109.1) below: shut in the caverns
-    GATES.smasher = nil                       -- (0.107.1) one that breaks doors and hatches is about
+    GATES.smasher, GATES.smasher_below = nil, nil                       -- (0.107.1) one that breaks doors and hatches is about
     for _, d in ipairs(vis) do
         table.insert(ds, d.pos)
         if d.smash then GATES.smasher = true end
+        if d.smash_below then GATES.smasher_below = true end
         if d.invader then invaders = invaders + 1 end
         if d.great then great_up = great_up + 1 end
         if d.great_below then below = below + 1 end
@@ -365,7 +366,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         GATES.repulled[g.id] = now
-                        pcall((GATES.smasher or e.deep_road) and pull_instant or pull, g.lever_id)
+                        pcall((smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever

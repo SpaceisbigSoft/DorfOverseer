@@ -60,6 +60,10 @@ def _():
     E, G, F, T = world()
     r = row(E)
     assert r.sealed and r.great_below and not r.great and not r.smash
+    E.df.creature_raw = LUA.eval("{find = function() return {caste = {[0] = {misc = {buildingdestroyer = 2}}}} end}")
+    G.units[1].race, G.units[1].caste = 1, 0
+    r = row(E)
+    assert r.smash_below and not r.smash
     F.SWITCH.sealed = False
     r = row(E)
     assert r.great and not r.sealed and not r.great_below
@@ -105,6 +109,20 @@ def _():
         assert E.lift_restored() == lifted, kind
 
 
+@test("lua: a door-breaker below counts as one at a cavern's gate, shut at once there; not at the surface's")
+def _():
+    E, G, F, T = world()
+    E.df.creature_raw = LUA.eval("{find = function() return {caste = {[0] = {misc = {buildingdestroyer = 2}}}} end}")
+    G.units[1].race, G.units[1].caste = 1, 0
+    E.GATES.armed = True
+    E.check()
+    assert not E.GATES.smasher and E.GATES.smasher_below
+    assert E.smasher_at(t({"kind": "cavern"})) and not E.smasher_at(t({"kind": "surface"}))
+    F.SWITCH.sealed = False
+    E.check()
+    assert E.smasher_at(t({"kind": "surface"}))
+
+
 def in_tree(E, G, shape="BRANCH", material="TREE"):
     E.GATES.closed[1] = None
     G.blds[7].door_flags.closed = False
@@ -133,6 +151,45 @@ def _():
     assert F.fell_tree(t({"unit_id": 1})).ok
     G.units[1].pos = t({"x": 80, "y": 60, "z": 171})
     assert F.fell_tree(t({"unit_id": 1})).waiting
+
+
+@test("lua: a flier stops the felling at twice the distance, a great flier or one unread always")
+def _():
+    E, G, F, T = world()
+    in_tree(E, G)
+    G.advance(2 * DAY)
+
+    def fells(x, flier, great):
+        beast(G, x, y=60, z=171, flier=flier, great=great)
+        return bool(F.fell_tree(t({"unit_id": 1, "dry_run": True})).ok)
+    assert fells(95, False, False) and not fells(95, True, False) and fells(125, True, False)
+    assert fells(200, False, True) and not fells(200, True, True) and not fells(200, None, True)
+
+
+@test("lua: the mark is taken back when a danger comes, also after a load; the forestry's own mark is not")
+def _():
+    for loaded in (False, True):
+        E, G, F, T = world()
+        in_tree(E, G)
+        marked: list = []
+        E.dfhack.designations = t({"markPlant": lambda p: marked.append(p.pos.x) or True,
+                                   "unmarkPlant": lambda p: marked.remove(p.pos.x) or True,
+                                   "isPlantMarked": lambda p: p.pos.x in marked, "canMarkPlant": lambda p: True})
+        G.advance(2 * DAY)
+        assert F.fell_tree(t({"unit_id": 1})).ok and marked == [60]
+        G.advance(300)
+        assert marked == [60]
+        if loaded:
+            for k in list(G.q):
+                G.q[k] = None
+            F.note_report(E)
+        beast(G, 80, y=60, z=171, great=False)
+        G.advance(300)
+        assert not marked and "tree_back" in [r.kind for r in F.section().log.values()], loaded
+        assert F.fell_tree(t({"unit_id": 1})).waiting and not marked
+        marked.append(60)
+        G.advance(500)
+        assert marked == [60]
 
 
 @test("lua: a fruit picker on a stepladder is not cut off, however long outdoors; three days on one tile, or with no such job, is")
@@ -200,6 +257,28 @@ def _():
     assert not got and any("no stair can start there" in n for n in notes), (got, notes)
     assert asked([r(1)], dict(PLANNER_CONFIG, gates_on=False))[0] == [("dig_way_in", 80)]
     assert asked([r(1), r(2, group=2203, x=99, perch=None)])[0] == [("dig_way_in", 99)]
+
+
+@test("brain: the watcher armed and the only beast sealed: the tree is felled; a mark taken back is no try, asked again after half a day")
+def _():
+    from features import f_gates
+    from planner import Memory
+
+    def asked(now=100000, memory=None, log=(), **k):
+        r = dict({"id": 1, "name": "n", "cause": "no_path", "out_ticks": 5000, "out_days": 4, "x": 1, "y": 1, "z": 170,
+                  "perch": {"kind": "tree", "up": 1}}, **k)
+        s = {"others_on_map": {"threats_that_can_reach_dwarves": k.pop("reach", 0)},
+             "entrances": {"armed": True, "stranded": [r], "gates_watch": {"log": list(log)}}}
+        ctx = SimpleNamespace(memory=memory or Memory(), cfg=f_gates.CONFIG, now=now)
+        props: list = []
+        f_gates.tree_rule(s, ctx, props, [])
+        return bool(props)
+    assert asked(danger_sealed=True) and not asked() and not asked(danger_sealed=True, reach=1)
+    m = Memory()
+    f_gates.record({"type": "gates_fell_tree", "unit_id": 1}, {"ok": True}, m, 100000)
+    log = [{"seq": 1, "kind": "tree_back", "tick": 100300, "unit_id": 1}]
+    assert not asked(100400, m, log, danger_sealed=True)
+    assert asked(100950, m, log, danger_sealed=True) and m.ext["gates"]["trees"]["1"]["n"] == 0
 
 
 @test("brain: the switch goes to the game")

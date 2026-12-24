@@ -616,6 +616,12 @@ function cancel_closing_pulls(e)
     return n
 end
 
+-- One that breaks doors and hatches is about, for this entrance? (0.109.1) One shut in
+-- the caverns: for a cavern's own only.
+function smasher_at(e)
+    return GATES.smasher == true or (e.kind == 'cavern' and GATES.smasher_below == true)
+end
+
 -- Close (or open) one entrance's gates. (0.105.23) A gatehouse's outer
 -- drawbridge is raised before the hatch shuts, and lowered after it opens.
 -- (0.105.36 fix) Closing books as the AI's only the pieces it found open (and
@@ -657,7 +663,7 @@ local function set_entrance(e, close, was_opening)
     -- (0.107.1) shut against a building destroyer: at once too. The hatch shut by an
     -- instant pull while the bridge in front of it waited for a dwarf (under the alarm,
     -- in the shelter): the hatch is all there is then, and such a beast breaks it
-    local at_once = close and (GATES.smasher == true or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
+    local at_once = close and (smasher_at(e) or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
     if not close then
         local okc, n = pcall(citizens_outside)
         at_once = okc and type(n) == 'number' and n > 0
@@ -970,7 +976,7 @@ end
 -- leaves them out, so a gate was opened for the shut out with one 13 tiles off).
 -- smash: it breaks doors and hatches (its caste's raws), false when not read.
 -- (0.109.1) sealed: shut in the caverns (sealed_below); great and smash are then false,
--- great_below says it is one: for a cavern's own entrance it counts as before.
+-- great_below and smash_below say it is one: for a cavern's own entrance it counts as before.
 function visible_dangers()
     local out, unread, refs = {}, 0, {}
     local okp, pack = pcall(wild_pack_ids)
@@ -994,7 +1000,8 @@ function visible_dangers()
                          great = (okg and great or false) or (oks and semi == true),
                          smash = okb and type(level) == 'number' and level > 0}
             if oki and okg and not row.invader and sealed_below(u, refs) then
-                row.sealed, row.great_below, row.great, row.smash = true, row.great or nil, false, false
+                row.sealed, row.great_below, row.smash_below = true, row.great or nil, row.smash or nil
+                row.great, row.smash = false, false
             end
             table.insert(out, row)
             if not okg then unread = unread + 1 end
