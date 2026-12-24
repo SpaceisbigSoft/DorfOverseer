@@ -296,16 +296,11 @@ function brew_now(a)
     local b = a.shelter == true and shelter() or nil
     local spots = b and dangers() or nil
     if b and not dry then forget_redrawn(S) end
+    local brews = {}
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
         for _, j in ipairs(w.jobs) do
-            if brew_job(j) then
-                if j.flags.do_now then out.already = out.already + 1
-                else
-                    out.first = out.first + 1
-                    if not dry then j.flags.do_now = true end
-                end
-            end
+            if brew_job(j) then table.insert(brews, j) end
         end
         if b and not inside(b, w.centerx, w.centery, w.z) then
             local tiles, add, have = still_spots(w), {}, {}
@@ -334,7 +329,9 @@ function brew_now(a)
         end
     end
     if out.stills == 0 then return {ok = false, rejected = true, error = 'the fort has no still'} end
-    if out.first == 0 and out.tiles == 0 then
+    local r = reqscript('ai-feat-donow').want('water', brews, {dry = dry})     -- (0.109) not all ten at once
+    out.first, out.already, out.waiting = r.first, r.already, r.waiting > 0 and r.waiting or nil
+    if out.first + r.waiting == 0 and out.tiles == 0 then
         out.ok, out.rejected = false, true
         out.error = out.near_danger > 0 and 'a danger is near the still' or 'nothing to hurry: no brew job waits at a still'
     end
@@ -363,6 +360,8 @@ function report()
     local out = {freed = S.freed, refused = S.refused, last = S.last, watching = S.timer ~= nil, error = S.error,
                  shelter_tiles = #S.tiles, taken_back = S.taken_back, stills = 0, brew_jobs = 0, brew_waiting = 0}
     local b = shelter()
+    local okh, held = pcall(function() return reqscript('ai-feat-donow').held() end)
+    held = okh and held or {}                   -- (0.109) asked for, and waiting its turn
     for _, w in ipairs(stills()) do
         out.stills = out.stills + 1
         if b and not inside(b, w.centerx, w.centery, w.z) then out.stills_outside = (out.stills_outside or 0) + 1 end
@@ -371,7 +370,7 @@ function report()
                 out.brew_jobs = out.brew_jobs + 1
                 if not dfhack.job.getWorker(j) then
                     out.brew_waiting = out.brew_waiting + 1
-                    if not j.flags.do_now then out.brew_not_first = (out.brew_not_first or 0) + 1 end
+                    if not j.flags.do_now and not held[tostring(j.id)] then out.brew_not_first = (out.brew_not_first or 0) + 1 end
                 end
             end
         end

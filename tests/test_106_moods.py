@@ -575,8 +575,9 @@ def _():
 
 
 def feat_world():
+    from lua_modules_util import donow
     L = lua()
-    return L, L.execute(r"""local src, util = ...
+    return L, L.execute(r"""local src, donow = ...
     local function vec(l) return l end
     local W = {saved = {}, jobs = {}, marked = {}, units = {}}
     local env = setmetatable({}, {__index = _G})
@@ -611,12 +612,13 @@ def feat_world():
     mods['ai-forestry'] = {FOREST_KEY = 'f', census = function() return {trees = W.trees} end,
       census_sliced = function() return {trees = W.trees} end, unsafe_zs = function() return {[9] = true} end}
     mods['ai-siege'] = {MOOD_SHOP_KEYS = {}, place_mood_shop = function(k, dry) return {ok = true, kind = k} end}
+    mods['ai-feat-donow'] = donow
     env.reqscript = function(n) return mods[n] or error('no ' .. n) end
     W.tick = 1000
     W.cits = {{x = 5}, {x = 6}, {x = 150}}
     assert(load(src, 'ai-feat-moods', 't', env))()
     W.env = env
-    return W""", (LUA / "ai-feat-moods.lua").read_text(encoding="utf-8"))
+    return W""", (LUA / "ai-feat-moods.lua").read_text(encoding="utf-8"), donow(L))
 
 
 def item(L, tok="", x=2, n=1, dim=10000, **kw):

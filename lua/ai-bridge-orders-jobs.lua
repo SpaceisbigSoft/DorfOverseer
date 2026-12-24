@@ -273,10 +273,9 @@ function act_bench_jobs(a)
     if n < 1 then return reject('the workshop\'s job list is full') end
     local wood = spec.shops[df.workshop_type[bench.type]] == 'wood'
     if a.dry_run then return {ok = true, dry_run = true, workshop = bench.id, count = n, lifted = lifted, material = wood and 'wood' or 'stone'} end
-    for _ = 1, n do
-        local j = bench_job(bench, jt, wood)
-        if a.first then pcall(function() j.flags.do_now = true end) end
-    end
+    local made = {}
+    for _ = 1, n do table.insert(made, bench_job(bench, jt, wood)) end
+    if a.first then pcall(function() reqscript('ai-feat-donow').want('dead', made) end) end
     return {ok = true, workshop = bench.id, count = n, lifted = lifted > 0 and lifted or nil,
             material = wood and 'wood' or 'stone'}
 end

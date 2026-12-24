@@ -182,6 +182,7 @@ local function pull(lever_id)
     -- (0.100, review) a pull already waiting at the lever: a second would undo it
     if lever_pull_pending(lever_id) then return false end
     local out, rv = dfhack.run_command_silent('lever', 'pull', '--id', tostring(lever_id))
+    if rv == CR_OK then pcall(function() reqscript('ai-feat-donow').lever(lever_id) end) end    -- (0.109) before other work
     return rv == CR_OK
 end
 
