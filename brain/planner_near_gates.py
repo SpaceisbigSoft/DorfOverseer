@@ -279,7 +279,7 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
 
 def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     from feature_part import call
-    call("arrivals", "settings_step", None, s, cfg, proposals)
+    call("arrivals", "settings_step", None, s, cfg, proposals, memory)
     if not cfg.get("near_gates", True):
         return
     sec = _section(s)
