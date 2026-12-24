@@ -68,7 +68,8 @@ def _():
             if c["type"] == "stall":
                 assert x["last"] == x["start"] and "has not moved since the opening" in c["message"]
             else:
-                assert re.search(r"(?:last moved|last step forward) (?:today|[1-5] days? ago)", c["message"]), c["message"]
+                assert re.search(r"(?:last moved|last step forward) (?:today|[1-5] days? ago)|pieces in place, waits for \d+ \w+ \(", c["message"]), c["message"]
+                assert not c["scripted"]["close"]
 
 
 @test("the page tells a hall that goes on from one that stands still, and one never begun")
@@ -79,7 +80,8 @@ def _():
     book, m = {"leases": [row]}, Memory()
     s = {"projects": {"open": []}, "locations": {"list": [], "count": {}}, "orders": [], "_errors": {}}
     F.flags(s, m, {}, book, 1200)
-    assert F.lease_work(s, m, row, 1200) == {"number": "has not moved since the opening", "work": "not begun: no building site"}
+    assert F.lease_work(s, m, row, 1200) == {"number": "has not moved since the opening", "work": "not begun: no building site",
+                                               "still_days": 1, "nearly": False}
     p = {"id": 7, "kind": "library", "ruler": True, "phase": "dig", "dig": {"dug": 10, "total": 90}}
     s["projects"]["open"] = [{"id": 6, "kind": "library", "phase": "dig"}, p]
     F.flags(s, m, {}, book, 10 * 1200)
@@ -90,7 +92,7 @@ def _():
     p.update(phase="furnish", furnish={"done": 3, "placed": 9, "waiting": {"Bookcase": 6}}, parked=True)
     F.flags(s, m, {}, book, 61 * 1200)
     assert F.lease_work(s, m, row, 61 * 1200)["work"] == \
-        "dug, being furnished, 3 of 9 pieces in place, waits for 6 bookcase, set aside for now; last step forward today"
+        "dug, being furnished, 3 of 9 pieces in place, waits for 6 bookcase (none on order), set aside for now; last step forward today"
     F.flags(s, m, {}, book, 30 * 1200)                      # an older save: no step from the future
     assert "today" in F.lease_work(s, m, row, 30 * 1200)["work"]
     del s["projects"]

@@ -100,7 +100,7 @@ def _():
             for _ in range(150):
                 ov.LAST_FORT["date"] = w.state()["date"]
                 w.day()
-            assert any(x.startswith("The ruler begins A bolts") for x in said) and any(": kept" in x for x in said), said
+            assert any(x.startswith("The ruler begins ") and "A bolts" in x for x in said) and any(": kept" in x for x in said), said
             log = [json.loads(x) for x in (fort / "ruler-log.jsonl").read_text(encoding="utf-8").splitlines()]
             assert {"founded", "council", "opened", "check", "closed"} <= {x["event"] for x in log}
             needs = dict(L.LIVE["needs"])
