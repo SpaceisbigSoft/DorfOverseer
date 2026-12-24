@@ -2510,6 +2510,36 @@ def _():
     assert B.cistern_sealed(plan) is True
 
 
+@test("cistern (0.109): dig-now leaves the plug at a shaft's head: refused, and its dig order taken back (no miner drowns)")
+def _():
+    plan = _shaft_plan()[0]
+    _cistern_game()
+    fg, lv, k = plan.floodgate, plan.lever, plan.plug
+    g = LUA.globals()
+    gate = g.MKB(fg.x, fg.y, plan.intake_z, 1, LUA.table_from({"gate_flags": LUA.table_from({"closed": True}), "built": True}))
+    lever = g.MKB(lv.x, lv.y, plan.well.z, 2, LUA.table_from({"built": True}))
+    g.LINKS[gate.id] = LUA.table_from([lever.id])
+    W.persist["ai-overseer/cistern"] = LUA.table_from({"stage": "opening", "plan": plan, "lever_id": lever.id,
+                                                       "gate_id": gate.id})
+    LUA.execute("""TAKEN = {}
+      dfhack.run_command_silent = function() return 'no', 0 end
+      local was = reqscript
+      WAS_REQ = was
+      reqscript = function(n)
+        if n ~= 'ai-waterworks' then return was(n) end
+        local function note(k) return function(cells) TAKEN[k] = cells[1].x .. ',' .. cells[1].y .. ',' .. cells[1].z end end
+        return {undesignate = note('mark'), cancel_dig_jobs = note('job')}
+      end""")
+    try:
+        r = B.cistern_step(False)
+    finally:
+        LUA.execute("reqscript = WAS_REQ")
+        W.persist["ai-overseer/cistern"] = None
+    at = f"{k.x},{k.y},{plan.intake_z}"
+    assert not r.ok and "didn't dig the plug" in str(r.error), dict(r)
+    assert g.TAKEN.mark == at and g.TAKEN.job == at, (g.TAKEN.mark, g.TAKEN.job, at)
+
+
 @test("cistern gaps (0.104.168): never a wall that cuts a way, on a stair, in water or on someone; those stay the player's")
 def _():
     plan, gx, gy, dx, dy = _shaft_plan()

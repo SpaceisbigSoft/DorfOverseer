@@ -106,11 +106,11 @@ def _():
 
 
 @test("stairwell_district: deepest picks the lowest district (plan order on a tie), never one whose bottom is "
-      "within 2 of the main stair's top (defence 41-42, stair to 42); the default as before")
+      "within 2 of the main stair's top (defence 41-42, stair to 42), nor does the default (0.109)")
 def _():
     m = memory({})
     assert masterplan.stairwell_district(m, deepest=True)["id"] == "industry"
-    assert masterplan.stairwell_district(m)["id"] == "defence"
+    assert masterplan.stairwell_district(m)["id"] != "defence"
     for d in m.atlas["plan"]["districts"]:
         if d["id"] != "defence":
             d["stair"] = {"x": 1, "y": 1}
