@@ -324,7 +324,7 @@ def draw(folder: str) -> None:
         world(name)
         old = B.found_fort(True)
         k = 1000 // w
-        im = Image.new("RGB", (w * k, h * k + 330), "white")
+        im = Image.new("RGB", (w * k, h * k + 520), "white")
         dr = ImageDraw.Draw(im)
         hs = [W.col(x, y).h for x in range(0, w, 3) for y in range(0, h, 3)]
         lo, hi = min(hs), max(hs)
@@ -355,10 +355,14 @@ def draw(folder: str) -> None:
         dr.text((10, h * k + 32), "Yellow: where seeds 1 to 12 dig. Red cross: where every fort dug before. W: wagon. Grey-green: aquifer.",
                 fill=(60, 60, 60), font=font)
         small = ImageFont.load_default(size=13)
-        for i, t in enumerate(lines):
-            while dr.textlength(t, font=small) > w * k - 20:
-                t = t[:-2].rstrip(".") + "."
-            dr.text((10, h * k + 60 + 21 * i), t, fill="black", font=small)
+        row = 0
+        for t in lines:
+            words, line = t.split(" "), ""
+            for word in words + [None]:
+                if word is None or dr.textlength(line + word, font=small) > w * k - 20:
+                    dr.text((10, h * k + 60 + 18 * row), line, fill="black", font=small)
+                    row, line = row + 1, "        "
+                line += (word or "") + " "
         im.save(out / f"stairs-{name}.png")
         print(name, W.reads, len(spots_), "places")
 

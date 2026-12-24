@@ -1,6 +1,6 @@
 -- ai-builder-stairsite: where the first staircase goes, chosen from what the map shows.
 --
--- A part of ai-builder (loaded into its environment right after ai-builder-projects-founding).
+-- A part of ai-builder (loaded into its environment after the ai-builder-projects files).
 -- Why: found_site took the first tile, in one fixed order, with rock near the wagon: six forts
 -- begun from one save (5 Dec) all dug at x108 y149. Here the whole embark is looked over:
 --
@@ -398,6 +398,15 @@ local function survey_sites(job, read, pause)
             end
         end
     end
+    -- what sets each apart comes first in its words: what it has over the others' mean
+    local mean = {}
+    for _, s in ipairs(out) do for _, p in ipairs(s.parts) do mean[p.k] = (mean[p.k] or 0) + p.v / #out end end
+    for _, s in ipairs(out) do
+        table.sort(s.parts, function(a, b)
+            local va, vb = a.v - mean[a.k], b.v - mean[b.k]
+            return va > vb or (va == vb and a.k < b.k)
+        end)
+    end
     return {sites = out, looked = looked, why = why, near = c.what, center = {x = c.x, y = c.y}}
 end
 
@@ -442,7 +451,7 @@ function site_words(s, center, near)
         soil = s.soil and s.soil > 0 and ('%d level%s of soil for farms'):format(s.soil, s.soil == 1 and '' or 's'),
         trees = s.trees and s.trees >= 8 and 'wood close by',
         rock = s.rock and ('rock %d level%s down'):format(s.rock, s.rock == 1 and '' or 's'),
-        deep = s.dry and (s.dry_end and ('%d dry levels before %s'):format(s.dry, s.dry_end) or 'dry rock far down'),
+        deep = s.dry and ('%d levels of dry rock below'):format(s.dry),
         ore = (s.ore or 0) > 0 and 'ore in the open rock',
         room = s.flat and s.flat >= 90 and 'flat ground for a gate and a yard',
         hold = s.open <= 4 and ('only %d of 8 sides open'):format(s.open),

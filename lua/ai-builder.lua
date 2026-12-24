@@ -633,7 +633,7 @@ end
 -- modules, and a test's swap (B.tile_info = ...) reaches every part.
 ---------------------------------------------------------------------------
 
-PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-founding', 'stairsite', 'projects-wayin', 'projects-polish', 'ruler', 'farms', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
+PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'stairsite', 'ruler', 'farms', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
          'landmarks', 'landmarks-place', 'landmarks-stages',   -- (D0) the Design track's landmarks; (r9) split by theme
          'court',       -- (0.105.47) the Garden fort's garden court above ground
          'floorstore',      -- (layout B) the floors' saved record and report
