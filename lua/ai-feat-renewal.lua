@@ -24,6 +24,10 @@ PART_VERSION = '0.108.0'
 -- The brain switched off (renewal_on): nothing new begins; one under way is brought to its end,
 -- so no hall is left with a piece missing.
 
+-- constructBuilding is in library/lua/dfhack/buildings.lua, added to dfhack.buildings only by this
+-- require: without it set_item's pcall hid the missing name, and a cleared table was never set again
+pcall(function() require('dfhack.buildings') end)
+
 KEY = 'ai-overseer/renewal'
 DAY = 1200
 YEAR_DAYS = 336
