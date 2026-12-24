@@ -352,6 +352,16 @@ def test_public_functions_drop_junk():
     _mentions(problems, "grammar.stone", "plan")
 
 
+def test_founding_needs_an_aim_and_a_plan():
+    facts = {"grammar": {"shape": ["round"], "stone": ["granite"], "motif": ["axe"]}, "row_kinds": ["hall"]}
+    base = {"ambition": ["A great hall"], "obsession": "stone", "taboo": turn.TABOOS[0], "danger": "holds",
+            "grammar": {"shape": "round", "stone": "granite", "motif": "axe"}, "voice": "gruff",
+            "stance": "build", "plan": ["hall"]}
+    assert turn.check_founding(json.dumps(base), facts, {})[0]
+    for key in ("ambition", "plan"):
+        assert turn.check_founding(json.dumps({**base, key: []}), facts, {})[0] is None
+
+
 def main():
     failed = False
     for name, function in sorted(globals().items()):

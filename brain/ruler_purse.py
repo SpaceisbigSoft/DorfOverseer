@@ -287,7 +287,7 @@ def _settle(book, tokens):
     book["flight"] = None
 
 
-def _advance(book, day, now_s):
+def _roll_day(book, day):
     """Retain the sending day's counters until a flight can be settled there."""
     flight = book["flight"]
     if day > book["day"]:
@@ -295,6 +295,11 @@ def _advance(book, day, now_s):
         book["days"] = {prior: book["days"][prior], day: _new_day()}
         book["day"] = day
         book["room"] = book["ceiling"]
+
+
+def _advance(book, day, now_s):
+    _roll_day(book, day)
+    flight = book["flight"]
     if flight is not None and now_s - flight["asked_s"] > flight["ttl_s"]:
         _settle(book, flight["estimate"])
 
@@ -351,10 +356,12 @@ def done(dir, ticket, used, now_s, outcome):
     outcome = outcome if isinstance(outcome, str) else ""
     try:
         with _edit(dir, day) as book:
-            _advance(book, day, now_s)
+            # A late answer to the flight still open brings the real count and the limit's news.
             flight = book["flight"]
             if flight is None or flight["ticket"] != ticket:
+                _advance(book, day, now_s)
                 return
+            _roll_day(book, day)
 
             tokens = math.ceil(used) if _nonnegative(used) and used > 0 else flight["estimate"]
             _settle(book, tokens)

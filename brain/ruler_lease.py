@@ -743,12 +743,13 @@ def next_agenda(book, menu, now, cfg) -> tuple[dict, dict] | None:
         ok, why = _opening(book, row, now, cfg, book["leases"])
         if why in ("invalid row", "done", "already at target", "lease ids exhausted"):
             continue
-        since = waits.get(row_id)
-        if since is not None and now - since >= 60 * DAY:
-            continue
+        # Only what is wrong with the row itself ages it: waiting behind the open lease does not.
+        if why in ("blocked", "locked", "unmeasurable"):
+            since = waits.get(row_id, now)
+            if now - since >= 60 * DAY:
+                continue
+            waiting[row_id] = since
         kept.append(item)
-        if not ok or since is not None:
-            waiting[row_id] = now if since is None else since
         if ok and selected is None:
             selected = item, raw
     book["agenda"] = kept

@@ -464,6 +464,8 @@ def check_founding(text, facts, cfg) -> tuple[dict | None, list[str]]:
         return None, problems
     for key in ("ambition", "plan"):
         charter[key] = [value for value in charter[key] if value is not None]
+        if not charter[key]:         # nothing usable left: a ruler without an aim, a frozen plan without steps
+            return None, [*problems, f"{key}: empty"]
     return charter, problems
 
 

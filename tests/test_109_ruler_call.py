@@ -386,7 +386,7 @@ def test_junk_is_dropped():
         root = Path(directory)
         fake = _fake(root)
         for junk in (None, True, float("nan"), [], {}, "no-ticket"):
-            assert _fast(ruler_call.poll, junk) is None
+            assert _fast(ruler_call.poll, junk)["error"] == "unknown ticket"    # None would wait for ever
             assert _fast(ruler_call.kill, junk) is None
         for junk in (None, True, float("nan"), [], {}, ""):
             assert _fast(ruler_call.orphans, junk) is None

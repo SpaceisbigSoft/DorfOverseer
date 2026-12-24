@@ -104,7 +104,7 @@ def start(kind, front, message, model, cfg, *, command=None) -> str:
 def poll(ticket) -> dict | None:
     """Take a terminal result once, without consulting a process or the queue."""
     if type(ticket) is not str or _TICKET.fullmatch(ticket) is None:
-        return None
+        return _error("unknown ticket")
     with _LOCK:
         if ticket in _LIVE:
             return None

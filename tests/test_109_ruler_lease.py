@@ -426,8 +426,20 @@ def test_agenda_vanishing_rows_and_first_eligible_entry():
     assert [item["row"] for item in state["agenda"]] == ["blocked", "ready"]
     assert ruler.next_agenda(state, [blocked], 59 * D, {}) is None
     assert [item["row"] for item in state["agenda"]] == ["blocked"]
-    assert ruler.next_agenda(state, [row("blocked")], 60 * D, {}) is None
+    assert ruler.next_agenda(state, [blocked], 60 * D, {}) is None
     assert state["agenda"] == []
+
+    # Waiting behind an open lease never ages an item, and a block that ends starts no old count.
+    state = ruler.book({})
+    open_at(state, row("farm", deadline_days=100), ruler_max_open=1)
+    state["agenda"] = [agenda("ready")]
+    for day in (0, 60, 90):
+        assert ruler.next_agenda(state, [ready], day * D, {"ruler_max_open": 1}) is None
+    assert [item["row"] for item in state["agenda"]] == ["ready"]
+    state = ruler.book({})
+    state["agenda"] = [agenda("blocked")]
+    ruler.next_agenda(state, [blocked], 0, {})
+    assert ruler.next_agenda(state, [row("blocked")], 60 * D, {})[0]["row"] == "blocked"
 
     state["agenda"] = [agenda("done"), agenda("target"), agenda("bad")]
     state["done"] = ["done"]

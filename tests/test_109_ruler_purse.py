@@ -206,11 +206,16 @@ def test_custom_expiry_applies_to_late_done():
     with TemporaryDirectory() as directory:
         ticket = _ticket(_ask(directory, 17, cfg={"ruler_flight_s": 2.5}))
         assert purse.today(directory, START + 2.5) == _snapshot(left=DEFAULT_ROOM - 17)
-        purse.done(directory, ticket, 1, START + 2.75, "limit")
-        assert purse.today(directory, START + 3) == _snapshot(
-            17, {"Copper": 17}, {"council": 17}, 1, DEFAULT_ROOM - 17,
-        )
-        _ticket(_ask(directory, now_s=START + 3))
+        # Nobody has freed the flight yet: the late answer still tells the real count and the limit.
+        purse.done(directory, ticket, 21, START + 2.75, "limit")
+        seen = purse.today(directory, START + 3)
+        assert seen["used"] == 21 and seen["blocked_until_s"] == START + 2.75 + 5 * HOUR, seen
+        assert _ask(directory, now_s=START + 3)["ok"] is False
+    with TemporaryDirectory() as directory:
+        ticket = _ticket(_ask(directory, 17, cfg={"ruler_flight_s": 2.5}))
+        assert purse.today(directory, START + 3)["used"] == 17
+        purse.done(directory, ticket, 1, START + 4, "ok")
+        assert purse.today(directory, START + 4)["used"] == 17
 
 
 def test_stale_lock_file_keeps_live_owner_and_recovers_after_death():
