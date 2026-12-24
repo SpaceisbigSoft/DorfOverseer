@@ -365,6 +365,13 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         ext["rest"] = rest
     for p in list(proposals):
         a = p.action if isinstance(p.action, dict) else {}
+        if a.get("type") == "squad_station" and a.get("what") == MUSTER_WHAT:
+            # (0.109.1) nor does it gather again for a day: called to eat, gathered, called to eat, three times in 1.5 days
+            t = rest.get(str(a.get("squad_id")))
+            if t is not None and hold_s(conf(cfg, "squadown_rest_s"), s, days=1).on(t, now):
+                proposals.remove(p)
+                notes.append("the squad eats and drinks before it gathers again")
+            continue
         if not (p.rule == "archer_post" and a.get("type") == "archer_post") and a.get("type") != "guard_gate":
             continue
         go = [i for i in _l(a.get("squads")) if str(i) not in rest]

@@ -72,9 +72,35 @@ def merged(s: dict, rows: list) -> list:
     return [{**_d(th.get(r.get("id"))), **{k: v for k, v in r.items() if v is not None}} for r in rows]
 
 
+def matters(t: dict, cfg=None) -> bool:
+    """Big enough to hurt a dwarf (planner_fliers' floor: no raven of 120), or it has killed."""
+    size = _num(t.get("size"))
+    return size is None or size >= (_num(_d(cfg).get("wild_pack_member_size")) or 2500) or (_num(t.get("kills")) or 0) >= 1
+
+
 def agitated(s: dict, cfg=None) -> list:
-    return [t for t in _threats(s).values() if t.get("agitated") and is_bird(t, cfg)
+    return [t for t in _threats(s).values() if t.get("agitated") and is_bird(t, cfg) and matters(t, cfg)
             and not str(t.get("layer") or "").startswith("Cavern")]
+
+
+def not_the_defences(s: dict, cfg, ids) -> set:
+    """Which of these enemies the defence sends nobody at, whatever the attack policy: agitated birds outside the
+    fort are this file's (planner_siege._wild_rule). Bird folk, the great and the burning stay the defence's."""
+    from planner_holdfast import _inside_ids
+    from planner_siege import _on
+    if not on(cfg) or not _on(s, "wildlife_hunts") or not isinstance(s.get("field_watch"), dict):
+        return set()
+    return ({t["id"] for t in agitated(s, cfg) if t.get("animal") is True} & set(ids)) - _inside_ids(s)
+
+
+def alarming(s: dict, cfg, have: set) -> list:
+    """The birds the alarm counts as in reach, beyond the field watch's rows (`have`): with the defence out of
+    it and no hunt under an alarm, the crossbows go at these too. No melee: they are far from anybody."""
+    from planner_core import _traits, reachable_threats
+    th = _threats(s)
+    return [{"id": i, "name": th[i].get("name"), "size": th[i].get("size"), "flier": True, "wild": True,
+             "distance": th[i].get("distance_to_nearest_dwarf")}
+            for i in sorted(not_the_defences(s, cfg, reachable_threats(s, _traits(s), cfg)) - have)]
 
 
 def striking(s: dict, cfg=None) -> list:
