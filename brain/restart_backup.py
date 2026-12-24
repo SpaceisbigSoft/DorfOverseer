@@ -94,8 +94,9 @@ def _take(src, now, cfg) -> str | None:
     except OSError as e:
         shutil.rmtree(part, ignore_errors=True)
         return f"couldn't copy the save to {dest} ({e})"
-    fort = {"world": p["world"], "site_id": p["site"], "fort_run": p.get("run")}
+    run = pin.run_id()              # as the restore looks for it (revive.restore_from_backup), not the pin's own
+    fort = {"world": p["world"], "site_id": p["site"], "fort_run": run}
     backup._write_fort_mark(dest, fort, src.name, backup.save_mtime(src), kind=KIND)
-    ours = backup.copies_of(p["world"], p["site"], None, run=p.get("run"))
+    ours = backup.copies_of(p["world"], p["site"], None, run=run)
     kept = thin([c for c in ours if is_restart(c)])
     return f"a copy of the save ({src.name}, {size / 1e6:.0f} MB) is in {dest}; the last {kept} restarts' kept"

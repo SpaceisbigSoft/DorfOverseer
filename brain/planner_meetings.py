@@ -21,7 +21,7 @@ from __future__ import annotations
 from digest import _d
 from planner_config import PLANNER_CONFIG
 
-__all__ = ["MEETING_OPEN_EVERY_S", "meeting_answer_due", "meeting_answer_wait", "meeting_open_due", "meeting_open_said", "meeting_reopen_wait",
+__all__ = ["MEETING_OPEN_EVERY_S", "meeting_answer_due", "meeting_answer_wait", "meeting_try_again", "meeting_open_due", "meeting_open_said", "meeting_reopen_wait",
            "meeting_entry", "meeting_report_lines"]
 
 MEETING_OPEN_EVERY_S = float(PLANNER_CONFIG.get("meeting_open_every_s", 60))   # (0.105.47) a light clicked at most this often
@@ -56,6 +56,13 @@ def meeting_answer_wait(slow_s: float, ok: bool = True) -> float:
     (`slow_s`, the old pace, with the switch off); `slow_s` after one the AI
     couldn't give (left to the player: asked again seldom, said each time)."""
     return MEETING_FAST_S if ok and PLANNER_CONFIG.get("meeting_fast_on", True) is not False else slow_s
+
+
+def meeting_try_again(held_since, tried_for) -> bool:
+    """(0.109.1) A press that changed nothing gets one more try in its meeting (`tried_for`:
+    the held_since of the meeting that had its), 30 s on: at the fast pace DF may not have been
+    ready for the first. With the switch off a dead press ends the presses at once, as before."""
+    return PLANNER_CONFIG.get("meeting_fast_on", True) is not False and tried_for != held_since
 
 
 def meeting_answer_due(held_s: float, seen_s: float, since_try: float, wait: float, first_s: float) -> bool:
