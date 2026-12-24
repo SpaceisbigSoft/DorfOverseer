@@ -474,6 +474,7 @@ def fort(year, sn, traits=None, needs=60):
     s["stocks"] = {**(s.get("stocks") or {}), "drink": 2000, "prepared_meals": 2000, "wood": 2000, "blocks": 2000}
     s["settings"]["traits"], s["settings"]["levels"] = traits or {}, {}
     s["locations"], s["dead"] = {"count": {}}, {}
+    (s["buildings"].get("zones") or {}).pop("Barracks", None)    # (0.109) the fixture's 7 are enough: no choice any more
     return s
 
 

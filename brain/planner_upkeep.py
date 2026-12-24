@@ -329,7 +329,7 @@ class Slots:
     """One cycle's action slots (planner_select.select)."""
 
     def __init__(self, memory, state, cfg, key_of):
-        self.memory, self.cfg, self.key_of = memory, cfg, key_of
+        self.memory, self.cfg, self.key_of, self.state = memory, cfg, key_of, state
         self.on = on(cfg)
         self.first = self.on and _so.on(cfg)       # (0.107.3) survival and defence first
         self.free = self.vital = 0
@@ -406,6 +406,8 @@ class Slots:
             return full
         if limit > 0 and not self.extra and (self._wait(p) >= self.overdue_s or self._low_turn(p)):
             return False
+        if limit > 0 and self._season(p):
+            return False
         if not waits:
             return True
         waits = book(self.memory)["wait"]
@@ -427,6 +429,15 @@ class Slots:
         """The extra slot is p's: its turn, and survival or defence has some of the others."""
         return bool(self.first and self.vital and self.turn is not None and str(self.key_of(p)) == self.turn)
 
+    def _season(self, p) -> bool:
+        """(0.109 s1) The season's hall, held a few cycles: a slot beside the others, once a season."""
+        try:
+            import planner_season_place as sp
+            return (self._cycles(p) >= max(1, int(self.cfg.get("seasons_place_wait") or 1))
+                    and sp.is_mine(p, self.state, self.cfg, self.memory))
+        except Exception:  # noqa: BLE001  (it waits as before)
+            return False
+
     def take(self, p, limit: int) -> None:
         if limit_exempt(p.rule) or (self.on and no_slot(p)):
             return
@@ -437,7 +448,7 @@ class Slots:
                 self.extra = True
             self.upkeep += 1
         elif self.on and self.ordinary >= limit:
-            self.extra = True
+            self.extra = self.extra or not self._season(p)
         else:
             self.ordinary += 1
             self.vital += self.first and _so.vital(p)

@@ -931,6 +931,12 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
                 reason += " (the fort's own building slot)"
             if reserved:
                 s["_character_slot"] = {"why": reserved, "kind": _ladder_word(scored[0][0])}
+        # (0.109 s1) the season's hall takes the place that is free, unless a need asks for it
+        import planner_season_place as season_place      # local: a part's names stay as they were (test_r7_d4)
+        own = season_place.choose(s, traits, cfg, memory, cands, need_action, notes)
+        if own:
+            action, reason = own
+            s.pop("_character_slot", None)            # (its own hold: season_place.hold)
     rules_ = player_rules(s)
     if profile["memorials"] and "memorial" not in kinds_open and not memorial_due(s, memory, rules_):
         notes.append(f"memorial for {profile['memorials'][0]} waits: "

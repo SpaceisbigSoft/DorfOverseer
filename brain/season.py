@@ -12,7 +12,9 @@ this is the judgement they can't make (Design Notes, 3f).
 
 A choice lasts the season (SEASON_TICKS). It is kept in the fort's culture
 (saved with the fort) as `season_choice`; the planner reads it:
-  raise:<level>   that optional level +3 in the build ladder this season
+  raise:<level>   that optional level +3 in the build ladder this season, and
+                  (0.109) the next building place that comes free is its own
+                  (planner_season_place)
   focus:<area>    the season's bounded planner adjustments (they expire with
                   the strategist's own after a season)
   name            the next statue garden's name (used once)
@@ -460,10 +462,23 @@ def varied(state: dict, memory, scores: dict, cfg: dict | None = None) -> tuple[
     return out, turns
 
 
+def _cannot(state: dict, memory, cfg: dict | None) -> dict:
+    try:
+        import planner_season_place
+        return planner_season_place.cannot(state, memory, cfg)
+    except Exception:  # noqa: BLE001  (not judged: every hall may be chosen, as before)
+        return {}
+
+
 def pick(state: dict, memory, cfg: dict | None = None) -> dict:
     """The script's choice for this season, in the same shape as the AI's."""
     import hashlib
     raw = score_options(state, memory, cfg)
+    cannot = _cannot(state, memory, cfg)          # (0.109) a hall that can't be built now is no choice
+    no = {o: cannot[o[6:]] for o in raw if o.startswith("raise:") and o[6:] in cannot}
+    lost = max(no, key=lambda o: raw[o][0], default=None)
+    lost_v = raw[lost][0] if lost else 0.0
+    raw = {o: v for o, v in raw.items() if o not in no}
     scores, turns = varied(state, memory, raw, cfg)
     key = season_key(state) or ""
     fort = str(_d(state.get("fort")).get("site_id") or "")
@@ -505,6 +520,8 @@ def pick(state: dict, memory, cfg: dict | None = None) -> dict:
     if usual != best and turns.get(usual):
         n = turns[usual]
         parts = [f"{WORDS[usual]} came first {'last season' if n == 1 else f'{n} times'} of late: another's turn"] + parts
+    elif lost and lost_v > raw[best][0]:
+        parts = [f"{WORDS[lost]} can't come now ({no[lost]})"] + parts
     why = "; ".join(parts) or "the fort's leanings"
     kind, _, what = best.partition(":")
     line = (f"{when}: the fort set its heart on {WORDS[best]}." if kind == "raise"
