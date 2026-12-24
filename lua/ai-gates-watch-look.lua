@@ -333,7 +333,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         GATES.repulled[g.id] = now
-                        pcall(GATES.smasher and pull_instant or pull, g.lever_id)
+                        pcall((GATES.smasher or e.deep_road) and pull_instant or pull, g.lever_id)
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever

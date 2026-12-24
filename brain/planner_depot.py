@@ -114,7 +114,8 @@ def depot_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             "link": "link the lever to the depot's gate",
             "raise": "raise the depot's gate: it must be seen to shut before the hall is joined to the fort",
             "passage": "its gate is up: dig the passage from the depot hall to the fort",
-            "door": "a door in the depot's passage",
+            "door": "a door in the depot's passage, before it is opened to the hall",
+            "open": "the gate is up and the door stands: dig the last tile between the hall and the passage",
             "scan": "map the ways in: the depot's road is one now, closed by its bridge",
             "lower": "all quiet: lower the depot's gate for the caravans",
             "move": "the depot inside: " + (why or "")}.get(step, step)
@@ -131,8 +132,8 @@ def one_hole(s: dict, ctx, proposals: list, notes: list) -> None:
     if d is None or not _digging(d):
         m.pop("since", None)
         return
-    since = m.setdefault("since", ctx.now)
-    if not 0 <= ctx.now - since < int(ctx.cfg["depot_hole_days"]) * TICKS_PER_DAY:
+    since = m["since"] = min(m.get("since", ctx.now), ctx.now)      # (an older save loaded: from then)
+    if not ctx.now - since < int(ctx.cfg["depot_hole_days"]) * TICKS_PER_DAY:
         return
     if _d(getattr(ctx.memory, "second_way", None)).get("stranded_ever"):
         return                              # dwarves were cut off here once: they get theirs now
