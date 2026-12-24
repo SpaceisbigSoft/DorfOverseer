@@ -136,7 +136,7 @@ def _():
     assert not REAL_ERRORS, REAL_ERRORS
     there = {p.stem[2:] for p in (ROOT / "brain" / "features").glob("f_*.py")}
     assert there == set(REAL), there ^ set(REAL)
-    assert len(set(features.NAMES)) == len(features.NAMES) == 31
+    assert len(set(features.NAMES)) == len(features.NAMES) == 32
 
 
 @test("the features change no base entry: the tables without them are the tables with them, less what they added")

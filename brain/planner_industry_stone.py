@@ -199,8 +199,9 @@ def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, 
     # smelting library only, which current bridges no longer use)
     # (0.104.96) a magma smelter needs no fuel
     magma = bool(furnaces.get("MagmaSmelter"))
+    from planner_clothes import iron_view            # (0.109) the limbs' copper order never holds the iron's
     if ((furnaces.get("Smelter") or magma) and by_ore and (fuel > 0 or magma) and total < cfg["smelt_when_bars_below"]
-            and player_rules(s)["import_smelting"] and not queued(s, {"smelt_ore"}, ai_only=True)):
+            and player_rules(s)["import_smelting"] and not queued(iron_view(s, cfg), {"smelt_ore"}, ai_only=True)):
         def rank(item):
             ore, v = item
             metals = [m for m in _l(v.get("metals")) if isinstance(m, str)]

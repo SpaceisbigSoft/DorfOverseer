@@ -275,6 +275,9 @@ PART = {
     "barrows_cooldown_ticks": 1200,
     "barrow_order_cooldown_ticks": 7 * 1200,
     "feeder_link_cooldown_ticks": 1200,
+    # (0.109 s3) a workshop takes the nearest material within reach by itself; a link only forbids it the rest. Off: the AI
+    # links no feeder and takes its old links off (lua: ai-pile-links LINKS_ON, the floor piles'). On: linked as before.
+    "feeder_links_on": False,
     "feeder_links_only": True,            # a linked feeder fed from the AI's bigger pile of its kind takes from links only
     "feeder_starve_days": 2,              # a linked feeder empty this many days while its workshop has work: unlinked
     "feeder_idle_days": 4,                # a linked workshop with work and nobody at it this many days: unlinked
