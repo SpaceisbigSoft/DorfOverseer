@@ -248,7 +248,7 @@ local function call_in(outs, far, recruits)
                 if not job or o.u.mood >= 0 then return end
                 local name = tostring(df.job_type[job.job_type])
                 for _, k in ipairs(KEEP_JOBS) do if name:find(k, 1, true) then return end end
-                if not U.fetching_gear(o.u) and U.drop_job(o.u) then n = n + 1 end
+                if not U.fetching_gear(o.u) and U.drop_job(o.u, true) then n = n + 1 end
             end)
         end
     end

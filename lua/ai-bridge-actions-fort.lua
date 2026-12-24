@@ -311,8 +311,13 @@ function act_link_lever(a)
     -- (0.109) short of mechanisms that planned traps hold idle: those let go first, the link takes them at once
     if a.spare == true and a.dry_run ~= true and #lever.jobs == 0 then
         pcall(function()
-            local have = reqscript('ai-gates').free_mechanisms(2, {x = lever.centerx, y = lever.centery, z = lever.z})
-            if #have < 2 then reqscript('ai-feat-built').spare_mechanisms(2 - #have) end
+            -- (0.109.1) only when mechanisms are all the link lacks: refused for another reason, the traps were taken up
+            -- and placed again at every try
+            local r = reqscript('ai-gates').link_lever(lid, tid, true)
+            local have = not r.ok and r.mechanisms_needed and tonumber(r.free_mechanisms)
+            if have and have < 2 then
+                reqscript('ai-feat-built').spare_mechanisms(2 - have, {x = lever.centerx, y = lever.centery, z = lever.z})
+            end
         end)
     end
     return reqscript('ai-gates').link_lever(lid, tid, a.dry_run == true)

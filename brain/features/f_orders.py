@@ -35,6 +35,8 @@ CONFIG = {
     "orders_first_tries": 3,        # hurried so often and nothing made: not a matter of hands
     "orders_first_again_days": 3,   # the same order again after this (DF dropped the job and made a new one)
     "orders_first_cooldown_ticks": 1200,
+    "orders_vital_on": True,        # an order the fort lives by is never held longer than ...
+    "orders_vital_days": 7,         # ... this by a refusal or by "done, nothing changed" (order_effect)
     "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
 }
 MARK_DAYS = 14                      # a hurried job counts against the most for so long

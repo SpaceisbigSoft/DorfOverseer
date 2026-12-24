@@ -38,6 +38,7 @@ ROWS_MAX = 60               -- rows reported
 WALLS_MAX = 15              -- ...of them constructions (walls, floors)
 SEEN_MAX = 400              -- buildings kept in the save
 GONE_MAX = 30
+OWED_MAX, OWED_TRIES = 12, 14      -- taken off and refused by the game: asked again once a day, so often
 IDS_MAX = 8                 -- replanned a call
 FIRST_MAX = 12              -- put first in the queues of parts a call
 
@@ -54,6 +55,7 @@ function load_state()
     local d = U.site_get(KEY, {})
     d.seen = type(d.seen) == 'table' and d.seen or {}
     d.gone = type(d.gone) == 'table' and d.gone or {}
+    d.owed = type(d.owed) == 'table' and d.owed or {}
     return d
 end
 
@@ -198,6 +200,34 @@ function spare_trap(b, bp)
     return held and short
 end
 
+-- (0.109.1) What replan took off and the game would not place again (someone or something on the tile): its plan was
+-- lost for good. Asked again once a day; dropped once anything stands there. True when the record changed.
+function pay_owed(st, now)
+    local keep, changed = {}, false
+    for _, o in ipairs(st.owed) do
+        local pos = {x = o.x, y = o.y, z = o.z}
+        local okb, there = pcall(function() return dfhack.buildings.findAtTile(xyz2pos(o.x, o.y, o.z)) end)
+        if o.at > now then o.at, changed = now, true end                 -- (an older save)
+        if okb and there then changed = true
+        elseif not okb or now - o.at < DAY or reqscript('ai-status').is_halted() then table.insert(keep, o)
+        else
+            o.at, o.n, changed = now, o.n + 1, true
+            if place(o.key, pos) then
+                local nb = dfhack.buildings.findAtTile(xyz2pos(o.x, o.y, o.z))
+                if nb then st.seen[tostring(nb.id)] = {t = o.t or now, k = kind_of(nb), x = o.x, y = o.y, z = o.z, re = true} end
+            elseif o.n < OWED_TRIES then table.insert(keep, o) end
+        end
+    end
+    st.owed = keep
+    return changed
+end
+
+-- (the features' `ensure`, not the report: a report only reads)
+function settle_owed()
+    local st = load_state()
+    if #st.owed > 0 and pay_owed(st, now_tick()) then U.site_put(KEY, st); LAST = nil end
+end
+
 function watch()
     local now = now_tick()
     local st = load_state()
@@ -327,7 +357,7 @@ function replan_key(b, as)
     return key, nil, key
 end
 
-local function place(key, pos)
+function place(key, pos)
     local ok, good = pcall(function()
         return (builder().qf_try('build', {{x = 0, y = 0, text = key}}, pos.z, pos.x, pos.y, false))
     end)
@@ -364,6 +394,9 @@ function replan(a)
             else                                             -- its record stays: the watch says it is gone
                 why = ('the game would not place it again: nothing stands at x%d y%d now'):format(pos.x, pos.y)
                 out.lost = (out.lost or 0) + 1
+                table.insert(st.owed, {key = old, x = pos.x, y = pos.y, z = pos.z, at = now_tick(), n = 0,
+                                       t = type(st.seen[tostring(id)]) == 'table' and st.seen[tostring(id)].t or nil})
+                while #st.owed > OWED_MAX do table.remove(st.owed, 1) end
             end
             local nb = dfhack.buildings.findAtTile(xyz2pos(pos.x, pos.y, pos.z))
             if nb then
@@ -380,17 +413,33 @@ function replan(a)
     return out
 end
 
+-- The mechanism this planned trap holds lies in the walk group of `near`. What can't be read: yes, as before.
+function holds_near(b, near)
+    local ok, far = pcall(function()
+        local want = near and dfhack.maps.getWalkableGroup(xyz2pos(near.x, near.y, near.z)) or 0
+        if want == 0 then return false end
+        for _, r in ipairs(job_of(b).items) do
+            if r.item:getType() == df.item_type.TRAPPARTS then
+                return dfhack.maps.getWalkableGroup(xyz2pos(dfhack.items.getPosition(r.item))) ~= want
+            end
+        end
+        return false
+    end)
+    return not (ok and far)
+end
+
 -- Mechanisms let go by n planned traps that wait for another part; the traps are placed again. How many.
-function spare_mechanisms(n)
+-- near: the lever's tile: only those whose mechanism lies where its mechanic can walk; fewer than n: none is touched
+function spare_mechanisms(n, near)
     local bp, ids = plan_tool(), {}
     if not bp then return 0 end
     for _, b in ipairs(df.global.world.buildings.all) do
-        local ok, yes = pcall(function() return unfinished(b) and spare_trap(b, bp) end)
+        local ok, yes = pcall(function() return unfinished(b) and spare_trap(b, bp) and holds_near(b, near) end)
         if ok and yes then table.insert(ids, b.id) end
     end
     table.sort(ids, function(p, q) return p > q end)      -- the newest first: the oldest is nearest to done
     while #ids > n do table.remove(ids) end
-    if #ids == 0 then return 0 end
+    if #ids == 0 or #ids < n then return 0 end
     local ages = {}
     for _, id in ipairs(ids) do
         local b, rec = df.building.find(id), load_state().seen[tostring(id)]
@@ -420,6 +469,7 @@ FEATURE = {
     actions = {built_replan = replan, built_first = make_first},
     dry_ok = {'built_replan', 'built_first'},
     sections = {built_watch = function() return report() end},
+    ensure = settle_owed,
     on_load = function() LAST = nil end,
     on_unload = function() LAST = nil end,
 }
