@@ -46,7 +46,7 @@ SCENARIOS: dict[str, dict] = {
     "ruler_scripted": {
         "about": "the free ruler for 200 days: a lease opened, its steps taken by the game, its dig not slowing the "
                  "fort's own, a promise met or half met, nobody dead of neglect",
-        "stage": None, "when": {"day": 0}, "days": 200, "ruler": {"ruler_mode": "scripted", "ruler_on": True},
+        "stage": None, "when": {"day": 0}, "days": 200, "ruler": {"ruler_mode": "scripted", "ruler_on": True, "ruler_charter": "The Maker"},      # (halls that end within the days: SLOW)
         "rule": {"kind": "ruler", "mode": "scripted", **_FORT}},
     "ruler_hang": {
         "about": "a made-up model that never answers, 60 days (no tokens): the cycles go on as fast as without a call",
@@ -59,6 +59,10 @@ SCENARIOS: dict[str, dict] = {
         "stage": None, "when": {"day": 0}, "days": 200, "ruler": {"ruler_mode": "live", "ruler_on": True},
         "rule": {"kind": "ruler", "mode": "live", **_FORT}},
 }
+
+# SLOW: without a charter named here each run drew one from its own run id, and in one of four or five the first
+# lease was bolts (250 days) or armour (350): no end within 200 days, a void after an hour. The Maker's plan begins
+# with a workshop, a library and a tavern (49, 62 and 73 days as a rule).
 
 # the judges' numbers
 DIG_DAYS = 10           # days of the fort's own digging wanted on each side before its pace is compared

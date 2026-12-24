@@ -34,6 +34,9 @@ WORK = {"temple": "a temple", "jail": "a jail", "archery": "an archery range", "
         "suits": "suits of armour", "renewal": "an old part made new", "mist": "a waterfall of mist", "magma": "a magma forge hall",
         "nature": "a hall towards the land", "plan": "the fort drawn whole", "depot": "a depot inside a gate",
         "ambush": "a falling slab for a great beast", "bait": "a baited trap room"}
+SHOPS = {"Craftsdwarfs": "a craft shop", "Jewelers": "a jeweller's shop", "Leatherworks": "a leather works",
+         "Clothiers": "a clothier's shop", "Loom": "a loom", "MetalsmithsForge": "a second forge",
+         "Mechanics": "a mechanic's shop", "Bowyers": "a bowyer's shop"}
 STANCES = {"build": "finer halls and rooms", "arm": "weapons, armour and bolts", "craft": "crafts and trade goods",
            "comfort": "beds, furniture and rooms", "grow": "room and stores for more people"}
 DECREES = {"name_hall": "a hall is to be called", "name_squad": "a squad is to be called", "room": "a dwarf gets an own",
@@ -68,7 +71,7 @@ def _kind(row) -> str:
 def work_of(row) -> str:
     """"hall:jail" -> "a jail"; "" for a row not known here."""
     kind, tail = _kind(row), str(row or "").partition(":")[2]
-    return f"a {tail} workshop" if kind == "craft" and tail else WORK.get(kind, "")
+    return SHOPS.get(tail, f"a {tail} workshop") if kind == "craft" and tail else WORK.get(kind, "")
 
 
 def count(v, row) -> str:

@@ -36,9 +36,26 @@ class ResultMessage:
     is_error, result, usage = False, "hello", {"input_tokens": 10, "output_tokens": 5}
 
 
-def sdk(messages, seen):
-    """A claude_agent_sdk that answers with these messages."""
+PLAN = {"subscriptionType": "Claude Max", "apiProvider": "firstParty"}
+
+
+def sdk(messages, seen, account=PLAN):
+    """A claude_agent_sdk that answers with these messages; `account`: what its handshake says of who pays."""
     m = ModuleType("claude_agent_sdk")
+
+    class ClaudeSDKClient:
+        def __init__(self, options):
+            self.tools = options.tools
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def get_server_info(self):
+            return {"account": account} if account is not None else {}
+    m.ClaudeSDKClient = ClaudeSDKClient
 
     async def query(prompt, options):
         for x in messages:
@@ -82,6 +99,70 @@ def _():
         else:
             assert got["error"] == ruler_call.PAID_KEY and got["text"] == "" and seen == ["SystemMessage"], (source, got, seen)
     assert L.AGAIN_S[ruler_call.PAID_KEY] >= 86400 and "/login" in C.trouble_words(ruler_call.PAID_KEY)
+
+
+@test("money: who pays is asked before the prompt is sent, and only a claude.ai plan goes on; an answer of another form stops it too")
+def _():
+    oauth = {"tokenSource": "CLAUDE_CODE_OAUTH_TOKEN", "apiProvider": "firstParty"}
+    for account, told in (      # (the first seven: what Claude Code 2.1.345 really answered, 24 Dec, to made-up sign-ins)
+            (PLAN, None), (oauth, None),
+            ({"tokenSource": "none", "apiKeySource": "/login managed key", "apiProvider": "firstParty"}, ruler_call.PAID_KEY),
+            ({"tokenSource": "none", "apiKeySource": "ANTHROPIC_API_KEY", "apiProvider": "firstParty"}, ruler_call.PAID_KEY),
+            ({**PLAN, "subscriptionType": "Claude API"}, ruler_call.PAID_KEY),
+            ({"apiProvider": "bedrock"}, ruler_call.PAID_KEY),
+            ({"tokenSource": "none", "apiProvider": "firstParty"}, "not signed in"),
+            ({**PLAN, "apiKeySource": "/login managed key"}, ruler_call.PAID_KEY),
+            ({"tokenSource": "apiKeyHelper"}, ruler_call.PAID_KEY), ({"payer": "someone"}, ruler_call.PAID_KEY),
+            ({}, ruler_call.PAID_KEY), (None, ruler_call.PAID_KEY)):
+        seen = []
+        with patch.dict(sys.modules, {"claude_agent_sdk": sdk([ResultMessage()], seen, account)}):
+            got = ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m"})
+        assert got["error"] == told and seen == ([] if told else ["ResultMessage"]), (account, got, seen)
+    old = sdk([ResultMessage()], seen := [])
+    del old.ClaudeSDKClient
+    with patch.dict(sys.modules, {"claude_agent_sdk": old}):
+        assert ruler_call._subscription({"model": "sonnet", "front": "f", "message": "m"})["error"] == "backend unavailable" and not seen
+    assert {ruler_call.PAID_KEY, "not signed in"} <= ruler_ask.UNSENT        # nothing was sent: the day's budget is given back
+
+
+@test("money: extra usage in the form the program gives it now (overageInUse) drops the answer")
+def _():
+    class RateLimitEvent:
+        rate_limit_info = SimpleNamespace(status="allowed", rate_limit_type="five_hour", overage_status=None,
+                                          raw={"status": "allowed", "isUsingOverage": False, "overageInUse": True})
+    assert backends._overage_event(RateLimitEvent())
+    RateLimitEvent.rate_limit_info.raw["overageInUse"] = False
+    assert not backends._overage_event(RateLimitEvent())
+
+
+@test("a charter never promises what the settings keep off the menu: the hospital, the great works at 0 rows")
+def _():
+    import ruler_catalog
+    import ruler_works
+    from planner_core import PLANNER_CONFIG as base
+    assert "stores" not in ruler_catalog.offered_kinds(base) and "mist" in ruler_catalog.offered_kinds(base)
+    assert ruler_catalog.offered_kinds({**base, "ruler_stores_on": True}) == list(ruler_catalog.ROW_KINDS)
+    few = {**base, "ruler_works_rows": 0}
+    assert not {"stores", *ruler_works.KINDS} & set(ruler_catalog.offered_kinds(few))
+    assert L._facts(ruler_catalog, {}, few, [])["row_kinds"] == ruler_catalog.offered_kinds(few)
+    w = World().install()                      # the free chooser's own charter, drawn from a list that still has them
+    sys.modules["ruler_catalog"].offered_kinds = ruler_catalog.offered_kinds
+    w.cfg["ruler_charter"] = "The Hidden"
+    try:
+        w.day()
+        assert w.book["charter"]["plan"] == ["bedrooms", "library"], w.book["charter"]
+        assert "hospital" not in C._charter_words(w.book["charter"])
+    finally:
+        L.reset()
+        sys.modules.pop("ruler_catalog", None)
+
+
+@test("a shop of the menu is named as on the menu once its lease has ended")
+def _():
+    import ruler_catalog
+    assert set(C.SHOPS) == set(ruler_catalog.CRAFTS)
+    for shop, (title, _needs) in ruler_catalog.CRAFTS.items():
+        assert C.work_of(f"craft:{shop}").casefold() == title.casefold(), shop
 
 
 @test("a failure is told in words of our own: never the service's text, which may hold a key")

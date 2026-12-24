@@ -260,6 +260,15 @@ def _():
 
 # --- the judges ---------------------------------------------------------------------------------------------
 
+@test("ruler_scripted begins with works that end within its days, whatever its run id: the charter is named, not drawn")
+def _():
+    import ruler_catalog as cat
+    import ruler_charter
+    sc = SRU.SCENARIOS["ruler_scripted"]
+    plan = ruler_charter.EXAMPLES[sc["ruler"]["ruler_charter"]]["plan"]
+    assert all(cat.TABLE[k][3][3] <= sc["days"] / 2 and cat.TABLE[k][2] <= sc["days"] for k in plan), plan
+
+
 @test("ruler_scripted: no lease, no step taken, a slowed dig, nothing kept: each a fail; nothing seen, or no lease's end: void")
 def _():
     for script, how, word in (({"opened": 0}, "fail", "no lease was opened"), ({"sent": 0}, "fail", "no step"),

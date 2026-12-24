@@ -278,6 +278,13 @@ def _great_rows(s, memory, cfg, book, block) -> list:
     return [x[5] for x in out[:max(int(_limit(cfg, "ruler_works_rows")), sum(1 for x in out if not x[0]))]]
 
 
+def offered_kinds(cfg) -> list:
+    """(0.109.2) ROW_KINDS without what the settings keep off the menu: a charter must not promise what never comes."""
+    cfg = _d(cfg)
+    return [k for k in ROW_KINDS if not (k == "stores" and cfg.get("ruler_stores_on") is not True
+                                         or k in works.KINDS and _limit(cfg, "ruler_works_rows") < 1)]
+
+
 def menu(s, memory, book, cfg) -> list[dict]:
     """The rows for this fort now. Nothing is asked of the game; a rule failing leaves its row out."""
     n = population(s)
