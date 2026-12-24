@@ -9,7 +9,6 @@ from learning import held_levels
 import customs
 import masterplan
 import phases
-import planner_season_place as season_place  # (0.109 s1)
 from quirks import has_rule
 from digest import _d, _l, normalize
 from planner_core import *  # noqa: F401,F403
@@ -933,6 +932,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             if reserved:
                 s["_character_slot"] = {"why": reserved, "kind": _ladder_word(scored[0][0])}
         # (0.109 s1) the season's hall takes the place that is free, unless a need asks for it
+        import planner_season_place as season_place      # local: a part's names stay as they were (test_r7_d4)
         own = season_place.choose(s, traits, cfg, memory, cands, need_action, notes)
         if own:
             action, reason = own
