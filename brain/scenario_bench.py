@@ -482,6 +482,12 @@ class Slot:
                 n += sum(1 for _ in h)
         return n
 
+    def cycle_ticks(self) -> list[int]:
+        """(0.109.1) The game's date at each full cycle of the overseer."""
+        from perf import read_rows
+        return [r["tick"] for f in self.rundir.glob("forts/*/perf.jsonl") for r in read_rows(f)
+                if isinstance(r, dict) and type(r.get("tick")) is int]
+
     def errors(self) -> int | None:
         """Tracebacks in the run's overseer-errors.log (none: no such file)."""
         try:
@@ -660,7 +666,7 @@ class Play:
             r, why, again = self.place(op, self.args)
             if r is not None:
                 return r, f
-            if not again or (abs_tick(f) - start) / DAY > STAGE_TRIES_DAYS:
+            if not again or (abs_tick(f) - start) / DAY > self.sc.get("tries_days", STAGE_TRIES_DAYS):
                 raise Void(f"the danger was not placed: {why}")
             self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
@@ -677,6 +683,8 @@ class Play:
             out["ruler"] = self.slot.ruler()
         if kind in scenario_firsts.KINDS:
             out["first"] = self.slot.first()
+        if kind == "birds":
+            out["cycle_ticks"] = self.slot.cycle_ticks()
         return out
 
     def verdict(self):

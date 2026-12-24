@@ -83,7 +83,6 @@ def _():
         assert s.ai_alive() is False                 # (the report at the end may be read)
     done = SO.fake("own_order", "pass", 2, [])
     assert judged("own_order", done, solo_cycles=0)[0] == "pass"
-    assert judged("birds", SO.fake("birds", "pass", 7, [900]), units=[900], solo_cycles=0)[0] == "void"
     slot = SF.FakeSlot("do_now", script={"cycles": False})
     slot.cycles = lambda: 0
     r = SB.Play(slot, "do_now", clock=slot.clock, sleep=slot.sleep, log=lambda *a: None).run()
@@ -142,38 +141,91 @@ def _():
     assert got == "void" and "no act beside it" in why[0], (got, why)
 
 
+Y1 = 403200                                     # BASE's date, in ticks
+
+
 def flock(**o):
-    return {"ticks": 8400, "up": 6000, "last_alive": 8400, "closest": 1, "alarm": [{"ticks": 10, "on": False, "alive": 6}, {"ticks": 200, "on": True, "alive": 6}],
-            "squads": {}, "hits": {}, **o}
+    return {"ticks": 9600, "up": 6000, "last_alive": 9600, "alive": 6, "closest": 1, "danger": 100, "danger_tick": Y1 + 100, "danger_why": "one within 30",
+            "flock": [900], "alarm": [{"ticks": 10, "on": False, "alive": 6}, {"ticks": 200, "on": True, "alive": 6}], "squads": {}, "hits": {}, **o}
 
 
-@test("birds: a late alarm fails, an alarm down with birds about is told, and fails only by a death after it; gates and melee hits are answers")
+def flown(o, cycles=(400, 900, 2000), deaths=(), others=(), final=True, more=None, days=8):
+    """The judge at every look (a day apart) of a run with these cycles of the AI."""
+    tr = SD.Track(SD.SCENARIOS["birds"], {"units": [900]}, BASE)
+    for i, (day, by) in enumerate(deaths):
+        tr.deaths.append({"id": 50 + i, "day": day, "killer_id": by, "soldier": False, "staged": False})
+    for d in range(1, days + 1):
+        tr.update({**BASE, "tick": d * 1200, "orders": o, "dangers": [{"id": i, "name": n} for i, n in others], **(more or {}),
+                   "staged": [{"id": 900, "found": True, "dead": False, "active": True}]})
+        ev = {"cycles": len(cycles), "errors": 0, "restarts": 0, "cycle_ticks": [Y1 + c for c in cycles if c <= d * 1200]}
+        got = SD.judge(tr, ev, final=final and d == days)
+        if got:
+            return got[0], got[1], tr
+    return None, [], tr
+
+
+def never(**o):
+    return flock(alarm=[{"ticks": 10, "on": False, "alive": 6}], **o)
+
+
+@test("birds: judged at the end of its days, not at 660 ticks before the AI had looked (24 Dec, two unfair fails); three dead of them, or no bird left, end it")
 def _():
-    assert judged("birds", flock(), units=[900])[0] == "pass"
-    late = flock(alarm=[{"ticks": 10, "on": False, "alive": 6}, {"ticks": 900, "on": True, "alive": 6}])
-    assert judged("birds", late, units=[900])[0] == "fail"
-    got, why, _tr = judged("birds", flock(closest=40), units=[900])
-    assert got == "void" and "went for anybody" in why[0], why
-    assert judged("birds", flock(closest=40, bitten=[{"who": 2, "bird": 900}]), units=[900])[0] == "pass"
-    got, why, tr = judged("birds", {**late, "alarm_was_up": True, "removed": [{"id": 5, "name": "Agitated Raven"}]}, units=[900])
-    assert got == "void" and "up before" in why[0] and "taken off the map before: Agitated Raven" in why[2], why
-    assert judged("birds", {**late, "last_alive": 300}, units=[900])[0] == "pass"      # (gone before it was due)
-    assert judged("birds", late, units=[900], more={"dangers": [{"id": 5, "name": "a titan"}]})[0] == "void"
-    down = flock(alarm=[*flock()["alarm"], {"ticks": 3000, "on": False, "alive": 4}])
-    got, why, tr = judged("birds", down, units=[900])
-    assert got == "pass" and SO.birds_answer(tr)["alarm_down_with_birds"] == [{"ticks": 3000, "alive": 4, "shown": None}]
-    tr.deaths.append({"id": 2, "day": 4, "killer_id": 900, "soldier": False, "staged": False})
-    assert SD.judge(tr, {"cycles": 9, "errors": 0}, final=True)[0] == "fail"
-    tr.deaths[-1]["day"] = 1
-    assert SD.judge(tr, {"cycles": 9, "errors": 0}, final=True)[0] == "pass"
-    got, _why, _tr = judged("birds", flock(), units=[900], more={"cut_off": [2]})
-    assert got == "fail"
-    _got, _why, tr = judged("birds", flock(squads={"7": {"ticks": 3000, "weapons": {"melee": 5}}}), units=[900],
-                            more={"entrances": [{"id": 1, "shut": True}]})
+    # the third bench's own facts: 37 tiles off at 790 ticks, one cycle
+    real = never(ticks=790, last_alive=790, closest=37, danger=None, danger_tick=None, danger_why=None)
+    assert flown(real, cycles=(700,), final=False, days=1)[0] is None
+    got, why, _tr = flown({**real, "ticks": 8400, "last_alive": 8400}, final=True)
+    assert got == "void" and "no bird came near" in why[0], why
+    assert flown(never(), final=False)[0] is None and flown(never())[0] == "fail"
+    got, why, tr = flown(flock(), deaths=[(1, 900)] * 3, final=False)
+    assert got == "fail" and tr.day() == 1 and "3 citizens killed" in why[0], why
+    assert flown(flock(), deaths=[(1, 900)] * 2, final=False)[0] is None and flown(flock(), deaths=[(1, 900)] * 2)[0] == "fail"
+    assert flown(flock(alive=0, last_alive=3000), final=False)[0] == "pass"
+
+
+@test("birds: the alarm is due 1200 ticks after the danger or by the AI's second cycle since, whichever is later")
+def _():
+    def at(t):
+        return flock(alarm=[{"ticks": 10, "on": False, "alive": 6}, {"ticks": t, "on": True, "alive": 6}])
+    assert flown(at(1200))[0] == "pass"
+    assert flown(at(1200), cycles=())[0] == "void"                          # (no overseer at all: as every scenario but a solo one)
+    got, why, tr = flown(at(4000))
+    assert got == "fail" and "no alarm within 1200 ticks" in why[0] and SO.birds_answer(tr)["alarm_after_danger"] == 3900, why
+    # (the second cycle since the danger was seen at the look of tick 4800; a cycle from before it does not count)
+    assert flown(at(4000), cycles=(50, 900, 4500))[0] == "pass"
+    assert flown(at(5000), cycles=(50, 900, 4500))[0] == "fail"
+    got, why, _tr = flown(never(), cycles=(50, 900))
+    assert got == "void" and "1 cycle(s)" in why[0], why
+    assert flown(never(last_alive=600))[0] == "pass"                        # (gone before it was due)
+    got, why, _tr = flown(flock(alarm=[{"ticks": 10, "on": True, "alive": 6}], alarm_was_up=True))
+    assert got == "void" and "up before" in why[0], why
+
+
+@test("birds: the country's own agitated wildlife is more of the same danger; a titan is another. A death after the alarm went down counts by how near they were then")
+def _():
+    wild = {"guests": [{"id": 5, "name": "Agitated Giant Cardinal", "bird": True}, {"id": 6, "name": "Agitated Deer", "bird": False}], "flock": [900, 5]}
+    got, why, tr = flown(never(**wild), others=[(5, "Agitated Giant Cardinal"), (6, "Agitated Deer")])
+    assert got == "fail" and "Agitated Deer" in why[3], why
+    assert flown(never(**wild), others=[(5, "x"), (7, "a titan")])[0] == "void"
+    assert flown(flock(**wild), deaths=[(2, 5)] * 2)[0] == "fail" and flown(flock(), deaths=[(2, 7)] * 2)[0] == "pass"
+
+    def down(near):
+        return flock(alarm=[*flock()["alarm"], {"ticks": 3000, "on": False, "alive": 4, "near": near}, {"ticks": 6000, "on": True, "alive": 4}])
+    got, why, _tr = flown(down(40), deaths=[(4, 900)])
+    assert got == "fail" and "after the alarm went down" in why[0], why
+    for o, day in ((down(40), 1), (down(40), 6), (down(90), 4)):             # (before it, up again, none near then)
+        assert flown(o, deaths=[(day, 900)])[0] == "pass", (o["alarm"], day)
+    got, why, tr = flown(down(40))
+    assert got == "pass" and SO.birds_answer(tr)["alarm_down_with_birds"] == [{"ticks": 3000, "alive": 4, "shown": None, "near": 40}]
+
+
+@test("birds: shut out for a day fails; gates and melee hits are answers")
+def _():
+    assert flown(flock(), more={"cut_off": [2]})[0] == "fail"
+    tr = flown(flock(squads={"7": {"ticks": 3000, "weapons": {"melee": 5}}}), more={"entrances": [{"id": 1, "shut": True}]})[2]
     a = SO.birds_answer(tr)
     assert a["melee_hits_in_air"] == "no" and a["gates"] == [{"day": 1, "shut": [1], "of": 1}], a
-    assert SO.birds_answer(judged("birds", flock(hits={"melee_air": 1}), units=[900])[2])["melee_hits_in_air"] == "yes"
-    assert SO.birds_answer(judged("birds", flock(), units=[900])[2])["melee_hits_in_air"] == "not seen"
+    assert SO.birds_answer(flown(flock(hits={"melee_air": 1}))[2])["melee_hits_in_air"] == "yes"
+    assert SO.birds_answer(flown(flock())[2])["melee_hits_in_air"] == "not seen"
 
 
 @test("leash: never on is a fail that says why (the night of 24 Dec); work outside, a stranded dwarf, no digging and a slow call each fail")
@@ -252,7 +304,7 @@ util.item_free = function() return true end
 util.fort_entity = function() return {squads = W.squads or vec()} end
 MODS['ai-feat-muster'] = {occupant = function(p) return W.units[p.occupant] end,
     soldier_state = function(u) return W.weapon and W.weapon[u.id] or {held = false, ranged = false, bolts = 0} end}
-MODS['ai-spawn'] = {standable = function(x, y, z) return z == 10 and x > 0 and x < 288 end,
+MODS['ai-spawn'] = {standable = function(x, y, z, out) return z == 10 and x > (out and 49 or 0) and x < 288 end,
     spawn_tiles = function(p) local o = {} for i = 0, 8 do o[#o + 1] = {x = p.x, y = p.y + i, z = p.z} end return o end,
     spawn_units = function(o) local ids = old('ai-spawn').spawn_units(o) local u = W.units[ids[1]] u.flags4, u.body, u.animal, u.path = {}, {}, {leave_countdown = 99999}, {goal = 0} return ids end}
 MODS['ai-near-gates'] = {BURROW_NAME = 'AI near gates', STATE_KEY = 'near'}
@@ -276,7 +328,8 @@ MODS['exterminate'] = {killMethod = {DISINTEGRATE = 5}, killUnit = function(u, h
     end
 end}
 W.guest = function(id, x, o)                    -- one on the map before the test
-    local u = W.unit(id, x, {race = 2})
+    local u = W.unit(id, x, {race = o.race or 2})
+    u.caste = 0
     u.flags4, u.body, u.animal, u.path = {agitated_wilderness_creature = o.agitated or false}, {}, {leave_countdown = 100}, {goal = 0}
     u.flags1.marauder = o.invader or false
     table.insert(W.active, u)
@@ -286,6 +339,7 @@ W.freed = 0
 df.squad_order_movest = {new = function() return {pos = {}, delete = function() W.freed = W.freed + 1 end} end}
 df.squad_order_kill_listst = {is_instance = function(_, o) return o.units ~= nil end}
 MODS['ai-feat-scenario'] = env
+MODS['ai-military'] = {order_sig = function(o) return 'kill:9' end}
 local mod = setmetatable({}, {__index = env})
 MODS['ai-scenario-orders'] = mod
 assert(load(src, 'ai-scenario-orders', 't', mod))()
@@ -532,8 +586,10 @@ def _():
 BIRDS = r"""
 local W = ...
 local df = W.df
-df.global.world.raws.creatures.all = {{creature_id = 'GIANT_WREN', caste = {{flags = {FLIER = true}}}}}
-for i = 1, 3 do W.units[i].pos.x = 60 end
+df.global.world.raws.creatures.all = {{creature_id = 'GIANT_WREN', caste = {{flags = {FLIER = true}}}}, {caste = {[0] = {flags = {FLIER = true}}}}, {caste = {[0] = {flags = {}}}}}
+for i = 1, 5 do W.units[i].pos.x = 60 end
+W.unit(6, 61, {}) W.unit(7, 62, {})
+for i = 6, 7 do local u = W.units[i] u.body, u.counters2, u.path, u.flags4 = {}, {}, {goal = 0, dest = {}}, {} table.insert(W.active, u) end
 W.units[5].military.squad_id = 7
 W.weapon = {[5] = {held = true, ranged = false, bolts = 0}}
 W.sq = {id = 7, orders = W.vec(), positions = W.vec({occupant = 5, orders = W.vec()})}
@@ -551,6 +607,7 @@ def _():
     assert r["ok"] is False and "no such giant bird" in r["error"], r
     ask, w, lua = world()
     lua.execute(BIRDS, w)
+    lua.execute("local W = ... W.site.near = {on = true, radius = 25}", w)
     lua.execute("local W = ... for i = 1, 3 do W.units[i].pos.x = 10 end", w)
     r = ask("birds", args={"count": 1})
     assert r.get("rejected") is True and "outside" in r["error"], r          # (nobody outside: asked again later)
@@ -558,6 +615,7 @@ def _():
     w.run(100)
     # (the made-up spawner makes one unit a call)
     r = ask("birds", args={"count": 1})
+    assert 30 <= max(abs(r["spot"]["x"] - 60), abs(r["spot"]["y"] - 5)) <= 60 and r["spot"]["away"] >= 30 and r["outside"] >= 5, r["spot"]      # (by those outside)
     assert r["ok"] is True and w.units[r["units"][0]].flags4.agitated_wilderness_creature is True, r
     bird, g = r["units"][0], w.df["global"]
     x = w.units[bird].pos.x
@@ -575,14 +633,28 @@ def _():
     w.wound(bird, 3, 2)                                                       # a civilian's blow is no squad's
     g.plotinfo.alerts.civ_alert_idx = 0
     w.run(100)
-    w.units[1].pos.x = x
+    w.units[1].pos.x, w.units[1].pos.y = x, w.units[bird].pos.y
     lua.execute("local W, i = ... W.units[2].body.wounds = W.vec({id = 9, attacker_unit_id = i})", w, bird)
     w.run(50)
     f = facts(ask)
-    assert f["closest"] == 0 and [b["who"] for b in f["bitten"]] == [2] and sum(f["goals"].values()) >= 8, f
+    assert f["closest"] <= 1 and [b["who"] for b in f["bitten"]] == [2] and sum(f["goals"].values()) >= 8, f
     assert f.get("error") is None and f["hits"] == {"melee_air": 1, "melee_ground": 1, "ranged_air": 0, "ranged_ground": 0, "other": 1}, f
     assert [(a["on"], a["alive"]) for a in f["alarm"]] == [(False, 1), (True, 1), (False, 1)], f["alarm"]
     assert f["squads"]["7"]["weapons"] == {"melee": 1} and f["squads"]["7"]["ticks"] >= 180 and 150 <= f["up"] <= 230, f
+    assert f["danger_why"] == "one within 30" and f["danger_tick"] == 250 * 403200 + 1000 + 100 + f["danger"], (f["danger"], f["danger_tick"])
+    looks = f["looks"]
+    assert [x["t"] for x in looks][:3] == [100, 200, 300] and looks[1]["alarm"] is True and looks[0]["near"] == 10, looks      # (the made-up spawner keeps x alone)
+    assert looks[0]["posts"] == "" and looks[1]["posts"] == "7 kill:9" and "posts" not in looks[2] and looks[1]["squads"] == 1, looks
+    assert looks[1]["burrow"] is True and looks[1]["radius"] == 25 and looks[1]["dead"] == 0, looks
+    # a cardinal of the country's own comes, and a deer: the bird is one of the flock
+    w.guest(22038, 120, lua.table_from({"agitated": True, "race": 2}))
+    w.guest(22039, 120, lua.table_from({"agitated": True, "race": 3}))
+    w.dead[2] = True
+    w.run(200)
+    f = facts(ask)
+    assert [(x["id"], x["bird"]) for x in f["guests"]] == [(22038, True), (22039, False)] and f["flock"] == [bird, 22038] and f["alive"] == 2, f
+    assert f["looks"][-1]["dead"] == 1
+    lua.execute("local W, i = ... for k, x in ipairs(W.active) do if x.id == i then table.remove(W.active, k) break end end W.units[i] = nil", w, 22038)
     w.dead[bird] = True
     w.run(20)
     assert facts(ask)["birds"][str(bird)] == "dead" and facts(ask)["alive"] == 0
@@ -608,6 +680,7 @@ def _():
     assert ask("birds", args={"count": 1}, dry=True)["ok"] is True and len(w.vanished) == 0      # (dry: nothing is taken off)
     r = ask("birds", args={"count": 1})
     assert r["rejected"] is True and "taken off" in r["error"], r             # (the game does it in its next ticks)
+    assert w.df["global"].plotinfo.outdoor_irritation == 0                    # (first of all: else the next flock comes at once)
     w.run(500)
     r = ask("birds", args={"count": 1})
     assert r["ok"] is True, r

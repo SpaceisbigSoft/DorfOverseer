@@ -10,16 +10,31 @@ The third bench (what is still open, 24 Dec afternoon) comes first; then the new
 | `leash` | pass, 11 days: work outside left, nobody stranded, 202 tiles dug, the call 73 ms |
 | `irritation` | tree +100 (3 of 3), fish 0 (4 of 4), new year -500 (the setting's decay), plant not read. By the rule as it is now: pass |
 | `goblins`, `were_inside`, `two`, `beast_gate` | pass |
-| `berserk` | void 5 of 6 (another madness), fail once: still about after 14 days |
-| `do_now` | void: 3 rounds of each. In those, the flag did not help (0 of 3) |
-| `birds` | void: once the bench itself, three times an Agitated Raven of the map's own |
+| `berserk` | `way=set`: pass 3 of 3. The real mood: void 5 of 6 (another madness), fail once |
+| `do_now` | fail, settled: the flag has no effect (0 of 5) |
+| `birds` | no fair run yet: the bench itself, an Agitated Raven of the map's own (3), then ended after 630-790 ticks with 0 or 1 cycle of the AI and no bird nearer than 28 tiles (3) |
 
 Why nobody took a job in 4 of `do_now`'s 10 rounds: the worker was off on 1 to 4 other jobs in each of those four, while in the
 four rounds without other work he took one after 100 ticks. Two took "far 1": idle, he had strolled off, so the far shop
 was no longer the far one. Now his other labours and hauling are off, he is set back when he strolls, and a round without a taker is
 played again (`busy=true` leaves his other work to him). Which other jobs they were was not kept; it is now.
 
-## The third bench
+## The fourth bench
+
+`birds` three times, fort C and its keeper closed: about 15 to 20 min (four to six each, more if it waits for people to go out).
+
+```powershell
+& {
+  $slot = "$HOME\Documents\DFBench-0.109.1-C"
+  $late = 'D:\DF-F\old-saves\2026-11-25-F\region4'
+  if (-not (Test-Path "$late\world.sav")) { Write-Host "No save at '$late': stop here"; return }
+  git -C $slot pull --ff-only                    # the slot must hold the new code
+  if ($LASTEXITCODE) { Write-Host "$slot was not brought up to date: stop here"; return }
+  python "$slot\brain\scenario_bench.py" batch --scenarios birds birds birds --slot-dir $slot --game-dir 'D:\DF-C' --save $late --out-dir "$HOME\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\bench-0.109.1-fourth\C"
+}
+```
+
+## The third bench (played)
 
 `birds` three times, `berserk` with `way=set` three times, `do_now` once. The forts and keepers of C, D and F closed. About 12 to 16 min.
 `--args` goes to every run of a batch, so a batch with it may name one scenario only, as often as wanted.
@@ -57,15 +72,15 @@ Group `orders`: `brain/scenario_orders.py` (rules, judge), `lua/ai-scenario-orde
 | `do_now` (solo) | One dwarf alone allowed in the two stoneworker's shops farthest apart, 3 table jobs in each, he stands at the near one and has no other work. In turn: the farther shop's last job flagged, not flagged. Until 5 rounds of each had a taker | That job is taken first in 4 of 5 with the flag and in at most 1 of 5 without | At most 1 of 5 with the flag | In between; taken first without the flag too; under 4 rounds of a kind in which a job was taken |
 | `first_place` (solo; after 0.109.1) | The same worker, shops and job, four rounds each: as it stands; moved to the front of its shop's list; that and flagged; that and the near shop's jobs suspended. `on_board`: which jobs stood on DF's job board before a taker came | Taken first in 3 of 4 of an arm: the first arm that does it is named | At most 1 of 4 in every arm: `lua/ai-shop-first.lua` is of no use, take it out | In between; taken first as it stands too; under 3 rounds with a taker in an arm |
 | `irritation` (solo) | 3 trees and 3 shrubs marked, three dwarves may fish. `plotinfo.outdoor_irritation` beside each act. Last of all the date is set to the year's eve, and the counter read over the new year | A tree felled alone raised it; a plant or a fish not seen alone is told as "not read" | A tree was felled and the counter did not rise (it counts in savage country only) | No tree was read; or the tree raised nothing but the counter rose with no act beside it |
-| `birds` (overseer on) | The map's own threats taken off the copy first, then six giant birds, `flags4.agitated_wilderness_creature` set (the bit `dfhack.units.isAgitated` reads), 30-90 tiles from the depot, 3+ civilians outside. 7 days | Alarm within 600 ticks, one dead at most, nobody shut out for a day, nobody killed by a bird after the alarm went down | Any of these broken | The birds flew off within half a day, or none went for anybody (no wound, never within 10 tiles); the alarm was up before they came; a fail while another danger was about |
+| `birds` (overseer on) | The map's own threats taken off the copy first, then six agitated giant birds, 30-60 tiles from the citizens outside (5+ civilians). Seven days, played whole; ends early only when no bird is left for half a day, or 3 citizens were killed by them. **The danger** begins when a bird is within 30 tiles of a citizen outside, bites, or three are within 60 | The alarm up within 1200 ticks of the danger or by the AI's second cycle since, whichever is later; one citizen at most killed by the birds; none after the alarm went down with a bird within 60; nobody shut out for a day | Any of these broken | No bird came near; under two cycles of the AI after the danger and no alarm; the alarm was up before they came; a fail while a danger that is no agitated wildlife was about |
 | `leash` (overseer on) | Nothing. The leash ships OFF (`arrivals_leash_on`); this run alone switches it on, from 20 dwarves. 10 days (`--days 28`: a month) | On within 4 days and for 80% of the time after; under 2% of the leashed dwarves' looks at work outside it; nobody outside with no way in for a day; digging (if any is wanted) and hauling seen; the call at most 1000 ms | Any of these broken; the call failed: its reason is told | It stood down by its own rules (low drink or plants, too many cancelled jobs, a danger): the journal's note says which; on too short a time |
 
 Before the birds come, on the copy only: agitated or hostile wildlife, invaders and other visible dangers are taken off the map as
 DFHack's `exterminate -m disintegrate` does it (`removed`). What is hidden or sealed under the ground with no way up stays (`below`). Wild animals still
-there after three tries do not stop the test (`not_removed`); a raider or great beast does. The irritation counter is set to 0, so the
-country sends no birds of its own (`irritation_was`). An alarm still up is waited down, two days at most.
-The birds carry the game's own mark of agitated wildlife, are of the kinds of the night of 24 Dec, and never turn home by themselves.
-`bitten`, `closest` and `goals` tell whether they went for anybody.
+there after three tries do not stop the test (`not_removed`); a raider or great beast does. First of all the irritation counter is set to 0
+(`irritation_was`): on 24 Dec cardinals came at once for the raven taken off, and deer for the falcon. Agitated birds that come all the same count with
+the six (`guests`, `flock`). An alarm still up is waited down, two days at most; for five civilians outside it waits up to six.
+`looks` has a row every 100 ticks: the nearest bird to a citizen outside, how many within 60, the alarm, the near-gates burrow, the squads out and their orders, the dead.
 
 `birds` also tells, without judging: when the alarm dropped with birds alive, the squads sent and their weapons, every
 gate change, and `melee_hits_in_air`: **yes**, **no** (a melee squad was on them a day or more, no such hit) or
@@ -205,6 +220,6 @@ A month of the leash by itself: `--scenarios leash --days 28`, 8 to 12 min. The 
 ## What may go wrong in the first run
 
 - The new year by a set date gave -500, the fort's own decay setting: it works.
-- That the map's own threats vanish in the ticks after they are marked, and that the six birds attack, no game has shown yet.
+- The map's own threats do vanish (24 Dec). That the six birds come and attack, no game has shown yet: in 790 ticks none did.
 - Labours are set on the dwarves directly; DF may take them off or on again by its work details. `do_now` tells it by `other_jobs`.
 - `own_order` and `do_now` are void at once, with the reason, when the save lacks what they need. Any error in the measuring is void too.

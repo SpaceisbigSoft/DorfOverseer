@@ -44,10 +44,11 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("irritation", {"jump": True}), "when": {"day": 0}, "days": 12, "solo": True, "ask": {"orders": True},
         "rule": {"kind": "irritation"}},
     "birds": {
-        "about": "six agitated giant birds over a fort with workers outside: alarm in half a day, one dead at most, nobody killed "
-                 "by one after the alarm went down",
+        "about": "six agitated giant birds near the citizens outside, seven days: the alarm within a day of the danger (or two cycles "
+                 "of the AI), one killed by them at most, nobody after the alarm went down, nobody shut out",
         "stage": ("birds", {"count": 6}), "when": {"day": 1}, "days": 7, "ask": {"orders": True},
-        "rule": {"kind": "birds", "near": 10, "alarm_ticks": 600, "dead_max": 1, "cut_days": 1}},
+        "tries_days": 6,
+        "rule": {"kind": "birds", "alarm_ticks": 1200, "cycles": 2, "dead_max": 1, "dead_stop": 3, "down_near": 60, "cut_days": 1}},
     "leash": {
         "about": "the work leash on in a grown fort (ten days; --days 28 for a month): work outside it left, nobody stranded, "
                  "digging and hauling go on, the call under a second",
@@ -266,20 +267,51 @@ def _gates(tr) -> None:
 
 def birds_answer(tr) -> dict:
     o, seen = _facts(tr), getattr(tr, "orders_seen", None) or {}
-    alarm, hits = _l(o.get("alarm")), _d(o.get("hits"))
-    first = next((_n(r.get("ticks")) for r in alarm if r.get("on") is True), None)
+    alarm, hits, danger = _l(o.get("alarm")), _d(o.get("hits")), o.get("danger")
+    flock = set(_l(o.get("flock"))) | set(tr.staged)
+    first = None
+    if danger is not None:              # up when the danger was there, or the first time after
+        first = 0 if _alarm_row(o, danger).get("on") is True else \
+            next((_n(r.get("ticks")) - danger for r in alarm if r.get("on") is True and _n(r.get("ticks")) > danger), None)
     drops = [r for i, r in enumerate(alarm) if r.get("on") is False and i > 0 and _n(r.get("alive")) > 0]
     squads = _d(o.get("squads"))
     melee = [k for k, v in squads.items() if _n(_d(v.get("weapons")).get("melee")) and _n(v.get("ticks")) >= DAY]
-    if o.get("alarm_was_up"):
-        first = None                    # (up before the birds came: not theirs)
     return {"removed_before": o.get("removed"), "not_removed": o.get("not_removed"), "bitten": len(_l(o.get("bitten"))),
             "closest": o.get("closest"), "goals": o.get("goals"), "alarm_was_up": bool(o.get("alarm_was_up")),
-            "dead": len([d for d in tr.deaths]), "by_birds": len([d for d in tr.deaths if d.get("killer_id") in tr.staged]),
-            "alarm_after_ticks": first, "alarm_up_ticks": _n(o.get("up")), "of_ticks": _n(o.get("ticks")),
-            "alarm_down_with_birds": [{"ticks": r.get("ticks"), "alive": r.get("alive"), "shown": r.get("shown")} for r in drops],
+            "danger_at": danger, "danger_why": o.get("danger_why"), "cycles_since_danger": seen.get("cycles"),
+            "dead": len(tr.deaths), "by_birds": len([d for d in tr.deaths if d.get("killer_id") in flock]),
+            "alarm_after_danger": first, "alarm_due": seen.get("due"), "alarm_up_ticks": _n(o.get("up")), "of_ticks": _n(o.get("ticks")),
+            "alarm_down_with_birds": [{k: r.get(k) for k in ("ticks", "alive", "shown", "near")} for r in drops],
             "squads_sent": squads, "hits": hits, "birds": o.get("birds"), "gates": seen.get("gates"),
+            "guests": [_d(g).get("name") for g in _l(o.get("guests"))],
             "melee_hits_in_air": "yes" if _n(hits.get("melee_air")) else "no" if melee else "not seen"}
+
+
+def _alarm_row(o: dict, ticks: float) -> dict:
+    """The alarm's last change by then."""
+    got: dict = {}
+    for r in _l(o.get("alarm")):
+        if _n(r.get("ticks")) > ticks:
+            break
+        got = r
+    return got
+
+
+def _due(tr, rule: dict, o: dict) -> None:
+    """When the alarm is due, in ticks after the danger: alarm_ticks, or the look by which the AI had made its cycles since,
+    if that is later. A report takes 8-20 real seconds (24 Dec: two runs ended with 0 and 1 cycle, and were no test)."""
+    seen = tr.orders_seen
+    if o.get("danger") is None or seen.get("due") is not None:
+        return
+    at = _n(o.get("danger_tick")) or tr.start + _n(o["danger"])
+    seen["cycles"] = len([t for t in getattr(tr, "cycle_ticks", None) or [] if _n(t) >= at])
+    if seen["cycles"] >= rule["cycles"]:
+        seen["due"] = max(rule["alarm_ticks"], tr.now - at)
+
+
+def from_evidence(tr, ev: dict) -> None:
+    if isinstance(ev.get("cycle_ticks"), list):
+        tr.cycle_ticks = ev["cycle_ticks"]
 
 
 def _birds(tr, rule, final):
@@ -290,54 +322,51 @@ def _birds(tr, rule, final):
         return bad
     if not o:
         return None
-    a = birds_answer(tr)
-    ticks = _n(o.get("ticks"))
+    _due(tr, rule, o)
+    a, ticks = birds_answer(tr), _n(o.get("ticks"))
+    over = _n(o.get("alive")) == 0 and ticks - _n(o.get("last_alive")) >= DAY / 2
+    if a["by_birds"] < rule["dead_stop"] and not final and not over:
+        return None                             # (the days are played whole: what comes later is the test)
     words = [f"{a['dead']} dead ({a['by_birds']} by the birds); alarm "
-             + (f"after {a['alarm_after_ticks']} ticks, up {100 * a['alarm_up_ticks'] // max(1, ticks)}% of the time, "
-                f"down {len(a['alarm_down_with_birds'])} time(s) with birds about" if a["alarm_after_ticks"] is not None else
-                "up before they came" if a["alarm_was_up"] else "never up"),
-             f"{a['bitten']} wound(s) by the birds, the nearest {a['closest'] if a['closest'] is not None else '?'} tile(s) from a citizen; "
-             + "taken off the map before: " + (", ".join(str(_d(r).get("name")) for r in _l(a["removed_before"])) or "nothing"),
+             + (f"{a['alarm_after_danger']} ticks after the danger (due by {a['alarm_due'] or 'the second cycle'}), up "
+                f"{100 * a['alarm_up_ticks'] // max(1, ticks)}% of the time, down {len(a['alarm_down_with_birds'])} time(s) with birds about"
+                if a["alarm_after_danger"] is not None else "never up after the danger"),
+             f"the danger from tick {a['danger_at']} ({a['danger_why']}), {a['cycles_since_danger']} cycle(s) of the AI since it until the alarm was due; "
+             f"{a['bitten']} wound(s) by the birds, the nearest {a['closest'] if a['closest'] is not None else '?'} tile(s) from a citizen outside",
+             "taken off the map before: " + (", ".join(str(_d(r).get("name")) for r in _l(a["removed_before"])) or "nothing")
+             + "; come of itself: " + (", ".join(map(str, a["guests"])) or "nothing"),
              f"squads sent: {len(a['squads_sent'])}; a melee soldier's hit on a bird in the air: {a['melee_hits_in_air']} "
              f"({_n(a['hits'].get('melee_air'))} in the air, {_n(a['hits'].get('melee_ground'))} on the ground; shots "
              f"{_n(a['hits'].get('ranged_air'))} and {_n(a['hits'].get('ranged_ground'))})"]
+    # (agitated wildlife of the country's own is more of the same danger, not another)
+    wild = {_d(g).get("id") for g in _l(o.get("guests"))}
+    others = [v for k, v in tr.others.items() if k not in wild]
 
     def broken(why):
-        if tr.others:
-            return "void", [why + ", but a danger of the game's own came: " + ", ".join(map(str, list(tr.others.values())[:3])), *words]
+        if others:
+            return "void", [why + ", but a danger of the game's own came: " + ", ".join(map(str, others[:3])), *words]
         return "fail", [why, *words]
-    if a["dead"] > rule["dead_max"]:
-        return broken(f"{a['dead']} citizens died, {rule['dead_max']} allowed")
-    late = not a["alarm_was_up"] and ticks > rule["alarm_ticks"] and (a["alarm_after_ticks"] is None or a["alarm_after_ticks"] > rule["alarm_ticks"])
-    # (one gone before it was due was no danger to answer)
-    if late and _n(o.get("last_alive")) > rule["alarm_ticks"]:
-        return broken(f"no alarm within {rule['alarm_ticks']} ticks of the birds")
-    downs = [_n(r["ticks"]) for r in a["alarm_down_with_birds"]]
-    after = [d for d in tr.deaths if d.get("killer_id") in tr.staged and downs and _n(d.get("day", 0) * DAY) >= downs[0]
-             and not _up_at(o, d["day"] * DAY)]
+    if a["by_birds"] > rule["dead_max"]:
+        return broken(f"{a['by_birds']} citizens killed by the birds, {rule['dead_max']} allowed")
+    if a["danger_at"] is None:
+        return "void", ["no bird came near: nothing was tested", *words]
+    flock = set(_l(o.get("flock"))) | set(tr.staged)
+    after = [r for d in tr.deaths if d.get("killer_id") in flock for r in [_alarm_row(o, _n(d.get("day", 0) * DAY))]
+             if r.get("on") is False and r is not _l(o.get("alarm"))[0] and r.get("near") is not None and r["near"] <= rule["down_near"]]
     if after:
-        return broken(f"{len(after)} killed by a bird after the alarm went down")
+        return broken(f"{len(after)} killed by a bird after the alarm went down with birds near")
+    first, due = a["alarm_after_danger"], a["alarm_due"]
+    if first is None or due is not None and first > due:
+        if due is None:
+            return "void", [f"the AI made {a['cycles_since_danger']} cycle(s) after the danger, {rule['cycles']} needed", *words]
+        # (gone before the alarm was due: no danger to answer)
+        if _n(o.get("last_alive")) - a["danger_at"] > due:
+            return broken(f"no alarm within {due} ticks of the danger")
     if tr.orders_seen["cut_max"] >= rule["cut_days"] * DAY:
         return broken("a citizen stood shut out for a day")
-    over = "resolved" in tr.steps
-    if over and set(tr.over.values()) == {"left"} and _n(o.get("last_alive")) < DAY / 2:
-        return "void", ["the birds flew off at once: nothing was tested", *words]
-    if not final and not (over and tr.now - tr.steps["resolved"] >= DAY):
-        return None
-    if not a["bitten"] and not a["by_birds"] and _n(o.get("closest") if o.get("closest") is not None else 99) > rule["near"]:
-        return "void", ["no bird ever went for anybody: nothing was tested", *words]
-    if a["alarm_was_up"]:
+    if a["alarm_was_up"] and not any(r.get("on") is False and _n(r.get("ticks")) <= a["danger_at"] for r in _l(o.get("alarm"))):
         return "void", ["the alarm was up before the birds came: whether they raise it was not tested", *words]
-    return "pass", ["the birds were held off" if not over else "the birds are gone (" + ", ".join(sorted(set(tr.over.values()))) + ")", *words]
-
-
-def _up_at(o: dict, ticks: float) -> bool:
-    on = False
-    for r in _l(o.get("alarm")):
-        if _n(r.get("ticks")) > ticks:
-            break
-        on = r.get("on") is True
-    return on
+    return "pass", ["the birds were held off" if not over else "the birds are dead or gone", *words]
 
 
 # --- leash ----------------------------------------------------------------------------------------------------
@@ -421,7 +450,7 @@ def tell(out: dict, tr) -> None:
 # --- for brain/scenario_fake.py --------------------------------------------------------------------------------
 
 def fake_script(name: str, play: str) -> dict:
-    return {"orders_play": play, "place": True, "die": [(2, 20), (2, 21)] if name == "birds" and play == "fail" else []}
+    return {"orders_play": play, "place": True, "die": []}
 
 
 def fake_stage(name: str) -> dict | None:
@@ -454,9 +483,9 @@ def fake(name: str, how: str, days: float, staged: list) -> dict | None:
     if name == "birds":
         if how == "void":
             return {"ran": t, "error": "a made-up error", "done": True}
-        return {"ran": t, "ticks": t, "up": max(0, t - 200), "alarm": [{"ticks": 10, "on": False, "alive": 6}, {"ticks": 200, "on": True, "alive": 6}],
+        return {"ran": t, "ticks": t, "up": max(0, t - 200), "alarm": [{"ticks": 10, "on": False, "alive": 6}, *([{"ticks": 200, "on": True, "alive": 6}] if how == "pass" else [])],
                 "squads": {"7": {"from": 300, "ticks": t, "weapons": {"melee": 6}}}, "hits": {"melee_air": 0, "ranged_air": 3},
-                "last_alive": t, "closest": 1, "bitten": [], "birds": {str(i): "about" for i in staged}}
+                "last_alive": t, "alive": 6, "danger": 50, "danger_why": "one within 30", "flock": staged, "closest": 1, "bitten": [], "birds": {str(i): "about" for i in staged}}
     if how == "void":
         return {"ran": t, "error": "a made-up error", "done": True}
     looks = t // 100

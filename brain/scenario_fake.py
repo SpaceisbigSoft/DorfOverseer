@@ -104,6 +104,9 @@ class FakeSlot:
         # ("cycles": False: the overseer falls silent after its first)
         return n if self.s["cycles"] else min(n, 1)
 
+    def cycle_ticks(self) -> list:
+        return [int(self.zero + i * 12 * TICKS_PER_S) for i in range(1, self.cycles() + 1)]
+
     def errors(self):
         return self.s["errors"]
 

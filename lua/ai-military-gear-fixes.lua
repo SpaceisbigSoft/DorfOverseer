@@ -145,6 +145,24 @@ function release_axe(dry_run, cuts, from)
     return {ok = true, item = best.id, squad_id = best.sid, was_held = best.held}
 end
 
+-- This weapon alone on that entry of a place; what the entry had is free again. Returns the list it came from.
+local function put_on_place(eq, pos, spec, id)
+    for i = #spec.assigned - 1, 0, -1 do
+        local old = spec.assigned[i]
+        spec.assigned:erase(i)
+        vec_remove(pos.equipment.assigned_items, old)
+        vec_remove(eq.items_assigned.WEAPON, old)
+        vec_add(eq.items_unassigned.WEAPON, old)
+        AW_LEDGER[old] = nil
+    end
+    spec.assigned:insert('#', id)
+    vec_add(pos.equipment.assigned_items, id)
+    vec_remove(eq.items_unassigned.WEAPON, id)
+    local okw, work = pcall(function() return vec_remove(eq.work_weapons, id) end)
+    vec_add(eq.items_assigned.WEAPON, id)
+    return okw and work and 'work' or 'free'
+end
+
 -- (0.109.1, ai-berserk) One just drafted keeps the axe or pick on him: put on his place's weapon entry
 -- as assign_weapons puts one, so that DF does not have him lay it down and fetch the squad's (the bench,
 -- 24 Dec: two drafted with an axe and a pick, none armed 500 ticks after). Not seen in a game yet: that
@@ -170,20 +188,56 @@ function keep_weapon(u)
     end
     if not spec then return false, 'no entry for it' end
     if #spec.assigned == 1 and spec.assigned[0] == held.id then return true end
-    for i = #spec.assigned - 1, 0, -1 do                 -- what the entry had is free again
-        local id = spec.assigned[i]
-        spec.assigned:erase(i)
-        vec_remove(pos.equipment.assigned_items, id)
-        vec_remove(eq.items_assigned.WEAPON, id)
-        vec_add(eq.items_unassigned.WEAPON, id)
-        AW_LEDGER[id] = nil
+    return true, held.id, put_on_place(eq, pos, spec, held.id)
+end
+
+-- (0.109.1) DF's own look for better weapons (equip_infost NEED_UPGRADE_CHECK_WEAPON). addToSquad asks for one
+-- each time, and it may give one just drafted another weapon than the pick he holds. weapon_check(sid): is it
+-- asked for already (the fort's, the squad's)? weapon_check(sid, was): as it was before.
+function weapon_check(squad_id, was)
+    local eq, sq = equipment_lists(), df.squad.find(squad_id)
+    if not eq or not sq then return nil end
+    if not was then return {fort = eq.update.weapon, squad = sq.ammo.update.weapon} end
+    eq.update.weapon, sq.ammo.update.weapon = was.fort, was.squad
+    return true
+end
+
+-- (0.109.1) Is the weapon kept for him (keep_weapon) still his? The bench of 24 Dec 16:0x: five of six drafted
+-- with a pick had empty hands within 100 ticks of the kill order, two of them at the weapon store. Taken off
+-- his place it is put on again, and DF told to make his list anew. Returns 'hand', 'down' (his, not in his
+-- hands), 'swapped' (he holds another instead), 'taken' (another's now) or 'gone'; and true if put on again.
+function hold_weapon(u, id)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(u.military.squad_id)
+    local pos = sq and sq.positions[u.military.squad_position]
+    local it = df.item.find(id)
+    if not pos or not it then return 'gone' end
+    local holder = dfhack.items.getHolderUnit(it)
+    local mine = holder ~= nil and holder.id == u.id
+    if holder and not mine then return 'taken' end
+    local spec
+    for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+        for _, a in ipairs(sp.assigned) do if a == id then return mine and 'hand' or 'down' end end
+        if sp.item_type == df.item_type.WEAPON and (sp.item_subtype == -1 or sp.item_subtype == it:getSubtype()) then spec = spec or sp end
     end
-    spec.assigned:insert('#', held.id)
-    vec_add(pos.equipment.assigned_items, held.id)
-    vec_remove(eq.items_unassigned.WEAPON, held.id)
-    local okw, work = pcall(function() return vec_remove(eq.work_weapons, held.id) end)
-    vec_add(eq.items_assigned.WEAPON, held.id)
-    return true, held.id, okw and work and 'work' or 'free'
+    if not mine then
+        for _, inv in ipairs(u.inventory) do
+            local how = inv_mode_name(inv.mode)
+            if inv.item:getType() == df.item_type.WEAPON and (how == 'Weapon' or how == 'Strapped') then return 'swapped' end
+        end
+    end
+    local other = false
+    for _, q in ipairs(df.global.world.squads.all) do
+        for _, o in ipairs(q.positions) do
+            if o ~= pos then for _, sp in ipairs(o.equipment.uniform[df.uniform_category.weapon]) do
+                for _, a in ipairs(sp.assigned) do other = other or a == id end
+            end end
+        end
+    end
+    if not spec or other or it.flags.in_job then return 'taken' end
+    put_on_place(eq, pos, spec, id)
+    pcall(function() u.uniform.pickup_flags.update = true end)
+    return mine and 'hand' or 'down', true
 end
 
 -- (0.109.1) ...and when he has gone home (or died): off the squad's place, back on the list it came from. Left

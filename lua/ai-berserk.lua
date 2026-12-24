@@ -48,6 +48,7 @@ SPAN, SPAN_HELP = 5, 12          -- tiles between the first and the last to reac
 SPOT_MIN, SPOT_LEAVE = 12, 7     -- the spot to gather: this far from him; left when he comes this near
 RING, RING_TILES = 18, 800       -- the spot looked for: steps from him, tiles
 READY, CONTACT = 4, 6            -- at the spot; at him (not called back any more)
+REARM = 200                      -- his weapon gone from his hands just now: he is waited for this long, not sent bare
 BACK_TICKS = 100                 -- called back: not sent again before
 LATE, LATE_N = 600, 3            -- half a day and still not enough for him: this many go together all the same, picks or bare hands...
 LATE_MORE = 300                  -- ...this long after wherever each stands; too few even so and he shut in: the drafted go home
@@ -492,7 +493,7 @@ end
 local function send(S, u, rows)
     local Mi, names, n, why = M(), {}, 0, nil
     for _, r in ipairs(rows) do
-        local ok = r.has
+        local ok = r.has and not r.anew
         -- one told to stay for his empty hands has his weapon now: ordered anew, with him
         if ok then
             local okl, late = pcall(function() return reqscript('ai-feat-muster').ready_now(r.id, r.go) end)
@@ -618,6 +619,7 @@ local function draft(S, u, t, men, need)
         if not sq then S.draft_why = tostring(r.error):sub(1, 120) return end
         for _, c in ipairs(cands) do if c.u.military.squad_id == sq.id then table.insert(got, c.u) end end
     end
+    local okc, check = pcall(Mi.weapon_check, sq.id)
     for _, c in ipairs(cands) do
         if #got >= want then break end
         if c.u.military.squad_id == -1 then
@@ -639,6 +641,12 @@ local function draft(S, u, t, men, need)
             S.kept = S.kept or {}
             S.kept[c.id] = ok and yes and item and {item = item, from = from} or nil
         end
+    end
+    -- (0.109.1) each with his own weapon on his place: DF's look for a better one, asked for by addToSquad, not needed
+    if together_on() and okc and check then
+        local all = #got > 0
+        for _, c in ipairs(got) do all = all and S.kept[c.id] ~= nil end
+        if all then pcall(Mi.weapon_check, sq.id, check) end
     end
     if #got > 0 then drafted_keep(S) end
     S.draft_why = #got < want and 'the squad took only ' .. #got or nil
@@ -670,6 +678,27 @@ local function arm_up(S, t)
     end
     local given = ok and type(r) == 'table' and r.ok and r.assigned or 0
     if given > 0 or n > 0 then say('arm', ('%d weapon(s) handed out, %d soldier(s) off their work to fetch theirs'):format(given, n)) end
+end
+
+-- (0.109.1) the axes and picks the drafted came with: put back on their places when DF took them off; what
+-- became of each is said when it changes (hand, down, swapped, taken, gone)
+local function hold_kept(S)
+    for id, k in pairs(S.kept or {}) do
+        local v = df.unit.find(id)
+        if v and not dfhack.units.isDead(v) and v.military.squad_id == S.drafted[id] then
+            local ok, now_, again = pcall(M().hold_weapon, v, k.item)
+            now_ = ok and now_ or 'unread'
+            if now_ ~= (k.now or 'hand') or again then
+                local job = 'no job'
+                pcall(function() job = v.job.current_job and df.job_type[v.job.current_job.job_type] or job end)
+                if (k.said or 0) < 6 then
+                    k.said = (k.said or 0) + 1
+                    say('weapon', ('%d: his own is %s%s (%s)'):format(id, now_, again and ', put on his place again' or '', job))
+                end
+            end
+            k.now = now_
+        end
+    end
 end
 
 -- a kill order naming nobody but the dead and the fort's own: its berserk is over
@@ -803,6 +832,12 @@ end
 -- who goes at him now; nil: nobody yet
 local function goers(S, b, u, men, his, at, crowd, t)
     local his_w = weapon_of(u) ~= nil
+    -- (0.109.1) one whose weapon left his hands just now fetches it first, REARM ticks at most
+    if not at then
+        local ready = {}
+        for _, m in ipairs(men) do if not m.wait then table.insert(ready, m) end end
+        men = ready
+    end
     if b.go then
         local still, p, touch = {}, 0, false
         for _, m in ipairs(men) do
@@ -812,13 +847,13 @@ local function goers(S, b, u, men, his, at, crowd, t)
                 touch = touch or apart(m.u.pos, u.pos) <= CONTACT
             end
         end
-        if #still > 0 and (touch or b.late and #still >= LATE_N or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
-            for _, m in ipairs(men) do if m.w and not b.go[m.u.id] then table.insert(still, m) end end   -- armed since: after them
+        if #still > 0 and (touch or b.late and #still + (b.waits or 0) >= LATE_N or p >= HOLD * his and (#still > 1 or p >= CLEAR * his)) then
+            for _, m in ipairs(men) do if (m.w or b.held and b.held[m.u.id]) and not b.go[m.u.id] then table.insert(still, m) end end   -- armed since: after them
             local melee = {}
             for _, m in ipairs(still) do if not m.bow then table.insert(melee, m) end end
             return crowd and enough(melee, his, his_w, at) and melee or still
         end
-        b.go, b.back, b.since, b.late, b.called = nil, t, t, nil, nil
+        b.go, b.back, b.since, b.late, b.called, b.held = nil, t, t, nil, nil, nil
         say('back', ('%d left of those sent, strength %.1f against %.1f: called back to go together'):format(#still, p, his))
     end
     if b.back and t - b.back < BACK_TICKS and not at then return nil end
@@ -998,6 +1033,17 @@ local function as_one(S, u, t, row, list, at)
         if draft(S, u, t, have, LATE_N - #men) then read() end
     end
     if armed < all and not b.gave then arm_up(S, t) end
+    hold_kept(S)
+    b.had, b.lost, b.waits = b.had or {}, b.lost or {}, 0
+    for _, m in ipairs(men) do
+        local id = m.u.id
+        if m.w then b.had[id], b.lost[id] = true, nil
+        elseif b.had[id] then
+            b.lost[id] = b.lost[id] or t
+            if t - b.lost[id] >= REARM then b.had[id], b.lost[id] = nil, nil
+            else m.wait = apart(m.u.pos, u.pos) > CONTACT; if m.wait then b.waits = b.waits + 1 end end
+        end
+    end
     row.soldiers, row.armed, row.his = all, armed, weapon_of(u)
     local go = goers(S, b, u, men, his, at, civilians_near(u, list, CROWD_TILES) >= CROWD, t)
     if go then
@@ -1012,11 +1058,18 @@ local function as_one(S, u, t, row, list, at)
             m.row.go[m.u.id], m.row.n = true, m.row.n + 1
             if not m.row.d or m.d < m.row.d then m.row.d = m.d end
         end
+        -- (0.109.1) one sent who has to fetch his weapon first: his squad's order anew, he staying out of it; and with him after
+        b.held = b.held or {}
+        for _, m in ipairs(men) do
+            local id = m.u.id
+            if m.wait and not set[id] and (b.go and b.go[id]) and not b.held[id] then b.held[id], m.row.anew = true, true; b.go[id] = nil
+            elseif b.held[id] and set[id] then b.held[id], m.row.anew = nil, true end
+        end
         -- the rest of a squad stays: at the spot, else where the first of them is
         for _, r in ipairs(sent) do
             for _, m in ipairs(r.men) do
                 if not r.go[m.u.id] and not r.bare then
-                    local p = S.spot or m.u.pos
+                    local p = (m.wait or not S.spot) and m.u.pos or S.spot
                     r.bare = {x = p.x, y = p.y, z = p.z, go = r.go, rest = true}
                 end
             end
