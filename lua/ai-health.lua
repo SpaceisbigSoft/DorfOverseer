@@ -270,7 +270,14 @@ local function candidate(u, zones, staff, d)
     c.tantrum = in_tantrum(u)
     pcall(function() c.insane = dfhack.units.isSane(u) == false end)
     -- any burrow: the AI's recreation or hospital burrow, or a player's
-    pcall(function() c.burrow = #u.burrows > 0 end)
+    pcall(function()
+        c.burrow = #u.burrows > 0
+        local others = false     -- (0.109.1) the standing work leash holds the whole inside: no reason against a bed
+        for _, id in ipairs(u.burrows) do
+            if df.burrow.find(id).name ~= 'AI near gates' then others = true end
+        end
+        c.burrow = others
+    end)
     c.staff = staff[u.id] == true
     pcall(function() c.restrained = u.flags1.caged or u.flags1.chained end)
     pcall(function() local l = dfhack.units.getNoblePositions(u); c.noble = l ~= nil and #l > 0 end)

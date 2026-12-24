@@ -14,6 +14,10 @@ outdoor work stays within arrivals_leash_radius of the gates once the fort has
 arrivals_leash_citizens or arrivals_leash_wealth, or for a season after a danger
 was on the surface. With few logs within reach of the leashed (or the count
 unread) the wood cutters and a few haulers go free: wood must never run out for it.
+(0.109.1) It is on too while an agitated flier (a raven the woods sent) is about, and
+arrivals_leash_flier_days after: arrivals_leash_fliers_on. And it is ended, and left off for
+arrivals_leash_rest_days, when it does harm (leash_stop): members grown thirsty or
+hungry in it, or far more jobs called off a day than before it.
 
 The bridge without this feature reports no `arrivals`: nothing is proposed.
 """
@@ -24,7 +28,7 @@ from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, abs_tick
 from util import is_int as _int, is_num as _num
 
-__all__ = ["CONFIG", "FEATURE", "leash_wanted", "wood_free", "leash_radius", "settings_step", "section", "curfew_on", "curfew_radius",
+__all__ = ["CONFIG", "FEATURE", "leash_wanted", "leash_stop", "wood_free", "leash_radius", "settings_step", "section", "curfew_on", "curfew_radius",
            "adopt_alarm", "journal"]
 
 CONFIG = {
@@ -41,6 +45,13 @@ CONFIG = {
     "arrivals_leash_min_citizens": 20,    # never in a smaller fort: it needs every hand far and wide
     "arrivals_leash_season_days": 84,     # this long after a danger on the surface
     "arrivals_leash_refresh_days": 3,     # newcomers taken in, the reasons to go farther read again
+    "arrivals_leash_fliers_on": True,              # ...and while an agitated flier is about
+    "arrivals_leash_flier_days": 7,       # ...and this long after the last
+    "arrivals_leash_guard_on": True,               # ended when it does harm:
+    "arrivals_leash_parched": 3,          # this many let out of it thirsty or hungry within 3 days
+    "arrivals_leash_cancel_times": 3.0,   # jobs called off in a day: this many times what they were before it...
+    "arrivals_leash_cancel_least": 40,    # ...and at least this many, on two days
+    "arrivals_leash_rest_days": 28,       # then left off this long
     "arrivals_leash_cooldown_ticks": 300,
     "arrivals_set_cooldown_ticks": 300,
     "arrivals_wood_low": 30,              # free logs within the leash: the cutters go free at this few...
@@ -99,6 +110,13 @@ def leash_radius(cfg: dict) -> int:
     return min(60, max(int(_c(cfg, "arrivals_leash_radius")), int(near) + 1))
 
 
+def agitated_fliers(s: dict) -> int:
+    """The agitated fliers about (not down in the caverns)."""
+    return sum(1 for t in _l(_d(s.get("others_on_map")).get("threats"))
+               if isinstance(t, dict) and t.get("agitated") is True and t.get("flier") is True
+               and not str(t.get("layer") or "").startswith(("Cavern", "MagmaSea", "Underworld")))
+
+
 def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False) -> str:
     """Why the outdoor work stays near the gates now ("" if it need not). danger:
     one is on the surface now (booked). on: the leash is on (a little slack below
@@ -106,6 +124,9 @@ def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False)
     now = abs_tick(s)
     if danger and _int(now):
         book["any_last"] = now
+    fliers = agitated_fliers(s) if _c(cfg, "arrivals_leash_fliers_on") else 0
+    if fliers and _int(now):
+        book["flier_last"] = now
     if not (_c(cfg, "arrivals_on") and _c(cfg, "arrivals_leash_on")) or section(s) is None:
         return ""
     pop = _d(s.get("dwarves")).get("total")
@@ -117,10 +138,53 @@ def leash_wanted(s: dict, cfg: dict, book: dict, danger: bool, on: bool = False)
     wealth = s.get("wealth")
     if _num(wealth) and wealth >= _c(cfg, "arrivals_leash_wealth") * slack:
         return f"the fort's wealth ({int(wealth)}) draws great beasts"
+    if fliers:
+        return f"{fliers} agitated flier(s) about"
+    last = book.get("flier_last") if _c(cfg, "arrivals_leash_fliers_on") else None
+    if _int(last) and _int(now) and 0 <= now - last < int(_c(cfg, "arrivals_leash_flier_days")) * TICKS_PER_DAY:
+        return f"an agitated flier was about {(now - last) // TICKS_PER_DAY} day(s) ago"
     last = book.get("any_last")
     if _int(last) and _int(now) and 0 <= now - last < int(_c(cfg, "arrivals_leash_season_days")) * TICKS_PER_DAY:
         return f"a danger was on the surface {(now - last) // TICKS_PER_DAY} day(s) ago"
     return ""
+
+
+def leash_stop(s: dict, cfg: dict, book: dict) -> str:
+    """Why the leash must be off now, for the harm it did ("" if it need not). The
+    jobs called off a day are measured while no burrow holds the work (book:
+    leash_cancels, a running mean) and compared on two days with it on."""
+    a, now = section(s), abs_tick(s)
+    if a is None or not _int(now) or not _c(cfg, "arrivals_leash_guard_on"):
+        return ""
+    rest = _d(book.get("leash_rest"))
+    if _int(rest.get("at")) and 0 <= now - rest["at"] < int(_c(cfg, "arrivals_leash_rest_days")) * TICKS_PER_DAY:
+        return str(rest.get("why") or "it did harm")
+    leash, near = _d(a.get("leash")), _d(s.get("near_gates"))
+    n, why = leash.get("cancels"), ""
+    if leash.get("on") is not True:
+        book.pop("leash_bad", None)
+        read = book.get("leash_read")
+        if _int(n) and near.get("on") is not True and not (_int(read) and 0 <= now - read < TICKS_PER_DAY):
+            was = book.get("leash_cancels")
+            book["leash_cancels"] = round(was * 0.8 + n * 0.2, 1) if _num(was) else n
+            book["leash_read"] = now
+        return ""
+    dry = leash.get("parched")
+    if _int(dry) and dry >= int(_c(cfg, "arrivals_leash_parched")):
+        why = f"{dry} let out of it thirsty or hungry within 3 days"
+    was, since = book.get("leash_cancels"), near.get("since")
+    if not why and _int(n) and _num(was) and _int(since) and now - since > TICKS_PER_DAY:
+        bad = _d(book.get("leash_bad"))
+        if n < max(int(_c(cfg, "arrivals_leash_cancel_least")), was * float(_c(cfg, "arrivals_leash_cancel_times"))):
+            book.pop("leash_bad", None)
+        elif not _int(bad.get("at")):
+            book["leash_bad"] = {"at": now}
+        elif now - bad["at"] >= TICKS_PER_DAY:
+            why = f"{n} jobs called off in a day, {was:g} before it"
+    if why:
+        book["leash_rest"] = {"at": now, "why": why}
+        book.pop("leash_bad", None)
+    return why
 
 
 def wood_free(s: dict, memory, cfg: dict):

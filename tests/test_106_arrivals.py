@@ -163,11 +163,30 @@ env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
 env.df = {
   unit = {find = function(id) for _, u in ipairs(W.units) do if u.id == id then return u end end end},
   building = {find = function(id) return W.b[id] end},
-  building_type = {TradeDepot = 5}, job_type = {[1] = 'GatherPlants', [2] = 'Rest', PullLever = 9}, unit_labor = {CUTWOOD = 'cut', HAUL_WOOD = 'haul'},
+  building_type = {TradeDepot = 5, Well = 6, Civzone = 8}, civzone_type = {WaterSource = 3}, announcement_type = {CANCEL_JOB = 4},
+  job_type_class = {Digging = 1},
+  job_type = {[1] = 'GatherPlants', [2] = 'Rest', [3] = 'DrinkItem', PullLever = 9, attrs = {[1] = {type = 0}, [7] = {type = 1}}}, unit_labor = {CUTWOOD = 'cut', HAUL_WOOD = 'haul'},
   global = {cur_year = 252, cur_year_tick = 0, plotinfo = {alerts = {civ_alert_idx = 0}},
-            world = {units = {active = W.units}, buildings = {all = {}}, items = {other = {CORPSE = {}, WOOD = W.wood}}}}}
+            world = {status = {announcements = {}}, jobs = {list = {}}, units = {active = W.units}, buildings = {all = {}}, items = {other = {CORPSE = {}, WOOD = W.wood}}}}}
 W.b = {[7] = {id = 7, door_flags = {closed = false, forbidden = false}, jobs = {}}}
 local function k(p) return p.x .. ',' .. p.y .. ',' .. p.z end
+-- (burrow.cpp get_burrow: userdata is the burrow, any text or number that reads as text a NAME)
+local function plugin_burrow(b)
+  if type(b) == 'table' and b == W.burrow then return b end
+  if (type(b) == 'string' or type(b) == 'number') and W.burrow and W.burrow.name == tostring(b) then return W.burrow end
+  error("bad argument #1 to '?' (invalid burrow specifier or burrow not found)")
+end
+local PB = {
+  burrow_tiles_add = function(b, t) plugin_burrow(b); W.rock_in = W.rock; table.insert(W.cmds, 'add ' .. table.concat(t, ' ')) end,
+  burrow_tiles_remove = function(b, t) plugin_burrow(b); table.insert(W.cmds, 'remove ' .. table.concat(t, ' ')) end,
+  burrow_tiles_box_add = function(b, r) plugin_burrow(b)
+    for z = r.z1, r.z2 do for y = r.y1, r.y2 do for x = r.x1, r.x2 do W.tiles[k({x = x, y = y, z = z})] = true end end end end,
+}
+env.require = function(n)
+  if n == 'plugins.burrow' then if W.no_plugin then error('no plugin') end return PB end
+  if n == 'utils' then return {listpairs = function(l) return ipairs(l) end} end
+  error('no ' .. n)
+end
 env.dfhack = {
   isMapLoaded = function() return W.unloaded ~= true end,
   timeout = function(n, _, f) table.insert(W.timers, {at = env.df.global.cur_year_tick + n, f = f}); return #W.timers end,
@@ -182,15 +201,14 @@ env.dfhack = {
            for _, u in ipairs(W.units) do if u.job.current_job == j then u.job.current_job = nil; W.dropped = W.dropped + 1 end end
            return true end,
          removeWorker = function(j) return false end},
-  run_command_silent = function(...) table.insert(W.cmds, table.concat({...}, ' ')); return '', 0 end,
   persistent = {getSiteData = function(key, d) local v = W.site[key]; if v == nil then return d end return v end,
                 saveSiteData = function(key, v) W.site[key] = v end},
   items = {getPosition = function(it) return it.pos.x, it.pos.y, it.pos.z end},
   maps = {getTileSize = function() return 288, 288, 190 end,
           getTileFlags = function(p) return {outside = p.z >= W.ground, light = p.z >= W.ground, feature_global = p.z >= 114 and p.z <= 146} end},
-  burrows = {clearTiles = function() W.tiles = {} end,
+  burrows = {clearTiles = function() W.tiles, W.rock_in = {}, false end,
              setAssignedTile = function(_, p, on) W.tiles[k(p)] = on or nil end,
-             isAssignedTile = function(_, p) return W.rock end,
+             isAssignedTile = function(_, p) return W.tiles[k(p)] or W.rock_in or false end,
              setAssignedUnit = function(b, u, on) u.burrows = on and {b.id} or {} end},
   units = {},
 }
@@ -202,6 +220,7 @@ for _, n in ipairs({'isDead', 'isFortControlled', 'isTame', 'isForgottenBeast', 
                     'isDanger', 'isSemiMegabeast', 'isNightCreature', 'isHidden', 'isChild', 'isBaby', 'isOwnCiv', 'isAnimal'}) do
   D[n] = function(u) return u[n] == true end
 end
+D.isSane = function(u) return u.mad ~= true end
 local function load_mod(text, name)
   local e = setmetatable({}, {__index = env})
   assert(load(text, name, 't', e))()
@@ -210,7 +229,7 @@ end
 local mods = {}
 env.reqscript = function(n) if mods[n] then return mods[n] end error('no ' .. n) end
 mods['ai-society'] = {find_burrow = function() return W.burrow end,
-  new_burrow = function() W.burrow = {id = 3}; return W.burrow end, is_patient = function(u) return u.sick == true end,
+  new_burrow = function(name) W.burrow = {id = 3, name = name, block_x = {1}}; return W.burrow end, is_patient = function(u) return u.sick == true end,
   fill_shelter = function() W.fill = W.fill + 1; return 500 end,
   ai_alarm_mine = function() return env.df.global.plotinfo.alerts.civ_alert_idx ~= 0 end}
 mods['ai-status'] = {is_halted = function() if W.unread then error('unread') end return W.halted end}
@@ -247,6 +266,7 @@ function W.unit(t)
   t.flags1 = {caged = t.caged or false, chained = false}
   t.enemy = {normal_race = t.were and 5 or -1}
   t.race, t.mood, t.burrows = 1, -1, {}
+  t.counters2 = {thirst_timer = 0, hunger_timer = 0}
   t.military = {squad_id = t.squad or -1}
   t.job = {current_job = t.busy and {job_type = 1, pos = {x = t.x, y = t.y, z = t.z}} or nil}
   t.status = {labors = {cut = t.cut or false, haul = t.haul or false}}
@@ -436,7 +456,7 @@ def _():
     W.arm(L.table_from({"curfew": True}))
     r = W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40, "wood": True}))
     assert r.ok and r.exempt == 1 and len(cutter.burrows) == 0 and len(other.burrows) == 1, r.error
-    assert list(W.cmds.values()) == ["burrow tiles add 3 INSIDE", "burrow tiles remove 3 LIGHT"]
+    assert list(W.cmds.values()) == ["add INSIDE", "remove LIGHT"] and W.burrow.name == "AI near gates"
     before = dict(W.tiles.items())
     assert len(before) > 81 * 81
     assert W.tiles["148,149,170"] and not W.tiles["149,149,170"]
@@ -444,7 +464,7 @@ def _():
     assert dict(W.tiles.items()) == before
     W.run(277200)                                       # phase 26 from 276923
     assert rep(W).moon.on and not W.tiles["148,149,170"] and W.tiles["133,149,170"] and len(cutter.burrows) == 1
-    assert W.dropped == 2 and not W.b[7].door_flags.forbidden and W.fill == 1
+    assert W.dropped == 2 and not W.b[7].door_flags.forbidden and W.fill == 0
     assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).waiting
     W.run(281400)                                       # phase 2 from 281354
     mo = rep(W).moon
@@ -693,6 +713,107 @@ def _():
     a = arr(curfew_radius=15, moon=moon)
     assert run(st(near=at(15), a=a, **o), cfg=cfg)[0] == []
     assert run(st(near=at(15), a=arr(curfew_radius=15), **o), cfg=cfg)[0] == [{"type": "near_gates", "on": True, "radius": 25}]
+
+
+@test("leash: children taken in, soldiers not; a leash that can't be drawn holds nobody and leaves no tiles (no plugin, an error "
+      "half way), one on before it too")
+def _():
+    L, W, unit = world(1000)
+    kid = unit(id=1, citizen=True, isChild=True, x=250, y=149, z=170)
+    unit(id=2, citizen=True, squad=4, x=108, y=149, z=170)
+    W.arm()
+    go = lambda: W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))  # noqa: E731
+    assert go().ok and [len(u.burrows) for u in W.units.values()] == [1, 0]
+    W.G.GATES.entrances[1].x = 110                       # drawn anew, and the plugin gone
+    W.no_plugin = True
+    r = go()
+    assert not r.ok and "plugin" in r.error and len(kid.burrows) == 0 and not dict(W.tiles.items()) and "plugin" in rep(W).leash.failed
+    W.no_plugin = False
+    assert go().ok and len(kid.burrows) == 1
+    W.env.df["global"].world["buildings"] = None         # the reasons can't be read
+    r = go()
+    assert not r.ok and len(kid.burrows) == 0 and not dict(W.tiles.items()) and not W.site["ai-overseer/near-gates"].on
+
+
+@test("leash: a far well, water zone and dig stay in reach; a reason gone takes no tile of the inside with it")
+def _():
+    L, W, unit = world(1000)
+    unit(id=1, citizen=True, x=108, y=149, z=170)
+    W.env.dfhack.maps.getTileFlags = L.eval("function(p) local o = p.z >= 160 and p.x ~= 201; return {outside = o, light = o} end")
+    bld = L.eval("function(t, x, sub, stage) return {type = sub, x1 = x, x2 = x, y1 = 149, y2 = 149, z = 170, getType = function() return t end, "
+                 "getBuildStage = function() return stage end, getMaxBuildStage = function() return 3 end} end")
+    al = W.env.df["global"].world.buildings.all
+    for i, b in enumerate([bld(6, 200, 0, 3), bld(8, 220, 3, 3), bld(8, 240, 1, 3), bld(9, 260, 0, 1)], 1):
+        al[i] = b
+    W.env.df["global"].world.jobs.list[1] = L.eval("{job_type = 7, pos = {x = 280, y = 149, z = 170}}")
+    W.env.df["global"].world.jobs.list[2] = L.eval("{job_type = 1, pos = {x = 20, y = 149, z = 170}}")
+    W.arm()
+    go = lambda: W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40}))  # noqa: E731
+    assert go().reasons == 4
+    at = lambda x: bool(W.tiles[f"{x},149,170"])  # noqa: E731
+    assert [at(x) for x in (200, 201, 220, 240, 260, 280, 20)] == [True, True, True, False, True, True, False]
+    al[1] = bld(9, 200, 0, 3)
+    assert go().ok and not at(200) and at(201) and at(220)
+
+
+@test("leash: a member far gone in thirst or hunger is let out at once and counted, not one at his drink; a day's cancelled jobs "
+      "counted, not those for want of a material or by an enemy")
+def _():
+    L, W, unit = world(5000)
+    man = [unit(id=i, citizen=True, x=108, y=149, z=170) for i in range(1, 6)]
+    W.arm()
+    assert W.F.FEATURE.actions.arrivals_leash(L.table_from({"on": True, "radius": 40})).ok
+    man[0].counters2.thirst_timer, man[1].counters2.hunger_timer = 36000, 61000
+    man[2].counters2.thirst_timer = 36000
+    man[2].job.current_job = L.eval("{job_type = 3}")
+    man[3].counters2.thirst_timer, man[3].mad = 36000, True
+    ann = L.eval("function(t, text, n) return {type = 4, year = 252, time = t, text = text, repeat_count = n, flags = {}} end")
+    W.env.df["global"].world.status.announcements = L.eval("function(...) local t = {...}; return setmetatable({}, {__len = function() "
+                                                           "return #t end, __index = function(_, i) return t[i + 1] end}) end")(
+        ann(3000, "x cancels Store Item: Forbidden area.", 0), ann(4900, "x cancels Brew: Needs plants.", 0),
+        ann(4950, "x cancels Fish: Interrupted by Raven.", 0), ann(4990, "x cancels Store Item: Item inaccessible.", 2))
+    W.run(5300)
+    assert [len(m.burrows) for m in man] == [0, 0, 1, 1, 1]
+    r = rep(W).leash
+    assert r.parched == 2 and r.cancels == 3, (r.parched, r.cancels)
+
+
+@test("the brain's guard: three let out thirsty -> off at once and left off a month; jobs called off three times as often on two "
+      "days -> off; as before -> on; its switch")
+def _():
+    now = 253 * 403200 + 50000
+    near = {"on": True, "radius": 40, "far": [], "since": now - 9000}
+    lea = {"on": True, "radius": 40, "wood": False, "tick": now, "parched": 2, "cancels": 20}
+    m = Memory()
+    assert run(st(near=near, a=arr(leash=lea)), m)[0] == []
+    a, notes = run(st(near=near, a=arr(leash={**lea, "parched": 3})), m)
+    assert a == [{"type": "near_gates", "on": False}] and any("thirsty" in n for n in notes)
+    for days, out in ((20, []), (29, ["arrivals_leash"])):
+        a, notes = run(st(a=arr(), tick=50000 + days * 1200), m)
+        assert [x["type"] for x in a] == out, (days, a)
+    assert run(st(near=near, a=arr(leash={**lea, "parched": 9})), cfg={**CFG, "arrivals_leash_guard_on": False})[0] == []
+    m = Memory()
+    run(st(a=arr(leash={"on": False, "cancels": 15})), m)
+    assert m.near_gates_seen["leash_cancels"] == 15
+    run(st(near=near, a=arr(leash={**lea, "cancels": 60})), m)
+    assert run(st(near=near, a=arr(leash={**lea, "cancels": 44}), tick=50600), m)[0] == []       # under the mark: begun anew
+    assert run(st(near=near, a=arr(leash={**lea, "cancels": 60}), tick=51300), m)[0] == []
+    a, notes = run(st(near=near, a=arr(leash={**lea, "cancels": 60}), tick=52600), m)
+    assert a == [{"type": "near_gates", "on": False}] and any("60 jobs" in n for n in notes)
+
+
+@test("the leash is on while an agitated flier is about and a week after; not for a caged-in one below, not switched off")
+def _():
+    raven = {"id": 5, "name": "Agitated Raven", "agitated": True, "flier": True, "animal": True, "layer": "upper_levels"}
+    o = lambda t: {"others_on_map": {"threats": [t]}}  # noqa: E731
+    m = Memory()
+    a, _n = run(st(a=arr(), pop=40, **o(raven)), m)
+    assert a[0]["type"] == "arrivals_leash", a
+    assert run(st(a=arr(), pop=40, tick=50000 + 6 * 1200), m)[0][0]["type"] == "arrivals_leash"
+    assert run(st(a=arr(), pop=40, tick=50000 + 8 * 1200), m)[0] == []
+    assert run(st(a=arr(), pop=40, **o({**raven, "layer": "Cavern1"})))[0] == []
+    assert run(st(a=arr(), pop=40, **o({**raven, "flier": None})))[0] == []
+    assert run(st(a=arr(), pop=40, **o(raven)), cfg={**CFG, "arrivals_leash_fliers_on": False})[0] == []
 
 
 @test("cost: a look over 600 quiet units is a small part of a millisecond")
