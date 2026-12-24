@@ -439,6 +439,8 @@ def _clock(state, now):
         change = now - previous
         for entry in state["leases"]:
             _shift(entry, ("opened", "deadline", "since", "met_since", "blind_since"), change)
+        for row in state["ledger"]:
+            _shift(row, ("opened", "closed"), change)
         for decree in state["decrees"]:
             _shift(decree, ("at", "seen"), change)
         _shift(state["turns"], ("council", "founding"), change)
@@ -689,7 +691,8 @@ def step(book, values, flags, now, cfg) -> list:
         decision = _stop(entry, flags)
         suspended = entry["state"] == "suspended"
         elapsed = max(0, now - entry["since"]) if suspended else 0
-        if decision is None and entry["held_ticks"] + elapsed > max_held:
+        # suspended too long is danger's doing, whatever else is short that day; the owner's word stands
+        if (decision is None or decision[0] == "stopped") and entry["held_ticks"] + elapsed > max_held:
             decision = "danger", "suspended too long"
         if decision is not None:
             _close(book, entry, *decision, now)

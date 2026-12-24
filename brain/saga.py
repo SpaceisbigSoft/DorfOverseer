@@ -1009,6 +1009,9 @@ def note(state: dict, folder, journal, key: str | None = None) -> list[dict]:
         ev = _d(e.get("event"))
         if ev and _int(ev.get("year")) and _int(ev.get("tick")) and ev["year"] * YEAR_TICKS + ev["tick"] > now + SLACK:
             continue                                      # of a line dropped since: it has not happened
+        on = _d(e.get("date"))
+        if e.get("kind") == "ruler" and _int(on.get("year")) and _int(on.get("tick")) and date_tick(on) > now:
+            continue                                      # (the ruler's lines carry the date of their own report)
         try:
             s.take(e)
         except Exception as x:  # noqa: BLE001  (one strange line never stops the ones after it)

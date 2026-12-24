@@ -30,6 +30,7 @@ POLL_S = 0.25
 SHARED = "ruler-forts.json"     # beside the purse: {"day", "fort", "seen": {fort: s}, "charters": {fort: {...}}}
 ALIVE_S = 3600                  # a fort that hasn't looked in this long doesn't hold the spotlight
 FORGET_S = 14 * 86400
+_SWEPT = False
 MARK = "ruler:"                 # the ruler's own rows in the PC's day file
 # the call never left this PC: its reservation goes back
 UNSENT = {"api backend refused", "invalid request", "could not start call", "backend unavailable"}
@@ -69,8 +70,11 @@ def purse_cfg(cfg) -> dict:
     forts = day.get("forts") if isinstance(day.get("forts"), dict) else {}
     own = sum(v for k, v in forts.items() if str(k).startswith(MARK) and type(v) is int)
     used = day.get("used")
+    # the reservation outlives the call it is for, or a second fort would start beside it
+    flight, least = cfg.get("ruler_flight_s"), ruler_call.timeout_s(cfg) + 120
+    flight = max(flight, least) if type(flight) in (int, float) and 0 < flight < float("inf") else max(600, least)
     return {"pc_token_cap": cap, "used_elsewhere": max(0, used - own) if type(used) is int else 0,
-            "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": cfg.get("ruler_flight_s")}
+            "ruler_day_share": cfg.get("ruler_day_share"), "ruler_flight_s": flight}
 
 
 class Job:
@@ -103,6 +107,14 @@ def _work(job: Job, front, message, model, estimate, cfg) -> None:
         job.result = result
 
 
+def _sweep_once(cfg) -> None:
+    """What a crash left in the queue folder, cleared away before this process's first call."""
+    global _SWEPT
+    if not _SWEPT:
+        _SWEPT = True
+        CALL.orphans(ruler_call.queue_dir(cfg))
+
+
 def _call(job, front, message, model, estimate, cfg) -> dict:
     where, who = folder(cfg), label()
     got = ruler_purse.ask(where, who, job.kind, estimate, time.time(), purse_cfg(cfg))
@@ -111,12 +123,13 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
     if job._stop.is_set():
         ruler_purse.release(where, got["ticket"])
         return {"denied": "stopped"}
+    _sweep_once(cfg)
     ticket = CALL.start(job.kind, front, message, model, cfg, command=COMMAND)
-    limit = cfg.get("ruler_call_s")
-    deadline = time.monotonic() + (limit if type(limit) in (int, float) and limit > 0 else 180) + 60
+    deadline = time.monotonic() + ruler_call.timeout_s(cfg) + 60
     killed = False
     while (r := CALL.poll(ticket)) is None:
         if time.monotonic() > deadline:                # the call's own limit failed
+            CALL.kill(ticket)
             r = {"text": "", "used": 0, "error": "timeout", "limit": False}
             break
         if job._stop.is_set() and not killed:
@@ -152,9 +165,11 @@ def sister_lines(charters: dict) -> list[str]:
     return out
 
 
-def spotlight(where: Path, who: str, now_s: float, charter: dict | None = None) -> tuple[bool, dict]:
+def spotlight(where: Path, who: str, now_s: float, charter: dict | None = None,
+              live: bool = True) -> tuple[bool, dict]:
     """(is it this fort's day, the other forts' charters). The first fort to look in
-    has the day, the next one in the row the day after; one that is gone passes it on at once."""
+    has the day, the next one in the row the day after; one that is gone passes it on at once.
+    Only a fort that may hold councils (`live`) has a day; the others still tell and read the charters."""
     where.mkdir(parents=True, exist_ok=True)
     path = where / SHARED
     today = date.fromtimestamp(now_s).isoformat()
@@ -167,27 +182,29 @@ def spotlight(where: Path, who: str, now_s: float, charter: dict | None = None) 
         seen = {str(k): v for k, v in (d.get("seen") if isinstance(d.get("seen"), dict) else {}).items()
                 if type(v) in (int, float) and now_s - FORGET_S < v <= now_s + 60}
         seen[who] = now_s
+        may = {str(k) for k in (d.get("live") if isinstance(d.get("live"), list) else ())} - {who} | ({who} if live else set())
         lines = {str(k): v for k, v in (d.get("charters") if isinstance(d.get("charters"), dict) else {}).items()
                  if isinstance(v, dict) and k in seen}
         if charter:
             lines[who] = {k: charter[k] for k in TOLD if k in charter}
-        alive = sorted(k for k, v in seen.items() if now_s - v <= ALIVE_S)
+        alive = sorted(k for k, v in seen.items() if k in may and now_s - v <= ALIVE_S)
         fort, day = d.get("fort"), d.get("day")
-        if day != today or fort not in alive:
+        if alive and (day != today or fort not in alive):
             fort = next((k for k in alive if isinstance(fort, str) and k > fort), alive[0])
-        ruler_purse._atomic_write(path, json.dumps({"day": today, "fort": fort, "seen": seen, "charters": lines},
+        ruler_purse._atomic_write(path, json.dumps({"day": today, "fort": fort, "seen": seen, "charters": lines,
+                                                    "live": sorted(may & set(seen))},
                                                    ensure_ascii=False).encode("utf-8"))
-    return fort == who, {k: v for k, v in lines.items() if k != who}
+    return live and fort == who, {k: v for k, v in lines.items() if k != who}
 
 
-def refresh(cfg, charter: dict | None, tell) -> None:
+def refresh(cfg, charter: dict | None, tell, live: bool = True) -> None:
     """The spotlight looked up beside the cycle; tell(lit, sisters) when known (a failure: not lit)."""
     cfg = dict(cfg)
 
     def work():
         lit, sisters = False, {}
         try:
-            lit, sisters = spotlight(folder(cfg), label(), time.time(), charter)
+            lit, sisters = spotlight(folder(cfg), label(), time.time(), charter, live)
         except Exception:  # noqa: BLE001  (no folder, a locked file: another look later)
             pass
         tell(lit, sisters)

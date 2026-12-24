@@ -24,6 +24,13 @@ def row(result, **kw):
             "result": result, "why": "", "did": 3, **kw}
 
 
+def card_written():
+    """The card goes to the disk beside the cycle."""
+    t = L._CARD["thread"]
+    if t is not None:
+        t.join(10)
+
+
 def book(**kw):
     return {"leases": [{"id": 4, "row": "hall:temple", "name": "Bell Hall", "title": "A temple", "why": "Three asked for it.",
                         "start": 0, "last": 0, "target": 1, "opened": 0, "deadline": 60 * DAY, "stop_if": ["food_low"],
@@ -98,10 +105,12 @@ def _():
             assert {"founded", "council", "opened", "check", "closed"} <= {x["event"] for x in log}
             needs = dict(L.LIVE["needs"])
             assert min(needs.values()) <= w.now - 100 * DAY
+            card_written()
             L.reset()                                         # a restart: how long the needs stood is not forgotten
             ov.LAST_FORT["date"] = w.state()["date"]
             w.day()
             assert L.LIVE["needs"]["hall:tavern"] == needs["hall:tavern"] or w.book["leases"][0]["row"] == "hall:tavern"
+            card_written()
             (fort / "journal.jsonl").write_text("")
             (fort / "timeline.csv").write_text("day,pop\n84000,60\n")
             now = time.time()

@@ -22,7 +22,9 @@ from __future__ import annotations
 import inspect
 import json
 import sys
+import threading
 import time
+from copy import deepcopy
 from types import SimpleNamespace
 
 import ruler_arms as arms
@@ -98,7 +100,7 @@ def live() -> bool:
 
 def _days(cfg, key) -> int:
     v = cfg.get(key)
-    return (v if type(v) in (int, float) and 0 <= v < 1e6 else CONFIG[key]) * DAY
+    return int((v if type(v) in (int, float) and 0 <= v < 1e6 else CONFIG[key]) * DAY)      # (a tick is a whole number)
 
 
 def catalogue():
@@ -122,7 +124,10 @@ def danger(s: dict, memory=None) -> bool:
 
 def _tick(s) -> int | None:
     d = s.get("date") if isinstance(s, dict) else None
-    if not isinstance(d, dict) or "date" in (s.get("_errors") or ()):
+    if not isinstance(d, dict):
+        return None
+    errors = s.get("_errors")
+    if isinstance(errors, (dict, list, tuple, set)) and "date" in errors:
         return None
     y, t = d.get("year"), d.get("tick")
     return y * YEAR + t if type(y) is int and type(t) is int and y > 0 else None
@@ -132,7 +137,8 @@ def run_of(s, memory) -> str:
     f = s.get("fort") if isinstance(s.get("fort"), dict) else {}
     for v in (getattr(memory, "fort_run", None), f.get("fort_run"), f.get("world")):
         if isinstance(v, str) and v.strip():
-            return "".join(c for c in v if c.isprintable())[:40] or "fort"
+            run = "".join(c for c in v if c.isprintable())[:40]
+            return run.encode("utf-8")[:80].decode("utf-8", "ignore") or "fort"      # (80 bytes: the book's keys)
     return "fort"
 
 
@@ -299,7 +305,7 @@ def cycle(s, memory, cfg) -> list[str]:
     at = LIVE["menu_at"]
     if at is None or not 0 <= now - at < 7 * DAY:
         the_menu()
-    events += _harvest(book, the_menu, cat, s, memory, cfg, now, run, notes)
+    events += _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes)
     if not peril:
         events += _open(book, the_menu, now, mode, cfg)
     events += _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes)
@@ -412,12 +418,18 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
     if mode == "live":
         slice_ = _safe(notes, "slice", {}, cat.slice_, s=s, memory=memory, cfg=cfg, now=now, book=book)
         text = turn.council_message(book["charter"], book, slice_, menu, offers, cfg)
-        _start(book, "council", turn.FRONT, text, cfg.get("ruler_model_council"), cfg, now, run,
-               [r["id"] for r in menu if isinstance(r.get("id"), str)])
+        _start(book, "council", turn.FRONT, text, cfg.get("ruler_model_council"), cfg, now, run, _shown(text))
         return events
     answer = getattr(arms, mode)(book, menu, offers, now, cfg, LIVE["needs"])
     book["turns"]["council"] = now
     return events + _apply(book, answer, offers, now, mode, cfg)
+
+
+def _shown(text) -> list[str]:
+    """The rows the council really saw: a long message is cut by whole lines (ruler_turn._message)."""
+    lines = text.split("\n")
+    rows = lines[lines.index("MENU") + 1:lines.index("DECREES")]
+    return [r["id"] for r in map(json.loads, rows) if isinstance(r, dict) and isinstance(r.get("id"), str)]
 
 
 def _offers(cat, book, s, memory, cfg, now, notes) -> list[dict]:
@@ -451,7 +463,7 @@ def _look_up(s, book, cfg, mode) -> None:
     def tell(lit, sisters):
         if LIVE["run"] == mine:
             LIVE["sisters"], LIVE["lit"] = sisters, lit if fixed is None else fixed
-    ask.refresh(cfg, mine_, tell)
+    ask.refresh(cfg, mine_, tell, mode == "live" and may_call(s))
 
 
 def _seed(run) -> str:
@@ -474,7 +486,7 @@ def _start(book, kind, front, message, model, cfg, now, run, rows) -> None:
     book["pending"] = {"ticket": job.id, "kind": kind, "asked": now, "run": run, "rows": rows}
 
 
-def _harvest(book, the_menu, cat, s, memory, cfg, now, run, notes) -> list[dict]:
+def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list[dict]:
     """A finished call: is the answer still this fort's, still fresh, and does it hold today?"""
     p, job = book["pending"], LIVE["job"]
     if p is None:
@@ -484,7 +496,14 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, notes) -> list[dict]
         return []
     if job is None or p["ticket"] != job.id or p["run"] != run:
         book["pending"] = None                 # asked before a restart: nobody is waiting for it any more
+        if job is not None:
+            job.stop()
+            LIVE["job"] = None
         return [{"event": "dropped", "why": "the call was lost at a restart"}]
+    if mode == "scripted" or mode == "frozen" and p["kind"] == "council":
+        job.stop()
+        LIVE["job"], book["pending"] = None, None
+        return [{"event": "dropped", "why": "the ruler's mode was changed"}]
     if now - p["asked"] > _days(cfg, "ruler_answer_days"):
         job.stop()
         LIVE["job"], book["pending"], LIVE["again_at"] = None, None, time.monotonic() + AGAIN_OTHER_S
@@ -575,11 +594,11 @@ def push(s, ctx, proposals, notes) -> None:
     held = [x for x in book["leases"] if x.get("state") == "open"]
     if not held and any(x.get("state") == "suspended" for x in book["leases"]):
         return
-    kept = list(proposals)
+    kept, given = list(proposals), deepcopy(proposals)     # it reads copies: the fort's own can't be changed
+    ids = {id(p) for p in given}
     got = by_name(cat.push, lease=held[0] if held else None, s=s, ctx=SimpleNamespace(**vars(ctx)), memory=ctx.memory,
-                  cfg=ctx.cfg, now=ctx.now, book=book, proposals=proposals, notes=notes, stance=book.get("stance"))
-    ids = {id(p) for p in kept}
-    steps = [(None, p) for p in (got if isinstance(got, list) else proposals) if id(p) not in ids]
+                  cfg=ctx.cfg, now=ctx.now, book=book, proposals=given, notes=notes, stance=book.get("stance"))
+    steps = [(None, p) for p in (got if isinstance(got, list) else given) if id(p) not in ids]
     small = _decree_steps(cat, book, s, ctx.cfg, ctx.now)
     # one slot for both: they lead it by turns, so a decree refused for ever never holds the lease up
     steps = small + steps if ctx.now // DAY // 2 % 2 == 0 else steps + small
@@ -641,18 +660,42 @@ def _card_path():
     return logs_dir() / cards.FILE
 
 
+_CARD = {"next": None, "thread": None}     # the newest card not yet on the disk, and who writes it
+_CARD_LOCK = threading.Lock()
+
+
+def _card_writer() -> None:
+    """Beside the cycle: a slow disk, or the page holding the file open, keeps no fort waiting."""
+    from dfhack import write_atomic
+    while True:
+        with _CARD_LOCK:
+            job, _CARD["next"] = _CARD["next"], None
+            if job is None:
+                _CARD["thread"] = None
+                return
+        path, text = job
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, text)
+        except OSError:
+            pass                   # a locked file: the next cycle writes it
+
+
 def _write_card(book, s, run, mode, now) -> None:
     if own_cycle(s) is None:
         return
-    from dfhack import write_atomic
     data = cards.build(book, mode, now, LIVE["line"], LIVE["lit"] if mode == "live" else None, LIVE["waiting"])
     data.update(written=time.time(), run=run, needs=LIVE["needs"])
-    try:
-        path = _card_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(path, json.dumps(data, ensure_ascii=False))
-    except OSError:
-        pass                       # a locked file: the next cycle writes it
+    job = (_card_path(), json.dumps(data, ensure_ascii=False))
+    with _CARD_LOCK:
+        _CARD["next"] = job                    # one still waiting is out of date
+        if _CARD["thread"] is not None:
+            return
+        _CARD["thread"] = threading.Thread(target=_card_writer)      # (no daemon: the last card is still written at the end)
+        try:
+            _CARD["thread"].start()
+        except RuntimeError:
+            _CARD["thread"] = None
 
 
 def _recall(s, run, now) -> None:

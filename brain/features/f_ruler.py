@@ -25,6 +25,8 @@ def _config() -> dict:
     try:
         from dfhack import read_config
         for k, v in read_config().items():
+            if type(v) is float and type(out.get(k)) is int and v.is_integer():
+                v = int(v)                   # 0.0 is 0, not "not a number of leases"
             if k in out and (type(v) is type(out[k]) or {type(v), type(out[k])} == {int, float}):
                 out[k] = v
     except Exception:  # noqa: BLE001

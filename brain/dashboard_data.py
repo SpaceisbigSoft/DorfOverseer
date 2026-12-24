@@ -749,7 +749,8 @@ class FortReader:
     def later_than(self, f: dict, at: float) -> bool:
         """Anything written after this moment: the folder can't show how it stood then."""
         logs, _old = self.logs()
-        times = [f.get("word"), _mtime(logs / "fallen.json") if logs else None] + [e.get("at") for e in self.events + self.did]
+        times = [f.get("word"), _mtime(logs / "fallen.json") if logs else None,
+                 (f.get("ruler") or {}).get("written")] + [e.get("at") for e in self.events + self.did]
         return any(isinstance(t, (int, float)) and t > at + 1 for t in times)
 
     def _did(self, T) -> list[dict]:
