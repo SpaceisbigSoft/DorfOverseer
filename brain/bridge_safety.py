@@ -38,6 +38,9 @@ def on(name: str) -> bool:
     """A switch of this file's, from PLANNER_CONFIG (the loader merges CONFIG in)."""
     try:
         from planner_config import PLANNER_CONFIG
+        from switches_off import asked       # (0.109.1) the keeper's process applies no switches_off
+        if asked(name):
+            return False
         return bool(PLANNER_CONFIG.get(name, CONFIG[name]))
     except Exception:  # noqa: BLE001
         return CONFIG[name]

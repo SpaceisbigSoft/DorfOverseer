@@ -14,6 +14,8 @@
   "restart_backup_on": true,
   "strategist_shadow": true,
   "ruler_mode": "off",
+  "switches_off": [],
+  "_switches_off": "names of the AI's switches that are off in this fort, e.g. [\"wild_fliers_on\"]: any setting that ends in _on (brain/planner_config*.py, brain/features/). Read when the keeper's overseer starts",
   "arrivals_leash_on": false,
   "_arrivals_leash_on": "true = the work leash in this fort: civilians' work outside stays within 40 tiles of the gates once it is big or rich, or danger was about"
 }

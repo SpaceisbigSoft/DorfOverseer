@@ -1,10 +1,10 @@
-# The night run on 0.109.0 (four forts: A, B, C, F; 6-8 h, 24 Dec 2026)
+# The night run on 0.109.1 (four forts: A, B, C, F; 6-8 h, 24 Dec 2026)
 
-Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts. (For 0.108.1: `Work\overnight-0.108.1.md`.)
+Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts. (For 0.109.0: this file at commit `f01f755a`.)
 
 **First, the one real risk: the PC.** The last night run (0.105.152, 23 Dec) ended after 57 minutes with a blue screen (03:42), one of 19 since 22 Nov, with the CPU undervolted (-0.180 V; -0.160 V since that afternoon) and the RAM at 7000. No update to the AI changes that, and nothing below touches those settings. After a blue screen nothing starts again by itself; see "If the PC went down".
 
-**Before block 1:** 0.109.0 has passed its bench in the test slot (`Work\bench-0.109.0.md`). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.0: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
+**Before block 1:** 0.109.1 has passed its bench in the test slot (`docs/bench-0.109.1.md`). It is released into all six folders, and that was done with every game and keeper closed: the delivery itself does not check. It ends with six lines `md5 all match` and `EXIT 0`, and the verify with six lines `0 differ`. The PC's clone of the repo (`Work\DorfOverseer`) is pulled to 0.109.1: block 2 copies the launchers from it, as a delivery brings only `lua`, `brain`, `tests` and `docs`. Every Dwarf Fortress, keeper and bench is closed. SpaceBench and UltraCorps are closed (memory). No test suite runs on the PC during the night. Windows Update is paused (Settings, Windows Update).
 
 ## 1. Check (changes nothing)
 ```powershell
@@ -49,6 +49,7 @@ Go on when all six say OK. `DF-AI` shows `logs\ai-window.json is there` in red: 
 
 ## 2. The launchers (the old ones are kept)
 ```powershell
+& {
 $Want = '0.109.1'
 $Docs = 'C:\Users\skulr\Documents'
 $From = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer\tools\launch'
@@ -64,15 +65,16 @@ elseif ($all.Count -lt 13) { Write-Host "Only $($all.Count) files in $From (want
   $diff = @($all | Where-Object { (Get-FileHash -LiteralPath $_.FullName).Hash -ne (Get-FileHash -LiteralPath (Join-Path $Docs $_.Name)).Hash })
   if ($diff.Count) { Write-Host "Not copied: $($diff.Name -join ', ')" -ForegroundColor Red } else { Write-Host "13 launcher files in place; the old ones are in $Keep" -ForegroundColor Green }
 }
+}
 ```
 This does not install the watchdog.
 
 ## 3. Start
-One fort first, for about 10 minutes: 0.109.0 has never played a real fort, only test copies on the bench (if that was done).
+One fort first, for about 10 minutes: 0.109.1 has never played a real fort; 0.109.0 played these four the night of 24 Dec.
 ```powershell
 & 'C:\Users\skulr\Documents\Start keeper F.bat'
 ```
-Run block 4. When fort F shows `Connected: bridge 0.109.0` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
+Run block 4. When fort F shows `Connected: bridge 0.109.1` and several `proposal(s)` lines and no `Traceback` or `nothing is acted on`, start the rest (F is left running):
 ```powershell
 & 'C:\Users\skulr\Documents\Start keepers.bat'
 ```
@@ -93,11 +95,21 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
   Get-Content -LiteralPath "$g\unattended.log" -Tail 4000 -Encoding UTF8 | Select-String -Pattern 'Connected: bridge|loading the save|proposal\(s\)|nothing is acted on|Traceback|short runs|left at the title|failed cycle' | Select-Object -Last 4 | ForEach-Object { $s = $_.Line; $s.Substring(0, [Math]::Min(170, $s.Length)) }
 }
 ```
-**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.109.0`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
+**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.109.1`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
 
-**The first start** on a save of 0.108.1 or 0.105.152 prints nothing special: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.109.0, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed` with 20 or so notes. The next cycles are short.
+**The first start** on a save of 0.109.0: the fort goes on with its own memory. In order: `Versions: Dwarf Fortress 53.17 and this DFHack match.`, `Switched off for this fort (config.json switches_off): ...` where that line is used, `loading the save 'autosave 3'` (or a newer one), `Connected: bridge 0.109.1, DFHack 53.17-r1`, `Unattended: announcements no longer pause the game`, `unpausing it in 30 s`, `Ledger: ... read back as saved with the game`, then `1 <month> y<year>: N proposal(s), M allowed`. The next cycles are short.
 
-**Normal:** about every 3 hours each game saves, closes and opens again ("Fresh start"), one at a time. "Paused" for up to half a minute.
+**New on the first days, and right** (the four forts' memory and last seasonal reports through the new planner; not seen in a game):
+- **The smoothing:** the oldest jobs over 4 a grown dwarf are set aside, 800 a game day at most: about 6 days for F (4,294 open). They are in the save, marked again later. A short stop may show at each.
+- **A:** the green squad 211 becomes a second crossbow squad at once (a flock of 5 birds was there).
+- **C:** a field of 30 tiles under the sky, more kinds of drink planted, paper bound into quires. **F:** quires.
+- Old beds, doors and workshops get built, 20 a day at most: the smoothing marks under them are cleared.
+- The work leash is no longer asked for (it failed in every fort); `"arrivals_leash_on": true` in a fort's `config.json` turns it on.
+- With birds about, work near the gates rather than shut gates.
+
+**One switch off in one fort:** its `config.json` takes `"switches_off": ["wild_fliers_on"]`, any of the AI's settings that end in `_on` (the new ones: `docs/code-map.md`, `brain/planner_config*.py`, `brain/features/`). It is read when the overseer starts: stop that keeper and start it again. A name the AI doesn't know is said in a warning line and passed over; what is off stands in the log at the start and in each season's report. A comma missing in `config.json` makes the whole file unreadable: run block 1 after a change.
+
+**Normal:** about every 3 hours each game saves, closes and opens again ("Fresh start"), one at a time, and keeps a copy of that save in `backups` (the last 5); sooner when that game alone has slowed. "Paused" for up to half a minute.
 
 **Not well:** `nothing is acted on` (the two sides' versions differ: the AI plans nothing until its keeper is started again), `feature ... not loaded`, `holds no run id` (the save came without the AI's memory: stop that fort before it saves over the older ones), `short runs in a row`, `left at the title`, or a heartbeat older than 10 minutes. Stop with S and send Claude that fort's last lines.
 
@@ -113,7 +125,7 @@ In the keepers' window press **S**, then **Y**, then a word why (or Enter). Wait
 - **Q** alone, or closing the window, stops nothing: the keepers run on.
 
 ## If the PC went down
-Start Windows, run block 1, then block 3. Each keeper passes over a save the crash tore (new in 0.109.0: also one where only DFHack's part, the AI's memory, is torn) and takes the newest whole one. If `last-fort.json` cannot be read, 0.109.0 finds the fort from its newest daily backup; tell Claude all the same.
+Start Windows, run block 1, then block 3. Each keeper passes over a save the crash tore (also one where only DFHack's part, the AI's memory, is torn) and takes the newest whole one. If `last-fort.json` cannot be read, the keeper finds the fort from its newest backup; tell Claude all the same.
 
 ## Back to the old launchers
 Close the keepers' window first (S, then Q); put in the folder name block 2 printed:
@@ -121,24 +133,38 @@ Close the keepers' window first (S, then Q); put in the folder name block 2 prin
 Copy-Item -Path 'C:\Users\skulr\Documents\launchers-before-PUT-THE-NUMBER-HERE\*' -Destination 'C:\Users\skulr\Documents' -Force
 ```
 
-## Back to 0.108.1
-Stop every keeper (S), save and close every game. Then ask Claude to deliver 0.108.1 (the runner's `deliver` with base = 0.109.0's commit, head = `517297f`, then `verify`). A delivery never removes a file: 0.109's new ones stay behind. 0.108.1 plays on with them, but says `feature ... not loaded` for nine of them, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
+## Back to 0.109.0
+0.109.0 reads the AI's memory as 0.109.1 wrote it (tried with the four forts' memory). A few things in the save it would not take back, so they are undone first, with 0.109.1 still in place.
+
+1. Stop every keeper (S). **Leave the games open.** Best with no alarm up and nobody berserk: let either end first.
+2. Ask Claude to run the way back. In each open fort, through the bridge (`act`), in this order:
+   - `{"type":"gear_far_mode","far":false,"rescue":false}`: gear forbidden far outside let go, the rescue's tiles out of the shelter. The `gear_far` section then says held 0.
+   - `{"type":"set_uniform","squad_id":<id>,"kind":"metal"}` for the second crossbow squad (`second` under `ext.birds` in the memory; its uniform still says Crossbows; `leather` where its armour is). **Not to be left out:** with two, 0.109.0 takes the crossbows from the older, trained one (A: 207).
+   - `{"type":"free_miners"}`: the kept miners have their other work again ("no miner is kept": nothing to do).
+   - `{"type":"arrivals_leash","on":false}`, only where `config.json` had the leash on.
+   - `{"type":"smooth_tidy","all":true}`, again until it says there is nothing to mark (800 a call). May be left out: 0.109.0 then never smooths those tiles.
+   - Then a copy of `logs\forts\<fort>\timeline.csv`: 0.109.0 starts that file anew (its columns are fewer).
+3. Save and close every game yourself.
+4. Ask Claude to deliver 0.109.0 (the runner's `deliver` with base = 0.109.1's commit, head = `f01f755a`, then `verify`).
+5. A delivery never removes a file: 0.109.1's new ones stay behind. 0.109.0 plays on with them, but says `feature ... not loaded` for three, and the next release that changes one stops with "files changed by hand". This moves them aside, into each folder's `logs`:
 ```powershell
+& {
 $Docs = 'C:\Users\skulr\Documents'
 $Clone = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer'
-$new = @(git -C $Clone diff --name-only --no-renames --diff-filter=A 517297f main -- lua brain tests docs)
+$new = @(git -C $Clone diff --name-only --no-renames --diff-filter=A f01f755a main -- lua brain tests docs)
 if ($LASTEXITCODE -or -not $new.Count) { Write-Host 'git gave no list: nothing moved' -ForegroundColor Red } else {
   foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') {
     $r = Join-Path $Docs $d; $n = 0
-    if (-not (Select-String -LiteralPath "$r\brain\expected_bridge.py" -SimpleMatch '"0.108.1"' -Quiet)) { Write-Host "$d is not 0.108.1: nothing moved" -ForegroundColor Yellow; continue }
+    if (-not (Select-String -LiteralPath "$r\brain\expected_bridge.py" -SimpleMatch '"0.109.0"' -Quiet)) { Write-Host "$d is not 0.109.0: nothing moved" -ForegroundColor Yellow; continue }
     foreach ($p in $new) {
       $f = Join-Path $r $p; if (-not (Test-Path -LiteralPath $f)) { continue }
-      $to = Join-Path "$r\logs\files-of-0.109" $p
+      $to = Join-Path "$r\logs\files-of-0.109.1" $p
       New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
       Move-Item -LiteralPath $f -Destination $to -Force; $n++
     }
     Write-Host "${d}: $n files moved" -ForegroundColor Green
   }
 }
+}
 ```
-0.108.1 reads the AI's memory as 0.109.0 wrote it.
+`main` in the clone must still be 0.109.1. The lines of 0.109.1 in `config.json` (`switches_off`, `restart_backup_on` and the like) do nothing in 0.109.0: a switch turned off that 0.109.0 has too is on again there.

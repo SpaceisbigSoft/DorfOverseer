@@ -97,6 +97,12 @@ def _run(args) -> int:
     """The main loop (main() above parses the command line and takes the lock)."""
     mode = "AUTOPILOT" if args.autopilot else "DRY RUN (nothing will be changed)"
     say(f"Overseer starting in {mode}. Ctrl-C to quit; create a file named STOP to halt actions.")
+    try:      # (0.109.1) this fort's own off switches, before anything is planned
+        import switches_off
+        for text in switches_off.apply():
+            say(text)
+    except Exception as e:  # noqa: BLE001
+        say(f"Warning: config.json's switches_off could not be used ({type(e).__name__}: {str(e)[:120]}).")
     backend = make_backend() if args.ai else None
     try:      # (D0) the design language's AI turn needs --ai (and config design_ai)
         import planner_design

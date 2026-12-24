@@ -782,9 +782,9 @@ for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_we
                        'quiver_report', 'assign_quivers', 'squad_ammo', 'squad_bolts', 'unforbid_spares',
                        'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report',
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out
-                       'split_bolts',   -- (item2) a combat-only reserve
+                       'split_bolts', 'raise_reserve',   -- (item2) a combat-only reserve
                        'month_dressed', 'keep_axes', 'axes_owed', 'kept_axe_ids', 'release_axe',   -- (106 gear)
-                       'keep_weapon', 'return_weapon',   -- (0.109.1)
+                       'keep_weapon', 'return_weapon', 'far_test',   -- (0.109.1)
                        'ranged_report'}) do   -- (0.105.151 item14) where each ranged place's crossbow and quiver are
     _ENV[name] = function(...) return gear()[name](...) end
 end
