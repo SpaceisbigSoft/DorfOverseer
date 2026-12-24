@@ -977,7 +977,7 @@ function pass()
         end
     end
     if slow then lower_bridges(d) end
-    if slow and S.digging == 0 then pcall(W().miners_back) end
+    if slow and S.digging == 0 then pcall(W().miners_back, halted) end
     -- (a let-out: also while halted; the watcher off: only while cells it filled itself
     -- may still be shut, the planner's as before otherwise)
     if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end

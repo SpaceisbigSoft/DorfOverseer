@@ -707,33 +707,55 @@ local function miner_fit(u)
     return ok and yes == true
 end
 
-function miners_on()
+-- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
+-- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
+-- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
+-- work (17 vaults then). Returns how many are kept to digging now.
+function miners_on(want, till)
     local Ut = reqscript('ai-util')
-    local ids, n, have = Ut.site_get(MINERS_KEY, {}).ids or {}, 0, {}
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids, n, have = rec.ids or {}, 0, {}
+    want = want or MINERS_N
+    if till then
+        till = math.max(till, tonumber(rec.till) or 0)
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
+    else till = rec.till end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
         have[id] = true
         if u and miner_fit(u) and u.flags4.only_do_assigned_jobs then n = n + 1 end
     end
     for _, u in ipairs(Ut.citizens(false, true)) do
-        if n >= MINERS_N then break end
+        if n >= want then break end
         if miner_fit(u) then
             if u.flags4.only_do_assigned_jobs then
                 if not have[u.id] then n = n + 1 end                -- (somebody's own mark: he digs already, not ours to lift)
             else
                 if not have[u.id] then table.insert(ids, u.id) end
-                if Ut.site_put(MINERS_KEY, {ids = ids}) ~= true then return end    -- (no record, no mark)
+                if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
                 u.flags4.only_do_assigned_jobs = true
                 have[u.id], n = true, n + 1
             end
         end
     end
+    return n
 end
 
-function miners_back()
+-- all: whatever a level still wants (the AI halted)
+function miners_back(all)
     local Ut = reqscript('ai-util')
-    local ids = Ut.site_get(MINERS_KEY, {}).ids or {}
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids = rec.ids or {}
     if #ids == 0 then return end
+    if not all and tonumber(rec.till) and VAULT_DO.tick() < rec.till then
+        local ok, open = pcall(function()
+            for _, p in ipairs(reqscript('ai-builder').load_projects().list) do
+                if p.phase == 'dig' then return true end
+            end
+            return false
+        end)
+        if not ok or open then return end          -- (a level still being dug, or it can't be told: till then)
+    end
     for _, id in ipairs(ids) do
         local u = df.unit.find(id)
         if u then u.flags4.only_do_assigned_jobs = false end
