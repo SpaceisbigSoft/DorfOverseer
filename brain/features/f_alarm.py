@@ -47,6 +47,7 @@ CONFIG = {
     "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
                                        # it only this near one (planner_core.wild_pack; 0: at any distance)
 }
+CONFIG["alarm_band_min"] = 3           # this many new invaders in reach raise it past the holds after a lowering (0: off)
 GONE = ("dead", "caged", "left")
 SIGN = {"others_on_map": "threats", "hazards": "berserk", "threats": "thieves", "alarm_foes": "n"}   # always written
 FOES_MAX = 40                          # the bridge watches this many
@@ -248,6 +249,8 @@ def on_change(memory, now: int, on: bool, reason: str, wall=None, raiser=None) -
         return
     e = _ext(memory, create=True)
     if not on:
+        from planner_gates import _lockdown
+        e["was_seen"] = [i for i in _l(_d(_lockdown(memory)).get("seen")) if _int(i)]      # (0.109) new_band
         if isinstance(e.get("up"), dict):
             _close(e, e["up"], now, str(reason or ""))
         return
@@ -290,6 +293,22 @@ def new_great(s: dict, memory, cfg: dict) -> str:
     reach = set(reachable_threats(s, _traits(s), cfg))
     return next((str(t.get("name") or "a great danger") for t in _l(_d(s.get("others_on_map")).get("threats"))
                  if isinstance(t, dict) and t.get("great_danger") and t.get("id") in reach and t.get("id") not in was), "")
+
+
+def new_band(s: dict, memory, cfg: dict) -> int:
+    """(0.109) How many invaders in reach are new since the alarm last came down, when a band
+    (`alarm_band_min`; else 0). The holds after a lowering are for one far enemy that comes and
+    goes. The bench's `two` (23 Dec): the alarm down after three marmots, ten game days on five
+    goblins came, and "3 min and 2 game days" kept it down for the rest of the run."""
+    least, st = int(_c(cfg, "alarm_band_min") or 0), s.get("stocks")
+    if not least or memory is None or (isinstance(st, dict) and st.get("drink") == 0):
+        return 0                            # (shut in with nothing to drink is no safety: siege_party)
+    off, now = _d(_d(getattr(memory, "alarm_gov", None)).get("last_off")).get("tick"), abs_tick(s)
+    e = _ext(memory)                        # (known when it came down; an older save knows none of them)
+    known = set() if _int(off) and _int(now) and now < off else set(_l(e.get("was"))) | set(_l(e.get("was_seen")))
+    n = len({t.get("id") for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)
+             and t.get("invader") is True and t.get("can_reach_dwarves") is True and t.get("id") not in known})
+    return n if n >= least else 0
 
 
 def _say(e: dict, row: dict) -> None:

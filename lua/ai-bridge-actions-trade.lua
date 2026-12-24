@@ -16,7 +16,8 @@ function act_bring_goods(a)
     -- (0.104.78) up to 120 at a time: the finished-goods piles full of crafts
     local n = int_in(a.count or 40, 1, 120)
     if not n then return reject('bring_goods needs count 1-120') end
-    return reqscript('ai-trade').bring(n, a.dry_run == true, txt, a.keep_treasures == true, a.keep_trinkets == true)
+    return reqscript('ai-trade').bring(n, a.dry_run == true, txt, a.keep_treasures == true, a.keep_trinkets == true,
+                                       a.keep_cups)
 end
 
 -- (0.103.8) The fort's goods left in the depot after the caravans: back out.

@@ -484,7 +484,8 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Same rows**: `threats.openings.list` the same openings with the same `lockable`, `well_blocked`, `seal_skip` and `sealed` as before (compare one report before and after); `entrances` scan unchanged (the cavern wells' shaft hatches still not taken for entrance hatches).
 
 ## 0.109: the trade depot inside, behind its own gate
-- **State.** state.json `inner_depot`: `step` goes plan, dig, bridge, lever, link, raise, passage, door, scan, lower, move, done; `why` names a wait. The journal has a line (`inner_depot`) at each change.
+- **State.** state.json `inner_depot`: `step` goes plan, dig, bridge, lever, link, raise, passage, door, open, scan, lower, move, done; `why` names a wait. The journal has a line (`inner_depot`) at each change.
 - **The road is a gate.** After `scan`, `entrances.entrances[]` has one with `deep_road: true`, `sealed: true` and a bridge as its equipment.
 - **Wagons.** `buildings.deep_depot.wagon_access` true, or `inner_depot.proven_by` "a wagon unloaded there" (wagons come only to a fort with a baron or higher). "our wagon check" is only our word: look whether wagons really come.
+- **The guard.** `inner_depot.door_locked` true (and `guard` says why) from the last tile dug to the scan, and whenever the gate is lost; false in peace after.
 - **An alarm with a caravan in.** `inner_depot.gate_up` true with `merchants_in` above 0; the bridge down again after, and the caravan leaves.

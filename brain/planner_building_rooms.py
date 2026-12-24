@@ -363,6 +363,12 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     # level dug at 2 with the workshops, the well and the beds at 4); the dead unread: as before
     tombs_now = not yield_days or not dead_ or "error" in dead_ or bool(dead_.get("unburied") or dead_.get("ghosts"))
 
+    # (0.109) nothing before a cursed dwarf's walled cell still to be dug: at 1 beside them the tavern's 61
+    # tiles took the miners (the bench, 23 Dec: no cell dug in five days, 3 dead)
+    ww = _d(s.get("werewatch"))
+    vaults = (cursed and cfg.get("weres_dig_first_on") is not False and ww.get("on") is not False
+              and isinstance(ww.get("digging"), int) and ww["digging"] > 0)
+
     def rush(p):
         """(0.107.3) Other levels that are urgent and still being dug."""
         return [q for q in open_ if q is not p and q.get("phase") == "dig" and yield_days
@@ -420,7 +426,9 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         if finish and first and days < yield_days and any(
                 now - int(_d(seen.get(str(q.get("id")))).get("tick") or now) < fin_days * TICKS_PER_DAY for q in first):
             finish = False
-        if (dug < total and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
+        if vaults and int(rec.get("raised_pri") or 0) == 1:
+            rec["raised_pri"] = 2                # (the game put it back: at 1 again when next due, not a week later)
+        if (dug < total and not (vaults and raised) and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or (p.get("kind") in DIG_FIRST_KINDS and (p.get("kind") != "tombs" or tombs_now))
                      # (R37 merge) an early (not urgent) were-cell level once anyone is cursed

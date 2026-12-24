@@ -563,19 +563,25 @@ dwarves, in quiet times, one step a call:
    where the dwarves are, linked. Lowered, wagons roll over it.
 3. **Raised once**, with nobody in the hall, no caravan and no danger near. Not
    seen to rise: nothing more is dug.
-4. **Passage and door**, behind the raised bridge: the hall joins the fort. The
-   passage never touches the road before the gate.
+4. **Passage and door**, behind the raised bridge: dug from the fort to one tile
+   short of the hall, a door in it, and only then that last tile. The passage
+   never touches the road before the gate.
 5. **Scan.** The gates must list the road as an entrance that this bridge
    closes; only then is it lowered. From here every gate, siege, alarm and
    werebeast rule works it as any entrance, and it is the fort's second way to
    the surface (that rule waits while it is dug, 84 days at most).
 6. **The depot outside goes** once the wagons are proven (the game's
-   `accessible`, a wagon that unloaded, or our wagon check clear for 28 days)
-   and no caravan is about.
+   `accessible`; a wagon that unloaded with the way still clear; or our wagon
+   check clear for a year, 28 days where the game's flag can't be read) and no
+   caravan is about. With several depots outside none is taken down.
+
+A guard looks every 100 ticks, with or without the brain: when the bridge, its
+lever or the link is lost, or the gates don't know the bridge yet, the passage's
+door is locked at once.
 
 In an alarm the bridge goes up when any gate would. Merchants in the hall wait
 it out there; those outside go home. A caravan's wagon on the bridge holds the
-raise for a look, but not with an enemy within 12 tiles. Traps go in the passage
+raise for a look, but not with an enemy within 60 tiles. Traps go in the passage
 only. If the bridge is lost the passage's door is the gate until it is rebuilt.
 
 It stays outside for an open merchant fort (Trade and Outsiders 60+,

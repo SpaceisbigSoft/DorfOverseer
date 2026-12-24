@@ -339,13 +339,13 @@ def berserk_sends(s, m):
     return [p for p in props if p.rule == "squad_attack"], notes
 
 
-# (0.106, the owner) our own berserk dwarf is never attacked: the sends are proven on a
+# (the owner, 23 Dec) our own berserk dwarf is killed; the re-sends are proven on a
 # citizen changed into a werebeast, and on two armed of two (too few to fight, all armed)
 @test("bug 5: a weak squad already on the changed citizen isn't re-sent; one sent isn't re-sent within the cooldown")
 def _():
     for armed, members in ((1, 8), (2, 2), (8, 8)):
         sent, _n = berserk_sends(berserk_state(armed=armed, members=members), Memory())
-        assert not sent, sent                      # a plain berserk dwarf: nobody, ever
+        assert len(sent) == 1 and sent[0].action["kill"] == [900], sent      # a plain berserk dwarf
     s = berserk_state(changed=True, armed=2, members=2)
     s["military"]["squads"][0].update(ai_orders=1, kill_ids=[900])
     sent, notes = berserk_sends(s, Memory())

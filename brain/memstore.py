@@ -493,7 +493,7 @@ def save(key: str, memory: Memory, bank: TokenBank, bridge=None, limit: int | No
             # cleanup (where it hid the real error and failed every cycle)
             from dfhack import write_atomic
             write_atomic(d / "memory.json", json.dumps({"fort": key, "saved": datetime.now().isoformat(timespec="seconds"),
-                                                        "kinds": texts}, indent=0))
+                                                        "kinds": texts}, indent=0), sure=True)
         except OSError as e:
             out["error"] = f"couldn't write {d / 'memory.json'}: {e}"
             memory._texts = known

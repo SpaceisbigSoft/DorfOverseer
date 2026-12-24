@@ -73,7 +73,7 @@ function under_tree(x, y, z)
         local m = info.material
         if m == 'TREE' or m == 'ROOT' or m == 'PLANT' then return true end
         local shape = info.shape
-        if shape ~= 'EMPTY' and shape ~= 'NONE' then return false end      -- a roof or rock: not a tree's shade
+        if shape ~= 'EMPTY' and shape ~= 'NONE' and shape ~= 'RAMP_TOP' then return false end      -- a roof or rock: not a tree's shade
     end
     return false
 end
@@ -101,6 +101,17 @@ function tile(x, y, z)
         occupied = occ ~= nil and occ.building ~= df.tile_building_occ.None,   -- something built or planned
         canopy = not outside and not des.subterranean and under_tree(x, y, z),
     }
+end
+
+-- (0.109) Ground under a tree's crown: the open surface, though DF marks it not outside.
+-- The bench's goblins (23 Dec, z169, 40 tiles west of the gate) stood under trees, were
+-- told as "inside the fort", and the gate's two recruits were sent out after them.
+-- Off: gates_canopy_on. False when it can't be read.
+function canopy_at(x, y, z)
+    local okf, F = pcall(function() return reqscript('ai-feat-gates') end)
+    if okf and type(F) == 'table' and type(F.SWITCH) == 'table' and F.SWITCH.canopy == false then return false end
+    local ok, t = pcall(tile, x, y, z)
+    return ok and t ~= nil and t.canopy == true
 end
 
 -- (0.105.40, 13e) Is tile(x, y, z) a ramp? The same answer as

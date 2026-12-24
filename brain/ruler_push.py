@@ -229,6 +229,15 @@ def _suits(s, _memory, lease, _cfg) -> list:
     return []
 
 
+def _renewal(s, memory, lease, cfg) -> list:
+    """The part he chose to be renewed; one is under way at a time, and none in a restless fort."""
+    import planner
+    from planner_renewal import ruler_action
+    a = ruler_action(s, memory, _d(_d(s.get("settings")).get("traits")), _d(lease.get("params")),
+                     {**planner.PLANNER_CONFIG, **_d(cfg)})
+    return [_proposal(a, f"the ruler's work, {lease.get('name') or lease.get('title')}: {lease.get('why') or 'as the council chose'}")] if a else []
+
+
 WORK = {"bolts": _bolts, "stores": _stores, "suits": _suits}
 
 
@@ -252,6 +261,8 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
         from planner_core import abs_tick
         now, kind = abs_tick(s), _d(lease).get("kind")
         if kind and _d(lease).get("state") == "open":
+            if kind == "renewal":
+                return _renewal(s, memory, lease, cfg)
             if kind in WORK:
                 rules, recipes = COPIES[kind]
                 return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]

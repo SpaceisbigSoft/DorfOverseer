@@ -41,6 +41,7 @@ TABLE = {
     "bolts": ("Bolts for the crossbows", "bolts", 170, (2, 0, 10, 84), {}, []),
     "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 85), {}, []),
     "suits": ("Twenty more suits of armour", "body_armour", 670, (5, 0, 0, 420), {}, []),
+    "renewal": ("An old part made new", "renewals", 200, (2, 0, 0, 60), {}, []),
 }
 # a craft's workshop, by its name in the bridge: its title, and what it needs to be of use
 CRAFTS = {
@@ -204,8 +205,15 @@ def _suits(s, memory, cfg, n):
             "block": [] if g.get("forges") else ["no forge"]}
 
 
+def _renewal(s, memory, cfg, n):
+    import planner
+    from planner_renewal import ruler_row
+    return ruler_row(s, memory, {**planner.PLANNER_CONFIG, **_d(cfg)})
+
+
 MAKERS = {"temple": _temple, "jail": _jail, "archery": _archery, "library": _library, "tavern": _tavern,
-          "dining": _dining, "bedrooms": _bedrooms, "bolts": _bolts, "stores": _stores, "suits": _suits}
+          "dining": _dining, "bedrooms": _bedrooms, "bolts": _bolts, "stores": _stores, "suits": _suits,
+          "renewal": _renewal}
 
 
 def _craft_rows(s, memory, cfg, n, book, block) -> list:

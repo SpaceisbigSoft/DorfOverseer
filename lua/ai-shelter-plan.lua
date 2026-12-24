@@ -695,6 +695,16 @@ local function grid_key_near(grid, p, r)
     return nil
 end
 
+-- The grid tile a danger inside the fort stands on (or beside), nil for one that is
+-- not inside. (0.109) Ground under a tree reads as inside on the grid: it is not.
+function inside_danger_key(grid, t)
+    local k = grid_key_near(grid, t, 1)
+    if not k or grid[k] < INSIDE then return nil end
+    local ok, canopy = pcall(function() return reqscript('ai-gates').canopy_at(unkey(k)) end)
+    if ok and canopy then return nil end
+    return k
+end
+
 -- The AI's pick now: {levels = {z...}, tick, why, way_in} or nil (the whole fort)
 function current_pick()
     local p = U.site_get(SHELTER_PICK_KEY, nil)
@@ -817,8 +827,8 @@ local function walk_items(base, info)
     local inside, inside_keys = {}, {}
     for _, t in ipairs(info.dangers or {}) do
         pcall(function()
-            local k = grid_key_near(grid, t, 1)
-            if k and grid[k] >= INSIDE then
+            local k = inside_danger_key(grid, t)
+            if k then
                 table.insert(inside, {key = k, z = t.z})
                 table.insert(inside_keys, k)
                 table.insert(sources, k)
@@ -977,10 +987,7 @@ end
 function inside_any(grid, list)
     if type(grid) ~= 'table' then return false end
     for _, t in ipairs(list or {}) do
-        local f = grid[K(t.x, t.y, t.z)]
-        if f and f >= INSIDE then return true end
-        local nk = grid_key_near(grid, t, 1)
-        if nk and grid[nk] >= INSIDE then return true end
+        if inside_danger_key(grid, t) then return true end
     end
     return false
 end
@@ -1102,12 +1109,7 @@ function report(txt, tier)
     -- the dangers inside the fort, and their walk to the shelter now
     local any_inside = false
     for _, t in ipairs(list) do
-        local f = m.grid[K(t.x, t.y, t.z)]
-        local k = (f and f >= INSIDE) and K(t.x, t.y, t.z) or nil
-        if not k then
-            local nk = grid_key_near(m.grid, t, 1)
-            if nk and m.grid[nk] >= INSIDE then k = nk end
-        end
+        local k = inside_danger_key(m.grid, t)
         if k then
             t.inside = true
             any_inside = true

@@ -73,7 +73,10 @@ end
 function MAPS.plain(x, y)          -- featureless
   return {h = 30, soil = 2, k = 'grass', cave = 6, group = 1}
 end
-local FLOORS = {grass = GRASS, bare = BARE, tree = TRUNK, brook = BROOK, river = RIVER}
+function MAPS.coast(x, y)          -- the sea in the west, a brook in the east
+  return {h = 30, soil = 2, k = x < 20 and 'sea' or x > 110 and x < 114 and 'brook' or 'grass', cave = 6, group = 1}
+end
+local FLOORS = {sea = {shape = 'FLOOR', material = 'POOL', liquid = true, salt = true, outside = true}, grass = GRASS, bare = BARE, tree = TRUNK, brook = BROOK, river = RIVER}
 function W.world(name, w, h, wx, wy)
   W.tiles, W.idx, W.persist, W.placed, W.calls, W.jobs = {}, {}, {}, {}, {}, {}
   W.size = {w, h, 60}
@@ -128,7 +131,7 @@ end
 """
 LUA.execute(WORLDS, W, B)
 MAPS = {"hills": (144, 144, 72, 72), "river": (192, 192, 96, 110), "swamp": (144, 144, 72, 72),
-        "plain": (144, 144, 72, 72)}
+        "plain": (144, 144, 72, 72), "coast": (144, 144, 72, 72)}
 
 
 def test(name):
@@ -189,7 +192,8 @@ def _():
             for i in range(2, 2 + f.gate.len):            # the way out is what it says: 3 wide, flat
                 for side in (-1, 0, 1):
                     t = B.tile_info(r.x + f.gate.dx * i + f.gate.dy * side, r.y + f.gate.dy * i + f.gate.dx * side, r.z)
-                    assert t.shape == "FLOOR" and not t.liquid, (name, r.x, r.y, dict(f.gate))
+                    # (0.109 u4) a trunk to fell may stand on it, and is counted
+                    assert (t.shape == "FLOOR" or t.material == "TREE" and f.gate.trees) and not t.liquid, (name, r.x, r.y, dict(f.gate))
             assert f.chosen.startswith("chosen: ") and "the dwarves" in f.chosen, f.chosen
 
 
@@ -292,6 +296,92 @@ def _():
         assert b.ok and (b.x, b.y) != (a.x, a.y) and not W.get(a.x, a.y, a.z).designated, dict(b)
     finally:
         B.now_tick = keep
+
+
+@test("(review) a dry run first (the selftest, with no wants) never fixes the real founding's wants or its set seed")
+def _():
+    world("hills")
+    B.found_fort(True, False, table({}))
+    want = stairsite.want({"trade": 100, "outsiders": 60})
+    B.found_fort(False, False, ask(77, want=want))
+    rec = W.persist["ai-overseer/found_seed"]
+    assert rec.seed == 77 and dict(rec.want) == want, (rec.seed, dict(rec.want))
+
+
+@test("(review) the next site is one the dwarves can walk to now, not when the land was looked over")
+def _():
+    world("hills")
+    B.found_fort(True, False, ask(3))
+    first = B.SITE_JOB.result.order[1]
+    LUA.eval("function(W, B, x0, y0) local g = B.walk_group; B.walk_group = function(x, y, z) "
+             "if math.abs(x - x0) < 3 and math.abs(y - y0) < 3 then return 9 end return g(x, y, z) end end")(
+        W, B, first.x, first.y)
+    r = B.found_fort(True, False, ask(3))
+    assert r.ok and (r.x, r.y) != (first.x, first.y), (r.x, r.y)
+
+
+@test("(review) the top tile being dug has no designation (DF takes it off): the shaft is waited for, never undone")
+def _():
+    world("hills")
+    a = B.found_fort(False, False, ask(3))
+    W.get(a.x, a.y, a.z).designated = False
+    W.jobs[f"{a.x},{a.y},{a.z}"] = True
+    r = B.found_fort(False, False, ask(3))
+    assert r.waiting and W.get(a.x, a.y, a.z - 1).designated, dict(r)
+    assert W.persist["ai-overseer/found_seed"].banned is None
+
+
+@test("(review) an autosave renames the save folder: the survey goes on; salt water never names the fresh water's way")
+def _():
+    keep = B.util_module
+    LUA.execute("df = {global = {world = {cur_savegame = {save_dir = 'region4'}}, plotinfo = {site_id = 7}}}\n"
+                "local B = ...; B.util_module = function() return {fort_id = function() return 'Usnus#7' end} end", B)
+    try:
+        world("hills")
+        B.found_fort(True, False, ask(3))
+        LUA.execute("df.global.world.cur_savegame.save_dir = 'autosave 1'; job_was = ...", B.SITE_JOB)
+        B.found_fort(True, False, ask(3))
+        assert LUA.eval("function(B) return rawequal(B.SITE_JOB, job_was) end")(B)
+    finally:
+        LUA.execute("df = nil")
+        B.util_module = keep
+    world("coast")
+    B.found_fort(True, False, ask(3))
+    near = [s for s in B.SITE_JOB.result.order.values() if s.x < 45]
+    assert near and all(s.water_kind == "brook" for s in near), [(s.x, s.water, s.water_kind) for s in near]
+
+
+@test("(review 2) the search by the wagon never takes a banned site again, and the report never shows a failed site")
+def _():
+    world("hills")
+    B.found_fort(False, False, ask(3))
+    W.persist["ai-overseer/founded"] = None
+    for t in W.tiles.values():
+        t.designated = False
+    near = B.found_site()
+    B.site_ban(near.x, near.y)
+    again = B.found_site()
+    assert (again.x, again.y) != (near.x, near.y)
+    s = B.SITE_JOB.site
+    assert B.stair_facts() is not None
+    B.site_ban(s.x, s.y)                                     # the game would not dig it
+    assert B.stair_facts() is None
+    B.found_fort(True, False, ask(3))                       # the survey's next pick, a dry run
+    W.persist["ai-overseer/founded"] = table({"x": again.x, "y": again.y, "z": again.z})      # founded by the wagon
+    assert B.stair_facts() is None, "another place's facts"
+
+
+@test("(review 2) the columns are read inside the frame's budget too")
+def _():
+    world("hills")
+    B.SITE_JOB, seen = None, LUA.eval("{n = 0}")
+    LUA.eval("function(B, seen) local f = B.found_column; B.found_column = function(x, y, z, read) "
+             "if read then seen.n = seen.n + 1 end return f(x, y, z, read) end; seen.was = f end")(B, seen)
+    try:
+        B.found_fort(True, False, ask(3))
+        assert seen.n > 60, seen.n
+    finally:
+        B.found_column = seen.was
 
 
 @test("the brain: the founding asks with the fort's wants, goes on asking while the land is looked over, off = as before")

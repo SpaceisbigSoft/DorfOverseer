@@ -431,6 +431,14 @@ local function deep_plan_ok(plan, surf, reserved, info)
     local function planned(x, y, z) return mine[(z * 4096 + y) * 4096 + x] end
     for _, p in ipairs(plan.tiles) do
         if p.x < 2 or p.y < 2 or p.x > mw - 3 or p.y > mh - 3 then return false, 'off the map\'s edge' end
+        if p.z == surf then                     -- (0.109) a pond beside the channel runs down the road
+            for ddx = -1, 1 do
+                for ddy = -1, 1 do
+                    local n = info(p.x + ddx, p.y + ddy, p.z)
+                    if not n or n.liquid then return false, 'water beside the surface channel' end
+                end
+            end
+        end
         if p.z < surf then
             local t = info(p.x, p.y, p.z)
             local ok, why = natural_wall(t)

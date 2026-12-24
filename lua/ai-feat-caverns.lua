@@ -17,9 +17,11 @@ end
 
 FEATURE = {
     name = 'caverns',
-    actions = {caverns_switches = function(a) return ways().set_switches(a, a.dry_run == true) end},
-    dry_ok = {'caverns_switches'},
-    halted_ok = {},
+    actions = {caverns_switches = function(a) return ways().set_switches(a, a.dry_run == true) end,
+               -- (0.109 u4) reads and counts only: a part of a cavern closed in, what it would take
+               cavern_garden_plan = function(a) return reqscript('ai-cavern-garden').act(a) end},
+    dry_ok = {'caverns_switches', 'cavern_garden_plan'},
+    halted_ok = {'cavern_garden_plan'},
     sections = {caverns = section},
     pulse = {'caverns'},
 }

@@ -673,7 +673,8 @@ end
 
 local function bump(t, k) k = tostring(k or '?'); t[k] = (t[k] or 0) + 1 end
 
-function free_items_count(kind, detail)
+-- (0.109) `groups` {walkable group = true}: only what lies where a citizen can walk.
+function free_items_count(kind, detail, groups)
     local ok, list = pcall(function() return df.global.world.items.other[kind] end)
     if not ok or not list then return nil end
     local n = 0
@@ -723,7 +724,8 @@ function free_items_count(kind, detail)
                 if hb and hb:getType() == df.building_type.Workshop then where = 'workshop' return end
                 local x, y, z = dfhack.items.getPosition(it)
                 local pos = type(x) == 'number' and xyz2pos(x, y, z) or x
-                if pos and dfhack.maps.getWalkableGroup(pos) == 0 then where = 'unwalkable' end
+                local w = pos and dfhack.maps.getWalkableGroup(pos)
+                if w and (w == 0 or groups and not groups[w]) then where = 'unwalkable' end
             end)
             if where ~= 'free' then
                 if d then bump(d.place, where) end
@@ -809,7 +811,9 @@ function clothing_census(units)
                     if inv.mode == mode and inv.item then
                         local it = inv.item
                         local okt, tn = pcall(function() return df.item_type[it:getType()] end)
-                        if okt and tn then has[tn] = true end
+                        -- (0.109) socks are DF's SHOES too: no shoes
+                        local sock = tn == 'SHOES' and it.subtype and it.subtype.id == 'ITEM_SHOES_SOCKS'
+                        if okt and tn and not sock then has[tn] = true end
                         local okw, w = pcall(function() return it.wear end)
                         w = (okw and type(w) == 'number') and math.max(0, math.min(3, w)) or 0
                         local k = WEAR_NAMES[w]
@@ -828,11 +832,13 @@ function clothing_census(units)
     -- replaces worn-out clothes, so the barefoot never get any: Teacheroar,
     -- 1 Nov, 63 of 150 barefoot, "NoShoes" the worst stress) and cups (149 of
     -- 150 drank without one; the taverns keep theirs in their own chests)
-    out.free_shoes, out.free_cups = free_items_count('SHOES'), free_items_count('GOBLET')
-    out.free_shoes_detail = free_items_count('SHOES', true)
+    local groups = cup_citizen_groups()
+    if not next(groups) then groups = nil end          -- (nobody's place was read: as before)
+    out.free_shoes, out.free_cups = free_items_count('SHOES', false, groups), free_items_count('GOBLET')
+    out.free_shoes_detail = free_items_count('SHOES', true, groups)
     out.free_cups_detail = free_items_count('GOBLET', true)
     -- (0.109) finished trousers and shirts nobody owns, by kind (the armour among them told apart by the brain)
-    local legs, body = free_items_count('PANTS', true), free_items_count('ARMOR', true)
+    local legs, body = free_items_count('PANTS', true, groups), free_items_count('ARMOR', true, groups)
     out.free_clothes = {legs = legs and legs.kinds or nil, body = body and body.kinds or nil}
     return out
 end
