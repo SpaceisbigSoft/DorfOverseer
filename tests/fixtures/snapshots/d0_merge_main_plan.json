@@ -265,8 +265,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:eca538b9e4f6a4af432b6143",
+   "props": "sha256:8c846bd5bca8ca4c5e2e6abd",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -286,7 +287,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "squad_trim",
     "needs_meal",
@@ -393,8 +393,9 @@
   },
   {
    "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:edfaafd5518f8def368f67ed",
+   "props": "sha256:465b2d616c96228de02c5178",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -414,7 +415,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "farms",
     "squad_trim",
@@ -515,8 +515,9 @@
   },
   {
    "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:4c826a531c6cec74631a364b",
+   "props": "sha256:affcf6e95edc9006e7a18381",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -536,7 +537,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "squad_trim",
     "needs_meal",
@@ -639,8 +639,9 @@
   },
   {
    "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:4c0efbaf62012ddc4d3088a8",
+   "props": "sha256:23ddf15123e85581445409b3",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -660,7 +661,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "squad_trim",
     "needs_meal",
@@ -873,8 +873,9 @@
   },
   {
    "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:72f460e63000c6ec65f1c5b4",
+   "props": "sha256:8cac8ff9fe8b70cf0309835d",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -894,7 +895,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "needs_meal",
     "staff",
@@ -992,8 +992,9 @@
   },
   {
    "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:7416fcc4de71061044d627c0",
+   "props": "sha256:53315434f0b347c1f8b62b17",
    "rules": [
+    "well",
     "build",
     "stress_danger",
     "cistern",
@@ -1013,7 +1014,6 @@
     "labor",
     "labor",
     "recreation",
-    "well",
     "burial_others",
     "squad_trim",
     "needs_meal",
@@ -1887,7 +1887,7 @@
   },
   {
    "notes": "sha256:70e14defccb62b8f7bdeee54",
-   "props": "sha256:29af58eacd2a503923312a60",
+   "props": "sha256:beda77c875872f4a8f2176dc",
    "rules": [
     "build",
     "appoint",
@@ -1897,7 +1897,6 @@
     "smelt",
     "bottleneck",
     "cloth",
-    "prospect",
     "build",
     "mechanisms",
     "polish",

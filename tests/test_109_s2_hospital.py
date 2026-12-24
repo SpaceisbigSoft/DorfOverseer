@@ -188,6 +188,8 @@ def _():
     assert not orders(_kiln_rules, s)
     s["supplies"]["hospital"].update(plaster=4, cut_off={"plaster": 1, "soap": 0})
     assert orders(_kiln_rules, s) == {"make_plaster_powder": 1}
+
+
 @test("soap: 24 wounds festering, 2 of 4 bars in the hospital, 8 wanted (Enxah, winter y73): still an alarm, the tallow kept from the cooks")
 def _():
     from digest import normalize

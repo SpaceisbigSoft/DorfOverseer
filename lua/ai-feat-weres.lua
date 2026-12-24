@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.108.0'
+PART_VERSION = '0.108.1'
 -- ai-feat-weres: werebeasts held by rock, by the game's own clock (0.106 weres).
 --
 -- F, 5 Dec 1012-1013: one bite, 13 dead: the jail's door did not hold, and the
