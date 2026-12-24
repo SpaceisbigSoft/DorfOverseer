@@ -39,6 +39,14 @@ function find_farm_spots(want, reserved, outside)
     if not area then return {}, 'no citizens' end
     local groups, levels = area.groups, area.levels
     local x1, y1, x2, y2 = area.x1, area.y1, area.x2, area.y2
+    -- (0.109 renewal) never again where a field was taken down because nothing grew there
+    local oks, shut = pcall(function() return reqscript('ai-feat-renewal').shut_fields() end)
+    if oks and type(shut) == 'table' and #shut > 0 then
+        local all = {}
+        for _, a in ipairs(reserved or {}) do table.insert(all, a) end
+        for _, a in ipairs(shut) do table.insert(all, a) end
+        reserved = all
+    end
 
     local good_cache, used = {}, {}
     local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
