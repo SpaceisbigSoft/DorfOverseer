@@ -599,8 +599,8 @@ def _no_wood(s, ctx, proposals) -> list[str]:
             p.action = dict(a, recipe=stone)
             p.reason += " (stone: the ruler allows no wooden furniture)"
             ordered.add(stone)
-        elif young:
-            continue                               # the first rooms come first, whatever is queued
+        elif young or not have_stone:
+            continue                               # the first rooms come first; and no hall waits for stone it can't have
         else:
             drop.append(p)
             remade = remade or p.rule == "order_remake"

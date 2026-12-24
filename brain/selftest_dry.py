@@ -607,6 +607,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "drop": lambda f: [{"step": "build", "shaft": False, "bait": "animal"}, {"step": "arm"}, {"step": "keep"}],
     "drop_disarm": lambda f: {"why": "the self-test"},
     "bait_room": lambda f: {},
+    "name_hall": lambda f: {"zone_id": 1, "name": "Test Hall"},
+    "name_squad": lambda f: {"squad_id": 1, "name": "Test Squad"},
     "renewal_begin": lambda f: [{"kind": k} for k in ("fields", "furniture", "workshop", "hall")],
     "gates_fell_tree": lambda f: {"unit_id": f.unit},
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},

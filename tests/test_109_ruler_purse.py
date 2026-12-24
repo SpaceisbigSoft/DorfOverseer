@@ -435,17 +435,19 @@ def test_bad_arguments_and_settings_are_safe():
 
 
 def main():
-    failed = False
-    for name, test in sorted(globals().items()):
-        if name.startswith("test_") and callable(test):
-            try:
-                test()
-            except Exception:
-                failed = True
-                traceback.print_exc()
-    return int(failed)
+    """Every test_*; the last line is the one tests/run_all.py reads."""
+    names = [n for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name in names:
+        try:
+            globals()[name]()
+        except Exception:
+            print(f"[FAIL] {name}")
+            traceback.print_exc()
+            failed += 1
+    print(f"\n{len(names) - failed} passed, {failed} failed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
-    multiprocessing.freeze_support()
-    sys.exit(main())
+    raise SystemExit(main())
