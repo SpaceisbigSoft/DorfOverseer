@@ -64,6 +64,7 @@ CONFIG = {
     "built_cistern_again": True,        # planner_water_facts.cistern_again_why, act_survey_water
     "built_water_fixes": True,          # irrigation's joined plots, the magma shop beside its pit
     "built_cistern_days": 84,
+    "built_cistern_slower": True,       # (0.109.1) each such search in vain doubles the wait for the next (16 times at most)
     "built_cistern_real_minutes": 30,
 }
 TRAP_RECIPES = ("wooden_trap_balls", "metal_trap_blades")

@@ -707,10 +707,29 @@ local function miner_fit(u)
     return ok and yes == true
 end
 
+-- (0.109.1) The mark ends only what "everybody does": a miner who is also one of the planters', haulers' or
+-- fishers' selected kept all that (night of 24 Dec, forts A, C, F: the kept at PlantSeeds, HarvestPlants and
+-- StoreItemInBarrel, levels at 0 tiles for 36-130 days). So his other labours are off as well, the sick aside.
+-- Off again at each look (another rule may have worked them out anew); given back from the work details.
+MINER_KEEPS = {MINE = true, DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
+               FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true}
+local function mine_only(u)
+    if not dfhack.units.setAutomaticProfessions then return end      -- (nothing would give them back)
+    pcall(function()
+        local off = {}
+        for l, has in ipairs(u.status.labors) do
+            local name = type(l) == 'string' and l or df.unit_labor[l]
+            if has and name and not MINER_KEEPS[name] then table.insert(off, l) end
+        end
+        for _, l in ipairs(off) do u.status.labors[l] = false end
+    end)
+end
+
 -- (0.109) the mark alone changes nothing: DF works the labours out anew only when told to (as ai-feat-homes, autolabor)
 local function assigned_only(u, on)
     u.flags4.only_do_assigned_jobs = on
     if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+    if on then mine_only(u) end
 end
 
 -- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
@@ -733,7 +752,10 @@ function miners_on(want, till)
         if u and miner_fit(u) then
             have[id] = true
             table.insert(keep, id)
-            if u.flags4.only_do_assigned_jobs then n = n + 1 end
+            if u.flags4.only_do_assigned_jobs then
+                n = n + 1
+                mine_only(u)
+            end
         elseif u then table.insert(gone, u) end
     end
     if #keep < #ids then

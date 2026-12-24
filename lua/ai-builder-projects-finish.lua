@@ -543,6 +543,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
             table.insert(smooth, c)
         end
     end
+    pcall(function() smooth = reqscript('ai-feat-smooth').keep_off(smooth, p.z, a.x, a.y) end)   -- (0.109.1) not under what was just placed
     if #smooth > 0 then
         local ok, s = pcall(quickfort_apply, 'dig', smooth, p.z, anchor_of(p).x, anchor_of(p).y)
         results.smooth = ok and stat(s, 'dig_designated') or ('failed: ' .. tostring(s))
@@ -749,7 +750,9 @@ function engrave_project(id)
     if d.smooth_waiting > 0 and not d.timed_out then
         return {ok = false, rejected = true, error = ('%d tiles still being smoothed'):format(d.smooth_waiting)}
     end
-    local ok, s = pcall(quickfort_apply, 'dig', cells_of(p, 'engrave'), p.z, anchor_of(p).x, anchor_of(p).y)
+    local cells = cells_of(p, 'engrave')
+    pcall(function() cells = reqscript('ai-feat-smooth').keep_off(cells, p.z, anchor_of(p).x, anchor_of(p).y) end)   -- (0.109.1)
+    local ok, s = pcall(quickfort_apply, 'dig', cells, p.z, anchor_of(p).x, anchor_of(p).y)
     p.phase = 'done'
     save_projects(data)
     return {ok = true, project_id = id, engraved = ok and stat(s, 'dig_designated') or 0}

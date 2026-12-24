@@ -64,6 +64,7 @@ function polish_next(dry_run)
     local out = {ok = true, project_id = p.id, kind = p.kind, step = what, elevation = ez(p.z), tiles = #cells,
                  dry_run = dry_run or nil}
     if dry_run then return out end
+    pcall(function() cells = reqscript('ai-feat-smooth').keep_off(cells, p.z, anchor_of(p).x, anchor_of(p).y) end)   -- (0.109.1)
     local ok, s = pcall(quickfort_apply, 'dig', cells, p.z, anchor_of(p).x, anchor_of(p).y)
     local n = ok and stat(s, 'dig_designated') or 0
     p.polish = {step = what == 'smooth' and 'smooth' or 'engraved', at = now}
