@@ -13,5 +13,7 @@
   "fresh_start_early_on": true,
   "restart_backup_on": true,
   "strategist_shadow": true,
-  "ruler_mode": "off"
+  "ruler_mode": "off",
+  "arrivals_leash_on": false,
+  "_arrivals_leash_on": "true = the work leash in this fort: civilians' work outside stays within 40 tiles of the gates once it is big or rich, or danger was about"
 }

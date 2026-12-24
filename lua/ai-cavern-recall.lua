@@ -113,11 +113,20 @@ local function patient(u)
     return ok and v == true
 end
 
-local function burrows_of(u, bid)
+-- (0.109.1) "AI near gates" (the work leash, the danger's) is no other burrow: whoever
+-- it holds is called up like anyone, and taken out of it (the leash holds the caverns too).
+-- Counted as one, the seal read "nobody to call up" and locked them in.
+local NEAR = 'AI near gates'
+local function near_burrow()
+    local ok, b = pcall(function() return society().find_burrow(NEAR) end)
+    return ok and b or nil
+end
+
+local function burrows_of(u, bid, near)
     local mine, other = false, false
     local ok = pcall(function()
         for _, id in ipairs(u.burrows or {}) do
-            if id == bid then mine = true else other = true end
+            if id == bid then mine = true elseif not near or id ~= near.id then other = true end
         end
     end)
     if not ok then return false, true end
@@ -162,18 +171,24 @@ function call_up(units, dry_run, txt)
     local b, drawn, err = burrow_ready(dry_run)
     if not b and not dry_run then return {ok = false, error = err or 'no recall burrow'} end
     local d = load_state()
-    local bid = b and b.id or -1
+    local bid, near = b and b.id or -1, near_burrow()
     local added, skipped, names, recallable = 0, 0, {}, 0
     for _, u in ipairs(units) do
         local id = tostring(u.id)
-        local mine, other = burrows_of(u, bid)
+        local mine, other = burrows_of(u, bid, near)
         local okk, held = pcall(function() return reqscript('ai-killers').is_held(u) end)
         local okm, mood = pcall(function() return u.mood end)
         local v = member_verdict({member = d.members[id] == true, in_ours = mine, other = other,
                                   soldier = soldier(u), patient = patient(u),
                                   mood = okm and type(mood) == 'number' and mood >= 0,
                                   held = okk and held == true})
-        if v == 'add' or v == 'keep' then recallable = recallable + 1 end
+        if v == 'add' or v == 'keep' then
+            recallable = recallable + 1
+            if near and not dry_run then
+                pcall(dfhack.burrows.setAssignedUnit, near, u, false)
+                pcall(function() reqscript('ai-near-gates').forget({u}) end)
+            end
+        end
         if v == 'add' then
             if dry_run or pcall(dfhack.burrows.setAssignedUnit, b, u, true) then
                 if not dry_run then d.members[id] = true end

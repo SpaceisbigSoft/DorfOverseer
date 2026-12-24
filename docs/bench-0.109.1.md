@@ -21,6 +21,9 @@ gate change, and `melee_hits_in_air`: **yes**, **no** (a melee squad was on them
 **not seen**. A wound counts as "in the air" only when the bird was over open space at two looks 10 ticks apart.
 A crossbow with bolts counts as a shot, so a blow with its stock would be told as a shot.
 
+The leash is OFF as shipped; the scenario switches it on for its own run (`arrivals_leash_on`, over whatever the slot's
+config.json says). A fort gets it by `"arrivals_leash_on": true` in its config.json and a new start of its overseer.
+
 `leash` on 0.109.0 would have failed at once: every night call ended in "the burrow command failed" (24 Dec, all four forts).
 
 ## Time
