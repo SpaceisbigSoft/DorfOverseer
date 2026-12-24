@@ -34,6 +34,7 @@ GREAT_MAX = 200          -- ...and never asked to be farther than this
 GREAT_UNSEEN = 100       -- ...its speed not seen yet (taken as a fast one: 6 ticks a tile)
 GREAT_NO_WAY = 30        -- ...with no way to this entrance (another walk group, no flier)
 LEAD_TICKS = 600         -- the time it must need to get here
+LEAD_BRIDGE = 350        -- ...when only the raised bridge in front keeps it off: 100 ticks down, the walk in, 100 up
 FLIER_FACTOR = 1.5
 PULSE_STEPS = 5          -- a citizen this near the gate is "at the gate"
 PULSE_LOOK = 10
@@ -270,6 +271,33 @@ local function has_way(G, e, pos)
     return same or read == 0
 end
 
+-- (0.109) The gates in front of an entrance (a gatehouse's bridge): their boxes.
+function fronts(e)
+    local out = {}
+    for _, g in ipairs(SWITCH.call ~= false and e.outer or {}) do
+        pcall(function()
+            local b = g.x1 and g or df.building.find(g.id)
+            if b.x1 + b.y1 + b.x2 + b.y2 + b.z then table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z}) end
+        end)
+    end
+    return out
+end
+
+-- Is the danger on the ground before a raised bridge? The tiles of the entrance are then the
+-- pocket behind it, a walk group of their own: the bench's Cyclops, beside the planter it
+-- killed 18 tiles from the gate, read as "no way here" (23 Dec).
+local function before_bridge(e, pos)
+    local g = wgroup(pos)
+    for _, b in ipairs(g ~= 0 and fronts(e) or {}) do
+        for x = b.x1 - 1, b.x2 + 1 do
+            for y = b.y1 - 1, b.y2 + 1 do
+                if (x < b.x1 or x > b.x2 or y < b.y1 or y > b.y2) and wgroup({x = x, y = y, z = b.z}) == g then return true end
+            end
+        end
+    end
+    return false
+end
+
 -- Ticks a tile, the fastest walk seen between two of this module's reads.
 local function note_speed(d, t)
     if d.id == nil or t == nil then return nil end
@@ -288,19 +316,21 @@ local function note_speed(d, t)
     return ST.seen[d.id].tpt
 end
 
--- Pure: how far a great danger must be. tpt: ticks a tile seen (nil: unseen).
-function great_needs(way, flies, tpt)
+-- Pure: how far a great danger must be. tpt: ticks a tile seen (nil: unseen);
+-- lead: the time it must need (nil: LEAD_TICKS).
+function great_needs(way, flies, tpt, lead)
     if flies ~= true and way == false then return GREAT_NO_WAY end
     local need = GREAT_UNSEEN
-    if type(tpt) == 'number' and tpt > 0 then need = math.ceil(LEAD_TICKS / tpt) end
+    if type(tpt) == 'number' and tpt > 0 then need = math.ceil((lead or LEAD_TICKS) / tpt) end
     if flies ~= false then need = math.ceil(need * FLIER_FACTOR) end
     return math.max(GREAT_MIN, math.min(GREAT_MAX, need))
 end
 
 -- The great dangers' standing to entrance e: {nearest, need, name-less rows...}
 -- or nil, why (a distance unread). near: the first too near, or nil.
-local function great_look(G, e, vis)
-    local out = {n = 0}
+-- lead: the lead the brief opening under way was judged by (out.lead: this look's).
+local function great_look(G, e, vis, lead)
+    local out = {n = 0, lead = lead}
     local t = now()
     for _, d in ipairs(vis) do
         if d.great then
@@ -309,7 +339,9 @@ local function great_look(G, e, vis)
             if not dist then return nil, 'the distance to the gate could not be read' end
             local flies = flier(d.id)
             local way = flies or has_way(G, e, d.pos)
-            local need = great_needs(way, flies, note_speed(d, t))
+            local mine = lead
+            if not way and before_bridge(e, d.pos) then way, mine = true, LEAD_BRIDGE; out.lead = LEAD_BRIDGE end
+            local need = great_needs(way, flies, note_speed(d, t), mine)
             if not out.nearest or dist < out.nearest then out.nearest = dist end
             local short = need - dist
             if not out.short or short > out.short then
@@ -339,6 +371,7 @@ function waiting_at(G, e)
             local x, y = g.x1 or g.x, g.y1 or g.y
             if x and g.z then table.insert(near, {x, y, g.z}) end
         end
+        for _, b in ipairs(fronts(e)) do table.insert(near, {b.x1, b.y1, b.z}); table.insert(near, {b.x2, b.y2, b.z}) end
         for _, u in ipairs(dfhack.units.getCitizens(true)) do
             if outside_now(G, u) then
                 for _, t in ipairs(near) do
@@ -452,7 +485,7 @@ function judge(e, o)
             return refuse('a great danger is on the map: the gate opens briefly once a citizen stands at it, and none does yet',
                           {nobody_at_gate = true, great = look.nearest})
         end
-        out.pulse, out.who, out.great, out.raw = true, who, look.nearest, raw and true or nil
+        out.pulse, out.who, out.great, out.raw, out.lead = true, who, look.nearest, raw and true or nil, look.lead
     end
     return out
 end
@@ -553,7 +586,7 @@ PULSE_KEY = 'ai-overseer/gates-pulse'
 function begin(e, j)
     local G = gates()
     if not G or ST.pulse then return false end
-    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, phase = 'open', looks = 0,
+    local P = {id = e.id, key = wait_key(e), start = now() or 0, who = j.who, great = j.great, lead = j.lead, phase = 'open', looks = 0,
                pieces = {}}
     for _, list in ipairs({e.equipment or {}, e.outer or {}}) do
         for _, g in ipairs(list) do
@@ -667,7 +700,7 @@ function resume()
 end
 
 -- Must the open gate be shut now? why, or nil. Dangers unread: yes.
-local function pulse_danger(G, e)
+local function pulse_danger(G, e, lead)
     local vis, why = read_dangers()
     if not vis then
         local raw = raw_nearest(G, e)
@@ -678,7 +711,7 @@ local function pulse_danger(G, e)
         if not okd or type(dd) ~= 'number' then return 'the distance to the gate could not be read' end
         if dd <= (G.IMMINENT or 12) then return ('an enemy %d tiles off'):format(dd) end
     end
-    local look, why2 = great_look(G, e, vis)
+    local look, why2 = great_look(G, e, vis, lead)
     if not look then return why2 end
     -- it was far enough when the gate opened: shut once it has used up a third of the way
     if look.short and look.short > 0 and look.dist < math.max(GREAT_NO_WAY, look.need * 2 / 3) then
@@ -728,7 +761,7 @@ pulse_look = function()
     end
     if P.phase == 'open' then
         local out = still_outside(G, P.who)
-        local why = pulse_danger(G, e)
+        local why = pulse_danger(G, e, P.lead)
         if not why and out and #out == 0 then why = 'everyone is in' end
         if not why then
             local working = false
@@ -895,7 +928,7 @@ local function split_one(G, it)
     if it.phase == 'shut' then
         -- (halted too: opening what it shut itself is a release, as the watcher's own looks do)
         -- (during a pulse the danger is the pulse's to judge: it shuts and books the gate at its next look)
-        if ST.pulse and entrance_holding(G, ST.pulse.piece) == e and pulse_danger(G, e) then return end
+        if ST.pulse and entrance_holding(G, ST.pulse.piece) == e and pulse_danger(G, e, ST.pulse.lead) then return end
         if sealed or is_hot() then
             -- an enemy came while it was shut: left shut, and booked as the AI's so that it is opened again
             G.GATES.closed = G.GATES.closed or {}
