@@ -129,6 +129,10 @@ def _():
     assert judged("irritation", {**o, "done": True, "rows": rows[:2]})[0] == "void"
     flat = [{**r, "after": r["before"]} for r in rows]
     assert judged("irritation", {**o, "done": True, "rows": flat})[0] == "fail"
+    # (review) the counter still after each act, but risen by itself 40 ticks after the felling: no fail stands on that
+    late = [flat[0], {"ticks": 140, "before": 0, "after": 90}, *flat[2:]]
+    got, why, _tr = judged("irritation", {**o, "done": True, "rows": late})
+    assert got == "void" and "no act beside it" in why[0], (got, why)
 
 
 def flock(**o):
@@ -166,8 +170,11 @@ def _():
     assert judged("leash", good, days=10)[0] == "pass"
     got, why, _tr = judged("leash", {**good, "on_at": None, "on": 0, "failed": "the burrow command failed"}, days=10, final=False)
     assert got == "fail" and "the burrow command failed" in why[0], why
-    for bad in ({"worked_out": 900}, {"stranded": [{"id": 4}]}, {"dig_looks": 0}, {"haul_looks": 0}, {"ms_max": 4000}, {"off": 90}):
+    for bad in ({"worked_out": 900}, {"stranded": [{"id": 4}]}, {"dig_looks": 0}, {"haul_looks": 0}, {"ms_max": 4000}, {"off": 90, "failed": "x"}):
         assert judged("leash", {**good, **bad}, days=10)[0] == "fail", bad
+    # stood down by its own rules (low drink, a danger): no verdict on it
+    assert judged("leash", {**good, "off": 90}, days=10)[0] == "void"
+    assert judged("leash", {**good, "on_at": None, "on": 0}, days=10)[0] == "void"
     got, why, _tr = judged("leash", {**good, "dig_looks": 0, "dig_wanted": 0}, days=10)
     assert got == "pass" and "not tested" in why[0], why
 
