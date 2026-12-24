@@ -518,3 +518,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Save first** (only with "Save the game before each new level" on, off by default). The log: "saving the game before digging a new level; it starts once the save is on the disk", then the level some cycles later; "no new save on the disk 10 minutes after" must not come with a running game (if it does: where the save went). The journal's `start_project` comes after the save's world.sav time.
 - **Corner coffins.** `welfare.corner.placed` falls when a coffin is taken down; past 40, with bodies in some (`built` over `free`), `burial_corner` still places more.
 - **A killer gone from the map.** A death event with `killer_id` and no `killer`: the run digest names it a great beast when that number was sighted.
+
+## 0.109.2: goods promised to the hospital, taverns, temples and displays
+- **State.** state.json `carry`: `by` (what waits: `powder` 0 means the plaster is really inside), `show`, `held` (3 at most). `supplies.hospital.plaster` and `.soap` rise from 0 while `locations` reads full all along.
+- **Does "do now" move them?** After a season compare `came` of `tried` (marked) with `plain_came` of `plain` (not marked). The note "asking for them first moved none of 9" means the flag does nothing for these jobs: then the haulers' labour split is the next thing to try, not more flags.
+- **Displays.** Journal `artifact_display`: fewer "given up" lines with `state` in_job; `days` from assigned to shown.
+- **C's kiln.** The first `start_project` of rule `kiln` carries `need: paper` and is no longer refused "already N unfinished building projects".

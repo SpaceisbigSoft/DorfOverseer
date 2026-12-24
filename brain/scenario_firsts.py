@@ -57,7 +57,7 @@ SCENARIOS: dict[str, dict] = {
         "renewal", "finer tables and chairs lie in store: old ones of a hall give way to them", 35,
         stage=("goods", {"what": "furniture", "count": 4}), config={"renewal_kinds": ["furniture"]}),
     "first_hospital": _entry(
-        "hospital", "with bags and gypsum in store: the hospital short of nothing, plaster too", 35,
+        "hospital", "with bags and gypsum in store: the hospital short of nothing, plaster too, and all of it carried in", 35,
         stage=("goods", {"what": "plaster", "count": 6})),
     "first_place": _entry(
         "place", "the free ruler's own hall is dug in its own building place", 35, ruler=dict(_RULER)),
@@ -74,7 +74,7 @@ FIELD = {               # where a later report shows it
     "names": "military.squads[].name; the hall: the zone's own name, read from the game (no report section holds it)",
     "display": "artifacts.counts.displayed",
     "renewal": "renewal.past[] with ok true (renewal.n)",
-    "hospital": "locations.list[type HOSPITAL].have against .want",
+    "hospital": "locations.list[type HOSPITAL].have against .want, and carry.by: none of it still to be carried",
     "place": "projects.open[] with ruler true, its dig.dug over 0",
     "books": "paper.writing.own or .copies",
     "depot": "inner_depot.joined",
@@ -85,9 +85,9 @@ BLIND_DAYS = 2           # the feature unread for so long at the end: a fail wou
 ABOUT = {
     "contact": re.compile(r"^(contact|messenger|mission|mission_opts|send_mission)$"),
     "names": re.compile(r"^(ruler|name_hall|name_squad)$"),
-    "display": re.compile(r"artifact|^place_display$"),
+    "display": re.compile(r"artifact|^(place_display|carry_first)$"),
     "renewal": re.compile(r"renewal"),
-    "hospital": re.compile(r"^(kiln|hospital.*|supplies|staff)$"),
+    "hospital": re.compile(r"^(kiln|hospital.*|supplies|staff|carry_first)$"),
     "place": re.compile(r"^(ruler|ruler_step)$"),
     "books": re.compile(r"^(paper.*|kiln|staff|add_posts|staff_location)$"),
     "depot": re.compile(r"depot"),
@@ -218,7 +218,7 @@ def _display(s, memory) -> dict:
             "mine": [{k: r.get(k) for k in ("item_id", "state", "why", "assigned")} for r in mine][:12],
             "displays": [{k: d.get(k) for k in ("id", "kind", "built", "items", "location")} for d in _l(a.get("displays")) if isinstance(d, dict)][:6],
             "rooms": len(_l(a.get("rooms"))), "job": st.get("job"), "rest": bool(st.get("rest")),
-            "refused": len(_d(st.get("no")))}
+            "refused": len(_d(st.get("no"))), "carry": _carry(s)}
 
 
 def _renewal(s, memory) -> dict:
@@ -229,13 +229,23 @@ def _renewal(s, memory) -> dict:
             "old_hauls": _d(_d(s.get("hauling")).get("backlog")).get("old")}
 
 
+def _carry(s) -> dict | None:
+    """What waits to be carried to a location or a display, and what became of the jobs marked "do now" beside
+    the others (lua/ai-carry.lua); None from a bridge before 0.109.2."""
+    c = s.get("carry")
+    if not isinstance(c, dict) or "waiting" not in c:
+        return None
+    return {k: c.get(k) for k in ("waiting", "by", "show", "held", "tried", "came", "gone", "plain", "plain_came")}
+
+
 def _hospital(s, memory) -> dict:
     from planner_core import _location_short
     rows = [x for x in _l(_section(s, "locations").get("list")) if _d(x).get("type") == "HOSPITAL"]
     sup, b = _section(s, "supplies"), _d(s.get("buildings"))
     return {"hospitals": len(rows), "short": {str(x.get("id")): _location_short(x, tuple(k for k in _d(x.get("want")) if k in _d(x.get("have")))) for x in rows},
             "store": {k: sup.get(k) for k in ("gypsum", "empty_bags", "fuel", "plaster", "soap", "splints")},
-            "kiln": _d(b.get("furnaces")).get("Kiln")}
+            "kiln": _d(b.get("furnaces")).get("Kiln"), "carry": _carry(s),
+            "inside": {k: _d(sup.get("hospital")).get(k) for k in ("plaster", "soap", "thread", "cloth")}}
 
 
 def _place(s, memory) -> dict:
@@ -255,7 +265,7 @@ def _books(s, memory) -> dict:
         raise ValueError("the report's paper.writing was not read")
     return {"writing": p["writing"], **{k: p.get(k) for k in ("sheets", "sheets_in_shops", "quires_blank", "quires_written", "scrolls_blank")},
             "libraries": [{"id": x.get("id"), "paper": _d(x.get("have")).get("paper"), "want": _d(x.get("want")).get("paper"),
-                           "books": x.get("books"), "blank": x.get("blank"), "jobs": x.get("jobs")} for x in lib]}
+                           "books": x.get("books"), "blank": x.get("blank"), "jobs": x.get("jobs")} for x in lib], "carry": _carry(s)}
 
 
 def _depot(s, memory) -> dict:
@@ -370,6 +380,21 @@ def lacks(feature: str, row: dict) -> str | None:
     return None
 
 
+def to_carry(row: dict) -> dict:
+    """The hospital's goods that are only promised: {what: jobs waiting}."""
+    from planner_carry import promised
+    return promised({"carry": row.get("carry")}) or {}
+
+
+def carried(row: dict) -> str:
+    """Whether the mark helped, in words ('' while nothing was marked)."""
+    c = _d(row.get("carry"))
+    if not _n(c.get("tried")):
+        return ""
+    return f"; of the carrying jobs {_n(c['tried'])} were marked first: {_n(c.get('came'))} came, {_n(c.get('gone'))} ended without; " \
+           f"unmarked: {_n(c.get('plain_came'))} of {_n(c.get('plain'))} ended came"
+
+
 def shown(feature: str, a: dict, b: dict, tr) -> str | None:
     """The effect in row b against the first row a, in words; None: not there."""
     if feature == "contact":
@@ -398,7 +423,9 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
     elif feature == "hospital":
         had = [k for k, v in a["short"].items() if v]
         # (every ward: the goods of one must not come out of another's)
-        if had and all(k in b["short"] for k in had) and not any(b["short"].values()) and b["hospitals"] >= a["hospitals"]:
+        # (0.109.2) DF counts a thing from the moment its carrying job is made: A read 5 of 5 plaster for years, none inside
+        if had and all(k in b["short"] for k in had) and not any(b["short"].values()) and b["hospitals"] >= a["hospitals"] \
+                and not to_carry(b):
             return "short of nothing; before: " + ", ".join(sorted({x for k in had for x in a["short"][k]}))
     elif feature == "place":
         old = {p["id"] for p in a["open"]}
@@ -432,18 +459,20 @@ def short_of(feature: str, a: dict, b: dict, tr) -> str:
         return f"decrees {b['decrees'] or 'none'}; in the game: {_d(tr.last).get('names') or 'no name of the AI`s'}"
     if feature == "display":
         return "no display was built" if not any(d.get("built") for d in b["displays"]) else \
-            f"a display stands; the job under way: {b['job'] or 'none'}" + ("; the rule rests" if b["rest"] else "")
+            f"a display stands; the job under way: {b['job'] or 'none'}" + ("; the rule rests" if b["rest"] else "") + carried(b)
     if feature == "renewal":
         return f"under way: {_d(b['now']).get('what')}" if b["now"] else f"none was begun; it could: {', '.join(_d(b['can'])) or 'nothing'}"
     if feature == "hospital":
-        return "still short of " + ("; ".join(f"{k} ({v[0]} of {v[1]})" for x in b["short"].values() for k, v in x.items()) or "nothing it can read")
+        if not any(b["short"].values()) and to_carry(b):
+            return "full by DF's count, and still to be carried in: " + ", ".join(f"{v} {k}" for k, v in to_carry(b).items()) + carried(b)
+        return "still short of " + ("; ".join(f"{k} ({v[0]} of {v[1]})" for x in b["short"].values() for k, v in x.items()) or "nothing it can read") + carried(b)
     if feature == "place":
         mine = [p for p in b["open"] if p["ruler"]]
         return f"project {mine[0]['id']} stands at {mine[0]['dug']} tiles dug" if mine else f"no project of the ruler's; leases: {b['leases'] or 'none'}"
     if feature == "books":
         lib = b["libraries"][0] if b["libraries"] else {}
         return f"own {b['writing'].get('own')}, copies {b['writing'].get('copies')}; the library holds {lib.get('paper')} of {lib.get('want')} " \
-               f"paper, posts {lib.get('jobs') or 'none'}; {b['sheets']} sheet(s) and {b['quires_blank']} blank quire(s) loose"
+               f"paper, posts {lib.get('jobs') or 'none'}; {b['sheets']} sheet(s) and {b['quires_blank']} blank quire(s) loose" + carried(b)
     return f"at step '{b.get('step')}': {b.get('why') or 'under way'}"
 
 

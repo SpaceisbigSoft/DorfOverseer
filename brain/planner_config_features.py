@@ -67,6 +67,10 @@ PART = {
     "paper_past_press_on": True,          # (0.109.1) more paper made while a few sheets wait in the press for a hauler
     "library_first_on": True,             # (0.109.1) paper and books carried to the library before other work, three at a time
     "library_first_cooldown_ticks": 2 * 1200,
+    "carry_first_on": True,               # (0.109.2) the same for what hospitals, taverns, temples and displays were promised
+    "carry_first_cooldown_ticks": 600,
+    "carry_first_trial": 9,               # so many marked, all ended and none moved: the mark does nothing here, no more asked
+    "artifacts_haul_days": 28,            # an artifact whose put-on-display job waits for a hauler is waited for so long
     "paper_codex_batch": 2,               # written quires bound into codices an order
     "paper_wood_min": 10,                 # logs before scroll rollers or book bindings are carved
     "paper_cooldown_ticks": 1200,

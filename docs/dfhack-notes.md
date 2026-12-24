@@ -376,6 +376,14 @@ in no source we have, nor proven in a run of ours. What orders work (after 0.109
   manager order's place in the list weighs once its jobs stand in a shop (untested).
 - hauling, construction, dig, levers: a job each, with no list before it, so the flag may work there; DFHack's `prioritize`,
   quickfort and buildingplan rest on it ("playtested by the community"). Never measured by us.
+- goods for a location (0.109.2; night of 24 Dec, four forts). `count_*` of abstract_building_contents rises when DF MAKES the
+  carrying job (StoreItemInLocation), not when the thing arrives: A read 750 of 750 plaster from 255 to 257 with 0 of 5 bags in
+  the hospital, and each new tavern's 15 goods were counted the season its 15 jobs began to wait. Those jobs carry no hauling
+  labour (autolabor: jlf_no_labor). They were done only while almost nothing else waited to be hauled (B, winter 250: 2 jobs in
+  all) and seldom beside 50-180 others; B's plaster came in after two years, so the jobs are sound. Inferred: DF gives them out
+  last. `supplies.hospital` counts what really lies in the hospital; `carry` (lua/ai-carry.lua) what is still to come.
+- PutItemOnDisplay waits the same way (C, 257). `job.expire_timer`: DF deletes an untaken stockpile haul after 20 x 50 ticks
+  (df.job.xml); whether a display's job goes that way too isn't known.
 So a flagged shop job is also moved to the front of its list (`lua/ai-shop-first.lua`, `orders_first_place_on`).
  Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
 (0.109.1) DF clears a tile's smooth mark (`designation.smooth`) once it has made the job (dig.cpp reads the jobs for it), so

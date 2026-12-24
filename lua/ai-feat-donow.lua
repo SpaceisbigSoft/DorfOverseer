@@ -38,6 +38,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
     library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)
+    stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
 VITAL_MAX, REST_MAX = 20, 10

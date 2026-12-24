@@ -195,6 +195,10 @@ def note_cycle(s: dict, memory, cfg) -> list:
     if (now - job["at"] < opt(cfg, "artifacts_wait_days") * TICKS_PER_DAY
             or 0 <= paced_age(job["wu"], wall_now(s)) < 60 * opt(cfg, "artifacts_wait_minutes")):
         return out
+    # (0.109.2) DF made its own job and no hauler took it yet (C, 256: two assignments taken back over such a job):
+    # not "never shown" before artifacts_haul_days; ai-carry asks for that job first meanwhile
+    if "job_pending" in _l(_d(r).get("why_not")) and now - job["at"] < _num(_d(cfg).get("artifacts_haul_days", 28)) * TICKS_PER_DAY:
+        return out
     job["do"] = "takeout" if loose and r.get("in_container") is not None and not job.get("took") else "unshow"
     return out
 

@@ -1,0 +1,164 @@
+-- ai-carry (0.109.2): the goods DF has promised to a location and nobody carries there.
+--
+-- DF makes one job for each thing a hospital, tavern, temple or library wants (StoreItemInLocation) and counts the thing
+-- at once: `count_powder` 750 of 750 in fort A from 255 to 257 with 0 of its 5 bags in the hospital (night of 24 Dec),
+-- and every new tavern's 15 goods "there" the day its 15 jobs began to wait. The jobs are sound (B's plaster came in
+-- after two years); they were done only while nearly nothing else waited to be hauled (B, winter 250: 2 jobs in all),
+-- never beside the 50-180 a grown fort always has. An artifact given to a display waits the same way (PutItemOnDisplay).
+--
+--   section carry        {waiting, by = {what = n}, show, held, fresh_show, tried, came, gone, plain, plain_came}
+--       by               powder, soap, thread, cloth, splints, crutches, buckets (a hospital's), goblets, instruments,
+--                        library, other: waiting, with nobody on them
+--       held             asked for in the last HOLD_DAYS and still waiting; fresh_show: displays' jobs not asked for yet
+--       tried / came / gone      jobs seen marked "do now" by us; those of them whose thing then lay elsewhere; those
+--                        ended with the thing where it was. plain / plain_came: ended without the mark, and moved.
+--                        Since the script was loaded: whether the mark helps at all is read from these
+--   action carry_first   up to CARRY_MAX of them before other work (ai-feat-donow, class stores): those asked for lately
+--                        keep their place, then the hospital's, the displays', the taverns' and temples'. The library's
+--                        have a call of their own (ai-paper library_first). Only what a citizen can walk to.
+--@module = true
+
+CARRY_MAX = 3
+HOLD_DAYS = 7
+DAY = 1200
+HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets'}
+ASKED = ASKED or {}         -- job id -> {n = times asked for, at = when last begun}, since the script was loaded
+SEEN = SEEN or {}           -- job id -> {item, x, y, z, mark}
+TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
+
+local U = reqscript('ai-util')
+
+local RANK = {show = 8, goblets = 9, instruments = 9}
+for i, k in ipairs(HOSPITAL) do RANK[k] = i end
+
+KINDS = {SPLINT = 'splints', CRUTCH = 'crutches', BUCKET = 'buckets', THREAD = 'thread', CLOTH = 'cloth', BAR = 'soap',
+         POWDER_MISC = 'powder', BAG = 'powder', BOX = 'powder', GOBLET = 'goblets', INSTRUMENT = 'instruments',
+         BOOK = 'library', SHEET = 'library'}
+LIBRARY_TOOLS = {ITEM_TOOL_QUIRE = true, ITEM_TOOL_SCROLL = true, ITEM_TOOL_CODEX = true}
+
+function what_of(it)
+    local k = df.item_type[it:getType()]
+    if k == 'TOOL' and it.subtype and LIBRARY_TOOLS[it.subtype.id] then return 'library' end
+    return KINDS[k] or 'other'
+end
+
+-- {{j, id, what, item, x, y, z}}: every such job, taken ones with `taken`
+function jobs()
+    local out, link = {}, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        local t = j and df.job_type[j.job_type]
+        if t == 'StoreItemInLocation' or t == 'PutItemOnDisplay' then
+            pcall(function()
+                local it = j.items[0].item
+                local x, y, z = dfhack.items.getPosition(it)
+                table.insert(out, {j = j, id = j.id, item = it.id, x = x, y = y, z = z,
+                                   what = t == 'PutItemOnDisplay' and 'show' or what_of(it),
+                                   taken = dfhack.job.getWorker(j) ~= nil or nil})
+            end)
+        end
+        link = link.next
+    end
+    return out
+end
+
+local function mark(e)
+    if not e.mark then e.mark = true; TALLY.tried = TALLY.tried + 1 end
+end
+
+local function moved(e)
+    local it = df.item.find(e.item)
+    if not it then return false end
+    local x, y, z = dfhack.items.getPosition(it)
+    return x ~= nil and (x ~= e.x or y ~= e.y or z ~= e.z)
+end
+
+-- What became of the jobs of the last look. A taken job keeps the place its thing was first seen at.
+local function follow(list)
+    local now = {}
+    for _, r in ipairs(list) do
+        local e = SEEN[r.id] or {item = r.item, x = r.x, y = r.y, z = r.z}
+        if r.j.flags.do_now and ASKED[r.id] then mark(e) end
+        now[r.id] = e
+    end
+    for id, e in pairs(SEEN) do
+        if not now[id] then
+            local ok, came = pcall(moved, e)
+            came = ok and came
+            if e.mark then
+                local k = came and 'came' or 'gone'
+                TALLY[k] = TALLY[k] + 1
+            else
+                TALLY.plain = TALLY.plain + 1
+                if came then TALLY.plain_came = TALLY.plain_came + 1 end
+            end
+            ASKED[id] = nil
+        end
+    end
+    SEEN = now
+end
+
+local function young(id, t)
+    local a = ASKED[id]
+    return a and t >= a.at and t - a.at < HOLD_DAYS * DAY or false
+end
+
+function report()
+    local list, t = jobs(), U.abs_tick()
+    follow(list)
+    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0}
+    for _, r in ipairs(list) do
+        if not r.taken then
+            out.waiting = out.waiting + 1
+            if r.what == 'show' then
+                out.show = out.show + 1
+                if not ASKED[r.id] then out.fresh_show = out.fresh_show + 1 end
+            else out.by[r.what] = (out.by[r.what] or 0) + 1 end
+            if young(r.id, t) then out.held = out.held + 1 end
+        end
+    end
+    for k, v in pairs(TALLY) do out[k] = v end
+    if next(out.by) == nil then out.by = nil end          -- (an empty table reaches Python as a list)
+    return out
+end
+
+function carry_first(a)
+    local t, list = U.abs_tick(), {}
+    local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    for _, r in ipairs(jobs()) do
+        local rank = RANK[r.what]
+        if rank and not r.taken and not r.j.flags.suspend then
+            local ok, there = pcall(function()
+                return not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil
+            end)
+            if ok and there then
+                r.rank, r.n, r.young = rank, (ASKED[r.id] or {n = 0}).n, young(r.id, t)
+                table.insert(list, r)
+            end
+        end
+    end
+    if #list == 0 then return {ok = false, rejected = true, error = 'nothing within reach waits to be carried to a location or a display'} end
+    table.sort(list, function(p, q)
+        -- a display's job is the shortest-lived: DF drops an untaken one and makes it again
+        local ps, qs = p.what == 'show' and p.n == 0, q.what == 'show' and q.n == 0
+        if ps ~= qs then return ps end
+        if p.young ~= q.young then return p.young end
+        if p.n ~= q.n then return p.n < q.n end
+        if p.rank ~= q.rank then return p.rank < q.rank end
+        return p.id < q.id
+    end)
+    local take, names = {}, {}
+    for i = 1, math.min(#list, CARRY_MAX) do take[i], names[i] = list[i].j, list[i].what end
+    local r = reqscript('ai-feat-donow').want('stores', take, {whole = true, dry = a.dry_run == true or nil})
+    if not a.dry_run then
+        for i = 1, #take do
+            local e = list[i]
+            if not e.young then ASKED[e.id] = {n = e.n + 1, at = t} end
+            if e.j.flags.do_now then              -- (now: it may be done before the next report)
+                SEEN[e.id] = SEEN[e.id] or {item = e.item, x = e.x, y = e.y, z = e.z}
+                mark(SEEN[e.id])
+            end
+        end
+    end
+    return {ok = true, dry_run = a.dry_run or nil, asked = #take, what = names, first = r.first, waiting = r.waiting, left = #list - #take}
+end
