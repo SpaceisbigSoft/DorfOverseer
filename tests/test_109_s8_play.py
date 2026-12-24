@@ -97,6 +97,20 @@ def _():
     assert "work" not in F.lease_work(s, m, row, 31 * 1200), "not known: nothing said"
 
 
+@test("the ruler's cycle crashing is said, never taken for a fort without a council")
+def _():
+    import ruler_loop as L
+    stage, real = P.Stage(), L.council_due
+    L.council_due = lambda *a: 1 / 0
+    try:
+        stage.run(MADE[0]["path"], {"charter": P.charter_of("DF-AI-A"), "turns": {"founding": 0}})
+        raise AssertionError("the crash was swallowed")
+    except RuntimeError as e:
+        assert "ZeroDivisionError" in str(e), e
+    finally:
+        L.council_due = real
+
+
 @test("news a ruler cares for: the dead, moods, elections; no cheese, no beasts of the pen, no cancelled jobs")
 def _():
     import ruler_facts as F
@@ -148,6 +162,8 @@ def _():
     assert f"(a usable answer) | {n}/{n} | {n - 1}/{n} |" in table, table
     assert f"| planted stalls closed | {stalls}/{stalls} | 0/" in table, table
     assert "scripted chooser | 5/5 | 0/" in table, table
+    owner = (BOX / "scores" / "owner.md").read_text(encoding="utf-8")
+    assert f"| Dead projects given up | {stalls}/{stalls} | 0/" in owner and "no usable answer: c01" in owner, owner
     sheets = "".join(p.read_text(encoding="utf-8") for p in (BOX / "scores" / "judge").rglob("prompt.md"))
     assert "THE CHOICES" in sheets and "modela" not in sheets and "modelb" not in sheets
     assert (BOX / "scores-judge-key.json").is_file()
