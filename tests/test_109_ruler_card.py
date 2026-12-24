@@ -43,10 +43,17 @@ def book(**kw):
 @test("a promise's end in words: kept, not kept, given up and why, the rules' own work never claimed")
 def _():
     w = lambda *a, **kw: C.result_words(row(*a, **kw))  # noqa: E731
-    assert w("met") == "kept" and w("missed") == "not kept: 2 of 8" and w("part", got=5) == "kept in part: 5 of 8"
+    assert w("met") == "kept: 2 prison cells (0 at the start)" and w("missed") == "not kept in time: 2 prison cells, 8 promised (0 at the start)"
+    assert w("part", got=5) == "kept in part: 5 prison cells, 8 promised (0 at the start)"
+    assert w("missed", got=0) == "not kept in time: still 0 prison cells, 8 promised"          # nothing came of it: said so
+    assert w("missed", **{"row": "hall:bedrooms", "from": 12, "to": 0}, got=5) == \
+        "not kept in time: 5 adults without a bedroom, 0 promised (12 at the start)"          # a number that should fall
+    assert w("part", why="the ruler let it go").startswith("the ruler let it go: 2 prison cells") and "off" in w("owner", why="the ruler was away")
+    from ruler_turn import ROW_KINDS
+    assert set(C.UNITS) == set(ROW_KINDS) and set(C.WORK) == set(ROW_KINDS) - {"craft"}
     assert w("met", did=0) == "reached, but the everyday rules did it"
     assert w("stopped", why="drink_low") == "given up: drink runs low" and "danger" in w("danger")
-    assert w("missed", got=None) == "not kept: unknown of 8"
+    assert w("missed", got=None) == "not kept in time: 8 prison cells promised; today's number could not be read"
     import ruler_lease
     assert set(C.STOPS) == set(ruler_lease.STOP_CODES) and set(C.RESULTS) == set(ruler_lease._RESULTS)
     assert C.said({"event": "check"}) is None
@@ -57,9 +64,9 @@ def _():
     d = C.build(book(), "live", 20 * DAY, line="Ring <b>them</b>", lit=True)
     d = json.loads(json.dumps(d))
     page = C.section(d)
-    for x in ("Bell Hall", "(A temple)", "Three asked for it.", "0 now, 1 promised", "40 days left", "stop if:</b> food runs low",
-              "not kept: 2 of 8", "kept</em>", "Long Table", "give room Urist (not done yet)", "craft", "a tower",
-              "in the spotlight", "Ring &lt;b&gt;them"):
+    for x in ("Bell Hall", "(A temple)", "Three asked for it.", "still 0 temples, 1 promised", "40 days left", "stops if:</b> food runs low",
+              "not kept in time: 2 prison cells, 8 promised", "kept: 2 prison cells", "Long Table", "give room Urist (not done yet)", "crafts and trade goods", "a tower",
+              "with a council each season", "Ring &lt;b&gt;them"):
         assert x in page, (x, page)
     d["now"]["waits"] = True
     assert "waits until the danger is over" in C.section(d)
@@ -75,7 +82,7 @@ def _():
     now = time.time()
     f = {**W._BLANK, "letter": "A", "state": "running", "tick": 5, "vitals": {"people": 9}, "word": now, "fort": "T"}
     plain = W.render([f, {**f, "letter": "B"}], None, now)
-    assert "Overseer" not in plain and "span 8" not in plain and "ruler" not in plain
+    assert "The ruler" not in plain and "span 8" not in plain and "ruler" not in plain
     page = W.render([{**f, "ruler": C.build(book(), "live", 0)}, {**f, "letter": "B"}, {**W._BLANK, "letter": "C"}], None, now)
     assert page.count('<section class="ruler">') == 2 and "Bell Hall" in page and "span 8" in page and "span 7" not in page
 
@@ -117,7 +124,7 @@ def _():
             (fort.parent.parent / "calm.json").write_text(json.dumps({"cycle_at": now, "status_at": now, "in_fort": True}))
             r = D.FortReader("C", fort.parents[2])
             page = W.render([r.read(now)], None, now)
-            assert "the free chooser rules" in page and "Last promise" in page, page[-3000:]
+            assert "the free chooser rules" in page and "last promise" in page, page[-3000:]
             (fort.parent.parent / "calm.json").write_text(json.dumps({"cycle_at": now + 5000, "in_fort": True}))
             assert r.read(now + 5000)["ruler"] is None        # switched off since: no card
         finally:

@@ -537,3 +537,10 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Engraving orders.** Journal `engrave_project`: `engraved` near the level's `engrave_total` (was 0 in 34 of 53); `step` `smooth` means dropped marks put back.
 - **Record**: whether `value` agrees with the room's own screen; whether `smoothing.good` stays under the cap while stores and corridors wait.
 - **A kiln without a slot.** Journal rule `kiln`, action `shop_in_hall`: `placed[]` with its tile; then a Kiln in `buildings.furnaces`. Look at the spot: in an empty room, no doorway or walkway shut. `halls.no_shop_room`: every workshop hall is full.
+
+## 0.109.2: the ruler's first live fort
+- **The answers.** `forts/<fort>/ruler-log.jsonl`: `answer` rows with `tokens` (planned: founding about 12,000, a council about 4,000) and `problems` (want few); any `no_answer` with its `why`. A real answer's cost has never been measured: only guessed from the length of the text.
+- **The opus founding.** The ruler asks opus with thinking off; that has never been tried on the subscription. If `why` is "the model was refused", the next try goes to the council's model.
+- **The work.** `ruler.json` `now.work` on the Fort Watch card: "told to begin N days ago, no site seen yet" for more than 14 days means its building place gives nothing.
+- **The pace.** The fort's own digs beside the ruler's (`projects.open[]` with and without `ruler`): not yet seen in a game.
+- **Record**: every promise with its result, whether the owner could tell from the card what was chosen, why, and what came of it.

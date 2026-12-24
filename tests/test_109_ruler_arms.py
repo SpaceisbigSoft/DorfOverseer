@@ -156,7 +156,7 @@ def _():
     assert sum(d["seen"] is not None for d in w.book["decrees"]) >= 2, w.book["decrees"]
     assert len(w.what("opened")) - len(w.what("closed")) in (0, 1)
     said = [e["t"] for e in w.memory.chronicle["entries"] if e["t"].startswith("The ruler")]
-    assert any(": kept" in t for t in said) and any("not kept: 0 of 2" in t for t in said), said
+    assert any(": kept" in t for t in said) and any("not kept in time: still 0 prison cells, 2 promised" in t for t in said), said
 
 
 @test("the free chooser lets a dead lease go by itself, in the middle of its time")

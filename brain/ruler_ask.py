@@ -66,6 +66,8 @@ def purse_cfg(cfg) -> dict:
     import tokens
     from dfhack import read_config
     cap = tokens.pc_cap_from(read_config()) or tokens.PC_CAP_DEFAULT
+    panel = cfg.get("ruler_panel_cap")     # the cap on the panel's AI & tokens tab: the smaller one holds, as for the reviews
+    cap = min(cap, panel) if type(panel) is int and panel > 0 else cap
     day = tokens.pc_today(date.today())
     forts = day.get("forts") if isinstance(day.get("forts"), dict) else {}
     own = sum(v for k, v in forts.items() if str(k).startswith(MARK) and type(v) is int)
@@ -120,10 +122,14 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
     if cfg.get("ruler_on", True) is not True or cfg.get("ruler_mode") not in ("live", "frozen") \
             or (cfg["ruler_mode"] == "frozen" and job.kind != "founding"):
         return {"denied": "the ruler is switched off"}
+    from dfhack import read_config
+    theirs = read_config()                 # "off" written there since the start stops the calls at once; the rest at the next start
+    if theirs.get("ruler_on", True) is not True or theirs.get("ruler_mode", "live") not in ("live", "frozen"):
+        return {"denied": "the ruler is switched off"}
     where, who = folder(cfg), label()
     got = ruler_purse.ask(where, who, job.kind, estimate, time.time(), purse_cfg(cfg))
     if not got["ok"]:
-        return {"denied": got["why"]}
+        return {"denied": got["why"], "day": ruler_purse.today(where, time.time())}
     if job._stop.is_set():
         ruler_purse.release(where, got["ticket"])
         return {"denied": "stopped"}
@@ -149,7 +155,7 @@ def _call(job, front, message, model, estimate, cfg) -> dict:
     import tokens
     used = r.get("used")
     tokens.pc_add_today(date.today(), used if type(used) is int and used > 0 else int(estimate), MARK + who)
-    return r
+    return {**r, "day": ruler_purse.today(where, time.time())}
 
 
 # --- the spotlight and the sister forts ---------------------------------------------------

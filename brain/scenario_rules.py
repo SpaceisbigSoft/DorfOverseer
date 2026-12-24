@@ -23,6 +23,8 @@ DAY = 1200
 MAD = ("Melancholy", "Raving", "Berserk")
 NEGLECT = ("HUNGER", "THIRST", "INFECTION")      # df.death_type
 
+from util import as_dict as _d
+
 SCENARIOS: dict[str, dict] = {
     "grow": {
         "about": "nothing staged for 120 days: nobody dead of hunger, thirst or neglect, no error, 2 drinks and 2 meals "
@@ -60,10 +62,6 @@ SCENARIOS: dict[str, dict] = {
                  "rule": {"kind": "threat", "alarm_days": 1, "sealed_ok": True, "where": "outside", "reopen_days": 4,
                           "deaths_max": 2}}},
 }
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
 
 
 def _list(v) -> list:

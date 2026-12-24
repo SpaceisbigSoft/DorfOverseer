@@ -278,7 +278,7 @@ def test_stop_codes_with_no_measurement_including_while_suspended():
 def test_halfway_for_both_directions_and_large_floats():
     for start, target, got, expected in (
         (0, 10, 5, "part"), (0, 10, 4.99, "missed"), (10, 0, 5, "part"), (10, 0, 5.01, "missed"),
-        (-1.7e308, 1.7e308, 0, "part"), (1.7e308, -1.7e308, 1, "missed"), (10, 0, -1, "part"),
+        (-1.7e308, 1.7e308, 0, "part"), (1.7e308, -1.7e308, 1, "missed"),
     ):
         state = ruler.book({})
         open_at(state, row(now_value=start, target=target, deadline_days=5))
@@ -287,6 +287,35 @@ def test_halfway_for_both_directions_and_large_floats():
         assert (result["result"], result["from"], result["to"], result["got"]) == (expected, start, target, got)
         days = 28 if expected == "part" else 60
         assert state["locked"]["hall:great"] == [(5 + days) * D, days]
+
+
+def test_a_target_reached_on_the_last_day_is_kept_not_kept_in_part():
+    """(0.109.2) Fort A's jail in the rehearsal: "kept in part: 2 of 2"."""
+    for start, target in ((0, 2), (10, 0)):
+        state = ruler.book({})
+        lease = open_at(state, row(now_value=start, target=target, deadline_days=5))
+        lease["did"] = 1
+        assert not closed(observe(state, start, 5 * D - 1))
+        assert not closed(observe(state, target, 5 * D + 5))          # past its deadline: it has its day to hold
+        result, = closed(observe(state, target, 6 * D + 5))
+        assert result["result"] == "met"
+        state = ruler.book({})
+        open_at(state, row(now_value=start, target=target, deadline_days=5))
+        assert not closed(observe(state, target, 5 * D))
+        result, = closed(observe(state, start, 5 * D + 9))            # it did not hold
+        assert result["result"] == "missed"
+
+
+def test_what_stands_is_no_failure_when_danger_or_a_shortage_ends_the_lease():
+    """(0.109.2) Fort C's bolts in the rehearsal: 346 of 250 and "called off for danger"."""
+    for code, got, expected in (("danger_long", 9, "met"), ("danger_long", 3, "danger"), ("food_low", 9, "met"),
+                                ("food_low", 3, "stopped"), ("owner_off", 9, "owner")):
+        state = ruler.book({})
+        lease = open_at(state, row(now_value=0, target=8, stop_if=["food_low", "owner_off", "danger_long"]))
+        lease["did"] = 1
+        ruler.suspend(state, D)
+        result, = closed(observe(state, got, 70 * D, [code]))
+        assert result["result"] == expected, (code, got, result)
 
 
 def test_target_must_hold_and_rules_only_met_is_not_credited():

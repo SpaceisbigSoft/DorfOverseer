@@ -31,7 +31,10 @@ _QUEUE = _SCRIPT.parents[1] / "logs" / "ruler-queue"
 _DEFAULT_TIMEOUT = 180
 _MAX_WIRE = 1024 * 1024
 _TICKET = re.compile(r"[0-9a-f]{32}")
-_CREDENTIALS = {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "AUTH_TOKEN"}
+# What could turn a call into a paid one: a key, or another door than the claude.ai sign-in (a cloud's own billing, a
+# gateway). A name that begins so never reaches the child; the sign-in itself (CLAUDE_CODE_OAUTH_TOKEN) stays.
+_PAID_NAMES = ("ANTHROPIC_", "CLAUDE_CODE_USE_", "CLAUDE_CODE_API_", "CLAUDE_GATEWAY_", "AWS_BEARER_TOKEN_")
+PAID_KEY = "signed in with a paid API key"          # backends.PaidSignIn, in the queue's words
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 _LOCK = threading.Lock()
 _RESULTS: OrderedDict[str, dict] = OrderedDict()
@@ -140,8 +143,12 @@ def orphans(dir) -> None:
         return
 
 
+def paid_name(key: str) -> bool:
+    return key.upper() == "AUTH_TOKEN" or key.upper().startswith(_PAID_NAMES)
+
+
 def _env() -> dict:
-    return {key: value for key, value in os.environ.copy().items() if key.upper() not in _CREDENTIALS}
+    return {key: value for key, value in os.environ.copy().items() if not paid_name(key)}
 
 
 def _pack(value: dict) -> bytes:
@@ -437,16 +444,34 @@ def _subscription(request: dict) -> dict:
     except backends.BackendUnavailable:
         return _error("backend unavailable")
     except Exception as exc:
+        if getattr(exc, "paid_key", False) is True:
+            return _error(PAID_KEY)
         if getattr(exc, "overage", False) is True:
             return _error("overage", limit=True)
         if backends.is_rate_limit(exc):
             return _error("rate limit", limit=True)
-        return _error("backend failed")
+        return _error(_kind_of(exc))
+
+
+def _kind_of(exc) -> str:
+    """The failure in words of our own: what the service said may hold a credential or the prompt."""
+    try:
+        text = str(exc).lower()
+    except Exception:  # noqa: BLE001
+        text = ""
+    if type(exc).__name__ == "TimeoutError":
+        return "timeout"
+    for words, told in ((("log in", "login", "logged in", "authenticat", "oauth", "401"), "not signed in"),
+                        (("overloaded", "529", "503"), "the service is overloaded"),
+                        (("model",), "the model was refused")):
+        if any(word in text for word in words):
+            return told
+    return "backend failed"
 
 
 def _child(request: Path) -> int:
     for key in tuple(os.environ):
-        if key.upper() in _CREDENTIALS:
+        if paid_name(key):
             os.environ.pop(key, None)
     try:
         with request.open("rb") as stream:
