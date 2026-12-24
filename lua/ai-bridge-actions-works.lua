@@ -51,7 +51,7 @@ end
 function act_assign_weapons(a)
     local n = int_in(a.limit or 10, 1, 50)
     if not n then return reject('assign_weapons: limit 1-50') end
-    return reqscript('ai-military').assign_weapons(a.dry_run == true, n)
+    return reqscript('ai-military').assign_weapons(a.dry_run == true, n, a.away == true)
 end
 
 -- (0.104.77) A chair beside each lone chair in a tavern zone (lua/ai-builder.lua pair_chairs).

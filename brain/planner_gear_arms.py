@@ -24,6 +24,7 @@ from __future__ import annotations
 from digest import _d, _l
 from planner_core import (GEAR_METALS, GEAR_WEAPONS, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _has_shop, abs_tick,
                           is_ranged, player_rules, queued)
+from planner_gear_away import places_away
 from planner_gear_state import gear_mem, on
 
 __all__ = ["arms_truth", "spare_release", "arms_orders", "draft_pace", "book_release", "readiness", "KINDS", "PAIRS"]
@@ -196,6 +197,11 @@ def arms_truth(s: dict, memory, cfg: dict, rules_: dict, traits: dict, citizens:
                 need = min(need, metal_n)
             free = int(spare.get(kind) or 0)
         given = min(given, need)
+        if kind == "weapons":                         # (0.109) given, but nobody can walk to it: no weapon
+            away, near = places_away(s, memory, cfg, traits)
+            away = min(away, max(0, given - held))
+            if away:                                  # (the spare ones out there are no spares for them either)
+                free, given = min(free, need - given + near), given - away
         order = queued(s, {recipe})
         empty = need - given
         over = 0

@@ -579,7 +579,86 @@ function kept_axe_ids(work, una)
     return out
 end
 
-function assign_weapons(dry_run, limit)
+-- (0.109) The weapons given on this entry, when the soldier has none of them and can walk to none
+-- (goblins, 23 Dec: the axe and the sword on the grass outside, the gate shut, "given" for ten days);
+-- nil where he can, one is in somebody's hands, or anything can't be read
+local function given_away(spec, u)
+    local ok, out = pcall(function()
+        if #spec.assigned == 0 then return nil end
+        local ux, uy, uz = dfhack.units.getPosition(u)
+        if not ux then return nil end
+        local upos = xyz2pos(ux, uy, uz)
+        if dfhack.maps.getWalkableGroup(upos) == 0 then return nil end      -- (falling, in a wall: says nothing)
+        local ids = {}
+        for _, id in ipairs(spec.assigned) do
+            local it = df.item.find(id)
+            if not it or dfhack.items.getHolderUnit(it) then return nil end
+            local x, y, z = dfhack.items.getPosition(it)
+            if not x or dfhack.maps.canWalkBetween(upos, xyz2pos(x, y, z)) then return nil end
+            table.insert(ids, id)
+        end
+        return ids
+    end)
+    return ok and out or nil
+end
+
+local function away_specs(pos, u)
+    local out = {}
+    pcall(function()
+        for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+            local ids = spec.item_type == df.item_type.WEAPON and given_away(spec, u)
+            if ids then table.insert(out, {spec = spec, ids = ids}) end
+        end
+    end)
+    return out
+end
+
+-- can he walk to a forge (what is made there is in his reach; one shut out comes home first)
+local function at_a_forge(u)
+    local ok, yes = pcall(function()
+        local upos = xyz2pos(dfhack.units.getPosition(u))
+        for _, b in ipairs(df.global.world.buildings.all) do
+            if b:getType() == df.building_type.Workshop and (b.type == df.workshop_type.MetalsmithsForge
+                    or b.type == df.workshop_type.MagmaForge) then
+                for x = b.x1, b.x2 do
+                    for y = b.y1, b.y2 do
+                        if dfhack.maps.canWalkBetween(upos, xyz2pos(x, y, b.z)) then return true end
+                    end
+                end
+            end
+        end
+        return false
+    end)
+    return ok and yes == true
+end
+
+-- {n = entries whose weapon lies out of its soldier's reach, forge = of soldiers who can walk to a forge,
+-- fillable = those a free weapon in reach fits}, or nil for none (melee: a crossbow has its own rules)
+function weapons_away()
+    local fort, n, forge = U.fort_entity(), 0, 0
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = df.squad.find(sid)
+        for _, pos in ipairs(sq and sq.positions or {}) do
+            local hf = pos.occupant ~= -1 and df.historical_figure.find(pos.occupant)
+            local u = hf and df.unit.find(hf.unit_id)
+            local far = 0
+            for _, a in ipairs(u and away_specs(pos, u) or {}) do
+                local okr, r = pcall(function() return weapon_is_ranged(weapon_def(df.item.find(a.ids[1]))) end)
+                if not (okr and r) then far = far + 1 end
+            end
+            if far > 0 then
+                n = n + far
+                if at_a_forge(u) then forge = forge + far end
+            end
+        end
+    end
+    if n == 0 then return nil end
+    local okf, r = pcall(assign_weapons, true, 50, true)
+    return {n = n, forge = forge, fillable = okf and r and r.swapped or 0}
+end
+
+-- away: a free weapon in reach also takes the place of a given one the soldier cannot walk to
+function assign_weapons(dry_run, limit, away)
     local eq = equipment_lists()
     if not eq then return {ok = false, rejected = true, error = "this DF keeps its equipment lists elsewhere"} end
     local fort = U.fort_entity()
@@ -602,7 +681,7 @@ function assign_weapons(dry_run, limit)
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
-    local done, out = 0, {}
+    local done, swapped, out = 0, 0, {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
         for pi, pos in ipairs(sq and sq.positions or {}) do
@@ -612,7 +691,11 @@ function assign_weapons(dry_run, limit)
                 local u = hf and df.unit.find(hf.unit_id)
                 local ux, uy, uz
                 if u then ux, uy, uz = dfhack.units.getPosition(u) end
-                for _, spec in ipairs(u and ux and weapon_specs_empty(pos) or {}) do
+                local rows = {}
+                for _, spec in ipairs(u and ux and weapon_specs_empty(pos) or {}) do table.insert(rows, {spec = spec}) end
+                for _, a in ipairs(away and u and ux and away_specs(pos, u) or {}) do table.insert(rows, a) end
+                for _, row in ipairs(rows) do
+                    local spec = row.spec
                     if done >= limit then break end
                     local upos, best, bd = xyz2pos(ux, uy, uz), nil, nil
                     for i, c in ipairs(pool) do
@@ -625,7 +708,15 @@ function assign_weapons(dry_run, limit)
                     end
                     if best then
                         local c = table.remove(pool, best)
+                        if row.ids then swapped = swapped + 1 end
                         if not dry_run then
+                            for _, id in ipairs(row.ids or {}) do       -- the far one is free again
+                                vec_remove(spec.assigned, id)
+                                vec_remove(pos.equipment.assigned_items, id)
+                                vec_remove(eq.items_assigned.WEAPON, id)
+                                vec_add(eq.items_unassigned.WEAPON, id)
+                                AW_LEDGER[id] = nil
+                            end
                             spec.assigned:insert('#', c.it.id)
                             vec_add(pos.equipment.assigned_items, c.it.id)
                             vec_remove(eq.items_unassigned.WEAPON, c.it.id)
@@ -643,7 +734,7 @@ function assign_weapons(dry_run, limit)
             end
         end
     end
-    if dry_run then return {ok = true, dry_run = true, would_assign = done, items = out} end
+    if dry_run then return {ok = true, dry_run = true, would_assign = done, swapped = swapped, items = out} end
     local specs
     if ledger and ledger.booked > ledger.kept then specs = spec_dump() end
     if done == 0 and colours == 0 then
@@ -652,7 +743,7 @@ function assign_weapons(dry_run, limit)
         return {ok = false, rejected = true, left = #pool, ledger = ledger, specs = specs,
                 error = 'no free weapon fits the empty weapon places'}
     end
-    return {ok = true, assigned = done, items = out, left = #pool, ledger = ledger, specs = specs,
+    return {ok = true, assigned = done, swapped = swapped > 0 and swapped or nil, items = out, left = #pool, ledger = ledger, specs = specs,
             colours_fixed = colours > 0 and colours or nil}
 end
 
@@ -888,6 +979,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
             out.weapon_gaps_fillable = (r and r.would_assign) or 0
         end)
     end
+    pcall(function() out.weapons_away = weapons_away() end)      -- (0.109)
     -- (0.105.0) why each empty entry stays empty, the shields, the quivers
     pcall(army_gear, out)
     return out
