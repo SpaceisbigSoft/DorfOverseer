@@ -1025,6 +1025,7 @@ end
 function note_report(G)
     pcall(resume)
     pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109; it stops by itself with no squad called in)
+    pcall(function() G.fell_watch() end)
     -- a look that was lost (the game gave no timer): taken up again
     if ST.pulse then timer('pulse', PULSE_LOOK, function() pulse_look() end) end
     if next(ST.split) ~= nil then timer('split', SPLIT_LOOK, function() split_look() end) end
@@ -1118,8 +1119,6 @@ end
 
 -- The tree under a citizen marked for felling (a woodcutter outside must do
 -- it, and the dwarf in it falls with it: only for one out for days, no enemy near).
-FELL_ENEMY = 30
-FELL_LONG = 1200         -- (0.109.1) stuck this long, only an enemy within FELL_ENEMY stops it: farther off no great danger does
 function fell_tree(a)
     local G = gates()
     local id = math.tointeger(tonumber(a.unit_id))
@@ -1143,12 +1142,8 @@ function fell_tree(a)
     end
     local vis, why = read_dangers()
     if not vis then return {ok = false, rejected = true, waiting = true, error = why .. ': no tree is marked now'} end
-    for _, d in ipairs(vis) do
-        local dd = math.max(math.abs(d.pos.x - u.pos.x), math.abs(d.pos.y - u.pos.y))
-        if not d.sealed and (dd <= FELL_ENEMY or (d.great and stuck < FELL_LONG)) then
-            return {ok = false, rejected = true, waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)}
-        end
-    end
+    local dd = G.fell_danger(vis, u.pos, stuck)
+    if dd then return {ok = false, rejected = true, waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)} end
     local hold = p.beside or u.pos
     local okp, plant = pcall(dfhack.maps.getPlantAtTile, hold.x, hold.y, hold.z)
     if not okp or not plant then return {ok = false, rejected = true, error = 'the tree could not be found'} end
@@ -1158,7 +1153,11 @@ function fell_tree(a)
     local okk, can = pcall(dfhack.designations.canMarkPlant, plant)
     if okk and can == false then return {ok = false, rejected = true, tree = at, error = 'that tree cannot be marked for felling'} end
     if a.dry_run == true then return {ok = true, dry_run = true, tree = at, up = p.up} end
+    if not G.fell_book({x = at.x, y = at.y, z = at.z, unit = id, tick = now(), stuck = stuck}) then
+        return {ok = false, rejected = true, waiting = true, error = 'the mark could not be kept in the save: not made'}
+    end
     local okf, done = pcall(dfhack.designations.markPlant, plant)
+    pcall(G.fell_watch)
     if not okf or done == false then return {ok = false, error = 'the game would not mark the tree', tree = at} end
     count('trees')
     log('tree', ('the tree at %d,%d,%d is marked for felling: %s is up in it'):format(at.x, at.y, at.z, names_of({id})), {unit_id = id})
@@ -1223,6 +1222,7 @@ FEATURE = {
     pulse = {},
     on_load = function()
         resume()      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
+        pcall(function() gates().fell_watch() end)
         pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109.1) an order of before the save: watched again without a report
     end,
     on_unload = unload,

@@ -104,12 +104,22 @@ def tree_rule(s, ctx, proposals, notes) -> None:
     reach = _d(oth).get("threats_that_can_reach_dwarves")
     # (0.109.1) an enemy known to be over FELL_ENEMY tiles from the tree doesn't leave them there to die
     # (one that can walk in, or the watcher armed, held it however far)
-    far = [r for r in rows if isinstance(r.get("danger_near"), int) and r["danger_near"] > FELL_ENEMY]
+    # danger_sealed: every danger in sight is shut in the caverns
+    far = [r for r in rows if (r["danger_near"] > FELL_ENEMY if isinstance(r.get("danger_near"), int)
+                               else reach == 0 and r.get("danger_sealed") is True)]
     if not isinstance(reach, int) or ((reach > 0 or ent.get("armed")) and not far):
         notes.append(f"{len(rows)} citizen(s) up a tree: it is felled once no enemy is about (a woodcutter must go out to it)")
         return
     if reach > 0 or ent.get("armed"):
         rows = far
+    # a mark the game took back for a danger: no try of the cutters', asked again half a day on
+    back = {str(b["unit_id"]): b["tick"] for b in _l(watch_section(s).get("log")) if isinstance(b, dict)
+            and b.get("kind") == "tree_back" and isinstance(b.get("tick"), int) and b.get("unit_id") is not None}
+    for k, t in back.items():
+        rec = _d(asked.get(k))
+        if isinstance(rec.get("tick"), int) and t >= rec["tick"]:
+            n = int(rec.get("n") or 0) - 1
+            asked[k] = {"n": max(0, n), "back": t}
     for r in sorted(rows, key=lambda r: -int(r.get("out_ticks") or 0)):
         rec = _d(asked.get(str(r["id"])))
         name = r.get("name") or "a dwarf"
@@ -119,6 +129,8 @@ def tree_rule(s, ctx, proposals, notes) -> None:
                               "woodcutter who can get out are needed")
             continue
         t = rec.get("tick")
+        if isinstance(rec.get("back"), int) and 0 <= ctx.now - rec["back"] < DAY // 2:
+            continue
         if isinstance(t, int) and 0 <= ctx.now - t < TREE_RETRY_DAYS * DAY:
             continue
         up = _d(r.get("perch")).get("up")
