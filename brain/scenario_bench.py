@@ -19,6 +19,8 @@ a marked copy of a save and writes a verdict.
         minutes: it is told as skipped, and a shorter one after it may still fit
     python brain\scenario_bench.py firsts --slot-dir ... --game-dir ... --save "autosave 3" --out-dir ...
         the built features never seen working in a game (brain/scenario_firsts.py; not in `all`)
+    python brain\scenario_bench.py batch --scenarios own_order do_now irritation birds leash --slot-dir ... --game-dir ... --save (a grown fort's) --out-dir ...
+        five open questions, three of them without the overseer (brain/scenario_orders.py; not in `all`)
     python brain\scenario_bench.py compare "D:\old\1-grow.json" "D:\new\1-grow.json" [--out "D:\results\compare.json"]
         two results' numbers side by side (two versions on the same save)
         with ruler_off.json and ruler_scripted.json (or ruler_live.json): the pair, and what was lost with the ruler
@@ -75,6 +77,7 @@ THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
 import scenario_firsts  # noqa: E402
+import scenario_orders  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
 import scenario_slot  # noqa: E402
@@ -428,7 +431,12 @@ class Slot:
     def first_bundle(self) -> dict:
         return scenario_firsts.bundle(self.rundir, SCENARIOS[self.scenario]["rule"]["feature"], self.journal())
 
+    solo = False                                 # (0.109.1) this run has no overseer: nothing to be alive
+
     def start_ai(self) -> None:
+        self.solo = SCENARIOS[self.scenario].get("solo") is True
+        if self.solo:
+            return
         self.ruler_settings()
         scenario_firsts.write_settings(self.rundir, self.scenario)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -440,9 +448,10 @@ class Slot:
                                        creationflags=flags, start_new_session=os.name != "nt")
 
     def ai_alive(self) -> bool:
-        return self.keeper is not None and self.keeper.poll() is None
+        return self.solo or self.keeper is not None and self.keeper.poll() is None
 
     def stop_ai(self) -> None:
+        self.solo = False
         if self.keeper is None:
             return
         if self.ai_alive():
@@ -570,7 +579,7 @@ class Play:
         start = self.clock()
         while True:
             f = self.facts()
-            if f and self.slot.cycles() > 0:
+            if f and (self.sc.get("solo") or self.slot.cycles() > 0):
                 return f
             if self.clock() - start > FIRST_CYCLE_S:
                 raise Void(f"the overseer made no cycle in {FIRST_CYCLE_S} s")
@@ -789,6 +798,7 @@ class Play:
                     out["first"] = {"feature": self.sc["rule"]["feature"], "bundle": s.first_bundle()}
                 except Exception as e:  # noqa: BLE001
                     out.setdefault("trouble", []).append(f"the evidence bundle: {type(e).__name__}: {e}")
+            scenario_orders.tell(out, tr)
             if self.after:
                 out["deaths_after"] = self.after
             if tr.more.hunt:
@@ -1006,7 +1016,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not scenario_firsts.grouped(n)]                 # (they need saves of their own: `firsts`)
+                     and not scenario_firsts.grouped(n) and not scenario_orders.grouped(n)]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
