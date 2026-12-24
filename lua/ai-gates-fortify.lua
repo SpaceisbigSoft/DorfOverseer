@@ -22,7 +22,7 @@ local key, unkey, STAIR_UP, T, interior, moves, inside_or_courtyard, seals, ORTH
 -- drawbridge across it (a lowered bridge is floor to a wagon), never doors;
 -- sealed: walls only, no door: a cavern opening walled for good (plan_sealed)
 GAP = {plain = 2, narrow = 1, fortified = 1, gatehouse = 1, grand = 2, drawbridge = 2, wagon = 3,
-       sealed = 0, shut_way = 0}
+       sealed = 0}
 
 ---------------------------------------------------------------------------
 -- (R1 g1) A gate never cuts the fort in two. F (15 Nov, 0.105.55): a gate
@@ -719,7 +719,10 @@ function plan_shut_way(e, starts)
                 and not (GATES.closed and GATES.closed[o.id]) then other = true end
     end
     if not other then return nil, 'no other way to the surface is open: the second way stays' end
-    local plan, why = plan_gate(e, 'shut_way', starts, {})
+    e.shutting = true            -- (plan_gate: the gate's own lines, walls and no door)
+    local okp, plan, why = pcall(plan_gate, e, 'sealed', starts, {})
+    e.shutting = nil
+    if not okp then return nil, 'the wall could not be planned: ' .. tostring(plan):sub(1, 120) end
     if not plan then
         local okc, cut = pcall(plan_cut, e, starts)
         if okc and cut then
@@ -759,7 +762,7 @@ function plan_sealed(e, starts)
 end
 
 function plan_gate(e, style, starts, doors_present)
-    if style == 'sealed' then return plan_sealed(e, starts) end         -- (0.105.30)
+    if style == 'sealed' and not e.shutting then return plan_sealed(e, starts) end         -- (0.105.30)
     doors_present = doors_present or {}
     -- (13c) the fort's size before any wall, flooded once for every line tried
     -- here (each plan_line flooded it again: up to 8 floods of the fort a plan)
