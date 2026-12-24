@@ -31,6 +31,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `lua/ai-threats.lua`, `brain/planner_threats.py` | (0.105.0) Fire guard, prisoners, thieves, undead, werebeast cells, cavern seals, surface beasts, the wounded |
 | `lua/ai-diplomacy.lua`, `brain/planner_world.py`, `probe_meeting.py` | (0.105.0) Meetings answered, the world report, exports, tribute, the Messenger and Make contact |
 | `brain/planner_contact.py` | (r10 p3) How much contact: initial contact for every fort (the contact book in `memory.world_seen.contacts`), then further contact by character and situation |
+| `lua/ai-waterworks-mist.lua`, `lua/ai-watersim.lua`, `brain/planner_mist.py`, `tools/water_bed.py` | (0.109) The mist work (off by default), the water simulator that tries it, and its test bed; docs/study-water.md |
 | `lua/ai-waterworks.lua`, `brain/planner_water.py` | (0.105.0) Moat, magma workshops, irrigation, pumps (staged, with flood-path dry runs) |
 | `brain/planner_army.py`, `pin.py`, `scenario_mark.py` | (0.105.0) Gear gaps, quivers, bolts, shelter, the vertical cut; the keeper's pin; test-copy marks |
 | (item2) `brain/planner_bolts.py` | the crossbow squad's bolts orders: one open at a time, sized to the gap; a stalled or held recipe gives way to another material |

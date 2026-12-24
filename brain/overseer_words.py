@@ -410,7 +410,7 @@ def short(a: dict) -> str:
     if t == "water_work":        # (0.105.0)
         what = {"moat": "the moat", "pump": "the pump stack", "irrigation": "the muddied farm level",
                 "magma": f"the {a.get('shop') or 'magma workshop'}",
-                "power": "the pump stack's power"}.get(a.get("kind"), "a water work")   # (0.105.37 E3)
+                "power": "the pump stack's power", "mist": "the mist work"}.get(a.get("kind"), "a water work")   # (0.105.37 E3)
         if a.get("kind") == "power" and a.get("shut"):
             return "switch off the pump stack's power"
         if a.get("shut"):

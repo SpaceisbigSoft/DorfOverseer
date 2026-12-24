@@ -385,6 +385,7 @@ ARGS: dict[str, Builder] = {
     "sand_zone": lambda f: {},
     "water_work": lambda f: [{"kind": "moat", **_far(f)}, {"kind": "pump", **_far(f)}, {"kind": "irrigation", **_far(f)},
                              {"kind": "power", "source": "windmill", **_far(f)},
+                             {"kind": "mist", "forms": ["basin", "fall"], "size": 2, "seed": 7},
                              {"kind": "magma", "shop": "Smelter", "shut": True, "why": "spilt magma near it"}],
     "set_farm_crops": lambda f: [{"drink": True}, {"thread": True, "drink": False}, {"variety": True, "drink": False}],
     "kitchen_brewables": lambda f: {"ban": True},
