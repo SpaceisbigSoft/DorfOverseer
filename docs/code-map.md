@@ -73,6 +73,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.106 benches) `f_benches`, `brain/planner_capacity.py` | workshops by need: waiting work against places |
 | (0.106 upkeep) `f_upkeep`, `brain/planner_upkeep.py` | upkeep in its own slots; "done, nothing changed" remembered |
 | (0.107.3) `brain/planner_slot_order.py` | survival and defence steps get the cycle's slots before the fort's other work; settings that cost nothing use none and go in one call (`upkeep_first_on`) |
+| (0.109) `brain/planner_calm_slots.py` | a calm fort's own slots for the steps the limit held longest, with a job-flood brake (`upkeep_calm_on`) |
 | (0.106 trade) `f_trade`, `ai-feat-trade.lua`, `brain/planner_trade_terms.py`, `planner_migrant_calls.py` | trades that close, what is bought and sold; a migrant wave called after the caravan has gone home |
 | (0.106 scenario) `f_scenario`, `ai-feat-scenario.lua`, `brain/scenario_bench.py`, `scenario_clean.py` (0.106.2, the runs' copies listed or deleted), `scenario_defs.py`, `scenario_fake.py`, `scenario_stats.py`; (0.107.1) `scenario_rules.py` (grow, thirst, berserk, raid20, caravan, two), `scenario_health.py` (a run in numbers, `compare`), `scenario_times.py` (real minutes) | staged dangers on MARKED COPIES of a save only, judged; verdicts over repeated runs |
 | (0.106) `brain/death_ledger.py`, `run_evidence.py`, `tools/replay_states.py` | one class per death from the journals; whether a run's evidence is whole; the replay gate (`--base <tree> --new <tree> --brief`) before every merge |
