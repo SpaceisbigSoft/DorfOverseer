@@ -177,7 +177,7 @@ def ceiling(memory, traits: dict | None) -> int | None:
     None (no limit). The plan's own ceiling when it was drawn with one.
     (0.105.29) The Hermit hold's `hidden_hold` custom too (the plan draw
     keeps `underground_only` only)."""
-    if not (underground_only(traits) or customs.has(traits, "hidden_hold")):
+    if not (underground_only(traits) or customs.keeps_under(traits)):     # (dev109) or the ruler's taboo
         return None
     p = _peek(memory) if memory is not None else {}
     if isinstance(p.get("ceiling"), int):
@@ -245,6 +245,7 @@ def draw(state: dict, memory, site: dict, traits: dict, profile: dict) -> dict |
     isn't known well enough yet (no stair found)."""
     def whole(v):
         return isinstance(v, int) and not isinstance(v, bool)
+    traits = design.spaced(traits, getattr(memory, "culture", None))      # (dev109) the ruler's charter
     stairs = [s for s in _l(site.get("stairs")) if isinstance(s, dict)
               and all(whole(s.get(k)) for k in ("x", "y", "elev_top", "elev_bottom"))]
     sv = _d((memory.atlas or {}).get("survey"))
@@ -563,6 +564,7 @@ def hint(memory, kind: str, slot: str | None = None, traits: dict | None = None,
     fort's customs (customs.py) bend it first, the earned quirks after:
     action (the start_project, for its shops) and citizens (the fort's
     count) feed them; `out["customs"]` lists those applied (absent: none)."""
+    traits = design.spaced(traits, getattr(memory, "culture", None))      # (dev109) the ruler's charter
     p = _peek(memory)
     d = _district(memory, kind, slot)
     if not d or kind == "farms":

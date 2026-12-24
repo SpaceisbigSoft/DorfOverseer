@@ -31,6 +31,7 @@ FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
     'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years',
+    'naming',
 }
 
 -- kept across commands (DFHack keeps a script's globals):

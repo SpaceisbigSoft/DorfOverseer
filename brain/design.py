@@ -329,7 +329,47 @@ def current(history) -> dict | None:
     if d.get("mode") not in ("guided", "architect"):
         return None
     lang = d.get("lang")
-    return lang if isinstance(lang, dict) and lang else None
+    if not (isinstance(lang, dict) and lang):
+        return None
+    look = _charter(history).get("look")
+    return _overlay(lang, look) if isinstance(look, dict) and look else lang
+
+
+# (dev109) The ruler's charter (ruler_charter.apply keeps it in memory.culture["charter"]) over the
+# language the rules or the AI wrote: laid on when it is read, so taking the charter back leaves nothing.
+
+def _charter(history) -> dict:
+    c = history.get("charter") if isinstance(history, dict) else None
+    return c if isinstance(c, dict) else {}
+
+
+def _overlay(lang: dict, look: dict) -> dict:
+    out = dict(lang)
+    for k, v in look.items():
+        old = lang.get(k)
+        out[k] = {**old, **v} if isinstance(v, dict) and isinstance(old, dict) else v
+    return out
+
+
+def spacing(value, history) -> float:
+    """The Spacing slider with the charter's step on it: within -100..100, never past the owner's 0."""
+    v = value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
+    step = _charter(history).get("spacing")
+    if not _int(step) or _rec(history).get("mode") not in ("guided", "architect"):
+        return v
+    lo, hi = min(-100, v), max(100, v)
+    if v * step < 0:
+        lo, hi = (lo, 0) if v < 0 else (0, hi)
+    return _clamp(v + step, lo, hi)
+
+
+def spaced(traits, history):
+    """The sliders with the charter's spacing (the same object without one)."""
+    if not isinstance(traits, dict):
+        return traits
+    v = traits.get("spacing", 0) or 0
+    new = spacing(v, history)
+    return traits if new == v else dict(traits, spacing=new)
 
 
 def store(memory, lang: dict, by: str, now, era) -> None:

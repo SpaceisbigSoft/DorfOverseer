@@ -292,7 +292,7 @@ def no_surface(traits: dict) -> bool:
     try:
         import customs
         import masterplan
-        return masterplan.underground_only(traits) or customs.has(traits, "hidden_hold")
+        return masterplan.underground_only(traits) or customs.keeps_under(traits)
     except Exception:  # noqa: BLE001
         return (_d(traits).get("surface", 0) or 0) <= -80
 
@@ -764,6 +764,11 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
 
 def design_rule(s: dict, traits: dict, cfg: dict, proposals: list, notes: list, memory) -> None:
     """planner.plan's design rule (module docstring)."""
+    try:                  # (dev109) the ruler's charter: applied, or taken back (nothing without a ruler)
+        import ruler_charter
+        ruler_charter.sync(memory, s, cfg)
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"rule charter failed ({type(e).__name__}: {str(e)[:100]}); the fort's own look stands")
     if memory is None or design is None:
         return
     mode = mode_of(s)
