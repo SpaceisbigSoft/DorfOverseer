@@ -285,6 +285,20 @@ def fake_sdk(messages):
         for make in messages:
             yield make(mod)
 
+    class ClaudeSDKClient:                      # (0.109.2) who pays, asked before the prompt
+        def __init__(self, options):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_a):
+            return False
+
+        async def get_server_info(self):
+            return {"account": {"subscriptionType": "Claude Max", "apiProvider": "firstParty"}}
+
+    mod.ClaudeSDKClient = ClaudeSDKClient
     mod.ClaudeAgentOptions, mod.ResultMessage, mod.RateLimitEvent, mod.query = (
         ClaudeAgentOptions, ResultMessage, RateLimitEvent, query)
     return mod

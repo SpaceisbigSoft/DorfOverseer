@@ -381,9 +381,15 @@ def council_due(book, mode, now, cfg, lit) -> bool:
     return (idle or stuck) and gone >= _days(cfg, "ruler_quiet_days")
 
 
-def _facts(cat, s, notes) -> dict:
+def _kinds(cat, cfg) -> list:
+    """The kinds a plan may hold: the catalogue's, without those switched off its menu."""
+    offered = getattr(cat, "offered_kinds", None)
+    return list(offered(cfg) if callable(offered) else getattr(cat, "ROW_KINDS", None) or turn.ROW_KINDS)
+
+
+def _facts(cat, s, cfg, notes) -> dict:
     """What a founding is told and may choose from: the plan's kinds are the catalogue's."""
-    return _safe(notes, "charter facts", {}, charter.facts, s=s, kinds=list(getattr(cat, "ROW_KINDS", None) or turn.ROW_KINDS))
+    return _safe(notes, "charter facts", {}, charter.facts, s=s, kinds=_kinds(cat, cfg))
 
 
 def _set_charter(book, chosen, now, done: bool) -> list[dict]:
@@ -404,7 +410,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
             return events
     if mode != "scripted" and "founding" not in book["turns"]:
         if calls and LIVE["lit"] is not None and _ready(book):
-            _ask_founding(book, _facts(cat, s, notes), cfg, now, run)
+            _ask_founding(book, _facts(cat, s, cfg, notes), cfg, now, run)
         if book["charter"] is None:
             first = LIVE["first"]
             if first is None or first > now:
@@ -414,8 +420,10 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
                 return events
     if book["charter"] is None:
         given = charter.EXAMPLES.get(cfg.get("ruler_charter")) if mode == "scripted" else None
-        events += _set_charter(book, deepcopy(given) if given else charter.scripted_charter(
-            s, _seed(run), list(LIVE["sisters"].values())), now, False)
+        chosen, may = deepcopy(given) if given else charter.scripted_charter(
+            s, _seed(run), list(LIVE["sisters"].values())), _kinds(cat, cfg)
+        chosen["plan"] = [k for k in chosen["plan"] if k in may]
+        events += _set_charter(book, chosen, now, False)
         LIVE["spot_at"] = None         # told to the sisters at the next cycle: forts begun together part from it
     if peril or book["pending"] is not None:
         return events

@@ -540,7 +540,7 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 
 ## 0.109.2: the ruler's first live fort
 - **The answers.** `forts/<fort>/ruler-log.jsonl`: `answer` rows with `tokens` (planned: founding about 12,000, a council about 4,000) and `problems` (want few); any `no_answer` with its `why`. A real answer's cost has never been measured: only guessed from the length of the text.
-- **The opus founding.** The ruler asks opus with thinking off; that has never been tried on the subscription. If `why` is "the model was refused", the next try goes to the council's model.
+- **The opus founding.** The ruler asks opus with thinking off; that has never been tried on the subscription. (Seen with Claude Code 2.1.345 and sonnet against a made-up service: "off" still sends the light adaptive thinking, with room for 128,000 tokens; so an answer can cost more than was reserved. Compare `tokens` with the estimate.) If `why` is "the model was refused", the next try goes to the council's model.
 - **The work.** `ruler.json` `now.work` on the Fort Watch card: "told to begin N days ago, no site seen yet" for more than 14 days means its building place gives nothing.
 - **The pace.** The fort's own digs beside the ruler's (`projects.open[]` with and without `ruler`): not yet seen in a game.
 - **Record**: every promise with its result, whether the owner could tell from the card what was chosen, why, and what came of it.
