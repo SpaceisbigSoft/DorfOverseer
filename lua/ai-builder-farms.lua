@@ -39,6 +39,14 @@ function find_farm_spots(want, reserved, outside)
     if not area then return {}, 'no citizens' end
     local groups, levels = area.groups, area.levels
     local x1, y1, x2, y2 = area.x1, area.y1, area.x2, area.y2
+    -- (0.109 renewal) never again where a field was taken down because nothing grew there
+    local oks, shut = pcall(function() return reqscript('ai-feat-renewal').shut_fields() end)
+    if oks and type(shut) == 'table' and #shut > 0 then
+        local all = {}
+        for _, a in ipairs(reserved or {}) do table.insert(all, a) end
+        for _, a in ipairs(shut) do table.insert(all, a) end
+        reserved = all
+    end
 
     local good_cache, used = {}, {}
     local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
@@ -994,6 +1002,10 @@ function pasture_anchors()
     end
     if #out == 0 then
         local stair = find_main_stair()
+        if not stair then                 -- (0.109) dug far from the wagon the dwarves are still at
+            local okk, ks = pcall(known_stairs)
+            stair = okk and ks and ks[1] or nil
+        end
         if stair then table.insert(out, {x = stair.x, y = stair.y, z = stair.z_top}) end
     end
     return out

@@ -58,8 +58,9 @@ from types import SimpleNamespace
 
 NAMES = ("upkeep", "squadown", "alarm", "weres", "gates", "caverns", "arrivals", "gear", "muster", "moods", "safety",
          "trade", "benches", "wood", "built", "homes", "missions", "speed", "farms", "saga", "sixpage", "seasons",
-         "artifacts", "drop", "fps", "scenario", "firstyear", "siege", "years", "buildtime", "bait",
-         "ruler", "charter", "depot")       # the ruler's steps first: the charter's taboos filter them too
+         "artifacts", "drop", "fps", "scenario", "firstyear", "siege", "years", "buildtime", "bait", "stairsite",
+         "renewal", "depot",
+         "ruler", "charter")       # the ruler's steps first: the charter's taboos filter them too
 STAGES = ("safety", "needs", "works", "late", "filter")
 KEYS = {"name": str, "config": dict, "rules": (list, tuple), "classes": dict, "sections": dict, "words": dict,
         "themes": dict, "emergency": (list, tuple, set, frozenset), "no_cooldown": (list, tuple, set, frozenset),

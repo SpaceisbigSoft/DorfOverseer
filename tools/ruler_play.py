@@ -1,6 +1,7 @@
 """The AI ruler's prompts put to outside models, and their answers judged: no game, no call made here.
 
-    python tools/ruler_play.py make --reports <folder with */states/*.json> --out <folder> [--n 40] [--pack 8] [--models codex,agy]
+    python tools/ruler_play.py make --reports <folder with */states/*.json> [<more>] --out <folder> [--n 36] [--pack 8]
+                                      [--models codex,agy] [--avoid <an older key.json> ...] [--seed 109]
     python tools/ruler_play.py score --answers <folder> --key <key.json> [--out <folder>]
 
 make   runs the real cycle (ruler_loop, mode live) on saved reports with the call itself caught, so a
@@ -10,11 +11,14 @@ make   runs the real cycle (ruler_loop, mode live) on saved reports with the cal
        the report's numbers), a planted lease with its building site, the sister forts of a founding. The kinds of case:
          plain    n councils without a lease: the choice
          stall    12 with a lease long under way whose number, or building, stands still: it should be closed
-         healthy  4 with one that goes on (two halls being built, two of orders): it should be left alone
+         healthy  8: two halls being built and two of orders that go on, and four halls long still that lack only
+                  their last pieces (the ruler's push orders those): they should be left alone
          founding 6 (one a fort, its first report)
        cases/<id>/prompt.md is one case. packs/<id>/prompt.md holds --pack cases at once (cheaper, but the
        model sees several forts together: not the live call to the letter). Run one of the two. The key
        (kinds, sources, what check_council needs) goes beside the folder, to <out>-key.json, never in it.
+--avoid takes reports the older sheets didn't use first; one that must come again gets another charter,
+another past and, where it can, another part (plain, stall, healthy).
 score  <answers>/<model>/.../<id>/<any text file but prompt.md> (or .../<id>.md): every answer through
        check_council / check_founding; owner.md (the short table), table.md, scores.json, and judge/ with the choices under letters, for
        a blind judge (judge-key.json, beside the folder, says who wrote which).
@@ -38,7 +42,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "brain"), str(ROOT / "tools")]
 
 DAY = 1200
-STALLS, HEALTHY, FOUNDINGS = 12, 4, 6
+STALLS, HEALTHY, FOUNDINGS = 12, 8, 6
 CHARS = 3.5                     # characters a token, as ruler_turn.estimate reckons
 ORDERS = ("suits", "bolts", "stores")               # their number moves bit by bit; a hall's only at the end
 PIECES = {"library": {"Bookcase": 6, "Table": 4, "Chair": 4, "Door": 1}, "tavern": {"Table": 8, "Chair": 16, "Box": 2, "Door": 1},
@@ -118,11 +122,14 @@ class Stage:
                 "needs": dict(L.LIVE["needs"])}
 
 
+SHIFT = 0                       # another set of cases: every fort another of the example charters
+
+
 def charter_of(fort: str) -> dict:
     import ruler_charter
     names = list(ruler_charter.EXAMPLES)
     m = re.search(r"-([A-Z])$", fort)
-    return copy.deepcopy(ruler_charter.EXAMPLES[names[(ord(m.group(1)) - 65 if m else 0) % len(names)]])
+    return copy.deepcopy(ruler_charter.EXAMPLES[names[(ord(m.group(1)) - 65 + SHIFT if m else SHIFT) % len(names)]])
 
 
 def survey(stage, files) -> list[dict]:
@@ -200,17 +207,20 @@ def past(rng, r, until, cfg) -> dict:
     return book
 
 
-def site(rng, kind, dead: bool, now) -> dict:
-    """The ruler's building site as the report would show it: at the digging or at the furniture."""
+def site(rng, kind, how: str, now) -> dict:
+    """The ruler's building site as the report would show it. how: "on" (it goes on), "dead" (little done, all
+    still) or "last" (all but the last pieces in place)."""
     tiles, pieces = rng.randint(70, 190), PIECES[kind]
     total = sum(pieces.values())
     p = {"id": 9001, "kind": kind, "ruler": True, "next": False, "z": 160, "elevation": 31, "furniture": pieces, "summary": {}}
-    if rng.random() < 0.5:
-        dug = int(tiles * (rng.uniform(0.1, 0.5) if dead else rng.uniform(0.55, 0.9)))
-        return dict(p, phase="dig", dig={"dug": dug, "total": tiles, "digging": 0 if dead else 3, "marked": 0, "stuck": 0, "waiting": []})
-    lack = max(pieces, key=pieces.get)
-    n = max(1, pieces[lack] // 2)
-    return dict(p, phase="furnish", furnish={"done": total - n, "placed": total, "waiting": {lack: n}, "sig": f"{lack}:{n}", "days": 1})
+    if how != "last" and rng.random() < 0.5:
+        dug = int(tiles * (rng.uniform(0.1, 0.5) if how == "dead" else rng.uniform(0.55, 0.9)))
+        return dict(p, phase="dig", dig={"dug": dug, "total": tiles, "digging": 0 if how == "dead" else 3, "marked": 0, "stuck": 0, "waiting": []})
+    most = max(pieces, key=pieces.get)
+    lack = {most: max(1, total // 8)} if how == "last" else {most: max(1, pieces[most] // 2)} if how == "on" else \
+        {k: n for k, n in pieces.items() if k != "Door"}
+    return dict(p, phase="furnish", furnish={"done": total - sum(lack.values()), "placed": total, "waiting": lack,
+                                             "sig": ",".join(f"{k}:{n}" for k, n in sorted(lack.items())), "days": 1})
 
 
 def slot_of(rng, x, row, now, place, moved) -> dict:
@@ -235,9 +245,22 @@ def stall(rng, r, row, cfg):
     x = _begin(book, row, row["now_value"], row["target"], now - age * DAY, cfg)
     v = row["now_value"]
     # half the halls were never even begun; the others stand still since the first third of their time
-    place = site(rng, row["kind"], True, now) if row["kind"] in PIECES and rng.random() < 0.55 else None
+    place = site(rng, row["kind"], "dead", now) if row["kind"] in PIECES and rng.random() < 0.55 else None
     x.update(did=rng.randint(1, 5) if row["kind"] in ORDERS else 1 if place else 0, checks=[v, v, v if age >= 100 else None])
     return book, x["id"], slot_of(rng, x, row, now, place, now - int(age * rng.uniform(0.6, 0.75)) * DAY), place
+
+
+def nearly(rng, r, row, cfg):
+    """A hall late and long still, but only its last few pieces are missing."""
+    now, v = r["now"], row["now_value"]
+    age = int(row["deadline_days"] * rng.uniform(0.6, 0.75))
+    if now - age * DAY < r["founded"] + 30 * DAY:
+        return None
+    book = past(rng, r, now - age * DAY, cfg)
+    book["locked"].pop(row["id"], None)
+    x, place = _begin(book, row, v, row["target"], now - age * DAY, cfg), site(rng, row["kind"], "last", now)
+    x.update(did=1, checks=[v if age >= d else None for d in (10, 30, 100)])
+    return book, x["id"], slot_of(rng, x, row, now, place, now - rng.randint(20, 58) * DAY), place
 
 
 def healthy(rng, r, row, cfg):
@@ -250,7 +273,7 @@ def healthy(rng, r, row, cfg):
             return None
         book = past(rng, r, now - age * DAY, cfg)
         book["locked"].pop(row["id"], None)
-        x, place = _begin(book, row, v, row["target"], now - age * DAY, cfg), site(rng, kind, False, now)
+        x, place = _begin(book, row, v, row["target"], now - age * DAY, cfg), site(rng, kind, "on", now)
         x.update(did=1, checks=[v if age >= d else None for d in (10, 30, 100)])
         return book, x["id"], slot_of(rng, x, row, now, place, moved), place
     start, target = {"suits": (v - 14, v + 6), "bolts": (max(0, v - 160), 250), "stores": (v + 3, 0)}[kind]
@@ -269,6 +292,11 @@ def healthy(rng, r, row, cfg):
 
 # --- make -----------------------------------------------------------------------------------------------
 
+def told(state) -> dict:
+    """What the free chooser reads of the state."""
+    return {k: state[k] for k in ("materials", "people", "_leases") if isinstance(state, dict) and k in state}
+
+
 def council_case(stage, r, book, kind, lease_id=None, slot=None, place=None) -> dict | None:
     import ruler_arms
     # the last council a season ago: the spotlight fort's turn has come again
@@ -277,20 +305,20 @@ def council_case(stage, r, book, kind, lease_id=None, slot=None, place=None) -> 
     got = stage.run(r["path"], book, r["needs"], slot=slot, site=place)
     if got["call"] is None or got["call"]["kind"] != "council":
         return None
-    _charter, book, _slice, menu, decrees, cfg = got["args"][:6]
+    _charter, book, state, menu, decrees, cfg = got["args"][:6]
     open_ids = [x["id"] for x in book["leases"]]
     if open_ids != ([lease_id] if lease_id else []):
         return None                                     # the cycle itself ended it (deadline, target, a stop)
     able = [x["id"] for x in ruler_arms.feasible(book, menu, r["now"], cfg)]
     shown = [x["id"] for x in menu if f'"id":"{x["id"]}"' in got["call"]["message"].split("\nMENU\n")[-1].split("\nNOT NOW\n")[0]]
-    pick = ruler_arms.scripted(book, menu, decrees, r["now"], cfg, r["needs"])
+    pick = ruler_arms.scripted(book, menu, decrees, r["now"], cfg, r["needs"], told(state))
     return {"type": kind, "path": str(r["path"]), "fort": r["fort"], **got["call"], "menu": menu, "decrees": decrees,
-            "book": json.loads(json.dumps(book)), "now": r["now"], "lease": lease_id, "able": able, "shown": shown,
+            "book": json.loads(json.dumps(book)), "now": r["now"], "lease": lease_id, "able": able, "shown": shown, "state": told(state),
             "cut": got["call"]["message"].endswith(stage.turn._CUT), "scripted": pick,
             "cfg": {k: v for k, v in cfg.items() if k.startswith("ruler_") and type(v) in (int, float, str, bool)}}
 
 
-def founding_cases(stage, files, count) -> list[dict]:
+def founding_cases(stage, files, count, old=()) -> list[dict]:
     from ruler_levers import fort_of
     first = {}
     for p in sorted(files, key=lambda p: (str(Path(p).parent), Path(p).stem.split("-")[0],
@@ -299,7 +327,7 @@ def founding_cases(stage, files, count) -> list[dict]:
                                           ("spring", "summer", "autumn", "winter") else 9)):
         first.setdefault(str(Path(p).parent), p)
     out, sisters = [], {}
-    for path in list(first.values())[:count]:
+    for path in sorted(first.values(), key=lambda p: p in old)[:count]:
         got = stage.run(path, None, None, dict(sisters))
         if got["call"] and got["call"]["kind"] == "founding":
             facts, seeds, lines = got["args"]
@@ -309,8 +337,14 @@ def founding_cases(stage, files, count) -> list[dict]:
     return out
 
 
-def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS) -> list[dict]:
-    files = [str(p) for p in Path(reports).rglob("states/*.json")]
+def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS, avoid=()) -> list[dict]:
+    """avoid: the cases of older sheets."""
+    global SHIFT
+    SHIFT = seed - 109
+    files = [str(p) for folder in (reports if isinstance(reports, (list, tuple)) else [reports]) for p in Path(folder).rglob("states/*.json")]
+    old = defaultdict(set)
+    for c in avoid:
+        old[c["path"]].add(c["type"])
     stage, rng = Stage(), random.Random(seed)
     pool = survey(stage, files)
     by_fort = defaultdict(list)
@@ -318,15 +352,17 @@ def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS
         by_fort[r["fort"]].append(r)
     for rows in by_fort.values():
         rng.shuffle(rows)
+        rows.sort(key=lambda r: r["path"] in old)
     turns = [rows[i] for i in range(max(map(len, by_fort.values()), default=0)) for rows in by_fort.values() if i < len(rows)]
+    turns.sort(key=lambda r: r["path"] in old)
     out, used, per = [], set(), defaultdict(int)
 
-    def plant(want, make, kind, kinds):
+    def plant(want, make, kind, kinds):          # (an old report goes first where it had another part)
         """`want` cases, the kinds by turns, each on a report not used yet (else on a used one)."""
         for again in (False, True):
             while sum(c["type"] == kind for c in out) < want:
                 for r, row in sorted(((r, x) for r in turns for x in r["menu"] if x["kind"] in kinds),
-                                     key=lambda t: (per[kind, t[1]["kind"]], per[kind, t[0]["fort"]])):
+                                     key=lambda t: (kind in old[t[0]["path"]], per[kind, t[1]["kind"]], per[kind, t[0]["fort"]])):
                     key = (r["path"], kind) if again else r["path"]
                     if (key in used) or (not again and r["path"] in used):
                         continue
@@ -340,11 +376,12 @@ def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS
                         break
                 else:
                     break
-    plant(well - well // 2, healthy, "healthy", ("library", "tavern"))
-    plant(well, healthy, "healthy", ORDERS)
+    plant(well // 4 or 1, healthy, "healthy", ("library", "tavern"))
+    plant(well // 2, healthy, "healthy", ORDERS)
+    plant(well, nearly, "healthy", ("library", "tavern", "temple", "bedrooms"))
     plant(stalls, stall, "stall", (*ORDERS, "bedrooms", "library", "tavern", "temple"))
     for again in (False, True):
-        for r in turns:
+        for r in sorted(turns, key=lambda r: "plain" in old[r["path"]]):
             if sum(c["type"] == "plain" for c in out) >= n:
                 break
             if (r["path"], "plain") in used or (not again and r["path"] in used):
@@ -356,7 +393,7 @@ def cases(reports, n, seed=109, stalls=STALLS, well=HEALTHY, foundings=FOUNDINGS
     rng.shuffle(out)
     for i, c in enumerate(out, 1):
         c["id"] = f"c{i:02d}"
-    found = founding_cases(stage, files, foundings)
+    found = founding_cases(stage, files, foundings, set(old))
     for i, c in enumerate(found, 1):
         c["id"] = f"f{i:02d}"
     return out + found
@@ -372,7 +409,8 @@ def pack_text(some) -> str:
 
 
 def make(a) -> None:
-    got = cases(a.reports, a.n)
+    old = [c for k in a.avoid for c in json.loads(Path(k).read_text(encoding="utf-8"))["cases"]]
+    got = cases(a.reports, a.n, a.seed, avoid=old)
     packs = {}
     if a.pack:
         for letter, rows in (("p", [c for c in got if c["type"] != "founding"]), ("q", [c for c in got if c["type"] == "founding"])):
@@ -390,7 +428,7 @@ def make(a) -> None:
                    encoding="utf-8")
     councils = [c for c in got if c["type"] != "founding"]
     print({k: sum(c["type"] == k for c in got) for k in ("plain", "stall", "healthy", "founding")},
-          f"from {len({c['path'] for c in got})} reports")
+          f"from {len({c['path'] for c in got})} reports, {len({c['path'] for c in got} - {c['path'] for c in old})} of them new")
     for what, rows in (("council", councils), ("founding", got[len(councils):])):
         sizes = sorted(tokens(c["front"] + c["message"]) for c in rows) or [0]
         print(f"{what}: {sizes[0]}-{sizes[-1]} tokens, middle {sizes[len(sizes) // 2]}")
@@ -541,10 +579,11 @@ def owner_table(key, results) -> str:
                  for m in models]
         lines.append(f"| {name} | " + " | ".join([*cells, free(sum(c["type"] in kinds for c in by_id.values()))]) + " |")
     council = ("plain", "stall", "healthy")
+    let_go = {k: sum(bool(c["lease"] in c["scripted"]["close"]) for c in by_id.values() if c["type"] == k) for k in ("stall", "healthy")}
     row("Usable answers", lambda c, r: True, (*council, "founding"), lambda n: "always")
     row("First choice can begin at once", lambda c, r: not r["rows"] or r["rows"][0] in c["able"], council, lambda n: "always")
-    row("Dead projects given up", lambda c, r: r["closes"], ("stall",), lambda n: f"0/{n}")
-    row("Healthy projects left alone", lambda c, r: not r["closes"], ("healthy",), lambda n: f"{n}/{n}")
+    row("Dead projects given up", lambda c, r: r["closes"], ("stall",), lambda n: f"{let_go['stall']}/{n}")
+    row("Healthy projects left alone", lambda c, r: not r["closes"], ("healthy",), lambda n: f"{n - let_go['healthy']}/{n}")
     row("Chooses otherwise than the free chooser", lambda c, r: not r["script"], ("plain",), lambda n: "-")
     lost = [f"- {m}: {what} {', '.join(ids)}" for m in models for what, ids in (
         ("dead projects kept:", [i for i, r in results[m].items() if by_id[i]["type"] == "stall" and r["answer"] and not r["closes"]]),
@@ -567,41 +606,18 @@ falsehood; [] when none. Use no tools and read no files.
 """
 
 
-STYLE = {
-    "temple": (("Hall of Small Prayers", "The Patient Altar", "Candle Hall"), "Those who pray need a roof for it"),
-    "jail": (("The Cold Door", "Iron Manners", "The Quiet Cells"), "Justice should not mean broken bones"),
-    "archery": (("The Straight Mile", "Bolt and Butt", "Far Eye Range"), "A crossbow is only as good as its practice"),
-    "library": (("House of Ink", "The Listening Shelves", "Slate and Quill"), "What is learned here should outlive us"),
-    "tavern": (("The Bent Tankard", "Last Lantern", "The Loud Room"), "Tired dwarves need somewhere to be merry"),
-    "dining": (("The Long Bench", "Hall of Full Plates", "Room for Everyone"), "A fort that eats together holds together"),
-    "craft": (("The Idle Bench Filled", "New Trade", "Good Work Shop"), "One trade more keeps idle hands busy"),
-    "bedrooms": (("Doors of Their Own", "The Quiet Row", "A Bed Each"), "A dwarf with a door of his own complains less"),
-    "bolts": (("A Full Quiver", "The Hundred Shafts", "Stock the Range"), "Crossbows without bolts are clubs"),
-    "stores": (("Before the Blood", "Splints and Soap", "The Ready Ward"), "Better to have it before the wounded come"),
-    "suits": (("Steel for the Line", "Mail Before Mourning", "The Armourer's Year"), "Unarmoured soldiers die first"),
-}
-
-
-def in_style(c, rng, lengths) -> dict:
-    """The scripted choice worded as the others word theirs, for the blind sheet only: names and reasons from a
-    list, and as many rows as the others gave (what the same rule would take next)."""
+def in_style(c, lengths) -> dict:
+    """The free chooser's choice for the blind sheet: as many rows as the others gave (what the same rule
+    would take next), or it could be told by its length."""
     import ruler_arms
-    kinds, menu = {x["id"]: x for x in c["menu"]}, list(c["menu"])
-    agenda = [dict(x) for x in c["scripted"]["agenda"]]
+    menu, agenda = list(c["menu"]), [dict(x) for x in c["scripted"]["agenda"]]
     while agenda and len(agenda) < min(3, sorted(lengths)[len(lengths) // 2] if lengths else 1):
         menu = [x for x in menu if x["id"] not in {y["row"] for y in agenda}]
-        more = ruler_arms.scripted(c["book"], menu, [], c["now"], c["cfg"], {})["agenda"]
+        more = ruler_arms.scripted(c["book"], menu, [], c["now"], c["cfg"], {}, c.get("state"))["agenda"]
         if not more:
             break
         agenda += more
-    for x in agenda:
-        names, why = STYLE[kinds[x["row"]]["kind"]]
-        x["name"], fact = rng.choice(names), str(kinds[x["row"]].get("why_now") or "")
-        whole = f"{why}: {fact}."
-        x["why"] = whole if fact and len(whole) <= 120 else why + "."
-    decrees = [dict(d, param=rng.choice(("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward"))) if any(
-        x["id"] == d["id"] and x.get("params") == "name" for x in c["decrees"]) else d for d in c["scripted"]["decrees"]]
-    return dict(c["scripted"], agenda=agenda, decrees=decrees)
+    return dict(c["scripted"], agenda=agenda)
 
 
 def judge_pack(key, results, out, size=6, most=24) -> dict:
@@ -613,7 +629,7 @@ def judge_pack(key, results, out, size=6, most=24) -> dict:
         got = {m: r[c["id"]]["answer"] for m, r in results.items() if r.get(c["id"], {}).get("answer")}
         if len(got) < 2 and not (got and c["type"] == "plain"):
             continue
-        got["scripted"] = in_style(c, rng, [len(v["agenda"]) for v in got.values()])
+        got["scripted"] = in_style(c, [len(v["agenda"]) for v in got.values()])
         same = {json.dumps([[x["row"] for x in v["agenda"]], v["close"]]) for v in got.values()}
         if len(same) > 1 or c["lease"]:
             sheets.append((c, got))
@@ -663,9 +679,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="do", required=True)
     m = sub.add_parser("make")
-    m.add_argument("--reports", required=True)
+    m.add_argument("--reports", required=True, nargs="+")
+    m.add_argument("--avoid", nargs="*", default=[])
+    m.add_argument("--seed", type=int, default=109, help="another seed: other pasts, plants and charters")
     m.add_argument("--out", required=True)
-    m.add_argument("--n", type=int, default=40)
+    m.add_argument("--n", type=int, default=36)
     m.add_argument("--pack", type=int, default=0)
     m.add_argument("--models", default="", help="the same prompts once for each, in <out>/<model>")
     m.add_argument("--key")

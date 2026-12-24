@@ -118,7 +118,8 @@ end
 
 -- A fresh embark: the fort's first staircase (lua/ai-builder.lua found_fort).
 function act_found_fort(a)
-    return reqscript('ai-builder').found_fort(a.dry_run == true, a.wide == true)   -- (0.105.35) wide: further out
+    return reqscript('ai-builder').found_fort(a.dry_run == true, a.wide == true,   -- (0.105.35) wide: further out
+                                             type(a.site) == 'table' and a.site or nil)   -- (0.109) chosen from the whole embark
 end
 
 -- (unattended) Unpause the game: DF pauses itself for many announcements,

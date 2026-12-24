@@ -225,14 +225,35 @@ def ahead_only(action: dict | None, s: dict) -> bool:
     return a.get("kind") == "storage" and int(b.get("stockpiles") or 0) > 0
 
 
+def needed_behind(s: dict, cfg: dict, memory) -> str:
+    """A need the ladder's one answer hides: it names more storage (or rooms ahead) before it
+    looks at tombs or a hospital, so the season must not read "only ahead of need" from it."""
+    from planner_building_rooms import tombs_short
+    from planner_growth import BASIC_WORKSHOPS
+    b, kinds = _d(s.get("buildings")), {p.get("kind") for p in _open(s)}
+    levels, shops = _d(player_rules(s)["levels"]), _d(b.get("workshops"))
+    citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
+    if not _d(b.get("zones")).get("DiningHall") and citizens >= cfg["min_dwarves_for_dining"] and "dining" not in kinds:
+        return "dining"
+    if "workshops" not in kinds and any(not shops.get(w) for w in BASIC_WORKSHOPS):
+        return "workshops"
+    if levels.get("tombs", True) and "tombs" not in kinds and tombs_short(s, citizens, cfg, memory) > 0:
+        return "tombs"
+    if (levels.get("hospital", True) and "hospital" not in kinds and citizens >= cfg["min_dwarves_for_small_hospital"]
+            and not _d(_d(s.get("locations")).get("count")).get("HOSPITAL")):
+        return "hospital"
+    return ""
+
+
 def choose(s: dict, traits: dict, cfg: dict, memory, cands: list, need: dict | None, notes: list):
     """(action, reason) of the season's hall for the place that is free now, or None: the
     ladder goes on as it did. `need` is the level the fort needs, `cands` the ladder's."""
     got = _hall_now(s, traits, cfg, memory)
     if not got:
         return None
-    if need is not None and not ahead_only(need, s):
-        notes.append(f"the season's {_kind(wish(s, cfg, memory))} waits: the {need.get('kind')} level is needed first")
+    first = need.get("kind") if need is not None and not ahead_only(need, s) else needed_behind(s, cfg, memory)
+    if first:
+        notes.append(f"the season's {_kind(wish(s, cfg, memory))} waits: the {first} level is needed first")
         return None
     if need is not None:
         notes.append(f"the season's {_kind(wish(s, cfg, memory))} goes ahead of the {need.get('kind')} level, "

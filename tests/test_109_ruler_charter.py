@@ -300,12 +300,16 @@ def _():
     s["orders"] = []
     keep = [order("wooden_bed"), order("wooden_door"), order("wooden_coffin"), order("wooden_table"),
             order("wooden_chair"), order("wooden_cabinet", rule="mood")]
+    ps, _n = filtered(m, s, [order("wooden_cabinet"), *keep])
+    assert len(ps) == 7 and C.cost(m)["n"] == 0, "no stone to be had: no hall waits for it"
+    s["stone_use"] = {"usable": 200}
+    s["buildings"]["workshops"]["Masons"] = 1
+    s["orders"] = [{"recipe": "stone_cabinet", "amount_left": 12, "amount_total": 12, "by_ai": True}]
     ps, notes = filtered(m, s, [order("wooden_cabinet"), *keep])
     assert ps == keep and C.cost(m)["n"] == 5 and "5 cabinet(s) not made of wood" in notes[0], notes
     filtered(m, s, [order("wooden_cabinet")])
     assert C.cost(m)["n"] == 5, "the same wait isn't counted each cycle"
-    s["stone_use"] = {"usable": 200}
-    s["buildings"]["workshops"]["Masons"] = 1
+    s["orders"] = []
     ps, _n = filtered(m, s, [order("wooden_bookcase")])
     assert ps[0].action["recipe"] == "stone_bookcase" and C.cost(m)["n"] == 5
     for left, there in ((6, 1), (12, 0)):            # some on order in stone already: more of it; plenty: it waits
@@ -330,7 +334,9 @@ def _():
 @test("an order remade in wood under the taboo: the old order isn't taken off either")
 def _():
     s, m = state("c-y253-summer"), ruled(charter(taboo=C.NO_WOOD))
-    s["stone_use"], s["orders"] = {"usable": 0}, []
+    s["stone_use"] = {"usable": 200}
+    s["buildings"]["workshops"]["Masons"] = 1
+    s["orders"] = [{"recipe": "stone_cabinet", "amount_left": 12, "amount_total": 12, "by_ai": True}]
     cancel = Proposal("order_remake", {"type": "cancel_work_order", "order_id": 7}, "why", 3)
     ps, _n = filtered(m, s, [cancel, order("wooden_cabinet", rule="order_remake")])
     assert ps == []

@@ -364,7 +364,8 @@ def note_actions(results, state: dict, memory) -> list[str]:
         elif t == "found_fort" and not act.get("dry_run"):
             out.append(f"the fort's first staircase was laid out beside {r.get('near') or 'the dwarves'} at "
                        f"x{r.get('x')} y{r.get('y')}, {r.get('levels')} level(s) down"
-                       + (" to the first rock" if r.get("rock") else ""))
+                       + (" to the first rock" if r.get("rock") else "")
+                       + (f"; {r['chosen']}" if isinstance(r.get("chosen"), str) else ""))
         elif t == "place_traps":
             spot = act.get("entrance_spot") or _entrance_spot(state, act.get("entrance_id"))  # (B3)
             if spot:

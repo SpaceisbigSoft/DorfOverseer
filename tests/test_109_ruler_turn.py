@@ -22,7 +22,8 @@ DECREES = [
     {"id": "name_hall:12", "kind": "name_hall", "title": "Name the hall", "params": "name"},
     {"id": "mark:12", "kind": "mark", "title": "Mark the hall", "params": ["spiral"]},
 ]
-ITEM = {"row": "hall:great", "name": "Alåth's Ärg-Ír 2", "why": "The quarry is ready.", "params": {"pillars": 1}}
+ITEM = {"row": "hall:great", "name": "Alåth's Ärg-Ír 2", "why": "The quarry is ready.",
+        "params": {"stone": "granite", "pillars": 1, "pattern": {"arms": [1]}}}
 FACTS = {
     "grammar": {"shape": ["pillared", "round"], "stone": ["slate"], "motif": ["spiral"]},
     "row_kinds": ["hall", "library"],
@@ -56,7 +57,8 @@ def test_fixed_front_and_estimate():
     for phrase in ("ruler", "scripts", "finish", "hungry fort", "recent event", "full answer"):
         assert phrase in turn.FRONT
     example = turn.FRONT[turn.FRONT.index('{"agenda"'):]
-    answer, problems = _council(example)
+    answer, problems = _council(example, menu=[{**HALL, "params": {"size": ["plain", "grand"]}}])
+    assert answer["agenda"][0]["params"] == {"size": "grand"}, "the example fills its params"
     assert not problems and answer["agenda"][0]["row"] == HALL["id"]
     first = turn.council_message(CHARTER, {}, {"news": "First fort"}, [HALL], DECREES, {})
     second = turn.council_message(None, {}, "Second fort", [], [], {})
@@ -213,7 +215,18 @@ def test_council_valid_entries_names_and_stances():
     answer, problems = _council({"agenda": [{**ITEM, "name": "A\u030alåth"}]})
     assert answer["agenda"][0]["name"] == "Ålåth" and not problems
     answer, problems = _council({"agenda": [{**ITEM, "params": {"pattern": {"arms": [1]}}}]})
-    assert answer["agenda"][0]["params"] == {"pattern": {"arms": [1]}} and not problems
+    assert answer["agenda"][0]["params"] == ITEM["params"] and not problems
+
+
+def test_params_left_out_take_the_first_value_a_wrong_one_is_refused():
+    for params in ({}, None, {"pillars": 1}, {"stone": "granite"}):
+        assert _council({"agenda": [{**ITEM, "params": params}]}) == ({**KEEP, "agenda": [ITEM]}, []), params
+    without = {key: value for key, value in ITEM.items() if key != "params"}
+    assert _council({"agenda": [without]}) == ({**KEEP, "agenda": [ITEM]}, [])
+    chosen = _council({"agenda": [{**ITEM, "params": {"stone": "slate"}}]})[0]["agenda"][0]["params"]
+    assert chosen == {**ITEM["params"], "stone": "slate"}
+    assert _council({"agenda": [{**ITEM, "params": {"stone": "sand"}}]})[0] == KEEP
+    assert _council({"agenda": [without]}, menu=[{**HALL, "params": {"size": [], "odd": 3}}])[0]["agenda"][0]["params"] == {}
 
 
 def test_council_wrong_types_in_every_field():
@@ -235,7 +248,7 @@ def test_council_wrong_types_in_every_field():
         _mentions(problems, "decrees[0].param")
     answer, problems = _council({"agenda": [{"row": HALL["id"]}], "decrees": [{"id": DECREES[0]["id"]}]})
     assert answer == KEEP
-    _mentions(problems, ".name", ".why", ".params", "decrees[0].param")
+    _mentions(problems, ".name", ".why", "decrees[0].param")
 
 
 def test_council_unknown_ids_params_and_extra_keys():
@@ -434,15 +447,18 @@ def test_founding_needs_an_aim_and_a_plan():
 
 
 def main():
-    failed = False
-    for name, function in sorted(globals().items()):
-        if name.startswith("test_") and callable(function):
-            try:
-                function()
-            except Exception:
-                failed = True
-                traceback.print_exc()
-    return int(failed)
+    """Every test_*; the last line is the one tests/run_all.py reads."""
+    names = [n for n, f in sorted(globals().items()) if n.startswith("test_") and callable(f)]
+    failed = 0
+    for name in names:
+        try:
+            globals()[name]()
+        except Exception:
+            print(f"[FAIL] {name}")
+            traceback.print_exc()
+            failed += 1
+    print(f"\n{len(names) - failed} passed, {failed} failed")
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":
