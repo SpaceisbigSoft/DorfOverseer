@@ -169,7 +169,7 @@ def _():
     PD.landmark_times, PD.open_slots = (lambda *a: None), (lambda s: 1)
     try:
         for facing in (True, None):
-            s, m = land("volcano"), SimpleNamespace(ext={}, culture={"design": {"lang": {"landmarks": [{"kind": "god_hall"}]}}},
+            s, m = land("volcano"), SimpleNamespace(ext={}, culture={"design": {"mode": "guided", "lang": {"landmarks": [{"kind": "god_hall"}]}}},
                                                     atlas={})
             s["dwarves"] = {"total": 60}
             props, notes = [], []
