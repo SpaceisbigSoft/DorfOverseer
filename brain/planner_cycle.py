@@ -176,6 +176,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
         for k in [k for k, v in log.items() if not any(isinstance(t, int) and 0 <= now - t < TICKS_PER_YEAR
                                                         for t in (v or []))]:
             del log[k]
+    from memory_trim import trim
+    _step(trim, memory, now, cfg)                               # (0.109.1) settled entries of the loop books
     # An older save of the same fort was loaded: forget "future" timestamps,
     # or every rule would wait until game time caught up. (0.105.33) A
     # value that isn't a tick (a hand-edited or old save) goes too.

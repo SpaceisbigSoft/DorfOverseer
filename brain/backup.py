@@ -109,7 +109,8 @@ def fort_mark_path(copy: Path) -> Path:
     return copy.with_name(copy.name + ".fort.json")
 
 
-def _write_fort_mark(copy: Path, fort: dict, save_dir: str, src_mtime: float | None = None) -> None:
+def _write_fort_mark(copy: Path, fort: dict, save_dir: str, src_mtime: float | None = None,
+                     kind: str | None = None) -> None:
     """(0.105.48, K8) with the run id (fort's "fort_run", brain/fort_run.py)
     and when the copied save was written (its world.sav's time): an old run's
     copies are told apart, and restores go by the save's own time, not the
@@ -120,6 +121,8 @@ def _write_fort_mark(copy: Path, fort: dict, save_dir: str, src_mtime: float | N
         mark["run"] = fort["fort_run"]
     if src_mtime is not None:
         mark["save_mtime"] = src_mtime
+    if kind:
+        mark["kind"] = kind                 # (0.109.1) a planned restart's copy (brain/restart_backup.py)
     try:
         fort_mark_path(copy).write_text(json.dumps(mark, ensure_ascii=False), encoding="utf-8")
     except OSError:
@@ -486,6 +489,8 @@ def prune(dest_root: Path, fort: dict | None, save_dir: str | None, now: float) 
             by.setdefault((m.get("world"), m.get("site")) if m else None, []).append(c)
         groups = list(by.values())
     kept = 0
+    # (0.109.1) the restarts' copies have their own few places (brain/restart_backup.py thin)
+    groups = [[c for c in g if (copy_fort(c) or {}).get("kind") != "restart"] for g in groups]
     for group in groups:
         sizes = {c: tree_size(c) for c in group}
         stay = set(choose_keep(group, now, sizes, MAX_MB * 1_000_000))

@@ -175,6 +175,8 @@ PART = {
     "mood_shelter_cooldown_ticks": 100,   # a gathering mood's tiles put in the shelter again after this
     "mood_claim_cap_days": 6,             # no workshop claimed this long: one more built past the AI's cap
     # (0.105.47) meetings (brain/planner_meetings.py, lua/ai-meeting-open.lua)
+    "meeting_fast_on": True,              # (0.109.1) unattended: a meeting's screens answered seconds apart, not 30 (the game stands still)
+    "memory_trim_on": True,               # (0.109.1) settled entries dropped from the loop books of the memory (memory_trim)
     "meeting_open_every_s": 60,           # a meeting waiting behind DF's diplomacy light clicked at most this often (real s)
     "meeting_reopen_after_s": 1800,       # ...and after leaving one it couldn't answer, not again for this long (real s)
     # (0.105.47, R2 item 3) tantrums one dwarf at a time (brain/planner_tantrums.py, lua/ai-tantrums.lua)
