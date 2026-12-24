@@ -214,10 +214,15 @@ function dig_progress(p, redig, dry_run)
         local t = tile_info(c.x, c.y, p.z)
         -- a wall marked for a plain dig (what a raise did until 0.109.2) or a floor where the way down
         -- should be is a lost stair: put back like the others. An up stair can't be cut in a floor: left.
-        if t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked and (redig and not dry_run) then
+        -- (review) the same once DF has made the job of it (the mark is off the tile then): Quickfort takes it away
+        local j = t and t.shape == 'WALL' and not t.designated and jobs[c.x .. ',' .. c.y .. ',' .. p.z]
+        local plain = j and df.job_type[j.job_type] == 'Dig' and job_unheld(j)
+            or t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked
+        if plain and redig and not dry_run then
             local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. (p.dig_pri or pri or '')}}, p.z, c.x, c.y)
             if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
-        elseif t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked then
+            if j then jobs = job_tiles(true) end          -- (it is freed)
+        elseif plain then
             due = due + 1
         end
         keep(c.x, c.y, p.z, function(q)

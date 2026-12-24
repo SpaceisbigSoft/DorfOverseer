@@ -250,6 +250,20 @@ for _, b in ipairs({far, third, food}) do assert(#b.links.give_to_pile == 0, 'no
 """)
 
 
+@test("cell pile (review): the drink's pile alone lost: made again, the meals' own not doubled, none left when the cell goes")
+def _():
+    larder("""
+local d, m = W.start()
+for i, b in ipairs(W.piles) do if b == d then table.remove(W.piles, i) break end end
+W.adv(400); W.go()
+local n = 0
+for _, b in ipairs(W.piles) do if b.name == 'AI cell larder meals 3' then n = n + 1 end end
+assert(n == 1 and W.named('AI cell larder 3') and W.named('AI cell larder 3') ~= d, 'one meals pile: ' .. n)
+env.cell({units = {}}, false)
+assert(#W.piles == 0, 'both gone')
+""")
+
+
 @test("cell pile: no own pile holds any: said in the row; the switch off: linked to nothing")
 def _():
     larder("""

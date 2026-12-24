@@ -494,6 +494,6 @@ FEATURE = {
     dry_ok = {'built_replan', 'built_first', 'library_first', 'carry_first'},
     sections = {built_watch = function() return report() end, carry = function() return reqscript('ai-carry').report() end},
     ensure = settle_owed,
-    on_load = function() LAST = nil end,
-    on_unload = function() LAST = nil end,
+    on_load = function() LAST = nil; pcall(function() reqscript('ai-carry').forget() end) end,
+    on_unload = function() LAST = nil; pcall(function() reqscript('ai-carry').forget() end) end,
 }

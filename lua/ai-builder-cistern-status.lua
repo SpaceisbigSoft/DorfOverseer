@@ -92,6 +92,22 @@ function cancel_lever_pulls(lever_id)
     return n
 end
 
+-- (0.109.2 review) DFHack's lever.lua sends the gate the lever's own state (0: open, 1: shut) and only then turns
+-- the lever over. A lever linked anew stands at 0 whatever the gate does, so its first pull at an open gate
+-- opened it again: "shut" was answered and the water ran on until the next cycle. Set by the gate as it stands.
+function lever_in_step(lever_id)
+    pcall(function()
+        local lever = df.building.find(lever_id)
+        if #lever.linked_mechanisms ~= 1 then return end
+        local ref = dfhack.items.getGeneralRef(lever.linked_mechanisms[0], df.general_ref_type.BUILDING_HOLDER)
+        local gate = ref:getBuilding()
+        local f = gate.gate_flags
+        if gate:getType() ~= df.building_type.Floodgate or f.closing or f.opening then return end
+        local want = f.closed and 0 or 1
+        if lever.state ~= want then lever.state = want end
+    end)
+end
+
 -- instant: the lever acts now, no dwarf needed (DFHack's lever --instant),
 -- for a flood in the fort, when the lever may stand in the water
 function pull(lever_id, instant)
@@ -99,7 +115,10 @@ function pull(lever_id, instant)
         return true, 'a dwarf is already on the way to pull it', true
     end
     local args = {'lever', 'pull', '--id', tostring(lever_id)}
-    if instant then table.insert(args, '--instant') end
+    if instant then
+        table.insert(args, '--instant')
+        lever_in_step(lever_id)
+    end
     local out, rv = dfhack.run_command_silent(table.unpack(args))
     return rv == CR_OK, tostring(out or '')
 end

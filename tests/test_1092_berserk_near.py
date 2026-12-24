@@ -178,5 +178,24 @@ def _():
     assert ask({}) == [] and ask({"safety_berserk_near_on": False}) == [{"type": "berserk_kill", "on": True, "near": False}]
 
 
+@lua_test("(review) the shelter drawn afresh after a tile was made ours: that tile is its own now and stays; drawn before, it is taken back")
+def _():
+    for afresh in (True, False):
+        g = still()
+        g.lua.execute("local W, on = ... W.mods['ai-society'].SHELTER_DRAWN_KEY = 'drawn' W.site.drawn = {tick = W.t}", g.W)
+        g.move(16787, 118, 149, 168)
+        g.move(COOK, 134, 149, 168)
+        for x in range(125, 142):
+            g.W.burrow[f"{x},149,168"] = None
+        path(g, COOK, [(x, 149, 168) for x in range(133, 107, -1)])
+        look(g, 2)
+        assert "134,149,168" in tiles(g), g.log()
+        if afresh:
+            g.lua.execute("local W = ... W.site.drawn = {tick = W.t + 1}", g.W)
+        g.W.units[16787].dead = True
+        look(g, 2)
+        assert ("134,149,168" in tiles(g)) is afresh, afresh
+
+
 if __name__ == "__main__":
     finish()

@@ -142,7 +142,7 @@ M.release = function(id, dry, txt, mother, tantrum, force)
   W.units[id].military.squad_id = -1; table.insert(W.log, 'home ' .. id) return {ok = true} end
 local mods = {['ai-military'] = M,
   ['ai-util'] = {fort_entity = function() local o = {} for id in pairs(W.squads) do table.insert(o, id) end table.sort(o) return {squads = o} end,
-    site_get = function(key, d) return W.site[key] or d end, site_put = function(key, v) W.site[key] = v return true end,
+    site_get = function(key, d) return W.site[key] or d end, site_put = function(key, v) W.site[key] = v return true end, abs_tick = function() return W.t end,
     name_of = function(u, conv) return conv(env.dfhack.units.getReadableName(u)) end,
     lock_door = function(b, on, why) if W.stuck then return false, false end b.door_flags.forbidden = on return true, true end},
   ['ai-bridge'] = {act_civ_alert = function(a) if W.no_shelter then return {ok = false, error = 'no shelter'} end

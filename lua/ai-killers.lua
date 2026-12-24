@@ -852,7 +852,8 @@ function larder_make(uid, c, z, dry)
     local b, why = lay(r.x, r.y, split and 1 or r.w, split and 1 or r.h, LARDER_PREFIX .. uid)
     if not b then return nil, why end
     c.pile, c.pile_tries = b.id, nil
-    if split then
+    -- (the drink's pile alone lost and made again: the meals' own still stands)
+    if split and not (type(c.meals) == 'table' and larder_pile(c.meals)) then
         local m = lay(r.x + r.w - 1, r.y + r.h - 1, 1, 1, MEALS_PREFIX .. uid)
         if m then
             c.meals = {pile = m.id, pile_name = MEALS_PREFIX .. uid}

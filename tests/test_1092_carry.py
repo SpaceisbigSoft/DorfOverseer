@@ -194,5 +194,18 @@ def _():
     assert SD.SCENARIOS["first_place"]["rule"]["kind"] == "first" and SD.SCENARIOS["shop_front"]["rule"]["kind"] == "shop_front"
 
 
+@test("lua (review): another save loaded: the marks and the tally of the last one are gone, and the feature asks for it")
+def _():
+    env, w, first = game()
+    w.add(1, "BAG", 5)
+    first()
+    env.report()
+    assert env.TALLY.tried == 1 and env.ASKED[1]
+    env.forget()
+    assert env.TALLY.tried == 0 and env.ASKED[1] is None and env.report().gone == 0
+    src = (ROOT / "lua" / "ai-feat-built.lua").read_text(encoding="utf-8")
+    assert src.count("reqscript('ai-carry').forget()") == 2
+
+
 if __name__ == "__main__":
     finish()

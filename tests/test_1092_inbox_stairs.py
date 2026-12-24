@@ -80,6 +80,26 @@ def _():
     assert B.dig_progress(p).redig_due is None
 
 
+@test("(review) the same with DF's job already made of the plain mark: a stair again; a stair's own job and one a miner holds are left")
+def _():
+    for kind, worker, mended in (("Dig", None, True), ("CarveDownwardStaircase", None, False), ("Dig", True, False)):
+        p = hall("j")
+        W.set(52, 50, 20, LUA.table_from({"designated": False, "dig_text": "d2"}))
+        j = job(52, 50, 20)
+        j.job_type = 7
+        j.worker = LUA.table_from({"id": 9}) if worker else None
+        LUA.globals().set_jobs(LUA.table_from({1: j}))
+        LUA.globals().df.job_type[7] = kind
+        kept, B.job_tiles = B.job_tiles, LUA.eval("function() local o = {} for _, q in ipairs(JOBS) do "
+                                                  "o[q.pos.x .. ',' .. q.pos.y .. ',' .. q.pos.z] = q end return o end")
+        try:
+            assert (B.dig_progress(p).redig_due == 1) is mended, (kind, worker)
+            B.redig_projects()
+        finally:
+            B.job_tiles = kept
+        assert (W.get(52, 50, 20).dig_text == "j") is mended, (kind, worker, W.get(52, 50, 20).dig_text)
+
+
 @test("an up stair's tile dug to a floor is left (nothing can be cut there): it counts as dug, no loop")
 def _():
     p = hall("u")
