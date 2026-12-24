@@ -148,7 +148,7 @@ def _top_locals(text: str) -> set[str]:
       "the two handed on (find, founded_site) are functions never assigned again")
 def _():
     family = set().union(*(_top_locals(t) for t in TEXT.values()))
-    assert {"find", "founded_site", "tick_of", "wkey", "refuse", "room_cells", "decode_projects"} <= family
+    assert {"find", "founded_site", "wkey", "refuse", "style_cells", "decode_projects"} <= family
     for n, t in TEXT.items():
         mine = _top_locals(t)
         code = [_strip(l) for l in t.split("\n")]
@@ -236,10 +236,10 @@ def _():
              "-progress": ["cells_of", "dig_progress", "furnish_progress", "slot_cap", "projects_report",
                            "registry_report"],
              "-finish": ["dedicate_temple", "retarget_hall", "prioritize_project", "unmark_project_dig",
-                         "furnish_project", "finish_project", "engrave_project"],
+                         "furnish_project", "finish_project"],
              "-founding": ["found_fort", "has_staircase", "cancel_project", "unreached_stairs_dropped"],
              "-wayin": ["way_in_fort", "way_in_second_spots", "dig_way_in", "way_in_plan_and_dig"],
-             "-polish": ["polish_pick", "polish_next"]}
+             "-polish": ["polish_pick", "polish_next", "engrave_project", "decor_progress"]}
     for suffix, fns in where.items():
         for fn in fns:
             defs = [n for n in FAMILY if re.search(rf"^function {fn}\(", TEXT[n], re.M)]

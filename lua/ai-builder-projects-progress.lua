@@ -277,7 +277,7 @@ end
 -- REPORT_CTX) the fort's buildings are walked once and kept by level, so the
 -- levels being furnished (War-hold: four) no longer walk them each; outside
 -- one, a walk as before.
-local function buildings_on(z)
+function buildings_on(z)
     local okc, ctx = pcall(function() return util_module().REPORT_CTX end)
     if not (okc and type(ctx) == 'table') then return df.global.world.buildings.all, false end
     local by_z = ctx.buildings_by_z
@@ -331,7 +331,7 @@ function furnish_progress(p)
 end
 
 -- A {year, tick} date as ticks, or nil.
-local function tick_of(d)
+function tick_of(d)
     return type(d) == 'table' and (tonumber(d.year) or 0) * 403200 + (tonumber(d.tick) or 0) or nil
 end
 
@@ -466,23 +466,7 @@ function park_project(id, sig, dry_run)
     return {ok = true, project_id = id, parked = true, sig = now_sig}
 end
 
--- Smoothing progress: how many cells still have a smoothing job waiting.
-function decor_progress(p)
-    local a = anchor_of(p)
-    local total, waiting, done, marked = 0, 0, 0, 0
-    for _, c in ipairs(cells_of(p, 'smooth')) do
-        total = total + 1
-        local t = tile_info(a.x + c.x, a.y + c.y, p.z)
-        if t and t.smoothing and t.marked then marked = marked + 1   -- marker mode: never dug
-        elseif t and t.smoothing then waiting = waiting + 1
-        elseif t and t.smoothed then done = done + 1 end
-    end
-    local since = tick_of(p.decorate_started)
-    local days = since and math.max(0, (now_tick() - since) // 1200) or 0
-    return {smooth_total = total, smooth_waiting = waiting, smooth_done = done, smooth_marked = marked,
-            engrave_total = #cells_of(p, 'engrave'), days_waiting = days,
-            timed_out = p.phase == 'decorate' and days >= DECOR_TIMEOUT_DAYS}
-end
+-- (0.109.2) decor_progress, engrave_project: read from the tiles (ai-builder-projects-polish)
 
 -- What the overseer should do next for this project, if anything.
 local function next_step(p, r)
@@ -596,6 +580,7 @@ function projects_report()
             -- (0.105.119 item39) polish's next step as the action picks it: smooth |
             -- engrave, wait (a level is being smoothed), none (every finished level polished)
             polish = (function()
+                pcall(halls_refresh, data.list, now_tick())      -- (0.109.2) a few halls' tiles read, the rest kept
                 local ok, p, what = pcall(polish_pick, data.list, now_tick())
                 if not ok then return nil end
                 return p and what or (what and 'wait' or 'none')

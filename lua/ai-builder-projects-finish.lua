@@ -738,25 +738,5 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
             left_planned = kept}   -- (r2h7)
 end
 
--- Smoothing finished -> engrave the halls (Quickfort only engraves smooth
--- stone, so anything not smoothed is skipped).
-function engrave_project(id)
-    local data = load_projects()
-    local p = find(data, id)
-    if not p or p.phase ~= 'decorate' then
-        return {ok = false, rejected = true, error = 'not a project waiting to be engraved'}
-    end
-    local d = decor_progress(p)
-    if d.smooth_waiting > 0 and not d.timed_out then
-        return {ok = false, rejected = true, error = ('%d tiles still being smoothed'):format(d.smooth_waiting)}
-    end
-    local cells = cells_of(p, 'engrave')
-    pcall(function() cells = reqscript('ai-feat-smooth').keep_off(cells, p.z, anchor_of(p).x, anchor_of(p).y) end)   -- (0.109.1)
-    local ok, s = pcall(quickfort_apply, 'dig', cells, p.z, anchor_of(p).x, anchor_of(p).y)
-    p.phase = 'done'
-    save_projects(data)
-    return {ok = true, project_id = id, engraved = ok and stat(s, 'dig_designated') or 0}
-end
-
 -- (r8) handed on to the ai-builder-projects files after this one (ai-builder-projects-founding)
 PROJECTS_PART_LOCALS = {find = find}

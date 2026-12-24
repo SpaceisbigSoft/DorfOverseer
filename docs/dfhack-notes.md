@@ -378,6 +378,8 @@ in no source we have, nor proven in a run of ours. What orders work (after 0.109
   quickfort and buildingplan rest on it ("playtested by the community"). Never measured by us.
 So a flagged shop job is also moved to the front of its list (`lua/ai-shop-first.lua`, `orders_first_place_on`).
  Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
+(0.109.2) How far a hall is: `tiletype.special == SMOOTH` and `world.event.engravings`, never the marks. DFHack 53.17 has no
+call for a room's value (`getRoomValue` stands only in a commented block of Buildings.cpp).
 (0.109.1) DF clears a tile's smooth mark (`designation.smooth`) once it has made the job (dig.cpp reads the jobs for it), so
 "no mark" is not "not asked for": look at the job on the tile. suspendmanager suspends a building over a SmoothFloor or
 DetailFloor job as over a mark. `flags4.only_do_assigned_jobs` ends only the "everybody does this" details.

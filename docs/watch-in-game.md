@@ -505,3 +505,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: the halls finished
+- **State.** state.json `halls`: `list[]` (`kind`, `state`, `smooth` and `engraved` in percent, `value`, `days` since read), `finished`, `unread` (0 within a few reports). Old halls show `smooth` 100 with `engraved` near 0, or both low: their engraving was lost; `polish` takes them up again, suites and dining halls first.
+- **Engraving orders.** Journal `engrave_project`: `engraved` near the level's `engrave_total` (was 0 in 34 of 53); `step` `smooth` means dropped marks put back.
+- **Record**: whether `value` agrees with the room's own screen; whether `smoothing.good` stays under the cap while stores and corridors wait.
+- **A kiln without a slot.** Journal rule `kiln`, action `shop_in_hall`: `placed[]` with its tile; then a Kiln in `buildings.furnaces`. Look at the spot: in an empty room, no doorway or walkway shut. `halls.no_shop_room`: every workshop hall is full.
