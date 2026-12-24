@@ -260,14 +260,15 @@ def _():
 class Deep:
     """A made-up map: the magma sea at z 10 and under, east of x 40, its own layer up to z 11; a fort at z 30."""
 
-    def __init__(self, cavern=False):
+    def __init__(self, cavern=False, old=False):
+        self.old = old                # an old empty room on the channel's level, across the straight way
         self.stands, self.f, self.cavern, self.citizens = set(), self, cavern, [(20, 20, 30), (21, 20, 30)]
 
     def get(self, x, y, z):
         if not (0 <= x < 80 and 0 <= y < 80 and 0 <= z < 40):
             return None
         sea = z <= 10 and x > 40
-        room = z == 30 and 15 <= x <= 25 and 15 <= y <= 25
+        room = z == 30 and 15 <= x <= 25 and 15 <= y <= 25 or self.old and z == 10 and 33 <= x <= 35 and 14 <= y <= 27
         cave = self.cavern and 18 <= z <= 20
         return {"shape": "EMPTY" if sea else "FLOOR" if room else "WALL", "material": "STONE", "aquifer": False,
                 "liquid": sea, "depth": 7 if sea else 0, "magma": sea, "feature": z <= 11 or cave, "feature_local": False,
@@ -293,6 +294,18 @@ def _():
     ask["forge"]["shops"] = ALL[:1]
     r = plain(env.step("magma", lay(d, ask)))
     assert not r["ok"] and ("no dry way" in r["error"] or "ran out of time" in r["error"]), r
+
+
+@test("an old room on the channel's level: the way goes round it with rock between, corners too")
+def _():
+    sea = {"kind": "magma", "magma": "sea", "nearest": {"x": 41, "y": 20, "z": 10, "d": 60}}
+    site = Deep(old=True)
+    d, env = works(site, (sea,))
+    r = plain(env.step("magma", lay(d, {"dry_run": True, "forge": {"shops": ALL[:1]}})))
+    assert r["ok"], r
+    wet = {(c["x"], c["y"]) for c in r["plan"]["wet"]}
+    assert any(x < 33 for x, _y in wet) and any(x > 35 for x, _y in wet), "the way passes the room"
+    assert not [(x, y) for x, y in wet for dx, dy in S.SIDE8 if site.get(x + dx, y + dy, 10)["shape"] == "FLOOR"]
 
 
 # --- the steps ------------------------------------------------------------------------------------------------
@@ -410,6 +423,10 @@ def _():
     assert len(g.W.pulls) == pulls + 1
     g.magma(3)
     assert "3/7" in g.step().error and not g.W.shops, "no shop over a shallow basin"
+    g.magma(5)
+    far = g.wk.plan.holes[2]
+    g.over(far.x, far.y, far.z, {"depth": 1})
+    assert "1/7" in g.step().error and not g.W.shops, "the shallowest hole counts"
     g.magma(5)
     assert g.step().stage == "finishing"
     r = g.step()

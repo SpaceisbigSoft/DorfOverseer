@@ -368,7 +368,7 @@ function step(kind, opts)
         end
         if p.dig2 and left_to_dig(p.dig2) > 0 then return wait('the floodgate\'s floor is being dug') end
         -- (0.105.0 review) magma: only with magma-safe parts at hand (a wooden
-        -- or iron floodgate would melt or burn, and the magma flood the fort);
+        -- or copper floodgate would burn or melt, and the magma flood the fort; iron holds);
         -- buildingplan's magma filter on while they are placed
         local filtered = nil
         if p.kind == 'magma' then
