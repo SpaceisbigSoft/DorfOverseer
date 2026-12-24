@@ -130,7 +130,7 @@ NAMES_AT_6298B4A["planner_building"] = """
     "_watchdog_notes", "_water_rules", "_water_traffic_rule", "_water_zone_rule", "_weapon_gaps",
     "_well_dig_rule", "_well_lid_rule", "_well_parts", "_well_rule", "_winter_water_rule", "_workshops_busy",
     "abs_tick", "agenda", "ai_opens_cavern", "all_clear", "annotations", "apply_customs", "ask_player",
-    "bad_wells", "barracks_wanted", "brew_recipe", "brewable_counts", "brief_timeout", "can_fight",
+    "bad_wells", "barracks_wanted", "brew_recipe", "brewable_counts", "brief_timeout", "can_fight", "can_post", "held_weapons",
     "care_waiting", "cavern_action", "cavern_danger", "cavern_failure_now", "cavern_open_danger",
     "cavern_open_words", "cavern_points", "cavern_soldiers_ready", "cavern_well_need", "cavern_well_safe",
     "chain_metal", "character_slot_filter", "character_slot_reserved", "cistern_pop", "climate_freezes_now",
