@@ -494,3 +494,8 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Who goes.** state.json `insane_spared.berserk.rows[]`: `armed` counts weapons on the soldiers (in hand or strapped), `going` those sent, `his` his own weapon, `bare` true when empty hands go along. `log`: seen, alarm, `arm`, drafted, sent, dead, each with its tick.
 - **Record**: whether soldiers with a weapon assigned fetch it (job PickupEquipment) after an `arm` line, and whether a drafted miner keeps his pick.
 - **The bench's JSON**: `hunt` (that log, in ticks after the staging), `deaths[].day` by DF's own time, `deaths_after` (dead between the verdict and the end).
+
+## 0.109: a strange mood about to fail
+- **State.** state.json `insane_spared.berserk.guard`: `left` (DF's own clock, he turns at 0), `hopeless` (a material not to be had), `posts` (the soldiers near), `jobs` (jobs of the workshops round him held), `shut`, `why`, `no_door`; `log` has `mood` and `let go`.
+- **Record**: whether the posted soldiers really go and stand there (an order of their own, against their squad's routine), where they are when `left` reaches 0, which madness came, and the ticks to the first blow and to his death.
+- **After**: `guard.id` gone, no soldier left with a move order, no job left suspended, doors open.
