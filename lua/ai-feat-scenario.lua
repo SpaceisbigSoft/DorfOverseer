@@ -1098,6 +1098,13 @@ for _, op in ipairs({'own_order', 'do_now', 'irritation', 'birds', 'leash'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-orders').stage(op, a, dry) end
 end
 
+-- (0.109.2) A real siege, DF's own army (lua/ai-scenario-siege.lua)
+STAGE.siege = function(a, dry)
+    local g = danger_about(false)
+    if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
+    return reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on})
+end
+
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
     if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
@@ -1110,6 +1117,7 @@ function handle(q)
     if q.op == 'watch' then
         ok, r = pcall(watch, q.units)
         if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
+        if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)

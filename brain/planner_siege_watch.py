@@ -46,6 +46,7 @@ WATCH_CONFIG = {
     "siege_watch_end_ticks": TICKS_PER_DAY // 2,     # no invader seen this long: the siege is over
     "invite_wait_days": 30,                          # an invitation with no army after this: said once
     "siege_watch_ids_max": 400,
+    "siege_breach_on": True,                         # (0.109.2) an invader within the walls: said at once
 }
 for _k, _v in WATCH_CONFIG.items():
     PLANNER_CONFIG.setdefault(_k, _v)
@@ -135,6 +136,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
     if sp.get("burrow") or sp.get("pick"):
         w["shelter_plan"] = sp.get("burrow") or sp.get("pick")
     _track(w, inv, now)
+    if _c(cfg, "siege_breach_on"):
+        _breach(s, h, w, inv, now)
     # each gate: seen shut, how near the invaders were then, the nearest ever
     pos = [_d(t.get("pos")) for t in inv]
     gates = w.setdefault("gates", {})
@@ -171,6 +174,37 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
     fw = _d(s.get("field_watch"))
     w["caravan"] = max(int(w.get("caravan") or 0), len(_l(fw.get("caravan"))))
     h["siege_watch"] = w
+
+
+def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:
+    """(0.109.2) Invaders within the fort's own walls (the bridge's `in_fort`): one journal line when
+    the first of a siege is seen there, saying whether every gate stood shut (they dug, broke or built
+    their way in) or one was open, and what the AI has on them. The answer itself is the squads' rule's
+    (planner_military: an enemy that can reach the dwarves): this only sees and tells. Again only
+    after a whole day with none inside."""
+    within = [t for t in inv if t.get("in_fort") is True]
+    b = w["breach"] if isinstance(w.get("breach"), dict) else None
+    if not within:
+        if b and "clear" not in b:
+            b["clear"] = now
+        return
+    if b and not (isinstance(b.get("clear"), int) and now - b["clear"] >= TICKS_PER_DAY):
+        b.pop("clear", None)                        # (in and out of a doorway: the same breach)
+        b["most"] = max(int(b.get("most") or 0), len(within))
+        return
+    ways = [e for e in _l(_d(s.get("entrances")).get("entrances")) if isinstance(e, dict) and e.get("kind") != "cavern"]
+    shut = bool(ways) and all(e.get("closed") is True for e in ways)
+    ids = {t["id"] for t in within}
+    after = sum(1 for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and ids & set(_l(q.get("kill_ids"))))
+    first = min(within, key=lambda t: t["id"])
+    p = _d(first.get("pos"))
+    w["breach"] = {"tick": now, "n": len(within), "most": len(within), "id": first["id"], "shut": shut,
+                   "times": int((b or {}).get("times") or 0) + 1}
+    where = f" at x{p.get('x')} y{p.get('y')} z{p.get('z')}" if _int(p.get("x")) is not None else ""
+    _queue(h, {"what": "siege_breach", "tick": now, "ids": sorted(ids)[:20], "gates_shut": shut, "squads_on_them": after,
+               "text": f"BREACH: {len(within)} invader(s) inside the fort, first {first.get('name') or first['id']}{where}; "
+                       + ("every gate is shut: they dug, broke or built a way in" if shut else "a gate or another way in stands open")
+                       + (f"; {after} squad(s) are ordered on them" if after else "; no squad is ordered on them yet")})
 
 
 def _track(w: dict, inv: list, now: int) -> None:
@@ -323,13 +357,14 @@ def siege_summary(s: dict, memory, w: dict, now: int) -> dict | None:
             + ("sounded" + (f" (shelter: {w['shelter']})" if w.get("shelter") else "") if w.get("alarm") else "never sounded")
             + f"; squads: {', '.join(squads) if squads else 'none sent'}; gates shut {len(shut)} of {len(gates)}"
             + (f" ({gate_words})" if gate_words else "")
-            + (f"; {w['caravan']} hostile(s) at a caravan" if w.get("caravan") else ""))
+            + (f"; {w['caravan']} hostile(s) at a caravan" if w.get("caravan") else "")
+            + (f"; {w['breach'].get('most')} at most inside the walls" if isinstance(w.get("breach"), dict) else ""))
     return {"what": "siege_summary", "invited": bool(inv) or None, "civ": inv.get("civ"), "since": start,
             "until": end, "days": days, "invaders": len(ids), "peak": w.get("peak"), "reach": w.get("reach"),
             "nearest": w.get("nearest"), "survived": survived, "citizens_start": w.get("pop0"), "citizens_end": pop,
             "deaths": deaths, "kills": kills, "alarm": bool(w.get("alarm")), "shelter": w.get("shelter"),
             "shelter_plan": w.get("shelter_plan"), "squads": squads, "gates": gates,
-            "field_watch": {"caravan_hostiles": w.get("caravan") or 0}, "text": text}
+            "field_watch": {"caravan_hostiles": w.get("caravan") or 0}, "breach": w.get("breach"), "text": text}
 
 
 def _mine(h: dict, rec: dict) -> dict:

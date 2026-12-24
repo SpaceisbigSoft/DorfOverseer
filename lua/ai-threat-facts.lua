@@ -514,6 +514,15 @@ function add_facts(t, u)
         for k, x in pairs(body) do if t[k] == nil then t[k] = x end end
     end
     if read then t.facts, t.facts_v = 1, 2 else t.facts_unread = true end
+    -- (0.109.2) an invader within the fort's own walls, by the gate scan's map of the inside (a breach:
+    -- planner_siege_watch); nil when it stands outside or the map isn't read
+    if t.invader then
+        pcall(function()
+            local G = reqscript('ai-gates')
+            local map = G.GATES and G.GATES.scanned and G.GATES.inside
+            if map and map[G.key(u.pos.x, u.pos.y, u.pos.z)] then t.in_fort = true end
+        end)
+    end
     return t
 end
 

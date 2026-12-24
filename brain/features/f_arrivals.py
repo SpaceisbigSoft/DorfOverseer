@@ -289,7 +289,7 @@ def journal(s: dict, memory) -> list:
         line = {"kind": "arrival_watch", "id": r.get("id"), "name": r.get("name"), "what": r.get("kind"),
                 "place": r.get("place"), "came": r["came"], "seen": seen,
                 "after": {k[:-5] if k.endswith("_tick") else k: r[k] - seen for k in have}}
-        for k in ("sx", "sy", "sz", "alarm_by", "outside_at", "outside_now", "called_in", "gates", "gates_over", "below", "over_why"):
+        for k in ("sx", "sy", "sz", "alarm_by", "outside_at", "outside_now", "called_in", "gates", "gates_over", "open_for", "below", "over_why"):
             if r.get(k) not in (None, [], {}):
                 line[k] = r[k]
         if why:

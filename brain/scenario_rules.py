@@ -155,7 +155,7 @@ class Facts:
             tr.step("caravan_left", t)
 
 
-ASKS_JOURNAL = ("caravan", "insane")
+ASKS_JOURNAL = ("caravan", "insane", "siege")
 
 
 def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
@@ -164,6 +164,9 @@ def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
     out: dict = {}
     if kind not in ASKS_JOURNAL:
         return out
+    if kind == "siege":                 # (0.109.2)
+        from scenario_siegerun import from_journal as told
+        return told(rows)
     for r in rows:
         a, res = r.get("action"), r.get("result")
         if r.get("kind") != "decision" or not isinstance(a, dict) or not isinstance(res, dict) or res.get("ok") is not True:
