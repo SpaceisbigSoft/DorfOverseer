@@ -781,6 +781,28 @@ def _():
         assert sorted(p.name for p in (w.game / "save").iterdir()) == ["autosave 1", "region4"]
 
 
+@test("(0.109.1) whose game answers: 'can't tell' is looked at again; a game that isn't this run's stops it at once")
+def _():
+    from types import SimpleNamespace as NS
+    old = SB.time.sleep
+
+    def ours(pids, port=7):
+        looks, naps = iter(pids), []
+        SB.time.sleep = naps.append
+        me = NS(proc=NS(pid=7, poll=lambda: None), pids=lambda: next(looks), listener=lambda: port)
+        try:
+            SB.Slot.ours(me)
+            return "ours", len(naps)
+        except SB.Void:
+            return "void", len(naps)
+        finally:
+            SB.time.sleep = old
+    assert ours([[7]]) == ("ours", 0)
+    assert ours([None, None, [7]]) == ("ours", 2)          # (24 Dec: another slot's game was starting)
+    assert ours([[8]]) == ("void", 0) and ours([[7, 8]]) == ("void", 0) and ours([[7]], 8) == ("void", 0)
+    assert ours([None] * 9) == ("void", 5)                  # never known: not played on
+
+
 @test("(0.106.2) clean: lists with sizes, deletes only on --delete, and only the bench's own marked copies")
 def _():
     import scenario_clean as SC

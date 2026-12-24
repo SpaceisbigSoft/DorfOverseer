@@ -88,6 +88,7 @@ from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noq
 
 POLL_S = 3.0
 UP_S = 300                 # the game at its title screen within this
+OURS_AGAIN_S = 5      # between two looks at whose game answers, while that can't be told
 LOAD_S = 900               # the copy loaded within this
 FIRST_CYCLE_S = 600        # the overseer's first cycle within this
 STAND_S = 420              # the date not moving this long (the overseer clears popups itself): no evidence
@@ -318,7 +319,12 @@ class Slot:
         """The game that answers is the very process this run started, or Void."""
         if self.proc is None or self.proc.poll() is not None:
             raise Void("the game this run started has ended: whatever runs now is not this run's, and is left alone")
-        pids, at_port = self.pids(), self.listener()
+        for look in range(6):
+            # (0.109.1) "can't tell" (None) is no answer yet: another slot's game that starts or closes can't be read for a moment
+            pids, at_port = self.pids(), self.listener()
+            if pids is not None and at_port is not None or look == 5 or self.proc.poll() is not None:
+                break
+            time.sleep(OURS_AGAIN_S)
         if pids != [self.proc.pid] or at_port != self.proc.pid:
             raise Void(f"the game answering (process {at_port}; running: {pids}) is not the one this run started "
                        f"({self.proc.pid}): nothing is loaded or staged in it")
