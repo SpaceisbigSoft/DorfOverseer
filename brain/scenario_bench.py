@@ -817,6 +817,9 @@ class Play:
                 out["deaths_after"] = self.after
             if tr.more.hunt:
                 out["hunt"] = tr.more.hunt
+                words = scenario_rules.loose_words(tr.more)
+                if words:
+                    out["reasons"] = list(out["reasons"]) + [words]
             out.update(per_head=tr.more.now or None, per_head_low=tr.more.low or None)
             try:
                 import scenario_health

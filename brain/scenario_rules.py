@@ -62,6 +62,10 @@ SCENARIOS: dict[str, dict] = {
 }
 
 
+def _d(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
 def _list(v) -> list:
     return v if isinstance(v, list) else []
 
@@ -131,6 +135,8 @@ class Facts:
         rows = [r for r in _list(h.get("rows")) if isinstance(r, dict) and r.get("id") in tr.staged]
         if rows:
             self.hunt["row"] = rows[0]
+        if isinstance(h.get("loose"), dict) and h["loose"].get("id") in tr.staged:
+            self.hunt["loose"] = h["loose"]                 # (0.109.2) counted by the game's own look, 25 ticks apart
 
     def told_order(self, tr, ids, what: str) -> None:
         for i in ids:
@@ -286,6 +292,18 @@ def _caravan(tr, rule, final):
     if not isinstance(tr.last.get("cut_off"), (list, dict)):
         return "void", ["who is outside without a way in could not be read"]
     return "pass", [f"goods brought, {tr.deals} deal(s), nobody shut out; the caravan {end}"]
+
+
+def loose_words(more) -> str | None:
+    """(0.109.2) How long a berserk one was loose among people; None: not counted. Told beside any
+    verdict, no part of it."""
+    r = _d(more.hunt.get("loose"))
+    n = {k: r.get(k) for k in ("ticks", "among", "at")}
+    if not all(type(v) is int for v in n.values()):
+        return None
+    went = r.get("went")
+    return (f"loose {n['ticks']} ticks: {n['among']} with people near, {n['at']} at somebody; "
+            + (f"the first soldiers sent after {went}" if type(went) is int else "no soldier sent"))
 
 
 KINDS = {"grow": _grow, "stock": _stock, "insane": _insane, "caravan": _caravan}

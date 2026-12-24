@@ -303,7 +303,7 @@ function watch(units)
     out.ambush = ambush_facts(units)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
         local r = reqscript('ai-berserk').report()
-        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows} end
+        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows, loose = r.loose} end
     end)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
