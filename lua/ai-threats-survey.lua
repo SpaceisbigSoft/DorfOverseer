@@ -658,7 +658,7 @@ function interrupters_report(cit, groups, txt)
             local pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z}
             local r = {id = id, name = name_of(u, txt), who = row.who, cancels = row.cancels, drink = row.drink,
                        eat = row.eat, sleep = row.sleep, dwarves = row.dwarves, near = row.near, pos = pos,
-                       inside = not outside_at(pos.x, pos.y, pos.z), can_reach_dwarves = reaches(pos, groups),
+                       inside = not open_ground(pos.x, pos.y, pos.z), can_reach_dwarves = reaches(pos, groups),
                        distance = dist_to(pos, cit),
                        caged = (u.flags1.caged or u.flags1.chained) or nil,
                        visitor = is(dfhack.units.isVisitor, u) or nil,
