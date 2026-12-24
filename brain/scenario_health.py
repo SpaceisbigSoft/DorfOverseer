@@ -13,6 +13,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
+import scenario_ruler
 from util import as_dict as _d, as_list as _l
 
 STUCK_DAYS = 14          # planner_config order_stuck_days: an order that hasn't moved this long
@@ -190,9 +191,15 @@ def _show(v) -> str:
     return f"{v:g}" if isinstance(v, (int, float)) else str(v)
 
 
+def all_rows(*hs: dict) -> list:
+    """ROWS, and the ruler's own where a result has them (0.109)."""
+    return ROWS + (scenario_ruler.ROWS if any("ruler_steps" in h for h in hs) else [])
+
+
 def table(h: dict) -> str:
-    w = max(len(t) for _, t, _ in ROWS)
-    lines = [f"{t:{w}}  {_show(h.get(k))}" for k, t, _ in ROWS]
+    rows = all_rows(h)
+    w = max(len(t) for _, t, _ in rows)
+    lines = [f"{t:{w}}  {_show(h.get(k))}" for k, t, _ in rows]
     for k, t in (("repeats_top", "asked again and again for nothing"), ("refused_top", "most refused")):
         if h.get(k):
             lines += ["", t + ":"] + [f"  {x['n']:>4}x {x['what']}" + (f" ({x['why']})" if x.get("why") else "") for x in h[k][:5]]
@@ -200,13 +207,14 @@ def table(h: dict) -> str:
 
 
 def _name(r: dict) -> str:
-    return f"{r.get('bridge_version') or '?'} {r.get('outcome', '?')}"
+    who = f"{r['scenario']} " if r.get("scenario") in scenario_ruler.SCENARIOS else ""
+    return f"{who}{r.get('bridge_version') or '?'} {r.get('outcome', '?')}"
 
 
 def notes(a: dict, b: dict) -> list[str]:
     """Why two results may not be set against each other as they are."""
     out = []
-    if a.get("scenario") != b.get("scenario"):
+    if a.get("scenario") != b.get("scenario") and not scenario_ruler.is_pair(a, b):
         out.append(f"two different scenarios: {a.get('scenario')} and {b.get('scenario')}")
     sa, sb = a.get("source_md5"), b.get("source_md5")
     if not sa or not sb:
@@ -228,12 +236,13 @@ def notes(a: dict, b: dict) -> list[str]:
 def compare(a: dict, b: dict) -> dict:
     """{"rows": [{key, what, a, b, diff, better: "A" | "B" | ""}], "notes"}. B is the newer."""
     ha, hb, rows = _d(a.get("health")), _d(b.get("health")), []
-    for k, t, way in ROWS:
+    for k, t, way in all_rows(ha, hb):
         x, y = ha.get(k), hb.get(k)
         diff = _less(_n(y), _n(x))
         better = "" if not diff or not way else ("B" if diff * way > 0 else "A")
         rows.append({"key": k, "what": t, "a": x, "b": y, "diff": diff, "better": better})
-    return {"a": _name(a), "b": _name(b), "rows": rows, "notes": notes(a, b)}
+    return {"a": _name(a), "b": _name(b), "rows": rows, "notes": notes(a, b),
+            **({"pair": p} if (p := scenario_ruler.pair(a, b)) else {})}
 
 
 def compare_text(c: dict) -> str:
@@ -243,7 +252,7 @@ def compare_text(c: dict) -> str:
     lines = [f"{'':{w}}  {'A ' + c['a']:>{wa}}  {'B ' + c['b']:>{wb}}  {'B - A':>9}  better", "-" * (w + wa + wb + 21)]
     for r, (x, y, d) in zip(c["rows"], cols):
         lines.append(f"{r['what']:{w}}  {x:>{wa}}  {y:>{wb}}  {d:>9}  {r['better']}".rstrip())
-    return "\n".join(lines + ["", *("Note: " + n for n in c["notes"])])
+    return "\n".join(lines + ["", *("Note: " + n for n in c["notes"]), *([""] + c["pair"]["lines"] if c.get("pair") else [])])
 
 
 def load(path) -> dict:
