@@ -440,7 +440,7 @@ function cistern_step(dry_run, prefs, tunnel, instant)
             -- no dig-now here: the old way (the gate opened, a miner digs it),
             -- never down a shaft (the miner would drown fleeing it)
             if p.shaft then
-                -- (0.109) the order taken back: left standing, a miner went down and dug it (E, 29 Nov: refused
+                -- (0.109) the order taken back: left standing, a miner may go down and dig it (E, 29 Nov: refused
                 -- at 06:14, the water in by 06:38)
                 pcall(function()
                     local W = reqscript('ai-waterworks')
