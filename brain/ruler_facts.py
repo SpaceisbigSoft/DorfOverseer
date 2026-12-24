@@ -32,6 +32,7 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **{
     "ruler_min_citizens": 20,         # no hall is offered to a smaller fort
     "ruler_room_keep_tombs": 2,       # free tombs left for the dead when one is given away
 })
+HALL_NAMES = {"hall_tables": "dining_tables", "adults_roomless": "adults_without_bedroom"}
 ROOM_WORDS = ("bedroom", "tomb", "dining", "office")
 
 
@@ -222,6 +223,7 @@ def flags(s, memory, cfg, book, now) -> dict:
         elif old is not None:
             low.pop("haul_worse", None)
     own["low"], own["haul"] = low, haul
+    _note_progress(s, memory, own, leases, now)
     for e in leases:
         since = e.get("since")
         if e.get("state") == "suspended" and type(since) is int and now - since >= c["ruler_danger_long_days"] * DAY:
@@ -258,18 +260,106 @@ def _site_lost(s, e: dict, own: dict, now) -> bool:
     return now - gone >= 10 * DAY
 
 
-NEWS = re.compile(r"masterpiece|legendary|artifact|migrants|caravan|siege|beast|slain|killed|died|born|married|"
-                  r"petition|elected|appointed|struck|tantrum|has been completed", re.I)
+# --- how a lease's work stands (for the council: a hall's number moves only at its end) ----
+
+def _lease_project(s, own: dict, e: dict) -> dict | None:
+    """The building under way in the lease's name."""
+    p = own_project(s)
+    if p is None:
+        return None
+    start = _d(_d(own.get("starts")).get(str(e.get("id"))))
+    if start.get("project") is not None:
+        return p if p.get("id") == start["project"] else None
+    return p if p.get("kind") == ("workshops" if e.get("kind") == "craft" else e.get("kind")) else None
+
+
+def _step_of(p: dict) -> list:
+    """What changes in a project when its work goes on."""
+    return [p.get("phase"), num(_d(p.get("dig")).get("dug")), num(_d(p.get("furnish")).get("done"))]
+
+
+def _note_progress(s, memory, own: dict, leases: list, now) -> None:
+    """Since when each lease's number and its building stand as they do: own["progress"]."""
+    had, out = _d(own.get("progress")), {}
+    for e in leases:
+        r = {k: v for k, v in _d(had.get(str(e.get("id")))).items() if not k.endswith("_at") or (type(v) is int and v <= now)}
+        v, p = value(s, e.get("measure"), memory), _lease_project(s, own, e)
+        if v is not None and (r.get("v") != v or "v_at" not in r):
+            first = "v" not in r and v == e.get("start") and type(e.get("opened")) is int
+            r.update(v=v, v_at=min(now, e["opened"]) if first else now)
+        if p is not None and (r.get("b") != _step_of(p) or "b_at" not in r):
+            r.update(b=_step_of(p), b_at=now)
+        out[str(e.get("id"))] = r
+    own["progress"] = out
+
+
+def _days_since(tick, now) -> str:
+    n = max(0, now - tick) // DAY
+    return "today" if n == 0 else "1 day ago" if n == 1 else f"{n} days ago"
+
+
+def lease_work(s, memory, e: dict, now) -> dict:
+    """{"work": how the building or the order stands, "number": when its number last moved}, in words."""
+    own = side(memory)
+    r, out = _d(_d(own.get("progress")).get(str(e.get("id")))), {}
+    if type(r.get("v_at")) is int:
+        still = r.get("v") == e.get("start") and r["v_at"] <= (e.get("opened") or 0)
+        out["number"] = "has not moved since the opening" if still else f"last moved {_days_since(r['v_at'], now)}"
+    kind = e.get("kind")
+    if kind in ("bolts", "stores", "suits"):
+        if not failed(s, "orders"):
+            from planner_core import queued
+            from ruler_push import order_recipes
+            what = "wooden stores" if kind == "stores" else kind
+            out["work"] = f"an order for {what} is open now" if queued(s, order_recipes(kind)) else f"no order for {what} is open now"
+        return out
+    if failed(s, "projects") or not isinstance(s["projects"].get("open"), list):
+        return out                               # not known: nothing said
+    p, start = _lease_project(s, own, e), _d(_d(own.get("starts")).get(str(e.get("id"))))
+    if p is None:
+        out["work"] = ("its building is gone from the site: finished or given up" if start.get("seen") else
+                       f"told to begin {_days_since(start['at'], now)}, no site seen yet" if type(start.get("at")) is int
+                       else "not begun: no building site")
+        return out
+    dig, fit = _d(p.get("dig")), _d(p.get("furnish"))
+    if p.get("phase") == "dig":
+        words = f"being dug, {num(dig.get('dug')) or 0} of {num(dig.get('total')) or '?'} tiles"
+    else:
+        words = f"dug, being furnished, {num(fit.get('done')) or 0} of {num(fit.get('placed')) or '?'} pieces in place"
+        waits = [f"{n} {str(k).lower()}" for k, n in list(_d(fit.get("waiting")).items())[:3] if num(n)]
+        words += f", waits for {', '.join(waits)}" if waits else ""
+    if p.get("parked"):
+        words += ", set aside for now"
+    if type(r.get("b_at")) is int:
+        words += f"; last step forward {_days_since(r['b_at'], now)}"
+    out["work"] = words
+    return out
+
+
+# what a ruler hears of: people, the dead, strangers, moods, disasters; never a workshop's day or a beast of the pen
+NEWS = re.compile(r"migrants have arrived|caravan|merchants|envoy|diplomat|liaison|siege!|ambush|vile force|"
+                  r"beast|titan|dragon|were\w+|vampire|necromancer|thie(?:f|ves)|stolen|snatch|"
+                  r"found dead|slain|struck down|killed|has died|bled to death|starved|drowned|missing|"
+                  r"married|birth to a (?:girl|boy)|artifact|legendary|mood|possessed|mysterious construction|withdraws from society|"
+                  r"heirloom|offers it to|insane|berserk|melancholy|tantrum|ghost|petition|elected|become a (?:mayor|baron|count|duke)|"
+                  r"guild, has been established|collapsed|out of (?:food|drink)", re.I)
+NOT_NEWS = re.compile(r"cancels|has been completed|AI Overseer|\((?:\w+ )?Tame\)|\bStray\b|(?:siege|become a) \w*\s?(?:engineer|operator)|masterpiece", re.I)
 
 
 def _news(s) -> list:
-    rows = [x for x in _l(s.get("recent_announcements")) if isinstance(x, dict) and isinstance(x.get("text"), str)]
-    keep = [x["text"] for x in rows if NEWS.search(x["text"]) and "cancels" not in x["text"]]
-    return ["".join(ch for ch in t if ch.isprintable())[:110] for t in list(dict.fromkeys(keep))[-4:]]
+    rows = [x["text"] for x in _l(s.get("recent_announcements")) if isinstance(x, dict) and isinstance(x.get("text"), str)]
+    keep = [t for t in dict.fromkeys(rows) if NEWS.search(t) and not NOT_NEWS.search(t)]
+    return ["".join(ch for ch in t if ch.isprintable())[:110] for t in keep[-4:]]
 
 
-def slice_(s, memory, book, cfg) -> dict:
-    """The state of the fort for the council: short, no jargon, only what was read."""
+def _short_of(s, cfg) -> list | str | None:
+    low = sorted(k.removesuffix("_low") for k in low_now(s, cfg))
+    return low or (None if _per_head(s, "food") is None or _per_head(s, "drink") is None else "nothing")
+
+
+def slice_(s, memory, book, cfg, now=None) -> dict:
+    """The state of the fort for the council: short, no jargon, only what was read. "_leases" is for the page's
+    builder (ruler_turn.council_message): how each lease's work stands."""
     out: dict = {}
 
     def put(key, fn):
@@ -290,13 +380,16 @@ def slice_(s, memory, book, cfg) -> dict:
     put("stores_per_dwarf", lambda: {k: round(v, 1) for k in ("food", "drink") if (v := _per_head(s, k)) is not None})
     put("materials", lambda: {k: v for k in ("wood", "boulders", "blocks", "metal_bars", "cloth")
                               if (v := num(_d(s.get("stocks")).get(k))) is not None})
-    put("halls", lambda: {k: v for k in ("temples", "taverns", "libraries", "jail_cells", "archery_ranges",
-                                         "hall_tables", "adults_roomless") if (v := value(s, k, memory)) is not None})
+    put("halls", lambda: {HALL_NAMES.get(k, k): v for k in ("temples", "taverns", "libraries", "jail_cells", "archery_ranges",
+                                         "hall_tables", "adults_roomless")
+                           if (v := value(s, k, memory)) is not None})
     put("army", lambda: {k: v for k in ("armed", "armored", "bolts") if (v := num(gear(s).get(k))) is not None})
     put("being_built", lambda: sorted(str(k) for k in open_kinds(s) or ()))
-    put("ruler_builds", lambda: (own_project(s) or {}).get("kind"))
-    put("short_of", lambda: sorted(low_now(s, cfg)))
+    put("short_of", lambda: _short_of(s, cfg))
     put("wealth", lambda: num(s.get("wealth")))
-    put("dead_lately", lambda: num(_d(_d(s.get("dead")).get("deaths")).get("n")))
+    dead = _d(_d(s.get("dead")).get("deaths"))
+    put(f"deaths_since_{dead.get('since_year')}" if type(dead.get("since_year")) is int else "deaths_lately", lambda: num(dead.get("n")))
     put("news", lambda: _news(s))
+    if type(now) is int:
+        put("_leases", lambda: {e["id"]: lease_work(s, memory, e, now) for e in _l(_d(book).get("leases")) if isinstance(e, dict)})
     return out

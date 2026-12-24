@@ -200,11 +200,14 @@ def _suits(s, _memory, lease, _cfg) -> list:
 WORK = {"bolts": _bolts, "stores": _stores, "suits": _suits}
 
 
+def order_recipes(kind) -> set:
+    return {"bolts": set(BOLTS), "stores": set(STORE_RECIPES.values()), "suits": {"metal_mail_shirt"}}[kind]
+
+
 def can_begin(kind, s, memory, lease, cfg) -> bool:
     """Has an order for this work something to be made of now, or is one under way?"""
     from planner_core import queued
-    recipes = {"bolts": set(BOLTS), "stores": set(STORE_RECIPES.values()), "suits": {"metal_mail_shirt"}}[kind]
-    return bool(queued(s, recipes) or WORK[kind](s, memory, lease, cfg))
+    return bool(queued(s, order_recipes(kind)) or WORK[kind](s, memory, lease, cfg))
 
 
 def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:

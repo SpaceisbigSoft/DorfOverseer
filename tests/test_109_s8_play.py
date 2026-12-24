@@ -8,6 +8,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -50,12 +51,81 @@ def _():
         assert c["front"] == (ruler_turn.FOUNDING_FRONT if c["type"] == "founding" else ruler_turn.FRONT)
         if c["type"] == "founding":
             continue
-        assert len(c["able"]) >= 2 and len(c["message"]) <= ruler_turn._MESSAGE_LIMIT
+        assert (c["lease"] or len(c["able"]) >= 2) and len(c["message"]) <= ruler_turn._MESSAGE_LIMIT
         assert [x["id"] for x in c["book"]["leases"]] == ([c["lease"]] if c["lease"] else [])
         assert c["message"].count('"result"') == len(c["book"]["ledger"])
+        assert all('\n{"' + need + '":' in c["message"] for need in ("people", "stores_per_dwarf", "stress", "short_of"))
+        assert set(c["shown"]) <= set(c["able"]) and str(c["now"])[:5] not in c["message"], "a row that can't begin, or a raw tick"
+        titles = [d["title"] for d in c["decrees"]]
+        assert len(titles) == len(set(titles)), titles
+        n = json.loads(c["message"].split("\n{\"people\":")[1].split("\n")[0][:-1])["citizens"]
+        for row in c["menu"]:
+            missing = re.search(r"(\d+) miss", row["why_now"])
+            assert not missing or int(missing.group(1)) <= n, row["why_now"]
         for x in c["book"]["leases"]:
             assert x["last"] == next(r["now_value"] for r in c["menu"] if r["id"] == x["row"]), x
-            assert (x["last"] == x["start"]) == (c["type"] == "stall") and x["deadline"] > c["now"]
+            assert x["deadline"] > c["now"]
+            if c["type"] == "stall":
+                assert x["last"] == x["start"] and "has not moved since the opening" in c["message"]
+            else:
+                assert re.search(r"(?:last moved|last step forward) (?:today|[1-5] days? ago)", c["message"]), c["message"]
+
+
+@test("the page tells a hall that goes on from one that stands still, and one never begun")
+def _():
+    import ruler_facts as F
+    from planner_core import Memory
+    row = {"id": 1, "kind": "library", "measure": "libraries", "start": 0, "opened": 0, "state": "open"}
+    book, m = {"leases": [row]}, Memory()
+    s = {"projects": {"open": []}, "locations": {"list": [], "count": {}}, "orders": [], "_errors": {}}
+    F.flags(s, m, {}, book, 1200)
+    assert F.lease_work(s, m, row, 1200) == {"number": "has not moved since the opening", "work": "not begun: no building site"}
+    p = {"id": 7, "kind": "library", "ruler": True, "phase": "dig", "dig": {"dug": 10, "total": 90}}
+    s["projects"]["open"] = [{"id": 6, "kind": "library", "phase": "dig"}, p]
+    F.flags(s, m, {}, book, 10 * 1200)
+    p["dig"]["dug"] = 12
+    F.flags(s, m, {}, book, 20 * 1200)
+    F.flags(s, m, {}, book, 60 * 1200)
+    assert F.lease_work(s, m, row, 60 * 1200)["work"] == "being dug, 12 of 90 tiles; last step forward 40 days ago"
+    p.update(phase="furnish", furnish={"done": 3, "placed": 9, "waiting": {"Bookcase": 6}}, parked=True)
+    F.flags(s, m, {}, book, 61 * 1200)
+    assert F.lease_work(s, m, row, 61 * 1200)["work"] == \
+        "dug, being furnished, 3 of 9 pieces in place, waits for 6 bookcase, set aside for now; last step forward today"
+    F.flags(s, m, {}, book, 30 * 1200)                      # an older save: no step from the future
+    assert "today" in F.lease_work(s, m, row, 30 * 1200)["work"]
+    del s["projects"]
+    assert "work" not in F.lease_work(s, m, row, 31 * 1200), "not known: nothing said"
+
+
+@test("news a ruler cares for: the dead, moods, elections; no cheese, no beasts of the pen, no cancelled jobs")
+def _():
+    import ruler_facts as F
+    keep = ["Some migrants have arrived.", "Asmel Enshalendok, Miner has been found dead, drowned.",
+            "Meng Zonber, Administrator is taken by a fey mood!", "Zutthan, Recruit has been elected mayor."]
+    drop = ["Make cheese (1) has been completed.", "The Stray Yak Bull (Tame) has been found dead.", "Lokum has become a Siege Engineer.",
+            "Fath has created a masterpiece dolomite ring!", "Udil cancels Drink: Horrified.", "You have struck citrine!"]
+    got = F._news({"recent_announcements": [{"text": t} for pair in zip(drop, keep + keep) for t in pair]})
+    assert got == keep, got
+
+
+@test("a hall under way that blocks every other: a live council is still held on it once it may be closed")
+def _():
+    import ruler_loop as L
+    r = next(c for c in MADE if c["type"] == "plain")
+    stage = P.Stage()
+    real = L.arms.feasible
+    L.arms.feasible = lambda *a: []
+    try:
+        def held(days):
+            now, row = r["now"], r["menu"][0]
+            book = ruler_lease.book({"ruler": {"charter": P.charter_of(r["fort"]), "turns": {"founding": 0, "council": now - 90 * 1200}}})
+            x = ruler_lease.open_lease(book, dict(row, blockers=[], deadline_days=600), {"name": "A Hall"}, now - days * 1200, "live", {})
+            book["_tick"] = now - 1200
+            return x and stage.run(r["path"], book)["call"]
+        assert held(100) and not held(12)
+        assert not stage.run(r["path"], {"charter": P.charter_of(r["fort"]), "turns": {"founding": 0}})["call"]
+    finally:
+        L.arms.feasible = real
 
 
 @test("a scripted ruler that closes every lease: packs and single files read, stalls found, the judge's sheet blind")
