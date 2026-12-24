@@ -6,7 +6,7 @@ r"""The scenario bench's group `orders` (0.109.1): questions the forts' nights l
 They need a grown fort (a squad of three, two stoneworker's shops, 90 or so dwarves): `firsts --saves` lists the
 old ones. `all` leaves them out. Steps and the rules in full: docs/bench-0.109.1.md.
 
-own_order, do_now, first_place and irritation are `solo`: they ask DF, not the AI, so no overseer is started (its orders and
+own_order, do_now, shop_front and irritation are `solo`: they ask DF, not the AI, so no overseer is started (its orders and
 labours would be in the way) and lua/ai-scenario-orders.lua keeps the game going. birds and leash have the
 overseer at work, as in a fort. All five are measured in the game every 5-100 ticks; here is only the judge.
 
@@ -33,7 +33,7 @@ SCENARIOS: dict[str, dict] = {
                  "do-now (5 rounds), and not without the flag (5 rounds)",
         "stage": ("do_now", {"rounds": 5}), "when": {"day": 0}, "days": 12, "solo": True, "ask": {"orders": True},
         "rule": {"kind": "do_now", "most": 0.8, "least": 0.2, "rounds_min": 4}},
-    "first_place": {
+    "shop_front": {              # (its rule is first_place; `first_place` is a scenario of scenario_firsts)
         "about": "the same worker and shops; the last job of the farther shop as it stands, moved to the front of its shop's list, "
                  "that and flagged do-now, that and the nearer shop's jobs suspended (4 rounds of each): when is it taken first",
         "stage": ("do_now", {"rounds": 4, "arms": "place"}), "when": {"day": 0}, "days": 12, "solo": True, "ask": {"orders": True},
@@ -462,7 +462,7 @@ def fake(name: str, how: str, days: float, staged: list) -> dict | None:
     if days < 0:
         return None
     t, done = int(days * DAY), days >= 1.5
-    if how == "void" and name in ("own_order", "do_now", "first_place", "irritation"):
+    if how == "void" and name in ("own_order", "do_now", "shop_front", "irritation"):
         return {"ran": t, "error": "a made-up error", "done": True}
     if name == "own_order":
         side = "own" if how == "pass" else "squad"
@@ -471,7 +471,7 @@ def fake(name: str, how: str, days: float, staged: list) -> dict | None:
     if name == "do_now":
         return {"ran": t, "done": done, "rounds": [{"flagged": i % 2 == 0, "took": LAST if how == "pass" and i % 2 == 0 else "near 1",
                                                     "others": i % 2, "ticks": 40} for i in range(10 if done else 1)]}
-    if name == "first_place":
+    if name == "shop_front":
         return {"ran": t, "done": done, "rounds": [
             {"arm": k, "took": LAST if how == "pass" and k != "plain" else "near 1", "posted": {"near 1": True, "far 1": True}}
             for _ in range(4 if done else 1) for k in PLACE_ARMS]}

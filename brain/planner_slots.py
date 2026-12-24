@@ -262,8 +262,8 @@ def need_of(s: dict, cfg: dict, p: Proposal, memory=None) -> str | None:
         return None                 # the bridge reads a mood's shop as that need itself (R1 g6's `mood`)
     if p.rule in ("mood", "mood_reserve", "mood_help"):
         return "mood"
-    if p.rule == "paper_shop":
-        return "paper"
+    if p.rule in ("paper_shop", "kiln"):    # (0.109.2) the kiln too, for the library's paper and the hospital's plaster:
+        return "paper"                      # C asked for one from 254 to 257, 10 of 12 refused for want of a slot
     added = set(_l(a.get("added_shops")))
     shops = [x for x in _l(a.get("shops")) if x not in added]
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))

@@ -489,9 +489,10 @@ end
 FEATURE = {
     name = 'built',
     actions = {built_replan = replan, built_first = make_first,
-               library_first = function(a) return reqscript('ai-paper').library_first(a) end},
-    dry_ok = {'built_replan', 'built_first', 'library_first'},
-    sections = {built_watch = function() return report() end},
+               library_first = function(a) return reqscript('ai-paper').library_first(a) end,
+               carry_first = function(a) return reqscript('ai-carry').carry_first(a) end},
+    dry_ok = {'built_replan', 'built_first', 'library_first', 'carry_first'},
+    sections = {built_watch = function() return report() end, carry = function() return reqscript('ai-carry').report() end},
     ensure = settle_owed,
     on_load = function() LAST = nil end,
     on_unload = function() LAST = nil end,

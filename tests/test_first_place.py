@@ -1,5 +1,5 @@
 """A wanted job stands first in its workshop's list (lua/ai-shop-first.lua, through ai-feat-donow), other shops' jobs give
-way for a bounded time (off until the bench says so), and the bench's `first_place` that tells whether either helps.
+way for a bounded time (off until the bench says so), and the bench's `shop_front` that tells whether either helps.
 
     python tests/test_first_place.py
 """
@@ -238,7 +238,7 @@ def _():
                           (arms(plain=n, place=n, place_flag=n, rivals=x[:2] + n[:2]), "void", "unclear"),
                           (arms(plain=x, place=x, place_flag=x, rivals=x), "void", "where it stands"),
                           (arms(plain=n, place=x[:2], place_flag=x, rivals=x), "void", "too few")):
-        got, why, _tr = judged("first_place", f)
+        got, why, _tr = judged("shop_front", f)
         assert got == want and word in why[0], (want, got, why)
 
 
@@ -278,7 +278,7 @@ def _():
         f = played(ask, w, "do_now", {"rounds": 4, "arms": "place"}, looks=80)
         assert f["done"] is True and f.get("error") is None, f
         assert [r["arm"] for r in f["rounds"]] == ["plain", "place", "place_flag", "rivals"] * 4, f["rounds"]
-        got, why, _tr = judged("first_place", f)
+        got, why, _tr = judged("shop_front", f)
         assert got == "pass" and word in why[0], (how, got, why)
         plain, place = f["rounds"][0]["posted"], f["rounds"][1]["posted"]
         assert set(plain) == {"near 1", "far 1"} and set(place) == {"near 1", "far 3"}, (plain, place)

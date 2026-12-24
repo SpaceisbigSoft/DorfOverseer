@@ -10,7 +10,7 @@
 --   do_now      {rounds = 5, busy}  one stone carver alone allowed in two shops of three waiting jobs each, the LAST
 --                              job of the farther shop flagged do_now or not, in turn: which is taken first, until
 --                              so many rounds of each had a taker. busy: his other labours are left to him
---               {arms = 'place'}   (scenario first_place) four arms instead, of that same job: 'plain'; 'place', first in its
+--               {arms = 'place'}   (scenario shop_front) four arms instead, of that same job: 'plain'; 'place', first in its
 --                              shop's list (ai-shop-first); 'place_flag', and flagged; 'rivals', and the near shop's jobs
 --                              suspended. `posted`: which jobs stood on DF's job board (posting_index) before one was taken
 --   irritation  {jump = true}  plotinfo.outdoor_irritation read every 5 ticks beside each tree felled, plant

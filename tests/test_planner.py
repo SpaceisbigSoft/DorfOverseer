@@ -4734,7 +4734,7 @@ def _():
     b = by_rule(props, "bags")
     assert b and b[0].action["recipe"] == "silk_bag" and "silk cloth (90)" in b[0].reason, b
     k = by_rule(props, "kiln")
-    assert k and k[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Kiln"]}, k   # no limestone: no tanner's
+    assert k and k[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Kiln"], "need": "paper"}, k   # no limestone: no tanner's
     s["buildings"]["furnaces"]["Kiln"] = 1
     props, notes = plan(s, Memory())
     assert not by_rule(props, "kiln") and any("waits for an empty bag" in n for n in notes), notes

@@ -505,3 +505,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: goods promised to the hospital, taverns, temples and displays
+- **State.** state.json `carry`: `by` (what waits: `powder` 0 means the plaster is really inside), `show`, `held` (3 at most). `supplies.hospital.plaster` and `.soap` rise from 0 while `locations` reads full all along.
+- **Does "do now" move them?** After a season compare `came` of `tried` (marked) with `plain_came` of `plain` (not marked). The note "asking for them first moved none of 9" means the flag does nothing for these jobs: then the haulers' labour split is the next thing to try, not more flags.
+- **Displays.** Journal `artifact_display`: fewer "given up" lines with `state` in_job; `days` from assigned to shown.
+- **C's kiln.** The first `start_project` of rule `kiln` carries `need: paper` and is no longer refused "already N unfinished building projects".
