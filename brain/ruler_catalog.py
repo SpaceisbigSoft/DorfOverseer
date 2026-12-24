@@ -6,11 +6,12 @@
     value / values / flags / slice_    ruler_facts
     push / decree_step / dispatched    ruler_push (what a lease, a stance or a decree sends)
 
-Everything on the menu was finished by the scripts in the run of 5 Dec, and its deadline is about
-the slowest quarter of those times (docs/ruler-catalog.md), not the middle. Left out until seen
-finished once: artifacts on display, a whole hospital (plaster), linked feeders, a second forge,
-scholars, missions, the garden, the great hall. A landmark's levels still take the fort's own
-places, so it waits too.
+What stands on the menu was finished by the scripts in the runs of 5 Dec (0.105.152) and 24 Dec (0.109.0),
+and its deadline is about the slowest quarter of those times (docs/ruler-catalog.md), not the middle.
+Left out though seen done on 24 Dec, for a lease could not hasten them: artifacts on display, scholars,
+missions. Taken off (ruler_stores_on): a stocked hospital, whose goods were made but seldom carried in.
+Never seen yet: a hospital with its plaster, the garden, the great hall; linked feeders are off on purpose.
+A landmark's levels still take the fort's own places, so it waits too.
 The great works (the mist fall, the magma hall, a hall towards the land, the plan of the whole fort, the depot
 inside, the ambush, the bait room) are in ruler_works: unproven in a real fort, two rows at a time at most.
 """
@@ -32,18 +33,18 @@ HALLS = ("temple", "jail", "archery", "library", "tavern", "dining", "bedrooms",
 STOPS = ["danger_long", "owner_off", "food_low", "drink_low"]
 # kind: (title, measure, deadline in days, cost (hands 1-5, stone, wood, days as a rule), params, stop signs)
 TABLE = {
-    "temple": ("A new temple", "temples", 100, (2, 20, 10, 39), {"size": ["shrine", "grand"]}, ["site_lost"]),
-    "jail": ("A jail", "jail_cells", 100, (2, 10, 5, 71), {"cells": [3, 2, 4]}, ["site_lost"]),
-    "archery": ("An archery range", "archery_ranges", 110, (2, 10, 5, 77), {"lanes": [2, 1, 3]}, ["site_lost"]),
-    "library": ("A library hall", "libraries", 160, (3, 25, 20, 92), {"bookcases": [6, 10]}, ["site_lost"]),
-    "tavern": ("A new tavern", "taverns", 200, (3, 40, 20, 117), {"tables": [8, 12, 16]}, ["site_lost", "haul_worse"]),
-    "dining": ("A large dining hall", "hall_tables", 130, (4, 60, 10, 83), {"tables": [20, 30, 40]},
+    "temple": ("A new temple", "temples", 130, (2, 20, 10, 102), {"size": ["shrine", "grand"]}, ["site_lost"]),
+    "jail": ("A jail", "jail_cells", 115, (2, 10, 5, 67), {"cells": [3, 2, 4]}, ["site_lost"]),
+    "archery": ("An archery range", "archery_ranges", 110, (2, 10, 5, 65), {"lanes": [2, 1, 3]}, ["site_lost"]),
+    "library": ("A library hall", "libraries", 160, (3, 25, 20, 62), {"bookcases": [6, 10]}, ["site_lost"]),
+    "tavern": ("A new tavern", "taverns", 200, (3, 40, 20, 73), {"tables": [8, 12, 16]}, ["site_lost", "haul_worse"]),
+    "dining": ("A large dining hall", "hall_tables", 130, (4, 60, 10, 57), {"tables": [20, 30, 40]},
                ["site_lost", "haul_worse"]),
-    "bedrooms": ("A bedroom for everyone", "adults_roomless", 250, (4, 60, 40, 150), {}, ["site_lost", "haul_worse"]),
-    "craft": ("", "", 60, (2, 15, 5, 36), {}, ["site_lost"]),
-    "bolts": ("Bolts for the crossbows", "bolts", 170, (2, 0, 10, 84), {}, []),
-    "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 85), {}, []),
-    "suits": ("Twenty more suits of armour", "body_armour", 670, (5, 0, 0, 420), {}, []),
+    "bedrooms": ("A bedroom for everyone", "adults_roomless", 250, (4, 60, 40, 115), {}, ["site_lost", "haul_worse"]),
+    "craft": ("", "", 90, (2, 15, 5, 49), {}, ["site_lost"]),
+    "bolts": ("Bolts for the crossbows", "bolts", 250, (2, 0, 10, 85), {}, []),
+    "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 380), {}, []),
+    "suits": ("Twenty more suits of armour", "body_armour", 350, (5, 0, 0, 210), {}, []),
     "renewal": ("An old part made new", "renewals", 200, (2, 0, 0, 60), {}, []),
     **{k: (title, measure, days, cost, {}, stops) for k, (title, measure, days, cost, stops) in works.TABLE.items()},
 }
@@ -51,8 +52,10 @@ TABLE = {
 CRAFTS = {
     "Craftsdwarfs": ("A craft shop", None), "Jewelers": ("A jeweller's shop", "rough_gems"),
     "Leatherworks": ("A leather works", "leather"), "Clothiers": ("A clothier's shop", "cloth"),
-    "Loom": ("A loom", "thread"), "Mechanics": ("A mechanic's shop", None), "Bowyers": ("A bowyer's shop", "wood"),
+    "Loom": ("A loom", "thread"), "MetalsmithsForge": ("A second forge", None), "Mechanics": ("A mechanic's shop", None), "Bowyers": ("A bowyer's shop", "wood"),
 }
+FORGE_PEOPLE = 50
+SUITS_STEP = 5            # fewer suits than this are no work worth a season
 ROOM_NAMES = {"bedroom": "bedroom", "tomb": "tomb", "dining": "dining room", "office": "office"}
 
 
@@ -202,10 +205,14 @@ def _stores(s, memory, cfg, n):
 def _suits(s, memory, cfg, n):
     have, g, more = value(s, "body_armour"), gear(s), int(_limit(cfg, "ruler_suits"))
     soldiers = num(g.get("soldiers"))
-    if have is None or not soldiers or have >= n:
+    if have is None or not soldiers:
         return None
-    return {"now": have, "target": min(n, have + more), "why": f"{have} suits for {n} dwarves, {int(soldiers)} of them soldiers",
-            "title": f"{min(n, have + more) - have} more suits of armour",
+    # (0.109.2) up to a few suits more than soldiers: past that the forts made no more in years (docs/ruler-catalog.md)
+    target = int(min(n, have + more, soldiers + _limit(cfg, "ruler_suits_spare")))
+    if target - have < SUITS_STEP:
+        return None
+    return {"now": have, "target": target, "why": f"{have} suits for {n} dwarves, {int(soldiers)} of them soldiers",
+            "title": f"{target - have} more suits of armour",
             "block": [] if g.get("forges") else ["no forge"]}
 
 
@@ -220,6 +227,12 @@ MAKERS = {"temple": _temple, "jail": _jail, "archery": _archery, "library": _lib
           "renewal": _renewal}
 
 
+def _second_forge(s, n, have) -> bool:
+    """A second forge (0.109.2: built twice in the run of 24 Dec, in 44 and 52 days): in a grown fort with one
+    forge and an anvil in store. The first forge is the fort's own need, not a choice."""
+    return have == 1 and n >= FORGE_PEOPLE and not failed(s, "supplies") and (num(s["supplies"].get("anvils")) or 0) > 0
+
+
 def _craft_rows(s, memory, cfg, n, book, block) -> list:
     """The crafts the fort has no shop for (three at most), else one more craft shop."""
     if failed(s, "buildings", "stocks"):
@@ -229,6 +242,12 @@ def _craft_rows(s, memory, cfg, n, book, block) -> list:
     for shop, (title, needs) in CRAFTS.items():
         have = value(s, f"shop:{shop}")
         if have is None or (needs and not num(s["stocks"].get(needs))):
+            continue
+        if shop == "MetalsmithsForge":
+            if _second_forge(s, n, have):
+                coming = ["one is being built already"] if shop in shops_coming(s) else []
+                out.append((have, _row("craft", have, 2, f"one forge for {n} dwarves, and an anvil lies ready", block + coming,
+                                       book, f"craft:{shop}", title=title, measure=f"shop:{shop}")))
             continue
         if have >= (min(3, shops_max(cfg, n)) if shop == "Craftsdwarfs" else 1):
             continue
@@ -272,7 +291,7 @@ def menu(s, memory, book, cfg) -> list[dict]:
         if kind in works.KINDS:
             continue
         try:
-            if _off(s, kind):
+            if _off(s, kind) or kind == "stores" and _d(cfg).get("ruler_stores_on") is not True:
                 continue
             block = list(low)
             if kind in HALLS:

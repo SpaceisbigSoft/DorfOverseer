@@ -352,7 +352,7 @@ function W.work()
 end
 local env = setmetatable({ipairs = ip, df = df, dfhack = dfhack, xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end}, {__index = _G})
 env.reqscript = function(n)
-    if n == 'ai-util' then return U elseif n == 'ai-builder' then return B elseif n == 'ai-homes-furnish' then return HF
+    if n == 'ai-util' then return U elseif n == 'ai-builder' then return B elseif n == 'ai-homes' then return HF
     elseif n == 'ai-feat-homes' then return {unquiet = function() return W.why end} end
     error('no ' .. n)
 end

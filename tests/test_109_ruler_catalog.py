@@ -54,9 +54,10 @@ def lease_of(s, kind, m=None, **answer):
 
 @test("menu: every row of 30 real reports fits the lease book's rules, and the kinds are those of the first menu")
 def _():
-    kinds, real = set(), 0
+    kinds, real, cfg = set(), 0, {**CFG, "ruler_stores_on": True}
     for name, s in every():
-        rows = C.menu(s, Memory(), {}, CFG)
+        rows = C.menu(s, Memory(), {}, cfg)
+        assert [r for r in rows if r["kind"] != "stores"] == C.menu(s, Memory(), {}, CFG), name      # (0.109.2) off as shipped
         assert len({r["id"] for r in rows}) == len(rows), name
         for r in rows:
             kinds.add(r["kind"])
@@ -100,6 +101,64 @@ def _():
     assert blocked(lambda s: s["projects"]["open"].append({"id": 9, "kind": "library", "phase": "dig"}))
     assert blocked(lambda s: s["projects"]["open"].append({"id": 9, "kind": "jail", "phase": "dig", "ruler": True}))
     assert blocked(lambda s: s["projects"].pop("open"))
+
+
+@test("menu (0.109.2): suits up to a few more than the soldiers, a second forge once an anvil lies ready")
+def _():
+    def rows(kind, change, cfg=None):
+        s = fort()
+        change(s)
+        return [r for r in C.menu(s, Memory(), {}, {**CFG, **(cfg or {})}) if r["kind"] == kind]
+
+    def clad(worn, soldiers):
+        def change(s):
+            s["dwarves"]["total"] = 100
+            g = s["military"].setdefault("gear", {})
+            g.update(soldiers=soldiers, forges=1, spare={"body": 0})
+            g["kit"] = {**(g.get("kit") or {}), "body": {"given": worn, "entries": worn}}
+        return change
+    assert [r["target"] for r in rows("suits", clad(30, 60))] == [50]
+    row = rows("suits", clad(64, 69))[0]
+    assert row["target"] == 74 and row["title"] == "10 more suits of armour"
+    assert not rows("suits", clad(73, 66)) and not rows("suits", clad(71, 70))
+    assert rows("suits", clad(73, 66), {"ruler_suits_spare": 99})[0]["target"] == 93            # as before
+
+    def forge(have, anvils, people=60):
+        def change(s):
+            s["dwarves"]["total"] = people
+            s["buildings"]["workshops"]["MetalsmithsForge"] = have
+            s["buildings"]["furnaces"].pop("MetalsmithsForge", None) if isinstance(s["buildings"].get("furnaces"), dict) else None
+            if anvils is None:
+                s["supplies"] = {"error": "lua"}
+            else:
+                s["supplies"]["anvils"] = anvils
+        return change
+
+    def second(change):
+        return [r for r in rows("craft", change) if r["id"] == "craft:MetalsmithsForge"]
+    r = second(forge(1, 2))[0]
+    assert (r["now_value"], r["target"], r["measure"]) == (1, 2, "shop:MetalsmithsForge") and not r["blockers"]
+    assert not any(second(forge(*x)) for x in ((1, 0), (1, None), (2, 2), (0, 2), (1, 2, 40)))
+    s = fort()
+    forge(1, 2)(s)
+    book = L.book({})
+    e = L.open_lease(book, r, {"name": "x", "params": {}}, abs_tick(s), "scripted", CFG)
+    assert P.push(s, Memory(), e, CFG, [])[0].action["shops"] == ["MetalsmithsForge"]
+
+
+@test("stores (0.109.2): a thing DF counts while it still waits to be carried is not in the hospital")
+def _():
+    def short(inside, **have):
+        s = fort()
+        want = {"thread": 30000, "cloth": 20000, "soap": 750, "splints": 5, "crutches": 5, "buckets": 2}
+        s["locations"]["list"] = [{"id": 1, "type": "HOSPITAL", "want": want, "have": {**want, **have}}]
+        s["supplies"]["hospital"] = inside
+        return F.hospital_short(s)
+    assert short({"thread": 2, "cloth": 2, "soap": 5}) == {}
+    assert short({"thread": 2, "cloth": 1, "soap": 0}) == {"cloth": (1, 2), "soap": (0, 5)}         # fort A, winter 257
+    assert short({"thread": 2, "cloth": 2, "soap": 5}, soap=300) == {"soap": (2, 5)}                # part used
+    assert short({"thread": 2, "cloth": 2}) == {} and short(None) == {}                            # an old bridge: DF's count
+    assert short({"thread": 9, "cloth": 9, "soap": 9}, splints=3) == {"splints": (3, 5)}
 
 
 @test("menu: what was not read is left out, never read as nothing there")

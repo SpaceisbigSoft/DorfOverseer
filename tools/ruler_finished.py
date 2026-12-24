@@ -1,6 +1,9 @@
 """Throwaway probe for docs/ruler-catalog.md: what the forts really finished.
 
-    python tools/ruler_finished.py <folder with */states/*.json and journal*.jsonl>
+    python tools/ruler_finished.py <folder with */states/*.json and journal*.jsonl> [--since 251]
+
+--since: only the building work begun from that game year on (a fort begun under an older version).
+What an older save undid is left out: the journal goes on through a reload, and the project ids are given again.
 
 Building work: every project's start (the report's registry, or the journal's
 start_project) and end (the journal's finish_project / cancel_project). "finished"
@@ -53,14 +56,21 @@ def forts(root):
         name = next(p for p in run.parts if p.startswith("DF-AI"))
         states = sorted((json.loads(p.read_text(encoding="utf-8")) for p in run.glob("*.json")),
                         key=lambda s: tk(s["date"]))
-        rows = []
-        for j in ("journal.2.jsonl", "journal.1.jsonl", "journal.jsonl"):
+        rows, last = [], None
+        for j in ("journal.4.jsonl", "journal.3.jsonl", "journal.2.jsonl", "journal.1.jsonl", "journal.jsonl"):
             f = run.parent / j
             for line in f.read_text(encoding="utf-8", errors="replace").splitlines() if f.is_file() else ():
                 try:
-                    rows.append(json.loads(line))
+                    r = json.loads(line)
                 except ValueError:
-                    pass
+                    continue
+                t = tk(r.get("date")) if isinstance(r, dict) else None
+                if t is not None:
+                    if last is not None and t < last - DAY:           # an older save was loaded: the days since are undone
+                        rows = [x for x in rows if (tk(x.get("date")) or 0) <= t]
+                    last = t
+                if isinstance(r, dict):
+                    rows.append(r)
         yield name, states, rows
 
 
@@ -75,6 +85,12 @@ def loc(s, t):
 def kit(s, piece):
     k = d(g(s, "military", "gear", "kit", piece))
     return (k.get("given") or 0) / k["entries"] if k.get("entries") else 1.0
+
+
+def inside(s):
+    """What lies in the hospital's chests; `short` and DF's own count take a thing as there once its carrying job is made."""
+    h = d(g(s, "supplies", "hospital"))
+    return n(h, "thread") >= 2 and n(h, "cloth") >= 2 and n(h, "soap") >= 5
 
 
 # name: (asked at all?, met?)  each read from one report
@@ -107,11 +123,17 @@ LINES = {
         (lambda s: bool(loc(s, "HOSPITAL")), lambda s: all(set(li(x.get("short"))) <= {"powder"} for x in loc(s, "HOSPITAL"))),
     "hospital stocked whole":
         (lambda s: bool(loc(s, "HOSPITAL")), lambda s: all(not li(x.get("short")) for x in loc(s, "HOSPITAL"))),
+    "hospital's thread, cloth and soap really inside (supplies.hospital)":
+        (lambda s: len(loc(s, "HOSPITAL")) == 1, inside),
+    "...and its plaster":
+        (lambda s: len(loc(s, "HOSPITAL")) == 1, lambda s: inside(s) and n(s, "supplies", "hospital", "plaster") >= 5),
     "half the feeder piles linked (pile_links.feeders.linked)":
         (lambda s: len(li(g(s, "pile_links", "feeders"))) >= 4,
          lambda s: sum(bool(f.get("linked")) for f in g(s, "pile_links", "feeders")) * 2 >= len(g(s, "pile_links", "feeders"))),
     "hauling backlog under 10 old jobs (hauling.backlog.old)":
         (lambda s: n(s, "dwarves", "total") >= 20, lambda s: n(s, "hauling", "backlog", "old") < 10),
+    "a landmark built (landmarks.list)":
+        (lambda s: n(s, "dwarves", "total") >= 20, lambda s: any(d(x).get("status") == "built" for x in li(g(s, "landmarks", "list")))),
     "a second forge (workshops.MetalsmithsForge)":
         (lambda s: n(s, "dwarves", "total") >= 50, lambda s: n(s, "buildings", "workshops", "MetalsmithsForge") >= 2),
     "three craftsdwarf shops (workshops.Craftsdwarfs)":
@@ -158,11 +180,11 @@ def q(x):
     return f"{round(st.median(x))} ({round(lo)}-{round(hi)})"
 
 
-def main(root):
+def main(root, since=0):
     allp, ep, seen = [], defaultdict(list), Counter()
     met_reports = defaultdict(lambda: [0, 0])
     for name, states, rows in forts(root):
-        allp += projects(name, states, rows)
+        allp += [p for p in projects(name, states, rows) if p["start"] >= since * YEAR]
         for line, (asked, met) in LINES.items():
             open_at = None
             for i, s in enumerate(states):
@@ -204,4 +226,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(sys.argv[1], int(sys.argv[sys.argv.index("--since") + 1]) if "--since" in sys.argv else 0)
