@@ -21,7 +21,7 @@
 --   `more` in the section: the ids of the unfinished ones not among its rows.
 --@module = true
 
-PART_VERSION = '0.108.0'
+PART_VERSION = '0.108.1'
 
 local U = reqscript('ai-util')
 
