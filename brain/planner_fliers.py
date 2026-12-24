@@ -18,6 +18,7 @@ and written on its row as `flier_near` (it counts as a threat that can reach the
     work goes on near the gates instead (planner_near_gates' burrow): they count no more for
     `wild_fliers_rest_days` (then twice as long), but for one that kills again.
     Without the burrow: after `wild_fliers_cap_days`.
+  * Between two looks of the brain the game's own watch sounds the alarm (lua/ai-birds-watch).
   * The gates aren't shut for them alone (they fly over; it shuts out who is out).
 
 It killed: the bridge's death event names the killer (note_kills), and DF gives a wild animal a
@@ -149,6 +150,9 @@ def note(s: dict, memory, cfg: dict) -> None:
     live = [t for t in rows if t.get("can_reach_dwarves") is not False]
     pack = sum(1 for t in live if _dist(t) is not None and _dist(t) <= far) >= int(_core(cfg, "wild_pack_min", 3) or 3)
     birds, killed = {}, False
+    al = _d(_d(s.get("arrivals")).get("alarm"))         # the game's own watch sounded it for one (lua/ai-birds-watch)
+    if al.get("kind") != "agitated bird" or not _int(al.get("tick")) or not 0 <= now - al["tick"] <= DAY:
+        al = {}
     for t in rows:
         k, d = str(t["id"]), _dist(t)
         on, last, kill = old.get(k) or [False, None, None]
@@ -163,7 +167,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         recent = kill is not None and 0 <= now - kill < _c(cfg, "wild_fliers_kill_ticks")
         if about or recent:
             last = now
-        if t.get("can_reach_dwarves") is not False and (t["id"] in hit or (d is not None and d <= near) or recent
+        if t["id"] == al.get("id") or t.get("can_reach_dwarves") is not False and (t["id"] in hit or (d is not None and d <= near) or recent
                                                         or about and (kill is not None or pack)):
             on = True
         elif on and not (_int(last) and 0 <= now - last < _c(cfg, "wild_fliers_hold_ticks")):
@@ -188,6 +192,9 @@ def note(s: dict, memory, cfg: dict) -> None:
         if killed:
             rests = []
         r["used"] = 0
+    if rest and al.get("attack") is True and al["tick"] > rest["since"]:
+        rest = {}                                       # one at a civilian in the rest: a day of alarm, then the rest goes on
+        r["used"] = max(0, _c(cfg, "wild_fliers_alarm_days") - 1) * DAY
     if not rest and any_ and up and r["used"] >= _c(cfg, "wild_fliers_alarm_days" if _burrow(s, cfg)
                                                     else "wild_fliers_cap_days") * DAY:
         rest = {"since": now, "till": now + _c(cfg, "wild_fliers_rest_days") * DAY * 2 ** min(len(rests), 1)}
@@ -232,6 +239,13 @@ def rest_words(s: dict, memory, cfg) -> str:
         return ""
     return (f"{', '.join(names[:2])}{' and more' if len(names) > 2 else ''} may stay for months and the alarm has stood its days "
             f"for them: work goes on near the gates (it sounds again for one that kills, or in {(rest['till'] - rest['since']) // DAY} days)")
+
+
+def watch_mode(s: dict, memory, cfg) -> str:
+    """What the game's own watch answers between two looks (arrivals_set `birds`)."""
+    if not _c(cfg, "wild_fliers_on"):
+        return "off"
+    return "attack" if _d(_rec(memory).get("rest")) else "on"
 
 
 # --- the gates, the burrow ----------------------------------------------------------------

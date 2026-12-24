@@ -99,7 +99,7 @@ def curfew_radius(s: dict) -> int | None:
     return v if _int(v) else None
 
 
-def settings_step(s: dict, cfg: dict, proposals: list) -> None:
+def settings_step(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     """The game's switches as the config and the Rules have them."""
     a = section(s)
     if a is None:
@@ -111,6 +111,9 @@ def settings_step(s: dict, cfg: dict, proposals: list) -> None:
             "curfew_min": int(_c(cfg, "arrivals_curfew_citizens")), "curfew_radius": int(_c(cfg, "arrivals_curfew_radius"))}
     if "invaders" in a:                           # (a game side that knows it: 0.106.3)
         want["invaders"] = bool(_c(cfg, "arrivals_invaders_on"))
+    if "birds" in a:                              # (0.109.2) the watch for agitated birds between two looks
+        from planner_fliers import watch_mode
+        want["birds"] = watch_mode(s, memory, cfg) if want["watch"] else "off"
     runs = want["watch"] or want["curfew"]
     if all(a.get(k) == v for k, v in want.items()) and (a.get("on") is True or not runs):
         return
