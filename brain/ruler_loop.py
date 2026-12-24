@@ -403,7 +403,9 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
     if mode == "live" and not (calls and LIVE["lit"] is not None and _ready(book)):
         LIVE["waiting"] = LIVE["waiting"] or "waits for its council"
         return events
-    if not arms.feasible(book, menu, now, cfg):
+    # (a hall under way blocks the other halls: a live council still looks at a lease old enough to be closed)
+    review = mode == "live" and any(turn.may_close(x, now, cfg) for x in book["leases"])
+    if not review and not arms.feasible(book, menu, now, cfg):
         LIVE["waiting"] = "nothing on its menu can begin now"
         if mode != "live":
             book["turns"]["council"] = now
@@ -411,7 +413,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
     offers = _offers(cat, book, s, memory, cfg, now, notes)
     if mode == "live":
         slice_ = _safe(notes, "slice", {}, cat.slice_, s=s, memory=memory, cfg=cfg, now=now, book=book)
-        text = turn.council_message(book["charter"], book, slice_, menu, offers, cfg)
+        text = turn.council_message(book["charter"], book, slice_, menu, offers, cfg, now)
         _start(book, "council", turn.FRONT, text, cfg.get("ruler_model_council"), cfg, now, run,
                [r["id"] for r in menu if isinstance(r.get("id"), str)])
         return events

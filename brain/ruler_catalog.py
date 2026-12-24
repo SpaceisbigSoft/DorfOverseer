@@ -75,6 +75,10 @@ def _row(kind, now_value, target, why, blockers, book, ident=None, **over) -> di
     return row
 
 
+def _many(n, what) -> str:
+    return f"{n or 'no'} {what}{'' if n == 1 else 's'}"
+
+
 def _off(s, kind) -> bool:
     """Switched off on the owner's Rules tab (or the switches can't be read)."""
     try:
@@ -112,7 +116,7 @@ def _temple(s, memory, cfg, n):
         worship, ids = _d(s["needs"].get("worship")) or _d(s["needs"].get("deities")), _d(s["needs"].get("deity_ids"))
         gods = [g for g, k in sorted(worship.items(), key=lambda x: (-(num(x[1]) or 0), str(x[0])))
                 if num(k) and num(ids.get(g)) is not None and g == _words(g, 60)][:4]
-    return {"now": have, "target": have + 1, "why": f"{have} temples for {n} dwarves; {pray} miss praying",
+    return {"now": have, "target": have + 1, "why": f"{_many(have, 'temple')} for {n} dwarves; {min(pray, n)} miss praying",
             "params": {"size": ["shrine", "grand"], "god": ["any", *gods]}}
 
 
@@ -121,7 +125,7 @@ def _jail(s, memory, cfg, n):
     if have is None or have >= max(2, min(8, n // 15)):
         return None
     from planner_core import justice_held
-    return {"now": have, "target": have + 2, "why": f"{have} cells for {n} dwarves; without a cell the law is beatings",
+    return {"now": have, "target": have + 2, "why": f"{_many(have, 'cell')} for {n} dwarves; without a cell the law is beatings",
             "block": [] if justice_held(s) else ["no sheriff or captain of the guard"]}
 
 
@@ -134,7 +138,7 @@ def _archery(s, memory, cfg, n):
     archers = sum(int(num(q.get("members")) or 0) for q in squads if isinstance(q, dict) and is_ranged(q))
     if have and archers < 15:
         return None
-    return {"now": have, "target": have + 1, "why": f"{archers} crossbow soldiers and {have} ranges",
+    return {"now": have, "target": have + 1, "why": f"{archers} crossbow soldiers and {_many(have, 'range')}",
             "block": [] if archers else ["no crossbow squad"]}
 
 
@@ -152,7 +156,8 @@ def _tavern(s, memory, cfg, n):
     if have is None or have >= min(4, 1 + n // 25):
         return None
     from planner_core import SOCIAL_NEEDS, unmet
-    return {"now": have, "target": have + 1, "why": f"{have} taverns for {n} dwarves; {unmet(s, *SOCIAL_NEEDS)} miss company"}
+    some = min(n, max(unmet(s, k) for k in SOCIAL_NEEDS))      # (the same dwarf may miss several: never their sum)
+    return {"now": have, "target": have + 1, "why": f"{_many(have, 'tavern')} for {n} dwarves" + (f"; at least {some} miss friends, drink or merriment" if some else "")}
 
 
 def _dining(s, memory, cfg, n):
@@ -215,7 +220,7 @@ def _craft_rows(s, memory, cfg, n, book, block) -> list:
             continue
         if have >= (min(3, shops_max(cfg, n)) if shop == "Craftsdwarfs" else 1):
             continue
-        why = f"the fort has no {title.split(' ', 1)[1]}" if not have else f"{have} craft shops for {n} dwarves"
+        why = f"the fort has no {title.split(' ', 1)[1]}" if not have else f"{_many(have, 'craft shop')} for {n} dwarves"
         coming = ["one is being built already"] if shop in shops_coming(s) else []
         out.append((have, _row("craft", have, have + 1, why, block + coming, book, f"craft:{shop}", title=title,
                                measure=f"shop:{shop}")))
@@ -308,21 +313,38 @@ HALL_WORDS = {"INN_TAVERN": "tavern", "TEMPLE": "temple", "LIBRARY": "library", 
               "GUILDHALL": "guildhall"}
 
 
+def _which(ident, twins: list) -> str:
+    """"second " where the fort has several of a kind, by age (their ids); "" for the only one."""
+    ids = sorted(x for x in twins if type(x) is int)
+    if len(ids) < 2 or ident not in ids:
+        return ""
+    at = ids.index(ident)
+    return ("oldest", "second", "third", "fourth", "fifth", "sixth")[at] + " " if at < 6 else f"{at + 1}th "
+
+
 def _names(s, memory, actions) -> list:
     """Naming a hall or a squad: only when the bridge has the action. Each once."""
     given, rows = _d(side(memory).get("given")), []
     if "name_hall" in actions and not failed(s, "locations"):
         halls = [x for x in _l(s["locations"].get("list")) if isinstance(x, dict) and type(x.get("id")) is int
                  and x.get("type") in HALL_WORDS and f"hall:{x['id']}" not in given and not x.get("over_dining")]
-        rows += [{"id": f"name_hall:{x['id']}", "kind": "name_hall", "params": "name",
-                  "title": _words(f"Name the {HALL_WORDS[x['type']]}" + (f" now called {x['name']}" if isinstance(
-                      x.get("name"), str) and x["name"] else ""), 80)} for x in halls[-2:]]
+        every = [x for x in _l(s["locations"]["list"]) if isinstance(x, dict) and x.get("type") in HALL_WORDS]
+        for x in halls[-2:]:
+            word, twins = HALL_WORDS[x["type"]], [y.get("id") for y in every if y["type"] == x["type"]]
+            worth = f", worth {int(x['value'])}" if num(x.get("value")) else ""
+            now = f", now called {x['name']}" if isinstance(x.get("name"), str) and x["name"] else ""
+            rows.append({"id": f"name_hall:{x['id']}", "kind": "name_hall", "params": "name", "title": _words(
+                f"Name the {_which(x['id'], twins)}{word}{now or worth}", 80)})
     if "name_squad" in actions and not failed(s, "military"):
         squads = [q for q in _l(s["military"].get("squads")) if isinstance(q, dict) and type(q.get("id")) is int
                   and (num(q.get("members")) or 0) > 0 and f"squad:{q['id']}" not in given]
-        rows += [{"id": f"name_squad:{q['id']}", "kind": "name_squad", "params": "name",
-                  "title": _words(f"Name {q.get('name') or 'a squad'} ({int(num(q['members']))} soldiers)", 80)}
-                 for q in squads[:2]]
+        from planner_core import is_ranged
+        for q in squads[:2]:
+            twins = [y.get("id") for y in _l(s["military"].get("squads")) if isinstance(y, dict) and is_ranged(y) == is_ranged(q)]
+            who = q.get("name") or f"the {_which(q['id'], twins)}{'crossbow' if is_ranged(q) else 'melee'} squad"
+            clad = num(_d(q.get("power")).get("armored"))
+            rows.append({"id": f"name_squad:{q['id']}", "kind": "name_squad", "params": "name", "title": _words(
+                f"Name {who} ({int(num(q['members']))} soldiers" + (f", {int(clad)} in armour)" if clad is not None else ")"), 80)})
     return rows
 
 
