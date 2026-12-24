@@ -437,7 +437,7 @@ local function follow(S, ep, now, outs_now)
     local outs = outs_now()
     if not ep.outside_at then
         ep.outside_at = #outs
-        ep.called_in = call_in(outs, 0, ep.kind == 'invaders')
+        ep.called_in = call_in(outs, 0, true)                    -- (0.109) unarmed soldiers too, whatever came
     end
     if S.cfg.gates then gates_step(S, ep, outs, now) else ep.gates_over = 'the Rules keep the AI off the gates' end
     if not ep.inside_tick then
