@@ -18,6 +18,7 @@ BRAIN = Path(__file__).resolve().parents[1] / "brain"
 sys.path.insert(0, str(BRAIN))
 
 import ruler_call
+import ruler_clock
 
 
 _FAKE = """
@@ -131,11 +132,10 @@ time.sleep(300)
 
 
 def _fast(fn, *args, **kwargs):
-    began = time.perf_counter()
-    value = fn(*args, **kwargs)
-    elapsed = time.perf_counter() - began
-    assert elapsed < 0.05, f"{fn.__name__} took {elapsed:.3f} seconds"
-    return value
+    with ruler_clock.Held() as held:           # a busy machine's own delays aside
+        result = fn(*args, **kwargs)
+    assert held.s < ruler_clock.LIMIT_S, f"{fn.__name__} took {held.s:.3f} seconds"
+    return result
 
 
 def _until(probe, seconds=12):

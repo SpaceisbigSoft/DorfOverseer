@@ -13,13 +13,12 @@ import zlib
 
 import ruler_lease as lease
 
-__all__ = ["cost", "feasible", "scripted", "frozen", "founding"]
+__all__ = ["cost", "feasible", "scripted", "frozen"]
 
 NEED_STEP = 28 * lease.DAY         # needs unmet about as long (within a month) count as equal: the cheaper goes first
 DECREE_GAP = 60 * lease.DAY
 NAMES = ("Patience", "Embers", "the First Pick", "Quiet Stone", "Long Winters", "the Open Hand",
          "Good Beer", "the Seven", "Old Debts", "the Deep Road", "Lanterns", "Even Weights")
-DANGERS = ("hides", "holds", "baits", "duels")
 
 
 def _n(v) -> float:
@@ -54,8 +53,8 @@ def feasible(book, menu, now, cfg) -> list[dict]:
 
 
 def _plan(book) -> list[str]:
-    plan = book.get("plan") or _dict(book.get("charter")).get("plan")
-    return [k for k in _list(plan) if isinstance(k, str)]
+    from ruler_charter import order
+    return order(book.get("charter"))
 
 
 def _params(row) -> dict:
@@ -119,8 +118,7 @@ def frozen(book, menu, decrees, now, cfg, needs=None) -> dict:
     for i, kind in enumerate(plan):
         tried = counts.get(kind)
         tried = tried[0] if isinstance(tried, list) and tried and type(tried[0]) is int else 0
-        often = plan.count(kind)                          # how many times this very step has had its turn
-        steps.append((max(0, tried - plan[:i].count(kind) + often - 1) // often, i, kind))
+        steps.append((tried, i, kind))
     rows = sorted(feasible(book, menu, now, cfg), key=lambda r: (cost(r), r["id"]))
     agenda, taken = [], set()
     for _round, i, kind in sorted(steps):
@@ -129,20 +127,3 @@ def frozen(book, menu, decrees, now, cfg, needs=None) -> dict:
             taken.add(row["id"])
             agenda.append(_item(row, f"step {i + 1} of the plan made at the founding"))
     return _answer(book, agenda, decrees, now)
-
-
-def founding(facts, run: str) -> dict:
-    """A plain charter without a call, the same each time for the same run: for the scripted arm, and
-    for a fort whose founding call never came through."""
-    from ruler_turn import STANCES, TABOOS, _founding_choices
-    choices = _founding_choices(facts)
-    seed = zlib.crc32(str(run).encode())
-
-    def pick(values, turn):
-        return values[(seed >> turn) % len(values)] if values else None
-    kinds = list(dict.fromkeys(choices["plan"]))
-    at = seed % len(kinds) if kinds else 0
-    return {"ambition": ["a fort that finishes what it begins"], "obsession": "finished work",
-            "taboo": pick(TABOOS, 3), "danger": pick(DANGERS, 5),
-            "grammar": {k: v for k in ("shape", "stone", "motif") if (v := pick(choices[k], 7))},
-            "voice": "few words, plainly said", "stance": pick(STANCES, 9), "plan": (kinds[at:] + kinds[:at])[:8]}

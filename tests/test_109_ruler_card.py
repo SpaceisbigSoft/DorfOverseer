@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from harness import test, finish
-from ruler_fake import DAY, World, unlive
+from ruler_fake import DAY, World, settle, unlive
 import dashboard_data as D
 import ruler_card as C
 import ruler_loop as L
@@ -86,6 +86,10 @@ def _():
         was, path = overseer_cycle._ov, L._card_path
         overseer_cycle._ov, L._card_path = ov, lambda: fort.parent.parent / C.FILE
         try:
+            w.cfg["ruler_dir"] = tmp
+            ov.LAST_FORT["date"] = w.state()["date"]
+            w.day(0)                                          # (it looks for its sister forts before it takes a charter)
+            settle()
             for _ in range(150):
                 ov.LAST_FORT["date"] = w.state()["date"]
                 w.day()

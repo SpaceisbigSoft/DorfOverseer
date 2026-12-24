@@ -28,6 +28,7 @@ from types import SimpleNamespace
 import ruler_arms as arms
 import ruler_ask as ask
 import ruler_card as cards
+import ruler_charter as charter
 import ruler_lease as lease
 import ruler_turn as turn
 
@@ -110,14 +111,6 @@ def catalogue():
         if getattr(e, "name", None) == "ruler_catalog":
             return None
         raise
-
-
-def _charters():
-    try:
-        import ruler_charter
-        return ruler_charter
-    except ImportError:
-        return None
 
 
 def danger(s: dict) -> bool:
@@ -374,48 +367,30 @@ def council_due(book, mode, now, cfg, lit) -> bool:
     return (idle or stuck) and gone >= _days(cfg, "ruler_quiet_days")
 
 
-def _facts(cat, menu, s, memory, cfg, notes) -> dict:
-    """What a founding is told: the charter module's facts when there is one, else the bare fort."""
-    mod, kinds = _charters(), list(getattr(cat, "ROW_KINDS", None) or [r.get("kind") for r in menu])
-    if callable(getattr(mod, "facts", None)):
-        facts = _safe(notes, "charter facts", None, mod.facts, s=s, memory=memory, cfg=cfg, kinds=kinds)
-        if isinstance(facts, dict):
-            return facts
-    f = s.get("fort") if isinstance(s.get("fort"), dict) else {}
-    dw = s.get("dwarves") if isinstance(s.get("dwarves"), dict) else {}
-    return {"fort": f.get("name"), "dwarves": dw.get("total"),
-            "grammar": {"shape": ["cruciform", "nave", "round", "octagonal", "pillared"],
-                        "stone": ["light", "dark", "mixed"], "motif": ["rings", "stars", "axes", "plain"]},
-            "row_kinds": list(dict.fromkeys(k for k in kinds if isinstance(k, str)))}
+def _facts(cat, s, notes) -> dict:
+    """What a founding is told and may choose from: the plan's kinds are the catalogue's."""
+    return _safe(notes, "charter facts", {}, charter.facts, s=s, kinds=list(getattr(cat, "ROW_KINDS", None) or turn.ROW_KINDS))
 
 
-def _plain(cat, menu, s, memory, cfg, run, notes) -> dict:
-    """A charter without a call: the charter module's own draw, else the one in ruler_arms."""
-    mod = _charters()
-    if callable(getattr(mod, "scripted_charter", None)):
-        got = _safe(notes, "scripted charter", None, mod.scripted_charter, s=s, seed=run,
-                    others=list(LIVE["sisters"].values()))
-        if isinstance(got, dict):
-            return got
-    return arms.founding(_facts(cat, menu, s, memory, cfg, notes), run)
-
-
-def _set_charter(book, charter, now, done: bool) -> list[dict]:
-    book["charter"] = charter           # (the frozen arm reads its plan there)
+def _set_charter(book, chosen, now, done: bool) -> list[dict]:
+    book["charter"] = chosen           # (the arms read its plan there, ruler_charter.sync puts it to work)
     if done:
         book["turns"]["founding"] = now
-    return [{"event": "founded", "charter": charter, "by": "live" if done else "script"}]
+    return [{"event": "founded", "charter": chosen, "by": "live" if done else "script"}]
 
 
 def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> list[dict]:
     events: list[dict] = []
     LIVE["waiting"] = "waits until the danger is over" if peril else ""
     calls = mode in ("live", "frozen") and may_call(s)
-    if calls:
-        _look_up(s, book, cfg)
+    if calls or own_cycle(s):
+        _look_up(s, book, cfg, mode)
+        if book["charter"] is None and LIVE["lit"] is None:       # the sister forts first: a cycle or two
+            LIVE["waiting"] = LIVE["waiting"] or "waits for word of the other forts"
+            return events
     if mode != "scripted" and "founding" not in book["turns"]:
         if calls and LIVE["lit"] is not None and _ready(book):
-            _ask_founding(book, _facts(cat, the_menu(), s, memory, cfg, notes), cfg, now, run)
+            _ask_founding(book, _facts(cat, s, notes), cfg, now, run)
         if book["charter"] is None:
             first = LIVE["first"]
             if first is None or first > now:
@@ -424,7 +399,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
                 LIVE["waiting"] = LIVE["waiting"] or "waits for its charter"
                 return events
     if book["charter"] is None:
-        events += _set_charter(book, _plain(cat, the_menu(), s, memory, cfg, run, notes), now, False)
+        events += _set_charter(book, charter.scripted_charter(s, _seed(run), list(LIVE["sisters"].values())), now, False)
     if peril or book["pending"] is not None or not council_due(book, mode, now, cfg, LIVE["lit"]):
         return events
     menu = the_menu()
@@ -465,7 +440,7 @@ def _ready(book) -> bool:
     return LIVE["job"] is None and book["pending"] is None and time.monotonic() >= LIVE["again_at"]
 
 
-def _look_up(s, book, cfg) -> None:
+def _look_up(s, book, cfg, mode) -> None:
     """The spotlight and the sister forts' charters, looked up beside the cycle now and then."""
     at, clock = LIVE["spot_at"], time.monotonic()
     if at is not None and clock - at < (SPOT_S if book["charter"] else 60):
@@ -473,7 +448,8 @@ def _look_up(s, book, cfg) -> None:
     LIVE["spot_at"], mine = clock, LIVE["run"]
     own = own_cycle(s)
     fixed = ask.named(cfg.get("ruler_spotlight"), own[0].LAST_FORT.get("key") if own else None)
-    mine_ = book["charter"] if "founding" in book["turns"] else None      # a stand-in is no sister's model
+    # (a stand-in until the founding's call comes through is no word on this fort)
+    mine_ = book["charter"] if mode == "scripted" or "founding" in book["turns"] else None
 
     def tell(lit, sisters):
         if LIVE["run"] == mine:
@@ -481,16 +457,14 @@ def _look_up(s, book, cfg) -> None:
     ask.refresh(cfg, mine_, tell)
 
 
+def _seed(run) -> str:
+    """The same for this fort's whole run, another for each sister (six forts begun in one minute too)."""
+    return f"{run}/{ask.label()}"
+
+
 def _ask_founding(book, facts, cfg, now, run) -> None:
-    mod = _charters()
-    seeds = []
-    if callable(getattr(mod, "seeds", None)):
-        try:
-            seeds = [x for x in mod.seeds(facts, f"{run}/{ask.label()}") if isinstance(x, str)]
-        except Exception:  # noqa: BLE001  (a founding without seeds is still one)
-            seeds = []
     LIVE["facts"] = facts
-    _start(book, "founding", turn.FOUNDING_FRONT, turn.founding_message(facts, seeds, ask.sister_lines(LIVE["sisters"])),
+    _start(book, "founding", turn.FOUNDING_FRONT, turn.founding_message(facts, charter.seeds(facts, _seed(run)), ask.sister_lines(LIVE["sisters"])),
            cfg.get("ruler_model_founding"), cfg, now, run, [])
 
 
@@ -544,6 +518,9 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, notes) -> list[dict]
         return events
     LIVE["bad"] = 0
     if kind == "founding":
+        answer, moved = charter.apart(answer, list(LIVE["sisters"].values()), (LIVE.get("facts") or {}).get("grammar"))
+        if moved:                              # too near a sister fort: its look, not its mind, steps aside
+            events.append({"event": "apart", "fields": moved})
         return events + _set_charter(book, answer, now, True)
     book["turns"]["council"] = p["asked"]
     return events + _apply(book, answer, offers, now, "live", cfg)

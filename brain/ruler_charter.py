@@ -33,7 +33,7 @@ import json
 
 import customs
 import design
-from ruler_turn import STANCES, TABOOS
+from ruler_turn import ROW_KINDS, STANCES, TABOOS
 
 DAY = 1200
 SEASON = 84 * DAY
@@ -53,9 +53,6 @@ SHAPE_ASPECT = {"plain": "long", "rounded": "long", "pillared": "square", "octag
                 "cruciform": "square", "nave": "long"}
 MOTIF_ARMS = {"ring": "ring", "spiral": "ring", "cross": "cross", "star": "cross"}     # else a corridor
 
-# What a plan (hall order) may name, unless the catalogue gives its own list.
-ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts",
-             "hospital_stores", "landmark")
 LADDER = {"temple": "temple", "jail": "jail", "archery": "archery", "library": "library", "tavern": "tavern",
           "dining": "great hall", "garden": "garden", "memorial": "memorial", "barracks": "barracks"}
 ORDER_BONUS = (3.0, 2.5, 2.0, 1.5, 1.0, 0.5)                # season.RAISE_BONUS at most
@@ -66,8 +63,8 @@ LEANS = {"hides": {"caution": 15, "outsiders": -10}, "holds": {"fortification": 
 NO_WOOD, NO_ARMS, NO_STATUES, NO_SURFACE = customs.TABOO_WOOD, customs.TABOO_ARMS, customs.TABOO_STATUES, \
     customs.TABOO_SURFACE
 TABOO_WORDS = {
-    NO_WOOD: "tables, chairs, cabinets, chests, stands and bookcases in stone or metal only; they wait when "
-             "there is none. Beds, doors and coffins are free, and all of it while the fort is young.",
+    NO_WOOD: "chairs, cabinets, chests, stands and bookcases in stone or metal only; they wait when "
+             "there is none. Tables, beds, doors and coffins are free, and all of it while the fort is young.",
     NO_ARMS: "spare helms, armour and shields are never sold, so caravans are paid in crafts and meals.",
     NO_STATUES: "no statues in new halls or nobles' rooms and no statue garden, so less value and less to admire.",
     NO_SURFACE: "no tower, ziggurat, garden court or field hall, and no new level at the surface.",
@@ -247,7 +244,7 @@ ARCHETYPES = (
     {"ambition": ["Every god given a house", "The dead remembered by name"], "obsession": "candles and silence",
      "voice": "Slow, half in prayer.", "danger": "holds", "stance": "comfort", "shape": ("nave", "octagonal"),
      "motif": ("ring", "star"), "stone": ("light", "warm"), "spacing": ("wide", "even"), "taboo": (NO_WOOD, NO_STATUES),
-     "plan": ["temple", "library", "bedrooms", "hospital_stores", "landmark"]},
+     "plan": ["temple", "library", "bedrooms", "stores"]},
     {"ambition": ["A table long enough for all", "Songs that travel"], "obsession": "the size of the feast",
      "voice": "Loud and generous.", "danger": "duels", "stance": "comfort", "shape": ("pillared", "rounded"),
      "motif": ("star", "wave"), "stone": ("warm", "light"), "spacing": ("wide",), "taboo": (NO_WOOD, NO_ARMS),
@@ -259,19 +256,19 @@ ARCHETYPES = (
     {"ambition": ["To be found by nobody", "To need nobody"], "obsession": "footprints above",
      "voice": "Whispers, and few of them.", "danger": "hides", "stance": "build", "shape": ("round", "rounded"),
      "motif": ("spiral", "ring"), "stone": ("dark", "cool"), "spacing": ("close",), "taboo": (NO_SURFACE, NO_STATUES),
-     "plan": ["bedrooms", "hospital_stores", "library", "temple", "bolts"]},
+     "plan": ["bedrooms", "stores", "library", "temple", "bolts"]},
     {"ambition": ["To know what lies under the stone", "A book from every dwarf"], "obsession": "unanswered questions",
      "voice": "Curious, forever digressing.", "danger": "hides", "stance": "craft", "shape": ("round", "nave"),
      "motif": ("spiral", "star"), "stone": ("light", "cool"), "spacing": ("wide", "even"), "taboo": (NO_ARMS, NO_SURFACE),
-     "plan": ["library", "craft", "temple", "landmark", "tavern"]},
+     "plan": ["library", "craft", "temple", "bedrooms", "tavern"]},
     {"ambition": ["A town where a camp stood", "Children in every hall"], "obsession": "empty beds",
      "voice": "Warm and impatient.", "danger": "holds", "stance": "grow", "shape": ("rounded", "pillared"),
      "motif": ("ring", "wave"), "stone": ("warm", "light"), "spacing": ("even", "wide"), "taboo": (NO_ARMS, NO_WOOD),
-     "plan": ["bedrooms", "dining", "tavern", "hospital_stores", "craft"]},
+     "plan": ["bedrooms", "dining", "tavern", "stores", "craft"]},
     {"ambition": ["To be sung of for one great kill", "A hall worthy of the tale"], "obsession": "the beast below",
      "voice": "Boasts, then means it.", "danger": "baits", "stance": "arm", "shape": ("pillared", "cruciform"),
      "motif": ("cross", "spiral"), "stone": ("dark", "light"), "spacing": ("wide", "close"), "taboo": (NO_STATUES, NO_ARMS),
-     "plan": ["archery", "landmark", "bolts", "tavern", "jail"]},
+     "plan": ["archery", "suits", "bolts", "tavern", "jail"]},
 )
 
 
@@ -304,6 +301,29 @@ def scripted_charter(state, seed, others=()) -> dict:
     return best[1]
 
 
+def apart(charter, others, may, least: int = 3) -> tuple[dict, list[str]]:
+    """The charter with its look moved on until it stands `least` fields away from every sister's:
+    (charter, the grammar fields changed). Only the look is touched, only to values `may` offers (a
+    founding's facts["grammar"]) and first to ones no sister has; ambition, plan and all else stay the ruler's."""
+    rest = [c for c in others or () if isinstance(c, dict)]
+    out, changed = dict(charter, grammar=dict(_d(charter.get("grammar")))), []
+
+    def near(c):
+        return min((distance(c, o) for o in rest), default=len(FIELDS))
+    for key in ("motif", "shape", "stone", "spacing"):
+        if near(out) >= least:
+            break
+        used = [_d(o.get("grammar")).get(key) for o in rest]
+        best = max((x for x in _l(_d(may).get(key)) if isinstance(x, str)), default=None,
+                   key=lambda x: (near(dict(out, grammar=dict(out["grammar"], **{key: x}))), -used.count(x)))
+        if best is not None and best != out["grammar"].get(key) and \
+                sum(distance(dict(out, grammar=dict(out["grammar"], **{key: best})), o) for o in rest) > \
+                sum(distance(out, o) for o in rest):
+            out["grammar"][key] = best
+            changed.append(key)
+    return out, changed
+
+
 def _ch(ambition, obsession, taboo, danger, shape, stone, motif, spacing, voice, stance, plan) -> dict:
     return {"ambition": ambition, "obsession": obsession, "taboo": taboo, "danger": danger,
             "grammar": {"shape": shape, "stone": stone, "motif": motif, "spacing": spacing},
@@ -315,15 +335,15 @@ EXAMPLES = {
     "The Warden": _ch(["No goblin past the second door"], "doors that hold", NO_ARMS, "holds", "cruciform", "dark",
                       "cross", "close", "Short orders, no praise.", "arm", ["jail", "archery", "bolts", "temple"]),
     "The Abbot": _ch(["Every god given a house"], "candles and silence", NO_WOOD, "holds", "nave", "light", "ring",
-                     "wide", "Slow, half in prayer.", "comfort", ["temple", "library", "bedrooms", "landmark"]),
+                     "wide", "Slow, half in prayer.", "comfort", ["temple", "library", "bedrooms"]),
     "The Host": _ch(["A table long enough for all"], "the size of the feast", NO_WOOD, "duels", "pillared", "warm",
                     "star", "wide", "Loud and generous.", "comfort", ["tavern", "dining", "bedrooms", "craft"]),
     "The Hidden": _ch(["To be found by nobody"], "footprints above", NO_STATUES, "hides", "round", "dark", "spiral",
-                      "close", "Whispers, and few of them.", "build", ["bedrooms", "hospital_stores", "library"]),
+                      "close", "Whispers, and few of them.", "build", ["bedrooms", "stores", "library"]),
     "The Maker": _ch(["Work no other hand could copy"], "the perfect joint", NO_WOOD, "baits", "octagonal", "cool",
                      "wave", "even", "Dry, exact, never satisfied.", "craft", ["craft", "library", "tavern", "dining"]),
     "The Founder": _ch(["A town where a camp stood"], "empty beds", NO_ARMS, "holds", "plain", "warm", "none", "even",
-                       "Warm and impatient.", "grow", ["bedrooms", "dining", "tavern", "hospital_stores"]),
+                       "Warm and impatient.", "grow", ["bedrooms", "dining", "tavern", "stores"]),
 }
 
 
@@ -353,7 +373,7 @@ def clean(charter) -> dict:
         out["grammar"] = look
     plan = []
     for k in _l(c.get("plan")):
-        if isinstance(k, str) and 0 < len(k) <= 40 and k not in plan:
+        if isinstance(k, str) and k in ROW_KINDS and k not in plan:
             plan.append(k)
     if plan:
         out["plan"] = plan[:8]

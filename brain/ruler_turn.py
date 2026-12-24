@@ -11,6 +11,8 @@ from itertools import zip_longest
 STANCES = ("build", "arm", "craft", "comfort", "grow")
 # (each is kept in the plan and has a counted cost: ruler_charter.taboo_filter; the words are customs.TABOO_*)
 TABOOS = ("no wood furniture", "no arms sold to traders", "statues only for gods and the dead", "no hall above ground")
+# the kinds of undertaking, one list for the menu (ruler_catalog), the charter's plan and the free arms
+ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits")
 _DANGERS = ("hides", "holds", "baits", "duels")
 
 FRONT = """You are the ruler of a Dwarf Fortress fort. Your decisions give the fort a character and a

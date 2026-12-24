@@ -13,11 +13,12 @@ sys.path.insert(0, str(ROOT / "brain"))
 import features  # noqa: E402
 import ruler_ask  # noqa: E402
 import ruler_loop as L  # noqa: E402
+import ruler_turn  # noqa: E402
 from planner_core import PLANNER_CONFIG, Memory, Proposal  # noqa: E402
 
 DAY, YEAR = 1200, 403200
-KINDS = ("temple", "jail", "library", "bolts", "tavern")
-LABOUR = {"temple": 3, "jail": 2, "library": 4, "bolts": 1, "tavern": 4}
+KINDS = ruler_turn.ROW_KINDS
+LABOUR = {"temple": 3, "jail": 2, "library": 4, "bolts": 1, "tavern": 4}       # the others 5
 
 
 class World:
@@ -47,7 +48,7 @@ class World:
     def menu(self, s, memory, cfg, now):
         self.calls += 1
         return [{"id": f"hall:{k}", "kind": k, "title": f"A {k}", "measure": f"n:{k}", "now_value": self.have[k],
-                 "cost": {"labour": LABOUR[k], "stone": 50, "wood": 5, "days": 60}, "levers": [f"build:{k}"],
+                 "cost": {"labour": LABOUR.get(k, 5), "stone": 50, "wood": 5, "days": 60}, "levers": [f"build:{k}"],
                  "blockers": ["no stone"] if k in self.blocked else [], "target": self.have[k] + 2, "deadline_days": 90,
                  "stop_if": ["food_low", "danger_long"], "repeat": True, "past": {}, "why_now": f"no {k} yet",
                  "params": {"size": ["small", "large"]}} for k in KINDS]
@@ -70,15 +71,16 @@ class World:
 
     def day(self, days=1):
         """One cycle: note_cycle, journal, the plan's stage, the game's answers."""
-        import time
+        from ruler_clock import Held
         s, m = self.state(), self.memory
-        t0 = time.perf_counter()
+        held = Held().__enter__()
         notes = features.note_cycle(s, m, self.cfg, self.now)
         lines = features.journal(s, m, self.cfg)
         ps = []
         for _stage, fn in features.FEATURES["ruler"]["_run"]:        # (the other features' rules need a whole report)
             fn(s, SimpleNamespace(memory=m, cfg=self.cfg, now=self.now), ps, notes)
-        self.slowest = max(self.slowest, time.perf_counter() - t0)
+        held.__exit__()
+        self.slowest = max(self.slowest, held.s)
         for p in ps:
             ok = p.action.get("kind") not in self.broken
             features.record(p.action, {"ok": ok}, m, self.now, self.cfg)
@@ -105,7 +107,7 @@ class World:
 
 
 CHARTER = {"ambition": ["outlast the mountain"], "obsession": "bells", "taboo": "no wood furniture", "danger": "holds",
-           "grammar": {"shape": "round", "stone": "dark", "motif": "stars"}, "voice": "dry", "stance": "build",
+           "grammar": {"shape": "round", "stone": "dark", "motif": "star"}, "voice": "dry", "stance": "build",
            "plan": ["library", "jail", "temple"]}
 
 

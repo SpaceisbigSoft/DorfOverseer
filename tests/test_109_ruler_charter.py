@@ -247,6 +247,30 @@ def order(recipe, n=5, rule="furniture"):
     return Proposal(rule, {"type": "work_order", "recipe": recipe, "amount": n}, "why", 3, True)
 
 
+@test("apart: a founding too like a sister's moves on in its look only, until three fields part them")
+def _():
+    may = C.grammar(state())
+    others = [C.EXAMPLES[k] for k in ("The Warden", "The Abbot", "The Host")]
+    for i, o in enumerate(others):
+        c = copy.deepcopy(o)
+        got, moved = C.apart(c, others, may)
+        assert c == o and moved and min(C.distance(got, x) for x in others) >= 3, (got, moved)
+        assert {k: got[k] for k in got if k != "grammar"} == {k: o[k] for k in o if k != "grammar"}
+        assert all(v in may[k] for k, v in got["grammar"].items())
+    free = C.EXAMPLES["The Maker"]
+    assert C.apart(free, others, may) == (free, []) and C.apart(free, [], None) == (free, [])
+    assert C.apart({"plan": []}, [3, {}], None)[1] == []
+
+
+@test("one vocabulary: every plan of kinds the menu can offer")
+def _():
+    import ruler_turn
+    assert C.ROW_KINDS is ruler_turn.ROW_KINDS
+    for c in [*C.ARCHETYPES, *C.EXAMPLES.values()]:
+        assert C.order(c) == c["plan"], c["plan"]
+    assert C.order({"plan": ["temple", "landmark", "temple", "jail", 3]}) == ["temple", "jail"]
+
+
 @test("every taboo named to the AI is one the plan keeps, with words and a unit for its cost")
 def _():
     assert set(T.TABOOS) == set(C.TABOO_WORDS) == set(C.COST_UNIT)
@@ -267,17 +291,18 @@ def _():
     assert got is None and any("taboo" in p for p in problems)
 
 
-@test("no wood furniture: stone where there is some, else it waits and is counted once a month; beds, doors, "
+@test("no wood furniture: stone where there is some, else it waits and is counted once a month; beds, doors, tables, "
       "coffins, a mood's makings and a young fort go free; a stuck order never falls back to wood")
 def _():
     s = state("c-y253-summer")
     m = ruled(charter(taboo=C.NO_WOOD))
     s["stone_use"] = {"usable": 0}
     s["orders"] = []
-    keep = [order("wooden_bed"), order("wooden_door"), order("wooden_coffin"), order("wooden_table", rule="mood")]
-    ps, notes = filtered(m, s, [order("wooden_table"), *keep])
-    assert ps == keep and C.cost(m)["n"] == 5 and "5 table(s) not made of wood" in notes[0], notes
-    filtered(m, s, [order("wooden_table")])
+    keep = [order("wooden_bed"), order("wooden_door"), order("wooden_coffin"), order("wooden_table"),
+            order("wooden_cabinet", rule="mood")]
+    ps, notes = filtered(m, s, [order("wooden_cabinet"), *keep])
+    assert ps == keep and C.cost(m)["n"] == 5 and "5 cabinet(s) not made of wood" in notes[0], notes
+    filtered(m, s, [order("wooden_cabinet")])
     assert C.cost(m)["n"] == 5, "the same wait isn't counted each cycle"
     s["stone_use"] = {"usable": 200}
     s["buildings"]["workshops"]["Masons"] = 1
@@ -287,11 +312,11 @@ def _():
     from planner_building_stores import stuck_fallback
     s["stocks"]["wood"] = 5000
     s["buildings"]["workshops"]["Carpenters"] = 1
-    stuck = order("stone_table")
+    stuck = order("stone_cabinet")
     alt = stuck_fallback(stuck, s, m, ON, 0)
     assert alt is None or not alt["recipe"].startswith("wooden"), alt
     customs.set_taboo(None)
-    assert stuck_fallback(stuck, s, m, ON, 0)["recipe"] == "wooden_table"
+    assert stuck_fallback(stuck, s, m, ON, 0)["recipe"] == "wooden_cabinet"
     young, y = state(), ruled(charter(taboo=C.NO_WOOD))
     young["stone_use"] = {"usable": 0}
     ps, _n = filtered(y, young, [order("wooden_chair", 1)])
@@ -303,7 +328,7 @@ def _():
     s, m = state("c-y253-summer"), ruled(charter(taboo=C.NO_WOOD))
     s["stone_use"], s["orders"] = {"usable": 0}, []
     cancel = Proposal("order_remake", {"type": "cancel_work_order", "order_id": 7}, "why", 3)
-    ps, _n = filtered(m, s, [cancel, order("wooden_table", rule="order_remake")])
+    ps, _n = filtered(m, s, [cancel, order("wooden_cabinet", rule="order_remake")])
     assert ps == []
 
 

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 
 from harness import test, finish
 from ruler_fake import CHARTER, DAY, YEAR, Model, World, live, settle, unlive
+from ruler_clock import LIMIT_S
 import features
 import planner
 import ruler_ask
@@ -114,7 +115,7 @@ def _():
             assert w.book["pending"] and job.result is None
             w.run(4)
             assert w.book["pending"] is None and "too late" in w.what("dropped")[0]["why"]
-            assert w.slowest < 0.05, w.slowest
+            assert w.slowest < LIMIT_S, w.slowest
             job.thread.join(20)
             assert job.result["error"] == "killed", job.result
             used = ruler_purse.today(tmp, time.time())
@@ -134,7 +135,7 @@ def _():
                 w.day()
                 L.LIVE["lit"] = True
                 w.day()
-                assert w.book["pending"] and L.LIVE["job"].result is None and w.slowest < 0.05, w.slowest
+                assert w.book["pending"] and L.LIVE["job"].result is None and w.slowest < LIMIT_S, w.slowest
             settle()
             w.day()
             assert w.book["pending"] is None and w.what("council"), w.log

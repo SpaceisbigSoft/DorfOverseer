@@ -6,6 +6,7 @@
   "df_save_dir": "C:\\Users\\you\\AppData\\Roaming\\Bay 12 Games\\Dwarf Fortress\\save",
   "strategist_backend": "subscription",
   "pc_token_cap": 250000,
+  "_pc_token_cap": "tokens a real day, all forts together; 0 = no cap for the reviews and stories, on purpose. The ruler (ruler_mode live) keeps a cap of its own of 250000 even then",
   "fresh_start_hours": 3,
   "fresh_start_max_wait_hours": 2,
   "strategist_shadow": true,

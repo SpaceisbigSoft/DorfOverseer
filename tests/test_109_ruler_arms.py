@@ -10,6 +10,7 @@ import json
 from harness import test, finish
 from ruler_fake import DAY, KINDS, YEAR, World, unlive
 import ruler_arms as A
+import ruler_charter as charter
 import ruler_lease as lease
 import ruler_turn as turn
 from planner_core import Memory
@@ -31,23 +32,23 @@ def _():
     assert pick({"hall:tavern": now + 5}) == ["hall:bolts"]                       # a need from an undone future is none
     for r in menu:
         r["cost"] = {"labour": 2, "stone": 0, "wood": 0, "days": 10}
-    assert pick() == ["hall:bolts"]                                               # all equal, no charter: by id
+    assert pick() == ["hall:archery"]                                             # all equal, no charter: by id
     b["charter"] = {"plan": ["library", "jail"], "stance": "craft"}
     assert pick() == ["hall:library"]
     b["locked"]["hall:library"] = [now + 9 * DAY, 60]
     menu[KINDS.index("jail")]["blockers"] = ["no cage"]
-    assert pick() == ["hall:bolts"]
-    del menu[KINDS.index("bolts")]["cost"]                                        # no price known: never the cheap one
-    assert pick() == ["hall:tavern"]
+    assert pick() == ["hall:archery"]
+    del menu[KINDS.index("archery")]["cost"]                                      # no price known: never the cheap one
+    assert pick() == ["hall:bedrooms"]
     a = A.scripted(b, [], [], now, {})
     assert a["agenda"] == [] and a["stance"] == "craft"
     assert A.scripted(b, [None, {}, {"id": 5}, "x"], None, now, None)["agenda"] == []
 
 
-@test("frozen: the plan's order; a kind tried once waits for the others; twice in the plan is twice")
+@test("frozen: the plan's order; a kind tried once waits for the others; an unknown kind is no step")
 def _():
     b, now = lease.book({}), 100 * YEAR
-    b["charter"] = {"plan": ["temple", "jail", "temple", "garden"]}
+    b["charter"] = {"plan": ["temple", "garden", "jail", "temple"]}
     pick = lambda: [x["row"] for x in A.frozen(b, rows(), [], now, {})["agenda"]]  # noqa: E731
     assert pick() == ["hall:temple", "hall:jail"]
     b["counts"] = {"temple": [1, 1]}
@@ -58,7 +59,7 @@ def _():
     assert pick() == []
 
 
-@test("both arms' answers pass the same check as the model's, and the plain charter the founding's")
+@test("both arms' answers pass the same check as the model's, and every scripted charter the founding's")
 def _():
     b, now = lease.book({}), 100 * YEAR
     b["charter"] = {"plan": ["library", "jail"], "stance": "arm"}
@@ -70,13 +71,12 @@ def _():
         assert a["decrees"] and a["agenda"]
     b["decrees"] = [{"id": "name_hall:1", "kind": "k", "what": "", "at": now - 90 * DAY, "seen": None}]
     assert A.scripted(b, rows(), decrees, now, {})["decrees"] == []               # not the same one twice
-    facts = {"grammar": {"shape": ["round"], "stone": ["dark"], "motif": ["stars"]}, "row_kinds": list(KINDS)}
-    c = A.founding(facts, "run-1")
-    got, problems = turn.check_founding(json.dumps(c), facts, {})
-    assert got == c and not problems, problems
-    assert A.founding(facts, "run-1") == c
-    assert len({json.dumps(A.founding(facts, f"run-{i}")) for i in range(12)}) > 5
-    assert A.founding(None, None)["plan"] == []
+    s = World().state()
+    facts = charter.facts(s, list(KINDS))
+    for i in range(12):
+        c = charter.scripted_charter(s, f"run-{i}")
+        got, problems = turn.check_founding(json.dumps(c), facts, {})
+        assert got == c and not problems, problems
 
 
 def _life(mode, years, **kw):
