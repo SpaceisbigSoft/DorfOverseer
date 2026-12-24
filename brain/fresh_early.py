@@ -35,6 +35,7 @@ RECENT_MIN = 6
 NORMAL_SHARE = 0.85          # another game at this share of its usual FPS, or more, is not in a slump
 
 
+# kept local: a NaN or an endless FPS is no number
 def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
 

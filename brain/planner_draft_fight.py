@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import TICKS_PER_DAY, _traits, abs_tick, reachable_threats
+from util import is_num as _num
 
 __all__ = ["CONFIG", "danger_here", "note_hold", "draft_hold", "out_ids", "fresh_stay"]
 
@@ -32,12 +33,8 @@ CONFIG = {
 }
 
 
-def _c(cfg: dict, k: str):
+def _conf(cfg: dict, k: str):
     return cfg.get(k, CONFIG[k])
-
-
-def _num(v) -> bool:
-    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
 def danger_here(s: dict, cfg: dict) -> str:
@@ -61,43 +58,43 @@ def danger_here(s: dict, cfg: dict) -> str:
 def note_hold(s: dict, memory, cfg: dict) -> None:
     """Each cycle before planning: since when the danger is here, and when it was last."""
     from planner_gear_state import gear_mem
-    if memory is None or not _c(cfg, "gear_draft_hold_on"):
+    if memory is None or not _conf(cfg, "gear_draft_hold_on"):
         return
     m, now = gear_mem(memory), abs_tick(s)
     rec = _d(m.get("draft_hold"))
     last = rec.get("last")
-    live = isinstance(last, int) and 0 <= now - last < _c(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY
+    live = isinstance(last, int) and 0 <= now - last < _conf(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY
     why = danger_here(s, cfg)
     if why:
         # (a gap under two holds is the same danger: a flicker begins no new month)
-        same = isinstance(last, int) and 0 <= now - last < 2 * _c(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY
+        same = isinstance(last, int) and 0 <= now - last < 2 * _conf(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY
         m["draft_hold"] = {"since": rec["since"] if same and isinstance(rec.get("since"), int) else now,
                            "last": now, "why": why[:80]}
     elif rec and not live and not (isinstance(last, int)
-                                   and 0 <= now - last < 2 * _c(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY):
+                                   and 0 <= now - last < 2 * _conf(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY):
         m.pop("draft_hold", None)
 
 
 def draft_hold(s: dict, memory, cfg: dict, have: int) -> str:
     """Why no soldier is drafted now ("": draft)."""
-    if not _c(cfg, "gear_draft_hold_on") or have < int(cfg.get("guard_min_soldiers", 3)):
+    if not _conf(cfg, "gear_draft_hold_on") or have < int(cfg.get("guard_min_soldiers", 3)):
         return ""
     from planner_gear_state import gear_mem
     rec, now = _d(gear_mem(memory).get("draft_hold")) if memory is not None else {}, abs_tick(s)
     since, last = rec.get("since"), rec.get("last")
-    if isinstance(since, int) and now - since >= _c(cfg, "gear_draft_hold_max_days") * TICKS_PER_DAY:
+    if isinstance(since, int) and now - since >= _conf(cfg, "gear_draft_hold_max_days") * TICKS_PER_DAY:
         return ""                                   # camped for a month: the fort may grow behind it
     why = danger_here(s, cfg)
     if why:
         return why
-    if isinstance(last, int) and 0 <= now - last < _c(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY:
+    if isinstance(last, int) and 0 <= now - last < _conf(cfg, "gear_draft_hold_after_days") * TICKS_PER_DAY:
         return f"{rec.get('why') or 'an enemy was here'}, a moment ago"
     return ""
 
 
 def out_ids(cfg: dict, squads: list, proposals: list) -> set:
     """The squads out to kill, or sent this cycle: nobody is drafted into them."""
-    if not _c(cfg, "gear_draft_hold_on"):
+    if not _conf(cfg, "gear_draft_hold_on"):
         return set()
     out = {q.get("id") for q in squads if q.get("hunting") is not None
            or (_l(q.get("kill_ids")) and not q.get("sheltering"))}
@@ -113,9 +110,9 @@ def out_ids(cfg: dict, squads: list, proposals: list) -> set:
 def fresh_stay(s: dict, memory, cfg: dict, squads: list, proposals: list) -> None:
     """The kill orders of squads with somebody unarmed, while anybody was drafted lately:
     the bridge keeps those without a weapon in hand at the spot inside (stay_at)."""
-    if memory is None or not _c(cfg, "gear_draft_unarmed_stay_on"):
+    if memory is None or not _conf(cfg, "gear_draft_unarmed_stay_on"):
         return
-    now, days = abs_tick(s), _c(cfg, "gear_draft_fresh_days")
+    now, days = abs_tick(s), _conf(cfg, "gear_draft_fresh_days")
     if not any(isinstance(t, int) and 0 <= now - t < days * TICKS_PER_DAY
                for t in _d(getattr(memory, "drafted", None)).values()):
         return

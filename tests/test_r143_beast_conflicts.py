@@ -58,7 +58,7 @@ def _():
 @test("the recall skips the beast hunt's squads; the posting time kept across cycles")
 def _():
     src = (ROOT / "brain" / "planner_military.py").read_text(encoding="utf-8")
-    assert code_has(src, "recall_rule(s, memory, cfg, squads, proposals, notes)")   # (0.106) planner_squad_owner
+    assert code_has(src, 'recall_rule(s, memory, cfg, [q for q in squads if q.get("id") not in sortie_ids], proposals, notes)')   # (0.106) planner_squad_owner
     own = (ROOT / "brain" / "planner_squad_owner.py").read_text(encoding="utf-8")
     assert code_has(own, "recall_kept(s, memory, cfg)")
     t = (ROOT / "brain" / "planner_threats.py").read_text(encoding="utf-8")

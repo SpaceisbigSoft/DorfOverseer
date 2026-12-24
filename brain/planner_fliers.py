@@ -49,6 +49,7 @@ OWN_NAME = re.compile(r'".+", Agitated')
 KEEP = 40
 
 
+# kept local: this file's own CONFIG is the default, None too
 def _c(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     return CONFIG[k] if v is None else v

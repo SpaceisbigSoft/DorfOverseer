@@ -43,6 +43,7 @@ all the same.
 from __future__ import annotations
 
 from digest import _d, _l
+from util import num_or_none as _num
 
 PER_TREE = 100                       # DFHack's docs; the four forts above
 DAY = 1200
@@ -58,10 +59,6 @@ CONFIG = {
     "tree_warn_chance_off": 40,      # ...until it is under this
     "tree_autochop_cooldown_ticks": DAY,
 }
-
-
-def _num(v):
-    return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 def section(s: dict) -> dict:

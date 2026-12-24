@@ -328,7 +328,6 @@ SHORT_WORDS = {
     "fight_watch": "watch for fights among the citizens in the game (capped at a brawl, broken up)",   # (item1)
     "build_crossing": "build a bridge across a gap",
     "remove_crossing": "take down one of the AI's bridges",
-    "free_miners": "give the miners kept to digging their other work back",
     "free_dig_jobs": "free the workers held by a stalled level's dig jobs",
     "renew_well_dig": "renew a well's channel job nobody takes",   # (0.105.31)
     "redig_projects": "designate a level's lost shaft, stair or gallery tiles again",   # (0.105.48)

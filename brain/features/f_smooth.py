@@ -69,9 +69,10 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("works", tidy_rule), ("filter", polish_filter)],
     "off": off_rule,
-    "classes": {RULE: "survival"},
+    "classes": {RULE: "survival", "free_miners": "survival"},
     "sections": {"smoothing": {}},
-    "words": {RULE: "smoothing set aside or marked again"},
+    "words": {RULE: "smoothing set aside or marked again",
+              "free_miners": "give the miners kept to digging their other work back"},
     "themes": {RULE: "smoothing the hands can do"},
     "limit_exempt": [RULE],
 }
