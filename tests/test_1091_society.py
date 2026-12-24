@@ -466,7 +466,7 @@ def _():
       local env = setmetatable({df = {building_type = {FarmPlot = 7, TradeDepot = 1, Well = 2, Civzone = 3}, civzone_type = {},
           global = {cur_year_tick = 150000, world = {buildings = {all = {plot(100, 4), plot(200, -1), plot(12, 4)}}, jobs = {list = {}},
                     items = {other = {CORPSE = {}}}}}},
-        dfhack = {maps = {getTileFlags = function() return {outside = true} end}},
+        dfhack = {units = {getCitizens = function() return {} end}, maps = {getTileFlags = function() return {outside = true} end}},
         utils = {listpairs = pairs}, xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end}, {__index = _G})
       local r = assert(load(src .. ' return reasons', 'r', 't', env))()(near, {{x = 10, y = 10, z = 10}}, 40)
       return #r, r[1] and r[1][1]""", src, lua.execute(near_src()))
