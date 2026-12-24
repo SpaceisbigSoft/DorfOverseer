@@ -59,7 +59,7 @@ local function world_key()
 end
 if dfhack and dfhack.onStateChange then
     dfhack.onStateChange['ai-paper'] = function(sc)
-        if sc == SC_WORLD_UNLOADED or sc == SC_MAP_UNLOADED then CACHE = {} end
+        if sc == SC_WORLD_UNLOADED or sc == SC_MAP_UNLOADED then CACHE = {}; ASKED = {} end
     end
 end
 
@@ -368,7 +368,64 @@ function report()
     end)
     pcall(function() sheets_held(out) end)
     pcall(function() out.writing = writing() end)
+    pcall(function()
+        local p, b = library_jobs()
+        out.to_carry = {paper = #p, books = #b}
+    end)
     return out
+end
+
+-- (0.109.1) Books and paper on their way to the library. DF makes a job for each (StoreItemInLocation) and gives it out
+-- last of all: the night of 24 Dec A, B and F had 45 to 78 such jobs for years, none taken; A's four books lay where
+-- their visitors left them for five seasons, B's six on the library's own chairs, where the reader put them down. So a
+-- few of them are done first (ai-feat-donow, class library): blank quires and scrolls (what the scholars write on),
+-- then books. Only what a citizen can walk to; each call takes those asked for least often.
+CARRY_MAX = 3
+ASKED = ASKED or {}         -- job id -> times asked for, since the script was loaded
+
+function library_jobs()
+    local paper, books, link = {}, {}, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        if j and df.job_type[j.job_type] == 'StoreItemInLocation' and not dfhack.job.getWorker(j) then
+            pcall(function()
+                local it = j.items[0].item
+                local id = it.subtype and it.subtype.id
+                if it:getType() == df.item_type.BOOK then table.insert(books, j)
+                elseif id == 'ITEM_TOOL_QUIRE' or id == 'ITEM_TOOL_SCROLL' then
+                    table.insert(written(it) and books or paper, j)
+                end
+            end)
+        end
+        link = link.next
+    end
+    return paper, books
+end
+
+function library_first(a)
+    local paper, books = library_jobs()
+    local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    local list = {}
+    for k, jobs in ipairs({paper, books}) do
+        for _, j in ipairs(jobs) do
+            local ok, there = pcall(function()
+                local x, y, z = dfhack.items.getPosition(j.items[0].item)
+                return not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))] ~= nil
+            end)
+            if ok and there then table.insert(list, {j = j, k = k, n = ASKED[j.id] or 0}) end
+        end
+    end
+    if #list == 0 then return {ok = false, rejected = true, error = 'no paper or book within reach waits to be carried'} end
+    table.sort(list, function(p, q)
+        if p.n ~= q.n then return p.n < q.n end
+        if p.k ~= q.k then return p.k < q.k end
+        return p.j.id < q.j.id
+    end)
+    local take = {}
+    for i = 1, math.min(#list, CARRY_MAX) do take[i] = list[i].j end
+    local r = reqscript('ai-feat-donow').want('library', take, {whole = true, dry = a.dry_run == true or nil})
+    if not a.dry_run then for _, j in ipairs(take) do ASKED[j.id] = (ASKED[j.id] or 0) + 1 end end
+    return {ok = true, dry_run = a.dry_run or nil, asked = #take, first = r.first, waiting = r.waiting, left = #list - #take}
 end
 
 -- (item5) Where the free sheets lie. A sheet pressed at the screw press (or

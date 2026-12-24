@@ -29,6 +29,7 @@ __all__ = ["HOMES_CONFIG", "GEAR_CONFIG", "sew", "quivers_short", "quiver_leathe
 
 HOMES_CONFIG = {
     "homes_sew": True,
+    "homes_wearable_on": True,         # (0.109.1) only pieces that fit, in a stockpile, count as clothes to be had
     "homes_sew_cooldown_ticks": 1200,
     "homes_sew_batch": 10,             # pieces an order at most (the tailor's ten is the bound anyway)
 }
@@ -55,8 +56,20 @@ ARMOUR = {"ITEM_PANTS_GREAVES", "ITEM_PANTS_LEGGINGS", "ITEM_ARMOR_BREASTPLATE",
 
 # --- clothes ------------------------------------------------------------------------------
 
-def _free_pieces(cl: dict, part: str) -> int:
+def wearable(cl: dict, part: str, cfg: dict) -> int | None:
+    """(0.109.1) Free pieces a citizen would put on: his size, no armour or socks, in a stockpile or at the bench that
+    made them (lua/ai-society-needs.lua wearable_count); None from a bridge that doesn't say, or switched off."""
+    r = _d(_d(cl.get("wearable")).get(part))
+    if not cfg.get("homes_wearable_on") or not _num(r.get("stockpile")) or not _num(r.get("workshop")):
+        return None
+    return r["stockpile"] + r["workshop"]
+
+
+def _free_pieces(cl: dict, part: str, cfg: dict) -> int:
     """Finished pieces of the kind nobody owns (0 from a bridge that doesn't say)."""
+    fit = wearable(cl, part, cfg)
+    if fit is not None:
+        return fit // 2 if part == "shoes" else fit
     kinds = _d(cl.get("free_shoes_detail")).get("kinds") if part == "shoes" else _d(cl.get("free_clothes")).get(part)
     n = sum(v for k, v in _d(kinds).items() if _num(v) and k not in ARMOUR)
     return n // 2 if part == "shoes" else n
@@ -92,7 +105,7 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None
             due = queued(s, {f"{k}_{word}" for k in KINDS.values()} | ({"leather_shoes"} if part == "shoes" else set()))
             due += sum(int(p.action.get("amount") or 0) for p in proposals if p.action.get("recipe") == "leather_shoes"
                        and part == "shoes")
-            lack[part] = n - _free_pieces(cl, part) - due
+            lack[part] = n - _free_pieces(cl, part, cfg) - due
     from order_check import _claimed
     from planner_moods import MOOD_RESERVES, mood_reserve_counts
     from planner_mood_kit import kit_want

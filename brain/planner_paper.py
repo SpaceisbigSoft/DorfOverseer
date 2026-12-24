@@ -190,6 +190,7 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
     lib = _location(s, "LIBRARY")
     if paper is not None:
         _sheet_pile(s, paper, proposals, notes)     # (item5) whatever else waits
+        _carry(s, cfg, paper, proposals)
     if paper is None or lib is None or young_fort(s, cfg):
         return
     # one step a cycle: nothing while a paper or kiln-chain order waits, or the
@@ -206,9 +207,21 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
     _scholar_note(s, lib, notes, memory)
     if need > 0:
         if sheets > 0:
-            return      # the kiln rule binds them into quires
+            # the kiln rule binds them into quires; (0.109.1) not while its kiln or tanner's is missing, which a quire
+            # doesn't need (F, 24 Dec: 2 sheets in store for five years, no kiln, no quire)
+            if _has_shop(b, "Craftsdwarfs"):
+                n = min(sheets, need, 5)
+                _order(proposals, "make_quire", n, f"the library has {have} of {want} writing materials: bind {n} sheet(s) "
+                                                   "into quires")
+            return
         stall = sheet_stall(s, paper)
-        if stall:
+        # (0.109.1) with a pile there they come out one by one, seasons apart (B's four in a year): the rest is made
+        # meanwhile, never more than the library still lacks (C: 3 in the press, no paper made for two years)
+        out = _stuck_sheets(paper) if stall and int(paper.get("sheet_piles") or 0) > 0 and cfg.get("paper_past_press_on") else 0
+        if 0 < out < need:
+            notes.append(f"the library has {have} of {want} sheets of paper: {stall}; the rest is made meanwhile")
+            need -= out
+        elif stall:
             notes.append(f"the library has {have} of {want} sheets of paper: {stall}")
             return      # (item5) the pile beside the shop first (_sheet_pile), not more sheets to stick
         _plant_route(s, cfg, paper, b, need, have, want, batch, proposals, notes)
@@ -216,6 +229,18 @@ def _paper_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -
     if want and have < want:
         return          # the blank ones made wait to be carried to the library
     _extras(s, cfg, paper, b, sheets, proposals, notes)
+
+
+def _carry(s: dict, cfg: dict, paper: dict, proposals: list) -> None:
+    """(0.109.1) DF gives out the jobs that carry things to a location last of all: books and quires lay for years (A, B
+    and F: 45 to 78 such jobs, none taken). A few at a time go first (lua/ai-paper.lua library_first)."""
+    c = _d(paper.get("to_carry"))
+    sheets, books = int(c.get("paper") or 0), int(c.get("books") or 0)
+    if not cfg.get("library_first_on") or sheets + books <= 0 or s.get("civ_alert") is True:
+        return
+    what = " and ".join(x for x in (f"{sheets} quire(s) or scroll(s)" if sheets else "", f"{books} book(s)" if books else "") if x)
+    proposals.append(Proposal("library_first", {"type": "library_first"},
+                              f"{what} wait for someone to carry them to the library: a few of them before other work", 6))
 
 
 def _plant_route(s, cfg, paper, b, need, have, want, batch, proposals, notes) -> None:

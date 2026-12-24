@@ -61,18 +61,22 @@ def _books(s: dict, cfg: dict) -> str:
     """A library with no books."""
     rows = [e for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict)
             and e.get("type") == "LIBRARY" and not e.get("inactive")]
-    if not rows or any(e.get("books") for e in rows) or "books" not in rows[0]:
+    # (0.109.1) `books_out`: read, and lying where the reader put them down
+    if not rows or any(e.get("books") or e.get("books_out") for e in rows) or "books" not in rows[0]:
         return ""
     return "the library has no books"
 
 
 TARGETS = (
-    {"id": "bolts", "rules": ("arms",), "check": _bolts},
+    {"id": "bolts", "rules": ("arms", "arms_bolts"), "check": _bolts},
+    # (0.109.1) f_gear renames bolts behind the forge's orders arms_bolts, f_homes and planner_clothes the clothes'
+    # orders minds_cloth and homes_sew: the same work
     # (item17) cloth is the shoes' supply chain: its orders are the comfort rule's work
-    {"id": "shoes", "rules": ("comfort", "cloth"), "check": _shoes},
+    {"id": "shoes", "rules": ("comfort", "cloth", "homes_sew", "minds_cloth"), "check": _shoes},
     # (item17) kiln (the quire's lye/ash) and staff (the scribes) act for books too, and
     # a library takes a season to fill: books has its own window (days, per target)
-    {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars", "kiln", "staff"),
+    {"id": "books", "rules": ("paper", "paper_press", "paper_shop", "paper_pile", "scholars", "kiln", "staff",
+                              "library_first"),
      "check": _books, "days": 84},
 )
 

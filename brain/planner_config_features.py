@@ -64,6 +64,9 @@ PART = {
     "paper_food_per_dwarf_min": 10,       # plants go to paper only with this much food a dwarf (and drink on target)
     "paper_scrolls_keep": 4,              # blank scrolls kept once the library has its paper
     "paper_scroll_sheets_spare": 2,       # sheets kept back for quires before any is rolled into a scroll
+    "paper_past_press_on": True,          # (0.109.1) more paper made while a few sheets wait in the press for a hauler
+    "library_first_on": True,             # (0.109.1) paper and books carried to the library before other work, three at a time
+    "library_first_cooldown_ticks": 2 * 1200,
     "paper_codex_batch": 2,               # written quires bound into codices an order
     "paper_wood_min": 10,                 # logs before scroll rollers or book bindings are carved
     "paper_cooldown_ticks": 1200,

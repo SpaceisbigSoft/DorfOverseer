@@ -177,6 +177,24 @@ local function library_books(c)
     return n, blank
 end
 
+-- (0.109.1) books in the library's zones that no furniture holds: read, and put down where the reader sat
+local function books_out(c)
+    local n, zones = 0, {}
+    for _, bid in ipairs(c.building_ids) do
+        local z = df.building.find(bid)
+        if z then table.insert(zones, z) end
+    end
+    for _, it in ipairs(df.global.world.items.other.BOOK) do
+        if not it.flags.in_inventory and not it.flags.forbid and not dfhack.items.getHolderBuilding(it) then
+            local x, y, z = dfhack.items.getPosition(it)
+            for _, b in ipairs(x and zones or {}) do
+                if z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then n = n + 1 break end
+            end
+        end
+    end
+    return n
+end
+
 function get_locations()
     local site = dfhack.world.getCurrentSite()
     -- count = {...}: never an empty table, which would reach Python as a list
@@ -217,6 +235,7 @@ function get_locations()
                 if t == 'LIBRARY' then
                     pcall(function() e.copied_artifacts = #b.copied_artifacts end)
                     pcall(function() e.books, e.blank = library_books(c) end)
+                    pcall(function() e.books_out = books_out(c) end)
                     -- scholars no longer happy (the wiki: some dislike the post): given back
                     pcall(function()
                         for _, o in ipairs(b.occupations) do

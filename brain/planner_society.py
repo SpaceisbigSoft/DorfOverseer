@@ -804,7 +804,10 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         # and not boots: civilians never put armour on themselves
         boots = int(_d(_d(cl.get("free_shoes_detail")).get("kinds")).get("ITEM_SHOES_BOOTS") or 0)
         waiting = int(_d(_d(cl.get("free_shoes_detail")).get("place")).get("workshop") or 0)
-        pairs = barefoot - (max(0, free_shoes - boots) + waiting) // 2
+        # (0.109.1) what a citizen would put on, where he finds it, when the bridge says it
+        from planner_clothes import wearable
+        fit = wearable(cl, "shoes", cfg)
+        pairs = barefoot - (fit if fit is not None else max(0, free_shoes - boots) + waiting) // 2
         recipe = None
         # (0.106 homes) shoes from the first few pieces: B, 53 barefoot, never had 10
         from planner_comfort import on
@@ -814,7 +817,8 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         elif int(st.get("cloth") or 0) >= low and _has_shop(b, "Clothiers"):
             recipe, what = "cloth_shoes", "cloth shoes"
         if pairs <= 0:
-            notes.append(f"{barefoot} citizens are barefoot though {free_shoes} shoes lie free in store")
+            notes.append(f"{barefoot} citizens are barefoot though {free_shoes if fit is None else fit} shoes lie free "
+                         "in store")
         elif recipe is None:
             notes.append(f"{barefoot} citizens are barefoot and there's no leather or cloth (or no leather works or "
                          "clothier's) to make shoes")
