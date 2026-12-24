@@ -53,6 +53,8 @@ METAL_RECIPES = set(GEAR_KEY) | {"metal_bolts", "metal_crossbow", "metal_chain",
 WOOD_RECIPES = {"wheelbarrow", "wood_crafts", "ballista_parts", "catapult_parts", "ballista_arrows",
                 "make_charcoal"}
 CLOTH_KIND = {"cloth_bag": "plant", "cloth_rope": "plant", "cloth_shoes": "plant", "cloth_socks": "plant",
+              "cloth_trousers": "plant", "cloth_shirt": "plant", "silk_shoes": "silk", "silk_trousers": "silk",
+              "silk_shirt": "silk", "yarn_shoes": "yarn", "yarn_trousers": "yarn", "yarn_shirt": "yarn",
               "yarn_bag": "yarn", "yarn_rope": "yarn", "silk_bag": "silk", "silk_rope": "silk"}
 THREAD_KIND = {"weave_plant_cloth": "plant", "weave_yarn_cloth": "yarn", "weave_silk_cloth": "silk"}
 # made with fuel unless at the magma workshop of its kind (charcoal needs none;
