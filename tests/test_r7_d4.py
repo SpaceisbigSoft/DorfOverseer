@@ -44,6 +44,7 @@ KB = 1024
 LIMIT = {"planner_building": 70 * KB}
 
 # dir() of each original at 6298b4a (0.105.62), before the split
+# (0.109 s2: and hospital_lacks, the module planner_industry reads what a hospital still lacks from)
 NAMES_AT_6298B4A = {}
 NAMES_AT_6298B4A["planner_industry"] = """
     "ADJUST_BOUNDS", "AGENDA_THEMES", "ALL_FOOD", "BREW_RECIPES", "BUILDABLE_SHOPS", "COAL_STONES",
@@ -73,6 +74,7 @@ NAMES_AT_6298B4A["planner_industry"] = """
     "_restraint_order", "_seed_reserve_rule", "_shoes_recipe", "_slow_game_rules", "_smelting_rule",
     "_soap_rule", "_soldier_swap", "_spare_mechanisms_rule", "_stalled_days", "_standing_key", "_steel_rule",
     "_order_remake_rule", "remake_due", "IRON_ORES", "metal_buy_scale", "metal_trade_wants",
+    "hospital_lacks",
     "_stone_rule", "_stuck_again_rule", "_stuck_before", "_stuck_orders_rule", "_supply_rules",
     "_surface_basics", "_trade_rules", "_traits", "_unknown_reachable", "_unsuspend_rule", "_watchdog_notes",
     "_weapon_gaps", "_workshops_busy", "abs_tick", "agenda", "all_clear", "annotations", "asdict", "ask_player",
