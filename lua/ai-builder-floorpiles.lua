@@ -180,6 +180,7 @@ local function book_piles(p)
     -- planner's own rule links a booked feeder later)
     local may_link = false
     pcall(function() may_link = floor_settings().link_feeders ~= false end)
+    if links.LINKS_ON == false then may_link = false end      -- (0.109 s3)
     local linkable = type(links.LINKABLE) == 'table' and links.LINKABLE or {}
     local feeders = type(FEEDERS) == 'table' and FEEDERS or {}
     local fed = {}               -- shop building id -> true: it has its feeder from this project

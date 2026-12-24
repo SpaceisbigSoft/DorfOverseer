@@ -421,10 +421,12 @@ def _():
 
 # --- the real ai-pile-links ---------------------------------------------------------
 
-def real_links(shop_kind, flag, btype="Workshop", areas=True):
+def real_links(shop_kind, flag, btype="Workshop", areas=True, links_on=True):
     """The real ai-pile-links in test_r41's fake game, in the builder's Lua engine, with a pile room and a shop as
     the worked example places them; the AI's levels are the builder's own level_areas() of the saved project."""
     env, w = LUA.execute(R41.FAKE, module_src("ai-pile-links.lua"))
+    if links_on:
+        env.LINKS_ON = True      # (0.109 s3) off by default: tests/test_109_s3_feeders.py
     settings = {"stone": flag == "stone", "wood": flag == "wood"}
     settings[flag] = True
     pile = w.pile(T(LUA, {"x1": 73, "y1": 53, "x2": 77, "y2": 57, "z": 70, "settings": {"flags": settings}}))
