@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace as NS
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
@@ -21,6 +22,7 @@ import test_1071_deaths as TD  # noqa: E402
 import test_109_berserk as TB  # noqa: E402
 import test_i119_fights_cursed as TF  # noqa: E402
 import scenario_defs as SD  # noqa: E402
+from features import f_safety as FS  # noqa: E402
 from lua_modules_util import module_src  # noqa: E402
 
 MAD, MIL, POT = TB.MAD, TB.MIL, TB.POT
@@ -153,12 +155,35 @@ def _():
     assert danger(lua.eval("unit{mood = 5}"), lua.table_from({})) is False
 
 
-def mood_world():
+HF = """
+local W, rows = ...
+local df, l = W.df, {}
+W.deleted = 0
+local function link(e, k)
+    return {entity_id = e, kind = k, link_strength = 100, getType = function() return k end, delete = function() W.deleted = W.deleted + 1 end}
+end
+for i, r in ipairs(rows) do l[i - 1] = link(r[1], r[2]) end
+W.hf = {entity_links = setmetatable(l, {__len = function() return #rows end})}
+df.global.plotinfo.group_id = 50
+df.histfig_entity_link_type = {MEMBER = 0, FORMER_MEMBER = 1}
+df.histfig_entity_link_former_memberst = {new = function() return link(-1, 1) end}
+df.historical_figure = {find = function() return W.hf end}
+W.env.dfhack.units.isOwnGroup = function() for i = 0, #rows - 1 do if l[i].entity_id == 50 and l[i].kind == 0 then return true end end return false end
+"""
+
+
+def hist_links(w, to, rows):
+    w.run(HF, w, to(rows))
+    for i in range(1, 6):
+        w.units[i].hist_figure_id = i
+
+
+def mood_world(full=False):
     ask, w, to = BN.lua_world()
     for i in range(1, 6):
         w.units[i].job.mood_timeout = 50000
         w.units[i].flags1.had_mood = False
-    return ask, w
+    return (ask, w, to) if full else (ask, w)
 
 
 @test("Lua, the bench: berserk lets a real strange mood run out; the mood itself is written only when asked (way=set), or for raving")
@@ -205,6 +230,135 @@ def _():
     assert SD.judge(tr, BN.GOOD) is None
     BN.go(tr, b, 3.2, staged=[{**row, "mood": "Fell"}])
     assert SD.judge(tr, BN.GOOD)[0] == "void"
+
+
+# --- the reviewer's findings (0.109.1 round 4) -------------------------------------------------------
+
+@test("brain: the game's log of 60 lines goes into the journal once, not again each cycle")
+def _():
+    log = [{"tick": 1000 + i, "what": "at", "text": f"squad {i}"} for i in range(60)]
+    s, m = {"insane_spared": {"berserk": {"on": True, "rows": [], "log": log}}}, NS(ext={})
+    assert len(FS.journal(s, m)) == 60 and FS.journal(s, m) == [] and FS.journal(s, m) == []
+    log[:] = log[1:] + [{"tick": 2000, "what": "dead", "text": "x"}]
+    assert [r["what"] for r in FS.journal(s, m)] == ["dead"] and FS.journal(s, m) == []
+
+
+@lua_test("lua: the drafted go home though they long to fight, the pick given back with them; so after a save loaded again, or his death")
+def _():
+    for how in ("home", "loaded", "fell"):
+        w = TB.World(soldiers=None)
+        TB.give(w, 16787, "ITEM_WEAPON_PICK"), TB.give(w, 16784, "ITEM_WEAPON_PICK")
+        w.lua.execute("""local W = ...
+            W.back = {}
+            W.M.keep_weapon = function(u) return true, u.id + 1, u.id == 16787 and 'work' or 'free' end
+            W.M.return_weapon = function(sid, item, from) W.back[item] = sid .. from return true end""", w.W)
+        w.mad()
+        w.W.look(2)
+        got = [i for i, u in w.W.units.items() if u.military.squad_id != -1]
+        assert {16787, 16784} <= set(got), got
+        for i in got:
+            w.W.units[i].longs = True
+        if how == "loaded":
+            w.B.reset()
+        if how == "fell":
+            w.W.units[16784].dead = True
+        w.W.units[MAD].dead = True
+        w.W.look(3)
+        left = [i for i in got if w.W.units[i].military.squad_id != -1 and w.W.units[i].military.squad_position != 0 and not w.W.units[i].dead]
+        assert left == [], (how, left)
+        lead = [i for i in got if w.W.units[i].military.squad_position == 0 and not w.W.units[i].dead]
+        want = {16788: "192work", 16785: "192free"}             # (a leader stays: the miners' pick is given back all the same)
+        assert dict(w.W.back) == {k: v for k, v in want.items() if k - 1 not in lead or "work" in v}, (how, dict(w.W.back), lead)
+
+
+@lua_test("lua: the real release: the longing stay, but for `force`; a squad on orders keeps him all the same")
+def _():
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    text = (ROOT / "lua" / "ai-military-draft.lua").read_text(encoding="utf-8")
+    a = text.index("function release(")
+    rel, u, sq = lua.execute("""
+        local u = {id = 5, military = {squad_id = 7, squad_position = 2}}
+        local sq = {id = 7, orders = {}}
+        dfhack = {military = {removeFromSquad = function() return true end},
+                  units = {isCitizen = function() return true end, getReadableName = function() return 'Urist' end}}
+        df = {unit = {find = function() return u end}, squad = {find = function() return sq end}}
+        wants_fight = function() return true end
+        """ + text[a:text.index("\nend\n", a) + 5] + "return release, u, sq")
+    assert "longs" in rel(5, False).error and rel(5, False, None, None, None, True).ok
+    sq.orders[1] = lua.table()
+    assert "on orders" in rel(5, False, None, None, None, True).error
+    u.military.squad_position = 0
+    assert "leader" in rel(5, False, None, None, None, True).error
+
+
+GIVE = """
+env.df.inv_item_role_type = {[1] = 'Weapon', [5] = 'Strapped', [0] = 'Hauled'}
+local pick = {id = 40, subtype = {id = 'ITEM_WEAPON_PICK'}, getType = function() return 24 end, getSubtype = function() return 5 end}
+items[40] = pick
+local u = {military = {squad_id = 7, squad_position = 1}, inventory = zl({mode = 5, item = pick})}
+eq.work_weapons = zl(40)
+local p = squads[7].positions[1].equipment
+local ok, id, from = env.keep_weapon(u)
+assert(ok and id == 40 and from == 'work' and #eq.work_weapons == 0)
+assert(env.return_weapon(7, 40, from) == true)
+assert(#p.uniform[6][0].assigned == 0 and not has(p.assigned_items, 40) and not has(eq.items_assigned.WEAPON, 40))
+assert(eq.work_weapons[0] == 40 and #eq.work_weapons == 1 and not has(eq.items_unassigned.WEAPON, 40), 'with the miners again')
+assert(env.return_weapon(7, 40, from) == false and #eq.work_weapons == 1, 'once')
+eq.work_weapons = zl()
+eq.items_unassigned.WEAPON = zl(5, 20, 40)
+ok, id, from = env.keep_weapon(u)
+assert(from == 'free' and not has(eq.items_unassigned.WEAPON, 40))
+assert(env.return_weapon(7, 40, from) and has(eq.items_unassigned.WEAPON, 40) and #eq.work_weapons == 0)
+ok, id, from = env.keep_weapon(u)
+items[40] = nil
+assert(env.return_weapon(7, 40, from) and not has(eq.items_unassigned.WEAPON, 40) and not has(eq.items_assigned.WEAPON, 40), 'gone')
+return 'ok'
+"""
+
+
+@lua_test("the real gear file: a miner's only pick, kept as his weapon, is on the miners' list again after; one from the free list there")
+def _():
+    from test_1074_review_army import AXE_BACK, lua, src
+    code = AXE_BACK.split("-- all in hand:")[0] + GIVE
+    assert lua(code, module_src("ai-military-gear.lua"), src("ai-feat-wood.lua")) == "ok"
+    assert "'keep_weapon', 'return_weapon'" in src("ai-military.lua")
+
+
+@lua_test("lua: with `together` off at most four are drafted, as before; on, six")
+def _():
+    for on, most in ((False, 4), (True, 6)):
+        w = TB.World(soldiers=None)
+        w.B.set_together(on)
+        w.W.units[16787].inventory = w.lua.table_from({})
+        w.mad()
+        w.lua.execute("local W = ... W.M.make_squad = nil W.squad(192, {16786})", w.W)
+        w.W.look(200)
+        n = len([1 for i, u in w.W.units.items() if u.military.squad_id != -1 and i != MIL])
+        assert n == most, (on, n)
+
+
+@test("brain: work outside is held behind shut gates only with alarm_held_on, as before when it is off")
+def _():
+    import test_1091_alarm_worth as TA
+    s = TA.held_state()
+    s["civ_alert"] = False
+    assert "shut on the enemies" in TA.outdoor_danger(s, TA.Memory(), {}, TA.CFG)
+    assert TA.outdoor_danger(s, TA.Memory(), {}, TA.OFF) == ""
+
+
+@test("Lua, the bench: way=set ends his membership as DF does; the raving stay members; what can't be ended is told")
+def _():
+    need_lua()
+    for kind, links, former in (("berserk", [[50, 0], [7, 0]], True), ("raving", [[50, 0]], None), ("berserk", [], None)):
+        ask, w, to = mood_world(full=True)
+        hist_links(w, to, links)
+        r = ask("berserk", args={"kind": kind, "way": "set"})
+        assert r["ok"] and r.get("former") is former, (kind, r)
+        got = [(x.entity_id, x.kind) for x in w.hf.entity_links.values()]
+        got.sort(key=lambda x: x[0] != 50)
+        assert got == ([(50, 1), (7, 0)] if former else [tuple(x) for x in links]), got
+        assert w.deleted == (1 if former else 0)
 
 
 if __name__ == "__main__":

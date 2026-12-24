@@ -368,6 +368,7 @@ def lua_world(mark="r1"):
     env, w = lua.execute(WORLD, (ROOT / "lua/ai-feat-scenario.lua").read_text(encoding="utf-8"), H)
     lua.execute(MORE, env, w, H)
     w.decode = lambda t: lua.table_from(json.loads(t))
+    w.env, w.run = env, lua.execute
     tmp = new_dir()
     w.save_path = str(tmp)
     if mark:

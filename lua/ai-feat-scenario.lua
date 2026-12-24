@@ -912,8 +912,25 @@ MOOD_LEFT = 10                  -- ticks left of the mood that is to fail
 --                 (unit.job.mood_timeout = `left`): DF drives him mad itself and takes his
 --                 membership of the fort, as in a real fort. Which madness is DF's choice (mood = the
 --                 kind of mood): the bench calls a run void when it was not the berserk kind;
---   way = 'set'   unit.mood written, as before (raving: always): he stays a member of the fort,
---                 which no real berserk dwarf does (24 Dec: why the bench passed and three forts failed).
+--   way = 'set'   unit.mood written, as before (raving: always); a berserk one's membership is ended
+--                 by hand (24 Dec: he stayed a member, why the bench passed and three forts failed).
+-- (as DFHack's makeown entity_link: the new link in the old one's place; no event, a throwaway copy)
+local function end_membership(u)
+    local LT, group, n = df.histfig_entity_link_type, df.global.plotinfo.group_id, 0
+    local links = df.historical_figure.find(u.hist_figure_id).entity_links
+    for i = 0, #links - 1 do
+        local old = links[i]
+        if old.entity_id == group and old:getType() == LT.MEMBER then
+            local new = df.histfig_entity_link_former_memberst:new()
+            new.entity_id, new.link_strength = group, old.link_strength
+            links[i] = new
+            old:delete()
+            n = n + 1
+        end
+    end
+    return n > 0 and not dfhack.units.isOwnGroup(u)
+end
+
 local function berserk(a, dry)
     local kind = a.kind or 'berserk'
     local mood_name = MAD_MOODS[kind]
@@ -969,7 +986,8 @@ local function berserk(a, dry)
     if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
-    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way}
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way,
+            former = kind == 'berserk' and try(end_membership, pick) == true or nil}          -- (nil: a member still)
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
