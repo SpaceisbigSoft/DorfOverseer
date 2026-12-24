@@ -630,6 +630,7 @@ function act_farm_plots(a)
         if not max_elev then return reject('max_elev must be -400 to 400') end
     end
     return reqscript('ai-builder').farm_plots({tiles = tiles, dig = a.dig == true, outside = a.outside == true,
+        surface = a.surface == true,           -- (0.109.1) for surface crops: under the sky only
         underground = a.underground == true,   -- (0.105.5) for underground crops: subterranean floor only
                                                max_elev = max_elev,
                                                style = style}, get_date(), a.dry_run == true)

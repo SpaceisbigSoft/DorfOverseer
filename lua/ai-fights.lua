@@ -310,6 +310,11 @@ function unit_kind(u)
     end
     local okc, cit = pcall(U.isCitizen, u, true)
     if okc and cit then return 'citizen' end
+    -- (0.109.1) one gone berserk is no member of the fort any more, and still its own
+    if own_civ and berserk(u) then
+        local oko, was = pcall(function() return reqscript('ai-berserk').was_own(u) end)
+        if oko and was == true then return 'citizen' end
+    end
     if is(U.isResident, u) then
         local h = hostile(u) or (berserk(u) and 'berserk') or nil
         if h then return nil, 'hostile resident (' .. h .. ')' end

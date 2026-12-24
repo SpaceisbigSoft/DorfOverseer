@@ -129,10 +129,13 @@ def civilian_cap(s: dict, cfg: dict) -> int | None:
     adults less a floor of civilians (`civilians_min`, or `civilians_min_share`
     of the adults, the larger). War-hold (2 Nov) at Militarism 150 Extreme
     drafted 29 of 36 adults: the economy and the mood fell (unhappy 77%).
-    None when the report has no adult count."""
+    None when the report has no adult count. (0.109.1) The soldiers away on a
+    mission are adults of the fort too (soldiers_wanted)."""
     adults = _d(s.get("dwarves")).get("adults")
     if not isinstance(adults, int) or isinstance(adults, bool) or adults <= 0:
         return None
+    from planner_recovery import soldiers_away
+    adults += soldiers_away(s)
     floor = max(cfg["civilians_min"], math.ceil(adults * cfg["civilians_min_share"]))
     return max(0, adults - floor)
 
@@ -145,7 +148,13 @@ def soldiers_wanted(s: dict, citizens: int, cfg: dict, idle: bool = False, memor
     shrinks with the slider (gone at -100); never past the civilian cap.
     (0.105.54) Never below the defence floor by threat (planner_defence_floor:
     enough to win an even fight against the biggest threat seen or here),
-    whatever the Militarism; the slider's number stays when larger."""
+    whatever the Militarism; the slider's number stays when larger.
+    (0.109.1) The soldiers away on a mission count among the citizens: the squads'
+    members do (`have`), the dwarves on the map don't. A, 24 Dec: each raid of 20
+    made "66 soldiers, the fort wants 52", three were sent home, and three others
+    drafted once the squads were back, 14 raids long."""
+    from planner_recovery import soldiers_away
+    citizens += soldiers_away(s)
     want = _soldiers_wanted(s, citizens, cfg, idle)
     from planner_defence_floor import defence_floor
     f = floor if isinstance(floor, dict) else defence_floor(s, memory, cfg, citizens)
@@ -511,7 +520,18 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
                                   + f": make {best.get('name') or 'a newer squad'} a crossbow squad (they shoot from "
                                   "behind the gates)", 4))
         return
-    if len(ranged) > 1 and not peaceful:
+    from planner_birds import ranged_squads, second_squad
+    want_n, birds_why = ranged_squads(s, memory, cfg, manned, peaceful)
+    if ranged and len(ranged) < want_n:
+        # (0.109.1) a second one after a killer bird or a flock, never of the melee squads that are good at it
+        q = second_squad([q for q in mine if q["id"] != first], cfg)
+        if q is not None:
+            proposals.append(Proposal("uniform", {"type": "set_uniform", "squad_id": q["id"], "kind": kind_of(q),
+                                                  "ranged": True},
+                                      f"{birds_why}: make {q.get('name') or 'a newer squad'} a second crossbow squad "
+                                      "(for a year after the last such bird)", 4))
+            return
+    if len(ranged) > want_n and not peaceful:
         # one crossbow squad is enough: the others back to their melee uniform
         keep = best if best is not None and is_ranged(best) else max(ranged, key=lambda q: q["id"])
         q = min((q for q in ranged if q["id"] != keep["id"]), key=lambda q: q["id"])

@@ -170,6 +170,13 @@ def text_for(state: dict, memory, todo: list[str], fps, tale: list[str] | None =
         lines.append("- **Ready for a siege?** " + readiness_line(state, memory))
     except Exception:  # noqa: BLE001 (the report is written anyway)
         pass
+    try:
+        from planner_tree import season_line
+        wild = season_line(state, memory)
+        if wild:
+            lines.append("- **The wild:** " + wild)
+    except Exception:  # noqa: BLE001 (the report is written anyway)
+        pass
     goals = getattr(memory, "agenda", None) or []
     if goals:
         lines.append("- **This season the AI works to:** " + "; ".join(goals))

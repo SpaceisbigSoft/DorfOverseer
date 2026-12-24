@@ -377,6 +377,26 @@ end
 -- rough ones (carved at a later call), and only where there are none of
 -- those, dig the inner tile of a 2-thick wall (from inside: the outer wall
 -- stays). At most `max` tiles (FORTIFY_MAX).
+-- (0.109.1) The jobs already standing on these wall tiles go before other work. DF clears a tile's mark once it
+-- has made the job, so the survey saw an unmarked wall and it was marked again every 3 days, 377-435 times in
+-- forts A, C and F, while the one job stood among thousands of smoothing jobs (F: a CarveFortification, y253 to
+-- y256). Returns the tiles with no job yet, how many jobs stand there, how many are first now.
+function wall_jobs(cells, z, dry_run)
+    local at, free, jobs = {}, {}, {}
+    pcall(function() at = builder().job_tiles(true) end)
+    for _, c in ipairs(cells) do
+        local j = at[c.x .. ',' .. c.y .. ',' .. z]
+        local kind = j and df.job_type[j.job_type]
+        if kind == 'SmoothWall' or kind == 'CarveFortification' then table.insert(jobs, j)
+        else table.insert(free, c) end
+    end
+    local first = 0
+    if #jobs > 0 then
+        pcall(function() first = reqscript('ai-feat-donow').want('posts', jobs, {dry = dry_run == true}).first end)
+    end
+    return free, #jobs, first
+end
+
 function fortify_post(entrance_id, max, dry_run)
     local e, G = entrance_by_id(entrance_id)
     if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
@@ -409,14 +429,21 @@ function fortify_post(entrance_id, max, dry_run)
                 error = row.fortifications > 0 and 'no more natural wall beside it to fortify'
                     or 'no natural wall beside it thin enough to fortify (a wall between the fort and the outside)'}
     end
+    local at = {x = cells[1].x, y = cells[1].y, z = e.z}
+    local waiting, first = 0, 0
+    if what ~= 'dig' then cells, waiting, first = wall_jobs(cells, e.z, dry_run) end
+    if #cells == 0 then
+        return {ok = true, dry_run = dry_run or nil, step = what, tiles = 0, waiting = waiting, first = first,
+                entrance_id = e.id, fortifications = row.fortifications, at = at}
+    end
     local ok, fail, stats = qf('dig', cells, e.z, dry_run)
     if not ok then
         return {ok = false, error = ('quickfort would not %s there (%s run)'):format(what, tostring(fail)),
                 tiles = #cells}
     end
     return {ok = true, dry_run = dry_run or nil, step = what, tiles = #cells, entrance_id = e.id,
-            fortifications = row.fortifications,
-            at = {x = cells[1].x, y = cells[1].y, z = e.z}}
+            waiting = waiting > 0 and waiting or nil, first = first > 0 and first or nil,
+            fortifications = row.fortifications, at = at}
 end
 
 -- The archers posted behind an entrance's fortifications: the post burrow
@@ -837,6 +864,13 @@ local function place_one(e, G, key, what, near_ok, dry_run, half)
     end
     local ok, fail = qf('build', {{x = sp.x, y = sp.y, text = key}}, sp.z, dry_run)
     if not ok then return {ok = false, error = ('quickfort would not place the %s (%s run)'):format(what, tostring(fail))} end
+    if not dry_run then
+        -- (0.109.1) a smoothing mark under it would keep its job suspended for good (lua/ai-feat-marks.lua)
+        pcall(function()
+            local M = reqscript('ai-feat-marks')
+            if M.is_on() then M.clear_under(dfhack.buildings.findAtTile(xyz2pos(sp.x, sp.y, sp.z))) end
+        end)
+    end
     return {ok = true, dry_run = dry_run or nil, at = sp, entrance_id = e.id, by_gate = near or nil}
 end
 
@@ -986,6 +1020,24 @@ function wild_animal(u)
     return true
 end
 
+-- (0.109.1) Where a squad can stand against a flier: by the citizen it went for (within 10 tiles),
+-- else on the ground under it (15 levels down), on a tile the citizens can walk to. nil: none.
+function flier_spot(u, pos, cits, groups)
+    local function stands(p)
+        local ok, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
+        return ok and g and g ~= 0 and groups[g] == true
+    end
+    local okc, c = pcall(function() return cits[u.opponent.unit_id] end)
+    if okc and c and math.max(math.abs(c.pos.x - pos.x), math.abs(c.pos.y - pos.y)) <= 10 then
+        local p = {x = c.pos.x, y = c.pos.y, z = c.pos.z}
+        if stands(p) then return p end
+    end
+    for z = pos.z, math.max(0, pos.z - 15), -1 do
+        local p = {x = pos.x, y = pos.y, z = z}
+        if stands(p) then return p end
+    end
+end
+
 function field_watch(txt)
     local out = {merchants = 0, caravan = {}, wild = {}, wild_total = 0}
     local cit_all, cit_out, groups = {}, {}, {}
@@ -1057,6 +1109,9 @@ function field_watch(txt)
                         for k, v in pairs(row) do r[k] = v end
                         r.distance = dm
                         table.insert(out.caravan, r)
+                    end
+                    if wild and outside and row.flier then
+                        pcall(function() row.spot = flier_spot(u, pos, cit_ids, groups) end)
                     end
                     if wild and outside then
                         local d_out, d_all = nearest(pos, cit_out), nearest(pos, cit_all)

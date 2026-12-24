@@ -367,4 +367,7 @@ also refuses the messenger while any DIPLOMACY controller of the fort or its civ
 One bit on a job, no rank (df.job.xml). DFHack's `prioritize` only sets it, and its docs warn that too many such jobs leave the
 others lying; it never watches dig and smooth jobs, as that "will overwhelm the DF job scheduler". How DF weighs it is
 in no source we have, nor proven in a run of ours. Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
+(0.109.1) DF clears a tile's smooth mark (`designation.smooth`) once it has made the job (dig.cpp reads the jobs for it), so
+"no mark" is not "not asked for": look at the job on the tile. suspendmanager suspends a building over a SmoothFloor or
+DetailFloor job as over a mark. `flags4.only_do_assigned_jobs` ends only the "everybody does this" details.
 A dig priority (d1..d7) is another thing: it orders the designations.

@@ -362,7 +362,7 @@ def journal(s, memory) -> list:
     said = _l(book.get("hunt_said"))
     out = [x for x in rows if f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" not in said]
     if out:
-        book["hunt_said"] = (said + [f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" for x in out])[-40:]
+        book["hunt_said"] = (said + [f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" for x in out])[-120:]      # (the game keeps 60)
     return [{"kind": "berserk", "at": x["tick"], "what": x.get("what"), "text": str(x.get("text") or "")[:200]} for x in out]
 
 

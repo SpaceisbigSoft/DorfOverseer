@@ -70,6 +70,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
             or reachable_threats(s, ctx.traits or _traits(s), cfg):
         return
     now, c = abs_tick(s), {k: cfg.get(k, v) for k, v in CONFIG.items()}
+    from planner_bolts import BOLT_RECIPES, bolts_low      # (0.109.1) the crossbows nearly empty: not five days, not last
+    low = bolts_low(s, m, cfg)
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
     book = _book(m)
     for k in set(book) - {str(o["id"]) for o in rows}:
@@ -90,7 +92,10 @@ def first_rule(s, ctx, proposals, notes) -> None:
             continue
         days = stuck_days(w, now)
         r = rank(s, str(o.get("recipe") or ""), cfg)
-        if r is None or days < c["orders_first_days"]:
+        wait = c["orders_first_days"]
+        if low and o.get("recipe") in BOLT_RECIPES:
+            r, wait = 0, cfg.get("bolts_low_first_days", 1)
+        if r is None or days < wait:
             continue
         if b.get("left") == o.get("amount_left") and since is not None and (
                 (_int(b.get("n")) or 0) >= c["orders_first_tries"]

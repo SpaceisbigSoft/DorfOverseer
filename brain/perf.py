@@ -41,7 +41,8 @@ TICKS_PER_DAY = 1200
 TICKS_PER_YEAR = TICKS_PER_DAY * 28 * 12   # (R29 W7) a game year
 SECTIONS_KEPT = 6               # (R29 W7) the day's costliest sections kept in a row
 PERF_FILE = "perf.jsonl"
-PERF_MAX_BYTES = 1_000_000      # ~5000 rows (some 14 game years a file), then perf.old.jsonl
+# (0.109.1) one file alone holds 24 h of play (a row is ~500 bytes, 230 an hour on 24 Dec): it was 1 MB, 7-9 h
+PERF_MAX_BYTES = 4_000_000      # ~8000 rows, then perf.old.jsonl
 RECENT_ROWS = 60                # the last rows kept in memory per fort
 
 

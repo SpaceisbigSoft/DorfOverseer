@@ -202,8 +202,8 @@ function danger(d)
         if G().GATES.armed == true then return true end
         local g = d and (d.gate or d.depot)
         for _, v in ipairs((G().visible_dangers())) do
-            if v.invader or not g then return true end
-            if math.abs(v.pos.z - g.z) <= 10 and math.max(math.abs(v.pos.x - g.x), math.abs(v.pos.y - g.y)) <= NEAR then
+            if v.invader or (not g and not v.sealed) then return true end
+            if not v.sealed and math.abs(v.pos.z - g.z) <= 10 and math.max(math.abs(v.pos.x - g.x), math.abs(v.pos.y - g.y)) <= NEAR then
                 return true
             end
         end

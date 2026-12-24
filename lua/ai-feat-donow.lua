@@ -32,7 +32,9 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
     dead    = {rank = 6, days = 14},     -- a memorial's slab
+    posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
+    library = {rank = 8, days = 14},     -- (0.109.1) paper and books carried to the library (ai-paper library_first)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
 VITAL_MAX, REST_MAX = 20, 10

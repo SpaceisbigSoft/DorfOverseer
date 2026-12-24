@@ -273,9 +273,10 @@ BRIDGE_MODULES = {
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
+    'ai-scenario-orders',   -- (0.109.1) the bench's questions of orders, do-now, birds, irritation and the leash
     'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
     'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
-    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
     'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
     'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away

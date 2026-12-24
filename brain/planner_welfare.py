@@ -444,7 +444,11 @@ def _others_dead_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     why = _d(d.get("why"))
     # the ones not yet marked nor in a dump (a bridge before 0.105.51: all of them)
     n = int(why["not_ours_loose"] if isinstance(why.get("not_ours_loose"), int) else why.get("not_ours") or 0)
-    if n <= 0:
+    # (0.109.1) strangers of another race lying under the fort's roof (C, 251: three
+    # cougar people on the main stair, kept as the fort's own till they were bones)
+    strangers = d.get("strangers_inside")
+    strangers = strangers if isinstance(strangers, int) and not isinstance(strangers, bool) else 0
+    if n <= 0 and strangers <= 0:
         return
     dis = _d(s.get("disposal"))
     if dis.get("siege"):
@@ -459,7 +463,16 @@ def _others_dead_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     # leaves unburied may be marked for the dump now"). An older bridge: as before.
     told = any(k in why for k in ("not_ours_dumpable", "not_ours_kept", "not_ours_unreachable", "not_ours_busy"))
     dumpable = int(why.get("not_ours_dumpable") or 0) if told else n
-    if dumpable <= 0:
+    if strangers > 0 and any(z.get("inside") is False for z in zones):
+        most = min(int(_c(cfg, "burial_others_max")), 500)
+        proposals.append(Proposal("burial_others", {"type": "mark_dump", "bodies": True, "junk": False,
+                                                    "reasons": ["free", "other_dead"], "max": most},
+                                  f"{strangers} bodies and parts of dead strangers of another race lie inside the fort "
+                                  "(DF buries only its own): marked for the garbage dump outside at once, before they "
+                                  "rot", 2))
+        return
+    n = max(n, strangers)
+    if dumpable <= 0 and strangers <= 0:
         far = int(why.get("not_ours_unreachable") or 0)
         kept = int(why.get("not_ours_kept") or 0)
         busy = int(why.get("not_ours_busy") or 0)     # (item4) carried or on a job: the action leaves them

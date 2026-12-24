@@ -114,11 +114,12 @@ def _():
     assert not f.on() and f.check(10 * H) is None
 
 
-@test("stagger: ports 5000-5005 are 0, 30, 60 ... 150 minutes apart at 3 h; an unknown port none")
+@test("stagger: ports 5000-5005 are 0, 12 ... 60 minutes later (0.109.1: 60 min in all, it was 150); an unknown port none")
 def _():
-    assert [fs.stagger_s(5000 + i, 3) / 60 for i in range(6)] == [0, 30, 60, 90, 120, 150]
+    assert [fs.stagger_s(5000 + i, 3) / 60 for i in range(6)] == [0, 12, 24, 36, 48, 60]
+    assert [fs.stagger_s(5000 + i, 3, 150) / 60 for i in range(6)] == [0, 30, 60, 90, 120, 150]
     assert fs.stagger_s(None, 3) == 0 and fs.stagger_s(5006, 3) == 0
-    assert fs.stagger_s(5003, 6) / 60 == 180
+    assert fs.stagger_s(5003, 6) / 60 == 36 and fs.stagger_s(5005, 0.5) / 60 == 25
 
 
 # --- the timer ------------------------------------------------------------------
@@ -128,8 +129,8 @@ def _():
     out, log = _lines()
     rv = RV(world_since=1000.0)
     f = fs.FreshStart(log, rv, cfg={}, port=5002, me="B")
-    _calm(1000 + 3 * H + 59 * 60)
-    assert f.check(1000 + 3 * H + 59 * 60) is None, "due before its turn (60 min for port 5002)"
+    _calm(1000 + 3 * H + 23 * 60)
+    assert f.check(1000 + 3 * H + 23 * 60) is None, "due before its turn (24 min for port 5002)"
     _calm(1000 + 3 * H + 61 * 60)
     go = f.check(1000 + 3 * H + 61 * 60)
     assert go and go["how"] == "calm" and abs(go["hours"] - (3 + 61 / 60)) < 0.01, go
@@ -153,7 +154,7 @@ def _():
     assert f.check(3 * H + 5)
     assert "the forts take turns" not in (f.first_line() or "")
     g = fs.FreshStart(lambda s: None, RV(0.0), cfg={}, port=5005, me="F2")
-    assert "150 min later" in g.first_line(), g.first_line()
+    assert "60 min later" in g.first_line(), g.first_line()
 
 
 @test("timer: the reviver loading, or a wrong fort up: not now")

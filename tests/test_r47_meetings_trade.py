@@ -641,7 +641,7 @@ def _():
 @test("overseer (0.105.49): an answer the bridge raises on (ok false) counts as a dead press: no more presses, left after the give-up time")
 def _():
     src = py_family_src("overseer")
-    i = src.index('bridge.act({"type": "answer_meeting"})')
+    i = src.index('bridge.act(liaison_action())')
     block = src[i:i + 2200]
     j = block.index("except BridgeError as e:")
     assert "answer_dead = answer_cant = held_since" in block[j:j + 600]

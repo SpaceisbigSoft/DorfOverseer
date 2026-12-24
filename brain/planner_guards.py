@@ -186,7 +186,7 @@ def outdoor_danger(s: dict, memory, traits: dict, cfg: dict) -> str:
         from planner_alarm_held import far_work, shut_out      # (0.109.1)
         ids = reachable_threats(s, traits, cfg)
         n = 0 if far_work(s, memory, cfg, ids) else len(ids)
-        if not n and shut_out(s, memory):
+        if not n and cfg.get("alarm_held_on", True) and shut_out(s, memory):
             return "the gates are shut on the enemies outside"
     except Exception:  # noqa: BLE001  (unknown: kept in)
         return "the threats couldn't be judged this cycle"

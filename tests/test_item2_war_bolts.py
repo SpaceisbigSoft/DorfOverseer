@@ -141,7 +141,10 @@ def _():
     m = Memory()
     s["orders"] = [order(901, "wooden_bolts", 2)]
     watched(m, s, 901, "wooden_bolts", 2, CFG["bolts_stall_days"] - 1)
+    g["bolts"] = 200                              # (0.109.1) under a quarter of the 500 wanted: after two days already
     assert not run(s, m)
+    g["bolts"] = 0
+    assert run(s, m)
 
 
 @test("wooden bolts cancelled as stuck lately (held 28 days): metal, or bone with no bars, instead of nothing")

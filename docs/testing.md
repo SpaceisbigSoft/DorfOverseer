@@ -160,3 +160,16 @@ One day per screen: the fort's numbers, the events (deaths, arrivals,
 invasions), and each AI decision with its reason and whether it worked.
 Enter = next day, `b` = back, a number = jump to that day, `/word` = next day
 mentioning that word (e.g. `/died`, `/bedrooms`), `q` = quit.
+
+## 7. The bench: does one thing work, on a copy of a save?
+
+```
+python brain\scenario_bench.py list
+```
+
+Lists the staged scenarios with their real minutes. Each plays on a marked copy
+of a save in a resting fort's game and writes pass, fail or void with its
+reasons. Two groups need a grown fort's save and are not in `all`: `firsts`
+(built features never seen working) and `orders` (five open questions: whose
+order a soldier follows, whether do-now works, what irritates the wilderness,
+giant birds, the work leash). Rules and steps of `orders`: `docs/bench-0.109.1.md`.

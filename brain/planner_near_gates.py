@@ -302,6 +302,11 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     sw = Switch(memory, "near_gates", cfg=cfg, hold_s=hold_s)
     from planner_weather import keep_in_active
     leash = call("arrivals", "leash_wanted", "", s, cfg, book, danger, on)
+    harm = call("arrivals", "leash_stop", "", s, cfg, book)        # (0.109.1) it starves people or stops the work
+    leash_on = _d(_d(arr).get("leash")).get("on") is True
+    if harm and (leash or leash_on):
+        notes.append(f"work leash: off, {harm}; left off for a while")
+        leash = ""
     if (want or leash) and keep_in_active(memory):
         if on:
             sw.decide(False, s, observed=on, emergency=False)
@@ -314,7 +319,8 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     if not want and call("arrivals", "curfew_on", _d(_d(s.get("arrivals")).get("moon")).get("on") is True, s):
         notes.append("near gates: the full moon's curfew holds the civilians near the gates")
         return
-    sw.decide(want or bool(leash), s, observed=on, emergency=True if bad else None)
+    sw.decide(want or bool(leash), s, observed=on,
+              emergency=True if bad else False if harm and leash_on and not want else None)
     if leash and not want:
         if sw.state is not True:
             notes.append(f"work leash: not taken up again yet ({sw.held_words()})")
@@ -349,6 +355,7 @@ def _near_gates_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                       "burrow (newcomers?): taken in", 2))
     elif not want and on:
         proposals.append(Proposal("near_gates", {"type": "near_gates", "on": False},
+                                  f"the work leash does harm ({harm}): surface work goes anywhere again" if harm and leash_on else
                                   "no great danger the squads can't beat has been on the map for "
                                   f"{cfg.get('near_gates_hold_days', 3)} days: surface work goes anywhere again", 4))
         sw.expect("near_gates", {"type": "near_gates", "on": False})

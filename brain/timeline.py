@@ -37,7 +37,8 @@ SEASON_NAMES = ("spring", "summer", "autumn", "winter")
 FIELDS = ["day", "pop", "drink_pd", "meals_pd", "plants_pd", "unhappy_pct", "happy_pct", "idle_pct",
           "needs_care", "hungry", "unpastured", "free_beds", "wealth", "deaths", "threats",
           "drink_ratio", "meals_ratio", "report_ms",
-          "idle_free_pct"]     # (r5 p2) the truly idle share (outcomes.idle_free_pct); idle_pct is the old measure
+          "idle_free_pct",     # (r5 p2) the truly idle share (outcomes.idle_free_pct); idle_pct is the old measure
+          "irritation", "irritation_chance", "trees_removed"]    # (0.109.1) DF's count of the wild's anger (planner_tree)
 # what a season or year keeps of them
 AVERAGED = ["pop", "drink_pd", "meals_pd", "plants_pd", "unhappy_pct", "happy_pct", "idle_pct",
             "needs_care", "hungry", "wealth", "drink_ratio", "meals_ratio", "report_ms", "idle_free_pct"]
@@ -103,6 +104,8 @@ def row_for(state: dict, events: list[dict] | None = None, cfg: dict | None = No
               "needs_care", "hungry", "unpastured", "free_beds", "idle_free_pct"):
         row[k] = m.get(k)
     row["wealth"] = _num(s.get("wealth"))
+    from planner_tree import day_numbers
+    row.update(day_numbers(s))
     row["deaths"] = sum(1 for e in events or [] if citizen_death(e))     # (r5 p2) no ghost laid to rest
     if "others_on_map" not in s["_errors"]:
         row["threats"] = _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves", 0) or 0

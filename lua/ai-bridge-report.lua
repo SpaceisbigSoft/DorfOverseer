@@ -207,6 +207,8 @@ function get_dwarves(include_units)
             })
         end
     end
+    -- (0.109.1) the soldiers out and off the map, by id, read with the total (nil: unread)
+    pcall(function() summary.away = reqscript('ai-missions').off_map() end)
     return summary, include_units and units or nil
 end
 

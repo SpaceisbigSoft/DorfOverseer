@@ -715,7 +715,8 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     if n < max(cfg["booze_variety_min"], citizens * cfg["booze_variety_share"]):
         return
     su, b = _d(s.get("supplies")), _d(s.get("buildings"))
-    kinds = su.get("drink_kinds")
+    import planner_booze as _bz                    # (0.109.1) a unit of another wine is no kind
+    kinds = _bz.kinds_real(s, cfg)
     if isinstance(kinds, int) and kinds >= cfg["booze_kinds_enough"]:
         notes.append(f"{n} citizens upset by drinking the same booze, with {kinds} kinds of drink in store")
         return
@@ -753,11 +754,16 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     brew = [k for k, c in crops.items() if c.get("brews")]
     planted = [k for k in brew if int(crops[k].get("planted") or 0) > 0]
     spare = [k for k in brew if k not in planted and grows(crops[k])]
+    # (0.109.1) from the plots themselves: 52 of 65 asks changed nothing (a surface
+    # crop named while the one live surface plot grew hemp, or one plot already changed)
+    swap = _bz.crop_swap(s) if _bz.on(cfg) else ()
+    if swap != ():
+        planted, spare = ([swap[0]], [swap[1]]) if swap else ([], [])
     if crops_owned(s, memory) and len(planted) <= 1 and spare:
         proposals.append(Proposal("booze_variety", {"type": "set_farm_crops", "variety": True,
                                                     "drink": drink_known_short_s(s, cfg)},
                                   f"{n} citizens are upset at drinking the same booze and the farms grow "
-                                  f"{'only ' + planted[0].lower().replace('_', ' ') if planted else 'no brewable crop'} "
+                                  f"{('mostly ' if swap else 'only ') + planted[0].lower().replace('_', ' ') if planted else 'no brewable crop'} "
                                   f"this season: a plot of {spare[0].lower().replace('_', ' ')} too (another drink)", 4))
         did.append("crops")
     if fruit_now:
@@ -798,7 +804,10 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         # and not boots: civilians never put armour on themselves
         boots = int(_d(_d(cl.get("free_shoes_detail")).get("kinds")).get("ITEM_SHOES_BOOTS") or 0)
         waiting = int(_d(_d(cl.get("free_shoes_detail")).get("place")).get("workshop") or 0)
-        pairs = barefoot - (max(0, free_shoes - boots) + waiting) // 2
+        # (0.109.1) what a citizen would put on, where he finds it, when the bridge says it
+        from planner_clothes import wearable
+        fit = wearable(cl, "shoes", cfg)
+        pairs = barefoot - (fit if fit is not None else max(0, free_shoes - boots) + waiting) // 2
         recipe = None
         # (0.106 homes) shoes from the first few pieces: B, 53 barefoot, never had 10
         from planner_comfort import on
@@ -808,7 +817,8 @@ def _comfort_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         elif int(st.get("cloth") or 0) >= low and _has_shop(b, "Clothiers"):
             recipe, what = "cloth_shoes", "cloth shoes"
         if pairs <= 0:
-            notes.append(f"{barefoot} citizens are barefoot though {free_shoes} shoes lie free in store")
+            notes.append(f"{barefoot} citizens are barefoot though {free_shoes if fit is None else fit} shoes lie free "
+                         "in store")
         elif recipe is None:
             notes.append(f"{barefoot} citizens are barefoot and there's no leather or cloth (or no leather works or "
                          "clothier's) to make shoes")

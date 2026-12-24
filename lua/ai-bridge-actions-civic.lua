@@ -281,15 +281,17 @@ end
 -- the requests' wishes ticked), through the buttons the player showed the AI
 -- once (lua/ai-diplomacy.lua). Each open screen is written to
 -- meeting-probe.json. tribute: small | pay | refuse; wishes: DF's request
--- categories (entity_sell_category names), at most 20.
+-- categories (entity_sell_category names), at most 20; first: (0.109.1) those asked for most.
 function act_answer_meeting(a)
     if a.tribute ~= nil and a.tribute ~= 'small' and a.tribute ~= 'pay' and a.tribute ~= 'refuse' then
         return reject('answer_meeting: tribute is small, pay or refuse')
     end
-    if a.wishes ~= nil then
-        if type(a.wishes) ~= 'table' or #a.wishes > 20 then return reject('answer_meeting: wishes is a list of up to 20') end
-        for _, w in ipairs(a.wishes) do
-            if type(w) ~= 'string' or not w:match('^%a+$') then return reject('answer_meeting: a wish is a category name') end
+    for _, k in ipairs({'wishes', 'first'}) do
+        if a[k] ~= nil then
+            if type(a[k]) ~= 'table' or #a[k] > 20 then return reject(('answer_meeting: %s is a list of up to 20'):format(k)) end
+            for _, w in ipairs(a[k]) do
+                if type(w) ~= 'string' or not w:match('^%a+$') then return reject('answer_meeting: a wish is a category name') end
+            end
         end
     end
     -- (0.105.41, item 8) a peace proposal: peace ai | accept | refuse; attacked: civ ids;
@@ -317,7 +319,7 @@ function act_answer_meeting(a)
             if not nums[k] then return reject('answer_meeting: ' .. k .. ' is 0-400') end
         end
     end
-    return reqscript('ai-diplomacy').answer_meeting({tribute = a.tribute, wishes = a.wishes, dry_run = a.dry_run == true,
+    return reqscript('ai-diplomacy').answer_meeting({tribute = a.tribute, wishes = a.wishes, first = a.first, dry_run = a.dry_run == true,
                                                      peace = a.peace, attacked = attacked, peace_min = nums.peace_min,
                                                      peace_step = nums.peace_step,
                                                      peace_forgive = nums.peace_forgive}, txt)

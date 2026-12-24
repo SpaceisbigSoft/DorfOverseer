@@ -1027,7 +1027,7 @@ local function were_report(d, t, txt)
     for _, u in ipairs(report_units()) do
         if dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
             local own = is(dfhack.units.isCitizen, u)
-            if not own then pcall(function() own = u.civ_id == df.global.plotinfo.civ_id and is(dfhack.units.isOwnGroup, u) end) end
+            if not own then own = U.of_the_fort(u) end
             local now_changed = own and changed(u)
             local cursed = own and not now_changed and were_cursed(u)
             if own and (now_changed or cursed
@@ -1076,6 +1076,7 @@ local function were_report(d, t, txt)
                 local row = {id = u.id, name = name_of(u, txt)}
                 pcall(function() row.caged = u.flags1.caged or u.flags1.chained or nil end)
                 pcall(function() row.visitor = is(dfhack.units.isVisitor, u) or nil end)
+                row.trader = U.own_trader(u) or nil      -- (0.109.1) the home civ's caravan: no kill order
                 pcall(function() row.hfid = u.hist_figure_id end)
                 pcall(function() row.pos = {x = u.pos.x, y = u.pos.y, z = u.pos.z} end)
                 -- (item31) a wild werebeast come in its own form (the 'has come!' of A, E, F, 25 Nov), not a guest

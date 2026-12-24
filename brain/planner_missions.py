@@ -291,11 +291,32 @@ def note_unreachable(s: dict, memory, cfg: dict = PLANNER_CONFIG) -> None:
         g = o.get("goal") or g
         if o.get("reason") == "unavailable" and sid is not None and g:
             na[f"{g}:{sid}"] = t if t is not None else abs_tick(s)
+        _note_absent(seen, na, g, o, sid, t, cfg)
     now = abs_tick(s)
     keep = cfg.get("mission_unreachable_ticks", 3 * 403200)
     for d in (un, na):
         for k in [k for k, v in d.items() if not isinstance(v, int) or not 0 <= now - v < keep]:
             del d[k]
+
+
+def _note_absent(seen: dict, na: dict, goal: str, o: dict, sid, tick, cfg: dict) -> None:
+    """(0.109.1) DF's New mission without this goal's word for a site it did open: `mission_absent_tries` times,
+    and the goal passes that site over as one DF said no to (24 Dec: "Raid" at Findkiss, 15-19 tries in each of
+    four forts over 4 years, while "pillage" at the next site went out every time)."""
+    tries = cfg.get("mission_absent_tries", 3)
+    if not tries or sid is None or tick is None or o.get("step") != "intent" or o.get("reason") != "not_found":
+        return
+    book = seen.get("absent")
+    if not isinstance(book, dict):
+        book = seen["absent"] = {}
+    k = f"{goal}:{sid}"
+    b = _d(book.get(k))
+    if b.get("at") == tick:
+        return                       # the same run, read again
+    book[k] = {"n": (_int(b.get("n")) or 0) + 1, "at": tick}
+    if book[k]["n"] >= tries:
+        na[k] = tick                 # for mission_unreachable_ticks; then again so many tries
+        book[k]["n"] = 0
 
 
 def unavailable_sites(s: dict, goal: str, memory=None, cfg: dict = PLANNER_CONFIG) -> set:

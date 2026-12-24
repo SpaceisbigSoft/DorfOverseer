@@ -187,7 +187,7 @@ local function call(G, e)
             and (g == nil or r.group == g) and r.group ~= fort      -- (a gate still on its way shut: one group yet)
         if mine then
             local d = far(r)
-            for _, v in ipairs(vis) do if far(v.pos) <= d then mine = false end end
+            for _, v in ipairs(vis) do if not v.sealed and far(v.pos) <= d then mine = false end end
         end
         if mine then ids[r.id], g, n = true, r.group, n + 1 end
     end

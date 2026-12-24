@@ -72,6 +72,14 @@ def _kiln_rules(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     if need_paper and not _has_shop(b, "Tanners") and (sup.get("calcium_carbonate") or 0) > 0:
         missing.append("Tanners")
     if missing:
+        # (0.109.1) one placed and not built: no second beside it (F dug five levels for a kiln, three stood unbuilt)
+        from planner_built import shop_waits
+        placed = [w for w in missing if shop_waits(s, w)]
+        if placed:
+            notes.append(f"{' and '.join(placed)} placed and not built yet: no more dug for it")
+            missing = [w for w in missing if w not in placed]
+        if not missing:
+            return
         open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
         if not _workshops_busy(open_):
             why = []

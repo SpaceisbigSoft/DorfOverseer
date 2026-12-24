@@ -148,7 +148,8 @@ end
 -- (0.109.1, ai-berserk) One just drafted keeps the axe or pick on him: put on his place's weapon entry
 -- as assign_weapons puts one, so that DF does not have him lay it down and fetch the squad's (the bench,
 -- 24 Dec: two drafted with an axe and a pick, none armed 500 ticks after). Not seen in a game yet: that
--- DF leaves a pick given so in his hands.
+-- DF leaves a pick given so in his hands. Returns true, the item's id and the list it came from ('work': the
+-- miners' and woodcutters', else 'free'), for return_weapon.
 function keep_weapon(u)
     local eq = equipment_lists()
     local sq = eq and df.squad.find(u.military.squad_id)
@@ -180,8 +181,30 @@ function keep_weapon(u)
     spec.assigned:insert('#', held.id)
     vec_add(pos.equipment.assigned_items, held.id)
     vec_remove(eq.items_unassigned.WEAPON, held.id)
-    pcall(function() vec_remove(eq.work_weapons, held.id) end)
+    local okw, work = pcall(function() return vec_remove(eq.work_weapons, held.id) end)
     vec_add(eq.items_assigned.WEAPON, held.id)
+    return true, held.id, okw and work and 'work' or 'free'
+end
+
+-- (0.109.1) ...and when he has gone home (or died): off the squad's place, back on the list it came from. Left
+-- there, a fort's one pick stayed the empty place's, and no miner might take it. One no place of that squad
+-- claims any more was given elsewhere since: left alone.
+function return_weapon(squad_id, id, from)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(squad_id)
+    local found = false
+    for _, pos in ipairs(sq and sq.positions or {}) do
+        for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+            if vec_remove(sp.assigned, id) then
+                found = true
+                vec_remove(pos.equipment.assigned_items, id)
+            end
+        end
+    end
+    if not found then return false end
+    vec_remove(eq.items_assigned.WEAPON, id)
+    AW_LEDGER[id] = nil
+    if df.item.find(id) then vec_add(from == 'work' and eq.work_weapons or eq.items_unassigned.WEAPON, id) end
     return true
 end
 
@@ -250,7 +273,7 @@ function unforbid_spares(dry_run, limit)
     if not fort or not eq then return {n = 0, melt = 0, danger = 0} end
     local entry, place = claim_map()
     local ctx = {entry = entry, place = place, work = id_set(eq.work_weapons), una = id_set(eq.items_unassigned.WEAPON)}
-    local spots = danger_spots()
+    local spots, far = danger_spots(), far_test(true)
     local taken, out = {}, {n = 0, melt = 0, danger = 0, items = {}}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
@@ -281,7 +304,7 @@ function unforbid_spares(dry_run, limit)
                                     local x, y, z = dfhack.items.getPosition(it)
                                     if f.melt then
                                         melt_seen = true
-                                    elseif x and near_danger(spots, x, y, z) then
+                                    elseif x and (near_danger(spots, x, y, z) or far(x, y, z)) then
                                         danger_seen = true
                                     elseif x then
                                         local okw, walk = pcall(dfhack.maps.canWalkBetween, upos, xyz2pos(x, y, z))
