@@ -20,9 +20,9 @@ sys.path.insert(0, str(ROOT / "brain"))
 from harness import finish, need_lua, test  # noqa: E402
 
 FAKE = r"""
-local far_src, rescue_src, beast_src, muster_src = ...
+local far_src, rescue_src, beast_src, muster_src, birds_src, watch_src, save_src = ...
 T, ALERT, DANGERS, HALTED, NOTES, DROPPED, GAVE = 1000, 0, {}, false, {}, 0, 0
-SITE = {}
+SITE, UNITS = {}, {}
 function vec(list)
     local t = {}
     for i, v in ipairs(list or {}) do t[i - 1] = v end
@@ -38,6 +38,7 @@ local function dfpairs(t)
     return ipairs(t)
 end
 ITEMS = {}
+function unit_of(id) for _, u in ipairs(UNITS) do if u.id == id then return u end end end
 function item(id, ty, x, flags)
     local it = {id = id, x = x, flags = flags or {on_ground = true}, getType = function() return ty end}
     ITEMS[id] = it
@@ -63,6 +64,8 @@ G = {GATES = {inside = {}, entrances = {{kind = 'surface', x = 100, y = 1, z = 5
 for x = 0, 99 do G.GATES.inside[x] = true end
 SHELTER = {id = 3, tiles = {}}
 local mods = {}
+local function no() return false end
+mods['ai-builder'] = {}
 mods['ai-util'] = {abs_tick = function() return T end, site_get = function(k, d) return SITE[k] or d end,
     site_put = function(k, v) SITE[k] = v return true end, fort_entity = function() return {squads = vec({200})} end,
     drop_job = function(u) u.job.current_job = nil DROPPED = DROPPED + 1 return true end, name_of = function() return 'M' end}
@@ -83,14 +86,18 @@ local function load_mod(src, name)
     env.df = {item_type = {[38] = 'AMMO', [24] = 'WEAPON', WEAPON = 24, QUIVER = 40, AMMO = 38}, job_type = {[5] = 'PickupEquipment'}, uniform_category = {_last_item = 6},
         item = {find = function(id) return ITEMS[id] end}, squad = {find = function() return SQ end},
         historical_figure = {find = function(id) return {unit_id = id} end},
-        unit = {find = function(id) return ({[7] = MAN, [8] = MATE, [9] = WOUNDED})[id] or {enemy = {caste_flags = {FLIER = id == 66}}} end},
-        global = {plotinfo = {equipment = EQ, alerts = {civ_alert_idx = ALERT, list = {[1] = {burrows = {3}}}}}}}
+        unit = {find = function(id) return ({[7] = MAN, [8] = MATE, [9] = WOUNDED})[id] or unit_of(id) or {enemy = {caste_flags = {FLIER = id == 66}}} end},
+        creature_raw = {find = function() return nil end},
+        global = {world = {units = {active = UNITS}}, plotinfo = {equipment = EQ, alerts = {civ_alert_idx = ALERT, list = {[1] = {burrows = {3}}}}}}}
     setmetatable(env.df.global.plotinfo.alerts, {__index = function(_, k) if k == 'civ_alert_idx' then return ALERT end end})
     env.df.global.plotinfo.alerts.civ_alert_idx = nil
     env.dfhack = {timeout = function() return 1 end, timeout_active = function() return true end,
         items = {getPosition = function(it) return it.x, 1, 5 end, getContainedItems = function(it) return it.has end},
         units = {getPosition = function(u) return u.x, 1, 5 end, isDead = function(u) return u.dead == true end,
-                 getCitizens = function() return {WOUNDED} end},
+                 getCitizens = function() return {WOUNDED} end,
+                 isAgitated = function(u) return u.agitated == true end, isAnimal = function() return true end, isAlive = function(u) return not u.dead end,
+                 isInvader = no, isGreatDanger = no, isSemiMegabeast = no, isNightCreature = no, isUndead = no, isHidden = no, isCitizen = no,
+                 isFortControlled = no, isTame = no, isDanger = function(u) return u.agitated == true end},
         maps = {getTileFlags = function(x) return {subterranean = x < 90} end, isValidTilePos = function() return true end,
                 getWalkableGroup = function(p) return CUT and p.x > 100 and 2 or 1 end},
         burrows = {isAssignedTile = function(b, p) return b.tiles[p.x .. ',' .. p.y] == true end,
@@ -100,6 +107,17 @@ local function load_mod(src, name)
     return env
 end
 load_mod(beast_src, 'ai-past-beast')
+if birds_src then load_mod(birds_src, 'ai-killer-birds') end
+-- the gates' own lists: the real visible_dangers (a small animal only as a pack of three) and fell_danger
+REALG = load_mod(watch_src .. save_src, 'the gates')
+function bird(id, x, more)
+    local u = {id = id, agitated = true, pos = {x = x, y = 1, z = 5}, flags1 = {}, race = 1, caste = 0,
+               enemy = {caste_flags = {FLIER = true}}, body = {size_info = {size_cur = 3500}}}
+    for k, v in pairs(more or {}) do u[k] = v end
+    table.insert(UNITS, u)
+    return u
+end
+function real() G.visible_dangers = REALG.visible_dangers end
 RES = load_mod(rescue_src, 'ai-rescue-out')
 FARM = load_mod(far_src, 'ai-gear-far')
 MUS = load_mod(muster_src, 'ai-feat-muster')
@@ -108,12 +126,25 @@ function flat(v) local t = {} for i = 0, #v - 1 do t[#t + 1] = tostring(v[i]) en
 """
 
 
+def _slice(name, a, b):
+    s = (ROOT / "lua" / name).read_text(encoding="utf-8")
+    return s[s.index(a):s.index(b, s.index(a))] + "\n"
+
+
+_BIRDS = ROOT / "lua" / "ai-killer-birds.lua"
+REAL = (_BIRDS.read_text(encoding="utf-8") if _BIRDS.exists() else None,
+        "function sealed_below() return false end\n" + _slice("ai-gates-watch.lua", "WILD_GATE_SIZE = 200000", "-- (0.109.1) A danger shut in the caverns")
+        + _slice("ai-gates-watch.lua", "function visible_dangers()", "-- (0.105.3) A gate the watcher shut opens"),
+        _slice("ai-gates-save.lua", "FELL_ENEMY = 30", "local function fells()"))
+
+
 def stage():
     need_lua()
     from lupa.lua53 import LuaRuntime
     L = LuaRuntime(unpack_returned_tuples=True)
     L.execute(FAKE, *((ROOT / "lua" / f"ai-{n}.lua").read_text(encoding="utf-8")
-                      for n in ("gear-far", "rescue-out", "past-beast", "feat-muster")))
+                      for n in ("gear-far", "rescue-out", "past-beast", "feat-muster")),
+              *REAL)
     return L, L.globals()
 
 
@@ -147,11 +178,11 @@ def _():
     assert g.FARM.look() is False
 
 
-@test("a flier over the surface counts as the alarm; one on foot, the halt and the switch: nothing taken")
+@test("a flier within 60 tiles of the piece, one on foot within 40; one farther off, the halt and the switch: nothing taken")
 def _():
-    for how, taken in (("flier", True), ("walker", False), ("halt", False), ("off", False)):
+    for how, taken in (("flier", True), ("walker", False), ("near walker", True), ("halt", False), ("off", False)):
         L, g = stage()
-        L.execute("DANGERS = {{id = %d, pos = {x = 250, y = 1, z = 5}}}" % (66 if how == "flier" else 65))
+        L.execute("DANGERS = {{id = %d, pos = {x = %d, y = 1, z = 5}}}" % (66 if how == "flier" else 65, 250 if "near" in how else 280))
         if how in ("halt", "off"):
             g.ALERT = 1
         g.HALTED = how == "halt"
@@ -308,6 +339,73 @@ def _():
     g.T += 1300
     g.FARM.look()
     assert not g.ITEMS[30].flags.forbid and all(g.EQ.update[k] and g.SQ.ammo.update[k] for k in kinds)
+
+
+@test("the real list of dangers: one or two killer birds are none to it, three 150 tiles off are three")
+def _():
+    for xs, n in (((170,), 0), ((170, 172), 0), ((390, 392, 394), 3)):
+        L, g = stage()
+        for i, x in enumerate(xs):
+            g.bird(70 + i, x)
+        g.real()
+        assert L.eval("#REALG.visible_dangers()") == n
+
+
+@test("one or two killer birds near keep gear, rescuers and woodcutters off; three 150 tiles off none of them")
+def _():
+    # the piece x230, the wounded x170, the tree x170, the gate x100
+    for xs, off in (((200,), True), ((200, 210), True), ((390, 392, 394), False)):
+        L, g = stage()
+        for i, x in enumerate(xs):
+            g.bird(70 + i, x)
+        g.real()
+        g.FARM.look()
+        assert bool(g.ITEMS[91].flags.forbid) is off, ("gear", xs)
+        g.ALERT = 1
+        g.RES.look()
+        assert g.tiles() == (0 if off else 9), ("rescue", xs)
+        dd = L.eval("REALG.fell_danger(REALG.visible_dangers(), {x = 170, y = 1, z = 5}, 5000)")
+        assert (dd is not None) is off, ("tree", xs)
+    L, g = stage()                                   # (over the way home, not over him)
+    g.WOUNDED.x = 240
+    g.bird(70, 120)
+    g.real()
+    g.ALERT = 1
+    g.RES.look()
+    assert g.tiles() == 0
+
+
+@test("none of them: a raven, a calm one, a caged, dead or walking one, one in the caverns")
+def _():
+    for more in ("{body = {size_info = {size_cur = 1200}}}", "{agitated = false}", "{flags1 = {caged = true}}", "{dead = true}",
+                 "{enemy = {caste_flags = {FLIER = false}}}", "{pos = {x = 80, y = 1, z = 5}}"):
+        L, g = stage()
+        L.execute("bird(70, 200, %s)" % more)
+        assert L.eval("#FARM.reqscript('ai-killer-birds').birds()") == 0, more
+
+
+@test("a piece is held for the bird over it alone, and let go a day after it has gone 75 tiles off, whatever flies elsewhere")
+def _():
+    L, g = stage()
+    g.ITEMS[91].x = 400                              # another bolt far from the bird
+    b = g.bird(70, 170)
+    g.real()
+    g.FARM.look()
+    assert g.ITEMS[20].flags.forbid and not g.ITEMS[91].flags.forbid
+    now = g.FARM.tester(True)
+    assert now(180, 1, 5) and not now(400, 1, 5)
+    b.pos.x = 250                                    # 70 off: between the two
+    for _i in range(10):
+        g.T += 600
+        g.FARM.look()
+    assert g.ITEMS[20].flags.forbid
+    b.pos.x = 260
+    g.T += 600
+    g.FARM.look()
+    assert g.ITEMS[20].flags.forbid and g.FARM.tester(True)(180, 1, 5)      # (its day)
+    g.T += 700
+    assert g.FARM.look() is True and not g.ITEMS[20].flags.forbid
+    assert L.eval("next(SITE['ai-overseer/gear-far'])") is None
 
 
 @test("the note says what he lacks: B's marksdwarf had his crossbow in hand")

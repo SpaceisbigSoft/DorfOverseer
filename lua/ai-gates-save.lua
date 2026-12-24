@@ -650,7 +650,10 @@ FELL_LONG = 1200         -- stuck this long, no walker farther off stops it; a g
 FELL_TIMER = FELL_TIMER or {}
 
 -- The danger (of visible_dangers' rows) that stops a felling at pos: its distance, or nil.
+-- (a killer bird of its own: vis has them as a flock of three only)
 function fell_danger(vis, pos, stuck)
+    local okb, bird = pcall(function() return reqscript('ai-killer-birds').near(pos, 2 * FELL_ENEMY) end)
+    if okb and bird then return bird end
     for _, d in ipairs(vis) do
         if not d.sealed then
             local ok, f = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER end)

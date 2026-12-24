@@ -50,6 +50,8 @@ local function safe(G, p, begun)
     if not gate then return false end
     local dangers, unread = G.visible_dangers()
     if (unread or 0) > 0 then return false end
+    -- (the birds one by one: `dangers` has them as a flock of three only)
+    if reqscript('ai-killer-birds').near(p, (begun and FLY_CLOSE or FLY_NEAR) - 1, gate) then return false end
     for _, d in ipairs(dangers) do
         local ok, flies = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER end)
         local far = (not ok or flies) and (begun and FLY_CLOSE or FLY_NEAR) or (begun and CLOSE or NEAR)
