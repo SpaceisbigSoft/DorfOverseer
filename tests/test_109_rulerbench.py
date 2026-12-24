@@ -9,15 +9,13 @@ bench's settings (tests/ruler_fake.py's fort), and the real call path with the m
 from __future__ import annotations
 
 import contextlib
-import importlib.util
 import json
 import os
-import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
-from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import finish, test  # noqa: E402
@@ -158,8 +156,8 @@ def _():
         before, stamp = cfg.read_bytes(), cfg.stat().st_mtime_ns
         p = fort(s, 10 ** 6)
         assert p.stdout.readline().strip() == "up", p.stderr.read()
-        while not (s.rundir / SRU.WATCH).exists() and p.poll() is None:
-            pass
+        while not SRU._rows(s.rundir / SRU.WATCH) and p.poll() is None:      # (a whole line, not just the file)
+            time.sleep(0.02)
         p.kill()
         p.communicate()
         assert SRU._rows(s.rundir / SRU.WATCH)[0]["mode"] == "scripted"
@@ -176,7 +174,7 @@ def _():
                 "real = R.install\n"
                 "def install(*a):\n    assert not {'overseer', 'features', 'backup', 'planner'} & set(sys.modules); return real(*a)\n"
                 "R.install = install\n"
-                "import types; o = types.ModuleType('overseer')\n"
+                "import types; o = types.ModuleType('overseer'); o.PLANNER_CONFIG = {}\n"
                 "def main():\n    import planner, features; print(features.FEATURES['ruler']['config']['ruler_mode']); return 7\n"
                 "o.main = main\n"
                 "import builtins; real_import = builtins.__import__\n"

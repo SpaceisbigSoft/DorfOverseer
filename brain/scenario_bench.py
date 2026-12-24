@@ -73,9 +73,10 @@ sys.path.insert(0, str(HERE))
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
 import scenario_times  # noqa: E402
+from scenario_cli import (BATCH_HELP, CLEAN_HELP, EXIT, Stop, bad_out, parse_args, result_row, say,  # noqa: E402
+                          table)
 from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noqa: E402
 
-EXIT = {"pass": 0, "fail": 1, "void": 2}
 POLL_S = 3.0
 UP_S = 300                 # the game at its title screen within this
 LOAD_S = 900               # the copy loaded within this
@@ -91,10 +92,6 @@ STAGE_TRIES_DAYS = 3       # a refused staging (another danger about) is tried a
 
 class Void(Exception):
     """The run can't give a verdict; the words say why."""
-
-
-def say(msg: str) -> None:
-    print(f"[{datetime.now():%H:%M:%S}] {msg}", flush=True)
 
 
 def write_json(path: Path, data: dict) -> None:
@@ -745,85 +742,6 @@ class Play:
 
 # --- the commands ---------------------------------------------------------------------
 
-def parse_args(text: str | None) -> dict:
-    """The staging's arguments: name=value,name=value, or JSON (also as Windows
-    PowerShell hands it on, its quotes dropped: {count:3})."""
-    if not text:
-        return {}
-    try:
-        d = json.loads(text)
-    except ValueError:
-        d = {}
-        for part in re.sub(r"^\s*\{|\}\s*$", "", text).split(","):
-            m = re.fullmatch(r"\s*(\w+)\s*[=:]\s*([\w.-]+)\s*", part)
-            if not m:
-                raise ValueError(f"not name=value: {part.strip() or text!r}") from None
-            try:
-                d[m[1]] = json.loads(m[2])
-            except ValueError:
-                d[m[1]] = m[2]
-    if not isinstance(d, dict):
-        raise ValueError("needs name=value, or a JSON object")
-    return d
-
-
-class Stop:
-    """Ctrl+C inside this block only sets `asked` (and says so): the run at work got
-    it from the same console, and stops its overseer and closes its game itself."""
-
-    def __init__(self, msg: str):
-        self.msg, self.asked, self.old = msg, False, None
-
-    def _hit(self, *_a) -> None:
-        if not self.asked:
-            say(self.msg)
-        self.asked = True
-
-    def __enter__(self):
-        try:
-            self.old = signal.signal(signal.SIGINT, self._hit)
-        except ValueError:                   # (not the main thread: nothing to catch)
-            pass
-        return self
-
-    def __exit__(self, *_a) -> None:
-        if self.old is not None:
-            signal.signal(signal.SIGINT, self.old)
-
-    def wait(self, proc) -> int:
-        while True:
-            try:                             # (short waits: Windows tells of Ctrl+C only between them)
-                return proc.wait(0.5)
-            except subprocess.TimeoutExpired:
-                continue
-
-    def pause(self, seconds: float, sleep=time.sleep) -> None:
-        end = time.monotonic() + seconds
-        while not self.asked and (left := end - time.monotonic()) > 0:
-            sleep(min(left, 0.5))
-
-
-def bad_out(out: Path, game=None, save=None) -> str | None:
-    """Why a result may not be written at `out`, or None. Never inside a save, a
-    folder of saves or the game: a result written over a world.sav is a lost fort."""
-    out = Path(out).resolve()
-    if out.suffix.lower() != ".json":
-        return "it must end in .json"
-    near = [Path(game)] if game else []
-    if save and Path(save).is_absolute():
-        near.append(Path(save))
-    for p in near:
-        if out.is_relative_to(p.resolve()):
-            return f"it lies inside {p}"
-    for d in out.parents:
-        try:
-            if (d / "world.sav").exists() or any(True for _ in d.glob("*/world.sav")):
-                return f"{d} is a save or holds saves"
-        except OSError:
-            continue
-    return None
-
-
 def finish(res: dict, out: Path) -> int:
     write_json(out, res)
     say(f"{res['scenario']}: {res['outcome'].upper()}: {'; '.join(res['reasons'])}")
@@ -928,32 +846,6 @@ def run_cmd(scenario: str, s: dict, out: Path, days, args: dict, spend: bool = F
            "--game-dir", s["game_dir"], "--save", s["save"], "--out", str(out)]
     return cmd + (["--days", str(days)] if days else []) + (["--args", json.dumps(args)] if args else []) \
         + (["--spend-tokens"] if spend and scenario_ruler.spends(scenario) else [])
-
-
-def result_row(scenario: str, s: dict, out: Path) -> dict:
-    """What a finished run wrote; nothing written counts as void."""
-    try:
-        r = json.loads(out.read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        r = {"reasons": [f"no result was written ({type(e).__name__})"]}
-    if r.get("outcome") not in EXIT:
-        r["outcome"] = "void"
-    return {"scenario": scenario, "slot_dir": s["slot_dir"], "save": s["save"], "result": str(out),
-            "outcome": r["outcome"], "reasons": r.get("reasons") or [], "chain": r.get("chain"),
-            "played_days": r.get("played_days"), "minutes": r.get("minutes"), "deaths": len(r.get("deaths") or []),
-            "deaths_by_cause": r.get("deaths_by_cause"), "copy": r.get("copy")}
-
-
-def table(rows: list[dict], first: str = "scenario") -> str:
-    """One line a run: the name, the verdict, the game days played, the dead, why."""
-    w = max([len(first)] + [len(str(r[first])) for r in rows])
-    lines = [f"{first:{w}}  result   days  dead    min  reason", "-" * (w + 45)]
-    for r in rows:
-        days = r.get("played_days")
-        lines.append(f"{str(r[first]):{w}}  {r['outcome'].upper():7} {'-' if days is None else format(days, '.1f'):>5} "
-                     f"{'-' if r.get('deaths') is None else r['deaths']:>5} "
-                     f"{'-' if r.get('minutes') is None else format(r['minutes'], '.1f'):>6}  {'; '.join(str(x) for x in r.get('reasons') or [])}")
-    return "\n".join(lines)
 
 
 def batch_end(rows: list[dict], out_dir: Path, more: dict, first: str) -> int:
@@ -1118,23 +1010,6 @@ def _overseer(argv: list[str]) -> int:
     return overseer.main()
 
 
-BATCH_HELP = r"""Several scenarios one after another in one slot (a void or a fail does not stop the rest):
-
-    python brain\scenario_bench.py batch --scenarios smoke goblins stranded mood --slot-dir "D:\DF-AI-B" --game-dir "D:\DF-B" --save region4 --out-dir "D:\results"
-
-or one scenario on several slots at once:
-
-    python brain\scenario_bench.py batch --scenario goblins --slots slots.json --out-dir "D:\results"
-
-A table with pass, fail or void and the reason ends it. Ctrl+C once: the run at work
-stops its overseer and closes its game (a minute or two), and no other is started."""
-CLEAN_HELP = r"""The copies ("AI Run ...") the runs left in a game's save folder, with their sizes:
-
-    python brain\scenario_bench.py clean --game-dir "D:\DF-B"
-    python brain\scenario_bench.py clean --game-dir "D:\DF-B" --delete
-
---delete deletes them for good, and only folders that carry the bench's own mark
-(ai-scenario.json, naming that very folder); none while that game or a run is on."""
 
 
 def main(argv=None) -> int:
