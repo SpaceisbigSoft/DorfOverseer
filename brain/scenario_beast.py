@@ -7,7 +7,8 @@
                 same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
 
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
-the bait was not what did it. Still loose at the end, or its table broken: a fail.
+the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
+table (it had crossed every trap): a fail.
 
     beast_ambush  the ambush built and armed by the AI itself, then a beast that springs no trap (one of
                   the world's titans or forgotten beasts that walks and breaks buildings; a semi-megabeast
@@ -84,6 +85,8 @@ def _bait(tr, rule: dict, final: bool):
     if "resolved" in tr.steps:
         if tr.now - tr.steps["resolved"] < DAY / 4 and not final:
             return None                         # (the trap's facts may come a look later)
+        if got["broken"] and "left" not in how:
+            return "fail", ["the beast broke the table and no trap of the room held it"]
         what = {"held": "caged, but not in the bait room", "dead": "killed before it was caught",
                 "left": "walked off the map"}.get(next(iter(how)), "over")
         return "void", [f"the beast was {what}: the bait was not what did it" if "left" not in how else
