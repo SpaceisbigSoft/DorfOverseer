@@ -3665,6 +3665,22 @@ def _():
     W.set(30, 30, 70, LUA.table_from({"outside": True}))                  # a depot outside: the keep may go up
     r = B.place_keep(True)
     assert r.ok and not r.court, dict(r)
+    # (0.109 w1-clash) the AI's own depot down a wagon road of its own is no reason; that road's mouth in the ring is
+    W.set(30, 30, 70, LUA.table_from({"shape": "FLOOR", "outside": False}))
+    assert not (lambda r: r.ok and not r.court)(B.place_keep(True))
+    real = B.deep_depot_data
+    own = LUA.eval("function(sx) return function() return {stage = 'placed', start = {x = sx, y = 40, z = 80}, dir = {0, -1}, "
+                   "depot = {x = 30, y = 30, z = 70}, tiles = {}} end end")
+    try:
+        B.deep_depot_data = own(30)
+        r = B.place_keep(True)
+        assert r.ok and not r.court, dict(r)
+        B.deep_depot_data = own(60)
+        B.deep_depot_mouth, mouth = LUA.eval("function() return {{x = 60, y = 62, z = 80}} end"), B.deep_depot_mouth
+        assert not (lambda r: r.ok and not r.court)(B.place_keep(True))
+        B.deep_depot_mouth = mouth
+    finally:
+        B.deep_depot_data = real
     LUA.execute("df.global.world.buildings = {other = {TRADE_DEPOT = {}}}")
 
 

@@ -34,7 +34,7 @@ BRIDGE_PARTS = ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-
 # (r8) the hub's own two files (ACTIONS...; SECTIONS and the cache), run where their lines stood in it
 HUB_PARTS = re.findall(r"'([\w-]+)'", re.search(r"^HUB_PARTS = \{(.*?)\}", HUB, re.M).group(1))
 assert HUB_PARTS == ["ai-bridge-catalog", "ai-bridge-halted", "ai-bridge-sections", "ai-bridge-features"], HUB_PARTS
-BUILDER_PARTS = ["ai-builder-" + p for p in ("sites", "projects", "projects-progress", "projects-finish", "projects-founding", "projects-wayin", "projects-polish", "stairsite", "ruler", "farms", "wells", "wells-shaft", "wells-watch", "wells-place", "cistern", "cistern-status", "cistern-step", "surface", "keep", "deepdepot", "wagonroad", "dump", "rooms", "rooms-walls", "halls",
+BUILDER_PARTS = ["ai-builder-" + p for p in ("sites", "projects", "projects-progress", "projects-finish", "projects-founding", "projects-wayin", "projects-polish", "stairsite", "ruler", "grandplan", "farms", "wells", "wells-shaft", "wells-watch", "wells-place", "cistern", "cistern-status", "cistern-step", "surface", "keep", "deepdepot", "wagonroad", "dump", "rooms", "rooms-walls", "halls",
                                               "landmarks", "landmarks-place", "landmarks-stages", "court",    # (D0), (r9) its parts; (0.105.47) the garden court
                                               "floorstore", "floorpiles", "floors")]   # (layout B) the floors' record; piles; the site on a floor
 # (13e) the gates' hub and parts, as the hub lists them

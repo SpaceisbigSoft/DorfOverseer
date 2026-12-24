@@ -17,6 +17,7 @@ from __future__ import annotations
 import zlib
 
 from digest import _d, _l
+from util import int_or_none as _int
 
 __all__ = ["on", "choice", "wants"]
 
@@ -33,10 +34,6 @@ STAIR_MAX = 60             # lua/ai-waterworks.lua MAGMA_STAIR_MAX
 
 def on(cfg) -> bool:
     return _d(cfg).get("magma_forge_on") is True
-
-
-def _int(v):
-    return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
 def choice(s: dict) -> str:

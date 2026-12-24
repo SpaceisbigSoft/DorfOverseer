@@ -298,6 +298,33 @@ local function passage_ctx()
         barred = function(x, y, z) return B().inside_any(busy, x, y, z) or B().dig_forbidden(x, y, z) and true or false end}
 end
 
+-- The ground before each gatehouse where its walled lane goes (ai-feat-siege): the road's mouth
+-- there would leave the way in without its traps, or the lane's walls the wagons without a way.
+local function lanes()
+    local out = {}
+    for _, e in ipairs(G().GATES.entrances or {}) do
+        pcall(function()
+            local S = reqscript('ai-feat-siege')
+            local L = e.gatehouse == 'standing' and S.line_of(G(), e)
+            for u = 0, L and L.len + S.LANE_MAX + 3 or -1 do
+                for v = -1, 1 do local x, y = L.at(u, v); out[key(x, y, L.z)] = true end
+            end
+        end)
+    end
+    return out
+end
+
+-- The road's mouth (as ai-builder's deep_depot_mouth) on such ground?
+local function on_lane(plan, set)
+    local s, dx, dy = plan.start, plan.dir[1], plan.dir[2]
+    for u = -2, 1 do
+        for v = -2, 2 do
+            if set[key(s.x + u * dx - v * dy, s.y + u * dy + v * dx, s.z)] then return true end
+        end
+    end
+    return false
+end
+
 local function undug(d)
     local left, lost, jobs = 0, {}, B().job_tiles()
     for n, t in ipairs(d.passage or {}) do
@@ -427,7 +454,13 @@ function guard()
     local door = d.door and look_at(d.door)
     if not door then
         if d.door and pcall(G().place_piece, 'd', d.door) then did = 'the passage\'s door is placed again' end
-        if not up then G().GATES.scanned = false end       -- an open way in: the gates' rules must know it
+        -- an open way in: the gates' rules must know it (once: unmapped again at every look, no gate could be armed)
+        if not up and not d.joined and not d.unmapped then
+            G().GATES.scanned = false
+            d.unmapped, changed = true, true
+        end
+    elseif d.unmapped then
+        d.unmapped, changed = nil, true
     end
     local lock = not d.joined and not (up and own_in(d))   -- (nobody shut in between the two)
     if d.joined then
@@ -560,7 +593,9 @@ DO = {}
 function DO.plan(d, dry)
     local ctx, why = passage_ctx()
     if not ctx then return wait(why, 'plan') end
+    local front = lanes()
     return B().place_deep_depot(dry, {inside = true, accept = function(plan, breath)
+        if on_lane(plan, front) then return false, 'the gatehouse\'s lane goes there' end
         if breath then ctx.renew() end
         local p, w = plan_passage(plan, ctx, breath and function() if breath() then ctx.renew() end end)
         return p ~= nil, w

@@ -69,7 +69,7 @@ local function now_tick() return U.abs_tick() end             -- (r6) not protec
 function load_state()
     local d = U.site_get(KEY, {})
     d = type(d) == 'table' and d or {}
-    for _, k in ipairs({'past', 'tried', 'bare', 'idle', 'shut', 'can'}) do
+    for _, k in ipairs({'past', 'tried', 'bare', 'idle', 'shut', 'can', 'strips'}) do
         d[k] = type(d[k]) == 'table' and d[k] or {}
     end
     d.n = int(d.n) or 0
@@ -606,6 +606,7 @@ function STEP.hall(st, w, now, days)
     if not w.zone then
         w.zone = B.qf_try('zone', {{x = 0, y = 0, text = ('h(%dx%d)'):format(w.x2 - w.x1 + 1, w.y2 - w.y1 + 1)}},
                           w.z, w.x1, w.y1, false) == true or nil
+        if w.zone then table.insert(st.strips, {x1 = w.x1, y1 = w.y1, x2 = w.x2, y2 = w.y2, z = w.z}) end
         if not w.zone and days < STEP_MAX_DAYS.hall then return end
     end
     -- tables along the middle row of the new part, a chair on the hall's side of each (set by the next steps, from the store)
@@ -692,6 +693,17 @@ end
 function shut_fields()
     local ok, st = pcall(load_state)
     return ok and st.shut or {}
+end
+
+-- Is this zone a hall's new strip? It is part of everybody's hall, not a hall to spare
+-- (ai-nobles gave the smallest free one to the first noble who wants a dining room).
+function is_strip(zone)
+    local ok, st = pcall(load_state)
+    for _, s in ipairs(ok and st.strips or {}) do
+        if zone.z == int(s.z) and zone.x1 == int(s.x1) and zone.y1 == int(s.y1) and zone.x2 == int(s.x2)
+                and zone.y2 == int(s.y2) then return true end
+    end
+    return false
 end
 
 FEATURE = {

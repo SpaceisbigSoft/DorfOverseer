@@ -19,6 +19,8 @@ from __future__ import annotations
 
 import hashlib
 
+from util import as_dict as _d, as_list as _l
+
 __all__ = ["KINDS", "seen", "chosen", "claim", "kept", "gone", "lead"]
 
 KINDS = ("volcano", "river", "brook", "lake", "cliff", "cavern")
@@ -38,14 +40,7 @@ LAST = {"volcano": ("mouth", "throat", "well", "crown"), "river": ("water", "run
 HALLS = ("great_hall", "god_hall", "chronicle_hall", "garden_court", "descent", "necropolis")
 
 
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
-
-
+# (r6) kept local: only a whole number under a million, as a map place is
 def _int(v):
     return v if type(v) is int and abs(v) < 1e6 else None
 

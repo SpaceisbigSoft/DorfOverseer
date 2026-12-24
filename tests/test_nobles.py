@@ -239,5 +239,21 @@ def _():
     s = env.rooms_survey()
     assert list(list(s.nobles.values())[0].needs.values()) == ["bedroom"], "office no longer needed"
 
+
+@test("w1-clash: the strip a renewal made the one shared dining hall larger by is no spare hall for a noble")
+def _():
+    env, _ = rooms_game()
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env = lua.execute(ROOMS_FAKE.replace("return env, manager", """
+        env.df.civzone_type.DiningHall = 3; env.df.civzone_type[3] = 'DiningHall'
+        local function hall(id, y1, y2) local h = z(id, 3); h.x1, h.x2, h.y1, h.y2, h.z = 20, 29, y1, y2, 5; return h end
+        table.insert(zones, hall(10, 20, 24)); table.insert(zones, hall(11, 17, 19))
+        env.reqscript = function(n) assert(n == 'ai-feat-renewal') return {is_strip = function(b) return b.y1 == STRIP end} end
+        return env"""), SRC)
+    lua.globals().STRIP = 17
+    assert env.rooms_survey().free.dining == 0 and not env.give_room(5, "dining", False).ok
+    lua.globals().STRIP = 0
+    assert env.rooms_survey().free.dining == 1 and env.give_room(5, "dining", True).zone == 11
+
 if __name__ == "__main__":
     finish()

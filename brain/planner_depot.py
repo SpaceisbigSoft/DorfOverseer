@@ -129,7 +129,9 @@ def one_hole(s: dict, ctx, proposals: list, notes: list) -> None:
     """The second way to the surface waits while the wagon road is dug: that is one."""
     d = _section(s)
     m = ctx.memory.ext.setdefault("depot", {})
-    if d is None or not _digging(d):
+    if d is None:
+        return                              # not read this time: the wait goes on counting
+    if not _digging(d):
         m.pop("since", None)
         return
     since = m["since"] = min(m.get("since", ctx.now), ctx.now)      # (an older save loaded: from then)

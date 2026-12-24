@@ -695,6 +695,87 @@ def _():
     assert run({"step": "done", "waiting": True, "inside": True, "joined": 3}, fn=PD.one_hole, props=[sw])[0] == [sw]
 
 
+@test("w1-clash: the second way's wait goes on counting past a report whose depot section was not read")
+def _():
+    sw = Proposal("second_way", {"type": "dig_way_in", "second": True}, "x", 9)
+    d, m = {"step": "dig", "waiting": True, "inside": True}, Memory()
+    run(d, fn=PD.one_hole, mem=m, props=[sw])
+    m.ext["depot"]["since"] = 101_000_000 - 85 * 1200
+    run({"error": "x"}, fn=PD.one_hole, mem=m, props=[sw])
+    assert run(d, fn=PD.one_hole, mem=m, props=[sw])[0] == [sw]
+
+
+@test("w1-clash: the gate's walled lane and wings keep off the mouth of the wagons' road; the road off the lane's ground")
+def _():
+    lua, B, W, P = world()
+    until("lower")
+    mouth = {(t.x, t.y) for t in B.deep_depot_mouth().values()}
+    road = {(r.x1, r.y1) for r in P.G.wing_keepouts(80).values() if r.kind == "road"}
+    assert mouth and road == mouth, (road, mouth)
+    start = (B.deep_depot_data().start.x, B.deep_depot_data().start.y)
+    # the same fort with a gatehouse whose lane is still to come runs that way: the road goes elsewhere
+    lua, B, W, P = world()
+    vx, vy = start[0] - 60, start[1] - 60
+    d = (1 if vx > 0 else -1, 0) if abs(vx) >= abs(vy) else (0, 1 if vy > 0 else -1)
+    lane = lua.eval("""function(P, dx, dy)
+      local e = P.G.GATES.entrances[1]
+      e.gatehouse = 'standing'
+      local function at(u, v) return 60 + dx * u + math.abs(dy) * v, 60 + dy * u + math.abs(dx) * v end
+      P.mods['ai-feat-siege'] = {LANE_MAX = 6, line_of = function() return {len = 4, z = 80, at = at} end}
+    end""")
+    lane(P, *d)
+    r = act()
+    P.mods["ai-feat-siege"] = None
+    assert r["ok"], r
+    front = {(60 + d[0] * u + abs(d[1]) * v, 60 + d[1] * u + abs(d[0]) * v) for u in range(14) for v in (-1, 0, 1)}
+    assert not front & {(t.x, t.y) for t in B.deep_depot_mouth().values()}, (start, r)
+
+
+@test("w1-clash: a door that can't be placed again unmaps the entrances once, not at every look (no gate could be armed)")
+def _():
+    lua, B, W, P = world()
+    until("scan")
+    d = B.deep_depot_data()
+    place = P.G.place_piece
+    P.G.place_piece = lua.eval("function() return false, 'no' end")
+    lua.eval("function(b) dfhack.buildings.deconstruct(b) end")(P.env.look_at(d.door).b)
+    P.env.look_at(d.gate).b.gate_flags.raised = False
+    P.stuck = True
+    P.env.guard()
+    assert P.G.GATES.scanned is False
+    P.G.scan(1)
+    P.env.guard()
+    P.G.place_piece = place
+    assert P.G.GATES.scanned is True
+
+
+@test("w1-clash: the caravan gone from the inside depot: its call and the fort's goods there are still seen to")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    src = module_src("ai-trade.lua")
+    i = src.index("local function depot()")
+    j = src.index("-- Caravans coming or at the depot")
+    got = lua.execute("""
+      dfhack = {units = {isDead = function() return false end}}
+      local function dep(id, x) return {id = id, x1 = x, x2 = x + 4, y1 = 0, y2 = 4, z = 1, contained_items = {{use_mode = 2}},
+        trade_flags = {trader_requested = false, anyone_can_trade = false},
+        getBuildStage = function() return 1 end, getMaxBuildStage = function() return 1 end} end
+      local old, new = dep(1, 0), dep(2, 20)
+      df = {building_item_role_type = {TEMP = 0, PERM = 2},
+            global = {world = {units = {active = {}}, buildings = {other = {TRADE_DEPOT = {old, new}}}}}}
+    """ + src[i:j] + """
+      new.trade_flags.trader_requested = true
+      local a = depot().id
+      new.trade_flags.trader_requested = false
+      new.contained_items[2] = {use_mode = 0}
+      local b = depot().id
+      new.contained_items[2] = nil
+      return a, b, depot().id""")
+    assert got == (2, 2, 1), got
+
+
 @test("5 Dec, all six forts: no underground depot was ever asked for; today's rule asks for one in each at its last report")
 def _():
     f = json.loads((ROOT / "tests/fixtures/f109/depot-dec5.json").read_text(encoding="utf-8"))
