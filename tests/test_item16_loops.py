@@ -312,7 +312,7 @@ def _():
     assert SS.siege_search_held(m, now + cd) == 14
     _record_any_outcome(a, SEARCHING, s, m, now + 3 * cd)
     assert SS.siege_search_held(m, now + 3 * cd) == 28
-    _record_any_outcome(a, {"ok": False, "error": "no free 5x5 of roofed floor in the fort"}, s, m, now + 7 * cd)
+    _record_any_outcome(a, {"ok": False, "error": "the fort is not mapped yet"}, s, m, now + 7 * cd)
     assert SS.siege_search_held(m, now + 7 * cd) is None
     _record_any_outcome(a, SEARCHING, s, m, now + 7 * cd)
     assert SS.siege_search_held(m, now + 7 * cd) is None          # the streak began again

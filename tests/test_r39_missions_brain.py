@@ -153,6 +153,9 @@ def _():
     s["world"] = {"sieges": [{"id": 3, "active": True}]}
     assert not rule(s)[0]
     s = fort(send=button("rescue"), send_missions=True)
+    s["world"] = {"active_no_civ": True}                                # (inbox2) an invasion of no civ
+    assert not rule(s)[0]
+    s = fort(send=button("rescue"), send_missions=True)
     s["civ_alert"] = True
     assert not rule(s)[0]
 

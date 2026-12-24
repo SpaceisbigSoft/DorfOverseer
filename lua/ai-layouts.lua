@@ -53,6 +53,10 @@ WORKSHOPS = {
     WoodFurnace = 'ew', Smelter = 'es', MetalsmithsForge = 'wf', Kiln = 'ek',
     GlassFurnace = 'eg',        -- (0.104.95) glass from bags of sand, with fuel
 }
+-- (inbox2) What a workshops level can hold: those, and the siege workshop, 5x5: it fills its room
+-- (quickfort widens it round the middle). Not in WORKSHOPS: the blueprints' pieces are 3x3.
+LEVEL_SHOPS = {Siege = 'ws'}
+for k, v in pairs(WORKSHOPS) do LEVEL_SHOPS[k] = v end
 
 local function clamp(v, lo, hi)
     v = math.tointeger(tonumber(v)) or lo

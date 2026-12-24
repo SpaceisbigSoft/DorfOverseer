@@ -205,6 +205,10 @@ def _():
     assert civs["KOBOLD"].relation == "NoContact"
     sg = lst(r.sieges)
     assert len(sg) == 1 and sg[0].id == 200 and sg[0].n == 2 and sg[0].last_year == 118 and sg[0].active is True
+    assert r.active_no_civ is None
+    env, _ = world(WAR.replace("created_year = 117, flags = {}", "created_year = 117, flags = {active = true}"))
+    r = env.world_report()                                    # (inbox2) the bridge sends nobody out for it either
+    assert r.active_no_civ is True and len(lst(r.sieges)) == 1
     cars = lst(r.caravans)
     assert len(cars) == 2 and cars[0].hostile is True and cars[1].wanted == 2, [dict(c) for c in cars]
     wanted = lst(r.wanted)

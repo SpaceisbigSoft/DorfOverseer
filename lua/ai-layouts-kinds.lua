@@ -424,7 +424,7 @@ WORKSHOP_ROOMS_MAX = 12
 function workshops(p)
     local shops = {}
     for _, name in ipairs(type(p.shops) == 'table' and p.shops or {}) do
-        if WORKSHOPS[name] and #shops < WORKSHOP_ROOMS_MAX then table.insert(shops, name) end
+        if LEVEL_SHOPS[name] and #shops < WORKSHOP_ROOMS_MAX then table.insert(shops, name) end
     end
     if #shops == 0 then return nil, 'no valid workshop types' end
     local L = new_layout('workshops', p)
@@ -440,7 +440,10 @@ function workshops(p)
     -- hall style rounds their corners only on a big level (BIG_LEVEL_ROOMS)
     local n = #shops + (ore and 1 or 0) + spare
     -- (dev109) a ruler's charter: the workshops in clusters, the pile and the free rooms square beside them
-    local placed = L.style.rooms and cluster_rooms(L, hub, #shops, 5, true, n - #shops) or nil
+    -- (inbox2) not with a siege workshop: 5x5, it would touch its neighbours on a work hall's open floor
+    local big = false
+    for _, name in ipairs(shops) do big = big or name == 'Siege' end
+    local placed = L.style.rooms and not big and cluster_rooms(L, hub, #shops, 5, true, n - #shops) or nil
     local slots = {}
     if placed then
         for _, c in ipairs(placed.shops) do table.insert(slots, {x = c.x - 2, y = c.y - 2}) end
@@ -451,7 +454,7 @@ function workshops(p)
     for i, s in ipairs(slots) do
         local cx, cy = s.x + 2, s.y + 2
         if shops[i] then
-            add(L, 'build', cx, cy, WORKSHOPS[shops[i]], shops[i])
+            add(L, 'build', cx, cy, LEVEL_SHOPS[shops[i]], shops[i])
             add(L, 'rooms_at', cx, cy, 'shop:' .. shops[i])
         elseif ore and i == #shops + 1 then
             add(L, 'place', s.x, s.y, ('%s(5x5)'):format(STOCKPILES.stone))

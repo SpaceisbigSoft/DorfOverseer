@@ -537,10 +537,11 @@ function act_start_project(a)
         end
         p.name = a.name
     elseif a.kind == 'workshops' then
-        p.shops = string_list(a.shops, layouts.WORKSHOPS, 12)
+        local known = layouts.LEVEL_SHOPS or layouts.WORKSHOPS
+        p.shops = string_list(a.shops, known, 12)
         if not p.shops then
             return reject('workshops needs shops (1-12 of: ' ..
-                table.concat(sorted_keys(layouts.WORKSHOPS), ', ') .. ')')
+                table.concat(sorted_keys(known), ', ') .. ')')
         end
         -- (0.105.54) a new level's free rooms (spare, the shops they are planned
         -- for: spare_for) and whether a standing level may take the shops (join)

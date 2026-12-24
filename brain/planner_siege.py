@@ -99,6 +99,7 @@ SIEGE_CONFIG = {
     "wild_big_power": 40,               # ...a squad of this power (lua/ai-military squad_power)
     # cooldowns (select(): <rule>_cooldown_ticks)
     "siege_shop_cooldown_ticks": 7 * TICKS_PER_DAY,
+    "siege_shop_room_on": True,         # (inbox2) no 5x5 of free floor in the fort: a workshops level's room dug for it
     "siege_engine_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_parts_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_ammo_cooldown_ticks": 7 * TICKS_PER_DAY,
@@ -228,11 +229,18 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     ents = _entrances(sg)
     held = None
     if not has_shop and ents:
-        from planner_siege_search import siege_search_held      # (item16) "still looking" in a row: backs off
+        from planner_siege_search import siege_room_wanted, siege_search_held      # (item16) "still looking" in a row: backs off
         held = siege_search_held(memory, abs_tick(s), cfg)
         if held is not None:
             notes.append(f"siege_shop: no free 5x5 room found for a siege workshop after several searches; "
                          f"looked for again in {held} day(s)")
+            open_ = _l(_d(s.get("projects")).get("open"))
+            from planner_core_fort import _workshops_busy
+            if "projects" not in _d(s.get("_errors")) and not _workshops_busy(open_) \
+                    and siege_room_wanted(memory, abs_tick(s), cfg):
+                proposals.append(Proposal("siege_shop", {"type": "start_project", "kind": "workshops", "shops": ["Siege"]},
+                                          f"Fortification or Engineering at {lean}: no free 5x5 of floor in the fort for "
+                                          "a siege workshop: a room on a workshops level for it", 6))
     if not has_shop and ents and held is None:
         proposals.append(Proposal("siege_shop", {"type": "place_siege_shop", "entrance_id": ents[0]["id"]},
                                   f"Fortification or Engineering at {lean}: a siege workshop for ballista parts and "
