@@ -48,8 +48,8 @@ def ordinary(props):
             if p.action.get("type") == "start_project" and not p.action.get("urgent")]
 
 
-def starts(name, choice, cfg=PLANNER_CONFIG, traits=None):
-    s = report(name)
+def starts(name, choice, cfg=PLANNER_CONFIG, traits=None, places=1):
+    s = report(name, places)
     if traits is not None:
         s["settings"]["traits"], s["settings"]["levels"] = dict(traits), {}
     props, notes, _ = planned(s, choice, cfg)
@@ -57,15 +57,16 @@ def starts(name, choice, cfg=PLANNER_CONFIG, traits=None):
             and p.action.get("type") == "start_project" and not p.action.get("urgent")], notes
 
 
-@test("a place freed in a real report: the hall the season chose has it, whichever it is; off: storage or suites, as before")
+@test("places freed in a real report: the hall the season chose has the one no need waits for; off: storage or suites, as before")
 def _():
-    for name, other in (("a-y254-summer", "storage"), ("f-y254-summer", "storage"), ("f-y253-winter", "storage")):
+    two = dict(places=2)          # these reports also want a temple for prayer (homes_temple: survival, so it goes first)
+    for name, other in (("a-y254-summer", "storage"), ("f-y254-summer", "storage")):
         for hall in ("archery", "jail"):
-            assert starts(name, f"raise:{hall}")[0] == [hall], (name, hall, starts(name, f"raise:{hall}")[0])
-            assert starts(name, f"raise:{hall}", OFF)[0] == [other], (name, starts(name, f"raise:{hall}", OFF)[0])
-    assert starts("f-y252-summer", "raise:barracks")[0] == ["barracks"]
-    assert starts("f-y252-summer", "raise:barracks", OFF)[0] == ["suites"]
-    got, notes = starts("a-y254-summer", "raise:library")
+            assert starts(name, f"raise:{hall}", **two)[0] == [hall], (name, hall, starts(name, f"raise:{hall}", **two)[0])
+            assert starts(name, f"raise:{hall}", OFF, **two)[0] == [other], (name, starts(name, f"raise:{hall}", OFF, **two)[0])
+        assert starts(name, "raise:jail")[0] == [], "one place: the temple's"
+    assert starts("f-y252-summer", "raise:barracks", **two)[0] == [], "households without a bedroom and a dining hall first"
+    got, notes = starts("a-y254-summer", "raise:library", **two)
     assert got == ["library"] and any("ahead of the storage level, which is only ahead of need" in n for n in notes), notes
 
 
@@ -88,7 +89,7 @@ def _():
 
 @test("a hospital the ladder names only after more storage is a need all the same: the season's hall waits for it")
 def _():
-    s = report("a-y254-summer")
+    s = report("a-y254-summer", places=2)
     assert planned(s, "raise:library")[0] and "library" in ordinary(planned(s, "raise:library")[0])
     s["locations"]["count"].pop("HOSPITAL")
     props, notes, _ = planned(s, "raise:library")
@@ -108,23 +109,75 @@ def held(s, props, sc=None, cfg=PLANNER_CONFIG):
     return props, notes
 
 
-@test("the last place is kept: other rules' expansion levels wait (28 days at most), what is needed goes first, a ruler's is let be")
+def P(rule, prio, **a):
+    return Proposal(rule, dict({"type": "start_project"}, **a), "x", prio)
+
+
+@test("the place is kept: other rules' expansion levels wait (28 days at most, then the ladder's too go on), a ruler's is let be")
 def _():
     s = report("a-y254-summer")
-    P = lambda rule, prio, **a: Proposal(rule, dict({"type": "start_project"}, **a), "x", prio)
-    mine, kiln = P("build", 6, kind="library"), P("bottleneck", 4, kind="workshops", shops=["Kiln"])
-    ghosts, homes = P("tombs_ghosts", 2, kind="tombs", urgent=True), P("homes_dig", 7, kind="bedrooms", rooms=4)
+    mine, kiln, gems = P("build", 6, kind="library"), P("bottleneck", 4, kind="workshops", shops=["Kiln"]), P("gems", 5, kind="workshops")
     ruler, mood = P("ruler", 6, kind="jail", ruler=True), P("mood", 1, kind="workshops", mood=True)
     farms = P("bottleneck", 5, kind="farms")
-    got, notes = held(s, [mine, kiln, ghosts, homes, ruler, mood, farms])
-    assert kiln not in got and all(p in got for p in (ghosts, homes, ruler, mood, farms, mine)), got
-    assert mine.priority == 7 and got.index(mine) > got.index(homes), "the needed rooms take the place first"
+    got, notes = held(s, [mine, kiln, ruler, mood, farms])
+    assert kiln not in got and all(p in got for p in (ruler, mood, farms, mine)), got
     assert any("the last building place is the season's (library): workshops (bottleneck) wait" in n for n in notes), notes
     long_ago = {"free_since": abs_tick(s) - 29 * DAY}
     assert kiln in held(s, [mine, kiln], long_ago)[0]
     assert kiln in held(s, [mine, kiln], cfg=OFF)[0]
     assert kiln in held(s, [mine, kiln], {"met": 1})[0]
-    assert kiln in held(report("a-y254-summer", places=2), [mine, kiln])[0], "two places: one each"
+    got = held(report("a-y254-summer", places=2), [mine, kiln, gems])[0]
+    assert mine in got and kiln in got and gems not in got, "two places: one is the season's, one for the first of the others"
+    s, m = report("a-y254-summer", places=2), Memory()
+    planned(s, "raise:jail", m=m)
+    m.culture["season_choice"]["let_go"] = True
+    props, _ = planner.plan(copy.deepcopy(s), m, PLANNER_CONFIG)
+    assert "jail" not in ordinary(props) and "storage" in ordinary(props), ordinary(props)
+
+
+@test("never ahead of a survival or defence level that waits, whatever that one waits for; nor beside its own twin")
+def _():
+    s = report("a-y254-summer")
+    mine = P("build", 6, kind="library")
+    for need in (P("homes_dig", 7, kind="bedrooms", rooms=4), P("tombs_ghosts", 2, kind="tombs", urgent=True),
+                 P("needs_shops", 6, kind="workshops", shops=["Clothiers"])):
+        got, notes = held(s, [mine, need])
+        assert mine not in got and need in got and any("waits for what is needed first" in n for n in notes), (need, got)
+        assert mine in held(report("a-y254-summer", places=2), [mine, need])[0], "two places: one each"
+    twin = P("tavern_urgent", 2, kind="library", urgent=True)
+    assert mine not in held(report("a-y254-summer", places=3), [mine, twin])[0]
+    # through select: the need held by the action limit, the hall three cycles held before: it still doesn't start
+    m, cfg = Memory(), dict(PLANNER_CONFIG, max_actions_per_cycle=1, years_slots=False, upkeep_calm_on=False)
+    m.culture = {}
+    season.apply({"choice": "raise:library"}, s, m)
+    for n in range(6):
+        planner.note_cycle(s, m)
+        props = [p for p in planner.plan(s, m, cfg)[0] if p.action.get("type") != "start_project" or p.rule == "build"]
+        if n >= 3:
+            props.append(P("homes_dig", 9, kind="bedrooms", rooms=4))
+        from digest import normalize
+        z = normalize(s)
+        place.hold(z, SimpleNamespace(cfg=cfg, memory=m, traits=z["settings"]["traits"]), props, [])
+        went = [p.action["kind"] for p in planner.select(props, s, m, cfg)[0] if p.action.get("type") == "start_project"]
+        assert n < 3 or "library" not in went or "bedrooms" in went, (n, went)
+
+
+@test("the soldiers' first range goes before a library; stockpiles hidden behind rooms ahead too; a hospital that isn't due holds nobody")
+def _():
+    s = report("a-y254-summer", places=2)
+    s["buildings"]["zones"].pop("ArcheryRange", None)
+    s["buildings"]["zones"]["Barracks"] = s["buildings"]["zones"].get("Barracks") or 1
+    assert "archery" in ordinary(planned(s, "raise:library")[0]) and "library" not in ordinary(planned(s, "raise:library")[0])
+    from digest import normalize
+    n = normalize(report("a-y254-summer"))
+    assert place.needed_behind(n, PLANNER_CONFIG, Memory()) == ""
+    n["buildings"]["stockpiles"] = 0
+    assert place.needed_behind(n, PLANNER_CONFIG, Memory()) == "storage"
+    n = normalize(report("a-y254-summer"))
+    n["locations"]["count"].pop("HOSPITAL", None)
+    n["dwarves"]["total"] = PLANNER_CONFIG["min_dwarves_for_small_hospital"] + 2
+    n["offices"], n["health"] = {}, {}
+    assert place.needed_behind(n, PLANNER_CONFIG, Memory()) == ""
 
 
 @test("a hall that can't be built now is no choice: barracks being built give way, and the reason says so; off: as before")
@@ -139,17 +192,29 @@ def _():
     s["projects"]["open"][0]["kind"] = "bedrooms"
     s["buildings"]["zones"]["Barracks"] = 9
     assert "9 stand already" in place.cannot(s, m)["barracks"]
+    s["_errors"] = {"buildings": "x"}                        # one report not read is no verdict for a season
+    assert place.cannot(s, m) == {}
 
 
 @test("one hall a season: under way, its wish is met and the next place is anyone's; a new season asks again")
 def _():
-    s = report("a-y254-summer")
+    s = report("a-y254-summer", places=2)
     _, _, m = planned(s, "raise:jail")
     sc = m.culture["season_choice"]
     assert sc["free_since"] == abs_tick(s) and "met" not in sc
-    s["projects"]["open"][0]["kind"] = "jail"
+    s["projects"]["open"][0].update(kind="jail", phase="dig")
+    planner.note_cycle(s, m)
+    assert "met" not in sc, "a dig may still be given up: the wish stands"
+    s["projects"]["open"][0]["phase"] = "furnish"
     planner.note_cycle(s, m)
     assert sc["met"] == abs_tick(s) and place.wish(s, PLANNER_CONFIG, m) is None
+    sc["met"] = abs_tick(s) + DAY                            # an older save loaded: not met yet
+    assert place.wish(s, PLANNER_CONFIG, m) is sc
+    season.apply({"choice": "raise:great hall"}, s, m)
+    m.culture["season_choice"]["choice"] = "raise:great hall"
+    s["projects"]["open"][0]["kind"] = "dining"
+    planner.note_cycle(s, m)
+    assert "met" not in m.culture["season_choice"], "an ordinary dining hall is no great hall"
     season.apply({"choice": "raise:archery"}, s, m)
     assert place.wish(s, PLANNER_CONFIG, m)["choice"] == "raise:archery"
 
@@ -157,7 +222,7 @@ def _():
 @test("the action limit holds it three cycles, then it goes beside the others: no other step is put off")
 def _():
     def cycles(wait):
-        s, m = report("a-y254-summer"), Memory()
+        s, m = report("a-y254-summer", places=2), Memory()
         m.culture = {}
         season.apply({"choice": "raise:library"}, s, m)
         cfg = dict(PLANNER_CONFIG, max_actions_per_cycle=1, years_slots=False, seasons_place_wait=wait)
@@ -183,7 +248,7 @@ def _():
         s["settings"]["traits"], s["settings"]["levels"] = traits, {}
         m = Memory()
         m.culture = {}
-        built[who] = (season.pick(s, m)["choice"], starts("a-y254-summer", season.pick(s, m)["choice"], traits=traits)[0])
+        built[who] = (season.pick(s, m)["choice"], starts("a-y254-summer", season.pick(s, m)["choice"], traits=traits, places=2)[0])
     assert len({c for c, _ in built.values()}) == 3 and len({b[0] for _, b in built.values()}) == 3, built
     assert all(b == [c.split(":")[1]] for c, b in built.values()), built
 

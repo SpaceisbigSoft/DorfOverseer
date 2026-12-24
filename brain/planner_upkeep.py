@@ -419,7 +419,7 @@ class Slots:
         out = [next(queues[k]) for k in (lane_(p) for p in base) if k != "upkeep"]
         if self.first:
             out = _so.first(out)
-            self.turn = self._longest([p for p in out if not _so.vital(p)])
+            self.turn = self._longest([p for p in out if not _so.vital(p) and not self._season(p)])
         self.calm.choose(self._held_last(proposals))
         return out + sorted(lanes.get("upkeep", []), key=lambda p: (-self._wait(p), prio(p)))
 
