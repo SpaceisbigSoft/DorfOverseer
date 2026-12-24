@@ -19,6 +19,7 @@ CONFIG = {
     "weres_min_pop": 20,            # ...from this many dwarves on
     "weres_stay_ticks": 7200,       # the watcher's own limit (6 days): past it here, someone is let out by the planner
     "weres_fight_filter_on": True,
+    "weres_dig_first_on": True,     # someone cursed: their walled cells begun all at once and dug before every raised level
     "were_vault_cooldown_ticks": 1200,
     "weres_watch_cooldown_ticks": 1200,
     "vault_open_cooldown_ticks": 300,
@@ -40,8 +41,10 @@ def watch_rule(s, ctx, proposals, notes) -> None:
     on = weres_on(cfg)
     inside = [x for x in _l(v.get("inside")) if isinstance(x, dict)]
     # (someone walled in needs its timer, switched off or not: it lets them out)
-    if (v.get("on") is not False) != on or ((on or inside) and v.get("armed") is not True):
-        proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on},
+    first = _c(cfg, "weres_dig_first_on") is not False
+    told = v.get("dig_first") in (None, first)               # (None: an older game script)
+    if (v.get("on") is not False) != on or ((on or inside) and v.get("armed") is not True) or not told:
+        proposals.append(Proposal("weres_watch", {"type": "weres_watch", "on": on, "dig_first": first},
                                   "the werebeast watcher in the game " + ("is not running: started" if on else
                                                                          "is off in the config: nobody new walled in"), 1))
     inside = [x for x in inside if not x.get("mad")]     # (0.107.1: berserk, in there for good)
