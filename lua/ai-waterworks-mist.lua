@@ -441,14 +441,13 @@ end
 
 -- == The search ==
 
--- opts: {forms = {names, the best first}, size = 1-3, seed}
 -- (0.109 w2) fn(breath) in slices (ai-slices hunt; whole without it), each tile read once. When it paused,
 -- still(same, results...) is asked before they are taken: same(cells): that ground looks as the search saw it.
 -- The hunt's state, then fn's results
 function mist_hunt(name, asked, fn, still)
-    local cache, own = {}, nil
-    local function enter() own, TILE_CACHE = TILE_CACHE, cache end
-    local function leave() TILE_CACHE = own end
+    local cache, far, own, own_far = {}, FAR, nil, nil         -- (this call's settings hold for the whole search)
+    local function enter() own, TILE_CACHE, own_far, FAR = TILE_CACHE, cache, FAR, far end
+    local function leave() TILE_CACHE, FAR = own, own_far end
     local ok, S = pcall(reqscript, 'ai-slices')
     if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' then
         enter()
@@ -473,6 +472,7 @@ local function lever_free(c)
     return t ~= nil and t.shape == 'FLOOR' and not t.building and not t.liquid and not t.designated
 end
 
+-- opts: {forms = {names, the best first}, size = 1-3, seed}
 -- plan | nil, why, later, looking: the search goes on (between the calls too): to be asked again soon
 function plan_mist(opts)
     opts = opts or {}

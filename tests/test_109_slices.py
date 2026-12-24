@@ -171,9 +171,13 @@ def forge(cut, step=None):
     ns = {"__file__": str(ROOT / "tests" / "test_109_magma_forge.py"), "__name__": "x"}
     exec(compile(src[:src.index('@test("the simulation fills')], "forge", "exec"), ns)  # noqa: S102  (its world, not its tests)
     site = ns["volcano"]()
+    if cut:                                            # wet rock all over the hall's level
+        for x, y, z in site.tiles():
+            if z == 129 and (x + y) % 5 == 0:
+                site.over[x, y, z] = {"aquifer": True}
     d, env = ns["works"](site)
     if cut:
-        env.FORGE_LEVELS, env.FORGE_FEED_MAX = 0, 1
+        env.FORGE_LEVELS = 0
     if step:
         site.S = slices(d.lua, step)
         d.lua.execute(GIVE, env, site.S)

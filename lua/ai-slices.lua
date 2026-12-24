@@ -232,7 +232,7 @@ end
 if dfhack and dfhack.onStateChange then
     pcall(function()
         dfhack.onStateChange['ai-slices'] = function(sc)
-            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SLICES, HUNTS = {}, {} end
+            if sc == SC_MAP_UNLOADED or sc == SC_WORLD_UNLOADED then SLICES, HUNTS, HUNT_TIMER = {}, {}, nil end
         end
     end)
 end
