@@ -762,7 +762,13 @@ function start_project(params, now, dry_run)
         bowyer_shop = bowyer_shop and n < MOOD_SHOP_OPEN_MAX
         mood_shop = mood_shop or bowyer_shop
     end
-    if not mood_shop and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
+    -- (0.109) the ruler's lease: its own place beside the fort's, one, none in danger (ai-builder-ruler)
+    local own_place = params.ruler == true
+    if own_place then
+        local no = ruler_refusal(open)
+        if no then return no end
+    end
+    if not mood_shop and not own_place and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
         + (kind == 'were_cells' and 2 or 0) then
         return {ok = false, rejected = true,
                 error = ('already %d unfinished building projects'):format(#open)}
@@ -867,6 +873,7 @@ function start_project(params, now, dry_run)
     -- Dry run: Quickfort must agree that every tile can be designated.
     local dig = site_dig_cells(L, site.extra)
     if params.urgent == true then dig = prioritized(dig, URGENT_DIG_PRIORITY) end   -- (0.104.128)
+    if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
     local expected = count(L.tiles) + count(site.extra)
     local a, stair = site.anchor, site.stair
     local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
@@ -997,6 +1004,7 @@ end
 start_project_level = start_project
 function start_project(params, now, dry_run)
     local r = start_project_level(params, now, dry_run)
+    if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)
     local need = type(params) == 'table' and project_need(params, params.kind) or nil
     if need and not dry_run and type(r) == 'table' and r.ok and math.tointeger(r.project_id) then
         pcall(function()

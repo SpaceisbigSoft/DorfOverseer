@@ -1,0 +1,348 @@
+"""The ruler's catalogue (0.109, contract v2 with addendum v2.1): what may be chosen in this fort now.
+
+    menu(s, memory, book, cfg)         the rows, built afresh each time; a row that can't be measured is
+                                       left out, one that can't begin yet says why (blockers)
+    decrees(s, memory, cfg, actions)   the small orders; actions = the bridge's action names
+    value / values / flags / slice_    ruler_facts
+    push / decree_step / dispatched    ruler_push (what a lease, a stance or a decree sends)
+
+Everything on the menu was finished by the scripts in the run of 5 Dec, and its deadline is about
+the slowest quarter of those times (docs/ruler-catalog.md), not the middle. Left out until seen
+finished once: artifacts on display, a whole hospital (plaster), linked feeders, a second forge,
+scholars, missions, the garden, the great hall. A landmark's levels still take the fort's own
+places, so it waits too.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from ruler_facts import (MEASURES, RULER_CONFIG, failed, flags, gear, hospital_short, low_now, num,  # noqa: F401
+                         open_kinds, population, shops_coming, slice_, value, values)
+from ruler_place import own_project, side
+from ruler_push import (STANCE_BUNDLES, can_begin, decree_step, dispatched, push, stance_traits)  # noqa: F401
+
+__all__ = ["RULER_CONFIG", "ROW_KINDS", "CRAFTS", "MEASURES", "menu", "decrees", "decree_seen", "value", "values",
+           "flags", "slice_", "push", "decree_step", "dispatched", "STANCE_BUNDLES", "stance_traits", "ROOM_NAMES"]
+
+ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits")
+HALLS = ("temple", "jail", "archery", "library", "tavern", "dining", "bedrooms", "craft")
+STOPS = ["danger_long", "owner_off", "food_low", "drink_low"]
+# kind: (title, measure, deadline in days, cost (hands 1-5, stone, wood, days as a rule), params, stop signs)
+TABLE = {
+    "temple": ("A new temple", "temples", 100, (2, 20, 10, 39), {"size": ["shrine", "grand"]}, ["site_lost"]),
+    "jail": ("A jail", "jail_cells", 100, (2, 10, 5, 71), {"cells": [3, 2, 4]}, ["site_lost"]),
+    "archery": ("An archery range", "archery_ranges", 110, (2, 10, 5, 77), {"lanes": [2, 1, 3]}, ["site_lost"]),
+    "library": ("A library hall", "libraries", 160, (3, 25, 20, 92), {"bookcases": [6, 10]}, ["site_lost"]),
+    "tavern": ("A new tavern", "taverns", 200, (3, 40, 20, 117), {"tables": [8, 12, 16]}, ["site_lost", "haul_worse"]),
+    "dining": ("A large dining hall", "hall_tables", 130, (4, 60, 10, 83), {"tables": [20, 30, 40]},
+               ["site_lost", "haul_worse"]),
+    "bedrooms": ("A bedroom for everyone", "adults_roomless", 250, (4, 60, 40, 150), {}, ["site_lost", "haul_worse"]),
+    "craft": ("", "", 60, (2, 15, 5, 36), {}, ["site_lost"]),
+    "bolts": ("Bolts for the crossbows", "bolts", 170, (2, 0, 10, 84), {}, []),
+    "stores": ("A stocked hospital", "hospital_short", 500, (2, 0, 10, 85), {}, []),
+    "suits": ("Twenty more suits of armour", "body_armour", 670, (5, 0, 0, 420), {}, []),
+}
+# a craft's workshop, by its name in the bridge: its title, and what it needs to be of use
+CRAFTS = {
+    "Craftsdwarfs": ("A craft shop", None), "Jewelers": ("A jeweller's shop", "rough_gems"),
+    "Leatherworks": ("A leather works", "leather"), "Clothiers": ("A clothier's shop", "cloth"),
+    "Loom": ("A loom", "thread"), "Mechanics": ("A mechanic's shop", None), "Bowyers": ("A bowyer's shop", "wood"),
+}
+ROOM_NAMES = {"bedroom": "bedroom", "tomb": "tomb", "dining": "dining room", "office": "office"}
+
+
+def _limit(cfg, key):
+    v = num(_d(cfg).get(key))
+    return RULER_CONFIG[key] if v is None else v
+
+
+def _words(text, size) -> str:
+    return "".join(ch for ch in str(text or "") if ch.isprintable())[:size]
+
+
+def _row(kind, now_value, target, why, blockers, book, ident=None, **over) -> dict:
+    title, measure, days, cost, params, stops = TABLE[kind]
+    past = _l(_d(_d(book).get("counts")).get(kind))
+    tries, met = (num(past[0]) or 0, num(past[1]) or 0) if len(past) == 2 else (0, 0)
+    ident = ident or f"{'hall' if kind in HALLS else 'work'}:{kind}"
+    row = {"id": ident, "kind": kind, "title": title,
+           "cost": dict(zip(("labour", "stone", "wood", "days"), cost)), "blockers": [str(b)[:80] for b in blockers if b],
+           "levers": ["place:ruler", f"own:{ident}"] if kind in HALLS else [f"own:{ident}"],
+           "measure": measure, "now_value": now_value, "target": target, "deadline_days": days,
+           "stop_if": STOPS + stops, "repeat": True, "past": {"tries": tries, "met": met},
+           "why_now": _words(why, 100), "params": {k: list(v) for k, v in params.items()}}
+    row.update(over)
+    return row
+
+
+def _off(s, kind) -> bool:
+    """Switched off on the owner's Rules tab (or the switches can't be read)."""
+    try:
+        from planner_core import level_refused
+        return bool(level_refused(s, {"stores": "hospital", "craft": "workshops"}.get(kind, kind)))
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _hall_blocks(s, memory, cfg, kind, under_way) -> list:
+    from planner_core import young_fort
+    out = []
+    mine = own_project(s)
+    if mine:
+        out.append("the ruler's last building work is not finished")
+    if under_way is None:
+        out.append("the building work could not be read")
+    elif kind in under_way and kind != "bedrooms":
+        out.append(f"one is being built already ({kind})")
+    if s.get("fps_low"):
+        out.append("the game runs slowly: no new halls")
+    if (population(s) or 0) < _limit(cfg, "ruler_min_citizens") or young_fort(s, cfg):
+        out.append("the fort is too young")
+    return out
+
+
+def _temple(s, memory, cfg, n):
+    have, want = value(s, "temples", memory), min(5, 1 + n // 25)
+    if have is None or have >= want:
+        return None
+    from planner_core import unmet
+    pray = unmet(s, "PrayOrMeditate")
+    gods = []
+    if not failed(s, "needs"):
+        worship, ids = _d(s["needs"].get("worship")) or _d(s["needs"].get("deities")), _d(s["needs"].get("deity_ids"))
+        gods = [g for g, k in sorted(worship.items(), key=lambda x: (-(num(x[1]) or 0), str(x[0])))
+                if num(k) and num(ids.get(g)) is not None and g == _words(g, 60)][:4]
+    return {"now": have, "target": have + 1, "why": f"{have} temples for {n} dwarves; {pray} miss praying",
+            "params": {"size": ["shrine", "grand"], "god": ["any", *gods]}}
+
+
+def _jail(s, memory, cfg, n):
+    have = value(s, "jail_cells")
+    if have is None or have >= max(2, min(8, n // 15)):
+        return None
+    from planner_core import justice_held
+    return {"now": have, "target": have + 2, "why": f"{have} cells for {n} dwarves; without a cell the law is beatings",
+            "block": [] if justice_held(s) else ["no sheriff or captain of the guard"]}
+
+
+def _archery(s, memory, cfg, n):
+    from planner_core import is_ranged
+    have = value(s, "archery_ranges")
+    squads = None if failed(s, "military") else _l(s["military"].get("squads"))
+    if have is None or have >= 2 or squads is None:
+        return None
+    archers = sum(int(num(q.get("members")) or 0) for q in squads if isinstance(q, dict) and is_ranged(q))
+    if have and archers < 15:
+        return None
+    return {"now": have, "target": have + 1, "why": f"{archers} crossbow soldiers and {have} ranges",
+            "block": [] if archers else ["no crossbow squad"]}
+
+
+def _library(s, memory, cfg, n):
+    have = value(s, "libraries", memory)
+    if have is None or have >= (2 if n >= 100 else 1):
+        return None
+    return {"now": have, "target": have + 1,
+            "why": f"no library for {n} dwarves (the hall only: scholars and books are not promised)" if not have
+            else f"one library for {n} dwarves (the hall only)"}
+
+
+def _tavern(s, memory, cfg, n):
+    have = value(s, "taverns", memory)
+    if have is None or have >= min(4, 1 + n // 25):
+        return None
+    from planner_core import SOCIAL_NEEDS, unmet
+    return {"now": have, "target": have + 1, "why": f"{have} taverns for {n} dwarves; {unmet(s, *SOCIAL_NEEDS)} miss company"}
+
+
+def _dining(s, memory, cfg, n):
+    have = value(s, "hall_tables")
+    if have is None or have >= n * 0.6:
+        return None
+    return {"now": have, "target": have + 15, "why": f"{have} tables in the dining halls for {n} dwarves"}
+
+
+def _bedrooms(s, memory, cfg, n):
+    have = value(s, "adults_roomless")
+    if not have:
+        return None
+    from planner_comfort import bedrooms_block
+    return {"now": have, "target": 0, "why": f"{have} grown dwarves have no bedroom",
+            "block": [bedrooms_block(s, cfg)]}
+
+
+def _bolts(s, memory, cfg, n):
+    from planner_core import is_ranged
+    have, want = value(s, "bolts"), _limit(cfg, "ruler_bolts")
+    squads = [] if failed(s, "military") else _l(s["military"].get("squads"))
+    archers = sum(int(num(q.get("members")) or 0) for q in squads if isinstance(q, dict) and is_ranged(q))
+    if have is None or have >= want or not archers:
+        return None
+    return {"now": have, "target": want, "why": f"{have} bolts for {archers} crossbow soldiers"}
+
+
+def _stores(s, memory, cfg, n):
+    short = hospital_short(s)
+    if not short:
+        return None
+    return {"now": len(short), "target": 0,
+            "why": "the hospital is short of " + ", ".join(f"{k} ({h} of {w})" for k, (h, w) in sorted(short.items()))}
+
+
+def _suits(s, memory, cfg, n):
+    have, g, more = value(s, "body_armour"), gear(s), int(_limit(cfg, "ruler_suits"))
+    soldiers = num(g.get("soldiers"))
+    if have is None or not soldiers or have >= n:
+        return None
+    return {"now": have, "target": min(n, have + more), "why": f"{have} suits for {n} dwarves, {int(soldiers)} of them soldiers",
+            "title": f"{min(n, have + more) - have} more suits of armour",
+            "block": [] if g.get("forges") else ["no forge"]}
+
+
+MAKERS = {"temple": _temple, "jail": _jail, "archery": _archery, "library": _library, "tavern": _tavern,
+          "dining": _dining, "bedrooms": _bedrooms, "bolts": _bolts, "stores": _stores, "suits": _suits}
+
+
+def _craft_rows(s, memory, cfg, n, book, block) -> list:
+    """The crafts the fort has no shop for (three at most), else one more craft shop."""
+    if failed(s, "buildings", "stocks"):
+        return []
+    from planner_core import shops_max
+    out = []
+    for shop, (title, needs) in CRAFTS.items():
+        have = value(s, f"shop:{shop}")
+        if have is None or (needs and not num(s["stocks"].get(needs))):
+            continue
+        if have >= (min(3, shops_max(cfg, n)) if shop == "Craftsdwarfs" else 1):
+            continue
+        why = f"the fort has no {title.split(' ', 1)[1]}" if not have else f"{have} craft shops for {n} dwarves"
+        coming = ["one is being built already"] if shop in shops_coming(s) else []
+        out.append((have, _row("craft", have, have + 1, why, block + coming, book, f"craft:{shop}", title=title,
+                               measure=f"shop:{shop}")))
+    return [r for _, r in sorted(out, key=lambda x: x[0])][:3]
+
+
+def menu(s, memory, book, cfg) -> list[dict]:
+    """The rows for this fort now. Nothing is asked of the game; a rule failing leaves its row out."""
+    n = population(s)
+    if n is None:
+        return []
+    # (no work is begun on what its own stop sign would end at once)
+    low = [f"the fort is {w}" for code, w in (("food_low", "short of food"), ("drink_low", "short of drink"))
+           if low_now(s, cfg).get(code)]
+    under_way, rows = open_kinds(s), []
+    for kind in ROW_KINDS:
+        try:
+            if _off(s, kind):
+                continue
+            block = list(low)
+            if kind in HALLS:
+                block += _hall_blocks(s, memory, cfg, kind, under_way)
+            if kind == "craft":
+                rows += _craft_rows(s, memory, cfg, n, book, block)
+                continue
+            r = MAKERS[kind](s, memory, cfg, n)
+            if r and r["now"] != r["target"]:
+                if kind in ("bolts", "stores", "suits") and not can_begin(
+                        kind, s, memory, {"kind": kind, "target": r["target"]}, cfg):
+                    r["block"] = [*r.get("block", []), "nothing to make it of now"]
+                over = {k: r[k] for k in ("params", "title") if k in r}
+                rows.append(_row(kind, r["now"], r["target"], r["why"], block + r.get("block", []), book, **over))
+        except Exception:  # noqa: BLE001  (an odd report value: no such row this time)
+            continue
+    return rows
+
+
+# --- the small decrees --------------------------------------------------------------------
+
+def _notable(s) -> list:
+    """[(unit id, name)] of the dwarves worth an honour: the office holders, then the unhappy without a room."""
+    out = [(x.get("unit_id"), x.get("name")) for x in _l(s.get("nobles")) if isinstance(x, dict)]
+    if not failed(s, "needs"):
+        out += [(x.get("id"), x.get("name")) for x in _l(s["needs"].get("stressed")) if isinstance(x, dict)]
+    seen, good = set(), []
+    for uid, name in out:
+        if type(uid) is int and isinstance(name, str) and name and uid not in seen:
+            seen.add(uid)
+            good.append((uid, name))
+    return good
+
+
+def _rooms(s, memory, cfg) -> list:
+    if failed(s, "noble_rooms"):
+        return []
+    free, wanted = _d(s["noble_rooms"].get("free")), {}
+    for x in _l(s["noble_rooms"].get("nobles")):
+        for k in _l(_d(x).get("needs")):
+            wanted[k] = wanted.get(k, 0) + 1
+    spare = {k: (num(free.get(k)) or 0) - wanted.get(k, 0) for k in ("tomb", "dining", "bedroom")}
+    spare["tomb"] -= _limit(cfg, "ruler_room_keep_tombs") + (0 if failed(s, "dead") else num(s["dead"].get("unburied")) or 0)
+    homeless = {x.get("id") for x in _l(_d(s.get("needs")).get("stressed")) if isinstance(x, dict) and x.get("bedroom") is False}
+    given = _d(side(memory).get("given"))
+    rows = []
+    for uid, name in _notable(s):
+        had = _l(given.get(str(uid)))
+        kinds = [k for k in ("bedroom", "tomb", "dining") if spare[k] > 0 and k not in had
+                 and (k != "bedroom" or uid in homeless)]
+        if kinds:
+            rows.append({"id": f"room:{uid}", "kind": "room", "title": _words(f"A room of their own for {name}", 80),
+                         "params": kinds})
+    return rows[:2]
+
+
+def _slab(s) -> list:
+    if failed(s, "dead", "supplies", "buildings"):
+        return []
+    from planner_core import _has_shop
+    ready, wanted = num(s["supplies"].get("memorial_slabs")) or 0, num(s["dead"].get("memorials_wanted")) or 0
+    if ready > 0:
+        return [{"id": "slab:raise", "kind": "slab", "title": f"Put up the {int(ready)} memorial slabs that lie ready",
+                 "params": list(range(1, int(min(ready, 3)) + 1))}]
+    if wanted > 0 and not num(s["dead"].get("memorial_orders")) and _has_shop(s["buildings"], "Masons"):
+        return [{"id": "slab:engrave", "kind": "slab", "title": f"A memorial slab for the dead without a grave ({int(wanted)})",
+                 "params": list(range(1, int(min(wanted, 3)) + 1))}]
+    return []
+
+
+HALL_WORDS = {"INN_TAVERN": "tavern", "TEMPLE": "temple", "LIBRARY": "library", "HOSPITAL": "hospital",
+              "GUILDHALL": "guildhall"}
+
+
+def _names(s, memory, actions) -> list:
+    """Naming a hall or a squad: only when the bridge has the action. Each once."""
+    given, rows = _d(side(memory).get("given")), []
+    if "name_hall" in actions and not failed(s, "locations"):
+        halls = [x for x in _l(s["locations"].get("list")) if isinstance(x, dict) and type(x.get("id")) is int
+                 and x.get("type") in HALL_WORDS and f"hall:{x['id']}" not in given and not x.get("over_dining")]
+        rows += [{"id": f"name_hall:{x['id']}", "kind": "name_hall", "params": "name",
+                  "title": _words(f"Name the {HALL_WORDS[x['type']]}" + (f" now called {x['name']}" if isinstance(
+                      x.get("name"), str) and x["name"] else ""), 80)} for x in halls[-2:]]
+    if "name_squad" in actions and not failed(s, "military"):
+        squads = [q for q in _l(s["military"].get("squads")) if isinstance(q, dict) and type(q.get("id")) is int
+                  and (num(q.get("members")) or 0) > 0 and f"squad:{q['id']}" not in given]
+        rows += [{"id": f"name_squad:{q['id']}", "kind": "name_squad", "params": "name",
+                  "title": _words(f"Name {q.get('name') or 'a squad'} ({int(num(q['members']))} soldiers)", 80)}
+                 for q in squads[:2]]
+    return rows
+
+
+def decrees(s, memory, cfg, actions=()) -> list[dict]:
+    """The small orders open now (contract: DecreeRow), six at most."""
+    out = []
+    for make in (lambda: _slab(s), lambda: _rooms(s, memory, cfg), lambda: _names(s, memory, set(actions or ()))):
+        try:
+            out += make()
+        except Exception:  # noqa: BLE001  (an odd report value: none of these)
+            continue
+    return out[:6]
+
+
+def decree_seen(s, decree) -> bool | None:
+    """Does the report show a decree carried out? None: it can't tell (the bridge's yes is all there is)."""
+    ident, what = str(_d(decree).get("id")), _d(decree).get("what")
+    kind, _, key = ident.partition(":")
+    where = {"name_hall": ("locations", "list"), "name_squad": ("military", "squads")}.get(kind)
+    if where is None or failed(s, where[0]):
+        return None
+    row = next((x for x in _l(s[where[0]].get(where[1])) if isinstance(x, dict) and str(x.get("id")) == key), None)
+    return None if row is None or not isinstance(row.get("name"), str) else str(what) in row["name"]
