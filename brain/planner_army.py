@@ -29,7 +29,7 @@ wherever they were. Here:
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import (AGENDA_THEMES, GEAR_WEAPONS, Proposal, all_clear, can_fight, is_ranged, player_rules, queued,
+from planner_core import (AGENDA_THEMES, GEAR_WEAPONS, Proposal, all_clear, can_send, is_ranged, player_rules, queued,
                           reachable_threats, _has_shop)
 from planner_shelter import plan_ready, squad_station_spot   # (0.105.45) the squads between the threat and the shelter
 
@@ -315,7 +315,7 @@ def hiding(s: dict, memory, cfg: dict) -> tuple[bool, list]:
     if uf.get("mode") == "fight":
         return False, list(uf.get("ids") or [])
     squads = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)]
-    able = [q for q in squads if can_fight(q, cfg)]
+    able = [q for q in squads if can_send(s, q, cfg, reach)]
     policy = rules_["attack_policy"]
     if policy == "all":
         # (0.105.48, K16) a fight called off for its losses is off under `all`
@@ -371,7 +371,7 @@ def hold_words(s: dict, memory, cfg: dict) -> str:
             great = [i for i in great if i in ins]
         if not great:
             return ""
-        able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_fight(q, cfg)]
+        able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_send(s, q, cfg, reach)]
         info: dict = {}
         fight = fight_judged(s, memory, cfg, [threats[i] for i in great], able, info=info)[0]
         return "" if fight else too_strong_words(info)

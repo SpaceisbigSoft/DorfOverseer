@@ -42,6 +42,14 @@ def _():
     assert not PC.can_fight(old, CFG)                   # (0.106's: `weapons` left out when none is held)
 
 
+@test("an enemy outdoors: the squad short of weapons on it is still called, to gather and arm inside (the muster); inside not")
+def _():
+    s = {"others_on_map": {"threats": [{"id": 9, "name": "Goblin", "invader": True, "layer": "surface"}]}, "muster": {"outside": [9]}}
+    assert PC.can_send(s, squad(0), CFG, [9]) and not PC.can_send(s, squad(0, given=0), CFG, [9])
+    assert not PC.can_send(dict(s, muster={"outside": []}), squad(0), CFG, [9])
+    assert not PC.can_send(s, squad(0), dict(CFG, muster_on=False), [9])
+
+
 @test("two thresholds: out already, or on the gate's guard, one weapon keeps it a squad; at the choke or in the shelter not")
 def _():
     out = {"ai_orders": 1, "orders": 1}

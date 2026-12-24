@@ -133,7 +133,7 @@ def _wild_free_squads(s: dict, cfg: dict, ids: set) -> list:
     player's orders, not out at something else."""
     out = []
     for q in _l(_d(s.get("military")).get("squads")):
-        if not isinstance(q, dict) or not can_fight(q, cfg):
+        if not isinstance(q, dict) or not can_send(s, q, cfg, ids):
             continue
         if int(q.get("orders") or 0) > int(q.get("ai_orders") or 0):
             continue
@@ -427,6 +427,21 @@ def can_fight(q: dict, cfg: dict, given: bool = False) -> bool:
         return True
     out = q.get("ai_orders") and (q.get("guarding") or (q.get("kill_ids") and not q.get("sheltering")))
     return held >= (1 if out else min(need, members))
+
+
+def can_send(s: dict, q: dict, cfg: dict, ids) -> bool:
+    """(0.109 canfight) can_fight, or for enemies all seen outdoors a squad short of weapons on it: the
+    muster turns its order into a post at one spot inside, where it picks up what it was given, and lets
+    only the armed out (planner_muster.may_go). Staggered training leaves most weapons in the bins: C,
+    25 Opal, a squad of ten held two."""
+    if can_fight(q, cfg):
+        return True
+    ids = [i for i in ids or () if i is not None]
+    if not ids or not can_fight(q, cfg, given=True):
+        return False
+    from planner_holdfast import _inside_ids
+    from planner_muster import _outdoor, _rows, conf
+    return bool(conf(cfg, "muster_on")) and _outdoor(s, ids, _rows(s), _inside_ids(s)) and not set(ids) <= thief_ids(s)
 
 
 def can_post(q: dict, cfg: dict) -> bool:
