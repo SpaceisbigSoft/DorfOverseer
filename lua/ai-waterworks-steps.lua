@@ -273,6 +273,8 @@ function step(kind, opts)
             -- a floodgate stands there again: built, linked and opened as before
             wk.why, wk.opened_once, wk.open_from, wk.opened_at, wk.relinks = nil, nil, nil, nil, nil
             wk.rise_at, wk.test_from = nil, nil
+            -- (0.109 u3) a new gate has its own proof to give
+            if p.style == 'hall' then wk.gate_proven, wk.gate_seen_open, wk.proof_from, wk.proof_pull, wk.proof_seen = nil, nil, nil, nil, nil end
             return advance('building')
         end
         if g.built and not g.closed then shut_now(g) end
@@ -305,8 +307,11 @@ function step(kind, opts)
         local g = gate_of(p)
         local opened = false
         if wk.shut_open and g and g.built and g.closed and wk.lever_id
-                and (wk.stage == 'filling' or wk.stage == 'done') then
-            pull(wk.lever_id, false)
+                and (wk.stage == 'filling' or wk.stage == 'done')
+                and (p.style ~= 'hall' or wk.breached_at) then          -- (0.109 u3) before the breach the proof opens it itself
+            local w8 = p.style == 'hall' and forge_open(p, wk)
+            if w8 then return wait('the gate waits: ' .. w8) end
+            if p.style ~= 'hall' then pull(wk.lever_id, false) end
             opened = true
             if wk.stage == 'filling' then wk.opened_at = now() end
         end
@@ -461,6 +466,9 @@ function step(kind, opts)
             shut_now(g)
             return hold(('liquid got out at x%d y%d, elevation %d: the floodgate was shut'):format(lk.x, lk.y, ez(lk.z)))
         end
+        if p.style == 'hall' and not wk.breached_at and dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
+            return stalled(g, 'the breach was dug before its time (not by the work)')
+        end
         -- (0.109 u3) the hall's gate proven before anything can flow: opened by its lever, seen open, shut by it, seen shut
         if p.style == 'hall' and not wk.gate_proven and not wk.breached_at then
             if dry then return {ok = true, dry_run = true, stage = 'filling', proving = true} end
@@ -526,11 +534,19 @@ function step(kind, opts)
             designate({{x = p.plug.x, y = p.plug.y, text = p.plug.text}}, p.plug.z, 'dig')
             dig_now(p.plug.x, p.plug.y, p.plug.z)
             if not dug(T(p.plug.x, p.plug.y, p.plug.z), p.plug.text) then
+                if p.style == 'hall' then       -- (0.109 u3) never left for a miner, who would stand on the magma's side
+                    undesignate({p.plug})
+                    cancel_dig_jobs({p.plug})
+                    wk.breach_tries = (wk.breach_tries or 0) + 1
+                    if wk.breach_tries >= 3 then return hold('DFHack did not dig the breach in 3 tries') end
+                    save()
+                end
                 return wait('the plug is being dug (DFHack dig-now did not dig it)')
             end
             if p.style == 'hall' then
                 wake_flow(p.plug.x, p.plug.y, p.plug.z)
                 wk.breached_at = now()
+                wk.opened_at, wk.opened_once, wk.open_from = nil, nil, nil
                 save()
                 return {ok = true, stage = 'filling', plug_dug = true, watching = true}
             end
@@ -548,8 +564,6 @@ function step(kind, opts)
             if at_gate < FORGE_WANT or now() - (wk.breached_at or now()) < DAY then
                 return wait(('the shut gate is watched: %d/7 at the breach, nothing past it'):format(at_gate))
             end
-            local w8 = forge_someone(p)
-            if w8 then return wait('the gate waits: ' .. w8) end
         end
         if g.closed and not wk.opened_once then
             -- (0.105.33) not waited on for ever: held when nobody opened it
@@ -558,6 +572,13 @@ function step(kind, opts)
                 return hold(('the floodgate was not opened in %d days: can a dwarf reach its lever?'):format(FILL_STALL_DAYS))
             end
             -- (0.105.36) no pull yet (a floodgate placed again after it was gone): one now
+            if p.style == 'hall' and not dry and (not wk.opened_at or now() - wk.opened_at > 2 * DAY) then
+                local w8 = forge_open(p, wk)
+                if w8 then save() return wait('the gate waits: ' .. w8) end
+                wk.opened_at = now()
+                save()
+                return wait('the gate is opened')
+            end
             if (not wk.opened_at or now() - wk.opened_at > 2 * DAY) and not dry then pull(wk.lever_id, false) wk.opened_at = now() save() end
             return wait('a dwarf is on the way to open the floodgate')
         end
@@ -692,14 +713,22 @@ function step(kind, opts)
                 if not (b and b.built) then left = left + 1 end
                 if not b and not dry and not place_magma_shop(f.x, f.y, f.z, f.shop) then failed = failed or f.shop end
             end
-            if failed then return {ok = false, error = 'the game would not place the ' .. failed} end
-            local lk = forge_leak(p, wk)
+            local lk = leak(p) or forge_leak(p, wk)
             if lk then
                 shut_now(gate_of(p))
                 return hold(('liquid got out at x%d y%d, elevation %d: the floodgate was shut'):format(lk.x, lk.y, ez(lk.z)))
             end
+            if failed then
+                if not wk.place_from then wk.place_from = now() save() end
+                if now() - wk.place_from > PLUG_BLOCK_DAYS * DAY then
+                    return stalled(gate_of(p), ('the game would not place the %s in %d days'):format(failed, PLUG_BLOCK_DAYS))
+                end
+                return {ok = false, error = 'the game would not place the ' .. failed}
+            end
+            wk.place_from = nil
             if left > 0 then return wait(('%d of %d magma workshops are being built'):format(left, #p.finish)) end
             if dry then return {ok = true, dry_run = true, stage = 'done'} end
+            wk.done_shut = now()
             shut_now(gate_of(p))        -- a magma shop uses no magma up: the full basin is kept behind a shut gate
             return advance('done', {shops = #p.finish})
         end
@@ -718,13 +747,29 @@ function step(kind, opts)
     if wk.stage == 'done' then
         local lk = leak(p)
         local g = gate_of(p)
-        if p.style == 'hall' and g and g.built and g.closed and not wk.shut then
+        if p.style == 'hall' and g and g.built and not wk.shut then
+            lk = lk or forge_leak(p, wk)
+            if lk and not dry then              -- (a basin dug into: never filled again)
+                return stalled(g, ('liquid got out at x%d y%d, elevation %d: its gate stays shut'):format(lk.x, lk.y, ez(lk.z)))
+            end
+            -- (a gate takes a moment to move: not pulled again within a day)
+            if not g.closed and not dry and now() - (wk.done_shut or -DAY) >= DAY then
+                wk.done_shut = now()
+                shut_now(g)
+                save()
+                return {ok = true, stage = 'done', gate_shut = true}
+            end
             -- kept shut; opened again only when a hole has run low (a breach of the basin would show as a leak)
             for _, c in ipairs(p.holes) do
                 if depth_at(c) < FORGE_WANT then
                     if dry then return {ok = true, dry_run = true, stage = 'filling'} end
+                    if (wk.refills or 0) >= 3 then
+                        return hold('the basin ran low a fourth time (the shops use no magma up): it loses it somewhere')
+                    end
+                    local w8 = forge_open(p, wk)
+                    if w8 then return wait('the refill waits: ' .. w8) end
+                    wk.refills = (wk.refills or 0) + 1
                     wk.opened_once, wk.opened_at, wk.open_from, wk.best, wk.rise_at, wk.test_from = nil, now(), now(), nil, nil, nil
-                    pull(wk.lever_id, false)
                     return advance('filling', {refill = true})
                 end
             end

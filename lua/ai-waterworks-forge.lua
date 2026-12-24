@@ -21,6 +21,9 @@ PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-forge'] = '0.1
 local OPEN, key, N4, N8, wet_beside, item_magma_safe = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8, WATERWORKS_PART_LOCALS.wet_beside, WATERWORKS_PART_LOCALS.item_magma_safe
 local ROCK = {STONE = true, MINERAL = true, SOIL = true, LAVA_STONE = true}
 
+-- over a dug tile these leave no roof
+local ROOFLESS = {EMPTY = true, RAMP_TOP = true, STAIR_DOWN = true, STAIR_UPDOWN = true}
+
 FORGE_SHOPS = {MagmaForge = true, MagmaSmelter = true, MagmaGlassFurnace = true, MagmaKiln = true}
 FORGE_FEED_MAX = 80        -- tiles of channel from the basin to the gate at most
 FORGE_ACCESS_MAX = 80      -- tiles of tunnel from the hall to the fort at most
@@ -240,7 +243,7 @@ local function forge_at(m, src_kind, opts, mid, deadline)
         for _, c in ipairs(h.floor) do
             if not stone(c.x, c.y, H) or not wall(c.x, c.y, L) then return false end
             local up = M(c.x, c.y, H + 1)
-            if not up or up.liquid or up.aquifer then return false end
+            if not up or up.liquid or up.aquifer or ROOFLESS[up.shape] then return false end
         end
         for _, c in ipairs(h.floor) do
             for _, d in ipairs(N8) do
@@ -278,9 +281,23 @@ local function forge_at(m, src_kind, opts, mid, deadline)
     local function fort_floor(x, y, z)
         local t = M(x, y, z)
         return t ~= nil and OPEN[t.shape] == true and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' and not t.outside
-            and not t.liquid and not t.hidden and groups[walk_group(x, y, z)] == true
+            and not t.liquid and not t.hidden and not t.feature and groups[walk_group(x, y, z)] == true
     end
-    local function dry_rock(x, y, z) return stone(x, y, z) and wet_beside(x, y, z) == nil end
+    -- the way in's tile: rock with a roof, no water beside it, opening on nothing but the fort's own floor (never a
+    -- cavern or the open: that way in would have no gate), and on the channel's level and the one under it clear of
+    -- the channel (`hot`: its tiles and the 8 round each)
+    local hot = {}
+    local function dry_rock(x, y, z)
+        if not stone(x, y, z) or wet_beside(x, y, z) ~= nil then return false end
+        if (z == L or z == L - 1) and hot[x .. ',' .. y] then return false end
+        local up = M(x, y, z + 1)
+        if not up or ROOFLESS[up.shape] then return false end
+        for _, d in ipairs(N8) do
+            local n = M(x + d[1], y + d[2], z)
+            if not n or OPEN[n.shape] and not fort_floor(x + d[1], y + d[2], z) then return false end
+        end
+        return true
+    end
     -- the tunnel from the hall's side (or a stair's end) to the fort's floor on level z, listed from the fort inward
     local function tunnel(starts, z, on)
         local r, late = route(starts, function(x, y) return not (on and on[x .. ',' .. y]) and dry_rock(x, y, z) end,
@@ -294,8 +311,15 @@ local function forge_at(m, src_kind, opts, mid, deadline)
         for i = #r.path, 1, -1 do table.insert(out, {x = r.path[i].x, y = r.path[i].y, z = z, text = 'd'}) end
         return out
     end
-    local shaft = {}            -- a stair's column already walked: dry rock all the way, or not
-    local function access(h)
+    local function access(h, feed)
+        local shaft = {}        -- a stair's column already walked: dry rock all the way, or not
+        hot = {}
+        for _, list in ipairs({h.basin, feed.path, {feed.found.gate, feed.found.breach}}) do
+            for _, c in ipairs(list) do
+                hot[c.x .. ',' .. c.y] = true
+                for _, d in ipairs(N8) do hot[(c.x + d[1]) .. ',' .. (c.y + d[2])] = true end
+            end
+        end
         local out, late = tunnel(h.floor, H, h.on)
         if out or late then return out, late end
         -- no fort floor on this level: a stair beside the hall, up or down to a level the citizens stand on
@@ -358,13 +382,13 @@ local function forge_at(m, src_kind, opts, mid, deadline)
                             local feed, late = route(h.basin, function(x, y) return not h.under[x .. ',' .. y] and chan(x, y, h) end,
                                                      function(x, y) return breach(x, y, h) end, m, FORGE_FEED_MAX, deadline)
                             local way
-                            if feed then way, late = access(h) end
+                            if feed then way, late = access(h, feed) end
                             if late then return nil, 'the search for a magma hall ran out of time: tried again later', true end
                             if not feed then why = 'no way for a channel through dry rock to the magma'
                             elseif not way then why = 'no dry way through rock from the hall to the fort'
                             else return {hall = h, feed = feed.path, gate = feed.found.gate, breach = feed.found.breach,
                                          access = way, form = name, take = take, L = L, deep = deep} end
-                            break       -- (this spot's other turns meet the same rock)
+                            break       -- (a channel may run on under the hall: from any turn it reaches the same rock)
                         end
                     end
                 end
@@ -656,7 +680,9 @@ end
 
 -- the game told that a liquid may move here again (a tile dug by DFHack beside magma that lies still)
 function wake_flow(x, y, z)
-    pcall(function() dfhack.maps.enableBlockUpdates(dfhack.maps.getTileBlock(x, y, z), true, true) end)
+    for dx = -1, 1 do for dy = -1, 1 do         -- (the magma beside it may lie in the next block)
+        pcall(function() dfhack.maps.enableBlockUpdates(dfhack.maps.getTileBlock(x + dx, y + dy, z), true, true) end)
+    end end
 end
 
 -- the tiles to dig that are neither dug nor designated: the game takes a designation off warm stone as it is found
@@ -679,14 +705,29 @@ function forge_breach_wait(p, wk)
     return forge_someone(p)
 end
 
+-- everyone alive on the map, not the citizens alone: {{x, y, z}}, or nil (not known)
+function everyone()
+    local ok, out = pcall(function()
+        local l = {}
+        for _, u in ipairs(df.global.world.units.active) do
+            if not dfhack.units.isDead(u) then
+                local x, y, z = dfhack.units.getPosition(u)
+                if x then table.insert(l, {x = x, y = y, z = z}) end
+            end
+        end
+        return l
+    end)
+    return ok and out or nil
+end
+
 function forge_someone(p)
     local wet = {}
     for _, c in ipairs(p.wet) do wet[key(c.x, c.y, c.z)] = true end
     for _, h in ipairs(p.holes) do wet[key(h.x, h.y, h.z + 1)] = true end
-    local ok, cs = pcall(citizens)
-    if not ok or type(cs) ~= 'table' then return 'the citizens could not be read' end
+    local cs = everyone()
+    if type(cs) ~= 'table' then return 'who stands where could not be read' end
     for _, c in ipairs(cs) do
-        if wet[key(c.x, c.y, c.z)] then return ('a citizen is in the channel at x%d y%d'):format(c.x, c.y) end
+        if wet[key(c.x, c.y, c.z)] then return ('someone is in the channel at x%d y%d'):format(c.x, c.y) end
     end
     return nil
 end
@@ -707,5 +748,15 @@ function forge_leak(p, wk)
             end
         end
     end
+    return nil
+end
+
+-- The gate opened on magma: at once (no dwarf's walk to the lever between the look and the opening), with nobody in
+-- the channel or on its holes. nil, or why it waits.
+function forge_open(p, wk)
+    local who = forge_someone(p)
+    if who then return who end
+    cancel_pulls(wk.lever_id)
+    if not pull(wk.lever_id, true) then return 'its lever could not be pulled' end
     return nil
 end

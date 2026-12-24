@@ -334,15 +334,18 @@ env.pull = function(id, instant) W.pulls[#W.pulls + 1] = instant == true; if W.s
 env.cancel_pulls = function() end
 env.set_name, env.lock_hatch, env.log_line = function() end, function() end, function() end
 env.dig_guard_why = function() return nil end
-env.dig_now = function(x, y, z) W.breach_closed = true
+env.undesignate = function(l) W.undug = #l end
+env.cancel_dig_jobs = function() end
+env.dig_now = function(x, y, z) if W.no_dig then return end; W.breach_closed = true
   for _, b in pairs(W.b) do if b.closed == false then W.breach_closed = false end end
   over(x, y, z, {shape = 'FLOOR', liquid = true, magma = true, depth = 7}) end
+env.everyone = function() return W.units or env.citizens() end
 env.wake_flow = function() W.woken = true end
 env.magma_parts = function() return {floodgates = 1, hatches = 0, mechanisms = 3} end
 env.building_magma_safe = function() return true end
 env.gate_mechanisms_safe = function() return W.mech end
 env.magma_filter = function() return nil end
-env.place_magma_shop = function(x, y, z, shop) W.n = W.n + 1
+env.place_magma_shop = function(x, y, z, shop) if W.no_place then return false end; W.n = W.n + 1
   W.b[k(x, y, z, shop == 'MagmaForge' and 'Workshop' or 'Furnace')] = {id = W.n, built = false}
   W.shops = (W.shops or '') .. shop .. ' '; return true end
 return W
@@ -465,7 +468,10 @@ def _():
     g.W.mech = True
     c = g.wk.plan.wet[1]
     g.env.citizens = lambda: lay(g.d, [{"x": c.x, "y": c.y, "z": c.z}])
-    assert "citizen" in g.step().error and not g.breached(0)
+    assert "someone is in the channel" in g.step().error and not g.breached(0)
+    g.env.citizens = lambda: lay(g.d, [])
+    g.W.units = lay(g.d, [{"x": c.x, "y": c.y, "z": c.z}])                 # a merchant or a beast, no citizen
+    assert "someone" in g.step().error and not g.breached(0)
 
 
 @test("magma past the shut gate, or up through a hole: the gate shut, the work held; the emergency stop shuts at once")
@@ -506,6 +512,233 @@ def _():
     assert len(g.W.digs) == 1 and g.env.report().works["magma:MagmaForge"].dig_again == 0
 
 
+# --- the review of 23 Dec ------------------------------------------------------------------------------
+
+class Under(Deep):
+    """Deep, the fort lower than the magma's hall (the stair goes down past the channel's level); `cave`: an open
+    cavern floor on the fort's level, not flagged where the rock begins."""
+
+    def __init__(self, cave=False):
+        super().__init__()
+        self.cave = cave
+        self.citizens = [(20, 20, 5), (21, 20, 5)]
+
+    def get(self, x, y, z):
+        t = super().get(x, y, z)
+        if t is None:
+            return None
+        fort = z == 5 and 15 <= x <= 25 and 15 <= y <= 25
+        cave = self.cave and z == 11 and 4 <= y <= 38 and x in (22, 23, 24)
+        shape = "EMPTY" if t["magma"] else "FLOOR" if fort or cave else "WALL"
+        t.update(shape=shape, feature=cave, feature_global=cave, hidden=not (fort or cave))
+        return t
+
+
+MAG = {"kind": "magma", "magma": "pipe", "nearest": {"x": 41, "y": 20, "z": 10, "d": 60}}
+
+
+@test("a stair down past the channel keeps a tile of rock from it (it was dug beside the basin, and the work held)")
+def _():
+    class Tight(Under):                     # one column alone lets a stair down: beside the first hall's basin
+        def __init__(self):
+            super().__init__()
+            self.citizens = [(20, 26, 5), (21, 26, 5)]
+
+        def get(self, x, y, z):
+            t = super().get(x, y, z)
+            if t and z == 5 and 26 <= y <= 27 and 15 <= x <= 25:
+                t.update(shape="FLOOR", hidden=False)
+            if t and z == 8 and (x, y) != (20, 29):
+                t.update(material="CONSTRUCTION")
+            return t
+    n = 0
+    for forms, site, shops in ((["row"], Under(), ALL), (["facing"], Under(), ALL), (["court"], Under(), ALL),
+                               (["row"], Tight(), ALL[:1])):
+        d, env = works(site, (MAG,))
+        r = plain(env.step("magma", lay(d, {"dry_run": True, "forge": {"shops": shops, "forms": forms}})))
+        assert r["ok"], r
+        p = r["plan"]
+        wet = {(c["x"], c["y"]) for c in p["wet"]}
+        way = [c for c in p["dig"] if c["z"] in (p["gate"]["z"], p["gate"]["z"] - 1) and (c["x"], c["y"], c["z"]) not in {(w["x"], w["y"], w["z"]) for w in p["wet"]}]
+        n += len(way)
+        assert not [c for c in way if any((c["x"] + dx, c["y"] + dy) in wet for dx in (-1, 0, 1) for dy in (-1, 0, 1))], (forms, way, sorted(wet)[:6], p["gate"])
+    assert n
+
+
+@test("the way in opens on the fort's floor alone: never beside a cavern's floor, never under an open roof")
+def _():
+    site = Under(cave=True)
+    d, env = works(site, (MAG,))
+    r = plain(env.step("magma", lay(d, {"dry_run": True, "forge": {"shops": ALL[:1]}})))
+    assert r["ok"], r
+    for c in r["plan"]["dig"]:
+        if c["z"] >= 11 or c["z"] < 9:
+            near = [site.get(c["x"] + dx, c["y"] + dy, c["z"]) for dx, dy in S.SIDE8]
+            assert not [t for t in near if t["shape"] == "FLOOR" and t["feature_global"]], c
+
+    class Holed(Deep):                      # a shaft of open air over the ground between the fort and the sea
+        def get(self, x, y, z):
+            t = super().get(x, y, z)
+            if t and z == 12 and x > 5:
+                t.update(shape="EMPTY")
+            return t
+    d, env = works(Holed(), (dict(MAG, magma="sea"),))
+    assert not env.step("magma", lay(d, {"dry_run": True, "forge": {"shops": ALL[:1]}})).ok
+
+
+def watched(g):
+    """The hall breached, magma at its shut gate, the day's watch over."""
+    while not g.breached(0):
+        g.step()
+    g.magma(7, past=False)
+    g.W.tick += 1300
+
+
+def finished():
+    g = Game()
+    g.to_filling()
+    watched(g)
+    g.step()
+    g.magma(5)
+    for _i in range(5):
+        g.step()
+        g.build()
+    assert g.wk.stage == "done", g.wk.stage
+    return g
+
+
+def gate(g):
+    return [b.closed for b in g.W.b.values() if b.closed is not None][0]
+
+
+@test("a breach DFHack did not dig is no miner's job: its order is taken back; held after three tries")
+def _():
+    g = Game()
+    g.to_filling()
+    g.W.no_dig = True
+    for _i in range(12):
+        if g.step().stage == "held":
+            break
+    assert g.wk.stage == "held" and g.W.undug == 1 and gate(g), g.wk.stage
+    g = Game()
+    g.to_filling()
+    p = g.wk.plan.plug
+    g.over(p.x, p.y, p.z, {"shape": "FLOOR"})
+    assert g.step().stage == "held" and "before its time" in g.wk.why
+
+
+@test("the opening is at once, with nobody of any kind in the channel; not pulled again while the gate moves")
+def _():
+    g = Game()
+    g.to_filling()
+    watched(g)
+    c = g.wk.plan.wet[1]
+    g.W.units = lay(g.d, [{"x": c.x, "y": c.y, "z": c.z}])
+    assert "someone" in g.step().error and gate(g)
+    g.W.units, g.W.stuck, n = None, True, len(g.W.pulls)
+    g.step()
+    assert len(g.W.pulls) == n + 1 and g.W.pulls[n + 1], "an instant pull"
+    g.step()
+    assert len(g.W.pulls) == n + 1
+
+
+@test("an emergency stop during the proof does not cost the breach its watch")
+def _():
+    g = Game()
+    g.to_filling()
+    g.step()
+    assert not gate(g)
+    g.step(shut=True, why="dwarves in deep water")
+    g.W.tick += 4 * 1200
+    g.step(reopen=True)
+    while not g.breached(0):
+        g.step()
+        g.W.tick += 1
+    g.magma(7, past=False)
+    assert "watched" in str(g.step().error) and gate(g), "a day behind the shut gate all the same"
+
+
+@test("a gate built anew after it was destroyed is proven anew")
+def _():
+    g = Game()
+    g.to_filling()
+    c = g.wk.plan.wet[1]
+    g.W.units = lay(g.d, [{"x": c.x, "y": c.y, "z": c.z}])         # (someone in the channel: the breach waits)
+    while not g.wk.gate_proven:
+        g.step()
+    assert not g.breached(0)
+    for k in [k for k in g.W.b if k.endswith("Floodgate")]:
+        g.W.b[k] = None
+    assert g.step().stage == "held"
+    g.step(recheck=True)
+    g.step(recheck=True)
+    assert g.wk.stage == "building" and not g.wk.gate_proven and not g.wk.gate_seen_open
+
+
+@test("a done hall: a basin dug into is held, not filled again; a gate found open is shut; three refills at most")
+def _():
+    g = finished()
+    c = g.wk.plan.wet[1]
+    dug = {(w.x, w.y, w.z) for w in g.wk.plan.wet.values()}
+    out = next((c.x + dx, c.y + dy, c.z) for dx, dy in S.SIDE8 if (c.x + dx, c.y + dy, c.z) not in dug)
+    g.magma(2)
+    g.over(*out, {"shape": "FLOOR", "liquid": True, "magma": True, "depth": 2})
+    assert g.step().stage == "held" and gate(g)
+
+    g = finished()
+    for k, b in g.W.b.items():
+        if b.closed is not None:
+            b.closed = False
+    g.W.tick += 2 * 1200
+    g.step()
+    assert gate(g) and g.wk.stage == "done"
+
+    g = finished()
+    for i in range(4):
+        g.W.tick += 3 * 1200
+        g.magma(2)
+        r = g.step()
+        if i < 3:
+            assert r.stage == "filling" and not gate(g), (i, r.stage)
+            g.magma(5)
+            g.step()
+            g.step()
+            assert g.wk.stage == "done", g.wk.stage
+    assert g.wk.stage == "held" and gate(g)
+
+
+@test("shops the game will not place: two weeks, then the gate shut and the work held")
+def _():
+    g = Game()
+    g.to_filling()
+    watched(g)
+    g.step()
+    g.magma(5)
+    g.W.no_place = True
+    g.step()
+    assert "would not place" in g.step().error and g.wk.stage == "finishing"
+    g.W.tick += 15 * 1200
+    assert g.step().stage == "held" and gate(g)
+
+
+@test("the dry-run tool: a natural floor he let magma over stays a floor in the survey")
+def _():
+    from magma_dry import laid
+    assert laid({"liquid": False, "depth": 0}, 43, 15, 219) == (43, 0) and laid({"shape": "WALL", "liquid": False}, 43, 15, 219) == (219, 0)
+
+
+@test("a mechanism for the gate is looked for among all the free ones; the magma beside the breach is woken too")
+def _():
+    from lua_modules_util import module_src
+    link = module_src("ai-gates.lua")
+    assert "free_mechanisms(target_ok and #df.global.world.items.other.TRAPPARTS or 2" in link.replace("\\", "")
+    d, env = works(volcano())
+    d.lua.execute("local e = ...; e.B = {}; dfhack.maps = {getTileBlock = function(x, y, z) return x // 16 .. ',' .. y // 16 end, "
+                  "enableBlockUpdates = function(b) e.B[b] = true end}", env)
+    env.wake_flow(16, 31, 5)
+    assert sorted(env.B.keys()) == ["0,1", "0,2", "1,1", "1,2"]
+
+
 # --- the brain --------------------------------------------------------------------------------------------------
 
 def brain(**cfg):
@@ -536,6 +769,21 @@ def _():
     from types import SimpleNamespace
     firsts = {mf.wants(big, SimpleNamespace(culture={"seed": f"fort{i}"}), C, "MagmaForge")["forms"][0] for i in range(12)}
     assert firsts == {"row", "facing", "court"}, firsts
+
+
+@test("the brain: a hall being dug holds up no farm water; it holds up a second hall")
+def _():
+    from types import SimpleNamespace
+    import planner_water as pw
+    from planner_core import PLANNER_CONFIG
+    from test_waterworks import state
+    row = {"kind": "magma", "stage": "digging", "dig_left": 90, "shop": "MagmaForge", "style": "hall"}
+    s = state(waterworks={"works": {"magma:MagmaForge": row}, "refused": {}}, water={"bodies": [], "waters": [dict(BODY)], "magma": {"tiles": 9}},
+              buildings={"workshops": {"MetalsmithsForge": 1, "MagmaForge": 1}, "furnaces": {"Smelter": 1}, "other": {}})
+    p = []
+    m = SimpleNamespace(culture={}, ext={}, farm_failure="no soil within reach")
+    pw._waterworks_rule(s, m, {**PLANNER_CONFIG, "magma_forge_on": True}, p, [])
+    assert [x.action["kind"] for x in p] == ["irrigation"], [x.action for x in p]
 
 
 @test("the brain: magma too deep for a stair, or only a cavern's, is no hall")

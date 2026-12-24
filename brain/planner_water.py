@@ -535,11 +535,16 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                              f"shut {WORK_WORDS.get(row.get('kind'))}'s floodgate"), 0))
     now = int(_d(s.get("date")).get("year") or 0) * TICKS_PER_YEAR + int(_d(s.get("date")).get("tick") or 0)
     busy = False
+    hall_busy = False         # (0.109 u3) the magma hall, a long dig, holds up no water work, only another hall
     magma_near = magma_shut_works(s, cfg)     # (0.105.41 review) kept shut by spilt magma
     for id_, row in sorted(works.items()):
         if row.get("kind") == "mist" and planner_mist.switched_off(row, cfg, proposals, notes):
             continue
-        busy = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg) or busy
+        under_way = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg)
+        if row.get("style") == "hall":
+            hall_busy = under_way or hall_busy
+        else:
+            busy = under_way or busy
     for id_, r in sorted(refused.items()):
         notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
     if busy or not rules_["water_works"]:
@@ -615,7 +620,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             else:
                 notes.append("magma was found, but only in a cavern or by an older survey: no magma workshop "
                              "(the next survey says where)")
-        elif not started(id_) and retry_ok(id_):
+        elif not hall_busy and not started(id_) and retry_ok(id_):
             from planner_building import magma_access
             acc = magma_access(_d(s.get("water")), s.get("map"))
             if hall:
