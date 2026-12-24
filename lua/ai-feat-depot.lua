@@ -440,7 +440,12 @@ function guard()
         if marked and not up then            -- the bridge is down: the last rock stays
             local p = d.passage[1]
             pcall(B().quickfort_apply, 'dig', {{x = 0, y = 0, text = 'd'}}, p.z, p.x, p.y, 'undo')
-            if job then pcall(dfhack.job.removeJob, job) end
+            -- (the job as the list has it now: one removed is freed, and must not be reached for again)
+            job = job and B().job_tiles(true)[('%d,%d,%d'):format(p.x, p.y, p.z)]
+            if job then
+                pcall(dfhack.job.removeJob, job)
+                B().job_tiles(true)
+            end
             return 'the last tile is not dug: the bridge is not up'
         end
         return nil

@@ -145,6 +145,21 @@ def _():
     assert W.get(50, 50, 20).dig_text == "d" and W.get(52, 50, 20).designated
 
 
+@test("(0.109) lua renew_dig_at: the kept job map is walked anew once a job is removed (freed by the game), and only then")
+def _():
+    need()
+    g = lua_setup()
+    level(pri="")
+    kept, asked = B.job_tiles, []
+    B.job_tiles = lambda fresh=None: (asked.append(fresh), kept())[1]
+    try:
+        g.set_jobs(LUA.table_from({1: job(50, 50, 20)}))
+        assert B.renew_dig_at(LUA.table_from({"70,70,20": "d"}), 1) == 0 and True not in asked, asked
+        assert B.renew_dig_at(LUA.table_from({"50,50,20": "d"}), 1) == 1 and asked.count(True) == 1, asked
+    finally:
+        B.job_tiles = kept
+
+
 @test("lua free_dig_jobs: a channel level (dig_done open) is never renewed; nothing on it -> 0 and 0")
 def _():
     need()

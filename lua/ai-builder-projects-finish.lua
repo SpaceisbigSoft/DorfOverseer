@@ -164,6 +164,7 @@ function renew_dig_at(at, level)
         end
         link = nxt
     end
+    if gone > 0 then pcall(job_tiles, true) end      -- (0.109) the jobs removed are freed: not kept for this moment's other readers
     for _, c in ipairs(cleared) do
         local t = tile_info(c.x, c.y, c.z)
         if t and not t.designated and (c.key ~= 'd' or t.shape == 'WALL') then

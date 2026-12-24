@@ -171,9 +171,11 @@ end
 -- (0.100) once per game moment: every project still being dug asked for it,
 -- each a walk of the whole job list (in the pulse report too)
 local JOB_TILES = {at = nil, set = nil}
-function job_tiles()
+-- fresh (0.109): walked anew. Asked by whoever takes a job off the list, before and after: DFHack's removeJob
+-- frees the job, and while the game is paused the moment stays the same, so the kept set would hand it out again
+function job_tiles(fresh)
     local okt, now = pcall(function() return df.global.cur_year * 403200 + df.global.cur_year_tick end)
-    if okt and JOB_TILES.at == now and JOB_TILES.set then return JOB_TILES.set end
+    if okt and not fresh and JOB_TILES.at == now and JOB_TILES.set then return JOB_TILES.set end
     local set = {}
     local link = df.global.world.jobs.list.next
     while link do

@@ -918,6 +918,7 @@ function renew_well_dig(id, pri, dry_run)
             link = nxt
         end
     end)
+    if gone > 0 then pcall(job_tiles, true) end      -- (0.109) freed: as renew_dig_at
     local s = quickfort_apply('dig', {{x = 0, y = 0, text = 'h' .. pri}}, p.z, a.x, a.y)
     if stat(s, 'dig_designated') ~= 1 then
         return {ok = false, error = ('the game would not channel the well spot at x%d y%d elevation %d again')
