@@ -508,6 +508,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         results = []
         looked: set = set()          # (0.105.33) the answers read this cycle (only these are acknowledged)
         no_answer = False            # (0.104.138) an action the game didn't answer: the rest wait
+        import save_first            # (0.109.2)
         together = None              # (0.107.3) the settings' answers: one call for them all, at the first one's turn
         try:
             for p in allowed:
@@ -520,8 +521,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                     pid = proposal_id(p)
                     answer = decisions.get(pid)
                     looked.add(pid)
-                    if memory.saved_before == pid:
-                        answer = "yes"        # you said Yes; the game was saved first
+                    if save_first.chosen(memory, pid):
+                        answer = "yes"        # you said Yes; the game is saved first
                     if answer == "no":
                         memory.declined[pid] = now
                         say(f"  you declined: {short(p.action)}")
@@ -543,16 +544,17 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         learning.note_approve(memory, p.action, state)
                 if acting and p.action["type"] == "start_project" and settings.get("save_before_projects"):
                     pid = proposal_id(p)
-                    if memory.saved_before != pid:
-                        # Save first; the new level starts next cycle, after the save.
-                        try:
-                            write_ledger(bridge, state, memory)    # (0.104.0) the save carries the ledger as of now
-                            flush_held(bridge)        # (0.105.40) what's held reaches the game before the save
-                            bridge.df.run("quicksave")
-                            memory.saved_before = pid
-                            say("  saving the game before digging a new level; it starts next cycle")
-                        except DFHackError as e:
-                            say(f"  could not save the game first ({e}); not starting the new level")
+
+                    def ask_save():
+                        write_ledger(bridge, state, memory)    # (0.104.0) the save carries the ledger as of now
+                        flush_held(bridge)        # (0.105.40) what's held reaches the game before the save
+                        bridge.df.run("quicksave")
+                    try:      # (0.109.2) once the save is on the disk, not once it is asked for
+                        if not save_first.ready(memory, pid, _d(getattr(bridge, "version", None)).get("df_path"),
+                                                _d(state.get("fort")).get("save_dir"), ask_save, say):
+                            continue
+                    except DFHackError as e:
+                        say(f"  could not save the game first ({e}); not starting the new level")
                         continue
                 if acting and p.action["type"] in CLEANUP_ACTIONS and not p.action.get("dry_run"):
                     # (0.105.40) a journal line before anything is deleted from the world

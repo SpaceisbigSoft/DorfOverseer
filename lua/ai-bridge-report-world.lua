@@ -998,6 +998,8 @@ function death_details(ev, id)
         pcall(function()
             if k.pos.x >= 0 then ev.killer_x, ev.killer_y, ev.killer_z = k.pos.x, k.pos.y, k.pos.z end
         end)
+    elseif inc.criminal ~= -1 then
+        ev.killer_id = inc.criminal      -- (0.109.2) its unit is gone: the number still tells whose sighting it was
     end
 end
 

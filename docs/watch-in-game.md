@@ -505,3 +505,8 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: the outside audits' last items
+- **Save first** (only with "Save the game before each new level" on, off by default). The log: "saving the game before digging a new level; it starts once the save is on the disk", then the level some cycles later; "no new save on the disk 10 minutes after" must not come with a running game (if it does: where the save went). The journal's `start_project` comes after the save's world.sav time.
+- **Corner coffins.** `welfare.corner.placed` falls when a coffin is taken down; past 40, with bodies in some (`built` over `free`), `burial_corner` still places more.
+- **A killer gone from the map.** A death event with `killer_id` and no `killer`: the run digest names it a great beast when that number was sighted.

@@ -434,7 +434,7 @@ writes into the save.
 
 Also on the AI & tokens tab: **Save the game before each new level**. With it
 on, the overseer saves the game (like DFHack's `quicksave`), and starts the new
-level on its next cycle, after the save. If anything goes wrong you can load
+level once that save is on the disk. If anything goes wrong you can load
 the save from just before.
 
 ## What the seven graded sliders do (0.96)

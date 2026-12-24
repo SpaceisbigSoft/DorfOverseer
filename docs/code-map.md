@@ -30,6 +30,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/features/__init__.py` + `f_<name>.py` | (0.105.153, hooks) the feature files: one `FEATURE` dict each (config, rules in five stages of plan(), classes, sections, words, themes, note_cycle/record/journal), merged by the loader; names on its fixed list; a broken or clashing file is left out and said; state in `memory.ext[name]` (capped); (0.109) `off`: run instead of all the rest while `<name>_on` is False, to stop what the game's side goes on with by itself (`tests/test_109_switches.py`); `tests/test_features.py` |
 | `brain/planner_plan_parts.py` | (hooks) moved out of planner.py for room: plan()'s step 1 `threat_alert`, `_idle_at_cap`, `_set_adopted` |
 | `brain/backup.py` | A copy of the save once a real day while unattended (backups/) |
+| `brain/save_first.py` | (0.109.2) "Save the game before each new level": the level waits until that save is on the disk |
 | `brain/save_check.py` | (r14 k1) A save folder torn when the PC went down (world.sav missing, empty or ending in zeros; 0.109: or DFHack's data files in it, the AI's memory): never loaded, copied or restored |
 | `lua/ai-health.lua`, `ai-homes.lua` | (0.104.168) The infected and their hospital beds (item5: bed rest for the wounded up and working, the re-diagnosis trial); homes: couples, rooms, upgrades |
 | `brain/planner_care.py`, `planner_homes.py` | (0.104.168) Care (infected to bed, doctors, offices refilled); homes rules |
