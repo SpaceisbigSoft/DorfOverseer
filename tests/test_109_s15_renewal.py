@@ -194,6 +194,22 @@ def _():
     assert run(s) == ["furniture"]
 
 
+@test("w1-clash: a still the benches' rule would build anew at once is no old one to spare (F's real reports, 3 stills)")
+def _():
+    from digest import normalize
+    from planner_capacity import asks
+    n = 0
+    for name, more in (("f-y254-summer", True), ("f-y254-winter", True), ("e-y254-winter", False)):
+        s = json.loads(gzip.decompress((ROOT / f"tests/fixtures/f106/states/{name}.json.gz").read_bytes()))
+        s = normalize(s.get("state", s))
+        sec = {"can": {"workshop": {"key": "workshop:Still", "what": "the first brewery"}}}
+        assert ("workshop" in rn._there(sec, Memory(), {}, s, CFG)) is not more, name
+        s["buildings"]["workshops"]["Still"] -= 1
+        assert any(w.shop == "Still" for w in asks(s, CFG, Memory())) is more, name
+        n += more
+    assert n == 2
+
+
 # --- the work, in Lua ----------------------------------------------------------------------------
 
 try:
