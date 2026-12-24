@@ -27,6 +27,8 @@ overseer.leanings.OWN_MAX = 0
 overseer.leanings.site_leanings = lambda state: []
 import weights  # noqa: E402
 weights.data()["settings"]["near"] = 0.0
+import tokens  # noqa: E402
+tokens.FORT_LABEL = "DF-AI-A"      # the fort's seed holds its folder's name: not the checkout's, or each tree has another fort
 from backends import Reply  # noqa: E402
 from dfhack import DFHackError  # noqa: E402
 from tokens import TICKS_PER_DAY  # noqa: E402
@@ -422,6 +424,11 @@ def young(mode="autopilot", **settings):
     return b
 
 
+def asked(b, word="bedrooms"):
+    """The questions on the panel about `word` (the fort asks for its second way up as well, some for traps)."""
+    return [q for q in b.reports[-1]["pending"] if word in q["text"]]
+
+
 def kinds(b):
     return [a["type"] for a in b.acted if a["type"] not in ("set_culture", "set_learned")]
 
@@ -450,8 +457,8 @@ def _():
     b._state["stocks"]["drink"] = 10
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     assert "work_order" in kinds(b) and "start_project" not in kinds(b), kinds(b)
-    ask = b.reports[-1]["pending"]
-    assert ask and "bedrooms" in ask[0]["text"], ask
+    ask = asked(b)
+    assert len(ask) == 1, b.reports[-1]["pending"]
     b.decisions[ask[0]["id"]] = "yes"
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
@@ -459,21 +466,37 @@ def _():
     assert b.decisions == {}                       # the answer was acknowledged
 
 
+@test("co-pilot: a second way to the surface waits for your Yes too; the way in to dwarves cut off never does")
+def _():
+    b = young("copilot")
+    overseer.one_cycle(b, autopilot=True, controls=b.status())
+    ask = asked(b, "a second way in from the surface")
+    assert len(ask) == 1 and "dig_way_in" not in kinds(b), (b.reports[-1]["pending"], kinds(b))
+    b.decisions[ask[0]["id"]] = "yes"
+    b.advance(1)
+    overseer.one_cycle(b, autopilot=True, controls=b.status())
+    assert [a.get("second") for a in b.acted if a["type"] == "dig_way_in"] == [True], b.acted
+    assert not overseer.is_big({"type": "dig_way_in", "x": 1, "y": 2, "z": 3})
+    b = young()                                                                    # the autopilot asks nobody
+    overseer.one_cycle(b, autopilot=True, controls=b.status())
+    assert "dig_way_in" in kinds(b) and not b.reports[-1]["pending"]
+
+
 @test("co-pilot: a No is respected for 7 in-game days, then it may ask again")
 def _():
     b = young("copilot")
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    pid = b.reports[-1]["pending"][0]["id"]
+    pid = asked(b)[0]["id"]
     b.decisions[pid] = "no"
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    assert "start_project" not in kinds(b) and b.reports[-1]["pending"] == []
+    assert "start_project" not in kinds(b) and asked(b) == []
     b.advance(5)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    assert b.reports[-1]["pending"] == []
+    assert asked(b) == []
     b.advance(2)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    assert b.reports[-1]["pending"] and b.reports[-1]["pending"][0]["id"] == pid
+    assert [q["id"] for q in asked(b)] == [pid]
 
 
 def devout(mode="copilot"):
@@ -490,8 +513,7 @@ def devout(mode="copilot"):
 def _():
     b = devout()
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    pid = b.reports[-1]["pending"][0]["id"]
-    assert "temple" in b.reports[-1]["pending"][0]["text"]
+    pid = asked(b, "temple")[0]["id"]
     b.decisions[pid] = "no"
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
@@ -570,32 +592,32 @@ def _():
 def _():
     b = young("copilot", save_before_projects=True)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    pid = b.reports[-1]["pending"][0]["id"]
+    pid = asked(b)[0]["id"]
     b.decisions[pid] = "yes"
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     assert b.commands == ["quicksave"] and "start_project" not in kinds(b)
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    assert "start_project" in kinds(b) and b.reports[-1]["pending"] == [], b.reports[-1]["pending"]
+    assert "start_project" in kinds(b) and asked(b) == [], b.reports[-1]["pending"]
 
 
 @test("review 5: a No still holds when the fort's size changes the request")
 def _():
     b = young("copilot")
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    pid = b.reports[-1]["pending"][0]["id"]
+    pid = asked(b)[0]["id"]
     b.decisions[pid] = "no"
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
     b._state["dwarves"]["total"] += 7               # migrants: more rooms wanted now
     b.advance(1)
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    assert b.reports[-1]["pending"] == [] and "start_project" not in kinds(b)
+    assert asked(b) == [] and "start_project" not in kinds(b)
     # (13c) the planner still asks for the level, under the id declined (else nothing was held)
     from planner import Memory, plan
-    asked = [p for p in plan(copy.deepcopy(b._state), Memory())[0] if p.action.get("kind") == "bedrooms"]
-    assert [overseer.proposal_id(p) for p in asked] == [pid], [p.action for p in asked]
+    wanted = [p for p in plan(copy.deepcopy(b._state), Memory())[0] if p.action.get("kind") == "bedrooms"]
+    assert [overseer.proposal_id(p) for p in wanted] == [pid], [p.action for p in wanted]
 
 
 @test("needs you: what only the player can set up goes to the panel apart from the notes")
