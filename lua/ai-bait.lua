@@ -412,7 +412,7 @@ end
 
 function report()
     local d = GAME.load()
-    local out = {state = 'none', mechanisms = GAME.mechanisms(), tables = GAME.tables(), cages = GAME.cages()}
+    local out = {state = 'none'}
     if type(d.site) ~= 'table' then
         if d.refused then
             out.state, out.why = 'refused', d.refused.why
@@ -422,6 +422,7 @@ function report()
         end
         return out
     end
+    out.mechanisms, out.tables, out.cages = GAME.mechanisms(), GAME.tables(), GAME.cages()    -- (a walk over the items: only with a site)
     local p = parts(d.site)
     local job = todo(GAME.read, d.site, GAME.look)
     out.state = job.stage == 'done' and 'ready' or 'building'

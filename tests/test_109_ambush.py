@@ -641,6 +641,16 @@ def _():
     assert sec(W)["watch"]["beats"] <= 12 and sec(W)["watch"].get("near") is None
 
 
+@test("no site: the report counts no items (it walks them each report, switched off too)")
+def _():
+    need_lua()
+    lua, W = world()
+    lua.execute("local W = ...; W.counted = 0", W)
+    W.site = None
+    s = sec(W)
+    assert s["state"] == "none" and "mechanisms" not in s and "tables" not in s, s
+
+
 # --- the brain --------------------------------------------------------------------------------
 
 def st(d, **kw):
@@ -697,6 +707,22 @@ def _():
     p, n = run(st({"state": "ready", "arm_why": "its lever works something else too"}))
     assert not p and "something else" in n[0]
     assert [x.priority for x in run(st({"state": "building", "stage": "open_lids", "trapped": True}, **loud))[0]] == [0]
+
+
+@test("brain: switched off while armed: disarmed at once; whoever is shut in is still let out; nothing else asked, no memory")
+def _():
+    def off(d, **kw):
+        s, m = st(d, **kw), Memory()
+        props, notes = [], []
+        features.run("safety", s, features.context(s, m, dict(PLANNER_CONFIG), {}, 90, {}), props, notes, lambda f, *a: f(*a))
+        assert "ambush" not in m.ext
+        return [x.action for x in props if x.rule.startswith("ambush")]
+    gone = {"type": "ambush_disarm", "why": "switched off"}
+    assert off({"state": "armed", "armed": True}) == [gone]
+    assert off({"state": "building", "armed": True, "stage": "lid"}) == [gone]
+    assert off({"state": "building", "stage": "open_lids", "trapped": True}) == [{"type": "beast_ambush", "step": "build"}]
+    for d in ({"state": "none"}, {"state": "ready"}, {"state": "building", "stage": "dig"}, {"error": "x"}, None):
+        assert not off(d), d
 
 
 @test("brain: what it lacks is ordered; the gates' levers have the mechanisms first; asked once a day while under way; the journal")

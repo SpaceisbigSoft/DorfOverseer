@@ -1174,6 +1174,9 @@ function switch(a)
     if a.dry_run ~= true then
         for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
+        if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
+            pcall(function() reqscript('ai-gate-call').sweep({}) end)
+        end
     end
     return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, let_in = SWITCH.let_in, dry_run = a.dry_run or nil}
 end
