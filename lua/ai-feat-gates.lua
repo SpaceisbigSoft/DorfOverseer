@@ -26,7 +26,7 @@ PART_VERSION = '0.108.1'
 
 local U = reqscript('ai-util')
 
-SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true}
+SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, past = true}
 
 -- distances (tiles, across; a level counts as a tile) and times (ticks)
 GREAT_MIN = 60           -- a great danger with a way here: never nearer than this
@@ -1018,6 +1018,7 @@ end
 -- cavern's way, or with the watcher armed: only read), what became of it on its row.
 function note_report(G)
     pcall(resume)
+    pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109; it stops by itself with no squad called in)
     -- a look that was lost (the game gave no timer): taken up again
     if ST.pulse then timer('pulse', PULSE_LOOK, function() pulse_look() end) end
     if next(ST.split) ~= nil then timer('split', SPLIT_LOOK, function() split_look() end) end
@@ -1145,7 +1146,7 @@ end
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, past_on = SWITCH.past ~= false, n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1166,7 +1167,7 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'past'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
     end
     return {ok = true, on = SWITCH.on, pulse = SWITCH.pulse, split = SWITCH.split, let_in = SWITCH.let_in, dry_run = a.dry_run or nil}

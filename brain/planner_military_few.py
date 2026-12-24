@@ -28,6 +28,7 @@ CONFIG = {
     "gear_few_odds": 1.0,       # their strength against the enemies inside
     "gear_few_rescue": 0.5,     # ...while one of these stands on a dwarf
     "gear_bare_in_on": True,    # (0.109) a squad with no weapon in hand shelters with the civilians
+    "gear_fight_in_hand_on": True,  # (0.109) sent or posted by weapons on them, not given (planner_core.can_fight, can_post)
     "gear_few_near": 5,         # tiles to the nearest dwarf
     "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside

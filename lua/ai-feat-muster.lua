@@ -34,7 +34,7 @@ WATCH = WATCH or {given = 0, ended = 0, errors = 0}
 
 local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 
-local function occupant(pos)
+function occupant(pos)
     if pos.occupant == -1 then return nil end
     local hf = df.historical_figure.find(pos.occupant)
     local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
@@ -71,7 +71,7 @@ local function kill_order(sq)
     return false
 end
 
-local function needy(u)
+function needy(u)
     local c = u.counters2
     return c.thirst_timer >= M.SHELTER_THIRST or c.hunger_timer >= M.SHELTER_HUNGER
 end
@@ -183,7 +183,7 @@ end
 -- Does the soldier have an order of his own? The copies DF hands out of the
 -- squad's AI orders don't count: a new order takes them off. (0.109) Nor does our own
 -- stay order of mark row r: read as the player's, a squad ordered anew kept it for good.
-local function has_own_order(sq, pos, r, mark)
+function has_own_order(sq, pos, r, mark)
     if #pos.orders == 0 then return false end
     local sigs = {}
     for _, o in ipairs(sq.orders) do
@@ -192,7 +192,11 @@ local function has_own_order(sq, pos, r, mark)
     end
     for j = 0, #pos.orders - 1 do
         local s = M.order_sig(pos.orders[j])
-        if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then return true end
+        if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then
+            -- (nor the one that keeps him off a beast's way: ai-past-beast takes it back itself)
+            local okp, ai = pcall(function() return reqscript('ai-past-beast').ours(pos.orders[j], occupant(pos).id) end)
+            if not (okp and ai == true) then return true end
+        end
     end
     return false
 end

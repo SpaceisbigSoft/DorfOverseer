@@ -391,12 +391,28 @@ def _holding_off(s: dict, memory) -> bool:
     return bool(memory.ai_alert_raised or _d(s.get("entrances")).get("armed"))
 
 
-def can_fight(q: dict, cfg: dict) -> bool:
+def held_weapons(q: dict) -> int | None:
+    """(0.109 canfight) Soldiers of the squad with a weapon on them, in hand or strapped on
+    (the bridge's `power.in_hand`; before it `power.weapons`). None: not counted."""
+    n = _d(q.get("power")).get("in_hand")
+    if isinstance(n, int) and not isinstance(n, bool):
+        return n
+    from planner_muster import held_n
+    return held_n(q)
+
+
+def can_fight(q: dict, cfg: dict, given: bool = False) -> bool:
     """(0.105.2) A squad worth sending at a threat: `min_squad_to_fight`
-    members, and that many of them armed (the bridge's `power.armed`: a
-    weapon in hand or one given on a weapon entry). B (2 Nov): all four
-    squads went at one thief in turn with no weapon among them, and he
-    lived. A bridge without the count: members alone, as before."""
+    members, and that many of them armed. B (2 Nov): all four squads went at
+    one thief in turn with no weapon among them, and he lived. A bridge
+    without the count: members alone, as before.
+
+    (0.109 canfight) Armed is a weapon ON them: `power.armed` counts one only
+    given too, and the bench's goblins (23 Dec) had two given, both lying on the
+    grass outside the shut gate. A squad already out at an enemy or on the gate's
+    guard stays one while anybody in it holds a weapon (three asked to go, one to
+    stay: a count going 2-3-2 turns no order round). `given`: weapons given count
+    (what the fort could field: plans, never an order)."""
     need = cfg.get("min_squad_to_fight", 3)
     members = q.get("members") or 0
     if members < need:
@@ -404,7 +420,23 @@ def can_fight(q: dict, cfg: dict) -> bool:
     armed = _d(q.get("power")).get("armed")
     if not isinstance(armed, int) or isinstance(armed, bool):
         return True
-    return armed >= min(need, members)
+    if armed < min(need, members):
+        return False
+    held = None if given or not cfg.get("gear_fight_in_hand_on", True) else held_weapons(q)
+    if held is None:
+        return True
+    out = q.get("ai_orders") and (q.get("guarding") or (q.get("kill_ids") and not q.get("sheltering")))
+    return held >= (1 if out else min(need, members))
+
+
+def can_post(q: dict, cfg: dict) -> bool:
+    """(0.109 canfight) A squad for a post INSIDE, behind a shut gate or at a stair: as can_fight,
+    but one weapon on them is enough (a fort of 7-15 has no other squad, and the few hold the choke
+    so too: planner_military_few). None at all: the alarm's shelter is their place."""
+    if not can_fight(q, cfg, given=True):
+        return False
+    held = held_weapons(q) if cfg.get("gear_fight_in_hand_on", True) else None
+    return held is None or held > 0
 
 
 def is_ranged(q: dict) -> bool:

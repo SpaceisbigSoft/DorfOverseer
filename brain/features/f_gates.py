@@ -21,6 +21,7 @@ CONFIG = {
     "gates_lost_close_on": True,  # invaders in sight: a gate bridge that never came up is pulled again, the hatch kept shut
     "gates_canopy_on": True,  # an enemy under a tree stands outside, not inside the fort
     "gates_call_on": True,    # those shut out called to a gate that would open for them, a soldier's outdoor job dropped
+    "gates_past_beast_on": True,  # an unarmed soldier called in whose way in passes a danger: another way in, or off it
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
 }
@@ -52,9 +53,9 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": bool(_cfg(ctx.cfg, "gates_on")), "pulse": bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call"):
+    for k in ("let_in", "lost_close", "canopy", "call", "past"):
         if isinstance(sec.get(k + "_on"), bool):
-            want[k], have[k] = bool(_cfg(ctx.cfg, f"gates_{k}_on")), sec[k + "_on"]
+            want[k], have[k] = bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:
         proposals.append(Proposal("gates_switch", dict({"type": "gates_switch"}, **want),
                                   "the gates' switches in the game set as the AI's settings have them", 0))

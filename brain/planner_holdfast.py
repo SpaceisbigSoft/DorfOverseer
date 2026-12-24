@@ -50,7 +50,7 @@ import re
 
 from digest import _d, _l
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, MULTI_PER_CYCLE, NO_COOLDOWN, PLANNER_CONFIG, Proposal, TICKS_PER_DAY,
-                          abs_tick, can_fight, player_rules)
+                          abs_tick, can_fight, can_post, held_weapons, player_rules)
 
 __all__ = ["note_holdfast_cycle", "note_holdfast", "one_enemy_hold", "other_gate", "door_only", "building_destroyers", "note_thief_targets",
            "rest_turn", "rest_done", "_squad_matchup_filter", "_kill_hold_filter", "_destroyer_gate_rule",
@@ -255,7 +255,7 @@ def _free(s: dict, squads: dict, busy: set, cfg: dict, memory=None, militia: boo
             continue
         armed = _d(q.get("power")).get("armed")
         if can_fight(q, cfg) or (militia and int(q.get("members") or 0) > 0
-                                 and (not isinstance(armed, int) or armed > 0)):
+                                 and (not isinstance(armed, int) or armed > 0) and held_weapons(q) != 0):
             out.append(q)
     return out
 
@@ -605,7 +605,7 @@ def _siege_hold(s: dict, cfg: dict, rows: list, pool: list, names: str, add: lis
     if not gate:
         return
     taken = set(busy) - set(sent_ids)          # the kill orders dropped above free their squads
-    qs = [q for q in pool if q["id"] not in taken and not _players(q) and can_fight(q, cfg)
+    qs = [q for q in pool if q["id"] not in taken and not _players(q) and can_post(q, cfg)
           and not (isinstance(q.get("stationed"), dict) and _dist(_d(q["stationed"]), gate) is not None
                    and _dist(_d(q["stationed"]), gate) <= 6)]
     if not qs:
@@ -970,7 +970,7 @@ def _intruder_guard_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
     held |= {(_d(q.get("stationed")).get("x"), _d(q.get("stationed")).get("y"), _d(q.get("stationed")).get("z"))
              for q in squads.values() if q.get("stationed")}
     free = sorted([q for q in squads.values() if not q.get("ai_orders") and not _players(q)
-                   and q["id"] not in busy and can_fight(q, cfg) and not int(q.get("parched") or 0)],
+                   and q["id"] not in busy and can_post(q, cfg) and not int(q.get("parched") or 0)],
                   key=lambda q: (-_power(q), q["id"]))
     for what, at in spots:
         if (at["x"], at["y"], at["z"]) in held:

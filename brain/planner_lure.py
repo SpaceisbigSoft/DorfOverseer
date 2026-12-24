@@ -125,7 +125,7 @@ def _sealed_days(s: dict):
 
 def _squads_win(s: dict, memory, cfg: dict, beast: dict) -> tuple[bool, str]:
     """(fight, words): the squads could take it and reach it (then no lure)."""
-    able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_fight(q, cfg)]
+    able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and can_fight(q, cfg, given=True)]
     if not able:
         return False, "no squad able to fight"
     reach = any(isinstance(x, dict) and x.get("id") == beast.get("id") and x.get("can_reach_dwarves") is True

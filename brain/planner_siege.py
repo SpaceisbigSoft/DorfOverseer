@@ -74,7 +74,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import (PLANNER_CONFIG, RECIPE_SHOPS, TICKS_PER_DAY, Proposal, _best_metal, _has_shop, _traits,
-                          abs_tick, can_fight, is_ranged, player_rules, queued, reachable_threats)
+                          abs_tick, can_fight, can_post, is_ranged, player_rules, queued, reachable_threats)
 
 __all__ = ["siege_of", "field_of", "_siege_rules", "siege_lean", "engines_wanted", "SIEGE_CONFIG", "threat_seen",
            "beasts_outside", "_invite_rule"]
@@ -378,7 +378,7 @@ def _post_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     from planner_gates import main_gate
     mg = main_gate(s, memory)
     e = min(post, key=lambda x: (0 if mg and x.get("id") == mg.get("id") else 1, x["id"]))
-    free = [q for q in ranged if can_fight(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)]
+    free = [q for q in ranged if can_post(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)]
     if not free:
         return
     # (0.105.54) a squad without bolts shoots nothing: the ones with bolts go

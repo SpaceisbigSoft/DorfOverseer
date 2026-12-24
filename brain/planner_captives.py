@@ -167,7 +167,7 @@ def undead_odds(s: dict, cfg: dict) -> dict:
     raisers = [x for x in _l(_d(s.get("necro")).get("raisers")) if isinstance(x, dict)]
     soldiers = 0
     for q in _l(_d(s.get("military")).get("squads")):
-        if isinstance(q, dict) and can_fight(q, cfg):
+        if isinstance(q, dict) and can_fight(q, cfg, given=True):
             armed = _d(q.get("power")).get("armed")
             soldiers += _int(armed) if isinstance(armed, int) and not isinstance(armed, bool) else _int(q.get("members"))
     per = _c(cfg, "undead_per_soldier_raiser") if raisers else _c(cfg, "undead_per_soldier")
