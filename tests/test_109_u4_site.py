@@ -81,6 +81,10 @@ def _():
             if (name, wagon) == ("volcano", (160, 80)):      # wet ground and steps: one place, and it was missed before
                 assert survey(name, wagon, rough=False)[0].site is None
         for s in sites(survey(name)[1]):
+            for r in range(2, 2 + s.gate.len):               # (review) the way out is ground, not a trunk from further down
+                for side in (-1, 0, 1):
+                    x, y = s.x + s.gate.dx * r + s.gate.dy * side, s.y + s.gate.dy * r + s.gate.dx * side
+                    assert g.h[y * g.X + x] == s.z and g.k[y * g.X + x] in (0, 1, 3), (name, s.x, s.y, x, y)
             for dx, dy in ((0, 0), (8, 8), (-8, 8), (8, -8), (-8, -8)):
                 i = (s.y + dy) * g.X + s.x + dx
                 top = s.z - s.rock - s.fall                       # under it: s.dry levels of whole dry rock everywhere
@@ -154,8 +158,11 @@ def _():
             {"id": "S3", "ground": "rock", "district": None, "near": ["magma"]}]
     assert design_rules.pick_site(rows, "god_hall", {}) == "S1"
     assert design_rules.pick_site(rows[:2], "god_hall", {}, "cliff") == "S2"
-    assert design_rules.pick_site(rows, "god_hall", {}, "volcano") == "S3"
-    assert not design_rules.lies_by(rows[0], "volcano") and design_rules.lies_by(rows[1], "volcano")
+    # (review) "near magma" or "near river" may be another one: only the side of the stair counts, above every taste
+    assert design_rules.pick_site(rows, "god_hall", {}, "volcano") == "S2"
+    lake = [{"id": "S1", "ground": "rock", "district": "halls", "near": ["river"]}, rows[1]]
+    assert design_rules.pick_site(lake, "god_hall", {"motif": "wave"}, "lake") == "S2"
+    assert not design_rules.lies_by(lake[0], "lake") and design_rules.lies_by(rows[1], "volcano")
     e = {"name": "Hall by Embermouth", "nature": {"was": "Hall"}}
     PD._nature_off(e)
     assert e == {"name": "Hall"}
@@ -208,6 +215,8 @@ local function read(x, y, z)
   if x >= w or z < z1 or z >= z1 + levels then return nil end
   local n = ((z - z1) * h + y) * w + x + 1
   local c = text:sub(n, n)
+  if c == 'w' then return {shape = 'FLOOR', feature = true, liquid = true, depth = 3} end
+  if c == '?' then return {shape = 'EMPTY', feature = true, hidden = true} end
   local shape = ({['#'] = 'WALL', ['.'] = 'FLOOR', ['/'] = 'RAMP', v = 'RAMP_TOP', [' '] = 'EMPTY', ['~'] = 'EMPTY',
                   ['<'] = 'STAIR_UP', ['>'] = 'STAIR_DOWN', X = 'STAIR_UPDOWN', f = 'FLOOR'})[c]
   local dark = DARK and DARK(x, y, z)
@@ -273,6 +282,116 @@ def _():
     assert r.ok is False and "no cavern floor" in r.error
     src = (ROOT / "lua/ai-cavern-garden.lua").read_text(encoding="utf-8")
     assert not any(w in src for w in ("quickfort", "constructBuilding", "dig =", "site_put"))
+
+
+def small(planes, w, h, wagon, levels=60):
+    GW.W.ground(w, h, levels, *(bytes(planes[k]) for k in ("h", "k", "soil", "dry", "end", "group")), bytes(w * h), *wagon)
+
+
+@test("(review) a trunk's foot is known though DF never calls it outside; a short clear lane never hides a longer one with a tree")
+def _():
+    for name in GW.NAMES:
+        g = GW.ground(name)
+        GW.load(name)
+        i = next(i for i, k in enumerate(g.k) if k == 3)
+        t = GW.B.tile_info(i % g.X, i // g.X, g.h[i])
+        assert t.material == "TREE" and not t.outside
+    w = h = 27                                       # one node of the grid only is far enough from the edge: (14, 14)
+    kinds = [2] * (w * h)
+    for y in range(9, 20):
+        for x in range(9, 20):
+            kinds[y * w + x] = 0
+    kinds[13 * w + 20], kinds[14 * w + 20], kinds[15 * w + 20] = 0, 3, 0       # one tile more to the east, a tree on it
+    n = w * h
+    small({"h": [30] * n, "k": kinds, "soil": [0] * n, "dry": [29] * n, "end": [0] * n, "group": [1] * n}, w, h, (14, 14))
+    r = GW.B.found_fort(True, False, ask())
+    f = r.site
+    assert f and (f.x, f.y) == (14, 14) and f.gate.len == 5 and f.gate.trees == 1 and f.gate.dir == "east", (r.error, r.survey_why)
+
+
+@test("(review) a survey begun with other switches is not taken over; a large lake is walked inside the frame's budget")
+def _():
+    B, _W = GW.load("volcano")
+    a = B.found_fort(True, False, ask()).site
+    b = B.found_fort(True, False, ask(rough=False, nature=False)).site
+    assert a.nature is not None and b.nature is None and b.fall == 0 and B.SITE_JOB.rough is False
+    count = LUA.eval("""function(B)
+        local nodes, list, pauses = {}, {}, 0
+        for i = 0, 39 do for j = 0, 39 do
+            local n = {i = i, j = j, x = i * 4, y = j * 4, z = 9, k = 'water', wet = 'pool'}
+            nodes[i * 1000 + j] = n; table.insert(list, n)
+        end end
+        local r = B.land_features(nodes, list, function() pauses = pauses + 1 end)
+        return pauses - #list, #r end""")
+    assert tuple(count(B)) == (1600, 1), tuple(count(B))
+
+
+@test("(review) an AI's drawing on the far side gives the feature back; on the right side the hall bears its name")
+def _():
+    keep = PD.landmark_times, PD.open_slots, PD.ai_draws
+    PD.landmark_times, PD.open_slots, PD.ai_draws = (lambda *a: None), (lambda s: 1), (lambda m: True)
+    try:
+        for facing in (True, None):
+            claim = {"kind": "cliff", "name": "Ravenedge", "toward": {"x": 1, "y": 1}, "was": "The God Hall"}
+            e = {"id": 1, "kind": "god_hall", "name": "The God Hall by Ravenedge", "status": "drawing", "by": "ai",
+                 "env": [23, 23, 1, "rock"], "nature": claim}
+            m = SimpleNamespace(ext={}, culture={}, atlas={"landmarks": {"next": 2, "list": [e], "drawn": {
+                "for": 1, "site": "S1", "bp": {}, "name": "The Lantern"}, "sites": {"for": 1, "asked": 1000, "list": [
+                    {"id": "S1", "ground": "rock", "near": [], "facing": facing}]}}})
+            props = []
+            PD.run_landmarks({"dwarves": {"total": 60}}, {}, {}, props, [], m, "architect", 1001)
+            assert props[0].action["type"] == "build_blueprint", props[0].action
+            assert props[0].action["name"] == ("The Lantern by Ravenedge" if facing else "The Lantern")
+            assert bool(e.get("nature")) == bool(facing)
+    finally:
+        PD.landmark_times, PD.open_slots, PD.ai_draws = keep
+    import nature as N
+    assert all(hasattr(N, x) for x in N.__all__)
+
+
+def little(*levels, **opts):
+    """A plan on a small cavern drawn in rows, the lowest level first, from the tile marked S."""
+    h, w = len(levels[0]), len(levels[0][0])
+    text = "".join("".join(rows) for rows in levels)
+    s = text.index("S")
+    env = LUA.eval("setmetatable({}, {__index = _G})")
+    LUA.execute("local s, e = ...; assert(load(s, 'garden', 't', e))()",
+                (ROOT / "lua/ai-cavern-garden.lua").read_text(encoding="utf-8"), env)
+    plan = LUA.execute(GLUE, text.replace("S", "."), w, h, 5, len(levels), env, w)
+    return plan(s % w, s // w % h, 5 + s // (w * h), LUA.table_from(dict({"least": 4}, **opts)))
+
+
+@test("(review) the garden's plan names every way it leaves open: the fort's diggings, water below, a cliff's edge, unseen air")
+def _():
+    lid = ["#########"] * 5
+    def room(row, below=lid, **o):
+        return little(below, ["#########", "#S......#", "#.......#", row, "#########"], lid, **o)
+    shut = room("#.......#").best
+    assert shut.walls == 0 and shut.inside == shut.usable == 21 and shut.ways == shut.wet == shut.drops == 0
+    r = little(lid, ["#########", "#S......#", "#.......#", "#.......#", "####f####"], lid)
+    assert r.best.ways == 1 and r.best.open[1].y == 4 and any("not the cavern" in x for x in r.needs.values()), dict(r.best)
+    under = ["#########", "#########", "#########", "###~#####", "#########"]
+    r = room("#..>....#", under)
+    assert r.best.wet == 1 and any("swimmer" in x for x in r.needs.values()), dict(r.best)
+    r = room("#...  ..#")
+    assert r.best.drops == 2 and any("flies" in x for x in r.needs.values()), dict(r.best)
+    r = room("#...?...#")
+    rings = {q.d: q.dark for q in r.rings.values()}
+    assert max(rings.values()) == 1 and (r.best is None or rings[r.best.d] == 0), rings
+
+
+@test("(review) no wall is planned in shallow water; the edge's walls take from the room; odd limits are refused in words")
+def _():
+    lid = ["############"] * 3
+    r = little(lid, ["############", "#S....w.....", "############"], lid)
+    for c in (r.best.cells.values() if r.best else []):
+        assert c.x != 6, dict(r.best)
+    last = list(r.rings.values())[-1]
+    assert last.edge == 1 and last.usable == last.inside - 1 == 10
+    assert little(lid, ["############", "#S..........", "############"], lid, least=11, walls=1).best is None
+    for bad in ({"least": 4000.5}, {"walls": 1.5}, {"walls": -1}):
+        r = little(lid, ["############", "#S..........", "############"], lid, **bad)
+        assert r.ok is False and "whole numbers" in r.error
 
 
 if __name__ == "__main__":

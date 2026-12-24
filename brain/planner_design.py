@@ -416,6 +416,19 @@ def _nature_off(e: dict) -> None:
         e["name"] = was
 
 
+def _nature_name(e: dict, site: dict, name: str) -> str:
+    """The name a landmark starts under on this site: with its natural feature's when it lies by it; else the
+    claim is given up (the next hall may have it)."""
+    claim = _d(e.get("nature"))
+    if not claim:
+        return name
+    if design_rules is None or not design_rules.lies_by(site, claim.get("kind")):
+        with_it = e["name"]
+        _nature_off(e)
+        return e["name"] if name == with_it else name
+    return name if claim["name"] in name else clean_name(f"{name} by {claim['name']}", name)
+
+
 def _sites_for(memory, e: dict, now: int) -> list:
     lm = landmarks_of(memory)
     st = _d(lm and lm.get("sites"))
@@ -782,9 +795,10 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         if drawn.get("for") == e["id"] and isinstance(drawn.get("bp"), dict):
             site = drawn.get("site")
             if site in {x["id"] for x in sites}:
+                name = _nature_name(e, next(x for x in sites if x["id"] == site), drawn.get("name") or e["name"])
                 proposals.append(Proposal("landmark", _build_action(s, e, drawn["bp"], site,
-                                                                    drawn.get("name") or e["name"], "ai", traits),
-                                          f"design: start the landmark {game_text(drawn.get('name') or e['name'], 40)} "
+                                                                    name, "ai", traits),
+                                          f"design: start the landmark {game_text(name, 40)} "
                                           f"(the AI's drawing, site {game_text(site, 4)})", 6))
                 return
         e["status"] = "drawing"
@@ -811,13 +825,12 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             site = None
     if site not in {x["id"] for x in left}:
         site = left[0]["id"]
-    if e.get("nature") and design_rules is not None and not design_rules.lies_by(next(x for x in left if x["id"] == site), e["nature"]["kind"]):
-        if e.get("ruler") is True:    # (0.109) it was promised towards the land: no other hall in its place
-            e["status"] = "dropped"
-            notes.append(f"design: no site for {game_text(e.get('name'), 40)} lies towards the land: dropped")
-            _nature_off(e)
-            return
-        _nature_off(e)
+    promised, whole_name = bool(e.get("nature")) and e.get("ruler") is True, e.get("name")
+    _nature_name(e, next(x for x in left if x["id"] == site), e["name"])
+    if promised and not e.get("nature"):    # (0.109) it was promised towards the land: no other hall in its place
+        e["status"] = "dropped"
+        notes.append(f"design: no site for {game_text(whole_name, 40)} lies towards the land: dropped")
+        return
     act = _build_action(s, e, bp, site, e["name"], "library", traits)
     if e.get("ruler") is True:
         act["ruler"] = True           # (0.109) in the ruler's own building place

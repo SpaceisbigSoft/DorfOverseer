@@ -35,28 +35,29 @@ and from three other wagons. Places passing the minimum, before and after:
 | map | before | after | what turned good ground away |
 |---|---|---|---|
 | hill (O) | 20 | 38 | the sky beside a slope read as "open space under the first rock" |
-| volcano (G) | 9 | 21 | the same, and one tree in the 11x11 or on the way out |
+| volcano (G) | 9 | 25 | the same, and one tree in the 11x11 or on the way out |
 | brook (W) | 59 | 64 | nothing much |
 
 From one of those wagons on G nothing was found and the stair went by the old search; with more nodes tried a square there is one place.
 Now: the ground 8 tiles off may lie up to 6 levels lower (`fall`; `dry` counts only the levels all corners share), a trunk counts
-as room (`gate.trees` says how many to fell), a node no stair fits into no longer uses up a look. New want `fire`: open magma near,
+as room when its foot stands on whole ground (`gate.trees` says how many to fell), a node no stair fits into no longer uses up a look. New want `fire`: open magma near,
 never within 12 tiles. Switch `stairsite_rough`. Twelve seeds give at least 4 places 12 or more tiles apart on each map.
 
 ## The land in the design
 `founding.site.nature` lists the volcano, river, brook, lake or cliff within 80 tiles of the stair, only what lies under the open
 sky. brain/nature.py draws one for the fort (seed, and the charter's attitude to danger), gives it a name and lets ONE hall in the
-rock lie on the side facing it, or beside it, and carry the name. No such site: no name. The charter's seeds mention the land.
+rock lie on the side facing it and carry the name. No such site: no name. The charter's seeds mention the land.
 Shapes stay the fort's own design language. Switch `stairsite_nature`. A fort founded before 0.109 has no list, so nothing changes.
 Not built: a viewing gallery with windows or a gap towards magma; it needs its own safety work.
 
 ## Closing a cavern part: the recipe
 Our seal shuts the fort's way (door, drawbridge, plug): cheap, and stays the defence. Point 6 is the other way round:
 1. Choose the part: `cavern_garden_plan {x, y, z}` (a seen cavern floor tile) walks outwards and gives the ring of tiles that closes
-   in the most floor for its walls, plus the map-edge tiles inside it. Read only. On O with the walls taken off: 48 walls close in 1741 tiles.
+   in the most floor for its walls, plus the map-edge tiles inside it. Read only. On O with his walls and mined-out pillars put back as they were: 48 walls close in 1741 tiles (73 tiles of open air stay for fliers).
 2. Clear it: no beast inside, soldiers at the ring, workers called up at once when one shows.
 3. Build from the inside, narrowest gap last. A wall needs dry ground: `wet` says where a swimmer could still come.
-4. Fliers: `air` counts the open tiles over the walls; each needs a wall or a floor too.
-5. Look again (the plan from the same tile must say whole, 0 walls) before the fort's own seal is ever left open for it.
+4. Fliers: `air` counts the open tiles over the walls, `drops` the open air at a cliff's edge; each needs a wall or a floor too.
+   `ways` are tiles that lead on into the fort's own diggings: each must be a gate, or walled.
+5. Look again (the plan from the same tile must say whole, 0 walls, no ways) before the fort's own seal is ever left open for it.
 Whether the game still sends beasts to a cavern without an open edge tile is not known from a save: the seal must stay.
 No rule asks for this action yet: building the ring in game is the next step, on a test copy.

@@ -14,7 +14,10 @@
 --   Where the whole cavern has been walked, the ring is empty and only its edge tiles need walls.
 --   air: open tiles right over those walls (each wants a wall or a floor too, against what flies);
 --   wet: tiles in water beside the inside (nothing can be built in water: a swimmer's way in, said, not solved);
---   dark: floor beside the inside that no dwarf has seen: what lies there isn't known, so no ring with any is "best".
+--   ways: walkable floor beside the inside that is not the cavern's (the fort's own diggings, its way in): each
+--   must be a gate of the fort's or walled too, so it is named, never passed over;
+--   drops: open air beside the inside with no floor to walk on (a cliff's edge): a flier's or climber's way in;
+--   dark: floor beside the inside that no dwarf has seen: what lies there is not known, so no ring with any is "best".
 --
 --   plan(start, opts, read, size) -> {ok, foot, tiles_seen, whole, rings = {{d, inside, walls, edge, air, wet}, ..},
 --                                     best = {.., cells = {{x, y, z}, ..}}}  or  {ok = false, error}
@@ -23,6 +26,7 @@
 GARDEN_SEEN = 4000        -- floor tiles walked at most
 GARDEN_LEAST = 150        -- a garden smaller than this isn't worth its walls
 GARDEN_WALLS = 60         -- walls at most, the edge's too
+GARDEN_WAYS = 12          -- ways out of the cavern named one by one, at most
 GARDEN_AIR = 6            -- levels of open air looked at over a wall
 
 local EIGHT = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}, {1, -1}, {1, 1}, {-1, 1}, {-1, -1}}
@@ -31,8 +35,11 @@ local STAND = {FLOOR = true, PEBBLES = true, BOULDER = true, SHRUB = true, SAPLI
 
 function plan(start, opts, read, size)
     opts = opts or {}
-    local most_walls = tonumber(opts.walls) or GARDEN_WALLS
-    local least = tonumber(opts.least) or GARDEN_LEAST
+    local most_walls = math.tointeger(tonumber(opts.walls or GARDEN_WALLS))
+    local least = math.tointeger(tonumber(opts.least or GARDEN_LEAST))
+    if not most_walls or most_walls < 0 or not least or least < 0 then
+        return {ok = false, rejected = true, error = 'walls and least must be whole numbers from 0'}
+    end
     local W, H = size[1], size[2]
     local cache = {}
     local function at(x, y, z)
@@ -55,23 +62,29 @@ function plan(start, opts, read, size)
     -- 1. the walk, one distance after another
     local function key(p) return (p.z * H + p.y) * W + p.x end
     local seen, ring, rings, inside, edge = {[key(f)] = true}, {f}, {}, 0, {}
-    local whole, wet, dark = true, 0, 0
-    local wet_seen = {}
+    local whole, wet, dark, drops = true, 0, 0, 0
+    local ways, met = {}, {}              -- met: tiles counted once
     while #ring > 0 do
         if inside + #ring > GARDEN_SEEN then whole = false break end
-        table.insert(rings, {d = #rings, inside = inside, cells = ring, edge = #edge, wet = wet, dark = dark})
+        table.insert(rings, {d = #rings, inside = inside, cells = ring, edge = #edge, wet = wet, dark = dark,
+                             ways = #ways, drops = drops})
         local out = {}
         for _, p in ipairs(ring) do
             inside = inside + 1
             if p.x == 0 or p.y == 0 or p.x == W - 1 or p.y == H - 1 then table.insert(edge, p) end
             local function go(x, y, z)
-                if not stands(x, y, z) then
-                    local t = at(x, y, z)
-                    if t and t.hidden and t.feature and STAND[t.shape] then dark = dark + 1 end
-                    return
-                end
                 local n = {x = x, y = y, z = z}
                 local k = key(n)
+                if not stands(x, y, z) then
+                    local t = at(x, y, z)
+                    if not t or t.shape == 'WALL' or met[k] then return end
+                    if deep(t) then wet = wet + 1
+                    elseif t.hidden then dark = dark + 1
+                    elseif STAND[t.shape] then table.insert(ways, n)
+                    else return end                     -- (open air: counted below, as a drop)
+                    met[k] = true
+                    return
+                end
                 if not seen[k] then seen[k] = true; table.insert(out, n) end
             end
             local here, over = at(p.x, p.y, p.z), at(p.x, p.y, p.z + 1)
@@ -79,15 +92,13 @@ function plan(start, opts, read, size)
                 local x, y = p.x + d[1], p.y + d[2]
                 go(x, y, p.z)
                 local t = at(x, y, p.z)
-                if t and deep(t) and not wet_seen[(p.z * H + y) * W + x] then
-                    wet_seen[(p.z * H + y) * W + x] = true
-                    wet = wet + 1
-                end
                 -- up a ramp, and down one
                 if here.shape == 'RAMP' and over and over.shape ~= 'WALL' and over.shape ~= 'FLOOR' then go(x, y, p.z + 1) end
                 if t and (t.shape == 'RAMP_TOP' or t.shape == 'EMPTY') then
                     local b = at(x, y, p.z - 1)
-                    if b and b.shape == 'RAMP' then go(x, y, p.z - 1) end
+                    local k = (p.z * H + y) * W + x
+                    if b and b.shape == 'RAMP' then go(x, y, p.z - 1)
+                    elseif not t.liquid and not t.hidden and not met[k] then met[k] = true; drops = drops + 1 end
                 end
             end
             if here.shape == 'STAIR_UP' or here.shape == 'STAIR_UPDOWN' then go(p.x, p.y, p.z + 1) end
@@ -95,16 +106,22 @@ function plan(start, opts, read, size)
         end
         ring = out
     end
-    if whole then table.insert(rings, {d = #rings, inside = inside, cells = {}, edge = #edge, wet = wet, dark = dark}) end
+    if whole then table.insert(rings, {d = #rings, inside = inside, cells = {}, edge = #edge, wet = wet, dark = dark,
+                                         ways = #ways, drops = drops}) end
     -- 2. what each ring takes; the best: the most room a wall buys, within the walls allowed
     local out, best = {}, nil
     for _, r in ipairs(rings) do
-        r.walls = #r.cells + r.edge
-        if r.inside >= least and r.walls <= most_walls and r.dark == 0 then
-            local worth = (r.inside - r.walls) / (r.walls + 8)
+        r.walls, r.usable = #r.cells + r.edge, r.inside - r.edge
+        -- no wall can be built in water, not even in shallow water one can walk through
+        r.shallow = 0
+        for _, p in ipairs(r.cells) do if at(p.x, p.y, p.z).liquid then r.shallow = r.shallow + 1 end end
+        for i = 1, r.edge do if at(edge[i].x, edge[i].y, edge[i].z).liquid then r.shallow = r.shallow + 1 end end
+        if r.usable >= least and r.walls <= most_walls and r.dark == 0 and r.shallow == 0 then
+            local worth = r.usable / (r.walls + 8)
             if not best or worth > best.worth then best = r; r.worth = worth end
         end
-        table.insert(out, {d = r.d, inside = r.inside, walls = r.walls, edge = r.edge, wet = r.wet, dark = r.dark})
+        table.insert(out, {d = r.d, inside = r.inside, usable = r.usable, walls = r.walls, edge = r.edge, wet = r.wet,
+                           dark = r.dark, shallow = r.shallow, ways = r.ways, drops = r.drops})
     end
     local answer = {ok = true, dry_run = true, foot = {x = f.x, y = f.y, z = f.z}, tiles_seen = inside, whole = whole,
                     rings = out}
@@ -122,10 +139,16 @@ function plan(start, opts, read, size)
             air = air + 1
         end
     end
-    answer.best = {d = best.d, inside = best.inside, walls = best.walls, edge = best.edge, air = air, wet = best.wet,
-                   cells = cells}
+    local open = {}
+    for i = 1, math.min(best.ways, GARDEN_WAYS) do open[i] = ways[i] end
+    answer.best = {d = best.d, inside = best.inside, usable = best.usable, walls = best.walls, edge = best.edge, air = air,
+                   wet = best.wet, ways = best.ways, drops = best.drops, open = open, cells = cells}
     answer.needs = {'the ring and the garden clear of beasts first', 'soldiers at the ring while it is built',
-                    'the walls from the inside, the last one last', best.wet > 0 and 'the water watched: a swimmer can still come' or nil}
+                    'the walls from the inside, the last one last'}
+    local function need(n, words) if n > 0 then table.insert(answer.needs, words:format(n)) end end
+    need(best.ways, '%d tiles lead on to floor that is not the cavern\'s: each way a gate of the fort\'s, or walled too')
+    need(best.wet, '%d tiles of water beside it: a swimmer can still come')
+    need(best.drops, '%d tiles of open air beside it: what flies or climbs can still come')
     return answer
 end
 
