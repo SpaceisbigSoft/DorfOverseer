@@ -35,6 +35,9 @@ MAX_BRING = 120     -- (0.104.78) was 40: the goods piles full of crafts
 TRINKET_TYPES = {FIGURINE = true, AMULET = true, BRACELET = true, EARRING = true, RING = true, CROWN = true,
                  SCEPTER = true}
 NO_TRINKETS = false
+-- (0.109) cups left at home for the dwarves to drink from (the bench, 23 Dec, caravan: 48 cups in the fort,
+-- 53 goods to the depot for 27 days, nine mugs sold; next day no cup free, five drank without, ten ordered)
+KEEP_CUPS = 0
 
 -- (0.106) ai-feat-trade with the brain's trade terms set, or nil: everything
 -- below is as before while there are none
@@ -162,6 +165,25 @@ local function ban_checker()
     return nil
 end
 
+-- (0.109) The `n` cups that stay: those on a stockpile first (dwarves drink only from these).
+function home_cups(n)
+    local piled, rest = {}, {}
+    if (n or 0) < 1 then return piled end
+    for _, item in ipairs(df.global.world.items.other.GOBLET or {}) do
+        if U.item_free(item, HELD_OK) and sellable(item) then
+            local ok, pile = pcall(function()
+                local x, y, z = dfhack.items.getPosition(item)
+                local b = dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+                return b ~= nil and b:getType() == df.building_type.Stockpile
+            end)
+            table.insert(ok and pile and piled or rest, item)
+        end
+    end
+    for _, item in ipairs(rest) do table.insert(piled, item) end
+    while #piled > n do table.remove(piled) end
+    return piled
+end
+
 -- What to take: {items (loose goods and whole bins), value, count of goods}.
 local function goods(dep, limit)
     local out, value, count, bins = {}, 0, 0, {}
@@ -176,6 +198,11 @@ local function goods(dep, limit)
                 if c then bins[c.id] = false end
             end
         end
+    end
+    for _, item in ipairs(home_cups(KEEP_CUPS)) do
+        reserved[item.id] = true
+        local c = dfhack.items.getContainer(item)
+        if c then bins[c.id] = false end
     end
     for _, name in ipairs(GOODS) do
         local list = not (NO_TRINKETS and TRINKET_TYPES[name]) and df.global.world.items.other[name] or nil
@@ -505,9 +532,10 @@ function survey(txt)
 end
 
 -- Mark up to `count` goods for the depot while a caravan is coming or there.
-function bring(count, dry_run, txt, keep_treasures, keep_trinkets)
+function bring(count, dry_run, txt, keep_treasures, keep_trinkets, keep_cups)
     KEEP_TREASURES = keep_treasures == true
     NO_TRINKETS = keep_trinkets == true
+    KEEP_CUPS = math.max(0, math.floor(tonumber(keep_cups) or 0))
     local dep = depot()
     if not dep then return {ok = false, rejected = true, error = 'no trade depot built yet'} end
     local cs = caravans(txt)
