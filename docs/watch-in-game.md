@@ -501,3 +501,7 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **State.** state.json `insane_spared.berserk.guard`: `left` (DF's own clock, he turns at 0), `hopeless` (a material not to be had), `posts` (the soldiers near), `jobs` (jobs of the workshops round him held), `shut`, `why`, `no_door`; `log` has `mood` and `let go`.
 - **Record**: whether the posted soldiers really go and stand there (an order of their own, against their squad's routine), where they are when `left` reaches 0, which madness came, and the ticks to the first blow and to his death.
 - **After**: `guard.id` gone, no soldier left with a move order, no job left suspended, doors open.
+
+## 0.109.1: water for the unconscious patient
+- **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
+- **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.

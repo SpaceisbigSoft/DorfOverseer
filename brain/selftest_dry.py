@@ -601,6 +601,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "berserk_hold": lambda f: {"on": True},
     "berserk_kill": lambda f: {"on": True},
     "mood_guard": lambda f: {"on": True},
+    "patient_water": lambda f: {"units": f.units[:1]},
     "alarm_watch": lambda f: {"ids": [f.target]},
     "alarm_work_in": lambda f: {"clear": 20},
     "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
