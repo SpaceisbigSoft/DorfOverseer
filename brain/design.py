@@ -483,6 +483,9 @@ def apply(profile: dict, history, traits: dict | None = None) -> None:
                          "symmetry": w.get("symmetry", "none"), "emphasis": list(w.get("emphasis") or []),
                          "by_kind": dict(m.get("by_kind") or {}), "signature": m.get("signature"),
                          "blocks": bool(m.get("blocks", False))}
+    for k in ("rooms", "inlay"):             # (dev109) only a ruler's charter has them (ruler_charter.language)
+        if w.get(k):
+            profile["design"][k] = w[k]
     if w.get("hall") in HALLS:
         profile["hall"] = w["hall"]
     if "smooth" in f:
@@ -513,6 +516,10 @@ def style_fields(profile: dict, kind: str | None = None) -> dict:
         out["motif"] = d["motif"]
     if grand:
         out["grand"] = True
+    if isinstance(d.get("rooms"), str) and kind in ("bedrooms", "workshops"):
+        out["rooms"] = d["rooms"]
+    if d.get("inlay") is True and kind is not None:
+        out["inlay"] = True
     return out
 
 

@@ -244,6 +244,21 @@ function bedrooms(p)
     local rooms = clamp(p.rooms, 1, 32)
     local size = clamp(p.room_size, 2, 4)
     local L = new_layout('bedrooms', p)
+    -- (dev109) a ruler's charter: the rooms in clusters (ai-layouts-rooms); nil: the usual rows
+    local placed = L.style.rooms and cluster_rooms(L, hub, rooms, size) or nil
+    if placed then
+        for _, r in ipairs(placed.rooms) do
+            add(L, 'build', r.door.x, r.door.y, 'd', 'Door')
+            add(L, 'build', r.bed[1], r.bed[2], 'b', 'Bed')
+            if size >= 3 then
+                add(L, 'build', r.cabinet[1], r.cabinet[2], 'f', 'Cabinet')
+                add(L, 'build', r.box[1], r.box[2], 'h', 'Box')
+            end
+            add(L, 'zone', r.x, r.y, ('b(%dx%d)'):format(size, size))
+        end
+        L.summary.rooms, L.summary.room_size, L.summary.beds = rooms, size, rooms
+        return finish(L)
+    end
     local slots = rooms_for(L, rooms, size)
     for _, s in ipairs(slots) do
         local far_y, _, step = corners(s)
@@ -424,7 +439,15 @@ function workshops(p)
     -- (0.105.54, layout A) square rooms opening 3 wide onto the corridor; a
     -- hall style rounds their corners only on a big level (BIG_LEVEL_ROOMS)
     local n = #shops + (ore and 1 or 0) + spare
-    local slots = rooms_for(L, n, 5, L.style.hall ~= 'plain' and n >= BIG_LEVEL_ROOMS)
+    -- (dev109) a ruler's charter: the workshops in clusters, the pile and the free rooms square beside them
+    local placed = L.style.rooms and cluster_rooms(L, hub, #shops, 5, true, n - #shops) or nil
+    local slots = {}
+    if placed then
+        for _, c in ipairs(placed.shops) do table.insert(slots, {x = c.x - 2, y = c.y - 2}) end
+        for _, s in ipairs(placed.plain) do table.insert(slots, s) end
+    else
+        slots = rooms_for(L, n, 5, L.style.hall ~= 'plain' and n >= BIG_LEVEL_ROOMS)
+    end
     for i, s in ipairs(slots) do
         local cx, cy = s.x + 2, s.y + 2
         if shops[i] then
@@ -438,7 +461,8 @@ function workshops(p)
             add(L, 'rooms_at', cx, cy, planned[k] and ('free:' .. planned[k]) or 'free')
         end
     end
-    L.summary = {workshops = shops, ore_pile = ore or nil, free_rooms = spare > 0 and spare or nil}
+    L.summary = {workshops = shops, ore_pile = ore or nil, free_rooms = spare > 0 and spare or nil,
+                 rooms_plan = L.summary.rooms_plan}
     return finish(L)
 end
 
