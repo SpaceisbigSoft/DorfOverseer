@@ -545,6 +545,14 @@ class Saga:
             what = f"a siege of {n} was {'outlasted' if e.get('survived') else 'suffered'}"
             self.add(f"siege:{s if _int(s) else t}", "siege", t, [], what, 55 if n >= 15 else 45, n=n,
                      days=days if isinstance(days, (int, float)) else None)
+        elif kind == "ruler" and e.get("what") in ("opened", "closed") and _int(e.get("id")):
+            # (0.109) what the ruler set out to do and what came of it; only what its own steps did is a "work"
+            name = " ".join(str(e.get("name") or e.get("row") or "").split())
+            done = e["what"] == "closed" and e.get("result") == "met" and _int(e.get("did")) and e["did"] > 0
+            what = f"the ruler's undertaking {name} was done" if done else str(e.get("text") or "")
+            if what:
+                self.add(f"ruler:{e['id']}:{e['what']}:{t // DAY_TICKS}", "work" if done else "ruler", t, [], what,
+                         22 if done else 5, f"ruler:{e['id']}", result=e.get("result"))
         elif kind == "thirst_death" and e.get("reason") == "stranded":
             for r in reversed(self.rows):
                 if r["kind"] == "death" and _int(e.get("id")) and person(r, "dead").get("unit") == e["id"]:
@@ -939,8 +947,9 @@ def _files(journal: Path) -> list[Path]:
     return [p for _, p in sorted(old, reverse=True)] + ([journal] if journal.exists() else [])
 
 
-WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"')
-LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death"}
+WANTED = ('"kind": "event"', '"kind": "mood"', '"kind": "season"', '"kind": "siege"', '"kind": "culture"', '"kind": "thirst_death"',
+          '"kind": "ruler"')
+LINE_KINDS = {"event", "mood", "season", "siege", "culture", "thirst_death", "ruler"}
 
 
 def new_lines(journal: Path, st: dict):

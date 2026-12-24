@@ -42,6 +42,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from dashboard_data import FortReader  # noqa: E402
 from dfhack import write_atomic  # noqa: E402
+import ruler_card  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PORT = 8787
@@ -345,7 +346,8 @@ def deaths_html(f: dict) -> str:
             + (f'<ol class="story">{lines}</ol>' if lines else '<p class="quiet">Nobody has died in this story.</p>'))
 
 
-def card(f: dict, now: float, pick: bool) -> str:
+def card(f: dict, now: float, pick: bool, ruled: bool = False) -> str:
+    """`ruled`: a fort on the page has a ruler, so every fort keeps a row for its card (0.109)."""
     st = f["state"]
     word = f["word"]
     chip = STATES.get(st, st)
@@ -359,13 +361,14 @@ def card(f: dict, now: float, pick: bool) -> str:
     if st in ("missing", "waiting", "error") or (f["tick"] is None and not f["vitals"].get("people")):
         why = {"missing": f"There is no folder {Path(f['folder']).name}", "error": f["state_why"]}.get(st, "It will appear here when its keeper has loaded a fort.")
         return (f'<article class="fort {st} empty">{head}<p class="now off"><b>{chip}</b><span>{E(why)}</span></p>'
-                + "<section></section>" * 5 + "</article>")
+                + "<section></section>" * (6 if ruled else 5) + "</article>")
+    overseer = f'<section class="ruler">{ruler_card.section(f.get("ruler"))}</section>' if ruled else ""
     more = (f'<section>{thinking_html(f, now)}</section><section>{story_html(f)}</section>'
             f'<section>{heroes_html(f)}</section><section>{deaths_html(f)}</section>'
             + (f'<section>{speed_html(f)}</section>' if f["speed"] else ""))
     return (f'<article class="fort {st}{" pick" if pick else ""}" id="fort-{E(f["letter"])}">{head}{danger_html(f)}'
             f'<section>{vitals_html(f)}</section><section>{last_death_html(f)}</section><section>{doing_html(f)}</section>'
-            f'<section>{trouble_html(f)}</section><details data-k="{E(f["letter"])}"><summary>More</summary>{more}</details></article>')
+            f'<section>{trouble_html(f)}</section>{overseer}<details data-k="{E(f["letter"])}"><summary>More</summary>{more}</details></article>')
 
 
 def gone_html(forts: list[dict]) -> str:
@@ -512,11 +515,13 @@ def render(forts: list[dict], pointer: dict | None, now: float, every: float = 5
     running = sum(1 for f in forts if f["state"] == "running")
     title = (f"Watch {pointer['letter']}" if pointer and pointer["why"] and pointer["score"] >= 8 else "Fort Watch") if pointer else "No fort running"
     banner = f'<p class="past">{E(note)}</p>' if note else ""
-    cards = "".join(card(f, now, bool(pointer and pointer["score"] >= 8 and pointer["letter"] == f["letter"])) for f in forts)
+    ruled = any(ruler_card.section(f.get("ruler")) for f in forts)
+    css = CSS.replace("span 7", "span 8") + ruler_card.CSS if ruled else CSS
+    cards = "".join(card(f, now, bool(pointer and pointer["score"] >= 8 and pointer["letter"] == f["letter"]), ruled) for f in forts)
     js = JS % {"written": int(now), "every": max(2, int(every)), "past": "true" if past else "false"}
     return ('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
             '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\';script-src \'unsafe-inline\';connect-src \'self\'">'
-            f'<title>{E(title)} - Fort Watch</title><style>{CSS}</style></head><body data-written="{int(now)}"><main>'
+            f'<title>{E(title)} - Fort Watch</title><style>{css}</style></head><body data-written="{int(now)}"><main>'
             f'<div id="dead" role="alert"></div>{banner}<div class="top">{pointer_html(pointer, forts)}'
             f'<p class="clock"><b>Fort Watch</b>{running} of {len(forts)} running<br>{clock.strftime("%H:%M:%S")}, {clock.day} {clock.strftime("%B")}</p></div>'
             f'{gone_html(forts)}{strip_html(forts)}<div class="forts" style="--n:{max(1, min(6, len(forts)))}">{cards}</div></main><script>{js}</script></body></html>')
@@ -547,7 +552,7 @@ class Watch:
             try:
                 f = r.read(now)
                 drama(f, now)                    # a part of an odd shape shows here, not in the whole page
-                card(f, now, False)
+                card(f, now, False, True)
                 out.append(f)
             except Exception as e:  # noqa: BLE001  (one fort's odd file never blanks the page)
                 line = f"{r.letter}: {type(e).__name__}: {e}"
@@ -564,7 +569,7 @@ class Watch:
 
 _BLANK = {"state": "error", "state_why": "", "folder": "", "fort": None, "word": None, "old": False, "vitals": {}, "danger": {"known": False, "level": 0, "why": []},
           "moods": [], "goals": [], "did": [], "holds": [], "next": [], "season": None, "story": [], "events": [], "deaths": [],
-          "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None, "vitals_from": "", "trouble": None}
+          "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None, "vitals_from": "", "trouble": None, "ruler": None}
 
 
 def near(address: str) -> bool:

@@ -644,7 +644,7 @@ class FortReader:
                "fort": None, "word": None, "old": False, "vitals": {}, "danger": {"known": False, "level": 0, "why": []},
                "moods": [], "goals": [], "did": [], "holds": [], "next": [], "season": None, "story": [], "events": [],
                "deaths": [], "died": 0, "heroes": [], "trend": [], "speed": {}, "date": "", "tick": None, "thinking_at": None,
-               "vitals_from": "", "trouble": None}
+               "vitals_from": "", "trouble": None, "ruler": None}
         if not self.folder.is_dir():
             return out
         logs, old = self.logs()
@@ -712,6 +712,9 @@ class FortReader:
                    thinking_at=(th or {}).get("written"), events=self.events, deaths=deaths[::-1], died=len(deaths),
                    heroes=self.cast or self.heroes(), trend=self.trend, speed=speed, date=tick_label(tick), tick=tick)
         out["trouble"] = self._trouble(tick)
+        rul = read_json(logs / "ruler.json")           # (0.109) the ruler's card; older than the last word: switched off since
+        if rul and word is not None and word - (_num(rul.get("written")) or 0) <= STOPPED_S:
+            out["ruler"] = rul
         if isinstance(out["fort"], dict):
             out["fort"] = out["fort"].get("name")
         out["story"] = [x for x in self.saga[::-1] if x["points"] >= 20][:5] or [e for e in self.events[::-1] if e["points"] >= 6][:5]

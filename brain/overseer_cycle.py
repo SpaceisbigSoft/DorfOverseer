@@ -36,6 +36,7 @@ from planner_holdfast import note_thief_targets
 from planner_attempts import refusal_target   # (F2b) a refusal's site, for the attempt ledger
 import seen as seen_ledger
 import atlas
+import ruler_loop   # (0.109) a stance of the ruler for the plan alone
 import backup
 import fort_run as runid
 import fallen
@@ -267,7 +268,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             })
             return
         note_perf(state, key)
-        _ov.LAST_FORT.update(key=key, date=state.get("date"))     # (r5 p2) for the main loop's meeting lines
+        _ov.LAST_FORT.update(key=key, date=state.get("date"),     # (r5 p2) for the main loop's meeting lines
+                             acting=autopilot and controls.get("halted") is not True)    # (0.109) the ruler's calls
         events = bridge.events()
         # (r5 p2) a ghost laid to rest is no death, whatever shape DF told it in:
         # a death told again (also after DF restarted: the memory keeps who was
@@ -381,7 +383,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
             proposals, plan_notes = [], ["the fort has fallen: nothing is planned or done until you act (load a "
                                          "save, or delete logs/fallen.json)"]
         else:
-            proposals, plan_notes = cycle_step(memory, state, "plan", lambda: plan(state, memory, cfg)) or ([], [])
+            proposals, plan_notes = cycle_step(memory, state, "plan", lambda: ruler_loop.planned(plan, state, memory, cfg)) or ([], [])
         try:
             from planner import agenda as _agenda
             if proposals or plan_notes:

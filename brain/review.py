@@ -184,6 +184,9 @@ def maybe_review(state: dict, memory: Memory, bank: TokenBank, backend, bridge_i
                  planner_notes: list[str], today=None, proposals: list | None = None) -> ReviewOutcome:
     """Run a strategist review if one is due and affordable."""
     out = ReviewOutcome()
+    import ruler_loop
+    if ruler_loop.live():
+        return out               # (0.109) one AI voice: the ruler has the word
     s = normalize(state)
     if ("settings" in s["_errors"]
             or ("token_bank_max" not in s["settings"] and "ai_frequency" not in s["settings"])):
