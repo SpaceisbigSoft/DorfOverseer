@@ -483,14 +483,11 @@ def apply(profile: dict, history, traits: dict | None = None) -> None:
                          "symmetry": w.get("symmetry", "none"), "emphasis": list(w.get("emphasis") or []),
                          "by_kind": dict(m.get("by_kind") or {}), "signature": m.get("signature"),
                          "blocks": bool(m.get("blocks", False))}
-<<<<<<< HEAD
     if _charter(history).get("look"):      # (dev109) a charter's statues and a kind's emphasis: one step in all
         profile["design"]["statues_max"] = min(4, int(profile.get("statues", 0) or 0) + 1)
-=======
     for k in ("rooms", "inlay"):             # (dev109) only a ruler's charter has them (ruler_charter.language)
         if w.get(k):
             profile["design"][k] = w[k]
->>>>>>> s10-styles
     if w.get("hall") in HALLS:
         profile["hall"] = w["hall"]
     if "smooth" in f:

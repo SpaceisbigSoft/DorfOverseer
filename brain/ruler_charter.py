@@ -452,17 +452,10 @@ def apply(charter, memory, state, cfg=None) -> dict:
     rec = {"key": key, "since": old["since"] if old.get("key") == key and isinstance(old.get("since"), int) else now}
     look = c.get("grammar") or {}
     if look:
-<<<<<<< HEAD
-=======
-        rec["look"] = language(look, cfg)
-        shift = SPACING_SHIFT.get(look.get("spacing"), 0)
-        if shift:
-            rec["spacing"] = shift
->>>>>>> s10-styles
         if design.mode(state) == "scripts":
             held.append({"field": "grammar", "why": "Design is at Scripts: the look is the layout library's"})
         else:
-            rec["look"] = language(look)
+            rec["look"] = language(look, cfg)
             shift = SPACING_SHIFT.get(look.get("spacing"), 0)
             if shift:
                 rec["spacing"] = shift
