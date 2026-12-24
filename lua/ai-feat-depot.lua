@@ -70,7 +70,8 @@ end
 -- beside the fort's inside, on the hall's level. ctx: tile(x, y, z), inside(x, y, z), barred(x, y, z),
 -- taken(x, y, z). Beside no open tile but the hall's own and, at its end, the fort's; never beside the
 -- road or the gate (that would be a way round it). {{x, y, z}} from the hall on, or nil and why.
-function plan_passage(plan, ctx)
+-- breath: a search spread over several calls pauses there (ai-slices hunt).
+function plan_passage(plan, ctx, breath)
     local h, z = plan.hall, plan.hall.z
     local none = ('no rock for a passage of %d tiles at most from the depot hall to the fort'):format(PASSAGE_MAX)
     if ctx.near and not ctx.near(h, PASSAGE_MAX) then return nil, none end     -- (no fort there: nothing to flood for)
@@ -125,6 +126,7 @@ function plan_passage(plan, ctx)
     for x = h.x1 + 1, h.x2 - 1 do add(x, h.y1 - 1); add(x, h.y2 + 1) end
     for y = h.y1 + 1, h.y2 - 1 do add(h.x1 - 1, y); add(h.x2 + 1, y) end
     while head <= #queue and n < PASSAGE_LOOK do
+        if breath then breath() end
         local c = queue[head]
         head = head + 1
         if c.ends then
@@ -287,6 +289,8 @@ local function passage_ctx()
         return false
     end
     return {tile = tile, near = near, taken = function(x, y, z) return B().tile_taken(x, y, z) end,
+        -- (0.109 w2) after a pause: the walking areas may be numbered anew
+        renew = function() local f = B().way_in_fort(); if f and f.set then fort = f end end,
         inside = function(x, y, z)
             local t = tile(x, y, z)
             return fort.set[key(x, y, z)] == true and t ~= nil and not t.outside and B().walk_group(x, y, z) == fort.group
@@ -590,9 +594,10 @@ function DO.plan(d, dry)
     local ctx, why = passage_ctx()
     if not ctx then return wait(why, 'plan') end
     local front = lanes()
-    return B().place_deep_depot(dry, {inside = true, accept = function(plan)
+    return B().place_deep_depot(dry, {inside = true, accept = function(plan, breath)
         if on_lane(plan, front) then return false, 'the gatehouse\'s lane goes there' end
-        local p, w = plan_passage(plan, ctx)
+        if breath then ctx.renew() end
+        local p, w = plan_passage(plan, ctx, breath and function() if breath() then ctx.renew() end end)
         return p ~= nil, w
     end})
 end

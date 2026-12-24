@@ -148,14 +148,18 @@ def _():
     ruler_loop.reset()
 
 
-@test("an experiment's identical forts stay identical: fort_seed 0 in every slot, taken out after the run")
+@test("an experiment's identical forts stay identical: one seed, one stair, no charter; after the run as it was before")
 def _():
     spec = {"id": "x", "written": "2026-12-23 20:00", "base": "region4", "preset": "War-hold", "seed": 1, "slots": None,
             "marks_h": [6], "arms": {"control": {}, "b": {"adjust": {"drink_per_dwarf": 25}}}}
     for row in experiment.plan(spec):
         sets = [x["args"]["set"] for x in row["steps"] if x["do"] == "write_config"]
-        assert sets[0]["fort_seed"] == 0
-        assert "fort_seed" in row["steps"][-1]["args"]["remove"]
+        # (review) after six_forts.py --apply each slot had a charter of its own, in both arms
+        cfg = {**six_forts.wanted({"stairsite_seed": 9}, row["fort"], False), "stairsite_seed": 9, **sets[0]}
+        assert ruler_loop.mode_of(cfg) == "off" and cfg["fort_seed"] == 0 and not cfg["stairsite_seed"], cfg
+        last = row["steps"][-1]["args"]
+        kept = next(x["args"]["remember"] for x in row["steps"] if x["do"] == "write_config")
+        assert last["restore"] == kept and {*kept, *last["remove"]} == set(sets[0]), (kept, last)
 
 
 @test("six_forts: a look writes nothing; --apply writes six configs and the presets; --twins takes it back")
@@ -192,6 +196,15 @@ def _():
         assert any("dfhack_port" in w for w in six_forts.look(docs)[1]) and six_forts.main(["--docs", t, "--apply"]) == 1
 
 
+@test("(review) what an old test run left in a config.json never keeps a fort from its charter or its own stair")
+def _():
+    old = {"ruler_on": False, "charter_on": False, "stairsite_on": False, "stairsite_seed": 9, "pc_token_cap": 1}
+    new = six_forts.wanted(old, "D", False)
+    assert ruler_loop.mode_of(new) == "scripted" and new == {
+        "pc_token_cap": 1, "ruler_mode": "scripted", "ruler_charter": "The Hidden"}, new
+    assert "stairsite_seed" not in six_forts.wanted(old, "D", True)
+
+
 def fort(root: Path, name: str, preset: str, seed: str, x: int, hall: str, kinds) -> scorecard.Fort:
     d = root / name / "logs" / "forts" / "region4-1430"
     (d / "states").mkdir(parents=True)
@@ -206,7 +219,10 @@ def fort(root: Path, name: str, preset: str, seed: str, x: int, hall: str, kinds
              "result": {"ok": True, "kind": k, "z": 100 - i, "tiles": 50}} for i, k in enumerate(kinds)]
     (d / "journal.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
     (d / "ruler-log.jsonl").write_text(json.dumps({"event": "founded", "charter": {"obsession": hall, "taboo": None}}) + "\n")
-    (d / "memory.json").write_text(json.dumps({"kinds": {"culture": json.dumps({"data": {"seed": seed}})}}), encoding="utf-8")
+    (d / "memory.json").write_text(json.dumps({"kinds": {
+        # (as brain/memstore.py writes it: another "seed" may stand before the culture's)
+        "atlas": json.dumps({"data": {"atlas": {"seed": "not this one"}}}),
+        "chronicle": json.dumps({"data": {"culture": {"seed": seed}}})}}), encoding="utf-8")
     return scorecard.Fort(name, root / name)
 
 
@@ -233,6 +249,34 @@ def _():
             return
         FD.sheet([*twins, *pair], how, t / "x.png")
         assert Image.open(t / "x.png").size[0] == 1560
+
+
+@test("(review) the report tells what was known then: the charter of its date, a cut line passed over, a seed with any letter")
+def _():
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        seed = "\u00d2nul~DF-AI.5000~r#1430"
+        a, b = fort(t, "A", "War-hold", seed, 20, "nave", ["jail"]), fort(t, "B", "War-hold", "s2", 30, "round", ["temple"])
+        assert FD.seed_of(a) == seed, FD.seed_of(a)
+        log = a.fort_dir / "ruler-log.jsonl"
+        rows = [{"event": "founded", "date": {"year": 251, "tick": 4000}, "charter": {"obsession": "first"}},
+                {"event": "founded", "date": {"year": 251, "tick": 9000}, "charter": {"obsession": "later"}}]
+        log.write_text(json.dumps(rows[0]) + '\n["founded"]\n{"event": "founded", "cha\n' + json.dumps(rows[1]) + "\n")
+        assert FD.charter_of(a, {"year": 251, "tick": 5000}) == {"obsession": "first"}
+        assert FD.charter_of(a) == {"obsession": "later"}
+        got, how = FD.report([a, b])
+        assert got[0]["charter"] == {"obsession": "first"}, got[0]["charter"]
+        # squads not read are not known, an empty list is an army of none
+        p = a.states[(251, 0)] if (251, 0) in a.states else next(iter(a.states.values()))
+        s = json.loads(p.read_text(encoding="utf-8"))
+        s["military"] = {"error": "x"}
+        p.write_text(json.dumps(s), encoding="utf-8")
+        got, how = FD.report([a, b])
+        assert got[0]["army"]["squads"] is None and got[0]["army"]["fighting power"] is None and got[1]["army"]["squads"] == 0
+        # one fort's charter unknown: not "all differ"
+        (b.fort_dir / "ruler-log.jsonl").unlink()
+        got, how = FD.report([a, b])
+        assert "B: charter not known" in FD.alike(got) and "all differ" not in FD.page(got, how), FD.alike(got)
 
 
 if __name__ == "__main__":

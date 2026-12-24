@@ -39,6 +39,13 @@ WORDS = {
     "bolts": (("Full Quiver", "Hundred Shafts", "Stock the Range"), "Crossbows without bolts are clubs"),
     "stores": (("Before the Blood", "Splints and Soap", "Ready Ward"), "Better to have it before the wounded come"),
     "renewal": (("Old Stone, New Life", "Founders' Due", "What the First Years Left"), "A fort that never changes forgets its founders"),
+    "mist": (("The Falling Veil", "River's Breath", "Cold Lace"), "A fort should have one thing that is only beautiful"),
+    "magma": (("The Red Vein", "Under-Fire Hall", "Mountain's Blood"), "The mountain burns for nothing until we use it"),
+    "nature": (("The Far Window", "Hall of the Old Land", "Where the Stone Looks Out"), "We should build towards what was here before us"),
+    "plan": (("The One Drawing", "Mountain's Measure", "The Whole Shape"), "A fort grown by chance never looks like a home"),
+    "depot": (("The Shut Market", "Scales Under Stone", "Gate of Bargains"), "Guests and goods belong behind a gate"),
+    "ambush": (("The Waiting Stone", "The Sky's Fist", "One Heavy Answer"), "Some beasts laugh at cages"),
+    "bait": (("The Laid Table", "Dinner for Giants", "The Polite Trap"), "Let the brutes come to a table we chose"),
     "suits": (("Steel for the Line", "Mail Before Mourning", "Armourer's Year"), "Unarmoured soldiers die first"),
 }
 HALL_NAMES = ("Copperwake", "Old Lantern", "Gravel and Song", "Stoneward", "the First Pick", "Long Winters",

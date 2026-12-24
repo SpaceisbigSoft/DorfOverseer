@@ -907,12 +907,22 @@ local function berserk(a, dry)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local ig = interior_group()
     if not ig or ig <= 0 then return reject('where the inside of the fort is is not known yet') end
-    local pick
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if not pick and dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
+    -- (0.109) the one farthest from anybody else: a dwarf goes mad after a failed mood, alone at a
+    -- bench, not in the stair. 23 Dec 22:51: the first civilian of the list stood beside another,
+    -- dead 30 ticks after; no watch nor soldier could have come between
+    local pick, room
+    local all = dfhack.units.getCitizens(true)
+    for _, u in ipairs(all) do
+        if dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
                 and dfhack.units.isSane(u) and not u.flags1.has_mood and not u.flags1.caged and not u.flags1.chained
                 and not were_cursed(u) and outside(u.pos) == false and group(u.pos) == ig then
-            pick = u
+            local near = 1000
+            for _, o in ipairs(all) do
+                if o.id ~= u.id then
+                    near = math.min(near, math.max(math.abs(o.pos.x - u.pos.x), math.abs(o.pos.y - u.pos.y)) + 5 * math.abs(o.pos.z - u.pos.z))
+                end
+            end
+            if not room or near > room then pick, room = u, near end
         end
     end
     if not pick then return reject('no grown civilian inside who is sane and in no mood') end
@@ -922,7 +932,7 @@ local function berserk(a, dry)
     if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
-    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name}
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room}
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX

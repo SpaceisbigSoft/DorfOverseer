@@ -117,8 +117,8 @@ end
 
 -- The nearest place APART_MIN..APART_MAX tiles from an entrance and no nearer to any other.
 -- anchors {{x, y, z}}; usable(p): may this ground tile be the stair (its walk area, a zone, the edge);
--- fault: another pit's own site_fault (ai-ambush).
-function plan_site(read, forbid, anchors, usable, clock, fault)
+-- fault: another pit's own site_fault (ai-ambush); breath: pauses the search (find_site), which then has no deadline.
+function plan_site(read, forbid, anchors, usable, clock, fault, breath)
     if #anchors == 0 then return nil, 'no surface entrance is mapped' end
     clock = clock or os.clock
     local stop, memo = clock() + SEARCH_SECONDS, {}
@@ -131,9 +131,10 @@ function plan_site(read, forbid, anchors, usable, clock, fault)
     for r = APART_MIN, APART_MAX do
         for _, a in ipairs(anchors) do
             for _, dz in ipairs({1, 0, 2, -1, -2}) do
-                if clock() > stop then return nil, 'the search was cut short: ' .. (last or 'no open ground near') end
+                if not breath and clock() > stop then return nil, 'the search was cut short: ' .. (last or 'no open ground near') end
                 for dx = -r, r do
                     for dy = -r, r, (math.abs(dx) == r) and 1 or 2 * r do
+                        if breath then breath() end
                         local s = {x = a.x + dx, y = a.y + dy, z = a.z + dz}
                         local far = true
                         for _, b in ipairs(anchors) do
@@ -143,6 +144,7 @@ function plan_site(read, forbid, anchors, usable, clock, fault)
                             for _, d in ipairs(DIRS) do
                                 local site = {x = s.x, y = s.y, z = s.z, dx = d[1], dy = d[2]}
                                 local why = (fault or site_fault)(R, forbid, site)
+                                if breath then breath() end
                                 if not why then return site end
                                 last = why
                             end
@@ -299,18 +301,48 @@ local function danger_near(p)
     if #l > 0 then return ('%s is %s tiles from it'):format(tostring(l[1].name), tostring(l[1].d)) end
 end
 
+-- (0.109 w2) plan_site on the fort's own ground, spread over several calls (ai-slices hunt). name: whose site;
+-- fault as plan_site's; tick: the game's. Returns the hunt's state, then site, why, whether any open ground could be walked to
+function find_site(name, read, forbid, anchors, fault, tick)
+    local home, walked = nil, false
+    local function usable(p)
+        if GAME.group(p) ~= home then return false end
+        walked = true
+        return try(GAME.free_ground, p) == true
+    end
+    local function find(breath)
+        home = try(GAME.home)
+        local site, why = plan_site(read, forbid, anchors, usable, nil, fault, breath and function()
+            if breath() then home = try(GAME.home) or home end       -- (a dig meanwhile numbers the walking areas anew)
+        end)
+        return site, why, walked
+    end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' then return 'done', find() end
+    local asked = {}
+    for _, a in ipairs(anchors) do table.insert(asked, ('%d,%d,%d'):format(a.x, a.y, a.z)) end
+    return S.hunt(name, {key = table.concat(asked, ' '), now = tick or GAME.tick(), fn = find, check = function(site)
+        if not site then return true end
+        home = try(GAME.home)
+        return usable(site) and (fault or site_fault)(read, forbid, site) == nil
+    end})
+end
+
+-- the answer while a site is looked for, or when it was not found in the end; nil: there is one, or a plain no
+function not_yet(state)
+    if state == 'looking' then return {ok = false, rejected = true, searching = true, error = 'a place for it is being looked for'} end
+    if state == 'changed' then return {ok = false, rejected = true, error = 'the ground changed while a place for it was looked for'} end
+end
+
 function step(dry)
     local d = GAME.load()
     if type(d.site) ~= 'table' then
         local anchors, home = GAME.anchors(), try(GAME.home)
         if not anchors then return wait('the entrances are not mapped yet') end
         if not home then return wait('where the citizens can walk could not be read') end
-        local walked = false
-        local site, why = plan_site(GAME.read, GAME.forbid, anchors, function(p)
-            if GAME.group(p) ~= home then return false end
-            walked = true
-            return try(GAME.free_ground, p) == true
-        end)
+        local state, site, why, walked = find_site('bait', GAME.read, GAME.forbid, anchors)
+        if not_yet(state) then return not_yet(state) end
+        if state == 'late' then why, walked = 'the search took too long', true end
         if not site and #anchors > 0 and not walked then
             return wait('no open ground near the entrances can be walked to now (the gates are shut?)')
         end

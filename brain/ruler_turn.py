@@ -11,7 +11,8 @@ STANCES = ("build", "arm", "craft", "comfort", "grow")
 # (each is kept in the plan and has a counted cost: ruler_charter.taboo_filter; the words are customs.TABOO_*)
 TABOOS = ("no wood furniture", "no arms sold to traders", "statues only for gods and the dead", "no hall above ground")
 # the kinds of undertaking, one list for the menu (ruler_catalog), the charter's plan and the free arms
-ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits", "renewal")
+ROW_KINDS = ("temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "bolts", "stores", "suits", "renewal",
+             "mist", "magma", "nature", "plan", "depot", "ambush", "bait")      # the great works: ruler_works.KINDS
 _DANGERS = ("hides", "holds", "baits", "duels")
 
 FRONT = """You are the ruler of a Dwarf Fortress fort. Your choices give it a character and a direction over
@@ -78,7 +79,10 @@ plan: up to eight kinds from CHOICES, the order in which you want them.
   temple, tavern, library (the hall only), jail, dining (a large dining hall), bedrooms (one for every
   adult), craft (workshops for trades it lacks), archery (a range for crossbow soldiers), bolts,
   stores (a stocked hospital), suits (twenty suits of armour, over a year of work),
-  renewal (an old part of the fort made new, from its fourth year).
+  renewal (an old part of the fort made new, from its fourth year). Great works, offered only where the land
+  and the fort allow: mist (river water falling by a hall), magma (forges fed by it), nature (a hall towards
+  a volcano, cliff or water), plan (new levels in one design), depot (the market inside a gate), ambush (a slab
+  to drop on a great beast), bait (a trap room outside).
 
 An example, invented for another site; make your own:
 {"ambition":["A road the traders remember"],"obsession":"honest scales","taboo":"statues only for gods and the dead",
@@ -86,7 +90,8 @@ An example, invented for another site; make your own:
 "voice":"Cheerful, and counts everything twice.","stance":"craft","plan":["craft","tavern","stores","jail"]}"""
 
 _DAY = 1200
-_MESSAGE_LIMIT = 5500
+_MESSAGE_LIMIT = 5500          # bytes of a founding's page
+_COUNCIL_LIMIT = 4000          # ... and of a council's: the state sent to the model
 _CUT = "[Some data was cut to fit.]"
 _OMIT = object()
 _CONTAINER = re.compile(r"[\[{]")
@@ -171,20 +176,21 @@ def _state_rows(value, rank_of):
     return [(_LAST, row) for row in rows]
 
 
-def _message(sections) -> str:
+def _message(sections, limit=_MESSAGE_LIMIT) -> str:
     """Sections [(heading, [(rank, value)])], shown in their order. The room is given out by rank (0 first),
     whole lines only, so what is cut is the least of it wherever it stands."""
     lines = [[None] * len(rows) for _, rows in sections]
-    room = _MESSAGE_LIMIT - len("\n".join([*(heading for heading, _ in sections), _CUT]))
+    room = limit - len("\n".join([*(heading for heading, _ in sections), _CUT]))
     cut = False
     order = sorted((rank, at, i) for at, (_, rows) in enumerate(sections) for i, (rank, _value) in enumerate(rows))
     for _rank, at, i in order:
         line = _data_line(sections[at][1][i][1])
         if line is None:
             continue
-        if len(line) + 1 <= room:
+        size = len(line.encode("utf-8")) + 1
+        if size <= room:
             lines[at][i] = line
-            room -= len(line) + 1
+            room -= size
         else:
             cut = True
     out = [line for (heading, _), kept in zip(sections, lines) for line in (heading, *(x for x in kept if x is not None))]
@@ -334,7 +340,7 @@ def council_message(charter, book, slice_, menu, decrees, cfg, now=None) -> str:
         ("LEDGER", [(3 if i < 2 else 7, _ledger_page(row, now)) for i, row in enumerate(history)] or [(3, "nothing has ended yet")]),
         ("COUNCIL MEMORY", [(3, x) for x in _memory_page(book, now)] or [(3, "nothing")]),
         ("DECREES", orders),
-    ))
+    ), _COUNCIL_LIMIT)
 
 
 def _founding_choices(facts) -> dict[str, list[str]]:

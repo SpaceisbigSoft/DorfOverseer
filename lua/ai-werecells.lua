@@ -686,7 +686,81 @@ end
 -- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
 -- walled in after four). The ids put back; the brain raises them again later.
 function others_wait(n)
+    if n > 0 then pcall(miners_on) end
     return n > 0 and reqscript('ai-builder').yield_dig(2) or {}
+end
+
+-- (0.109) Two miners kept to digging while a cursed dwarf's vault is still rock. The bench,
+-- 23 Dec 22:38: twelve vaults marked at 1, everything else behind them, and not one tile dug
+-- in five days: the fort's four miners haul, smelt and smooth as all eleven do, nobody was
+-- idle, and no level had a tile dug for weeks. Then the alarm kept them from that other work, and
+-- thirty tiles of vault were dug in four days. DF's own mark "only do assigned work" does the
+-- same for two of them. On record, and taken off as soon as nothing is left to dig.
+MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
+
+local function miner_fit(u)
+    local ok, yes = pcall(function()
+        return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
+            and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
+            and not (u.health and u.health.flags.needs_healthcare)
+    end)
+    return ok and yes == true
+end
+
+-- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
+-- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
+-- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
+-- work (17 vaults then). Returns how many are kept to digging now.
+function miners_on(want, till)
+    local Ut = reqscript('ai-util')
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids, n, have = rec.ids or {}, 0, {}
+    want = want or MINERS_N
+    if till then
+        till = math.max(till, tonumber(rec.till) or 0)
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
+    else till = rec.till end
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        have[id] = true
+        if u and miner_fit(u) and u.flags4.only_do_assigned_jobs then n = n + 1 end
+    end
+    for _, u in ipairs(Ut.citizens(false, true)) do
+        if n >= want then break end
+        if miner_fit(u) then
+            if u.flags4.only_do_assigned_jobs then
+                if not have[u.id] then n = n + 1 end                -- (somebody's own mark: he digs already, not ours to lift)
+            else
+                if not have[u.id] then table.insert(ids, u.id) end
+                if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
+                u.flags4.only_do_assigned_jobs = true
+                have[u.id], n = true, n + 1
+            end
+        end
+    end
+    return n
+end
+
+-- all: whatever a level still wants (the AI halted)
+function miners_back(all)
+    local Ut = reqscript('ai-util')
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids = rec.ids or {}
+    if #ids == 0 then return end
+    if not all and tonumber(rec.till) and VAULT_DO.tick() < rec.till then
+        local ok, open = pcall(function()
+            for _, p in ipairs(reqscript('ai-builder').load_projects().list) do
+                if p.phase == 'dig' then return true end
+            end
+            return false
+        end)
+        if not ok or open then return end          -- (a level still being dug, or it can't be told: till then)
+    end
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        if u then u.flags4.only_do_assigned_jobs = false end
+    end
+    Ut.site_put(MINERS_KEY, {ids = {}})
 end
 
 -- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1

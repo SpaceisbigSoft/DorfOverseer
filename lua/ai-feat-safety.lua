@@ -15,6 +15,7 @@
 PART_VERSION = '0.108.1'
 
 LOOK_TICKS = 25
+CLOSE_TICKS = 3                          -- ...while one is read as berserk once only (ai-berserk unsure)
 ROOM_TICKS = 100                         -- a cell room asked for again at most this often
 local KEY = 'ai_feat_safety_state'       -- outlives a reload of this file
 
@@ -127,7 +128,9 @@ local function look(gen)
     end)
     S.error = not ok and tostring(err):sub(1, 160) or not okm and tostring(errm):sub(1, 160)
         or not okb and tostring(errb):sub(1, 160) or nil
-    S.timer = dfhack.timeout(LOOK_TICKS, 'ticks', function() look(gen) end)
+    -- (0.109) one just read as berserk is read again at once: the first dead was 30 ticks after
+    local okc, close = pcall(function() return reqscript('ai-berserk').unsure() end)
+    S.timer = dfhack.timeout(okc and close and CLOSE_TICKS or LOOK_TICKS, 'ticks', function() look(gen) end)
 end
 
 function start()

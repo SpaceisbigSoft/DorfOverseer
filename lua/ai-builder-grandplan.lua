@@ -16,7 +16,7 @@ if not PARTS then qerror('ai-builder-grandplan is a part of ai-builder; run ai-b
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-grandplan'] = '0.108.1'   -- bumped with BRIDGE_VERSION
 
 GRAND_KEY = 'ai-overseer/grandplan'
-GRAND_SECONDS = 0.25          -- one call's share of the search
+GRAND_SECONDS = 0.15          -- one call's share of the search
 GRAND_AGAIN = 84 * 1200       -- no place found: looked for again after this many ticks
 GRAND_PROBE = 5               -- tiles between the probes of a level
 GRAND_REACH = 30              -- ... this far out

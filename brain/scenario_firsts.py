@@ -3,9 +3,10 @@ r"""The scenario bench's group `firsts` (0.109): features that were built and ne
     python brain\scenario_bench.py firsts --slot-dir ... --game-dir ... --save "autosave 3" --out-dir ... [--late-save PATH] [--minutes 90]
     python brain\scenario_bench.py firsts --saves --game-dir ...       (the old forts' saves it could use; plays nothing)
 
-Two saves. EARLY is the slot's own (B's autosave 3: 11 dwarves, one year old, a messenger held). It has no
-artifact, no library, no squad, too few dwarves for a hall of the ruler's (20) and is too young for a renewal
-(3 years), so everything else runs on LATE: a fort of 5 Dec with 90-100 dwarves out of some game's
+Two saves. EARLY is the slot's own (B's autosave 3: 11 dwarves, one year old, a messenger held, a temple, a
+tavern; the overseer makes its first squad on the first day): the messenger and the names run there. It has no
+artifact, no library, no hospital, too few dwarves for a hall of the ruler's or an inner depot (20) and is too
+young for a renewal (3 years), so everything else runs on LATE: a fort of 5 Dec with 90-100 dwarves out of some game's
 old-saves folder. Best is F's (99 dwarves, a library with its scribe, artifacts, free mechanisms); B's own of
 that day has no library. A save that lacks what its scenario needs is void at once, and says what it lacks.
 
@@ -43,9 +44,11 @@ def _entry(feature, about, days, save=LATE, stage=None, **more) -> dict:
 # in the order they are played: the short ones first, the long dig last
 SCENARIOS: dict[str, dict] = {
     "first_contact": _entry(
-        "contact", "the messenger sent by the World screen, home again, and the site no longer NoContact", 28, EARLY),
+        "contact", "the messenger sent by the World screen, home again, and the site no longer NoContact", 18, EARLY,
+        # (three bench runs of 23 Dec: named two weeks before, he left on day 9 and was home 9 days later)
+        config={"contact_initial_gap_days": 1}),
     "first_names": _entry(
-        "names", "the free ruler names a hall and a squad, and the game shows both names", 14,
+        "names", "the free ruler names a hall and a squad, and the game shows both names", 10, EARLY,
         ruler=dict(_RULER), ask={"firsts": True}),
     "first_display": _entry(
         "display", "one of the fort's own artifacts stands on a display", 28,
@@ -77,6 +80,7 @@ FIELD = {               # where a later report shows it
     "depot": "inner_depot.joined",
 }
 MIN_CITIZENS = 20
+BLIND_DAYS = 2           # the feature unread for so long at the end: a fail would rest on old rows
 # the journal's lines that belong to a feature (rule, action type or kind)
 ABOUT = {
     "contact": re.compile(r"^(contact|messenger|mission|mission_opts|send_mission)$"),
@@ -124,8 +128,22 @@ def install(rundir) -> str | None:
     ruler_loop.cycle = cycle
     if feature in ("names", "place"):
         import ruler_arms
+        if feature == "names":
+            ruler_arms.feasible = always(ruler_arms.feasible)
         ruler_arms.scripted = narrowed(ruler_arms.scripted, feature)
     return feature
+
+
+class _Turn(list):
+    """No row at all, and a council all the same."""
+    def __bool__(self) -> bool:
+        return True
+
+
+def always(feasible):
+    """ruler_loop holds no council, and so gives no name, while no work of the menu can begin: so it is
+    in a fort of 11 (the save of 23 Dec), and the names were never tried."""
+    return lambda *a: feasible(*a) or _Turn()
 
 
 def narrowed(real, feature: str):
@@ -227,7 +245,7 @@ def _place(s, memory) -> dict:
     book = _d(_d(getattr(memory, "ext", None)).get("ruler"))
     rows = [{"id": p.get("id"), "kind": p.get("kind"), "phase": p.get("phase"), "ruler": p.get("ruler") is True,
              "dug": _d(p.get("dig")).get("dug"), "total": _d(p.get("dig")).get("total")} for p in pr["open"] if isinstance(p, dict)]
-    return {"open": rows[:8], "leases": [{k: _d(x).get(k) for k in ("row", "state", "did")} for x in _l(book.get("leases"))]}
+    return {"open": rows, "leases": [{k: _d(x).get(k) for k in ("row", "state", "did")} for x in _l(book.get("leases"))]}
 
 
 def _books(s, memory) -> dict:
@@ -253,11 +271,13 @@ READ = {"contact": _contact, "names": _names, "display": _display, "renewal": _r
 # --- what a run left behind --------------------------------------------------------------------------
 
 def read(rundir) -> dict:
-    """{"rows": how many, "unread", "start": the first row read, "good": those read}: the judge's evidence."""
+    """{"rows": how many, "unread", "blind": ticks since the last row read, "start": the first row read, "good":
+    those read}: the judge's evidence."""
     from perf import read_rows
     rows = read_rows(Path(rundir) / WATCH)
     good = [r for r in rows if isinstance(r, dict) and isinstance(r.get("f"), dict)]
     return {"rows": len(rows), "unread": next((r["unread"] for r in reversed(rows) if _d(r).get("unread")), None),
+            "blind": max(0, _n(_d(rows[-1]).get("tick")) - _n(good[-1].get("tick"))) if good else 0,
             "start": good[0] if good else None, "good": good}
 
 
@@ -331,12 +351,12 @@ def bundle(rundir, feature: str, journal: list[dict]) -> dict:
 def lacks(feature: str, row: dict) -> str | None:
     """Why the save can't show it, or None."""
     f, n = row["f"], row.get("pop")
-    if feature in ("names", "place", "depot") and _n(n) < MIN_CITIZENS:
+    if feature in ("place", "depot") and _n(n) < MIN_CITIZENS:
         return f"{_n(n)} dwarves, {MIN_CITIZENS} needed"
     if feature == "contact" and "NoContact" not in f["relations"].values():
         return "no site without contact among the nearest"
-    if feature == "names":
-        return "no squad" if not f["squads"] else "no tavern, temple, library, hospital or guildhall" if not f["halls"] else None
+    if feature == "names" and not f["halls"]:          # (a squad the overseer makes itself: _first asks at the end)
+        return "no tavern, temple, library, hospital or guildhall"
     if feature == "display" and not any(r.get("state") == "loose" for r in f["mine"]):
         return "no artifact of the fort's own that lies loose"
     if feature == "renewal" and (f["years"] is None or f["years"] < 3):
@@ -355,7 +375,9 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
     if feature == "contact":
         o = b["last"]
         site = str(o.get("site_id"))
-        if o.get("result") == "sent" and o.get("tick") != a["last"].get("tick") and a["relations"].get(site) == "NoContact" \
+        # (`proven` is stamped by the overseer when he is back: DF changes the relation before)
+        if o.get("result") == "sent" and o.get("tick") != a["last"].get("tick") \
+                and b["proven"] is not None and b["proven"] != a["proven"] and a["relations"].get(site) == "NoContact" \
                 and b["relations"].get(site) not in (None, "NoContact"):
             return f"{o.get('site')}: NoContact is now {b['relations'][site]}"
     elif feature == "names":
@@ -375,8 +397,8 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
             return f"{done[-1].get('what')}: {done[-1].get('became')}"
     elif feature == "hospital":
         had = [k for k, v in a["short"].items() if v]
-        full = [k for k in had if b["short"].get(k) == {}]
-        if had and len(full) == len(had) and b["hospitals"] >= a["hospitals"]:
+        # (every ward: the goods of one must not come out of another's)
+        if had and all(k in b["short"] for k in had) and not any(b["short"].values()) and b["hospitals"] >= a["hospitals"]:
             return "short of nothing; before: " + ", ".join(sorted({x for k in had for x in a["short"][k]}))
     elif feature == "place":
         old = {p["id"] for p in a["open"]}
@@ -405,7 +427,7 @@ def short_of(feature: str, a: dict, b: dict, tr) -> str:
         if o.get("result") != "sent":
             return f"the World screen stopped at '{o.get('step')}': {o.get('reason') or ''} {o.get('why') or ''}".strip()
         return f"sent to {o.get('site')}, whose relation still reads {b['relations'].get(str(o.get('site_id')))}" \
-               + ("" if b["proven"] else "; he did not come home")
+               + ("" if b["proven"] not in (None, a["proven"]) else "; he did not come home")
     if feature == "names":
         return f"decrees {b['decrees'] or 'none'}; in the game: {_d(tr.last).get('names') or 'no name of the AI`s'}"
     if feature == "display":
@@ -433,14 +455,24 @@ def _first(tr, rule, final):
     why = lacks(what, a)
     if why:
         return "void", [f"this save will not do: {why}"]
-    for r in reversed(good):                      # (a hall finished since is gone from the open projects)
-        words = shown(what, a["f"], r["f"], tr)
+    if tr.sc["stage"]:                            # what the fort did in the day before the goods came is not their doing
+        good = [r for r in good if r["tick"] > (tr.start or 0)]
+        if not good:
+            return ("void", ["no row of the report was read after the goods came"]) if final else None
+        a = good[0]
+    for r in reversed(good):                      # (seen once is seen: a hall finished since is gone from the open
+        words = shown(what, a["f"], r["f"], tr)   # projects, a second messenger is out, a patient used the plaster)
         if words:
             return "pass", [f"{words}, by day {tr.day()} ({FIELD[what]})"]
-        if what != "place":
-            break
     if not final:
         return None
+    if _n(ev.get("blind")) > BLIND_DAYS * DAY:
+        return "void", [f"the report's fields were not read in the last {ev['blind'] // DAY} days ({ev.get('unread')})"]
+    if what == "names":
+        if not all(isinstance(_d(f).get("names"), dict) for f in (tr.base, tr.last)):
+            return "void", ["the names in the game could not be read"]
+        if not any(r["f"]["squads"] for r in good):
+            return "void", ["this save will not do: no squad, and none was made"]
     words = short_of(what, a["f"], good[-1]["f"], tr)
     if tr.others:
         return "void", ["a danger of the game's own came (" + ", ".join(map(str, list(tr.others.values())[:3])) + f"), and: {words}"]
@@ -456,10 +488,10 @@ BEST = ("DF-F", "Dwarf Fortress", "DF-E", "DF-D", "DF-C", "DF-B")      # 5 Dec: 
 
 
 def old_saves(game_dir) -> list[dict]:
-    """The saves in the old-saves folders of this game and of those beside it, the best for LATE first: by game,
+    """The saves in the old-saves folders of this game and of those beside it (DF-*, Dwarf Fortress), the best for LATE first: by game,
     then the largest world (a world's file grows with its years), then the newest."""
     game = Path(game_dir)
-    homes = {game.resolve()} | {p.resolve() for p in game.parent.glob("DF-*") if p.is_dir()}
+    homes = {game.resolve()} | {p.resolve() for p in (*game.parent.glob("DF-*"), game.parent / "Dwarf Fortress") if p.is_dir()}
     out = []
     for home in homes:
         for w in {*home.glob("old-saves*/*/world.sav"), *home.glob("old-saves*/*/*/world.sav"), *home.glob("old-saves*/*/*/*/world.sav")}:
@@ -492,8 +524,8 @@ def fake_script(name: str, play: str) -> dict:
     return {"first_days": 6 if play == "pass" else None, "first_void": play == "void"}
 
 
-def fake_read(name: str, done: bool, void: bool) -> dict:
-    """The rows a made-up run leaves: the save's own, and the effect once it is there."""
+def fake_read(name: str, done: bool, void: bool, at: int = 0, now: int = 10 ** 9) -> dict:
+    """The rows a made-up run leaves: the save's own (one before the staging, one at `at`), and the effect once it is there."""
     b0 = {"id": 1, "kind": "bedrooms", "phase": "dig", "ruler": False, "dug": 50, "total": 90}
     lib = {"id": 5, "paper": 0, "want": 10, "books": 3, "blank": 0, "jobs": {}}
     rows = {
@@ -511,8 +543,8 @@ def fake_read(name: str, done: bool, void: bool) -> dict:
         "depot": ({"step": "plan"}, {"step": "lower", "inside": True, "joined": 0}),
     }[SCENARIOS[name]["rule"]["feature"]]
     pop = 11 if void else 99
-    good = [{"tick": 0, "pop": pop, "f": rows[0]}] + ([{"tick": 10 ** 9, "pop": pop, "f": {**rows[0], **rows[1]}}] if done else [])
-    return {"rows": len(good), "unread": None, "start": good[0], "good": good}
+    good = [{"tick": t, "pop": pop, "f": rows[0]} for t in (0, at)] + ([{"tick": now, "pop": pop, "f": {**rows[0], **rows[1]}}] if done else [])
+    return {"rows": len(good), "unread": None, "blind": 0, "start": good[0], "good": good}
 
 
 def from_evidence(more, ev: dict) -> None:

@@ -2,8 +2,8 @@
 PART_VERSION = '0.108.1'
 -- ai-feat-grandplan (0.109): the fort's own plan of its whole self (lua/ai-builder-grandplan.lua does the work).
 --
---   action grand_plan   {step = 'compose', seed, n, room, lean}: the search for a place and a composition, a
---                       quarter of a second a call; {step = 'void'}: the next ring of the next void cut
+--   action grand_plan   {step = 'compose', seed, n, room, lean}: the search for a place and a composition, 0.15
+--                       seconds a call; {step = 'void'}: the next ring of the next void cut
 --   section grand_plan  {step = 'compose' | 'build' | 'void' | 'none', why, levels = {{family, elevation, used, free}},
 --                       genes, void, likeness}
 -- The rooms themselves are start_project's {grand = true}.
