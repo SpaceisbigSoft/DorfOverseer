@@ -226,7 +226,7 @@ function send_home(squads)
             if not job or u.mood >= 0 then return end
             local name = tostring(df.job_type[job.job_type])
             for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return end end
-            if U.drop_job(u) then n = n + 1 end
+            if not U.fetching_gear(u) and U.drop_job(u) then n = n + 1 end
         end)
     end
     return n

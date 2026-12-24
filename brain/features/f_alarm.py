@@ -43,6 +43,7 @@ CONFIG = {
     "alarm_work_on": True,             # indoor food and drink work let into the shelter under a long alarm
     "alarm_work_days": 3,              # ...an alarm up this many game days
     "alarm_work_dry_days": 1,          # ...or this many with no drink in the shelter
+    "alarm_work_smithy_on": True,      # ...the forges and furnaces too, while a soldier holds no weapon
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
     "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
                                        # it only this near one (planner_core.wild_pack; 0: at any distance)
@@ -344,6 +345,13 @@ def _work_sig(s: dict):
     return [w.get("Still") or 0, w.get("Kitchen") or 0, b.get("stockpiles") or 0] if w or b.get("stockpiles") else None
 
 
+def _unarmed(s: dict) -> bool:
+    """(0.109 review) A soldier with no weapon in hand: the forge's work is needed under the alarm."""
+    from planner_muster import held_n
+    sq = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)]
+    return any(held_n(q) is not None and held_n(q) < (q.get("members") or 0) for q in sq)
+
+
 def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     """A long alarm: the stills, kitchens and stores under the roof, left out of
     the shelter only for standing near the way in, let in while no enemy is
@@ -369,13 +377,20 @@ def work_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if any(isinstance(b, dict) and b.get("changed") is True for b in _l(_d(s.get("hazards")).get("berserk"))):
         return
     last, drawn, sig = up.get("work"), sup.get("tick"), _work_sig(s)
+    # (review) one near an open way in was shut to the smith as long as the alarm stood: 28 days now, not 3
+    smithy = bool(_c(cfg, "alarm_work_smithy_on")) and _unarmed(s)
+    if smithy and sig is not None:
+        w = _d(s["buildings"].get("workshops"))
+        sig = sig + ["smithy", sum(int(v or 0) for k, v in w.items() if "Forge" in str(k))]
     if _int(last) and now >= last and not (_int(drawn) and drawn > last):
         if now - last < TICKS_PER_DAY or (up.get("work_full") and (sig is None or sig == up.get("work_sig"))):
             return
     if sig is not None:
         up["work_sig"] = sig
-    proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles")},
-                              f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens "
+    proposals.append(Proposal("alarm_work", {"type": "alarm_work_in", "clear": _c(cfg, "alarm_work_clear_tiles"),
+                                             **({"smithy": True} if smithy else {})},
+                              f"the alarm has been up {(now - up['t']) // TICKS_PER_DAY} days: the stills, kitchens"
+                              + (", forges (a soldier has no weapon)" if smithy else "") + " "
                               "and stores under the roof are let into the shelter, so eating, brewing and cooking go on"
                               + (" (the shelter holds no drink)" if dry else ""),
                               3))      # (0.107.3) after the shelter's own redraw (2) of the same cycle, which drops it

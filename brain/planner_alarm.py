@@ -86,6 +86,7 @@ ALARM_CONFIG = {
     "alarm_near_quiet_on": True,
     "alarm_near_quiet_ticks": 5 * TICKS_PER_DAY,
     "alarm_near_quiet_most_ticks": 28 * TICKS_PER_DAY,
+    "alarm_near_quiet_food": 1,         # ...nor with less food than this a dwarf (a season's meals are two)
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -185,6 +186,7 @@ def _near_quiet(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_
             or not _int(on.get("tick")):
         return
     ids = _reach_ids(s)
+    from planner_core_fort import ALL_FOOD, food_per_dwarf
     from planner_gates_lockdown import few_near
     seen = {"few": bool(ids) and few_near(s, cfg, ids),
             "near": bool(ids) and bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
@@ -199,6 +201,8 @@ def _near_quiet(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_
     if (isinstance(st, dict) and st.get("drink") == 0) or (isinstance(sup, dict) and any(
             sup.get(k) for k in ("no_water", "drink_short", "dry", "water_short", "no_food"))):
         return                                      # shut in with nothing to drink is no safety
+    if isinstance(st, dict) and any(k in st for k in ALL_FOOD) and food_per_dwarf(s) < _c(cfg, "alarm_near_quiet_food"):
+        return                                      # (review) nor with the food out: no fishing, gathering or hunting under it
     least = _c(cfg, "alarm_near_quiet_ticks") * 2 ** min(on.get("back") or 0, 2)
     last = on.get("few_at" if FEW_WHY in str(offs[0].reason) else "near_at")
     if not _int(last) or not 0 <= now - last < least:

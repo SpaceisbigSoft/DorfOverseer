@@ -119,3 +119,17 @@ function drop_job(u)
     end
     return true
 end
+
+-- (0.109) On his way to a piece of his gear within FETCH_NEAR tiles? Neither the order to the gate or the shelter nor
+-- the call at an arrival takes that from him: with no weapon he is no soldier. One going farther for it is called
+-- like the others. What can't be read is left to him, as before drop_job cancelled jobs without a building.
+FETCH_NEAR = 15
+function fetching_gear(u)
+    local j = u.job.current_job
+    if not j or df.job_type[j.job_type] ~= 'PickupEquipment' then return false end
+    local ok, far = pcall(function()
+        local x, y, z = dfhack.items.getPosition(j.items[0].item)
+        return math.max(math.abs(x - u.pos.x), math.abs(y - u.pos.y)) + 3 * math.abs(z - u.pos.z) > FETCH_NEAR
+    end)
+    return not (ok and far)
+end
