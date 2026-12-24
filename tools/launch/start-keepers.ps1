@@ -43,6 +43,7 @@ function Start-Missing {
     $first = $true
     foreach ($f in $Forts) {
         if (Test-Running $f) { Write-Host "  $($f.L): already running" -ForegroundColor DarkGray; continue }
+        if (-not (Test-On $f)) { Write-Host "  $($f.L): rests (not in DF-AI\logs\forts-on.txt)" -ForegroundColor DarkGray; continue }
         if (-not $first) { Start-Sleep -Seconds 3 }    # the games load one at a time (23 Nov: 3 s, was 10)
         # looked at again after the wait: the watchdog may have started it
         $did = Start-KeeperProcess $f
@@ -63,7 +64,7 @@ function Start-Missing {
 function Stop-All {
     # (F5a) asked first (26 Nov 15:39: all six stopped at once, nobody knew why)
     Write-Host ''
-    Write-Host 'Stop all six keepers? (Y/N) ' -ForegroundColor Yellow -NoNewline
+    Write-Host 'Stop all keepers? (Y/N) ' -ForegroundColor Yellow -NoNewline
     if ([Console]::ReadKey($true).KeyChar.ToString().ToUpper() -ne 'Y') { Write-Host 'N: nothing stopped.'; Start-Sleep 1; return }
     Write-Host 'Y'
     $why = Read-Host 'Why (a few words, Enter to skip)'
@@ -156,7 +157,7 @@ function Show-View {
     # the view clears the window and its scrollback itself (a taller-than-window
     # screen scrolled and left the Keepers line twice)
     & python $Dashboard --keepers
-    $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } else { "$($_.L) off" } }) -join '   '
+    $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } elseif (Test-On $_) { "$($_.L) off" } else { "$($_.L) rests" } }) -join '   '
     Write-Host ''
     Write-Host "Keepers:  $run" -ForegroundColor Cyan
     Write-Host ("Hourly status (alerts, Claude Helper's status): next " + $NextStatus.ToString('HH:mm')) -ForegroundColor DarkGray
@@ -169,14 +170,14 @@ if ($StartOnly) {
     # a keeper takes its lock a few seconds after its start
     $until = (Get-Date).AddSeconds(60)
     while ((Get-Date) -lt $until) {
-        $off = @($Forts | Where-Object { -not (Test-Running $_) })
+        $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) })
         if ($off.Count -eq 0) { break }
         Start-Sleep -Seconds 2
     }
-    $off = @($Forts | Where-Object { -not (Test-Running $_) })
-    $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } else { "$($_.L) off" } }) -join '   '
+    $off = @($Forts | Where-Object { (Test-On $_) -and -not (Test-Running $_) })
+    $run = ($Forts | ForEach-Object { if (Test-Running $_) { "$($_.L) on" } elseif (Test-On $_) { "$($_.L) off" } else { "$($_.L) rests" } }) -join '   '
     Write-Host "Keepers:  $run"
-    if ($off.Count -eq 0) { Write-Host 'All six keepers are running.'; exit 0 }
+    if ($off.Count -eq 0) { Write-Host 'Every keeper that should run is running.'; exit 0 }
     Write-Host ('Not running after 60 s: ' + (($off | ForEach-Object { $_.L }) -join ' ') +
                 ' (see that fort''s logs\keeper-console.txt and logs\unattended.log)')
     exit 1

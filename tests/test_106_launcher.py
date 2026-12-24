@@ -161,7 +161,7 @@ def _():
 @test("S: one key, Y and a reason, every fort, and no look at the process list (quick)")
 def _():
     stop = _fn(_read("start-keepers.ps1"), "Stop-All")
-    assert "Stop all six keepers? (Y/N)" in stop and "Read-Host 'Why (a few words, Enter to skip)'" in stop
+    assert "Stop all keepers? (Y/N)" in stop and "Read-Host 'Why (a few words, Enter to skip)'" in stop
     assert "foreach ($f in $Forts)" in stop and stop.index("Set-OwnerStop") < stop.index("Write-StopFile")
     # a keeper without its lock at that moment (handing over, or just started) is asked too
     first = stop[stop.index("$late = @()"):stop.index("$watch")]
