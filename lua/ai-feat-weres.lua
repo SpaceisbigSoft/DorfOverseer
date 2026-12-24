@@ -99,11 +99,11 @@ GAME.order_wall = function(p)
     local B = reqscript('ai-builder')
     return B.stat(B.quickfort_apply('build', {{x = p.x, y = p.y, text = 'Cw'}}, p.z, 0, 0), 'build_designated') >= 1
 end
+GAME.others_wait = function(vaults) return W().others_wait(vaults) end
 GAME.building = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
 GAME.remove_wall = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
 GAME.occupied = function(p) return W().occupied(p) end
--- (0.106.2) f(x, y, z): in the strip by an entrance not shut, which the alarm's
--- shelter leaves out (nobody digs there while it sounds)? nil: can't be told
+-- (0.106.2) f(x, y, z): in the strip by an open entrance, out of the alarm's shelter? nil: can't be told
 GAME.margin = function()
     local S = reqscript('ai-society')
     local open = S.open_entrances()
@@ -275,10 +275,9 @@ function holds(uid, u)
 end
 
 -- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too. They are cut
--- off by design: ai-gates' stranded_citizens leaves them out (B, 23 Dec, both full moons:
--- "3 citizens stranded", and a way was asked to be dug to the vaults, two of them in beast
--- form; only the lie of the rock refused it). One kept past the time limit, or whose wall
--- is coming down, is not listed: whatever else can free them may.
+-- off by design: ai-gates' stranded_citizens leaves them out (B, 23 Dec: a way was asked to
+-- be dug to the vaults). One kept past the time limit, or whose wall is coming down, is
+-- not listed: whatever else can free them may.
 function kept_ids()
     local out = {}
     local t = GAME.tick()
@@ -596,8 +595,8 @@ local function watch_inside(d, p, t)
     end
 end
 
--- Whoever stands in a vault and is not on record: the mason who walled
--- himself in, or a save loaded again. A cursed one in the danger is put on record, anyone else let out.
+-- Whoever stands in a vault and is not on record (the mason, a save loaded again):
+-- a cursed one in the danger is put on record, anyone else let out.
 local function strays(d, list, p, t)
     for key, v in pairs(d.vaults) do
         if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
@@ -637,9 +636,8 @@ end
 local function count(t) local n = 0; for _ in pairs(t) do n = n + 1 end return n end
 
 -- vaults ready or on their way (not given up). late (a tick; someone is cursed):
--- without those not dug DIG_LATE after they were begun. B on the bench, 23 Dec: four
--- begun a week before the moon, three in the strip by the open entrance that the
--- alarm kept everyone out of; counted as coming, no other was begun, 3 dead
+-- without those not dug DIG_LATE after they were begun (B's bench, 23 Dec: three lay in
+-- the strip by the open entrance, counted as coming, no other was begun, 3 dead)
 function standing(d, late)
     local n, ready, free = 0, 0, 0
     for key, v in pairs(d.vaults) do
@@ -745,18 +743,20 @@ function build(d, list, want, near, t)
             if ok == false then v.phase, v.why = 'wall', why end
         end
     end
-    local n = standing(d, near and t)
-    if n < math.min(want, VAULT_MAX) and count(d.vaults) < 3 * VAULT_MAX then
+    -- (0.109) someone cursed: all that are wanted begun in one look, other digging behind them
+    local first = near and not d.no_first
+    watch().no_site = nil
+    for _ = 1, first and 4 or 1 do
+        if standing(d, near and t) >= math.min(want, VAULT_MAX) or count(d.vaults) >= 3 * VAULT_MAX then break end
         local s = new_site(d, list, near)
-        watch().no_site = not s or nil
-        if s then
-            local v = {x = s.x, y = s.y, z = s.z, door = s.door, out = s.out, tick = t, phase = 'dig'}
-            d.vaults[key_of(v)] = v
-            say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
-        end
-    else
-        watch().no_site = nil
+        if not s then watch().no_site = true break end
+        local v = {x = s.x, y = s.y, z = s.z, door = s.door, out = s.out, tick = t, phase = 'dig'}
+        d.vaults[key_of(v)] = v
+        say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
     end
+    local ok, ids = pcall(GAME.others_wait, first and d.vaults or {})
+    if not ok then say('dig_yield_failed', tostring(ids):sub(1, 120))
+    elseif #ids > 0 then say('dig_yields', 'levels ' .. table.concat(ids, ', ') .. ' dug after the vaults now') end
 end
 
 -- the tiles of the vaults still being made, for the alarm's shelter (ai-werecells add_to_shelter)
@@ -771,13 +771,10 @@ function open_tiles()
 end
 
 -- --- the locks of the door cells ----------------------------------------------------------
--- F, 5 Dec 18:02-18:04: Vabok's jail door read unlocked at every look, days
--- before any change, and the AI's own count of door writes had not moved since
--- the call that locked it (way_out.repaths: the last write that call's, why
--- 'cell'). So no rule of ours opened it: DF or another script does. What
--- opens it is still not known: here each lock is read every beat; one
--- gone is logged with the AI's door writes since the last beat (0: not ours)
--- and DF's own flags on that door, and it is locked again at once.
+-- F, 5 Dec: a jail door read unlocked at every look with no door write of ours
+-- since it was locked: DF or another script opens it, which is not known. Each
+-- lock is read every beat; one gone is logged with the AI's door writes since the
+-- last beat (0: not ours) and DF's flags on it, and it is locked again at once.
 function lock_watch(t)
     local S = watch()
     local td = T().load_state()
@@ -1072,6 +1069,7 @@ function act_watch(a)
     S.on = a.on
     local d = load_state()
     d.enabled = a.on
+    if a.dig_first ~= nil then d.no_first = a.dig_first == false or nil end
     save_state(d)
     if not alive() then arm() end
     return {ok = true, on = S.on, armed = alive()}
@@ -1120,8 +1118,7 @@ function act_open(a)
 end
 
 -- --- the report ----------------------------------------------------------------------------------
--- each squad's soldiers one by one, read only while a beast is loose (ai-military
--- squad_power on one place at a time): bare (no body armour worn), unarmed, green (no weapon skill)
+-- each squad's soldiers one by one, only while a beast is loose: bare (no body armour), unarmed, green (no skill)
 local function squads()
     local M, out = reqscript('ai-military'), {}
     for _, id in ipairs(U().fort_entity().squads) do
@@ -1155,7 +1152,7 @@ function report()
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
                  beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
-                 no_site = S.no_site, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
+                 no_site = S.no_site, dig_first = not d.no_first, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,

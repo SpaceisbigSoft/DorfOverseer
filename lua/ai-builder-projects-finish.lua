@@ -253,6 +253,33 @@ function prioritize_project(id, pri, dry_run)
     return {ok = true, tiles = n, way = nway > 0 and nway or nil, priority = pri, renewed = okr and gone or 0}
 end
 
+-- (0.109) Every level raised above priority `pri` put back to it (ai-werecells
+-- others_wait), its unworked jobs renewed at it. A channel (a well's hole) stays.
+function yield_dig(pri)
+    local ids, out = {}, {}
+    for _, p in ipairs(load_projects().list) do
+        if p.phase == 'dig' and p.dig_done ~= 'open' and tonumber(p.dig_pri) and p.dig_pri < pri then
+            table.insert(ids, p.id)
+        end
+    end
+    for _, id in ipairs(ids) do
+        local data = load_projects()
+        local p = find(data, id)
+        local was = p.dig_pri
+        p.dig_pri = nil                                  -- (prioritize_project only ever raises)
+        save_projects(data)
+        local ok, r = pcall(prioritize_project, id, pri, false)
+        if ok and r.ok then
+            table.insert(out, id)
+        else
+            data = load_projects()
+            find(data, id).dig_pri = was
+            save_projects(data)
+        end
+    end
+    return out
+end
+
 -- (0.105.35) A tile's marker-only (blueprint) dig designation made a real
 -- one, so the dwarves dig it: only where a dig designation stands under the
 -- marker (nothing new is designated). True when it was changed.

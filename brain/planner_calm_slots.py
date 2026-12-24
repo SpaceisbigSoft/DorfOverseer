@@ -105,7 +105,9 @@ class Calm:
         self.flood = bool(self.room) and flooded(state, cfg)
         self.wait = max(1, int(cfg_of(cfg, "upkeep_calm_wait")))
         self.turn: set = set()
+        self.line: dict = {}         # key -> (vital, a new level), the longest wait first
         self.given = 0
+        self.other = False           # a step that is neither survival nor defence had one
         self.level = False           # a new level begun this cycle
 
     def may(self, p) -> bool:
@@ -119,23 +121,34 @@ class Calm:
         best: dict = {}
         for key, n, w, p in steps:
             if n >= self.wait and self.may(p) and (key not in best or (n, w) > best[key][:2]):
-                best[key] = (n, w, _so.vital(p))
-        keys = sorted(best, key=lambda k: best[k][:2], reverse=True)
-        first = [k for k in keys if best[k][2]]
-        others = [k for k in keys if not best[k][2]]
-        lead = first[:self.room - 1 if others else self.room]
-        self.turn = set((lead + others)[:self.room])
+                best[key] = (n, w, _so.vital(p), _level(p))
+        self.line = {k: best[k][2:] for k in sorted(best, key=lambda k: best[k][:2], reverse=True)}
+        self._fill()
+
+    def _fill(self) -> None:
+        """The next in line for the places left (one that got an ordinary slot needs none): survival and
+        defence first, one place kept for the others, one new level a cycle."""
+        room, level, first, others = self.room - self.given, self.level, [], []
+        for vital in (True, False):
+            for k, (v, lv) in self.line.items():
+                if v == vital and not (lv and level):
+                    (first if v else others).append(k)
+                    level = level or lv
+        keep = int(bool(others) and not self.other and self.room > 1)
+        self.turn = set((first[:max(0, room - keep)] + others)[:max(0, room)])
 
     def lets(self, key: str, p) -> bool:
         return key in self.turn and self.given < self.room and self.may(p) and not (_level(p) and self.level)
 
     def took(self, key: str) -> None:
-        self.turn.discard(key)
+        self.other = self.other or not self.line[key][0]
         self.given += 1
 
-    def saw(self, p) -> None:
-        """Any step allowed this cycle, whoever's slot it had."""
+    def saw(self, p, key: str) -> None:
+        """Any step allowed this cycle, whoever's slot it had (told once it has it)."""
         self.level = self.level or _level(p)
+        self.line.pop(key, None)
+        self._fill()
 
 
 def note(book: dict, calm: Calm) -> None:
