@@ -6,10 +6,12 @@
 -- after two years); they were done only while nearly nothing else waited to be hauled (B, winter 250: 2 jobs in all),
 -- never beside the 50-180 a grown fort always has. An artifact given to a display waits the same way (PutItemOnDisplay).
 --
---   section carry        {waiting, by = {what = n}, show, held, fresh_show, tried, came, gone, plain, plain_came}
+--   section carry        {waiting, by = {what = n}, show, held, fresh_show, away, tried, came, gone, plain, plain_came}
 --       by               powder, soap, thread, cloth, splints, crutches, buckets (a hospital's), goblets, instruments,
 --                        library, other: waiting, with nobody on them
 --       held             asked for in the last HOLD_DAYS and still waiting; fresh_show: displays' jobs not asked for yet
+--       away             waiting where no citizen could walk, or suspended, at the last call (for HOLD_DAYS): not asked
+--                        for, so no reason to call again (one artifact behind a shut gate was: twice a day for good)
 --       tried / came / gone      jobs seen marked "do now" by us; those of them whose thing then lay elsewhere; those
 --                        ended with the thing where it was. plain / plain_came: ended without the mark, and moved.
 --                        Since the script was loaded: whether the mark helps at all is read from these
@@ -23,6 +25,7 @@ HOLD_DAYS = 7
 DAY = 1200
 HOSPITAL = {'powder', 'thread', 'cloth', 'splints', 'crutches', 'soap', 'buckets'}
 ASKED = ASKED or {}         -- job id -> {n = times asked for, at = when last begun}, since the script was loaded
+AWAY = AWAY or {ids = {}}   -- job id -> true: those the last call at `at` had to leave out
 SEEN = SEEN or {}           -- job id -> {item, x, y, z, mark}
 TALLY = TALLY or {tried = 0, came = 0, gone = 0, plain = 0, plain_came = 0}
 
@@ -106,13 +109,15 @@ end
 function report()
     local list, t = jobs(), U.abs_tick()
     follow(list)
-    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0}
+    local out = {waiting = 0, by = {}, show = 0, held = 0, fresh_show = 0, away = 0}
+    local away = AWAY.at and t >= AWAY.at and t - AWAY.at < HOLD_DAYS * DAY and AWAY.ids or {}
     for _, r in ipairs(list) do
         if not r.taken then
             out.waiting = out.waiting + 1
+            if away[r.id] then out.away = out.away + 1 end
             if r.what == 'show' then
                 out.show = out.show + 1
-                if not ASKED[r.id] then out.fresh_show = out.fresh_show + 1 end
+                if not ASKED[r.id] and not away[r.id] then out.fresh_show = out.fresh_show + 1 end
             else out.by[r.what] = (out.by[r.what] or 0) + 1 end
             if young(r.id, t) then out.held = out.held + 1 end
         end
@@ -123,20 +128,22 @@ function report()
 end
 
 function carry_first(a)
-    local t, list = U.abs_tick(), {}
+    local t, list, away = U.abs_tick(), {}, {}
     local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
     for _, r in ipairs(jobs()) do
         local rank = RANK[r.what]
-        if rank and not r.taken and not r.j.flags.suspend then
+        if rank and not r.taken then
             local ok, there = pcall(function()
-                return not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil
+                return not r.j.flags.suspend and (not okg or groups[dfhack.maps.getWalkableGroup(xyz2pos(r.x, r.y, r.z))] ~= nil)
             end)
-            if ok and there then
+            if not (ok and there) then away[r.id] = true
+            else
                 r.rank, r.n, r.young = rank, (ASKED[r.id] or {n = 0}).n, young(r.id, t)
                 table.insert(list, r)
             end
         end
     end
+    if not a.dry_run then AWAY = {at = t, ids = away} end
     if #list == 0 then return {ok = false, rejected = true, error = 'nothing within reach waits to be carried to a location or a display'} end
     table.sort(list, function(p, q)
         -- a display's job is the shortest-lived: DF drops an untaken one and makes it again

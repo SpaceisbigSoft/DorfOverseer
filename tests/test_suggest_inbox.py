@@ -433,6 +433,7 @@ def _():
     dead = _entry(store, key="deaths|were|were", detector="deaths")
     new = _entry(store, key="flip|y|a", last_version="0.109.0")
     gone = _entry(store, key="flip|z|a", forts=["D"])                       # a fort that no longer runs
+    dark = _entry(store, key="flip|q|a", last_version="?", last_seen=SI._iso(NOW))      # yesterday's, its version unread
     assert SI.close_stale(store, NOW) == 0                                  # 2.9: not yet
     store["watched"]["B"] = {"years": {"0.109.1": 3}}
     assert SI.close_stale(store, NOW) == 0                                  # another fort's years don't count for it
@@ -442,7 +443,7 @@ def _():
     assert dead["state"] == new["state"] == gone["state"] == "open"
     store["watched"]["B"]["years"]["0.109.1"] = 9
     SI.close_stale(store, NOW)
-    assert gone["state"] == "stale" and "no longer run" in gone["why"] and dead["state"] == "open"
+    assert gone["state"] == "stale" and "no longer run" in gone["why"] and dead["state"] == dark["state"] == "open"
     t = datetime(2026, 12, 25, 8, 0, 0)
     hit = {"key": e["key"], "detector": "flip", "rule": "x", "title": "t", "fort": "A", "times": [t], "evidence": [], "extra": {},
            "tv": {SI._iso(t): "0.109.1"}}

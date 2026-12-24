@@ -735,7 +735,7 @@ def close_stale(store: dict, now: datetime) -> int:
     n = 0
     for e in store["entries"].values():
         last = e.get("last_version") or "?"
-        if e.get("state") != "open":
+        if e.get("state") != "open" or last == "?":     # (seen on no known version: nothing is "newer" than that)
             continue
         k = STALE_DEATHS if e.get("detector") == "deaths" else 1
         own, every = _years_after(store, last, e.get("forts") or []), _years_after(store, last)
