@@ -523,12 +523,16 @@ function unforbid_items(opts, dry_run)
     if ctx.siege.on then return siege_refusal(ctx, 'unforbidding') end
     local max = clamp_max(opts.max, 50)
     local res = new_result(dry_run)
+    local okf, far_off = pcall(function() return reqscript('ai-gear-far').tester(true) end)
+    if not okf or type(far_off) ~= 'function' then far_off = function() return false end end
     walk(USEFUL, function(it, kind)
         local f = it.flags
         if not f.forbid or not U.on_ground(it) then return end
         local x, y, z = position(it)
         local reason = x and reason_of(it, kind, x, y, z, ctx) or 'unknown'
         local why = blocked(it, x, y, z, reason, ctx)
+        -- (0.109.1) far outside in a danger: let go, a soldier goes for it (ai-gear-far)
+        if not why and far_off(x, y, z) then why = 'danger' end
         if why then skip(res, why); return end
         if not want[reason] then skip(res, 'reason'); return end
         if not dry_run then it.flags.forbid = false end

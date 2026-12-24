@@ -44,7 +44,7 @@ end
 
 -- held: a real weapon in hand (no pick, no training weapon); ranged; bolts in the quiver
 function soldier_state(u)
-    local held, ranged, bolts = false, false, 0
+    local held, ranged, bolts, quiver = false, false, 0, false
     for _, inv in ipairs(u.inventory) do
         local it = inv.item
         local ty = it:getType()
@@ -56,12 +56,13 @@ function soldier_state(u)
                 if M.weapon_is_ranged(def) then ranged = true end
             end
         elseif ty == df.item_type.QUIVER then
+            quiver = true
             for _, a in ipairs(dfhack.items.getContainedItems(it)) do
                 if a:getType() == df.item_type.AMMO then bolts = bolts + (a.stack_size or 1) end
             end
         end
     end
-    return {held = held, ranged = ranged, bolts = bolts, ready = held and (not ranged or bolts > 0)}
+    return {held = held, ranged = ranged, bolts = bolts, quiver = quiver, ready = held and (not ranged or bolts > 0)}
 end
 
 local function kill_order(sq)

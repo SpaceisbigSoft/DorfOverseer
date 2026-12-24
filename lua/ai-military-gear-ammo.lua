@@ -469,12 +469,13 @@ function free_bolts()
         pcall(function() asg = id_set(eq.items_assigned.AMMO) end)
         pcall(function() unm = id_set(eq.items_unmanifested.AMMO) end)
     end
-    local claimed = ammo_claims()
+    local claimed, far = ammo_claims(), far_test(false)
     pcall(function()
         for _, it in ipairs(df.global.world.items.other.AMMO) do
             local f = it.flags
             if is_bolts(it) and not claimed[it.id] and not unm[it.id] and not f.melt
-                    and U.item_free(it, BOLT_OK) and (una[it.id] or not asg[it.id]) then
+                    and U.item_free(it, BOLT_OK) and (una[it.id] or not asg[it.id])
+                    and not (f.on_ground and far(dfhack.items.getPosition(it))) then     -- (0.109.1) a hauler's first
                 table.insert(out, {it = it, units = it:getStackSize() or 1, listed = una[it.id] and true or false})
             end
         end
