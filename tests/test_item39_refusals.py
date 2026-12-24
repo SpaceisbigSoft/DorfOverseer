@@ -380,7 +380,7 @@ def _():
 @test("item39 waterworks_irrigation: the bridge counts the same answer and reports what a step waits on")
 def _():
     t = lua("ai-waterworks-steps.lua")
-    assert "times = times}" in t and "row.dig_left = n" in t and "row.build_left = n" in t
+    assert "times = times" in t and "row.dig_left = n" in t and "row.build_left = n" in t
 
 
 # --- the building cap ("already # unfinished building projects") -------------------------

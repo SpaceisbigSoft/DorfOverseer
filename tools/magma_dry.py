@@ -196,6 +196,11 @@ return env
 """
 
 
+def laid(over: dict, tile: int, liquid: int, wall: int) -> tuple[int, int]:
+    """A tile's type and liquid with what Site.over lays on it: rock only where it was filled, else only drained."""
+    return wall if over.get("shape") == "WALL" else tile, 0 if over.get("liquid") is False else liquid
+
+
 class Dry:
     def __init__(self, site: Site):
         from lupa.lua53 import LuaRuntime
@@ -231,7 +236,7 @@ class Dry:
                 lq += [(v & 7) | (8 if v & S.MAGMA else 0) for v in f.lq[bz][a:a + 16]]
             for x, y in changed.get((bx, by, bz), ()):
                 i = (y % 16) * 16 + x % 16
-                tt[i], lq[i] = wall, 0
+                tt[i], lq[i] = laid(site.over[x, y, bz], tt[i], lq[i], wall)
             fl = f.block_feature.get((bx, by, bz), (-1, -1))
             return self.lua.table_from([struct.pack("<256H", *tt), struct.pack("<256I", *(v & 0xFFFFFFFF for v in st)),
                                         bytes(lq), fl[1], fl[0]])
