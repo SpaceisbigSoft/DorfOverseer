@@ -47,6 +47,8 @@ CONFIG = {
     "muster_off_s": 30,            # the fight no longer wanted for this long: the squads go home (real seconds)
     "muster_unarmed_stay": True,   # the unarmed soldiers of a squad that goes stay at the spot
     "muster_losses_on": True,      # a fight's losses are judged against the squads that fought (fight_losses)
+    "muster_far_log_on": True,     # (0.109) with an enemy outside: a line for each soldier far from his squad's post
+    "muster_far_ticks": 1200,      # ...again this often, or after a quarter of it when his job or order changed
     "muster_lone_kill_teaches": False,   # one dwarf's finishing blow teaches that the beast is weak
 }
 RULES = {"squad_attack": "attack", "wild_hunt": "wild_hunt", "caravan_guard": "caravan_guard"}
@@ -284,14 +286,49 @@ def _name(q: dict) -> str:
     return str(q.get("name") or f"squad {q.get('id')}")
 
 
-def note_cycle(s: dict, memory, cfg: dict) -> None:
-    """Before planning: how long a cycle takes now (real seconds)."""
+def far_lines(s: dict, memory, cfg: dict) -> list[str]:
+    """(0.109) The soldiers far from the post their squad's order names while an
+    enemy is outside, a line each: where, the job, where to, the gear. 23 Dec: a
+    recruit died 44 tiles out with his squad ordered to the gate, and no log
+    said what he was doing. Nothing is decided by it."""
+    if not conf(cfg, "muster_far_log_on"):
+        return []
+    from planner_core import abs_tick
+    now = abs_tick(s)
+    rows = [r for r in _l(_d(s.get("muster")).get("far")) if isinstance(r, dict) and _int(r.get("id")) is not None]
+    old = _d(_d(_d(getattr(memory, "ext", None)).get("muster")).get("far"))
+    if now is None or not rows and not old:
+        return []
+    every, said, out = int(conf(cfg, "muster_far_ticks")), {}, []
+    for i, (t, _sig) in ((i, v) for i, v in old.items() if isinstance(v, list) and len(v) == 2):
+        if 0 <= now - t < every:                # kept a while: one who steps in and out is not said each time
+            said[i] = old[i]
+    for r in rows:
+        i, sig = str(r["id"]), f"{r.get('job')}|{r.get('order')}"
+        last = said.get(i)
+        if last and (last[1] == sig or now - last[0] < every // 4):
+            continue
+        said[i] = [now, sig]
+        p, q, g = _xyz(r), _xyz(r.get("post")), _xyz(r.get("dest"))
+        gear = "?" if r.get("held") is None else "in hand" if r["held"] else "none in hand"
+        out.append(f"soldier far from his post: {r.get('name')} (squad {r.get('squad')}) at x{p['x']} y{p['y']} z{p['z']}, "
+                   f"{r.get('d')} tiles from '{r.get('order')}' x{q['x']} y{q['y']} z{q['z']}; job {r.get('job')}, "
+                   f"path {r.get('goal')}" + (f" to x{g['x']} y{g['y']} z{g['z']}" if r.get("dest") else "")
+                   + f"; way to the post: {({True: 'yes', False: 'no'}).get(r.get('way'), '?')}; weapon {gear}, "
+                   f"{r.get('pickup', '?')} piece(s) to fetch" + ("; thirsty or hungry" if r.get("needy") else ""))
+    _book(memory)["far"] = said
+    return out
+
+
+def note_cycle(s: dict, memory, cfg: dict) -> list[str] | None:
+    """Before planning: how long a cycle takes now (real seconds); the soldiers far from their post."""
     if memory is None or not conf(cfg, "muster_on"):
-        return
+        return None
     e, now = _book(memory), _wall(s)
     last = e.get("last")
     e["gap"] = round(now - last, 1) if isinstance(last, (int, float)) and 0 < now - last < 3600 else 14.0
     e["last"] = now
+    return far_lines(s, memory, cfg)
 
 
 def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:

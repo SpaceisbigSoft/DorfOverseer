@@ -7,6 +7,10 @@ PART_VERSION = '0.108.1'
 --                      in the quiver, how many stand within NEAR tiles of the
 --                      squad's station (the gathering spot).
 --                      `outside`: the dangers standing under the open sky.
+--                      `far` (0.109): with one of those about, the soldiers FAR
+--                      tiles or more from the post their squad's AI order names
+--                      (a station, or a burrow to hold): where, job, path, gear.
+--                      Read only: says why a soldier died far out.
 --   action muster_stay the soldiers of a squad sent out who hold no weapon (a
 --                      crossbow without bolts) get a station order of their
 --                      own at the spot inside; the squad's order stands.
@@ -20,6 +24,8 @@ local M = reqscript('ai-military')
 local U = reqscript('ai-util')
 
 NEAR = 6
+FAR = 15
+FAR_MAX = 12
 WATCH_TICKS = 100
 STAY_MAX_TICKS = 7 * 1200
 STAY_KEY = 'ai-overseer/muster-stay'     -- site data: squad id -> {at, year, tick, rows} (sweep)
@@ -282,6 +288,88 @@ function stay(a)
     return {ok = true, stay = #rows}
 end
 
+-- The tile of burrow b nearest to x, y, z and how far it is (a level counts 3); nil: none.
+local function burrow_near(b, x, y, z)
+    local block, best
+    for _, blk in ipairs(dfhack.burrows.listBlocks(b)) do
+        local p = blk.map_pos
+        local d = math.max(p.x - x, x - p.x - 15, p.y - y, y - p.y - 15, 0) + 3 * math.abs(p.z - z)
+        if not best or d < best then block, best = blk, d end
+    end
+    if not block then return nil end
+    local at, near
+    for dy = 0, 15 do
+        for dx = 0, 15 do
+            if dfhack.burrows.isAssignedBlockTile(b, block, dx, dy) then
+                local p = {x = block.map_pos.x + dx, y = block.map_pos.y + dy, z = block.map_pos.z}
+                local d = math.max(math.abs(p.x - x), math.abs(p.y - y)) + 3 * math.abs(p.z - z)
+                if not near or d < near then at, near = p, d end
+            end
+        end
+    end
+    return at, near
+end
+
+-- Where the squad's AI order wants a soldier standing at x, y, z: tile, tiles away, which kind of order.
+local function post_of(sq, sid, x, y, z)
+    for _, o in ipairs(sq.orders) do
+        if M.ai_order(o, sid) then
+            if df.squad_order_movest:is_instance(o) then
+                return {x = o.pos.x, y = o.pos.y, z = o.pos.z},
+                    math.max(math.abs(o.pos.x - x), math.abs(o.pos.y - y)) + 3 * math.abs(o.pos.z - z), 'station'
+            elseif df.squad_order_defend_burrowsst:is_instance(o) then
+                local at, d, kind
+                for _, id in ipairs(o.burrows) do
+                    local b = df.burrow.find(id)
+                    if b and dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z)) then return nil end
+                    local p, n
+                    if b then p, n = burrow_near(b, x, y, z) end
+                    if p and (not d or n < d) then at, d, kind = p, n, tostring(b.name) end
+                end
+                if at then return at, d, kind end
+            end
+        end
+    end
+    return nil
+end
+
+local function try(f)
+    local ok, v = pcall(f)
+    if ok then return v end
+    return nil
+end
+
+local function wgroup(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
+
+-- (0.109) The soldiers far from their squad's post: each field by itself, an unread one left out.
+function far_soldiers()
+    local out = {}
+    local fort = U.fort_entity()
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = df.squad.find(sid)
+        for _, pos in ipairs(sq and #sq.orders > 0 and sq.positions or {}) do
+            pcall(function()
+                local u = occupant(pos)
+                if not u or #out >= FAR_MAX then return end
+                local x, y, z = dfhack.units.getPosition(u)
+                if not x then return end
+                local at, d, kind = post_of(sq, sid, x, y, z)
+                if not at or d < FAR then return end
+                local st = try(function() return soldier_state(u) end)
+                table.insert(out, {id = u.id, squad = sid, name = U.name_of(u, dfhack.df2utf), x = x, y = y, z = z,
+                    d = d, order = kind, post = at,
+                    job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] or 'none' end),
+                    goal = try(function() return df.unit_path_goal[u.path.goal] end),
+                    dest = try(function() local p = u.path.dest return p.x >= 0 and {x = p.x, y = p.y, z = p.z} or nil end),
+                    way = try(function() local g = wgroup({x = x, y = y, z = z}) return g ~= 0 and g == wgroup(at) end),
+                    held = st and st.held, pickup = try(function() return #u.uniform.uniform_pickup end),
+                    needy = try(function() return needy(u) end)})
+            end)
+        end
+    end
+    return out
+end
+
 function report()
     local out, marks = {}, M.station_marks()
     local fort = U.fort_entity()
@@ -322,7 +410,8 @@ function report()
         end)
         if ok and yes and #outside < 300 then table.insert(outside, u.id) end
     end
-    return {squads = out, outside = outside, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
+    local far = #outside > 0 and try(far_soldiers) or nil
+    return {squads = out, outside = outside, far = far and #far > 0 and far or nil, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
                                   watching = WATCH.token ~= nil}}
 end
 

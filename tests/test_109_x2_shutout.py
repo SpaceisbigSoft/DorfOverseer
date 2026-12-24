@@ -193,6 +193,29 @@ def _():
         TW.CFG.pop("gear_bare_in_on")
 
 
+@test("a job with no building of its own (fishing, hauling) is cancelled whole: DFHack's removeWorker answers false for it")
+def _():
+    E, G, F, C = shut_out(308)
+    TG.LUA.execute("""local E = ...
+      local G = E.G
+      DROPPED, WHO = {}, {}
+      E.df.job_type = {[1] = 'Fish', [3] = 'ConstructBuilding'}
+      E.dfhack.job = E.dfhack.job or {}
+      -- (as DFHack 53.17's Job.cpp)
+      E.dfhack.job.removeWorker = function(j) if not j.holder then return false end WHO[j.id].job.current_job = nil return true end
+      E.dfhack.job.removeJob = function(j) DROPPED[#DROPPED + 1] = j.id WHO[j.id].job.current_job = nil return true end
+      for i, job in ipairs({1, 3}) do
+        local u = {id = 20 + i, military = {squad_id = 192}, mood = -1, pos = {x = 23, y = 100, z = 171},
+                   job = {current_job = {id = 20 + i, job_type = job, holder = job == 3}}}
+        G.citizens[i], WHO[20 + i] = u, u
+      end
+      E.GATES.inside = {[E.key(100, 100, 170)] = true}
+    """, E)
+    assert C.send_home(t([192])) == 2
+    assert list(TG.LUA.eval("DROPPED").values()) == [21]          # the building's job is kept, only its worker let go
+    assert C.send_home(t([192])) == 0
+
+
 @test("an order to the gate or the shelter drops the outdoor job of its soldiers; not a patient's, nor one inside")
 def _():
     E, G, F, C = shut_out(308)
@@ -201,7 +224,7 @@ def _():
       DROPPED = {}
       E.df.job_type = {[1] = 'Fish', [2] = 'Rest', [0] = 'x'}
       E.dfhack.job = E.dfhack.job or {}
-      E.dfhack.job.removeWorker = function(j) DROPPED[#DROPPED + 1] = j.id return true end
+      E.dfhack.job.removeWorker = function(j) DROPPED[#DROPPED + 1] = j.id for _, c in pairs(G.citizens) do if c.job.current_job == j then c.job.current_job = nil end end return true end
       local function u(id, squad, x, z, job) return {id = id, military = {squad_id = squad}, mood = -1, pos = {x = x, y = 100, z = z},
                                                       job = {current_job = {id = id, job_type = job}}} end
       G.citizens[1], G.citizens[2] = u(21, 192, 23, 171, 1), u(22, 192, 23, 171, 2)

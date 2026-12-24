@@ -151,7 +151,7 @@ def _():
 # --- the game's side ------------------------------------------------------------------------
 
 FAKE = r"""
-local src, gsrc, nsrc = ...
+local src, gsrc, nsrc, csrc = ...
 local W = {site = {}, citizens = {}, units = {}, timers = {}, burrow = nil, tiles = {}, alarms = 0, recalls = 0,
            below = 0, dropped = 0, fill = 0, cmds = {}, rock = true, wood = {}, halted = false, ground = 160}
 local env = setmetatable({}, {__index = _G})
@@ -176,7 +176,12 @@ env.dfhack = {
     return W.timers[id] and W.timers[id].f or nil
   end,
   gui = {showAnnouncement = function() end},
-  job = {removeJob = function(j) j.gone = true; return true end, removeWorker = function(j) W.dropped = W.dropped + 1; return true end},
+  -- (as DFHack's Job.cpp: removeWorker answers false for a job with no building, as gathering is)
+  job = {removeJob = function(j)
+           j.gone = true
+           for _, u in ipairs(W.units) do if u.job.current_job == j then u.job.current_job = nil; W.dropped = W.dropped + 1 end end
+           return true end,
+         removeWorker = function(j) return false end},
   run_command_silent = function(...) table.insert(W.cmds, table.concat({...}, ' ')); return '', 0 end,
   persistent = {getSiteData = function(key, d) local v = W.site[key]; if v == nil then return d end return v end,
                 saveSiteData = function(key, v) W.site[key] = v end},
@@ -234,6 +239,8 @@ M.GATES = {scanned = true, armed = false, closed = {}, opening = {}, inside = {}
 W.G = M
 mods['ai-near-gates'] = load_mod(nsrc, 'ai-near-gates')
 W.N = mods['ai-near-gates']
+mods['ai-util'] = mods['ai-util'] or {}
+mods['ai-gate-call'] = load_mod(csrc, 'ai-gate-call')
 W.F = load_mod(src, 'ai-feat-arrivals')
 function W.reload() W.F = load_mod(src, 'ai-feat-arrivals'); W.F.FEATURE.on_load() end
 function W.unit(t)
@@ -278,7 +285,8 @@ def world(tick=281000):
     if LuaRuntime is None:
         skip("needs the lupa package (pip install lupa)")
     L = LuaRuntime(unpack_returned_tuples=True)
-    W = L.execute(FAKE, module_src("ai-feat-arrivals.lua"), module_src("ai-gates.lua"), module_src("ai-near-gates.lua"))
+    W = L.execute(FAKE, module_src("ai-feat-arrivals.lua"), module_src("ai-gates.lua"), module_src("ai-near-gates.lua"),
+                  module_src("ai-gate-call.lua"))
     W.env.df["global"].cur_year_tick = tick
     return L, W, (lambda **kw: W.unit(L.table_from(kw)))
 
