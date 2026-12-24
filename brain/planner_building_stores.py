@@ -260,7 +260,10 @@ def stuck_fallback(p, s: dict, memory, cfg: dict, now: int) -> dict | None:
     wood = int(_d(s.get("stocks")).get("wood") or 0) - int(_d(s.get("dwarves")).get("total") or 0) * cfg["wood_per_dwarf"]
     kinds = _d(_d(s.get("supplies")).get("cloth_kinds"))
     stuck = _d(getattr(memory, "stuck_cancelled", None))
+    import customs
     for alt in STUCK_FALLBACKS.get(recipe, ()):
+        if customs.forbids_recipe(alt):
+            continue                                    # (dev109) the ruler's taboo
         sc = _d(stuck.get(alt))
         if isinstance(sc.get("tick"), int) and 0 <= now - sc["tick"] < stuck_hold_days(sc, cfg) * TICKS_PER_DAY:
             continue

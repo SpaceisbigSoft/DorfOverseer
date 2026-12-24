@@ -9,7 +9,8 @@ import unicodedata
 from itertools import zip_longest
 
 STANCES = ("build", "arm", "craft", "comfort", "grow")
-TABOOS = ("no wood furniture", "no trade in weapons", "no hall above ground")
+# (each is kept in the plan and has a counted cost: ruler_charter.taboo_filter; the words are customs.TABOO_*)
+TABOOS = ("no wood furniture", "no arms sold to traders", "statues only for gods and the dead", "no hall above ground")
 _DANGERS = ("hides", "holds", "baits", "duels")
 
 FRONT = """You are the ruler of a Dwarf Fortress fort. Your decisions give the fort a character and a
@@ -57,7 +58,8 @@ survival, defence and the owner's rules. Pick a distinct charter that those scri
 Reply with one JSON object with ambition, obsession, taboo, danger, grammar, voice, stance and plan.
 Ambition is a list of up to three phrases, each at most 80 characters. Obsession is a string of at
 most 40 characters. Voice is a string of at most 80 characters. Grammar has shape, stone and motif,
-each chosen from CHOICES. Plan is an ordered list of up to eight row kinds from CHOICES.
+each chosen from CHOICES, and
+spacing when CHOICES offers it. When CHOICES lists taboos, take one of those. Plan is an ordered list of up to eight row kinds from CHOICES.
 
 """
     + f"Taboo choices are {', '.join(TABOOS)}.\n"
@@ -76,6 +78,7 @@ _UNSAFE_CATEGORIES = frozenset(("Cc", "Cf", "Cs", "Zl", "Zp"))
 _COUNCIL_FIELDS = ("agenda", "stance", "decrees", "close", "line", "wish")
 _AGENDA_FIELDS = ("row", "name", "why", "params")
 _GRAMMAR_FIELDS = ("shape", "stone", "motif")
+_GRAMMAR_MAY = (*_GRAMMAR_FIELDS, "spacing")          # spacing: only where the facts offer it
 _CHARTER_FIELDS = ("ambition", "obsession", "taboo", "danger", "grammar", "voice", "stance", "plan")
 
 
@@ -194,8 +197,11 @@ def council_message(charter, book, slice_, menu, decrees, cfg) -> str:
 def _founding_choices(facts) -> dict[str, list[str]]:
     facts = _dict(facts)
     grammar = _dict(facts.get("grammar"))
+    offered = {key: value for key, value in (("spacing", grammar.get("spacing")), ("taboos", facts.get("taboos")))
+               if type(value) is list}
     sources = {key: (grammar.get(key), facts.get(key), facts.get(key + "s")) for key in _GRAMMAR_FIELDS}
     sources["plan"] = (facts.get("row_kinds"), facts.get("kinds"))
+    sources.update({key: (value,) for key, value in offered.items()})
     return {
         key: [value for value in next((source for source in lists if type(source) is list), [])
               if _identifier(value)]
@@ -441,18 +447,24 @@ def check_founding(text, facts, cfg) -> tuple[dict | None, list[str]]:
         return None, problems
     _fields(obj, _CHARTER_FIELDS, "charter", problems)
     choices = _founding_choices(facts)
-    grammar = _fields(obj.get("grammar"), _GRAMMAR_FIELDS, "grammar", problems)
+    grammar = _fields(obj.get("grammar"), _GRAMMAR_MAY if "spacing" in choices else _GRAMMAR_FIELDS,
+                      "grammar", problems)
     patterns = {
         key: _option(grammar.get(key), choices[key], f"grammar.{key}", problems)
         for key in _GRAMMAR_FIELDS
     } if grammar is not None else None
+    if patterns is not None and "spacing" in choices and "spacing" in grammar:
+        spacing = _option(grammar["spacing"], choices["spacing"], "grammar.spacing", problems)
+        if spacing is not None:                      # left out or wrong: the fort's own
+            patterns["spacing"] = spacing
+    taboos = [taboo for taboo in choices.get("taboos", TABOOS) if taboo in TABOOS] or TABOOS
     ambitions = _items(obj.get("ambition"), "ambition", problems, 3)
     plan = _items(obj.get("plan"), "plan", problems, 8)
     charter = {
         "ambition": [_text(value, f"ambition[{i}]", 80, problems)
                      for i, value in enumerate(ambitions)] if ambitions is not None else None,
         "obsession": _text(obj.get("obsession"), "obsession", 40, problems),
-        "taboo": _option(obj.get("taboo"), TABOOS, "taboo", problems),
+        "taboo": _option(obj.get("taboo"), taboos, "taboo", problems),
         "danger": _option(obj.get("danger"), _DANGERS, "danger", problems),
         "grammar": patterns,
         "voice": _text(obj.get("voice"), "voice", 80, problems),

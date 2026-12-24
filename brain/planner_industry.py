@@ -544,7 +544,8 @@ def _deep_surface_filter(s: dict, traits: dict, memory, proposals: list, notes: 
     new level (and farm level) a ceiling one under the surface (`max_elev`,
     the builder's search keeps under it), and farms underground only."""
     if not masterplan.underground_only(traits):
-        if customs.has(traits, "hidden_hold"):
+        if customs.keeps_under(traits):
+            hidden = {"hidden_hold"} if customs.has(traits, "hidden_hold") else set()   # (dev109) else the ruler's taboo
             # (0.105.29) the Hermit hold's custom: no new level at or above the
             # surface; farms, the depot, the keep and the surface stay as they are
             ceil = masterplan.ceiling(memory, traits) if memory is not None else None
@@ -556,7 +557,7 @@ def _deep_surface_filter(s: dict, traits: dict, memory, proposals: list, notes: 
                         if isinstance(own, int) and own <= ceil:
                             continue       # (customs fixes) already under it: the custom changed nothing
                         p.action = dict(a, max_elev=ceil,
-                                        customs=sorted(set(_l(a.get("customs"))) | {"hidden_hold"}))
+                                        **({"customs": sorted(set(_l(a.get("customs"))) | hidden)} if hidden else {}))
         return proposals
     ceil = masterplan.ceiling(memory, traits) if memory is not None else None
     founding = _d(s.get("founding")).get("stairs") is False

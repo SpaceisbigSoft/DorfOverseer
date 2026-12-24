@@ -8,6 +8,8 @@ earned quirks (quirks.py): a custom holds while its sliders do, nothing more.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
+
 # id: (conditions, owner preset (scorecard only), words)
 CUSTOMS = {
     "cloister":       ((("piety", ">=", 100), ("welfare", ">=", 40)), "Monastery", "temples ringed by a pillared walk"),
@@ -50,6 +52,43 @@ def set_adopted(ids) -> None:
 
 def adopted() -> list[str]:
     return list(ADOPTED)
+
+
+# (dev109) The ruler's taboo (brain/ruler_charter.py), set at the start of each plan() as ADOPTED is;
+# None without a charter. The rules that would break it ask here.
+TABOO_WOOD = "no wood furniture"
+TABOO_ARMS = "no arms sold to traders"
+TABOO_STATUES = "statues only for gods and the dead"
+TABOO_SURFACE = "no hall above ground"
+TABOO: str | None = None
+
+
+def set_taboo(taboo) -> None:
+    global TABOO
+    TABOO = taboo if taboo in (TABOO_WOOD, TABOO_ARMS, TABOO_STATUES, TABOO_SURFACE) else None
+
+
+@contextmanager
+def taboo_lifted():
+    """What the plan would have done without the taboo (its cost is counted so)."""
+    global TABOO
+    kept, TABOO = TABOO, None
+    try:
+        yield
+    finally:
+        TABOO = kept
+
+
+def forbids_recipe(recipe) -> bool:
+    """Wooden furniture under its taboo. Never beds (they are only made of
+    wood), coffins (the dead) nor doors (a level waits for them, and they shut danger out)."""
+    return TABOO == TABOO_WOOD and isinstance(recipe, str) and recipe.startswith("wooden_") \
+        and recipe[7:] in ("table", "chair", "cabinet", "chest", "armor_stand", "weapon_rack", "bookcase")
+
+
+def keeps_under(traits: dict | None) -> bool:
+    """No halls above ground: the Hermit hold's hidden_hold custom, or the ruler's taboo."""
+    return TABOO == TABOO_SURFACE or has(traits, "hidden_hold")
 
 
 def active(traits: dict | None) -> list[str]:

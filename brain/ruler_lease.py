@@ -213,7 +213,7 @@ def _charter(raw):
     grammar = _mapping(raw.get("grammar"))
     if grammar:
         clean["grammar"] = {
-            key: text for key in ("shape", "stone", "motif") if (text := _text(grammar.get(key), 80))
+            key: text for key in ("shape", "stone", "motif", "spacing") if (text := _text(grammar.get(key), 80))
         }
     return clean or None
 
