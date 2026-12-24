@@ -430,6 +430,28 @@ def _():
     assert len(ps) == 1
 
 
+@test("(0.109.2) cap: a level that held no slot frees none; one ended after the start frees none for it; two starts take two")
+def _():
+    def run(level, *props, cap=3):
+        s = {"projects": {"open": [{"id": i, "kind": "storage", "phase": "dig"} for i in range(2)] + [dict(level, id=9)],
+                          "max_open": cap, "need_slots_free": 0}, "_errors": {}}
+        ps = list(props)
+        cap_full_pass(s, ps, [])
+        return [p.rule for p in ps]
+    end = lambda t="finish_project", pri=4: Proposal("end", {"type": t, "project_id": 9}, "x", pri)  # noqa: E731
+    temple, dig = _start("homes_temple", "temple"), {"kind": "tavern", "phase": "dig"}
+    fresh, old = ({"kind": "tavern", "phase": "furnish", "furnish": {"days": d}} for d in (3, 30))
+    assert run(dig, end("cancel_project"), temple) == ["end", "homes_temple"]
+    assert run(fresh, end(), temple) == ["end", "homes_temple"]
+    assert run(old, end(), temple) == ["end"]                            # (24 Dec: homes_temple, 19 refusals in A)
+    assert run(dict(old, parked=True), end(), temple) == ["end"]
+    assert run(dict(dig, need="well"), end("cancel_project"), temple) == ["end"]
+    assert run(old, end("park_project"), temple) == ["end"]
+    assert run(dig, end("cancel_project", 6), temple) == ["end"]         # done after the start: next cycle
+    assert run(dig, _start("build", "jail"), temple, cap=4) == ["build"]
+    assert run(dig, _start("build", "jail"), temple, cap=5) == ["build", "homes_temple"]
+
+
 @test("item39 cap: plan() runs the pass after the small needs are marked")
 def _():
     t = (ROOT / "brain" / "planner.py").read_text(encoding="utf-8")
