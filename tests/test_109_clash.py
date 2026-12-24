@@ -94,6 +94,8 @@ def _():
         for armed in (2, 3):
             got, sent = play([squad(300, armed, armed)], threats, inside, [COG], hunted=True)
             assert got[300] == "K" * 8 and sent == 1, (armed, got, sent)            # (old code: sent 8 times)
+    got = play([squad(300, 2)], GOBLINS, (), [COG])[0][300]                         # the game's look not running
+    assert "KKKKKK" in got, got                                                     # (old code: KSKSKSKS)
 
 
 @test("only while the game's look is at him: shut in, no soldier reaching him or switched off, the other rules have the squad")

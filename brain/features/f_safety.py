@@ -228,6 +228,13 @@ def keep_hunters(s: dict, proposals: list, notes: list) -> None:
         if i in ids and r.get("state") == "hunted":
             for q in _l(r.get("squads")):
                 mine.setdefault(q, []).append(i)
+    sec = _d(s.get("insane_spared"))
+    if ids and not (sec.get("watching") is True and _d(sec.get("berserk")).get("on") is True):
+        # (that look not running: the military rules sent them, and sheltered them the cycle after)
+        for q in _l(_d(s.get("military")).get("squads")):
+            at = ids & set(_l(_d(q).get("kill_ids"))) - set(_l(_d(q).get("kill_dead")))
+            if at and _d(q).get("ai_orders"):
+                mine[q["id"]] = sorted(at)
     if not mine:
         return
     dry = {q.get("id") for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and int(q.get("parched") or 0) > 0}
