@@ -8,7 +8,7 @@
 -- quickfort_apply, ...) are in reach.
 
 if not PARTS then qerror('ai-builder-keep is a part of ai-builder; run ai-builder') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-keep'] = '0.108.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-keep'] = '0.109.0'   -- bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 
@@ -177,12 +177,14 @@ end
 -- (0.104.0, map safety) A trade depot under a roof or underground: the
 -- caravans' wagons reach it through the fort's way in, and the keep's ring
 -- (one door, no 3-wide way) would shut them out. Returns why, or nil.
+-- (0.109) Not the AI's own deep depot: its wagons have their own road (road_mouth_near).
 function depot_underground()
     local ok, why = pcall(function()
+        local own = deep_depot_mouth() and deep_depot_data().depot
         for _, b in ipairs(df.global.world.buildings.other.TRADE_DEPOT) do
             local cx, cy = math.floor((b.x1 + b.x2) / 2), math.floor((b.y1 + b.y2) / 2)
             local t = tile_info(cx, cy, b.z)
-            if t and not t.outside then
+            if t and not t.outside and not (own and own.z == b.z and own.x == cx and own.y == cy) then
                 return ('the trade depot at x%d y%d is underground: a walled keep round the way in would shut '
                         .. 'out the caravans\' wagons'):format(cx, cy)
             end
@@ -190,6 +192,16 @@ function depot_underground()
     end)
     return ok and why or nil
 end
+
+-- Does the ground where the wagons turn into the deep depot's road lie in or by a keep of radius r?
+function road_mouth_near(cx, cy, z, r)
+    local ok, mouth = pcall(deep_depot_mouth)
+    for _, m in ipairs(ok and mouth or {}) do
+        if math.abs(m.z - z) <= 1 and math.abs(m.x - cx) <= r + 1 and math.abs(m.y - cy) <= r + 1 then return true end
+    end
+    return false
+end
+local ON_ROAD = 'the underground depot\'s wagon road is right by the way in'
 
 -- The door: the middle of a side whose ring tile takes a wall and has open
 -- ground on both sides of it (south, east, north, west in turn).
@@ -479,6 +491,7 @@ function find_keep_ring(anchors)
             if fits and depot_inside(a.x - r, a.y - r, a.x + r, a.y + r, a.z) then
                 fits, last = false, 'the trade depot is right by the way in (a wall round it would shut out the wagons)'
             end
+            if fits and road_mouth_near(a.x, a.y, a.z, r) then fits, last = false, ON_ROAD end
             local door = fits and keep_door(a.x, a.y, a.z, r)
             if fits and not door then last = 'no side of the ring has open ground for a door' end
             if fits and door then
@@ -611,7 +624,7 @@ function place_keep(dry_run)
     if k.stage == 'clearing' then
         -- (0.104.0) a depot dug underground since the site was chosen
         -- ((0.105.23) a court away from the way in doesn't stand in the wagons' way)
-        local under = not k.court and depot_underground()
+        local under = not k.court and depot_underground() or road_mouth_near(k.x, k.y, k.z, k.r) and ON_ROAD
         if under then
             if not dry_run then save_keep(nil) end
             return {ok = false, error = under}

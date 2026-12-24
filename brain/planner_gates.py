@@ -522,7 +522,9 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
             # (0.107.1) the report counts the free ones: none asked of the bridge while they are
             # short (23 Dec: 18 of 28 links refused so in six forts)
             free = _d(s.get("entrances")).get("free_mechanisms")
-            if isinstance(free, int) and not isinstance(free, bool) and free < 2:
+            from planner_built import spare_for_link
+            spare = spare_for_link(s, cfg, free)      # (0.109) idle traps hold what is short: the link takes it
+            if isinstance(free, int) and not isinstance(free, bool) and free < 2 and not spare:
                 if not queued(s, {"mechanisms"}):
                     proposals.append(Proposal("mechanisms", {"type": "work_order", "recipe": "mechanisms",
                                                              "amount": 2 - free},
@@ -532,7 +534,7 @@ def _lever_rule(s: dict, memory, cfg: dict, es: list, now: int, proposals: list,
             off = _d(s.get("map")).get("elevation_offset")
             elev = (e.get("z") or 0) + (off if isinstance(off, int) else 0)
             proposals.append(Proposal("gate_lever", {"type": "link_lever", "lever_id": lever["id"],
-                                                     "target_id": bid},
+                                                     "target_id": bid, **({"spare": True} if spare else {})},
                                       f"the gate at the {e.get('kind')} entrance at elevation {elev} "
                                       f"(x{e.get('x')} y{e.get('y')}) has no lever a dwarf can pull from "
                                       "inside, away from the gate: link the AI gate lever to it", 4))

@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -164,6 +164,7 @@ function renew_dig_at(at, level)
         end
         link = nxt
     end
+    if gone > 0 then pcall(job_tiles, true) end      -- (0.109) the jobs removed are freed: not kept for this moment's other readers
     for _, c in ipairs(cleared) do
         local t = tile_info(c.x, c.y, c.z)
         if t and not t.designated and (c.key ~= 'd' or t.shape == 'WALL') then
@@ -200,16 +201,26 @@ function free_dig_jobs(id)
         for y in pairs(col) do tiles[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = true end
     end
     for _, c in ipairs(way_tiles(p)) do tiles[c.x .. ',' .. c.y .. ',' .. c.z] = true end
-    local freed = 0
+    local freed, held = 0, {}
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
         if j and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
             local okw, w = pcall(dfhack.job.getWorker, j)
-            if okw and w and pcall(dfhack.job.removeWorker, j, 0) then freed = freed + 1 end
+            if okw and w then table.insert(held, {j = j, w = w}) end
         end
         link = link.next
     end
+    -- (0.109) removeWorker answers false for a dig (no building): it was counted as freed, and its miner kept it.
+    -- Now cancelled whole, its tile marked again (ai-util drop_job)
+    for _, h in ipairs(held) do
+        local ok, let = pcall(dfhack.job.removeWorker, h.j, 0)
+        if ok and let == false then
+            ok, let = pcall(function() return h.w.job.current_job.id == h.j.id and util_module().drop_job(h.w) end)
+        end
+        if ok and let ~= false then freed = freed + 1 end
+    end
+    if freed > 0 then pcall(job_tiles, true) end
     return {ok = true, freed = freed, renewed = renewed}
 end
 
@@ -222,6 +233,7 @@ function prioritize_project(id, pri, dry_run, lower)
     local p = find(data, id)
     if not p then return {ok = false, rejected = true, error = 'no such AI project'} end
     if p.phase ~= 'dig' then return {ok = false, rejected = true, error = 'project is not being dug'} end
+    if is_ruler(p) then pri = 4 end       -- (0.109) the ruler's level: DF's ordinary priority at most, never before the fort's
     -- (0.105.30 live fixes) a channel level (a well's hole, dig_done 'open'):
     -- its tile is a floor to channel, which this (WALL tiles, 'd') can't raise
     -- and would turn into a plain dig; the brain no longer asks for wells
@@ -443,6 +455,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
     if p.kind == 'way_in' then
         return {ok = false, rejected = true, error = 'a way in is finished when every step is dug, never furnished'}
     end
+    pcall(job_tiles, true)      -- (0.109) as projects_report
     local prog = dig_progress(p)
     local accept_rock = prog.stuck > 0 and prog.dug + prog.stuck + prog.marked == prog.total
         and prog.stuck * 5 <= prog.total and prog.shaft_open ~= false    -- (0.104.13) never over a closed shaft

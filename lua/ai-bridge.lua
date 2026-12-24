@@ -43,7 +43,7 @@
 -- its environment (BRIDGE_PARTS below): ai-bridge-report.lua with
 -- ai-bridge-report-supplies, -fort and -world (the report's readers and the
 -- event feed), ai-bridge-orders.lua (work orders and tools),
--- ai-bridge-actions.lua with ai-bridge-actions-fort, -works and -civic (the
+-- ai-bridge-actions.lua with ai-bridge-actions-fort, -kitchen, -works and -civic (the
 -- other action handlers), ai-bridge-probes.lua (probes and screen recording)
 -- and ai-bridge-design.lua. All the parts go to the game together.
 --@ module = true
@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.108.1'
+BRIDGE_VERSION = '0.109.0'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -117,8 +117,8 @@ NOT_IN_FORT = {ok = false, error = 'no fortress is loaded (the game is at a menu
 -- (D0) ai-bridge-design: the Design track's landmarks
 -- (r6) ai-bridge-report and ai-bridge-actions each in four files (by theme;
 -- each file's later parts right after it, in the order the one file had)
-BRIDGE_PARTS = {'ai-bridge-report', 'ai-bridge-report-civic', 'ai-bridge-report-supplies', 'ai-bridge-report-dead', 'ai-bridge-report-fort', 'ai-bridge-report-world', 'ai-bridge-orders', 'ai-bridge-orders-jobs', 'ai-bridge-actions', 'ai-bridge-actions-fort', 'ai-bridge-actions-works', 'ai-bridge-actions-trade', 'ai-bridge-actions-civic', 'ai-bridge-probes', 'ai-bridge-design'}
--- (0.105.119) -report-civic, -orders-jobs and -actions-trade split off at the size limit, each right after the file it came from
+BRIDGE_PARTS = {'ai-bridge-report', 'ai-bridge-report-civic', 'ai-bridge-report-supplies', 'ai-bridge-report-dead', 'ai-bridge-report-fort', 'ai-bridge-report-world', 'ai-bridge-orders', 'ai-bridge-orders-jobs', 'ai-bridge-actions', 'ai-bridge-actions-fort', 'ai-bridge-actions-kitchen', 'ai-bridge-actions-works', 'ai-bridge-actions-trade', 'ai-bridge-actions-civic', 'ai-bridge-probes', 'ai-bridge-design'}
+-- (0.105.119) -report-civic, -orders-jobs and -actions-trade split off at the size limit, each right after the file it came from; (0.109) -actions-kitchen off -actions-fort
 -- (0.105.26) Each part carries a marker, PART_VERSIONS['<part>'] = '<version>',
 -- the same string as BRIDGE_VERSION: one find-replace of the quoted version
 -- across lua/*.lua bumps them all. `version` lists a part whose marker differs
@@ -245,7 +245,7 @@ BRIDGE_MODULES = {
     'ai-recovery',   -- (0.105.46, I4)
     'ai-floorplan',   -- (layout B) the hallway-first floor plans
     'ai-slices', 'ai-cavern-scan',   -- (0.105.46, I6) walks spread over several reports; the caverns' seen samples
-    'ai-cavern-feet', 'ai-cavern-ways',   -- (0.106) the caverns' foot walls and the survey of ways
+    'ai-cavern-feet', 'ai-cavern-ways', 'ai-cavern-garden',   -- (0.106) the caverns' foot walls and the survey of ways
     'ai-mood-animals',
     'ai-cavern-junctions',   -- (0.105.138 G3) every way from the fort into a cavern, stairs included
     'ai-cavern-recall',   -- (fb-round) the dwarves below called up before the cavern seal locks
@@ -272,9 +272,14 @@ BRIDGE_MODULES = {
     'ai-memorials',   -- (item7) memorial slab orders that never end taken off, the ghosts' first
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
-    'ai-bait', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
+    'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
+    'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
+    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
+    'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
     'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
+    'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

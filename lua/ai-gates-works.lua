@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-works'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance = U, key, unkey, T, interior, moves, inside_or_courtyard, DOOR_GROUND, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -436,7 +436,8 @@ function link_roles()
     return nil
 end
 
-function link_lever(lever_id, target_id, dry_run)
+-- (0.109 u3) target_ok(item): only a mechanism it takes goes into the target (a magma gate's: magma-safe)
+function link_lever(lever_id, target_id, dry_run, target_ok)
     local lever = df.building.find(lever_id)
     if not lever or lever:getType() ~= df.building_type.Trap or lever.trap_type ~= df.trap_type.Lever then
         return {ok = false, rejected = true, error = 'no lever with id ' .. tostring(lever_id)}
@@ -476,7 +477,16 @@ function link_lever(lever_id, target_id, dry_run)
             and dfhack.job.addGeneralRef and dfhack.job.attachJobItem and dfhack.job.linkIntoWorld) then
         return {ok = false, rejected = true, error = 'this DF version has no lever-link job'}
     end
-    local mechs, unreachable = free_mechanisms(2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    local mechs, unreachable = free_mechanisms(target_ok and #df.global.world.items.other.TRAPPARTS or 2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    if target_ok then
+        local first
+        for i, m in ipairs(mechs) do if target_ok(m) then first = table.remove(mechs, i) break end end
+        if not first then
+            return {ok = false, error = ('none of the %d free mechanism(s) in reach may go into the target'):format(#mechs), mechanisms = 0,
+                    free_mechanisms = #mechs, mechanisms_needed = 2}
+        end
+        mechs = {first, mechs[1]}
+    end
     if #mechs < 2 then
         local held = {}
         local okc, c = pcall(mechanism_counts)
@@ -931,6 +941,10 @@ function trap_tiles(e, n, starts)
     -- C 29 Nov, a trap on the bridge's tile kept the bridge from being built
     local reserved = {}
     pcall(function() reserved = reqscript('ai-cavern-way').own_keys() or {} end)
+    -- (0.109) nor on the depot's wagon road or in its hall: a wagon passes no trap
+    -- (behind that gate they go in the passage to the fort, past the 9 tiles of the hall)
+    for k in pairs(deep_road_keys(true)) do reserved[k] = true end
+    local far = e.deep_road and 24 or 8
     while head <= #queue and #picks < n do
         local k = queue[head]
         head = head + 1
@@ -941,7 +955,7 @@ function trap_tiles(e, n, starts)
                 local nk = key(nx, ny, nz)
                 if dist[nk] or not inside[nk] then return end
                 dist[nk] = dist[k] + 1
-                if dist[nk] <= 8 then table.insert(queue, nk) end
+                if dist[nk] <= far then table.insert(queue, nk) end
             end)
         end
         local d = dist[k]

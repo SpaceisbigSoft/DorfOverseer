@@ -854,6 +854,12 @@ MOTIF_NEAR = {"flame": ("magma",), "wave": ("river", "water", "pool"), "eye": ("
               "serpent": ("cavern",), "sun": ("surface",), "star": ("surface",)}
 
 
+def lies_by(site: dict, by: str) -> bool:
+    """Is this site on the natural feature's side of the stair? Only the bridge's `facing` says so: `near` calls
+    any water "river" and any magma "magma", which may be another one."""
+    return bool(by) and _d(site).get("facing") is True
+
+
 def _site_score(site: dict, kind: str, lang: dict) -> float:
     s = _d(site)
     ground = str(s.get("ground") or "rock")
@@ -878,17 +884,17 @@ def _site_score(site: dict, kind: str, lang: dict) -> float:
     return score
 
 
-def pick_site(sites: list | None, kind: str, lang: dict | None) -> str | None:
+def pick_site(sites: list | None, kind: str, lang: dict | None, by: str | None = None) -> str | None:
     """The script's pick among the bridge's candidate sites: the district by
     kind, the near features by motif, depth for a descent, the surface for a
-    ziggurat or a tower. Ties go to the first offered. None when none."""
+    ziggurat or a tower, and before all that the feature (`by`, brain/nature.py) it is to lie by. Ties go to the first offered. None when none."""
     best, best_s = None, None
     for s in _l(sites):
         s = _d(s)
         sid = s.get("id")
         if not isinstance(sid, str):
             continue
-        sc = _site_score(s, kind, _d(lang))
+        sc = (bool(by) and lies_by(s, by), _site_score(s, kind, _d(lang)))
         if best_s is None or sc > best_s:
             best, best_s = sid, sc
     return best

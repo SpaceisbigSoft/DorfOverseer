@@ -79,6 +79,14 @@ ALARM_CONFIG = {
     # no far lone enemy the alarm's cap (reach_alarm_max_days, 3) is for. 0: off
     "reach_alarm_siege_min": 8,
     "reach_alarm_siege_days": 56,       # ...the alarm stays up for them this long at most
+    # (inbox2) with enemies still in reach it comes down only once none has been near (what
+    # raises it again at once) for this long, twice and four times as long once it has gone up
+    # again within a month of coming down: one that wandered in and out had it down and up
+    # six times in 72 game days. At most this long after it went up, never with the shelter dry
+    "alarm_near_quiet_on": True,
+    "alarm_near_quiet_ticks": 5 * TICKS_PER_DAY,
+    "alarm_near_quiet_most_ticks": 28 * TICKS_PER_DAY,
+    "alarm_near_quiet_food": 1,         # ...nor with less food than this a dwarf (a season's meals are two)
 }
 PLANNER_CONFIG.update({k: v for k, v in ALARM_CONFIG.items() if k not in PLANNER_CONFIG})
 
@@ -155,6 +163,7 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
             notes.append(f"the alarm stays up a while yet: raised {age // 50} game hour(s) ago "
                          f"({str(on.get('why') or on.get('cause') or '')[:80]}), held {least // 50} at least "
                          f"(it would have come down: {offs[0].reason[:80]})")
+    _near_quiet(s, memory, cfg, proposals, notes, alert_on, now)
     # 2. raises for a governed cause: the cooldown and the month's cap
     ons = [p for p in proposals if p.action == ON]
     if ons and not alert_on:
@@ -163,6 +172,45 @@ def govern_alarm(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     _cause_holds(s, memory, cfg, proposals, notes, alert_on)
     # 3. (F2a) the planner's one Switch: the alarm flips at most once a hold
     _alarm_switch(s, memory, cfg, proposals, notes, alert_on, facts)
+
+
+def _near_quiet(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool, now: int) -> None:
+    """(inbox2) The two lowerings with enemies still in reach (the cap, the few ordinary
+    ones) looked at this cycle alone: none near now. But one near raises it again at once,
+    past every hold (_rehold), so an enemy that comes and goes had the alarm down and up
+    every 10-12 game days. They wait until none has been near for `alarm_near_quiet_ticks`.
+    Near is what each would be raised again for: the few within few_alert_near_tiles."""
+    g = _gov(memory)
+    on = g.get("on") if isinstance(g.get("on"), dict) else {}
+    if not alert_on or not _c(cfg, "alarm_near_quiet_on") or not getattr(memory, "ai_alert_raised", False) \
+            or not _int(on.get("tick")):
+        return
+    ids = _reach_ids(s)
+    from planner_core_fort import ALL_FOOD, food_per_dwarf
+    from planner_gates_lockdown import few_near
+    seen = {"few": bool(ids) and few_near(s, cfg, ids),
+            "near": bool(ids) and bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
+    if any(seen.values()):
+        on = dict(on, **{f"{k}_at": now for k, v in seen.items() if v})
+        memory.alarm_gov = dict(g, on=on)
+    offs = [p for p in proposals if p.action == OFF
+            and (str(p.reason).startswith(REACH_CAP_WHY) or FEW_WHY in str(p.reason))]
+    if not offs or not 0 <= now - on["tick"] < _c(cfg, "alarm_near_quiet_most_ticks"):
+        return
+    st, sup = s.get("stocks"), getattr(memory, "shelter_supply", None)
+    if (isinstance(st, dict) and st.get("drink") == 0) or (isinstance(sup, dict) and any(
+            sup.get(k) for k in ("no_water", "drink_short", "dry", "water_short", "no_food"))):
+        return                                      # shut in with nothing to drink is no safety
+    if isinstance(st, dict) and any(k in st for k in ALL_FOOD) and food_per_dwarf(s) < _c(cfg, "alarm_near_quiet_food"):
+        return                                      # (review) nor with the food out: no fishing, gathering or hunting under it
+    least = _c(cfg, "alarm_near_quiet_ticks") * 2 ** min(on.get("back") or 0, 2)
+    last = on.get("few_at" if FEW_WHY in str(offs[0].reason) else "near_at")
+    if not _int(last) or not 0 <= now - last < least:
+        return
+    proposals[:] = [p for p in proposals if p not in offs]
+    notes.append(f"the alarm stays up: an enemy still in reach was near the dwarves {(now - last) // 50} game "
+                 f"hour(s) ago (it comes down {least // TICKS_PER_DAY} days after the last time, "
+                 f"{_c(cfg, 'alarm_near_quiet_most_ticks') // TICKS_PER_DAY} days after it went up at most)")
 
 
 def _facts_off(s: dict, memory, cfg: dict, proposals: list, notes: list, alert_on: bool):
@@ -482,6 +530,7 @@ def _govern_raises(s, memory, cfg, proposals, notes, g, now, ons) -> None:
 # none of them is near a dwarf or inside the fort; it is not raised again for
 # the same enemies until one comes near or a new one comes.
 REACH_CAP_WHY = "the alarm has been up"
+FEW_WHY = "ordinary enemy/enemies about for half a day"      # (planner_plan_parts.threat_alert's words)
 SIEGE_CAP_WHY = "a siege party among them"          # ...in its reason when it came down with one in reach
 
 
@@ -612,6 +661,10 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
         g["on"] = {"tick": now, "cause": cause, "key": key, "why": str(reason or "")[:100]}
         if _num(wall):
             g["on"]["wall"] = float(wall)
+        # (inbox2) how many times running enemies in reach raised it soon after it came down (_near_quiet)
+        off_t = (g.get("last_off") or {}).get("tick") if isinstance(g.get("last_off"), dict) else None
+        soon = cause == "reach" and _int(off_t) and 0 <= now - off_t <= 28 * TICKS_PER_DAY
+        g["on"]["back"] = min((g["last_off"].get("back") or 0) + 1, 9) if soon else 0
         if cause == "cavern":
             # (fix149) the beast and its layer kept: the alarm comes down when they no longer hold
             g["on"]["beast"], g["on"]["layer"] = _cavern_who(reason)
@@ -636,7 +689,8 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
             ow[on_["key"]] = float(wall)
         g["off_wall"] = dict(sorted(((k, v) for k, v in ow.items() if _num(v)), key=lambda kv: kv[1])[-20:])
         g["on"] = {}
-        g["last_off"] = {"tick": now, "wall": float(wall) if _num(wall) else None}   # (item15) _rehold
+        g["last_off"] = {"tick": now, "wall": float(wall) if _num(wall) else None,   # (item15) _rehold
+                         "back": on_.get("back") or 0}
         # (0.106) how long it had been up: _rehold adds what was left of the long hold
         up_s = wall - on_["wall"] if _num(wall) and _num(on_.get("wall")) else None
         if str(reason or "").startswith(FACTS_WHY) and up_s is not None and up_s >= 0:

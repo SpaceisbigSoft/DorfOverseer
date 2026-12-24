@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -39,6 +39,14 @@ function find_farm_spots(want, reserved, outside)
     if not area then return {}, 'no citizens' end
     local groups, levels = area.groups, area.levels
     local x1, y1, x2, y2 = area.x1, area.y1, area.x2, area.y2
+    -- (0.109 renewal) never again where a field was taken down because nothing grew there
+    local oks, shut = pcall(function() return reqscript('ai-feat-renewal').shut_fields() end)
+    if oks and type(shut) == 'table' and #shut > 0 then
+        local all = {}
+        for _, a in ipairs(reserved or {}) do table.insert(all, a) end
+        for _, a in ipairs(shut) do table.insert(all, a) end
+        reserved = all
+    end
 
     local good_cache, used = {}, {}
     local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
@@ -404,7 +412,7 @@ end
 
 -- (0.105.5) Per plot: where it is, what it holds each season, whether that
 -- grows there, and what it could grow from the seeds in store (DF's menu).
-function farm_plot_list(seeds, season)
+function farm_plot_list(seeds, season, all)
     local out = {}
     -- (0.105.33 B4) the crops the AI set itself (ai_now: this season's is
     -- the AI's), so the brain asks for a drink swap only where the bridge makes one
@@ -412,7 +420,7 @@ function farm_plot_list(seeds, season)
     local set = okd and type(cd) == 'table' and type(cd.set) == 'table' and cd.set or {}
     local F = okd and type(cd) == 'table' and settler(cd) or nil
     for _, b in ipairs(farm_plot_buildings()) do
-        if #out >= 40 then break end
+        if #out >= 40 and not all then break end
         local place = plot_place(b.centerx, b.centery, b.z)
         local p = {id = b.id, x = b.centerx, y = b.centery, elevation = ez(b.z),
                    tiles = (b.x2 - b.x1 + 1) * (b.y2 - b.y1 + 1),
@@ -994,6 +1002,10 @@ function pasture_anchors()
     end
     if #out == 0 then
         local stair = find_main_stair()
+        if not stair then                 -- (0.109) dug far from the wagon the dwarves are still at
+            local okk, ks = pcall(known_stairs)
+            stair = okk and ks and ks[1] or nil
+        end
         if stair then table.insert(out, {x = stair.x, y = stair.y, z = stair.z_top}) end
     end
     return out

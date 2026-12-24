@@ -68,7 +68,7 @@ NAMES = {
     "_train_mode_held", "_training_rotation", "_traits", "_trap_rule", "_uniform_weapon_rule",
     "_war_animal_rule", "_watchdog_notes", "_weapon_gaps", "_workshops_busy", "abs_tick", "agenda",
     "ai_gates_shut", "alert_ages", "all_clear", "annotations", "asdict", "ask_player", "brew_recipe",
-    "brewable_counts", "brief_timeout", "called_off_ids", "can_fight", "care_waiting", "civilian_cap",
+    "brewable_counts", "brief_timeout", "called_off_ids", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting", "civilian_cap",
     "cooldown_key", "crossbows_wanted", "crossing_value", "crowded_thief", "dataclass", "destroyer_gate_due",
     "effective_config", "emergency", "established", "factor", "facts_mult", "few_alert_over", "few_near",
     "few_ordinary", "field", "fight_key", "fight_or_hide", "food_per_dwarf", "fort_years", "free_stock",
@@ -114,7 +114,7 @@ NAMES = {
     "_stuck_before", "_surface_entrances", "_traits", "_trap_rule", "_watchdog_notes", "_way_in_area",
     "_way_in_doing", "_way_in_rule", "_weapon_gaps", "_wings_rule", "_workshops_busy", "abs_tick", "agenda",
     "ai_gates_shut", "all_clear", "annotations", "ask_player", "brew_recipe", "brewable_counts",
-    "brief_timeout", "can_fight", "care_waiting", "cavern_wall_style", "cooldown_key", "crowded_thief",
+    "brief_timeout", "can_fight", "can_post", "can_send", "held_weapons", "care_waiting", "cavern_wall_style", "cooldown_key", "crowded_thief",
     "destroyer_gate_due", "effective_config", "emergency", "established", "factor", "few_alert_over",
     "few_near", "few_ordinary", "field", "food_per_dwarf", "fort_years", "free_stock", "game_day",
     "gate_exhausted", "gate_invaders", "gatehouse_asked", "gatehouse_wanted", "great_present", "growth_mode",
@@ -174,7 +174,7 @@ ALL = {
 #   _lockdown_cap_why / note_lockdown: never lifted (and taken back) for a destroyer, flier or one among the dwarves
 # (R32 d item5) _gate_guard_rule: the gate the invaders are heading to (planner_siege_watch.gate_they_come_at)
 # (item8 trim to the slider) _military_rules: the quirk's quarter on the slider's number, the trim in planner_squad_trim
-BASE_NODES = (123, "e574af090ccc2a4cc42db41c184322f9")   # (0.109: no squad of the brain beside the game's own at a berserk dwarf) (0.107: gate guards turn round for an enemy inside, squads hold the choke under attack-everything, the siege party at the edge) (0.107.1: a gate not stuck by the game's word rests; no link asked with under 2 mechanisms free) (0.106.3: note_second_way passes over one up a tree) (0.106.2: the defence floor past the civilian cap) (0.106: muster, squad ownership, gear, insane spared, gates by spot) (0.105.151 merge, items 11-19) cave_safe also counts unseen great beasts; (item11) _gate_stuck_rule: steps 2-3 in a siege for citizens shut outside with the enemy outside (planner_gate_rescue), the highest step kept (top); (R37 item4) the recall leaves the moon guard's squads too (planner_beast_hold.recall_kept); (G2+G3, 0.105.150) gate_jobs by the piece's jobs, the link fix; (G3) gatehouse_wanted: a lost gatehouse asked again (planner_gatehouse_lid); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
+BASE_NODES = (123, "4a96690c6ef6b2592d58c23070b75c6b")   # (0.109: no squad of the brain beside the game's own at a berserk dwarf) (0.107: gate guards turn round for an enemy inside, squads hold the choke under attack-everything, the siege party at the edge) (0.107.1: a gate not stuck by the game's word rests; no link asked with under 2 mechanisms free) (0.106.3: note_second_way passes over one up a tree) (0.106.2: the defence floor past the civilian cap) (0.106: muster, squad ownership, gear, insane spared, gates by spot) (0.105.151 merge, items 11-19) cave_safe also counts unseen great beasts; (item11) _gate_stuck_rule: steps 2-3 in a siege for citizens shut outside with the enemy outside (planner_gate_rescue), the highest step kept (top); (R37 item4) the recall leaves the moon guard's squads too (planner_beast_hold.recall_kept); (G2+G3, 0.105.150) gate_jobs by the piece's jobs, the link fix; (G3) gatehouse_wanted: a lost gatehouse asked again (planner_gatehouse_lid); (fix148 B4/B7/B8) the traps/fortify waits doubled, the lever deadlock, the ground refusal a tile on; (0.105.143) the recall skips the beast hunt's squads; (FB fix) melee fights marked (_note_fight melee); (FB round) a forgotten beast: melee at clear odds only; (0.105.140) beasts by traits; (0.105.138) beasts inside fought; (0.105.137) attack everything keeps the safety cuts; (r36) the AI gate lever block moved to planner_military_gatelever, the stalker path
 
 
 def _defined(name: str) -> list[str]:

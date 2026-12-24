@@ -82,7 +82,7 @@ def _threads(rows: list) -> list[list]:
     out: dict = {}
     for r in rows:
         if r["kind"] in ("story", "aim", "migrants", "caravan", "rest", "birth", "wedding", "artifact", "legend", "notable",
-                         "other_death", "killing", "thief", "quirk", "era", "work", "office"):
+                         "other_death", "killing", "thief", "quirk", "era", "work", "office", "ruler"):
             continue
         out.setdefault(r.get("thread") or r["id"], []).append(r)
     return list(out.values())

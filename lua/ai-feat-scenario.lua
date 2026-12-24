@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 
 local U = reqscript('ai-util')
 
@@ -271,6 +271,7 @@ end
 
 -- (0.109) the bait room, and who of these is in it (nil: not read)
 local function bait_facts(units) return try(function() return reqscript('ai-bait').bench(units) end) end
+local function ambush_facts(units) return try(function() return reqscript('ai-ambush').bench(units) end) end
 
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
@@ -289,6 +290,11 @@ function watch(units)
     out.stock = {drink = stock('drink'), food = stock('food')}      -- (0.107.1)
     out.caravan, out.ordered = caravan_now(), ordered(units)
     out.bait = bait_facts(units)                                     -- (0.109)
+    out.ambush = ambush_facts(units)
+    out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
+        local r = reqscript('ai-berserk').report()
+        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows} end
+    end)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
@@ -349,6 +355,7 @@ function fate(ids)
                 if not inc then return end
                 row.cause = df.death_type[inc.death_cause]
                 row.killer_id = inc.criminal ~= -1 and inc.criminal or nil
+                row.death_year, row.death_tick = inc.event_year, inc.event_time      -- (0.109)
                 local k = row.killer_id and df.unit.find(row.killer_id)
                 if k then row.killer = plain_name(k) end
             end)
@@ -542,10 +549,11 @@ SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
 local function race_facts(id)
     local _, c = creature(id)
     return try(function()
-        local out = {avoids = false}
+        local out = {avoids = false, flies = false}
         for _, cs in ipairs(c.caste) do
             out.avoids = out.avoids or cs.flags.TRAPAVOID == true
             out.breaks = math.min(out.breaks or 9, cs.misc.buildingdestroyer)
+            out.flies = out.flies or cs.flags.FLIER == true
         end
         return out
     end) or {}
@@ -554,23 +562,26 @@ end
 -- (0.109) Near an opening. beast_surface's own spot is the farthest that fits: the three Cyclopes of
 -- 23 Dec were set down some 30 tiles from the map's edge, 125-130 from the nearest dwarf, and
 -- all walked off. Here: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
--- 'gate'), or from the bait room's stair (near = 'bait'), on open ground, the far end first, and
+-- 'gate'), or from the stair of the bait room or the ambush (near = 'bait', 'ambush'), on open ground, the far end first, and
 -- on that opening's own walk area: it can walk in from where it stands.
 NEAR_MIN, NEAR_MAX = 15, 25
 local function near_spot(what)
     local aims, g = {}, nil
-    if what == 'bait' then
-        local b = bait_facts({})
-        if not b or b.state ~= 'ready' then return nil, 'the bait room is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
+    if what == 'bait' or what == 'ambush' then
+        local b = (what == 'bait' and bait_facts or ambush_facts)({})
+        if not b or b.state ~= 'ready' then return nil, 'the ' .. (what == 'bait' and 'bait room' or what) .. ' is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
         aims, g = {b.stair}, group(b.stair)
     else
         g = interior_group()
         local G = gates()
+        -- (beside a gate already shut, the open one may be far off; one nothing shuts is no test of a gate)
+        local open = {}
+        for _, e in ipairs(entrances() or {}) do open[e.id] = e.shut == false end
         for _, e in ipairs(G and G.GATES and G.GATES.scanned and G.GATES.entrances or {}) do
-            if e.kind ~= 'cavern' and e.x then table.insert(aims, {x = e.x, y = e.y, z = e.z}) end
+            if e.kind ~= 'cavern' and e.x and open[e.id] and e.sealed ~= false then table.insert(aims, {x = e.x, y = e.y, z = e.z}) end
         end
     end
-    if #aims == 0 or not g or g <= 0 then return nil, 'no opening to set it down by (not mapped, or not read)' end
+    if #aims == 0 or not g or g <= 0 then return nil, 'no opening to set it down by (no gate stands open, or not read)' end
     local SP, L = reqscript('ai-spawn'), last_seen()
     for r = NEAR_MAX, NEAR_MIN, -1 do
         for _, a in ipairs(aims) do
@@ -590,25 +601,48 @@ local function near_spot(what)
     return nil, ('no open ground %d-%d tiles from it with a way in (every gate shut?)'):format(NEAR_MIN, NEAR_MAX)
 end
 
+-- (0.109) for the ambush: this world's own titans and forgotten beasts that walk, then the usual ones
+local function untrappable()
+    local out = {}
+    for _, kind in ipairs({'^TITAN_', '^FORGOTTEN_BEAST_'}) do
+        for _, c in ipairs(df.global.world.raws.creatures.all) do
+            local f = c.creature_id:match(kind) and race_facts(c.creature_id) or {}
+            if f.avoids and f.flies == false and (f.breaks or 0) >= 2 then table.insert(out, c.creature_id) end
+        end
+    end
+    for _, id in ipairs(SURFACE_RACES) do table.insert(out, id) end
+    return out
+end
+
 local function beast_surface(a, dry)
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' then return reject('beast_surface: near is gate or bait') end
+    if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' and a.near ~= 'ambush' then
+        return reject('beast_surface: near is gate, bait or ambush')
+    end
     local race, facts, found
-    for _, id in ipairs(a.race and {a.race} or SURFACE_RACES) do
+    for _, id in ipairs(a.race and {a.race} or a.near == 'ambush' and untrappable() or SURFACE_RACES) do
         if creature(id) then
             found, facts = true, race_facts(id)
             -- (the bait room is for one that breaks furniture and springs traps: any other is no test of it)
-            if a.near ~= 'bait' or (facts.avoids == false and (facts.breaks or 0) >= 2) then race = id break end
+            if (a.near ~= 'bait' or facts.avoids == false) and ((a.near ~= 'bait' and a.near ~= 'ambush') or (facts.breaks or 0) >= 2) then
+                race = id
+                break
+            end
         end
     end
     if not found then return reject('no such creature in this world\'s raws') end
-    if not race then return reject('none of these breaks furniture and springs traps by the raws: no test of the bait room') end
+    if not race then
+        return reject(a.near == 'ambush' and 'none of these breaks furniture by the raws: no test of the ambush'
+            or 'none of these breaks furniture and springs traps by the raws: no test of the bait room')
+    end
     local pos, why
     if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
     if not pos then return reject(why) end
     if dry then return {ok = true, dry_run = true, race = race, spot = pos, near = a.near} end
-    return put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
+    local r = put_beast(race, pos, {near = a.near, avoids_traps = facts.avoids, breaks = facts.breaks})
+    if r.ok and a.near == 'bait' then pcall(function() reqscript('ai-bait').follow_catch(r.units[1]) end) end
+    return r
 end
 
 -- the world's werebeast curses: syndromes of class WERECURSE (as ai-threats reads it)
@@ -786,12 +820,10 @@ local function moody()
     end
 end
 
--- (0.106.2) The job taken off them: true when they have none. DFHack's removeWorker
--- answers false for all but a building's own job (Job.cpp: no holder, or a special
--- one), so a drink, a sleep or a haul is cancelled whole: a copy's fort.
+-- (0.106.2) The job taken off them: true when they have none. A drink, a sleep or a haul
+-- is cancelled whole: a copy's fort. (0.109: ai-util's: a dig's tile is marked again)
 local function drop_job(u)
-    if u.job.current_job then pcall(dfhack.job.removeWorker, u.job.current_job, 0) end
-    if u.job.current_job then pcall(dfhack.job.removeJob, u.job.current_job) end
+    pcall(U.drop_job, u)
     return not u.job.current_job
 end
 
@@ -878,12 +910,22 @@ local function berserk(a, dry)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local ig = interior_group()
     if not ig or ig <= 0 then return reject('where the inside of the fort is is not known yet') end
-    local pick
-    for _, u in ipairs(dfhack.units.getCitizens(true)) do
-        if not pick and dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
+    -- (0.109) the one farthest from anybody else: a dwarf goes mad after a failed mood, alone at a
+    -- bench, not in the stair. 23 Dec 22:51: the first civilian of the list stood beside another,
+    -- dead 30 ticks after; no watch nor soldier could have come between
+    local pick, room
+    local all = dfhack.units.getCitizens(true)
+    for _, u in ipairs(all) do
+        if dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
                 and dfhack.units.isSane(u) and not u.flags1.has_mood and not u.flags1.caged and not u.flags1.chained
                 and not were_cursed(u) and outside(u.pos) == false and group(u.pos) == ig then
-            pick = u
+            local near = 1000
+            for _, o in ipairs(all) do
+                if o.id ~= u.id then
+                    near = math.min(near, math.max(math.abs(o.pos.x - u.pos.x), math.abs(o.pos.y - u.pos.y)) + 5 * math.abs(o.pos.z - u.pos.z))
+                end
+            end
+            if not room or near > room then pick, room = u, near end
         end
     end
     if not pick then return reject('no grown civilian inside who is sane and in no mood') end
@@ -893,7 +935,7 @@ local function berserk(a, dry)
     if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
-    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name}
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room}
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
@@ -951,7 +993,17 @@ local function caravan(_, dry)
     return {ok = true, what = 'caravan', units = {}}
 end
 
-STAGE = {thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
+-- (0.109) The group `firsts`: raw goods made at a grown civilian's feet inside (lua/ai-scenario-firsts.lua).
+local function goods(a, dry)
+    return reqscript('ai-scenario-firsts').goods(a, dry, function()
+        local ig = interior_group()
+        for _, u in ipairs(ig and ig > 0 and dfhack.units.getCitizens(true) or {}) do
+            if dfhack.units.isAdult(u) and outside(u.pos) == false and group(u.pos) == ig then return u end
+        end
+    end)
+end
+
+STAGE = {goods = goods, thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
          goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
@@ -964,7 +1016,9 @@ function handle(q)
     local a, dry = type(q.args) == 'table' and q.args or {}, q.dry == true
     local fn = STAGE[q.op]
     local ok, r
-    if q.op == 'watch' then ok, r = pcall(watch, q.units)
+    if q.op == 'watch' then
+        ok, r = pcall(watch, q.units)
+        if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
     elseif not fn then return reject('unknown op ' .. q.op)
@@ -978,6 +1032,7 @@ function handle(q)
         if ok and r.ok and not dry then
             -- (for the report section: the bench's own JSON is the record)
             pcall(mark_alarm)
+            r.year, r.tick = df.global.cur_year, df.global.cur_year_tick        -- (0.109) the deadlines run from here
             r.recorded = pcall(U.site_put, STAGED_KEY, {op = q.op, units = r.units, tick = try(U.abs_tick)})
         end
     end

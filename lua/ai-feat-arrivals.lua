@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 -- ai-feat-arrivals: the watch for great beasts, semi-megabeasts and weres, the
 -- standing work leash's burrow, and the full moon's evening curfew.
 --
@@ -248,7 +248,7 @@ local function call_in(outs, far, recruits)
                 if not job or o.u.mood >= 0 then return end
                 local name = tostring(df.job_type[job.job_type])
                 for _, k in ipairs(KEEP_JOBS) do if name:find(k, 1, true) then return end end
-                if dfhack.job.removeWorker(job, 0) ~= false then n = n + 1 end
+                if not U.fetching_gear(o.u) and U.drop_job(o.u) then n = n + 1 end
             end)
         end
     end
@@ -437,7 +437,7 @@ local function follow(S, ep, now, outs_now)
     local outs = outs_now()
     if not ep.outside_at then
         ep.outside_at = #outs
-        ep.called_in = call_in(outs, 0, ep.kind == 'invaders')
+        ep.called_in = call_in(outs, 0, true)                    -- (0.109) unarmed soldiers too, whatever came
     end
     if S.cfg.gates then gates_step(S, ep, outs, now) else ep.gates_over = 'the Rules keep the AI off the gates' end
     if not ep.inside_tick then

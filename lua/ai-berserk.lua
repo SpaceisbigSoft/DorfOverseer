@@ -9,16 +9,20 @@
 -- game, on ai-feat-safety's look (every 25 ticks). Each look:
 --   1. the mood read on the unit itself; at the first reading the alarm sounds and the
 --      shelter's tiles round him are taken out of the burrow (put back as he moves on);
---   2. read on two looks (CONFIRM), so never on one bad read: every squad with an armed
+--   2. read on two looks (CONFIRM, the second 3 ticks after), so never on one bad read: every squad with an armed
 --      soldier who can walk to him is ordered to kill him, the nearest first, nobody waits
 --      for a muster. One soldier alone goes only when he is at somebody. In a crowd the
 --      crossbows stay out of it while a melee squad can go;
 --   3. nobody can go: the doors of the room he stands in are locked, if doors are all that
 --      lead out of it and nobody else is in there; opened the moment a squad can go;
---   4. no soldier in the fort holds a weapon: the two best-armed adults are drafted;
+--   4. no soldier in the fort holds a weapon: the two best-armed adults are drafted, free
+--      weapons handed to the empty places, and the empty-handed freed from their haul or sleep
+--      to fetch them. Empty hands go along with one armed or three together while his are
+--      empty too, five together where he is armed and nobody is;
 --   5. dead, calm or gone: doors open, tiles back, the drafted home. The alarm is the
 --      brain's to lower (`alarm` in the report: the AI's own).
 -- ai-fights leaves his fights alone (left_alone), so those defending themselves can.
+-- Before: a strange mood in its last day is guarded by ai-mood-guard, run by the same look.
 -- Halted, or the switch off (berserk_kill{on = false}): no order; doors opened, tiles back.
 --@ module = true
 
@@ -33,7 +37,9 @@ CUT_LEAVE = 40                   -- never fewer shelter tiles left than this
 CUT_EVERY = 300                  -- (a shelter drawn afresh holds them again)
 ROOM_MAX = 150                   -- tiles of a room that can be shut
 ALARM_RETRY, ALARM_TRIES = 100, 20
-DRAFT_RETRY, DRAFT_N = 300, 2
+DRAFT_RETRY, DRAFT_N, DRAFT_MAX = 300, 2, 4
+BARE_LEAST, BARE_ARMED = 3, 5    -- soldiers with empty hands sent only so many together: his hands empty; he armed
+MOOD_NEAR = 150                  -- a failing mood's clock (ticks) this low: looked at closely (safety CLOSE_TICKS)
 DOORS_KEY = 'ai-overseer/berserk-doors'
 local KEY = 'ai_berserk_state'   -- outlives a reload of this file
 
@@ -83,6 +89,22 @@ function killable(u)
     if not on() or not berserk_own(u) then return false end
     local r = state().seen[u.id]
     return r ~= nil and r.n >= CONFIRM
+end
+
+-- somebody read as berserk once and not yet twice?
+function unsure()
+    for _, r in pairs(state().seen) do if r.n < CONFIRM then return true end end
+    return on() and state().near == true
+end
+
+-- A strange mood whose clock is nearly out: at 0 DF drives him mad (D and F, 5 Dec: berserk
+-- after a failed mood). Watched closely, so the first reading is 3 ticks after, not up to 25.
+function failing(u)
+    local ok, yes = pcall(function()
+        local m, left = u.mood, u.job.mood_timeout
+        return m >= df.mood_type.Fey and m <= df.mood_type.Fell and left > 0 and left <= MOOD_NEAR
+    end)
+    return ok and yes == true
 end
 
 -- (ai-fights) his fights are not the watcher's: from the first reading on
@@ -290,12 +312,14 @@ local function occupant(pos)
     return hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
 end
 
--- a weapon in hand; a miner's pick does for one drafted here
+-- a weapon on him: in his hand, or strapped to him (a soldier on Ready at work carries his
+-- axe on his back: ai-military-gear weapon_on); a miner's pick does too
 local function weapon_of(u)
     local got
     pcall(function()
+        local R = df.inv_item_role_type
         for _, inv in ipairs(u.inventory) do
-            if inv.item:getType() == df.item_type.WEAPON and inv.mode == df.inv_item_role_type.Weapon then
+            if inv.item:getType() == df.item_type.WEAPON and (inv.mode == R.Weapon or R.Strapped and inv.mode == R.Strapped) then
                 local id = inv.item.subtype.id
                 if not id:find('_TRAINING', 1, true) then
                     if id ~= 'ITEM_WEAPON_PICK' then got = 'weapon' elseif not got then got = 'pick' end
@@ -314,13 +338,16 @@ local function fit(v)
 end
 
 -- each squad with an armed soldier who can walk to him, the nearest first; and how many
--- soldiers the fort has, and how many of them hold a weapon anywhere
-function squads_for(S, u)
+-- soldiers the fort has, and how many of them hold a weapon anywhere. bare: those with empty
+-- hands count as well. (23 Dec 22:52, two drafted with nothing on them were "2 armed", and the
+-- squad's order for its unarmed to stay held them too: nobody went, three died.)
+function squads_for(S, u, bare)
     local Mi, rows, all, armed = M(), {}, 0, 0
     local groups = groups_of(S, u)
+    S.empty = {}
     for _, sid in ipairs(U.fort_entity().squads) do
         local sq = Mi.fort_squad(sid)
-        local row = {id = sid, sq = sq, n = 0, shooters = 0, bare = nil, kill = {}}
+        local row = {id = sid, sq = sq, n = 0, shooters = 0, bare = nil, kill = {}, go = {}}
         for _, o in ipairs(sq and sq.orders or {}) do
             if not Mi.ai_order(o, sid) then row.players = true
             elseif df.squad_order_kill_listst:is_instance(o) then
@@ -336,17 +363,19 @@ function squads_for(S, u)
             if v and v.id ~= u.id and fit(v) then
                 all = all + 1
                 local w = weapon_of(v)
-                if w == 'weapon' or S.drafted[v.id] then
-                    armed = armed + 1
+                if w or bare then
+                    if w then armed = armed + 1 end
                     if groups[group(v.pos)] then
                         row.n = row.n + 1
+                        row.go[v.id] = true
                         local d = far(v.pos, u.pos) + 3 * math.abs(v.pos.z - u.pos.z)
                         if not row.d or d < row.d then row.d = d end
                         if (Mi.squad_power({positions = {pos}}).ranged or 0) > 0 then row.shooters = row.shooters + 1 end
                     end
                 else
-                    row.bare = row.bare or {x = v.pos.x, y = v.pos.y, z = v.pos.z}
+                    row.bare = row.bare or {x = v.pos.x, y = v.pos.y, z = v.pos.z, go = row.go}
                 end
+                if not w then table.insert(S.empty, v) end
             end
         end
         if row.n > 0 and not row.players then table.insert(rows, row) end
@@ -374,9 +403,14 @@ local function send(S, u, rows)
     local Mi, names, n, why = M(), {}, 0, nil
     for _, r in ipairs(rows) do
         local ok = r.has
+        -- one told to stay for his empty hands has his weapon now: ordered anew, with him
+        if ok then
+            local okl, late = pcall(function() return reqscript('ai-feat-muster').ready_now(r.id, r.go) end)
+            if okl and late == true then ok = false end
+        end
         if not ok then
             local kill = {u.id}
-            for _, id in ipairs(r.kill) do table.insert(kill, id) end
+            for _, id in ipairs(r.kill) do if id ~= u.id then table.insert(kill, id) end end
             -- the unarmed stay where they are; where they can't be kept, the squad goes all the same
             local got = Mi.orders(r.id, kill, false, r.bare)
             if not got.ok and r.bare then got = Mi.orders(r.id, kill, false) end
@@ -404,6 +438,9 @@ end
 
 local function draft(S, u, t)
     if S.draft_next and t < S.draft_next then return end
+    local had = 0
+    for _ in pairs(S.drafted) do had = had + 1 end
+    if had + DRAFT_N > DRAFT_MAX then return end
     S.draft_next = t + DRAFT_RETRY
     local Mi, groups, cands = M(), groups_of(S, u), {}
     local mothers = Mi.nursing_mothers()
@@ -448,6 +485,27 @@ local function draft(S, u, t)
     return #got > 0
 end
 
+-- The soldiers with empty hands: free weapons put on their places (once in DRAFT_RETRY), and
+-- each off his haul or his sleep, so that DF sends him for his own (the bench, 23 Dec: axe
+-- and sword lay by the stair for 490 ticks, one soldier carried plants, the other slept).
+-- Not seen in a game yet: that DF gives PickupEquipment at once.
+local function arm_up(S, t)
+    if S.arm_next and t < S.arm_next then return end
+    S.arm_next = t + DRAFT_RETRY
+    local ok, r = pcall(function() return M().assign_weapons(false, 10, true) end)
+    local n = 0
+    for _, v in ipairs(S.empty or {}) do
+        pcall(function()
+            local j = v.job.current_job
+            local J = df.job_type
+            if not j or j.job_type == J.PickupEquipment or j.job_type == J.Rest or j.job_type == J.Drink or j.job_type == J.DrinkItem or j.job_type == J.Eat then return end
+            if U.drop_job(v) then n = n + 1 end      -- (a dig's tile marked again)
+        end)
+    end
+    local given = ok and type(r) == 'table' and r.ok and r.assigned or 0
+    if given > 0 or n > 0 then say('arm', ('%d weapon(s) handed out, %d soldier(s) off their work to fetch theirs'):format(given, n)) end
+end
+
 local function send_home(S)
     local Mi = M()
     for id in pairs(S.drafted) do
@@ -460,6 +518,16 @@ local function send_home(S)
     S.drafted = {}
 end
 
+-- for ai-mood-guard: the same soldiers, doors and draft, a day earlier
+TOOLS = {fit = fit, occupant = occupant, weapon_of = weapon_of, others = others, say = say, draft = draft, arm_up = arm_up, shut_in = shut_in}
+
+local function guard(S, idle, t)
+    local ok, r = pcall(function() return reqscript('ai-mood-guard').look(S, idle, t) end)
+    S.guard_error = not ok and tostring(r):sub(1, 160) or nil
+    if not ok then pcall(function() reqscript('ai-mood-guard').drop(S) end) end
+    return ok and r == true
+end
+
 -- --- one look -------------------------------------------------------------------------------------
 local function finish(S)
     open_doors('nobody berserk any more')
@@ -470,6 +538,7 @@ local function finish(S)
     if next(S.drafted) ~= nil then send_home(S) end
     S.rows, S.cut_at, S.cut_tick = {}, {}, nil
     S.alarm_done, S.alarm_next, S.alarm_tries, S.draft_next, S.draft_why = nil, nil, nil, nil, nil
+    S.arm_next, S.empty = nil, nil
 end
 
 local function one(S, u, t)
@@ -482,8 +551,15 @@ local function one(S, u, t)
     local at = civilians_near(u, list, AT_TILES) > 0
     local rows, all, armed = squads_for(S, u)
     if armed == 0 and draft(S, u, t) then rows, all, armed = squads_for(S, u) end
+    if armed < all then arm_up(S, t) end
     local go, n = who_goes(rows, at, civilians_near(u, list, CROWD_TILES) >= CROWD)
-    row.soldiers, row.armed = all, armed
+    row.soldiers, row.armed, row.his = all, armed, weapon_of(u)
+    if n < 2 and armed < all and not (row.his and armed > 0) then
+        local least = row.his and BARE_ARMED or n > 0 and 2 or BARE_LEAST
+        local brows, m = squads_for(S, u, true), 0
+        for _, r in ipairs(brows) do m = m + r.n end
+        if m >= least then go, n, row.bare = brows, m, true end
+    end
     if #go > 0 then
         if S.shut or doors_held() then open_doors('a squad can go') end
         row.squads, row.going, row.why = send(S, u, go)
@@ -501,10 +577,13 @@ function look(halted)
     local S = state()
     local t = now()
     if halted or not on() then
-        if next(S.seen) ~= nil or doors_held() then S.seen = {}; finish(S) end
+        S.near = nil
+        guard(S, false, t)
+        if next(S.seen) ~= nil or next(S.drafted) ~= nil or doors_held() then S.seen = {}; finish(S) end
         return
     end
     local found, here = {}, {}
+    S.near = nil
     for _, u in ipairs(df.global.world.units.active) do
         if berserk_own(u) then
             local r = S.seen[u.id]
@@ -513,6 +592,8 @@ function look(halted)
             r.last = t
             S.seen[u.id], here[u.id] = r, true
             table.insert(found, u)
+        elseif not S.near and failing(u) then
+            S.near = true
         end
     end
     for id in pairs(S.seen) do
@@ -524,6 +605,7 @@ function look(halted)
             S.seen[id] = nil
         end
     end
+    if guard(S, #found == 0 and #S.rows == 0, t) then return end
     if #found == 0 then
         if #S.rows > 0 or S.shut or next(S.cut) ~= nil or next(S.drafted) ~= nil or doors_held() then finish(S) end
         return
@@ -545,6 +627,8 @@ function report()
     local out = {on = on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why}
     local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
     if ok and mine then out.alarm = S.alarm end
+    local okg, g = pcall(function() return reqscript('ai-mood-guard').report(S) end)
+    if okg then out.guard, out.guard_error = g, S.guard_error end
     return out
 end
 

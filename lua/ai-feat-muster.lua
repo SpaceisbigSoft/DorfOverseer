@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 -- ai-feat-muster (0.106): what the muster (brain/planner_muster.py) needs from
 -- the game.
 --   section `muster`   for each fort squad on an AI order: its soldiers, how
@@ -7,6 +7,10 @@ PART_VERSION = '0.108.1'
 --                      in the quiver, how many stand within NEAR tiles of the
 --                      squad's station (the gathering spot).
 --                      `outside`: the dangers standing under the open sky.
+--                      `far` (0.109): with one of those about, the soldiers FAR
+--                      tiles or more from the post their squad's AI order names
+--                      (a station, or a burrow to hold): where, job, path, gear.
+--                      Read only: says why a soldier died far out.
 --   action muster_stay the soldiers of a squad sent out who hold no weapon (a
 --                      crossbow without bolts) get a station order of their
 --                      own at the spot inside; the squad's order stands.
@@ -20,6 +24,8 @@ local M = reqscript('ai-military')
 local U = reqscript('ai-util')
 
 NEAR = 6
+FAR = 15
+FAR_MAX = 12
 WATCH_TICKS = 100
 STAY_MAX_TICKS = 7 * 1200
 STAY_KEY = 'ai-overseer/muster-stay'     -- site data: squad id -> {at, year, tick, rows} (sweep)
@@ -28,7 +34,7 @@ WATCH = WATCH or {given = 0, ended = 0, errors = 0}
 
 local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 
-local function occupant(pos)
+function occupant(pos)
     if pos.occupant == -1 then return nil end
     local hf = df.historical_figure.find(pos.occupant)
     local u = hf and hf.unit_id ~= -1 and df.unit.find(hf.unit_id) or nil
@@ -65,7 +71,7 @@ local function kill_order(sq)
     return false
 end
 
-local function needy(u)
+function needy(u)
     local c = u.counters2
     return c.thirst_timer >= M.SHELTER_THIRST or c.hunger_timer >= M.SHELTER_HUNGER
 end
@@ -175,8 +181,9 @@ local function walkable(x, y, z)
 end
 
 -- Does the soldier have an order of his own? The copies DF hands out of the
--- squad's AI orders don't count: a new order takes them off.
-local function has_own_order(sq, pos)
+-- squad's AI orders don't count: a new order takes them off. (0.109) Nor does our own
+-- stay order of mark row r: read as the player's, a squad ordered anew kept it for good.
+function has_own_order(sq, pos, r, mark)
     if #pos.orders == 0 then return false end
     local sigs = {}
     for _, o in ipairs(sq.orders) do
@@ -185,7 +192,11 @@ local function has_own_order(sq, pos)
     end
     for j = 0, #pos.orders - 1 do
         local s = M.order_sig(pos.orders[j])
-        if not s or not sigs[s] then return true end
+        if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then
+            -- (nor the one that keeps him off a beast's way: ai-past-beast takes it back itself)
+            local okp, ai = pcall(function() return reqscript('ai-past-beast').ours(pos.orders[j], occupant(pos).id) end)
+            if not (okp and ai == true) then return true end
+        end
     end
     return false
 end
@@ -195,10 +206,13 @@ end
 -- inside. nil, why: one of them has no such place.
 local function plan_stays(sq, at)
     local rows, spot = {}, walkable(at.x, at.y, at.z)
+    local mark, was = U.site_get(STAY_KEY, {})[tostring(sq.id)], {}
+    for _, r in ipairs(mark and mark.rows or {}) do was[r.i] = r end
     for i, pos in ipairs(sq.positions) do
         local u = occupant(pos)
         -- a soldier with an order of his own already (the player's): left to it
-        if u and not has_own_order(sq, pos) and not needy(u) and not soldier_state(u).ready then
+        -- (0.109) at.go {unit id = true}: sent as they are (ai-berserk: a miner with his pick)
+        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and not soldier_state(u).ready then
             local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
             if not spot then
                 local x, y, z = dfhack.units.getPosition(u)
@@ -218,10 +232,13 @@ end
 -- orders made, nothing on the squad yet. What can fail fails here. Returns
 -- put(), which puts them on (after the squad's old orders are off); or nil, why.
 local function ready_stays(sq, id, rows)
-    if #rows == 0 then return function() return true end end
     local marks = U.site_get(STAY_KEY, {})
     local key = tostring(id)
     local old = marks[key]
+    if #rows == 0 then
+        -- (0.109) those that stand from before end with the new order
+        return function() return pcall(function() for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end end) end
+    end
     local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows}
     local made = {}
     local ok, why = pcall(function()
@@ -261,6 +278,18 @@ function stays_for(sq, id, at)
     return {n = #rows, put = put}
 end
 
+-- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: his
+-- weapon fetched since, or named in go {unit id = true}?
+function ready_now(id, go)
+    local sq, mark = df.squad.find(id), U.site_get(STAY_KEY, {})[tostring(id)]
+    for _, r in ipairs(sq and mark and mark.rows or {}) do
+        local pos = place(sq, r.i)
+        local u = pos and occupant(pos)
+        if u and u.id == r.unit and (go and go[u.id] or soldier_state(u).ready) then return true end
+    end
+    return false
+end
+
 function stay(a)
     local function reject(e) return {ok = false, rejected = true, error = e} end
     local id, x, y, z = tonumber(a.squad_id), tonumber(a.x), tonumber(a.y), tonumber(a.z)
@@ -280,6 +309,88 @@ function stay(a)
     local ok, err = put()
     if not ok then return {ok = false, error = tostring(err):sub(1, 200)} end
     return {ok = true, stay = #rows}
+end
+
+-- The tile of burrow b nearest to x, y, z and how far it is (a level counts 3); nil: none.
+local function burrow_near(b, x, y, z)
+    local block, best
+    for _, blk in ipairs(dfhack.burrows.listBlocks(b)) do
+        local p = blk.map_pos
+        local d = math.max(p.x - x, x - p.x - 15, p.y - y, y - p.y - 15, 0) + 3 * math.abs(p.z - z)
+        if not best or d < best then block, best = blk, d end
+    end
+    if not block then return nil end
+    local at, near
+    for dy = 0, 15 do
+        for dx = 0, 15 do
+            if dfhack.burrows.isAssignedBlockTile(b, block, dx, dy) then
+                local p = {x = block.map_pos.x + dx, y = block.map_pos.y + dy, z = block.map_pos.z}
+                local d = math.max(math.abs(p.x - x), math.abs(p.y - y)) + 3 * math.abs(p.z - z)
+                if not near or d < near then at, near = p, d end
+            end
+        end
+    end
+    return at, near
+end
+
+-- Where the squad's AI order wants a soldier standing at x, y, z: tile, tiles away, which kind of order.
+local function post_of(sq, sid, x, y, z)
+    for _, o in ipairs(sq.orders) do
+        if M.ai_order(o, sid) then
+            if df.squad_order_movest:is_instance(o) then
+                return {x = o.pos.x, y = o.pos.y, z = o.pos.z},
+                    math.max(math.abs(o.pos.x - x), math.abs(o.pos.y - y)) + 3 * math.abs(o.pos.z - z), 'station'
+            elseif df.squad_order_defend_burrowsst:is_instance(o) then
+                local at, d, kind
+                for _, id in ipairs(o.burrows) do
+                    local b = df.burrow.find(id)
+                    if b and dfhack.burrows.isAssignedTile(b, xyz2pos(x, y, z)) then return nil end
+                    local p, n
+                    if b then p, n = burrow_near(b, x, y, z) end
+                    if p and (not d or n < d) then at, d, kind = p, n, tostring(b.name) end
+                end
+                if at then return at, d, kind end
+            end
+        end
+    end
+    return nil
+end
+
+local function try(f)
+    local ok, v = pcall(f)
+    if ok then return v end
+    return nil
+end
+
+local function wgroup(p) return dfhack.maps.getWalkableGroup(xyz2pos(p.x, p.y, p.z)) end
+
+-- (0.109) The soldiers far from their squad's post: each field by itself, an unread one left out.
+function far_soldiers()
+    local out = {}
+    local fort = U.fort_entity()
+    for _, sid in ipairs(fort and fort.squads or {}) do
+        local sq = df.squad.find(sid)
+        for _, pos in ipairs(sq and #sq.orders > 0 and sq.positions or {}) do
+            pcall(function()
+                local u = occupant(pos)
+                if not u or #out >= FAR_MAX then return end
+                local x, y, z = dfhack.units.getPosition(u)
+                if not x then return end
+                local at, d, kind = post_of(sq, sid, x, y, z)
+                if not at or d < FAR then return end
+                local st = try(function() return soldier_state(u) end)
+                table.insert(out, {id = u.id, squad = sid, name = U.name_of(u, dfhack.df2utf), x = x, y = y, z = z,
+                    d = d, order = kind, post = at,
+                    job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] or 'none' end),
+                    goal = try(function() return df.unit_path_goal[u.path.goal] end),
+                    dest = try(function() local p = u.path.dest return p.x >= 0 and {x = p.x, y = p.y, z = p.z} or nil end),
+                    way = try(function() local g = wgroup({x = x, y = y, z = z}) return g ~= 0 and g == wgroup(at) end),
+                    held = st and st.held, pickup = try(function() return #u.uniform.uniform_pickup end),
+                    needy = try(function() return needy(u) end)})
+            end)
+        end
+    end
+    return out
 end
 
 function report()
@@ -322,7 +433,8 @@ function report()
         end)
         if ok and yes and #outside < 300 then table.insert(outside, u.id) end
     end
-    return {squads = out, outside = outside, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
+    local far = #outside > 0 and try(far_soldiers) or nil
+    return {squads = out, outside = outside, far = far and #far > 0 and far or nil, stay = {given = WATCH.given, ended = WATCH.ended, errors = WATCH.errors, error = WATCH.error,
                                   watching = WATCH.token ~= nil}}
 end
 

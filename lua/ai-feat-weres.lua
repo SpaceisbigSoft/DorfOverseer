@@ -1,5 +1,5 @@
 --@ module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 -- ai-feat-weres: werebeasts held by rock, by the game's own clock (0.106 weres).
 --
 -- F, 5 Dec 1012-1013: one bite, 13 dead: the jail's door did not hold, and the
@@ -13,8 +13,7 @@ PART_VERSION = '0.108.1'
 --
 -- The vault: a 1-tile room R in solid rock, two tiles off a corridor, its
 -- doorway D closed by a constructed wall. No door, bridge, lever or mechanism:
--- nothing a beast breaks (BUILDINGDESTROYER takes buildings, not walls) and
--- nothing to get out of step. The way in and out is one DFHack
+-- nothing a beast breaks (it takes buildings, not walls). The way in and out is one DFHack
 -- units.teleport between R and the corridor tile F (`out`), the call moon_cell
 -- has used since 0.105.115, with its rules: the old job and path dropped
 -- first, never a dwarf in beast form, in a fight, caged or chained.
@@ -99,6 +98,7 @@ GAME.order_wall = function(p)
 end
 GAME.others_wait = function(n) return W().others_wait(n) end
 GAME.renew = function(v) return W().renew_dig(v) end
+GAME.hurry = function(...) return W().hurry(...) end
 GAME.building = function(p) return dfhack.buildings.findAtTile(xyz2pos(p.x, p.y, p.z)) end
 GAME.remove_wall = function(p) return dfhack.constructions.designateRemove(xyz2pos(p.x, p.y, p.z)) end
 GAME.occupied = function(p) return W().occupied(p) end
@@ -261,7 +261,7 @@ local function user_of(d, key)
     for uid, r in pairs(d.inside) do if r.key == key then return uid end end
 end
 
--- a dwarf in a vault now: on record, on its tile, the vault shut
+-- in a vault now: on record, on its tile, the vault shut
 function holds(uid, u)
     local ok, yes = pcall(function()
         local d = load_state()
@@ -273,8 +273,8 @@ function holds(uid, u)
     return ok and yes == true
 end
 
--- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too: cut off by
--- design, no stranded_citizens of ai-gates'. One past the time limit, or whose wall is
+-- (0.106.3) Who is kept in a cell now: {unit id = true}; a mother's baby too: no
+-- stranded_citizens of ai-gates'. One past the time limit, or whose wall is
 -- coming down, is not listed: whatever else can free them may.
 function kept_ids()
     local out = {}
@@ -297,7 +297,7 @@ function kept_ids()
     return out
 end
 
--- a corridor tile to be let out on: F, else a free floor tile near it
+-- where one is let out: F, else a free floor tile near it
 local function way_out_tile(v)
     local function good(x, y)
         return GAME.shape(x, y, v.z) == 'FLOOR' and GAME.group(x, y, v.z) ~= nil
@@ -315,7 +315,7 @@ local function way_out_tile(v)
     end
 end
 
--- The wall marked for removal (a planned one taken off). true when it is on its way down or gone.
+-- The wall marked for removal. true when on its way down or gone.
 function wall_down(v, why)
     local t = GAME.tick()
     local s = GAME.shape(v.door.x, v.door.y, v.z)
@@ -340,10 +340,10 @@ function wall_down(v, why)
     return false
 end
 
--- the unit moved with DFHack's teleport, its job and path dropped, and looked at again
+-- the unit teleported, its job and path dropped, looked at again
 local function move(u, p, keep_job)
     if not keep_job then
-        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(function() U().drop_job(u, true) end)
     end
     local ok, done = pcall(GAME.teleport, u, p)
     if not ok or done == false then return false, 'the move was refused: ' .. tostring(done):sub(1, 60) end
@@ -384,7 +384,7 @@ local function mirror(uid, key, t, u, d)
     if not ok then say('record', 'the cells\' record could not be written: ' .. tostring(err):sub(1, 100)) end
 end
 
--- the drawbridges of cells left for a vault, lowered once nobody is on or near them
+-- the bridges of cells left for a vault, down once nobody is near
 local function lower_bridges(d)
     for zone in pairs(d.bridges) do
         local used = false
@@ -424,7 +424,7 @@ local function nearest_ready(d, u)
     return best
 end
 
--- One cursed dwarf into the nearest ready vault, her baby with her: true, or nil and why not.
+-- One cursed dwarf into the nearest ready vault, with her baby: true, or nil and why.
 function put_in(d, uid, u, list, t)
     local why = not_now(u)
     if why then return nil, why end
@@ -559,7 +559,7 @@ local function out_reason(r, u, p, t)
     return danger(p) == false and 'the danger is over' or nil
 end
 
--- Everyone inside looked at: let out when due; an unshut vault said.
+-- Everyone inside: let out when due; an unshut vault said.
 local function watch_inside(d, p, t)
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
@@ -592,8 +592,8 @@ local function watch_inside(d, p, t)
     end
 end
 
--- Whoever stands in a vault and is not on record (the mason, a save loaded again):
--- a cursed one in the danger is put on record, anyone else let out.
+-- Whoever stands in a vault, not on record (the mason, a save loaded again): a cursed
+-- one in the danger put on record, anyone else let out.
 local function strays(d, list, p, t)
     for key, v in pairs(d.vaults) do
         if v.phase ~= 'dig' then             -- ('bad' too: its wall stands all the same)
@@ -753,6 +753,8 @@ function build(d, list, want, near, t)
         save_state(d)                    -- (the next site and the shelter read the save's record)
         say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
     end
+    local _, ready = standing(d)
+    _, watch().jobs = pcall(GAME.hurry, d.vaults, first and want - ready or 0, t, DIG_LATE)
     -- (one late, DIG_LATE, holds nobody up: others are begun for it)
     local n = 0
     for _, v in pairs(d.vaults) do if v.phase == 'dig' and t - (v.tick or t) < DIG_LATE then n = n + 1 end end
@@ -978,6 +980,7 @@ function pass()
         end
     end
     if slow then lower_bridges(d) end
+    if slow and S.digging == 0 then pcall(W().miners_back, halted) end
     -- (a let-out: also while halted; the watcher off: only while cells it filled itself
     -- may still be shut, the planner's as before otherwise)
     if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end
@@ -985,8 +988,8 @@ function pass()
     pcall(function() S.writes = tonumber(U().repath_summary().writes) end)   -- (this beat's own door writes are no news)
 end
 
--- The watcher failing, beat after beat: whoever's danger is over, or whose days are up,
--- moved out by the save's record alone. An unread moon keeps them till the limit.
+-- The watcher failing: whoever's danger is over, or whose days are up, moved out by the
+-- save's record alone.
 local function rescue()
     local d = load_state()
     local t = GAME.tick()
@@ -1120,7 +1123,7 @@ function act_open(a)
 end
 
 -- --- the report ----------------------------------------------------------------------------------
--- each squad's soldiers one by one, only while a beast is loose: bare (no body armour), unarmed, green (no skill)
+-- each squad's soldiers, only while a beast is loose: bare (no body armour), unarmed, green (no skill)
 local function squads()
     local M, out = reqscript('ai-military'), {}
     for _, id in ipairs(U().fort_entity().squads) do
@@ -1154,7 +1157,7 @@ function report()
     local okt, t = pcall(GAME.tick)
     local out = {armed = alive(), on = S.on ~= false, halted = S.halted, phase = p, phase_from = src, danger = danger(p),
                  beats = S.beats, fails = S.fails, beat_age = okt and S.last and t - S.last or nil, want = d.want, vaults = n, ready = ready, free = free,
-                 no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
+                 no_site = S.no_site, dig_first = not d.no_first, digging = S.digging, jobs = S.jobs, inside = {}, waiting = S.waiting, rows = {}, suspects = {}, counts = S.counts, error = S.error, log = {}}
     for uid, r in pairs(d.inside) do
         local u = GAME.find(tonumber(uid))
         table.insert(out.inside, {id = tonumber(uid), name = u and unit_name(u) or nil, key = r.key, ticks = okt and t - r.tick or nil,

@@ -9,7 +9,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local json = require('json')
 local utils = require('utils')
@@ -228,6 +228,13 @@ local function parse_style(st)
         if type(st.grand) ~= 'boolean' then return nil, 'style.grand must be true or false' end
         grand = st.grand
     end
+    -- (dev109) a ruler's charter: how rooms stand together (the layouts' own list), the motif in the floors
+    local rooms, inlay
+    if st.rooms ~= nil then
+        local okr, plans = pcall(function() return reqscript('ai-layouts').ROOM_PLANS end)
+        if okr and type(plans) == 'table' and type(st.rooms) == 'string' and plans[st.rooms] then rooms = st.rooms end
+    end
+    if st.inlay == true then inlay = true end
     local customs        -- (0.105.29) fort customs the layouts read; unknown names dropped
     for _, c in ipairs(type(st.customs) == 'table' and st.customs or {}) do
         -- (0.105.33) the layouts' own list (ai-layouts.LAYOUT_CUSTOMS), so a new custom isn't dropped here
@@ -239,7 +246,8 @@ local function parse_style(st)
     end
     return {hall = hall, smooth = smooth, statues = statues, entry_door = st.entry_door == true,
             spacing = spacing, orient = orient, rhythm = rhythm, customs = customs,
-            scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand}
+            scale = scale, aspect = aspect, arms = arms, motif = motif, grand = grand,
+            rooms = rooms, inlay = inlay}
 end
 
 -- The overseer's master plan for a new level: a hint where to put it (the
@@ -529,10 +537,11 @@ function act_start_project(a)
         end
         p.name = a.name
     elseif a.kind == 'workshops' then
-        p.shops = string_list(a.shops, layouts.WORKSHOPS, 12)
+        local known = layouts.LEVEL_SHOPS or layouts.WORKSHOPS
+        p.shops = string_list(a.shops, known, 12)
         if not p.shops then
             return reject('workshops needs shops (1-12 of: ' ..
-                table.concat(sorted_keys(layouts.WORKSHOPS), ', ') .. ')')
+                table.concat(sorted_keys(known), ', ') .. ')')
         end
         -- (0.105.54) a new level's free rooms (spare, the shops they are planned
         -- for: spare_for) and whether a standing level may take the shops (join)
@@ -586,6 +595,10 @@ function act_start_project(a)
     if a.max_elev ~= nil then
         p.max_elev = int_in(a.max_elev, -400, 400)
         if not p.max_elev then return reject('max_elev must be -400 to 400') end
+    end
+    p.grand = a.grand == true or nil       -- (0.109 u1) the fort's own plan is offered it first
+    if a.ruler == true then      -- (0.109) the ruler's own place, and no other: not a need's nor an urgent level's
+        p.ruler, p.urgent, p.mood, p.crossbows, p.need = true, nil, nil, nil, nil
     end
     local r = reqscript('ai-builder').start_project(p, get_date(), a.dry_run == true)
     -- (R37 item6) a were_cells level started while the alarm holds the miners in
@@ -742,11 +755,21 @@ function act_convict(a)
     return out
 end
 
+DIG_KEEP_TICKS = 14 * 1200        -- (the brain asks again a week on while the level still stands)
 -- (0.104.128) an open level's tiles left to dig raised to a higher priority
 function act_prioritize_dig(a)
     local id = project_id(a)
     if not id then return reject('project_id must be a whole number') end
-    return reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true)
+    local r = reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true)
+    -- (0.109 x3) it stands still though in reach: some miners kept to digging for a while (never for the ruler's level, at 4)
+    local n = a.miners ~= nil and int_in(a.miners, 1, 10) or nil
+    if n and r.ok and not r.dry_run and (tonumber(r.priority) or 4) < 4 then
+        local ok, kept = pcall(function()
+            return reqscript('ai-werecells').miners_on(n, reqscript('ai-util').abs_tick() + DIG_KEEP_TICKS)
+        end)
+        r.kept = ok and kept or 0
+    end
+    return r
 end
 
 -- (0.105.35) an AI level's marker-only (blueprint) dig tiles made real designations

@@ -79,6 +79,7 @@ apart at death), `enemy`, `stranger`, `beast` (an animal); `known`: deeds before
 | `siege` | - | `n`, `days` when known |
 | `thief`, `caravan` | - | |
 | `quirk`, `era`, `work`, `aim` | - | the fort itself: a quirk, a style, a finished landmark, the season's push (`choice`) |
+| `ruler` | - | an undertaking of the ruler begun, or ended without its doing (`result`); one it carried out is a `work` |
 | `story` | - | `span` (`season` or `year`), `text`, `top` (ids of the best moments), `pop` when known |
 
 New kinds may come; the version `v` changes only if a field changes its meaning.

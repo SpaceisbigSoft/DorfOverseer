@@ -29,7 +29,7 @@
 -- dfhack.buildings only by this require (without it, only after buildingplan loaded it)
 pcall(function() require('dfhack.buildings') end)
 STATE_KEY = 'ai-overseer/waterworks'
-KINDS = {moat = true, pump = true, irrigation = true, magma = true, power = true}   -- (0.105.37 E3) power: W7
+KINDS = {moat = true, pump = true, irrigation = true, magma = true, power = true, mist = true}   -- (0.109 u2) mist: ai-waterworks-mist; (0.105.37 E3) power: W7
 MAGMA_SHOPS = {MagmaForge = 'wv', MagmaSmelter = 'el', MagmaGlassFurnace = 'ea'}   -- quickfort keys (guesses: wv/el/ea)
 
 MOAT_GAP = 3            -- tiles from the gate's outside tile to the trench
@@ -149,7 +149,8 @@ function building(x, y, z, kind)
     return {id = b.id, built = b:getBuildStage() >= b:getMaxBuildStage(), closed = closed}
 end
 
-function link(lever_id, target_id) return reqscript('ai-gates').link_lever(lever_id, target_id, false) end
+-- (0.109 u3) target_ok(item): only such a mechanism goes into the target (a magma gate's must be magma-safe)
+function link(lever_id, target_id, target_ok) return reqscript('ai-gates').link_lever(lever_id, target_id, false, target_ok) end
 
 -- every lever's links (ai-gates), or nil
 function lever_links()
@@ -202,7 +203,8 @@ end
 -- (0.105.40b fix) why the dig guard refuses (x, y, z), or nil; `by`: the
 -- refusal counted (once per tile)
 function dig_guard_why(x, y, z, by)
-    local okg, why = pcall(function() return reqscript('ai-builder').dig_forbidden(x, y, z) end)
+    -- (0.109 perf) BUILDER, as T: asked for every tile of a search, and reqscript looks on the disk
+    local okg, why = pcall(function() BUILDER = BUILDER or reqscript('ai-builder'); return BUILDER.dig_forbidden(x, y, z) end)
     if not (okg and why) then return nil end
     if by then pcall(function() reqscript('ai-util').dig_refused(by, x, y, z, why) end) end
     return why
@@ -225,7 +227,7 @@ end
 function citizens() return reqscript('ai-builder').citizen_positions() end
 -- (0.105.38 review) the walk group of a tile (0: none), and the citizens' ({[group] = true})
 function walk_group(x, y, z)
-    local ok, g = pcall(function() return reqscript('ai-builder').walk_group(x, y, z) end)
+    local ok, g = pcall(function() BUILDER = BUILDER or reqscript('ai-builder'); return BUILDER.walk_group(x, y, z) end)
     return ok and g or 0
 end
 function citizen_groups()
@@ -242,6 +244,9 @@ function undesignate(cells)
             if des and des.dig ~= df.tile_dig_designation.No then
                 des.dig = df.tile_dig_designation.No
                 n = n + 1
+            elseif des and (tonumber(des.smooth) or 0) > 0 then      -- (0.109) a smoothing or carving (the mist work's map edge)
+                des.smooth = 0
+                n = n + 1
             end
         end)
         if not ok then break end
@@ -251,7 +256,13 @@ end
 -- (0.105.38 review) the dig jobs already made for these tiles (the AI's own
 -- plan tiles only) removed: how many
 local DIG_JOBS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
-                  CarveUpDownStaircase = true, CarveRamp = true}
+                  CarveUpDownStaircase = true, CarveRamp = true, SmoothWall = true, CarveFortification = true}
+-- (0.109) a dwarf's job on this tile: DF takes the designation off while it is dug, and Quickfort removes the job
+-- of a tile designated again (dig.lua do_run_impl): such a tile is not one the game gave up. Not known: false.
+function job_on(x, y, z)
+    local ok, yes = pcall(function() return reqscript('ai-builder').job_tiles()[key(x, y, z)] ~= nil end)
+    return ok and yes
+end
 function cancel_dig_jobs(cells)
     local want = {}
     for _, c in ipairs(cells) do want[key(c.x, c.y, c.z)] = true end
@@ -269,6 +280,7 @@ function cancel_dig_jobs(cells)
         for _, job in ipairs(found) do
             if dfhack.job.removeJob(job) then n = n + 1 end
         end
+        if n > 0 then reqscript('ai-builder').job_tiles(true) end      -- (0.109) freed: not kept for this moment's readers
     end)
     return n
 end
@@ -679,7 +691,8 @@ function own_buildings(p)
     return out
 end
 
-function path_check(p)
+-- layout_only: only the ground is asked, not who or what stands on the way (the diggers)
+function path_check(p, layout_only)
     local planned, wet = {}, {}
     for _, c in ipairs(p.tiles) do planned[key(c.x, c.y, c.z)] = true end
     local box = {x1 = math.huge, y1 = math.huge, z1 = math.huge, x2 = -math.huge, y2 = -math.huge, z2 = -math.huge}
@@ -687,7 +700,7 @@ function path_check(p)
         box.x1, box.y1, box.z1 = math.min(box.x1, c.x - 30), math.min(box.y1, c.y - 30), math.min(box.z1, c.z - 3)
         box.x2, box.y2, box.z2 = math.max(box.x2, c.x + 30), math.max(box.y2, c.y + 30), math.max(box.z2, c.z + 1)
     end
-    local occ = occupants(box)
+    local occ = layout_only and {} or occupants(box)
     -- (fix148) the work's own floodgate on its gate tile (and its own builds,
     -- the moat's bridge) are never "in the way" of its own water: once built
     -- they stood in its path (the plug's walk at the filling stage)
@@ -875,13 +888,14 @@ end
 -- (r8) This file's locals the later parts use, handed on in one table (each
 -- part takes back the ones it uses as locals of its own). All are functions
 -- or tables that are never assigned again, so every part holds the same ones.
-WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cavern_tile, ground = ground, still_water = still_water, l_path = l_path, N4 = N4, N8 = N8, wet_beside = wet_beside, seg_cells = seg_cells}
+WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cavern_tile, ground = ground, still_water = still_water, l_path = l_path, N4 = N4, N8 = N8, wet_beside = wet_beside, seg_cells = seg_cells, item_magma_safe = item_magma_safe}
 
 ---------------------------------------------------------------------------
 -- (r8) The rest of the water works lives in parts beside this file
 -- (ai-waterworks-<part>.lua): plans (the fort's box, the lever's spot, the
 -- plans of the moat, the pump stack, the muddied farm level and the magma
--- workshop), power (the steps' helpers, and W7: the pump stack's power, its
+-- workshop), forge (0.109: the magma forge hall, off by default), mist and mist-work (0.109: the
+-- mist work's plan; its steps and watcher), power (the steps' helpers, and W7: the pump stack's power, its
 -- plan and its step) and steps (step, one step of a work, and the report).
 -- Each runs in this module's own environment, so its names stay
 -- reqscript('ai-waterworks').name for the bridge and the other modules, and
@@ -891,11 +905,11 @@ WATERWORKS_PART_LOCALS = {OPEN = OPEN, key = key, rock = rock, cavern_tile = cav
 -- game restarts.
 ---------------------------------------------------------------------------
 
-PARTS = {'plans', 'power', 'steps'}
+PARTS = {'plans', 'power', 'forge', 'mist', 'mist-work', 'steps'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
-PART_VERSIONS = {['ai-waterworks'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-waterworks'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

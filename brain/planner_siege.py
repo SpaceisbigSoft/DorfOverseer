@@ -74,7 +74,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 from planner_core import (PLANNER_CONFIG, RECIPE_SHOPS, TICKS_PER_DAY, Proposal, _best_metal, _has_shop, _traits,
-                          abs_tick, can_fight, is_ranged, player_rules, queued, reachable_threats)
+                          abs_tick, can_fight, can_post, can_send, is_ranged, player_rules, queued, reachable_threats)
 
 __all__ = ["siege_of", "field_of", "_siege_rules", "siege_lean", "engines_wanted", "SIEGE_CONFIG", "threat_seen",
            "beasts_outside", "_invite_rule"]
@@ -99,6 +99,7 @@ SIEGE_CONFIG = {
     "wild_big_power": 40,               # ...a squad of this power (lua/ai-military squad_power)
     # cooldowns (select(): <rule>_cooldown_ticks)
     "siege_shop_cooldown_ticks": 7 * TICKS_PER_DAY,
+    "siege_shop_room_on": True,         # (inbox2) no 5x5 of free floor in the fort: a workshops level's room dug for it
     "siege_engine_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_parts_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_ammo_cooldown_ticks": 7 * TICKS_PER_DAY,
@@ -228,11 +229,18 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
     ents = _entrances(sg)
     held = None
     if not has_shop and ents:
-        from planner_siege_search import siege_search_held      # (item16) "still looking" in a row: backs off
+        from planner_siege_search import siege_room_wanted, siege_search_held      # (item16) "still looking" in a row: backs off
         held = siege_search_held(memory, abs_tick(s), cfg)
         if held is not None:
             notes.append(f"siege_shop: no free 5x5 room found for a siege workshop after several searches; "
                          f"looked for again in {held} day(s)")
+            open_ = _l(_d(s.get("projects")).get("open"))
+            from planner_core_fort import _workshops_busy
+            if "projects" not in _d(s.get("_errors")) and not _workshops_busy(open_) \
+                    and siege_room_wanted(memory, abs_tick(s), cfg):
+                proposals.append(Proposal("siege_shop", {"type": "start_project", "kind": "workshops", "shops": ["Siege"]},
+                                          f"Fortification or Engineering at {lean}: no free 5x5 of floor in the fort for "
+                                          "a siege workshop: a room on a workshops level for it", 6))
     if not has_shop and ents and held is None:
         proposals.append(Proposal("siege_shop", {"type": "place_siege_shop", "entrance_id": ents[0]["id"]},
                                   f"Fortification or Engineering at {lean}: a siege workshop for ballista parts and "
@@ -370,7 +378,7 @@ def _post_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     from planner_gates import main_gate
     mg = main_gate(s, memory)
     e = min(post, key=lambda x: (0 if mg and x.get("id") == mg.get("id") else 1, x["id"]))
-    free = [q for q in ranged if can_fight(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)]
+    free = [q for q in ranged if can_post(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)]
     if not free:
         return
     # (0.105.54) a squad without bolts shoots nothing: the ones with bolts go
@@ -425,10 +433,12 @@ def _free_squad(s: dict, cfg: dict, proposals: list, big: bool = False, shooters
     for p in proposals:
         if p.action.get("type") in ("archer_post", "guard_gate", "shelter_squads"):
             ordered |= set(_l(p.action.get("squads")))
-    free = [q for q in _squads(s) if can_fight(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)
+    ids = [r.get("id") for r in rows or ()]
+    free = [q for q in _squads(s) if can_send(s, q, cfg, ids) and not q.get("ai_orders") and not (q.get("orders") or 0)
             and q["id"] not in ordered and not is_ranged(q)]
-    free += [q for q in _squads(s) if can_fight(q, cfg) and not q.get("ai_orders") and not (q.get("orders") or 0)
+    free += [q for q in _squads(s) if can_send(s, q, cfg, ids) and not q.get("ai_orders") and not (q.get("orders") or 0)
              and q["id"] not in ordered and is_ranged(q)]       # crossbows after the melee squads
+    free.sort(key=lambda q: not can_fight(q, cfg))      # (one that must gather its weapons first: the last)
     if big and rows:
         # (0.105.54) a big one: the squad that beats it alone at about even
         # odds (planner_matchup.fight_bar; was `wild_big_power`, set for 2x)
@@ -480,7 +490,7 @@ def _caravan_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> l
     new = [r["id"] for r in ok if r["id"] not in done]
     if not new:
         return [r["id"] for r in ok]
-    q = _free_squad(s, cfg, proposals)
+    q = _free_squad(s, cfg, proposals, rows=ok)
     if q is None:
         notes.append(f"{names} by the caravan and no squad with {cfg.get('min_squad_to_fight', 3)}+ armed free "
                      "to send")

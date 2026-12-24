@@ -7,7 +7,7 @@
 -- the helpers defined there and in the parts before it are in reach.
 
 if not PARTS then qerror('ai-util-helpers is a part of ai-util; run ai-util') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-helpers'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-util-helpers'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- ===========================================================================
 -- (r6 c1, code health) The five helpers each module had its own copy of:
@@ -91,4 +91,54 @@ function enum_text(enum, v)
     local ok, n = pcall(function() return enum[v] end)
     if ok and n ~= nil then return tostring(n) end
     return tostring(v)
+end
+
+-- (0.109) A unit's job taken off it: true when it was. dfhack.job.removeWorker works for a building's own job
+-- alone (Job.cpp: no BUILDING_HOLDER, false): fishing, hunting, felling, gathering, digging and hauling went on.
+-- Those are cancelled whole; a dig, tree or plant order's tile is marked again (as DFHack's channel-safely does).
+local REMARK = {Dig = 'Default', FellTree = 'Default', GatherPlants = 'Default', CarveUpwardStaircase = 'UpStair',
+                CarveDownwardStaircase = 'DownStair', CarveUpDownStaircase = 'UpDownStair', CarveRamp = 'Ramp', DigChannel = 'Channel'}
+-- other orders on a tile, which would be lost: left to him
+local ORDERS = {SmoothWall = true, SmoothFloor = true, DetailWall = true, DetailFloor = true, CarveFortification = true,
+                CarveTrack = true, RemoveConstruction = true, RemoveStairs = true}
+-- keep: these are only let go, never cancelled whole: his own needs, a strange mood, a patient's care. DF has
+-- cancel reasons of its own for one out of reach (df.job.xml: PATHFAILED, CANNOTREACH, PATIENTINACCESSIBLE)
+local KEEP = {'Rest', 'Sleep', 'Eat', 'Drink', 'Water', 'Food', 'Strange', 'Wound', 'Patient', 'Surgery', 'Suture',
+              'SetBone', 'ImmobilizeBreak', 'Traction', 'Crutch', 'ApplyCast'}
+local function never_cancelled(kind)
+    if type(kind) ~= 'string' then return true end      -- (not known: not cancelled)
+    for _, k in ipairs(KEEP) do if kind:find(k, 1, true) then return true end end
+    return false
+end
+function drop_job(u, keep)
+    local j = u.job.current_job
+    if not j then return false end
+    if dfhack.job.removeWorker(j, 0) ~= false then return true end
+    local kind = df.job_type[j.job_type]
+    if ORDERS[kind] or keep and never_cancelled(kind) then return false end
+    local mark, p = REMARK[kind], nil
+    if mark then p = xyz2pos(j.pos.x, j.pos.y, j.pos.z) end        -- (read first: the job is freed)
+    if dfhack.job.removeJob(j) == false then return false end
+    if mark then
+        pcall(function()
+            local des = dfhack.maps.getTileFlags(p)
+            if des.dig == df.tile_dig_designation.No then des.dig = df.tile_dig_designation[mark] end
+            dfhack.maps.getTileBlock(p).flags.designated = true
+        end)
+    end
+    return true
+end
+
+-- (0.109) On his way to a piece of his gear within FETCH_NEAR tiles? Neither the order to the gate or the shelter nor
+-- the call at an arrival takes that from him: with no weapon he is no soldier. One going farther for it is called
+-- like the others. What can't be read is left to him, as before drop_job cancelled jobs without a building.
+FETCH_NEAR = 15
+function fetching_gear(u)
+    local j = u.job.current_job
+    if not j or df.job_type[j.job_type] ~= 'PickupEquipment' then return false end
+    local ok, far = pcall(function()
+        local x, y, z = dfhack.items.getPosition(j.items[0].item)
+        return math.max(math.abs(x - u.pos.x), math.abs(y - u.pos.y)) + 3 * math.abs(z - u.pos.z) > FETCH_NEAR
+    end)
+    return not (ok and far)
 end

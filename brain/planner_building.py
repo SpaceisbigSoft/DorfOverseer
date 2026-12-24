@@ -957,6 +957,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             action["style"].update(masterplan.variety(memory, action["kind"]))   # seeded details
         if young:
             action["style"].update(smooth=0, statues=0)    # a young fort builds plain: smoothing and statues later
+            for k in ("rooms", "inlay"):                   # (dev109) nor the charter's clusters and floor motif
+                action["style"].pop(k, None)
         where = apply_customs(action, memory, traits, profile, citizens)   # the plan's hint, the customs
         if where:
             reason += f" (in {where['district']})"

@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -363,7 +363,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         GATES.repulled[g.id] = now
-                        pcall(GATES.smasher and pull_instant or pull, g.lever_id)
+                        pcall((GATES.smasher or e.deep_road) and pull_instant or pull, g.lever_id)
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever
@@ -731,6 +731,9 @@ local function place(key_text, pos)
     if ok then pcall(note_gate_planned, pos) end       -- (v35 fix) the AI's own, recorded
     return ok, why
 end
+
+-- (0.109) for ai-feat-depot: a gate piece of the AI's placed and recorded as its own
+function place_piece(key_text, pos) return place(key_text, pos) end
 
 -- What's on a tile, in a few words, so a refusal says why ("SAPLING, a
 -- building"). nil if it can't be read.

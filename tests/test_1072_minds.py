@@ -324,9 +324,11 @@ def _():
 def _():
     need_lua()
     import test_bridge_memory as T
+    from lua_modules_util import donow
     env = T.H.module()
     r = T.LUA.execute(r"""
-    local env, df, dfhack = ...
+    local env, df, dfhack, donow = ...
+    env.reqscript = function(n) assert(n == 'ai-feat-donow', n) return donow end
     local JT = {ConstructSlab = 2, EngraveSlab = 3, ConstructBlocks = 4, ConstructDoor = 5}
     df.job_type = {}
     for k, v in pairs(JT) do df.job_type[k] = v; df.job_type[v] = k end
@@ -358,7 +360,7 @@ def _():
       if j.worker then worked = worked + 1 end
     end
     return {plain = plain.ok == true, ok = r.ok, err = r.error, lifted = r.lifted, now = now, player = player, door = door, worked = worked, n = #bench.jobs}
-    """, env, T.H.df, T.H.dfhack)
+    """, env, T.H.df, T.H.dfhack, donow(T.LUA))
     assert not r["plain"], dict(r)
     assert r["ok"] and r["lifted"] == 2 and r["now"] == 2 and r["n"] == 10, dict(r)
     assert (r["player"], r["door"], r["worked"]) == (1, 1, 1), dict(r)

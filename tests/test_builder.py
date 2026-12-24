@@ -479,6 +479,34 @@ def _():
         qf.apply_blueprint = real
 
 
+@test("(0.109) a site Quickfort refuses a tile of is not chosen again: the next ask goes elsewhere")
+def _():
+    qf = LUA.globals().reqscript("quickfort")
+    real = qf.apply_blueprint
+    # A, 2 Dec: "133 of 134 tiles designatable", the same site 33 times in a night
+    first = B.start_project(LUA.table_from({"kind": "bedrooms", "rooms": 4, "room_size": 3}),
+                            LUA.table_from({"year": 148, "tick": 100}), True)
+    assert first.ok, first.error
+    ar, bad = first.area, (first.area.z, first.anchor.x, first.anchor.y)
+    qf.apply_blueprint = LUA.eval("""function(real, z, x, y) return function(p)
+        local s = real(p)
+        for dz in pairs(p.data) do
+          if dz + p.pos.z == z and p.pos.x == x and p.pos.y == y and s.dig_designated then
+            s.dig_designated.value = s.dig_designated.value - 1
+          end
+        end
+        return s end end""")(real, *bad)
+    try:
+        r = start(kind="bedrooms", rooms=4, room_size=3)
+        assert not r.ok and "dry run disagreed" in r.error, (r.ok, r.error)
+        kept = list(B.refused_sites().values())
+        assert len(kept) == 1 and (kept[0].z, kept[0].x1, kept[0].y2) == (ar.z, ar.x1, ar.y2), kept
+        r = start(kind="bedrooms", rooms=4, room_size=3)
+        assert r.ok and (r.z, r.anchor.x, r.anchor.y) != bad, (r.ok, r.error)
+    finally:
+        qf.apply_blueprint = real
+
+
 @test("progress and cancel use the cells saved with the project, not a regenerated layout")
 def _():
     r = start(kind="bedrooms", rooms=4, room_size=3)
@@ -2510,6 +2538,36 @@ def _():
     assert B.cistern_sealed(plan) is True
 
 
+@test("cistern (0.109): dig-now leaves the plug at a shaft's head: refused, and its dig order taken back (no miner drowns)")
+def _():
+    plan = _shaft_plan()[0]
+    _cistern_game()
+    fg, lv, k = plan.floodgate, plan.lever, plan.plug
+    g = LUA.globals()
+    gate = g.MKB(fg.x, fg.y, plan.intake_z, 1, LUA.table_from({"gate_flags": LUA.table_from({"closed": True}), "built": True}))
+    lever = g.MKB(lv.x, lv.y, plan.well.z, 2, LUA.table_from({"built": True}))
+    g.LINKS[gate.id] = LUA.table_from([lever.id])
+    W.persist["ai-overseer/cistern"] = LUA.table_from({"stage": "opening", "plan": plan, "lever_id": lever.id,
+                                                       "gate_id": gate.id})
+    LUA.execute("""TAKEN = {}
+      dfhack.run_command_silent = function() return 'no', 0 end
+      local was = reqscript
+      WAS_REQ = was
+      reqscript = function(n)
+        if n ~= 'ai-waterworks' then return was(n) end
+        local function note(k) return function(cells) TAKEN[k] = cells[1].x .. ',' .. cells[1].y .. ',' .. cells[1].z end end
+        return {undesignate = note('mark'), cancel_dig_jobs = note('job')}
+      end""")
+    try:
+        r = B.cistern_step(False)
+    finally:
+        LUA.execute("reqscript = WAS_REQ")
+        W.persist["ai-overseer/cistern"] = None
+    at = f"{k.x},{k.y},{plan.intake_z}"
+    assert not r.ok and "didn't dig the plug" in str(r.error), dict(r)
+    assert g.TAKEN.mark == at and g.TAKEN.job == at, (g.TAKEN.mark, g.TAKEN.job, at)
+
+
 @test("cistern gaps (0.104.168): never a wall that cuts a way, on a stair, in water or on someone; those stay the player's")
 def _():
     plan, gx, gy, dx, dy = _shaft_plan()
@@ -3665,6 +3723,22 @@ def _():
     W.set(30, 30, 70, LUA.table_from({"outside": True}))                  # a depot outside: the keep may go up
     r = B.place_keep(True)
     assert r.ok and not r.court, dict(r)
+    # (0.109 w1-clash) the AI's own depot down a wagon road of its own is no reason; that road's mouth in the ring is
+    W.set(30, 30, 70, LUA.table_from({"shape": "FLOOR", "outside": False}))
+    assert not (lambda r: r.ok and not r.court)(B.place_keep(True))
+    real = B.deep_depot_data
+    own = LUA.eval("function(sx) return function() return {stage = 'placed', start = {x = sx, y = 40, z = 80}, dir = {0, -1}, "
+                   "depot = {x = 30, y = 30, z = 70}, tiles = {}} end end")
+    try:
+        B.deep_depot_data = own(30)
+        r = B.place_keep(True)
+        assert r.ok and not r.court, dict(r)
+        B.deep_depot_data = own(60)
+        B.deep_depot_mouth, mouth = LUA.eval("function() return {{x = 60, y = 62, z = 80}} end"), B.deep_depot_mouth
+        assert not (lambda r: r.ok and not r.court)(B.place_keep(True))
+        B.deep_depot_mouth = mouth
+    finally:
+        B.deep_depot_data = real
     LUA.execute("df.global.world.buildings = {other = {TRADE_DEPOT = {}}}")
 
 

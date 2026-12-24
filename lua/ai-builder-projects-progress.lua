@@ -6,7 +6,7 @@
 -- loads it into its own environment right after the part before it (PARTS), so every
 -- name here is reqscript('ai-builder').name and the hub's helpers are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-progress'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-progress'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -244,7 +244,7 @@ end
 -- same hall: for a floor level a building counts only when its middle tile is one the level dug.
 -- nil for any other level (its box is its own).
 function own_tile_test(p)
-    if type(p.floor) ~= 'table' then return nil end
+    if type(p.floor) ~= 'table' and type(p.grand) ~= 'table' then return nil end      -- (0.109 u1) nor a plan's level
     local a = anchor_of(p)
     if type(a) ~= 'table' then return nil end
     local own = layouts.tiles_from_dig(cells_of(p, 'dig'))
@@ -260,7 +260,7 @@ end
 -- of the level's own room tiles -- never the main hall (its links), never a neighbour's room.
 function own_areas(p)
     local a, box = anchor_of(p), p.area
-    if type(p.floor) ~= 'table' or type(a) ~= 'table' or type(box) ~= 'table' then return project_areas(p) end
+    if type(p.floor) ~= 'table' and type(p.grand) ~= 'table' or type(a) ~= 'table' or type(box) ~= 'table' then return project_areas(p) end
     local own = layouts.tiles_from_dig(cells_of(p, 'dig'))
     for _, l in ipairs(type(p.links) == 'table' and p.links or {}) do
         if type(l) == 'table' and l.x ~= nil and own[l.x] then own[l.x][l.y] = nil end
@@ -408,13 +408,15 @@ end
 -- holds an ordinary slot; a level is counted once (parked first, then need, then lent)
 -- (y2 W4) and one back for the lone crossbows Bowyer's level (r2h4 starts it past the cap)
 function slot_cap(open)
-    local lent, again, seen, parked, needs, bow = 0, 0, {}, 0, 0, 0
+    local lent, again, seen, parked, needs, bow, own = 0, 0, {}, 0, 0, 0, 0
     for _, p in ipairs(open or {}) do
         local lid = p.kind == 'landmark' and type(p.params) == 'table' and p.params.landmark_id or nil
         local dup = lid ~= nil and seen[lid] == true
         if lid ~= nil then seen[lid] = true end
         if dup then
             again = again + 1
+        elseif own == 0 and is_ruler(p) then
+            own = 1                     -- (0.109) the ruler's own place: none of the fort's
         elseif parked < PARK_MAX and is_parked(p) then
             parked = parked + 1
         elseif project_need(p) then
@@ -433,7 +435,7 @@ function slot_cap(open)
         if ok and math.tointeger(n) then surface = n end
     end
     return MAX_OPEN_PROJECTS + math.min(FURNISH_LEND_MAX, lent) + parked + math.min(NEED_SLOTS, needs)
-        + bow + again - surface
+        + bow + again + own - surface
 end
 
 -- (R2 h3) Parks a level being furnished that has waited on the same pieces for the
@@ -529,12 +531,16 @@ function projects_report()
     OFFSET = elevation_offset()
     local data = load_projects()
     local out, decorating, finished = {}, {}, 0
+    -- (0.109) dig_progress reads the jobs themselves: any freed since this moment's map was made (by another
+    -- rule, Quickfort, or the player while paused) must not be in it
+    pcall(job_tiles, true)
     for _, p in ipairs(data.list) do
         if p.phase == 'dig' or p.phase == 'furnish' or p.phase == 'decorate' then
             local r = {id = p.id, kind = p.kind, phase = p.phase, z = p.z, elevation = ez(p.z),
                        summary = p.summary, furniture = p.furniture, started = p.started,
                        -- (0.105.48, A3 14) the planner's "dig first" and well rules read these
                        urgent = (p.urgent == true or (type(p.params) == 'table' and p.params.urgent == true)) or nil,
+                       ruler = is_ruler(p) or nil,      -- (0.109) built in the ruler's own place
                        dig_done = p.dig_done}
             if p.phase == 'dig' then r.dig = dig_progress(p) end
             -- (y2 W1) a floor level (layout B): its floor and the new hall tiles it digs first
@@ -605,6 +611,7 @@ end
 function redig_projects(dry_run)
     local data = load_projects()
     local n, projects, changed = 0, {}, false
+    pcall(job_tiles, true)      -- (0.109) as projects_report
     for _, p in ipairs(data.list) do
         if p.phase == 'dig' then
             local d = dig_progress(p, true, dry_run == true)

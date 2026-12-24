@@ -21,16 +21,22 @@ from digest import _d, _l
 from planner_core import (EMERGENCY, LIMIT_EXEMPT, LOOP_EXEMPT, NO_COOLDOWN, PLANNER_CONFIG, STEER_PROTECTED,
                           TICKS_PER_YEAR, Proposal, player_rules, young_fort, _traits, queued)
 from planner_hazards import magma_shut_works
+import planner_magma_forge as forge
+import planner_mist
 
 # (0.105.35) the pump labour given at most once a fortnight (assign_labor adds
 # dwarves each time; the bridge holds the stack after its own stall wait)
 PLANNER_CONFIG.setdefault("waterworks_pump_labor_cooldown_ticks", 14 * 1200)
+# (0.109 u3) the magma forge hall (brain/planner_magma_forge.py, lua/ai-waterworks-forge.lua): magma led to a hall of
+# several shops from any pipe, volcano, pool or the sea; off: the one-pit magma workshop as before
+PLANNER_CONFIG.setdefault("magma_forge_on", False)
+PLANNER_CONFIG.setdefault("magma_forge_shops_max", 6)
 
 __all__ = ["_waterworks_rule", "LEAK_WATCH_HOLDS", "leak_watch_hold", "WORK_WORDS", "STAGE_WORDS", "moat_wanted", "magma_shop_wanted",
            "irrigation_wanted", "pump_wanted", "river_found", "near_river_found", "far_args", "magma_choice", "power_wanted", "power_line"]
 
 WORK_WORDS = {"moat": "the moat", "pump": "the pump stack", "irrigation": "the muddied farm level",
-              "magma": "the magma workshop", "power": "the pump stack's power"}
+              "magma": "the magma workshop", "power": "the pump stack's power", "mist": "the mist work"}
 STAGE_WORDS = {"planned": "planned (its water's path checked)", "digging": "being dug",
                "building": "its floodgate, lever and buildings being built", "linking": "its lever being linked",
                "filling": "filling", "drying": "drying", "finishing": "being finished", "done": "done",
@@ -343,6 +349,10 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
         line += f", floodgate {row['gate']}"
     if kind == "power" and power_line(row):        # (0.105.37 E3)
         line += f", {power_line(row)}"
+    if kind == "mist":                             # (0.109 u2)
+        line += f", a {row.get('form')} of {row.get('fall')} levels"
+        if planner_mist.benefit_line(row):
+            line += f": {planner_mist.benefit_line(row)}"
     if row.get("why"):
         line += f" ({row['why']})"
     gp = _d(row.get("gate_proven"))
@@ -413,7 +423,9 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
         # refusal book asks again every couple of days
         # (R29 W3) and the emergency gate test under way (the floodgate shut by
         # its lever, then opened again): asked until it passes
-        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing"):
+        # (0.109 u3) or a magma hall whose basin ran low (its gate opened again)
+        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing" or row.get("low")
+                                or row.get("restarting")):   # (0.109 u2) the mist work let run again, its gates still to open
             proposals.append(Proposal("waterworks_check", step,
                                       f"{words}: done: " + ("the emergency gate test" if row.get("gate_test") == "testing"
                                                             else "the leak check"), 7))
@@ -437,7 +449,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
     # (0.105.119 item39) the dig or the building the step waits on (the report
     # counts it as the step does): not asked until it is done (D: "# tile(s)
     # left to dig" 43 times in 3.5 h; B/C: "being built: the floodgate")
-    if (stage == "digging" and isinstance(row.get("dig_left"), int) and row["dig_left"] > 0) or \
+    # (0.109 u3) unless the game took designations off (warm stone): the step designates them again
+    if (stage == "digging" and isinstance(row.get("dig_left"), int) and row["dig_left"] > 0 and not row.get("dig_again")) or \
             (stage == "building" and isinstance(row.get("build_left"), int) and row["build_left"] > 0):
         return True
     proposals.append(Proposal(f"waterworks_{kind}", step, f"{words}: {STAGE_WORDS.get(stage, stage)}: the next step", 5))
@@ -452,7 +465,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
 # ever made the part (the cistern's rule orders its own, the works' didn't).
 WORK_PARTS = {"Floodgate": ("stone_floodgate", "floodgates", "a floodgate"),
               "Hatch": ("stone_hatch_cover", "hatches", "a hatch cover"),
-              "Lever": ("mechanisms", "mechanisms", "a mechanism")}
+              "Lever": ("mechanisms", "mechanisms", "a mechanism"),
+              "GrateWall": ("stone_grate", "grates", "a grate")}       # (0.109 u2) the mist work's intake
 MAGMA_PART_RECIPES = {"floodgates": ("stone_floodgate", "floodgate"), "hatches": ("stone_hatch_cover", "hatch cover"),
                       "mechanisms": ("mechanisms", "mechanism")}
 MAGMA_PARTS_WANT = {"floodgates": 1, "hatches": 1, "mechanisms": 3}
@@ -485,6 +499,8 @@ def _parts_orders(kind, row: dict, s: dict, stage, words: str, proposals: list, 
     have = row.get("magma_parts")
     if kind == "magma" and stage == "digging" and isinstance(have, dict):
         for key, want in MAGMA_PARTS_WANT.items():
+            if key == "hatches" and row.get("style") == "hall":
+                continue                       # (0.109 u3) no service stair, no hatch
             short = want - int(have.get(key) or 0)
             recipe, what = MAGMA_PART_RECIPES[key]
             if short <= 0 or _queued(s, recipe):
@@ -520,9 +536,18 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                              f"shut {WORK_WORDS.get(row.get('kind'))}'s floodgate"), 0))
     now = int(_d(s.get("date")).get("year") or 0) * TICKS_PER_YEAR + int(_d(s.get("date")).get("tick") or 0)
     busy = False
+    hall_busy = False         # (0.109 u3) the magma hall, a long dig, holds up no water work, only another hall
     magma_near = magma_shut_works(s, cfg)     # (0.105.41 review) kept shut by spilt magma
     for id_, row in sorted(works.items()):
-        busy = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg) or busy
+        if row.get("kind") == "mist" and planner_mist.switched_off(row, cfg, proposals, notes):
+            continue
+        if row.get("kind") == "magma" and forge.switched_off(row, cfg, proposals):
+            continue
+        under_way = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg)
+        if row.get("style") == "hall":
+            hall_busy = under_way or hall_busy
+        elif row.get("kind") != "mist":     # (0.109 u2) a comfort: half built, it holds up no work the fort needs
+            busy = under_way or busy
     for id_, r in sorted(refused.items()):
         notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
     if busy or not rules_["water_works"]:
@@ -536,6 +561,8 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         # again, so it is skipped and the next kind is looked at
         if r and isinstance(r.get("retired"), int) and r["retired"] >= WATERWORKS_RETIRE_MAX:
             return False
+        if r and id_.startswith("magma:") and forge.on(cfg) and not r.get("hall") and not r.get("retired"):
+            return True             # (0.109 w3) the one-pit workshop was refused: a hall looks for another place, by another way
         wait = cfg["waterworks_retry_ticks"]
         if isinstance(r, dict) and r.get("later"):
             # (0.105.38 review) a search cut short by its time budget: soon again
@@ -566,9 +593,22 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
 
     tr = _traits(s)
     eng = tr.get("engineering", 0) or 0
+    def mist_begun() -> bool:
+        why = planner_mist.wanted(s, cfg, river_found(s, cfg))
+        if not why or started("mist") or not retry_ok("mist"):
+            return False
+        proposals.append(Proposal("waterworks_mist", {"type": "water_work", "kind": "mist", **planner_mist.wish(s, memory, tr)},
+                                  f"{why}: let river water fall beside a hall, through two floodgates (levers \"AI mist\" "
+                                  "and \"AI mist intake\") into a drain over the map's edge", 7))
+        return True
+
+    # (0) (0.109 w3) the work of the ruler's lease (brain/ruler_works.py; not offered while the fort needs one to live)
+    lease = cfg.get("ruler_water")
+    if lease == "mist" and mist_begun():
+        return
     # (1) the moat
     why = moat_wanted(s, cfg)
-    if why and rules_["moat"] and not started("moat") and retry_ok("moat"):
+    if why and lease != "magma" and rules_["moat"] and not started("moat") and retry_ok("moat"):
         act = {"type": "water_work", "kind": "moat", **far_args(cfg)}
         if eng < cfg["moat_drawbridge_engineering"]:
             act["plain"] = True
@@ -583,6 +623,9 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
     # (0.105.38) the whole-map survey's magma bodies count too (a pipe found
     # far off; the magma sea): the cheapest, a pipe before the sea
     choice, opens = magma_choice(s, cfg) if shop else ("", False)
+    hall = shop and forge.on(cfg)
+    if hall:                       # (0.109 u3) the magma forge hall: any pipe, volcano, pool or sea a hall can be led from
+        choice, opens = forge.choice(s), False
     wait = magma_soldiers_wait(s, cfg) if shop and not choice else None
     if shop and rules_["magma_workshops"] and (mg or choice or wait) and eng > -150:
         id_ = f"magma:{shop}"
@@ -595,9 +638,17 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
             else:
                 notes.append("magma was found, but only in a cavern or by an older survey: no magma workshop "
                              "(the next survey says where)")
-        elif not started(id_) and retry_ok(id_):
+        elif not hall_busy and not started(id_) and retry_ok(id_):
             from planner_building import magma_access
             acc = magma_access(_d(s.get("water")), s.get("map"))
+            if hall:
+                want = forge.wants(s, memory, cfg, shop)
+                act = {"type": "water_work", "kind": "magma", "shop": shop, **far_args(cfg), "forge": want}
+                proposals.append(Proposal("waterworks_magma", act,
+                                          f"lead magma from the {choice} to a hall for {len(want['shops'])} magma workshop(s), "
+                                          f"the {shop} first: its gate (lever \"AI magma\") proven open and shut before the "
+                                          "magma is let to it", 6))
+                return
             if choice == "near" and acc and acc.startswith("cavern:") and not any(
                     isinstance(b, dict) and b.get("kind") == "magma" and not b.get("opens_cavern")
                     for b in _l(_d(s.get("water")).get("waters"))):
@@ -648,3 +699,6 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   + ("water wheel on the river" if source == "wheel" else "windmill")
                                   + ", joined to its top pump by axles and gears through solid rock, switched by a "
                                   "lever (\"AI pump power\") to keep the reservoir filled (no dwarf at the pumps)", 6))
+        return
+    # (6) (0.109 u2) the mist work, off by default: a comfort, after everything the fort needs
+    mist_begun()

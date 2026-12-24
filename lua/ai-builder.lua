@@ -171,9 +171,11 @@ end
 -- (0.100) once per game moment: every project still being dug asked for it,
 -- each a walk of the whole job list (in the pulse report too)
 local JOB_TILES = {at = nil, set = nil}
-function job_tiles()
+-- fresh (0.109): walked anew. Asked by whoever takes a job off the list, before and after: DFHack's removeJob
+-- frees the job, and while the game is paused the moment stays the same, so the kept set would hand it out again
+function job_tiles(fresh)
     local okt, now = pcall(function() return df.global.cur_year * 403200 + df.global.cur_year_tick end)
-    if okt and JOB_TILES.at == now and JOB_TILES.set then return JOB_TILES.set end
+    if okt and not fresh and JOB_TILES.at == now and JOB_TILES.set then return JOB_TILES.set end
     local set = {}
     local link = df.global.world.jobs.list.next
     while link do
@@ -633,7 +635,7 @@ end
 -- modules, and a test's swap (B.tile_info = ...) reaches every part.
 ---------------------------------------------------------------------------
 
-PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'farms', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
+PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-founding', 'projects-wayin', 'projects-polish', 'stairsite', 'ruler', 'grandplan', 'farms', 'wells', 'wells-shaft', 'wells-watch', 'wells-place', 'cistern', 'cistern-status', 'cistern-step', 'surface', 'keep', 'deepdepot', 'wagonroad', 'dump', 'rooms', 'rooms-walls', 'halls',   -- (0.105.30) halls
          'landmarks', 'landmarks-place', 'landmarks-stages',   -- (D0) the Design track's landmarks; (r9) split by theme
          'court',       -- (0.105.47) the Garden fort's garden court above ground
          'floorstore',      -- (layout B) the floors' saved record and report
@@ -642,7 +644,7 @@ PARTS = {'sites', 'projects', 'projects-progress', 'projects-finish', 'projects-
 -- (0.105.26) each part marks the version it came with (the bridge's
 -- `version` lists one that differs from BRIDGE_VERSION); started afresh at
 -- each load, so a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-builder'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-builder'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

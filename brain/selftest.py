@@ -513,13 +513,16 @@ def main(argv: list[str] | None = None) -> int:
         check("unattended run (keeper)", "WARN", f"not available (bridge older than 0.36?): {e}")
     # a fresh embark: where would the first staircase go?
     try:
-        f = bridge.act({"type": "found_fort", "dry_run": True})
+        f = bridge.act({"type": "found_fort", "dry_run": True, "site": {}})
         if f.get("rejected") and "already has a staircase" in str(f.get("error")):
             check("founding (a fresh embark)", "PASS", "not needed here: the fort has its staircases")
         elif f.get("ok"):
             check("founding (a fresh embark)", "PASS",
                   f"the first stair would go beside {f.get('near')} at x{f.get('x')} y{f.get('y')}, "
-                  f"{f.get('levels')} level(s) down" + (" to rock" if f.get("rock") else ""))
+                  f"{f.get('levels')} level(s) down" + (" to rock" if f.get("rock") else "")
+                  + (f"; {f['chosen']}" if f.get("chosen") else ""))
+        elif f.get("searching"):
+            check("founding (a fresh embark)", "PASS", "the land is being looked over for the best place")
         else:
             check("founding (a fresh embark)", "WARN", str(f.get("error"))[:160])
     except (BridgeError, DFHackError) as e:

@@ -25,7 +25,7 @@ from lua_modules_util import bridge_later_parts, bridge_part_src  # noqa: E402
 LUA_DIR = ROOT / "lua"
 FAMILIES = {
     "ai-bridge-report": ["ai-bridge-report-civic", "ai-bridge-report-supplies", "ai-bridge-report-dead", "ai-bridge-report-fort", "ai-bridge-report-world"],   # (0.105.113) -dead split off -supplies; (0.105.119) -civic off the first
-    "ai-bridge-actions": ["ai-bridge-actions-fort", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic"],   # (0.105.119) -trade split off -works
+    "ai-bridge-actions": ["ai-bridge-actions-fort", "ai-bridge-actions-kitchen", "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic"],   # (0.105.119) -trade split off -works; (0.109) -kitchen off -fort
     "ai-bridge-orders": ["ai-bridge-orders-jobs"],   # (0.105.119)
 }
 HUB = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
@@ -47,7 +47,7 @@ def _():
 def _():
     parts = hub_parts()
     assert parts == ["ai-bridge-report", "ai-bridge-report-civic", "ai-bridge-report-supplies", "ai-bridge-report-dead", "ai-bridge-report-fort",
-                     "ai-bridge-report-world", "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-fort",
+                     "ai-bridge-report-world", "ai-bridge-orders", "ai-bridge-orders-jobs", "ai-bridge-actions", "ai-bridge-actions-fort", "ai-bridge-actions-kitchen",
                      "ai-bridge-actions-works", "ai-bridge-actions-trade", "ai-bridge-actions-civic", "ai-bridge-probes",
                      "ai-bridge-design"], parts
     for stem, later in FAMILIES.items():

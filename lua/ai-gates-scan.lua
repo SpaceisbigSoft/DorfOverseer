@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-scan'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-scan'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local key, unkey, STAIR_UP, STAIR_DOWN = key, unkey, STAIR_UP, STAIR_DOWN   -- (13e) the hub's and earlier parts' locals
 
@@ -757,6 +757,14 @@ function find_entrances(starts, buildings, now_tick, wait_since)
             for k in pairs(building_keys_of(b)) do blocked[k] = true end
         end
         if #cands > 0 and seals(starts, g, blocked) then
+            -- (0.109) the wagon road's own drawbridge is the last let go: with the
+            -- passage's door kept in its place the depot's hall lay open in a siege
+            if e.deep_road then
+                local rest, bridges = {}, {}
+                for _, b in ipairs(cands) do table.insert(b.kind == 'bridge' and bridges or rest, b) end
+                for _, b in ipairs(bridges) do table.insert(rest, b) end
+                cands = rest
+            end
             -- keep only the ones it needs
             local keep = {}
             for _, b in ipairs(cands) do keep[b.id] = b end
@@ -1112,6 +1120,7 @@ function scan_map(now_tick)
     pick_levers(entrances, inside)
     drive_levers(entrances)
     pcall(cut_survey, entrances, fstarts)        -- (0.105.0)
+    pcall(mark_second_ways, entrances)           -- (secondway)
     for _, e in ipairs(entrances) do
         for _, b in ipairs(e.equipment) do
           if not b.cavern_way then           -- (G2) the cavern way's pieces keep its names

@@ -482,3 +482,20 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.105.98 item7: the `threats` section's cost (live 23 Nov 22:12, C and F)
 - **All, state.json**: `threats._ms.openings` well under its old 170 ms (C) and 157 ms (F) (31-59 in A, B, D, E); `perf.sections.threats` down by about as much. `threats.openings.cost` = `{project_reads: 1, doors_checked: N}` (N: the cavern well doors and hatches on record).
 - **Same rows**: `threats.openings.list` the same openings with the same `lockable`, `well_blocked`, `seal_skip` and `sealed` as before (compare one report before and after); `entrances` scan unchanged (the cavern wells' shaft hatches still not taken for entrance hatches).
+
+## 0.109: the trade depot inside, behind its own gate
+- **State.** state.json `inner_depot`: `step` goes plan, dig, bridge, lever, link, raise, passage, door, open, scan, lower, move, done; `why` names a wait. The journal has a line (`inner_depot`) at each change.
+- **The road is a gate.** After `scan`, `entrances.entrances[]` has one with `deep_road: true`, `sealed: true` and a bridge as its equipment.
+- **Wagons.** `buildings.deep_depot.wagon_access` true, or `inner_depot.proven_by` "a wagon unloaded there" (wagons come only to a fort with a baron or higher). "our wagon check" is only our word: look whether wagons really come.
+- **The guard.** `inner_depot.door_locked` true (and `guard` says why) from the last tile dug to the scan, and whenever the gate is lost; false in peace after.
+- **An alarm with a caravan in.** `inner_depot.gate_up` true with `merchants_in` above 0; the bridge down again after, and the caravan leaves.
+
+## 0.109: a berserk dwarf (bench 23 Dec 22:51)
+- **Who goes.** state.json `insane_spared.berserk.rows[]`: `armed` counts weapons on the soldiers (in hand or strapped), `going` those sent, `his` his own weapon, `bare` true when empty hands go along. `log`: seen, alarm, `arm`, drafted, sent, dead, each with its tick.
+- **Record**: whether soldiers with a weapon assigned fetch it (job PickupEquipment) after an `arm` line, and whether a drafted miner keeps his pick.
+- **The bench's JSON**: `hunt` (that log, in ticks after the staging), `deaths[].day` by DF's own time, `deaths_after` (dead between the verdict and the end).
+
+## 0.109: a strange mood about to fail
+- **State.** state.json `insane_spared.berserk.guard`: `left` (DF's own clock, he turns at 0), `hopeless` (a material not to be had), `posts` (the soldiers near), `jobs` (jobs of the workshops round him held), `shut`, `why`, `no_door`; `log` has `mood` and `let go`.
+- **Record**: whether the posted soldiers really go and stand there (an order of their own, against their squad's routine), where they are when `left` reaches 0, which madness came, and the ticks to the first blow and to his death.
+- **After**: `guard.id` gone, no soldier left with a move order, no job left suspended, doors open.

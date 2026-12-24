@@ -112,5 +112,29 @@ def _():
     assert all("PART_VERSION" in p.read_text(encoding="utf-8") for p in (ROOT / "lua").glob("ai-feat-*.lua"))
 
 
+@test("the night's steps are this version's, and no doc runs a tool from a fort's folder (a delivery brings no tools/ there)")
+def _():
+    from expected_bridge import EXPECTED_BRIDGE_VERSION as want
+    text = (ROOT / "docs" / "overnight.md").read_text(encoding="utf-8")
+    assert text.startswith(f"# The night run on {want} "), text[:60]
+    assert set(re.findall(r"\$Want = '([^']+)'", text)) == {want}
+    assert set(re.findall(r"Connected: bridge ([0-9.]+[0-9])", text)) == {want}
+    for p in sorted((ROOT / "docs").glob("*.md")):
+        bad = re.findall(r"DF-AI(?:-[B-F])?\\tools\\.*", p.read_text(encoding="utf-8"))
+        assert not bad, (p.name, bad)
+
+
+@test("a tool run from a checkout outside Documents finds the forts there; one beside them, or none anywhere, stays as it was")
+def _():
+    import scorecard
+    from unittest import mock
+    home = TMP / "home"
+    clone, slot = home / "Documents" / "Logs" / "Work" / "DorfOverseer", home / "Documents" / "DFBench-0.109"
+    with mock.patch.object(Path, "home", staticmethod(lambda: home)):
+        assert scorecard.docs_folder(clone) == clone.parent
+        (home / "Documents" / "DF-AI").mkdir(parents=True)
+        assert scorecard.docs_folder(clone) == scorecard.docs_folder(slot) == home / "Documents"
+
+
 if __name__ == "__main__":
     finish()

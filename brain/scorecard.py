@@ -333,7 +333,7 @@ def journal_counts(entries: list[dict], date: dict, timeline: list | None = None
         ok[t] += 1
         if t in GATE_WORKS and not r.get("dry_run") and not a.get("dry_run"):
             gate_works += 1                                         # (0.105.47) real works only
-        if t == "fortify_entrance" and a.get("style") == "sealed" and not r.get("dry_run"):
+        if t == "fortify_entrance" and a.get("style") == "sealed" and not a.get("second_way") and not r.get("dry_run"):
             ok["fortify_entrance:sealed"] += 1          # (0.105.47) a cavern opening walled
         if t == "bring_goods":
             trade_value += r.get("value") or 0
@@ -1675,6 +1675,13 @@ def write_series(out_dir: Path, results: list[tuple[str, str, dict]]) -> Path:
     sj.write_text(json.dumps(entries, indent=1), encoding="utf-8")
     (out_dir / "summary.md").write_text(summary_md(entries), encoding="utf-8")
     return out_dir / "summary.md"
+
+
+def docs_folder(root: Path) -> Path:
+    """The folder that holds DF-AI, DF-AI-B ...: the one `root` is in; for a checkout kept elsewhere
+    (a delivery brings no tools/ into the forts' folders: they run from a clone), Documents."""
+    home = Path.home() / "Documents"
+    return home if not (root.parent / "DF-AI").is_dir() and (home / "DF-AI").is_dir() else root.parent
 
 
 def default_forts(here: Path) -> list[Fort]:

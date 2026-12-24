@@ -43,7 +43,7 @@ from real_hold import hold_s
 from util import is_num
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
-           "blocker", "groups", "follow_rule", "record", "journal"]
+           "blocker", "groups", "follow_rule", "record", "journal", "first_rule", "spare_for_link", "link_order"]
 
 CONFIG = {
     "built_on": True,
@@ -52,6 +52,9 @@ CONFIG = {
     "built_batch": 10,                  # ...at most this many at once
     "built_stonefall": True,            # stone-fall traps where the blades can't come
     "built_links_first": True,          # no new traps while a lever link waits for mechanisms
+    "built_first_on": True,             # (0.109) wells, levers and gate pieces before traps in buildingplan's queues
+    "built_first_cooldown_ticks": 1200,
+    "built_spare_on": True,             # ...a gate's link takes the mechanisms idle traps hold; its order goes at once
     "built_follow": True,               # the planned-to-built check
     "built_days": 28,                   # unfinished this long: overdue
     "built_again_days": 14,             # the second way this long after the first
@@ -186,6 +189,61 @@ def _links_short(s: dict) -> int:
     if isinstance(at_gate, int) and not isinstance(at_gate, bool):
         free = min(free, at_gate)
     return max(0, sum(n for what, n, _ in mechanism_demand(s) if what != "the rest") - max(0, free))
+
+
+def spare_for_link(s: dict, cfg: dict, free) -> bool:
+    """(0.109) The 2 mechanisms of a gate's link are there once the AI's planned traps that wait for another part let
+    theirs go (23 Dec: A's gate 5 weeks, D's 7 without a lever; A's traps held 10 mechanisms and waited for blades)."""
+    n = _d(s.get("built_watch")).get("spare")
+    return bool(cfg.get("built_on", True) and cfg.get("built_spare_on", True) and _read(s, "built_watch")
+                and is_num(n) and is_num(free) and free < 2 <= free + n)
+
+
+def link_order(p, s: dict, cfg: dict) -> int:
+    """(0.109) Mechanisms short for a lever's link, when p orders them; else 0. Such an order waits neither for the
+    stone other orders have claimed (cups, blocks: a mechanism takes one boulder) nor for an old stuck cancel."""
+    if (p.rule not in ("mechanisms", "mechanism_stock") or _d(p.action).get("recipe") != "mechanisms"
+            or not (cfg.get("built_on", True) and cfg.get("built_spare_on", True))):
+        return 0
+    return _links_short(s)
+
+
+FIRST_KINDS = ("Bridge", "Floodgate", "Hatch", "Door", "Well", "Lever")       # the most needed first
+FIRST_TRIES = 3
+FIRST_REST_DAYS = 28
+
+
+def first_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.109) buildingplan hands each part to whoever asked first: a well placed after eleven weapon traps got the
+    twelfth mechanism (5 and 23 Dec: wells 57 to 135 days on their mechanism, no water in winter). What the fort
+    lives by goes to the front whenever something else stands before it."""
+    if not ctx.cfg.get("built_first_on", True) or not _read(s, "built_watch"):
+        return
+    rs = [r for r in _l(s["built_watch"].get("first")) if isinstance(r, dict) and r.get("id") is not None
+          and r.get("kind") in FIRST_KINDS and isinstance(r.get("q"), dict)]
+    seats: dict = {}
+    for r in rs:
+        for thing, q in r["q"].items():
+            if is_num(q):
+                seats.setdefault(thing, []).append((q, r))
+    behind = {}                                                # (they fill the first places among themselves: nothing to do)
+    for thing, qs in seats.items():
+        for q, r in qs:
+            if q > len(qs):
+                behind[r["id"]] = (r, thing, int(q))
+    e, day = _ext(ctx.memory), abs_tick(s) // TICKS_PER_DAY
+    if not behind:
+        e.pop("first", None)
+        return
+    ids = [r["id"] for r in sorted(rs, key=lambda r: (FIRST_KINDS.index(r["kind"]), -(r.get("days") or 0), r["id"]))]
+    was = _d(e.get("first"))
+    if was.get("ids") == sorted(ids) and was.get("n", 0) >= FIRST_TRIES and 0 <= day - was.get("day", 0) < FIRST_REST_DAYS:
+        return                                                 # moved so often and still behind: the game won't
+    r, thing, q = max(behind.values(), key=lambda t: (t[0]["kind"] == "Well", t[2], str(t[0]["id"])))
+    proposals.append(Proposal("built_first", {"type": "built_first", "ids": ids},
+                              f"the {r['kind'].lower()} at x{r.get('x')} y{r.get('y')} elevation {r.get('e')} has waited "
+                              f"{int(r.get('days') or 0)} days and is number {q} in line for a {thing}: what the fort lives "
+                              "by goes before traps and furniture", 2))
 
 
 def parts_filter(s: dict, ctx, proposals: list, notes: list) -> None:
@@ -413,6 +471,10 @@ def follow_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 def record(action: dict, reply: dict, memory, now: int) -> None:
     """The try that was sent is counted, whatever the answer (twice at most)."""
     e = _ext(memory)
+    if _d(action).get("type") == "built_first" and not action.get("dry_run") and _d(reply).get("ok"):
+        ids, day, was = sorted(_l(action.get("ids"))), int(now) // TICKS_PER_DAY, _d(e.get("first"))
+        same = was.get("ids") == ids and 0 <= day - was.get("day", 0) < FIRST_REST_DAYS
+        e["first"] = {"ids": ids, "day": day, "n": (was.get("n", 0) if same else 0) + 1}
     if _d(action).get("recipe") in TRAP_RECIPES and _d(reply).get("ok") and not _d(action).get("dry_run"):
         e["parts"] = int(now) // TICKS_PER_DAY
     p = _d(e.get("p"))

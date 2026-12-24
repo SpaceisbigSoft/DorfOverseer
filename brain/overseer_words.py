@@ -19,7 +19,7 @@ MODES = {"advisor": "Advisor", "copilot": "Co-pilot", "autopilot": "Autopilot"}
 # What the co-pilot asks you about first (in the game's on-screen panel).
 BIG_MOVES = {"start_project", "cancel_project", "cancel_work_order", "squad_fill", "import_orders",
              "build_gate_doors", "fortify_entrance", "expel_dwarf", "place_well", "link_lever", "place_traps",
-             "remove_workshops", "deep_depot",      # (0.105.23) a wagon road and a hall dug
+             "remove_workshops", "deep_depot", "inner_depot",      # (0.105.23) a wagon road and a hall dug
              "cut_entrance",                     # (0.105.0) hatches across the fort's stairs: asked first
              "build_gatehouse",                  # (0.105.23) walls and a drawbridge on the surface
              "place_hall", "build_wings",        # (0.105.30) a hall above ground; wall arms at the gatehouse
@@ -31,7 +31,10 @@ DECLINE_DAYS = 7          # a "No" holds this many in-game days before it may as
 def is_big(action: dict) -> bool:
     return (action["type"] in BIG_MOVES or (action["type"] == "tool" and action.get("enabled") is False)
             # plots on existing floor are routine; digging a farm level is a project
-            or (action["type"] == "farm_plots" and action.get("dig") is True))
+            or (action["type"] == "farm_plots" and action.get("dig") is True)
+            # a second way to the surface by design is a project and a new hole in the fort; the way dug in
+            # to dwarves cut off (no `second`) is a rescue and never waits
+            or (action["type"] == "dig_way_in" and action.get("second") is True))
 
 
 ID_KEYS = ("type", "kind", "name", "size", "project_id", "order_id", "recipe", "squad_id")
@@ -410,7 +413,7 @@ def short(a: dict) -> str:
     if t == "water_work":        # (0.105.0)
         what = {"moat": "the moat", "pump": "the pump stack", "irrigation": "the muddied farm level",
                 "magma": f"the {a.get('shop') or 'magma workshop'}",
-                "power": "the pump stack's power"}.get(a.get("kind"), "a water work")   # (0.105.37 E3)
+                "power": "the pump stack's power", "mist": "the mist work"}.get(a.get("kind"), "a water work")   # (0.105.37 E3)
         if a.get("kind") == "power" and a.get("shut"):
             return "switch off the pump stack's power"
         if a.get("shut"):
@@ -580,6 +583,8 @@ def short(a: dict) -> str:
     if t == "location_access":
         return ("open" if a.get("visitors") else "close") + f" {len(a.get('ids') or [])} location(s) to visitors"
     if t == "fortify_entrance":
+        if a.get("style") == "sealed" and a.get("second_way"):
+            return "shut the second way in for good"
         if a.get("style") == "sealed":         # (0.105.30) the Hermit's cavern walls
             return "wall a narrow cavern opening shut"
         if a.get("style") == "wagon":          # (0.105.30) the deep depot's road

@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 
@@ -162,6 +162,8 @@ function level_areas()
     for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do
         table.insert(out, a)
     end
+    -- (0.109 u1) the ground a fort's own plan keeps (ai-builder-grandplan)
+    for _, a in ipairs(type(grand_boxes) == 'function' and grand_boxes() or {}) do table.insert(out, a) end
     -- (0.105.23, 14.1 step 4c) the underground depot's road and hall, one box
     -- a level: the quarry and vein drifts keep out of its walls too
     local okd, deep = pcall(function() return deep_depot_data() end)
@@ -174,6 +176,8 @@ function level_areas()
             b.x2, b.y2 = math.max(b.x2, t.x), math.max(b.y2, t.y)
         end
         for _, b in pairs(box) do table.insert(out, b) end
+        -- (0.109) and its passage to the fort, a box a straight run
+        for _, b in ipairs(deep.passage_boxes or {}) do table.insert(out, b) end
     end
     return out
 end
@@ -427,10 +431,11 @@ end
 
 -- A free room still empty in the game: its middle 3x3 dug (or being dug,
 -- while the level digs) with nothing built on it.
-local function room_empty(p, r)
+local function room_empty(p, r, half)
     local a = anchor_of(p)
-    for dx = -1, 1 do
-        for dy = -1, 1 do
+    half = half or 1
+    for dx = -half, half do
+        for dy = -half, half do
             local t = tile_info(a.x + r.x + dx, a.y + r.y + dy, p.z)
             if not t or t.building then return false end
             if p.phase ~= 'dig' and t.shape == 'WALL' then return false end
@@ -443,7 +448,9 @@ end
 -- the pile room (a stone user), else the first. nil when they don't all fit.
 local function pick_rooms(p, shops, rooms, pile)
     local left = {}
-    for _, r in ipairs(rooms) do if room_empty(p, r) then table.insert(left, r) end end
+    local half = 1                       -- (inbox2) a siege workshop fills its 5x5 room
+    for _, name in ipairs(shops) do if name == 'Siege' then half = 2 end end
+    for _, r in ipairs(rooms) do if room_empty(p, r, half) then table.insert(left, r) end end
     if #left < #shops then return nil end
     local out = {}
     for i, name in ipairs(shops) do
@@ -466,7 +473,7 @@ end
 local function shop_cells(shops, rooms)
     local build, furniture = {}, {}
     for i, name in ipairs(shops) do
-        table.insert(build, {x = rooms[i].x, y = rooms[i].y, text = layouts.WORKSHOPS[name]})
+        table.insert(build, {x = rooms[i].x, y = rooms[i].y, text = (layouts.LEVEL_SHOPS or layouts.WORKSHOPS)[name]})
         furniture[name] = (furniture[name] or 0) + 1
     end
     return build, furniture
@@ -669,7 +676,7 @@ function join_workshop_level(params, data, now, dry_run, open, ceil_z)
     local any_group = next(groups) == nil
     local cands = {}
     for _, p in ipairs(data.list) do
-        if p.kind == 'workshops' and p.parent == nil and p.floor == nil   -- (layout B) a floor's shops are no classic level
+        if p.kind == 'workshops' and p.parent == nil and p.floor == nil and p.grand == nil   -- (layout B) a floor's shops are no classic level
                 and JOIN_PHASES[p.phase] and not p.unreached
                 and type(p.params) == 'table' and type(p.params.shops) == 'table' and #p.params.shops > 0
                 and type(p.cells) == 'table' and type(anchor_of(p)) == 'table' and math.tointeger(p.z)
@@ -719,6 +726,44 @@ function join_workshop_level(params, data, now, dry_run, open, ceil_z)
     return nil, #whys > 0 and table.concat(whys, '; ') or nil
 end
 
+-- (dev109) The level again with its rooms in the usual rows, when its style (a ruler's charter) stood them
+-- in clusters: params.style loses the key too, so the saved level is the one dug. nil: it had none.
+local function plain_rooms(kind, params)
+    if kind ~= 'bedrooms' and kind ~= 'workshops' then return nil end
+    if type(params.style) ~= 'table' or params.style.rooms == nil then return nil end
+    local st = {}
+    for k, v in pairs(params.style) do if k ~= 'rooms' then st[k] = v end end
+    params.style = st
+    return (layouts.make(kind, params))
+end
+
+-- (0.109) Places Quickfort refused ("dry run disagreed: 133 of 134 tiles designatable"; A, 2 Dec: soap,
+-- cloth, butcher's and craft levels, 33 times in a night): the search chose the same one each time.
+-- Kept clear of for a season, the last 8.
+REFUSED_SITES_KEY = 'ai-overseer/refused_sites'
+REFUSED_SITES_TICKS = 100800
+
+function refused_sites(rows)
+    local out = {}
+    local ok, d = pcall(site_get, REFUSED_SITES_KEY)
+    local okt, now = pcall(now_tick)
+    if not ok or type(d) ~= 'table' or not okt then return out end
+    for _, e in ipairs(d) do
+        local t, a = type(e) == 'table' and tonumber(e.tick), type(e) == 'table' and e.area
+        if t and type(a) == 'table' and a.z and a.x1 and a.x2 and a.y1 and a.y2
+                and now >= t and now - t < REFUSED_SITES_TICKS then table.insert(out, rows and e or a) end
+    end
+    return out
+end
+
+function mark_refused_site(a)
+    if type(a) ~= 'table' or not a.z or not a.x1 then return end
+    local keep = refused_sites(true)
+    table.insert(keep, {tick = now_tick(), area = {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z}})
+    while #keep > 8 do table.remove(keep, 1) end
+    site_put(REFUSED_SITES_KEY, keep)
+end
+
 -- params: kind + layout params (rooms, room_size, tables, piles, shops).
 -- dry_run: find the site and check it with Quickfort, but change nothing.
 function start_project(params, now, dry_run)
@@ -762,7 +807,13 @@ function start_project(params, now, dry_run)
         bowyer_shop = bowyer_shop and n < MOOD_SHOP_OPEN_MAX
         mood_shop = mood_shop or bowyer_shop
     end
-    if not mood_shop and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
+    -- (0.109) the ruler's lease: its own place beside the fort's, one, none in danger (ai-builder-ruler)
+    local own_place = params.ruler == true
+    if own_place then
+        local no = ruler_refusal(open)
+        if no then return no end
+    end
+    if not mood_shop and not own_place and #open >= slot_cap(open) + (params.urgent == true and URGENT_EXTRA or (kind == 'farms' and 1 or 0))
         + (kind == 'were_cells' and 2 or 0) then
         return {ok = false, rejected = true,
                 error = ('already %d unfinished building projects'):format(#open)}
@@ -806,6 +857,7 @@ function start_project(params, now, dry_run)
             end
         end
     end
+    for _, r in ipairs(refused_sites()) do table.insert(reserved, r) end
     -- (0.105.26) the area reserve holds on its own level only: B's stair
     -- column nobody reached was still offered at every other level. A stair
     -- a level was given up on as out of reach isn't used again, at any
@@ -828,8 +880,25 @@ function start_project(params, now, dry_run)
     -- (0.105.23, 14.1 step 4c) max_elev: no level above it (the Deep mine keeps under the surface)
     local ceil = math.tointeger(params.max_elev)
     local site, why2, floor_why, floor_marks, floor_big
-    if floors_on then
+    -- (0.109 u1) the fort's own plan first (params.grand); every other level keeps off its ground
+    local grand_why
+    if params.grand == true and type(grand_site) == 'function' then
+        local okg, s1, L1 = pcall(grand_site, params, reserved, data, ceil and (ceil - OFFSET) or nil)
+        if okg and s1 then site, L = s1, L1 else grand_why = tostring(okg and L1 or s1):sub(1, 200) end
+    end
+    if not site and type(grand_boxes) == 'function' then
+        for _, r in ipairs(grand_boxes()) do table.insert(reserved, r) end
+    end
+    if floors_on and not site then
         local okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+        -- (dev109) a charter's clusters found no place: the usual rows, on a floor or the classic way
+        if not (okf and s2) then
+            local plain = plain_rooms(kind, params)
+            if plain then
+                L = plain
+                okf, s2, L2, marks, big = pcall(floor_site, params, stairs, reserved, data, ceil and (ceil - OFFSET) or nil)
+            end
+        end
         if okf and s2 then
             site, L = s2, L2      -- everything below reads the floor's composed layout
         else
@@ -859,7 +928,14 @@ function start_project(params, now, dry_run)
             for _, r in ipairs(keep) do table.insert(reserved, r) end
         end
     end
-    if not site then site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil) end
+    if not site then
+        site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        local plain = not site and plain_rooms(kind, params) or nil      -- (dev109) as above
+        if plain then
+            L = plain
+            site, why2 = choose_site(L, stairs, reserved, plan, ceil and (ceil - OFFSET) or nil)
+        end
+    end
     reserved = reserved_open
     if not site and floor_big then return {ok = false, error = why2, not_on_floor = floor_why, floor_big = floor_big} end
     if not site then return {ok = false, error = why2, not_on_floor = floor_why} end
@@ -867,11 +943,13 @@ function start_project(params, now, dry_run)
     -- Dry run: Quickfort must agree that every tile can be designated.
     local dig = site_dig_cells(L, site.extra)
     if params.urgent == true then dig = prioritized(dig, URGENT_DIG_PRIORITY) end   -- (0.104.128)
+    if own_place then dig = ruler_dig(dig) end      -- (0.109) after the fort's own digging
     local expected = count(L.tiles) + count(site.extra)
     local a, stair = site.anchor, site.stair
     local dry = quickfort_apply('dig', dig, site.z, a.x, a.y, 'run', true)
     if stat(dry, 'dig_designated') ~= expected or stat(dry, 'dig_invalid_tiles') > 0
             or stat(dry, 'out_of_bounds') > 0 or stat(dry, 'invalid_keys') > 0 then
+        if not dry_run then pcall(mark_refused_site, site.area) end
         return {ok = false, error = ('dry run disagreed: %d of %d tiles designatable'):format(
             stat(dry, 'dig_designated'), expected)
             .. (type(dry) == 'table' and dry.dig_guard_why and ((' (%d refused: %s: left alone: it guards the underworld)'):format(
@@ -914,6 +992,7 @@ function start_project(params, now, dry_run)
                 area = site.area, tiles = expected, summary = L.summary, furniture = furniture,
                 decoration = {smooth = #decor.smooth, engrave = #decor.engrave},
                 ground_z = ground.ground_z, ground_elevation = ground.ground_elevation, cover = ground.cover,
+                grand = site.grand and {level = site.grand.level, family = site.grand.family}, not_in_plan = grand_why,
                 floor = site.floor_result, not_on_floor = floor_why}     -- (layout B)
     end
 
@@ -964,12 +1043,21 @@ function start_project(params, now, dry_run)
     }
     -- (layout B) a floor's level: its new hall tiles are its links (links = site.links or extra_list(site.extra))
     if site.links then p.links = site.links end
+    if site.grand then p.grand = {level = site.grand.level, family = site.grand.family}; p.cells.dig = site.grand.all end   -- (0.109 u1)
     data.next_id = data.next_id + 1
     table.insert(data.list, p)
     local saved = save_projects(data)
     if not saved then
         undo_dig(dig, stairs_cells, site.z, a, stair)
         return {ok = false, error = 'could not save the project with the fort, so it was undone'}
+    end
+    if site.grand and not grand_commit(site, p.id) then      -- (0.109 u1) not booked: its rooms would be given twice
+        for i = #data.list, 1, -1 do if data.list[i].id == p.id then table.remove(data.list, i) end end
+        if not save_projects(data) then
+            return {ok = false, project_id = p.id, error = 'the plan could not be saved, and its project could not be taken back'}
+        end
+        undo_dig(dig, stairs_cells, site.z, a, stair)
+        return {ok = false, error = 'the fort\'s plan could not be saved, so the level was undone'}
     end
     -- (layout B) the floor's record: the level booked on it, or why it went the classic way
     if site.floor and type(floor_commit) == 'function' then
@@ -978,6 +1066,7 @@ function start_project(params, now, dry_run)
         pcall(floor_fallback, kind, floor_why, ez(site.z), floor_marks)
     end
     return {ok = true, project_id = p.id, kind = kind, z = site.z, elevation = ez(site.z),
+            grand = p.grand, not_in_plan = grand_why,                -- (0.109 u1)
             floor = site.floor_result, not_on_floor = floor_why,     -- (layout B)
             floor_big = floor_big,                                   -- (r3 g2) {need, run_max, kind}: too big for a run
             extends_stairs = site.extend, in_district = site.in_district,
@@ -997,6 +1086,7 @@ end
 start_project_level = start_project
 function start_project(params, now, dry_run)
     local r = start_project_level(params, now, dry_run)
+    if type(params) == 'table' and params.ruler == true and not dry_run then mark_ruler(r) end   -- (0.109)
     local need = type(params) == 'table' and project_need(params, params.kind) or nil
     if need and not dry_run and type(r) == 'table' and r.ok and math.tointeger(r.project_id) then
         pcall(function()

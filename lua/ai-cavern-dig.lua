@@ -11,6 +11,7 @@
 -- the blocked cells), its lever or hatch taken down.
 --
 --   blocked(x, y, z)                    why the way's search keeps off this tile, or nil
+--   jobbed(t, x, y, z)                  (inbox2) the tile read: designated too while a miner is at it
 --   refused(d, cells, z, dry_run, t, off)  the dig step's answer for a level quickfort refused
 --@ module = true
 
@@ -47,6 +48,45 @@ local function block(s, x, y, z)
         table.insert(s.order, k)
         while #s.order > BLOCKED_MAX do s.blocked[table.remove(s.order, 1)] = nil end
     end
+end
+
+-- (inbox2) DF takes a tile's dig mark off once a miner takes its job: the way read "not marked"
+-- and was marked again at every report, one tile at a time (5 Dec: 369 marks in five forts, D 164
+-- in two hours; C's last tile 54 times), each a step of the cycle's few. A tile with a dig job
+-- somebody holds counts as marked, JOB_DAYS from when it was first seen (then as before: a miner
+-- who lies in the hospital with it).
+JOB_DAYS = 3
+local DIG = {'Dig', 'DigChannel', 'CarveUpwardStaircase', 'CarveDownwardStaircase', 'CarveUpDownStaircase', 'CarveRamp'}
+local JOBS, JOBS_AT, SEEN = nil, nil, {}
+
+local function dig_jobs()
+    local c = os.clock()
+    if JOBS and JOBS_AT and c >= JOBS_AT and c - JOBS_AT < 0.2 then return JOBS end
+    local out, seen, types = {}, {}, {}
+    local now = U().abs_tick()
+    for _, k in ipairs(DIG) do if df.job_type[k] then types[df.job_type[k]] = true end end
+    local link = df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        if j and types[j.job_type] and dfhack.job.getWorker(j) then
+            local k = key(j.pos.x, j.pos.y, j.pos.z)
+            local id = j.id .. ':' .. k
+            local since = SEEN[id]
+            if not since or since > now then since = now end
+            seen[id] = since
+            if now - since < JOB_DAYS * 1200 then out[k] = true end
+        end
+        link = link.next
+    end
+    JOBS, JOBS_AT, SEEN = out, c, seen
+    return out
+end
+
+function jobbed(t, x, y, z)
+    if type(t) ~= 'table' or t.designated then return t end
+    local ok, jobs = pcall(dig_jobs)
+    if ok and jobs[key(x, y, z)] then t.designated = true end
+    return t
 end
 
 -- (0.106) the way's last tile still natural rock (else it is an open way: the plug's, never dropped)

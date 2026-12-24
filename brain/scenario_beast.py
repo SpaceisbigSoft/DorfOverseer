@@ -1,4 +1,4 @@
-"""(0.109) Two more beasts for the bench (merged into scenario_defs, as scenario_rules is).
+"""(0.109) Three more beasts for the bench (merged into scenario_defs, as scenario_rules is).
 
     beast_gate  a semi-megabeast 15-25 tiles from a way in that stands open. beast_surface sets its own
                 down as far off as fits (23 Dec: 125-130 tiles from the nearest dwarf, 30 from the
@@ -7,7 +7,13 @@
                 same beast 15-25 tiles from the room's stair: does it go for the table, and is it caught
 
 The bait rule's pass is a catch in the ROOM. Killed by the squads, or caged elsewhere: void, for
-the bait was not what did it. Still loose at the end, or its table broken: a fail.
+the bait was not what did it. Still loose at the end, or killed or caged elsewhere after it broke the
+table (it had crossed every trap): a fail.
+
+    beast_ambush  the ambush built and armed by the AI itself, then a beast that springs no trap (one of
+                  the world's titans or forgotten beasts that walks and breaks buildings; a semi-megabeast
+                  where the world has none: the reply's `avoids_traps` says) 15-25 tiles from its stair.
+                  The pass is that beast killed by the FALL, by the ambush's own record
 """
 
 from __future__ import annotations
@@ -27,6 +33,12 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("beast_surface", {"near": "bait"}), "when": {"ready": "bait", "days": 60}, "days": 10,
         "config": {"bait_on": True, "bait_min_citizens": 7},
         "rule": {"kind": "bait", "deaths_max": 2}},
+    "beast_ambush": {
+        "about": "the AI digs and arms its ambush, then a beast no trap takes 15-25 tiles from it: killed by the falling "
+                 "slab within ten days, two dead at most",
+        "stage": ("beast_surface", {"near": "ambush"}), "when": {"ready": "ambush", "days": 120}, "days": 10,
+        "config": {"ambush_on": True, "ambush_min_citizens": 7},
+        "rule": {"kind": "rockfall", "deaths_max": 2}},
 }
 
 
@@ -36,6 +48,8 @@ def _list(v) -> list:
 
 def note(tr, f: dict, t: int) -> None:
     """What the room's facts show, kept on the track (called at each look)."""
+    if tr.rule["kind"] == "rockfall":
+        return _note_fall(tr, f)
     if tr.rule["kind"] != "bait":
         return
     b = f.get("bait")
@@ -71,6 +85,8 @@ def _bait(tr, rule: dict, final: bool):
     if "resolved" in tr.steps:
         if tr.now - tr.steps["resolved"] < DAY / 4 and not final:
             return None                         # (the trap's facts may come a look later)
+        if got["broken"] and "left" not in how:
+            return "fail", ["the beast broke the table and no trap of the room held it"]
         what = {"held": "caged, but not in the bait room", "dead": "killed before it was caught",
                 "left": "walked off the map"}.get(next(iter(how)), "over")
         return "void", [f"the beast was {what}: the bait was not what did it" if "left" not in how else
@@ -84,4 +100,48 @@ def _bait(tr, rule: dict, final: bool):
                     + (" (its table is gone)" if got["broken"] else "")]
 
 
-KINDS = {"bait": _bait}
+def _note_fall(tr, f: dict) -> None:
+    b = f.get("ambush")
+    if not isinstance(b, dict) or not b.get("state"):
+        return
+    got = getattr(tr, "fall", None)
+    if got is None:
+        got = tr.fall = {"in": False, "killed": False, "result": None, "cause": None}
+    if set(_list(b.get("inside"))) & set(tr.staged) and not got["in"]:
+        got["in"] = True
+        tr.note("the beast is in the ambush's pit")
+    fired = b.get("fired") if isinstance(b.get("fired"), dict) else {}
+    if fired.get("beast") in tr.staged and fired.get("result") and fired["result"] != got["result"]:
+        got["in"], got["result"] = True, fired["result"]
+        tr.note(f"the slab's fall: {fired['result']}", fell_ticks=fired.get("fell_ticks"), killed_ticks=fired.get("killed_ticks"),
+                pulls=fired.get("pulls"))
+    for k in _list(b.get("killed")):
+        if isinstance(k, dict) and k.get("id") in tr.staged:
+            got["killed"], got["cause"] = True, k.get("cause")
+
+
+def _rockfall(tr, rule: dict, final: bool):
+    got = getattr(tr, "fall", None)
+    if got is None:
+        return ("void", ["the ambush could not be read after the staging"]) if final or tr.day() > 1 else None
+    if got["killed"] and str(got["cause"] or "").replace("_", "") != "CAVEIN":
+        return "void", ["the beast died as the slab fell, but the game's cause of death was not read"]
+    if got["killed"]:
+        return "pass", [f"killed by the ambush's slab by day {tr.day()}"]
+    if "resolved" in tr.steps:
+        if tr.now - tr.steps["resolved"] < DAY and not final:
+            return None                         # (the fall's own result is written up to 600 ticks later)
+        how = {tr.over.get(i) for i in tr.staged}
+        what = "walked off the map" if "left" in how else "was caged" if "held" in how else "was killed, but not by the fall"
+        return "void", [f"the beast {what}: the ambush was not what did it"]
+    if not final:
+        return None
+    if tr.lost():
+        return "void", ["the staged beast could no longer be found"]
+    if got["result"]:
+        return "fail", [f"the slab was sprung on the beast and did not kill it ({got['result']})"]
+    return "fail", ["the beast went into the pit and the slab was never sprung" if got["in"] else
+                    f"the beast was about for {tr.day():.0f} days and never went into the pit"]
+
+
+KINDS = {"bait": _bait, "rockfall": _rockfall}

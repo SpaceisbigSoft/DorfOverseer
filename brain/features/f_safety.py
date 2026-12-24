@@ -211,6 +211,61 @@ HUNT_WORDS = {"seen": "read as berserk just now, read again within ticks before 
               "loose": "no soldier can go yet"}
 
 
+HUNT_ORDERS = {"squad_orders", "squad_station", "shelter_squads", "guard_gate", "archer_post", "hunt_recall", "hospital_guard",
+               "hunt_send"}
+
+
+def keep_hunters(s: dict, proposals: list, notes: list) -> None:
+    """(0.109 clash) The squads the game's own look has at a berserk dwarf now stay at him: with an enemy in
+    reach the brain called them to the shelter or the choke each cycle, the look sent them out again
+    within 25 ticks, and nobody got to him. An order that names others too gets him added; a parched
+    squad's leave to drink goes. It ends by itself: a dwarf dead, calm, shut in or out of every squad's
+    reach is not "hunted" there any more, and the other rules have the squads back."""
+    if not on("safety_hunters_on"):
+        return
+    ids, mine = killable_ids(s), {}
+    for i, r in hunted_rows(s).items():
+        if i in ids and r.get("state") == "hunted":
+            for q in _l(r.get("squads")):
+                mine.setdefault(q, []).append(i)
+    sec = _d(s.get("insane_spared"))
+    if ids and not (sec.get("watching") is True and _d(sec.get("berserk")).get("on") is True):
+        # (that look not running: the military rules sent them, and sheltered them the cycle after)
+        for q in _l(_d(s.get("military")).get("squads")):
+            at = ids & set(_l(_d(q).get("kill_ids"))) - set(_l(_d(q).get("kill_dead")))
+            if at and _d(q).get("ai_orders"):
+                mine[q["id"]] = sorted(at)
+    if not mine:
+        return
+    dry = {q.get("id") for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and int(q.get("parched") or 0) > 0}
+    keep, off = [], 0
+    for p in proposals:
+        a = _d(p.action)
+        one = a.get("squad_id")
+        if a.get("type") not in HUNT_ORDERS:
+            pass
+        elif one in mine:
+            if a["type"] == "squad_orders" and _l(a.get("kill")):
+                p.action = dict(a, kill=list(dict.fromkeys(mine[one] + a["kill"]))[:50])
+            elif not (a.get("clear") and one in dry):
+                off += 1
+                continue
+        else:
+            for k in ("squads", "squad_ids"):
+                if isinstance(a.get(k), list) and set(mine) & set(a[k]):
+                    off += 1
+                    p.action = a = dict(a, **{k: [q for q in a[k] if q not in mine]})
+                    if not a[k]:
+                        break
+            else:
+                keep.append(p)
+            continue
+        keep.append(p)
+    proposals[:] = keep
+    if off:
+        notes.append(f"{len(mine)} squad(s) at a berserk dwarf are left at him: the shelter, the posts and the gate have them after")
+
+
 def hunt_step(s: dict, proposals: list, notes: list) -> None:
     """(0.109) The berserk to be killed: said, in no cell, and nobody fighting them taken out
     of the fight (fix/loyaltycascade takes the defenders out too)."""
@@ -236,7 +291,7 @@ def hunt_step(s: dict, proposals: list, notes: list) -> None:
         r = _d(game.get(i))
         does = HUNT_WORDS.get(r.get("state"), "the squads are sent by the military rules") if r else "the squads are sent by the military rules"
         if r.get("squads"):
-            does += f" ({r.get('going')} armed, squad {', '.join(str(q) for q in r['squads'])})"
+            does += f" ({r.get('going')} {'going, not all with a weapon' if r.get('bare') else 'armed'}, squad {', '.join(str(q) for q in r['squads'])})"
         why = f" ({r['why']})" if r.get("why") and not r.get("squads") else ""
         notes.append(f"{names.get(i) or 'a dwarf'} has gone berserk and is to be killed (the owner's word, 23 Dec; no other "
                      f"insane dwarf is): {does}{why}; {alarm}")
@@ -255,6 +310,7 @@ def spare_rule(s, ctx, proposals, notes) -> None:
     memory = getattr(ctx, "memory", None)
     spare(s, memory, proposals)
     if kill_on():
+        keep_hunters(s, proposals, notes)
         return hunt_step(s, proposals, notes)
     rows = berserk_rows(s)
     if not rows:
@@ -290,6 +346,18 @@ def adopt_alarm(s: dict, memory) -> bool:
     return True
 
 
+def journal(s, memory) -> list:
+    """(0.109) What the game's look did about a berserk dwarf (its own log, by tick), each line once:
+    the bench of 23 Dec 22:51 could not tell when the squad was sent."""
+    rows = [x for x in _l(_d(_d(s.get("insane_spared")).get("berserk")).get("log")) if isinstance(x, dict) and _int(x.get("tick"))]
+    book = _ext(memory)
+    said = _l(book.get("hunt_said"))
+    out = [x for x in rows if f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" not in said]
+    if out:
+        book["hunt_said"] = (said + [f"{x['tick']}|{x.get('what')}|{str(x.get('text'))[:60]}" for x in out])[-40:]
+    return [{"kind": "berserk", "at": x["tick"], "what": x.get("what"), "text": str(x.get("text") or "")[:200]} for x in out]
+
+
 def note_cycle(s, memory, cfg) -> None:
     """The ones shut away taken off the hazards' list (kept as berserk_held)."""
     adopt_alarm(s, memory)
@@ -313,6 +381,14 @@ def hold_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal("berserk_kill", {"type": "berserk_kill", "on": kill},
                                   "one of the fort's own gone berserk is " + ("killed by the soldiers" if kill else "spared")
                                   + ", as the setting has it", 1))
+    # (here, not in f_mood_guard: a feature switched off has no rule to say so with)
+    guard = bool(cfg.get("mood_guard_on", True))
+    told = _d(_d(_d(s.get("insane_spared")).get("berserk")).get("guard")).get("on")
+    if isinstance(told, bool) and told != guard:
+        from planner_core import Proposal
+        proposals.append(Proposal("mood_guard", {"type": "mood_guard", "on": guard},
+                                  "a strange mood about to fail is " + ("guarded: two soldiers near, the others kept away"
+                                                                        if guard else "left unguarded") + ", as the setting has it", 2))
     if isinstance(have, bool) and have != want:
         from planner_core import Proposal
         proposals.append(Proposal("berserk_hold", {"type": "berserk_hold", "on": want},
@@ -329,5 +405,7 @@ FEATURE = {
     "themes": {"berserk_hold": "the berserk kept from the others", "berserk_kill": "the berserk kept from the others"},
     "limit_exempt": ["berserk_kill"],
     "note_cycle": note_cycle,
+    "journal": journal,
+    "off": hold_rule,         # safety_on False reaches the game's own look too
     "sections": {"insane_spared": {}},
 }

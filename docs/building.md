@@ -522,6 +522,8 @@ with the cavern switch's leave (Never / Always / AI decides: for magma, only
 when no other way to magma is left). The moat keeps to a near river (its
 feed is 40 tiles at most); magma deeper than a stair reaches (60 levels) is
 left out, and a refused magma workshop is tried again a season on.
+- `mist_on` = false: river water let fall beside a hall, for the dwarves who pass
+  (0.109; docs/study-water.md).
 - `water_far_reach` = -1: a far source this many tiles off at most (-1:
   the map's width; 0: far sources off).
 - `water_job_max` = 600: tiles a far work digs and builds in all at most
@@ -548,6 +550,45 @@ own rule of thumb: a cow about 38, a horse 33, a llama 16, a sheep or goat 6.
   straight away.
 - Nowhere: Needs you, with the reason. The Rules tab's "Put grazing animals
   in a pasture" switch turns all of this off.
+
+## The trade depot inside (0.109)
+
+Most forts move their depot behind a gate (`brain/planner_depot.py`,
+`lua/ai-feat-depot.lua`; switch `depot_on`, place `depot_where` auto, inside or
+outside). The first depot still goes up outside in the first summer. From 20
+dwarves, in quiet times, one step a call:
+
+1. **Road and hall.** The deep depot's search (`ai-builder-deepdepot`): a
+   3-wide way to the map's edge, ramps down 1-3 levels, a 9x9 hall; and rock
+   for a passage from the hall to the fort, or no road is dug.
+2. **Gate.** A raising bridge 3 wide across the road before the hall, its lever
+   where the dwarves are, linked. Lowered, wagons roll over it.
+3. **Raised once**, with nobody in the hall, no caravan and no danger near. Not
+   seen to rise: nothing more is dug.
+4. **Passage and door**, behind the raised bridge: dug from the fort to one tile
+   short of the hall, a door in it, and only then that last tile. The passage
+   never touches the road before the gate.
+5. **Scan.** The gates must list the road as an entrance that this bridge
+   closes; only then is it lowered. From here every gate, siege, alarm and
+   werebeast rule works it as any entrance, and it is the fort's second way to
+   the surface (that rule waits while it is dug, 84 days at most).
+6. **The depot outside goes** once the wagons are proven (the game's
+   `accessible`; a wagon that unloaded with the way still clear; or our wagon
+   check clear for a year, 28 days where the game's flag can't be read) and no
+   caravan is about. With several depots outside none is taken down.
+
+A guard looks every 100 ticks, with or without the brain: when the bridge, its
+lever or the link is lost, or the gates don't know the bridge yet, the passage's
+door is locked at once.
+
+In an alarm the bridge goes up when any gate would. Merchants in the hall wait
+it out there; those outside go home. A caravan's wagon on the bridge holds the
+raise for a look, but not with an enemy within 60 tiles. Traps go in the passage
+only. If the bridge is lost the passage's door is the gate until it is rebuilt.
+
+It stays outside for an open merchant fort (Trade and Outsiders 60+,
+Fortification and Caution under 40) and a hidden hold, unless the charter's
+danger is `hides` or `holds`.
 
 ## Not yet
 

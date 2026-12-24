@@ -860,6 +860,27 @@ function save_near(job, now_tick)
     return r
 end
 
+-- (0.109 pauses) A survey is ~22 s of work, and each call stood the game still for its
+-- whole slice (335 ms median, 782 calls in the bench of 23 Dec). Where ai-slices is there
+-- the blocks are read between the calls too, a little of each frame, and a call works
+-- HUNT_MS at most. The place is kept in the job, so a hunt given up loses nothing.
+SCAN_HUNT_ON = true
+SCAN_HUNT_STEP = 0.002
+function survey_slice(job, now_tick, seconds)
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not SCAN_HUNT_ON or not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' or not S.HUNT_ON then
+        return survey_step(job, seconds)
+    end
+    local st, whole = S.hunt('water_scan', {key = tostring(job), now = now_tick, fn = function(breath)
+        while JOB == job do
+            if survey_step(job, SCAN_HUNT_STEP) then return true end
+            breath(true)
+        end
+        return false
+    end})
+    return st == 'done' and whole == true
+end
+
 function scan_step(now_tick, seconds)
     if JOB and JOB.fort ~= fort_id() then JOB = nil end
     if JOB and (not JOB.phase or not JOB.fkinds) then JOB = nil end   -- (0.105.38) a half-done survey of an older kind
@@ -870,7 +891,7 @@ function scan_step(now_tick, seconds)
         JOB.started = now_tick
         JOB.fort = fort_id()
     end
-    if not survey_step(JOB, seconds or SLICE_SECONDS) then
+    if not survey_slice(JOB, now_tick, seconds or SLICE_SECONDS) then
         -- (0.105.38 review) the near box done: its result saved at once (the
         -- whole-map list of the survey before kept, `waters_pending` until
         -- the whole map is done)

@@ -6,7 +6,7 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-threats-actions is a part of ai-threats; run ai-threats') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-actions'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-threats-actions'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, now_tick, name_of, save_state, unkey, is, citizens, fire_points, each_job, changed, okey, watcher_held, lure_open_ids = PART_LOCALS.U, PART_LOCALS.report_citizens, PART_LOCALS.now_tick, PART_LOCALS.name_of, PART_LOCALS.save_state, PART_LOCALS.unkey, PART_LOCALS.is, PART_LOCALS.citizens, PART_LOCALS.fire_points, PART_LOCALS.each_job, PART_LOCALS.changed, PART_LOCALS.okey, PART_LOCALS.watcher_held, PART_LOCALS.lure_open_ids   -- (r8) the hub's and earlier parts' locals
 
@@ -516,7 +516,7 @@ end
 -- a cursed dwarf placed CELL_MOVE_TICKS ago and still outside, or any once
 -- the brain says the change is close (move_in). Never one in beast form, in
 -- a fight, caged or chained; never with anyone else in the cell. Their job is
--- dropped first (DF's removeWorker) so they don't walk off to it.
+-- dropped first (ai-util drop_job) so they don't walk off to it.
 -- Returns true when moved, or nil and why not.
 -- (R30b) DFHack's units.teleport sets the
 -- position and leaves the unit's path (unit.path) as it was: DF walks the unit
@@ -541,7 +541,7 @@ local function move_in(u, z, uid)
     if other_in_zone(z, uid) then return nil, 'someone else in the cell' end
     local p = cell_spot(z)
     if not p then return nil, 'no floor in the cell to stand on' end
-    pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+    pcall(function() U.drop_job(u, true) end)
     local ok, done = pcall(dfhack.units.teleport, u, p)
     if not ok or done == false then return nil, 'the move was refused: ' .. tostring(done):sub(1, 60) end
     drop_path(u)

@@ -317,7 +317,8 @@ def surplus(s: dict, cfg: dict, memory=None) -> dict:
     duty, spare = _count(gear, "on_duty"), _d(gear.get("spare"))
     if duty is not None:                             # every soldier, those off duty too: none's helm is sold
         duty = max(duty, _count(_d(s.get("military")), "soldiers") or 0)
-    if conf(cfg, "trade_sell_armor") and duty is not None:
+    import customs
+    if conf(cfg, "trade_sell_armor") and duty is not None and customs.TABOO != customs.TABOO_ARMS:   # (dev109)
         for kind, held, sp, most in (("helms", "helmed", "helms", 40), ("armor", "armored", "body", 20),
                                      ("shields", "shielded", "shields", 20)):
             have, n = _count(gear, held), _count(spare, sp)

@@ -520,6 +520,8 @@ def ladder_score(action: dict, s: dict, traits: dict, cfg: dict, memory=None) ->
         import season
         if season.raised(memory, abs_tick(s)) == kind:
             score += season.RAISE_BONUS
+        import ruler_charter
+        score += ruler_charter.order_bonus(memory, kind)          # (dev109) the ruler's order of halls
     return round(score, 2)
 
 

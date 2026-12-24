@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-sites'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-sites'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local info, has, add, overlaps, ez = info, has, add, overlaps, ez
 
@@ -374,7 +374,7 @@ function room_tiles(z, data)
     end
     if type(data) ~= 'table' or type(data.list) ~= 'table' then return out end
     local shop_keys = {}
-    for _, key in pairs(layouts.WORKSHOPS or {}) do shop_keys[key] = true end
+    for _, key in pairs(layouts.LEVEL_SHOPS or layouts.WORKSHOPS or {}) do shop_keys[key] = true end
     local function rect(ax, ay, x, y, w, h)
         for dx = 0, w - 1 do
             for dy = 0, h - 1 do add(out, ax + x + dx, ay + y + dy) end
@@ -971,6 +971,10 @@ function survey()
     OFFSET = elevation_offset()
     local out = {ok = true, elevation_offset = OFFSET}
     local ok, stairs, why = pcall(find_stairs, 3)
+    if ok and not stairs then             -- (0.109) dug far from the wagon the dwarves are still at
+        local okk, ks = pcall(known_stairs)
+        if okk and ks then stairs, why = ks, nil end
+    end
     if not ok then
         out.stairs_error, stairs = tostring(stairs), nil
     elseif not stairs then

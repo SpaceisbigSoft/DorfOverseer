@@ -4,6 +4,7 @@ script of what happens to each staged danger ("pass", "fail" or "void")."""
 
 from __future__ import annotations
 
+import scenario_firsts
 from scenario_defs import DAY, SCENARIOS, YEAR
 
 TICKS_PER_S = 100            # DF's usual cap
@@ -24,6 +25,10 @@ class FakeSlot:
                   "second": True}
         if name == "thirst":
             self.s.update(drink_low=1, drink_back=15)
+        ruler = SCENARIOS[name].get("ruler") or {}       # (0.109)
+        self.s.update(mode=ruler.get("ruler_mode"), opened=1, sent=4, result="part", dig_with=30.0, hangs=2, stall=9.0, tokens=0)
+        if name == "ruler_live":
+            self.s["tokens"] = 9000
         if name in ("ambush", "beast_gate"):
             self.s["alarm"] = 0.1
         self.s.update(room=3, lured=2)       # (0.109) the day the bait room is ready, and the days until the beast is caught
@@ -31,15 +36,21 @@ class FakeSlot:
             self.s.update({"smoke": {"errors": 2}, "calm": {"alarm_alone": 3}, "mood": {"mood_mad": True},
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
-                           "beast_gate": {"gone": 99}, "beast_bait": {"lured": None},
+                           "beast_gate": {"gone": 99}, "beast_bait": {"lured": None}, "beast_ambush": {"lured": None},
                            "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
-                           "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99}}
+                           "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99},
+                           "ruler_off": {"opened": 1, "sent": 1, "acts": True}, "ruler_scripted": {"sent": 0},
+                           "ruler_hang": {"stall": 180.0}, "ruler_live": {"result": "missed"}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
             self.s.update({"smoke": {"cycles": False}, "calm": {"own_danger": 3}, "stranded": {"shut": None},
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
-                           "caravan": {"comes": None}, "two": {"second": False}, "beast_bait": {"room": None}}.get(
+                           "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
+                           "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
+                           "beast_bait": {"room": None}, "beast_ambush": {"room": None}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
+        if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
+            self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
         self.s.update(script or {})
         self.t = 0.0                      # real seconds
         self.zero = 250 * YEAR + 1000     # the game's date at t = 0
@@ -102,6 +113,30 @@ class FakeSlot:
             return []
         return [{"kind": "decision", "rule": "trade", "action": {"type": "trade_deal"}, "result": {"ok": True, "traded": True}}]
 
+    def ruler(self) -> dict:
+        """(0.109) What scenario_ruler.read finds in a run's logs."""
+        s = self.s
+        on = s["mode"] != "off" or s.get("acts")
+        rows = [{"id": 1, "row": "hall:temple", "name": "Bell Hall", "from": 0, "to": 1, "got": 1, "result": s["result"], "why": "", "did": s["sent"]}]
+        return {"modes": [s["mode"]], "cycles": 400, "waiting": None, "now": None, "founded": ["script"], "councils": 2,
+                "opened": [{"id": 1, "row": "hall:temple", "name": "Bell Hall"}] if on and s["opened"] else [],
+                "closed": rows if on and s["opened"] and s["result"] else [],
+                "answers": 2 if s["tokens"] else 0, "tokens": s["tokens"], "tokens_by": {"council": s["tokens"]} if s["tokens"] else {},
+                "tokens_unread": 0, "hangs": s["hangs"], "no_answer": {"timeout": s["hangs"]} if self.kind == "hang" and s["hangs"] else {},
+                "steps": {"sent": {"start_project": s["sent"]} if on and s["sent"] else {}, "refused": {}, "refused_n": 0,
+                          "ruler_finished": 1 if on else 0, "fort_finished": 5},
+                "dig": {"with": s["dig_with"] if on else None, "without": 32.0, "days_with": 40.0 if on else 0.0, "days_without": 90.0,
+                        "all": 31.0, "ruler": 8.0 if on else None, "ruler_days": 40.0 if on else 0.0},
+                "times": {"call": {"cycles": 20, "held_ms": 6.0, "held_ms_max": 12.0, "gap_s": 9.0, "gap_s_max": s["stall"]},
+                          "none": {"cycles": 60, "held_ms": 5.0, "held_ms_max": 11.0, "gap_s": 8.5, "gap_s_max": 15.0}}}
+
+    def first(self) -> dict:
+        return scenario_firsts.fake_read(self.name, self.s["first_days"] is not None and self.past_start(self.s["first_days"]),
+                                         self.s["first_void"], (self.stage_at or self.zero) + 1, self.abs())
+
+    def first_bundle(self) -> dict:
+        return {"field": "(a dry run)"}
+
     def report(self) -> dict:
         return self._report(self.t * TICKS_PER_S / DAY)
 
@@ -135,7 +170,7 @@ class FakeSlot:
             self.second_at, self.enemies = self.abs(), [900 + i for i in range(q["args"]["count"])]
             return {"ok": True, "units": self.enemies, "name": "the second"}
         self.stage_at = self.abs()
-        if op in ("thirst", "caravan"):
+        if op in ("thirst", "caravan", "goods"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
         citizen = op in ("were_attach", "strand", "mood", "berserk")
@@ -150,7 +185,7 @@ class FakeSlot:
         if self.past("blind"):
             raise RuntimeError("no answer")
         t, dead = self.abs(), self.dead()
-        if self.kind == "grow" and self.stage_at is None:
+        if (self.kind in ("grow", "ruler", "hang") or self.kind == "first" and not SCENARIOS[self.name]["stage"]) and self.stage_at is None:
             self.stage_at = t                         # (nothing is staged: its days are counted from the first look)
         phase = int((t - self.zero) / MOON_TICKS + 15) % 28
         over = self.kind == "threat" and self.past("gone")
@@ -173,6 +208,10 @@ class FakeSlot:
         if self.kind == "bait":
             for r in rows:
                 r.update(held=lured)
+        fell = self.kind == "rockfall" and self.past("lured")
+        if fell:
+            for r in rows:
+                r.update(dead=True)
         since = -1.0 if self.second_at is None else (t - self.second_at) / DAY       # the second danger's days
         foe_gone = since >= self.s["gone"]
         rows += [{"id": i, "found": True, "dead": foe_gone, "active": True, "hidden": False, "danger": True, "citizen": False,
@@ -191,7 +230,9 @@ class FakeSlot:
         here = self.kind == "caravan" and self.past("comes") and not self.past("leaves")
         own = self.s["own_danger"] is not None and self.past_start(self.s["own_danger"])
         curse = self.staged if self.kind == "were" else []
-        return {"ok": True, "year": t // YEAR, "tick": t % YEAR, "halted": False, "phase": phase, "alarm": alarm,
+        named = self.kind == "first" and self.s["first_days"] is not None and self.past_start(self.s["first_days"])
+        return {"names": {"zones": {"30": "Copperwake"}, "squads": {"7": "Ash and Iron"}} if named else {"zones": [], "squads": []},
+                "ok": True, "year": t // YEAR, "tick": t % YEAR, "halted": False, "phase": phase, "alarm": alarm,
                 "artifacts": 4 + int(mood_over and not self.s.get("mood_mad")), "citizens": living,
                 "soldiers": list(range(35, 41)), "outside": out_now, "beyond": [], "cursed": curse,
                 "changed": self.staged if turned else [], "staged": rows,
@@ -204,6 +245,9 @@ class FakeSlot:
                 "bait": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
                          "stage": "traps", "bait": True, "traps": {"planned": 4, "loaded": 4 - lured}, "inside": [],
                          "caught": [{"id": i} for i in self.staged] if lured else []},
+                "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
+                           "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
+                           "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 
     def past_start(self, days: float) -> bool:

@@ -8,7 +8,7 @@
 -- and the names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-layouts-kinds is a part of ai-layouts; run ai-layouts') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-kinds'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-layouts-kinds'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local clamp, new_layout, dig_rect, dig_rect_except, mark, corners_of, add, rot_rect, virtual_slot, hall_open, own_pillar, hall_statues, hall_close, finish = PART_LOCALS.clamp, PART_LOCALS.new_layout, PART_LOCALS.dig_rect, PART_LOCALS.dig_rect_except, PART_LOCALS.mark, PART_LOCALS.corners_of, PART_LOCALS.add, PART_LOCALS.rot_rect, PART_LOCALS.virtual_slot, PART_LOCALS.hall_open, PART_LOCALS.own_pillar, PART_LOCALS.hall_statues, PART_LOCALS.hall_close, PART_LOCALS.finish   -- (r9) the hub's and earlier parts' locals
 
@@ -244,6 +244,21 @@ function bedrooms(p)
     local rooms = clamp(p.rooms, 1, 32)
     local size = clamp(p.room_size, 2, 4)
     local L = new_layout('bedrooms', p)
+    -- (dev109) a ruler's charter: the rooms in clusters (ai-layouts-rooms); nil: the usual rows
+    local placed = L.style.rooms and cluster_rooms(L, hub, rooms, size) or nil
+    if placed then
+        for _, r in ipairs(placed.rooms) do
+            add(L, 'build', r.door.x, r.door.y, 'd', 'Door')
+            add(L, 'build', r.bed[1], r.bed[2], 'b', 'Bed')
+            if size >= 3 then
+                add(L, 'build', r.cabinet[1], r.cabinet[2], 'f', 'Cabinet')
+                add(L, 'build', r.box[1], r.box[2], 'h', 'Box')
+            end
+            add(L, 'zone', r.x, r.y, ('b(%dx%d)'):format(size, size))
+        end
+        L.summary.rooms, L.summary.room_size, L.summary.beds = rooms, size, rooms
+        return finish(L)
+    end
     local slots = rooms_for(L, rooms, size)
     for _, s in ipairs(slots) do
         local far_y, _, step = corners(s)
@@ -409,7 +424,7 @@ WORKSHOP_ROOMS_MAX = 12
 function workshops(p)
     local shops = {}
     for _, name in ipairs(type(p.shops) == 'table' and p.shops or {}) do
-        if WORKSHOPS[name] and #shops < WORKSHOP_ROOMS_MAX then table.insert(shops, name) end
+        if LEVEL_SHOPS[name] and #shops < WORKSHOP_ROOMS_MAX then table.insert(shops, name) end
     end
     if #shops == 0 then return nil, 'no valid workshop types' end
     local L = new_layout('workshops', p)
@@ -424,11 +439,22 @@ function workshops(p)
     -- (0.105.54, layout A) square rooms opening 3 wide onto the corridor; a
     -- hall style rounds their corners only on a big level (BIG_LEVEL_ROOMS)
     local n = #shops + (ore and 1 or 0) + spare
-    local slots = rooms_for(L, n, 5, L.style.hall ~= 'plain' and n >= BIG_LEVEL_ROOMS)
+    -- (dev109) a ruler's charter: the workshops in clusters, the pile and the free rooms square beside them
+    -- (inbox2) not with a siege workshop: 5x5, it would touch its neighbours on a work hall's open floor
+    local big = false
+    for _, name in ipairs(shops) do big = big or name == 'Siege' end
+    local placed = L.style.rooms and not big and cluster_rooms(L, hub, #shops, 5, true, n - #shops) or nil
+    local slots = {}
+    if placed then
+        for _, c in ipairs(placed.shops) do table.insert(slots, {x = c.x - 2, y = c.y - 2}) end
+        for _, s in ipairs(placed.plain) do table.insert(slots, s) end
+    else
+        slots = rooms_for(L, n, 5, L.style.hall ~= 'plain' and n >= BIG_LEVEL_ROOMS)
+    end
     for i, s in ipairs(slots) do
         local cx, cy = s.x + 2, s.y + 2
         if shops[i] then
-            add(L, 'build', cx, cy, WORKSHOPS[shops[i]], shops[i])
+            add(L, 'build', cx, cy, LEVEL_SHOPS[shops[i]], shops[i])
             add(L, 'rooms_at', cx, cy, 'shop:' .. shops[i])
         elseif ore and i == #shops + 1 then
             add(L, 'place', s.x, s.y, ('%s(5x5)'):format(STOCKPILES.stone))
@@ -438,7 +464,8 @@ function workshops(p)
             add(L, 'rooms_at', cx, cy, planned[k] and ('free:' .. planned[k]) or 'free')
         end
     end
-    L.summary = {workshops = shops, ore_pile = ore or nil, free_rooms = spare > 0 and spare or nil}
+    L.summary = {workshops = shops, ore_pile = ore or nil, free_rooms = spare > 0 and spare or nil,
+                 rooms_plan = L.summary.rooms_plan}
     return finish(L)
 end
 

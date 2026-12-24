@@ -1,0 +1,203 @@
+"""The ruler's own building place and own action slot, the planner's side (0.109).
+
+A lease never takes one of the fort's two building places nor one of a cycle's action
+slots: with those, a push crowded survival and defence steps out (docs/ruler-catalog.md).
+So everything here comes AFTER the fort: select() looks at the lease's steps when all of the
+fort's have been through (split), lets ONE of them go beside the cycle's own limit (full),
+and the bridge keeps one building place beside the fort's (lua/ai-builder-ruler.lua).
+
+Rule names: "ruler" is a step of a lease, a stance or a decree; "ruler_step" is a step of the
+project the lease has under way (dug first, furnished, finished...), which the fort's own
+building rule asks for and which would cost the fort a slot and its "project" rule's turn.
+
+Nothing here runs while ruler_mode is "off". Never in danger; what can't be read is danger.
+"""
+
+from __future__ import annotations
+
+import json
+
+from digest import _d, _l
+
+__all__ = ["RULER_SLOT_CONFIG", "RULE", "STEP", "RULES", "MODES", "TYPES", "on", "danger", "split", "full", "took", "own_project", "side"]
+
+RULE, STEP = "ruler", "ruler_step"
+RULES = (RULE, STEP)
+MODES = ("scripted", "frozen", "live")
+# what a lease, a stance's slot or a decree may ask for: work, never a gate, a squad or an alarm
+TYPES = frozenset({"start_project", "work_order", "give_room", "engrave_memorials", "place_slabs", "polish_room",
+                   "furnish_liked", "name_hall", "name_squad", "renewal_begin"})
+# the steps of a project under way that go with it
+STEP_TYPES = frozenset({"furnish_project", "finish_project", "engrave_project", "cancel_project", "park_project",
+                        "prioritize_dig", "unmark_project_dig", "free_dig_jobs"})
+# the config defaults of this file (ruler_facts.RULER_CONFIG is the whole; f_ruler merges it)
+RULER_SLOT_CONFIG = {
+    "ruler_mode": "off",             # off | scripted | frozen | live
+    "ruler_place_on": True,          # one building place beside the fort's
+    "ruler_slot_on": True,           # one action slot beside the cycle's
+    "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
+}
+RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
+LIMIT_WORDS = "action limit for this cycle reached"
+
+
+def on(cfg) -> bool:
+    return _d(cfg).get("ruler_mode") in MODES
+
+
+def _on(cfg, key: str) -> bool:
+    return on(cfg) and _d(cfg).get(key, True) is True
+
+
+def side(memory) -> dict:
+    """The slot's own small book, memory.ext["ruler_slot"]: {"rest", "starts", "low", "haul"}."""
+    if not isinstance(getattr(memory, "ext", None), dict):
+        memory.ext = {}
+    b = memory.ext.get("ruler_slot")
+    if not isinstance(b, dict):
+        b = memory.ext["ruler_slot"] = {}
+    return b
+
+
+def danger(state, memory=None) -> str:
+    """Why the ruler rests now ("" in a calm fort). The same strict reading as the game's fast speed:
+    a threat about, the alarm, a siege, the gates shut, or a section that could not be read."""
+    try:
+        import game_speed
+        from digest import normalize
+        s = normalize(state)
+        why = game_speed.danger(s, memory)
+        if why:
+            return why
+        if _d(getattr(memory, "crisis", None)).get("why"):
+            return "the fort is in crisis"
+        from planner_recovery import in_recovery
+        if in_recovery(memory):
+            return "the fort is recovering from a collapse"
+        return ""
+    except Exception as e:  # noqa: BLE001  (not judged is not calm)
+        return f"the danger could not be judged ({type(e).__name__})"
+
+
+def own_project(state) -> dict | None:
+    """The report's unfinished project in the ruler's place."""
+    for p in _l(_d(_d(state).get("projects")).get("open")):
+        if isinstance(p, dict) and p.get("ruler") is True:
+            return p
+    return None
+
+
+def _readable(state) -> bool:
+    pr = _d(state).get("projects")
+    return (isinstance(pr, dict) and "error" not in pr and isinstance(pr.get("open"), list)
+            and "projects" not in _d(state.get("_errors")))
+
+
+def _refused(p, state, cfg, why_danger: str) -> str:
+    a = _d(p.action)
+    if a.get("type") not in TYPES or a.get("urgent") or a.get("need") or a.get("mood"):
+        return "not a step of the ruler's"
+    if not _on(cfg, "ruler_slot_on"):
+        return "the ruler's own action slot is off"
+    if why_danger:
+        return f"the ruler rests: {why_danger}"
+    if a["type"] == "start_project":
+        if a.get("ruler") is not True or not _on(cfg, "ruler_place_on"):
+            return "the ruler's own building place is off"
+        if not _readable(state):
+            return "the building projects could not be read"
+        q = own_project(state)
+        if q:
+            return f"the ruler's building place is taken (project {q.get('id')})"
+    return ""
+
+
+def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[list, list]:
+    """(the fort's proposals, the ruler's steps to look at after them). Steps that may not go are
+    said in `held`. Whatever fails here, the fort's own proposals come back whole."""
+    try:
+        mine = [p for p in proposals if p.rule == RULE]
+        fort = [p for p in proposals if p.rule != RULE]
+    except Exception:  # noqa: BLE001
+        return proposals, []
+    try:
+        if not on(cfg):
+            held += [f"{RULE}: the ruler is off" for _ in mine]
+            return fort, []
+        q = own_project(state)
+        steps = []
+        if q and q.get("id") is not None and _on(cfg, "ruler_slot_on"):
+            from planner_core import Proposal
+            for p in list(fort):
+                a = _d(p.action)
+                if a.get("type") in STEP_TYPES and a.get("project_id") == q["id"]:
+                    fort.remove(p)
+                    if a["type"] == "prioritize_dig":
+                        a = dict(a, priority=RULER_DIG_RAISED)
+                    steps.append(Proposal("ruler_step", a, p.reason, p.priority))
+        # (0.109 w3) the building steps of a great work a lease switched on (brain/ruler_works.py)
+        import ruler_works
+        works = [p for p in fort if ruler_works.mine(p, memory)] if _on(cfg, "ruler_slot_on") else []
+        why = danger(state, memory) if works or mine else ""
+        for p in works:
+            fort.remove(p)
+            if why:
+                held.append(f"{p.rule}: the ruler's work rests: {why}")
+            else:
+                p.own_slot = True
+                steps.append(p)
+        if not mine:
+            return fort, steps
+        kept = []
+        for p in mine:
+            no = _refused(p, state, cfg, why)
+            if no:
+                held.append(f"{RULE}: {no}")
+            else:
+                kept.append(p)
+        if kept and not why:
+            book = side(memory)
+            if book.pop("rest", None):               # one cycle of two at most
+                held.append(f"{RULE}: its slot rests this cycle")
+                kept = []
+        return fort, steps + kept
+    except Exception as e:  # noqa: BLE001
+        held.append(f"{RULE}: its steps wait ({type(e).__name__}: {str(e)[:80]})")
+        return fort, []
+
+
+def _twin(a: dict, b: dict) -> bool:
+    """Is b, already let go this cycle, the same work as a?"""
+    if a.get("type") != b.get("type"):
+        return False
+    if a["type"] == "start_project":
+        if a.get("kind") != b.get("kind"):
+            return False
+        return a.get("kind") != "workshops" or bool(set(_l(a.get("shops"))) & set(_l(b.get("shops"))))
+    if a["type"] == "work_order":
+        return a.get("recipe") == b.get("recipe")
+
+    def bare(x):
+        return json.dumps({k: v for k, v in x.items() if k != "ruler"}, sort_keys=True, default=str)
+    return bare(a) == bare(b)
+
+
+def full(p, allowed: list, held: list) -> str:
+    """Why the lease's step does not go this cycle ("" when it goes, beside the cycle's limit)."""
+    if p.rule == STEP:
+        return ""
+    if getattr(p, "own_slot", False):
+        return "the ruler's work has its step this cycle" if any(getattr(q, "own_slot", False) for q in allowed) else ""
+    if any(q.rule == RULE for q in allowed):
+        return "its one step this cycle is taken"
+    if any(_twin(_d(p.action), _d(q.action)) for q in allowed):
+        return "the fort does the same this cycle"
+    rule = getattr(p, "copy_of", None)
+    if rule and f"{rule}: {LIMIT_WORDS}" not in held:
+        return f"the fort's own {rule} step waits for something else than a slot"
+    return ""
+
+
+def took(p, memory) -> None:
+    if p.rule == RULE:
+        side(memory)["rest"] = True

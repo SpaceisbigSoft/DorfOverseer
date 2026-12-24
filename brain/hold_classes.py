@@ -68,10 +68,11 @@ _EXPANSION_RULES = {
     # the herd's extras
     "tame_wild", "train_hunt", "herd_breeders",
     # waterworks begun or advanced (their shut, retire and recheck still go: SAFE_FLAGS)
-    "waterworks_moat", "waterworks_magma", "waterworks_power", "waterworks_irrigation", "waterworks_pump",
+    "waterworks_moat", "waterworks_magma", "waterworks_power", "waterworks_mist", "waterworks_irrigation", "waterworks_pump",
     "waterworks_pump_labor",
     # Extreme-low Growth sends a dwarf away
     "expel",
+    "ruler",   # (0.109) a lease's, a stance's or a decree's step (brain/ruler_place.py)
 }
 
 _DEFENCE_RULES = {
@@ -145,7 +146,7 @@ _SURVIVAL_RULES = {
     "disposal_dump", "disposal_empty", "disposal_melt", "disposal_melt_order", "redig", "disposal_orders", "disposal_outside", "disposal_outside_off",
     "disposal_place_dump", "disposal_dump_near", "disposal_move_dump",
     "disposal_unforbid", "dump", "refuse", "prune", "prune_keep_parts", "depot", "traffic_audit", "traffic_paint",
-    "cavern_logging_stop",
+    "cavern_logging_stop", "ruler_step",   # (0.109) the ruler's project under way, moved on
     # trade (the wealth DF sends migrants by)
     "trade", "trade_deal", "call_trader", "open_trade", "close_trade", "unload_depot", "meeting",
 }

@@ -518,7 +518,7 @@ def _grammar_keys(memory, action: dict, traits: dict, cfg: dict) -> dict:
         pattern = _peek(memory).get("pattern")
         seed = culture.get("seed")
         g = floor_grammar.grammar(
-            traits, style, cfg,
+            design.spaced(traits, culture), style, cfg,      # (dev109) the ruler's charter
             pattern=pattern if isinstance(pattern, str) else "grid",
             quirks=frozenset(r for r in QUIRK_RULES if has_rule(culture, r)),
             customs=frozenset(customs.active(traits)),

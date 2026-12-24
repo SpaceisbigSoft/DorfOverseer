@@ -155,7 +155,9 @@ def _profile_from(traits: dict, history: dict | None = None) -> dict:
     h = history or new_history()
     t = effective_traits(traits, h)
     profile = {c["key"]: c["value"] for c in choose_all(traits, h).values()}
-    profile["spacing"] = _clamp(t.get("spacing", 0), -200, 200)      # a direct effect, not a choice
+    import design
+    own = (traits or {}).get("spacing", 0) or 0                      # (dev109) + the ruler's charter
+    profile["spacing"] = _clamp(t.get("spacing", 0) + design.spacing(own, h) - own, -200, 200)   # a direct effect, not a choice
     profile["memorials"] = [b for b in h.get("beasts_slain", []) if b not in h.get("memorials_built", [])]
     # The strategist may have set some choices itself (checked when it did).
     # Each one holds only while the sliders still give what they gave when it
@@ -163,7 +165,6 @@ def _profile_from(traits: dict, history: dict | None = None) -> dict:
     for k, ov in ai_choices(profile, h).items():
         profile[k] = ov.get("value")
     # (D0) the fort's design language, last (none at Scripts: nothing changes)
-    import design
     design.apply(profile, h, traits)
     return profile
 
@@ -370,7 +371,7 @@ def layout_style(profile: dict, kind: str | None = None) -> dict:
         import design
         extra = design.style_fields(profile, kind)
         if extra.get("grand"):
-            out["statues"] = min(4, int(out["statues"] or 0) + 1)
+            out["statues"] = min(profile["design"].get("statues_max", 4), int(out["statues"] or 0) + 1)
             out["smooth"] = min(3, int(out["smooth"] or 0) + 1)
         out.update(extra)
     return out

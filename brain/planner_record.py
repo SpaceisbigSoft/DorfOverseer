@@ -481,7 +481,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_thirst", note_thirst, p, r, memory, now)                        # (R1 g2) the thirst remedies' answers
         _hook("note_switch", note_switch, p, r, state, memory)                      # (F2a) a Switch's flip that went
         _hook("note_caravan_try", _caravan_try, p, r, memory, now)                 # (0.105.97) a stuck caravan's step and answer
-        _hook("note_order_effect", _order_placed, p, r, memory, state, now)        # (fix148 O2) an AI order placed: judged when gone
+        _hook("note_order_effect", _order_placed, p, r, memory, state, now, cfg)        # (fix148 O2) an AI order placed: judged when gone
         from planner_water_facts import note_water_facts as _water_facts   # (fix148) local: no new global
         _hook("note_water_facts", _water_facts, p, r, state, memory, now)            # (fix148 W4/W5) no way, map facts
         import features                                             # (hooks) local, as above

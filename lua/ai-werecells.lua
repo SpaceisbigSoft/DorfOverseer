@@ -686,7 +686,147 @@ end
 -- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
 -- walled in after four). The ids put back; the brain raises them again later.
 function others_wait(n)
+    if n > 0 then pcall(miners_on) end
     return n > 0 and reqscript('ai-builder').yield_dig(2) or {}
+end
+
+-- (0.109) Two miners kept to digging while a cursed dwarf's vault is still rock. The bench,
+-- 23 Dec 22:38: twelve vaults marked at 1, everything else behind them, and not one tile dug
+-- in five days: the fort's four miners haul, smelt and smooth as all eleven do, nobody was
+-- idle, and no level had a tile dug for weeks. Then the alarm kept them from that other work, and
+-- thirty tiles of vault were dug in four days. DF's own mark "only do assigned work" does the
+-- same for two of them. On record, and taken off as soon as nothing is left to dig.
+MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
+
+local function miner_fit(u)
+    local ok, yes = pcall(function()
+        return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
+            and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
+            and not (u.health and u.health.flags.needs_healthcare)
+    end)
+    return ok and yes == true
+end
+
+-- (0.109) the mark alone changes nothing: DF works the labours out anew only when told to (as ai-feat-homes, autolabor)
+local function assigned_only(u, on)
+    u.flags4.only_do_assigned_jobs = on
+    if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+end
+
+-- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
+-- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
+-- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
+-- work (17 vaults then). Returns how many are kept to digging now.
+function miners_on(want, till)
+    local Ut = reqscript('ai-util')
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids, n, have = rec.ids or {}, 0, {}
+    want = want or MINERS_N
+    if till then
+        till = math.max(till, tonumber(rec.till) or 0)
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
+    else till = rec.till end
+    -- (0.109 clash) one drafted, hurt, cursed or no miner any more is let go here: marked, he does no other work
+    local keep, gone = {}, {}
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        if u and miner_fit(u) then
+            have[id] = true
+            table.insert(keep, id)
+            if u.flags4.only_do_assigned_jobs then n = n + 1 end
+        elseif u then table.insert(gone, u) end
+    end
+    if #keep < #ids then
+        for _, u in ipairs(gone) do assigned_only(u, false) end
+        ids = keep
+        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end
+    end
+    for _, u in ipairs(Ut.citizens(false, true)) do
+        if n >= want then break end
+        if miner_fit(u) then
+            if u.flags4.only_do_assigned_jobs then
+                if not have[u.id] then n = n + 1 end                -- (somebody's own mark: he digs already, not ours to lift)
+            else
+                if not have[u.id] then table.insert(ids, u.id) end
+                if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
+                assigned_only(u, true)
+                have[u.id], n = true, n + 1
+            end
+        end
+    end
+    return n
+end
+
+-- all: whatever a level still wants (the AI halted)
+function miners_back(all)
+    local Ut = reqscript('ai-util')
+    local rec = Ut.site_get(MINERS_KEY, {})
+    local ids = rec.ids or {}
+    if #ids == 0 then return end
+    if not all and tonumber(rec.till) and VAULT_DO.tick() < rec.till then
+        local ok, open = pcall(function()
+            for _, p in ipairs(reqscript('ai-builder').load_projects().list) do
+                if p.phase == 'dig' then return true end
+            end
+            return false
+        end)
+        if not ok or open then miners_on(0) return end          -- (a level still being dug, or it can't be told: till then; those no miners any more go now)
+    end
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        if u then assigned_only(u, false) end
+    end
+    Ut.site_put(MINERS_KEY, {ids = {}})
+end
+
+-- (0.109) The dig and wall jobs on these tiles ({'x,y,z' = n}) set to "do now" (DF's DO_ME_NOW, as
+-- DFHack's prioritize does), so they go before the hauling and smelting that keep everybody busy: a wall
+-- is any dwarf's work, which the miners kept to digging don't help. How many wait, how many are worked on.
+-- (0.109) at's numbers: the most pressing first (ai-feat-donow marks as many as there is room for, and
+-- takes the flag off those no longer among them).
+function jobs_first(at)
+    local wait, worked, rows, link = 0, 0, {}, next(at) and df.global.world.jobs.list.next or nil
+    while link do
+        local j = link.item
+        link = link.next
+        if j and (j.job_type == df.job_type.Dig or j.job_type == df.job_type.ConstructBuilding)
+                and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+            table.insert(rows, {j = j, o = at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z], n = #rows})
+            local ok, w = pcall(dfhack.job.getWorker, j)
+            if ok and w then worked = worked + 1 else wait = wait + 1 end
+        end
+    end
+    table.sort(rows, function(a, b) if a.o ~= b.o then return a.o < b.o end return a.n < b.n end)
+    local jobs = {}
+    for i, r in ipairs(rows) do jobs[i] = r.j end
+    reqscript('ai-feat-donow').want('cells', jobs, {whole = true})
+    return wait, worked
+end
+
+-- Someone cursed: the jobs of the n vaults nearest to ready done first (dug before undug, then the
+-- oldest; one undug for `late` ticks last, it may be out of reach). Not of every one begun: a few
+-- whole vaults hold, many half dug don't. {wait, worked}, or nil with nothing to hurry.
+function hurry(vaults, n, t, late)
+    local rows, at = {}, {}
+    for key, v in pairs(vaults) do
+        if v.phase == 'dig' or v.phase == 'wall' then
+            local age = t - (v.tick or t)
+            table.insert(rows, {v = v, key = key, age = age, rank = v.phase == 'wall' and 0 or age < late and 1 or 2})
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        if a.age ~= b.age then return a.age > b.age end
+        return a.key < b.key
+    end)
+    for i = 1, math.min(#rows, n) do
+        local v = rows[i].v
+        at[v.door.x .. ',' .. v.door.y .. ',' .. v.z] = i
+        at[v.x .. ',' .. v.y .. ',' .. v.z] = i
+    end
+    local wait, worked = jobs_first(at)          -- (none: those marked before come off)
+    if next(at) == nil then return nil end
+    return {wait = wait, worked = worked}
 end
 
 -- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1
@@ -789,7 +929,7 @@ local function vault_move(u, v, t)
         end
     end
     if spot then
-        pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
+        pcall(function() reqscript('ai-util').drop_job(u, true) end)
         pcall(VAULT_DO.teleport, u, spot)
         if vault_at(u, spot) then
             pcall(function() reqscript('ai-threats').drop_path(u) end)

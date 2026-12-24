@@ -890,7 +890,9 @@ function place_mood_shop(kind, dry_run)
     if out.ok and not dry_run and out.at then
         pcall(function()
             local b = dfhack.buildings.findAtTile(xyz2pos(out.at.x, out.at.y, out.at.z))
-            for _, j in ipairs(b and b.jobs or {}) do j.flags.do_now = true; out.do_now = true end
+            local jobs = {}
+            for _, j in ipairs(b and b.jobs or {}) do table.insert(jobs, j) end
+            out.do_now = #jobs > 0 and reqscript('ai-feat-donow').want('shops', jobs).first > 0 or nil
         end)
     end
     out.kind = kind
@@ -1091,7 +1093,7 @@ PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
 PARTS = {'invite'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-siege'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-siege'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local info = debug and debug.getinfo and debug.getinfo(1, 'S')

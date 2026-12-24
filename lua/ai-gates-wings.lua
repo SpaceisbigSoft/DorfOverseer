@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-wings'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance = U, key, unkey, T, TK, moves_k, moves, treetop, inside_or_courtyard, seals, WALL_GROUND, open_ground, citizen_starts, place, entrance   -- (13e) the hub's and earlier parts' locals
 
@@ -84,7 +84,8 @@ local function note_wings(e, pieces)
 end
 
 -- Zones, farm plots and depots on level z: {{x1, y1, x2, y2, kind}} with kind
--- 'zone', 'pasture', 'farm' or 'depot' (tests replace this).
+-- 'zone', 'pasture', 'farm' or 'depot' (tests replace this). (0.109) And 'road': the ground
+-- where the wagons turn into the depot's road: a wall there and no wagon reaches the depot.
 function wing_keepouts(z)
     local out = {}
     pcall(function()
@@ -98,6 +99,11 @@ function wing_keepouts(z)
                 elseif t == 'TradeDepot' then kind = 'depot' end
                 if kind then table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, kind = kind}) end
             end
+        end
+    end)
+    pcall(function()
+        for _, t in ipairs(reqscript('ai-builder').deep_depot_mouth() or {}) do
+            if t.z == z then table.insert(out, {x1 = t.x, y1 = t.y, x2 = t.x, y2 = t.y, kind = 'road'}) end
         end
     end)
     return out
@@ -150,7 +156,7 @@ function plan_wings(e)
     local keepouts = wing_keepouts(z) or {}
     local function kept_off(x, y)
         for _, r in ipairs(keepouts) do
-            local m = (r.kind == 'zone') and 0 or WING_KEEP_OFF
+            local m = (r.kind == 'zone' or r.kind == 'road') and 0 or WING_KEEP_OFF
             if x >= r.x1 - m and x <= r.x2 + m and y >= r.y1 - m and y <= r.y2 + m then return r.kind end
         end
         return nil
@@ -325,6 +331,30 @@ function rescue_stair_of(e, data)
     return (ok and type(r) == 'table') and r or nil
 end
 
+-- (secondway) Each surface entrance on the stair or tunnel of a second way in the AI dug
+-- marked e.second_way = its project's id (the scan's entrances, once a scan).
+function mark_second_ways(entrances)
+    local ok, data = pcall(function()
+        local B = reqscript('ai-builder')
+        return B.projects_read_only and B.projects_read_only() or B.load_projects()
+    end)
+    if not ok or type(data) ~= 'table' then return end
+    local at = {}
+    for _, p in ipairs(type(data.list) == 'table' and data.list or {}) do
+        if type(p) == 'table' and p.kind == 'way_in' and p.second and p.phase ~= 'cancelled' then
+            for _, c in ipairs(type(p.shaft_stairs) == 'table' and p.shaft_stairs or {}) do at[key(c.x, c.y, c.z)] = p.id end
+            for _, c in ipairs(type(p.gallery) == 'table' and p.gallery or {}) do at[key(c.x, c.y, p.z)] = p.id end
+        end
+    end
+    if next(at) == nil then return end
+    for _, e in ipairs(entrances or {}) do
+        if e.kind == 'surface' then
+            for _, k in ipairs(e.inside_list or {}) do if at[k] then e.second_way = at[k] end end
+            for k in pairs(e.outs or {}) do if at[k] then e.second_way = at[k] end end
+        end
+    end
+end
+
 function summary()
     local list = {}
     local wdata          -- (item18) the projects, read once for the rescue stairs
@@ -386,6 +416,7 @@ function summary()
                             lid = e.lid, gatehouse = e.gatehouse, gatehouse_why = e.gatehouse_why,
                             wings = e.wing_pieces and 'standing' or nil,   -- (0.105.30 seams) recorded wing walls
                             deep_road = e.deep_road,        -- (0.105.30) the depot's wagon road: a drawbridge only
+                            second_way = e.second_way,      -- (secondway) the project that dug it
                             split = e.split,                -- (0.105.32) open gates DF's walk map treats as shut
                             rescue_stair = rescue,          -- (item18) a cavern well's rescue stair: its hatch is its gate
                             outer = #outer > 0 and outer or nil})
@@ -435,6 +466,7 @@ end
 LEDGE_MAX = 120          -- tiles: a pocket this small with a citizen in it is a ledge, not the fort
 CUT_MAX_PORCH = 6000     -- tiles: an open area bigger than this is the fort itself, not a porch
 CUT_MAX_HATCHES = 12
+CUT_PASSING_MAX = 12     -- tiles: a dwarf on a porch no bigger than this is only passing
 -- (0.105.0 review) the brain's fortify_max_width: a narrower opening is
 -- walled, and the scan looks for a cut there only where the AI cut one
 FORTIFY_MAX_WIDTH = 50
@@ -718,6 +750,13 @@ function plan_cut(e, starts, fort_ready)
     edge_cache = edge_cache or {}
     if not fort_ready then starts = fort_starts(starts) end
     local p = porch_of(e, starts)
+    if p.home and p.n <= CUT_PASSING_MAX and p.tiles and second_way_on() then
+        -- (secondway) a dwarf on a porch this small is passing, he doesn't live there (D, 5 Dec:
+        -- a one-tile porch, the way's own stair, refused for the dwarf on it, and no gate ever)
+        local rest = {}
+        for _, s in ipairs(starts) do if not p.tiles[key(s.x, s.y, s.z)] then table.insert(rest, s) end end
+        if #rest > 0 then starts, p = rest, porch_walk(e, rest) end
+    end
     if p.capped then
         return nil, ('the open area behind it runs on for more than %d tiles (it is the fort, not a porch)'):format(CUT_MAX_PORCH)
     end

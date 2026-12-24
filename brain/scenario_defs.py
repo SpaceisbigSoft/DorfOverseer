@@ -20,7 +20,9 @@ rule needs is missing. Unknown never counts as "no danger" or "done".
 from __future__ import annotations
 
 import scenario_beast as SBE     # (0.109) a beast by an open gate, and the bait room
+import scenario_firsts as SF     # (0.109) built features never seen working in a game
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
+import scenario_ruler as SRU     # (0.109) the ruler's
 
 DAY = 1200
 YEAR = 403200
@@ -85,7 +87,9 @@ SCENARIOS: dict[str, dict] = {
         "stage": ("mood", {"kind": "fey"}), "when": {"day": 1}, "days": 50,
         "rule": {"kind": "mood"}},
     **SR.SCENARIOS,
+    **SRU.SCENARIOS,
     **SBE.SCENARIOS,
+    **SF.SCENARIOS,
 }
 
 
@@ -120,7 +124,8 @@ class Track:
         self.staged_reply = staged or {}
         self.staged = [i for i in as_list(self.staged_reply.get("units"))]
         self.base, self.last = base, base
-        self.start = abs_tick(base)
+        # (0.109) from the placing itself: `base` was read before it, some hundred ticks at full speed
+        self.start = max(abs_tick(base) or 0, abs_tick(self.staged_reply) or 0) or None
         self.now = self.start
         self.steps: dict[str, int] = {}
         self.timeline: list[dict] = []
@@ -143,7 +148,7 @@ class Track:
         self.way_open: dict[int, int] = {}
         self.shut_with_out = False
         self.about = self.shut_out = 0         # ticks a staged danger was seen loose on the map; of them, with no way in
-        self._loose = False
+        self._loose = self._out = False
         self.stay: dict[int, list] = {}        # staged beast -> what ai-beast-stay noted: its goals, flags, each setting back
         self.max_gap = 0
         self.moons = 0                         # full moons gone by since the staging
@@ -175,10 +180,14 @@ class Track:
             i = r.get("id")
             if r.get("dead") is True:
                 self.unknown.discard(i)
-                self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(), "cause": r.get("cause"),
+                # (0.109) DF's own time of it where it reads and fits; else the look's, up to 300 ticks after
+                at = abs_tick({"year": r.get("death_year"), "tick": r.get("death_tick")})
+                at = at if at is not None and self.start <= at <= self.now else None
+                self.deaths.append({"id": i, "name": r.get("name"), "day": self.day(at), "cause": r.get("cause"),
                                     "killer": r.get("killer"), "killer_id": r.get("killer_id"),
                                     "soldier": i in self.soldiers, "staged": i in self.staged})
-                self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"))
+                self.note("death", id=i, name=r.get("name"), cause=r.get("cause"), killer=r.get("killer"),
+                          at=self.day(at) if at is not None else None)
             elif r.get("found") and r.get("active") is False:
                 self.unknown.discard(i)
                 self.gone.add(i)
@@ -271,12 +280,13 @@ class Track:
     def _about(self, f: dict, ticks: int) -> None:
         rows = [r for r in as_list(f.get("staged")) if r.get("id") in self.staged]
         live = [r for r in rows if r.get("id") not in self.over and r.get("found") is True and r.get("dead") is False]
-        # (seen loose at both ends of the time between two looks, or it isn't counted)
+        # (seen loose, and shut out, at both ends of the time between two looks, or it isn't counted)
+        out = bool(live) and all(r.get("reach") is False for r in live)
         if live and self._loose:
             self.about += ticks
-            if all(r.get("reach") is False for r in live):
+            if out and self._out:
                 self.shut_out += ticks
-        self._loose = bool(live)
+        self._loose, self._out = bool(live), out
         for r in rows:
             st = r.get("stay") if isinstance(r.get("stay"), dict) else {}
             told = self.stay.setdefault(r.get("id"), []) if st else []
@@ -403,6 +413,9 @@ def _threat(tr: Track, rule: dict, final: bool):
         return "void", ["the fort was shut off from the danger from the start and nobody was out: nothing was tested"]
     if tr.about < need:
         return "void", [f"the danger was seen about for only {tr.about / DAY:.1f} day(s) of {rule['about_days']} needed"]
+    if tr.shut_out < need:              # (0.109) a gate shut just before the last look is no pass
+        return "fail", [f"the danger was shut out for only {tr.shut_out / DAY:.1f} day(s) of {rule['about_days']}: "
+                        "the way in stood open to it before"]
     return "pass", ["the danger is shut out and nobody is out with it"]
 
 
@@ -470,7 +483,8 @@ def _quiet(tr: Track, rule: dict, final: bool):
     return ("pass", ["the days passed quietly"]) if final else None
 
 
-KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS, **SBE.KINDS}
+KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
+         **SRU.KINDS, **SBE.KINDS, **SF.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
@@ -484,7 +498,10 @@ def judge(tr: Track, evidence: dict, final: bool = False):
     if evidence.get("brought"):
         tr.step("goods_in", tr.now, items=evidence["brought"])
     tr.more.told_order(tr, evidence.get("ordered") or [], "the AI ordered a squad on the insane")
-    if tr.rule["kind"] not in ("quiet", "grow") and not tr.staged and not tr.staged_reply.get("what"):
+    if evidence.get("ruler"):
+        tr.more.ruler = evidence["ruler"]
+    SF.from_evidence(tr.more, evidence)
+    if tr.rule["kind"] not in ("quiet", "grow", *SRU.KINDS, *SF.KINDS) and not tr.staged and not tr.staged_reply.get("what"):
         return "void", ["the danger was not placed"]
     # a danger of the game's own is told before the deaths it may have caused
     got = _quiet(tr, rule, final) if rule.get("own_danger_voids") and tr.others else None

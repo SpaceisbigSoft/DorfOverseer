@@ -31,6 +31,7 @@ OWN_MAX = 15            # an own leaning is at most this, either way
 SITE_MAX = 20           # the site's leanings on one trait, summed, at most this
 # Your targets, not character: never leaned (the planner reads them directly)
 NOT_LEANED = ("militarism", "growth")
+CHARTER_MAX = 15        # (dev109) the ruler's charter leans a trait at most this
 
 PRECIOUS = ("GOLD", "SILVER", "PLATINUM", "ALUMINUM")
 WAR_WORDS = ("war", "totalwar")   # (r2 h8) DF says "TotalWar" (diplomacy_state_type)
@@ -205,6 +206,11 @@ def extras(history: dict | None, short: bool = False) -> list:
         x = _d(x)
         if x.get("trait") and isinstance(x.get("amount"), (int, float)) and x["trait"] not in NOT_LEANED:
             out.append((f"the site: {x.get('why')}", {x["trait"]: x["amount"]}, x.get("short") or x.get("why")))
+    ruler = _d(_d(h.get("charter")).get("lean"))       # (dev109) ruler_charter: its attitude to danger
+    ruler = {k: max(-CHARTER_MAX, min(CHARTER_MAX, v)) for k, v in ruler.items()
+             if isinstance(v, (int, float)) and not isinstance(v, bool) and k in TRAIT_NAMES and k not in NOT_LEANED}
+    if ruler:
+        out.append(("its ruler's charter", ruler, "the charter"))
     push = history_pushes(h)
     if push:
         out.append(("its history", push, "history"))

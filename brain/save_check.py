@@ -15,6 +15,15 @@ a real save might end with never count). (r14 k1 fixes) A folder that holds
 DF's save files (world.dat, unit-*.dat) but no world.sav is not damaged but
 not loadable either ("has no world.sav"): skipped, never "move it".
 
+(0.109, after the blue screen of 23 Dec) A whole world.sav is not enough: the
+AI's memory and projects are in DFHack's own files beside it
+(dfhack-entity-<site>.dat, dfhack-world.dat). Written last, JSON text; with
+zeros at the end or empty, DFHack loads none of it (Persistence.cpp load_file)
+and the AI would begin again with no memory in an old fort. That night the copy
+in logs/ (memory.json) was all zeros in five of six forts. Such a save counts
+as damaged too (switch safety_save_data_on, brain/bridge_safety.py). A save
+without those files is not judged by them: it was never played with DFHack.
+
 Only the file's tail is read: the last TAIL_READ bytes, and further back in
 chunks only while they are all zeros (to say how much was lost). Results are
 kept per file size and time, so a folder is read once until DF writes it
@@ -73,9 +82,35 @@ def judge(zeros: int, size: int) -> str | None:
     return None
 
 
+def data_damage(folder: Path) -> str | None:
+    """Why DFHack's data in the save folder can't be read (one of its files
+    empty or ending in zero bytes: JSON text never does), or None."""
+    try:
+        from bridge_safety import on
+        if not on("safety_save_data_on"):
+            return None
+    except ImportError:
+        pass
+    for p in [folder / "dfhack-world.dat"] + sorted(folder.glob("dfhack-entity-*.dat")):
+        try:
+            with open(p, "rb") as f:
+                f.seek(0, 2)
+                size = f.tell()
+                if size:
+                    f.seek(-1, 2)
+                    if f.read(1) != b"\0":
+                        continue
+        except OSError:
+            continue                  # not there, or can't be read: unknown, never skipped for that
+        if not size:
+            return f"its {p.name} (the AI's memory) is empty"
+        return f"its {p.name} (the AI's memory) ends in zeros"
+    return None
+
+
 def damage(folder: Path, opener=open) -> str | None:
-    """Why the save folder `folder` can't be loaded (a torn world.sav), or
-    None when it looks whole, isn't a folder, or can't be read (unknown:
+    """Why the save folder `folder` can't be loaded (a torn world.sav, or
+    DFHack's data in it torn), or None when it looks whole, isn't a folder, or can't be read (unknown:
     never skipped for that). Never raises."""
     try:
         folder = Path(folder)
@@ -92,13 +127,13 @@ def damage(folder: Path, opener=open) -> str | None:
         key = (st.st_size, st.st_mtime_ns)
         hit = _CACHE.get(str(sav))
         if hit and hit[0] == key:
-            return hit[1]
+            return hit[1] or data_damage(folder)
         if st.st_size == 0:
             why = "its world.sav is empty"
         else:
             why = judge(*zero_tail(sav, opener))
         _CACHE[str(sav)] = (key, why)
-        return why
+        return why or data_damage(folder)       # (its own files: never from the cache)
     except (OSError, ValueError):
         return None
 

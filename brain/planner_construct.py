@@ -152,7 +152,7 @@ def planned_constructions(s: dict) -> int:
 
 def hall_kind(s: dict, traits: dict, cfg: dict) -> str | None:
     """field_hall (the Garden fort) or market_hall (the Merchant city), or None."""
-    if masterplan.underground_only(traits) or customs.has(traits, "hidden_hold"):
+    if masterplan.underground_only(traits) or customs.keeps_under(traits):
         return None
     surface, trade = traits.get("surface", 0) or 0, traits.get("trade", 0) or 0
     depot = bool(_d(_d(s.get("buildings")).get("other")).get("TradeDepot"))

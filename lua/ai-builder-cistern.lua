@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -98,10 +98,12 @@ end
 -- river or brook, could push up the cistern's stair and the well's hole.
 -- The connected water on its level (up to `cap` tiles) is checked for water
 -- right above it and for river tiles. Returns ok, why.
-function water_body_safe(x, y, z, cap)
+-- pause (optional): called every 32 tiles; a search spread over frames rests there.
+function water_body_safe(x, y, z, cap, pause)
     cap = cap or 3000
     local seen, queue, head = {[x .. ',' .. y] = true}, {{x, y}}, 1
     while head <= #queue do
+        if pause and head % 32 == 0 then pause(true) end
         local c = queue[head]
         head = head + 1
         local here = tile_info(c[1], c[2], z)
@@ -133,7 +135,7 @@ end
 -- The tunnel: from the cistern's wall outwards through solid rock (each
 -- tile's 8 neighbours rock, the cistern, the tunnel or, for the plug, the
 -- water) to a tile beside still water. {path = {{x, y}...}, water = {x, y}}.
-local function tunnel_to_water(c, z, maxlen)
+local function tunnel_to_water(c, z, maxlen, pause)
     maxlen = maxlen or CISTERN_MAX_TUNNEL         -- (0.105.3) the brain's cistern_tunnel_max
     local function in_room(x, y) return x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 end
     local starts = {}
@@ -150,6 +152,7 @@ local function tunnel_to_water(c, z, maxlen)
         table.insert(queue, {p[1], p[2], 1})
     end
     while head <= #queue do
+        if pause and head % 16 == 0 then pause(true) end
         local x, y, n = table.unpack(queue[head])
         head = head + 1
         local t = tile_info(x, y, z)
@@ -293,10 +296,10 @@ end
 -- shaft way: every tile but the plug held down by a wall or floor over it).
 -- A river 90-170 tiles off would make the plain search walk a disc of rock
 -- that wide (tens of seconds on DF's main thread); this one looks at
--- CISTERN_SEARCH_MAX tiles at most and stops at the deadline. Its `water`
+-- CISTERN_SEARCH_MAX tiles at most and stops when late(). Its `water`
 -- is a river's or still water's (source_water(t, true)). nil when none.
 CISTERN_SEARCH_MAX = 6000
-local function tunnel_to_goal(c, z, maxlen, goal, deadline, need_cap)
+local function tunnel_to_goal(c, z, maxlen, goal, late, need_cap)
     local function in_room(x, y) return x >= c.x1 and x <= c.x2 and y >= c.y1 and y <= c.y2 end
     local function h(x, y) return math.abs(x - goal.x) + math.abs(y - goal.y) end
     local heap = {}
@@ -337,7 +340,7 @@ local function tunnel_to_goal(c, z, maxlen, goal, deadline, need_cap)
     end
     while #heap > 0 do
         looked = looked + 1
-        if looked > CISTERN_SEARCH_MAX or (deadline and looked % 32 == 0 and os.clock() > deadline) then return nil end
+        if looked > CISTERN_SEARCH_MAX or (late and looked % 32 == 0 and late(true)) then return nil end
         local e = pop()
         local x, y, n = e.x, e.y, e.n
         local t = tile_info(x, y, z)
@@ -426,8 +429,8 @@ local function source_cost(w, extent, prefs)
 end
 
 -- The shaft way in, from one of the room's four outer corners. (13c) Also
--- whether the deadline cut it short.
-local function shaft_to_water(c, z, water_z, deadline, maxlen, river)
+-- whether the deadline cut it short (late()). pause: plan_cistern's.
+local function shaft_to_water(c, z, water_z, late, maxlen, river, pause)
     local corners = {{c.x1 - 1, c.y1 - 1, c.x1, c.y1}, {c.x2 + 1, c.y1 - 1, c.x2, c.y1},
                      {c.x1 - 1, c.y2 + 1, c.x1, c.y2}, {c.x2 + 1, c.y2 + 1, c.x2, c.y2}}
     local found, cut = {}, false
@@ -436,11 +439,11 @@ local function shaft_to_water(c, z, water_z, deadline, maxlen, river)
         local function is_corner(nx, ny) return nx == rx and ny == ry end
         if solid_rock(tile_info(bx, by, z)) and ring_solid(bx, by, z, is_corner) then
             for rise = 1, CISTERN_MAX_RISE do
-                if deadline and os.clock() > deadline then cut = true break end
+                if late() then cut = true break end
                 local zs = z + rise
                 if not solid_rock(tile_info(bx, by, zs)) or not ring_solid(bx, by, zs) then break end
                 if water_z[zs] and capped(tile_info(bx, by, zs + 1)) then
-                    local tun = tunnel_to_water({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, maxlen)
+                    local tun = tunnel_to_water({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, maxlen, pause)
                     if tun and tunnel_closed(tun.path, zs) then
                         table.insert(found, {tun = tun, zs = zs, shaft = {x = bx, y = by}, corner = {x = rx, y = ry},
                                              rise = rise})
@@ -450,8 +453,8 @@ local function shaft_to_water(c, z, water_z, deadline, maxlen, river)
                 -- (its own reach), through the diagonal step at the shaft's foot
                 local rg = river and river.goals[zs]
                 if rg and capped(tile_info(bx, by, zs + 1)) then
-                    local tun = tunnel_to_goal({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, river.len, rg, deadline, true)
-                    if deadline and os.clock() > deadline then cut = true end
+                    local tun = tunnel_to_goal({x1 = bx, y1 = by, x2 = bx, y2 = by}, zs, river.len, rg, late, true)
+                    if late() then cut = true end
                     if tun and tunnel_closed(tun.path, zs) then
                         local wt = tile_info(tun.water.x, tun.water.y, zs)
                         table.insert(found, {tun = tun, zs = zs, shaft = {x = bx, y = by}, corner = {x = rx, y = ry},
@@ -562,6 +565,8 @@ end
 -- cut short leaves there each level's sites and the next one to look at, so the
 -- next call goes on from it (a site cut off part way is looked at again, once);
 -- opts.seconds: this call's time. Without them, as before.
+-- (0.109 pauses) opts.breath: a search spread over the frames (ai-slices hunt): it
+-- rests there and has no deadline, so its answer is the one of a search never cut.
 function plan_cistern(first, last, opts)
     opts = type(opts) == 'table' and opts or {}
     local maxlen = math.tointeger(tonumber(opts.tunnel)) or CISTERN_MAX_TUNNEL
@@ -576,6 +581,21 @@ function plan_cistern(first, last, opts)
     if not area then return nil, 'no citizens' end
     local prefs = cistern_prefs()
     local deadline = os.clock() + (tonumber(opts.seconds) or CISTERN_SECONDS)
+    local breath, renumbered = opts.breath, false
+    local function late(long)
+        if not breath then return os.clock() > deadline end
+        if breath(long) then renumbered = true end      -- (a dig meanwhile numbers the walking areas anew)
+        return false
+    end
+    local pause = breath and late or nil
+    local function reached(x, y, z)
+        if renumbered then
+            renumbered = false
+            local a = fort_scan_area(CISTERN_RADIUS)
+            if a then area.groups = a.groups end
+        end
+        return area.groups[walk_group(x, y, z)]
+    end
     local rs = type(opts.resume) == 'table' and opts.resume or nil
     -- the box and its levels stay those of the search's first call (the dwarves move)
     if rs and rs.area then rs.area.groups = area.groups; area = rs.area elseif rs then rs.area = area end
@@ -619,6 +639,7 @@ function plan_cistern(first, last, opts)
         for zz = z, kept and z - 1 or z + CISTERN_MAX_RISE do
             local rl = river and zz > z and river.goals[zz] ~= nil
             for y = area.y1, (wet_levels == nil or wet_levels[zz]) and area.y2 or area.y1 - 1, 2 do
+                if pause then pause(true) end
                 for x = area.x1, area.x2, 2 do
                     local t = tile_info(x, y, zz)
                     local st_ = still_water(t)
@@ -646,7 +667,7 @@ function plan_cistern(first, last, opts)
             local head = kept and kept.head or 1
             while head <= #queue do
                 -- (0.105.4 review) the spread over the wider box under the plan's own deadline
-                if os.clock() > deadline then cut = true break end
+                if late() then cut = true break end
                 local q = queue[head]
                 head = head + 1
                 local d0 = dist[(q[2] - area.y1) * W_ + (q[1] - area.x1)]
@@ -662,9 +683,10 @@ function plan_cistern(first, last, opts)
             if spread_cut then kept.head = head end
             local sites = {}
             for y = math.max(area.y1, inner.y1) + 4, kept and (kept.sites or spread_cut) and -1 or math.min(area.y2, inner.y2) - 4 do
+                if pause then pause(true) end
                 for x = math.max(area.x1, inner.x1) + 4, math.min(area.x2, inner.x2) - 4 do
                     local f = tile_info(x, y, zw)
-                    if f and f.shape == 'FLOOR' and not f.outside and area.groups[walk_group(x, y, zw)] then
+                    if f and f.shape == 'FLOOR' and not f.outside and reached(x, y, zw) then
                         local d = dist[(y - area.y1) * W_ + (x - area.x1)]
                         if d then
                             if not nearest_water or d < nearest_water then nearest_water = d end
@@ -683,14 +705,14 @@ function plan_cistern(first, last, opts)
             local next_si, redo = #sites + 1, nil
             for si = first_si, #sites do
                 local site = sites[si]
-                if os.clock() > deadline then cut = true next_si = si break end
+                if late(true) then cut = true next_si = si break end
                 do
                     local x, y = site[1], site[2]
                     -- a fort floor for the well, a solid 7x7 of rock under it, and
                     -- nothing over the room the water could climb into (a floor or a wall)
                     local f = tile_info(x, y, zw)
                     if f and f.shape == 'FLOOR' and not f.outside and not f.building and not f.liquid
-                            and area.groups[walk_group(x, y, zw)] and not building_at(x, y, zw) then
+                            and reached(x, y, zw) and not building_at(x, y, zw) then
                         local ok = true
                         for dy = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
                             for dx = -CISTERN_HALF - 1, CISTERN_HALF + 1 do
@@ -707,8 +729,8 @@ function plan_cistern(first, last, opts)
                             local options = {}
                             -- level: the source on the room's level, nothing over its water
                             if water_z[z] then
-                                local tun = tunnel_to_water(c, z, maxlen)
-                                if tun and water_body_safe(tun.water.x, tun.water.y, z) then
+                                local tun = tunnel_to_water(c, z, maxlen, pause)
+                                if tun and water_body_safe(tun.water.x, tun.water.y, z, nil, pause) then
                                     table.insert(options, {tun = tun, zs = z, rise = 0})
                                 elseif tun then
                                     local _, unsafe = water_body_safe(tun.water.x, tun.water.y, z)
@@ -716,7 +738,7 @@ function plan_cistern(first, last, opts)
                                 end
                             end
                             -- shaft: the source higher up, through a diagonal
-                            local shafts, scut = shaft_to_water(c, z, water_z, deadline, maxlen, river_any and river or nil)
+                            local shafts, scut = shaft_to_water(c, z, water_z, late, maxlen, river_any and river or nil, pause)
                             if scut then cut = true redo = redo or si end
                             for _, o in ipairs(shafts) do table.insert(options, o) end
                             if #options == 0 then
@@ -788,6 +810,19 @@ function plan_cistern(first, last, opts)
         if okr and far ~= '' then why = why .. ' (' .. far .. ', not on a level 0-' .. CISTERN_MAX_RISE .. ' over a cistern under a fort floor)' end
     end
     return nil, why
+end
+
+-- (0.109 pauses) plan_cistern spread over the frames (ai-slices hunt), so the game never
+-- stands still 1-3 s for a level: the hunt's state ('looking': asked again soon), then plan,
+-- why. nil: no hunts here (or switched off), the caller searches with its deadlines as before.
+CISTERN_HUNT_ON = true
+function cistern_hunt(name, first, last, tunnel)
+    if not CISTERN_HUNT_ON then return nil end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' or not S.HUNT_ON then return nil end
+    return S.hunt(name, {key = ('%d|%d|%s|%s'):format(first, last, tostring(tunnel), tostring(CISTERN_FAR_REACH)), now = now_tick(),
+        fn = function(breath) return plan_cistern(first, last, {tunnel = tunnel, breath = breath}) end,
+        check = function(plan) return plan == nil or (cistern_plan_valid(plan)) end})
 end
 
 -- (0.105.33 L5) A spot for the floodgate's lever: a free fort floor 2 tiles

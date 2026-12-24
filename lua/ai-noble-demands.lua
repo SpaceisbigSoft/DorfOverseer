@@ -224,12 +224,12 @@ function zone_worth(z, engraved)
 end
 
 -- The smoothing and engraving jobs: {'x,y,z' = true} (ai-builder's job
--- tiles, one walk of the job list a tick, shared; swapped by the tests).
+-- tiles; 0.109: walked anew, as it reads each job and one may be freed since; swapped by the tests).
 local POLISH_JOBS = {SmoothWall = true, SmoothFloor = true, DetailWall = true, DetailFloor = true}
 function polish_jobs()
     local out = {}
     pcall(function()
-        for k, j in pairs(reqscript('ai-builder').job_tiles()) do
+        for k, j in pairs(reqscript('ai-builder').job_tiles(true)) do
             local ok, name = pcall(function() return df.job_type[j.job_type] end)
             if ok and POLISH_JOBS[name] then out[k] = true end
         end

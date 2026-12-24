@@ -85,7 +85,7 @@ def _():
     assert m.found_failure and not m.found_wide_failure
     p, notes = plan(s, m)
     p = TPL.by_rule(p, "found")
-    assert p[0].action == {"type": "found_fort", "wide": True} and "further out" in p[0].reason, p
+    assert {k: v for k, v in p[0].action.items() if k != "site"} == {"type": "found_fort", "wide": True} and "further out" in p[0].reason, p
     assert not yous(notes)
     assert overseer.short(p[0].action) == "dig the first staircase, further from the wagon"
     record([(p[0], {"ok": False, "error": "no tile within 20 of the wagon (found: an aquifer below)"})], s, m)
@@ -113,7 +113,7 @@ def _():
     assert r.ok and TB.W.get(r.x, r.y, 80).designated, dict(r)
     import bridge_behaviour as BB           # (r5 p5) the action run on a stand-in ai-builder, not its text
     got, _, _ = BB.forwarded("found_fort", {"wide": True, "dry_run": True}, "ai-builder", "found_fort")
-    assert got == [("found_fort", [True, True])], got
+    assert got == [("found_fort", [True, True, None])], got          # (0.109) the third: the site asked for
 
 
 # --- marker-only dig tiles -----------------------------------------------------------

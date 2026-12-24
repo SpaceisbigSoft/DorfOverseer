@@ -690,6 +690,63 @@ def _():
     assert not f.stay(a).ok                                       # on no kill order: refused
 
 
+@test("lua: a soldier far from the gate his squad is to hold is told with his job, path and gear; not one near it, nor in quiet")
+def _():
+    lua, env, f, sq7, count, members = lua_side()
+    lua.execute("""local env = ...
+        local sq = env.df.squad.find(7)
+        sq.orders:erase(0)
+        env.df.squad_order_defend_burrowsst = {is_instance = function(_, o) return type(o) == 'table' and rawget(o, 'guard') == true end}
+        sq.orders:insert('#', {guard = true, burrows = {3}})
+        env.reqscript('ai-military').ai_order = function() return true end
+        env.xyz2pos = env.xyz2pos or function(x, y, z) return {x = x, y = y, z = z} end
+        env.df.burrow = {find = function(id) return id == 3 and {id = 3, name = 'AI gate guard'} or nil end}
+        env.dfhack.burrows = env.dfhack.burrows or {}
+        local B = env.dfhack.burrows
+        B.listBlocks = function() return {{map_pos = {x = 96, y = 144, z = 170}}} end
+        B.isAssignedBlockTile = function(_, _, x, y) return x == 12 and y == 5 end       -- x108 y149
+        B.isAssignedTile = function(_, p) return p.x == 108 and p.y == 149 and p.z == 170 end
+        env.dfhack.maps.getWalkableGroup = function() return 5 end
+        env.df.job_type, env.df.unit_path_goal = {[9] = 'Fish'}, {[4] = 'StartFish'}
+        for i, id in ipairs(env.IDS) do
+            local u = env.UNITS[id]
+            u.x, u.y, u.z, u.name = 110, 149, 170, 'x'
+            u.job, u.path, u.uniform = {}, {goal = -1, dest = {x = -30000}}, {uniform_pickup = {}}
+        end
+        local s = env.UNITS[env.IDS[2]]
+        s.x, s.z = 159, 167
+        s.job.current_job = {job_type = 9}
+        s.path = {goal = 4, dest = {x = 170, y = 150, z = 167}}
+        s.uniform.uniform_pickup = {1, 2}""", env)
+    far = list(f.report().far.values())
+    assert len(far) == 1, [dict(r) for r in far]
+    r = far[0]
+    assert (r.id, r.squad, r.x, r.d, r.order, r.post.x) == (env.IDS[2], 7, 159, 60, "AI gate guard", 108), dict(r)
+    assert (r.job, r.goal, r.dest.x, r.way, r.held, r.pickup) == ("Fish", "StartFish", 170, True, False, 2), dict(r)
+    lua.execute("local env = ... ; env.UNITS[env.IDS[2]].path = nil", env)          # a field unread: left out, the row stands
+    assert list(f.report().far.values())[0].goal is None
+    lua.execute("local env = ... ; env.reqscript('ai-util').report_units = function() return {} end", env)
+    assert f.report().far is None                                                    # no enemy outside: nothing looked at
+
+
+@test("a soldier far from his post: one line, again when his job changes or a day later, not each cycle; off by its switch")
+def _():
+    row = {"id": 16990, "squad": 192, "name": "Sodel", "x": 159, "y": 149, "z": 167, "d": 60, "order": "AI gate guard",
+           "post": {"x": 108, "y": 149, "z": 170}, "job": "Fish", "goal": "StartFish", "way": True, "held": False, "pickup": 2}
+    m, s = Memory(), fort([squad(192)])
+
+    def say(tick, cfg=CFG, **kw):
+        s["date"]["tick"] = tick
+        s["muster"]["far"] = [dict(row, **kw)] if kw.pop("there", True) else []
+        return MU.note_cycle(s, m, cfg) or []
+    a = say(1000)
+    assert len(a) == 1 and "Sodel (squad 192) at x159 y149 z167" in a[0] and "job Fish" in a[0], a
+    assert say(1100) == [] and say(1200, job="none") == []        # another job, too soon
+    assert say(1400, job="none") and say(1500, there=False) == [] and say(1600, job="none") == []
+    assert say(2700, job="none") and say(9000, cfg=dict(CFG, muster_far_log_on=False)) == []
+    assert say(20000, job=None, held=None, pickup=None, goal=None, post=None)     # nothing read: still a line
+
+
 @test("lua: the kill order and the stays go together, or neither does")
 def _():
     lua, env, f, sq7, count, members = lua_side()

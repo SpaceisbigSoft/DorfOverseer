@@ -71,6 +71,9 @@ local function CW() return reqscript('ai-cavern-way') end
 local function G() return reqscript('ai-gates') end
 local function L() return reqscript('ai-lure') end
 local function okey(x, y, z) return ('%d,%d,%d'):format(x, y, z) end
+-- (0.109 perf) for the tile reads: reqscript goes to the disk at every call (see ai-bait)
+local KEPT = {}
+local function kept(name) local m = KEPT[name]; if not m then m = reqscript(name); KEPT[name] = m end return m end
 local function try(f, ...) local ok, v = pcall(f, ...); if ok then return v end end
 
 -- == The site (pure: tiles through read and forbid only) ==
@@ -319,9 +322,9 @@ end
 GAME = {}
 function GAME.tick() return U().abs_tick() end
 function GAME.halted() return reqscript('ai-status').is_halted() end
-function GAME.read(x, y, z) return try(function() return B().tile_info(x, y, z) end) end
+function GAME.read(x, y, z) return try(function() return kept('ai-builder').tile_info(x, y, z) end) end
 function GAME.forbid(x, y, z)
-    local ok, why = pcall(function() return U().dig_forbidden(x, y, z) end)
+    local ok, why = pcall(function() return kept('ai-util').dig_forbidden(x, y, z) end)
     if not ok then return 'the dig guard could not be asked' end
     return why
 end

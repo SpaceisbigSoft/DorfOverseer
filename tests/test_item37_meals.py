@@ -126,7 +126,7 @@ def _():
 def _():
     cat = (ROOT / "lua" / "ai-bridge-catalog.lua").read_text(encoding="utf-8")
     assert "kitchen_cheap = act_kitchen_cheap" in cat and "'kitchen_cheap'" in cat
-    a = (ROOT / "lua" / "ai-bridge-actions-fort.lua").read_text(encoding="utf-8")
+    a = (ROOT / "lua" / "ai-bridge-actions-kitchen.lua").read_text(encoding="utf-8")
     body = a[a.index("local CHEAP_TYPES"):a.index("function act_kitchen_cheap")]
     cheap = re.search(r"CHEAP_TYPES = \{(.*?)\}", body).group(1)
     assert "MEAT" not in cheap and "CHEESE" not in cheap and "POWDER" not in cheap, cheap

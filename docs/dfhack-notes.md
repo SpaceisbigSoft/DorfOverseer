@@ -361,3 +361,10 @@ site, `army_id` -1) is `unknown` (`offices.messenger.unknown`, with `reason`): k
 also refuses the messenger while any DIPLOMACY controller of the fort or its civilisation is in
 `world.army_controllers.all`, and the planner frees only once the same reading has held `m1_stale_confirm_days`
 (3; `memory.world_seen.stale_seen`, kept by `note_world`).
+
+## "Do now" (job.flags.do_now, DO_ME_NOW)
+
+One bit on a job, no rank (df.job.xml). DFHack's `prioritize` only sets it, and its docs warn that too many such jobs leave the
+others lying; it never watches dig and smooth jobs, as that "will overwhelm the DF job scheduler". How DF weighs it is
+in no source we have, nor proven in a run of ours. Only `lua/ai-feat-donow.lua` may set it (a test checks): ask with `want(class, jobs)`.
+A dig priority (d1..d7) is another thing: it orders the designations.

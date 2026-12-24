@@ -731,7 +731,7 @@ MILITARY_PART_LOCALS = {U = U, report_citizens = report_citizens, COMBAT_SKILLS 
 PARTS = {'draft', 'uniforms', 'duty'}
 -- each part marks the version it came with (started afresh at each load, so a
 -- part that failed to load shows as unmarked)
-PART_VERSIONS = {['ai-military'] = '0.108.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-military'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
@@ -764,7 +764,7 @@ end
 -- reqscript('ai-military').<name>). Looked up on call: that module loads
 -- this one, so this one must not load it while loading (gear(), at the top).
 for _, name in ipairs({'stray_report', 'free_stray_gear', 'weapon_gaps', 'fix_weapon_colours', 'weapon_def',
-                       'weapon_is_ranged', 'weapon_fits', 'assign_weapons', 'gear_report', 'gaps_why',
+                       'weapon_is_ranged', 'weapon_fits', 'assign_weapons', 'weapons_away', 'gear_report', 'gaps_why',
                        'quiver_report', 'assign_quivers', 'squad_ammo', 'squad_bolts', 'unforbid_spares',
                        'fix_gear_gaps', 'kit_report', 'assign_kit', 'army_gear', 'flask_report',
                        'free_bolts', 'bolts_free_count', 'assign_bolts',   -- (r2h4) the bolts handed out

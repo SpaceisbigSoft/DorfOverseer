@@ -10,7 +10,7 @@
 -- helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders-jobs is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders-jobs'] = '0.108.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders-jobs'] = '0.109.0'   -- bumped with BRIDGE_VERSION
 
 -- True if DF's own screens might be holding this order right now. Deleting an
 -- order that a screen points at would crash DF, so we refuse in that case.
@@ -273,10 +273,9 @@ function act_bench_jobs(a)
     if n < 1 then return reject('the workshop\'s job list is full') end
     local wood = spec.shops[df.workshop_type[bench.type]] == 'wood'
     if a.dry_run then return {ok = true, dry_run = true, workshop = bench.id, count = n, lifted = lifted, material = wood and 'wood' or 'stone'} end
-    for _ = 1, n do
-        local j = bench_job(bench, jt, wood)
-        if a.first then pcall(function() j.flags.do_now = true end) end
-    end
+    local made = {}
+    for _ = 1, n do table.insert(made, bench_job(bench, jt, wood)) end
+    if a.first then pcall(function() reqscript('ai-feat-donow').want('dead', made) end) end
     return {ok = true, workshop = bench.id, count = n, lifted = lifted > 0 and lifted or nil,
             material = wood and 'wood' or 'stone'}
 end

@@ -51,7 +51,7 @@ from __future__ import annotations
 import dataclasses
 
 from digest import _d, _l
-from planner_core import TICKS_PER_DAY, GEAR_METALS, GEAR_WEAPONS, Proposal, abs_tick, reachable_threats, _traits
+from planner_core import TICKS_PER_DAY, GEAR_METALS, GEAR_WEAPONS, Proposal, abs_tick, held_weapons, reachable_threats, _traits
 
 __all__ = ["UNFOUGHT_WHY", "great_near_dwarves", "lone_hunted", "unfought", "unfought_raise_held", "book_unfought", "army_danger",
            "war_hold_filter", "arm_first", "arm_check", "armed_count", "great_among_civilians", "fight_bar_unfought", "swap_armed_short", "recall_hold", "note_war_hold"]
@@ -122,13 +122,14 @@ def _alarm_on_tick(memory):
 
 
 def _militia(s: dict) -> list:
-    """Every squad with anyone armed, not on the player's own orders (the call for the armed)."""
+    """Every squad with anyone armed (a weapon on them: planner_core.held_weapons, 0.109), not on
+    the player's own orders (the call for the armed)."""
     out = []
     for q in _squads(s):
         if int(q.get("orders") or 0) > int(q.get("ai_orders") or 0):
             continue                                   # the player's
         armed = _d(q.get("power")).get("armed")
-        if int(q.get("members") or 0) > 0 and (not _int(armed) or armed > 0):
+        if int(q.get("members") or 0) > 0 and (not _int(armed) or armed > 0) and held_weapons(q) != 0:
             out.append(q)
     return out
 

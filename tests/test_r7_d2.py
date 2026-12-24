@@ -70,7 +70,7 @@ NAMES_6298B4A = (
     'STEER_PROTECTED', 'STONE_CRAFTS', 'STORE_GROW', 'STUCK_FALLBACKS', 'STUCK_HOLD_EXEMPT', 'SURVIVAL_SHOPS',
     'TANTRUM_KEEP', 'THOUGHT_WORDS', 'TICKS_PER_DAY', 'TICKS_PER_YEAR', 'TIMEOUT_TRIES', 'TRAIT_NAMES_SHORT',
     'WATER_WORDS', 'WEAPON_IDS', 'WELL_PARTS_SHOPS', 'WINTER_STOCK', 'WOODEN_FURNITURE', 'WOOD_ELSEWHERE',
-    'ZONE_FULL_FIRST_DAYS', 'ZONE_FULL_MAX_DAYS', '__builtins__', '__cached__', '__doc__', '__file__',
+    'ZONE_FULL_FIRST_DAYS', 'ZONE_FULL_MAX_DAYS', 'bare_rule', 'can_post', 'can_send', 'held_weapons', '__builtins__', '__cached__', '__doc__', '__file__',
     '__loader__', '__name__', '__package__', '__spec__', '_alerts_rule', '_alloy_rule', '_anvil_rule',
     '_approve_rule', '_army_gear_rule', '_artifact_rule', '_bench_caps_rule', '_bench_coffins_rule',
     '_best_metal', '_bolts_rule', '_booze_variety_rule', '_bottleneck_rule', '_bowyer_rule',

@@ -830,6 +830,7 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         return
     held = alarm_held(s, memory, cfg)
     if (reachable_threats(s, _traits(s), cfg) or any(_d(e).get("active") for e in _l(_d(s.get("world")).get("sieges")))
+            or _d(s.get("world")).get("active_no_civ") is True      # (inbox2) refused by the bridge otherwise
             or s.get("civ_alert") is True or held):
         notes.append(f"a mission could {what}, but not while a threat is near (the soldiers stay home)"
                      + (f": {held}" if held else ""))

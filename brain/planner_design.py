@@ -33,6 +33,7 @@ import json
 import re
 
 from digest import _d, _l, game_text
+import nature
 from planner_core import (PLANNER_CONFIG, TICKS_PER_DAY, TICKS_PER_YEAR, Proposal, _idle_share, abs_tick,  # noqa: F401
                           food_per_dwarf, idle_line, young_fort)
 
@@ -292,7 +293,7 @@ def no_surface(traits: dict) -> bool:
     try:
         import customs
         import masterplan
-        return masterplan.underground_only(traits) or customs.has(traits, "hidden_hold")
+        return masterplan.underground_only(traits) or customs.keeps_under(traits)
     except Exception:  # noqa: BLE001
         return (_d(traits).get("surface", 0) or 0) <= -80
 
@@ -408,6 +409,26 @@ def _new_landmark(memory, wish: dict, now: int, by: str) -> dict:
     return e
 
 
+def _nature_off(e: dict) -> None:
+    """(0.109 u4) It won't lie by the natural feature after all: neither the claim nor the name stays."""
+    was = _d(e.pop("nature", None)).get("was")
+    if was:
+        e["name"] = was
+
+
+def _nature_name(e: dict, site: dict, name: str) -> str:
+    """The name a landmark starts under on this site: with its natural feature's when it lies by it; else the
+    claim is given up (the next hall may have it)."""
+    claim = _d(e.get("nature"))
+    if not claim:
+        return name
+    if design_rules is None or not design_rules.lies_by(site, claim.get("kind")):
+        with_it = e["name"]
+        _nature_off(e)
+        return e["name"] if name == with_it else name
+    return name if claim["name"] in name else clean_name(f"{name} by {claim['name']}", name)
+
+
 def _sites_for(memory, e: dict, now: int) -> list:
     lm = landmarks_of(memory)
     st = _d(lm and lm.get("sites"))
@@ -436,6 +457,7 @@ def _build_action(s, e, bp, site, name, by, traits) -> dict:
 def _fallback(s, e, memory, traits, now, proposals, notes) -> None:
     """The landmark one step down: the library drawing of its kind, else a
     library level (FALLBACK), else dropped."""
+    _nature_off(e)
     if library().get(e["kind"]) is not None:
         _to_fallback(e)
         return
@@ -490,6 +512,8 @@ def mark_built(memory, e: dict, now: int, partial: bool = False) -> None:
     """(r2 h8) A landmark built (or a part of it standing): its (kind, for)
     kept, so no second copy of it is ever started."""
     e.update(status="built", done=now)
+    if e.get("nature"):
+        nature.kept(memory)
     if partial:
         e["partial"] = True
     lm = landmarks_of(memory, create=True)
@@ -609,6 +633,37 @@ def step_words(rep: dict) -> str:
     return f"the next step ({stage})"
 
 
+def nature_kinds(memory) -> list[str]:
+    """(0.109) The halls in the rock the library can build and the fort has not tried: what the ruler's hall by the
+    land may be (brain/ruler_works.py)."""
+    lm = landmarks_of(memory)
+    had = {_d(e).get("kind") for e in _l(lm and lm.get("list"))} | {k[0] for k in _l(lm and lm.get("built_keys")) if isinstance(k, list) and k}
+    return [k for k in nature.HALLS if k in library() and k not in had and _env(library()[k], k)[3] == "rock"]
+
+
+def _ruler_landmark(s, cfg, memory, notes, now) -> dict | None:
+    """(0.109) The lease's hall: a library drawing that lies towards the land, else none at all."""
+    kinds, ask = nature_kinds(memory), cfg.get("ruler_nature")
+    kind = ask if ask in kinds else next(iter(kinds), None)
+    by_it = nature.claim(s, memory, cfg, {"kind": kind}, _l(_d(landmarks_of(memory)).get("list"))) if kind else None
+    if by_it is None:
+        return None
+    e = _new_landmark(memory, {"kind": kind, "for": None}, now, "library")
+    e["ruler"], e["nature"] = True, dict(by_it, was=e["name"])
+    e["name"] = clean_name(f"{e['name']} by {by_it['name']}", e["name"])
+    notes.append(f"design: {game_text(e['name'], 40)}, the ruler's, is to lie towards the {by_it['kind']}")
+    return e
+
+
+def _landmark_waits(s, memory, traits, cfg, e) -> bool:
+    """No place or no quiet to begin it now. The ruler's has a place of its own, and idle hands were its menu's matter."""
+    why = landmark_times(s, memory, traits, cfg)
+    if _d(e).get("ruler") is True:
+        from ruler_place import own_project
+        return own_project(s) is not None or why not in (None, "no hands to spare")
+    return open_slots(s) <= 0 or why is not None
+
+
 def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list, memory, mode: str,
                   now: int) -> None:
     lang = None
@@ -618,6 +673,11 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         except Exception:  # noqa: BLE001
             lang = None
     e = active_landmark(memory)
+    if e is not None and e.get("ruler") is True and e.get("status") != "building" and not cfg.get("ruler_nature"):
+        landmarks_of(memory)["list"].remove(e)       # (0.109) its lease is over and nothing is dug: as if never asked
+        return
+    if e is None and cfg.get("ruler_nature") and mode in LANDMARK_MODES:
+        e = _ruler_landmark(s, cfg, memory, notes, now)
     if e is None:
         if mode not in LANDMARK_MODES:
             return
@@ -642,6 +702,12 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             _fallback(s, e, memory, traits, now, proposals, notes)
             return
         e = _new_landmark(memory, wish, now, by)
+        # (0.109 u4) the land's own feature: a name, and which way the hall lies
+        by_it = nature.claim(s, memory, cfg, wish, _l(landmarks_of(memory).get("list")))
+        if by_it:
+            e["nature"] = dict(by_it, was=e["name"])
+            e["name"] = clean_name(f"{e['name']} by {by_it['name']}", e["name"])
+            notes.append(f"design: {game_text(e['name'], 40)} is to lie towards the {by_it['kind']}")
     st = e.get("status")
     if st == "building":
         rep = _report_entry(s, e)
@@ -699,7 +765,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             w, h, lv, g = e.get("env") or LANDMARK_ENV.get(e["kind"], (15, 15, 1, "rock"))
             proposals.append(Proposal("landmark_sites", {"type": "blueprint_sites",
                                                    "env": {"w": w, "h": h, "levels": lv, "ground": g},
-                                                   "purpose": e["kind"], "n": SITES_N},
+                                                   "purpose": e["kind"], "n": SITES_N,
+                                                   **({"toward": e["nature"]["toward"]} if e.get("nature") else {})},
                                       f"design: look for sites for {game_text(e.get('name'), 40)}", 6))
             return
     # (r2 h8) an earlier copy of this landmark (its slot freed): built once a
@@ -717,7 +784,7 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
     if not sites:
         e["status"] = "due"           # the sites ran out of date: asked again next cycle
         return
-    if open_slots(s) <= 0 or landmark_times(s, memory, traits, cfg):
+    if _landmark_waits(s, memory, traits, cfg, e):
         return                        # waits (holds nothing else)
     if e.get("by") == "ai":
         if not ai_draws(mode):        # (0.105.47) at Guided the AI's drawing goes one step down
@@ -728,9 +795,10 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
         if drawn.get("for") == e["id"] and isinstance(drawn.get("bp"), dict):
             site = drawn.get("site")
             if site in {x["id"] for x in sites}:
+                name = _nature_name(e, next(x for x in sites if x["id"] == site), drawn.get("name") or e["name"])
                 proposals.append(Proposal("landmark", _build_action(s, e, drawn["bp"], site,
-                                                                    drawn.get("name") or e["name"], "ai", traits),
-                                          f"design: start the landmark {game_text(drawn.get('name') or e['name'], 40)} "
+                                                                    name, "ai", traits),
+                                          f"design: start the landmark {game_text(name, 40)} "
                                           f"(the AI's drawing, site {game_text(site, 4)})", 6))
                 return
         e["status"] = "drawing"
@@ -752,18 +820,32 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
     site = None
     if design_rules is not None:
         try:
-            site = design_rules.pick_site(left, e["kind"], lang)
+            site = design_rules.pick_site(left, e["kind"], lang, _d(e.get("nature")).get("kind"))
         except Exception:  # noqa: BLE001
             site = None
     if site not in {x["id"] for x in left}:
         site = left[0]["id"]
-    proposals.append(Proposal("landmark", _build_action(s, e, bp, site, e["name"], "library", traits),
+    promised, whole_name = bool(e.get("nature")) and e.get("ruler") is True, e.get("name")
+    _nature_name(e, next(x for x in left if x["id"] == site), e["name"])
+    if promised and not e.get("nature"):    # (0.109) it was promised towards the land: no other hall in its place
+        e["status"] = "dropped"
+        notes.append(f"design: no site for {game_text(whole_name, 40)} lies towards the land: dropped")
+        return
+    act = _build_action(s, e, bp, site, e["name"], "library", traits)
+    if e.get("ruler") is True:
+        act["ruler"] = True           # (0.109) in the ruler's own building place
+    proposals.append(Proposal("landmark", act,
                               f"design: start the landmark {game_text(e.get('name'), 40)} (library, site "
                               f"{game_text(site, 4)})", 6))
 
 
 def design_rule(s: dict, traits: dict, cfg: dict, proposals: list, notes: list, memory) -> None:
     """planner.plan's design rule (module docstring)."""
+    try:                  # (dev109) the ruler's charter: applied, or taken back (nothing without a ruler)
+        import ruler_charter
+        ruler_charter.sync(memory, s, cfg)
+    except Exception as e:  # noqa: BLE001
+        notes.append(f"rule charter failed ({type(e).__name__}: {str(e)[:100]}); the fort's own look stands")
     if memory is None or design is None:
         return
     mode = mode_of(s)
@@ -869,7 +951,7 @@ def note_design(p, r: dict, state: dict, memory, now: int) -> list[str]:
             lm = landmarks_of(memory, create=True)
             lm["sites"] = {"for": e["id"], "asked": now, "env": list(e.get("env") or []),
                            "list": [{k: x.get(k) for k in ("id", "ground", "w", "h", "levels", "elevation", "district",
-                                                             "near", "stone", "words")} for x in sites]}
+                                                             "near", "facing", "stone", "words")} for x in sites]}
             if sites:
                 e["status"] = "drawing" if e.get("by") == "ai" else "sites"
                 e["asked_at"] = now

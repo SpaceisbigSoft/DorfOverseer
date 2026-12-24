@@ -21,12 +21,14 @@ from digest import _d, _l
 from planner_core import Proposal, player_rules
 from planner_gear_state import on
 
-__all__ = ["CONFIG", "few_rule", "guards_in", "guards_at_beast", "in_hand"]
+__all__ = ["CONFIG", "few_rule", "guards_in", "guards_at_beast", "in_hand", "is_bare", "bare_rule", "bare_last"]
 
 CONFIG = {
     "gear_few_on": True,        # one or two armed soldiers fight inside at fair odds, else hold the choke
     "gear_few_odds": 1.0,       # their strength against the enemies inside
     "gear_few_rescue": 0.5,     # ...while one of these stands on a dwarf
+    "gear_bare_in_on": True,    # (0.109) a squad with no weapon in hand shelters with the civilians
+    "gear_fight_in_hand_on": True,  # (0.109) sent or posted by weapons on them, not given (planner_core.can_fight, can_post)
     "gear_few_near": 5,         # tiles to the nearest dwarf
     "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
@@ -115,10 +117,83 @@ def guards_at_beast(cfg: dict, squads: list) -> list:
     return armed[:max(1, len(g) - 1)]
 
 
+def _resting(s: dict, memory) -> set:
+    """(0.109 clash) The squads let out of the shelter to eat and drink (_shelter_squads_rule's book): the
+    next cycle called them back in, 15 seconds after, and so every three days for as long as it went on."""
+    from planner_core import abs_tick
+    now = abs_tick(s)
+    return {k for k, t in _d(getattr(memory, "shelter_rest", None)).items() if isinstance(t, int) and t > now}
+
+
+def is_bare(q: dict, cfg: dict) -> bool:
+    """A squad with nobody who holds a weapon: the alarm's shelter is its place, no choke and no post.
+    (Crossbows without bolts are not: they keep what the other rules give them.)"""
+    from planner_muster import held_n
+    return on(cfg, "gear_bare_in_on") and int(q.get("members") or 0) > 0 and held_n(q) == 0
+
+
+def bare_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, guards=False) -> None:
+    """(0.109 clash) After the squads' own rules, whatever they do: few_rule is asked only while no squad
+    is fit to fight and an enemy can walk in, so one armed squad, the shut gate or a beast among the
+    dwarves left an unarmed pair at its work outside the shelter for the whole alarm."""
+    bare_in(s, cfg, [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict) and is_bare(q, cfg)],
+            proposals, notes, memory, guards)
+
+
+def _bare_shelters(s: dict, cfg: dict) -> bool:
+    return (on(cfg, "gear_bare_in_on") and s.get("civ_alert") is True and s.get("civ_alert_ready") is True
+            and bool(player_rules(s).get("squads_shelter", True)))
+
+
+def bare_last(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
+    """(0.109 review) bare_rule again once the filters have judged the squads' orders (after the muster's).
+    can_fight counts weapons given, so the goblins' squad of 23 Dec (3 given, 0 held, the gate shut on
+    them) was sent at the enemy, read as sent, and stayed at its work when the odds dropped the order;
+    held off at the gates, it was posted at the gate with its bare hands."""
+    from planner_military_threats import _players
+    if not _bare_shelters(s, cfg):
+        return
+    bare = {q.get("id") for q in _l(_d(s.get("military")).get("squads"))
+            if isinstance(q, dict) and is_bare(q, cfg) and not _players(q)}
+    for p in list(proposals):
+        a = _d(p.action)
+        if a.get("type") != "guard_gate" or not bare & set(_l(a.get("squads"))):
+            continue
+        go = [i for i in a["squads"] if i not in bare]
+        if go:
+            p.action = dict(a, squads=go)
+        else:
+            proposals.remove(p)
+    bare_rule(s, memory, cfg, proposals, notes, guards=True)       # (one posted at the gate already too)
+
+
+def bare_in(s: dict, cfg: dict, squads: list, proposals: list, notes: list, memory=None, guards=False) -> None:
+    """(0.109) A squad with no weapon in hand goes into the shelter as the civilians do: the alarm
+    holds civilians only. The bench's Cyclops (23 Dec): the militia commander of an unarmed pair
+    went on fishing, 94 tiles out, and was killed there."""
+    from planner_military_threats import _players
+    if not _bare_shelters(s, cfg):
+        return
+    # (0.109 clash) an order only: a squad being filled, a cycle each, read as sent and never sheltered
+    from actuator_claims import ordered_squads
+    sent = {i for p in proposals for i in ordered_squads(p.action)}
+    out = _resting(s, memory)
+    go = [q["id"] for q in squads if q.get("id") is not None and int(q.get("members") or 0) > 0 and in_hand(q) == 0
+          and not _players(q) and (guards or not q.get("guarding")) and not q.get("sheltering")
+          and (guards and q.get("guarding") or not q.get("stationed"))
+          and not int(q.get("parched") or 0) and not _l(q.get("kill_ids")) and q["id"] not in sent
+          and str(q["id"]) not in out]
+    if go:
+        proposals.append(Proposal("shelter_squads", {"type": "shelter_squads", "squads": go[:20]},
+                                  f"{len(go)} squad(s) with no weapon in hand and enemies about: into the shelter with "
+                                  "the civilians", 0))
+
+
 def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, inside: set,
-             proposals: list, notes: list) -> bool:
+             proposals: list, notes: list, memory=None) -> bool:
     """No squad has `min_squad_to_fight` armed and `targets` can reach the
     dwarves: what the few do. True: said here (no other note needed)."""
+    bare_in(s, cfg, squads, proposals, notes, memory)
     if not on(cfg, "gear_few_on"):
         return False
     from planner_military_threats import _players
@@ -169,6 +244,8 @@ def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, ins
         go = [q["id"] for q in few if not q.get("sheltering")]
     else:
         return False
+    out = _resting(s, memory)
+    go = [i for i in go if str(i) not in out]
     where = f"the choke at x{at['x']} y{at['y']} z{at['z']}" if at else "the shelter's way in"
     if go:
         proposals.append(Proposal("shelter_squads", dict({"type": "shelter_squads", "squads": go},

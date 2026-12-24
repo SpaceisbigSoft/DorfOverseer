@@ -89,13 +89,15 @@ def training_squads(s: dict) -> list:
     return [q for q in _l(mil.get("squads")) if isinstance(q, dict) and q.get("training")]
 
 
-def training_needed(s: dict, cfg: dict, regular: list) -> bool:
-    """Enemies can reach the dwarves and no regular squad can fight."""
+def training_needed(s: dict, cfg: dict, regular: list, train: list = ()) -> bool:
+    """Enemies can reach the dwarves and no regular squad can fight, or a training squad called in
+    for it is out on an order still (0.109: the regulars pick a weapon up, and nobody would call it back)."""
     try:
         reach = bool(reachable_threats(s, _traits(s), cfg))
     except Exception:  # noqa: BLE001  (an odd report: not needed)
         reach = False
-    return reach and not any(can_fight(q, cfg) for q in regular if isinstance(q, dict))
+    return reach and (any(q.get("ai_orders") for q in train)
+                      or not any(can_fight(q, cfg) for q in regular if isinstance(q, dict)))
 
 
 def prepare_training(s: dict, cfg: dict = PLANNER_CONFIG) -> None:
@@ -112,7 +114,7 @@ def prepare_training(s: dict, cfg: dict = PLANNER_CONFIG) -> None:
     for q in train:
         q["training_squad"] = True
     regular = [q for q in squads if not (isinstance(q, dict) and q.get("training"))]
-    if training_needed(s, cfg, regular):
+    if training_needed(s, cfg, regular, train):
         s["military"] = dict(mil, training_squads=train, training_called=True)
         return
     ids = {q.get("id") for q in train}

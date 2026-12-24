@@ -9,7 +9,7 @@
 -- and the bridge's shared helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions-trade is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-trade'] = '0.108.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions-trade'] = '0.109.0'   -- bumped with BRIDGE_VERSION
 
 -- Goods to the depot for a caravan (lua/ai-trade.lua); the trade is yours.
 function act_bring_goods(a)
@@ -138,10 +138,21 @@ function act_survey_water(a)
     local last_i = i
     if i > nlev then last_i = nlev + (B.CISTERN_RIVER_LEVELS or 10) end
     local again = a.again ~= false
-    WATER_PLAN.rs = again and (WATER_PLAN.rs or {}) or nil
-    local okp, plan, why, cut = pcall(B.plan_cistern, i, last_i, {
-        tunnel = tun and math.max(2, math.min(tun, map_width())) or nil,
-        resume = WATER_PLAN.rs, seconds = (WATER_PLAN.cuts or 0) > 0 and CISTERN_AGAIN_SECONDS or nil})
+    tun = tun and math.max(2, math.min(tun, map_width())) or nil
+    -- (0.109 pauses) the level's search spread over the frames: the game stood still 1-3 s a level for it
+    local okp, plan, why, cut
+    local okh, st, hp, hw = true, nil, nil, nil
+    if B.cistern_hunt then okh, st, hp, hw = pcall(B.cistern_hunt, 'cistern_survey', i, last_i, tun) end
+    if okh and st == 'looking' then return {ok = true, done = false, planning = true, level = i, looking = true} end
+    if not okh then okp, plan = false, st
+    elseif st == 'done' then okp, plan, why = true, hp, hw
+    elseif st then                          -- (changed, late: no answer for this level)
+        okp, WATER_PLAN.cut_why = true, WATER_PLAN.cut_why or ('search cut short: ' .. (st == 'late' and 'it took too long' or 'the ground changed meanwhile'))
+    else
+        WATER_PLAN.rs = again and (WATER_PLAN.rs or {}) or nil
+        okp, plan, why, cut = pcall(B.plan_cistern, i, last_i, {
+            tunnel = tun, resume = WATER_PLAN.rs, seconds = (WATER_PLAN.cuts or 0) > 0 and CISTERN_AGAIN_SECONDS or nil})
+    end
     if again and okp and not plan and cut then
         WATER_PLAN.cuts = (WATER_PLAN.cuts or 0) + 1
         if WATER_PLAN.cuts <= CISTERN_AGAIN_MAX then
@@ -197,7 +208,8 @@ end
 -- floodgate shut at once (shut) or the work retired.
 function act_water_work(a)
     local kinds = reqscript('ai-waterworks').KINDS
-    if not kinds[a.kind] then return reject('water_work: kind is moat, pump, irrigation, magma or power') end
+    if not kinds[a.kind] then return reject('water_work: kind is moat, pump, irrigation, magma, power or mist') end
+    if a.forms ~= nil and type(a.forms) ~= 'table' then return reject('water_work: forms is a list of names') end
     if a.shop ~= nil and not reqscript('ai-waterworks').MAGMA_SHOPS[a.shop] then
         return reject('water_work: shop is MagmaForge, MagmaSmelter or MagmaGlassFurnace')
     end
@@ -207,7 +219,7 @@ function act_water_work(a)
     end
     return reqscript('ai-waterworks').step(a.kind, {dry_run = a.dry_run == true, shut = a.shut == true,
         retire = a.retire == true, shop = a.shop, plain = a.plain == true, reopen = a.reopen == true,
-        source = a.source,
+        source = a.source, forms = a.forms, size = whole_number(a.size), seed = whole_number(a.seed),   -- (0.109 u2) mist
         -- (0.105.38) far sources: the brain's reach (tiles; none or below 0: the
         -- map's width; 0: far sources off), the job's size at most (0: no far
         -- work), a long dig's segment; and the cavern switch's answer for magma
@@ -217,6 +229,8 @@ function act_water_work(a)
         -- (r9, A4 19) the leak watch's recheck passed on by its own flag (it
         -- worked only because the brain's why starts "recheck")
         recheck = a.recheck == true,
+        -- (0.109 u3) the magma forge hall: {shops, forms, place, cut} (nil: the one-pit magma workshop as before)
+        forge = a.kind == 'magma' and type(a.forge) == 'table' and a.forge or nil,
         fixes = a.fixes ~= false,          -- (0.106 built) false: the farm plots and magma shop as before
         why = type(a.why) == 'string' and a.why:sub(1, 120) or nil})
 end

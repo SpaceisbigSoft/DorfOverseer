@@ -18,9 +18,10 @@
 -- and stockpiles that fill_shelter left out only for standing near an open
 -- entrance; never a tile under the sky (evil weather, and the way there), nor one with a live enemy within `clear` tiles of it, never while the shelter
 -- is picked away from a danger. The next refresh of the shelter drops them.
+-- With `smithy` (a soldier has no weapon) the forges, smelters and wood furnaces too (0.109).
 --@ module = true
 
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 
 WATCH = WATCH or {}              -- the ids asked for (kept across commands)
 WATCH_MAX = 40
@@ -211,9 +212,14 @@ function work_in(a)
         end
         return n > 0
     end
-    -- the Deep mine's depot hall is open to the wagons: its level's piles stay out
-    local depot_z
-    pcall(function() depot_z = reqscript('ai-builder').deep_depot_data().hall.z end)
+    -- the Deep mine's depot hall is open to the wagons: the piles in it stay out
+    -- (0.109) the hall itself, not its whole level: most forts have one now, a level or three down
+    local hall
+    pcall(function() hall = reqscript('ai-builder').deep_depot_data().hall end)
+    local function in_hall(bl)
+        return type(hall) == 'table' and bl.z == hall.z and bl.x1 <= hall.x2 and bl.x2 >= hall.x1
+            and bl.y1 <= hall.y2 and bl.y2 >= hall.y1
+    end
     local okw, werr = pcall(function()
         for _, bl in ipairs(df.global.world.buildings.all) do
             local t = bl:getType()
@@ -222,8 +228,14 @@ function work_in(a)
                 if (what == 'Still' or what == 'Kitchen') and building(bl, 1) then
                     local k = what == 'Still' and 'stills' or 'kitchens'
                     r[k] = r[k] + 1
+                elseif a.smithy == true and (what == 'MetalsmithsForge' or what == 'MagmaForge') and building(bl, 1) then
+                    r.forges = (r.forges or 0) + 1
                 end
-            elseif t == df.building_type.Stockpile and bl.z ~= depot_z and building(bl, 0) then
+            elseif a.smithy == true and t == df.building_type.Furnace then
+                -- (their bars and their charcoal)
+                local what = df.furnace_type[bl.type]
+                if what == 'Smelter' or what == 'MagmaSmelter' or what == 'WoodFurnace' then building(bl, 1) end
+            elseif t == df.building_type.Stockpile and not in_hall(bl) and building(bl, 0) then
                 r.piles = r.piles + 1
             end
         end

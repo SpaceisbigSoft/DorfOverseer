@@ -1053,6 +1053,24 @@ def _():
       return n, #gone, gone[1] == jobs[1]
     """, env2)
     assert tuple(removed) == (1, 1, True), removed
+    # (0.109) a smoothing or carving is taken back too, with its job; job_on: the builder's job list, by tile
+    env3 = TW.LUA.execute(TW.FAKE, TW.SRC)
+    got = TW.LUA.execute("""
+      local env = ...
+      local des = {[1] = {dig = 0, smooth = 1}, [2] = {dig = 1, smooth = 0}, [3] = {dig = 0, smooth = 0}}
+      local jobs = {{job_type = 1, pos = {x = 1, y = 1, z = 1}}, {job_type = 2, pos = {x = 1, y = 1, z = 1}}}
+      local gone = 0
+      env.df = {tile_dig_designation = {No = 0}, job_type = {[1] = 'SmoothWall', [2] = 'CarveFortification'},
+                global = {world = {jobs = {list = {next = {item = jobs[1], next = {item = jobs[2]}}}}}}}
+      env.dfhack = {maps = {getTileFlags = function(x) return des[x] end}, job = {removeJob = function() gone = gone + 1 return true end}}
+      local n = env.undesignate({{x = 1, y = 1, z = 1}, {x = 2, y = 1, z = 1}, {x = 3, y = 1, z = 1}})
+      env.cancel_dig_jobs({{x = 1, y = 1, z = 1}})
+      env.reqscript = function() return {job_tiles = function() return {['4,5,6'] = {}} end} end
+      local on, off = env.job_on(4, 5, 6), env.job_on(4, 5, 7)
+      env.reqscript = function() error('no builder') end
+      return n, des[1].smooth, des[2].dig, gone, on, off, env.job_on(4, 5, 6)
+    """, env3)
+    assert tuple(got) == (2, 0, 0, 2, True, False, False), got
 
 
 @test("brain (review 2nd 6, 7, 8): no open_caverns for the near magma; water_job_max 0 stops far tunnels and banks; floats; power's cfg")

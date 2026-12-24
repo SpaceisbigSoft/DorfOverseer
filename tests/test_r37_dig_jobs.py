@@ -145,6 +145,53 @@ def _():
     assert W.get(50, 50, 20).dig_text == "d" and W.get(52, 50, 20).designated
 
 
+@test("(0.109) lua free_dig_jobs: a dig has no building, DFHack's removeWorker answers false: cancelled whole and marked "
+      "again; one the game keeps is not counted")
+def _():
+    need()
+    g = lua_setup()
+    level(pri="", dig_pri=2)
+    LUA.execute("""dfhack.job.removeWorker = function() return false end
+        xyz2pos = xyz2pos or function(x, y, z) return {x = x, y = y, z = z} end
+        df.job_type[7], df.tile_dig_designation = 'Dig', {No = 0, Default = 1}
+        DES = {dig = 0}; BLK = {flags = {}}
+        KEPT = dfhack.maps
+        dfhack.maps = setmetatable({getTileFlags = function() return DES end, getTileBlock = function() return BLK end},
+                                   {__index = KEPT})""")
+    held = job(50, 50, 20, worker=11)
+    held.id, held.job_type = 5, 7
+    held.worker.job = LUA.table_from({"current_job": held})
+    types = g.df
+    g.set_jobs(LUA.table_from({1: held}))
+    g.df.job_type, g.df.tile_dig_designation = types.job_type, types.tile_dig_designation
+    LUA.execute("""local rm = dfhack.job.removeJob
+        dfhack.job.removeJob = function(j) local d = df; rm(j); df.job_type, df.tile_dig_designation = d.job_type, d.tile_dig_designation
+            return true end""")
+    try:
+        r = B.free_dig_jobs(1)
+        assert r.ok and r.freed == 1 and len(g.JOBS) == 0, dict(r)
+        assert g.DES.dig == 1 and g.BLK.flags.designated is True
+        g.set_jobs(LUA.table_from({1: job(50, 50, 20, worker=12)}))       # (its worker reads as at no job)
+        assert B.free_dig_jobs(1).freed == 0
+    finally:
+        LUA.execute("dfhack.maps = KEPT")
+
+
+@test("(0.109) lua renew_dig_at: the kept job map is walked anew once a job is removed (freed by the game), and only then")
+def _():
+    need()
+    g = lua_setup()
+    level(pri="")
+    kept, asked = B.job_tiles, []
+    B.job_tiles = lambda fresh=None: (asked.append(fresh), kept())[1]
+    try:
+        g.set_jobs(LUA.table_from({1: job(50, 50, 20)}))
+        assert B.renew_dig_at(LUA.table_from({"70,70,20": "d"}), 1) == 0 and True not in asked, asked
+        assert B.renew_dig_at(LUA.table_from({"50,50,20": "d"}), 1) == 1 and asked.count(True) == 1, asked
+    finally:
+        B.job_tiles = kept
+
+
 @test("lua free_dig_jobs: a channel level (dig_done open) is never renewed; nothing on it -> 0 and 0")
 def _():
     need()

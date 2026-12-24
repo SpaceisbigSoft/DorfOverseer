@@ -482,7 +482,8 @@ def _():
     for k in ("siege_engines", "archer_posts", "caravan_guard", "wildlife_hunts"):
         assert f"{k} = s.{k}" in st and f"'{k}'" in st
     assert "siege_engines = true, archer_posts = true, caravan_guard = true, wildlife_hunts = true" in st
-    assert "Siege = 'ws'" not in split_src("ai-layouts.lua")   # a 5x5: placed apart
+    lay = split_src("ai-layouts.lua")          # a 5x5: no blueprint piece (WORKSHOPS), a level's shop only (inbox2)
+    assert "Siege = 'ws'" not in lay[lay.index("\nWORKSHOPS = {"):lay.index("\nLEVEL_SHOPS = {")]
     orders = (LUA_DIR / "ai-bridge-orders.lua").read_text(encoding="utf-8")
     for r in ("ballista_parts", "ballista_arrowheads", "ballista_arrows", "catapult_parts"):
         assert f"    {r} = {{job = " in orders

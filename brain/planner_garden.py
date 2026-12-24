@@ -98,7 +98,7 @@ def court_wanted(traits: dict | None, cfg: dict, memory=None) -> str | None:
     """Why the fort raises a garden court, or None. Never under the ground
     only (Surface -80 or lower) nor with hidden_hold."""
     traits = _d(traits)
-    if masterplan.underground_only(traits) or customs.has(traits, "hidden_hold"):
+    if masterplan.underground_only(traits) or customs.keeps_under(traits):
         return None
     a, g, su = _v(traits, "agriculture"), _v(traits, "grandeur"), _v(traits, "surface")
     if (a >= cfg["garden_court_agriculture"] and g >= cfg["garden_court_grandeur"]

@@ -52,11 +52,11 @@ def _():
         assert not e.eligible(t(dict(heavy, idle=False, **{k: True}))), k
 
 
-@test("rest_infected gives a busy one's job up (dfhack.job.removeWorker) before the Rest job, and passes over one "
+@test("rest_infected gives a busy one's job up (ai-util drop_job) before the Rest job, and passes over one "
       "still holding a job")
 def _():
     body = HEALTH[HEALTH.index("function rest_infected"):]
-    i = body.index("dfhack.job.removeWorker(u.job.current_job, 0)")
+    i = body.index("pcall(U.drop_job, u, true)")
     assert "goto next_pick" in body[i:i + 200]
     assert i < body.index("give_rest(u, b)")       # (item5) the Rest job made by give_rest (dwarfvet's job)
 

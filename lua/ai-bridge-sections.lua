@@ -10,7 +10,7 @@
 -- Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-sections is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-sections'] = '0.108.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-sections'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- Run one section of the report; if it fails, keep the rest of the report
 -- and put the error where that section would have been.
@@ -237,12 +237,14 @@ SECTIONS = {   -- (0.100) a module field: the tests swap in their own
             -- (0.105.33) keyed by save and site, and forgotten when the map
             -- unloads: a fresh copy of a site seen earlier is scanned again
             local site = fort_key()
-            if FOUNDED_SITE == site then return {stairs = true, near = FOUNDED_NEAR} end
             local B = reqscript('ai-builder')
+            local okf, facts = pcall(function() return B.stair_facts() end)    -- (0.109) the site, and why it was chosen
+            facts = okf and type(facts) == 'table' and facts or nil
+            if FOUNDED_SITE == site then return {stairs = true, near = FOUNDED_NEAR, site = facts} end
             local c = B.found_center()
             local stairs = B.has_staircase()
             if stairs then FOUNDED_SITE, FOUNDED_NEAR = site, c and c.what or nil end
-            return {stairs = stairs, near = c and c.what or nil}
+            return {stairs = stairs, near = c and c.what or nil, site = facts}
         end)
     end,
     -- who digs: miners, picks, digging waiting (lua/ai-labor.lua)

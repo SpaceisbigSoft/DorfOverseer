@@ -51,8 +51,8 @@ def _():
 def _():
     b = T.young("copilot")
     overseer.one_cycle(b, autopilot=True, controls=b.status())
-    first = b.reports[-1]["pending"]
-    assert len(first) == 1 and "bedrooms" in first[0]["text"], first
+    first = T.asked(b)
+    assert len(first) == 1, b.reports[-1]["pending"]
     assert "start_project" not in T.kinds(b)                                       # asked, not done
     b._state["dwarves"]["total"] += 40                                            # migrants: more rooms wanted
     b.advance(1)

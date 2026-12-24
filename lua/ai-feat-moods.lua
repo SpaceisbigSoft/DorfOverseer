@@ -20,7 +20,7 @@
 --   mood_place_shop {kind}       WoodFurnace or Farmers on free floor
 --   mood_opts {careful}          the careful counting on or off (kept in the save)
 --@ module = true
-PART_VERSION = '0.108.1'
+PART_VERSION = '0.109.0'
 
 local U = reqscript('ai-util')
 
@@ -268,16 +268,18 @@ end
 function rush(dry_run)
     local want = wanted_jobs()
     if not want then return 0, {} end
-    local n, names = 0, {}
+    local D = reqscript('ai-feat-donow')
+    local n, names, jobs, held = 0, {}, {}, D.held()
     for _, j in require('utils').listpairs(df.global.world.jobs.list) do
         local name = df.job_type[j.job_type]
         if name == 'CustomReaction' then name = j.reaction_name end
-        if want[name] and not j.flags.do_now and not j.flags.suspend then
+        if want[name] and not j.flags.do_now and not j.flags.suspend and not held[tostring(j.id)] then
             n = n + 1
             names[name] = (names[name] or 0) + 1
-            if not dry_run then j.flags.do_now = true end
+            table.insert(jobs, j)
         end
     end
+    if not dry_run and n > 0 then D.want('moods', jobs) end      -- (0.109) as many as there is room for, the rest in turn
     return n, names
 end
 

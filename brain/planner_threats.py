@@ -38,7 +38,7 @@ from __future__ import annotations
 
 from digest import _d, _l, game_text
 from planner_core import (AGENDA_THEMES, LIMIT_EXEMPT, PLANNER_CONFIG, Proposal, STEER_PROTECTED, TICKS_PER_DAY, abs_tick, ask_player,
-                          can_fight, crowded_thief, player_rules, reachable_threats, thief_rows, _traits)
+                          can_fight, can_post, crowded_thief, player_rules, reachable_threats, thief_rows, _traits)
 
 __all__ = ["_threat_rules", "threat_alert", "alarm_held", "threat_rules_of", "moon_due", "moon_phase_due", "moon_clearly_past", "moon_change_close", "MOON_PHASES", "WERE_FULL_PHASE", "PRISONER_CHOICES", "THREAT_CONFIG",
            "note_intrusions", "unseen_intrusion", "lone_sneaker", "watch_spots", "thief_watchers"]
@@ -1729,7 +1729,7 @@ def _beast_hunt(s, cfg, memory, t, great, ops, down, sealed, unlocked, proposals
     if h.get("stage") == "open":
         days = (now - int(h.get("opened") or now)) // TICKS_PER_DAY
         able = [q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)
-                and q.get("id") in set(_l(h.get("squads"))) and can_fight(q, cfg)]
+                and q.get("id") in set(_l(h.get("squads"))) and can_post(q, cfg)]
         why = ("citizens went down into the caverns" if down else
                "the fight went badly (called off)" if called else
                "no squad able to fight is left" if not able else
