@@ -52,7 +52,7 @@ hunger timer once it reaches `insane_water_hunger` (hungry 50000, starving
 line says so plainly, and `insane_water` False turns it off. Never a
 berserk dwarf here (one shut away is fed in the cell: lua/ai-feat-weres.lua,
 ai-killers.lua), never a sane one; a catatonic one too since 0.107.1
-(`safety_catatonic_on`: nothing waits for the player); the bridge checks each itself. The insane are never killed by the AI. Each
+(`safety_catatonic_on`: nothing waits for the player); the bridge checks each itself. The insane are never killed by the AI, but a berserk one (0.109: lua/ai-berserk.lua). Each
 row's thirst and hunger, and how often the AI has watered them, are in the
 `insane` section and said in the note.
 
