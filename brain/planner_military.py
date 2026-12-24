@@ -96,6 +96,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # the alarm keeps the civilians in, no sortie at it (under `ordinary`)
     wp = wild_pack(s, cfg)
     no_sortie = set(wp["ids"]) if wp["danger"] and not wp["fight"] else set()
+    # (0.109.2) a bird in the air, counted for the alarm: planner_birds' squads go, not the defence's
+    no_sortie |= {r["id"] for r in wp["rows"] if r.get("flier_near") and r.get("can_reach_dwarves") is not True}
     targets = [i for i in reach if (policy == "all" and i not in off and i not in fire
                                     and i not in cloud and (not threats[i].get("great_danger") or fight))
                or (policy == "ordinary" and i not in off and i not in fire and i not in no_sortie
@@ -129,7 +131,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     recalled = set()
     held_back = [i for i in reach if i not in targets and i not in fire and i not in no_sortie and i not in crowd
                  and i not in cloud and (policy != "never" or bool(threats[i].get("great_danger")))]
-    if no_sortie and policy == "ordinary":
+    if no_sortie and wp["danger"] and not wp["fight"] and policy == "ordinary":
         notes.append(f"{wp['danger']}: the squads stay in")
     # (0.105.48, K16) a squad out on a great danger the squads can no longer
     # take (more came, the verdict turned: held back, not a target now) comes

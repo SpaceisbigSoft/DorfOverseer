@@ -566,8 +566,14 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     wp = wild_pack(s, cfg)
     pack = set(wp["ids"]) if wp["danger"] else set()
     if pack and not wp["fight"] and pack & {r["id"] for r in ok}:
-        notes.append(f"{wp['danger']}: no squad is sent at them")
-        return []
+        # (0.109.2) the birds the alarm is up for are planner_birds' all the same: its own bar, its posts
+        birds = [r for r in ok if planner_birds.on(cfg) and planner_birds.is_bird(r, cfg)] if any(
+            r.get("flier_near") for r in wp["rows"]) else []
+        if len(birds) < len(ok):
+            notes.append(f"{wp['danger']}: no squad is sent at them")
+        if not birds:
+            return []
+        ok = birds
     if s.get("civ_alert") and not (pack and pack & {r["id"] for r in ok}):
         return []                       # the alarm is up for something else: the squads have that
     if _held(s, cfg, f"{names} near the dwarves outside", notes):
