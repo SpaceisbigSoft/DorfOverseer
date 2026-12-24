@@ -327,7 +327,12 @@ def _():
         """Is this fort's keeper, and its overseer, still writing?"""
         files = [docs / d / "brain" / f"{n}.alive" for n in ("keeper", "overseer")]
         for p in files:
-            p.unlink(missing_ok=True)
+            for _n in range(50):        # the dummy may be writing it this very moment (Windows locks it)
+                try:
+                    p.unlink(missing_ok=True)
+                    break
+                except PermissionError:
+                    time.sleep(0.05)
         time.sleep(3)
         return [p.exists() for p in files]
     try:

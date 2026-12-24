@@ -544,3 +544,10 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **The work.** `ruler.json` `now.work` on the Fort Watch card: "told to begin N days ago, no site seen yet" for more than 14 days means its building place gives nothing.
 - **The pace.** The fort's own digs beside the ruler's (`projects.open[]` with and without `ruler`): not yet seen in a game.
 - **Record**: every promise with its result, whether the owner could tell from the card what was chosen, why, and what came of it.
+
+## 0.109.2: what the suggestion inbox found
+- **A landmark with a lower level** (chronicle hall, Deep Tombs). After a `dig_first` raise its stair tile is still marked as a stair; when the upper level is dug, `projects.open[]` shows the lower one with `dig.queued` above 0 within a week or two. B's Deep Tombs (levels 92/93) were already hurt: one `redig` line in the journal, then the same.
+- **Building slots.** "already N unfinished building projects" in the journal: 27 to 51 a fort on 24 Dec, now nearly none; the note "... wait for one to finish" instead.
+- **B's cavern way.** "the game took its dig mark away 3 times (...)": note what stands in the brackets, and look at the tile x111 y156 elevation 8. Nothing in the logs says what takes the mark.
+- **Trinkets** about once a week, not every third day, and "badly want something to own" not much higher than before.
+- **Buckets** ordered three at a time, and fewer orders.

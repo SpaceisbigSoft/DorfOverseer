@@ -99,7 +99,7 @@ def bucket_orders(s):
 @test("O1: the hospital rule (one bucket short) proposes nothing while the bucket's job waits")
 def _():
     got = bucket_orders(hosp_state([]))
-    assert got and got[0].rule == "hospital" and got[0].action["amount"] == 1, [p.action for p in got]
+    assert got and got[0].rule == "hospital" and got[0].action["amount"] == 1 + CFG["buckets_spare"], [p.action for p in got]
     assert bucket_orders(hosp_state([dict(BUCKET_JOB)])) == []
     # the same order with its job gone (done or cancelled): short again
     assert bucket_orders(hosp_state([dict(BUCKET_JOB, jobs=None)]))

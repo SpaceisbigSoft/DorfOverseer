@@ -285,7 +285,8 @@ def _bolts_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         if (isinstance(a, dict) and isinstance(a.get("units"), int) and isinstance(free, int)
                 and not isinstance(free, bool)):
             short = int(a.get("wanted") or 0) - a["units"]
-            if short > 0 and free > 0:
+            # (0.109.2) a bolt or two "free" lie in a quiver or at a bench: 40 asks on 24 Dec, "no free bolts in a stockpile"
+            if short > 0 and free >= min(short, int(cfg.get("bolts_handout_min") or 0)) and free > 0:
                 proposals.append(Proposal("bolts", {"type": "assign_bolts", "limit": min(20, max(1, -(-short // 25)))},
                                           f"{q.get('name') or 'a crossbow squad'} has {a['units']} of the "
                                           f"{a.get('wanted')} bolts it asks for and {free} lie free: hand them out "

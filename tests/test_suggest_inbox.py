@@ -414,5 +414,94 @@ def _():
     assert hs2 and hs2[0]["extra"]["before"] == 0
 
 
+def _entry(store, **kw):
+    e = {"key": kw.get("key", "flip|x|a"), "id": SI.short_id(kw.get("key", "flip|x|a")), "detector": "flip", "rule": "x", "forts": ["A"],
+         "count": 900, "first_seen": "2026-11-29T00:00:00", "last_seen": "2026-12-05T00:00:00", "evidence": [], "state": "open",
+         "why": "", "history": [], "seen_upto": {}, "since_state": 0, "state_time": "2026-12-05T00:00:00", "title": "t",
+         "versions": {"0.105.150": 900}, "last_version": "0.105.150", **kw}
+    store["entries"][e["key"]] = e
+    return e
+
+
+NOW = datetime(2026, 12, 25, 9, 0, 0)
+
+
+@test("(0.109.2) stale: after 3 fort-years on newer versions without it an open entry closes by itself, is kept, and opens when seen")
+def _():
+    store = {"entries": {}, "watched": {"A": {"upto": None, "years": {"0.105.150": 40, "0.109.0": 1.5, "0.109.1": 1.4}}}}
+    e = _entry(store)
+    dead = _entry(store, key="deaths|were|were", detector="deaths")
+    new = _entry(store, key="flip|y|a", last_version="0.109.0")
+    gone = _entry(store, key="flip|z|a", forts=["D"])                       # a fort that no longer runs
+    assert SI.close_stale(store, NOW) == 0                                  # 2.9: not yet
+    store["watched"]["B"] = {"years": {"0.109.1": 3}}
+    assert SI.close_stale(store, NOW) == 0                                  # another fort's years don't count for it
+    store["watched"]["A"]["years"]["0.109.1"] = 2
+    assert SI.close_stale(store, NOW) == 1 and e["state"] == "stale" and "3.5 fort-years" in e["why"], e
+    assert e["count"] == 900 and e["key"] in store["entries"] and "## Stale (1)" in SI.render(store)
+    assert dead["state"] == new["state"] == gone["state"] == "open"
+    store["watched"]["B"]["years"]["0.109.1"] = 9
+    SI.close_stale(store, NOW)
+    assert gone["state"] == "stale" and "no longer run" in gone["why"] and dead["state"] == "open"
+    t = datetime(2026, 12, 25, 8, 0, 0)
+    hit = {"key": e["key"], "detector": "flip", "rule": "x", "title": "t", "fort": "A", "times": [t], "evidence": [], "extra": {},
+           "tv": {SI._iso(t): "0.109.1"}}
+    old = dict(hit, times=[datetime(2026, 12, 4)], tv={"2026-12-04T00:00:00": "0.105.149"})
+    SI.merge(store, [old], NOW)
+    assert e["state"] == "stale"                                            # an old journal read again proves nothing
+    assert SI.merge(store, [hit], NOW)["reopened"] == 1 and e["state"] == "open" and "went stale" in e["why"]
+
+
+@test("(0.109.2) a flip is judged by the game's days too: the same changes a fortnight apart in a quick game are none")
+def _():
+    def rows(step):
+        out = []
+        for i in range(8):
+            d = _dec(T0 + timedelta(seconds=100 * i), "wood_focus", {"type": "wood_focus", "on": i % 2 == 0})
+            d["date"] = {"year": 250, "tick": 1200 * step * i}
+            out.append((X(d), d))
+        return out
+    flips = lambda step: [h for h in SI.detect_fort("A", rows(step)) if h["detector"] == "flip"]  # noqa: E731
+    assert flips(1) and flips(5) and not flips(15)
+
+
+@test("(0.109.2) game time watched: each stretch once however the scans overlap, per version, no jump to another save")
+def _():
+    t0, line = datetime(2026, 12, 24, 3, 0, 0), [(datetime(2026, 12, 24, 0, 0), "0.109.0"), (datetime(2026, 12, 24, 5, 0), "0.109.1")]
+    row = lambda h, y, k, f="Us#1": (t0 + timedelta(hours=h), {"date": {"year": y, "tick": k}, "fort": f})  # noqa: E731
+    rows = [row(0, 251, 0), row(1, 251, 100800), row(2, 251, 201600), row(3, 251, 252000), row(4, 251, 100), row(5, 255, 0),
+            row(6, 255, 50400, "Other#2"), row(7, 255, 100800, "Other#2")]
+    store = {"entries": {}}
+    SI.watch(store, "A", rows[:3], line)
+    SI.watch(store, "A", rows, line)
+    SI.watch(store, "A", rows, line)
+    assert store["watched"]["A"]["years"] == {"0.109.0": 0.25, "0.109.1": 0.5}, store
+
+
+@test("(0.109.2) the list goes by what recurs on the newest version, not by the all-time count; a build counts from its version on")
+def _():
+    store = {"entries": {}}
+    _entry(store)
+    b = _entry(store, key="flip|b|a", count=9, versions={"0.109.0": 9}, last_version="0.109.0")
+    c = _entry(store, key="flip|c|a", count=8, versions={"0.109.0": 1, "0.109.1": 1}, last_version="0.109.1")
+    assert [e["key"] for e in SI._sorted_open(store)] == ["flip|c|a", "flip|b|a", "flip|x|a"]
+    with tempfile.TemporaryDirectory() as d:
+        SI.save(d, store)
+        assert SI.load(d)["top"][:2] == [c["id"], b["id"]]
+        f = Path(d) / "m.json"
+        f.write_text(json.dumps([{"id": b["id"], "state": "built", "why": "w", "in": "0.109.2"}, {"id": "nope", "state": "open"}]))
+        assert SI.main(["marks", str(f), "--inbox", d]) == 0
+        store = SI.load(d)
+    b = store["entries"]["flip|b|a"]
+    b["state_time"] = "2026-12-24T00:00:00"
+    times = [datetime(2026, 12, 25, 1, i) for i in range(4)]
+    hit = {"key": b["key"], "detector": "flip", "rule": "b", "title": "t", "fort": "A", "evidence": [], "extra": {}}
+    SI.merge(store, [dict(hit, times=times, tv={SI._iso(t): "0.109.1" for t in times})], NOW)
+    assert b["state"] == "built" and b["count"] == 13                       # still the old code
+    times = [t + timedelta(hours=2) for t in times]
+    SI.merge(store, [dict(hit, times=times, tv={SI._iso(t): "0.109.2" for t in times})], NOW)
+    assert b["state"] == "open" and "recurs after build" in b["why"]
+
+
 if __name__ == "__main__":
     finish()

@@ -302,15 +302,32 @@ WERE_EXTRA = 2                      # (0.106 weres) the bridge's slot test gives
 FREEING_TYPES = ("finish_project", "cancel_project", "park_project")
 
 
+FURNISH_LEND_DAYS = 14              # lua/ai-builder.lua's: a level furnished longer lends its slot already
+
+
+def _frees(s: dict, project_id, kind: str) -> bool:
+    """(0.109.2) Does ending this level free a building slot? Not one parked, lent or in the needs' pool:
+    the bridge's cap was raised for it and falls again with it. A level is parked after weeks of
+    furnishing: it lent its slot long before."""
+    for p in _open(s):
+        if p.get("id") == project_id:
+            days = _d(p.get("furnish")).get("days")
+            return (kind != "park_project" and p.get("parked") is not True and p.get("need") not in BRIDGE_NEED_KINDS
+                    and p.get("phase") in ("dig", "furnish")
+                    and not (isinstance(days, (int, float)) and days >= FURNISH_LEND_DAYS))
+    return False
+
+
 def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None) -> None:
     """(0.105.119 item39) A new level the bridge's cap would refuse ("already N
     unfinished building projects": D's reserve_storage 18 and bottleneck 11 in
     3.5 h, A's and D's homes_dig, cups_home, food_store, cloth) is not asked:
     the report's own count (the open dig and furnish levels) against its own
     cap (max_open, slot_cap's), as the bridge tests it (an urgent level 2 past
-    it, a farm level 1, a small need in its own pool while that has room). Not
-    while a level is finished, cancelled or parked this cycle (a slot frees),
-    nor a crossbows Bowyer's level (its own rule), nor from an older report."""
+    it, a farm level 1, a small need in its own pool while that has room). A level
+    finished or cancelled this cycle frees its slot for what comes after it, if it
+    held one (_frees); two starts in one cycle take two. Never held:
+    a crossbows Bowyer's level (its own rule), nor from an older report."""
     from planner_core import PLANNER_CONFIG
     from planner_moon import weres_on
     cfg_on = weres_on(cfg if cfg is not None else PLANNER_CONFIG)
@@ -323,10 +340,17 @@ def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None
     except Exception:  # noqa: BLE001  (a feature file missing or broken never stops the slots' own rule)
         f_decor = None
     cfg_all = cfg if cfg is not None else PLANNER_CONFIG
-    freeing = any(_d(p.action).get("type") in FREEING_TYPES for p in proposals)
-    n_open = sum(1 for p in _open(s) if p.get("phase") in ("dig", "furnish"))
-    held = []
-    for p in list(proposals):
+    n_all = sum(1 for p in _open(s) if p.get("phase") in ("dig", "furnish"))
+    # (0.109.2) 112 of the 160 "already N" refusals of 24 Dec came in a cycle that also finished, parked or
+    # gave up a level (this pass stood aside then), 28 behind another start of the same cycle
+    freed = {}
+    for p in proposals:
+        i = _d(p.action).get("project_id")
+        if _d(p.action).get("type") in FREEING_TYPES and _frees(s, i, _d(p.action)["type"]):
+            freed[i] = min(p.priority, freed.get(i, p.priority))
+    taken, held = 0, []
+    for p in sorted(proposals, key=lambda q: q.priority):
+        n_open = n_all + taken - sum(1 for pri in freed.values() if pri <= p.priority)
         a = _d(p.action)
         if a.get("type") != "start_project" or a.get("crossbows") is True:
             continue
@@ -343,10 +367,12 @@ def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None
             extra += WERE_EXTRA
         if n_open >= cap + extra:
             # (0.109.2) a workshop or two need no level: free floor in a workshop hall (C and F never had a kiln)
-            if (f_decor is not None and f_decor.instead(s, cfg_all, p)) or freeing:
+            if f_decor is not None and f_decor.instead(s, cfg_all, p):
                 continue
-            proposals.remove(p)
+            proposals[:] = [q for q in proposals if q is not p]
             held.append(f"{p.rule} ({kind})")
+        else:
+            taken += 1
     if held:
-        notes.append(f"{n_open} unfinished building projects fill the {cap} slots: "
+        notes.append(f"{n_all} unfinished building projects fill the {cap} slots: "
                      + ", ".join(held[:6]) + " wait for one to finish")

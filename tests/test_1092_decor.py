@@ -358,7 +358,9 @@ def _():
                {"halls": {"no_shop_room": True}}, {"halls": {}}, {"cfg": {"decor_on": False}}):
         got, notes, _p = slots(**kw)
         assert got == [] and "wait for one to finish" in notes[0], kw
-        assert slots(freeing=True, **kw)[0] == ["start_project", "finish_project"], kw
+        # three open, one ends this cycle: still two of two; with two open the start takes the freed slot
+        assert slots(freeing=True, **kw)[0] == ["finish_project"], kw
+        assert slots(n_open=2, freeing=True, **kw)[0] == ["start_project", "finish_project"], kw
 
 
 SIEGE = r"""

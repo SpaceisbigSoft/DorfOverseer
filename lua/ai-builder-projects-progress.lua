@@ -25,9 +25,25 @@ REACH_CHECK_MAX = 600
 -- the lost shaft, stair and gallery tiles it would designate again
 -- (`redig_due`, not counted as stuck); redig_projects (an action, so never
 -- while halted) puts them back (`redesignated`), dry_run counting only.
+-- (0.109.2) {['x,y'] = 'j' | 'u' | 'i'}: the stair cells among a level's own dig cells (a landmark's
+-- '>' and '<', a plan's stairs), relative to its anchor. Whoever marks a level's tiles again asks here:
+-- the raise wrote a plain 'd' over all of them, the way down became a floor, and the two chronicle
+-- halls of 24 Dec (A 84, B 87) held a building slot 336 days each over a lower level nobody could enter.
+function stair_keys(p)
+    local out = {}
+    for _, c in ipairs(cells_of(p, 'dig') or {}) do
+        local key = tostring(c.text):match('^([jui])%d?$')
+        if key then out[c.x .. ',' .. c.y] = key end
+    end
+    return out
+end
+
 function dig_progress(p, redig, dry_run)
     local total, dug, stuck, marked, digging, queued = 0, 0, 0, 0, 0, 0
     local jobs = job_tiles()
+    local anchor = anchor_of(p)
+    -- (0.109.2) a drawing's own stair cells: done only as a stair, judged after `keep` (below)
+    local keys, own_stairs = stair_keys(p), {}
     local waiting = {}             -- (0.104.110) what the tiles left wait on: up to 5, with their jobs
     -- (0.104.127) can a dwarf get beside a waiting tile? (Teacheroar: the new
     -- hospital 0 of 175 and a bedrooms level 0 of 89 for years, each one dig
@@ -55,6 +71,14 @@ function dig_progress(p, redig, dry_run)
                         end
                     end
                 end
+            end
+        end
+        -- (0.109.2) an up stair is cut from the way down right over it
+        if keys[(x - anchor.x) .. ',' .. (y - anchor.y)] and z == p.z then
+            local over = tile_info(x, y, z + 1)
+            if over and (over.shape == 'STAIR_DOWN' or over.shape == 'STAIR_UPDOWN') then
+                local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z + 1))
+                if okg and g and groups[g] then return 'reachable' end
             end
         end
         return seen_walk and 'beside ground the dwarves can\'t reach' or 'no open ground beside it'
@@ -116,13 +140,14 @@ function dig_progress(p, redig, dry_run)
     if p.dig_done == 'open' then        -- a channel: done once the floor is gone
         not_wall = function(t) return t.shape ~= 'WALL' and t.shape ~= 'FLOOR' end
     end
-    local anchor = anchor_of(p)
     local up_top = type(p.up) == 'table' and type(well_up_waits) == 'function'    -- (0.105.47)
     local top_waits = 0
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             if up_top and well_up_waits(p, anchor.x + x, anchor.y + y, p.z) then
                 total, top_waits = total + 1, top_waits + 1     -- (0.105.47) the top waits for the shaft under it
+            elseif keys[x .. ',' .. y] then
+                table.insert(own_stairs, {x = anchor.x + x, y = anchor.y + y, key = keys[x .. ',' .. y]})
             else
                 check(anchor.x + x, anchor.y + y, p.z, not_wall)
             end
@@ -183,6 +208,21 @@ function dig_progress(p, redig, dry_run)
         else
             keep(x, y, z, done, key)
         end
+    end
+    for _, c in ipairs(own_stairs) do
+        local want = STAIR_SHAPES[c.key]
+        local t = tile_info(c.x, c.y, p.z)
+        -- a wall marked for a plain dig (what a raise did until 0.109.2) or a floor where the way down
+        -- should be is a lost stair: put back like the others. An up stair can't be cut in a floor: left.
+        if t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked and (redig and not dry_run) then
+            local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. (p.dig_pri or pri or '')}}, p.z, c.x, c.y)
+            if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
+        elseif t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked then
+            due = due + 1
+        end
+        keep(c.x, c.y, p.z, function(q)
+            return q.shape == want or q.shape == 'STAIR_UPDOWN' or (c.key ~= 'j' and q.shape ~= 'WALL')
+        end, c.key)
     end
     for _, zk in ipairs(p.shaft or {}) do
         keep_or_hold(anchor.x, anchor.y, zk, open_shape, 'h')

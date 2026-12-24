@@ -5,8 +5,10 @@ about what to improve or add to the local AI (30 Nov 2026).
     python brain/suggest_inbox.py scan --fort A=<logs/forts/site> ... [--fort-root B=<DF-AI folder>] ...
                                        [--keeper-log A=<unattended.log>] --inbox <dir>
                                        [--hours 24] [--since 2026-11-29T21:00]
-    python brain/suggest_inbox.py mark <key|id> built|rejected|open --why "..." --inbox <dir>
+    python brain/suggest_inbox.py mark <key|id> built|rejected|open|stale --why "..." [--in 0.109.2] --inbox <dir>
+    python brain/suggest_inbox.py marks <file.json> --inbox <dir>       [{"id", "state", "why", "in"}, ...] at once
     python brain/suggest_inbox.py list --inbox <dir> [--state open]
+    python brain/suggest_inbox.py top --inbox <dir> [-n 5]              what recurs on the newest version run
 
 `--fort-root X=<DF-AI folder>` takes the newest logs/forts/* folder there and
 logs/unattended.log beside it (an explicit --keeper-log X=... wins). Run hourly
@@ -24,8 +26,8 @@ The detectors (thresholds are the module constants below):
   flip              one rule's choice (a position or an on/off state in the
                     action, else the result's per-item stage, e.g. well_shaft's
                     wells[{project_id, stage, was}]) for one subject changing
-                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN, or reversed
-                    within FLIP_QUICK_MIN (C: beast_hunt's squad_station for
+                    FLIP_CHANGES+ times inside FLIP_WINDOW_MIN (and FLIP_GAME_DAYS), or reversed
+                    within FLIP_QUICK_MIN (and FLIP_QUICK_DAYS; C: beast_hunt's squad_station for
                     squad 182; well_shaft closed then opened in 42 s; civ_alert)
   same_warning      the same warning phrase in a rule's reason (numbers,
                     bracketed asides and quoted DF names taken out) WARN_MIN+
@@ -48,11 +50,21 @@ is <inbox>/suggestions.json; <inbox>/Suggestions.md is rendered from it.
 A scan merges: only occurrences after the last one counted (per fort) add to
 the count; a rejected key stays shut until REOPEN_FACTOR x its threshold more
 come ("came back after rejection"); a built key with its threshold of
-occurrences after the build time reopens ("recurs after build"). Each
+occurrences after the build time reopens ("recurs after build"; marked with
+--in <version>, only those on that version or a newer one count). Each
 occurrence is tagged with the bridge version connected at its time (the
 keeper log's "Connected: bridge X" lines, unattended.old*.log beside it
 included; "?" before the first one): an entry keeps a count per version and
-its last_version, so a finding seen only on old code reads as such. Nothing is
+its last_version, so a finding seen only on old code reads as such.
+
+(0.109.2) Stale: every scan adds up the game time each fort has run on each
+version (store["watched"], from the journals' dates). An open entry whose forts
+ran STALE_YEARS fort-years together on versions newer than its last_version
+without the pattern (or, its forts no longer run, all forts STALE_YEARS_ANY) is
+closed by itself: state "stale", kept with all its history, open again at the
+first occurrence after that. A pattern of deaths needs STALE_DEATHS times as
+long. The open list, `top` and store["top"] go by what recurs on the newest
+version run, then the one before it, not by the all-time count. Nothing is
 written outside the inbox folder; writes are atomic (temp file + replace),
 UTF-8, LF.
 """
@@ -86,7 +98,9 @@ SETTLE_MIN = 120          # any other same ok action this often ...
 SETTLE_WINDOW_MIN = 180   # ... inside this window (every cycle for hours): never_settles, ranked last
 FLIP_CHANGES = 3          # choice changes for one subject inside FLIP_WINDOW_MIN
 FLIP_WINDOW_MIN = 15
+FLIP_GAME_DAYS = 28       # ... and inside so many game days (a quick game runs a season in a quarter of an hour)
 FLIP_QUICK_MIN = 5        # A -> B -> A with B held under this long: a flip on its own
+FLIP_QUICK_DAYS = 3       # ... and this many game days
 WARN_MIN = 8              # cycles with the same warning phrase, running
 WARN_SPAN_MIN = 60        # ... over at least this much real time
 WARN_GAP_MIN = 30         # a longer silence ends the run
@@ -104,6 +118,12 @@ REOPEN_FACTOR = 3
 EVIDENCE = 5
 HISTORY = 20
 DEFAULT_HOURS = 24
+STALE_YEARS = 3           # fort-years on newer versions, in the entry's own forts, without the pattern: stale
+STALE_YEARS_ANY = 10      # ... in all the forts together, for an entry whose own forts no longer run
+STALE_DEATHS = 2          # ... times this for a pattern of deaths (rarer)
+YEAR_TICKS = 403200
+WATCH_GAP_TICKS = 100800  # a jump past a season between two rows: another save, not time watched
+TOP = 5
 
 LOW_RANK = ("never_settles",)   # listed after the rest
 THRESHOLD = {"repeat_no_effect": REPEAT_MIN, "never_settles": SETTLE_MIN, "flip": FLIP_CHANGES, "same_warning": WARN_MIN,
@@ -445,6 +465,12 @@ def _repeats(fort: str, repeat: dict) -> list:
     return hits
 
 
+def _game_day(row) -> float | None:
+    d = row.get("date") if isinstance(row.get("date"), dict) else {}
+    y, k = d.get("year", 0), d.get("tick")
+    return (y * YEAR_TICKS + k) / 1200 if isinstance(y, int) and isinstance(k, int) else None
+
+
 def _flips(fort: str, choices: dict) -> list:
     hits = []
     for (rule, typ, ids), xs in choices.items():
@@ -465,9 +491,15 @@ def _flips(fort: str, choices: dict) -> list:
             continue
         ctimes = [xs[i][0] for i in changes]
         top, end = _max_in_window(ctimes, FLIP_WINDOW_MIN)
+        days = [_game_day(xs[i][2]) for i in changes]
+        if None not in days:
+            while top >= FLIP_CHANGES and abs(days[end] - days[end - top + 1]) > FLIP_GAME_DAYS:
+                top -= 1                  # the last changes of that stretch only
         quick = []                        # a state reversed within FLIP_QUICK_MIN: into B at a, back at b
         for a, b in zip(changes, changes[1:]):
-            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN):
+            da, db = _game_day(xs[a][2]), _game_day(xs[b][2])
+            if xs[b][1] == prev[a] and xs[b][0] - xs[a][0] < timedelta(minutes=FLIP_QUICK_MIN) \
+                    and (da is None or db is None or abs(db - da) <= FLIP_QUICK_DAYS):
                 quick.append((a, b))
         if top < FLIP_CHANGES and not quick:
             continue
@@ -583,6 +615,7 @@ def _write(path: Path, text: str) -> None:
 
 def save(inbox, store: dict) -> None:
     inbox = Path(inbox)
+    store["top"] = [e["id"] for e in _sorted_open(store)[:TOP]]
     _write(inbox / "suggestions.json", json.dumps(store, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
     _write(inbox / "Suggestions.md", render(store))
 
@@ -613,7 +646,8 @@ def merge(store: dict, hits: list, now: datetime) -> dict:
             _note(e, now, "found")
         upto = e.setdefault("seen_upto", {})
         added = after_state = 0
-        st_time = X._time(e.get("state_time"))
+        st_time, was_last = X._time(e.get("state_time")), X._time(e.get("last_seen"))
+        built_in, again = e.get("built_in") if e["state"] == "built" else None, 0
         for h in hs:
             f = h["fort"]
             last = X._time(upto.get(f))
@@ -626,7 +660,9 @@ def merge(store: dict, hits: list, now: datetime) -> dict:
                     v = tv.get(_iso(t), "?")
                     vs[v] = vs.get(v, 0) + 1
             if st_time is not None:
-                after_state += sum(1 for t in new if t > st_time)
+                after_state += sum(1 for t in new if t > st_time and (
+                    not built_in or not tv or _vkey(tv.get(_iso(t), "?")) >= _vkey(built_in)))
+            again += sum(1 for t in new if was_last is None or t > was_last)
             if h["times"]:
                 upto[f] = _iso(max(h["times"]))
                 if e["first_seen"] is None or h["times"][0] < X._time(e["first_seen"]):
@@ -654,6 +690,9 @@ def merge(store: dict, hits: list, now: datetime) -> dict:
         elif e["state"] == "built" and e["since_state"] >= thr:
             _reopen(e, now, f"recurs after build ({e['since_state']} since)")
             stats["reopened"] += 1
+        elif e["state"] == "stale" and again:
+            _reopen(e, now, f"seen again on {e.get('last_version') or '?'} after it went stale ({again})")
+            stats["reopened"] += 1
         store["entries"][key] = e
         stats["new" if fresh else "updated"] += 1
     store["scanned"] = _iso(now)
@@ -666,6 +705,49 @@ def _reopen(e, now, what):
     _note(e, now, what)
 
 
+def watch(store: dict, name: str, rows: list, timeline: list) -> None:
+    """Adds the game time in these rows (time, row) to store["watched"][fort]["years"][version].
+    Each stretch once: only rows after the last one counted; hourly scans overlap."""
+    w = store.setdefault("watched", {}).setdefault(name, {"upto": None, "years": {}})
+    upto, prev = X._time(w.get("upto")), None
+    for t, d in rows:
+        date = d.get("date") if isinstance(d.get("date"), dict) else {}
+        y, k = date.get("year"), date.get("tick")
+        if not isinstance(y, int) or not isinstance(k, int):
+            continue
+        at = (y * YEAR_TICKS + k, d.get("fort"))
+        if prev is not None and (upto is None or t > upto) and at[1] == prev[1] and 0 < at[0] - prev[0] <= WATCH_GAP_TICKS:
+            v = version_at(timeline, t)
+            w["years"][v] = round(w["years"].get(v, 0) + (at[0] - prev[0]) / YEAR_TICKS, 6)
+        prev = at
+    if rows and (upto is None or rows[-1][0] > upto):
+        w["upto"] = _iso(rows[-1][0])
+
+
+def _years_after(store: dict, version: str, forts=None) -> float:
+    """Fort-years watched on versions newer than `version`, in these forts (None: all)."""
+    return sum(n for f, w in (store.get("watched") or {}).items() if forts is None or f in forts
+               for v, n in (w.get("years") or {}).items() if v != "?" and _vkey(v) > _vkey(version))
+
+
+def close_stale(store: dict, now: datetime) -> int:
+    """The open entries nobody has seen on newer versions for long enough: "stale" (never deleted)."""
+    n = 0
+    for e in store["entries"].values():
+        last = e.get("last_version") or "?"
+        if e.get("state") != "open":
+            continue
+        k = STALE_DEATHS if e.get("detector") == "deaths" else 1
+        own, every = _years_after(store, last, e.get("forts") or []), _years_after(store, last)
+        if own >= STALE_YEARS * k or (own == 0 and every >= STALE_YEARS_ANY * k):
+            years, whose = (own, "its forts") if own else (every, "all forts (its own no longer run)")
+            why = f"last seen on {last}; not in {years:.1f} fort-years on newer versions in {whose}"
+            e["state"], e["state_time"], e["since_state"], e["why"] = "stale", _iso(now), 0, why
+            _note(e, now, "stale: " + why)
+            n += 1
+    return n
+
+
 def find(store: dict, key: str) -> dict | None:
     es = store["entries"]
     if key in es:
@@ -674,19 +756,31 @@ def find(store: dict, key: str) -> dict | None:
     return m[0] if len(m) == 1 else None
 
 
-def mark(store: dict, key: str, state: str, why: str, now: datetime) -> dict:
+def mark(store: dict, key: str, state: str, why: str, now: datetime, built_in: str = "") -> dict:
     e = find(store, key)
     if e is None:
         raise KeyError(key)
     e["state"], e["why"], e["state_time"], e["since_state"] = state, why, _iso(now), 0
-    _note(e, now, f"marked {state}: {why}" if why else f"marked {state}")
+    e.pop("built_in", None)
+    if state == "built" and built_in:
+        e["built_in"] = built_in
+    _note(e, now, f"marked {state}{' in ' + built_in if built_in else ''}: {why}" if why else f"marked {state}")
     return e
 
 
+def _versions(store) -> list:
+    """Every version an entry was seen on or a fort was watched on, the newest first ("?" last)."""
+    vs = {v for e in store["entries"].values() for v in (e.get("versions") or {})}
+    vs |= {v for w in (store.get("watched") or {}).values() for v in (w.get("years") or {})}
+    return sorted(vs, key=_vkey, reverse=True)
+
+
 def _sorted_open(store):
-    es = [e for e in store["entries"].values() if e.get("state") == "open"]
+    """Open entries by what recurs on the newest version, then on the one before it, and so on;
+    the all-time count last (old noise led the list with counts from versions long gone)."""
+    es, vs = [e for e in store["entries"].values() if e.get("state") == "open"], _versions(store)
     es.sort(key=lambda e: e.get("last_seen") or "", reverse=True)
-    es.sort(key=lambda e: -int(e.get("count") or 0))
+    es.sort(key=lambda e: [-int((e.get("versions") or {}).get(v) or 0) for v in vs] + [-int(e.get("count") or 0)])
     es.sort(key=lambda e: e.get("detector") in LOW_RANK)
     return es
 
@@ -708,7 +802,10 @@ def render(store: dict) -> str:
            f"Written by brain/suggest_inbox.py (no tokens) at {store.get('scanned') or '?'}. "
            "Mark one: `python brain/suggest_inbox.py mark <id> built|rejected|open --why \"...\" --inbox <dir>`.", ""]
     op = _sorted_open(store)
+    seen_on = _versions(store)
     out += [f"## Open ({len(op)})", ""]
+    if op and seen_on and seen_on[0] != "?":
+        out += [f"By what recurs on {seen_on[0]}, the newest version run, then on the ones before it.", ""]
     if not op:
         out += ["- none", ""]
     for e in op:
@@ -724,7 +821,11 @@ def render(store: dict) -> str:
         out += ["- evidence:"] + [f"    - {x}" for x in e.get("evidence") or []] + [""]
     done = [e for e in store["entries"].values() if e.get("state") in ("built", "rejected")]
     done.sort(key=lambda e: e.get("state_time") or "", reverse=True)
-    out += [f"## Built or rejected ({len(done)})", ""]
+    old = sorted((e for e in store["entries"].values() if e.get("state") == "stale"),
+                 key=lambda e: e.get("state_time") or "", reverse=True)
+    out += [f"## Stale ({len(old)}): closed by themselves, open again when seen", ""]
+    out += [f"- [{e['id']}] {(e.get('title') or e['key'])[:120]} -- {e.get('why') or ''}" for e in old] or ["- none"]
+    out += ["", f"## Built or rejected ({len(done)})", ""]
     out += [f"- [{e['id']}] {e['state']} {(e.get('state_time') or '')[:16]}: {(e.get('title') or e['key'])[:120]}"
             f"{' -- ' + e['why'] if e.get('why') else ''}" for e in done] or ["- none"]
     return "\n".join(out) + "\n"
@@ -749,8 +850,9 @@ def newest_fort(root) -> Path | None:
     return max(ds, key=age) if ds else None
 
 
-def scan(forts: dict, keeper: dict, since: datetime, until: datetime) -> list:
-    """forts {letter: folder}, keeper {letter: log}: every hit in [since, until]."""
+def scan(forts: dict, keeper: dict, since: datetime, until: datetime, store: dict | None = None) -> list:
+    """forts {letter: folder}, keeper {letter: log}: every hit in [since, until]; with a store the
+    game time seen is added to it (watch)."""
     hits, cur, prev, cov = [], {}, {}, {}
     span = until - since
     for name, folder in sorted(forts.items()):
@@ -760,6 +862,8 @@ def scan(forts: dict, keeper: dict, since: datetime, until: datetime) -> list:
         cut = bisect_left([t for t, _ in all_rows], since)
         now_rows, old_rows = all_rows[cut:], all_rows[:cut]
         hits += detect_fort(name, now_rows, RD.quiet_lines(keeper.get(name), since, until))
+        if store is not None:
+            watch(store, name, now_rows, bridge_timeline(keeper.get(name)))
         beasts = X.beast_sightings([d for _, d in all_rows])
         cur[name], prev[name] = deaths_of(name, now_rows, beasts), deaths_of(name, old_rows, beasts)
         cov[name] = bool(old_rows) and old_rows[0][0] <= since - span * COVER_SHARE
@@ -831,12 +935,19 @@ def main(argv=None) -> int:
     sc.add_argument("--since")
     mk = sub.add_parser("mark")
     mk.add_argument("key")
-    mk.add_argument("state", choices=("built", "rejected", "open"))
+    mk.add_argument("state", choices=("built", "rejected", "open", "stale"))
     mk.add_argument("--why", default="")
+    mk.add_argument("--in", dest="built_in", default="")
     mk.add_argument("--inbox", required=True)
+    ms = sub.add_parser("marks")
+    ms.add_argument("file")
+    ms.add_argument("--inbox", required=True)
+    tp = sub.add_parser("top")
+    tp.add_argument("--inbox", required=True)
+    tp.add_argument("-n", type=int, default=TOP)
     ls = sub.add_parser("list")
     ls.add_argument("--inbox", required=True)
-    ls.add_argument("--state", choices=("open", "built", "rejected"))
+    ls.add_argument("--state", choices=("open", "built", "rejected", "stale"))
     a = ap.parse_args(argv)
     now = datetime.now().replace(microsecond=0)
     store = load(a.inbox)
@@ -854,22 +965,42 @@ def main(argv=None) -> int:
             until = since + timedelta(hours=a.hours) if a.hours is not None else now
         else:
             since, until = now - timedelta(hours=hours), now
-        hits = scan(forts, keeper, since, until)
+        hits = scan(forts, keeper, since, until, store)
         st = merge(store, hits, now)
+        gone = close_stale(store, now)
         save(a.inbox, store)
         op = sum(1 for e in store["entries"].values() if e.get("state") == "open")
         print(f"suggest_inbox: {len(hits)} hit(s) from {len(forts)} fort(s), {since:%Y-%m-%d %H:%M} to "
               f"{until:%Y-%m-%d %H:%M}; new {st.get('new', 0)}, updated {st.get('updated', 0)}, "
-              f"reopened {st.get('reopened', 0)}; {op} open -> {Path(a.inbox) / 'Suggestions.md'}")
+              f"reopened {st.get('reopened', 0)}, stale {gone}; {op} open -> {Path(a.inbox) / 'Suggestions.md'}")
         return 0
     if a.cmd == "mark":
         try:
-            e = mark(store, a.key, a.state, a.why, now)
+            e = mark(store, a.key, a.state, a.why, now, a.built_in)
         except KeyError:
             print(f"no single suggestion matches {a.key!r}", file=sys.stderr)
             return 1
         save(a.inbox, store)
         print(f"[{e['id']}] {e['state']}: {e.get('title') or e['key']}")
+        return 0
+    if a.cmd == "marks":
+        done, missing = 0, []
+        for m in json.loads(Path(a.file).read_text(encoding="utf-8")):
+            if m.get("state") not in ("built", "rejected", "open", "stale"):
+                raise SystemExit(f"no such state: {m!r}")
+            try:
+                mark(store, m["id"], m["state"], m.get("why") or "", now, m.get("in") or "")
+                done += 1
+            except KeyError:
+                missing.append(m["id"])
+        save(a.inbox, store)
+        print(f"suggest_inbox: {done} marked" + (f"; not in this inbox: {', '.join(missing)}" if missing else ""))
+        return 0
+    if a.cmd == "top":
+        vs = _versions(store)
+        for e in _sorted_open(store)[:a.n]:
+            print(f"[{e['id']}] x{(e.get('versions') or {}).get(vs[0], 0) if vs else 0} on {vs[0] if vs else '?'} "
+                  f"(x{e['count']} in all) {','.join(e['forts'])}: {e.get('title') or e['key']}")
         return 0
     es = (_sorted_open(store) if a.state in (None, "open") else []) + sorted(
         (e for e in store["entries"].values() if e.get("state") != "open" and a.state in (None, e.get("state"))),

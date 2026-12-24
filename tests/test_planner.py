@@ -6328,7 +6328,9 @@ def _():
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Still": 1, "Kitchen": 1}
     p = by_rule(plan(s, Memory())[0], "well_parts")
     shop = [x for x in p if x.action["type"] == "start_project"]
-    assert shop and shop[0].action["shops"] == ["Loom", "Mechanics", "Clothiers"], p   # (0.106) with the loom it needs
+    # (0.106) with the loom it needs; (0.109.2) the other rule's shops ride along on it, their own level past the slots held
+    a = shop[0].action
+    assert a["shops"][:3] == ["Loom", "Mechanics", "Clothiers"] and a["shops"][3:] == (a.get("added_shops") or []), p
     s = well_fort()                                                       # no cloth, no thread: say so
     s["buildings"]["workshops"] = {"Masons": 1, "Carpenters": 1, "Mechanics": 1}
     _, notes = plan(s, Memory())
