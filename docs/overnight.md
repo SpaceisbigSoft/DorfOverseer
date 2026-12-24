@@ -8,7 +8,7 @@ Paste each block whole into a normal PowerShell window (not as administrator). B
 
 ## 1. Check (changes nothing)
 ```powershell
-$Want = '0.109.0'
+$Want = '0.109.1'
 $Docs = 'C:\Users\skulr\Documents'
 $run = @(Get-Process 'Dwarf Fortress' -ErrorAction SilentlyContinue).Count
 "Dwarf Fortress running: $run (want 0)"
@@ -49,7 +49,7 @@ Go on when all six say OK. `DF-AI` shows `logs\ai-window.json is there` in red: 
 
 ## 2. The launchers (the old ones are kept)
 ```powershell
-$Want = '0.109.0'
+$Want = '0.109.1'
 $Docs = 'C:\Users\skulr\Documents'
 $From = 'C:\Users\skulr\Documents\Claude Project Creation Logs\Dorf AI Overseer\Work\DorfOverseer\tools\launch'
 $Keep = Join-Path $Docs ('launchers-before-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))

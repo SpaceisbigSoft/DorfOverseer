@@ -7,7 +7,7 @@
 -- What is global here is the bridge's. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-halted is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-halted'] = '0.109.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-halted'] = '0.109.1'   -- bumped with BRIDGE_VERSION
 
 -- These only change what's displayed, so they still work while halted, dry
 -- run or not. (save_memory, ledger_set and (0.105.0) mark_run are the AI's own

@@ -17,7 +17,7 @@
 -- jobs, 54 of 80 calm ones). The still and its plants, barrels
 -- and pots are put in the shelter while drink is thin and no danger is near.
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 

@@ -20,7 +20,7 @@
 --   mood_place_shop {kind}       WoodFurnace or Farmers on free floor
 --   mood_opts {careful}          the careful counting on or off (kept in the save)
 --@ module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 
