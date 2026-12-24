@@ -603,6 +603,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "alarm_work_in": lambda f: {"clear": 20},
     "arrivals_set": lambda f: {"watch": True, "curfew": True, "gates": True, "curfew_min": 20, "curfew_radius": 20},
     "arrivals_leash": lambda f: {"on": True, "radius": 20, "wood": True},
+    # (0.109 u4) a tile that is surely no cavern floor: refused in words, nothing read further
+    "cavern_garden_plan": lambda f: {"x": 1, "y": 1, "z": 1},
     "caverns_switches": lambda f: {k: True for k in ("feet", "breach", "resite", "sealed", "cages")},
     "game_speed": lambda f: [{"cap": 300, "low": 100, "known": [f.unit]}, {"restore": True}],
     "drop": lambda f: [{"step": "build", "shaft": False, "bait": "animal"}, {"step": "arm"}, {"step": "keep"}],
