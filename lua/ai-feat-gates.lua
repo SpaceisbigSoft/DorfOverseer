@@ -266,7 +266,7 @@ local function has_way(G, e, pos)
         local eg = wgroup({x = x, y = y, z = z})
         if eg ~= 0 then read = read + 1 end
         if eg == g then same = true end
-        return same or read >= 60
+        return same           -- (no cap: 60 tiles of a wide entrance's inside line, read first, hid the outside's)
     end)
     return same or read == 0
 end
@@ -328,9 +328,10 @@ end
 
 -- The great dangers' standing to entrance e: {nearest, need, name-less rows...}
 -- or nil, why (a distance unread). near: the first too near, or nil.
--- lead: the lead the brief opening under way was judged by (out.lead: this look's).
+-- lead: {[id as text] = ticks}, the leads the brief opening under way was judged by (out.lead: this
+-- look's): each danger's own, or a second one with a way here all along was let nearer too.
 local function great_look(G, e, vis, lead)
-    local out = {n = 0, lead = lead}
+    local out = {n = 0, lead = {}}
     local t = now()
     for _, d in ipairs(vis) do
         if d.great then
@@ -339,8 +340,10 @@ local function great_look(G, e, vis, lead)
             if not dist then return nil, 'the distance to the gate could not be read' end
             local flies = flier(d.id)
             local way = flies or has_way(G, e, d.pos)
-            local mine = lead
-            if not way and before_bridge(e, d.pos) then way, mine = true, LEAD_BRIDGE; out.lead = LEAD_BRIDGE end
+            local id = tostring(d.id)
+            local mine = lead and lead[id]
+            if not way and before_bridge(e, d.pos) then way, mine = true, LEAD_BRIDGE end
+            out.lead[id] = mine
             local need = great_needs(way, flies, note_speed(d, t), mine)
             if not out.nearest or dist < out.nearest then out.nearest = dist end
             local short = need - dist
@@ -371,7 +374,10 @@ function waiting_at(G, e)
             local x, y = g.x1 or g.x, g.y1 or g.y
             if x and g.z then table.insert(near, {x, y, g.z}) end
         end
-        for _, b in ipairs(fronts(e)) do table.insert(near, {b.x1, b.y1, b.z}); table.insert(near, {b.x2, b.y2, b.z}) end
+        -- (the whole box, as ai-gate-call's ground: off two of its corners one called stood there unseen)
+        for _, b in ipairs(fronts(e)) do
+            for x = b.x1, b.x2 do for y = b.y1, b.y2 do table.insert(near, {x, y, b.z}) end end
+        end
         for _, u in ipairs(dfhack.units.getCitizens(true)) do
             if outside_now(G, u) then
                 for _, t in ipairs(near) do

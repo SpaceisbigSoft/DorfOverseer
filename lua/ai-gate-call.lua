@@ -26,7 +26,7 @@ EARLY = 0.8                 -- of the distance asked of a great danger: called f
 LATE = 2 / 3                -- ...nearer than this: the call is over
 REST = 200                  -- ticks before a call ended by a danger is made again
 RESTS = RESTS or {}         -- [entrance spot] = the tick from which it may call again
-CALLS = CALLS or {}         -- [entrance spot] = {ids = {[id] = true}, tiles = {{x, y, z}}, group, till}
+CALLS = CALLS or {}         -- [entrance spot] = {ids = {[id] = true}, tiles = {{x, y, z}}, till}
 
 local function feat() return reqscript('ai-feat-gates') end
 local function spot_of(e) return ('%s,%s,%s'):format(tostring(e.x), tostring(e.y), tostring(e.z)) end
@@ -110,15 +110,15 @@ function ground(G, e, g)
     return out
 end
 
--- The shelter's tiles of walk group g taken out.
-local function clear(b, g)
-    local drop = {}
+-- The shelter's tiles of walk group g taken out; never one inside the fort (inside: G.GATES.inside).
+local function clear(b, g, inside)
+    local drop, key = {}, reqscript('ai-gates').key
     for _, blk in ipairs(dfhack.burrows.listBlocks(b)) do
         for y = 0, 15 do
             for x = 0, 15 do
                 if dfhack.burrows.isAssignedBlockTile(b, blk, x, y) then
                     local px, py, pz = blk.map_pos.x + x, blk.map_pos.y + y, blk.map_pos.z
-                    if group_at(px, py, pz) == g then table.insert(drop, xyz2pos(px, py, pz)) end
+                    if group_at(px, py, pz) == g and not inside[key(px, py, pz)] then table.insert(drop, xyz2pos(px, py, pz)) end
                 end
             end
         end
@@ -136,8 +136,14 @@ local function put(b, tiles)
     return #tiles
 end
 
+-- The walk group of a call's ground now: DF numbers them anew when the walk map changes (a gate, a dig).
+local function group_of(c)
+    local t = c.tiles[1]
+    return group_at(t.x, t.y, t.z)
+end
+
 function patch(b, id, g)
-    for _, c in pairs(CALLS) do if c.ids[id] and c.group == g and live(c) then return put(b, c.tiles) end end
+    for _, c in pairs(CALLS) do if c.ids[id] and group_of(c) == g and live(c) then return put(b, c.tiles) end end
     return nil
 end
 
@@ -151,10 +157,15 @@ function release(spot)
     local c = CALLS[spot]
     if not c then return false end
     CALLS[spot] = nil
-    local b, S = shelter()
+    -- Its own tiles, not its walk group's: the gate open, that group is the fort's too, and the whole
+    -- shelter went with it. With the alarm over as well: the next one may use the shelter as last drawn.
+    local up, S = shelter()
+    S = S or reqscript('ai-society')
+    local b = up or S.find_burrow(S.SHELTER_NAME)
     if b then
-        clear(b, c.group)
-        S.cover_cut_off(b)
+        for _, t in ipairs(c.tiles) do dfhack.burrows.setAssignedTile(b, xyz2pos(t.x, t.y, t.z), false) end
+        for _, o in pairs(CALLS) do if live(o) then put(b, o.tiles) end end
+        if up then S.cover_cut_off(b) end
     end
     return true
 end
@@ -164,28 +175,36 @@ local function call(G, e)
     if not b then return 0 end
     local wait = (RESTS[spot_of(e)] or 0) - U.abs_tick()
     if wait > 0 and wait <= REST then return 0 end
-    local rows = (G.stranded_citizens() or {}).list or {}
+    local st = G.stranded_citizens() or {}
+    local rows, fort = st.list or {}, st.interior and st.interior.group
+    -- (levels counted: distance_to looks three up and down, so one on a hillside was farther than any enemy)
+    local function far(pos) return feat().reach_distance(G, e, pos) or math.huge end
     local vis = G.visible_dangers()
     local spot, ids, g, n = spot_of(e), {}, nil, 0
     for _, r in ipairs(rows) do
         -- (nearer the gate than any enemy is, so on the way he does not walk into it; one walk group a call)
         local mine = r.entrance and r.entrance.id == e.id and r.by_ai and not r.in_cavern and (r.group or 0) > 0
-            and (g == nil or r.group == g)
+            and (g == nil or r.group == g) and r.group ~= fort      -- (a gate still on its way shut: one group yet)
         if mine then
-            local d = G.distance_to(e, r)
-            for _, v in ipairs(vis) do if G.distance_to(e, v.pos) <= d then mine = false end end
+            local d = far(r)
+            for _, v in ipairs(vis) do if far(v.pos) <= d then mine = false end end
         end
         if mine then ids[r.id], g, n = true, r.group, n + 1 end
     end
     if n == 0 then release(spot) return 0 end
     local was = CALLS[spot]
-    local same = was and was.group == g
+    local same = was and group_of(was) == g
     for id in pairs(ids) do if not (was and was.ids[id]) then same = false end end
-    if same and live(was) then was.till = U.abs_tick() + HOLD return n end
+    if same and live(was) then
+        was.till = U.abs_tick() + HOLD
+        put(b, was.tiles)                 -- (a shelter drawn for an opening that is over had none of it)
+        return n
+    end
     local tiles = ground(G, e, g)
     if #tiles == 0 then release(spot) return 0 end
-    CALLS[spot] = {ids = ids, tiles = tiles, group = g, till = U.abs_tick() + HOLD}
-    clear(b, g)
+    if was then release(spot) end         -- (those of another walk group: their own patch back)
+    CALLS[spot] = {ids = ids, tiles = tiles, till = U.abs_tick() + HOLD}
+    clear(b, g, G.GATES.inside)
     put(b, tiles)
     S.cover_cut_off(b)                  -- (another walk group's patch stands; one not called has the gate's too)
     feat().note('call', ('%d citizen(s) shut outside called to the gate at %s: it opens briefly once one stands there')
@@ -202,6 +221,9 @@ function step(G, e, r)
     -- the beast nearer than two thirds of the distance asked of it, or an enemy at the gate
     if (r.unknown or r.nearest or far and far < LATE) and release(spot_of(e)) then
         RESTS[spot_of(e)] = U.abs_tick() + REST
+    elseif not (r.unknown or r.nearest) and far and far >= LATE then
+        local c = CALLS[spot_of(e)]                             -- (between the two: the call stands as it is)
+        if c and live(c) then c.till = U.abs_tick() + HOLD end
     end
 end
 
