@@ -831,6 +831,9 @@ function clothing_census(units)
     out.free_shoes, out.free_cups = free_items_count('SHOES'), free_items_count('GOBLET')
     out.free_shoes_detail = free_items_count('SHOES', true)
     out.free_cups_detail = free_items_count('GOBLET', true)
+    -- (0.109) finished trousers and shirts nobody owns, by kind (the armour among them told apart by the brain)
+    local legs, body = free_items_count('PANTS', true), free_items_count('ARMOR', true)
+    out.free_clothes = {legs = legs and legs.kinds or nil, body = body and body.kinds or nil}
     return out
 end
 

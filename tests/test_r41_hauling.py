@@ -866,4 +866,5 @@ def _():
 
 if LuaRuntime is None:
     finish("these tests need the lupa package (pip install lupa)")
-finish()
+if __name__ == "__main__":
+    finish()

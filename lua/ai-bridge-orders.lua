@@ -136,6 +136,15 @@ ORDER_RECIPES = {
     -- clothing shoes (not metal boots), for nobles' mandates
     leather_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'leather'}},
     cloth_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'cloth'}},
+    -- (0.109) clothes from the cloth DFHack's tailor leaves alone (planner_clothes.sew)
+    cloth_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'cloth'}},
+    cloth_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'cloth'}},
+    silk_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'silk'}},
+    silk_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'silk'}},
+    silk_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'silk'}},
+    yarn_shoes = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SHOES', material_category = {'yarn'}},
+    yarn_trousers = {job = 'MakePants', item_subtype = 'ITEM_PANTS_PANTS', material_category = {'yarn'}},
+    yarn_shirt = {job = 'MakeArmor', item_subtype = 'ITEM_ARMOR_SHIRT', material_category = {'yarn'}},
     cloth_socks = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_SOCKS', material_category = {'cloth'}},
     leather_low_boots = {job = 'MakeShoes', item_subtype = 'ITEM_SHOES_BOOTS_LOW', material_category = {'leather'}},
     -- (0.100) crossbow soldiers carry bolts in a quiver (DFHack's military.json order)
