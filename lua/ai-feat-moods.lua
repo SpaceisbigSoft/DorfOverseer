@@ -161,7 +161,7 @@ end
 local function cutter_free()
     local ok, yes = pcall(function()
         local a = reqscript('ai-feat-arrivals').report()
-        if a.leash.on ~= true or a.leash.wood ~= true or a.moon.on ~= false then return false end
+        if a.leash.on ~= true and a.leash.birds ~= true or a.leash.wood ~= true or a.moon.on ~= false then return false end
         for _, id in ipairs(a.leash.exempt or {}) do
             local u = df.unit.find(id)
             if u and #u.burrows == 0 and u.status.labors[df.unit_labor.CUTWOOD] == true

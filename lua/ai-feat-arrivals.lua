@@ -757,7 +757,7 @@ end
 -- Is the leash what the burrow holds now? (the planner's danger leash redraws it;
 -- the brain keeps the two radii apart)
 local function leash_live(d, nd)
-    return d.leash.on == true and nd.on == true and nd.radius == d.leash.radius
+    return d.leash.on == true and nd.on == true and nd.radius == d.leash.radius and (d.leash.sig == nil or d.leash.sig == nd.sig)
 end
 
 -- Is the burrow this file's: the leash, or a curfew's own? (never the danger's)
@@ -891,7 +891,9 @@ end
 
 -- The leash (action arrivals_leash): the civilians' work outside kept within
 -- `radius` of the gates. wood: the cutters and a few haulers of wood go free.
-function leash(on, radius, wood, dry_run)
+-- birds: the same burrow for birds that stay (planner_near_gates), told apart in the
+-- report: the leash itself is off then.
+function leash(on, radius, wood, dry_run, birds)
     local N, nd = near_state()
     if not N then return {ok = false, error = 'ai-near-gates could not be loaded'} end
     local d = saved()
@@ -946,7 +948,7 @@ function leash(on, radius, wood, dry_run)
         r.cutters, r.haulers = cut, haul
     end
     d.leash = {on = true, radius = radius, wood = wood and true or false, exempt = exempt, boxes = boxes,
-               tick = now_tick(), ms = math.floor((os.clock() - c0) * 1000)}
+               birds = birds or nil, sig = nd.sig, tick = now_tick(), ms = math.floor((os.clock() - c0) * 1000)}
     save(d)
     r.exempt, r.reasons = #exempt, #boxes
     return r
@@ -994,10 +996,6 @@ local function curfew_begin(S, d, now)
         cur.sig, cur.temp = nd.sig, {}
         ring(N, b, gates, nd.radius, d.curfew_radius, false)
         each_box_tile(b, d.leash.boxes, false, {gates, d.curfew_radius})
-        for _, id in ipairs(leash_live(d, nd) and d.leash.exempt or {}) do
-            local u = df.unit.find(id)
-            if u and pcall(dfhack.burrows.setAssignedUnit, b, u, true) then cur.temp[tostring(id)] = true end
-        end
     else
         local r = N.set(true, d.curfew_radius, false, nil, drawer(N))
         if not r.ok then
@@ -1006,6 +1004,11 @@ local function curfew_begin(S, d, now)
             return
         end
         cur.mode = 'own'
+    end
+    for _, id in ipairs(b and leash_live(d, nd) and d.leash.exempt or {}) do      -- the free cutters home for the nights
+        local u = df.unit.find(id)
+        cur.temp = cur.temp or {}
+        if u and pcall(dfhack.burrows.setAssignedUnit, b, u, true) then cur.temp[tostring(id)] = true end
     end
     local outs = outsiders()
     cur.outside, cur.called_in = #outs, call_in(outs, d.curfew_radius)
@@ -1019,14 +1022,14 @@ local function curfew_end(S, d, now, why)
     local N, nd = near_state()
     if not N then return end
     local c0 = os.clock()
-    if cur.mode == 'ring' then
+    if cur.mode ~= 'own' then
         local b = nd.on and burrow_of(N) or nil
         if b then
             for _, id in ipairs(d.leash.exempt or {}) do
                 local u = df.unit.find(id)
                 if u and not (nd.members or {})[tostring(id)] then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
             end
-            if nd.sig == cur.sig then
+            if cur.mode == 'ring' and nd.sig == cur.sig then
                 ring(N, b, cur.gates, cur.from, cur.radius, true)
                 each_box_tile(b, d.leash.boxes, true)
             end
@@ -1181,7 +1184,7 @@ local function act_leash(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'on must be true or false'} end
     local radius = whole(a.radius or 40, 5, 60)
     if not radius then return {ok = false, rejected = true, error = 'radius 5-60'} end
-    local ok, r = pcall(leash, a.on, radius, a.wood == true, a.dry_run == true)
+    local ok, r = pcall(leash, a.on, radius, a.wood == true, a.dry_run == true, a.birds == true)
     if not ok then                                               -- half done: nobody left in it
         r = {ok = false, error = short(r)}
         if not a.dry_run then
@@ -1214,7 +1217,7 @@ function report()
                 {since = d.cur.since, radius = d.cur.radius, mode = d.cur.mode, outside = d.cur.outside, called_in = d.cur.called_in,
                  all_near = d.cur.all_near} or nil, last = S.last_curfew, why = S.curfew_why}
     local live = nd and leash_live(d, nd) or false
-    out.leash = {on = live, radius = live and d.leash.radius or nil, wood = live and d.leash.wood or false,
+    out.leash = {on = live and not d.leash.birds, birds = live and d.leash.birds or nil, radius = live and d.leash.radius or nil, wood = live and d.leash.wood or false,
                  exempt = live and d.leash.exempt or nil, reasons = live and #(d.leash.boxes or {}) or nil,
                  tick = d.leash.tick, ms = d.leash.ms, let_go = d.leash.let_go, freed = S.freed, failed = d.leash.failed}
     local now = now_tick()

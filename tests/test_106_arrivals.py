@@ -900,6 +900,123 @@ def _():
     assert run(st(a=arr(), pop=40, **o(raven)), cfg={**CFG, "arrivals_leash_fliers_on": False})[0] == []
 
 
+GIANT = {"id": 5, "name": "Agitated Giant Cardinal", "agitated": True, "flier": True, "animal": True, "layer": "upper_levels",
+         "size": 20000, "flier_hover": True, "distance_to_nearest_dwarf": 20}
+OFFCFG = {**CFG, "arrivals_leash_on": False}
+NEAR0 = {"on": False, "radius": 25, "far": []}
+BIRDS = {"type": "arrivals_leash", "on": True, "radius": 25, "wood": False, "birds": True}
+
+
+def birds_live(day, rows=(GIANT,), leash=None, near=None, m=None, cfg=None, pop=60, **kw):
+    """One cycle on `day`, birds about, the leash's switch off."""
+    y, d = divmod(50 + day, 336)
+    s = st(near=near or NEAR0, a=arr(leash=leash or {"on": False}, **kw.pop("arrkw", {})), pop=pop, year=253 + y, tick=d * 1200,
+           others_on_map={"threats": [dict(r) for r in rows]}, **kw)
+    s["wall_time"] = 1e6 + day * 30
+    return run(s, m, cfg or OFFCFG)
+
+
+@test("birds: the burrow is drawn as the leash's, its switch off, at the danger's 25 tiles; on so, nothing; three days on, looked "
+      "over; few logs -> the cutters free; the leash itself is never asked for")
+def _():
+    now = (253 * 336 + 50) * 1200
+    assert birds_live(0)[0] == [BIRDS]
+    on = {"on": True, "radius": 25, "far": [], "since": now}
+    live = {"on": False, "birds": True, "wood": False, "tick": now}
+    assert birds_live(1, near=on, leash=live)[0] == []
+    assert birds_live(4, near=on, leash=live)[0] == [BIRDS]
+    assert birds_live(1, near=on, leash=live, arrkw={"logs_near": 20})[0] == [{**BIRDS, "wood": True}]
+    assert birds_live(1, near=on, leash={"on": False})[0] == [BIRDS]                   # the old drawing on: drawn anew
+    assert birds_live(0, near=on, arrkw={"moon": {"phase": 27, "on": True}})[0] == []   # the curfew holds it: after it
+    old = birds_live(0, cfg={**OFFCFG, "near_gates_standing_on": False})[0]
+    assert old == [{"type": "near_gates", "on": True, "radius": 25}], old
+
+
+@test("birds: drink low, or three let out thirsty: off, and left off a week; a great danger draws the old burrow again")
+def _():
+    now = (253 * 336 + 50) * 1200
+    on = {"on": True, "radius": 25, "far": [], "since": now - 5000}
+    live = {"on": False, "birds": True, "wood": False, "tick": now, "parched": 0}
+    for why in ({"stocks": {"drink": 50}}, {}):
+        m = Memory()
+        a, notes = birds_live(0, near=on, leash=live if why else {**live, "parched": 3}, m=m, **why)
+        assert a == [{"type": "near_gates", "on": False}] and any("anywhere for a while" in n for n in notes), (a, notes)
+        assert birds_live(5, m=m)[0] == [] and birds_live(8, m=m)[0] == [BIRDS]
+    assert birds_live(0, stocks={"drink": 50})[0] == []
+    titan = {"id": 9, "name": "Titan", "kinds": ["Titan"], "great_danger": True, "layer": "upper_levels",
+             "size": 1000000, "can_reach_dwarves": True, "pos": {"x": 1, "y": 1, "z": 170}}
+    a = birds_live(1, rows=(GIANT, titan), near=on, leash=live)[0]
+    assert a == [{"type": "near_gates", "on": True, "radius": 25}], a
+    assert birds_live(1, rows=(GIANT, titan), near=on, stocks={"drink": 50})[0] == []       # his burrow stays, drink or not
+
+
+@test("birds for 110 days: the drawing fails -> the old one, 14 days on and 7 off, tried again after; it works -> on throughout")
+def _():
+    for works in (False, True):
+        m, ng, lea, days, tries = Memory(), dict(NEAR0), {"on": False}, [], 0
+        for day in range(110):
+            now = (253 * 336 + 50 + day) * 1200
+            for a in birds_live(day, near=ng, leash=lea, m=m)[0]:
+                if a["type"] == "arrivals_leash":
+                    assert a["birds"] is True
+                    tries += 1
+                    lea = {"on": False, "birds": True, "wood": a["wood"], "tick": now} if works else \
+                        {"on": False, "failed": "no plugin", "tick": now}
+                    ng = {**NEAR0, "on": works, "since": now}
+                elif a["type"] == "near_gates":
+                    ng = {**NEAR0, "on": a["on"], "since": now}
+            days.append(ng["on"])
+        runs = "".join("x" if d else "." for d in days)
+        if works:
+            assert all(days)
+        else:
+            assert max(map(len, runs.split("."))) <= 15 and max(map(len, runs.split("x"))) <= 9 and 4 <= tries <= 6, (runs, tries)
+            assert 0.55 < sum(days) / len(days) < 0.75, runs
+    m = Memory()                                                    # no such part on the game's side
+    s = st(near=NEAR0, pop=60, others_on_map={"threats": [dict(GIANT)]})
+    assert run(s, m, OFFCFG)[0] == [{"type": "near_gates", "on": True, "radius": 25}]
+
+
+@test("a stalker: the short drawing as ever for its few days, the standing one after; with birds and drink low its few days are kept")
+def _():
+    were = {"id": 8, "name": "Weregoat", "transformed": True, "hostile": True, "layer": "upper_levels", "can_reach_dwarves": True,
+            "distance_to_nearest_dwarf": 40, "size": 70000}
+    from planner_hostile_arrivals import stalker
+    assert stalker(were)
+    old = {"type": "near_gates", "on": True, "radius": 25}
+    m = Memory()
+    assert birds_live(0, rows=(were,), m=m)[0] == [old]
+    on = {"on": True, "radius": 25, "far": [], "since": 1}
+    for d in (1, 2, 3, 4):
+        assert birds_live(d, rows=(were,), near=on, m=m)[0] == [], d
+    assert birds_live(5, rows=(were,), near=on, m=m)[0] == [BIRDS]
+    assert birds_live(0, rows=(were, GIANT), stocks={"drink": 50})[0] == [old]
+
+
+@test("lua, birds: the leash's drawing and exceptions at 25 tiles, told apart in the report (leash.on false); a danger's set draws the "
+      "old fill at the same radius and it is the leash's no more; free cutters in on the full moon's nights and out again")
+def _():
+    L, W, unit = world(270000)
+    cutter = unit(id=1, citizen=True, cut=True, x=108, y=149, z=170)
+    other = unit(id=2, citizen=True, x=108, y=149, z=170)
+    W.arm(L.table_from({"curfew": True}))
+    go = lambda: W.F.FEATURE.actions.arrivals_leash(L.table_from(dict(BIRDS, wood=True)))  # noqa: E731
+    r = go()
+    lea = rep(W).leash
+    assert r.ok and r.exempt == 1 and W.fill == 0 and lea.birds is True and lea.on is False and lea.wood is True
+    assert len(cutter.burrows) == 0 and len(other.burrows) == 1
+    W.run(277200)
+    assert rep(W).moon.now.mode == "as it is" and len(cutter.burrows) == 1
+    W.run(281500)
+    assert not rep(W).moon.on and len(cutter.burrows) == 0 and rep(W).leash.birds is True
+    assert W.N.set(True, 25, False).drawn and W.fill == 1 and rep(W).leash.birds is None and rep(W).leash.on is False
+    assert len(cutter.burrows) == 1
+    assert go().drawn and W.fill == 1 and rep(W).leash.birds is True
+    W.halted = True
+    W.run(281800)
+    assert len(other.burrows) == 0 and not W.site["ai-overseer/near-gates"].on
+
+
 @test("cost: a look over 600 quiet units is a small part of a millisecond")
 def _():
     L, W, unit = world(1000)
