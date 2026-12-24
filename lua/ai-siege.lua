@@ -377,6 +377,26 @@ end
 -- rough ones (carved at a later call), and only where there are none of
 -- those, dig the inner tile of a 2-thick wall (from inside: the outer wall
 -- stays). At most `max` tiles (FORTIFY_MAX).
+-- (0.109.1) The jobs already standing on these wall tiles go before other work. DF clears a tile's mark once it
+-- has made the job, so the survey saw an unmarked wall and it was marked again every 3 days, 377-435 times in
+-- forts A, C and F, while the one job stood among thousands of smoothing jobs (F: a CarveFortification, y253 to
+-- y256). Returns the tiles with no job yet, how many jobs stand there, how many are first now.
+function wall_jobs(cells, z, dry_run)
+    local at, free, jobs = {}, {}, {}
+    pcall(function() at = builder().job_tiles(true) end)
+    for _, c in ipairs(cells) do
+        local j = at[c.x .. ',' .. c.y .. ',' .. z]
+        local kind = j and df.job_type[j.job_type]
+        if kind == 'SmoothWall' or kind == 'CarveFortification' then table.insert(jobs, j)
+        else table.insert(free, c) end
+    end
+    local first = 0
+    if #jobs > 0 then
+        pcall(function() first = reqscript('ai-feat-donow').want('posts', jobs, {dry = dry_run == true}).first end)
+    end
+    return free, #jobs, first
+end
+
 function fortify_post(entrance_id, max, dry_run)
     local e, G = entrance_by_id(entrance_id)
     if not e then return {ok = false, rejected = true, error = 'no such entrance (scan first)'} end
@@ -409,14 +429,21 @@ function fortify_post(entrance_id, max, dry_run)
                 error = row.fortifications > 0 and 'no more natural wall beside it to fortify'
                     or 'no natural wall beside it thin enough to fortify (a wall between the fort and the outside)'}
     end
+    local at = {x = cells[1].x, y = cells[1].y, z = e.z}
+    local waiting, first = 0, 0
+    if what ~= 'dig' then cells, waiting, first = wall_jobs(cells, e.z, dry_run) end
+    if #cells == 0 then
+        return {ok = true, dry_run = dry_run or nil, step = what, tiles = 0, waiting = waiting, first = first,
+                entrance_id = e.id, fortifications = row.fortifications, at = at}
+    end
     local ok, fail, stats = qf('dig', cells, e.z, dry_run)
     if not ok then
         return {ok = false, error = ('quickfort would not %s there (%s run)'):format(what, tostring(fail)),
                 tiles = #cells}
     end
     return {ok = true, dry_run = dry_run or nil, step = what, tiles = #cells, entrance_id = e.id,
-            fortifications = row.fortifications,
-            at = {x = cells[1].x, y = cells[1].y, z = e.z}}
+            waiting = waiting > 0 and waiting or nil, first = first > 0 and first or nil,
+            fortifications = row.fortifications, at = at}
 end
 
 -- The archers posted behind an entrance's fortifications: the post burrow

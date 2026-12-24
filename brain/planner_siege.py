@@ -105,6 +105,8 @@ SIEGE_CONFIG = {
     "siege_ammo_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_operator_cooldown_ticks": 14 * TICKS_PER_DAY,
     "fortify_post_cooldown_ticks": 3 * TICKS_PER_DAY,
+    "fortify_tries": 3,                 # (0.109.1) so many asks with nothing changed (0: no end)...
+    "fortify_rest_days": 84,            # ...and that entrance rests this long (planner_fortify)
     "archer_post_cooldown_ticks": 300,
     "caravan_guard_cooldown_ticks": 100,
     "wild_hunt_cooldown_ticks": 300,
@@ -321,6 +323,8 @@ def _fortify_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                    and int(_d(s.get("dwarves")).get("total") or 0) >= _c(cfg, "siege_min_citizens"))
     if not (for_posts or for_engines) or reachable_threats(s, _traits(s), cfg) or _besieged(s):
         return
+    from planner_core import abs_tick
+    from planner_fortify import resting
     need = _c(cfg, "archer_post_fortifications")
     for e in ents:
         have = int(e.get("fortifications") or 0)
@@ -329,6 +333,10 @@ def _fortify_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         step = ("carve" if int(e.get("carve") or 0) else "smooth" if int(e.get("smooth") or 0)
                 else "dig" if int(e.get("dig") or 0) and not have else None)
         if step is None:
+            continue
+        if resting(e, step, memory, cfg, abs_tick(s)):      # (0.109.1) three asks and nothing changed: the next one
+            notes.append(f"the entrance at x{e.get('x')} y{e.get('y')}: its wall asked for again and again and "
+                         f"nobody works it ({step}): left for a season")
             continue
         words = {"carve": "fortifications carved into the smoothed wall",
                  "smooth": "the thin wall smoothed (fortifications are carved into smooth rock)",

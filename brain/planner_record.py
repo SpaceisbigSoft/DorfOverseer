@@ -483,6 +483,8 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         _hook("note_caravan_try", _caravan_try, p, r, memory, now)                 # (0.105.97) a stuck caravan's step and answer
         _hook("note_order_effect", _order_placed, p, r, memory, state, now, cfg)        # (fix148 O2) an AI order placed: judged when gone
         from planner_water_facts import note_water_facts as _water_facts   # (fix148) local: no new global
+        from planner_fortify import note_fortify   # (0.109.1) local, as the one above
+        _hook("note_fortify", note_fortify, p, r, state, memory, now)
         _hook("note_water_facts", _water_facts, p, r, state, memory, now)            # (fix148 W4/W5) no way, map facts
         import features                                             # (hooks) local, as above
         _hook("features", features.record, p.action, r, memory, now, cfg)            # the feature files' record hooks, each on its own
@@ -514,7 +516,7 @@ RECORD_STEPS = ("brief_timeout", "note_labor_given", "record_outcome", "note_ref
                 "note_construct", "note_reserve_swap", "note_gate_stuck", "note_way_out", "note_cleanup",
                 "note_captives", "note_order_loop", "note_mood_help", "note_syndromes", "note_food_level",
                 "note_training", "note_stuck", "note_holdfast", "note_contact_sent", "note_keep_in", "note_quarry_dug",
-                "note_zone_full", "note_design", "note_thirst", "note_caravan_try", "note_order_effect", "note_water_facts",
+                "note_zone_full", "note_design", "note_thirst", "note_caravan_try", "note_order_effect", "note_water_facts", "note_fortify",
                 "features",
                 "squads", "booked", "starts", "asked", "done", "gate",
                 "done2", "alarm", "tools")

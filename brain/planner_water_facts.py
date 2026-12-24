@@ -235,16 +235,19 @@ def cistern_again_why(s: dict, memory, cfg: dict | None) -> str:
     book = _book(memory, CISTERN_AGAIN_BOOK)
     if book.get("plan") != at:
         known = [z for z in (book.get("bottom"), book.get("asked"), bottom) if isinstance(z, int)]
-        book.update({"plan": at, "bottom": min(known) if known else None})     # only a new lowest counts
+        book.update({"plan": at, "bottom": min(known) if known else None,
+                     "vain": (book.get("vain") or 0) + 1 if book.get("plan") and isinstance(w.get("cistern_tick"), int) else 0})     # only a new lowest counts
     wall, last = _wall(s), book.get("wall")
     if isinstance(last, (int, float)) and hold_s(float(_c(cfg, "built_cistern_real_minutes") or 0) * 60, s).on(last, wall):
         return ""
     days = (_now(s) - at) / TICKS_PER_DAY
+    # (0.109.1) each search in vain (90 slices) doubles the wait for the next: F had 8 in 4 years, C 3 "out of time" in one
+    slower = 2 ** min(4, book.get("vain") or 0) if isinstance(w.get("cistern_tick"), int) and _c(cfg, "built_cistern_slower") is not False else 1
     why = ""
     if str(c.get("why") or "").startswith(CISTERN_CUT):
-        if days >= float(_c(cfg, "built_cistern_days") or 84):
+        if days >= float(_c(cfg, "built_cistern_days") or 84) * slower:
             why = "the last search ran out of time"
-    elif isinstance(bottom, int) and isinstance(book.get("bottom"), int) and bottom < book["bottom"] and days >= 7:
+    elif isinstance(bottom, int) and isinstance(book.get("bottom"), int) and bottom < book["bottom"] and days >= 7 * slower:
         why = f"the fort has reached {book['bottom'] - bottom} level(s) deeper since"
     return why
 

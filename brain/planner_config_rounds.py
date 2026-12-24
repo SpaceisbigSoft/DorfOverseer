@@ -39,6 +39,7 @@ PART.update({
 # (an island) is not named again for this long (brain/planner_missions.py)
 PART.update({
     "mission_unreachable_ticks": 3 * 403200,
+    "mission_absent_tries": 3,         # (0.109.1) a goal's word missing for a site so often: that site passed over so long (0: never)
     # a mission set up but not yet set out (no army for its controller): noted after this many days
     "mission_depart_wait_days": 14,
     # a mission set up whose travellers can't walk off the map this long: one of the AI's gates opened, once
