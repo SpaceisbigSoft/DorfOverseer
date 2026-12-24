@@ -30,7 +30,9 @@
 --                                  farther than radius from every surface way
 --                                  in; skip: why the burrow takes them not:
 --                                  soldier, patient...), far_total}
---   set(on, radius, dry_run, txt)  the `near_gates` action
+--   set(on, radius, dry_run, txt, drawer)  the `near_gates` action (drawer:
+--                                  (b, gates, radius) -> its tiles drawn, or nil
+--                                  and why; the leash's and the curfew's)
 --@module = true
 
 local U = reqscript('ai-util')
@@ -235,7 +237,7 @@ local function let_out(d, b, dry_run)
     return n
 end
 
-function set(on, radius, dry_run, txt)
+function set(on, radius, dry_run, txt, drawer)
     local d = load_state()
     local b = find_burrow()
     if not on then
@@ -269,7 +271,23 @@ function set(on, radius, dry_run, txt)
         local fresh = false
         if not b then b, fresh = S.new_burrow(BURROW_NAME), true end   -- (gone: drawn again)
         if fresh or d.sig ~= sig or not d.on then
-            d.tiles = draw(b, gates, radius)
+            local n, why
+            if drawer then
+                -- (0.109.1) one that can't be drawn holds nobody: those of an older drawing let out
+                pcall(dfhack.burrows.clearTiles, b)
+                local okd, a, c = pcall(drawer, b, gates, radius)
+                n, why = okd and a or nil, okd and c or not okd and tostring(a):sub(1, 160) or nil
+                if not n then
+                    let_out(d, b, false)
+                    pcall(dfhack.burrows.clearTiles, b)
+                    U.site_put(STATE_KEY, {on = false, members = {}})
+                    return {ok = false, error = why or 'the near-gates burrow could not be drawn'}
+                end
+            else
+                n = draw(b, gates, radius)
+            end
+            if fresh then d.members = {} end     -- (its members went with the burrow that is gone: taken in anew)
+            d.tiles = n
             d.sig, drawn = sig, true
             if (d.tiles or 0) == 0 then
                 return {ok = false, error = 'the near-gates burrow came out with no tiles'}

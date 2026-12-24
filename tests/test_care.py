@@ -289,7 +289,7 @@ for _, u in ipairs(spec.units) do
                          military = {squad_id = u.squad or -1}, mood = u.mood or -1, adult = not u.child,
                          stress = u.stress or 4, insane = u.insane, noble = u.noble,
                          counters = {soldier_mood = u.tantrum and 1 or 0},
-                         burrows = u.burrow and {5} or {},
+                         burrows = u.leash and {6} or u.burrow and {5} or {},
                          flags1 = {caged = u.caged == true, chained = false},
                          status = {labors = {[1] = u.clean ~= false, [2] = u.diagnose == true}}})
 end
@@ -322,6 +322,7 @@ env.df = {
     abstract_building_type = {[2] = 'HOSPITAL'},
     building_type = {[1] = 'Bed'},
     building = {find = function(id) return id == 900 and zone or nil end},
+    burrow = {find = function(id) return {id = id, name = id == 6 and 'AI near gates' or 'the player'} end},
     unit = {find = function(id) for _, u in ipairs(units) do if u.id == id then return u end end end},
     unit_labor = {CLEAN = 1, DIAGNOSE = 2},
     job_type = {Rest = REST},
@@ -436,6 +437,14 @@ def _():
         assert not pure.eligible(lua.table_from(dict(ok, **{k: False}))), k
     assert pure.room(3, 3, 2, 0, 10) == 3 and pure.room(3, 3, 2, 2, 10) == 1 and pure.room(3, 3, 2, 0, 3) == 1
     assert pure.room(3, 3, 2, 0, 2) == 0 and pure.room(3, 3, 2, 3, 10) == 0
+
+
+@test("(0.109.1) one in the standing work leash (AI near gates) goes to bed as anyone; one in another burrow doesn't")
+def _():
+    base = {"infected": True, "load": 500, "x": 50}
+    env, _, _, _, _ = health([dict(base, id=15, burrow=True), dict(base, id=19, leash=True)], beds=BEDS4)
+    r = env.rest_infected(3, False, None, 3, 2)
+    assert r.ok and [x.unit_id for x in r.sent.values()] == [19]
 
 
 @test("(0.105.93) a heavy infection at work (B: load 118) is taken off its job and put to bed; a mild one at work isn't")
