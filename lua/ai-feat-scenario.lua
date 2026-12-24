@@ -975,7 +975,17 @@ local function caravan(_, dry)
     return {ok = true, what = 'caravan', units = {}}
 end
 
-STAGE = {thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
+-- (0.109) The group `firsts`: raw goods made at a grown civilian's feet inside (lua/ai-scenario-firsts.lua).
+local function goods(a, dry)
+    return reqscript('ai-scenario-firsts').goods(a, dry, function()
+        local ig = interior_group()
+        for _, u in ipairs(ig and ig > 0 and dfhack.units.getCitizens(true) or {}) do
+            if dfhack.units.isAdult(u) and outside(u.pos) == false and group(u.pos) == ig then return u end
+        end
+    end)
+end
+
+STAGE = {goods = goods, thirst = thirst, berserk = berserk, raid20 = raid20, caravan = caravan,       -- (0.107.1)
          goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
@@ -988,7 +998,9 @@ function handle(q)
     local a, dry = type(q.args) == 'table' and q.args or {}, q.dry == true
     local fn = STAGE[q.op]
     local ok, r
-    if q.op == 'watch' then ok, r = pcall(watch, q.units)
+    if q.op == 'watch' then
+        ok, r = pcall(watch, q.units)
+        if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)
     elseif not fn then return reject('unknown op ' .. q.op)

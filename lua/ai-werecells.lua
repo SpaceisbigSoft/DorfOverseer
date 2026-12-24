@@ -679,6 +679,19 @@ function dig(cells, z)
     return okv and tonumber(n) or 0
 end
 
+-- (0.109) Someone cursed and a vault still to be dug: every AI level raised to priority 1
+-- goes back to 2, behind the vaults' own 1. The bench, 23 Dec 20:12: a tavern of 61 tiles
+-- raised to 1 two days before the curse (0.107.1's rule for a level begun and left); DF's
+-- miners take the nearest of one priority, so thirteen vaults of 2 tiles each stood undug
+-- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
+-- walled in after four). The ids put back; the brain raises them again later.
+function others_wait(vaults)
+    for _, v in pairs(vaults) do
+        if v.phase == 'dig' then return reqscript('ai-builder').yield_dig(2) end
+    end
+    return {}
+end
+
 function side_dig(site, dry_run)
     if dry_run then return 2 end
     return dig({{x = site.door.x, y = site.door.y, text = 'd'}, {x = site.x, y = site.y, text = 'd'}}, site.z)
