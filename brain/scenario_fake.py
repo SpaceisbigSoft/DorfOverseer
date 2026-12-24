@@ -32,7 +32,7 @@ class FakeSlot:
                            "stranded": {"in": 99}, "goblins": {"gone": 99}, "ambush": {"gone": 99},
                            "beast_cavern": {"sealed": False, "gone": 99}, "beast_surface": {"gone": 99},
                            "beast_gate": {"gone": 99}, "beast_bait": {"lured": None},
-                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"ordered": 1},
+                           "grow": {"die": [(50, 20)], "cause": "THIRST"}, "thirst": {"drink_back": 99}, "berserk": {"gone": 99},
                            "raid20": {"drink_end": 1}, "caravan": {"deal": None}, "two": {"gone": 99}}
                           .get(name, {"die": [(8, 20), (8, 21), (8, 22)]}))
         elif play == "void":
@@ -167,7 +167,8 @@ class FakeSlot:
                  "sane": not (mood_over and self.s.get("mood_mad"))} for i in self.staged]
         if self.kind == "insane":
             for r in rows:
-                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False)
+                r.update(mood="Berserk" if self.s["mad"] else "None", sane=not self.s["mad"], citizen=False,
+                         dead=r["dead"] or self.s["mad"] and self.past("gone"))
         lured = self.kind == "bait" and self.past("lured")
         if self.kind == "bait":
             for r in rows:
