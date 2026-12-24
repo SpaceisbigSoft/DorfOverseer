@@ -763,6 +763,50 @@ function miners_back(all)
     Ut.site_put(MINERS_KEY, {ids = {}})
 end
 
+-- (0.109) The dig and wall jobs on these tiles ({'x,y,z' = true}) set to "do now" (DF's DO_ME_NOW, as
+-- DFHack's prioritize does), so they go before the hauling and smelting that keep everybody busy: a wall
+-- is any dwarf's work, which the miners kept to digging don't help. How many wait, how many are worked on.
+function jobs_first(at)
+    local wait, worked, link = 0, 0, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        if j and (j.job_type == df.job_type.Dig or j.job_type == df.job_type.ConstructBuilding)
+                and at[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+            if not j.flags.do_now then j.flags.do_now = true end
+            local ok, w = pcall(dfhack.job.getWorker, j)
+            if ok and w then worked = worked + 1 else wait = wait + 1 end
+        end
+    end
+    return wait, worked
+end
+
+-- Someone cursed: the jobs of the n vaults nearest to ready done first (dug before undug, then the
+-- oldest; one undug for `late` ticks last, it may be out of reach). Not of every one begun: a few
+-- whole vaults hold, many half dug don't. {wait, worked}, or nil with nothing to hurry.
+function hurry(vaults, n, t, late)
+    local rows, at = {}, {}
+    for key, v in pairs(vaults) do
+        if v.phase == 'dig' or v.phase == 'wall' then
+            local age = t - (v.tick or t)
+            table.insert(rows, {v = v, key = key, age = age, rank = v.phase == 'wall' and 0 or age < late and 1 or 2})
+        end
+    end
+    table.sort(rows, function(a, b)
+        if a.rank ~= b.rank then return a.rank < b.rank end
+        if a.age ~= b.age then return a.age > b.age end
+        return a.key < b.key
+    end)
+    for i = 1, math.min(#rows, n) do
+        local v = rows[i].v
+        at[v.door.x .. ',' .. v.door.y .. ',' .. v.z] = true
+        at[v.x .. ',' .. v.y .. ',' .. v.z] = true
+    end
+    if next(at) == nil then return nil end
+    local wait, worked = jobs_first(at)
+    return {wait = wait, worked = worked}
+end
+
 -- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1
 function renew_dig(v)
     local at = {}

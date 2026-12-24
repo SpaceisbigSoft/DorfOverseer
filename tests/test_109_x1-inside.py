@@ -138,5 +138,66 @@ def _():
     assert r["ok"] and r["units"] == [4] and r["room"] == 4, r
 
 
+BUSY = """
+    -- a fort where everybody is busy: a job is done only once it is set to be done before the rest
+    G.dig_after = 10 ^ 9; G.wall_after = 10 ^ 9
+    E.df.job_type = {Dig = 1, ConstructBuilding = 2}
+    E.dfhack.job.getWorker = function(j) return j.src.worker end
+    E.df.global.world.jobs = setmetatable({}, {__index = function(_, key)
+        if key ~= 'list' then return nil end
+        local head = {}
+        local last = head
+        for _, j in ipairs(G.jobs) do
+            j.flags = j.flags or {do_now = false}
+            last.next = {item = {src = j, job_type = j.what == 'dig' and 1 or 2, pos = {x = j.x, y = j.y, z = j.z}, flags = j.flags}}
+            last = last.next
+        end
+        return head
+    end})
+    G.unit(2, 'Two', 24); G.unit(3, 'Three', 28)
+    for i = 1, 3 do G.cit[i].cursed = true end"""
+PUSH = "for _, j in ipairs(G.jobs) do if j.flags and j.flags.do_now and j.at > 10 ^ 8 then j.at = G.t + 900 end end"
+
+
+def busy(first=None):
+    w = W6.World()
+    w.x(BUSY)
+    if first is not None:
+        w.F.act_watch(w.lua.table_from({"on": True, "dig_first": first}))
+    w.start(0, STAGED)
+    seen = []
+
+    def each(_t):
+        seen.append(int(w.x("local n = 0; for _, j in ipairs(G.jobs) do if j.flags and j.flags.do_now then n = n + 1 end end return n")))
+        w.x(PUSH)
+    return w, each, seen
+
+
+@lua_test("lua: everybody busy with other work: the vaults' digging and walls done first, three cursed walled in at the change (the bench: no cell in 5.6 days)")
+def _():
+    w, each, seen = busy()
+    w.run(29984, each)                             # the change of 23 Dec
+    assert [w.held(i) for i in (1, 2, 3)] == [True] * 3, w.log()      # (old code: nobody)
+    assert w.ready() >= 3
+    assert 0 < max(seen) <= 8, seen                # two tiles each for the four wanted, no more
+    r = w.F.report()
+    assert r.jobs is None or r.jobs.wait == 0
+
+
+@lua_test("lua: hurried only as many as are wanted, a late one after a fresh one; not with weres_dig_first_on off; other jobs left alone")
+def _():
+    w, _each, _seen = busy()
+    w.x("table.insert(G.jobs, {at = 10 ^ 9, what = 'wall', x = 20, y = 50, z = 10})")
+    w.run(STAGED + 2 * 1200 + 700)                 # nobody works at all: the first four late, others begun
+    jobs = w.x("local o = {} for _, j in ipairs(G.jobs) do table.insert(o, tostring(j.x) .. ',' .. tostring(j.y) .. '=' .. tostring(j.flags and j.flags.do_now)) end return table.concat(o, ' ')")
+    assert "20,50=false" in jobs, jobs
+    vs = list(w.state().vaults.values())
+    assert len(vs) == 8 and jobs.count("=true") == 16, jobs          # the four late, then the four begun for them
+    assert w.F.report().jobs.wait == 8
+    w, each, seen = busy(first=False)
+    w.run(29984, each)
+    assert max(seen) == 0 and not any(w.held(i) for i in (1, 2, 3)), seen
+
+
 if __name__ == "__main__":
     finish()
