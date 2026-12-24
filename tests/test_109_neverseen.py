@@ -269,7 +269,7 @@ def _():
             with contextlib.redirect_stdout(out):
                 SB.main([*argv, "--game-dir", str(t / "DF-B")])
                 n = len(cmds)
-                SB.main([*argv, "--game-dir", str(t / "alone" / "DF-B")])
+                SB.main([*argv[:-1], str(t / "out2"), "--game-dir", str(t / "alone" / "DF-B")])     # (a batch folder is named by the second)
                 assert SB.main(["firsts", "--saves", "--game-dir", str(t / "DF-B")]) == 0
                 assert SB.main(["firsts", "--game-dir", str(t / "DF-B")]) == 3
         finally:

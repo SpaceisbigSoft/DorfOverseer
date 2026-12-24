@@ -12,7 +12,7 @@
 --   names()        {zones = {id = name}, squads = {id = name}}: those the AI's naming actions wrote (their own
 --                  record, ai-feat-naming), read from the zone and the squad now
 --@ module = true
-PART_VERSION = '0.108.0'
+PART_VERSION = '0.108.1'
 
 local U = reqscript('ai-util')
 

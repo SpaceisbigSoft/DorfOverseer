@@ -24,6 +24,8 @@ import json
 import re
 from pathlib import Path
 
+from util import as_dict as _d, as_list as _l
+
 DAY = 1200
 WATCH = "firsts-watch.jsonl"
 SETTINGS = "firsts-run.json"
@@ -86,14 +88,6 @@ ABOUT = {
     "books": re.compile(r"^(paper.*|kiln|staff|add_posts|staff_location)$"),
     "depot": re.compile(r"depot"),
 }
-
-
-def _d(v) -> dict:
-    return v if isinstance(v, dict) else {}
-
-
-def _l(v) -> list:
-    return v if isinstance(v, list) else []
 
 
 def _n(v) -> int:

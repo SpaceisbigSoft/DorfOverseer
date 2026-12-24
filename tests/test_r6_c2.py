@@ -43,6 +43,8 @@ MOVED = {
     "design_rules": {"_clamp": "clamp"},
     "digest": {"_d": "as_dict", "_l": "as_list", "_num": "is_num"},
     "fields": {"_int": "int_or_none"},
+    "nature": {"_d": "as_dict", "_l": "as_list"},
+    "scenario_firsts": {"_d": "as_dict", "_l": "as_list"},
     "floor_soil": {"_whole": "is_int", "_d": "as_dict", "_l": "as_list"},
     "learning": {"_date": "date_text"},
     "masterplan_floors": {"_whole": "is_int", "_d": "as_dict", "_l": "as_list"},
