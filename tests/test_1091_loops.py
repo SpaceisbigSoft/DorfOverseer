@@ -91,16 +91,17 @@ SMOOTH = r"""
 local src = ...
 local G = {jobs = {}, sites = {}, marks = {}, put = {}, saved = nil, dropped = {}}
 local function copy(x) if type(x) ~= 'table' then return x end local o = {} for k, v in pairs(x) do o[k] = copy(v) end return o end
-local U = {site_get = function(_, d) return copy(G.saved or d) end,
-           site_put = function(_, v) if G.unsaved then return false end G.saved = copy(v) return true end}
+local U = {site_get = function(k, d) if k:find('off') then return copy(G.off or d) end return copy(G.saved or d) end,
+           site_put = function(k, v) if G.unsaved then return false end
+               if k:find('off') then G.off = copy(v) else G.saved = copy(v) end return true end}
 local e = setmetatable({reqscript = function(n) return n == 'ai-util' and U or error('no ' .. n) end}, {__index = _G})
 assert(load(src, 'ai-feat-smooth', 't', e))()
 G.E = e
 function G.job(id, x, y, z, k, busy) table.insert(G.jobs, {id = id, x = x, y = y, z = z, k = k or 's', busy = busy or false, job = id}) end
+function G.lua_cells() return {{x = 10, y = 10, text = 's'}, {x = 11, y = 10, text = 's'}} end
 function G.site(x, y, z) G.sites[x .. ',' .. y .. ',' .. z] = {x = x, y = y, z = z} end
 e.GAME.jobs = function() return copy(G.jobs) end
 e.GAME.sites = function() return G.sites end
-e.GAME.mark = function(x, y, z) return G.marks[x .. ',' .. y .. ',' .. z] end
 e.GAME.unmark = function(x, y, z) G.marks[x .. ',' .. y .. ',' .. z] = nil end
 e.GAME.drop = function(id)
     for i, j in ipairs(G.jobs) do if j.id == id then table.remove(G.jobs, i); table.insert(G.dropped, id) return true end end
@@ -121,25 +122,19 @@ def smooth():
     return G, act, sec
 
 
-@lua_test("lua smooth_tidy: the job and the mark under a bed not yet built are set aside, and marked again once it stands; one being worked is left")
+@lua_test("lua keep_off: a floor under what is not yet built is not marked but set aside, and marked once it stands; the switch off: as before")
 def _():
     G, act, sec = smooth()
-    G.job(1, 10, 10, 5)
-    G.job(2, 11, 10, 5, "e")
-    G.job(3, 12, 10, 5, "s", True)
-    G.job(4, 30, 30, 5)
-    for x in (10, 11, 12, 13):
-        G.site(x, 10, 5)
-    G.marks["13,10,5"] = "s"
-    assert sec() == {"open": 4, "sites": 2, "later": 0, "ready": 0}, sec()
-    assert act(cap=40, dry_run=True).sites == 3 and len(G.jobs) == 4 and G.saved is None
-    r = act(cap=40)
-    assert r.ok and r.sites == 3 and r.over == 0 and r.back == 0 and list(G.dropped.values()) == [1, 2] and G.told
-    assert G.marks["13,10,5"] is None and sec() == {"open": 2, "sites": 0, "later": 3, "ready": 0}, sec()
-    assert act(cap=40).ok is False, "nothing to do while the beds wait"
-    G.sites["10,10,5"] = G.sites["11,10,5"] = None
-    assert sec()["ready"] == 2 and act(cap=40).back == 2 and sorted(G.put.values()) == ["10,10,5s", "11,10,5e"]
-    assert sec()["later"] == 1
+    G.site(110, 210, 5)
+    cells = lambda: G.lua_cells()  # noqa: E731
+    keep = lambda: [(c.x, c.y) for c in G.E.keep_off(cells(), 5, 100, 200).values()]  # noqa: E731
+    assert keep() == [(11, 10)] and sec() == {"mode": True, "open": 0, "later": 1, "ready": 0}, sec()
+    assert act(cap=40).ok is False, "nothing to do while the bed waits"
+    G.sites["110,210,5"] = None
+    assert sec()["ready"] == 1 and act(cap=40).back == 1 and list(G.put.values()) == ["110,210,5s"] and sec()["later"] == 0
+    G.site(110, 210, 5)
+    assert act(all=True).ok and sec()["mode"] is False and keep() == [(10, 10), (11, 10)] and sec()["later"] == 0
+    assert act(all=True).ok is False and act(cap=40).ok and sec()["mode"] is True
 
 
 @lua_test("lua smooth_tidy: past the cap the oldest go, the newest stay; under half of it they come back, no more than the cap; between, nothing")
@@ -160,16 +155,17 @@ def _():
     assert act(all=True).back == 40 and sec()["later"] == 0
 
 
-@lua_test("lua smooth_tidy: the record not saved: no job is taken off")
+@lua_test("lua smooth_tidy: the record not saved: no job is taken off; one being worked on stays though the oldest")
 def _():
     G, act, _s = smooth()
-    G.job(1, 10, 10, 5)
-    G.site(10, 10, 5)
+    for i in range(1, 6):
+        G.job(i, i, 7, 4, "s", i == 1)
+    assert act(cap=4).over == 1 and [j.id for j in G.jobs.values()] == [1, 3, 4, 5]
     G.unsaved = True
-    assert act(cap=40).ok is False and len(G.jobs) == 1
+    assert act(cap=2).ok is False and len(G.jobs) == 4
 
 
-@test("smooth: asked while beds wait on it, past half as many again as the cap, and at half of it; the switch off: all back; no further polish")
+@test("smooth: asked past half as many again as the cap, and at half of it; the switch off: all back; no further polish")
 def _():
     from features import f_smooth as F
     from planner_core import Proposal
@@ -182,9 +178,10 @@ def _():
     cap = 120
     assert F.cap({"labor": {"adults": 30}}, CFG) == cap and F.cap({}, CFG) == 40
     act = [{"type": "smooth_tidy", "cap": cap}]
-    assert ask(open=50, sites=1) == act and ask(open=181) == act and ask(open=60, ready=5, later=5) == act
+    assert ask(open=181) == act and ask(open=60, ready=5, later=5) == act
     assert not ask(open=180) and not ask(open=61, ready=5, later=5) and not ask(open=0) and not ask(open=2700, error="x")
-    assert ask(F.off_rule, later=3) == [{"type": "smooth_tidy", "all": True}] and not ask(F.off_rule, later=0)
+    assert ask(open=1, mode=False) == act
+    assert ask(F.off_rule, ready=3, mode=False) == ask(F.off_rule, mode=True) == [{"type": "smooth_tidy", "all": True}] and not ask(F.off_rule, mode=False)
     for sec, left in (({"open": 50, "later": 70}, 0), ({"open": 50}, 1)):
         ps = [Proposal("polish", {"type": "polish"}, "x", 7)]
         F.polish_filter({"smoothing": sec, "labor": {"adults": 30}}, ctx, ps, [])

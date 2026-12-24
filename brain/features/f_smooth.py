@@ -1,12 +1,12 @@
-"""(0.109.1) Smoothing kept to the hands there are, and off what is still to be built (lua/ai-feat-smooth.lua).
+"""(0.109.1) Smoothing kept to the hands there are (lua/ai-feat-smooth.lua).
 
 The night of 24 Dec, forts A, B, C, F: 2,650 to 4,300 smoothing jobs open in each for one or two free
-hands, and 60 to 170 buildings suspended ("Waiting for carve/smooth/engrave"), 28 of them beds in C
-with 16-21 dwarves without a bedroom, the oldest for 1,600 days.
+hands, many under furniture not yet built, which is held up by them.
 
-  smooth_tidy  jobs under what is not yet built set aside until it stands; past `smooth_per_hand`
-               for each grown dwarf (smooth_min..smooth_max) and half as many again, the oldest set aside
-               down to it; under half of it, marked again. Nothing is lost: the tiles are in the save.
+  smooth_tidy  past `smooth_per_hand` for each grown dwarf (smooth_min..smooth_max) and half as many
+               again, the oldest set aside down to it; under half of it, marked again. Nothing is lost:
+               the tiles are in the save. While on, the builder marks no floor under what is not yet
+               built: it is marked once that stands. What was marked before: the marks feature.
   polish       (the filter) no further level smoothed while there is that much open or set aside.
 """
 
@@ -39,16 +39,16 @@ def cap(s: dict, cfg: dict) -> int:
 
 def tidy_rule(s, ctx, proposals, notes) -> None:
     x, most = _section(s), cap(s, ctx.cfg)
-    n, sites, ready = (_int(x.get(k)) or 0 for k in ("open", "sites", "ready"))
-    why = []
-    if sites:
-        why.append(f"{sites} smoothing job(s) lie under what is still to be built and hold it up: set aside until it stands")
-    if n - sites > most * 3 // 2:
-        why.append(f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}")
-    elif ready and (n - sites) * 2 <= most:
-        why.append(f"{n - sites} smoothing job(s) open and {ready} set aside: marked again, up to {most}")
-    if why:
-        proposals.append(Proposal(RULE, {"type": "smooth_tidy", "cap": most}, "; ".join(why), 4))
+    n, ready = (_int(x.get(k)) or 0 for k in ("open", "ready"))
+    if n > most * 3 // 2:
+        why = f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}"
+    elif ready and n * 2 <= most:
+        why = f"{n} smoothing job(s) open and {ready} set aside: marked again, up to {most}"
+    elif x.get("mode") is False:
+        why = "smooth_on is on: smoothing kept to the hands there are"
+    else:
+        return
+    proposals.append(Proposal(RULE, {"type": "smooth_tidy", "cap": most}, why, 4))
 
 
 def polish_filter(s, ctx, proposals, notes) -> None:
@@ -58,7 +58,8 @@ def polish_filter(s, ctx, proposals, notes) -> None:
 
 
 def off_rule(s, ctx, proposals, notes) -> None:
-    if _int(_section(s).get("later")):
+    x = _section(s)
+    if _int(x.get("ready")) or x.get("mode") is True:
         proposals.append(Proposal(RULE, {"type": "smooth_tidy", "all": True},
                                   "smooth_on is off: the smoothing set aside is marked again", 7))
 
@@ -71,6 +72,6 @@ FEATURE = {
     "classes": {RULE: "survival"},
     "sections": {"smoothing": {}},
     "words": {RULE: "smoothing set aside or marked again"},
-    "themes": {RULE: "beds before smooth floors"},
+    "themes": {RULE: "smoothing the hands can do"},
     "limit_exempt": [RULE],
 }
