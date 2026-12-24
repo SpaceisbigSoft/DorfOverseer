@@ -477,7 +477,7 @@ function link_lever(lever_id, target_id, dry_run, target_ok)
             and dfhack.job.addGeneralRef and dfhack.job.attachJobItem and dfhack.job.linkIntoWorld) then
         return {ok = false, rejected = true, error = 'this DF version has no lever-link job'}
     end
-    local mechs, unreachable = free_mechanisms(target_ok and 200 or 2, {x = lever.centerx, y = lever.centery, z = lever.z})
+    local mechs, unreachable = free_mechanisms(target_ok and #df.global.world.items.other.TRAPPARTS or 2, {x = lever.centerx, y = lever.centery, z = lever.z})
     if target_ok then
         local first
         for i, m in ipairs(mechs) do if target_ok(m) then first = table.remove(mechs, i) break end end
