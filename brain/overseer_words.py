@@ -583,6 +583,8 @@ def short(a: dict) -> str:
     if t == "location_access":
         return ("open" if a.get("visitors") else "close") + f" {len(a.get('ids') or [])} location(s) to visitors"
     if t == "fortify_entrance":
+        if a.get("style") == "sealed" and a.get("second_way"):
+            return "shut the second way in for good"
         if a.get("style") == "sealed":         # (0.105.30) the Hermit's cavern walls
             return "wall a narrow cavern opening shut"
         if a.get("style") == "wagon":          # (0.105.30) the deep depot's road

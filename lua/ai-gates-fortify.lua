@@ -22,7 +22,7 @@ local key, unkey, STAIR_UP, T, interior, moves, inside_or_courtyard, seals, ORTH
 -- drawbridge across it (a lowered bridge is floor to a wagon), never doors;
 -- sealed: walls only, no door: a cavern opening walled for good (plan_sealed)
 GAP = {plain = 2, narrow = 1, fortified = 1, gatehouse = 1, grand = 2, drawbridge = 2, wagon = 3,
-       sealed = 0}
+       sealed = 0, shut_way = 0}
 
 ---------------------------------------------------------------------------
 -- (R1 g1) A gate never cuts the fort in two. F (15 Nov, 0.105.55): a gate
@@ -80,7 +80,9 @@ function gate_far_things()
         local data = reqscript('ai-builder').load_projects()
         for _, p in ipairs(type(data) == 'table' and type(data.list) == 'table' and data.list or {}) do
             local a = type(p) == 'table' and p.area or nil
-            if type(a) == 'table' and p.phase ~= 'cancelled' then
+            -- (secondway) not a way in dug to the surface: it is the opening itself, and left
+            -- outside its own gate (D, 5 Dec: "AI level 55 (way_in) would be left outside the gate")
+            if type(a) == 'table' and p.phase ~= 'cancelled' and not (p.kind == 'way_in' and not p.pocket) then
                 add(('AI level %s (%s)'):format(tostring(p.id), tostring(p.kind)),
                     {x1 = a.x1, y1 = a.y1, x2 = a.x2, y2 = a.y2, z = a.z or p.z}, false)
             end
@@ -314,6 +316,74 @@ local function step_in(list, outs)
     end
     table.sort(line)
     return line, grown
+end
+
+-- (secondway) The switch gates_second_way_on (on when unread).
+function second_way_on()
+    local ok, F = pcall(function() return reqscript('ai-feat-gates') end)
+    return not (ok and type(F) == 'table' and type(F.SWITCH) == 'table' and F.SWITCH.second_way == false)
+end
+
+-- (secondway) An opening of stairs and floor: its floor tiles, and the fort's tiles behind
+-- its stairs, as the line; the stairs outside it. nil when it is all of one kind, or no line.
+function past_stairs(e)
+    local keep, stairs = {}, {}
+    for _, k in ipairs(e.inside_list) do
+        local t = T(unkey(k))
+        if t and tostring(t.shape):find('^STAIR') then table.insert(stairs, k) else table.insert(keep, k) end
+    end
+    if #keep == 0 or #stairs == 0 then return nil end
+    local on = {}
+    for _, k in ipairs(keep) do on[k] = true end
+    local behind, outs = step_in(stairs, e.outs)
+    for _, k in ipairs(behind) do if not on[k] then on[k] = true; table.insert(keep, k) end end
+    table.sort(keep)
+    if #keep > MAX_LINE_IN or line_blocked(keep, {}) then return nil end
+    return {id = e.id, kind = e.kind, inside_list = keep, outs = outs, width = #keep}
+end
+
+-- (secondway) Would a hatch close a stair way that is not dug yet? dug: its tiles as they
+-- will be, {{x, y, z, shape}}. The tiles are put over the map read here, the opening found
+-- as the scan finds it, and the gates' own planner asked. The hatch's tile {x, y, z}, or
+-- nil and why. Nothing is placed, and the read map is dropped after.
+function gate_dry_run(dug)
+    cache, edge_cache = {}, {}
+    local ok, spot, why = pcall(function()
+        local own = {}
+        for _, c in ipairs(dug) do
+            local was = T(c.x, c.y, c.z)
+            if not was then return nil, 'a tile of it is off the map' end
+            local t = {}
+            for f, v in pairs(was) do t[f] = v end
+            t.shape, t.walk, t.hidden = c.shape, true, false
+            cache[key(c.x, c.y, c.z)] = t
+            table.insert(own, {c.x, c.y, c.z, t})
+        end
+        local e = {id = 0, kind = 'surface', inside_list = {}, outs = {}}
+        for _, c in ipairs(own) do
+            local x, y, z, t = c[1], c[2], c[3], c[4]
+            if inside_or_courtyard(t, key(x, y, z)) then
+                local touches = false
+                moves(x, y, z, t, function(nx, ny, nz)
+                    local nk = key(nx, ny, nz)
+                    local nt = T(nx, ny, nz)
+                    if nt and nt.walk and not nt.hidden and not nt.special and not inside_or_courtyard(nt, nk) then
+                        touches, e.outs[nk] = true, true
+                    end
+                end)
+                if touches then table.insert(e.inside_list, key(x, y, z)) end
+            end
+        end
+        if #e.inside_list == 0 then return nil, 'it would not come out under the open sky' end
+        local plan, w = plan_gate(e, 'plain', {}, {})
+        if not plan then return nil, w end
+        if #plan.hatches ~= 1 then return nil, 'it would take more than one hatch' end
+        local hx, hy, hz = unkey(plan.hatches[1])
+        return {x = hx, y = hy, z = hz}
+    end)
+    cache, edge_cache = {}, {}
+    if not ok then return nil, 'the check failed: ' .. tostring(spot):sub(1, 120) end
+    return spot, why
 end
 
 -- Stairs as the way in, with the outside only straight below them: a hatch
@@ -639,7 +709,30 @@ function citizens_beyond(e)
     return n
 end
 
+-- (secondway) A second way in that took no gate, shut for good (the brain asks after
+-- gates_second_way_days open): a hatch or walls where its gate would go. Never the last way
+-- out: another surface entrance must stand open now, not split nor shut.
+function plan_shut_way(e, starts)
+    local other = false
+    for _, o in ipairs(GATES.entrances or {}) do
+        if o.id ~= e.id and o.kind == 'surface' and not o.second_way and not o.split
+                and not (GATES.closed and GATES.closed[o.id]) then other = true end
+    end
+    if not other then return nil, 'no other way to the surface is open: the second way stays' end
+    local plan, why = plan_gate(e, 'shut_way', starts, {})
+    if not plan then
+        local okc, cut = pcall(plan_cut, e, starts)
+        if okc and cut then
+            plan = {walls = {}, doors = {}, inner = {}, traps = {}, statues = {}, support = {},
+                    hatches = cut.hatches, kept_doors = 0}
+        end
+    end
+    if plan and next(plan.walls) then plan.sealed = true end
+    return plan, why
+end
+
 function plan_sealed(e, starts)
+    if e.second_way and second_way_on() then return plan_shut_way(e, starts) end
     if e.kind ~= 'cavern' then return nil, 'a sealed gate walls a cavern opening only' end
     local width = #(e.inside_list or {})
     if width == 0 then return nil, 'the opening has no tiles' end
@@ -703,6 +796,19 @@ function plan_gate(e, style, starts, doors_present)
     end
     local line, outs = e.inside_list, e.outs
     local last
+    -- (secondway) part of the opening is a stair, part floor (C and E, 5 Dec: a stair and the
+    -- tunnel tile behind it, both beside open ground): the gate on the floor, the stair left
+    -- outside it. The steps in left the tunnel for the hall behind and cut the fort. First at
+    -- a second way in, elsewhere only when no line further in would do.
+    local function beside_stairs()
+        local ve = second_way_on() and past_stairs(e) or nil
+        if not ve then return nil end
+        local plan, why0 = plan_line(ve, style, starts, {}, memo)
+        if plan then plan.moved_in, plan.moved_why = 0, why else last = last or why0 end
+        return plan
+    end
+    local beside = e.second_way and beside_stairs()
+    if beside then return beside end
     for step = 1, MAX_STEPS_IN do
         line, outs = step_in(line, outs)
         if #line == 0 or #line > MAX_LINE_IN then break end
@@ -714,9 +820,11 @@ function plan_gate(e, style, starts, doors_present)
                 plan.moved_why = why
                 return plan
             end
-            last = why2
+            last = why2 or last
         end
     end
+    beside = not e.second_way and beside_stairs()
+    if beside then return beside end
     -- water: look at it, then wall its dry shore, or let deep water be the gate
     local water = nil
     for _, k in ipairs(e.inside_list) do

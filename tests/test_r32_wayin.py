@@ -154,11 +154,13 @@ B.zone_types = function() return {} end
 B.way_in_gates = function()
   if not W.use_gates then return nil end
   GATES_MOD.GATES = W.GATES
+  GATES_MOD.gate_dry_run = function(dug) return W.G.gate_dry_run(dug) end      -- (secondway) the gates' own plan
   return GATES_MOD
 end
 
 -- the real gate scan, over the same map
 local G = load_module(gates_src, 'ai-gates')
+W.G = G
 function G.tile(x, y, z)
   local t = W.get(x, y, z)
   if not t then return nil end
