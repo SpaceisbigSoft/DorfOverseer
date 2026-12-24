@@ -4,8 +4,8 @@ The six forts of 23 Dec and the bench's were_inside (0.108.1: 6 of 14 orders unm
 more): most stuck orders had what they needed. Their one job stood at the workshop, every dwarf held
 the labour, and the dwarves were busy with hauling, gathering (160 plant jobs at once in each fort's
 spring) and digging; at 28 days the order was cancelled and its recipe held for weeks. On the same
-bench three of the four orders gear_now had hurried were made within days, their neighbours at the
-forge not in 14 and more.
+bench three of the four orders gear_now had hurried were made (two within about 5 days, one within
+13); the fourth, a shield, still stood after 13. A help, not a cure.
 
 - An AI order whose job has waited `orders_first_days` with nobody at it: that job done first (DF's
   "do now", the bridge's gear_now under a name of its own). The fort's drink and meals while short and
