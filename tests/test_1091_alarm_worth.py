@@ -44,7 +44,7 @@ def _():
       "alarm changes no oftener than it did")
 def _():
     w, old = play(11, "prowl", 80), play(11, "prowl", 80, OFF)
-    assert w.r["alarm"] <= 10 and w.r["dig"] >= 70 and w.r["danger"] == 0, w.r
+    assert w.r["alarm"] <= 20 and w.r["dig"] >= 60 and w.r["danger"] == 0, w.r
     assert old.r["alarm"] >= 25 and w.r["flips"] <= old.r["flips"] + 1, (old.r, w.r)
 
 
@@ -169,6 +169,30 @@ def _():
         s["civ_alert"] = False
         H.note(s, m, CFG)
         assert not H.lift(s, m, CFG)
+
+
+@test("the alarm down on enemies held off, then citizens shut out: up again to call them to the gate, once in fourteen days")
+def _():
+    from planner_alarm import note_alarm_change
+    def out(day, m):
+        s = held_state(day, can_reach_dwarves=True, distance_to_nearest_dwarf=40)
+        s["others_on_map"]["threats_that_can_reach_dwarves"] = 1
+        s["civ_alert"], s["entrances"]["citizens_outside"] = False, 4
+        return s, H.out_raise(s, m, CFG)
+    m = Memory()
+    assert not out(0, m)[1]                                     # never lowered by it
+    note_alarm_change(m, abs_tick(held_state(0)), False, H.HELD_WHY)
+    s, why = out(1, m)
+    assert H.OUT_WHY in why
+    note_alarm_change(m, abs_tick(s), True, why)
+    note_alarm_change(m, abs_tick(held_state(3)), False, H.HELD_WHY)
+    assert not out(4, m)[1] and out(15, m)[1]
+    assert not H.out_raise(held_state(15), m, CFG)
+
+
+@test("all four switches off: the alarm to the day as it was before")
+def _():
+    assert play(11, "prowl", 50, OFF).log == [(3, True), (15, False), (17, True), (35, False), (43, True)]
 
 
 @test("no work is planned outside behind gates shut on an enemy, the alarm down")

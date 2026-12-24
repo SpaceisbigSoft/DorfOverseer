@@ -181,7 +181,8 @@ def _held_rules(s: dict, memory, cfg: dict, proposals: list) -> None:
     from planner_core import Proposal
     if any(p.action in (ON, OFF) for p in proposals):
         return
-    down, up = held_off.held_over(s, memory, cfg), held_off.sortie_raise(s, memory, cfg)
+    down = held_off.held_over(s, memory, cfg)
+    up = held_off.sortie_raise(s, memory, cfg) or held_off.out_raise(s, memory, cfg)
     if down or up:
         proposals.append(Proposal("threat_alert", dict(OFF if down else ON), down or up, 0))
 
@@ -683,7 +684,10 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
             g["on"]["wall"] = float(wall)
         # (inbox2) how many times running enemies in reach raised it soon after it came down (_near_quiet)
         off_t = (g.get("last_off") or {}).get("tick") if isinstance(g.get("last_off"), dict) else None
-        soon = cause == "reach" and _int(off_t) and 0 <= now - off_t <= 28 * TICKS_PER_DAY
+        if held_off.OUT_WHY in str(reason):
+            g["out_raise"] = now
+        g.pop("held_down", None)
+        soon = (cause == "reach" or held_off.OUT_WHY in str(reason)) and _int(off_t) and 0 <= now - off_t <= 28 * TICKS_PER_DAY
         g["on"]["back"] = min((g["last_off"].get("back") or 0) + 1, 9) if soon else 0
         if cause == "cavern":
             # (fix149) the beast and its layer kept: the alarm comes down when they no longer hold
@@ -717,6 +721,8 @@ def note_alarm_change(memory, now, on: bool, reason: str, wall=None, raiser=None
             g["last_off"]["facts_age"] = up_s
         if str(reason or "").startswith((REACH_CAP_WHY, held_off.HELD_WHY)):
             g["reach_capped"] = now             # (0.105.48, K1) reach_raise_held
+            if str(reason).startswith(held_off.HELD_WHY):
+                g["held_down"] = now
             g["reach_capped_siege"] = SIEGE_CAP_WHY in str(reason)
     if on:
         g.pop("reach_capped", None)

@@ -25,7 +25,7 @@ five that never came, nothing dug, nobody buried, no trade. Four rules, each its
     sealed in"). The alarm's cap did this only for enemies in reach.
 
 State: memory.alarm_gov: held {since}, sortie {since, ids}, sortie_tried {id: tick}, afar {since,
-on, ids}, clear {since}, lifts [ticks], raise_near. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
+on, ids}, clear {since}, lifts [ticks], raise_near, held_down (it came down by `held`), out_raise tick. Written only in note(), once a cycle (planner_cycle.note_cycle)."""
 
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ from util import conf_get as _c, is_int as _int, is_num as _num
 HELD_CONFIG = {
     "alarm_held_on": True,
     "alarm_held_ticks": 2 * TICKS_PER_DAY,
+    "alarm_shut_out_ticks": 14 * TICKS_PER_DAY,     # up again for citizens shut out, no oftener than this
     "alarm_sortie_on": True,
     "alarm_sortie_ratio": 2.0,          # the squads with weapons in hand against all of them: they go...
     "alarm_sortie_keep_ratio": 1.4,     # ...and go on down to this
@@ -51,6 +52,7 @@ HELD_CONFIG = {
 PLANNER_CONFIG.update({k: v for k, v in HELD_CONFIG.items() if k not in PLANNER_CONFIG})
 MONTH = 28 * TICKS_PER_DAY
 HELD_WHY = "every enemy left is held off outside"
+OUT_WHY = "shut out with enemies about"
 
 
 def _gov(memory) -> dict:
@@ -145,7 +147,7 @@ def note(s: dict, memory, cfg: dict) -> None:
         g.pop("afar", None)
     # near as the alarm goes up: planner_alarm.note_alarm_change takes it over (_near_quiet sees later cycles)
     g.pop("raise_near", None)
-    if ids and s.get("civ_alert") is False:
+    if ids and s.get("civ_alert") is False and _c(cfg, "alarm_far_on"):
         from planner_alarm import reach_near, reach_never_capped
         from planner_gates_lockdown import few_near
         near = {"few_at": few_near(s, cfg, ids), "near_at": bool(reach_near(s, cfg, ids) or reach_never_capped(s, cfg, ids))}
@@ -179,6 +181,22 @@ def held_over(s: dict, memory, cfg: dict) -> str:
     return (f"{HELD_WHY} ({len(rows)}) and every citizen has been in for {(now - g['held']['since']) // TICKS_PER_DAY} "
             "days: the shut gates protect them, so the alarm comes down and work goes on inside (the gates stay "
             "shut; it sounds again for one that gets near a dwarf, or a new one)")
+
+
+def out_raise(s: dict, memory, cfg: dict) -> str:
+    """The alarm up again for citizens shut out (migrants walking in) once it came down on held-off
+    enemies: ai-gate-call calls them to the gate only under it."""
+    from planner_gates_lockdown import ai_gates_shut
+    g, now = _gov(memory), abs_tick(s)
+    n = _d(s.get("entrances")).get("citizens_outside")
+    if (not _c(cfg, "alarm_held_on") or s.get("civ_alert") is not False or s.get("civ_alert_ready") is not True or _unread(s)
+            or not _int(n) or n <= 0 or not _int(now) or not g.get("held_down") or not ai_gates_shut(s, memory)
+            or not _reach(s, cfg)):
+        return ""
+    last = g.get("out_raise")
+    if _int(last) and 0 <= now - last < _c(cfg, "alarm_shut_out_ticks"):
+        return ""
+    return f"{n} citizen(s) {OUT_WHY}: the alarm calls them to the gate"
 
 
 def shut_out(s: dict, memory) -> int:
