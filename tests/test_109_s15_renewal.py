@@ -104,17 +104,21 @@ def _():
     assert run(s, {"eras": [{"year": 250}, {"year": y - 1}]}) == []
 
 
+def kept_report(**kw):
+    """A whole report of the 5 Dec run (the replay gate's own), old enough and calm."""
+    import game_speed
+    from digest import normalize
+    for f in sorted((ROOT / "tests" / "fixtures" / "f106" / "states").glob("*.json.gz")):
+        s, m = json.loads(gzip.decompress(f.read_bytes())), Memory()
+        m.chronicle = {"entries": [{"y": 250, "k": "founded"}], "years": {}}
+        if s["date"]["year"] >= 253 and rn.hold(s, m, CFG) is None and not game_speed.danger(normalize(copy.deepcopy(s)), m):
+            return {**s, **kw}
+    raise AssertionError("no calm late report among the fixtures")
+
+
 @test("plan(): it goes with its own slot; switched off: no step of it")
 def _():
-    whole = {}
-    for f in sorted((ROOT / "tests" / "fixtures" / "f106" / "states").glob("*.json.gz")):
-        s = json.loads(gzip.decompress(f.read_bytes()))
-        m = Memory()
-        m.chronicle = {"entries": [{"y": 250, "k": "founded"}], "years": {}}
-        if s["date"]["year"] >= 253 and rn.hold(s, m, CFG) is None:
-            whole = {**s, "renewal": calm()["renewal"]}
-            break
-    assert whole, "no calm late report among the fixtures"
+    whole = kept_report(renewal=calm()["renewal"])
     for on in (True, False):
         mem = Memory()
         mem.chronicle = {"entries": [{"y": 250, "d": "", "k": "founded", "t": "founded"}], "years": {}}
@@ -141,16 +145,53 @@ def _():
     s["renewal"].update(n=0, past=[])
     rn.note(s, mem, CFG)
     assert mem.ext["renewal"]["told"] == 0
+    # an older save whose work ends with its first report: that end is told
+    mem.ext["renewal"].update(told=1, at=10 ** 9)
+    s["renewal"].update(n=1, was=0, past=[{"n": 1, "kind": "fields", "what": "3 bare fields", "ok": True, "became": "x"}])
+    rn.note(s, mem, CFG)
+    assert mem.chronicle["entries"][-1]["t"].startswith("3 bare fields were cleared"), mem.chronicle["entries"]
 
 
-@test("the ruler's row: what may be chosen, blocked while one is under way or the fort isn't calm")
-def _():
+def founded():
     mem = Memory()
     mem.chronicle = {"entries": [{"y": 250, "d": "", "k": "founded", "t": "founded"}], "years": {}}
-    r = rn.ruler_row(calm(), mem, CFG)
-    assert (r["now"], r["target"], r["block"]) == (0, 1, []) and r["params"]["what"] == ["fields", "workshop", "hall"]
-    assert rn.ruler_row(calm(civ_alert=True), mem, CFG)["block"] == ["the alarm is up"]
-    assert rn.ruler_row(calm(date={**calm()["date"], "year": 251}), mem, CFG) is None
+    return mem
+
+
+@test("the ruler's row: what may be chosen, blocked in a restless fort, none while one is under way; his step is the one chosen")
+def _():
+    import ruler_catalog as C
+    import ruler_facts as F
+    import ruler_push as P
+    cfg = {**CFG, **C.RULER_CONFIG, "ruler_mode": "scripted"}
+
+    def row(s, **more):
+        return next((r for r in C.menu(s, founded(), {}, {**cfg, **more}) if r["kind"] == "renewal"), None)
+    r = row(calm())
+    assert (r["now_value"], r["target"], r["blockers"]) == (0, 1, []) and r["params"] == {"what": ["fields", "workshop", "hall"]}, r
+    assert row(calm(civ_alert=True))["blockers"] == ["the alarm is up"]
+    assert row(calm(date={**calm()["date"], "year": 251})) is None and row(calm(), renewal_on=False) is None
+    busy = calm()
+    busy["renewal"].update(now={"what": "3 bare fields", "days": 4}, can={})
+    assert row(busy) is None
+    lease = {"kind": "renewal", "state": "open", "name": "Old Stone", "params": {"what": "hall"}}
+
+    def sent(s, **more):
+        whole = kept_report(renewal=s["renewal"], civ_alert=s["civ_alert"])
+        return [p.action for p in P.push(whole, founded(), lease, {**cfg, **more})]
+    assert sent(calm()) == [{"type": "renewal_begin", "kind": "hall", "ruler": True}], sent(calm())
+    assert sent(busy) == [] and sent(calm(civ_alert=True)) == [] and sent(calm(), renewal_on=False) == []
+    busy["renewal"]["done"] = 7
+    assert F.value(busy, "renewals") == 7 and F.value(calm(renewal={}), "renewals") is None
+
+
+@test("finer only for a timbered fort: not begun elsewhere")
+def _():
+    s = calm()
+    s["renewal"]["can"] = {"furniture": {"key": "furniture:1", "what": "4 old tables", "wood_only": True}}
+    assert run(s) == []
+    del s["renewal"]["can"]["furniture"]["wood_only"]
+    assert run(s) == ["furniture"]
 
 
 # --- the work, in Lua ----------------------------------------------------------------------------
@@ -234,10 +275,11 @@ local B = {sweep_acting = function() return true end, level_areas = function() r
            overlaps = function(a, b) return a.z == b.z and a.x1 <= b.x2 and b.x1 <= a.x2 and a.y1 <= b.y2 and b.y1 <= a.y2 end,
            natural_wall = function(t) return t ~= nil and t.shape == 'WALL' and not t.aquifer and not t.liquid and not t.feature
                and not t.warm and not t.outside and not t.designated and not t.building and t.material == 'STONE' end,
-           tile_info = tile, zone_types = function() return {} end, dig_check_tiles = function() return W.deep end,
+           tile_info = tile, walk_group = function(x) return x < 0 and 2 or 1 end, job_tiles = function() return W.jobs or {} end, zone_types = function() return {} end, dig_check_tiles = function() return W.deep end,
            load_projects = function() return {} end, open_projects = function() return W.open or {} end,
            project_areas = function(p) return {p.area} end, seed_stock = function() return {} end, current_season = function() return 0 end,
-           farm_plot_list = function()
+           farm_plot_list = function(_, _, all)
+               assert(all == true)
                local l = {}
                for _, p in ipairs(W.plots) do if W.b[p.id] then l[#l + 1] = p end end
                return l
@@ -261,10 +303,13 @@ end
 local U = {abs_tick = function() return W.tick end, site_get = function(k, d) local v = W.site[k] return v and H.copy(v) or d end,
            site_put = function(k, v) W.site[k] = H.copy(v) return true end, item_free = function(it) return not it.flags.forbid and not it.flags.in_job end}
 local dfhack = {
+    job = {removeJob = function(j)
+        for _, b in pairs(W.b) do for i = 1, 0, -1 do if b.jobs[i] == j then b.jobs = vec{} end end end
+        return true end},
     buildings = {findAtTile = function(p) return W.at(p.x, p.y, p.z) end, containsTile = function(z, x, y) return not (W.round and x == z.x1 and y == z.y1) end,
         deconstruct = function(b)                       -- as DFHack: what stands gets a dwarf's job
             table.insert(W.calls, 'down ' .. b.id)
-            b.jobs = {{job_type = df.job_type.DestroyBuilding}}
+            b.jobs = vec{{job_type = df.job_type.DestroyBuilding}}
             return false
         end,
         constructBuilding = function(a)
@@ -281,7 +326,8 @@ local dfhack = {
 -- the dwarves: every job of taking down done, every new piece built
 function W.work()
     for id, b in pairs(W.b) do
-        if b.jobs[1] and b.jobs[1].job_type == df.job_type.DestroyBuilding then
+        local j = b.jobs[0] or b.jobs[1]
+        if j and j.job_type == df.job_type.DestroyBuilding then
             for _, ci in ip(b.contained_items) do ci.item.flags.on_ground = true end
             W.b[id] = nil
         else W.stage[id] = 1 end
@@ -295,7 +341,8 @@ env.reqscript = function(n)
     error('no ' .. n)
 end
 assert(load(src, 'ai-feat-renewal', 't', env))()
-W.env, W.B = env, B
+W.env, W.B, W.dfhack = env, B, dfhack
+function W.n_jobs(b) return #b.jobs end
 return W
 """
 
@@ -434,7 +481,7 @@ if LuaRuntime:
         most = 0
         for _i in range(40):
             r = days(w, 1, work=False)[0]
-            out = sum(1 for i in range(1, 6) if not w.at(20 + i, 21, 5) or w.at(20 + i, 21, 5).jobs[1]
+            out = sum(1 for i in range(1, 6) if not w.at(20 + i, 21, 5) or w.n_jobs(w.at(20 + i, 21, 5))
                       or w.stage[w.at(20 + i, 21, 5).id] == 0)
             most = max(most, out)
             w.work()
@@ -534,9 +581,126 @@ if LuaRuntime:
     def _():
         w = hall(BIG)
         assert w.env.begin(lua.table_from({"kind": "hall"})).ok
+        days(w, 1, work=False)
         lua.execute("local W = ...; W.set(22, 18, 5, {shape = 'WALL', material = 'STONE', aquifer = true})", w)
         r = days(w, 1)[0]
-        assert r["past"][-1]["ok"] is False and calls(w) == ["dig d(10x3) undo"], r
+        assert r["past"][-1]["ok"] is False and calls(w) == ["dig d x30", "dig d(10x3) undo"], r
+
+    @test("hall: a mark the game took back (damp or warm rock shown) is never made again; one a miner works on is no such")
+    def _():
+        w = hall(BIG)
+        assert w.env.begin(lua.table_from({"kind": "hall"})).ok
+        days(w, 1, work=False)
+        lua.execute("local W = ...; W.set(22, 18, 5, {shape = 'WALL', material = 'STONE'}) W.jobs = {['22,18,5'] = {}}", w)
+        assert "now" in days(w, 1, work=False)[0]
+        w.jobs = None
+        r = days(w, 1, work=False)[0]
+        assert r["past"][-1]["ok"] is False and calls(w) == ["dig d x30", "dig d(10x3) undo"], r
+
+    @test("hall: water or magma on the dug floor, warm rock above or beside: no hall is made of it")
+    def _():
+        for x, y, z, t in ((22, 18, 5, "shape = 'FLOOR', liquid = true"), (22, 18, 6, "shape = 'WALL', warm = true"),
+                           (22, 16, 5, "shape = 'WALL', warm = true"), (19, 17, 5, "shape = 'WALL', aquifer = true")):
+            w = hall(BIG)
+            assert w.env.begin(lua.table_from({"kind": "hall"})).ok
+            days(w, 1)
+            lua.execute(f"local W = ...; W.set({x}, {y}, {z}, {{material = 'STONE', {t}}})", w)
+            r = days(w, 1)[0]
+            assert r["past"][-1]["ok"] is False and not any(c.startswith(("zone", "set")) for c in calls(w)), (t, r)
+
+    @test("workshop: nobody comes to take it down, or it is called off: kept, the job gone, the next renewal free to begin")
+    def _():
+        w = world(SHOPS)
+        days(w, 33)
+        assert w.env.begin(lua.table_from({"kind": "workshop"})).ok
+        r = days(w, 114, work=False)[-1]
+        assert "now" not in r and "nobody" in r["past"][-1]["became"] and w.n_jobs(w.b[1]) == 0, r
+        w = world(SHOPS)
+        days(w, 33)
+        assert w.env.begin(lua.table_from({"kind": "workshop"})).ok
+        days(w, 1, work=False)
+        w.b[1].jobs = lua.table()
+        r = days(w, 1, work=False)[0]
+        assert "called off" in r["past"][-1]["became"] and calls(w) == ["down 1"], r
+
+    @test("furniture: old and new both taken: any piece there is after a week, and an old piece put back is no finer one")
+    def _():
+        w = hall(SEATS)
+        assert w.env.begin(lua.table_from({"kind": "furniture"})).ok
+        days(w, 1)
+        for i in [*range(301, 307), *range(101, 106)]:
+            w["items"][i].flags.in_job = True
+        days(w, 6)
+        assert not [c for c in calls(w) if c.startswith("build")]
+        days(w, 3)
+        assert [c for c in calls(w) if c.startswith("build")][:2] == ["build t x1", "build c x1"]
+        w = hall(SEATS)                                                # the game refuses the new ones
+        lua.execute("""local W = ...; local f = W.dfhack.buildings.constructBuilding
+            W.dfhack.buildings.constructBuilding = function(a) if a.items[1].id > 300 then error('no') end return f(a) end""", w)
+        _a, p = go(w, "furniture")
+        assert p["ok"] is False, p
+
+    @test("furniture: what only a timbered fort would call finer is said to be so")
+    def _():
+        w = hall(SEATS + " for i = 101, 105 do W.wood[i] = false end for i = 301, 306 do W.wood[i] = true end")
+        assert days(w, 1)[0]["can"]["furniture"]["wood_only"] is True
+        assert "wood_only" not in days(hall(SEATS), 1)[0]["can"]["furniture"]
+
+    @test("fields: seeds have come since it was agreed: nothing is taken down, a job given is taken back, the ground not shut")
+    def _():
+        w = world(FIELDS)
+        days(w, 342)
+        assert w.env.begin(lua.table_from({"kind": "fields"})).ok
+        days(w, 1, work=False)
+        assert calls(w) == ["down 1", "down 2", "down 3"]
+        lua.execute("local W = ...; W.plots[1].dead = nil W.plots[1].crops = {'PLUMP', '', '', ''}", w)
+        r = days(w, 1, work=False)[0]
+        assert r["past"][-1]["ok"] is False and not py(w.env.shut_fields()), r
+        assert all(w.b[i] and w.n_jobs(w.b[i]) == 0 for i in (1, 2, 3)) and calls(w) == []
+
+    @test("workshop: the others kept for a master or going too are no stand-ins, before or while it goes")
+    def _():
+        shut = " W.b[3].profile.max_level = 5 W.b[4].jobs = {{job_type = 1}}"
+        assert not days(world(SHOPS + shut), 40, work=False)[-1]["can"]
+        w = world(SHOPS)
+        days(w, 33)
+        assert w.env.begin(lua.table_from({"kind": "workshop"})).ok
+        days(w, 1, work=False)
+        lua.execute("local W = ...;" + shut, w)
+        r = days(w, 1, work=False)[0]
+        assert "needs it" in r["past"][-1]["became"] and w.n_jobs(w.b[1]) == 0, r
+        busy = " W.b[3].jobs = {{job_type = 3}} W.b[4].profile.max_level = 5"       # the idle one is no one's
+        assert not days(world(SHOPS + " W.shop(5, 'Craftsdwarfs', 60, 40, {{job_type = 3}})" + busy), 40)[-1]["can"]
+
+    @test("hall: another work opens the rock round it, before the first mark or while it is dug: it stops")
+    def _():
+        for before in (True, False):
+            w = hall(BIG)
+            assert w.env.begin(lua.table_from({"kind": "hall"})).ok
+            if not before:
+                days(w, 1, work=False)
+            w.set(24, 15, 5, lua.table_from({"shape": "FLOOR", "material": "STONE"}))
+            r = days(w, 1, work=False)[0]
+            assert r["past"][-1]["ok"] is False and ("dig d x30" in calls(w)) is not before, r
+
+    @test("hall: nothing in store when it is dug: set when there is, not called furnished before")
+    def _():
+        w = hall(BIG)
+        assert w.env.begin(lua.table_from({"kind": "hall"})).ok
+        stock, w.stock = w.stock, lua.table()
+        assert "now" in days(w, 20)[-1]
+        w.stock = stock
+        r = days(w, 5)[-1]
+        assert r["past"][-1]["became"] == "30 tiles larger" and sum(c.startswith("set") for c in calls(w)) == 6, r
+
+    @test("furniture: what lies behind a shut way is not counted on")
+    def _():
+        w = hall(SEATS + " for i = 301, 306 do W.pos[W.items[i]].x = -5 end")
+        assert "nothing there" in refused(w, "furniture")
+
+    @test("DFHack's constructBuilding is asked for by its require (it is nil in the game without)")
+    def _():
+        assert "require('dfhack.buildings')" in SRC
 
     @test("one at a time, three a year whoever asks; danger or a halted AI: nothing begun, the work waits; dry runs change nothing")
     def _():

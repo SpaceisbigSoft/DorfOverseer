@@ -24,6 +24,10 @@ PART_VERSION = '0.108.0'
 -- The brain switched off (renewal_on): nothing new begins; one under way is brought to its end,
 -- so no hall is left with a piece missing.
 
+-- constructBuilding is in library/lua/dfhack/buildings.lua, added to dfhack.buildings only by this
+-- require: without it set_item's pcall hid the missing name, and a cleared table was never set again
+pcall(function() require('dfhack.buildings') end)
+
 KEY = 'ai-overseer/renewal'
 DAY = 1200
 YEAR_DAYS = 336
@@ -32,6 +36,7 @@ YEAR_MAX = 3               -- begun in one game year, whatever the brain asks
 IDLE_DAYS = 28             -- the first shop idle at every look this long
 PAIRS_MIN, PAIRS_MAX, PAIRS_AT_ONCE = 3, 6, 2
 PLOTS_MAX = 8
+SEAT_DAYS = 7              -- a seat both pieces are kept from this long gets any piece there is
 STEP_MAX_DAYS = {fields = 84, furniture = 84, workshop = 112, hall = 168}
 EMPTY_DAYS = 28            -- a shop that hasn't emptied by then is kept
 HALL_MIN_CITIZENS = 40
@@ -84,6 +89,14 @@ local function free(it) return it ~= nil and it.flags.on_ground and U().item_fre
 local function has_job(b, what)
     for _, j in ipairs(b.jobs) do if not what or df.job_type[j.job_type] == what then return true end end
     return false
+end
+
+-- a taking-down still waiting when its work is ended here: it must not happen unwatched later
+local function call_off(b)
+    for i = #b.jobs - 1, 0, -1 do
+        local j = b.jobs[i]
+        if df.job_type[j.job_type] == 'DestroyBuilding' then pcall(dfhack.job.removeJob, j) end
+    end
 end
 
 -- the one piece a table or chair is made of; nil when anything else is in it, too
@@ -164,15 +177,19 @@ end
 
 local FIND = {}
 
+-- nothing sown on it, nothing the fort has seeds of would grow
+local function bare(p)
+    for _, c in ipairs(p.crops) do if c ~= '' then return false end end
+    return p.dead == true
+end
+
 function FIND.fields(st, now)
     local B = builder()
-    local plots = B.farm_plot_list(B.seed_stock(), B.current_season())
+    local plots = B.farm_plot_list(B.seed_stock(), B.current_season(), true)
     local seen, ripe, ids, n = {}, {}, {}, 0
     for _, p in ipairs(plots) do
         local k, b = tostring(p.id), find(p.id)
-        local empty = true
-        for _, c in ipairs(p.crops) do if c ~= '' then empty = false end end
-        if p.dead and empty and b and plain(b) then
+        if bare(p) and b and plain(b) then
             local since = int(st.bare[k])
             seen[k] = since and since <= now and since or now
             if now - seen[k] >= YEAR_DAYS * DAY and not st.tried['fields:' .. k] and n < PLOTS_MAX then
@@ -190,7 +207,10 @@ function FIND.furniture(st, now, a)
     local stock = furnish().stock_furniture()
     for kind in pairs(SEATS) do                        -- the finest first
         local worth = {}
-        for _, r in ipairs(stock[kind] or {}) do worth[r] = dfhack.items.getValue(r.it) end
+        for _, r in ipairs(stock[kind] or {}) do
+            worth[r] = dfhack.items.getValue(r.it)
+            r.group = builder().walk_group(r.pos.x, r.pos.y, r.pos.z)
+        end
         table.sort(stock[kind] or {}, function(p, q)
             if worth[p] ~= worth[q] then return worth[p] > worth[q] end
             return p.it.id < q.it.id
@@ -199,24 +219,24 @@ function FIND.furniture(st, now, a)
     for _, h in ipairs(halls()) do
         local key = 'furniture:' .. h.id
         if not st.tried[key] then
-            local taken, pairs_, seats = {}, {}, 0
+            local taken, pairs_ = {}, {}
             for y = h.y1, h.y2 do
                 for x = h.x1, h.x2 do
-                    local b = at(x, y, h.z)
+                    local b = #pairs_ < PAIRS_MAX and at(x, y, h.z) or nil
                     local kind = b and SEATS[kind_of(b)] and kind_of(b)
                     if kind and built(b) and plain(b) and not has_job(b) then
-                        seats = seats + 1
                         local old, best = piece(b), nil
                         if old and not old.flags.artifact then
+                            local g, vo = builder().walk_group(x, y, h.z), dfhack.items.getValue(old)
                             for _, r in ipairs(stock[kind] or {}) do
-                                if not taken[r.it.id] and better(r.it, old, a and a.wood_ok)
-                                        and step_ok(xyz2pos(r.pos.x, r.pos.y, r.pos.z), xyz2pos(x, y, h.z)) then
+                                if dfhack.items.getValue(r.it) < vo then break end      -- none finer after it
+                                if not taken[r.it.id] and r.group == g and g ~= 0 and better(r.it, old, a and a.wood_ok) then
                                     best = r.it
                                     break
                                 end
                             end
                         end
-                        if best and #pairs_ < PAIRS_MAX then
+                        if best then
                             taken[best.id] = true
                             table.insert(pairs_, {b = b.id, kind = kind, x = x, y = y, new = best.id, old = old.id})
                         end
@@ -231,15 +251,28 @@ function FIND.furniture(st, now, a)
     end
 end
 
+local function open_to_all(b)
+    local p = b.profile
+    return p.max_level >= 3000 and p.min_level == 0 and #p.permitted_workers == 0
+end
+
+-- How many other shops of its kind stand for anyone to work in, and whether one of them is idle.
+local function stand_ins(b, kind)
+    local n, idle = 0, false
+    for _, o in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
+        if o.id ~= b.id and df.workshop_type[o.type] == kind and built(o) and open_to_all(o)
+                and not has_job(o, 'DestroyBuilding') then
+            n, idle = n + 1, idle or #o.jobs == 0
+        end
+    end
+    return n, idle
+end
+
 function FIND.workshop(st, now)
     local areas, by, seen = builder().level_areas(), {}, {}
     for _, b in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
         local kind = df.workshop_type[b.type]
         if SHOPS[kind] and built(b) then by[kind] = by[kind] or {}; table.insert(by[kind], b) end
-    end
-    local function open_to_all(b)
-        local p = b.profile
-        return p.max_level >= 3000 and p.min_level == 0 and #p.permitted_workers == 0
     end
     local best
     for _, kind in ipairs({'Craftsdwarfs', 'Masons', 'Carpenters', 'Still'}) do
@@ -249,11 +282,7 @@ function FIND.workshop(st, now)
         if #list >= 3 and not st.tried[key] and plain(first) and open_to_all(first) and #first.jobs == 0
                 and first.x2 - first.x1 == 2 and first.y2 - first.y1 == 2
                 and builder().inside_any(areas, first.centerx, first.centery, first.z) then
-            local others, spare = 0, false
-            for i = 2, #list do
-                if open_to_all(list[i]) then others = others + 1 end
-                if #list[i].jobs == 0 then spare = true end
-            end
+            local others, spare = stand_ins(first, kind)
             local since = int(st.idle[tostring(first.id)])
             since = since and since <= now and since or now
             seen[tostring(first.id)] = since
@@ -270,18 +299,23 @@ end
 -- The strips a hall could grow by: HALL_DEPTH rows of solid rock along a whole side, with
 -- HALL_CLEAR more of it all round (so no room, cell, gate, cavern, water or sky lies near),
 -- ordinary rock or soil above, and no level still being dug there.
-function strip_ok(s, h, open_)
-    local B = builder()
+local function strip_box(s)
     local x1, y1, x2, y2 = s.x1 - HALL_CLEAR, s.y1 - HALL_CLEAR, s.x2 + HALL_CLEAR, s.y2 + HALL_CLEAR
     -- on the hall's own side the clear rock starts at its wall
     if s.side == 'west' then x2 = s.x2 elseif s.side == 'east' then x1 = s.x1
     elseif s.side == 'north' then y2 = s.y2 else y1 = s.y1 end
+    return x1, y1, x2, y2
+end
+
+function strip_ok(s, h, open_)
+    local B = builder()
+    local x1, y1, x2, y2 = strip_box(s)
     for _, a in ipairs(open_) do if B.overlaps({x1 = x1, y1 = y1, x2 = x2, y2 = y2, z = h.z}, a) then return false end end
     for y = y1, y2 do
         for x = x1, x2 do
             if not B.natural_wall(B.tile_info(x, y, h.z)) or #B.zone_types(x, y, h.z) > 0 then return false end
             local up = B.tile_info(x, y, h.z + 1)
-            if not up or up.liquid or up.aquifer or up.feature or up.outside then return false end
+            if not up or up.liquid or up.aquifer or up.warm or up.feature or up.outside then return false end
         end
     end
     local tiles = {}
@@ -327,7 +361,12 @@ function survey(st, now)
     st.can, st.errors = {}, nil
     for _, k in ipairs(KINDS) do
         local ok, r = pcall(FIND[k], st, now)
-        if ok and r then st.can[k] = {key = r.key, n = r.n, what = r.what}
+        local wood
+        if ok and not r and k == 'furniture' then      -- what only a timbered fort would call finer
+            ok, r = pcall(FIND[k], st, now, {wood_ok = true})
+            wood = true
+        end
+        if ok and r then st.can[k] = {key = r.key, n = r.n, what = r.what, wood_only = wood}
         elseif not ok then st.errors = st.errors or {}; st.errors[k] = tostring(r):sub(1, 160) end
     end
     st.at = now
@@ -339,6 +378,7 @@ end
 local function finish(st, now, ok, became)
     local w = st.now
     st.n = st.n + 1
+    if ok then st.done = (int(st.done) or 0) + 1 end
     table.insert(st.past, {n = st.n, kind = w.kind, key = w.key, what = w.what, became = became, ok = ok,
                            at = now, year = df.global.cur_year, begun = w.begun})
     while #st.past > PAST_MAX do table.remove(st.past, 1) end
@@ -355,7 +395,12 @@ end
 local STEP = {}
 
 function STEP.fields(st, w, now, days)
-    local left = 0
+    -- seeds may have come since, or the other fields gone: then what still stands stays
+    local B, ripe, left, stop = builder(), {}, 0, days >= STEP_MAX_DAYS.fields
+    local plots = B.farm_plot_list(B.seed_stock(), B.current_season(), true)
+    for _, id in ipairs(w.ids) do if find(id) then ripe[idk(id)] = true end end
+    for _, p in ipairs(plots) do if ripe[idk(p.id)] and not bare(p) then stop = true end end
+    if next(ripe) and not fields_spared(plots, ripe) then stop = true end
     for _, id in ipairs(w.ids) do
         local b = find(id)
         if b and kind_of(b) == 'FarmPlot' then
@@ -363,15 +408,16 @@ function STEP.fields(st, w, now, days)
             if w.box[idk(id)] == nil then
                 w.box[idk(id)] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z}
             end
-            if not has_job(b, 'DestroyBuilding') then dfhack.buildings.deconstruct(b) end
+            if not stop and not has_job(b, 'DestroyBuilding') then dfhack.buildings.deconstruct(b) end
         end
     end
-    if left > 0 and days < STEP_MAX_DAYS.fields then return end
+    if left > 0 and not stop then return end
     for _, id in ipairs(w.ids) do
         local box = w.box[idk(id)]
-        if box and not find(id) then table.insert(st.shut, box) end
+        local b = find(id)
+        if b then call_off(b) elseif box then table.insert(st.shut, box) end
     end
-    finish(st, now, left < #w.ids, left == 0 and 'open ground again' or ('open ground, but for %d'):format(left))
+    finish(st, now, left < #w.ids, left == #w.ids and 'kept: they are of use again' or left == 0 and 'open ground again' or ('open ground, but for %d'):format(left))
 end
 
 function STEP.furniture(st, w, now, days)
@@ -385,10 +431,10 @@ function STEP.furniture(st, w, now, days)
             elseif b then p.s = 'up'                   -- another rule was quicker
             else
                 local new, old = item(p.new), item(p.old)
-                p.good = free(new) or nil
-                if not (free(new) and set_item(p.kind, p.x, p.y, w.z, new))
-                        and not (free(old) and set_item(p.kind, p.x, p.y, w.z, old)) and (late or not (new or old)) then
-                    p.good = nil
+                p.bare = int(p.bare) or now            -- (no seat here since)
+                p.good = free(new) and set_item(p.kind, p.x, p.y, w.z, new) ~= nil or nil
+                if not p.good and not (free(old) and set_item(p.kind, p.x, p.y, w.z, old))
+                        and (late or not (new or old) or now - p.bare >= SEAT_DAYS * DAY) then
                     builder().qf_try('build', {{x = 0, y = 0, text = SEATS[p.kind]}}, w.z, p.x, p.y, false)
                 end
                 if at(p.x, p.y, w.z) then p.s = 'up' end
@@ -411,25 +457,28 @@ function STEP.furniture(st, w, now, days)
         else return end
     end
     if busy > 0 and not over then return end
+    for _, p in ipairs(w.pairs) do
+        local b = p.s == 'down' and find(p.b)
+        if b then call_off(b) end
+    end
     finish(st, now, up > 0, up > 0 and ('%d finer pieces stand in their place'):format(up) or 'kept: the better pieces were taken')
 end
 
 function STEP.workshop(st, w, now, days)
     local b = find(w.b)
-    if b and not w.down then
-        local others = 0
-        for _, o in ipairs(df.global.world.buildings.other.WORKSHOP_ANY) do
-            if o.id ~= b.id and df.workshop_type[o.type] == w.kind2 and built(o) then others = others + 1 end
+    if b then
+        local others = stand_ins(b, w.kind2)
+        if others < 2 or days >= STEP_MAX_DAYS.workshop then
+            call_off(b)
+            return finish(st, now, false, others < 2 and 'kept: the fort needs it after all' or 'kept: nobody took it down')
         end
-        if others < 2 then return finish(st, now, false, 'kept: the fort needs it after all') end
-        if #b.jobs == 0 and loose(b) == 0 then
+        if w.down then
+            -- its job is gone and it stands: called off (the player, or the game), so it stays
+            if not has_job(b, 'DestroyBuilding') then finish(st, now, false, 'kept: its end was called off') end
+        elseif #b.jobs == 0 and loose(b) == 0 then
             dfhack.buildings.deconstruct(b)
             w.down = now
         elseif days >= EMPTY_DAYS then finish(st, now, false, 'kept: it is still in use') end
-        return
-    end
-    if b then
-        if not has_job(b, 'DestroyBuilding') then w.down = nil end       -- called off (the player, or the game)
         return
     end
     local here, HF = at(w.x, w.y, w.z), furnish()
@@ -463,49 +512,81 @@ function STEP.workshop(st, w, now, days)
     finish(st, now, true, ok and 'a store for furniture' or 'an empty room')
 end
 
+-- What shows now that the strip must not go on (nil: nothing): water, magma, damp or warm rock on
+-- it or over it, or the solid rock round it (strip_box) opened or marked by any other work since.
+function strip_danger(w)
+    local B = builder()
+    local x1, y1, x2, y2 = strip_box(w)
+    for y = y1, y2 do
+        for x = x1, x2 do
+            local t, up = B.tile_info(x, y, w.z), B.tile_info(x, y, w.z + 1)
+            if x < w.x1 or x > w.x2 or y < w.y1 or y > w.y2 then
+                if not B.natural_wall(t) then return true end
+            elseif not t or t.liquid or t.aquifer or t.warm or t.feature then return true end
+            if not up or up.liquid or up.aquifer or up.warm or up.feature or up.outside then return true end
+        end
+    end
+    return nil
+end
+
 function STEP.hall(st, w, now, days)
     local B = builder()
-    local open_, rock = 0, {}
+    local open_, rock, jobs = 0, {}, B.job_tiles()
     for y = w.y1, w.y2 do
         for x = w.x1, w.x2 do
             local t = B.tile_info(x, y, w.z)
             if t and t.shape == 'FLOOR' then open_ = open_ + 1
-            elseif t and not t.designated then table.insert(rock, {x = x, y = y, ok = B.natural_wall(t)}) end
+            elseif t and not t.designated and not jobs[('%d,%d,%d'):format(x, y, w.z)] then
+                table.insert(rock, {x = x, y = y, ok = B.natural_wall(t)})
+            end
         end
     end
     local all = (w.x2 - w.x1 + 1) * (w.y2 - w.y1 + 1)
     if w.set then
-        local stand = true
+        local stand, stock = true, nil
         for _, p in ipairs(w.set) do
             local b = at(p.x, p.y, w.z)
+            if not b then
+                stock = stock or furnish().stock_furniture()
+                for i, r in ipairs(stock[p.kind] or {}) do
+                    if step_ok(xyz2pos(r.pos.x, r.pos.y, r.pos.z), xyz2pos(p.x, p.y, w.z)) then
+                        set_item(p.kind, p.x, p.y, w.z, r.it)
+                        table.remove(stock[p.kind], i)
+                        break
+                    end
+                end
+            end
             stand = stand and b ~= nil and built(b)
         end
-        if stand or days >= STEP_MAX_DAYS.hall then finish(st, now, true, ('%d tiles larger'):format(all)) end
+        if stand or days >= STEP_MAX_DAYS.hall then
+            finish(st, now, true, ('%d tiles larger%s'):format(all, stand and '' or ', its furniture still to come'))
+        end
         return
     end
-    if open_ < all then
-        local bad = false
+    if open_ < all or not w.zone then
+        -- marked once only: the game takes a mark off damp or warm rock it has just shown (as the
+        -- player does his), and a tile marked again is dug through, whatever is behind it
+        local bad = strip_danger(w) or (w.marked and #rock > 0)
         for _, r in ipairs(rock) do bad = bad or not r.ok end
         if bad or days >= STEP_MAX_DAYS.hall then
             -- water, warm rock or a hollow showed: what is left stays rock
-            pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = ('d(%dx%d)'):format(w.x2 - w.x1 + 1, w.y2 - w.y1 + 1)}},
-                  w.z, w.x1, w.y1, 'undo')
+            if w.marked then pcall(B.quickfort_apply, 'dig', {{x = 0, y = 0, text = ('d(%dx%d)'):format(w.x2 - w.x1 + 1, w.y2 - w.y1 + 1)}},
+                  w.z, w.x1, w.y1, 'undo') end
             return finish(st, now, false, open_ > 0 and 'an alcove: the rock would not let it go on' or 'left as it was')
         end
         local cells = {}
         for _, r in ipairs(rock) do table.insert(cells, {x = r.x - w.x1, y = r.y - w.y1, text = 'd'}) end
-        if #cells > 0 then B.qf_try('dig', cells, w.z, w.x1, w.y1, false) end
-        return
+        if #cells > 0 then w.marked = B.qf_try('dig', cells, w.z, w.x1, w.y1, false) == true or nil end
+        if open_ < all then return end
     end
     if not w.zone then
         w.zone = B.qf_try('zone', {{x = 0, y = 0, text = ('h(%dx%d)'):format(w.x2 - w.x1 + 1, w.y2 - w.y1 + 1)}},
                           w.z, w.x1, w.y1, false) == true or nil
         if not w.zone and days < STEP_MAX_DAYS.hall then return end
     end
-    -- tables along the middle row of the new part, a chair on the hall's side of each
-    local stock = furnish().stock_furniture()
+    -- tables along the middle row of the new part, a chair on the hall's side of each (set by the next steps, from the store)
     w.set = {}
-    for i = 1, math.min(int(w.sets), #(stock.Table or {}), #(stock.Chair or {})) do
+    for i = 1, int(w.sets) do
         local d, spots = 2 * i - 1, nil
         if w.side == 'north' then spots = {{w.x1 + d, w.y1 + 1}, {w.x1 + d, w.y2}}
         elseif w.side == 'south' then spots = {{w.x1 + d, w.y1 + 1}, {w.x1 + d, w.y1}}
@@ -513,8 +594,8 @@ function STEP.hall(st, w, now, days)
         else spots = {{w.x1 + 1, w.y1 + d}, {w.x1, w.y1 + d}} end
         for j, kind in ipairs({'Table', 'Chair'}) do
             local x, y = spots[j][1], spots[j][2]
-            if x <= w.x2 and y <= w.y2 and set_item(kind, x, y, w.z, stock[kind][i].it) then
-                table.insert(w.set, {x = x, y = y})
+            if x <= w.x2 and y <= w.y2 then
+                table.insert(w.set, {x = x, y = y, kind = kind})
             end
         end
     end
@@ -524,16 +605,16 @@ end
 
 function tick()
     local st, now = load_state(), now_tick()
-    local w = st.now
+    local w, was = st.now, st.n
     if not w then
         if not int(st.at) or st.at > now or now - st.at >= SURVEY_DAYS * DAY then
             survey(st, now)
             save(st)
         end
-        return st, now
+        return st, now, was
     end
     if (int(w.at) or 0) > now then w.at = nil end
-    if w.at and now - w.at < DAY then return st, now end
+    if w.at and now - w.at < DAY then return st, now, was end
     local ok, why = pcall(waits)
     w.waits = not ok and 'the danger could not be read' or why or nil
     if not w.waits then
@@ -543,12 +624,12 @@ function tick()
         if w.error and now - w.since >= 2 * YEAR_DAYS * DAY then finish(st, now, false, 'left as it is') end
     end
     save(st)
-    return st, now
+    return st, now, was
 end
 
 function report()
-    local st, now = tick()
-    local out = {n = st.n, past = st.past, can = st.now and {} or st.can, errors = st.errors, shut = #st.shut}
+    local st, now, was = tick()
+    local out = {n = st.n, was = was, done = st.done, past = st.past, can = st.now and {} or st.can, errors = st.errors, shut = #st.shut}
     local w = st.now
     if w then
         out.now = {kind = w.kind, key = w.key, what = w.what, days = (now - w.since) // DAY, waits = w.waits, error = w.error}

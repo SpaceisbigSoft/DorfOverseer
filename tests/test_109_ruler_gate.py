@@ -71,6 +71,9 @@ def _():
 def _():
     went, offered = set(), set()
     some = reports("b-y252-winter", "b-y252-summer", "e-y252-summer", "f-y254-autumn", "c-y253-summer")
+    for _n, r in some:              # (a section of 0.109: put in, with what the fort could renew)
+        r["renewal"] = {"n": 0, "past": [], "can": {"fields": {"key": "fields:1", "what": "3 bare fields"}}}
+        r["registry"] = [{"id": 1, "kind": "workshops", "started": {"year": 240}}]
     for kind in ROW_KINDS:
         def seen(props, allowed, held, cycle, lease, kind=kind):
             if any(p.rule == "ruler" for p in allowed):
@@ -83,7 +86,7 @@ def _():
             ok, lost = G.check(G.real_plan(seen=seen), [r], lease)
             assert ok, (kind, lost)
     assert offered == set(ROW_KINDS), set(ROW_KINDS) - offered
-    assert {"temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms"} <= went, went
+    assert {"temple", "jail", "archery", "library", "tavern", "dining", "craft", "bedrooms", "renewal"} <= went, went
 
 
 @test("the stances' use of the slot loses no survival or defence step")

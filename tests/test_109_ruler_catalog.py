@@ -68,7 +68,8 @@ def _():
             ok, why = L.can_open(L.book({}), r, abs_tick(s), CFG)
             assert ok or (why == "blocked" and r["blockers"]), (name, r["id"], why)
             real += ok
-    assert kinds == set(C.ROW_KINDS), set(C.ROW_KINDS) ^ kinds
+    # (no report of before 0.109 has a `renewal` section: its row is in test_109_s15_renewal)
+    assert kinds == set(C.ROW_KINDS) - {"renewal"}, set(C.ROW_KINDS) ^ kinds
     assert real > 60, real
 
 

@@ -128,9 +128,15 @@ def _suits(s, _memory):
     return None if worn is None or spare is None else worn + spare
 
 
+def _renewals(s, _memory):
+    from planner_renewal import done
+    return num(done(s))
+
+
 MEASURES = {"temples": _place("TEMPLE"), "taverns": _place("INN_TAVERN"), "libraries": _place("LIBRARY"),
             "jail_cells": _zone("Dungeon"), "archery_ranges": _zone("ArcheryRange"), "hall_tables": _dining,
-            "adults_roomless": _roomless, "bolts": _bolts, "hospital_short": _stores, "body_armour": _suits}
+            "adults_roomless": _roomless, "bolts": _bolts, "hospital_short": _stores, "body_armour": _suits,
+            "renewals": _renewals}
 
 
 def value(s, measure, memory=None):
@@ -338,6 +344,11 @@ def lease_work(s, memory, e: dict, now) -> dict:
             from ruler_push import order_recipes
             what = "wooden stores" if kind == "stores" else kind
             out["work"] = f"an order for {what} is open now" if queued(s, order_recipes(kind)) else f"no order for {what} is open now"
+        return out
+    if kind == "renewal":
+        still(r.get("v_at"), False)
+        w = _d(_d(s.get("renewal")).get("now"))
+        out["work"] = f"{w.get('what')}: under way for {int(num(w.get('days')) or 0)} days" if w else "no renewal is under way"
         return out
     if failed(s, "projects") or not isinstance(s["projects"].get("open"), list):
         return out                               # not known: nothing said
