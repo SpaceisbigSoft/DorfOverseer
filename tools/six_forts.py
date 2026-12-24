@@ -3,7 +3,7 @@
     python tools/six_forts.py                 what would be written, and what still makes them alike
     python tools/six_forts.py --apply         write it (each old config.json is kept in logs/config-history)
     python tools/six_forts.py --twins --apply back: one preset, one seed, no ruler (an A/A or an A/B run)
-    --docs <folder>                           where DF-AI, DF-AI-B ... are (default: beside this folder)
+    --docs <folder>                           where DF-AI, DF-AI-B ... are (default: beside this folder, else Documents)
 
 Each fort gets a preset (DF-AI/logs/fort-presets.txt, read by keepers-common.ps1), a scripted ruler with a
 charter of its own (config.json "ruler_mode", "ruler_charter"; no tokens) and its own seed (no "fort_seed").
@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 
 import fort_seed  # noqa: E402
+import scorecard  # noqa: E402
 from dfhack import write_atomic  # noqa: E402
 
 FORTS = {"A": "DF-AI", "B": "DF-AI-B", "C": "DF-AI-C", "D": "DF-AI-D", "E": "DF-AI-E", "F": "DF-AI-F"}
@@ -94,7 +95,7 @@ def write(docs: Path, rows: dict, twins: bool, now: datetime) -> list[str]:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--docs", type=Path, default=ROOT.parent)
+    ap.add_argument("--docs", type=Path, default=scorecard.docs_folder(ROOT))
     ap.add_argument("--twins", action="store_true")
     ap.add_argument("--apply", action="store_true")
     a = ap.parse_args(argv)

@@ -1677,6 +1677,13 @@ def write_series(out_dir: Path, results: list[tuple[str, str, dict]]) -> Path:
     return out_dir / "summary.md"
 
 
+def docs_folder(root: Path) -> Path:
+    """The folder that holds DF-AI, DF-AI-B ...: the one `root` is in; for a checkout kept elsewhere
+    (a delivery brings no tools/ into the forts' folders: they run from a clone), Documents."""
+    home = Path.home() / "Documents"
+    return home if not (root.parent / "DF-AI").is_dir() and (home / "DF-AI").is_dir() else root.parent
+
+
 def default_forts(here: Path) -> list[Fort]:
     """DF-AI and DF-AI-<x> beside this folder, labelled A, B, C..."""
     parent = here.parent

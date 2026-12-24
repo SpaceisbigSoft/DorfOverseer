@@ -353,9 +353,10 @@ def main(argv=None) -> int:
     ap.add_argument("--fort", action="append", default=[], help="LABEL=DF-AI folder (repeatable)")
     ap.add_argument("--at", help="YEAR-SEASON")
     ap.add_argument("--now", action="store_true", help="each fort's newest season")
-    ap.add_argument("--out", type=Path, default=ROOT / "logs" / "differences")
+    main_fort = SC.docs_folder(ROOT) / "DF-AI"
+    ap.add_argument("--out", type=Path, default=(main_fort if main_fort.is_dir() else ROOT) / "logs" / "differences")
     a = ap.parse_args(argv)
-    given = [SC.Fort(*x.split("=", 1)) for x in a.fort] or SC.default_forts(ROOT)
+    given = [SC.Fort(*x.split("=", 1)) for x in a.fort] or SC.default_forts(main_fort)
     forts, how = report(given, a.at, a.now)
     a.out.mkdir(parents=True, exist_ok=True)
     text = page(forts, how)
