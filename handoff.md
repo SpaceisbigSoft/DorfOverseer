@@ -172,9 +172,9 @@ Inside the project folder: `DF-AI\docs\` (code-level design notes: building, mil
 **START HERE (23 Dec, 22:30).** Nothing is installed while forts or a bench run.
 
 **In order:**
-1. **The bench on 0.108.1** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios goblins were_inside berserk two beast_gate`, out `Work\bench-0.108.1`. **Look in `Work\bench-*` and `DF-AI-B\logs\scenario-runs` before saying it hasn't run.**
+1. **The bench on 0.108.1** (the owner pastes it; one game, B's slot, copies only): `batch --scenarios goblins were_inside berserk two beast_gate`, out `Work\bench-0.108.1`; beast_cavern can't on B; `clean --game-dir D:\DF-B` lists the copies left behind, `--delete` on his word; the keepers never load them. **Look in `Work\bench-*` and `DF-AI-B\logs\scenario-runs` before saying it hasn't run.**
 2. **The overnight run:** `docs/overnight.md` (checks, launchers, start, morning look, stopping with S, after a blue screen).
-3. Its reading: deaths by cause (`summary`, `journal`), against 32 on 5 Dec.
+3. Its reading: deaths by cause (`summary`, `journal`), against 32 on 5 Dec (0.105.150, ~6.4 h: A 0, B 4, C 9, D 2, E 1, F 16; weres, great beasts, shut out, failed moods).
 4. **0.109:** merge what is left, full suite, Codex and Gemini on the new parts, release, the `firsts` bench.
 5. **Live checks nobody could do on fakes:** the Ready routine keeps gear on; the vault's teleport and wall; a trade counter-offer; an artifact hauled from its bin; the speed cap over 100 (`tools/measure_speed.py`); the berserk killed (`insane_spared.berserk`); the gate bridge counted up only when fully up.
 
@@ -196,5 +196,6 @@ One line per version, newest first (0.106.1: a bench start fix; 0.105.151 and ol
 | Version | Date | What changed | Status |
 | --- | --- | --- | --- |
 | 0.108.1 | Dec 23 | 0.108 (the six-fort page, the saga, artifacts on display, the speed cap, the Drop off) and the fixes from 0.107.0's bench: gate bridges up only when fully up, the hatch kept shut, the alarm after a harmless animal, were cells dug first, **the berserk killed**; the season's place, hospital, clothes, calm slots and build time; cups kept at home, a missing weapon forged first; memory files safe from a crash | built, the full suite on the PC; not in a game |
-| 0.107.0 | Dec 23 | "Grow": wood and axes, homes and prayer, traps, missions that leave, farm churn, faster reports | in game on the bench: 6 of 10 pass, a messenger sent |
-| 0.106.0-0.106.4 | Dec 23 | "Stop the dying", then the fixes of three bench rounds (rows: the archive, "Moved out 23 Dec 2026 (22:30)") | in game on the bench: were_inside, mood, goblins pass |
+| 0.107.0 | Dec 23 | "Grow", and a second round by 17 builders from the night and 5 Dec logs, reviewed by Codex. First year: workshops, then beds, then halls; winter water from a small cistern begun in spring; a first hospital. Soldiers: any usable weapon, Ready instead of off duty, 1-2 hold a choke, guards go in for enemies inside. Siege lane with cage traps, the alarm up while 8+ are in reach. Survival and defence before chores in every cycle, settings slot-free; cycles about 4 s apart in danger (`urgent_pace_on`); long holds capped in game days. Stairs dug first, one order per part, clothes, slabs, mandates. Direct messenger data writing off (`missions_data`) | in game on the bench: 6 of 10 pass, a messenger sent |
+| 0.106.5 | Dec 23 | Bench: `grow` (health score, `compare`), thirst, berserk, raid20, caravan, two; a staged beast made to stay (`ai-beast-stay.lua`); gates: the bridge up at once against door breakers, no opening with a semi-megabeast near | never run (0.107 followed the same evening) |
+| 0.106.0-4 | Dec 23 | "Stop the dying" and what four bench rounds found (each row: the archive, 23 Dec 19:10) | in game on the bench: goblins, ambush, were_inside, mood, stranded pass |

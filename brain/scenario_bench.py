@@ -897,6 +897,9 @@ def one_slot(a, names: list[str], popen, clock=time.monotonic) -> int:
     """The scenarios one after another in one slot; a void or a fail stops nothing."""
     s = {"slot_dir": str(Path(a.slot_dir).resolve()), "game_dir": a.game_dir, "save": a.save}
     out_dir = Path(a.out_dir).resolve() / f"{datetime.now():%Y%m%d-%H%M%S}-batch"
+    n = 2
+    while out_dir.exists():                    # (0.109) two batches in one second
+        out_dir, n = out_dir.with_name(f"{out_dir.name.split('-batch')[0]}-batch-{n}"), n + 1
     saves_of = getattr(a, "saves_of", None) or {}                # (0.109) a scenario's own save
     why = next((w for x in {a.save, *saves_of.values()} if (w := bad_out(out_dir / "batch.json", a.game_dir, x))), None)
     if why:
