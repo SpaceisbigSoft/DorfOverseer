@@ -296,6 +296,8 @@ def hunt_step(s: dict, proposals: list, notes: list) -> None:
     for i in sorted(ids)[:5]:
         r = _d(game.get(i))
         does = HUNT_WORDS.get(r.get("state"), "the squads are sent by the military rules") if r else "the squads are sent by the military rules"
+        if r.get("gave") and r.get("state") == "shut":
+            does = "shut in for good behind locked doors: too few can go at them (the drafted are home again)"
         if r.get("squads") and r.get("state") != "hunted":
             does += f" ({r.get('going')} armed, squad {', '.join(str(q) for q in r['squads'])}; {r.get('why')})"
         elif r.get("squads"):

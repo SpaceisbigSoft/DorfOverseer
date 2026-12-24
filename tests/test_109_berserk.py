@@ -160,7 +160,7 @@ mods['ai-berserk'] = B
 assert(load(duty, 'duty', 't', M))()
 W.B, W.M = B, M
 function W.tile(x, y, z, stair) W.floor[k(x, y, z)] = {x = x, y = y, z = z}; if stair then W.stairs[k(x, y, z)] = true end; W.burrow[k(x, y, z)] = {x = x, y = y, z = z} end
-function W.door(id, x, y, z) W.tile(x, y, z); W.doors[id] = {id = id, x = x, y = y, z = z, door_flags = {forbidden = false}, getType = function() return 1 end} end
+function W.door(id, x, y, z) W.tile(x, y, z); W.doors[id] = {id = id, x = x, y = y, z = z, centerx = x, centery = y, door_flags = {forbidden = false}, getType = function() return 1 end} end
 function W.unit(id, name, x, y, z, o)
   local u = {id = id, name = name, own = true, hist_figure_id = id, mood = -1, race = 1, civ_id = 3, enemy = {normal_race = -1}, pos = {x = x, y = y, z = z},
     military = {squad_id = -1, squad_position = -1}, flags1 = {caged = false, chained = false, inactive = false}, counters = {unconscious = 0}, inventory = {}}

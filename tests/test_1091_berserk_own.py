@@ -162,10 +162,15 @@ W.deleted = 0
 local function link(e, k)
     return {entity_id = e, kind = k, link_strength = 100, getType = function() return k end, delete = function() W.deleted = W.deleted + 1 end}
 end
-for i, r in ipairs(rows) do l[i - 1] = link(r[1], r[2]) end
+for i, r in ipairs(rows) do l[i - 1] = link(r[1], r[2]); l[i - 1].assignment_id, l[i - 1].start_year = r[3], 240 end
 W.hf = {entity_links = setmetatable(l, {__len = function() return #rows end})}
 df.global.plotinfo.group_id = 50
-df.histfig_entity_link_type = {MEMBER = 0, FORMER_MEMBER = 1}
+W.hf.id = 8
+W.seat = {id = 3, histfig = 8, histfig2 = 8}
+W.other = {id = 4, histfig = 9, histfig2 = 9}
+df.historical_entity = {find = function() return {positions = {assignments = {W.seat, W.other}}} end}
+df.histfig_entity_link_type = {MEMBER = 0, FORMER_MEMBER = 1, POSITION = 2}
+df.histfig_entity_link_former_positionst = {new = function() return link(-1, 3) end}
 df.histfig_entity_link_former_memberst = {new = function() return link(-1, 1) end}
 df.historical_figure = {find = function() return W.hf end}
 W.env.dfhack.units.isOwnGroup = function() for i = 0, #rows - 1 do if l[i].entity_id == 50 and l[i].kind == 0 then return true end end return false end
@@ -186,28 +191,28 @@ def mood_world(full=False):
     return (ask, w, to) if full else (ask, w)
 
 
-@test("Lua, the bench: berserk lets a real strange mood run out; the mood itself is written only when asked (way=set), or for raving")
+@test("Lua, the bench: way=mood lets a real strange mood run out; by itself the mood is written (4 of 5 real ones ended in another madness)")
 def _():
     need_lua()
     ask, w = mood_world()
-    r = ask("berserk", dry=True)
+    r = ask("berserk", args={"way": "mood"}, dry=True)
     assert r["ok"] and r["way"] == "mood" and len(w.calls) == 0 and w.units[2].mood == -1, r
-    r = ask("berserk")
+    r = ask("berserk", args={"way": "mood"})
     u = w.units[r["units"][0]]
     assert r["ok"] and r["kind"] == "Berserk" and r["way"] == "mood" and r["left"] == 10 and u.job.mood_timeout == 10, r
     assert u.mood == 0 and u.flags1.has_mood is True and "--type fell" in list(w.calls.values())[-1], "no madness of our own making"
-    assert "in a mood already" in ask("berserk")["error"]
+    assert "in a mood already" in ask("berserk", args={"way": "mood"})["error"]
     ask, w = mood_world()
     w.unmoodable = 2                                            # (one who can't have it: the next)
     w.units[3].flags1.had_mood = True
-    r = ask("berserk", args={"left": 900, "mood": "fey"})
+    r = ask("berserk", args={"way": "mood", "left": 900, "mood": "fey"})
     assert r["units"] == [4] and w.units[4].job.mood_timeout == 900 and "--type fey" in list(w.calls.values())[-1], r
     ask, w = mood_world()
     w.no_mood = True
-    r = ask("berserk")
+    r = ask("berserk", args={"way": "mood"})
     assert r["rejected"] and "no mood began" in r["error"] and len(w.calls) == 1, r
     ask, w = mood_world()
-    r = ask("berserk", args={"way": "set"})
+    r = ask("berserk", args={})
     assert r["way"] == "set" and w.units[r["units"][0]].mood == 7 and len(w.calls) == 0, r
     ask, w = mood_world()
     assert ask("berserk", args={"kind": "raving"})["way"] == "set"
@@ -350,15 +355,16 @@ def _():
 @test("Lua, the bench: way=set ends his membership as DF does; the raving stay members; what can't be ended is told")
 def _():
     need_lua()
-    for kind, links, former in (("berserk", [[50, 0], [7, 0]], True), ("raving", [[50, 0]], None), ("berserk", [], None)):
+    for kind, links, former in (("berserk", [[50, 0], [7, 0], [50, 2, 3]], True), ("raving", [[50, 0]], None), ("berserk", [], None)):
         ask, w, to = mood_world(full=True)
         hist_links(w, to, links)
         r = ask("berserk", args={"kind": kind, "way": "set"})
         assert r["ok"] and r.get("former") is former, (kind, r)
         got = [(x.entity_id, x.kind) for x in w.hf.entity_links.values()]
         got.sort(key=lambda x: x[0] != 50)
-        assert got == ([(50, 1), (7, 0)] if former else [tuple(x) for x in links]), got
-        assert w.deleted == (1 if former else 0)
+        assert sorted(got) == ([(7, 0), (50, 1), (50, 3)] if former else [tuple(x) for x in links]), got
+        assert w.deleted == (2 if former else 0)
+        assert (w.seat.histfig == -1) is (kind == "berserk") and w.other.histfig == 9, "his offices only"
 
 
 if __name__ == "__main__":
