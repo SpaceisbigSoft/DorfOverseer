@@ -178,13 +178,13 @@ function step(kind, opts)
             end
             return {ok = false, rejected = true, retired = n_ret, error = why0}
         end
-        local plan, why, later, permanent
+        local plan, why, later, permanent, looking
         dry_reset()         -- (R29 W3) the planners' own dry runs, DRY_TRIES a call
         -- (fix148 W5) `permanent`: the refusal is a fact of the map (the river not one
         -- level under the gate, no still water beside rock, the magma not below the
         -- fort): the brain holds it a game year (and real hours), not a month
         if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
-        elseif kind == 'magma' then plan, why, later, permanent = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
+        elseif kind == 'magma' then plan, why, later, permanent, looking = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
         else plan, why, later, permanent = PLANNERS[kind]() end
         permanent = (permanent and not later) and true or nil
         if not plan then
@@ -196,7 +196,7 @@ function step(kind, opts)
                 st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times}
                 save_state(st)
             end
-            return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent}
+            return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent, searching = looking or nil}
         end
         local path = path_check(plan)
         if not path.ok then

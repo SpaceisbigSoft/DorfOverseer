@@ -38,7 +38,7 @@ MIST_LEVELS = 4          -- the busiest levels looked at
 MIST_FEED_MAX = 110      -- tiles
 MIST_DRAIN_MAX = 150
 MIST_SITES = 10          -- places tried for their feed and drain a call
-MIST_SECONDS = 3
+MIST_SECONDS = 3         -- (only where the search is not spread over calls: ai-slices hunt)
 MIST_SPARE = 2           -- the drain is tried with this many times the water that comes in
 MIST_SPARE_LEAST = 4     -- ... and with this much a step at least: more than a corner lets by at best (half a full tile)
 MIST_CHAMBER_MAX = 3     -- the wells under the openings no deeper than this in the trial
@@ -105,6 +105,13 @@ local function Tc(x, y, z)
     return t or nil
 end
 
+-- (0.109 w2) out of time? A search spread over several calls (ai-slices hunt) pauses there instead, and never is.
+local function clock_or(breath, seconds)
+    if breath then return function(long) breath(long) return false end end
+    local stop = os.clock() + seconds
+    return function() return os.clock() > stop end
+end
+
 -- == The forms ==
 
 -- cells by {u, v}: u along the wall, v into the rock (1 beside the hall). F the landing under a stream,
@@ -151,8 +158,8 @@ local function whole_rock(x, y, z, own)
 end
 
 -- The shortest way from a tile over tiles that pass ok(x, y), to the first that is_goal(x, y); h: a guess that
--- is never too long. {tiles, the first one left out}, or nil; and true when the time ran out.
-function mist_route(from, ok, is_goal, h, most, deadline)
+-- is never too long. {tiles, the first one left out}, or nil; and true when the time ran out (late() says so).
+function mist_route(from, ok, is_goal, h, most, late)
     local S = 4096
     local g, prev, buckets, f = {[from.x + from.y * S] = 0}, {}, {}, h(from.x, from.y)
     buckets[f] = {{from.x, from.y}}
@@ -174,7 +181,7 @@ function mist_route(from, ok, is_goal, h, most, deadline)
                     return out
                 end
                 n = n + 1
-                if deadline and n % 32 == 0 and os.clock() > deadline then return nil, true end
+                if late and n % 4 == 0 and late() then return nil, true end
                 for _, d in ipairs(N4) do
                     local x, y = c[1] + d[1], c[2] + d[2]
                     local k = x + y * S
@@ -202,7 +209,7 @@ end
 
 -- Where the river can be let in: {water = {x, y, z}, line = 6 tiles straight away from it}: the plug, the
 -- grate, gate A, a tile, gate B, a tile. By level.
-local function river_inlets()
+local function river_inlets(breath)
     local w, out, seen = water_survey(), {}, {}
     if not w then return nil, 'no water survey yet' end
     local near = {}
@@ -211,6 +218,7 @@ local function river_inlets()
     if #near == 0 then return nil, 'no river or brook on the map: only running water is let fall (a pool or a cistern would run dry)' end
     for _, n in ipairs(near) do
         for x = n.x - 14, n.x + 14 do for y = n.y - 14, n.y + 14 do
+            if breath then breath() end
             local t = not seen[key(x, y, n.z)] and Tc(x, y, n.z)
             seen[key(x, y, n.z)] = true
             if t and t.liquid and not t.magma and not t.salt and (t.material == 'RIVER' or t.material == 'BROOK') then
@@ -346,7 +354,7 @@ end
 -- == The trial: the water let run through the plan before it is dug ==
 
 -- opts: shut = {tiles closed}, blocked = the drain's end closed, spare = n: so many times `inflow` let fall
-function mist_run(p, o)
+function mist_run(p, o, breath)
     local W = water_sim()
     local kind, shut = {}, {}
     for _, c in ipairs(o.shut or {}) do shut[key(c.x, c.y, c.z)] = true end
@@ -366,7 +374,7 @@ function mist_run(p, o)
         end
     end
     local sk = key(p.src.x, p.src.y, p.src.z)
-    local s = W.new{sources = sources, seed = 7, tile = function(x, y, z)
+    local s = W.new{sources = sources, seed = 7, pause = breath and function() breath(true) end, tile = function(x, y, z)
         local k = key(x, y, z)
         if shut[k] then return W.SOLID end
         if k == sk then return W.FLOOR end
@@ -406,26 +414,26 @@ function mist_run(p, o)
 end
 
 -- Why the plan is not safe, or nil and what the trial found
-function mist_trial(p)
+function mist_trial(p, breath)
     local steps = 500 + 6 * (p.feed_tiles + p.drain_tiles)
     local function r2(v) return math.floor((v or 0) * 100 + 0.5) / 100 end
     local function where(c) return (' at x%d y%d, elevation %d'):format(c.x, c.y, ez(c.z)) end
-    local a = mist_run(p, {steps = steps})
+    local a = mist_run(p, {steps = steps}, breath)
     if a.spilt then return 'the trial: water would come out' .. where(a.spilt) end
     if a.inflow <= 0.02 or a.landing <= 0 then return 'the trial: no water would reach the fall' end
     if a.outflow < 0.9 * a.inflow then return 'the trial: the drain would not take what comes in' end
     if a.chamber > MIST_CHAMBER_MAX then return 'the trial: the water would stand under the hall\'s floor' end
     local spare = math.max(MIST_SPARE_LEAST, MIST_SPARE * a.inflow)
-    local b = mist_run(p, {steps = steps, spare = spare})
+    local b = mist_run(p, {steps = steps, spare = spare}, breath)
     if b.spilt then return ('the trial: with %.1f a step instead of %.1f water would come out'):format(spare, a.inflow) .. where(b.spilt) end
     if b.outflow < 0.9 * b.inflow or b.chamber > MIST_CHAMBER_MAX then
         return ('the trial: the drain would not take %.1f a step (%.1f comes in)'):format(spare, a.inflow)
     end
     for i, g in ipairs({p.gate2, p.gate}) do
-        local c = mist_run(p, {steps = 150, shut = {g}})
+        local c = mist_run(p, {steps = 150, shut = {g}}, breath)
         if c.spilt or c.landing > 0 then return ('the trial: water gets past gate %s alone'):format(i == 1 and 'A' or 'B') end
     end
-    local e = mist_run(p, {steps = steps, blocked = true})
+    local e = mist_run(p, {steps = steps, blocked = true}, breath)
     return nil, {inflow = r2(a.inflow), outflow = r2(a.outflow), landing = r2(a.landing), openings = r2(a.openings), splash = math.max(a.splash or 0, b.splash or 0), chamber = r2(a.chamber),
                  spare_in = r2(spare), spare_out = r2(b.outflow), spare_chamber = r2(b.chamber),
                  blocked_steps = e.spilt and e.steps or nil}
@@ -434,21 +442,60 @@ end
 -- == The search ==
 
 -- opts: {forms = {names, the best first}, size = 1-3, seed}
+-- (0.109 w2) fn(breath) in slices (ai-slices hunt; whole without it), each tile read once. When it paused,
+-- still(same, results...) is asked before they are taken: same(cells): that ground looks as the search saw it.
+-- The hunt's state, then fn's results
+function mist_hunt(name, asked, fn, still)
+    local cache, own = {}, nil
+    local function enter() own, TILE_CACHE = TILE_CACHE, cache end
+    local function leave() TILE_CACHE = own end
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if not ok or type(S) ~= 'table' or type(S.hunt) ~= 'function' then
+        enter()
+        local r = table.pack(pcall(fn))
+        leave()
+        if not r[1] then error(r[2], 0) end
+        return 'done', table.unpack(r, 2, r.n)
+    end
+    local r = table.pack(S.hunt(name, {key = asked, now = now(), enter = enter, leave = leave,
+        fn = function(breath) return cache, fn(breath) end,
+        check = function(seen, ...)
+            return still(function(cells)
+                return S.same_ground(cells, function(x, y, z) return seen[x + y * 4096 + z * 16777216] end, T)
+            end, ...)
+        end}))
+    if r[1] ~= 'done' then return r[1] end
+    return 'done', table.unpack(r, 3, r.n)
+end
+
+local function lever_free(c)
+    local t = T(c.x, c.y, c.z)
+    return t ~= nil and t.shape == 'FLOOR' and not t.building and not t.liquid and not t.designated
+end
+
+-- plan | nil, why, later, looking: the search goes on (between the calls too): to be asked again soon
 function plan_mist(opts)
-    TILE_CACHE = {}
-    local ok, p, why, later = pcall(find_mist, opts or {})
-    TILE_CACHE = nil
-    if not ok then return nil, 'the search failed: ' .. tostring(p):sub(1, 160) end
+    opts = opts or {}
+    local asked = table.concat(opts.forms or {}, ' ') .. ('|%s|%s'):format(tostring(opts.size), tostring(opts.seed))
+    local ok, state, p, why, later = pcall(mist_hunt, 'mist', asked, function(breath) return find_mist(opts, breath) end,
+        function(same, q)
+            return q == nil or same(q.tiles) and same(q.guard) and same(q.zone) and lever_free(q.lever) and lever_free(q.lever2)
+                and path_check(q).ok
+        end)
+    if not ok then return nil, 'the search failed: ' .. tostring(state):sub(1, 160) end
+    if state == 'looking' then return nil, 'the place for the fall is being looked for', true, true end
+    if state == 'changed' then return nil, 'the ground changed while the fall\'s place was looked for', true end
+    if state == 'late' then return nil, 'the search for the fall\'s place took too long' end
     return p, why, later
 end
 
-function find_mist(opts)
+function find_mist(opts, breath)
     local cs = citizens() or {}
     if #cs == 0 then return nil, 'no citizens' end
-    local inlets, no = river_inlets()
+    local inlets, no = river_inlets(breath)
     if not inlets then return nil, no end
     local MX, MY = map_size()
-    local deadline = os.clock() + MIST_SECONDS
+    local late_now = clock_or(breath, MIST_SECONDS)
     local per, xs, ys, levels = {}, 0, 0, {}
     for _, c in ipairs(cs) do per[c.z] = (per[c.z] or 0) + 1; xs, ys = xs + c.x, ys + c.y end
     local mx, my = xs // #cs, ys // #cs
@@ -464,6 +511,7 @@ function find_mist(opts)
         if under then
             why = 'no whole rock wall beside a much used floor for the fall'
             for x = mx - MIST_NEAR, mx + MIST_NEAR do for y = my - MIST_NEAR, my + MIST_NEAR do
+                if breath and breath() then groups = citizen_groups() end     -- (a dig meanwhile numbers them anew)
                 if hall_floor(Tc(x, y, z)) and (next(groups) == nil or groups[walk_group(x, y, z)]) then
                     for di, d in ipairs(N4) do
                         if rock(Tc(x + d[1], y + d[2], z)) and hall_floor(Tc(x - d[1], y - d[2], z)) then
@@ -496,12 +544,12 @@ function find_mist(opts)
     local tried, late = 0, false
     for _, f in ipairs(forms) do
         for _, q in ipairs(sites) do
-            if os.clock() > deadline then late = true break end
+            if late_now() then late = true break end
             if tried >= MIST_SITES then break end
             local s = {x = q.x, y = q.y, z = q.z, d = q.d, p = {-q.d[2] * q.side, q.d[1] * q.side}, c = f.name == 'run' and 2 or (f.U + 1) // 2}
             if not form_fault(f, s) then
                 tried = tried + 1
-                local p, no2, cut = mist_at(f, s, inlets, MX, MY, deadline)
+                local p, no2, cut = mist_at(f, s, inlets, MX, MY, late_now, breath)
                 if p then return p end
                 why, late = no2 or why, late or cut
             end
@@ -513,7 +561,7 @@ function find_mist(opts)
 end
 
 -- the whole plan at one place: its shaft, feed, drain, checks and trial; or nil, why, out of time
-function mist_at(f, s, inlets, MX, MY, deadline)
+function mist_at(f, s, inlets, MX, MY, late_now, breath)
     local streams, pit, own = {}, at_uv(s, f.pit.u, f.pit.v), {}
     for _, q in ipairs(f.cells) do if q.k == 'F' then table.insert(streams, at_uv(s, q.u, q.v)) end end
     -- the drain: the nearest edge of the map, its last tile hard rock
@@ -526,7 +574,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
         local e = beyond(x, y)
         local t = e and Tc(e.x, e.y, zd)
         return t ~= nil and rock(t) and HARD[t.material] == true
-    end, function(x, y) return math.min(x - 1, y - 1, MX - 2 - x, MY - 2 - y) end, MIST_DRAIN_MAX, deadline)
+    end, function(x, y) return math.min(x - 1, y - 1, MX - 2 - x, MY - 2 - y) end, MIST_DRAIN_MAX, late_now)
     if not drain or #drain == 0 then return nil, 'no way through whole rock for the drain to the map\'s edge', cut end
     local last = drain[#drain]
     local edge = beyond(last.x, last.y)
@@ -566,7 +614,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                     return pass(x, y) and (not lined[key(x, y, zs)] or math.abs(x - from.x) + math.abs(y - from.y) == 1
                         and not (x == list[i].line[5].x and y == list[i].line[5].y))
                 end, function(x, y) return beside(x, y) == 'corner' end,
-                    function(x, y) return math.max(0, math.abs(x - streams[1].x) + math.abs(y - streams[1].y) - #streams - 1) end, MIST_FEED_MAX, deadline)
+                    function(x, y) return math.max(0, math.abs(x - streams[1].x) + math.abs(y - streams[1].y) - #streams - 1) end, MIST_FEED_MAX, late_now)
                 if feed then
                     local p = mist_tiles_of(f, s, list[i], feed, drain, edge)
                     local avoid = {}
@@ -582,7 +630,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                     if by then why = by.why else
                         path = path_check(p)
                         if not path.ok then why = ('dry run: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e) else
-                            local bad, found = mist_trial(p)
+                            local bad, found = mist_trial(p, breath)
                             if not bad then p.trial, p.path = found, path return p end
                             why = bad
                         end
@@ -699,14 +747,14 @@ function mist_step(opts)
     if not wk or wk.stage == 'retired' then
         local n = type(st.retired_n) == 'table' and math.tointeger(st.retired_n.mist) or 0
         if n >= RETIRE_MAX then return {ok = false, rejected = true, retired = n, error = ('retired %d times already: not begun again'):format(n)} end
-        local p, why, later = plan_mist({forms = opts.forms, size = opts.size, seed = opts.seed})
+        local p, why, later, looking = plan_mist({forms = opts.forms, size = opts.size, seed = opts.seed})
         if not p then
             if not dry then
                 local old = type(st.refused.mist) == 'table' and st.refused.mist or {}
                 st.refused.mist = {tick = now(), why = why, later = later or nil, times = not later and old.why == why and (tonumber(old.times) or 1) + 1 or 1}
                 save_state(st)
             end
-            return {ok = false, rejected = true, error = why, later = later or nil}
+            return {ok = false, rejected = true, error = why, later = later or nil, searching = looking or nil}
         end
         if dry then return {ok = true, dry_run = true, stage = 'planned', plan = p, path = p.path} end
         st.refused.mist = nil
@@ -798,7 +846,11 @@ function mist_step(opts)
         end
         local path = path_check(p)
         if not path.ok then return wait(('the plug waits: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e)) end
-        local bad = mist_trial(p)               -- once more, over what was really dug
+        -- once more, over what was really dug (in slices; what was dug meanwhile begins it again)
+        local state, bad = mist_hunt('mist-trial', key(p.plug.x, p.plug.y, p.plug.z), function(breath) return (mist_trial(p, breath)) end,
+            function(same) return same(p.tiles) and same(p.guard) and same(p.zone) end)
+        if state == 'late' then return hold('the water\'s last trial, over what was dug, came to no end') end
+        if state ~= 'done' then return wait('the water\'s last trial, over what was dug, is being run') end
         if bad then return hold(bad) end
         if dry then return {ok = true, dry_run = true, stage = 'filling', plug = true} end
         if mist_shut(wk) then return wait('both floodgates are shut before the plug is dug') end

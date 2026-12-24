@@ -121,11 +121,14 @@ local function wooden(it)
 end
 
 -- Is `new` better to look at than `old`? Wood for stone or metal; or twice its worth.
-function better(new, old, wood_ok)
-    local vn, vo = dfhack.items.getValue(new), dfhack.items.getValue(old)
-    if wooden(new) and not wooden(old) and not wood_ok then return false end
-    if wooden(old) and not wooden(new) and not wood_ok and vn >= vo then return true end
+-- vn, vo, wn, wo: their worth and whether they are wood
+local function finer(vn, wn, vo, wo, wood_ok)
+    if wn and not wo and not wood_ok then return false end
+    if wo and not wn and not wood_ok and vn >= vo then return true end
     return vn >= 2 * math.max(1, vo)
+end
+function better(new, old, wood_ok)
+    return finer(dfhack.items.getValue(new), wooden(new), dfhack.items.getValue(old), wooden(old), wood_ok)
 end
 
 local function step_ok(a, b)
@@ -205,10 +208,11 @@ end
 
 function FIND.furniture(st, now, a)
     local stock = furnish().stock_furniture()
+    local worth = {}                                   -- (each piece's worth and wood read once: 0.109 w2)
     for kind in pairs(SEATS) do                        -- the finest first
-        local worth = {}
         for _, r in ipairs(stock[kind] or {}) do
             worth[r] = dfhack.items.getValue(r.it)
+            r.wood = wooden(r.it)
             r.group = builder().walk_group(r.pos.x, r.pos.y, r.pos.z)
         end
         table.sort(stock[kind] or {}, function(p, q)
@@ -227,10 +231,10 @@ function FIND.furniture(st, now, a)
                     if kind and built(b) and plain(b) and not has_job(b) then
                         local old, best = piece(b), nil
                         if old and not old.flags.artifact then
-                            local g, vo = builder().walk_group(x, y, h.z), dfhack.items.getValue(old)
+                            local g, vo, wo = builder().walk_group(x, y, h.z), dfhack.items.getValue(old), wooden(old)
                             for _, r in ipairs(stock[kind] or {}) do
-                                if dfhack.items.getValue(r.it) < vo then break end      -- none finer after it
-                                if not taken[r.it.id] and r.group == g and g ~= 0 and better(r.it, old, a and a.wood_ok) then
+                                if worth[r] < vo then break end      -- none finer after it
+                                if not taken[r.it.id] and r.group == g and g ~= 0 and finer(worth[r], r.wood, vo, wo, a and a.wood_ok) then
                                     best = r.it
                                     break
                                 end
@@ -357,19 +361,39 @@ end
 
 KINDS = {'fields', 'furniture', 'workshop', 'hall'}
 
-function survey(st, now)
-    st.can, st.errors = {}, nil
-    for _, k in ipairs(KINDS) do
+-- (0.109 w2) What could change, a kind at a time: breath(true) pauses between two kinds (ai-slices hunt), never
+-- inside one, for a kind holds the game's own items. st: {bare, idle, tried}, bare and idle brought up to date
+local function look_over(st, now, breath)
+    local out = {can = {}}
+    for i, k in ipairs(KINDS) do
+        if breath and i > 1 then breath(true) end
         local ok, r = pcall(FIND[k], st, now)
         local wood
         if ok and not r and k == 'furniture' then      -- what only a timbered fort would call finer
+            if breath then breath(true) end
             ok, r = pcall(FIND[k], st, now, {wood_ok = true})
             wood = true
         end
-        if ok and r then st.can[k] = {key = r.key, n = r.n, what = r.what, wood_only = wood}
-        elseif not ok then st.errors = st.errors or {}; st.errors[k] = tostring(r):sub(1, 160) end
+        if ok and r then out.can[k] = {key = r.key, n = r.n, what = r.what, wood_only = wood}
+        elseif not ok then out.errors = out.errors or {}; out.errors[k] = tostring(r):sub(1, 160) end
     end
+    out.bare, out.idle = st.bare, st.idle
+    return out
+end
+
+-- true once st has it all; until then the last survey's answers stand
+function survey(st, now)
+    local mine = {bare = st.bare, idle = st.idle, tried = st.tried}
+    local function find(breath) return look_over(mine, now, breath) end
+    local state, r = 'done', nil
+    local ok, S = pcall(reqscript, 'ai-slices')
+    if ok and type(S) == 'table' and type(S.hunt) == 'function' then
+        state, r = S.hunt('renewal', {key = tostring(st.n), now = now, fn = find})
+    else r = find() end
+    if state == 'looking' then return false end
+    if state == 'done' then st.can, st.errors, st.bare, st.idle = r.can, r.errors, r.bare, r.idle end
     st.at = now
+    return true
 end
 
 -- --- the work, a step a day -----------------------------------------------------------------
@@ -608,8 +632,7 @@ function tick()
     local w, was = st.now, st.n
     if not w then
         if not int(st.at) or st.at > now or now - st.at >= SURVEY_DAYS * DAY then
-            survey(st, now)
-            save(st)
+            if survey(st, now) then save(st) end
         end
         return st, now, was
     end
