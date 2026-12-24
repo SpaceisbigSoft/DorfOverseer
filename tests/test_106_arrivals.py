@@ -239,12 +239,6 @@ M.GATES = {scanned = true, armed = false, closed = {}, opening = {}, inside = {}
 W.G = M
 mods['ai-near-gates'] = load_mod(nsrc, 'ai-near-gates')
 W.N = mods['ai-near-gates']
-mods['ai-util'] = mods['ai-util'] or {}
-mods['ai-util'].drop_job = function(u)              -- (the real one: test_109_fields2)
-  local j = u.job.current_job
-  if not j then return false end
-  return env.dfhack.job.removeWorker(j, 0) or env.dfhack.job.removeJob(j)
-end
 mods['ai-gate-call'] = load_mod(csrc, 'ai-gate-call')
 W.F = load_mod(src, 'ai-feat-arrivals')
 function W.reload() W.F = load_mod(src, 'ai-feat-arrivals'); W.F.FEATURE.on_load() end
@@ -254,7 +248,7 @@ function W.unit(t)
   t.enemy = {normal_race = t.were and 5 or -1}
   t.race, t.mood, t.burrows = 1, -1, {}
   t.military = {squad_id = t.squad or -1}
-  t.job = {current_job = t.busy and {job_type = 1} or nil}
+  t.job = {current_job = t.busy and {job_type = 1, pos = {x = t.x, y = t.y, z = t.z}} or nil}
   t.status = {labors = {cut = t.cut or false, haul = t.haul or false}}
   table.insert(W.units, t)
   if t.citizen then table.insert(W.citizens, t) end
