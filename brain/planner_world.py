@@ -62,6 +62,7 @@ WISH_CATEGORIES = {"FOOD": ("Meat", "Cheese"), "DRINK": ("Drinks",), "BAR:STEEL"
                    "CLOTH:SILK": ("ClothSilk", "ThreadSilk"), "THREAD:SILK": ("ThreadSilk",), "CLOTH:YARN": ("ClothYarn",),
                    "CLOTH:PLANT": ("ClothPlant",), "ROUGH:GLASS": ("Glass",), "ROUGH:GLASS:GREEN": ("Glass",),
                    "SMALLGEM": ("SmallCutGems",), "BAR:METAL": ("MetalBars",)}
+WISHES_MAX = 20                 # the bridge refuses a longer list (act_answer_meeting)
 EXPORT_MIN_PCT = 110            # a price this far over the usual (128 = 100%) is worth making for
 EXPORT_AMOUNT = 5
 EXPORT_MEMORY_DAYS = 336        # a caravan's wish kept a year, for the next caravan
@@ -187,15 +188,17 @@ def _meeting_answer_rule(s: dict, cfg: dict, proposals: list, notes: list, memor
 
 
 def meeting_wishes(s: dict, cfg: dict) -> list[str]:
-    """The fort's wants as DF's request categories, most needed first (at
-    most 8); empty: the bridge's defaults."""
+    """The fort's wants as DF's request categories, food and drink first,
+    then the most needed (at most WISHES_MAX); empty: the bridge's defaults."""
     from planner_industry import trade_wants
     out: list[str] = []
-    for w in trade_wants(s, cfg, max(1, int(_d(s.get("dwarves")).get("total") or 1))):
+    wants = trade_wants(s, cfg, max(1, int(_d(s.get("dwarves")).get("total") or 1)))
+    # (0.109.1) cut at 8, the moods' new categories pushed meat, cheese and drinks out
+    for w in sorted(wants, key=lambda w: w.get("key") not in ("FOOD", "DRINK")):
         for c in WISH_CATEGORIES.get(str(w.get("key")), ()):
             if c not in out:
                 out.append(c)
-    return out[:8]
+    return out[:WISHES_MAX]
 
 
 # --- war and peace, tribute, the grudge list --------------------------------------

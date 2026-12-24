@@ -243,6 +243,30 @@ def _():
     assert n == 1 and len([c for c in backup.copies_of("W", "7", None, run="r1") if restart_backup.is_restart(c)]) == 5
 
 
+@test("restart copy: the reviver's restore finds it, also when the pin's run id is missing or the last run's")
+def _():
+    import revive
+    df = TMP / "DF"
+    (df / "save").mkdir(parents=True, exist_ok=True)
+    src, real = save_folder(), revive.save_root
+    revive.save_root = lambda *a, **k: df / "save"
+    try:
+        for i, (pin_run, last) in enumerate(((None, "r2"), ("r1", "r2"), ("r2", "r2"), ("r2", None), (None, None))):
+            pinned()
+            p = {"world": "W", "site": "7", "save_dir": "autosave 1", "df_path": str(df)}
+            pin.PIN_FILE.write_text(json.dumps(dict(p, run=pin_run) if pin_run else p))
+            pin.LAST_FORT.write_text(json.dumps({"world": "W", "fort": "autosave 1#7", "save_dir": "autosave 1",
+                                                 "df_path": str(df), **({"run": last} if last else {})}))
+            line = restart_backup.take(src, now=time.time() - (i + 1) * 86400, cfg={})
+            assert line and "the last 1 restarts' kept" in line, (pin_run, last, line)
+            name = revive.restore_from_backup()
+            assert name and (df / "save" / name / "world.sav").read_bytes() == (src / "world.sav").read_bytes(), \
+                (pin_run, last, name)
+    finally:
+        revive.save_root = real
+        pin.LAST_FORT.unlink(missing_ok=True)
+
+
 @test("restart copy: a damaged save, a full disk, one written to meanwhile: no copy, said; off or unpinned: nothing")
 def _():
     pinned()
@@ -308,9 +332,9 @@ def meeting_run(answers, seconds=400, **cfg):
             acts.append((round(clock["t"] - 1000), a["type"]))
             if a["type"] == "answer_meeting":
                 r = answers[0]
-                if r.get("ok"):
+                if r.get("ok") or r.get("once"):
                     answers.pop(0)
-                elif r.get("raise"):
+                if r.get("raise"):
                     raise overseer_loop.BridgeError("Yes was pressed (key) and nothing changed")
                 return r
             return {"ok": True}
@@ -352,13 +376,52 @@ def _():
     assert old[0][0] == 20 and old[-1][0] >= 140, old
 
 
-@test("meeting: a dead press stops the presses (left at two minutes); a topic left to the player is not asked every 3 s")
+DEAD = {"raise": True}
+
+
+@test("meeting: a press that changes nothing gets one more try 30 s on; it goes through: the meeting goes on")
 def _():
-    got = meeting_run([YES, {"raise": True}], seconds=200)
-    assert [k for _t, k in got] == ["answer_meeting", "answer_meeting", "close_meeting"], got
-    assert 120 <= got[-1][0] <= 124, got
+    for dead in (dict(DEAD, once=True), {"ok": False, "pressed": "Yes", "error": "nothing changed", "once": True}):
+        got = meeting_run([dead] + [YES] * 5, seconds=200)
+        assert [k for _t, k in got] == ["answer_meeting"] * 6, got
+        assert 30 <= got[1][0] - got[0][0] <= 32 and got[-1][0] <= 60, got
+
+
+@test("meeting: dead twice in one meeting: no more presses, left at two minutes; the switch off: dead at the first")
+def _():
+    for answers in ([DEAD], [YES, DEAD], [dict(DEAD, once=True), YES, DEAD]):
+        got = meeting_run(answers, seconds=200)
+        n = {1: 2, 2: 3, 3: 3}[len(answers)]
+        assert [k for _t, k in got] == ["answer_meeting"] * n + ["close_meeting"], (answers, got)
+        assert 120 <= got[-1][0] <= 124, got
+    got = meeting_run([DEAD], seconds=200, meeting_fast_on=False)
+    assert [k for _t, k in got] == ["answer_meeting", "close_meeting"], got
+
+
+@test("meeting: a topic left to the player is not asked every 3 s")
+def _():
     got = meeting_run([{"ok": False, "left_to_player": True, "error": "4 topics are open"}], seconds=118)
     assert len(got) == 4 and all(b[0] - a[0] >= 30 for a, b in zip(got, got[1:])), got
+
+
+@test("meeting: short of everything, food and drink are still asked of the liaison; never more than the bridge's 20")
+def _():
+    import planner_industry
+    import planner_world as W
+    keys = [k for k in W.WISH_CATEGORIES if k not in ("FOOD", "DRINK")] + ["FOOD", "DRINK"]
+    old, more = planner_industry.trade_wants, dict(W.WISH_CATEGORIES)
+    try:
+        planner_industry.trade_wants = lambda *a, **k: [{"key": x} for x in keys]
+        got = W.meeting_wishes({}, {})
+        assert got[:3] == ["Meat", "Cheese", "Drinks"] and len(got) == len(set(got)) and {"Leather", "Wood", "Glass"} <= set(got), got
+        W.WISH_CATEGORIES.update({f"X{i}": (f"Cat{chr(65 + i)}",) for i in range(20)})
+        keys[:0] = [f"X{i}" for i in range(20)]
+        got = W.meeting_wishes({}, {})
+        assert len(got) == 20 and got[:3] == ["Meat", "Cheese", "Drinks"], got
+    finally:
+        planner_industry.trade_wants = old
+        W.WISH_CATEGORIES.clear()
+        W.WISH_CATEGORIES.update(more)
 
 
 # --- the logs and the memory ------------------------------------------------------

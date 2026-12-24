@@ -15,7 +15,7 @@ from bridge import BridgeError
 from dfhack import DFHackError, GameNotRunning
 from planner import TICKS_PER_YEAR
 from planner_meetings import (meeting_answer_due, meeting_answer_wait, meeting_open_due, meeting_open_said,
-                              meeting_reopen_wait)
+                              meeting_reopen_wait, meeting_try_again)
 from planner_mood_kit import liaison_action
 import fallen
 import game_speed
@@ -128,6 +128,7 @@ def _run(args) -> int:
     held_date, held_since, meeting_tried = None, 0.0, float("-inf")   # (0.104.0) paused or not: for meetings
     answer_tried = float("-inf")  # (0.105.0) the last try at answering the meeting screen
     answer_wait, meeting_seen = 30.0, None      # (0.109.1) the wait to the next answer; the screen first seen open
+    answer_again = None          # (0.109.1) held_since of a meeting whose dead press had its one more try
     answer_dead = None           # (0.105.0 review) held_since of a meeting where a press changed nothing: no more presses
     answer_cant = None           # (0.105.24) held_since of a meeting the AI can't answer (no button, a dead press)
     open_meeting_tried = float("-inf")   # (0.105.47) the last click on DF's diplomacy light
@@ -249,11 +250,14 @@ def _run(args) -> int:
                     r = bridge.act(liaison_action())          # (0.109.1) with what the moods lack
                     journal_meeting("answer_meeting", r, nowt - held_since)
                     answer_wait = meeting_answer_wait(30.0, bool(r.get("ok")))
-                    if r.get("pressed") and not r.get("ok"):
+                    dead = bool(r.get("pressed") and not r.get("ok"))
+                    if dead and meeting_try_again(held_since, answer_again):
+                        answer_again, dead = held_since, False
+                    if dead:
                         answer_dead = held_since
                     # (0.105.35) or a topic the AI can't answer (a barony's holder): left soon,
                     # nobody being there to answer it
-                    if r.get("needs_button") or (r.get("pressed") and not r.get("ok")) or r.get("left_to_player"):
+                    if r.get("needs_button") or dead or r.get("left_to_player"):
                         answer_cant = held_since
                     if r.get("pressed") or r.get("needs_button") or r.get("left_to_player"):
                         say("DF's meeting screen: " + (f"answered {r.get('answer')} ({r.get('why') or r.get('topic')})"
@@ -263,11 +267,17 @@ def _run(args) -> int:
                     # (a press that changed nothing): no more presses for this meeting,
                     # and it is left after MEETING_GIVEUP_S (R3, 14 Nov: a dead key
                     # was pressed every 30 s for 5 minutes in all six games)
-                    answer_dead = answer_cant = held_since
+                    # (0.109.1) after one more try at the old pace (answer_wait is 30 s here)
+                    again = meeting_try_again(held_since, answer_again)
+                    if again:
+                        answer_again = held_since
+                    else:
+                        answer_dead = answer_cant = held_since
                     journal_meeting("answer_meeting", {"ok": False, "pressed": True, "error": str(e)[:200]},
                                     nowt - held_since)
-                    say(f"DF's meeting screen: {str(e)[:160]}; left in about {int(MEETING_GIVEUP_S)} s "
-                        "if nobody answers it")
+                    say(f"DF's meeting screen: {str(e)[:160]}; " + (
+                        "tried once more in 30 s" if again else
+                        f"left in about {int(MEETING_GIVEUP_S)} s if nobody answers it"))
                 except DFHackError:
                     pass
             if (args.unattended and args.autopilot and st.get("in_fort") and not controls["halted"] and not held_pin
