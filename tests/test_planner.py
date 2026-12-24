@@ -3903,13 +3903,13 @@ def _():
     s["founding"] = {"stairs": False, "near": "the wagon"}
     m = Memory()
     p = by_rule(plan(s, m)[0], "found")
-    assert p and p[0].action == {"type": "found_fort"} and "beside the wagon" in p[0].reason, p
+    assert p and p[0].action["type"] == "found_fort" and "wide" not in p[0].action and "beside the wagon" in p[0].reason, p
     record([(p[0], {"ok": False, "error": "no tile within 10 of the wagon with solid, dry ground under it "
                                          "(found: an aquifer below)"})], s, m)
     # (0.105.35) nothing waits for the player: looked for further out first
     p, notes = plan(s, m)
     p = by_rule(p, "found")
-    assert p and p[0].action == {"type": "found_fort", "wide": True}, p
+    assert p and p[0].action["type"] == "found_fort" and p[0].action["wide"] is True, p
     assert not any(n.startswith("[you] ") and "can't start the fort" in n for n in notes), notes
     record([(p[0], {"ok": False, "error": "no tile within 20 of the wagon with solid, dry ground under it "
                                          "(found: an aquifer below)"})], s, m)

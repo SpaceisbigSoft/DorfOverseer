@@ -118,3 +118,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | `brain/digest.py` | Compact fort summary; lists required report sections |
 | `brain/selftest.py`, `scenario.py`, `replay.py`, `metrics.py` | In-game checks and test runs |
 | `brain/health_check.py` | The unattended run's check: loops, refusals, churn, standing Needs you, FPS, housekeeping |
+| (0.109 stairsite) `lua/ai-builder-stairsite.lua`, `brain/stairsite.py`, `f_stairsite` | where the first staircase goes: the whole embark surveyed in slices, each place scored on what the fort wants (sliders, quirks, charter), one of the good ones drawn by the founding's own seed (`ai-overseer/found_seed`); `stair_facts()` gives the chosen place (gate, hill, road...) to other parts; `stairsite_on`, `stairsite_seed`. Tests and pictures: `tests/test_109_stairsite.py [--draw folder]` |

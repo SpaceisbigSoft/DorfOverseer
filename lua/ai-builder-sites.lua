@@ -971,6 +971,10 @@ function survey()
     OFFSET = elevation_offset()
     local out = {ok = true, elevation_offset = OFFSET}
     local ok, stairs, why = pcall(find_stairs, 3)
+    if ok and not stairs then             -- (0.109) dug far from the wagon the dwarves are still at
+        local okk, ks = pcall(known_stairs)
+        if okk and ks then stairs, why = ks, nil end
+    end
     if not ok then
         out.stairs_error, stairs = tostring(stairs), nil
     elseif not stairs then

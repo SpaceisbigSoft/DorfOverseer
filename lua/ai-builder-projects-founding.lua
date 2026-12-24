@@ -198,14 +198,40 @@ function known_stairs(list)
     return #out > 0 and out or nil
 end
 
-function found_fort(dry_run, wide)
+-- (0.109 stairsite) The shaft of a site chosen far from the wagon that nobody can walk to any
+-- more (a river thawed, a slope dug away): taken back after a week, its site never chosen again.
+-- true when it was.
+local function founding_given_up(f)
+    if type(f.site) ~= 'table' or type(f.tick) ~= 'number' or not math.tointeger(tonumber(f.levels)) then return false end
+    local ok, now = pcall(now_tick)
+    if not ok or type(now) ~= 'number' or now - f.tick < SITE_STUCK_TICKS then return false end
+    local g = walk_group(f.x, f.y, f.z)
+    local pos = citizen_positions()
+    if #pos == 0 then return false end
+    for _, p in ipairs(pos) do
+        local c = walk_group(p.x, p.y, p.z)
+        if c == 0 or c == g then return false end
+    end
+    for d = 0, f.levels do
+        pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = d == 0 and 'j' or d == f.levels and 'u' or 'i'}},
+              f.z - d, f.x, f.y, 'undo')
+    end
+    site_ban(f.x, f.y)
+    site_put(FOUNDED_KEY, {})
+    return true
+end
+
+-- site (0.109): {want = {..}, seed}: the stair's place chosen from the whole embark
+-- (ai-builder-stairsite.lua); without it, or with no good place found, the first fit by the wagon.
+function found_fort(dry_run, wide, site_ask)
     if has_staircase() then return {ok = false, rejected = true, error = 'the fort already has a staircase'} end
     -- a shaft already designated (by the AI earlier, or by you) that the miners
     -- haven't dug yet: wait for it rather than start a second
     local f = founded_site()
     if f then
         local t = tile_info(f.x, f.y, f.z)
-        if t and (t.designated or (t.shape or ''):find('^STAIR')) then
+        if t and (t.designated or (t.shape or ''):find('^STAIR'))
+                and not (not dry_run and t.designated and founding_given_up(f)) then
             return {ok = false, rejected = true, waiting = true,
                     error = ('the first staircase at x%d y%d is being dug; waiting for the miners'):format(f.x, f.y)}
         end
@@ -225,14 +251,26 @@ function found_fort(dry_run, wide)
         end
     end
     -- (0.105.35) wide: nothing near the wagon fits, so further out (FOUND_WIDE_RADIUS)
-    local site, why, timed_out = found_site(wide and FOUND_WIDE_RADIUS or nil)
-    if not site then return {ok = false, error = why, timed_out = timed_out or nil} end
+    local site, why, timed_out, survey_why
+    if type(site_ask) == 'table' then
+        local ok, s, w, busy = pcall(stair_site, site_ask, dry_run)
+        if not ok then s, w, busy = nil, tostring(s), nil end
+        if busy then return {ok = false, rejected = true, searching = true, error = w} end
+        site, survey_why = s, w
+    end
+    if not site then
+        site, why, timed_out = found_site(wide and FOUND_WIDE_RADIUS or nil)
+        if not site then
+            return {ok = false, error = (survey_why and survey_why .. '; ' or '') .. why, timed_out = timed_out or nil}
+        end
+    end
     local depth = site.rock or 3
     local cells = {{z = site.z, text = 'j'}}
     for d = 1, depth - 1 do table.insert(cells, {z = site.z - d, text = 'i'}) end
     table.insert(cells, {z = site.z - depth, text = 'u'})
     local out = {ok = true, x = site.x, y = site.y, z = site.z, elevation = ez(site.z), levels = depth,
-                 rock = site.rock ~= nil, near = site.near}
+                 rock = site.rock ~= nil, near = site.near,
+                 chosen = site.facts and site.facts.chosen or nil, site = site.facts, survey_why = survey_why}
     if dry_run then out.dry_run = true return out end
     local done, err = pcall(function()
         for _, c in ipairs(cells) do
@@ -244,9 +282,12 @@ function found_fort(dry_run, wide)
         for _, c in ipairs(cells) do
             pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.text}}, c.z, site.x, site.y, 'undo')
         end
+        if site.facts then pcall(site_ban, site.x, site.y) end      -- (0.109) the next good place, next time
         return {ok = false, error = 'designating the first stair failed and was undone: ' .. tostring(err)}
     end
-    site_put(FOUNDED_KEY, {x = site.x, y = site.y, z = site.z})
+    local okt, tick = pcall(now_tick)
+    site_put(FOUNDED_KEY, {x = site.x, y = site.y, z = site.z, site = site.facts, levels = depth,
+                           tick = okt and tick or nil})
     return out
 end
 
