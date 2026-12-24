@@ -505,3 +505,10 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: what the suggestion inbox found
+- **A landmark with a lower level** (chronicle hall, Deep Tombs). After a `dig_first` raise its stair tile is still marked as a stair; when the upper level is dug, `projects.open[]` shows the lower one with `dig.queued` above 0 within a week or two. B's Deep Tombs (levels 92/93) were already hurt: one `redig` line in the journal, then the same.
+- **Building slots.** "already N unfinished building projects" in the journal: 27 to 51 a fort on 24 Dec, now nearly none; the note "... wait for one to finish" instead.
+- **B's cavern way.** "the game took its dig mark away 3 times (...)": note what stands in the brackets, and look at the tile x111 y156 elevation 8. Nothing in the logs says what takes the mark.
+- **Trinkets** about once a week, not every third day, and "badly want something to own" not much higher than before.
+- **Buckets** ordered three at a time, and fewer orders.
