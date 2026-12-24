@@ -285,8 +285,14 @@ def _():
         step(lua, env, shut=True, why="x")
         W.settle()
         g[stuck].closed = False
-        W.water(900, p.src)
-        assert not W.get(*key(p.landing[1])).liquid, stuck
+        # what stands in the feed drips off for long yet, so no one tile says it (the test once looked at the
+        # landing alone, and met a drop there now and then): less and less, and nothing comes after it
+        left = []
+        for _ in range(4):
+            W.water(300, p.src)
+            past_b = {key(c) for c in p.tiles.values()} - {key(c) for c in (p.plug, p.grate, p.gate2, p.between, p.gate)}
+            left.append(sum(W.get(*c).depth or 0 for c in past_b if c[2] == 99))
+        assert all(x > y for x, y in zip(left, left[1:])) and hall_wet(W, p) <= 12, (stuck, left)
 
 
 @test("benefit: who passes is counted a day at a time, through mist or not, the water on and off apart")
@@ -357,6 +363,207 @@ def _():
     b = {"kind": "mist", "stage": "building", "form": "fall", "fall": 4, "build_left": 5, "build_wait": ["GrateWall"], "grates_free": 0, "grates_reserved": 0}
     p = plan(state(works={"mist": b}))[0]
     assert [q.action.get("recipe") for q in p] == ["stone_grate"], p
+
+
+# --- the review of 24 Dec (Codex, Gemini): each fails on the code before it ---------------------
+
+@test("review: a pull that did not take is seen: the watcher shuts the gate again, held or retired too, and nothing reopens before both are shut")
+def _():
+    for how in ("shut", "retire"):
+        lua, env, W, p, _said = running()
+        pull = env.pull
+        env.pull = lambda *_a: True                # the lever's order is lost
+        step(lua, env, why="switched off", **{how: True})
+        W.settle()
+        a, b = gates(env, p)
+        assert not a.closed and not b.closed
+        if how == "shut":
+            assert "wait" in str(step(lua, env, reopen=True).error) and saved(W).shut
+        env.pull = pull
+        S = lua.table_from({})
+        for _ in range(20):
+            if not beat(env, S):
+                break
+            W.settle()
+            W.tick += 25
+        assert a.closed and b.closed, how
+        assert how == "shut" or beat(env, S) is None, "and then it stops looking"
+
+
+@test("review: a way opened beside a tile still to dig, dry as it is, holds the work before that phase")
+def _():
+    lua, env, W = world()
+    step(lua, env, forms=["fall"])
+    p = saved(W).plan
+    names = [ph.name for ph in p.phases.values()]
+    f = p.phases[names.index("the feed") + 1].cells[10]
+    for _ in range(3):
+        step(lua, env)
+        W.dig_work()
+    side = next((f.x + dx, f.y + dy) for dx, dy in ((0, 1), (1, 0)) if (f.x + dx, f.y + dy, f.z) not in {key(c) for c in p.tiles.values()})
+    W.set(*side, f.z, lua.table_from({"shape": "FLOOR"}))
+    r = step(lua, env)
+    assert r.stage == "held" and "before" in r.error, (r.stage, r.error)
+
+
+@test("review: the river's own line never touches the shaft but over a corner")
+def _():
+    lua, env, W = world()
+    T = lua.table_from
+    for x in range(19, 26):
+        for y in range(40, 61):
+            W.set(x, y, 95, T({"shape": "FLOOR", "outside": False}))
+    s = T({"x": 25, "y": 50, "z": 95, "d": T([1, 0]), "p": T([0, 1]), "c": 2})       # its stream at x 27, beside x 26
+    line = T([T({"x": 20 + i, "y": 50, "z": 99}) for i in range(1, 7)])
+    inlets = T({99: T([T({"water": T({"x": 20, "y": 50, "z": 99}), "line": line})])})
+    r = env.mist_at(env.mist_form("fall", 1), s, inlets, 100, 100)
+    p = r[0] if isinstance(r, tuple) else r
+    assert not p or all(abs(c.x - 27) + abs(c.y - 50) != 1 for c in p.tiles.values() if c.z == 99), "straight into the shaft"
+    assert not p
+
+
+@test("review: the drain is judged by the load asked for, not by what found room")
+def _():
+    lua, env, W = world()
+    p = step(lua, env, dry_run=True, forms=["fall"]).plan
+    lua.execute("""local env = ...
+        local run = env.mist_run
+        env.mist_run = function(q, o)
+            local r = run(q, o)
+            if o.spare then r.inflow, r.outflow = o.spare / 2, o.spare / 2 end
+            return r
+        end""", env)
+    bad = env.mist_trial(p)
+    assert "would not take" in str(bad[0] if isinstance(bad, tuple) else bad), bad
+
+
+@test("review: a dig, a smoothing or a carving the game called off is ordered again; the brain asks for it")
+def _():
+    lua, env, W = world()
+    step(lua, env, forms=["fall"])
+    lost = 0
+    for _ in range(30):
+        r = step(lua, env)
+        if r.stage == "building":
+            break
+        W.todo = lua.table_from([])                # every order of the phase called off
+        assert env.report().works.mist.dig_again
+        n = len(W.designated)
+        assert step(lua, env).waiting and len(W.designated) > n and len(W.todo) == env.report().works.mist.dig_left
+        lost += 1
+        for c in W.todo.values():
+            W.set(c.x, c.y, c.z, lua.table_from({"smoothing" if c.text in "sF" else "designated": True}))
+        assert not env.report().works.mist.dig_again
+        n = len(W.designated)
+        step(lua, env)
+        assert len(W.designated) == n, "not twice"
+        for c in W.todo.values():
+            W.set(c.x, c.y, c.z, lua.table_from({"smoothing": False, "designated": False}))
+        W.dig_work()
+    assert lost >= 6
+    row = {"kind": "mist", "stage": "digging", "form": "fall", "fall": 4, "dig_left": 3}
+    assert not plan(state(works={"mist": row}))[0]
+    assert [q.rule for q in plan(state(works={"mist": {**row, "dig_again": True}}))[0]] == ["waterworks_mist"]
+
+
+@test("review: opened again long after a shut, it does not count the old days as waiting for a dwarf, nor half a gate test as passed")
+def _():
+    lua, env, W, p, _said = running()
+    wk = saved(W)
+    wk.open_from, wk.gate_test, wk.gate_proven = W.tick, W.tick, None
+    step(lua, env, shut=True, why="switched off")
+    W.settle()
+    W.tick += 200 * DAY
+    assert step(lua, env, reopen=True).reopened
+    r = step(lua, env)
+    assert saved(W).stage != "held" and not saved(W).gate_proven, r.error
+
+
+@test("review: letting someone out, a gate on its way open is not pulled again")
+def _():
+    lua, env, W, p = built()
+    W.citizens[1].x, W.citizens[1].y, W.citizens[1].z = key(p.between)
+    step(lua, env)
+    step(lua, env)
+    W.settle()
+    assert not gates(env, p)[1].closed
+
+
+@test("review: a plug that will not be dug is given up after a few tries (nobody can walk to it)")
+def _():
+    lua, env, W, p = built()
+    env.dig_now = lambda *_a: None
+    for _ in range(12):
+        r = step(lua, env)
+        W.settle()
+        W.tick += 200
+        if r.stage == "held":
+            break
+    assert r.stage == "held" and "plug" in r.error, r.error
+
+
+@test("review: an earlier save loaded: the watcher's counts start afresh")
+def _():
+    lua, env, W, p, _said = running()
+    S = lua.table_from({})
+    beat(env, S)
+    W.tick //= 2
+    S.bad = 1
+    beat(env, S)
+    assert S.next <= W.tick + 100 and S.bad == 0 and S.count["from"] <= W.tick
+
+
+@test("review: no intake where the plug itself may not be dug, or has water over it")
+def _():
+    lua, env, W = world()
+    env.dig_guard_why = lambda x, y, z, *_a: "guarded" if x == 21 or x == 19 else None
+    assert not step(lua, env, dry_run=True).ok
+    lua, env, W = world(river=98)
+    for y in range(10, 90):
+        for x in (19, 21):
+            W.set(x, y, 99, lua.table_from({"shape": "FLOOR", "liquid": True, "depth": 4}))
+    assert not step(lua, env, dry_run=True).ok
+
+
+@test("review: the preferred form's failures leave the other forms their tries")
+def _():
+    lua, env, W = world()
+    lua.execute("""local env = ...
+        local at = env.mist_at
+        env.mist_at = function(f, ...) if f.name == 'basin' then return nil, 'no' end return at(f, ...) end""", env)
+    r = step(lua, env, dry_run=True, forms=["basin", "fall"])
+    assert r.ok and r.plan.form == "fall", r.error
+
+
+@test("review: after the gate test, or switched on again, the brain asks until the fall runs; a half built one holds up no other water work")
+def _():
+    lua, env, W, p, _said = running()
+    assert not env.report().works.mist.restarting
+    step(lua, env, shut=True, why="switched off")
+    W.settle()
+    step(lua, env, reopen=True)
+    assert env.report().works.mist.restarting
+    row = {"kind": "mist", "stage": "done", "gate": "shut", "form": "fall", "fall": 4}
+    assert not plan(state(works={"mist": row}))[0]
+    assert [q.action["kind"] for q in plan(state(works={"mist": {**row, "restarting": True}}))[0]] == ["mist"]
+    m = Memory()
+    m.farm_failure = "no soil"
+    s = state(works={"mist": {"kind": "mist", "stage": "digging", "form": "fall", "fall": 4, "dig_left": 9}})
+    assert "irrigation" in [q.action.get("kind") for q in plan(s, memory=m)[0]], plan(s, memory=m)
+
+
+@test("review: the simulator sends each push to the nearest room")
+def _():
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    got = lua.execute("""local env = setmetatable({}, {__index = _G})
+        assert(load(..., 'sim', 't', env))()
+        local s = env.new{tile = function(x, y, z) if y == 0 and z == 0 and x >= 0 and x < 4 then return 1, (x == 1 or x == 2) and 7 or 0 end return 0 end}
+        s.reach = {}
+        for x = 0, 3 do s:kind(env.key(x, 0, 0)) end
+        return env.at(s:push(env.key(1, 0, 0), 0)), env.at(s:push(env.key(2, 0, 0), 0))""",
+                      (ROOT / "lua" / "ai-watersim.lua").read_text(encoding="utf-8"))
+    assert got[0] == 0 and got[1] == 3, got
 
 
 if __name__ == "__main__":

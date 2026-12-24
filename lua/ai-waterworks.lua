@@ -680,7 +680,8 @@ function own_buildings(p)
     return out
 end
 
-function path_check(p)
+-- layout_only: only the ground is asked, not who or what stands on the way (the diggers)
+function path_check(p, layout_only)
     local planned, wet = {}, {}
     for _, c in ipairs(p.tiles) do planned[key(c.x, c.y, c.z)] = true end
     local box = {x1 = math.huge, y1 = math.huge, z1 = math.huge, x2 = -math.huge, y2 = -math.huge, z2 = -math.huge}
@@ -688,7 +689,7 @@ function path_check(p)
         box.x1, box.y1, box.z1 = math.min(box.x1, c.x - 30), math.min(box.y1, c.y - 30), math.min(box.z1, c.z - 3)
         box.x2, box.y2, box.z2 = math.max(box.x2, c.x + 30), math.max(box.y2, c.y + 30), math.max(box.z2, c.z + 1)
     end
-    local occ = occupants(box)
+    local occ = layout_only and {} or occupants(box)
     -- (fix148) the work's own floodgate on its gate tile (and its own builds,
     -- the moat's bridge) are never "in the way" of its own water: once built
     -- they stood in its path (the plug's walk at the filling stage)

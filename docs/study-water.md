@@ -95,11 +95,11 @@ Units are 1/7 tiles; "wet" on the map is 1/7 or more, foretold a mean over 0.25.
 
 | Case | Begun | Level | Map | Foretold |
 | --- | --- | --- | --- | --- |
-| Stairwell and its drain | dry | drain, 65 levels down | 983 units, 139 full tiles | 982 units, 139 full |
-| | | floor over it | 27 units on 25 tiles | 2 units on 4 tiles |
-| Cascade, ring, columns | dry | ring drain | 3567 units, 493 full | 3551 units, 497 full |
-| | | the columns, 4 levels | 133, 26, 34, 32 | 120, 21, 21, 21 |
-| | | the grates over the ring | 93 units on 80 tiles | 11 units on 1 tile |
+| Stairwell and its drain | dry | drain, 65 levels down | 983 units, 139 full tiles | 981 units, 138 full |
+| | | floor over it | 27 units on 25 tiles | 3 units on 3 tiles |
+| Cascade, ring, columns | dry | ring drain | 3567 units, 493 full | 3550 units, 494 full |
+| | | the columns, 4 levels | 133, 26, 34, 32 | 121, 22, 20, 23 |
+| | | the grates over the ring | 93 units on 80 tiles | 12 units on 2 tiles |
 | Tank with its overflow | full to the brim | tank | 3461 units | 3463 units |
 | | | over the rim | 215 units on 199 tiles | 239 units on 476 tiles |
 | Stairwell, its canal stopped | dry | floor | (dry in the game) | 206 of 232 tiles wet |
@@ -129,6 +129,8 @@ trickle chosen by hand (with the canal at full pressure the simulator overfilled
 - **Stop**: a watcher looks every 25 ticks. Water over 2 deep or on more than 12 hall tiles, half the wells full, or a
   citizen in deep water, twice running: both gates shut at once with no dwarf (in the test 75 steps after the drain was
   blocked, 4 hall tiles with a film). What stands in the feed, some 200 units, still drips off.
+- **A pull that fails** is made good: shut, held or retired, the watcher pulls again until both gates are shut, and nothing
+  is opened before. The ground is asked again before every phase: a way opened beside the work holds it.
 - **Switched off** it shuts both gates. A half-built one stands still.
 
 If one part fails: *gate A or B stuck*: the other holds. *The drain blocked*: the wells fill first and the watcher shuts it

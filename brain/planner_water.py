@@ -424,7 +424,8 @@ def _work_notes(id_: str, row: dict, s: dict, proposals: list, notes: list, floo
         # (R29 W3) and the emergency gate test under way (the floodgate shut by
         # its lever, then opened again): asked until it passes
         # (0.109 u3) or a magma hall whose basin ran low (its gate opened again)
-        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing" or row.get("low")):
+        if stage == "done" and (row.get("gate") == "open" or row.get("gate_test") == "testing" or row.get("low")
+                                or row.get("restarting")):   # (0.109 u2) the mist work let run again, its gates still to open
             proposals.append(Proposal("waterworks_check", step,
                                       f"{words}: done: " + ("the emergency gate test" if row.get("gate_test") == "testing"
                                                             else "the leak check"), 7))
@@ -543,7 +544,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         under_way = _work_notes(id_, row, s, proposals, notes, flooding, now, magma_near, cfg)
         if row.get("style") == "hall":
             hall_busy = under_way or hall_busy
-        else:
+        elif row.get("kind") != "mist":     # (0.109 u2) a comfort: half built, it holds up no work the fort needs
             busy = under_way or busy
     for id_, r in sorted(refused.items()):
         notes.append(f"{WORK_WORDS.get(id_.split(':')[0], id_)} not built: {r.get('why')}")
