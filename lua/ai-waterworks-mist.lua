@@ -96,12 +96,12 @@ function waterfall_thoughts()
 end
 
 -- a tile read once while a place is looked for (thousands of looks at the same ones)
-local CACHE
-local function R(x, y, z)
-    if not CACHE then return T(x, y, z) end
+local TILE_CACHE
+local function Tc(x, y, z)
+    if not TILE_CACHE then return T(x, y, z) end
     local k = x + y * 4096 + z * 16777216
-    local t = CACHE[k]
-    if t == nil then t = T(x, y, z) or false; CACHE[k] = t end
+    local t = TILE_CACHE[k]
+    if t == nil then t = T(x, y, z) or false; TILE_CACHE[k] = t end
     return t or nil
 end
 
@@ -135,17 +135,17 @@ end
 -- == The way through the rock ==
 
 -- a dug tile's rock: solid, closed round it but for the work's own tiles, closed over it, nothing wet near
--- (its tiles read once a search: R)
-local function clean(x, y, z, own)
-    if not rock(R(x, y, z)) or dig_guard_why(x, y, z) then return false end
+-- (its tiles read once a search: Tc)
+local function whole_rock(x, y, z, own)
+    if not rock(Tc(x, y, z)) or dig_guard_why(x, y, z) then return false end
     for _, d in ipairs(N8) do
         local nx, ny = x + d[1], y + d[2]
         if not (own and own[key(nx, ny, z)]) then
-            local t = R(nx, ny, z)
+            local t = Tc(nx, ny, z)
             if t and (t.shape ~= 'WALL' or t.liquid or t.aquifer) then return false end
         end
     end
-    local up, down = R(x, y, z + 1), R(x, y, z - 1)
+    local up, down = Tc(x, y, z + 1), Tc(x, y, z - 1)
     if not up or FALLS[up.shape] or up.liquid or up.aquifer or (down and down.liquid) then return false end
     return true
 end
@@ -191,7 +191,7 @@ function mist_route(from, ok, is_goal, h, most, deadline)
     return nil
 end
 
-local function memo(f)
+local function once_each(f)
     local seen = {}
     return function(x, y)
         local k = x + y * 4096
@@ -202,7 +202,7 @@ end
 
 -- Where the river can be let in: {water = {x, y, z}, line = 6 tiles straight away from it}: the plug, the
 -- grate, gate A, a tile, gate B, a tile. By level.
-local function intakes()
+local function river_inlets()
     local w, out, seen = water_survey(), {}, {}
     if not w then return nil, 'no water survey yet' end
     local near = {}
@@ -211,15 +211,15 @@ local function intakes()
     if #near == 0 then return nil, 'no river or brook on the map: only running water is let fall (a pool or a cistern would run dry)' end
     for _, n in ipairs(near) do
         for x = n.x - 14, n.x + 14 do for y = n.y - 14, n.y + 14 do
-            local t = not seen[key(x, y, n.z)] and R(x, y, n.z)
+            local t = not seen[key(x, y, n.z)] and Tc(x, y, n.z)
             seen[key(x, y, n.z)] = true
             if t and t.liquid and not t.magma and not t.salt and (t.material == 'RIVER' or t.material == 'BROOK') then
                 for _, d in ipairs(N4) do
-                    local line, good = {}, rock(R(x + d[1], y + d[2], n.z))
+                    local line, good = {}, rock(Tc(x + d[1], y + d[2], n.z))
                     for i = 1, 6 do
                         if not good then break end
                         local lx, ly = x + d[1] * i, y + d[2] * i
-                        if i > 1 and not clean(lx, ly, n.z) then good = false end
+                        if i > 1 and not whole_rock(lx, ly, n.z) then good = false end
                         line[i] = {x = lx, y = ly, z = n.z}
                     end
                     if good then
@@ -255,7 +255,7 @@ local function form_fault(f, s)
     for u = 0, f.U + 1 do
         for v = -1, 0 do
             local c = at_uv(s, u, v)
-            local t = R(c.x, c.y, c.z)
+            local t = Tc(c.x, c.y, c.z)
             if u >= 1 and u <= f.U then
                 if not hall_floor(t) then return 'the hall is too narrow there' end
             elseif not t or FALLS[t.shape] then return 'an opening in the hall\'s floor beside it' end
@@ -263,15 +263,15 @@ local function form_fault(f, s)
         end
     end
     for _, c in ipairs(used) do
-        if not clean(c.x, c.y, c.z, own) then return 'no whole rock beside the hall' end
-        if not rock(R(c.x, c.y, c.z + 1)) or not clean(c.x, c.y, c.z - 1) or not clean(c.x, c.y, c.z - 2) then
+        if not whole_rock(c.x, c.y, c.z, own) then return 'no whole rock beside the hall' end
+        if not rock(Tc(c.x, c.y, c.z + 1)) or not whole_rock(c.x, c.y, c.z - 1) or not whole_rock(c.x, c.y, c.z - 2) then
             return 'no whole rock under or over it'
         end
     end
 end
 
 -- The plan's tiles from the place, the feed (from the intake to the fall) and the drain (from the pit to the edge)
-local function assemble(f, s, inlet, feed, drain, edge)
+local function mist_tiles_of(f, s, inlet, feed, drain, edge)
     local p = {kind = 'mist', form = f.name, dig = {}, builds = {}, tiles = {}, wet = {}, channels = {}, stops = {}, phases = {},
                falls = {}, landing = {}, chamber = {}, guard = {}, zone = {}, fall = inlet.water.z - s.z, src = inlet.water,
                feed_tiles = #inlet.line + #feed, drain_tiles = #drain, site = {x = s.x, y = s.y, z = s.z}}
@@ -325,14 +325,14 @@ local function assemble(f, s, inlet, feed, drain, edge)
     for u = 0, f.U + 1 do
         local c = at_uv(s, u, 0)
         p.stops[key(c.x, c.y, c.z)] = true
-        if OPEN[(R(c.x, c.y, c.z) or {}).shape] then table.insert(p.guard, c) end
+        if OPEN[(Tc(c.x, c.y, c.z) or {}).shape] then table.insert(p.guard, c) end
     end
     local wet_at = {}
     for _, c in ipairs(p.tiles) do wet_at[key(c.x, c.y, c.z)] = true end
     for _, c in ipairs(p.landing) do
         for dx = -MIST_REACH - 1, MIST_REACH + 1 do for dy = -MIST_REACH - 1, MIST_REACH + 1 do
             local k = key(c.x + dx, c.y + dy, z)
-            if not wet_at[k] and hall_floor(R(c.x + dx, c.y + dy, z)) then
+            if not wet_at[k] and hall_floor(Tc(c.x + dx, c.y + dy, z)) then
                 wet_at[k] = true
                 table.insert(p.zone, {x = c.x + dx, y = c.y + dy, z = z})
             end
@@ -371,7 +371,7 @@ function mist_run(p, o)
         if shut[k] then return W.SOLID end
         if k == sk then return W.FLOOR end
         if kind[k] then return kind[k], 0, k == ek and not o.blocked end
-        local t = R(x, y, z)
+        local t = Tc(x, y, z)
         -- (what is wet already is left out: the river beyond the intake)
         if not t or t.liquid or t.shape == 'WALL' or not (OPEN[t.shape] or t.shape == 'FORTIFICATION') then return W.SOLID end
         return FALLS[t.shape] and W.FALL or W.FLOOR
@@ -435,9 +435,9 @@ end
 
 -- opts: {forms = {names, the best first}, size = 1-3, seed}
 function plan_mist(opts)
-    CACHE = {}
+    TILE_CACHE = {}
     local ok, p, why, later = pcall(find_mist, opts or {})
-    CACHE = nil
+    TILE_CACHE = nil
     if not ok then return nil, 'the search failed: ' .. tostring(p):sub(1, 160) end
     return p, why, later
 end
@@ -445,7 +445,7 @@ end
 function find_mist(opts)
     local cs = citizens() or {}
     if #cs == 0 then return nil, 'no citizens' end
-    local inlets, no = intakes()
+    local inlets, no = river_inlets()
     if not inlets then return nil, no end
     local MX, MY = map_size()
     local deadline = os.clock() + MIST_SECONDS
@@ -464,12 +464,12 @@ function find_mist(opts)
         if under then
             why = 'no whole rock wall beside a much used floor for the fall'
             for x = mx - MIST_NEAR, mx + MIST_NEAR do for y = my - MIST_NEAR, my + MIST_NEAR do
-                if hall_floor(R(x, y, z)) and (next(groups) == nil or groups[walk_group(x, y, z)]) then
+                if hall_floor(Tc(x, y, z)) and (next(groups) == nil or groups[walk_group(x, y, z)]) then
                     for di, d in ipairs(N4) do
-                        if rock(R(x + d[1], y + d[2], z)) and hall_floor(R(x - d[1], y - d[2], z)) then
+                        if rock(Tc(x + d[1], y + d[2], z)) and hall_floor(Tc(x - d[1], y - d[2], z)) then
                             local room = 0
                             for a = -3, 3 do for b = 0, 3 do
-                                if hall_floor(R(x - d[1] * b + d[2] * a, y - d[2] * b + d[1] * a, z)) then room = room + 1 end
+                                if hall_floor(Tc(x - d[1] * b + d[2] * a, y - d[2] * b + d[1] * a, z)) then room = room + 1 end
                             end end
                             table.insert(sites, {x = x, y = y, z = z, d = d, side = (seed + x + y) % 2 == 0 and 1 or -1,
                                 score = math.max(math.abs(x - mx), math.abs(y - my)) + 6 * (i - 1) - room // 2
@@ -521,10 +521,10 @@ function mist_at(f, s, inlets, MX, MY, deadline)
     local function beyond(x, y)
         return x == 1 and {x = 0, y = y} or x == MX - 2 and {x = MX - 1, y = y} or y == 1 and {x = x, y = 0} or y == MY - 2 and {x = x, y = MY - 1} or nil
     end
-    local ok = memo(function(x, y) return x >= 1 and y >= 1 and x <= MX - 2 and y <= MY - 2 and clean(x, y, zd) end)
+    local ok = once_each(function(x, y) return x >= 1 and y >= 1 and x <= MX - 2 and y <= MY - 2 and whole_rock(x, y, zd) end)
     local drain, cut = mist_route(pit, ok, function(x, y)
         local e = beyond(x, y)
-        local t = e and R(e.x, e.y, zd)
+        local t = e and Tc(e.x, e.y, zd)
         return t ~= nil and rock(t) and HARD[t.material] == true
     end, function(x, y) return math.min(x - 1, y - 1, MX - 2 - x, MY - 2 - y) end, MIST_DRAIN_MAX, deadline)
     if not drain or #drain == 0 then return nil, 'no way through whole rock for the drain to the map\'s edge', cut end
@@ -536,7 +536,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
         local good = zs - s.z >= MIST_FALL_MIN and zs - s.z <= MIST_FALL_MAX
         for z = s.z + 1, zs do
             for _, c in ipairs(streams) do own[key(c.x, c.y, z)] = true end
-            for _, c in ipairs(streams) do good = good and clean(c.x, c.y, z, own) end
+            for _, c in ipairs(streams) do good = good and whole_rock(c.x, c.y, z, own) end
             if not good then break end
         end
         if good then
@@ -547,7 +547,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                 return a.line[2].x * 4096 + a.line[2].y < b.line[2].x * 4096 + b.line[2].y
             end)
             -- the shaft is entered over a corner only: no pressure passes a diagonal, so the river does not push
-            -- its whole weight down the fall (the trial floods the hall without it)
+            -- its whole weight down the fall (in the trial a sixth of the water comes in)
             local function beside(x, y)
                 local corner = false
                 for _, c in ipairs(streams) do
@@ -557,7 +557,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                 end
                 return corner and 'corner' or nil
             end
-            local pass = memo(function(x, y) return beside(x, y) ~= 'side' and clean(x, y, zs) end)
+            local pass = once_each(function(x, y) return beside(x, y) ~= 'side' and whole_rock(x, y, zs) end)
             for i = 1, math.min(3, #list) do
                 local from = list[i].line[6]
                 local lined = {}
@@ -568,7 +568,7 @@ function mist_at(f, s, inlets, MX, MY, deadline)
                 end, function(x, y) return beside(x, y) == 'corner' end,
                     function(x, y) return math.max(0, math.abs(x - streams[1].x) + math.abs(y - streams[1].y) - #streams - 1) end, MIST_FEED_MAX, deadline)
                 if feed then
-                    local p = assemble(f, s, list[i], feed, drain, edge)
+                    local p = mist_tiles_of(f, s, list[i], feed, drain, edge)
                     local avoid = {}
                     for _, c in ipairs(p.tiles) do avoid[key(c.x, c.y, c.z)] = true end
                     for _, c in ipairs(p.guard) do avoid[key(c.x, c.y, c.z)] = true end
@@ -603,7 +603,7 @@ local function mdug(t, c)
     if c.text == 'F' then return t.shape == 'FORTIFICATION' end
     return #undug({c}) == 0
 end
-local function left(cells) local out = {}; for _, c in ipairs(cells) do if not mdug(T(c.x, c.y, c.z), c) then table.insert(out, c) end end return out end
+local function still_undug(cells) local out = {}; for _, c in ipairs(cells) do if not mdug(T(c.x, c.y, c.z), c) then table.insert(out, c) end end return out end
 local function gate_a(p) return building(p.gate2.x, p.gate2.y, p.gate2.z, 'Floodgate') end
 local function gate_b(p) return building(p.gate.x, p.gate.y, p.gate.z, 'Floodgate') end
 
@@ -622,21 +622,21 @@ function mist_shut(wk)
     return was
 end
 -- a gate opened by a dwarf at its lever: true once it is open
-local function opened(g, lever)
+local function open_gate(g, lever)
     if not g.closed then return true end
     if gate_moving(g.id) ~= 'opening' then pull(lever, false) end      -- (a pull already asked for counts)
     return false
 end
 
 -- water in the fall now, or at the end of its feed (the fall comes in gulps: all of it is empty for moments)
-local function flowing(p)
+local function fall_wet(p)
     if p.feed_end and depth_at(p.feed_end) > 0 then return true end
     for _, l in ipairs({p.landing, p.falls}) do for _, c in ipairs(l) do if depth_at(c) > 0 then return true end end end
     return false
 end
 
 -- a citizen on one of these tiles
-local function someone(tiles)
+local function folk_on(tiles)
     local set = {}
     for _, c in ipairs(tiles) do set[key(c.x, c.y, c.z)] = true end
     for _, c in ipairs(citizens() or {}) do if set[key(c.x, c.y, c.z)] then return true end end
@@ -682,7 +682,7 @@ function mist_step(opts)
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         local was = mist_shut(wk)
         if opts.retire then
-            local cells = wk.stage == 'digging' and left(wk.plan.dig) or {}
+            local cells = wk.stage == 'digging' and still_undug(wk.plan.dig) or {}
             undesignate(cells); cancel_dig_jobs(cells)
             wk.stage, wk.why, wk.shut = 'retired', opts.why or 'retired', nil
             st.retired_n = type(st.retired_n) == 'table' and st.retired_n or {}
@@ -717,7 +717,7 @@ function mist_step(opts)
     if wk.stage == 'held' then return {ok = false, rejected = true, stage = 'held', error = wk.why} end
     if wk.stage == 'planned' or wk.stage == 'digging' then
         if wk.stage == 'digging' then
-            local n = #left(p.dig)
+            local n = #still_undug(p.dig)
             if n > 0 then return wait(('%d tile(s) left to dig: %s'):format(n, p.phases[wk.phase].name)) end
         end
         local nx = p.phases[(wk.phase or 0) + 1]
@@ -751,7 +751,7 @@ function mist_step(opts)
             if not l then table.insert(cells, {x = g.lever.x, y = g.lever.y, z = g.lever.z, text = 'Tl'}) end
             if #cells > 0 then return place(cells, g.name .. ' and its lever') end
             -- never sealed in: someone between gate B, just built, and the grate
-            if g.id == 'lever_id' and b.built and b.closed and someone(p.upstream) and not dry then
+            if g.id == 'lever_id' and b.built and b.closed and folk_on(p.upstream) and not dry then
                 if wk[g.id] and is_linked(l.id, b.id) then pull(l.id, true) else remove_building(b.id) end
                 return wait('someone stands behind gate B: let out')
             end
@@ -767,7 +767,7 @@ function mist_step(opts)
                 save()
                 return wait(g.name .. '\'s lever is to be linked')
             end
-            if g.id == 'lever2_id' and not gate_b(p) and not dry and not opened(b, l.id) then return wait('gate A is opened for gate B\'s builder') end
+            if g.id == 'lever2_id' and not gate_b(p) and not dry and not open_gate(b, l.id) then return wait('gate A is opened for gate B\'s builder') end
         end
         return advance('filling', {})
     end
@@ -792,7 +792,7 @@ function mist_step(opts)
     end
     -- the water let in: shut both, dig the plug, A alone, then B
     if not mdug(T(p.plug.x, p.plug.y, p.plug.z), p.plug) then
-        if someone(p.upstream) then
+        if folk_on(p.upstream) then
             if not dry and b.closed then pull(wk.lever_id, true) end
             return wait('someone is in the feed: let out first')
         end
@@ -812,7 +812,7 @@ function mist_step(opts)
         save()
         return {ok = true, stage = 'filling', plug_dug = true}
     end
-    local function dry_side() return not flowing(p) end
+    local function dry_side() return not fall_wet(p) end
     if not wk.run then                          -- A held alone (the river stands before it), now open it behind a shut B
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         if not b.closed then
@@ -820,8 +820,8 @@ function mist_step(opts)
             return wait('gate B is shut first')
         end
         if a.closed then
-            if not dry_side() then return wait('the last water runs off') end
-            opened(a, wk.lever2_id)
+            if not wk.gate_b_held and not dry_side() then return wait('the last water runs off') end
+            open_gate(a, wk.lever2_id)
             wk.open_from = wk.open_from or now()
             save()
             if now() - wk.open_from > FILL_STALL_DAYS * DAY then return hold('gate A was not opened: can a dwarf reach its lever?') end
@@ -843,7 +843,7 @@ function mist_step(opts)
         if dry then return {ok = true, dry_run = true, stage = wk.stage} end
         if not dry_side() and not wk.gate_b_held then return hold('water got past gate B while it was shut') end
         wk.gate_b_held = wk.gate_b_held or now()
-        if not opened(b, wk.lever_id) then
+        if not open_gate(b, wk.lever_id) then
             wk.open_from = wk.open_from or now()
             save()
             if now() - wk.open_from > FILL_STALL_DAYS * DAY then return hold('gate B was not opened: can a dwarf reach its lever?') end
@@ -856,7 +856,7 @@ function mist_step(opts)
     end
     if wk.stage == 'filling' then
         wk.depth = depth_at(p.landing[1])
-        if flowing(p) and not dry then wk.wet_at = wk.wet_at or now() end
+        if fall_wet(p) and not dry then wk.wet_at = wk.wet_at or now() end
         if not wk.wet_at then
             if now() - (wk.run_at or now()) > FILL_STALL_DAYS * DAY then return hold('no water reached the fall') end
             return wait('water on its way to the fall')
@@ -907,7 +907,7 @@ function mist_beat(S)
         S.next = t + 2 * MIST_BEAT
         local n = S.count
         if not n then n = {passes = 0, in_mist = 0, who = {}, seen = {}, from = t}; S.count = n end
-        n.ran = n.ran or not wk.shut and flowing(p) or nil
+        n.ran = n.ran or not wk.shut and fall_wet(p) or nil
         local zone = {}
         for _, c in ipairs(p.zone) do zone[key(c.x, c.y, c.z)] = true end
         local okm, mist = pcall(mist_tiles)
@@ -941,11 +941,11 @@ function mist_beat(S)
     return MIST_BEAT
 end
 
-local CODE = {}
+local MIST_CODE = {}
 function mist_watch_start()
     if not dfhack.timeout then return false end
     local S = dfhack[MIST_KEY]
-    if type(S) ~= 'table' or S.code ~= CODE then S = {code = CODE}; dfhack[MIST_KEY] = S end
+    if type(S) ~= 'table' or S.code ~= MIST_CODE then S = {code = MIST_CODE}; dfhack[MIST_KEY] = S end
     if S.timer and (not dfhack.timeout_active or dfhack.timeout_active(S.timer) ~= nil) then return false end
     local function tick()
         S.timer = nil
@@ -977,10 +977,10 @@ function mist_row(row, wk)
     row.benefit, row.thoughts_before = wk.benefit, wk.thoughts_before
     local a = gate_a(p)
     row.gate2 = a and (a.built and (a.closed and 'shut' or 'open') or 'planned') or nil
-    row.flowing, row.gate_b_held = flowing(p), wk.gate_b_held and true or nil
+    row.flowing, row.gate_b_held = fall_wet(p), wk.gate_b_held and true or nil
     local S = dfhack[MIST_KEY]
     if type(S) == 'table' then row.watch_error = S.error end
-    if wk.stage == 'digging' then row.dig_left, row.phase = #left(p.dig), p.phases[wk.phase].name end
+    if wk.stage == 'digging' then row.dig_left, row.phase = #still_undug(p.dig), p.phases[wk.phase].name end
     if wk.stage == 'building' then
         local l = {}
         for _, q in ipairs({{p.grate, 'GrateWall'}, {p.gate2, 'Floodgate'}, {p.lever2, 'Trap'}, {p.gate, 'Floodgate'}, {p.lever, 'Trap'}}) do

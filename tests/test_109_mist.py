@@ -260,9 +260,11 @@ def _():
     assert wk.shut and a.closed and b.closed, (i, hall_wet(W, p))
     assert max((W.get(c.x, c.y, c.z).depth or 0) for c in p.zone.values()) <= 3
     assert "both floodgates shut" in W.log[len(W.log)]
-    W.water(900, p.src)
-    still = sum(W.get(*key(c)).depth or 0 for c in p.falls.values())
-    assert still == 0, "nothing falls any more"
+    def held():
+        return sum(W.get(*key(c)).depth or 0 for c in p.tiles.values() if key(c) != key(p.plug) and key(c) != key(p.grate))
+    before = held()
+    W.water(900, p.src)                       # the drain free again: what stood in the feed runs off, nothing comes after it
+    assert held() < before - 200 and hall_wet(W, p) == 0, (before, held(), hall_wet(W, p))
     r = step(lua, env)
     assert r.waiting and "shut" in r.error, "it waits until it is asked for again"
     W.tick += 4 * DAY

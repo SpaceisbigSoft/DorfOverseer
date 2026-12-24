@@ -522,6 +522,8 @@ with the cavern switch's leave (Never / Always / AI decides: for magma, only
 when no other way to magma is left). The moat keeps to a near river (its
 feed is 40 tiles at most); magma deeper than a stair reaches (60 levels) is
 left out, and a refused magma workshop is tried again a season on.
+- `mist_on` = false: river water let fall beside a hall, for the dwarves who pass
+  (0.109; docs/study-water.md).
 - `water_far_reach` = -1: a far source this many tiles off at most (-1:
   the map's width; 0: far sources off).
 - `water_job_max` = 600: tiles a far work digs and builds in all at most
