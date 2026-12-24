@@ -55,7 +55,7 @@ SEATS = {Chair = 'c', Table = 't'}
 
 local U = reqscript('ai-util')
 function builder() return reqscript('ai-builder') end
-function furnish() return reqscript('ai-homes-furnish') end
+function furnish() return reqscript('ai-homes') end        -- (0.109.2) its part ai-homes-furnish can't be asked for by name
 -- nil when it is quiet and the AI acts, else why not (swapped by the tests)
 function waits()
     if builder().sweep_acting() ~= true then return 'the AI is not acting' end

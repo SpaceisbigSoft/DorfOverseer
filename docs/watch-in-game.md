@@ -551,3 +551,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **B's cavern way.** "the game took its dig mark away 3 times (...)": note what stands in the brackets, and look at the tile x111 y156 elevation 8. Nothing in the logs says what takes the mark.
 - **Trinkets** about once a week, not every third day, and "badly want something to own" not much higher than before.
 - **Buckets** ordered three at a time, and fewer orders.
+
+## 0.109.2: the ruler's menu measured again
+- **Second forge** (`craft:MetalsmithsForge`): offered with 50+ dwarves, one forge and an anvil in store. Look for a workshops level marked `ruler`, the forge standing within 90 days, and whether it gets work at all.
+- **Suits**: a lease promises at most 5 more than the soldiers; look whether it closes `met` inside 350 days.
+- **Hospital**: `supplies.hospital` (really inside) against `locations.list[].have` (promised). When soap reaches 5 and cloth and thread 2 in several forts, `ruler_stores_on` can go on again.
+- **Renewal**: `renewal.errors.furniture` must be gone; before, "Cannot be used as a module" in every report.

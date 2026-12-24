@@ -4,7 +4,112 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 
 **How sure is each number?** [M] = measured on the 124 reports and journals of 5 Dec. [R] = replayed: today's planner run on those reports, no game. [C] = read in the code. [G] = guess.
 
-## In short
+**Measured again on 24 Dec 2026** on four forts of 0.109.0 (next section). Where the two disagree, the newer one holds; the rest of this page is the measurement of 5 Dec, kept as it was.
+
+## The second measurement: 24 Dec, four forts on 0.109.0
+
+A, B, C and F, from spring 251 to 257 (about six years each, 121 seasonal reports with the first year, which ran on 0.105). Same save, site and preset as before. Rerun: `python tools/ruler_finished.py <folder> --since 251`, `python tools/ruler_menu.py <folder> [--last | --promises]`, `python tools/ruler_replay.py --reports <folder>`.
+
+**In short**
+1. **Building still finishes**: 254 of 305 projects [M]. The library, the dining hall and the suites got faster, the temple slower. What fails is mostly never dug: of 43 given up, 32 had 0 tiles done.
+2. **Some "never" rows were done**: artifacts shown (all four forts), a second forge (B, F), scholars (all four), first contact and pillage missions (all four).
+3. **The hospital was never whole.** DF counts goods as there while they still wait to be carried. Really inside, thread, cloth and soap were complete in 5 of 101 reports (fort B only), with plaster in none.
+4. **There is nearly always a choice now**: 75 of 77 calm reports held two different rows. A free place of the fort's own beside them: 12.
+5. **A lease still gets its place and slot, and no survival or defence step was lost** [R].
+
+### What was finished: then and now
+
+Then = 5 Dec, 0.105.152, six forts. Now = begun since 251 on 0.109.0, four forts. Days = start to finish, median (middle half).
+
+| Kind | Then: finished, days | Now: finished, days | Deadline then -> now |
+|---|---|---|---|
+| Temple | 13 of 14, 39 (31-96) | 7 of 12, 102 (85-115); 5 given up | 100 -> **130** |
+| Jail | 10 of 11, 71 (51-91) | 9 of 10, 67 (55-92) | 100 -> **115** |
+| Archery range | 9 of 11, 77 (39-99) | 12 of 16, 65 (55-96) | 110 |
+| Library, the hall | 5 of 5, 92 (46-152) | 4 of 4, 62 (59-66) | 160 |
+| Tavern | 13 of 14, 117 (84-182) | 8 of 10, 73 (48-186) | 200 |
+| Dining hall | 54 of 63, 83 (54-122) | 33 of 35, 57 (47-91) | 130 |
+| Bedrooms, a level | 33 of 42, 151 (99-252) | 24 of 33, 115 (81-183) | 250 |
+| Workshops | 111 of 121, 36 (17-52) | 91 of 99, 49 (32-66) | 60 -> **90** |
+| Hospital, the hall | 6 of 6, 82 (72-98) | 4 of 4, 60 (57-72) | no row |
+| Barracks | 16 of 23, 183 (100-270) | 12 of 14, 178 (130-277) | no row |
+| Suites | 12 of 13, 186 (164-270) | 7 of 7, 52 (48-64) | no row |
+| Landmark, a level | 8 of 12, 110 (66-142) | 6 of 10, 83 (71-148), 3 forts; 2 open | no row |
+| Tombs | 9 of 10, 92 (38-108) | 4 of 9, 174 (105-252) | no row |
+| Wells | 40 of 44, 59 (37-141) | 11 of 17, 56 (31-118) | no row |
+| Storage | 32 of 33, 32 (20-78) | 15 of 17, 31 (23-41); 2 open | no row |
+| Memorial hall | 0 of 1 | 2 of 2, 131 and 258 | no row |
+
+The numbers behind the lines "now" are small (4 to 16 a kind, but for workshops, dining and bedrooms): read them as a direction. The tool now reads all five journal files and leaves out what a reloaded save undid; the figures of 5 Dec were made without that.
+
+### The "never" rows
+
+| Row | 5 Dec | 24 Dec | On the menu? |
+|---|---|---|---|
+| Artifact on display | never | 15 shown, up to 5 at a time, in all four forts, and they stayed; most within 3-24 days of the order. A, C and F gave up 18 tries [M] | No: the rules do it. The wait was for the display stand and the carrying, which a lease can't hasten |
+| Hospital whole | never | **Still never.** DF's count says whole in A and B; inside there were 0 and 4 of 5 bags of plaster | No |
+| Hospital stores but plaster | "8 of 9 gaps closed" | By DF's count 7 of 7. **Really inside: 5 of 101 reports, B only.** Kept in 2 of 13 promises | **Taken off** (`ruler_stores_on`, false) |
+| Linked feeders | 0 of 6 | 0 links in the last reports; off on purpose since 0.109 | No |
+| Second forge | never | B since 253, F since 252, built in 52 and 44 days, both kept. A and C have one forge with 8 and 5 anvils in store | **Yes, new** |
+| Library in use | 0 scholars, 0 books | Scholar posts filled in 93 of 98 reports; books of the fort's own: 2, in A only | The hall only, as before |
+| Landmark | slow | A, B and C one each; F's first is being dug; A and B dropped a second | No: it still takes the fort's own places |
+| Messenger, first contact | 0 of 31 | Contact made in 4 of 4; 55 pillages went out and came back; raids 16, and 66 more tries stopped at one site where DF offers no "Raid" (0.109.1 passes such a site over) | No: soldiers are never a lease's |
+| Great hall | never seen | never begun | No |
+| Garden | never | never: War-hold switches it off | No |
+| Renewal (new in 0.109) | - | 7 begun, 1 ended as wished, 6 "kept: still in use". The search for old furniture failed in every report on a script error, mended in 0.109.2 | Yes, unproven |
+
+### Are the promises true?
+For every row that could begin: did its number come true by the fort's own rules, with no lease? (Seasonal reports, so good to 84 days. A low share is no fault of a hall: it is what the lease would add.)
+
+| Row | Came true | Days, median (middle half) | What changed |
+|---|---|---|---|
+| Suits, "20 more" | 24 of 38 | 337 (253-587) | From 53 suits on only 2 of 16 came true, after 925 and 1,009 days: the forts stop at about one suit a soldier. Now **at most 5 more than the soldiers**, not offered under 5 (`ruler_suits_spare`). So: 22 of 27, 210 (168-335). Deadline 670 -> **350**, 18 of 25 in time |
+| Bolts to 250 | 4 of 4 | 252 (84-672) | Gaps by report: 85 (84-251), 17 of 20 closed, 8 held a season on. Deadline 170 -> **250** |
+| Bedrooms for all | 7 of 9 | 86 (84-253) | none |
+| Jail; temple; tavern | 9 of 10; 7 of 10; 4 of 8 | about 420 | none |
+| Dining tables | 4 of 11 | 378 (335-1,175) | none |
+| A second library | 0 of 4 | - | none |
+| Hospital stores, counted truly | 3 of 19 | 168 (84-588) | row off |
+
+### How often is there a menu?
+
+| | 5 Dec | 24 Dec |
+|---|---|---|
+| Calm reports with 20+ dwarves, not young | 73 | 77 |
+| At least two different rows | 57 | 75 |
+| At least three | 51 | 73 |
+| Two different halls | 44 | 70 |
+| Two rows and a building place of the fort's own free | 8 | 12 |
+
+The two columns are not counted quite alike: 5 Dec by a hand list of rows and "no digging backlog"; 24 Dec by the code's own menu, only rows that could begin. Since a lease has its own place, the last line no longer limits it. Old forts do not run dry: 4 to 8 kinds in most reports of 256 and 257. Most often on offer: temple 60, tavern 51, jail 50, a craft shop or forge 50, bolts 45, dining 30, the whole plan 25, suits 22.
+
+### The replay with 0.109.2's planner
+105 reports since 251, with 0.109.1's changes laid over them: Militarism 124 (fewer soldiers), 3,000 smoothing jobs open (the cap), miners marked as kept. All 121 reports as saved gave the same result.
+
+| Lease | On offer | Its step went | Lost |
+|---|---|---|---|
+| Temple, jail, range, library, tavern, dining, bedrooms | 275 | **218**: every one in a calm report | 0 |
+| Craft shop or second forge | 57 | 50 (the rest in danger) | 0 |
+| Bolts | 51 | 7 (the fort orders them itself 30 times) | 0 |
+| Suits | 31 | 9 | 0 |
+| Mist, whole plan, falling slab, bait room | 76 | 74 | 0 |
+| The five stances | 105 each | 3 to 42 | 0 |
+
+With a hall lease the fort's own steps were the very same in every report. In danger nothing of the ruler's went, as meant. **Not shown by a replay:** the reports were written by 0.109.0, so 0.109.1's new sections (birds, the held alarm) are not in them; and whether the extra digging slows the fort's own is still unknown until a fort runs with a lease.
+
+### The menu in each fort now
+From the last report of each, with Militarism 124. "Waits" = shown to the ruler with its reason, but can't begin.
+
+| Fort | May begin | Waits |
+|---|---|---|
+| **A**, winter 257, 105 dwarves, calm | temple 3 -> 4; second library; tavern 2 -> 3; dining 56 -> 71 tables; second forge; bolts 121 -> 250; the fort drawn whole; a falling slab for a great beast | 10 more suits (no metal) |
+| **B**, summer 257, 99 dwarves, calm | temple 3 -> 4; tavern 2 -> 3; dining 58 -> 73 tables; bolts 202 -> 250 | an old craft shop renewed, the fort drawn whole, the falling slab (no hands to spare) |
+| **C**, summer 257, 84 dwarves, calm | jail 4 -> 6 cells; tavern 2 -> 3; second forge | temple (one is being built); bedrooms for the last 2 (being dug); the fort drawn whole, the falling slab (no hands) |
+| **F**, spring 257, 100 dwarves, **a berserk dwarf loose** | after the danger: temple 2 -> 3; second library; tavern 2 -> 3; dining 55 -> 70 tables; bolts 154 -> 250 | the fort drawn whole, the falling slab (danger) |
+
+Small decrees in all four: a room for an office holder, a name for a tavern, a temple and two squads.
+
+## In short (5 Dec)
 1. **Building is what the scripts finish**, slowly: 385 of 438 projects in about 29 fort-years, but the ladder's halls take 40-190 days and many end with pieces given up.
 2. **Pushing the ladder is hollow.** "This hall first" (`raise:`) changed what was selected in 0 of 124 reports, for all nine halls. Both building places were taken in 97 of 124 reports, and two halls competed in only 3.
 3. **A lease needs its own building place and its own action slot.** With both, a library was selected in 88 of 124 reports and no survival or defence step was lost. With the building place but no extra action it pushed such a step out of the four cycles in 44.
@@ -17,7 +122,7 @@ Research, 23 Dec 2026, for contract v2 (dev109). No production code changed. Rer
 - "Finished" means the bridge closed the project. Some were closed with furniture still missing.
 - The replay starts from a cold memory plus the fort's own culture and plan, runs four cycles (day 0, 1, 8, 36), and the fort does not change. It shows what the planner would send, not what dwarves would do. A step "lost" there is mostly one waiting for the action limit.
 
-## The catalogue
+## The catalogue (5 Dec; its "never" rows and hospital stores are superseded above)
 
 "Halls" durations are start to finish, median (middle half). Success = finished within 168 days, of those whose outcome is known.
 
@@ -163,7 +268,7 @@ Tested as bundles of existing sliders (moved 30-80 points from War-hold), adjust
 - For build and craft, let the stance choose **what the extra slot is spent on** (halls and engraving; crafts, gems and benches). That is the lever shown to work above, but it is untested as a stance.
 - The population cap change is a setting, not something a watcher sees.
 
-## Proposed first menu
+## Proposed first menu (5 Dec; since 0.109.2 without hospital stores, with a second forge)
 Temple, jail, archery range, library (hall only), tavern, a large dining hall, a named craft or workshop, bedrooms for all, bolts, hospital stores. Then landmark and "20 more suits of armour". All need the lease's own place or action first; without it a choice is advice the planner ignores.
 
 ## Gaps

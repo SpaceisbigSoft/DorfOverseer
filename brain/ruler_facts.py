@@ -28,8 +28,10 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
     "ruler_danger_long_days": 60,     # a lease held back by danger this long is ended ("danger", no penalty)
     "ruler_stance_sliders": False,    # arm and grow move sliders too (ruler_push.stance_traits: costs safety steps)
     # the menu
+    "ruler_stores_on": False,         # (0.109.2) "a stocked hospital" on the menu: its goods were made, hardly ever carried in
     "ruler_bolts": 250,
     "ruler_suits": 20,
+    "ruler_suits_spare": 5,           # suits beyond the soldiers' own that a lease may promise (99: as before 0.109.2)
     "ruler_min_citizens": 20,         # no hall is offered to a smaller fort
     "ruler_room_keep_tombs": 2,       # free tombs left for the dead when one is given away
 })
@@ -76,15 +78,24 @@ def shops_coming(s) -> set:
 
 def hospital_short(s) -> dict | None:
     """{store: (have, want)} the best stocked hospital lacks, plaster aside (no fort of the run ever made
-    enough of it: docs/ruler-catalog.md)."""
+    enough of it: docs/ruler-catalog.md). (0.109.2) DF counts a thing as soon as its carrying job is made, and such
+    jobs waited for years: of thread, cloth and soap only what the report found inside counts, where it says so."""
     if failed(s, "locations"):
         return None
-    from planner_core import _location_short
+    from planner_core_fort import LOCATION_UNITS, _location_short
     rows = [x for x in _l(s["locations"].get("list")) if isinstance(x, dict) and x.get("type") == "HOSPITAL"
             and isinstance(x.get("have"), dict) and isinstance(x.get("want"), dict)]
     if not rows:
         return None
     kinds = ("thread", "cloth", "splints", "crutches", "buckets", "soap")
+    inside = {} if failed(s, "supplies") else _d(s["supplies"].get("hospital"))
+    if len(rows) == 1 and inside:                 # (the report counts all hospitals together: one is not told from another)
+        have = dict(rows[0]["have"])
+        for k in ("thread", "cloth", "soap"):
+            n = num(inside.get(k))
+            if n is not None:
+                have[k] = min(num(have.get(k)) or 0, n * LOCATION_UNITS[k])
+        rows = [dict(rows[0], have=have)]
     return min((_location_short(x, kinds) for x in rows), key=len)
 
 
