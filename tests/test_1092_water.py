@@ -137,6 +137,7 @@ def _():
     m.gate_failures["133,126,165"], m.gate_failure_ticks["133,126,165"] = "older", NOW - 9 * DAY
     GF.rekey(s, m, NOW)
     assert m.gate_failures["133,127,165"] == "a stair up" and "133,126,165" not in m.gate_failures
+    assert "rekey(s, memory, now)" in (ROOT / "brain" / "planner_gates.py").read_text(encoding="utf-8")
 
 
 # --- 3. a killer's cell pile --------------------------------------------------------------------

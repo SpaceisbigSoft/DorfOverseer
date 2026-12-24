@@ -510,3 +510,9 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **Save first** (only with "Save the game before each new level" on, off by default). The log: "saving the game before digging a new level; it starts once the save is on the disk", then the level some cycles later; "no new save on the disk 10 minutes after" must not come with a running game (if it does: where the save went). The journal's `start_project` comes after the save's world.sav time.
 - **Corner coffins.** `welfare.corner.placed` falls when a coffin is taken down; past 40, with bodies in some (`built` over `free`), `burial_corner` still places more.
 - **A killer gone from the map.** A death event with `killer_id` and no `killer`: the run digest names it a great beast when that number was sighted.
+
+## 0.109.2: water, the siege workshop, the killers' cells
+- **A built cistern's lever.** `water.cistern_status.lever_linked` is read from the link itself at every stage past `linking`. False: journal `cistern` with `relink`, first `placed: lever`, then `linking`, then true again; `relinks` climbing means the link is lost each time. The first pull of a new lever may do nothing (its own state against the floodgate's): the next one, 3 days on, must.
+- **`leak_now`** (water over an open cistern) is followed by `cistern_shut` in the same cycle.
+- **Siege workshop.** `place_siege_shop` names the entrance with `posts` (the great gate), not entrance 1.
+- **Killer cells.** `killers.cells[]`: `drink` and `food` both over 0 within the 2 days the doors stand open (`stocking`); two piles, "AI cell larder N" and "AI cell larder meals N", each taking from another pile. `feed_error`: none of the AI's own piles holds any. **Record**: whether an empty barrel stays on the drink's tile and keeps the next one out, and "cancels Store Item" lines while the doors are locked.
