@@ -174,10 +174,10 @@ def test_council_valid_entries_names_and_stances():
 
 def test_council_wrong_types_in_every_field():
     answer, problems = _council({
-        "agenda": {}, "stance": [], "decrees": False, "close": "", "line": 2, "wish": {},
+        "agenda": [], "stance": [], "decrees": False, "close": "", "line": 2, "wish": {},
     })
     assert answer == KEEP
-    _mentions(problems, "agenda", "stance", "decrees", "close", "line", "wish")
+    _mentions(problems, "stance", "decrees", "close", "line", "wish")
     answer, problems = _council({
         "agenda": [None, {"row": [], "name": {}, "why": False, "params": []}],
         "decrees": [False, {"id": [], "param": "spiral"}], "close": [True, 1.0, "1", [], {}],
@@ -266,6 +266,27 @@ def test_close_active_days_and_backward_clock():
         assert _council(request, book=book, now=now)[0]["close"] == []
     assert _council(request, book=book)[0]["close"] == [1]
     assert json.dumps(book) == before
+
+
+def test_an_agenda_that_is_no_list_is_no_answer():
+    for agenda in (None, {"row": HALL["id"]}, "keep", 0):
+        answer, problems = _council({**KEEP, "agenda": agenda, "stance": "build"})
+        assert answer is None
+        _mentions(problems, "agenda")
+    assert _council(KEEP)[0]["agenda"] == []
+
+
+def test_a_cut_object_after_the_answer_is_refused():
+    assert _council(json.dumps(KEEP) + "\n{")[0] is None
+    assert _council(json.dumps(KEEP) + " {so be it}")[0] is not None
+
+
+def test_a_state_that_holds_itself_twice_is_cut_at_once():
+    loop = []
+    loop.extend([loop, loop])
+    assert turn._data({"map": loop}) == {"map": []}
+    shared = [1]
+    assert turn._data([shared, shared]) == [[1], [1]]
 
 
 def test_founding_choices_and_quoted_facts():

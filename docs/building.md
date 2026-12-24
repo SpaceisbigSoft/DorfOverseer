@@ -236,8 +236,10 @@ piles) goes on across the hall, then onto the next run or arm of the floor.
 - **Linked at once.** When the project finishes, each pile is booked as its
   shop's feeder. For the shops that take one material (mason, carpenter, wood
   furnace, leatherworks, loom, clothier) the pile is linked to the shop, if
-  the Rules switch `link_feeders` allows. The planner still unlinks a shop
-  whose linked pile stands empty while work waits.
+  the Rules switch `link_feeders` allows and links are on. (0.109) They are off
+  (`LINKS_ON` in `ai-pile-links`, `feeder_links_on` in the config): a workshop
+  takes the nearest material by itself, a link only forbids it
+  the rest. The planner takes the AI's old links off, one a cycle.
 - The pile is within 4 tiles of its shop, so the old "place a feeder pile"
   rule sees it and asks for no second one.
 - **A free room in a standing workshops level is still used first** (nothing

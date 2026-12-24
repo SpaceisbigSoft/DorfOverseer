@@ -371,7 +371,7 @@ def layout_style(profile: dict, kind: str | None = None) -> dict:
         import design
         extra = design.style_fields(profile, kind)
         if extra.get("grand"):
-            out["statues"] = min(4, int(out["statues"] or 0) + 1)
+            out["statues"] = min(profile["design"].get("statues_max", 4), int(out["statues"] or 0) + 1)
             out["smooth"] = min(3, int(out["smooth"] or 0) + 1)
         out.update(extra)
     return out

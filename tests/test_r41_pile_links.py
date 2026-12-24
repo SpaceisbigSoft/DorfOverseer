@@ -32,7 +32,7 @@ except ImportError:
     LuaRuntime = None
 
 LUA_DIR = ROOT / "lua"
-CFG = PLANNER_CONFIG
+CFG = dict(PLANNER_CONFIG, feeder_links_on=True)   # (0.109 s3) links are off by default: tests/test_109_s3_feeders.py
 
 # A fort level at z 100. Stockpiles: W.pile{...} (a stone pile unless flags
 # given; links and storage as df vectors, 0-based); workshops: W.shop{...}
@@ -484,7 +484,7 @@ def _():
 
 @test("brain: plan() carries the rules, the config keys, the agenda, the digest line; no section: no line")
 def _():
-    props, _ = plan(fort(section([spile(1, 25)], feeders=[feeder(1)], owned=0, wanted=0)), Memory())
+    props, _ = plan(fort(section([spile(1, 25)], feeders=[feeder(1, linked=True)], owned=0, wanted=0)), Memory())
     rules = {p.rule for p in props}
     assert "barrows" in rules and "feeder_link" in rules, rules
     for r in ("barrows", "barrow_order", "feeder_link"):

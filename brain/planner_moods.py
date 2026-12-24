@@ -246,7 +246,9 @@ MOOD_LEATHER_USES = ("leather_shoes", "leather_low_boots", "leather_quiver", "le
 # while the mood finds none free and another job holds it (cancelling an
 # order drops its jobs nobody works, and their items with them)
 MOOD_CONSUMERS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone": ("bone_crafts",),
-                  "cloth": ("cloth_bag", "yarn_bag", "silk_bag", "cloth_socks", "cloth_shoes"),
+                  "cloth": ("cloth_bag", "yarn_bag", "silk_bag", "cloth_socks", "cloth_shoes", "cloth_trousers",
+                            "cloth_shirt", "silk_shoes", "silk_trousers", "silk_shirt", "yarn_shoes",
+                            "yarn_trousers", "yarn_shirt"),            # (0.109) planner_clothes.sew
                   "leather": MOOD_LEATHER_USES,
                   "bar": ("metal_crafts", "metal_amulet", "metal_bracelet", "metal_ring", "metal_earring")}
 
@@ -258,8 +260,9 @@ MOOD_CONSUMERS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone":
 MOOD_BLOCKS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone": ("bone_crafts",),
                "leather": MOOD_LEATHER_USES,
                "bar": ("metal_crafts", "metal_amulet", "metal_bracelet", "metal_ring", "metal_earring")}
-MOOD_CLOTH_BLOCKS = {"plant": ("cloth_bag", "cloth_socks", "cloth_shoes"), "silk": ("silk_bag",),
-                     "yarn": ("yarn_bag",)}
+MOOD_CLOTH_BLOCKS = {"plant": ("cloth_bag", "cloth_socks", "cloth_shoes", "cloth_trousers", "cloth_shirt"),
+                     "silk": ("silk_bag", "silk_shoes", "silk_trousers", "silk_shirt"),
+                     "yarn": ("yarn_bag", "yarn_shoes", "yarn_trousers", "yarn_shirt")}
 MOOD_THREAD_BLOCKS = {"plant": ("weave_plant_cloth",), "silk": ("weave_silk_cloth",),
                       "yarn": ("weave_yarn_cloth",)}
 
@@ -1569,6 +1572,9 @@ def reserve_room(s: dict, cfg: dict) -> dict:
             for r in recipes:
                 if r not in out or have - want < out[r][0]:
                     out[r] = (have - want, f"the {have} {words} kept for strange moods (a reserve of {want})")
+    from planner_clothes import quiver_leather
+    if quiver_leather(s, cfg):         # (0.109) an archer's one quiver: 25 of 26 orders were held for the reserve
+        out.pop("leather_quiver", None)
     return out
 
 
