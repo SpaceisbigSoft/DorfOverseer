@@ -66,6 +66,7 @@ MOVED = {
     "planner_ice": {"_num": "num_or_none"},
     "planner_killzone": {"_c": "conf_get"},
     "planner_lure": {"_c": "conf_soft", "_num": "is_num"},
+    "planner_magma_forge": {"_int": "int_or_none"},
     "planner_matchup": {"_num": "num_or_none"},
     "planner_missions": {"_int": "int_or_none"},
     "planner_outside": {"_c": "conf_lookup"},

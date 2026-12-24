@@ -20,8 +20,6 @@
 -- lua/ai-builder-grandplan.lua finds its place, keeps it, and hands its units out as the fort asks.
 --@ module = true
 
-PART_VERSION = '0.108.1'
-
 GENES = {
     heart = {'well', 'terraces', 'cloister', 'grove', 'nave', 'street'},
     heart_shape = {'square', 'octagon', 'round', 'diamond', 'slot', 'cross', 'hex'},

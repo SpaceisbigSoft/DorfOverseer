@@ -11,6 +11,7 @@ from types import ModuleType, SimpleNamespace
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 import features  # noqa: E402
+import tokens  # noqa: E402
 import ruler_ask  # noqa: E402
 import ruler_loop as L  # noqa: E402
 import ruler_turn  # noqa: E402
@@ -32,6 +33,7 @@ class World:
         self.slowest = 0.0
 
     def install(self):
+        tokens.FORT_LABEL = "DF-AI-C"      # its seed holds the fort folder's name: not the checkout's, or each tree has another ruler
         m = ModuleType("ruler_catalog")
         m.ROW_KINDS = KINDS
         m.menu = self.menu
