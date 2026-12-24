@@ -9,7 +9,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-actions is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-actions'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local json = require('json')
 local utils = require('utils')
@@ -630,6 +630,7 @@ function act_farm_plots(a)
         if not max_elev then return reject('max_elev must be -400 to 400') end
     end
     return reqscript('ai-builder').farm_plots({tiles = tiles, dig = a.dig == true, outside = a.outside == true,
+        surface = a.surface == true,           -- (0.109.1) for surface crops: under the sky only
         underground = a.underground == true,   -- (0.105.5) for underground crops: subterranean floor only
                                                max_elev = max_elev,
                                                style = style}, get_date(), a.dry_run == true)

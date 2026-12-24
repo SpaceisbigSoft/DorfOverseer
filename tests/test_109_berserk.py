@@ -44,7 +44,7 @@ MAD, MIL, POT = 16782, 16786, 16990
 
 WORLD = r"""
 local src, duty = ...
-W = {t = 3374, units = {}, floor = {}, stairs = {}, doors = {}, burrow = {}, orders = {}, site = {}, log = {}, alarm = 0}
+W = {former = {}, t = 3374, units = {}, floor = {}, stairs = {}, doors = {}, burrow = {}, orders = {}, site = {}, log = {}, alarm = 0}
 local function k(x, y, z) return x .. ',' .. y .. ',' .. z end
 W.k = k
 local env = setmetatable({}, {__index = _G})
@@ -63,10 +63,11 @@ W.squads = {}
 env.df = {mood_type = {Fey = 0, Fell = 4, Melancholy = 5, Raving = 6, Berserk = 7, Traumatized = 9}, squad_order_kill_listst = kill,
   building_type = {Door = 1}, item_type = {WEAPON = 1}, inv_item_role_type = {Weapon = 1, Strapped = 5}, job_skill = setmetatable({}, {__index = function(_, n) return n end}),
   unit = {find = function(id) return W.units[id] end}, building = {find = function(id) return W.doors[id] end},
-  historical_figure = {find = function(id) return {unit_id = id} end},
+  historical_figure = {find = function(id) return {unit_id = id, entity_links = W.former[id] and {{entity_id = 50, getType = function() return 1 end}} or {}} end},
+  histfig_entity_link_type = {MEMBER = 0, FORMER_MEMBER = 1},
   tiletype = {attrs = {FLOOR = {shape = 'f'}, STAIR = {shape = 's'}}}, tiletype_shape = {attrs = {f = {basic_shape = 0}, s = {basic_shape = 1}}},
   tiletype_shape_basic = {Floor = 0},
-  global = {cur_year = 251, world = {units = {active = {}}}, plotinfo = {civ_id = 3, alerts = {civ_alert_idx = 0, list = {[1] = {burrows = {1}}}}}}}
+  global = {cur_year = 251, world = {units = {active = {}}}, plotinfo = {civ_id = 3, group_id = 50, alerts = {civ_alert_idx = 0, list = {[1] = {burrows = {1}}}}}}}
 setmetatable(env.df.global, {__index = function(_, n) if n == 'cur_year_tick' then return W.t end end})
 -- walk groups: the floor joined through its 8 neighbours, a stair joins levels, a locked door parts
 local function groups()
@@ -136,7 +137,9 @@ M.squad_power = function(s) local u = W.units[s.positions[1].occupant] return {r
 M.nursing_mothers = function() return {} end
 M.draft_bar = function(u) return u.sad and 'miserable' or nil end
 M.make_squad = function(dry, txt, opts) if W.no_office then return {ok = false, error = 'no military office'} end W.squad(192, {opts.leader.id}) return {ok = true, squad_id = 192} end
-M.release = function(id) W.units[id].military.squad_id = -1; table.insert(W.log, 'home ' .. id) return {ok = true} end
+M.release = function(id, dry, txt, mother, tantrum, force)
+  if W.units[id].longs and not force then return {ok = false, rejected = true, error = 'longs to fight or train'} end
+  W.units[id].military.squad_id = -1; table.insert(W.log, 'home ' .. id) return {ok = true} end
 local mods = {['ai-military'] = M,
   ['ai-util'] = {fort_entity = function() local o = {} for id in pairs(W.squads) do table.insert(o, id) end table.sort(o) return {squads = o} end,
     site_get = function(key, d) return W.site[key] or d end, site_put = function(key, v) W.site[key] = v return true end,
@@ -157,9 +160,9 @@ mods['ai-berserk'] = B
 assert(load(duty, 'duty', 't', M))()
 W.B, W.M = B, M
 function W.tile(x, y, z, stair) W.floor[k(x, y, z)] = {x = x, y = y, z = z}; if stair then W.stairs[k(x, y, z)] = true end; W.burrow[k(x, y, z)] = {x = x, y = y, z = z} end
-function W.door(id, x, y, z) W.tile(x, y, z); W.doors[id] = {id = id, x = x, y = y, z = z, door_flags = {forbidden = false}, getType = function() return 1 end} end
+function W.door(id, x, y, z) W.tile(x, y, z); W.doors[id] = {id = id, x = x, y = y, z = z, centerx = x, centery = y, door_flags = {forbidden = false}, getType = function() return 1 end} end
 function W.unit(id, name, x, y, z, o)
-  local u = {id = id, name = name, own = true, mood = -1, race = 1, civ_id = 3, enemy = {normal_race = -1}, pos = {x = x, y = y, z = z},
+  local u = {id = id, name = name, own = true, hist_figure_id = id, mood = -1, race = 1, civ_id = 3, enemy = {normal_race = -1}, pos = {x = x, y = y, z = z},
     military = {squad_id = -1, squad_position = -1}, flags1 = {caged = false, chained = false, inactive = false}, counters = {unconscious = 0}, inventory = {}}
   for kk, v in pairs(o or {}) do u[kk] = v end
   if u.arm then u.inventory = {{mode = 1, item = {subtype = {id = u.arm}, getType = function() return 1 end}}} end
@@ -210,7 +213,9 @@ class World:
         self.W.squad(id, self.lua.table_from(list(places)))
 
     def mad(self, uid=MAD, mood=7):
+        # (a real one: DF ends a berserk dwarf's membership of the fort, his civ stays)
         self.W.units[uid].mood = mood
+        self.W.units[uid].own, self.W.former[uid] = mood != 7, mood == 7
 
     def targets(self, sid=192):
         return [list(x.units.values())[:] if False else [x.units[i] for i in range(1, len(x.units) + 1)]
@@ -240,7 +245,7 @@ def _():
 
 @lua_test("lua: only berserk: melancholy, stark raving, catatonic, sane, a were in beast form, another civ's, one unread: never, no alarm")
 def _():
-    for kw in ({"mood": 5}, {"mood": 6}, {"mood": 9}, {"mood": -1}, {"race": 2, "enemy": {"normal_race": 1}}, {"own": False}, {"merchant": True},
+    for kw in ({"mood": 5}, {"mood": 6}, {"mood": 9}, {"mood": -1}, {"race": 2, "enemy": {"normal_race": 1}}, {"civ_id": 9}, {"merchant": True},
                {"enemy": None}):
         w = World()
         w.squad(MIL, POT)
@@ -251,7 +256,8 @@ def _():
         w.W.look(10)
         assert w.targets() == [] and not w.W.alarm_at and not w.B.killable(u), kw
         r = w.W.M.orders(192, w.lua.table_from([MAD]), False)
-        if kw != {"race": 2, "enemy": {"normal_race": 1}}:           # (a were in beast form: its own old rule)
+        # (a were in beast form, an outsider gone berserk: their own old rules)
+        if kw not in ({"race": 2, "enemy": {"normal_race": 1}}, {"civ_id": 9}):
             assert not r.ok, (kw, dict(r))
 
 
@@ -281,6 +287,7 @@ def _():
     w = World()
     w.squad(MIL)
     w.W.units[POT].inventory = w.lua.table_from({})
+    w.W.units[16787].inventory = w.lua.table_from({})      # (0.109.1: the miner would be drafted to go with him)
     w.move(16964, 60, 149, 167)
     w.mad()
     w.W.look(3)

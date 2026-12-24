@@ -797,8 +797,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
-   "notes": "sha256:8b663b55d962e247c281516d",
-   "props": "sha256:680e84caded78d98801c94ef",
+   "notes": "sha256:46714af95c32314f1b83dabe",
+   "props": "sha256:3a9472a34bc2b3d39d03022d",
    "rules": [
     "build",
     "stress_danger",
@@ -835,8 +835,8 @@
    ]
   },
   {
-   "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:cc5e9dcfad2c4b3e4d80fce9",
+   "notes": "sha256:1efead801916472ec9cf2609",
+   "props": "sha256:93005f43ecfc2d48f9b6a7b8",
    "rules": [
     "build",
     "stress_danger",
@@ -872,8 +872,8 @@
    ]
   },
   {
-   "notes": "sha256:80e7b445551e3b6dccee50ec",
-   "props": "sha256:8cac8ff9fe8b70cf0309835d",
+   "notes": "sha256:1efead801916472ec9cf2609",
+   "props": "sha256:828d1942eb77c3dc9f0201a1",
    "rules": [
     "well",
     "build",
@@ -2818,7 +2818,7 @@
  ],
  "region2-0.83-y62-spring.json:War-hold": [
   {
-   "notes": "sha256:8350a73451ec265e076fd581",
+   "notes": "sha256:553a4427224711c19e00497e",
    "props": "sha256:6f8c33287789b139e51c5b60",
    "rules": [
     "hospital",
@@ -2852,7 +2852,7 @@
    ]
   },
   {
-   "notes": "sha256:8350a73451ec265e076fd581",
+   "notes": "sha256:553a4427224711c19e00497e",
    "props": "sha256:05097bbd4d51f578026fb5f7",
    "rules": [
     "hospital",
@@ -2885,7 +2885,7 @@
    ]
   },
   {
-   "notes": "sha256:0ed345dd0ba29c6b321a92c5",
+   "notes": "sha256:b636d6d4ce16283079cb7317",
    "props": "sha256:a15faf42e3e8b83b79ca4049",
    "rules": [
     "well",
@@ -3216,7 +3216,7 @@
  "test_fort.json:War-hold": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:75c974e364640ab751c5fb9d",
+   "props": "sha256:421b876a3a8074fb313cce68",
    "rules": [
     "mandate",
     "squad_make",
@@ -3228,7 +3228,7 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:7337eefaec94e5072d082767",
+   "props": "sha256:134b8c2b0f201c781ae4c953",
    "rules": [
     "mandate",
     "squad_make",
@@ -3238,7 +3238,7 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:47a194668c04278d16445c8a",
+   "props": "sha256:db9058b77f17bc6046bbb020",
    "rules": [
     "mandate",
     "squad_make",

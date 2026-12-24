@@ -96,7 +96,11 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # the alarm keeps the civilians in, no sortie at it (under `ordinary`)
     wp = wild_pack(s, cfg)
     no_sortie = set(wp["ids"]) if wp["danger"] and not wp["fight"] else set()
-    targets = [i for i in reach if (policy == "all" and i not in off and i not in fire
+    # (0.109.1) the agitated birds outside: planner_birds' squads go, not the defence's, under `all` too
+    from planner_birds import not_the_defences
+    birds = not_the_defences(s, cfg, reach)
+    no_sortie |= birds
+    targets = [i for i in reach if (policy == "all" and i not in off and i not in fire and i not in birds
                                     and i not in cloud and (not threats[i].get("great_danger") or fight))
                or (policy == "ordinary" and i not in off and i not in fire and i not in no_sortie
                    and i not in cloud and (not threats[i].get("great_danger") or fight))
@@ -129,7 +133,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     recalled = set()
     held_back = [i for i in reach if i not in targets and i not in fire and i not in no_sortie and i not in crowd
                  and i not in cloud and (policy != "never" or bool(threats[i].get("great_danger")))]
-    if no_sortie and policy == "ordinary":
+    if no_sortie and wp["danger"] and not wp["fight"] and policy == "ordinary":
         notes.append(f"{wp['danger']}: the squads stay in")
     # (0.105.48, K16) a squad out on a great danger the squads can no longer
     # take (more came, the verdict turned: held back, not a target now) comes
@@ -258,6 +262,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     elif great and fight:
         notes.append(f"{len(great)} great danger(s) can reach the dwarves: the squads go ({verdict})")
     _fight_outcome(s, memory, cfg)
+    from planner_alarm_held import sortie_rule       # (0.109.1) clearly the stronger: at the ones held off outside
+    sortie_ids = sortie_rule(s, memory, cfg, proposals, notes) if not any_reach else set()
     # (0.104.140) after an attack, once all is clear: the enemies' corpses at
     # the gate rot away now (miasma, a necromancer's fuel), not at the year's end
     lt = int(getattr(memory, "last_threat_tick", 0) or 0)
@@ -272,7 +278,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     if not any_reach and not berserk_now:
         # (0.106 muster) only squads whose owner's end condition has come (brain/planner_squad_owner.py)
         from planner_squad_owner import recall_rule
-        recall_rule(s, memory, cfg, squads, proposals, notes)
+        recall_rule(s, memory, cfg, [q for q in squads if q.get("id") not in sortie_ids], proposals, notes)
 
     # Training: a squad with soldiers sitting off duty.
     routines = [r for r in _l(mil.get("routines")) if isinstance(r, str)]
@@ -330,8 +336,14 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # (item8) never on the defence floor (E: the floor's 31 made 39)
         by_slider_q = soldiers_wanted(s, citizens, cfg, many_idle, None, {"soldiers": 0})
         extra = min(citizens, round(by_slider_q * 1.25))
-        if cfg.get("gear_guard_on", True) and not any_reach and civilian_cap(s, cfg) is not None:
-            extra = min(extra, civilian_cap(s, cfg))        # (0.106.2) this quarter stays under the cap
+        # (0.109.1, the owner, 24 Dec: War-hold at about 52 in 100, for more workers) the quarter is for a
+        # fort whose slider asks a few: at Goblin-haunted War-holds it made 52 into 66
+        from planner_recovery import soldiers_away
+        extra = min(extra, max(by_slider_q, round((citizens + soldiers_away(s)) * cfg["more_soldiers_share_max"])))
+        if cfg.get("gear_guard_on", True) and civilian_cap(s, cfg) is not None:
+            # (0.106.2) this quarter stays under the cap; (0.109.1) with an enemy in reach too: F's wanted
+            # number went 66 -> 79 the moment one came, and ten civilians were drafted for it
+            extra = min(extra, civilian_cap(s, cfg))
         want = max(want, extra)
     base_want = want
     want = keen_lift(s, memory, cfg, want, have, citizens, bool(any_reach))      # (0.104.168) the keen in a crisis
@@ -360,15 +372,22 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # while the keen lift is held (a crisis), not for ever: E kept 39 of ~95
     # adults with 14 keen civilians, the trim never ran. The trim goes on down
     # to the wanted number once begun, a squad's worth a season at most.
-    if over > 0 and rules_["fill_squads"]:
+    # (0.109.1: the missions unread: who is away isn't known, and the wanted number is too low)
+    if over > 0 and rules_["fill_squads"] and "missions" not in _d(s.get("_errors")):
         from planner_squad_trim import trim_plan
         trim = trim_plan(s, memory, cfg, have, want, floor_, any_reach, berserk_now)
         if trim.get("count"):
             count = trim["count"]
-            proposals.append(Proposal("squad_trim", {"type": "squad_trim", "count": count},
+            act_ = {"type": "squad_trim", "count": count}
+            veterans = (traits.get("militarism", 0) or 0) >= cfg["trim_veterans_militarism"]
+            if veterans:
+                act_["veterans_stay"] = True
+            proposals.append(Proposal("squad_trim", act_,
                                       f"{have} soldiers, the fort wants {want} (Militarism "
                                       f"{int(traits.get('militarism', 0) or 0):+d}{floor_tag}): {count} go back to "
-                                      f"work, the unhappiest and least skilled first ({trim['why']})", 5))
+                                      + ("work, the least skilled first, the veterans and the crossbow squads kept"
+                                         if veterans else "work, the unhappiest and least skilled first")
+                                      + f" ({trim['why']})", 5))
         elif trim.get("note"):
             notes.append(f"{have} soldiers, the fort wants {want}: {trim['note']}")
     from planner_gear_arms import draft_pace        # (106 gear) beyond the guard, no faster than the weapons
@@ -378,6 +397,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
     # (0.106.2) a werebeast loose is no brawl among the fort's own: the guard is drafted
     draft_berserk = citizen_berserk(s, cfg) if cfg.get("gear_guard_on", True) else berserk_now
     pace, pace_why, room = draft_pace(s, memory, cfg, rules_, citizens, squads)
+    from planner_draft_fight import draft_hold, fresh_stay, out_ids      # (0.109.1) nobody drafted into a fight
+    fresh_stay(s, memory, cfg, squads, proposals)
+    fight_why, out_kill = draft_hold(s, memory, cfg, have), out_ids(cfg, squads, proposals)
     if have < want and not rules_["fill_squads"]:
         notes.append(f"{have} soldiers, the fort wants {want}: raising and filling squads is off on the Rules tab, "
                      "so the AI leaves the squads as they are")
@@ -391,6 +413,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         # is under way (Teacheroar's spirals: soldiers among those who killed)
         notes.append(f"{have} soldiers, the fort wants {want}: no drafting while "
                      + ("a dwarf is berserk" if draft_berserk else "tantrums are under way"))
+    elif have < want and fight_why:
+        notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: nobody is drafted while {fight_why}")
     elif have < want and pace is not None and have >= pace:
         notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
     elif have < want and arm_why and (pace is None or have >= cfg.get("guard_min_soldiers", 3)):
@@ -404,6 +428,8 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                  for q in squads]
         open_ = [(q, n) for q, n in open_ if n > 0 and not q.get("training_squad")
                  and not (q.get("training") and cfg.get("gear_on", True))]   # (0.105.47) volunteers only; (106 gear) the report's key is `training`
+        kept_out = [q for q, _ in open_ if q.get("id") in out_kill]
+        open_ = [(q, n) for q, n in open_ if q.get("id") not in out_kill]
         if room is not None:
             # (106 gear) axes fill the melee squads and crossbows the crossbow squad; the guard goes anywhere
             guard = room["guard"] - have
@@ -442,6 +468,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
                                           + (f" ({want - base_want} more for the civilians who badly want to train, "
                                              "while the fort is in crisis)" if want > base_want else "")
                                           + f": add {count} to {q.get('name') or 'a squad'}", first_few))
+        elif kept_out:
+            notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: the only squad with room is out to "
+                         "kill, and nobody is drafted into a fight")
         elif room is not None and room[False] <= 0 and room["guard"] <= have:
             notes.append(f"{have} soldiers, the fort wants {want}{floor_tag}: {pace_why}")
         else:

@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 -- ai-feat-bait: the bait room's action and section (all the work: ai-bait.lua). Its brain is off
 -- by default (bait_on, brain/planner_bait.py).
 

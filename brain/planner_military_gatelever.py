@@ -31,9 +31,11 @@ def ai_gate_lever(s: dict, memory, cfg: dict, rules_: dict, mil: dict, any_reach
         lever = gates[0]
         closed_ai = bool(memory.gate_closed_by_ai)
         closed = closed_ai or lever.get("shut") is True
-        shut_now = any_reach and not open_up
+        from planner_fliers import only as fliers_only, open_why as fliers_open     # (0.109.1)
+        birds = any_reach and fliers_only(s, cfg)
+        shut_now = any_reach and not open_up and not birds
         open_why = ("sortie" if closed_ai and sortie else
-                    "few" if closed_ai and any_reach and open_up else
+                    "few" if closed_ai and any_reach and (open_up or birds and fliers_open(s, memory, cfg)) else
                     "quiet" if (closed_ai and not any_reach
                                 and (all_clear(s, memory, cfg)[0] or quick_clear(s, memory, cfg))) else "")
         signal = (True if not closed and shut_now else False if open_why else None)

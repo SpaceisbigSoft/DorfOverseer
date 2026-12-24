@@ -211,6 +211,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         pass
     if _ov.PRESET:
         apply_preset(bridge, state, key, autopilot)    # (0.105.4) keeper.py --preset, before the first plan
+    import preset_upgrade                              # (0.109.1) War-hold's Militarism 150 -> 124, once a fort
+    preset_upgrade.run(bridge, state, key, autopilot, say, journal)
     rules_request(bridge, autopilot)                   # (0.105.20) logs/rules-request.json
     memory, bank = load(key, bridge, prefer_logs=not autopilot, state=state)
     for k in sorted(memory._texts.get("frozen") or ()):
@@ -306,6 +308,8 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         learned_now = cycle_step(memory, state, "observe", lambda: learning.observe(state, memory, line, write_pc=autopilot),
                                  default=[])   # before note_cycle: it reads the tools
         cycle_step(memory, state, "expire_adjustments", lambda: expire_adjustments(memory, state))
+        from planner_fliers import note_kills
+        cycle_step(memory, state, "note_kills", lambda: note_kills(state, memory, events))      # (0.109.1) who killed a citizen
         notes = list(cycle_step(memory, state, "note_cycle", lambda: note_cycle(state, memory)) or [])
         # (0.105.36, D7) a date-failed report returned above, so the date is good from here
 

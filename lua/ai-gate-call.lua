@@ -187,7 +187,7 @@ local function call(G, e)
             and (g == nil or r.group == g) and r.group ~= fort      -- (a gate still on its way shut: one group yet)
         if mine then
             local d = far(r)
-            for _, v in ipairs(vis) do if far(v.pos) <= d then mine = false end end
+            for _, v in ipairs(vis) do if not v.sealed and far(v.pos) <= d then mine = false end end
         end
         if mine then ids[r.id], g, n = true, r.group, n + 1 end
     end
@@ -242,7 +242,7 @@ function drop_out(G, u)
     if not job or u.mood >= 0 then return false end
     local name = tostring(df.job_type[job.job_type])
     for _, k in ipairs(KEEP) do if name:find(k, 1, true) then return false end end
-    return U.drop_job(u) and true or false
+    return U.drop_job(u, true) and true or false      -- (0.109.1: a surgeon stays at his patient)
 end
 
 function send_home(squads)

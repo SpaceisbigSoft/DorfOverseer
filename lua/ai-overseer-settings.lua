@@ -743,7 +743,7 @@ end
 -- Deep mine and Garden fort), and each carries the Rules choices that go
 -- with it (BUILTIN_PRESET_RULES).
 BUILTIN_PRESETS = {
-    ['War-hold'] = {militarism = 150, fortification = 120, caution = 60, engineering = 60, justice = 80,
+    ['War-hold'] = {militarism = 124, fortification = 120, caution = 60, engineering = 60, justice = 80,
                     deference = 40, outsiders = -80, grandeur = -40, welfare = -40, piety = -30,
                     spacing = -60, mining = 40},
     ['Monastery'] = {piety = 150, welfare = 80, outsiders = 60, grandeur = 60, craftsmanship = 40,
@@ -943,6 +943,33 @@ function apply_preset(name, s, by, dry_run)
         dfhack.persistent.saveSiteData(PRESET_NAME_KEY, {name = name, by = by or 'window'})
     end
     return merged, applied
+end
+
+-- (0.109.1, the owner, 24 Dec) War-hold's Militarism 150 -> 125 (62 with Extreme:
+-- 124): a fort given the preset before keeps its sliders, so this one slider is
+-- moved once, only where it stands at the old preset's 150. Marked in the site
+-- data either way: a player's own 150 set later stays.
+PRESET_UPGRADE_KEY = 'ai-overseer/preset-upgrades'
+function upgrade_preset(dry_run)
+    if not dfhack.isMapLoaded() or current_preset() ~= 'War-hold' then return {done = false, why = 'no War-hold'} end
+    local d = dfhack.persistent.getSiteData(PRESET_UPGRADE_KEY, {})
+    d = type(d) == 'table' and d or {}
+    if d.war_hold_124 then return {done = false, why = 'looked at before'} end
+    local s, out = load_settings(), {done = false}
+    local was = effective(s.traits.militarism)
+    local okp, own = pcall(json.decode_file, preset_path('War-hold'))
+    if okp and type(own) == 'table' then out.why = "the player's own War-hold preset"
+    elseif was ~= 150 then out.why = ('Militarism is %d'):format(was)
+    else
+        s.traits.militarism = builtin_traits('War-hold').militarism
+        out = {done = true, was = was, now = effective(s.traits.militarism)}
+        if not dry_run then save_settings(s) end
+    end
+    if not dry_run then
+        d.war_hold_124 = out.done and 'moved' or 'left'
+        dfhack.persistent.saveSiteData(PRESET_UPGRADE_KEY, d)
+    end
+    return out
 end
 
 -- (R29 W2) "Invite a siege (test)" (Army tab): off by default; on, the AI has

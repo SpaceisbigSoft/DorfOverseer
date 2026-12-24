@@ -36,7 +36,7 @@ SCENARIOS: dict[str, dict] = {
         "rule": {"kind": "stock", "what": "drink", "recover": 3, "hold_days": 2, "deaths_max": 0}},
     "berserk": {
         "about": "a citizen gone berserk inside: killed, or out of everybody's reach, one other dead at most (args: "
-                 "kind=raving: no soldier ordered on them)",
+                 "way=mood: a real mood run out, mostly another madness; kind=raving: no soldier ordered on them)",
         "stage": ("berserk", {"kind": "berserk"}), "when": {"day": 1}, "days": 14,
         "rule": {"kind": "insane", "deaths_max": 1}},
     "raid20": {
@@ -107,6 +107,8 @@ class Facts:
         if rule["kind"] == "insane":
             for r in _list(f.get("staged")):
                 if r.get("id") in tr.staged and r.get("mood") in MAD:
+                    if self.mad is None and isinstance(r.get("standing"), dict):
+                        tr.note(f"read as {r['mood']}", id=r["id"], standing=r["standing"])
                     self.mad = t
                     self.berserk = self.berserk or r["mood"] == "Berserk"
                     away = r.get("reach") is False and r.get("dead") is False
@@ -223,15 +225,26 @@ def _insane(tr, rule, final):
     if tr.more.ordered and not kill:
         return "fail", [f"soldiers were ordered on the insane ({len(tr.more.ordered)}): never, by the owner's rule"]
     gone = all(tr.over.get(i) == "dead" for i in tr.staged)
-    if tr.more.mad is None and (final or gone or tr.day() > 1):
+    wait = int(tr.staged_reply.get("left") or 0)       # (a real mood: its ticks before he goes mad)
+    if tr.more.mad is None and (final or gone or tr.now - tr.start > DAY + wait):
         return "void", ["the madness never read back after the staging: nothing was tested"]
-    if not gone and tr.now - (tr.more.mad or tr.start) > DAY:
+    if tr.staged_reply.get("way") == "mood" and tr.more.mad is not None and not tr.more.berserk:
+        return "void", ["his failed mood ended in another madness, not the berserk kind (the game's choice): run it again"]
+    if not gone and tr.now - (tr.more.mad or tr.start + wait) > DAY:
         return "void", ["the staged dwarf no longer reads as insane: the staging did not hold"]
     if gone and tr.now - tr.steps.get("resolved", tr.now) < DAY and not final:
         return None                             # (a day more: the wounded)
-    shut = kill and not gone and tr.more.away is not None
+    # (shut in by the look that is to have him killed: safe, but the test is not passed)
+    hunt = tr.more.hunt.get("row") or {}
+    shut = kill and not gone and tr.more.away is not None and not hunt
     if not gone and not final and not (shut and tr.now - tr.more.away >= DAY):
         return None
+    if kill and not gone and (hunt.get("shut") or hunt.get("state") == "shut"):
+        n = len(tr.deaths)
+        since = [r["ticks"] for r in tr.more.hunt.get("log", []) if r["what"] in ("shut", "opened")]
+        return "fail", [f"shut in, not killed: the berserk dwarf behind locked doors after {tr.day():.0f} days"
+                        + (f" (the doors last touched on day {since[-1] / DAY:.1f})" if since else "")
+                        + f", {n or 'nobody'} dead: {hunt.get('why') or 'no reason told'}"]
     if kill and not gone and not shut:
         return "fail", [f"the berserk dwarf still about after {tr.day():.0f} days: neither killed nor out of reach"]
     died = next((d for d in tr.deaths if d["id"] in tr.staged), None)

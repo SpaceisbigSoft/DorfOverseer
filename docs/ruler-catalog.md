@@ -159,7 +159,7 @@ Tested as bundles of existing sliders (moved 30-80 points from War-hold), adjust
 
 - **Arm, comfort and grow can be bundles.** Build and craft cannot, with what exists. All five gave different plans in only 3 of 124 reports.
 - Leave meals and drink out: with sliders alone, comfort changes 56 reports (52 lost) and grow 122 (11 lost). Comfort also shrinks squads, which must not go under the fixed minimum.
-- War-hold is a hard test, as its Militarism is already 150. Other presets were not tried.
+- War-hold is a hard test, as its Militarism was already 150 (124 since 0.109.1). Other presets were not tried.
 - For build and craft, let the stance choose **what the extra slot is spent on** (halls and engraving; crafts, gems and benches). That is the lever shown to work above, but it is untested as a stance.
 - The population cap change is a setting, not something a watcher sees.
 

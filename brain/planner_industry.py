@@ -587,7 +587,7 @@ def _deep_surface_filter(s: dict, traits: dict, memory, proposals: list, notes: 
     for p in proposals:
         a = p.action
         t = a.get("type")
-        if t == "place_keep" or p.rule == "surface_farm":
+        if t == "place_keep" or p.rule in ("surface_farm", "farms_field"):
             dropped.append(p.rule)
             continue
         if t == "place_surface" and a.get("kind") not in DEEP_SURFACE_KINDS:

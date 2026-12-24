@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-builder').name
 -- and the helpers defined there (info, quickfort_apply, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-farms'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -34,6 +34,7 @@ local FARM_GRASS = {GRASS_LIGHT = true, GRASS_DARK = true, GRASS_DRY = true, GRA
 -- Returns spots, why (nil, or 'no citizens'), timed_out (13c: true when a
 -- pass ran out of time before `want` was found).
 UNDER_ONLY = false
+SURFACE_ONLY = false      -- (0.109.1) plots for surface crops: under the sky only
 function find_farm_spots(want, reserved, outside)
     local area = fort_scan_area(FARM_SCAN_MARGIN)
     if not area then return {}, 'no citizens' end
@@ -48,11 +49,17 @@ function find_farm_spots(want, reserved, outside)
         reserved = all
     end
 
+    -- (0.109.1) under the sky only where a seed in store grows (ai-feat-farms surface_grows)
+    local okg, surface_ok = pcall(function() return outside and reqscript('ai-feat-farms').surface_grows(seed_stock(), SURFACE_ONLY) or nil end)
+    if not okg then surface_ok = nil end
+    local okn, near_gate = pcall(function() return outside and reqscript('ai-feat-farms').near_gate() or nil end)
+    if not okn then near_gate = nil end
+    local near_only = false
     local good_cache, used = {}, {}
     local function key(x, y, z) return (z * 4096 + y) * 4096 + x end
     local function good(x, y, z)
         local k = key(x, y, z)
-        if used[k] then return false end
+        if used[k] or near_only and not near_gate(x, y, z) then return false end
         local v = good_cache[k]
         if v ~= nil then return v end
         if not floor_material(x, y, z) then
@@ -84,14 +91,17 @@ function find_farm_spots(want, reserved, outside)
             and groups[walk_group(x, y, z)] == true
             and (t.material == 'SOIL' or FARM_GRASS[t.material] or mud_at(x, y, z))
             and not tile_taken(x, y, z)
+            and (not (PASS_OUTSIDE and t.outside) or surface_ok == nil or surface_ok(x, y, z))
         good_cache[k] = v
         return v
     end
 
     local spots, total, cut = {}, 0, false
     local deadline
-    for pass = 1, outside and 2 or 1 do
-    PASS_OUTSIDE = pass == 2
+    -- (0.109.1) under the sky near a gate first (near_gate), anywhere after
+    for _, pass in ipairs({not (outside and SURFACE_ONLY) and 1 or 0, outside and near_gate and 2 or 0, outside and 3 or 0}) do
+    if pass > 0 then
+    PASS_OUTSIDE, near_only = pass > 1, pass == 2
     good_cache = {}
     -- (0.99.7) each pass gets its own time, and the outdoor pass searches
     -- the surface's levels, not only those most dwarves stand on (region2:
@@ -149,6 +159,7 @@ function find_farm_spots(want, reserved, outside)
         end
     end
     end
+    end
     PASS_OUTSIDE = false
     return spots, nil, cut and total < want
 end
@@ -196,8 +207,9 @@ function farm_plots(params, now, dry_run)
     SURFACE_SCAN = nil
     -- (0.105.5) underground = true: subterranean floor only, never the surface
     UNDER_ONLY = params.underground == true
+    SURFACE_ONLY = params.surface == true
     local okf, spots, why, cut = pcall(find_farm_spots, want, reserved, params.outside == true and not UNDER_ONLY)
-    UNDER_ONLY = false
+    UNDER_ONLY, SURFACE_ONLY = false, false
     PASS_OUTSIDE = false        -- (0.105.33 L5) also when the search threw in its second pass
     if not okf then error(spots) end
     local placed, refused, tiles = {}, 0, 0
@@ -490,6 +502,7 @@ function set_farm_crops(params, dry_run)
     if #plots == 0 then return {ok = false, error = 'the fort has no farm plots'} end
     local data = farm_crops_data()
     local F = settler(data)              -- (0.106)
+    local kinds = params.variety == true and F and F.crop_kinds and F.crop_kinds(plots, plant_brews) or nil
     local left = {}
     for k, v in pairs(seeds) do left[k] = v end
     local used = {[0] = {}, {}, {}, {}}
@@ -570,7 +583,11 @@ function set_farm_crops(params, dry_run)
             -- old booze" (SameBooze, the worst stress in both, 2-5 Nov): with
             -- params.variety the AI's own brewable crop another plot already
             -- grows this season gives way to a brewable one nobody grows yet
-            if cur_ok and ours and not swap and params.variety == true and plant_brews(cur_raw) ~= nil
+            -- (0.109.1) not one plot a season but as many as the seeds sow (crop_kinds)
+            if kinds then
+                local other = cur_ok and ours and not swap and kinds.other(s, cur, cands, tiles)
+                if other then cands, swap = {other}, true end
+            elseif cur_ok and ours and not swap and params.variety == true and plant_brews(cur_raw) ~= nil
                     and (used[s][cur] or 0) >= 1 then
                 for _, c in ipairs(cands) do
                     if c.brews and c.idx ~= cur and (used[s][c.idx] or 0) == 0 then swap = true break end

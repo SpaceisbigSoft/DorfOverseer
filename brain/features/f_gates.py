@@ -11,6 +11,7 @@ NAME = "gates"
 DAY = 1200
 TREE_RETRY_DAYS = 3
 TREE_TRIES = 3
+FELL_ENEMY = 30          # tiles, as lua/ai-feat-gates.lua's
 ENTRANCE_ID_ACTIONS = ("open_entrance", "way_out_open", "mission_way")
 
 CONFIG = {
@@ -25,6 +26,7 @@ CONFIG = {
     "gates_second_way_ask_days": 3,  # ...its gate asked for again this often
     "gates_second_way_days": 28,     # ...no gate after this many days open: shut for good (another way out open)
     "gates_past_beast_on": True,  # an unarmed soldier called in whose way in passes a danger: another way in, or off it
+    "gates_sealed_on": True,  # a beast shut in the caverns with no way up is no danger to the surface's gates and trees
     "gates_tree_on": True,    # a citizen up a tree said as such, and the tree felled
     "gates_tree_days": 2,     # ...once up there this many game days
 }
@@ -57,7 +59,7 @@ def switch_rule(s, ctx, proposals, notes) -> None:
     want = {"on": on, "pulse": on and bool(_cfg(ctx.cfg, "gates_pulse_on")),
             "split": on and bool(_cfg(ctx.cfg, "gates_split_on"))}
     have = {"on": sec.get("on"), "pulse": sec.get("pulse_on"), "split": sec.get("split_on")}
-    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past"):
+    for k in ("let_in", "lost_close", "canopy", "call", "second_way", "past", "sealed"):
         if isinstance(sec.get(k + "_on"), bool):
             want[k], have[k] = on and bool(_cfg(ctx.cfg, f"gates_{'past_beast' if k == 'past' else k}_on")), sec[k + "_on"]
     if want != have:
@@ -100,9 +102,24 @@ def tree_rule(s, ctx, proposals, notes) -> None:
         return
     oth = s.get("others_on_map")
     reach = _d(oth).get("threats_that_can_reach_dwarves")
-    if not isinstance(reach, int) or reach > 0 or ent.get("armed"):
+    # (0.109.1) an enemy known to be over FELL_ENEMY tiles from the tree doesn't leave them there to die
+    # (one that can walk in, or the watcher armed, held it however far)
+    # danger_sealed: every danger in sight is shut in the caverns
+    far = [r for r in rows if (r["danger_near"] > FELL_ENEMY if isinstance(r.get("danger_near"), int)
+                               else reach == 0 and r.get("danger_sealed") is True)]
+    if not isinstance(reach, int) or ((reach > 0 or ent.get("armed")) and not far):
         notes.append(f"{len(rows)} citizen(s) up a tree: it is felled once no enemy is about (a woodcutter must go out to it)")
         return
+    if reach > 0 or ent.get("armed"):
+        rows = far
+    # a mark the game took back for a danger: no try of the cutters', asked again half a day on
+    back = {str(b["unit_id"]): b["tick"] for b in _l(watch_section(s).get("log")) if isinstance(b, dict)
+            and b.get("kind") == "tree_back" and isinstance(b.get("tick"), int) and b.get("unit_id") is not None}
+    for k, t in back.items():
+        rec = _d(asked.get(k))
+        if isinstance(rec.get("tick"), int) and t >= rec["tick"]:
+            n = int(rec.get("n") or 0) - 1
+            asked[k] = {"n": max(0, n), "back": t}
     for r in sorted(rows, key=lambda r: -int(r.get("out_ticks") or 0)):
         rec = _d(asked.get(str(r["id"])))
         name = r.get("name") or "a dwarf"
@@ -112,6 +129,8 @@ def tree_rule(s, ctx, proposals, notes) -> None:
                               "woodcutter who can get out are needed")
             continue
         t = rec.get("tick")
+        if isinstance(rec.get("back"), int) and 0 <= ctx.now - rec["back"] < DAY // 2:
+            continue
         if isinstance(t, int) and 0 <= ctx.now - t < TREE_RETRY_DAYS * DAY:
             continue
         up = _d(r.get("perch")).get("up")

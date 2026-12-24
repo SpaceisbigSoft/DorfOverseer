@@ -13,7 +13,7 @@ The state (memory.recovery, kept by note_recovery before each plan):
     `recovery_floor_peak_share` of the most the fort ever had), and the fort
     was once over it (a new fort of 7 is not a fallen one); or when they
     fell by `recovery_drop_share` (a third) within a game year from a high
-    of `recovery_drop_min` or more;
+    of `recovery_drop_min` or more, and stayed there `recovery_drop_days`;
   * leaves when back at the floor or over it for `recovery_leave_days` (a
     season), and at least `recovery_min_days` after it began. The year's
     high starts again from there (the same fall is not counted twice).
@@ -163,11 +163,23 @@ def soldiers_away(s: dict) -> int:
 
 
 def fort_pop(s: dict):
-    """The citizens on the map and those away on missions (None when unread)."""
-    pop = _d(s.get("dwarves")).get("total")
+    """The citizens on the map and those away on missions (None when unread).
+    (0.109.1) dwarves.away: the members of the squads out who are off the map,
+    looked up by id in the same walk as the total (lua/ai-missions-report.lua
+    off_map). The missions section is a cached copy up to 3 days old: B, 24 Dec,
+    read "20 away" with all 96 home again (116), then "0 away" on the day the
+    next 21 had left (76), and called it a fall by a third; three false
+    recoveries of 84 days in four forts. An older bridge: the section, as before."""
+    dw = _d(s.get("dwarves"))
+    pop = dw.get("total")
     if not isinstance(pop, int) or isinstance(pop, bool):
         return None
-    return pop + soldiers_away(s) if pop > 0 else pop
+    if pop <= 0:
+        return pop
+    off = dw.get("away")
+    if isinstance(off, int) and not isinstance(off, bool) and off >= 0:
+        return pop + off
+    return pop + soldiers_away(s)
 
 
 def stalled(s: dict, memory, cfg: dict) -> bool:
@@ -197,7 +209,7 @@ def note_recovery(s: dict, memory, cfg: dict, notes: list) -> dict:
     now = abs_tick(s)
     rec = _rec(memory)
     # an older save loaded: forget what lies in its future
-    for k in ("since", "above_since", "base_from", "last_rise", "first", "call_seen"):
+    for k in ("since", "above_since", "base_from", "last_rise", "first", "call_seen", "drop_since"):
         if isinstance(rec.get(k), int) and rec[k] > now:
             rec.pop(k, None)
     if not isinstance(rec.get("first"), int):
@@ -245,8 +257,15 @@ def note_recovery(s: dict, memory, cfg: dict, notes: list) -> dict:
             why.append(f"down to {pop} dwarves, under its floor of {floor} (it once had {peak})")
         share = float(_c(cfg, "recovery_drop_share"))
         if year_high >= int(_c(cfg, "recovery_drop_min")) and pop <= year_high * (1 - share) + 1e-9:
-            why.append(f"fell from {year_high} to {pop} within a year")
+            # (0.109.1) a fall lasts: a count off for a few days is none (under the floor it begins at once)
+            if not isinstance(rec.get("drop_since"), int):
+                rec["drop_since"] = now
+            if now - rec["drop_since"] >= int(_c(cfg, "recovery_drop_days")) * TICKS_PER_DAY:
+                why.append(f"fell from {year_high} to {pop} within a year")
+        else:
+            rec.pop("drop_since", None)
         if why:
+            rec.pop("drop_since", None)
             rec.update({"since": now, "why": "; ".join(why), "floor": floor, "entered_pop": pop, "low": pop,
                         "above_since": now if pop >= floor else None, "calls": []})
             rec.pop("needs", None)

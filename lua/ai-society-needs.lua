@@ -6,7 +6,7 @@
 -- and the names defined there and in the parts before it are in reach.
 
 if not SOCIETY_PART_LOCALS then qerror('ai-society-needs is a part of ai-society; run ai-society') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-needs'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-society-needs'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens = SOCIETY_PART_LOCALS.U, SOCIETY_PART_LOCALS.report_citizens   -- (r8) the hub's locals
 
@@ -785,6 +785,47 @@ function free_items_count(kind, detail, groups)
     return n
 end
 
+-- (0.109.1) Of the free pieces, those a citizen puts on: of the fort's own race (another's don't fit), clothes and not
+-- armour, socks or sandals, not worn thin, on a stockpile (its bins too)
+-- or not a week yet at the bench that made them (A: 42 pieces lay in the workshops three seasons long). The night of 24 Dec: "20
+-- citizens are barefoot though 53 shoes lie free": 24 of A's 41 lay about the map, 12 were socks, 10 goblins' and humans'.
+NOT_WORN = {ITEM_SHOES_BOOTS = true, ITEM_SHOES_SOCKS = true, ITEM_SHOES_SANDAL = true, ITEM_PANTS_GREAVES = true,
+            ITEM_PANTS_LEGGINGS = true, ITEM_ARMOR_BREASTPLATE = true, ITEM_ARMOR_MAIL_SHIRT = true, ITEM_ARMOR_LEATHER = true}
+BENCH_DAYS = 7
+BENCH = BENCH or {}         -- kind -> item id -> the tick it was first seen at a bench, since the script was loaded
+function wearable_count(kind, groups)
+    local out, race = {stockpile = 0, workshop = 0}, df.global.plotinfo.race_id
+    local now, was, seen = U.abs_tick(), BENCH[kind] or {}, {}
+    for _, it in ipairs(df.global.world.items.other[kind]) do
+        pcall(function()
+            local f = it.flags
+            if f.removed or f.garbage_collect or f.artifact or f.owned or f.forbid or f.in_job or f.trader
+                    or f.in_building or f.dump or f.hostile or f.construction
+                    or NOT_WORN[it.subtype.id] or it.maker_race ~= race or it.wear > 1 then return end
+            if f.in_inventory then                          -- (in a bin too: DF sets it for both)
+                local c = dfhack.items.getContainer(it)
+                if not c or c.flags.forbid or c.flags.trader or c.flags.dump or dfhack.items.getHolderUnit(it) then return end
+            end
+            local hb = dfhack.items.getHolderBuilding(it)
+            if hb and hb:getType() == df.building_type.Workshop then
+                local t = was[it.id]
+                seen[it.id] = t and t <= now and t or now
+                if now - seen[it.id] < BENCH_DAYS * 1200 then out.workshop = out.workshop + 1 end
+                return
+            end
+            local x, y, z = dfhack.items.getPosition(it)
+            local pos = type(x) == 'number' and xyz2pos(x, y, z) or x
+            local b = dfhack.buildings.findAtTile(pos)
+            if b and b:getType() == df.building_type.Stockpile
+                    and (not groups or groups[dfhack.maps.getWalkableGroup(pos)]) then
+                out.stockpile = out.stockpile + 1
+            end
+        end)
+    end
+    BENCH[kind] = seen
+    return out
+end
+
 local WORN_MODE
 local function worn_mode()
     if WORN_MODE == nil then
@@ -840,6 +881,10 @@ function clothing_census(units)
     -- (0.109) finished trousers and shirts nobody owns, by kind (the armour among them told apart by the brain)
     local legs, body = free_items_count('PANTS', true, groups), free_items_count('ARMOR', true, groups)
     out.free_clothes = {legs = legs and legs.kinds or nil, body = body and body.kinds or nil}
+    pcall(function()
+        out.wearable = {shoes = wearable_count('SHOES', groups), legs = wearable_count('PANTS', groups),
+                        body = wearable_count('ARMOR', groups)}
+    end)
     return out
 end
 

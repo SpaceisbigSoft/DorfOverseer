@@ -46,7 +46,7 @@ SURVIVAL_RULES = frozenset({
     # drink and food
     "drink", "drink_fruit", "food", "food_standing", "food_store", "food_store_level", "farms", "farm_crops",
     "surface_farm", "crops", "kitchen", "seed_reserve", "seed_brew", "fat_ban", "meal_drink", "containers", "farms_brew",
-    "farms_brew_now", "farms_containers", "farms_free_hands", "fishery", "butchery_labor", "butchery_shop", "slaughter",
+    "farms_brew_now", "farms_brew_kinds", "farms_kinds", "farms_field", "farms_containers", "farms_free_hands", "fishery", "butchery_labor", "butchery_shop", "slaughter",
     "hunting", "hunting_stop", "fruit_pickers", "fruit_zone", "fruit_resume", "gather", "pasture", "new_pasture",
     "firstyear_basics",
     # the wounded and the sick
@@ -54,7 +54,7 @@ SURVIVAL_RULES = frozenset({
     "staff", "care_clean", "care_diagnose", "care_feed", "infected_rest", "traction", "traction_parts", "traction_rest",
     "bed_rest", "soap", "soap_rush", "syndrome_clean", "syndrome_quarantine", "miasma_clear", "rescue_labor",
     # ways out, lives in danger
-    "stranded", "insane", "insane_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way", "webs",
+    "stranded", "insane", "insane_water", "patient_water", "cave_in_dig_out", "way_in", "way_out", "way_out_dig", "second_way", "webs",
     "remove_webs", "location_access", "gates_tree", "gates_fell_tree", "vault_open", "alarm_work", "alarm_work_in",
     # tantrums, moods, the jailed
     "stress_care", "stress_danger", "stress_release", "calm_burrow", "break_fights", "fight_watch", "staff_tantrum",

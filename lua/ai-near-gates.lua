@@ -30,7 +30,9 @@
 --                                  farther than radius from every surface way
 --                                  in; skip: why the burrow takes them not:
 --                                  soldier, patient...), far_total}
---   set(on, radius, dry_run, txt)  the `near_gates` action
+--   set(on, radius, dry_run, txt, drawer)  the `near_gates` action (drawer:
+--                                  (b, gates, radius) -> its tiles drawn, or nil
+--                                  and why; the leash's and the curfew's)
 --@module = true
 
 local U = reqscript('ai-util')
@@ -225,6 +227,20 @@ local function sig_of(gates, radius)
     return table.concat(parts, ';')
 end
 
+-- (0.109.1) Those in the burrow who are not on its list (given back by a cell,
+-- added by hand) let out: once its tiles are gone they would find no work. How many.
+local function strays_out(d, b, dry_run)
+    local ids, n = {}, 0
+    pcall(function() for _, id in ipairs(b.units) do table.insert(ids, id) end end)
+    for _, id in ipairs(ids) do
+        if not d.members[tostring(id)] then
+            local u = df.unit.find(id)
+            if u and (dry_run or pcall(dfhack.burrows.setAssignedUnit, b, u, false)) then n = n + 1 end
+        end
+    end
+    return n
+end
+
 local function let_out(d, b, dry_run)
     local n = 0
     for id in pairs(d.members) do
@@ -232,14 +248,33 @@ local function let_out(d, b, dry_run)
         if u and b and not dry_run then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
         n = n + 1
     end
+    return n + strays_out(d, b, dry_run)
+end
+
+-- (0.109.1) These out of the burrow and off its list (a cell's, a recall's now).
+function forget(units)
+    local d, b, n = load_state(), find_burrow(), 0
+    for _, u in ipairs(units or {}) do
+        local id = tostring(u.id)
+        if b then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
+        if d.members[id] then d.members[id], n = nil, n + 1 end
+    end
+    if n > 0 then U.site_put(STATE_KEY, d) end
     return n
 end
 
-function set(on, radius, dry_run, txt)
+-- How many it holds, on the list or not.
+function held()
+    local d, b, n = load_state(), find_burrow(), 0
+    for _ in pairs(d.members) do n = n + 1 end
+    return n + strays_out(d, b, true)
+end
+
+function set(on, radius, dry_run, txt, drawer)
     local d = load_state()
     local b = find_burrow()
     if not on then
-        if not d.on and next(d.members) == nil then
+        if not d.on and next(d.members) == nil and strays_out(d, b, true) == 0 then
             return {ok = false, rejected = true, nothing_to_do = true, error = 'the near-gates burrow is not in use'}
         end
         local n = let_out(d, b, dry_run)
@@ -261,7 +296,8 @@ function set(on, radius, dry_run, txt)
     if not (S and S.new_burrow and S.find_burrow) then
         return {ok = false, error = 'ai-society could not be loaded'}
     end
-    local sig = sig_of(gates, radius)
+    -- (0.109.1) which drawing it is belongs to it: a great danger draws the birds' one in anew
+    local sig = sig_of(gates, radius) .. (drawer and ';whole' or '')
     local drawn = false
     if dry_run then
         drawn = not b or d.sig ~= sig
@@ -269,7 +305,23 @@ function set(on, radius, dry_run, txt)
         local fresh = false
         if not b then b, fresh = S.new_burrow(BURROW_NAME), true end   -- (gone: drawn again)
         if fresh or d.sig ~= sig or not d.on then
-            d.tiles = draw(b, gates, radius)
+            local n, why
+            if drawer then
+                -- (0.109.1) one that can't be drawn holds nobody: those of an older drawing let out
+                pcall(dfhack.burrows.clearTiles, b)
+                local okd, a, c = pcall(drawer, b, gates, radius)
+                n, why = okd and a or nil, okd and c or not okd and tostring(a):sub(1, 160) or nil
+                if not n then
+                    let_out(d, b, false)
+                    pcall(dfhack.burrows.clearTiles, b)
+                    U.site_put(STATE_KEY, {on = false, members = {}})
+                    return {ok = false, error = why or 'the near-gates burrow could not be drawn'}
+                end
+            else
+                n = draw(b, gates, radius)
+            end
+            if fresh then d.members = {} end     -- (its members went with the burrow that is gone: taken in anew)
+            d.tiles = n
             d.sig, drawn = sig, true
             if (d.tiles or 0) == 0 then
                 return {ok = false, error = 'the near-gates burrow came out with no tiles'}
@@ -282,7 +334,11 @@ function set(on, radius, dry_run, txt)
     for _, u in ipairs(report_citizens(true)) do
         local id = tostring(u.id)
         live[id] = true
-        local v = verdict(u, d, bid)
+        local v, why = verdict(u, d, bid)
+        if v == 'skip' and why == 'in it already' then v = 'add' end      -- (0.109.1) in it and fit for it: onto the list
+        if v == 'keep' and not dry_run and not burrows_of(u, bid) then    -- (taken out behind the list's back)
+            pcall(dfhack.burrows.setAssignedUnit, b, u, true)
+        end
         if v == 'add' then
             if dry_run then
                 added = added + 1
@@ -305,6 +361,7 @@ function set(on, radius, dry_run, txt)
             gone = gone + 1
         end
     end
+    out_ = out_ + strays_out(d, b, dry_run)
     local n = 0
     for _ in pairs(d.members) do n = n + 1 end
     if not dry_run then

@@ -9,6 +9,13 @@
   "_pc_token_cap": "tokens a real day, all forts together; 0 = no cap for the reviews and stories, on purpose. The ruler (ruler_mode live) keeps a cap of its own of 250000 even then",
   "fresh_start_hours": 3,
   "fresh_start_max_wait_hours": 2,
+  "fresh_start_stagger_max_min": 60,
+  "fresh_start_early_on": true,
+  "restart_backup_on": true,
   "strategist_shadow": true,
-  "ruler_mode": "off"
+  "ruler_mode": "off",
+  "switches_off": [],
+  "_switches_off": "names of the AI's switches that are off in this fort, e.g. [\"wild_fliers_on\"]: any setting that ends in _on (brain/planner_config*.py, brain/features/). Read when the keeper's overseer starts",
+  "arrivals_leash_on": false,
+  "_arrivals_leash_on": "true = the work leash in this fort: civilians' work outside stays within 40 tiles of the gates once it is big or rich, or danger was about"
 }

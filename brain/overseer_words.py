@@ -55,7 +55,7 @@ CAMERA_QUIET = {"census", "join_levels", "dismiss_alerts", "sand_zone", "report_
                 # (0.105.40) world cleanup: nothing to look at
                 "cleanup_items", "cleanup_units", "cleanup_spatter", "cleanup_dead_units",
                 "insane_guard",   # (0.105.40b) doors locked and opened: nothing to look at
-                "insane_water",   # (item7) two numbers set: nothing to look at
+                "insane_water", "patient_water",   # (item7) two numbers set: nothing to look at
                 "add_haulers", "relieve_haulers",
                 "paint_traffic",   # (0.105.41) traffic designations: nothing to look at
                 "clean_contaminants", "quarantine_syndromes", "clear_miasma"}   # (0.105.41, item 11) nothing to look at   # (0.105.40b fix) a work detail changed: nothing to look at

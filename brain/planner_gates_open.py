@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from digest import _d
 
-__all__ = ["with_spot", "cure_failed", "up_tree", "tree_notes"]
+__all__ = ["with_spot", "cure_failed", "up_tree", "off_ground", "tree_notes"]
 
 
 def _on(cfg: dict) -> bool:
@@ -38,6 +38,13 @@ def cure_failed(pc: dict, cfg: dict) -> bool:
 def up_tree(r: dict, cfg: dict) -> bool:
     return (_on(cfg) and _d(cfg).get("gates_tree_on", True) is not False
             and _d(_d(r).get("perch")).get("kind") == "tree")
+
+
+def off_ground(r: dict, cfg: dict) -> bool:
+    """(0.109.1) On no walkable ground (walk group 0: in the air, a tree, deep water):
+    the game refuses every stair there ("nobody can stand at ..."), 100 times in one
+    night over four forts."""
+    return _on(cfg) and _d(r).get("group") == 0
 
 
 def tree_notes(rows: list, notes: list, cfg: dict, where, days) -> list:

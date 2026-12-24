@@ -183,7 +183,11 @@ def outdoor_danger(s: dict, memory, traits: dict, cfg: dict) -> str:
     if s.get("civ_alert") is True or ("civ_alert" in errors and getattr(memory, "ai_alert_raised", False)):
         return "the alarm is up"
     try:
-        n = len(reachable_threats(s, traits, cfg))
+        from planner_alarm_held import far_work, shut_out      # (0.109.1)
+        ids = reachable_threats(s, traits, cfg)
+        n = 0 if far_work(s, memory, cfg, ids) else len(ids)
+        if not n and cfg.get("alarm_held_on", True) and shut_out(s, memory):
+            return "the gates are shut on the enemies outside"
     except Exception:  # noqa: BLE001  (unknown: kept in)
         return "the threats couldn't be judged this cycle"
     return f"{n} threat(s) can reach the dwarves" if n else ""

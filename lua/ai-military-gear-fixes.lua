@@ -8,7 +8,7 @@
 -- and a name swapped there reaches this file.
 
 if not GEAR_PART_LOCALS then qerror('ai-military-gear-fixes is a part of ai-military-gear; run ai-military-gear') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-fixes'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-gear-fixes'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, M, fort_squads, free_gear, vec_remove, vec_add, claim_map, item_stage = GEAR_PART_LOCALS.U, GEAR_PART_LOCALS.M, GEAR_PART_LOCALS.fort_squads, GEAR_PART_LOCALS.free_gear, GEAR_PART_LOCALS.vec_remove, GEAR_PART_LOCALS.vec_add, GEAR_PART_LOCALS.claim_map, GEAR_PART_LOCALS.item_stage   -- (r8) handed on by the files before
 
@@ -145,6 +145,123 @@ function release_axe(dry_run, cuts, from)
     return {ok = true, item = best.id, squad_id = best.sid, was_held = best.held}
 end
 
+-- This weapon alone on that entry of a place; what the entry had is free again. Returns the list it came from.
+local function put_on_place(eq, pos, spec, id)
+    for i = #spec.assigned - 1, 0, -1 do
+        local old = spec.assigned[i]
+        spec.assigned:erase(i)
+        vec_remove(pos.equipment.assigned_items, old)
+        vec_remove(eq.items_assigned.WEAPON, old)
+        vec_add(eq.items_unassigned.WEAPON, old)
+        AW_LEDGER[old] = nil
+    end
+    spec.assigned:insert('#', id)
+    vec_add(pos.equipment.assigned_items, id)
+    vec_remove(eq.items_unassigned.WEAPON, id)
+    local okw, work = pcall(function() return vec_remove(eq.work_weapons, id) end)
+    vec_add(eq.items_assigned.WEAPON, id)
+    return okw and work and 'work' or 'free'
+end
+
+-- (0.109.1, ai-berserk) One just drafted keeps the axe or pick on him: put on his place's weapon entry
+-- as assign_weapons puts one, so that DF does not have him lay it down and fetch the squad's (the bench,
+-- 24 Dec: two drafted with an axe and a pick, none armed 500 ticks after). Not seen in a game yet: that
+-- DF leaves a pick given so in his hands. Returns true, the item's id and the list it came from ('work': the
+-- miners' and woodcutters', else 'free'), for return_weapon.
+function keep_weapon(u)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(u.military.squad_id)
+    local pos = sq and sq.positions[u.military.squad_position]
+    if not pos then return false, 'no place' end
+    local held
+    for _, inv in ipairs(u.inventory) do
+        local how = inv_mode_name(inv.mode)
+        if inv.item:getType() == df.item_type.WEAPON and (how == 'Weapon' or how == 'Strapped') then
+            local def = weapon_def(inv.item)
+            if not tostring(def and def.id):find('_TRAINING', 1, true) then held = held or inv.item end
+        end
+    end
+    if not held then return false, 'no weapon' end
+    local spec
+    for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+        if sp.item_type == df.item_type.WEAPON and (sp.item_subtype == -1 or sp.item_subtype == held:getSubtype()) then spec = spec or sp end
+    end
+    if not spec then return false, 'no entry for it' end
+    if #spec.assigned == 1 and spec.assigned[0] == held.id then return true end
+    return true, held.id, put_on_place(eq, pos, spec, held.id)
+end
+
+-- (0.109.1) DF's own look for better weapons (equip_infost NEED_UPGRADE_CHECK_WEAPON). addToSquad asks for one
+-- each time, and it may give one just drafted another weapon than the pick he holds. weapon_check(sid): is it
+-- asked for already (the fort's, the squad's)? weapon_check(sid, was): as it was before.
+function weapon_check(squad_id, was)
+    local eq, sq = equipment_lists(), df.squad.find(squad_id)
+    if not eq or not sq then return nil end
+    if not was then return {fort = eq.update.weapon, squad = sq.ammo.update.weapon} end
+    eq.update.weapon, sq.ammo.update.weapon = was.fort, was.squad
+    return true
+end
+
+-- (0.109.1) Is the weapon kept for him (keep_weapon) still his? The bench of 24 Dec 16:0x: five of six drafted
+-- with a pick had empty hands within 100 ticks of the kill order, two of them at the weapon store. Taken off
+-- his place it is put on again, and DF told to make his list anew. Returns 'hand', 'down' (his, not in his
+-- hands), 'swapped' (he holds another instead), 'taken' (another's now) or 'gone'; and true if put on again.
+function hold_weapon(u, id)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(u.military.squad_id)
+    local pos = sq and sq.positions[u.military.squad_position]
+    local it = df.item.find(id)
+    if not pos or not it then return 'gone' end
+    local holder = dfhack.items.getHolderUnit(it)
+    local mine = holder ~= nil and holder.id == u.id
+    if holder and not mine then return 'taken' end
+    local spec
+    for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+        for _, a in ipairs(sp.assigned) do if a == id then return mine and 'hand' or 'down' end end
+        if sp.item_type == df.item_type.WEAPON and (sp.item_subtype == -1 or sp.item_subtype == it:getSubtype()) then spec = spec or sp end
+    end
+    if not mine then
+        for _, inv in ipairs(u.inventory) do
+            local how = inv_mode_name(inv.mode)
+            if inv.item:getType() == df.item_type.WEAPON and (how == 'Weapon' or how == 'Strapped') then return 'swapped' end
+        end
+    end
+    local other = false
+    for _, q in ipairs(fort_squads()) do
+        for _, o in ipairs(q.positions) do
+            if o ~= pos then for _, sp in ipairs(o.equipment.uniform[df.uniform_category.weapon]) do
+                for _, a in ipairs(sp.assigned) do other = other or a == id end
+            end end
+        end
+    end
+    if not spec or other or it.flags.in_job then return 'taken' end
+    put_on_place(eq, pos, spec, id)
+    pcall(function() u.uniform.pickup_flags.update = true end)
+    return mine and 'hand' or 'down', true
+end
+
+-- (0.109.1) ...and when he has gone home (or died): off the squad's place, back on the list it came from. Left
+-- there, a fort's one pick stayed the empty place's, and no miner might take it. One no place of that squad
+-- claims any more was given elsewhere since: left alone.
+function return_weapon(squad_id, id, from)
+    local eq = equipment_lists()
+    local sq = eq and df.squad.find(squad_id)
+    local found = false
+    for _, pos in ipairs(sq and sq.positions or {}) do
+        for _, sp in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
+            if vec_remove(sp.assigned, id) then
+                found = true
+                vec_remove(pos.equipment.assigned_items, id)
+            end
+        end
+    end
+    if not found then return false end
+    vec_remove(eq.items_assigned.WEAPON, id)
+    AW_LEDGER[id] = nil
+    if df.item.find(id) then vec_add(from == 'work' and eq.work_weapons or eq.items_unassigned.WEAPON, id) end
+    return true
+end
+
 local function loosen_material(dry_run)
     local fort = U.fort_entity()
     local eq = equipment_lists()
@@ -210,7 +327,7 @@ function unforbid_spares(dry_run, limit)
     if not fort or not eq then return {n = 0, melt = 0, danger = 0} end
     local entry, place = claim_map()
     local ctx = {entry = entry, place = place, work = id_set(eq.work_weapons), una = id_set(eq.items_unassigned.WEAPON)}
-    local spots = danger_spots()
+    local spots, far = danger_spots(), far_test(true)
     local taken, out = {}, {n = 0, melt = 0, danger = 0, items = {}}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
@@ -241,7 +358,7 @@ function unforbid_spares(dry_run, limit)
                                     local x, y, z = dfhack.items.getPosition(it)
                                     if f.melt then
                                         melt_seen = true
-                                    elseif x and near_danger(spots, x, y, z) then
+                                    elseif x and (near_danger(spots, x, y, z) or far(x, y, z)) then
                                         danger_seen = true
                                     elseif x then
                                         local okw, walk = pcall(dfhack.maps.canWalkBetween, upos, xyz2pos(x, y, z))

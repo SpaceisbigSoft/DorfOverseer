@@ -707,62 +707,185 @@ local function miner_fit(u)
     return ok and yes == true
 end
 
+-- (0.109.1) The mark ends only what "everybody does": a miner who is also one of the planters', haulers' or
+-- fishers' selected kept all that (night of 24 Dec, forts A, C, F: the kept at PlantSeeds, HarvestPlants and
+-- StoreItemInBarrel, levels at 0 tiles for 36-130 days). So his other labours are off as well, the sick aside.
+-- Off again at each look (another rule may have worked them out anew); given back from the work details.
+MINER_KEEPS = {MINE = true, DIAGNOSE = true, SURGERY = true, BONE_SETTING = true, SUTURING = true, DRESSING_WOUNDS = true,
+               FEED_WATER_CIVILIANS = true, RECOVER_WOUNDED = true}
+local function mine_only(u)
+    if not dfhack.units.setAutomaticProfessions then return end      -- (nothing would give them back)
+    pcall(function()
+        local off = {}
+        for l, has in ipairs(u.status.labors) do
+            local name = type(l) == 'string' and l or df.unit_labor[l]
+            if has and name and not MINER_KEEPS[name] then table.insert(off, l) end
+        end
+        for _, l in ipairs(off) do u.status.labors[l] = false end
+    end)
+end
+
 -- (0.109) the mark alone changes nothing: DF works the labours out anew only when told to (as ai-feat-homes, autolabor)
 local function assigned_only(u, on)
     u.flags4.only_do_assigned_jobs = on
     if dfhack.units.setAutomaticProfessions then pcall(dfhack.units.setAutomaticProfessions, u) end
+    if on then mine_only(u) end
+end
+
+-- (0.109.1) Labours the fort lives by: their last holder outside the squads is never kept to digging.
+VITAL_LABORS = {'BREWER', 'PLANT', 'COOK'}
+MINER_KEEP_TICKS, MINER_REST_TICKS = 14 * 1200, 14 * 1200     -- one is kept so long at most, then has as long a rest from it
+
+local function holds(u, name)
+    local ok, on = pcall(function() return df.unit_labor[name] ~= nil and u.status.labors[df.unit_labor[name]] == true end)
+    return ok and on
+end
+
+-- does anyone else, able to work and in no squad, hold it?
+local function others_hold(u, name, all)
+    for _, o in ipairs(all) do
+        if o.id ~= u.id and holds(o, name) then
+            local ok, can = pcall(function()
+                return o.mood == -1 and o.military.squad_id == -1 and dfhack.units.isAdult(o) and not o.flags1.caged
+                    and not o.flags1.chained and not (o.health and o.health.flags.needs_healthcare)
+            end)
+            if ok and can then return true end
+        end
+    end
+    return false
+end
+
+-- the vital labours among `names` (nil: those he holds), and whether each has another holder
+local function vital(u, names, all)
+    local had, spare = {}, true
+    for _, name in ipairs(names or VITAL_LABORS) do
+        if names or holds(u, name) then
+            table.insert(had, name)
+            if not others_hold(u, name, all) then spare = false end
+        end
+    end
+    return had, spare
+end
+
+-- only his digging (and the sick): one marked by somebody else who has other work besides digs no more than before
+local function digs_only(u)
+    local ok, yes = pcall(function()
+        for l, has in ipairs(u.status.labors) do
+            local name = type(l) == 'string' and l or df.unit_labor[l]
+            if has and name and not MINER_KEEPS[name] then return false end
+        end
+        return true
+    end)
+    return ok and yes
+end
+
+-- (0.109.1) the labours he holds that no work detail carries: given to him alone (ai-labor assign), and lost when
+-- DF works his labours out anew
+local function own_labors(u)
+    local out = {}
+    pcall(function()
+        local list, on = df.global.plotinfo.labor_info.work_details, {}
+        for l, has in ipairs(u.status.labors) do if has then table.insert(on, l) end end
+        for _, l in ipairs(on) do
+            local name, carried = type(l) == 'string' and l or df.unit_labor[l], false
+            for _, d in ipairs(list) do if d.allowed_labors[l] then carried = true end end
+            if name and not carried then table.insert(out, name) end
+        end
+    end)
+    return out
+end
+
+local function let_go(u, own)
+    assigned_only(u, false)
+    for _, name in ipairs(own or {}) do pcall(function() u.status.labors[df.unit_labor[name]] = true end) end
 end
 
 -- (0.109 x3) want, till: the same for a level that stands still (act_prioritize_dig): `want` miners
 -- until tick `till`. The same bench, 45 days: a tavern at 1, a hospital, a barracks, every tile in
 -- reach, 4 miners with 4 picks, and no tile dug but in the 10 days the alarm stopped the other
 -- work (17 vaults then). Returns how many are kept to digging now.
+-- (0.109.1) the record: {ids, till, at = {id = since}, had = {id = {his vital labours}}, own = {id = {own_labors}}, rest = {id = not again before},
+-- hold = nobody before (miners_free)}
 function miners_on(want, till)
     local Ut = reqscript('ai-util')
-    local rec = Ut.site_get(MINERS_KEY, {})
-    local ids, n, have = rec.ids or {}, 0, {}
+    local rec, now = Ut.site_get(MINERS_KEY, {}), VAULT_DO.tick()
+    local n, have, all = 0, {}, Ut.citizens(false, true)
     want = want or MINERS_N
-    if till then
-        till = math.max(till, tonumber(rec.till) or 0)
-        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return 0 end
-    else till = rec.till end
-    -- (0.109 clash) one drafted, hurt, cursed or no miner any more is let go here: marked, he does no other work
+    rec.ids, rec.at, rec.had, rec.rest, rec.own = rec.ids or {}, rec.at or {}, rec.had or {}, rec.rest or {}, rec.own or {}
+    local held = tonumber(rec.hold) and now < rec.hold and rec.hold - now <= MINER_REST_TICKS
+    if not held then rec.hold = nil end
+    for k, t in pairs(rec.rest) do if now >= t or t - now > MINER_REST_TICKS then rec.rest[k] = nil end end
+    if till then rec.till = math.max(till, tonumber(rec.till) or 0) end
+    -- (0.109 clash) one drafted, hurt, cursed or no miner any more is let go here: marked, he does no other work.
+    -- (0.109.1) and one kept his time, or now the last who could brew, plant or cook
     local keep, gone = {}, {}
-    for _, id in ipairs(ids) do
-        local u = df.unit.find(id)
-        if u and miner_fit(u) then
+    for _, id in ipairs(rec.ids) do
+        local u, k = df.unit.find(id), tostring(id)
+        rec.at[k] = tonumber(rec.at[k]) or now
+        local over = now - rec.at[k] >= MINER_KEEP_TICKS
+        if u and miner_fit(u) and not over and not held and select(2, vital(u, rec.had[k] or {}, all)) then
             have[id] = true
             table.insert(keep, id)
             if u.flags4.only_do_assigned_jobs then n = n + 1 end
-        elseif u then table.insert(gone, u) end
+        else
+            if u then table.insert(gone, {u = u, own = rec.own[k]}) end
+            if over then rec.rest[k] = now + MINER_REST_TICKS end
+            rec.at[k], rec.had[k], rec.own[k] = nil, nil, nil
+        end
     end
-    if #keep < #ids then
-        for _, u in ipairs(gone) do assigned_only(u, false) end
-        ids = keep
-        if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end
+    local changed = #keep < #rec.ids
+    rec.ids = keep
+    if (till or changed) and Ut.site_put(MINERS_KEY, rec) ~= true then return changed and n or 0 end
+    for _, g in ipairs(gone) do let_go(g.u, g.own) end
+    for _, u in ipairs(all) do
+        if have[u.id] and u.flags4.only_do_assigned_jobs then mine_only(u) end
     end
-    for _, u in ipairs(Ut.citizens(false, true)) do
+    if held then return n end
+    for _, u in ipairs(all) do
         if n >= want then break end
+        local k = tostring(u.id)
         if miner_fit(u) then
             if u.flags4.only_do_assigned_jobs then
-                if not have[u.id] then n = n + 1 end                -- (somebody's own mark: he digs already, not ours to lift)
-            else
-                if not have[u.id] then table.insert(ids, u.id) end
-                if Ut.site_put(MINERS_KEY, {ids = ids, till = till}) ~= true then return n end    -- (no record, no mark)
-                assigned_only(u, true)
-                have[u.id], n = true, n + 1
+                -- (somebody's own mark: he digs already, not ours to lift; 0.109.1: not one on lighter days with work of his own)
+                if not have[u.id] and digs_only(u) then n = n + 1 end
+            elseif have[u.id] or not rec.rest[k] then
+                local had, spare = vital(u, have[u.id] and rec.had[k] or nil, all)
+                if spare then
+                    if not have[u.id] then table.insert(rec.ids, u.id); rec.at[k], rec.own[k] = now, own_labors(u) end
+                    rec.had[k] = had
+                    if Ut.site_put(MINERS_KEY, rec) ~= true then return n end    -- (no record, no mark)
+                    assigned_only(u, true)
+                    have[u.id], n = true, n + 1
+                end
             end
         end
     end
     return n
 end
 
+local function let_all_go(rec, hold)
+    local Ut = reqscript('ai-util')
+    for _, id in ipairs(rec.ids or {}) do
+        local u = df.unit.find(id)
+        if u then let_go(u, (rec.own or {})[tostring(id)]) end
+    end
+    Ut.site_put(MINERS_KEY, {ids = {}, rest = rec.rest, hold = hold or rec.hold})
+end
+
+-- (0.109.1) Drink or meals are short: every hand back to its own work, and nobody kept for HOLD ticks (asked again
+-- while they are). How many were let go.
+MINERS_HOLD = 3 * 1200
+function miners_free(dry_run)
+    local rec = reqscript('ai-util').site_get(MINERS_KEY, {})
+    local n = #(rec.ids or {})
+    if not dry_run and n > 0 then let_all_go(rec, VAULT_DO.tick() + MINERS_HOLD) end
+    return n
+end
+
 -- all: whatever a level still wants (the AI halted)
 function miners_back(all)
-    local Ut = reqscript('ai-util')
-    local rec = Ut.site_get(MINERS_KEY, {})
-    local ids = rec.ids or {}
-    if #ids == 0 then return end
+    local rec = reqscript('ai-util').site_get(MINERS_KEY, {})
+    if #(rec.ids or {}) == 0 then return end
     if not all and tonumber(rec.till) and VAULT_DO.tick() < rec.till then
         local ok, open = pcall(function()
             for _, p in ipairs(reqscript('ai-builder').load_projects().list) do
@@ -772,11 +895,7 @@ function miners_back(all)
         end)
         if not ok or open then miners_on(0) return end          -- (a level still being dug, or it can't be told: till then; those no miners any more go now)
     end
-    for _, id in ipairs(ids) do
-        local u = df.unit.find(id)
-        if u then assigned_only(u, false) end
-    end
-    Ut.site_put(MINERS_KEY, {ids = {}})
+    let_all_go(rec)
 end
 
 -- (0.109) The dig and wall jobs on these tiles ({'x,y,z' = n}) set to "do now" (DF's DO_ME_NOW, as
@@ -948,7 +1067,8 @@ function mad_own()
     local out, B = {}, df.mood_type.Berserk
     for _, u in ipairs(df.global.world.units.active) do
         if u.mood == B and not dfhack.units.isDead(u) and u.civ_id == df.global.plotinfo.civ_id
-                and (dfhack.units.isOwnGroup(u) or dfhack.units.isCitizen(u, true)) then table.insert(out, u) end
+                and (dfhack.units.isOwnGroup(u) or dfhack.units.isCitizen(u, true)
+                     or reqscript('ai-berserk').was_own(u)) then table.insert(out, u) end
     end
     return out
 end

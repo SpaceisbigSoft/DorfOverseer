@@ -19,6 +19,8 @@ a marked copy of a save and writes a verdict.
         minutes: it is told as skipped, and a shorter one after it may still fit
     python brain\scenario_bench.py firsts --slot-dir ... --game-dir ... --save "autosave 3" --out-dir ...
         the built features never seen working in a game (brain/scenario_firsts.py; not in `all`)
+    python brain\scenario_bench.py batch --scenarios own_order do_now irritation birds leash --slot-dir ... --game-dir ... --save (a grown fort's) --out-dir ...
+        five open questions, three of them without the overseer (brain/scenario_orders.py; not in `all`)
     python brain\scenario_bench.py compare "D:\old\1-grow.json" "D:\new\1-grow.json" [--out "D:\results\compare.json"]
         two results' numbers side by side (two versions on the same save)
         with ruler_off.json and ruler_scripted.json (or ruler_live.json): the pair, and what was lost with the ruler
@@ -75,6 +77,7 @@ THIS = Path(__file__).resolve()
 sys.path.insert(0, str(HERE))
 
 import scenario_firsts  # noqa: E402
+import scenario_orders  # noqa: E402
 import scenario_rules  # noqa: E402
 import scenario_ruler  # noqa: E402
 import scenario_slot  # noqa: E402
@@ -85,6 +88,7 @@ from scenario_defs import DAY, SCENARIOS, Track, abs_tick, as_list, judge  # noq
 
 POLL_S = 3.0
 UP_S = 300                 # the game at its title screen within this
+OURS_AGAIN_S = 5      # between two looks at whose game answers, while that can't be told
 LOAD_S = 900               # the copy loaded within this
 FIRST_CYCLE_S = 600        # the overseer's first cycle within this
 STAND_S = 420              # the date not moving this long (the overseer clears popups itself): no evidence
@@ -315,7 +319,12 @@ class Slot:
         """The game that answers is the very process this run started, or Void."""
         if self.proc is None or self.proc.poll() is not None:
             raise Void("the game this run started has ended: whatever runs now is not this run's, and is left alone")
-        pids, at_port = self.pids(), self.listener()
+        for look in range(6):
+            # (0.109.1) "can't tell" (None) is no answer yet: another slot's game that starts or closes can't be read for a moment
+            pids, at_port = self.pids(), self.listener()
+            if pids is not None and at_port is not None or look == 5 or self.proc.poll() is not None:
+                break
+            time.sleep(OURS_AGAIN_S)
         if pids != [self.proc.pid] or at_port != self.proc.pid:
             raise Void(f"the game answering (process {at_port}; running: {pids}) is not the one this run started "
                        f"({self.proc.pid}): nothing is loaded or staged in it")
@@ -428,7 +437,12 @@ class Slot:
     def first_bundle(self) -> dict:
         return scenario_firsts.bundle(self.rundir, SCENARIOS[self.scenario]["rule"]["feature"], self.journal())
 
+    solo = False                                 # (0.109.1) this run has no overseer: nothing to be alive
+
     def start_ai(self) -> None:
+        self.solo = SCENARIOS[self.scenario].get("solo") is True
+        if self.solo:
+            return
         self.ruler_settings()
         scenario_firsts.write_settings(self.rundir, self.scenario)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
@@ -440,9 +454,10 @@ class Slot:
                                        creationflags=flags, start_new_session=os.name != "nt")
 
     def ai_alive(self) -> bool:
-        return self.keeper is not None and self.keeper.poll() is None
+        return self.solo or self.keeper is not None and self.keeper.poll() is None
 
     def stop_ai(self) -> None:
+        self.solo = False
         if self.keeper is None:
             return
         if self.ai_alive():
@@ -466,6 +481,12 @@ class Slot:
             with f.open("rb") as h:
                 n += sum(1 for _ in h)
         return n
+
+    def cycle_ticks(self) -> list[int]:
+        """(0.109.1) The game's date at each full cycle of the overseer."""
+        from perf import read_rows
+        return [r["tick"] for f in self.rundir.glob("forts/*/perf.jsonl") for r in read_rows(f)
+                if isinstance(r, dict) and type(r.get("tick")) is int]
 
     def errors(self) -> int | None:
         """Tracebacks in the run's overseer-errors.log (none: no such file)."""
@@ -570,7 +591,7 @@ class Play:
         start = self.clock()
         while True:
             f = self.facts()
-            if f and self.slot.cycles() > 0:
+            if f and (self.sc.get("solo") or self.slot.cycles() > 0):
                 return f
             if self.clock() - start > FIRST_CYCLE_S:
                 raise Void(f"the overseer made no cycle in {FIRST_CYCLE_S} s")
@@ -645,7 +666,7 @@ class Play:
             r, why, again = self.place(op, self.args)
             if r is not None:
                 return r, f
-            if not again or (abs_tick(f) - start) / DAY > STAGE_TRIES_DAYS:
+            if not again or (abs_tick(f) - start) / DAY > self.sc.get("tries_days", STAGE_TRIES_DAYS):
                 raise Void(f"the danger was not placed: {why}")
             self.log(f"Not staged yet: {why}")
             self.sleep(5)                        # (about half a game day)
@@ -662,6 +683,8 @@ class Play:
             out["ruler"] = self.slot.ruler()
         if kind in scenario_firsts.KINDS:
             out["first"] = self.slot.first()
+        if kind == "birds":
+            out["cycle_ticks"] = self.slot.cycle_ticks()
         return out
 
     def verdict(self):
@@ -789,6 +812,7 @@ class Play:
                     out["first"] = {"feature": self.sc["rule"]["feature"], "bundle": s.first_bundle()}
                 except Exception as e:  # noqa: BLE001
                     out.setdefault("trouble", []).append(f"the evidence bundle: {type(e).__name__}: {e}")
+            scenario_orders.tell(out, tr)
             if self.after:
                 out["deaths_after"] = self.after
             if tr.more.hunt:
@@ -1006,7 +1030,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
     if names:
         if names == ["all"]:
             names = [n for n in SCENARIOS if (not scenario_ruler.spends(n) or getattr(a, "spend_tokens", False))
-                     and not scenario_firsts.grouped(n)]                 # (they need saves of their own: `firsts`)
+                     and not scenario_firsts.grouped(n) and not scenario_orders.grouped(n)]      # (they need saves of their own)
         bad = [n for n in names if n not in SCENARIOS]
         if bad:
             say(f"no scenario {', '.join(bad)}; there are: {', '.join(SCENARIOS)}, or all")
@@ -1014,7 +1038,7 @@ def cmd_batch(a, popen=None, sleep=time.sleep) -> int:
             say("--scenarios needs --slot-dir, --game-dir and --save (and neither --scenario nor --slots)")
         elif getattr(a, "minutes", None) is not None and not a.minutes > 0:
             say("--minutes needs a number over 0")
-        elif a.args and len(names) > 1:
+        elif a.args and len(set(names)) > 1:
             say("--args goes with one scenario only: they are not the same for each")
         elif no_tokens(names, a):
             pass

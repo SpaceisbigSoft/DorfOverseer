@@ -105,6 +105,8 @@ SIEGE_CONFIG = {
     "siege_ammo_cooldown_ticks": 7 * TICKS_PER_DAY,
     "siege_operator_cooldown_ticks": 14 * TICKS_PER_DAY,
     "fortify_post_cooldown_ticks": 3 * TICKS_PER_DAY,
+    "fortify_tries": 3,                 # (0.109.1) so many asks with nothing changed (0: no end)...
+    "fortify_rest_days": 84,            # ...and that entrance rests this long (planner_fortify)
     "archer_post_cooldown_ticks": 300,
     "caravan_guard_cooldown_ticks": 100,
     "wild_hunt_cooldown_ticks": 300,
@@ -116,7 +118,8 @@ SIEGE_CONFIG = {
     "invite_siege_cooldown_ticks": TICKS_PER_DAY,     # (R29 W2) the test switch's action, a day apart at most
     "invite_beast_cooldown_ticks": TICKS_PER_DAY,     # (0.105.142) the beast test switch's action, a day apart at most
 }
-for _k, _v in SIEGE_CONFIG.items():
+from planner_birds import CONFIG as _BIRDS  # noqa: E402  (0.109.1)
+for _k, _v in {**SIEGE_CONFIG, **_BIRDS}.items():
     PLANNER_CONFIG.setdefault(_k, _v)
 for _r, _shop in (("ballista_parts", "Siege"), ("catapult_parts", "Siege"), ("ballista_arrows", "Siege"),
                   ("ballista_arrowheads", "MetalsmithsForge")):
@@ -321,6 +324,8 @@ def _fortify_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
                    and int(_d(s.get("dwarves")).get("total") or 0) >= _c(cfg, "siege_min_citizens"))
     if not (for_posts or for_engines) or reachable_threats(s, _traits(s), cfg) or _besieged(s):
         return
+    from planner_core import abs_tick
+    from planner_fortify import resting
     need = _c(cfg, "archer_post_fortifications")
     for e in ents:
         have = int(e.get("fortifications") or 0)
@@ -329,6 +334,10 @@ def _fortify_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         step = ("carve" if int(e.get("carve") or 0) else "smooth" if int(e.get("smooth") or 0)
                 else "dig" if int(e.get("dig") or 0) and not have else None)
         if step is None:
+            continue
+        if resting(e, step, memory, cfg, abs_tick(s)):      # (0.109.1) three asks and nothing changed: the next one
+            notes.append(f"the entrance at x{e.get('x')} y{e.get('y')}: its wall asked for again and again and "
+                         f"nobody works it ({step}): left for a season")
             continue
         words = {"carve": "fortifications carved into the smoothed wall",
                  "smooth": "the thin wall smoothed (fortifications are carved into smooth rock)",
@@ -428,6 +437,11 @@ def _shoots(q: dict) -> bool:
 
 
 def _free_squad(s: dict, cfg: dict, proposals: list, big: bool = False, shooters: bool = False, rows=None):
+    free = _free_squads(s, cfg, proposals, big, shooters, rows)
+    return free[0] if free else None
+
+
+def _free_squads(s: dict, cfg: dict, proposals: list, big: bool = False, shooters: bool = False, rows=None) -> list:
     ordered = {p.action.get("squad_id") for p in proposals if p.action.get("type") in ("squad_orders", "archer_post",
                                                                                       "guard_gate")}
     for p in proposals:
@@ -450,7 +464,7 @@ def _free_squad(s: dict, cfg: dict, proposals: list, big: bool = False, shooters
                 and _d(q.get("power"))["power"] >= _c(cfg, "wild_big_power")]
     if shooters:
         free = [q for q in free if _shoots(q)]
-    return free[0] if free else None
+    return free
 
 
 def _held(s: dict, cfg: dict, what: str, notes: list) -> bool:
@@ -522,6 +536,7 @@ def _wild_threat_rows(s: dict, cfg: dict, have: set) -> list:
 def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list:
     if not _on(s, "wildlife_hunts"):
         return []
+    import planner_birds
     f = field_of(s)
     near, reach_lim = _c(cfg, "wild_near_tiles"), _c(cfg, "wild_reach_tiles")
     rows = [r for r in _l(f.get("wild")) if isinstance(r, dict) and isinstance(r.get("id"), int)
@@ -535,6 +550,7 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
              and _num(r.get("distance_outside")) and r["distance_outside"] <= near]
     if isinstance(s.get("others_on_map"), dict):
         rows += _wild_threat_rows(s, cfg, {r["id"] for r in rows})
+        rows += planner_birds.alarming(s, cfg, {r["id"] for r in rows})
     if not rows:
         return []
     policy = player_rules(s)["attack_policy"]
@@ -549,17 +565,37 @@ def _wild_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> list
     from planner_core import wild_pack
     wp = wild_pack(s, cfg)
     pack = set(wp["ids"]) if wp["danger"] else set()
+    # (0.109.1) the birds are planner_birds' whatever the pack or the alarm for them: its own bar, its posts
+    birds = [r for r in ok if planner_birds.on(cfg) and planner_birds.is_bird(r, cfg)]
     if pack and not wp["fight"] and pack & {r["id"] for r in ok}:
-        notes.append(f"{wp['danger']}: no squad is sent at them")
-        return []
+        if len(birds) < len(ok):
+            notes.append(f"{wp['danger']}: no squad is sent at them")
+        if not birds:
+            return []
+        ok = birds
     if s.get("civ_alert") and not (pack and pack & {r["id"] for r in ok}):
-        return []                       # the alarm is up for something else: the squads have that
+        if not birds or planner_birds.worse(s, memory, cfg):
+            return []                   # the alarm is up for something else: the squads have that
+        ok = birds
     if _held(s, cfg, f"{names} near the dwarves outside", notes):
         return []
     done = _targeted(s, proposals)
     new = [r for r in ok if r["id"] not in done]
     if not new:
         return [r["id"] for r in ok]
+    # (0.109.1) the birds: strong crossbows, else a veteran melee squad where they strike (planner_birds)
+    if planner_birds.on(cfg):
+        birds = [r for r in new if planner_birds.is_bird(r, cfg)]
+        if birds:
+            taken = planner_birds.resting(s, memory)        # veterans take turns
+            taken |= {i for p in proposals if p.action.get("type") in ("squad_station", "hunt_send")
+                     for i in [p.action.get("squad_id"), *_l(p.action.get("squad_ids"))]}
+            planner_birds.send(s, memory, cfg, proposals, notes, birds,
+                               [q for q in _free_squads(s, cfg, proposals, rows=birds) if q["id"] not in taken])
+            new = [r for r in new if r not in birds]
+            names = ", ".join(str(r.get("name") or "?") for r in new[:3])
+            if not new:
+                return [r["id"] for r in ok]
     big = any(_num(r.get("size")) and r["size"] >= _c(cfg, "wild_big_size") for r in new)
     # (0.105.48, K1) never melee at a flier: crossbows with bolts, or nothing
     fliers = all(r.get("flier") for r in new)

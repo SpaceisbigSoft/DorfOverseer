@@ -638,13 +638,13 @@ def _():
     assert r.ok and r.answer == "continue" and r.via == "word" and len(G.clicks) >= 1, dict(r)
 
 
-@test("overseer (0.105.49): an answer the bridge raises on (ok false) counts as a dead press: no more presses, left after the give-up time")
+@test("overseer (0.105.49): an answer the bridge raises on (ok false) counts as a dead press: no more presses (0.109.1: after one more try, test_1091_speed), left after the give-up time")
 def _():
     src = py_family_src("overseer")
-    i = src.index('bridge.act({"type": "answer_meeting"})')
-    block = src[i:i + 2200]
+    i = src.index('bridge.act(liaison_action())')
+    block = src[i:i + 2800]
     j = block.index("except BridgeError as e:")
-    assert "answer_dead = answer_cant = held_since" in block[j:j + 600]
+    assert "answer_dead = answer_cant = held_since" in block[j:j + 900]
 
 
 # --- the overseer's rule (brain/planner_meetings.py) ----------------------------------------

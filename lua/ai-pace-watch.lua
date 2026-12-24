@@ -24,6 +24,7 @@ function counts()
             pcall(function()
                 if u.flags1.inactive or un.isDead(u) then return end
                 local own = un.isCitizen(u, true)
+                    or field(u, function(x) return x.mood == df.mood_type.Berserk and reqscript('ai-berserk').was_own(x) end)
                 if field(u, function(x) return x.enemy.normal_race ~= -1 and x.enemy.normal_race ~= x.race end) then
                     c.changed = c.changed + 1
                 end

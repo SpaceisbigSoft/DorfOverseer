@@ -18,9 +18,27 @@ from digest import _d, _l
 from planner_core import (GEAR_METALS, TICKS_PER_DAY, Proposal, _has_shop, abs_tick, order_job_state, stuck_days,
                           stuck_hold_days)
 
-__all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_split"]
+__all__ = ["BOLT_RECIPES", "bolt_orders", "bolts_held", "bolts_order", "reserve_split", "bolts_low"]
 
 BOLT_RECIPES = ("metal_bolts", "wooden_bolts", "bone_bolts")
+
+
+def bolts_low(s: dict, memory, cfg: dict) -> bool:
+    """(0.109.1) The crossbow squads are nearly out: under a quarter of the bolts they want, until half are there."""
+    from planner_core import is_ranged
+    mil = _d(s.get("military"))
+    g = _d(mil.get("gear"))
+    want = sum(int(q.get("members") or 0) for q in _l(mil.get("squads")) if isinstance(q, dict) and is_ranged(q)) * int(
+        cfg.get("bolts_per_soldier", 50))
+    have = g.get("bolts")
+    if not cfg.get("bolts_low_on") or want <= 0 or isinstance(have, bool) or not isinstance(have, int):
+        return False
+    ext = getattr(memory, "ext", None)
+    was = isinstance(ext, dict) and _d(ext.get("bolts")).get("low") is True
+    low = have < want * (0.5 if was else 0.25)
+    if isinstance(ext, dict) and low != was:
+        ext["bolts"] = {"low": low}
+    return low
 
 
 def bolt_orders(s: dict, memory, cfg: dict) -> tuple[int, dict]:
@@ -29,6 +47,8 @@ def bolt_orders(s: dict, memory, cfg: dict) -> tuple[int, dict]:
     `bolts_stall_days` or more). The player's orders always count as moving."""
     now = abs_tick(s)
     watch = _d(getattr(memory, "order_watch", None))
+    # (0.109.1) nearly out: another material beside an order that stands two days already, not a week
+    stall = int(cfg.get("bolts_low_stall_days" if bolts_low(s, memory, cfg) else "bolts_stall_days", 7))
     moving, stalled = 0, {}
     for o in _l(s.get("orders")):
         if not isinstance(o, dict) or o.get("recipe") not in BOLT_RECIPES:
@@ -40,7 +60,7 @@ def bolt_orders(s: dict, memory, cfg: dict) -> tuple[int, dict]:
             continue
         w = watch.get(str(o.get("id")))
         days = stuck_days(w, now) if isinstance(w, dict) and isinstance(w.get("since"), int) else 0
-        if o.get("by_ai") and days >= int(cfg.get("bolts_stall_days", 7)):
+        if o.get("by_ai") and days >= stall:
             j = _d(o.get("jobs"))
             why = j.get("why") or order_job_state(o) or "nothing the report shows"
             prev = stalled.get(o["recipe"])
@@ -83,9 +103,13 @@ def reserve_split(s: dict, cfg: dict, proposals: list) -> None:
     for q in _l(_d(s.get("military")).get("squads")):
         a = _d(_d(q).get("ammo"))
         res, wanted = a.get("reserve"), int(a.get("wanted") or 0)
-        if q.get("id") is None or isinstance(res, bool) or res != 0:
-            continue                                    # none to split, split already, or a bridge that can't
+        if q.get("id") is None or isinstance(res, bool) or not isinstance(res, int):
+            continue                                    # none to split, or a bridge that can't
         n = min(int(q.get("members") or 0) * per, wanted // 2)
+        # (0.109.1) split once, for the soldiers of that day: B kept 25 bolts for ten soldiers, A 100, C 125, and the
+        # range shot the rest away. Raised as the squad grows (by two soldiers' worth at least), never lowered
+        if res and not (a.get("raises") is True and cfg.get("bolts_reserve_grows_on") and n - res >= 2 * per):
+            continue
         if n > 0 and not any(p.action.get("type") in ("split_bolts", "squad_bolts") for p in proposals):
             proposals.append(Proposal("bolts", {"type": "split_bolts", "squad_id": q["id"], "reserve": n},
                                       f"{q.get('name') or 'a crossbow squad'} keeps {n} of its {wanted} bolts for "
@@ -129,8 +153,9 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
     if metal and g.get("forges"):
         n = min(jobs, int(bars.get(metal) or 0) - cfg["bolt_bars_keep"])
         cands.append(("metal_bolts", n, {"material": f"INORGANIC:{metal}"}, f"in {metal.lower()}"))
-    if shop and wood >= 1:
-        cands.append(("wooden_bolts", min(jobs, wood), {}, "of wooden bolts"))
+    logs = wood - int(cfg.get("bolt_wood_keep", 10))       # (0.109.1) never the last logs: beds, buckets, barrels
+    if shop and logs >= 1:
+        cands.append(("wooden_bolts", min(jobs, logs), {}, "of wooden bolts"))
     if wood_first and len(cands) == 2:
         cands.reverse()
     # (106 gear) metal bolts for the combat reserve; what the range shoots away is wood, then bone

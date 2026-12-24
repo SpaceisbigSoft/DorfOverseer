@@ -5,7 +5,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch-look'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, gate_name, lever_pull_pending, pull, set_entrance = U, gate_name, lever_pull_pending, pull, set_entrance   -- (r9) the hub's and earlier parts' locals
 
@@ -185,13 +185,15 @@ end
 function check()
     if not GATES.armed or not GATES.entrances then return end
     local vis = visible_dangers()
-    local ds, invaders, great = {}, 0, 0
-    GATES.smasher = nil                       -- (0.107.1) one that breaks doors and hatches is about
+    local ds, invaders, great_up, below = {}, 0, 0, 0      -- (0.109.1) below: shut in the caverns
+    GATES.smasher, GATES.smasher_below = nil, nil                       -- (0.107.1) one that breaks doors and hatches is about
     for _, d in ipairs(vis) do
         table.insert(ds, d.pos)
         if d.smash then GATES.smasher = true end
+        if d.smash_below then GATES.smasher_below = true end
         if d.invader then invaders = invaders + 1 end
-        if d.great then great = great + 1 end
+        if d.great then great_up = great_up + 1 end
+        if d.great_below then below = below + 1 end
     end
     if type(GATES.peak) == 'number' then GATES.peak = math.max(GATES.peak, #vis) end
     -- (R32 d) each danger's step since the last look, for the lead distance
@@ -224,6 +226,7 @@ function check()
         return should_close(nearest, outside)
     end
     for _, e in ipairs(GATES.entrances) do
+        local great = great_up + (e.kind == 'cavern' and below or 0)
         if next(lure) then
             for id in pairs(entrance_gate_ids(e)) do
                 if lure[id] then goto continue end
@@ -363,7 +366,7 @@ function check()
                     local okh, held = pcall(bridge_hold, b, true)
                     if not (okh and held) then
                         GATES.repulled[g.id] = now
-                        pcall((GATES.smasher or e.deep_road) and pull_instant or pull, g.lever_id)
+                        pcall((smasher_at(e) or e.deep_road) and pull_instant or pull, g.lever_id)
                     end
                 end
             elseif GATES.closed[e.id] and g.kind ~= 'bridge' and g.lever_driven and g.drive_lever
@@ -516,15 +519,16 @@ end
 function lift_restored()
     local okv, vis, unread = pcall(visible_dangers)
     if not okv or ((unread or 0) > 0 and gates_feat()) then return 0 end      -- (0.105.153) unread: the looks decide
-    local invaders, great = 0, 0
+    local invaders, great, below = 0, 0, false
     for _, d in ipairs(vis) do
         if d.invader then invaders = invaders + 1 end
         if d.great then great = great + 1 end
+        if d.great_below then below = true end
     end
     if invaders > 0 or great > 0 then return 0 end
     local lure, n = lure_holds(), 0
     for _, e in ipairs(GATES.entrances or {}) do
-        if GATES.closed[e.id] and not sealed_entrance(e) then
+        if GATES.closed[e.id] and not sealed_entrance(e) and not (below and e.kind == 'cavern') then
             local lured = false
             for id in pairs(entrance_gate_ids(e)) do if lure[id] then lured = true end end
             local nearest = math.huge

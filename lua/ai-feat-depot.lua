@@ -29,7 +29,7 @@
 --   inside, gate {x, y, z, w, h, dir}, lever {x, y, z}, raised_seen, passage {{x, y, z}},
 --   passage_boxes, door {x, y, z}, door_locked (by guard), scanned, joined (tick), clear_since, moved (tick)
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 local function B() return reqscript('ai-builder') end
@@ -202,8 +202,8 @@ function danger(d)
         if G().GATES.armed == true then return true end
         local g = d and (d.gate or d.depot)
         for _, v in ipairs((G().visible_dangers())) do
-            if v.invader or not g then return true end
-            if math.abs(v.pos.z - g.z) <= 10 and math.max(math.abs(v.pos.x - g.x), math.abs(v.pos.y - g.y)) <= NEAR then
+            if v.invader or (not g and not v.sealed) then return true end
+            if not v.sealed and math.abs(v.pos.z - g.z) <= 10 and math.max(math.abs(v.pos.x - g.x), math.abs(v.pos.y - g.y)) <= NEAR then
                 return true
             end
         end

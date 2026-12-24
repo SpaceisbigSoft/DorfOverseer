@@ -64,6 +64,9 @@ PART = {
     "paper_food_per_dwarf_min": 10,       # plants go to paper only with this much food a dwarf (and drink on target)
     "paper_scrolls_keep": 4,              # blank scrolls kept once the library has its paper
     "paper_scroll_sheets_spare": 2,       # sheets kept back for quires before any is rolled into a scroll
+    "paper_past_press_on": True,          # (0.109.1) more paper made while a few sheets wait in the press for a hauler
+    "library_first_on": True,             # (0.109.1) paper and books carried to the library before other work, three at a time
+    "library_first_cooldown_ticks": 2 * 1200,
     "paper_codex_batch": 2,               # written quires bound into codices an order
     "paper_wood_min": 10,                 # logs before scroll rollers or book bindings are carved
     "paper_cooldown_ticks": 1200,
@@ -160,6 +163,7 @@ PART = {
     "recovery_floor_min": 12,             # the floor: at least this many citizens...
     "recovery_floor_peak_share": 0.25,    # ...or this share of the most the fort ever had
     "recovery_drop_share": 1 / 3,         # or a fall of this share within a game year...
+    "recovery_drop_days": 14,             # (0.109.1) ...once it has lasted this long (a miscount for a day is no fall)
     "recovery_drop_min": 15,              # ...from a year's high of at least this many
     "recovery_leave_days": 84,            # back at the floor or over this long (a season): recovery ends
     "recovery_min_days": 84,              # and it lasts at least this long
@@ -175,6 +179,8 @@ PART = {
     "mood_shelter_cooldown_ticks": 100,   # a gathering mood's tiles put in the shelter again after this
     "mood_claim_cap_days": 6,             # no workshop claimed this long: one more built past the AI's cap
     # (0.105.47) meetings (brain/planner_meetings.py, lua/ai-meeting-open.lua)
+    "meeting_fast_on": True,              # (0.109.1) unattended: a meeting's screens answered seconds apart, not 30 (the game stands still)
+    "memory_trim_on": True,               # (0.109.1) settled entries dropped from the loop books of the memory (memory_trim)
     "meeting_open_every_s": 60,           # a meeting waiting behind DF's diplomacy light clicked at most this often (real s)
     "meeting_reopen_after_s": 1800,       # ...and after leaving one it couldn't answer, not again for this long (real s)
     # (0.105.47, R2 item 3) tantrums one dwarf at a time (brain/planner_tantrums.py, lua/ai-tantrums.lua)

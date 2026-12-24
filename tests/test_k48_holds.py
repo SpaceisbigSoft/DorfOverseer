@@ -260,6 +260,8 @@ def _():
     m2 = Memory()
     R.note_recovery(st(30, 0, away=0), m2, CFG, [])
     R.note_recovery(st(20, 7 * DAY, away=0), m2, CFG, [])
+    assert not R.in_recovery(m2), m2.recovery                     # (0.109.1) a fall must last recovery_drop_days
+    R.note_recovery(st(20, 22 * DAY, away=0), m2, CFG, [])
     assert R.in_recovery(m2), m2.recovery
     assert R.soldiers_away({"missions": {"error": "x"}}) == 0 and R.soldiers_away({}) == 0
 

@@ -36,7 +36,7 @@ STEPS = [(0, 0), (1, 15), (7, 400), (28, 400)]
 DROP = ("season_choice", "season_done", "season_past", "season_retry", "growth_levels", "design")
 
 PRESETS = {     # lua/ai-overseer-settings.lua BUILTIN_PRESETS and their level switches
-    "War-hold": (dict(militarism=150, fortification=120, caution=60, engineering=60, justice=80, deference=40,
+    "War-hold": (dict(militarism=124, fortification=120, caution=60, engineering=60, justice=80, deference=40,
                       outsiders=-80, grandeur=-40, welfare=-40, piety=-30, spacing=-60, mining=40), {"garden": False}),
     "Monastery": (dict(piety=150, welfare=80, outsiders=60, grandeur=60, craftsmanship=40, militarism=-60, justice=-60,
                        greed=-60, trade=-30, industriousness=-20, size=-50),

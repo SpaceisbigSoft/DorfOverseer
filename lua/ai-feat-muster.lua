@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 -- ai-feat-muster (0.106): what the muster (brain/planner_muster.py) needs from
 -- the game.
 --   section `muster`   for each fort squad on an AI order: its soldiers, how
@@ -44,7 +44,7 @@ end
 
 -- held: a real weapon in hand (no pick, no training weapon); ranged; bolts in the quiver
 function soldier_state(u)
-    local held, ranged, bolts = false, false, 0
+    local held, ranged, bolts, quiver = false, false, 0, false
     for _, inv in ipairs(u.inventory) do
         local it = inv.item
         local ty = it:getType()
@@ -56,12 +56,13 @@ function soldier_state(u)
                 if M.weapon_is_ranged(def) then ranged = true end
             end
         elseif ty == df.item_type.QUIVER then
+            quiver = true
             for _, a in ipairs(dfhack.items.getContainedItems(it)) do
                 if a:getType() == df.item_type.AMMO then bolts = bolts + (a.stack_size or 1) end
             end
         end
     end
-    return {held = held, ranged = ranged, bolts = bolts, ready = held and (not ranged or bolts > 0)}
+    return {held = held, ranged = ranged, bolts = bolts, quiver = quiver, ready = held and (not ranged or bolts > 0)}
 end
 
 local function kill_order(sq)
@@ -180,6 +181,22 @@ local function walkable(x, y, z)
     return dfhack.maps.getWalkableGroup({x = x, y = y, z = z}) ~= 0 and not M.berserk_at(x, y, z)
 end
 
+-- The other parts that give one soldier an order of his own; each has ours(o, unit id) and
+-- let_go(squad id). A squad sent out: theirs come off first, so no soldier is claimed twice.
+OWNERS = {'ai-past-beast', 'ai-mood-guard'}
+
+local function another_owns(o, pos)
+    for _, name in ipairs(OWNERS) do
+        local ok, yes = pcall(function() return reqscript(name).ours(o, occupant(pos).id) end)
+        if ok and yes == true then return true end
+    end
+    return false
+end
+
+function others_let_go(id)
+    for _, name in ipairs(OWNERS) do pcall(function() reqscript(name).let_go(id) end) end
+end
+
 -- Does the soldier have an order of his own? The copies DF hands out of the
 -- squad's AI orders don't count: a new order takes them off. (0.109) Nor does our own
 -- stay order of mark row r: read as the player's, a squad ordered anew kept it for good.
@@ -193,9 +210,8 @@ function has_own_order(sq, pos, r, mark)
     for j = 0, #pos.orders - 1 do
         local s = M.order_sig(pos.orders[j])
         if (not s or not sigs[s]) and not (r and is_mine(pos.orders[j], r, mark)) then
-            -- (nor the one that keeps him off a beast's way: ai-past-beast takes it back itself)
-            local okp, ai = pcall(function() return reqscript('ai-past-beast').ours(pos.orders[j], occupant(pos).id) end)
-            if not (okp and ai == true) then return true end
+            -- (nor one of the OWNERS': they take it back themselves)
+            if not another_owns(pos.orders[j], pos) then return true end
         end
     end
     return false
@@ -212,7 +228,8 @@ local function plan_stays(sq, at)
         local u = occupant(pos)
         -- a soldier with an order of his own already (the player's): left to it
         -- (0.109) at.go {unit id = true}: sent as they are (ai-berserk: a miner with his pick)
-        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and not soldier_state(u).ready then
+        -- (0.109.1) at.rest: the armed not named stay as well (they would reach him one by one)
+        if u and not (at.go and at.go[u.id]) and not has_own_order(sq, pos, was[i], mark) and not needy(u) and (at.rest or not soldier_state(u).ready) then
             local r = {i = i, unit = u.id, x = at.x, y = at.y, z = at.z}
             if not spot then
                 local x, y, z = dfhack.units.getPosition(u)
@@ -278,16 +295,37 @@ function stays_for(sq, id, at)
     return {n = #rows, put = put}
 end
 
--- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: his
--- weapon fetched since, or named in go {unit id = true}?
+-- (0.109, ai-berserk) Does a stay order of this squad still hold one who can go now: named in
+-- go {unit id = true}; without go, his weapon fetched since?
 function ready_now(id, go)
     local sq, mark = df.squad.find(id), U.site_get(STAY_KEY, {})[tostring(id)]
     for _, r in ipairs(sq and mark and mark.rows or {}) do
         local pos = place(sq, r.i)
         local u = pos and occupant(pos)
-        if u and u.id == r.unit and (go and go[u.id] or soldier_state(u).ready) then return true end
+        if u and u.id == r.unit and (go and go[u.id] or not go and soldier_state(u).ready) then return true end
     end
     return false
+end
+
+-- (0.109.1, ai-berserk) the stay orders of those named in go {unit id = true} taken off: they are sent
+function free(id, go)
+    local sq, marks = df.squad.find(id), U.site_get(STAY_KEY, {})
+    local mark, keep, n = marks[tostring(id)], {}, 0
+    if not sq or not mark then return 0 end
+    for _, r in ipairs(mark.rows or {}) do
+        if go[r.unit] then
+            WATCH.ended = WATCH.ended + lift(sq, r, mark)
+            n = n + 1
+        else
+            table.insert(keep, r)
+        end
+    end
+    if n > 0 then
+        mark.rows = keep
+        if #keep == 0 then marks[tostring(id)] = nil end
+        U.site_put(STAY_KEY, marks)
+    end
+    return n
 end
 
 function stay(a)

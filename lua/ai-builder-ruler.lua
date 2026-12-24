@@ -10,7 +10,7 @@
 -- A part of ai-builder, not a script of its own: ai-builder.lua loads it into its
 -- own environment (PARTS), after the projects' parts.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-ruler'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-ruler'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 RULER_HALL_DIG = 5        -- a floor's new hall first, then the rooms (DF's own: 4, 1 first)
 RULER_DIG = 6
@@ -32,7 +32,7 @@ local function unit_danger(u, groups)
     local ok, bad = pcall(function()
         local un = dfhack.units
         if u.flags1.inactive or un.isDead(u) then return false end
-        if un.isCitizen(u, true) then
+        if un.isCitizen(u, true) or u.mood == df.mood_type.Berserk and reqscript('ai-berserk').was_own(u) then
             if u.mood == df.mood_type.Berserk then return true end
             return u.enemy.normal_race ~= -1 and u.enemy.normal_race ~= u.race      -- a werebeast's shape
         end

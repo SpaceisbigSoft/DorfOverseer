@@ -155,9 +155,9 @@ def _():
     assert recipe(run(s)[0]) == [("paper", "press_paper", 2)]
 
 
-@test("sheets in stock: the kiln rule binds them (nothing here); blank quires count as on the way")
+@test("sheets in stock: bound when the kiln rule didn't (0.109.1: a quire needs no kiln); blank quires count as on the way")
 def _():
-    assert not run(fort(sheets=3, shops=WORKS))[0]
+    assert recipe(run(fort(sheets=3, shops=WORKS))[0]) == [("paper", "make_quire", 3)]
     s = fort(have=0, want=10, shops=WORKS, paper={"quires_blank": 10})
     p, _ = run(s)
     assert not p, recipe(p)

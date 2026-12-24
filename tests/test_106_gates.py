@@ -635,6 +635,9 @@ def _():
     G.groups["60,60,172"] = 1702                       # a way down since the report: no felling
     assert F.fell_tree(t({"unit_id": 1})).waiting and not marked
     G.groups["60,60,172"] = 0
+    G.advance(250)                                     # (0.109.1) off the ground again: counted anew
+    E.stranded_citizens()
+    G.advance(250)
     r = F.fell_tree(t({"unit_id": 1}))
     assert r.ok and marked == [61] and r.tree.x == 61, dict(r)
     assert F.fell_tree(t({"unit_id": 3})).not_in_tree
@@ -665,8 +668,13 @@ def _():
     assert not props
     s["others_on_map"]["threats_that_can_reach_dwarves"] = 1
     ctx.memory.ext = {}
+    s["entrances"]["stranded"][0]["danger_near"] = 25
     f_gates.tree_rule(s, ctx, props, notes)
     assert not props
+    # (0.109.1) one that can walk in, 178 tiles off: felled all the same
+    s["entrances"]["stranded"][0]["danger_near"] = 178
+    f_gates.tree_rule(s, ctx, props, notes)
+    assert [p.action["type"] for p in props] == ["gates_fell_tree"]
 
 
 # --- the brain's side --------------------------------------------------------------------

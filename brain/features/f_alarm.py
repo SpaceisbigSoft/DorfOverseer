@@ -47,6 +47,8 @@ CONFIG = {
     "alarm_work_clear_tiles": 40,      # ...and no live enemy this close to the place
     "alarm_grips_tiles": 25,           # a lone grazer (no predator, not agitated) whose last target was a dwarf raises
                                        # it only this near one (planner_core.wild_pack; 0: at any distance)
+    "alarm_lone_on": True,             # (0.109.1) one ordinary ambusher, gone to ground: over once unseen this long
+    "alarm_lone_days": 2,
 }
 CONFIG["alarm_band_min"] = 3           # this many new invaders in reach raise it past the holds after a lowering (0: off)
 GONE = ("dead", "caged", "left")
@@ -93,7 +95,8 @@ def _unread(s: dict, *sections) -> str:
 def _row(t: dict) -> dict:
     """An enemy as the journal tells it: what raised the alarm, and where."""
     r = {"id": t.get("id"), "name": str(t.get("name") or "?")[:40]}
-    for k in ("animal", "agitated", "invader", "thief", "hidden", "flier", "great_danger", "layer", "kinds", "size",
+    for k in ("animal", "agitated", "invader", "thief", "hidden", "flier", "great_danger", "destroyer", "transformed",
+              "were_curse", "layer", "kinds", "size",
               "can_reach_dwarves", "distance_to_nearest_dwarf"):
         if t.get(k) not in (None, False, [], ""):
             r[k] = t[k]
@@ -121,6 +124,11 @@ def enemies_now(s: dict, cfg: dict) -> dict:
             "blind": len(reach) != len(ids)}
 
 
+def _plain_invader(r: dict) -> bool:
+    return r.get("invader") is True and not any(r.get(k) for k in ("kinds", "great_danger", "flier", "animal", "thief", "hidden",
+                                                                   "destroyer", "transformed", "were_curse"))
+
+
 def _add(up: dict, rows: list) -> None:
     foes = up["foes"]
     for r in rows:
@@ -131,6 +139,8 @@ def _add(up: dict, rows: list) -> None:
             up["blind"] = True              # more than the bridge watches: not all can be told
             return
         foes[k] = [str(r.get("name") or "?")[:30], ""]
+        if r.get("plain") or _plain_invader(r):
+            up.setdefault("plain", []).append(k)
         if r.get("wild") or wildlife_threat(r, any_size=True):      # (a pack, or one at grips with a dwarf)
             up.setdefault("wild", []).append(k)
 
@@ -166,7 +176,29 @@ def _calm(s: dict, up: dict, memory, cfg: dict) -> list:
     of reach is no danger. B on the bench, 23 Dec: a Giant Hoary Marmot 39 tiles
     off, the alarm up for the whole 600 s hold (over 40 game days) with it alive."""
     from planner_core import all_clear
-    return _l(up.get("wild")) if up.get("wild") and all_clear(s, memory, cfg)[0] else []
+    from planner_fliers import busy, calm
+    quiet = all_clear(s, memory, cfg)[0]
+    about = busy(s, cfg)                     # (0.109.1) never a bird that is about
+    return ([k for k in _l(up.get("wild")) if k not in about] if quiet else []) + calm(s, cfg, quiet, list(up["foes"]))
+
+
+def _lone_gone(s: dict, up: dict, memory, cfg: dict) -> str:
+    """(0.109.1) The name of the one ordinary invader left, alive but unseen for `alarm_lone_days`
+    (F, 24 Dec: two spotted ambushers hid again, and the alarm stood 10.5 days for each: the
+    game knew them alive, so the long hold ran)."""
+    from planner_fliers import killed_at
+    now, seen = abs_tick(s), getattr(memory, "last_threat_tick", None)
+    left = [k for k, (_, fate) in up["foes"].items() if fate not in GONE]
+    wait = _c(cfg, "alarm_lone_days") * TICKS_PER_DAY
+    if (not _c(cfg, "alarm_lone_on") or up.get("cause") != "reach" or len(left) != 1 or left[0] not in _l(up.get("plain"))
+            or not _int(now) or not _int(seen) or not seen or not now - seen >= wait
+            or _unread(s, "others_on_map", "hazards", "threats", "alarm_foes", "civ_alert")):
+        return ""
+    f, kill = s["alarm_foes"], killed_at(memory, left[0])
+    if f.get("lurk_unread") or not _int(f.get("lurk")) or f["lurk"] > 1 or (_int(kill) and 0 <= now - kill < 5 * TICKS_PER_DAY):
+        return ""
+    other = other_danger(dict(s, alarm_foes=dict(f, lurk=0)), memory, cfg)
+    return "" if other else up["foes"][left[0]][0]
 
 
 def _still(up: dict, calm=()) -> str:
@@ -192,7 +224,8 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
     if s.get("civ_alert") is not True or not getattr(memory, "ai_alert_raised", False):
         if up:                               # lowered by the player or the game (the AI's own goes through on_change)
             _close(e, up, abs_tick(s), "not lowered by the AI")
-        short = [{"id": r["id"], "name": r["name"][:30], **({"wild": True} if wildlife_threat(r, any_size=True) else {})} for r in now["reach"][4:FOES_MAX]]
+        short = [{"id": r["id"], "name": r["name"][:30], **({"wild": True} if wildlife_threat(r, any_size=True) else {}),
+                  **({"plain": True} if _plain_invader(r) else {})} for r in now["reach"][4:FOES_MAX]]
         e["cand"] = {"reach": now["reach"][:4] + short, "blind": now["blind"] or len(now["reach"]) > FOES_MAX,
                      "named": [{k: r[k] for k in ("id", "name", "layer", "animal", "snatcher") if r.get(k)}
                                for r in now["named"][:12]]}
@@ -230,12 +263,20 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
         return False, "not every enemy could be told apart"
     why = _still(up, _calm(s, up, memory, cfg)) or other_danger(s, memory, cfg)
     if why:
+        lone = _lone_gone(s, up, memory, cfg)
+        if lone:
+            return True, (f"{lone}, one ambusher alone, hasn't been seen for {_c(cfg, 'alarm_lone_days')} days "
+                          "(it sounds again when he is)")
         return False, why
     c = _d(up.get("clear"))
     if not _num(c.get("w")) or c.get("n", 0) < _c(cfg, "alarm_facts_cycles") \
             or not paced_age(c["w"], wall_now(s)) >= _c(cfg, "alarm_facts_clear_s"):
         return False, "its enemies are gone only a moment ago"
     from planner_alarm import FACTS_WHY
+    from planner_fliers import rest_words
+    birds = rest_words(s, memory, cfg)
+    if birds:
+        return True, birds
     return True, f"{FACTS_WHY} ({_fates(up)}) and no other danger is about"
 
 

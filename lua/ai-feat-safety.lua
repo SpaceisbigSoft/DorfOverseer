@@ -12,7 +12,7 @@
 -- the brain's own look comes about a day later. Not while the AI is halted. (0.109) Off:
 -- kept for a fort whose berserk are not killed (safety_berserk_kill off, safety_hold_on).
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 LOOK_TICKS = 25
 CLOSE_TICKS = 3                          -- ...while one is read as berserk once only (ai-berserk unsure)
@@ -140,8 +140,10 @@ function start()
     look(S.gen)
 end
 
-function stop()
+function stop(reason)
     local S = state()
+    -- (0.109.1) this file gone, the map still there: posts, doors and the drafted let go while somebody can
+    if reason == 'removed' then pcall(function() reqscript('ai-berserk').look(true) end) end
     S.gen = S.gen + 1
     if S.timer then pcall(dfhack.timeout_active, S.timer, nil); S.timer = nil end
     S.orders, S.units, S.year, S.tick, S.error = 0, {}, nil, nil, nil      -- the next fort's own
@@ -160,10 +162,14 @@ function report()
             mad = S.mad, mad_on = S.mad_go == true, berserk = berserk_report()}
 end
 
--- berserk_kill{on}: one of the fort's own gone berserk killed by the soldiers, or spared as before
+-- berserk_kill{on, together}: one of the fort's own gone berserk killed by the soldiers, or spared as before;
+-- (0.109.1) together: they gather first and go at one time, or each squad as soon as it can
 function act_kill(a)
     if type(a.on) ~= 'boolean' then return {ok = false, rejected = true, error = 'berserk_kill needs on = true or false'} end
-    if a.dry_run ~= true then reqscript('ai-berserk').set(a.on) end
+    if a.dry_run ~= true then
+        reqscript('ai-berserk').set(a.on)
+        if type(a.together) == 'boolean' then reqscript('ai-berserk').set_together(a.together) end
+    end
     return {ok = true, on = a.on, dry_run = a.dry_run or nil}
 end
 
@@ -183,11 +189,13 @@ end
 
 FEATURE = {
     name = 'safety',
-    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill, mood_guard = act_guard},
-    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill', 'mood_guard'},
+    actions = {spare_insane = function(a) return sweep(a.dry_run == true) end, berserk_hold = act_hold, berserk_kill = act_kill, mood_guard = act_guard,
+               patient_water = function(a) return reqscript('ai-patient-water').water(a) end},
+    dry_ok = {'spare_insane', 'berserk_hold', 'berserk_kill', 'mood_guard', 'patient_water'},
     halted_ok = {'spare_insane'},
-    sections = {insane_spared = function() return report() end},
-    pulse = {'insane_spared'},
+    sections = {insane_spared = function() return report() end,
+                patient_water = function() return reqscript('ai-patient-water').report() end},
+    pulse = {'insane_spared', 'patient_water'},
     on_load = start,
     on_unload = stop,
 }

@@ -4,7 +4,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-save'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, pull, DAY_TICKS = U, key, unkey, pull, DAY_TICKS   -- (13e) the hub's and earlier parts' locals
 
@@ -205,6 +205,12 @@ end
 ---------------------------------------------------------------------------
 
 STRANDED_SINCE = STRANDED_SINCE or {}      -- unit id -> abs tick first seen outside
+-- (0.109.1) A citizen on no walkable ground: since when, and where. Those "cut off
+-- outside" at z170 in A, B, C and F (24 Dec, over 100 stairs refused, the orchard's
+-- trees felled under them) were picking fruit off a stepladder: a spot in the open air
+-- beside the crown, another tree each time, "out" for as long as they had been outdoors.
+OFF_GROUND = OFF_GROUND or {}              -- unit id -> {since, x, y, z}
+PICK_STUCK = 3 * 1200                      -- a fruit picker on the same tile this long is stuck after all
 STRANDED_MAX = 20                          -- rows reported at most
 STRANDED_OUTS = 40                         -- each entrance's outside tiles read for their walk groups
 
@@ -357,6 +363,26 @@ function stranded_cause(g, interior_group, ways, splits)
     return nil
 end
 
+-- Ticks a citizen has been on no walkable ground, in a row as the looks saw it. A fruit
+-- picker (DFHack's warn-stranded lets them be too): 0, until PICK_STUCK on one tile.
+function off_ground(u, now)
+    local p, r = u.pos, OFF_GROUND[u.id]
+    if not r or r.since > now then
+        r = {since = now, x = p.x, y = p.y, z = p.z}
+        OFF_GROUND[u.id] = r
+    end
+    local ok, picks = pcall(function()
+        local j = u.job.current_job
+        return j ~= nil and j.job_type == df.job_type.GatherPlants
+    end)
+    if ok and picks then
+        if r.x ~= p.x or r.y ~= p.y or r.z ~= p.z then r.since = now end
+        r.x, r.y, r.z = p.x, p.y, p.z
+        if now - r.since < PICK_STUCK then return 0 end
+    end
+    return now - r.since
+end
+
 -- {interior, list = [{id, name, x, y, z, out_ticks, out_days, cause,
 -- in_cavern?, entrance?, by_ai?, danger_near?, gate_danger?, stuck_gate?}],
 -- total} or nil without a map of the inside.
@@ -377,8 +403,11 @@ function stranded_citizens()
     end
     local porches = {}
     for _, e in ipairs(GATES.entrances or {}) do if e.porch then table.insert(porches, e.porch) end end
-    local okv, vis = pcall(visible_dangers)
+    local okv, vis, unread = pcall(visible_dangers)
     vis = okv and vis or {}
+    -- (0.109.1) every danger there is is shut in the caverns (and none the watcher saw is out of sight)
+    local below = #vis > 0 and unread == 0 and not (GATES.armed and (type(GATES.peak) ~= 'number' or #vis < GATES.peak))
+    for _, d in ipairs(vis) do if not d.sealed then below = false end end
     local shared_at, links = {}, nil     -- (0.105.35 merge) an entrance's shared player lever, once a call
     local function shared_of(e)
         if shared_at[e.id] == nil then
@@ -402,7 +431,7 @@ function stranded_citizens()
         local out = not GATES.inside[k]
         for _, po in ipairs(porches) do if po[k] then out = true end end
         if not out or kept[u.id] then
-            STRANDED_SINCE[u.id] = nil
+            STRANDED_SINCE[u.id], OFF_GROUND[u.id] = nil, nil
         else
             STRANDED_SINCE[u.id] = STRANDED_SINCE[u.id] or now
             local g = wgroup(p.x, p.y, p.z)
@@ -410,11 +439,15 @@ function stranded_citizens()
             -- (0.105.153) out for a while and on no walkable ground (up a tree, in
             -- the water): no walk group, so no way in either (was not reported)
             local F = gates_feat()
-            if F and not cause and g == 0 and now - STRANDED_SINCE[u.id] >= 200 then cause = 'no_path' end
+            local off
+            if g == 0 then off = off_ground(u, now)
+            elseif cause == 'no_path' then off_ground(u, now)       -- (a branch or ledge of its own walk group: the clock runs on)
+            else OFF_GROUND[u.id] = nil end
+            if F and not cause and g == 0 and off >= 200 then cause = 'no_path' end
             if cause then
                 total = total + 1
                 if #list < STRANDED_MAX then
-                    local t = now - STRANDED_SINCE[u.id]
+                    local t = off or now - STRANDED_SINCE[u.id]       -- (0.109.1) off the ground: since then, not since they went out
                     local row = {id = u.id, name = readable(u), x = p.x, y = p.y, z = p.z, cause = cause,
                                  out_ticks = t, out_days = t // DAY_TICKS, group = g}
                     if on_cavern_tile(p) then row.in_cavern = true end
@@ -425,10 +458,13 @@ function stranded_citizens()
                     end
                     local near = math.huge
                     for _, d in ipairs(vis) do
-                        near = math.min(near, math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
-                                        + 3 * math.abs(d.pos.z - p.z))
+                        if row.in_cavern or not d.sealed then
+                            near = math.min(near, math.max(math.abs(d.pos.x - p.x), math.abs(d.pos.y - p.y))
+                                            + 3 * math.abs(d.pos.z - p.z))
+                        end
                     end
                     if near < math.huge then row.danger_near = near end
+                    if below and not row.in_cavern then row.danger_sealed = true end
                     if w then
                         row.entrance = {id = w.e.id, kind = w.e.kind, x = w.e.x, y = w.e.y, z = w.e.z}
                         row.by_ai = w.by_ai
@@ -449,7 +485,7 @@ function stranded_citizens()
             end
         end
     end
-    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id] = nil end end
+    for id in pairs(STRANDED_SINCE) do if not seen[id] then STRANDED_SINCE[id], OFF_GROUND[id] = nil, nil end end
     return {interior = interior, list = list, total = total}
 end
 
@@ -602,3 +638,71 @@ end
 -- them back as locals of its own)
 _ENV.wgroup, _ENV.on_cavern_tile = wgroup, on_cavern_tile
 _ENV.entrance_ways = entrance_ways     -- (0.105.48, K2) for the tests
+
+---------------------------------------------------------------------------
+-- (0.109.1) The trees marked for a citizen up in one (ai-feat-gates fell_tree): a
+-- woodcutter goes out to each, so its mark is taken back when a danger comes. Kept
+-- with the save; looked at every CHECK_TICKS while one stands.
+---------------------------------------------------------------------------
+FELL_KEY = 'ai-overseer/gates-fells'
+FELL_ENEMY = 30          -- tiles, twice that for a flier
+FELL_LONG = 1200         -- stuck this long, no walker farther off stops it; a great flier always does
+FELL_TIMER = FELL_TIMER or {}
+
+-- The danger (of visible_dangers' rows) that stops a felling at pos: its distance, or nil.
+-- (a killer bird of its own: vis has them as a flock of three only)
+function fell_danger(vis, pos, stuck)
+    local okb, bird = pcall(function() return reqscript('ai-killer-birds').near(pos, 2 * FELL_ENEMY) end)
+    if okb and bird then return bird end
+    for _, d in ipairs(vis) do
+        if not d.sealed then
+            local ok, f = pcall(function() return df.unit.find(d.id).enemy.caste_flags.FLIER end)
+            local flies = not (ok and f == false)          -- (unread: it may)
+            local dd = math.max(math.abs(d.pos.x - pos.x), math.abs(d.pos.y - pos.y))
+            if dd <= (flies and 2 or 1) * FELL_ENEMY or (d.great and (flies or stuck < FELL_LONG)) then return dd end
+        end
+    end
+    return nil
+end
+
+local function fells()
+    local rec = U.site_get(FELL_KEY, {})
+    return type(rec) == 'table' and type(rec.list) == 'table' and rec.list or {}
+end
+
+function fell_look()
+    FELL_TIMER.id = nil
+    local list = fells()
+    if #list == 0 then return 0 end
+    local F, kept, now = gates_feat(), {}, U.abs_tick()
+    local vis = F and not ai_halted() and F.read_dangers() or nil
+    for _, r in ipairs(list) do
+        local okp, plant = pcall(dfhack.maps.getPlantAtTile, r.x, r.y, r.z)
+        local okm, marked = pcall(function() return plant and dfhack.designations.isPlantMarked(plant) end)
+        local dd = vis and fell_danger(vis, r, (r.stuck or 0) + math.max(0, now - (r.tick or now)))
+        if okp and okm and not marked then
+            -- felled, or the mark gone
+        elseif dd and okp and plant and pcall(dfhack.designations.unmarkPlant, plant) then
+            F.note('tree_back', ('the tree at %d,%d,%d is not felled for now: an enemy is %d tiles from it'):format(r.x, r.y, r.z, dd),
+                   {unit_id = r.unit})
+        else
+            table.insert(kept, r)
+        end
+    end
+    if #kept ~= #list then U.site_put(FELL_KEY, {list = kept}) end
+    if #kept > 0 then FELL_TIMER.id = dfhack.timeout(CHECK_TICKS, 'ticks', function() fell_look() end) end
+    return #kept
+end
+
+-- The look going again (each report; a load drops the timer).
+function fell_watch()
+    local ok, active = pcall(function() return FELL_TIMER.id and dfhack.timeout_active(FELL_TIMER.id) end)
+    if not (ok and active) then fell_look() end
+end
+
+-- True once the mark to come is in the save; else none is made.
+function fell_book(r)
+    local list = fells()
+    table.insert(list, r)
+    return U.site_put(FELL_KEY, {list = list}) and true or false
+end

@@ -81,6 +81,7 @@ import planner_attempts as _att
 from digest import _d
 from planner_config import PLANNER_CONFIG
 from planner_core import EMERGENCY, OWN_PACE, TICKS_PER_DAY, is_release, levels_done, refusal_key
+from planner_core_base import supply_order_kept
 from planner_core_threats import great_present
 from planner_backoff import care_post, real_ticks, REAL_CAP_MINUTES
 
@@ -89,13 +90,13 @@ TRANSIENT_RULES = {
     "thirst", "drink_fruit", "water_traffic", "well_rescue", "well_lid", "well_parts", "well_shaft",
     "well_safety", "cistern_shut", "waterworks_shut", "magma_shut", "lure_shut", "stranded", "way_in",
     "way_out", "way_out_dig", "hospital", "hospital_burrow", "hospital_guard", "doctor_patient", "doctor_post",
-    "rescue_labor", "infected_rest", "traction_rest", "insane", "insane_water", "break_fights", "fight_watch", "calm_burrow", "jail_urgent",
+    "rescue_labor", "infected_rest", "traction_rest", "insane", "insane_water", "patient_water", "break_fights", "fight_watch", "calm_burrow", "jail_urgent",
     "mood", "mood_shelter", "cave_in_dig_out", "prisoners_water", "tavern_urgent",
 }
 TRANSIENT_ACTIONS = {
     "civ_alert", "thirst_unforbid", "thirst_way", "thirst_patient", "thirst_probe", "open_entrance",
     "dig_way_in", "way_out_open", "way_out_leave", "well_rescue", "well_safety", "well_shaft",
-    "hospital_burrow", "calm_burrow", "break_fights", "fight_watch", "insane_guard", "insane_water", "mood_free_items", "mood_shelter",
+    "hospital_burrow", "calm_burrow", "break_fights", "fight_watch", "insane_guard", "insane_water", "patient_water", "mood_free_items", "mood_shelter",
     "hospital_release",   # (item2) a mood's thread; the hospital's quotas put back
     "unpause", "save_game", "report_status", "save_memory", "dismiss_alerts",
 }
@@ -118,7 +119,7 @@ CRITICAL_RULES = {
     "shelter", "shelter_flee", "shelter_pick", "shelter_refresh", "shelter_squads", "shelter_supply",
     "squad_attack", "squad_recall", "archer_post", "caravan_guard", "near_gates", "near_gates_refresh",
     "killer", "cursed", "reanimation", "flood", "fire_guard", "intruder_guard", "thief_watch",
-    "break_fights", "fight_watch", "calm_burrow", "insane", "insane_water", "thirst", "moon_cell", "moon_guard",
+    "break_fights", "fight_watch", "calm_burrow", "insane", "insane_water", "patient_water", "thirst", "moon_cell", "moon_guard",
 }
 CRITICAL_PREFIXES = ("thirst", "fight", "killer", "shelter", "gate", "alarm", "alert")
 # (item7) safety steps that may wait, but never long: at most r112_short_cap_days
@@ -310,6 +311,10 @@ def cap_ticks(p, r_or_rec: dict, cfg: dict, state=None) -> int:
         pass
     if care_post(p):
         days = min(days, float(cfg.get("r112_care_post_max_days", CARE_POST_DAYS) or CARE_POST_DAYS))
+    from order_effect import vital_days                     # (0.109.1) mechanisms, beds, coffins, weapons ...
+    vital = vital_days(p, cfg)
+    if vital is not None:
+        days = min(days, vital)
     ticks = max(1, int(days * TICKS_PER_DAY))
     if _prefixed(getattr(p, "rule", None), SHORT_CAP_RULES, SHORT_CAP_PREFIXES):
         # the safety steps keep game time (a mood or a tantrum runs in game days)
@@ -507,6 +512,9 @@ def _ledger_wait(memory, p, state, now: int, cfg):
         if got is None:
             return None
         rec = got[1]
+        from order_effect import vital_days
+        if vital_days(p, cfg) is not None and supply_order_kept(state, _d(p.action).get("recipe"), _d(cfg)):
+            return None                 # (0.109.1) drink or meals are short: never by the ledger
         cap = cap_ticks(p, rec, cfg, state)
         if cap < _ci(cfg, "r5p3_refusal_wait_max_days") * TICKS_PER_DAY:
             until = min(rec["u"], rec["at"] + cap)

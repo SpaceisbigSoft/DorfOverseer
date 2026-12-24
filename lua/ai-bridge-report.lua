@@ -9,7 +9,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 
@@ -207,6 +207,8 @@ function get_dwarves(include_units)
             })
         end
     end
+    -- (0.109.1) the soldiers out and off the map, by id, read with the total (nil: unread)
+    pcall(function() summary.away = reqscript('ai-missions').off_map() end)
     return summary, include_units and units or nil
 end
 

@@ -88,11 +88,11 @@ def _():
 @test("enter: a fall of a third within a game year (E 58 -> 23, F 100 -> 46), not from a small high, not a slow loss")
 def _():
     m = Memory()
-    walk(m, [58, 58, 50, 40, 23])
+    walk(m, [58, 58, 50, 40, 23, 23, 23])    # (0.109.1) the fall has lasted 14 days
     r = R.in_recovery(m)
     assert r and "fell from 58 to 23" in r["why"], r
     m = Memory()
-    walk(m, [100, 46])
+    walk(m, [100, 46, 46, 46])
     assert "fell from 100 to 46" in R.in_recovery(m)["why"]
     m = Memory()
     walk(m, [12, 12, 9])                       # a high under recovery_drop_min (15), never over the floor: no
@@ -106,9 +106,9 @@ def _():
 @test("leave: at the floor or over it for a season (and a season in); the year's high starts again from there")
 def _():
     m = Memory()
-    walk(m, [100, 46])                         # in, at 46 (over its floor of 25)
+    walk(m, [100, 46, 46, 46])                 # in, at 46 (over its floor of 25), once it has lasted
     since = R.in_recovery(m)["since"]
-    walk(m, [46] * 11, start=7 * DAY)          # 77 days: not yet
+    walk(m, [46] * 11, start=28 * DAY)         # 77 days: not yet
     assert R.in_recovery(m)
     notes = walk(m, [46, 46], start=since + 84 * DAY)
     assert not R.in_recovery(m) and any("recovery over" in n for n in notes), notes
@@ -251,7 +251,7 @@ def _():
         cfg = dict(CFG, survival_floor=0)                  # the 0.105.44 floor apart
         p, _ = cap(15, HERMIT, dict(so), m, cfg=cfg)
         assert not p or p[0].action["cap"] == 15, p        # strained, not in recovery: held at its size
-        walk(m, [60, 60, 15])                              # D fell: in recovery
+        walk(m, [60, 60, 15, 15, 15])                      # D fell: in recovery
         p, _ = cap(15, HERMIT, dict(so), m, cfg=cfg)
         a = p[0].action
         assert a["cap"] == 25 and a["strict"] == 35 and a["baby_cap"] == CFG["floor_baby_cap"], a

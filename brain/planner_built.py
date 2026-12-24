@@ -43,7 +43,7 @@ from real_hold import hold_s
 from util import is_num
 
 __all__ = ["CONFIG", "TRAP_RECIPES", "PARTS", "trap_parts", "parts_can_come", "parts_rule", "parts_filter", "rows",
-           "blocker", "groups", "follow_rule", "record", "journal", "first_rule", "spare_for_link", "link_order"]
+           "blocker", "groups", "follow_rule", "record", "journal", "first_rule", "spare_for_link", "link_order", "shop_waits"]
 
 CONFIG = {
     "built_on": True,
@@ -64,6 +64,7 @@ CONFIG = {
     "built_cistern_again": True,        # planner_water_facts.cistern_again_why, act_survey_water
     "built_water_fixes": True,          # irrigation's joined plots, the magma shop beside its pit
     "built_cistern_days": 84,
+    "built_cistern_slower": True,       # (0.109.1) each such search in vain doubles the wait for the next (16 times at most)
     "built_cistern_real_minutes": 30,
 }
 TRAP_RECIPES = ("wooden_trap_balls", "metal_trap_blades")
@@ -244,6 +245,12 @@ def first_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                               f"the {r['kind'].lower()} at x{r.get('x')} y{r.get('y')} elevation {r.get('e')} has waited "
                               f"{int(r.get('days') or 0)} days and is number {q} in line for a {thing}: what the fort lives "
                               "by goes before traps and furniture", 2))
+
+
+def shop_waits(s: dict, kind: str) -> int:
+    """(0.109.1) Workshops or furnaces of this kind placed and not built yet (0 too when the bridge doesn't say)."""
+    n = _d(_d(s.get("built_watch")).get("shops")).get(kind)
+    return n if is_num(n) and _read(s, "built_watch") else 0
 
 
 def parts_filter(s: dict, ctx, proposals: list, notes: list) -> None:

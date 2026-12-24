@@ -66,7 +66,9 @@ SIGNATURE_NEED = 20          # boulders on hand for a signature stone (design-tr
 # The preset sliders (lua/ai-overseer-settings.lua BUILTIN_PRESETS; a test
 # keeps the two the same), for nearest_preset.
 PRESET_SLIDERS = {
-    "War-hold": {"militarism": 150, "fortification": 120, "caution": 60, "engineering": 60, "justice": 80,
+    # (0.109.1, the owner, 24 Dec) War-hold's Militarism 150 -> 125, about 52 soldiers in 100 citizens:
+    # 124, as Extreme doubles the slider's whole number (62)
+    "War-hold": {"militarism": 124, "fortification": 120, "caution": 60, "engineering": 60, "justice": 80,
                  "deference": 40, "outsiders": -80, "grandeur": -40, "welfare": -40, "piety": -30,
                  "spacing": -60, "mining": 40},
     "Monastery": {"piety": 150, "welfare": 80, "outsiders": 60, "grandeur": 60, "craftsmanship": 40,

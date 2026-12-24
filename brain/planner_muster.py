@@ -398,6 +398,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         r = book.get(key)
         kill = list(dict.fromkeys(i for _p, _q, ids in ps for i in ids))
         mine = [i for i in _nums(_d(r).get("squads")) if _gathered(memory, squads.get(i), _d(r).get("at"))]
+        if (key != "attack" and any(may_go(q, cfg) for _p, q, _i in ps)
+                and not any(may_go(squads[i], cfg) for i in mine)):
+            mine = []                # (0.109.1) the rule found a squad that is ready: not held back by one that isn't
         if key != "attack" and _d(r).get("stage") == "gather" and mine:
             # the squads it gathered go, not the other one the rule picked now
             old = [i for i in _nums(r.get("kill")) if i in rows and _outdoor(s, [i], rows, ins)
@@ -444,8 +447,9 @@ def muster_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
         if go:
             if not able and key != "attack" and not isinstance(r, dict):
                 # the one squad its rule picked holds too few weapons: another free one that does
-                alt = next((q for q in squads.values() if may_go(q, cfg) and not q.get("ai_orders")
-                            and not q.get("orders") and q["id"] not in ordered), None)
+                from planner_birds import stand_in       # (0.109.1) recruits are no stand-in at birds
+                alt = stand_in(s, [q for q in squads.values() if may_go(q, cfg) and not q.get("ai_orders")
+                                   and not q.get("orders") and q["id"] not in ordered], rs, cfg, memory)
                 if alt is not None and left:
                     p = left[0][0]
                     p.action = dict(p.action, squad_id=alt["id"])

@@ -281,6 +281,19 @@ def record_no_effect(memory, key, now: int, state=None, cfg=None, why: str = NO_
     return _book_outcome(memory, p, "none", str(old.get("t") or ""), norm_reason(why), now, state, cfg, key=key)
 
 
+def record_effect(memory, key: str) -> None:
+    """(0.109.1) An attempt answered ok did change something: its streak of "done, nothing changed" is over. (The streak
+    was carried through every ok, so three such ever, with good ones between, held it.)"""
+    if memory is None:
+        return
+    rec = _d(ledger_book(memory).get(key))
+    if rec.get("o") == "none":
+        ledger_book(memory).pop(key, None)
+    elif rec.get("o") == "ok":
+        rec.pop("ns", None)
+        rec.pop("nw", None)
+
+
 class _Bare:
     """A proposal-like stand-in for record_no_effect called with a key only."""
     rule = ""

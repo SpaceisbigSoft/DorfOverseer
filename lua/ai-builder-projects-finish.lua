@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -185,6 +185,13 @@ end
 -- (dig_stall_days with nothing dug). Returns {ok, freed, renewed}: workers
 -- let go and jobs renewed, counted apart. A channel level (dig_done 'open')
 -- is never renewed: its tiles are floors a plain 'd' can't designate again.
+local DIGS = {Dig = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true, CarveUpDownStaircase = true,
+              CarveRamp = true, DigChannel = true}
+local function digs(j)
+    local kind = df.job_type and df.job_type[j.job_type]
+    return type(kind) ~= 'string' or DIGS[kind] == true      -- (not known: as before)
+end
+
 function free_dig_jobs(id)
     local data = load_projects()
     local p = find(data, id)
@@ -205,7 +212,8 @@ function free_dig_jobs(id)
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
-        if j and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
+        -- (0.109.1) a dig alone: one asleep, at a drink or carrying a patient over a tile dug out was cancelled whole
+        if j and digs(j) and tiles[j.pos.x .. ',' .. j.pos.y .. ',' .. j.pos.z] then
             local okw, w = pcall(dfhack.job.getWorker, j)
             if okw and w then table.insert(held, {j = j, w = w}) end
         end
@@ -535,6 +543,7 @@ function furnish_project(id, buildingplan_on, stalled, fill_now)
             table.insert(smooth, c)
         end
     end
+    pcall(function() smooth = reqscript('ai-feat-smooth').keep_off(smooth, p.z, a.x, a.y) end)   -- (0.109.1) not under what was just placed
     if #smooth > 0 then
         local ok, s = pcall(quickfort_apply, 'dig', smooth, p.z, anchor_of(p).x, anchor_of(p).y)
         results.smooth = ok and stat(s, 'dig_designated') or ('failed: ' .. tostring(s))
@@ -741,7 +750,9 @@ function engrave_project(id)
     if d.smooth_waiting > 0 and not d.timed_out then
         return {ok = false, rejected = true, error = ('%d tiles still being smoothed'):format(d.smooth_waiting)}
     end
-    local ok, s = pcall(quickfort_apply, 'dig', cells_of(p, 'engrave'), p.z, anchor_of(p).x, anchor_of(p).y)
+    local cells = cells_of(p, 'engrave')
+    pcall(function() cells = reqscript('ai-feat-smooth').keep_off(cells, p.z, anchor_of(p).x, anchor_of(p).y) end)   -- (0.109.1)
+    local ok, s = pcall(quickfort_apply, 'dig', cells, p.z, anchor_of(p).x, anchor_of(p).y)
     p.phase = 'done'
     save_projects(data)
     return {ok = true, project_id = id, engraved = ok and stat(s, 'dig_designated') or 0}

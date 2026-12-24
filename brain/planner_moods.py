@@ -1335,6 +1335,9 @@ def mood_trade_wants(s: dict) -> list[dict]:
             if int(av.get("forbidden_reach") or 0) or int(av.get("job") or 0):
                 continue
             key = MOOD_TRADE_KEYS.get(mood_kind(x))
+            if key == "ROUGH:GLASS":            # (0.109.1) of the kind it names; none named: any
+                glass = next((g for g in ("GREEN", "CLEAR", "CRYSTAL") if g in str(x.get("material") or "").upper()), None)
+                key += f":{glass}" if glass else ""
             # (R1 g6) cloth and thread of the fibre asked (a silk mood was "sold"
             # the cheapest cloth: plant): CLOTH:SILK, THREAD:YARN... (lua/ai-trade.lua)
             w = mood_want(x)                    # (0.105.112 item3) the one reading of the want

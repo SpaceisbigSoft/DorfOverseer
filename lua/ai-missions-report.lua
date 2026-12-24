@@ -7,7 +7,7 @@
 -- short, int, ...) are in reach.
 
 if not MISSIONS_PART_LOCALS then qerror('ai-missions-report is a part of ai-missions; run ai-missions') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-missions-report'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-missions-report'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 -- (r9) the hub's and earlier parts' locals used here
 local new_reader, short, name_of, int, fort_ids, fort_squads, controllers, army_members, waiting_people, reports, spoils, sites, world_screen, screen, walk, link_type = MISSIONS_PART_LOCALS.new_reader, MISSIONS_PART_LOCALS.short, MISSIONS_PART_LOCALS.name_of, MISSIONS_PART_LOCALS.int, MISSIONS_PART_LOCALS.fort_ids, MISSIONS_PART_LOCALS.fort_squads, MISSIONS_PART_LOCALS.controllers, MISSIONS_PART_LOCALS.army_members, MISSIONS_PART_LOCALS.waiting_people, MISSIONS_PART_LOCALS.reports, MISSIONS_PART_LOCALS.spoils, MISSIONS_PART_LOCALS.sites, MISSIONS_PART_LOCALS.world_screen, MISSIONS_PART_LOCALS.screen, MISSIONS_PART_LOCALS.walk, MISSIONS_PART_LOCALS.link_type
@@ -253,6 +253,25 @@ function away_units()
     local _, units = army_members(R, ids)
     for uid in pairs(units) do set[uid] = true end
     return set
+end
+
+
+-- (0.109.1) How many squad members are out and off the map now, each looked up
+-- by id: the citizens dwarves.total misses (a soldier called up and still on the
+-- map, or home again, is in that total already). Read with the total in the same
+-- report, never from the cached missions section.
+function off_map()
+    local R = new_reader()
+    local _, group = fort_ids(R)
+    local n = 0
+    for _, s in ipairs(fort_squads(R, group)) do
+        n = n + s.away - #s.away_units              -- away, and no unit of his left to look up
+        for _, uid in ipairs(s.away_units) do
+            local u = df.unit.find(uid)
+            if not u or u.flags1.inactive then n = n + 1 end
+        end
+    end
+    return n
 end
 
 

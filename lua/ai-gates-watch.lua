@@ -6,7 +6,7 @@
 -- into its own environment, so every name here is reqscript('ai-gates').name
 -- and the helpers defined there (tile, building_at, key, ...) are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-gates-watch'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, key, unkey, gate_name = U, key, unkey, gate_name   -- (13e) the hub's and earlier parts' locals
 
@@ -616,6 +616,12 @@ function cancel_closing_pulls(e)
     return n
 end
 
+-- One that breaks doors and hatches is about, for this entrance? (0.109.1) One shut in
+-- the caverns: for a cavern's own only.
+function smasher_at(e)
+    return GATES.smasher == true or (e.kind == 'cavern' and GATES.smasher_below == true)
+end
+
 -- Close (or open) one entrance's gates. (0.105.23) A gatehouse's outer
 -- drawbridge is raised before the hatch shuts, and lowered after it opens.
 -- (0.105.36 fix) Closing books as the AI's only the pieces it found open (and
@@ -657,7 +663,7 @@ local function set_entrance(e, close, was_opening)
     -- (0.107.1) shut against a building destroyer: at once too. The hatch shut by an
     -- instant pull while the bridge in front of it waited for a dwarf (under the alarm,
     -- in the shelter): the hatch is all there is then, and such a beast breaks it
-    local at_once = close and (GATES.smasher == true or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
+    local at_once = close and (smasher_at(e) or e.deep_road == true)     -- (0.109: the wagon road, 3 wide, waits for no dwarf)
     if not close then
         local okc, n = pcall(citizens_outside)
         at_once = okc and type(n) == 'number' and n > 0
@@ -917,13 +923,62 @@ function wild_pack_ids(list)
     return out
 end
 
+-- (0.109.1) A danger shut in the caverns is none to the surface: F's forgotten beast,
+-- in cavern 1 since y255 with no way up, barred each gate and each tree's felling as "a
+-- great danger is on the map". Sealed: no invader (they dig), known not to fly, on a
+-- revealed cavern tile, its walk group read and shared by no citizen outside the
+-- caverns and by no surface entrance's outside. Whatever
+-- isn't read: a danger, as before. Judged anew at each look: a door it breaks down
+-- joins its walk group to theirs. Off: gates_sealed_on.
+-- refs: what surface_groups() gave, once a look.
+function surface_groups(gids)
+    local T = reqscript('ai-threats')
+    local out, n = {}, 0
+    local function add(x, y, z)
+        local g = dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))
+        if type(g) ~= 'number' then error('a walk group unread') end
+        if g ~= 0 and not out[g] then out[g] = true; n = n + 1 end
+    end
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if not T.on_cavern_tile(u.pos.x, u.pos.y, u.pos.z, gids) then add(u.pos.x, u.pos.y, u.pos.z) end
+    end
+    for _, e in ipairs(GATES.entrances or {}) do
+        if e.kind ~= 'cavern' then for k in pairs(e.outs or {}) do add(unkey(k)) end end
+    end
+    if n == 0 then return nil end
+    return out
+end
+
+function sealed_below(u, refs)
+    local ok, yes = pcall(function()
+        local F = gates_feat()
+        if not F or F.SWITCH.sealed == false then return false end
+        if dfhack.units.isInvader(u) or df.unit.find(u.id).enemy.caste_flags.FLIER ~= false then return false end
+        local des = dfhack.maps.getTileFlags(u.pos.x, u.pos.y, u.pos.z)
+        if not des or des.hidden or des.outside or not (des.feature_global or des.feature_local) then return false end
+        local T = reqscript('ai-threats')
+        if refs.gids == nil then refs.gids = T.cavern_gids() or false end
+        if not refs.gids or T.on_cavern_tile(u.pos.x, u.pos.y, u.pos.z, refs.gids) ~= true then return false end
+        local g = dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+        if type(g) ~= 'number' or g == 0 then return false end
+        if refs.groups == nil then
+            local okg, set = pcall(surface_groups, refs.gids)
+            refs.groups = okg and set or false
+        end
+        return refs.groups ~= false and not refs.groups[g]
+    end)
+    return ok and yes == true
+end
+
 -- (0.105.153) also how many creatures could not be read (never taken as "no
 -- danger" by ai-feat-gates; the watcher goes on with the ones it can read)
 -- (0.107.1) great: a semi-megabeast too (a Cyclops, a giant: DFHack's isGreatDanger
 -- leaves them out, so a gate was opened for the shut out with one 13 tiles off).
 -- smash: it breaks doors and hatches (its caste's raws), false when not read.
+-- (0.109.1) sealed: shut in the caverns (sealed_below); great and smash are then false,
+-- great_below and smash_below say it is one: for a cavern's own entrance it counts as before.
 function visible_dangers()
-    local out, unread = {}, 0
+    local out, unread, refs = {}, 0, {}
     local okp, pack = pcall(wild_pack_ids)
     if not okp or type(pack) ~= 'table' then pack, unread = {}, 1 end
     for _, u in ipairs(df.global.world.units.active) do
@@ -941,9 +996,14 @@ function visible_dangers()
             -- (R32 d) id: the watcher's look reads each one's step since the last
             local oks, semi = pcall(dfhack.units.isSemiMegabeast, u)
             local okb, level = pcall(function() return df.creature_raw.find(u.race).caste[u.caste].misc.buildingdestroyer end)
-            table.insert(out, {id = u.id, pos = u.pos, invader = oki and inv or false,
-                               great = (okg and great or false) or (oks and semi == true),
-                               smash = okb and type(level) == 'number' and level > 0})
+            local row = {id = u.id, pos = u.pos, invader = oki and inv or false,
+                         great = (okg and great or false) or (oks and semi == true),
+                         smash = okb and type(level) == 'number' and level > 0}
+            if oki and okg and not row.invader and sealed_below(u, refs) then
+                row.sealed, row.great_below, row.smash_below = true, row.great or nil, row.smash or nil
+                row.great, row.smash = false, false
+            end
+            table.insert(out, row)
             if not okg then unread = unread + 1 end
         end
     end

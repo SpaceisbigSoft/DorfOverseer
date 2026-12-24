@@ -14,7 +14,9 @@ from datetime import datetime
 from bridge import BridgeError
 from dfhack import DFHackError, GameNotRunning
 from planner import TICKS_PER_YEAR
-from planner_meetings import meeting_open_due, meeting_open_said, meeting_reopen_wait
+from planner_meetings import (meeting_answer_due, meeting_answer_wait, meeting_open_due, meeting_open_said,
+                              meeting_reopen_wait, meeting_try_again)
+from planner_mood_kit import liaison_action
 import fallen
 import game_speed
 import memstore
@@ -76,7 +78,8 @@ SOAK_EVERY_S = 600
 
 
 MEETING_CLOSE_S = 600.0          # (0.104.0, unattended) a meeting screen holding the game this long is left
-MEETING_ANSWER_S = 20.0          # (0.105.0) a meeting screen holding the game this long is answered (every 30 s)
+MEETING_ANSWER_S = 20.0          # (0.105.0) a meeting screen holding the game this long is answered (every 30 s;
+                                 # (0.109.1) with meeting_fast_on, planner_meetings.MEETING_FAST_S for both)
 MEETING_GIVEUP_S = 120.0         # (0.105.24) left this soon when the AI knows it can't answer it (no button shown
                                  # yet, or a press changed nothing): nobody else will, so no 10-minute stall
 
@@ -94,6 +97,12 @@ def _run(args) -> int:
     """The main loop (main() above parses the command line and takes the lock)."""
     mode = "AUTOPILOT" if args.autopilot else "DRY RUN (nothing will be changed)"
     say(f"Overseer starting in {mode}. Ctrl-C to quit; create a file named STOP to halt actions.")
+    try:      # (0.109.1) this fort's own off switches, before anything is planned
+        import switches_off
+        for text in switches_off.apply():
+            say(text)
+    except Exception as e:  # noqa: BLE001
+        say(f"Warning: config.json's switches_off could not be used ({type(e).__name__}: {str(e)[:120]}).")
     backend = make_backend() if args.ai else None
     try:      # (D0) the design language's AI turn needs --ai (and config design_ai)
         import planner_design
@@ -124,6 +133,8 @@ def _run(args) -> int:
     date_since = 0.0
     held_date, held_since, meeting_tried = None, 0.0, float("-inf")   # (0.104.0) paused or not: for meetings
     answer_tried = float("-inf")  # (0.105.0) the last try at answering the meeting screen
+    answer_wait, meeting_seen = 30.0, None      # (0.109.1) the wait to the next answer; the screen first seen open
+    answer_again = None          # (0.109.1) held_since of a meeting whose dead press had its one more try
     answer_dead = None           # (0.105.0 review) held_since of a meeting where a press changed nothing: no more presses
     answer_cant = None           # (0.105.24) held_since of a meeting the AI can't answer (no button, a dead press)
     open_meeting_tried = float("-inf")   # (0.105.47) the last click on DF's diplomacy light
@@ -234,18 +245,25 @@ def _run(args) -> int:
             # (0.105.0 review) only when the run is unattended (--unattended, or the
             # keeper's DFAI_PIN): a player at the screen answers it; and after a press
             # that changed nothing, no more presses for that meeting
+            meeting_seen = None if not st.get("meeting") else nowt if meeting_seen is None else meeting_seen
             if (args.autopilot and meeting_unattended(args) and st.get("in_fort") and st.get("meeting")
                     and not controls["halted"] and not held_pin and answer_dead != held_since
-                    and not _ov.STOP_FILE.exists() and MEETING_ANSWER_S <= nowt - held_since < MEETING_CLOSE_S and nowt - answer_tried >= 30):
-                answer_tried = nowt
+                    and not _ov.STOP_FILE.exists() and nowt - held_since < MEETING_CLOSE_S
+                    and meeting_answer_due(nowt - held_since, nowt - meeting_seen, nowt - answer_tried, answer_wait,
+                                           MEETING_ANSWER_S)):
+                answer_tried, answer_wait = nowt, 30.0
                 try:
-                    r = bridge.act({"type": "answer_meeting"})
+                    r = bridge.act(liaison_action())          # (0.109.1) with what the moods lack
                     journal_meeting("answer_meeting", r, nowt - held_since)
-                    if r.get("pressed") and not r.get("ok"):
+                    answer_wait = meeting_answer_wait(30.0, bool(r.get("ok")))
+                    dead = bool(r.get("pressed") and not r.get("ok"))
+                    if dead and meeting_try_again(held_since, answer_again):
+                        answer_again, dead = held_since, False
+                    if dead:
                         answer_dead = held_since
                     # (0.105.35) or a topic the AI can't answer (a barony's holder): left soon,
                     # nobody being there to answer it
-                    if r.get("needs_button") or (r.get("pressed") and not r.get("ok")) or r.get("left_to_player"):
+                    if r.get("needs_button") or dead or r.get("left_to_player"):
                         answer_cant = held_since
                     if r.get("pressed") or r.get("needs_button") or r.get("left_to_player"):
                         say("DF's meeting screen: " + (f"answered {r.get('answer')} ({r.get('why') or r.get('topic')})"
@@ -255,11 +273,17 @@ def _run(args) -> int:
                     # (a press that changed nothing): no more presses for this meeting,
                     # and it is left after MEETING_GIVEUP_S (R3, 14 Nov: a dead key
                     # was pressed every 30 s for 5 minutes in all six games)
-                    answer_dead = answer_cant = held_since
+                    # (0.109.1) after one more try at the old pace (answer_wait is 30 s here)
+                    again = meeting_try_again(held_since, answer_again)
+                    if again:
+                        answer_again = held_since
+                    else:
+                        answer_dead = answer_cant = held_since
                     journal_meeting("answer_meeting", {"ok": False, "pressed": True, "error": str(e)[:200]},
                                     nowt - held_since)
-                    say(f"DF's meeting screen: {str(e)[:160]}; left in about {int(MEETING_GIVEUP_S)} s "
-                        "if nobody answers it")
+                    say(f"DF's meeting screen: {str(e)[:160]}; " + (
+                        "tried once more in 30 s" if again else
+                        f"left in about {int(MEETING_GIVEUP_S)} s if nobody answers it"))
                 except DFHackError:
                     pass
             if (args.unattended and args.autopilot and st.get("in_fort") and not controls["halted"] and not held_pin

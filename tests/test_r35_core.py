@@ -274,7 +274,7 @@ def _():
 @test("overseer: an unattended meeting the AI leaves to the player is left soon; no 'yourself' for the trade button")
 def _():
     src = py_family_src("overseer")
-    assert code_has(src, 'or (r.get("pressed") and not r.get("ok")) or r.get("left_to_player"):')
+    assert code_has(src, 'or dead or r.get("left_to_player"):')
     assert "press Trade yourself" not in src and "refused, left to you" not in src
     assert "left for you to fix" not in src
 

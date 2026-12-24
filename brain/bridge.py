@@ -25,10 +25,11 @@ def _setup_logger() -> logging.Logger:
     LOG_DIR.mkdir(exist_ok=True)
     log = logging.getLogger("bridge")
     if not log.handlers:
-        # Capped: at most ~42 MB in total (bridge.log plus 20 older copies:
-        # (0.100.1) a whole night's calls, for the morning's review).
+        # Capped: at most ~142 MB in total (bridge.log plus 70 older copies:
+        # (0.100.1) a whole night's calls, for the morning's review;
+        # (0.109.1) 24 h of them: 2 MB lasts 20-35 min, and 20 copies held 10 h).
         handler = logging.handlers.RotatingFileHandler(
-            LOG_DIR / "bridge.log", maxBytes=2_000_000, backupCount=20, encoding="utf-8")
+            LOG_DIR / "bridge.log", maxBytes=2_000_000, backupCount=70, encoding="utf-8")
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         log.addHandler(handler)
         log.setLevel(logging.INFO)

@@ -20,7 +20,7 @@
 --   mood_place_shop {kind}       WoodFurnace or Farmers on free floor
 --   mood_opts {careful}          the careful counting on or off (kept in the save)
 --@ module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 
@@ -75,7 +75,11 @@ local LISTS = {
     end},
     {'SKIN_TANNED', function() return 'leather' end, 'leather'},
     {'WOOD', function() return 'logs' end, 'logs'},
-    {'ROUGH', function(it) return token(it):find('^GLASS') and 'glass' or 'rough' end},
+    -- (0.109.1) green glass only: every glassmaker's mood of the night named it, and clear or crystal stood in for it
+    {'ROUGH', function(it)
+        local t = token(it)
+        return t:find('^GLASS_GREEN') and 'glass' or t:find('^GLASS') and 'glass_other' or 'rough'
+    end},
     {'SMALLGEM', function() return 'cut' end, 'cut'},
     {'BLOCKS', function() return 'blocks' end, 'blocks'},
     {'CORPSEPIECE', function(it)
@@ -85,7 +89,7 @@ local LISTS = {
     end},
 }
 local COUNTERS = {'bars', 'pig_iron', 'plant', 'silk', 'yarn', 'leather', 'logs', 'bones', 'shells', 'wool',
-                  'rough', 'cut', 'blocks', 'glass'}
+                  'rough', 'cut', 'blocks', 'glass', 'glass_other'}
 
 function count_stock(out)
     local mood = M()
@@ -157,7 +161,7 @@ end
 local function cutter_free()
     local ok, yes = pcall(function()
         local a = reqscript('ai-feat-arrivals').report()
-        if a.leash.on ~= true or a.leash.wood ~= true or a.moon.on ~= false then return false end
+        if a.leash.on ~= true and a.leash.birds ~= true or a.leash.wood ~= true or a.moon.on ~= false then return false end
         for _, id in ipairs(a.leash.exempt or {}) do
             local u = df.unit.find(id)
             if u and #u.burrows == 0 and u.status.labors[df.unit_labor.CUTWOOD] == true

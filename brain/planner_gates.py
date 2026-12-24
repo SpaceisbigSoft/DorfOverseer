@@ -79,6 +79,9 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
             notes.append(hold["why"])
             hunted = []
     released = lockdown_released(memory)
+    from planner_fliers import only as fliers_only, open_why as fliers_open
+    birds = any_reach and fliers_only(s, cfg, traits)      # (0.109.1) shut, they keep out only the citizens
+    from planner_alarm_held import lift as held_lift
     from planner_gates_why import release_void, released_text, entrances_not_shutting, cant_text
     if released and release_void(s, cfg, _lockdown_ids(s, traits if traits is not None else _traits(s), cfg)):
         released = False                    # (R32 b) a destroyer, a flier or one among the dwarves: not lifted
@@ -97,6 +100,10 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                      "the gates stay open (shut, they keep the squads in and the citizens out)" if hunted else
                      "the AI's lockdown was lifted (only a few ordinary enemies left, all inside the fort): the "
                      "gates stay open until a new one comes")
+    elif birds and not ent.get("armed"):
+        notes.append("only agitated birds are about, and they fly over a gate: no gate is shut for them")
+    elif birds and fliers_open(s, memory, cfg, traits):
+        proposals.append(Proposal("gates", {"type": "open_gates"}, fliers_open(s, memory, cfg, traits), 0))
     elif any_reach and closable and not ent.get("armed") and rules_["gate_lever"] and not letting_in:
         # (R32 b) every entrance counted, and the ones that can't shut named with why
         cant = entrances_not_shutting(s, memory, cfg, es, off)
@@ -121,6 +128,8 @@ def _gate_rules(s: dict, memory, cfg: dict, rules_: dict, any_reach: bool,
                                      if int(ent.get("citizens_outside") or 0) else "a squad sent at them")
                                   + ": open the gates (the squads go out, the citizens come in)" if hunted else
                                   released_text(s, memory, cfg, traits), 0))
+    elif not any_reach and ent.get("armed") and held_lift(s, memory, cfg):
+        proposals.append(Proposal("gates", {"type": "open_gates"}, held_lift(s, memory, cfg), 0))     # (0.109.1)
     elif not any_reach and ent.get("armed") and all_clear(s, memory, cfg)[0]:
         proposals.append(Proposal("gates", {"type": "open_gates"},
                                   f"no threat for {memory.quiet_cycles} cycles: open the gates", 1))

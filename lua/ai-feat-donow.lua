@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 -- ai-feat-donow (0.109): the one place that sets DF's "do now" on a job (job.flags.do_now, DO_ME_NOW).
 --
 -- The flag is one bit, no rank: DF gives such a job out before those without it, and DFHack's
@@ -31,8 +31,11 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
     moods   = {rank = 5, days = 7},      -- what a strange mood waits for
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
+    food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
     dead    = {rank = 6, days = 14},     -- a memorial's slab
+    posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
+    library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
 VITAL_MAX, REST_MAX = 20, 10
@@ -144,6 +147,9 @@ local function settle_state(d, t, extra)
     end
     table.sort(rows, function(a, b)
         local x, y = a.e, b.e
+        -- (0.109.1) before `stale`: a new three every other day are never stale, and took a mood's places
+        local p, q = (CLASSES[x.c] or {}).spare or false, (CLASSES[y.c] or {}).spare or false
+        if p ~= q then return q end
         if (x.stale or false) ~= (y.stale or false) then return not x.stale end
         if a.r ~= b.r then return a.r < b.r end
         if (x.on or false) ~= (y.on or false) then return x.on == true end
@@ -194,6 +200,7 @@ function want(class, jobs, o)
     o = o or {}
     local d, t = load_state(), GAME.tick()
     local out, fresh, extra, named = {first = 0, waiting = 0, already = 0}, {}, {}, {}
+    if d.off and C.spare then return out end               -- (no record: nobody would take the flags off)
     for i, j in ipairs(jobs) do
         local id = j.id ~= nil and tostring(j.id) or nil
         local e = id and d.jobs[id]

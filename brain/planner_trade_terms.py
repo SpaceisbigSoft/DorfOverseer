@@ -65,7 +65,7 @@ KIND_KEYS = {
     "plant": "CLOTH:PLANT", "plant_cloth": "CLOTH:PLANT", "cloth": "CLOTH", "thread": "THREAD",
     "leather": "SKIN_TANNED", "bar": "BAR:METAL", "bars": "BAR:METAL", "metal_bar": "BAR:METAL",
     "metal_bars": "BAR:METAL", "metal": "BAR:METAL", "log": "WOOD", "logs": "WOOD", "wood": "WOOD",
-    "glass": "ROUGH:GLASS", "raw_glass": "ROUGH:GLASS", "glass_rough": "ROUGH:GLASS", "green_glass": "ROUGH:GLASS",
+    "glass": "ROUGH:GLASS", "raw_glass": "ROUGH:GLASS", "glass_rough": "ROUGH:GLASS", "green_glass": "ROUGH:GLASS:GREEN",
     "rough_gem": "ROUGH", "rough_gems": "ROUGH", "gem_rough": "ROUGH", "cut_gem": "SMALLGEM",
     "cut_gems": "SMALLGEM", "gem": "SMALLGEM", "gem_cut": "SMALLGEM", "stone": "BOULDER", "boulder": "BOULDER",
     "block": "BLOCKS", "blocks": "BLOCKS", "anvil": "ANVIL", "seeds": "SEEDS",

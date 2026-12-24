@@ -22,11 +22,11 @@
 -- this file missing) they do as before.
 --@module = true
 
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 
-SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true}
+SWITCH = SWITCH or {on = true, pulse = true, split = true, let_in = true, lost_close = true, canopy = true, call = true, second_way = true, past = true, sealed = true}
 
 -- distances (tiles, across; a level counts as a tile) and times (ticks)
 GREAT_MIN = 60           -- a great danger with a way here: never nearer than this
@@ -334,7 +334,7 @@ local function great_look(G, e, vis, lead)
     local out = {n = 0, lead = {}}
     local t = now()
     for _, d in ipairs(vis) do
-        if d.great then
+        if d.great or (d.great_below and e.kind == 'cavern') then      -- (0.109.1) shut in the caverns: a danger at their gates only
             out.n = out.n + 1
             local dist = reach_distance(G, e, d.pos)
             if not dist then return nil, 'the distance to the gate could not be read' end
@@ -1025,6 +1025,7 @@ end
 function note_report(G)
     pcall(resume)
     pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109; it stops by itself with no squad called in)
+    pcall(function() G.fell_watch() end)
     -- a look that was lost (the game gave no timer): taken up again
     if ST.pulse then timer('pulse', PULSE_LOOK, function() pulse_look() end) end
     if next(ST.split) ~= nil then timer('split', SPLIT_LOOK, function() split_look() end) end
@@ -1060,7 +1061,7 @@ end
 
 -- Why no way leads in from here: {kind = 'tree'|'water'|'air'|'ledge', tile,
 -- up (levels above the ground under it, for a tree)}, or nil (ground like any other).
-function perch(G, pos, group)
+function perch(G, pos, group)      -- (0.109.1) beside: the crown's tile they hold on to, from the air next to it
     local t = tile_of(G, pos.x, pos.y, pos.z)
     if not t then return nil end
     local mat, shape = t.material, t.shape
@@ -1074,6 +1075,22 @@ function perch(G, pos, group)
             if d.material ~= 'TREE' and d.shape ~= 'EMPTY' and d.shape ~= 'NONE' then break end
         end
         return {kind = 'tree', tile = what, up = up}
+    end
+    if group == 0 and (shape == 'EMPTY' or shape == 'RAMP_TOP') then
+        for dx = -1, 1 do
+            for dy = -1, 1 do
+                local n = tile_of(G, pos.x + dx, pos.y + dy, pos.z)
+                if n and n.material == 'TREE' then
+                    local up = 1
+                    for dz = 1, 15 do
+                        up = dz
+                        local d = tile_of(G, pos.x, pos.y, pos.z - dz)
+                        if not d or (d.material ~= 'TREE' and d.shape ~= 'EMPTY' and d.shape ~= 'RAMP_TOP' and d.shape ~= 'NONE') then break end
+                    end
+                    return {kind = 'tree', tile = what, up = up, beside = {x = pos.x + dx, y = pos.y + dy, z = pos.z}}
+                end
+            end
+        end
     end
     if (t.depth or 0) >= 4 then return {kind = 'water', tile = what} end
     if group == 0 then return {kind = 'air', tile = what} end
@@ -1102,7 +1119,6 @@ end
 
 -- The tree under a citizen marked for felling (a woodcutter outside must do
 -- it, and the dwarf in it falls with it: only for one out for days, no enemy near).
-FELL_ENEMY = 30
 function fell_tree(a)
     local G = gates()
     local id = math.tointeger(tonumber(a.unit_id))
@@ -1115,24 +1131,21 @@ function fell_tree(a)
     if not p or p.kind ~= 'tree' then
         return {ok = false, rejected = true, not_in_tree = true, error = 'they are not up a tree now'}
     end
-    local vis, why = read_dangers()
-    if not vis then return {ok = false, rejected = true, waiting = true, error = why .. ': no tree is marked now'} end
-    for _, d in ipairs(vis) do
-        local dd = math.max(math.abs(d.pos.x - u.pos.x), math.abs(d.pos.y - u.pos.y))
-        if d.great or dd <= FELL_ENEMY then
-            return {ok = false, rejected = true, waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)}
-        end
-    end
     -- still cut off now, by the game's own look (on a branch with a way down they walk)
     local oks, st = pcall(G.stranded_citizens)
-    local cut_off = false
+    local cut_off, stuck = false, 0
     for _, r in ipairs(oks and type(st) == 'table' and st.list or {}) do
-        if r.id == id and r.cause == 'no_path' and r.perch and r.perch.kind == 'tree' then cut_off = true end
+        if r.id == id and r.cause == 'no_path' and r.perch and r.perch.kind == 'tree' then cut_off, stuck = true, tonumber(r.out_ticks) or 0 end
     end
     if not cut_off then
         return {ok = false, rejected = true, waiting = true, error = 'that they are cut off up there could not be confirmed'}
     end
-    local okp, plant = pcall(dfhack.maps.getPlantAtTile, u.pos.x, u.pos.y, u.pos.z)
+    local vis, why = read_dangers()
+    if not vis then return {ok = false, rejected = true, waiting = true, error = why .. ': no tree is marked now'} end
+    local dd = G.fell_danger(vis, u.pos, stuck)
+    if dd then return {ok = false, rejected = true, waiting = true, error = ('an enemy is %d tiles from the tree'):format(dd)} end
+    local hold = p.beside or u.pos
+    local okp, plant = pcall(dfhack.maps.getPlantAtTile, hold.x, hold.y, hold.z)
     if not okp or not plant then return {ok = false, rejected = true, error = 'the tree could not be found'} end
     local at = {x = plant.pos.x, y = plant.pos.y, z = plant.pos.z}
     local okm, marked = pcall(dfhack.designations.isPlantMarked, plant)
@@ -1140,7 +1153,11 @@ function fell_tree(a)
     local okk, can = pcall(dfhack.designations.canMarkPlant, plant)
     if okk and can == false then return {ok = false, rejected = true, tree = at, error = 'that tree cannot be marked for felling'} end
     if a.dry_run == true then return {ok = true, dry_run = true, tree = at, up = p.up} end
+    if not G.fell_book({x = at.x, y = at.y, z = at.z, unit = id, tick = now(), stuck = stuck}) then
+        return {ok = false, rejected = true, waiting = true, error = 'the mark could not be kept in the save: not made'}
+    end
     local okf, done = pcall(dfhack.designations.markPlant, plant)
+    pcall(G.fell_watch)
     if not okf or done == false then return {ok = false, error = 'the game would not mark the tree', tree = at} end
     count('trees')
     log('tree', ('the tree at %d,%d,%d is marked for felling: %s is up in it'):format(at.x, at.y, at.z, names_of({id})), {unit_id = id})
@@ -1152,7 +1169,7 @@ end
 -- What the report shows (the entrances report's `gates_watch`).
 function section()
     local out = {on = SWITCH.on, pulse_on = SWITCH.pulse, split_on = SWITCH.split, let_in_on = SWITCH.let_in ~= false,
-                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, n = {}, log = {}, error = ST.error}
+                 lost_close_on = SWITCH.lost_close ~= false, canopy_on = SWITCH.canopy ~= false, call_on = SWITCH.call ~= false, second_way_on = SWITCH.second_way ~= false, past_on = SWITCH.past ~= false, sealed_on = SWITCH.sealed ~= false, n = {}, log = {}, error = ST.error}
     for k, v in pairs(ST.n) do out.n[k] = v end
     for i, r in ipairs(ST.log) do out.log[i] = r end
     for _, it in pairs(ST.split) do
@@ -1173,7 +1190,7 @@ end
 
 function switch(a)
     if a.dry_run ~= true then
-        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
+        for _, k in ipairs({'on', 'pulse', 'split', 'let_in', 'lost_close', 'canopy', 'call', 'second_way', 'past', 'sealed'}) do if type(a[k]) == 'boolean' then SWITCH[k] = a[k] end end
         if not SWITCH.on then ST.wait = {} end          -- (a pulse or a pull under way is still seen through)
         if not SWITCH.on or SWITCH.call == false then      -- (0.109) those called to a gate: their ground back at once
             pcall(function() reqscript('ai-gate-call').sweep({}) end)
@@ -1203,6 +1220,10 @@ FEATURE = {
     halted_ok = {},
     sections = {},                 -- (shown in the `entrances` report as `gates_watch`)
     pulse = {},
-    on_load = function() resume() end,      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
+    on_load = function()
+        resume()      -- a gate left open by a pulse shut; else nothing runs until one is opened or refused
+        pcall(function() gates().fell_watch() end)
+        pcall(function() reqscript('ai-past-beast').start() end)      -- (0.109.1) an order of before the save: watched again without a report
+    end,
     on_unload = unload,
 }

@@ -7,7 +7,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-wayin'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-wayin'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local info, ez = info, ez
 local founded_site = PROJECTS_PART_LOCALS.founded_site
@@ -886,7 +886,7 @@ function way_in_plan_and_dig(params, now, dry_run)
     if GM and type(GM.visible_dangers) == 'function' then
         local okv, vis = pcall(GM.visible_dangers)
         for _, d in ipairs(okv and type(vis) == 'table' and vis or {}) do
-            if (d.invader or d.great) and d.pos then
+            if (d.invader or d.great or d.great_below) and d.pos then
                 for _, e in ipairs({best.from, best.to}) do
                     local dd = e and math.max(math.abs(d.pos.x - e.x), math.abs(d.pos.y - e.y), math.abs(d.pos.z - e.z))
                     if dd and dd <= WAY_IN_INVADER_NEAR then

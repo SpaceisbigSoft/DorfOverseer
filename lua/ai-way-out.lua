@@ -319,10 +319,15 @@ function cause(G)
     if not okv or type(vis) ~= 'table' then vis, out.unknown = {}, true end
     if type(unread) == 'number' and unread > 0 and G.gates_feat and G.gates_feat() then out.unknown = true end   -- (0.105.153)
     local nearest = math.huge
+    -- (0.109.1) a beast shut in the caverns counts while the watcher holds a cavern's gate shut (open_all would open it)
+    local cave_held = false
+    for _, e in ipairs((G.GATES or {}).entrances or {}) do
+        if e.kind == 'cavern' and G.GATES.closed and G.GATES.closed[e.id] then cave_held = true end
+    end
     for _, d in ipairs(vis) do
         out.seen = out.seen + 1
         if d.invader then out.invaders = out.invaders + 1 end
-        if d.great then out.great = out.great + 1 end
+        if d.great or (d.great_below and cave_held) then out.great = out.great + 1 end
         for _, e in ipairs((G.GATES or {}).entrances or {}) do
             if e.kind ~= 'cavern' then
                 local okd, dd = pcall(G.distance_to, e, d.pos)

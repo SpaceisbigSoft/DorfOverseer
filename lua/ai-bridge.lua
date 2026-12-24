@@ -51,7 +51,7 @@
 local json = require('json')
 local utils = require('utils')
 
-BRIDGE_VERSION = '0.109.0'
+BRIDGE_VERSION = '0.109.1'
 PROTOCOL = 1 -- bump when the report's shape changes in a breaking way
 
 OUT_DIR = dfhack.getDFPath() .. '/dfhack-config/ai-overseer'   -- (a global: the parts write there too)
@@ -273,13 +273,15 @@ BRIDGE_MODULES = {
     'ai-spawn',   -- (item1) the tests' units set down: create-unit, else dfhack.units.create
     'ai-last-seen',   -- (0.106.3) where a followed enemy was last seen: one that walked off the map
     'ai-scenario-firsts',   -- (0.109) the bench's raw goods on a marked copy, and the names the AI gave
+    'ai-scenario-orders',   -- (0.109.1) the bench's questions of orders, do-now, birds, irritation and the leash
     'ai-watersim',   -- (0.109 u2) where water goes and how deep: the mist work's trial before anything is dug
     'ai-ambush',   -- (0.109) a baited pit under a slab of rock, for a great beast no trap takes
-    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
+    'ai-bait', 'ai-gate-call', 'ai-past-beast', 'ai-gear-far', 'ai-rescue-out', 'ai-killer-birds', 'ai-birds-watch', 'ai-beast-stay',   -- (0.107.1) the tests' beast made to stay and attack, each look noted
     'ai-siege-odds',   -- (0.109) whether a siege can come here at all, and what stands in its way (read only)
     'ai-grandplan', 'ai-grandplan-marks',   -- (0.109) a whole fort composed at once (pure), and the plans it must not repeat
     'ai-berserk',   -- (0.109) one of the fort's own gone berserk: the soldiers sent, the others got away
     'ai-mood-guard',   -- (0.109) a strange mood in its last day: soldiers near, the others away
+    'ai-patient-water',   -- (0.109.1) the thirst of an unconscious patient near death set back
     'ai-pace-watch',   -- (0.107.2) the status poll's counts for the urgent pace
     'ai-beast-invite',   -- (0.105.142) the Rules' "Invite a forgotten beast (test)"
 }

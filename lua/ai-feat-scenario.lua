@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.109.0'
+PART_VERSION = '0.109.1'
 
 local U = reqscript('ai-util')
 
@@ -153,6 +153,15 @@ local function last_seen() return try(reqscript, 'ai-last-seen') end
 -- (0.107.1) how a staged beast is kept here: the way, the times it was set back, its goals and flags
 local function stay_facts(id) return try(function() return reqscript('ai-beast-stay').facts(id) end) end
 
+-- what DF's own berserk dwarf and a staged one can be held side by side by
+local function standing(u)
+    local un = dfhack.units
+    local ok, was = pcall(function() return reqscript('ai-berserk').was_own(u) end)
+    return {member = try(un.isOwnGroup, u), former = ok and was == true, civ = try(un.isOwnCiv, u), sane = try(un.isSane, u),
+            offices = try(function() return #un.getNoblePositions(u) end) or 0, danger = try(un.isDanger, u),
+            has_mood = try(function() return u.flags1.has_mood end), visiting = try(un.isVisiting, u)}
+end
+
 local function unit_row(id, ig)
     local u = df.unit.find(id)
     if not u then
@@ -178,6 +187,7 @@ local function unit_row(id, ig)
         row.mood = u.mood >= 0 and tostring(df.mood_type[u.mood]) or 'None'
         row.sane = dfhack.units.isSane(u)
     end)
+    if row.sane == false then row.standing = standing(u) end
     return row
 end
 
@@ -827,6 +837,19 @@ local function drop_job(u)
     return not u.job.current_job
 end
 
+-- DF's own strange mood on this one (DFHack's strangemood): true when it began; else what
+-- was said, and whether nobody else need be asked
+local function begin_mood(who, kind, skill)
+    if not drop_job(who) then return false, plain_name(who) .. ' keeps his job' end
+    local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
+    if skill then table.insert(args, '--skill') table.insert(args, skill) end
+    local out, rv = dfhack.run_command_silent(table.unpack(args))
+    if who.flags1.has_mood then return true end
+    local said = tostring(out):gsub('%s+$', ''):sub(1, 200)
+    -- (moods off in this game's settings: true of everybody)
+    return false, said, rv == CR_OK or said:find('not enabled') or said:find('disabled')
+end
+
 local function mood(a, dry)
     local kind = a.kind or 'fey'
     if not MOOD_TYPES[kind] then return reject('mood: kind fey, secretive, possessed, fell or macabre') end
@@ -847,20 +870,13 @@ local function mood(a, dry)
     local before = try(function() return #df.global.world.artifacts.all end)
     local last
     for _, who in ipairs(free) do
-        if drop_job(who) then
-            local args = {'strangemood', '--force', '--id', tostring(who.id), '--type', kind}
-            if a.skill then table.insert(args, '--skill') table.insert(args, a.skill) end
-            local out, rv = dfhack.run_command_silent(table.unpack(args))
-            if who.flags1.has_mood then
-                return {ok = true, units = {who.id}, name = plain_name(who), kind = tostring(df.mood_type[who.mood]),
-                        skill = a.skill, artifacts = before}
-            end
-            last = tostring(out):gsub('%s+$', ''):sub(1, 200)
-            -- (moods off in this game's settings: true of everybody)
-            if rv == CR_OK or last:find('not enabled') or last:find('disabled') then break end
-        else
-            last = plain_name(who) .. ' keeps his job'
+        local began, said, stop = begin_mood(who, kind, a.skill)
+        if began then
+            return {ok = true, units = {who.id}, name = plain_name(who), kind = tostring(df.mood_type[who.mood]),
+                    skill = a.skill, artifacts = before}
         end
+        last = said
+        if stop then break end
     end
     return reject('no mood began: ' .. tostring(last))
 end
@@ -899,13 +915,65 @@ local function thirst(a, dry)
 end
 
 MAD_MOODS = {berserk = 'Berserk', raving = 'Raving'}
+MOOD_LEFT = 10                  -- ticks left of the mood that is to fail
 
--- (0.107.1) A citizen inside goes mad: the mood itself, as DF sets it (unit.mood;
--- dfhack.units.isSane reads just that). A civilian in no mood, their job dropped.
+-- (0.107.1) A citizen inside goes mad: a civilian in no mood, their job dropped. Two ways:
+--   way = 'mood'  (0.109.1) DF's own strange mood with its clock run down
+--                 (unit.job.mood_timeout = `left`): DF drives him mad itself and takes his
+--                 membership of the fort, as in a real fort. Which madness is DF's choice (mood = the
+--                 kind of mood): the bench calls a run void when it was not the berserk kind (4 of 5, 24 Dec);
+--   way = 'set'   the default: unit.mood written; a berserk one's membership and offices are ended by
+--                 hand, as DF does (24 Dec: he stayed a member, why the bench passed and three forts failed).
+-- (as DFHack's makeown entity_link: the new link in the old one's place; no event, a throwaway copy)
+local function end_membership(u)
+    local LT, group, n = df.histfig_entity_link_type, df.global.plotinfo.group_id, 0
+    local links = df.historical_figure.find(u.hist_figure_id).entity_links
+    for i = 0, #links - 1 do
+        local old = links[i]
+        if old.entity_id == group and old:getType() == LT.MEMBER then
+            local new = df.histfig_entity_link_former_memberst:new()
+            new.entity_id, new.link_strength = group, old.link_strength
+            links[i] = new
+            old:delete()
+            n = n + 1
+        end
+    end
+    return n > 0 and not dfhack.units.isOwnGroup(u)
+end
+
+-- ...and his offices: DF's "bookkeeper" was a plain miner once berserk (24 Dec 15:44). As DFHack's removeFromSquad does it
+local function end_offices(u)
+    local group, n = df.global.plotinfo.group_id, 0
+    local hf = df.historical_figure.find(u.hist_figure_id)
+    for _, a in ipairs(df.historical_entity.find(group).positions.assignments) do
+        if a.histfig == hf.id then
+            a.histfig, a.histfig2 = -1, -1
+            for i = #hf.entity_links - 1, 0, -1 do
+                local old = hf.entity_links[i]
+                if old.entity_id == group and old:getType() == df.histfig_entity_link_type.POSITION and old.assignment_id == a.id then
+                    local new = df.histfig_entity_link_former_positionst:new()
+                    new.entity_id, new.assignment_id, new.link_strength = group, a.id, old.link_strength
+                    new.start_year, new.end_year = old.start_year, df.global.cur_year
+                    hf.entity_links[i] = new
+                    old:delete()
+                end
+            end
+            n = n + 1
+        end
+    end
+    return n
+end
+
 local function berserk(a, dry)
     local kind = a.kind or 'berserk'
     local mood_name = MAD_MOODS[kind]
     if not mood_name then return reject('berserk: kind berserk or raving') end
+    local way = a.way or 'set'
+    if way ~= 'set' and (way ~= 'mood' or kind ~= 'berserk') then return reject('berserk: way mood (kind berserk only) or set') end
+    local strange, left = a.mood or 'fell', count_of(a.left, MOOD_LEFT, 50000)
+    if not MOOD_TYPES[strange] or not left then return reject('berserk: mood fey, secretive, possessed, fell or macabre; left 1-50000') end
+    local m = way == 'mood' and moody()
+    if m then return reject(plain_name(m) .. ' is in a mood already') end
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
     local ig = interior_group()
@@ -913,29 +981,47 @@ local function berserk(a, dry)
     -- (0.109) the one farthest from anybody else: a dwarf goes mad after a failed mood, alone at a
     -- bench, not in the stair. 23 Dec 22:51: the first civilian of the list stood beside another,
     -- dead 30 ticks after; no watch nor soldier could have come between
-    local pick, room
+    local fit = {}
     local all = dfhack.units.getCitizens(true)
     for _, u in ipairs(all) do
         if dfhack.units.isAdult(u) and u.military.squad_id == -1 and u.mood == df.mood_type.None
                 and dfhack.units.isSane(u) and not u.flags1.has_mood and not u.flags1.caged and not u.flags1.chained
                 and not were_cursed(u) and outside(u.pos) == false and group(u.pos) == ig then
-            local near = 1000
+            local near = way == 'mood' and u.flags1.had_mood and -1 or 1000         -- (nobody has two)
             for _, o in ipairs(all) do
                 if o.id ~= u.id then
                     near = math.min(near, math.max(math.abs(o.pos.x - u.pos.x), math.abs(o.pos.y - u.pos.y)) + 5 * math.abs(o.pos.z - u.pos.z))
                 end
             end
-            if not room or near > room then pick, room = u, near end
+            if near >= 0 then table.insert(fit, {u = u, room = near, i = #fit}) end
         end
     end
+    table.sort(fit, function(x, y) return x.room > y.room or x.room == y.room and x.i < y.i end)
+    local pick, room = fit[1] and fit[1].u, fit[1] and fit[1].room
     if not pick then return reject('no grown civilian inside who is sane and in no mood') end
-    if dry then return {ok = true, dry_run = true, units = {pick.id}, kind = mood_name} end
+    if dry then return {ok = true, dry_run = true, units = {pick.id}, kind = mood_name, way = way} end
+    if way == 'mood' then
+        local last
+        for _, r in ipairs(fit) do
+            local began, said, stop = begin_mood(r.u, strange)
+            if began then
+                r.u.job.mood_timeout = left
+                if r.u.job.mood_timeout ~= left then return {ok = false, units = {r.u.id}, error = 'the clock of the mood did not take'} end
+                return {ok = true, units = {r.u.id}, name = plain_name(r.u), kind = mood_name, room = r.room, way = way, mood = strange, left = left}
+            end
+            last = said
+            if stop then break end
+        end
+        return reject('no mood began: ' .. tostring(last))
+    end
     drop_job(pick)
     pick.mood = df.mood_type[mood_name]
     if pick.mood ~= df.mood_type[mood_name] or dfhack.units.isSane(pick) ~= false then
         return {ok = false, units = {pick.id}, error = 'the mood was set, but the dwarf still reads as sane'}
     end
-    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room}
+    return {ok = true, units = {pick.id}, name = plain_name(pick), kind = mood_name, room = room, way = way,
+            former = kind == 'berserk' and try(end_membership, pick) == true or nil,          -- (nil: a member still)
+            offices = kind == 'berserk' and try(end_offices, pick) or nil}
 end
 
 RAID_MAX = 30                   -- ai-spawn's SPAWN_MAX
@@ -1007,6 +1093,11 @@ STAGE = {goods = goods, thirst = thirst, berserk = berserk, raid20 = raid20, car
          goblins = goblins, ambush = ambush, beast_cavern = beast_cavern, beast_surface = beast_surface, were_attach = were_attach,
          were_visitor = were_visitor, strand = strand, mood = mood}
 
+-- (0.109.1) The group `orders` (lua/ai-scenario-orders.lua)
+for _, op in ipairs({'own_order', 'do_now', 'irritation', 'birds', 'leash'}) do
+    STAGE[op] = function(a, dry) return reqscript('ai-scenario-orders').stage(op, a, dry) end
+end
+
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
     if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
@@ -1018,6 +1109,7 @@ function handle(q)
     local ok, r
     if q.op == 'watch' then
         ok, r = pcall(watch, q.units)
+        if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)

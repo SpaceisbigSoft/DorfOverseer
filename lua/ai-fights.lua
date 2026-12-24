@@ -310,6 +310,11 @@ function unit_kind(u)
     end
     local okc, cit = pcall(U.isCitizen, u, true)
     if okc and cit then return 'citizen' end
+    -- (0.109.1) one gone berserk is no member of the fort any more, and still its own
+    if own_civ and berserk(u) then
+        local oko, was = pcall(function() return reqscript('ai-berserk').was_own(u) end)
+        if oko and was == true then return 'citizen' end
+    end
     if is(U.isResident, u) then
         local h = hostile(u) or (berserk(u) and 'berserk') or nil
         if h then return nil, 'hostile resident (' .. h .. ')' end
@@ -790,7 +795,7 @@ PART_LOCALS = {attack_row = attack_row, attacks_of = attacks_of, bump = bump, co
 PARTS = {'scan'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-fights'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-fights'] = '0.109.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

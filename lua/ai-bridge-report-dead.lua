@@ -10,7 +10,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-dead is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-dead'] = '0.109.0'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-dead'] = '0.109.1'   -- bumped with BRIDGE_VERSION
 
 local inc = REPORT_PART_LOCALS.inc
 
@@ -28,6 +28,31 @@ local function coffin_is_free(b)
         end
     end
     return true
+end
+
+-- (0.109.1) Bodies and parts of strangers of another race (ai-util stranger_body:
+-- DF's BURY flag on a wild cougar man's body) that lie loose under a roof where
+-- the dwarves walk: the brain has them dumped at once, before they rot. nil: none.
+local function strangers_inside(ctx, from, D, dumps)
+    local n = 0
+    for _, kind in ipairs({'CORPSE', 'CORPSEPIECE'}) do
+        for _, it in ipairs(df.global.world.items.other[kind]) do
+            local f = it.flags
+            if f.dead_dwarf and not f.dump and not f.in_building and not f.removed and ctx.U.on_ground(it)
+                    and ctx.U.stranger_body(it, ctx) and ctx.U.dumpable_other_body(it, kind, ctx)
+                    and ctx.U.item_unfree(it, DUMP_ALLOW) == nil then
+                local x, y, z = dfhack.items.getPosition(it)
+                local d = x and dfhack.maps.getTileFlags(xyz2pos(x, y, z))
+                local loose = d and not d.outside and from and dfhack.maps.canWalkBetween(from, xyz2pos(x, y, z))
+                for _, zn in ipairs(loose and dfhack.buildings.findCivzonesAt(xyz2pos(x, y, z)) or {}) do
+                    if zn.type == df.civzone_type.Dump then loose = false end
+                end
+                if loose and dumps and D.left_beside(dumps, x, y, z, {}) then loose = false end
+                if loose then n = n + 1 end
+            end
+        end
+    end
+    return n > 0 and n or nil
 end
 
 local function in_tomb_zone(b)
@@ -411,6 +436,9 @@ function get_dead()
                 end
             end)
         end
+    end
+    if side_ctx and side_ctx.U.stranger_body then
+        pcall(function() out.strangers_inside = strangers_inside(side_ctx, from, D, dumps) end)
     end
     if out.unburied > 0 then
         out.why = why

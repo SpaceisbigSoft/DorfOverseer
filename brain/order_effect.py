@@ -197,7 +197,9 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
     if not book:
         return []
     live = {str(o.get("id")) for o in _l(state.get("orders")) if isinstance(o, dict) and o.get("id") is not None}
-    from planner_attempts import record_no_effect
+    for e in book.values():
+        _look(state, e)
+    from planner_attempts import record_effect, record_no_effect
     for oid in [k for k in list(book) if k not in live]:
         if isinstance(_d(book.get(oid)).get("w"), dict):
             _judge_waits(state, memory, now, cfg, book, oid)
@@ -210,8 +212,11 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
         if not isinstance(before, int) or have is None:
             continue
         sign = PRODUCT.get(str(e.get("r")), ((), 1))[1]
-        if (have - before) * sign > 0:
-            continue                                    # it made something
+        if (have - before) * sign > 0 or e.get("up"):
+            record_effect(memory, str(e.get("k")))      # it made something: three in a row begins again
+            continue
+        if e.get("dn"):
+            continue                                    # (0.109.1) others took of it meanwhile: not known what it made
         used = _count(state, INPUT.get(str(e.get("r"))))
         if used is not None and isinstance(e.get("i"), int) and used < e["i"]:
             continue                                    # (0.109) worked, and its product used already
@@ -219,6 +224,44 @@ def note_orders(state: dict, memory, now, cfg=None) -> list:
         why = WHY_OF.get(str(e.get("r"))) or WHY.format(what=what)
         record_no_effect(memory, str(e.get("k")), now, state, why=why)
     return []
+
+
+def _look(state: dict, e) -> None:
+    """(0.109.1) A booked order's product, read at every report: two mechanisms made and taken by the lever's link before
+    the order was judged left the count as it was, and three such held all mechanism orders for 28 days. "up": it rose
+    at some look; "dn": it fell (used by others, for what should rise)."""
+    if not isinstance(e, dict) or not isinstance(e.get("p"), int):
+        return
+    have = product_count(state, e.get("r"))
+    if have is None:
+        return
+    step = (have - (e["c"] if isinstance(e.get("c"), int) else e["p"])) * PRODUCT[str(e.get("r"))][1]
+    if step > 0:
+        e["up"] = 1
+    elif step < 0 and PRODUCT[str(e.get("r"))][1] > 0:
+        e["dn"] = 1
+    e["c"] = have
+
+
+# (0.109.1) what the fort lives by, or cannot fight or bury its dead without: no hold of such an order outlasts
+# orders_vital_days, whatever its count said; drink and meals under their target take none from the attempt ledger
+VITAL = {"mechanisms", "wooden_bucket", "metal_bucket", "wooden_barrel", "stone_pot", "metal_chain", "cloth_rope", "yarn_rope",
+         "silk_rope", "wooden_splint", "wooden_crutch", "stone_blocks", "wooden_bed", "wooden_shield"}
+VITAL_ENDS = ("_coffin", "_slab", "_pick", "_battle_axe", "_spear", "_short_sword", "_mace", "_war_hammer", "_crossbow",
+              "_bolts", "_shield", "_breastplate", "_helm", "_mail_shirt")
+VITAL_DAYS = 7
+
+
+def vital_days(p, cfg) -> float | None:
+    """The longest hold, in game days, of a vital work order (None: not one, or switched off)."""
+    a = _d(getattr(p, "action", None))
+    if a.get("type") != "work_order" or _d(cfg).get("orders_vital_on", True) is False:
+        return None
+    from planner_core_base import BREW_RECIPES, MEAL_RECIPES
+    r = str(a.get("recipe") or "")
+    if r in VITAL or r.endswith(VITAL_ENDS) or r in BREW_RECIPES or r in MEAL_RECIPES:
+        return float(_d(cfg).get("orders_vital_days") or VITAL_DAYS)
+    return None
 
 
 def _judge_waits(state, memory, now, cfg, book, oid) -> None:
@@ -238,9 +281,10 @@ def _judge_waits(state, memory, now, cfg, book, oid) -> None:
     if after is None:
         return                                          # not told this cycle
     book.pop(oid, None)
+    from planner_attempts import record_effect, record_no_effect
     if _served(e["w"], after):
+        record_effect(memory, str(e.get("k")))
         return
-    from planner_attempts import record_no_effect
     from planner_backoff import repeat_book
     record_no_effect(memory, str(e.get("k")), now, state, why=WAIT_WHY)
     held = repeat_book(memory, HELD_BOOK)

@@ -35,6 +35,8 @@ CONFIG = {
     "orders_first_tries": 3,        # hurried so often and nothing made: not a matter of hands
     "orders_first_again_days": 3,   # the same order again after this (DF dropped the job and made a new one)
     "orders_first_cooldown_ticks": 1200,
+    "orders_vital_on": True,        # an order the fort lives by is never held longer than ...
+    "orders_vital_days": 7,         # ... this by a refusal or by "done, nothing changed" (order_effect)
     "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
 }
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
@@ -68,17 +70,22 @@ def first_rule(s, ctx, proposals, notes) -> None:
             or reachable_threats(s, ctx.traits or _traits(s), cfg):
         return
     now, c = abs_tick(s), {k: cfg.get(k, v) for k, v in CONFIG.items()}
+    from planner_bolts import BOLT_RECIPES, bolts_low      # (0.109.1) the crossbows nearly empty: not five days, not last
+    low = bolts_low(s, m, cfg)
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
     book = _book(m)
     for k in set(book) - {str(o["id"]) for o in rows}:
         del book[k]
-    benches, marked, due = set(), 0, []
+    benches, marked, bolts, due = set(), 0, 0, []
     for o in rows:
         j, b = _d(o.get("jobs")), _d(book.get(str(o["id"])))
         since = now - b["at"] if _int(b.get("at")) is not None and b["at"] <= now else None
         if _int(j.get("first")):                    # hurried already (by gear_now too)
             if since is None or since < MARK_DAYS * TICKS_PER_DAY:
-                marked += 1
+                if o.get("recipe") in BOLT_RECIPES:
+                    bolts += 1
+                else:
+                    marked += 1
                 benches.add(j.get("at_id"))
             continue
         w = _d(m.order_watch.get(str(o["id"])))
@@ -88,7 +95,10 @@ def first_rule(s, ctx, proposals, notes) -> None:
             continue
         days = stuck_days(w, now)
         r = rank(s, str(o.get("recipe") or ""), cfg)
-        if r is None or days < c["orders_first_days"]:
+        wait = c["orders_first_days"]
+        if low and o.get("recipe") in BOLT_RECIPES:
+            r, wait = 1, cfg.get("bolts_low_first_days", 1)
+        if r is None or days < wait:
             continue
         if b.get("left") == o.get("amount_left") and since is not None and (
                 (_int(b.get("n")) or 0) >= c["orders_first_tries"]
@@ -96,18 +106,26 @@ def first_rule(s, ctx, proposals, notes) -> None:
             continue
         due.append((r, -days, o["id"], o))
     due.sort(key=lambda t: t[:3])
-    take = []
+    take, food = [], []
     for r, d, i, o in due:
         at = _d(o.get("jobs")).get("at_id")
-        if marked + len(take) >= c["orders_first_max"]:
-            break
+        # (0.109.1) one bolt order at a time, and its place is still free for drink, meals and the dead's coffins
+        bolt = o.get("recipe") in BOLT_RECIPES
+        if marked + (bolts if r else 0) >= c["orders_first_max"] or bolt and bolts:
+            continue
         if at is not None and at in benches:
             continue
         benches.add(at)
+        if bolt:
+            bolts += 1
+        else:
+            marked += 1
         take.append((o, -d))
+        if r == 0 and str(o.get("recipe")).startswith(("brew_", "prepare_")):
+            food.append(o["id"])
     if take:
         proposals.append(Proposal(RULE, {"type": "orders_first", "orders": [o["id"] for o, _ in take],
-                                         "left": [o.get("amount_left") for o, _ in take]},
+                                         "left": [o.get("amount_left") for o, _ in take], **({"food": food} if food else {})},
                                   "; ".join(f"the {str(o['recipe']).replace('_', ' ')} job has waited {d} days at its bench "
                                             "with nobody at it" for o, d in take)
                                   + ": it goes before other work", 3))

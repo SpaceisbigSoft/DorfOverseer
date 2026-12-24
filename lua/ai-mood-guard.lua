@@ -112,6 +112,24 @@ local function lift_all(G)
     keep(G)
 end
 
+-- (ai-feat-muster OWNERS) is this one of ours, not the player's?
+function ours(o, unit_id)
+    local G = B().state().guard
+    for _, r in ipairs((G and G.rec or load()).posts) do if r.unit == unit_id and mine(o, r) then return true end end
+    return false
+end
+
+-- the squad is sent out: its soldiers' posts off, now (another squad's may take them at the next look)
+function let_go(sid)
+    local G = B().state().guard
+    if not G then return end               -- (the first look after a load does it)
+    local left = {}
+    for _, r in ipairs(G.rec.posts) do if r.squad == sid then pcall(lift, r) else table.insert(left, r) end end
+    if #left == #G.rec.posts then return end
+    G.rec.posts, G.post_next = left, nil
+    keep(G)
+end
+
 local function able(v)
     local ok, yes = pcall(function()
         local j = v.job and v.job.current_job

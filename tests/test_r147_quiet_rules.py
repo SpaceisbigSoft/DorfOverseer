@@ -65,7 +65,7 @@ def _():
     out = Q.quiet_notes(_s(1 + Q.QUIET_DAYS, bolts=250, barefoot=30, books=0), m, CFG, notes)
     # (item17) books has its own, longer window; shoes is owned by comfort and cloth
     assert [o["id"] for o in out] == ["shoes"], out
-    assert any("30 of 100 citizens barefoot" in n and "comfort, cloth have not acted" in n for n in notes), notes
+    assert any("30 of 100 citizens barefoot" in n and "comfort, cloth, homes_sew, minds_cloth have not acted" in n for n in notes), notes
     notes = []
     out = Q.quiet_notes(_s(1 + 84, bolts=250, barefoot=30, books=0), m, CFG, notes)
     assert sorted(o["id"] for o in out) == ["books", "shoes"], out

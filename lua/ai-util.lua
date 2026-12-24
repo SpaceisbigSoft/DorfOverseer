@@ -406,6 +406,29 @@ function corpse_race_civ(it)
     return okr and tonumber(race) or nil, okc and tonumber(civ) or nil
 end
 
+-- (0.109.1) One of the fort's: a member of its group, or a dwarf of its civ who is
+-- here to stay (a migrant whose link isn't made yet, a resident; DFHack's
+-- isResident test): no merchant, diplomat, visitor or forest guest. Fails to false.
+function of_the_fort(u)
+    local ok, yes = pcall(function()
+        if u.civ_id ~= df.global.plotinfo.civ_id then return false end
+        local okg, member = pcall(dfhack.units.isOwnGroup, u)
+        if okg and member == true then return true end
+        local f1, f2 = u.flags1, u.flags2
+        return u.race == df.global.plotinfo.race_id and not (f1.merchant or f1.diplomat or f1.forest)
+            and not (f2.visitor or f2.visitor_uninvited)
+    end)
+    return ok and yes == true
+end
+
+-- (0.109.1) A merchant or diplomat of the fort's own civ (its caravan).
+function own_trader(u)
+    local ok, yes = pcall(function()
+        return u.civ_id == df.global.plotinfo.civ_id and (u.flags1.merchant or u.flags1.diplomat)
+    end)
+    return ok and yes == true
+end
+
 -- (0.105.51) The links by which a historical figure was one of the fort's
 -- (its site government, plotinfo.group_id): a member, an office holder,
 -- now or before death.
@@ -483,6 +506,20 @@ function corpse_was_pet(it)
     return okp and p == true
 end
 
+-- (0.109.1) DF sets its BURY flag (dead_dwarf) on any thinking creature's body,
+-- a wild cougar man's too: C, 18 Timber 251, three killed on the main stair
+-- rotted there for a year as "the fort's own dead" (92% unhappy). The flag
+-- alone keeps a body unless it is surely a stranger's (stranger_body).
+function stranger_body(it, ctx)
+    local race, civ = corpse_race_civ(it)
+    if race == nil or ctx.race == nil or race == ctx.race then return false end
+    if ctx.group == nil or ctx.civ == nil or corpse_record(it, ctx) == 'own' then return false end
+    if civ ~= nil then return civ ~= ctx.civ end
+    -- his unit gone: a citizen of another race has a historical figure, a wild one none
+    local ok, hf = pcall(function() return tonumber(it.hist_figure_id) end)
+    return ok and hf ~= nil and hf < 0
+end
+
 -- The remains of one of the fort's own (nothing ever dumps or destroys
 -- these): the dead_dwarf flag, a body, part or remains corpse_side calls
 -- the fort's own, a pet of the fort's civ (DF buries pets), or one whose
@@ -495,7 +532,7 @@ end
 -- ever dumped (C, 16 Nov: Miasma 117-126 citizens, SawDeadBody 94-126,
 -- miasma_clear 'kept: own_dead 24 / 29'). Only a pet's is kept now.
 function fort_remains(it, kind, ctx)
-    if it.flags.dead_dwarf then return true end
+    if it.flags.dead_dwarf and not (DEAD_KINDS[kind or ''] and stranger_body(it, ctx)) then return true end
     if kind == nil then return true end         -- can't tell what it is: kept
     if not DEAD_KINDS[kind] then return false end
     local race, civ = corpse_race_civ(it)
@@ -519,6 +556,7 @@ function dumpable_other_body(it, kind, ctx)
     if corpse_side(it, kind, ctx) ~= 'other' then return false end
     local okp, person = pcall(function()
         if ctx.race ~= nil and tonumber(it.race) == ctx.race then return true end
+        if it.flags.dead_dwarf then return true end          -- (0.109.1) a thinking creature's, wild or not
         local hf = tonumber(it.hist_figure_id)
         return hf ~= nil and hf >= 0
     end)
@@ -604,7 +642,7 @@ function forbidden_reason(it, ctx, kind, x, y, z)
     if x == nil then x, y, z = item_pos(it) end
     if x and ctx.cistern[tkey(x, y, z)] then return 'ai', corpse end
     if x and ctx.in_dump and ctx.in_dump(x, y, z) then return 'dumped', corpse end
-    if f.dead_dwarf then return 'own_dead', corpse end
+    if f.dead_dwarf and not (corpse == 'other' and stranger_body(it, ctx)) then return 'own_dead', corpse end
     if f.owned then
         local u, alive = item_owner(it)
         if u ~= nil and not alive then return 'own_dead', corpse end
@@ -835,7 +873,7 @@ PARTS = {'dig', 'flows', 'doors', 'helpers'}
 -- each part marks the version it came with (the bridge's `version` lists one
 -- that differs from BRIDGE_VERSION); started afresh at each load, so a part
 -- that failed to load shows as unmarked
-PART_VERSIONS = {['ai-util'] = '0.109.0'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-util'] = '0.109.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

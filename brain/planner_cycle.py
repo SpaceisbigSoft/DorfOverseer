@@ -176,6 +176,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
         for k in [k for k, v in log.items() if not any(isinstance(t, int) and 0 <= now - t < TICKS_PER_YEAR
                                                         for t in (v or []))]:
             del log[k]
+    from memory_trim import trim
+    _step(trim, memory, now, cfg)                               # (0.109.1) settled entries of the loop books
     # An older save of the same fort was loaded: forget "future" timestamps,
     # or every rule would wait until game time caught up. (0.105.33) A
     # value that isn't a tick (a hand-edited or old save) goes too.
@@ -233,6 +235,9 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
 
     _step(moods_seen)
 
+    from planner_fliers import note as note_fliers
+    _step(note_fliers, s, memory, cfg)                          # (0.109.1) which birds count, before anyone asks
+
     def threats_seen():
         if "others_on_map" not in errors:
             ids = reachable_threats(s, _traits(s), cfg)
@@ -278,6 +283,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
                 memory.ai_alert_raised = False
 
     _step(threats_seen)
+    from planner_alarm_held import note as note_alarm_held
+    _step(note_alarm_held, s, memory, cfg)                      # (0.109.1) held off since when, far since when
 
     def tools_seen():
         if "tools" not in errors:

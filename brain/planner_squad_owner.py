@@ -190,6 +190,10 @@ def _kill_holds(s: dict, cfg: dict, q: dict, rec: dict) -> str:
     if any(rows[i].get("can_reach_dwarves") is None for i in foes & set(live)):
         return "whether their target can reach the dwarves isn't known"
     now = _wall(s)
+    from planner_birds import near_bird
+    if near_bird(s, cfg, set(live)):                 # (0.109.1) in the air a bird has no reach and is soon back
+        rec["seen"] = now
+        return "an agitated flier of theirs is alive near the dwarves"
     if set(live) & _near_ids(s, cfg):
         rec["seen"] = now
         return "a target of theirs is alive near the dwarves"
@@ -218,6 +222,9 @@ def _post_holds(s: dict, memory, cfg: dict, q: dict, rec: dict) -> str:
     bad = _unread(s, "others_on_map")
     if bad:
         return bad
+    if rule == "wild_hunt":                          # (0.109.1) the post against the birds
+        from planner_birds import near_bird
+        return "an agitated flier is alive near the dwarves" if near_bird(s, cfg) else ""
     if rule == "archer_post":
         return "enemies are outside the gates" if gate_invaders(s) or beasts_outside(s) else ""
     # a station ahead of a beast inside (squad_attack): while one can come to the dwarves
@@ -358,6 +365,13 @@ def rest_filter(s: dict, ext: dict, cfg: dict, proposals: list, notes: list) -> 
         ext["rest"] = rest
     for p in list(proposals):
         a = p.action if isinstance(p.action, dict) else {}
+        if a.get("type") == "squad_station" and a.get("what") == MUSTER_WHAT:
+            # (0.109.1) nor does it gather again for a day: called to eat, gathered, called to eat, three times in 1.5 days
+            t = rest.get(str(a.get("squad_id")))
+            if t is not None and hold_s(conf(cfg, "squadown_rest_s"), s, days=1).on(t, now):
+                proposals.remove(p)
+                notes.append("the squad eats and drinks before it gathers again")
+            continue
         if not (p.rule == "archer_post" and a.get("type") == "archer_post") and a.get("type") != "guard_gate":
             continue
         go = [i for i in _l(a.get("squads")) if str(i) not in rest]

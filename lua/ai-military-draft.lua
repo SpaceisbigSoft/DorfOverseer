@@ -9,7 +9,7 @@
 -- reqscript('ai-military').name and a name swapped there reaches this file.
 
 if not MILITARY_PART_LOCALS then qerror('ai-military-draft is a part of ai-military; run ai-military') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.109.0'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-military-draft'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, report_citizens, COMBAT_SKILLS, wants_fight, fight_focus = MILITARY_PART_LOCALS.U, MILITARY_PART_LOCALS.report_citizens, MILITARY_PART_LOCALS.COMBAT_SKILLS, MILITARY_PART_LOCALS.wants_fight, MILITARY_PART_LOCALS.fight_focus   -- (r8) the hub's locals
 
@@ -520,7 +520,9 @@ end
 -- leader, a dwarf who longs to fight, or a squad out on orders.
 -- (0.105.97) the unhappiest and those badly missing friends, a drink or
 -- prayer go first (trim_misery), then the least suited as before.
-function trim(count, dry_run, txt)
+-- veterans: (0.109.1, the owner, 24 Dec) a warlike fort's trim: the skilled and the
+-- crossbow squads' soldiers never, the least skilled at arms before the unhappiest.
+function trim(count, dry_run, txt, veterans)
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
@@ -531,7 +533,12 @@ function trim(count, dry_run, txt)
     local tmarks = okt and TS.marks() or {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
-        if sq and #sq.orders == 0 and not tmarks[tostring(sid)] then
+        local shoots = false
+        if sq and veterans then
+            local okr, r = pcall(function() return squad_is_ranged(sq, ai_uniforms()[tostring(sid)]) end)
+            shoots = okr and r or false
+        end
+        if sq and #sq.orders == 0 and not tmarks[tostring(sid)] and not shoots then
             for i, pos in ipairs(sq.positions) do
                 if i > 0 and pos.occupant ~= -1 then
                     local hf = df.historical_figure.find(pos.occupant)
@@ -544,18 +551,23 @@ function trim(count, dry_run, txt)
                             if is_combat then combat = combat + sk.rating
                             elseif sk.rating > best then best = sk.rating end
                         end
-                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, misery = trim_misery(u)})
+                        table.insert(list, {u = u, squad = sid, score = combat * 3 - best, combat = combat, misery = trim_misery(u)})
                     end
                 end
             end
         end
     end
     local oks, sk = false, nil
-    if gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
+    if veterans or gear_mode() then oks, sk = pcall(skilled_soldiers) end          -- (106 gear) the skilled go last
     local keep = {}
     for _, id in ipairs(oks and sk or {}) do keep[id] = true end
+    if veterans then
+        if not oks then return {ok = false, error = 'the skilled soldiers could not be read'} end
+        for i = #list, 1, -1 do if keep[list[i].u.id] then table.remove(list, i) end end
+    end
     table.sort(list, function(a, b)
         if (keep[a.u.id] or false) ~= (keep[b.u.id] or false) then return not keep[a.u.id] end
+        if veterans and a.combat ~= b.combat then return a.combat < b.combat end
         if a.misery ~= b.misery then return a.misery > b.misery end   -- (0.105.97) the unhappiest first
         if a.score ~= b.score then return a.score < b.score end
         return a.u.id < b.u.id
@@ -581,7 +593,8 @@ end
 -- longs for (the calm burrow never takes a soldier, and his squad stands
 -- round him armed): E, 24 Nov 00:15, Medtob Sefollòr, a tantrum among squad
 -- 191, struck down Goden; only a squad leader stays.
-function release(unit_id, dry_run, txt, mother, tantrum)
+-- `force`: (0.109.1) one drafted for a berserk dwarf only goes home whatever he longs for.
+function release(unit_id, dry_run, txt, mother, tantrum, force)
     if not (dfhack.military and type(dfhack.military.removeFromSquad) == 'function') then
         return {ok = false, rejected = true, error = 'this DFHack cannot take a dwarf out of a squad'}
     end
@@ -598,7 +611,9 @@ function release(unit_id, dry_run, txt, mother, tantrum)
             return {ok = false, rejected = true, error = 'not in a tantrum now'}
         end
     end
-    if wants_fight(u) and not mother and not tantrum then return {ok = false, rejected = true, error = 'longs to fight or train: the squad is what meets that'} end
+    if not force then
+        if wants_fight(u) and not mother and not tantrum then return {ok = false, rejected = true, error = 'longs to fight or train: the squad is what meets that'} end
+    end
     local sq = df.squad.find(u.military.squad_id)
     if sq and #sq.orders > 0 then return {ok = false, rejected = true, error = 'the squad is out on orders'} end
     local name = (txt or tostring)(dfhack.units.getReadableName(u))

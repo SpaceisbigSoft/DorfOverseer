@@ -144,7 +144,7 @@ def _record_any_outcome(a: dict, r: dict, state: dict, memory, now: int, brief: 
             # (0.105.36) the well_retry_days wait counts from this refusal (the
             # dig may have taken longer than the wait), not from the place_well
             memory.last_fired["well"] = now
-    elif t == "farm_plots":
+    elif t == "farm_plots" and not a.get("surface"):     # (0.109.1) a field for surface crops says nothing of the rest
         memory.last_fired["farms"] = now         # refused or not: wait the full spell
         if r.get("ok") is True:
             memory.farm_failure = ""
