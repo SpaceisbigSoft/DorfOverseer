@@ -907,7 +907,7 @@ local function fallback(d, rest, all)
     end
 end
 
--- the other cells (bridges, doors) opened once the danger is over
+-- the other cells opened once the danger is over
 local function release_cells(d)
     local td = T().load_state()
     for _, c in pairs(td.cells) do
