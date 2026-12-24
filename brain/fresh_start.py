@@ -503,7 +503,7 @@ def write_mark(data: dict) -> None:
         from dfhack import write_atomic
         p = mark_file()
         p.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(p, json.dumps(data))
+        write_atomic(p, json.dumps(data), sure=True)
     except Exception:  # noqa: BLE001
         pass
 

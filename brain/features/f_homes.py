@@ -32,7 +32,7 @@ def _order(s, ctx, proposals, notes):
     pc.furniture_order(s, ctx.cfg, proposals)
     pc.bags_wait(s, ctx.cfg, proposals, notes)
     pm.cloth_first(s, ctx.cfg, ctx.citizens, proposals)
-    cl.sew(s, ctx.cfg, ctx.citizens, proposals)
+    cl.sew(s, ctx.cfg, ctx.citizens, proposals, ctx.memory)
     pm.slabs(s, ctx.memory, ctx.cfg, proposals)
 
 

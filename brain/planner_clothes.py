@@ -22,7 +22,7 @@ gear_copper_limbs (f_gear.py). Off, or the key left out: as before.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, _has_shop, is_ranged, player_rules, queued
+from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, is_ranged, player_rules, queued
 from util import is_int as _num
 
 __all__ = ["HOMES_CONFIG", "GEAR_CONFIG", "sew", "quivers_short", "quiver_leather", "leather_shop", "copper_limbs", "iron_view"]
@@ -35,7 +35,7 @@ HOMES_CONFIG = {
 GEAR_CONFIG = {
     "gear_quivers_leather": True,
     "gear_leather_shop": True,
-    "gear_leather_shop_cooldown_ticks": 28 * 1200,
+    "gear_leather_shop_cooldown_ticks": 1200,         # (one of a kind waits by shop_placed; a tanner's holds no leatherworks up)
     "gear_copper_limbs": True,
     "gear_copper_limbs_cooldown_ticks": 5 * 1200,
     "gear_copper_bars": 20,            # copper bars in store: no more smelted for it
@@ -43,6 +43,8 @@ GEAR_CONFIG = {
     "gear_copper_fuel": 20,            # charcoal and coke in store, the iron's first
 }
 
+IRON_ORES = {"HEMATITE", "LIMONITE", "MAGNETITE"}
+BARS_AN_ORE = 4                        # what the smelter makes of one ore stone
 TAILOR_KEEPS = 10                      # DFHack 53.17-r1 plugins/tailor.cpp: default_reserve, of each kind
 KINDS = {"plant": "cloth", "silk": "silk", "yarn": "yarn"}     # cloth kind -> the recipes' first word
 PIECES = (("legs", "trousers"), ("body", "shirt"), ("shoes", "shoes"))
@@ -60,7 +62,19 @@ def _free_pieces(cl: dict, part: str) -> int:
     return n // 2 if part == "shoes" else n
 
 
-def sew(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
+def _held(recipe: str, s: dict, memory, cfg: dict, now: int) -> bool:
+    """select() would hold this order (a mood waits, an old stuck cancel, no input)."""
+    from order_check import hold_lifted, order_gate
+    from planner_core_fort import stuck_hold_days
+    from planner_moods import mood_blocked
+    p = Proposal("homes_sew", {"type": "work_order", "recipe": recipe, "amount": 1}, "", 4, True)
+    sc = _d(_d(getattr(memory, "stuck_cancelled", None)).get(recipe))
+    stuck = (_num(sc.get("tick")) and 0 <= now - sc["tick"] < stuck_hold_days(sc, cfg) * TICKS_PER_DAY
+             and not (int(sc.get("n") or 1) < 2 and hold_lifted(p, s, memory, cfg)))
+    return bool(stuck or recipe in mood_blocked(s)[0] or order_gate(p, s, memory, cfg, now))
+
+
+def sew(s: dict, cfg: dict, citizens: int, proposals: list, memory=None) -> None:
     """Runs among the filters: the comfort rule's cloth shoes give way to it."""
     if not (cfg.get("homes_on") and cfg.get("homes_sew")) \
             or {"needs", "supplies", "orders", "stocks"} & set(_d(s.get("_errors"))):
@@ -83,22 +97,24 @@ def sew(s: dict, cfg: dict, citizens: int, proposals: list) -> None:
     from planner_moods import MOOD_RESERVES, mood_reserve_counts
     from planner_mood_kit import kit_want
     counts = mood_reserve_counts(s, cfg)
-    tailor = _d(s.get("tools")).get("tailor") is not False
+    tailor = _d(s.get("tools")).get("tailor") is True      # (unread: not counted on)
     room, his = {}, 0
     for kind in KINDS:
         have, key = counts.get(f"{kind}_cloth"), f"{kind}_cloth"
         if not _num(have):
             continue
         keep = kit_want(s, cfg, key, int(cfg.get(MOOD_RESERVES[key][0]) or 0))
+        have -= _claimed(f"cloth:{kind}", s, cfg)
         if tailor:
             his += max(0, have - TAILOR_KEEPS)
             have = min(have, TAILOR_KEEPS)
-        room[kind] = have - keep - _claimed(f"cloth:{kind}", s, cfg)
-    kind = max(room, key=lambda k: room[k], default=None)
-    short = sum(max(0, n) for n in lack.values()) - his
-    if kind is None or room[kind] <= 0 or short <= 0:
+        room[kind] = have - keep
+    short, now = sum(max(0, n) for n in lack.values()) - his, abs_tick(s)
+    ways = [(k, p, w) for k in room if room[k] > 0 for p, w in PIECES
+            if short > 0 and lack.get(p, 0) > 0 and not _held(f"{KINDS[k]}_{w}", s, memory, cfg, now)]
+    if not ways:
         return
-    part, word = max(PIECES, key=lambda x: lack.get(x[0], 0))
+    kind, part, word = max(ways, key=lambda x: (room[x[0]], lack[x[1]]))
     n = min(room[kind], lack[part], short, int(cfg["homes_sew_batch"]))
     proposals.append(Proposal("homes_sew", {"type": "work_order", "recipe": f"{KINDS[kind]}_{word}", "amount": n},
                               f"{without[part]} of {citizens} citizens have no {word}"
@@ -114,13 +130,13 @@ def _gear(s: dict) -> dict:
     return {} if "error" in g or "military" in _d(s.get("_errors")) else g
 
 
-def quivers_short(s: dict) -> int:
-    """Archers' places with no quiver given, free or on order (0: unread)."""
+def quivers_short(s: dict, ordered: bool = True) -> int:
+    """Archers' places with no quiver given, free or (`ordered`) on order (0: unread)."""
     g = _gear(s)
     if not _num(g.get("ranged_places")) or not _num(g.get("quivers_assigned")):
         return 0
     return max(0, g["ranged_places"] - g["quivers_assigned"] - int(g.get("quivers_free") or 0)
-               - queued(s, {"leather_quiver"}))
+               - (queued(s, {"leather_quiver"}) if ordered else 0))
 
 
 def quiver_leather(s: dict, cfg: dict) -> bool:
@@ -132,7 +148,7 @@ def leather_shop(s, ctx, proposals, notes) -> None:
     """Archers without quivers: the leatherworks (a tanner's first when there is no
     leather and none), one building on free floor, no level dug."""
     cfg, b = ctx.cfg, _d(s.get("buildings"))
-    n = quivers_short(s) if cfg.get("gear_leather_shop") else 0
+    n = quivers_short(s, False) if cfg.get("gear_on") and cfg.get("gear_leather_shop") else 0
     if not n or not player_rules(s)["make_gear"] or s.get("civ_alert") is True or not b.get("workshops") \
             or {"buildings", "stocks"} & set(_d(s.get("_errors"))) \
             or not any(is_ranged(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)):
@@ -152,16 +168,16 @@ def leather_shop(s, ctx, proposals, notes) -> None:
 
 def iron_view(s: dict, cfg: dict) -> dict:
     """The report as the ordinary smelting reads it: with iron ore in store, an order for
-    another ore doesn't count as the one smelting order open at a time."""
+    another ore (gone from the store or not) doesn't count as the one smelting order open."""
     if not (cfg.get("gear_on") and cfg.get("gear_copper_limbs")):
         return s
     by = _d(_d(s.get("industry")).get("ore_stock_by"))
     iron = {k for k, v in by.items() if "IRON" in _l(_d(v).get("metals")) and _num(v.get("n")) and v["n"] > 0}
-    other = {k for k, v in by.items() if "IRON" not in _l(_d(v).get("metals"))}
     if not iron:
         return s
     return dict(s, orders=[o for o in _l(s.get("orders")) if not (isinstance(o, dict) and o.get("recipe") == "smelt_ore"
-                                                                  and str(o.get("material"))[10:] in other)])
+                                                                  and str(o.get("material")).startswith("INORGANIC:")
+                                                                  and str(o["material"])[10:] not in iron | IRON_ORES)])
 
 
 def copper_limbs(s, ctx, proposals, notes) -> None:
@@ -169,7 +185,7 @@ def copper_limbs(s, ctx, proposals, notes) -> None:
     still missing. Not before every soldier has a shirt and a helm (those wait for iron)."""
     cfg, g, b = ctx.cfg, _gear(s), _d(s.get("buildings"))
     rules_ = player_rules(s)
-    if (not cfg.get("gear_copper_limbs") or not g.get("forges") or not rules_["make_gear"]
+    if (not (cfg.get("gear_on") and cfg.get("gear_copper_limbs")) or not g.get("forges") or not rules_["make_gear"]
             or not rules_["import_smelting"] or {"industry", "supplies", "orders", "buildings"} & set(_d(s.get("_errors")))):
         return
     kit, bars = _d(g.get("kit")), {k: v for k, v in _d(g.get("bars")).items() if _num(v)}
@@ -195,7 +211,10 @@ def copper_limbs(s, ctx, proposals, notes) -> None:
                    and str(o.get("material"))[10:] in copper for o in _l(s.get("orders")) if isinstance(o, dict))):
         return
     ore = max(copper, key=lambda k: (copper[k], k))
-    n = min(copper[ore], int(cfg["smelt_batch"]), limbs * int(cfg["gear_bars"]["boots"]))
+    want = min(limbs * int(cfg["gear_bars"]["boots"]), int(cfg["gear_copper_bars"]) - bars.get("COPPER", 0))
+    n = min(copper[ore], int(cfg["smelt_batch"]), -(-want // BARS_AN_ORE), 99 if magma else fuel - iron)
+    if n <= 0:
+        return                                        # the fuel is the iron's
     proposals.append(Proposal("gear_copper_limbs", {"type": "work_order", "recipe": "smelt_ore", "amount": n,
                                                     "material": f"INORGANIC:{ore}"},
                               f"{limbs} boots, gauntlets, greaves and shields are missing, {iron} iron ore is left and "

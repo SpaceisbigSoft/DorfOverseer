@@ -314,12 +314,11 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # under half of it is an alarm (as before 0.109, when each bar counted twice); above, a top-up
     # that takes no urgent slot (F, winter 254: 4 of 5 bars put the entrance's traps off) and no ban
     low = soap * 2 < keep if whole else soap < keep
-    if soap >= keep:
-        if memory is not None and memory.fat_ban:
-            proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
-                                      f"{soap} soap kept: fat and tallow may be cooked again", 5))
-        if not lacks:
-            return
+    if not low and memory is not None and memory.fat_ban:     # (the alarm is over, not only at the full stock)
+        proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
+                                  f"{soap} soap kept: fat and tallow may be cooked again", 5))
+    if soap >= keep and not lacks:
+        return
     tallow, fat = int(sup.get("tallow") or 0), int(sup.get("fat") or 0)
     # (0.104.30) the cooks ate the soap's fat and tallow (Enxah: 149 fat, then
     # 13 tallow, gone into meals): kept from the kitchens while wounds fester
@@ -350,9 +349,11 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
         missing.append("WoodFurnace")
     open_ = [p for p in _l(_d(s.get("projects")).get("open")) if isinstance(p, dict)]
     if missing and soap >= keep:              # a part-used bar to top up: no workshops for that
-        return
+        if not (lye and tallow and _has_shop(b, "SoapMaker")) or queued(s, {"make_soap_from_tallow"}):
+            return
+        missing = []                          # the last step is at hand
     if missing:
-        infected = int(_d(s.get("health")).get("infected") or 0)
+        infected = int(_d(s.get("health")).get("infected") or 0) if low else 0     # a top-up is never urgent
         # (0.104.14) festering wounds don't wait behind another workshops level
         # (Enxah, spring y62: a kiln level at 0 of 47 tiles since winter held
         # the soap shops back, 149 fat, 8 infected wounds) unless one being
@@ -380,7 +381,7 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
             proposals.append(Proposal("soap", action,
                                       f"{soap} soap for the hospital and {tallow + fat} tallow or fat to make it: "
                                       f"build {', '.join(missing)}" + (f" ({infected} wounds infected: urgent)" if infected else ""),
-                                      3 if infected else 5))
+                                      3 if infected else 5 if low or not whole else 7))
         return
     # (0.104.32) each step waits only on its own order: a render_fat order
     # left with no fat to render (Enxah, summer y63: 25 tallow, 5 ash, 29
@@ -390,7 +391,7 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # ash, then of lye, then of soap, one step every 2 days): bigger batches,
     # and a second step of the chain in the same cycle (rule soap_rush)
     infected_n = int(_d(s.get("health")).get("infected") or 0)
-    rush = infected_n >= cfg["soap_rush_infected"]
+    rush = low and infected_n >= cfg["soap_rush_infected"]
     if rush:
         need = max(need, cfg["soap_rush_batch"])
     steps = []
