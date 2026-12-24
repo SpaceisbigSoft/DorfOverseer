@@ -178,13 +178,13 @@ function step(kind, opts)
             end
             return {ok = false, rejected = true, retired = n_ret, error = why0}
         end
-        local plan, why, later, permanent
+        local plan, why, later, permanent, looking
         dry_reset()         -- (R29 W3) the planners' own dry runs, DRY_TRIES a call
         -- (fix148 W5) `permanent`: the refusal is a fact of the map (the river not one
         -- level under the gate, no still water beside rock, the magma not below the
         -- fort): the brain holds it a game year (and real hours), not a month
         if kind == 'moat' then plan, why, later, permanent = plan_moat({plain = opts.plain})
-        elseif kind == 'magma' then plan, why, later, permanent = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
+        elseif kind == 'magma' then plan, why, later, permanent, looking = (opts.forge and plan_forge or plan_magma)(opts.shop, {forge = opts.forge, open_caverns = opts.open_caverns == true, fixes = opts.fixes})
         else plan, why, later, permanent = PLANNERS[kind]() end
         permanent = (permanent and not later) and true or nil
         if not plan then
@@ -193,15 +193,16 @@ function step(kind, opts)
                 -- each time; E/F: "no still, fresh water ..." once a game month, 10-11 times)
                 local old = type(st.refused[id]) == 'table' and st.refused[id] or {}
                 local times = (not later and old.why == why) and (tonumber(old.times) or 1) + 1 or 1
-                st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times}
+                st.refused[id] = {tick = now(), why = why, later = later or nil, permanent = permanent, times = times,
+                                  hall = kind == 'magma' and opts.forge and true or nil}      -- (0.109 w3) a hall's refusal, not a one-pit workshop's
                 save_state(st)
             end
-            return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent}
+            return {ok = false, rejected = true, error = why, later = later or nil, permanent = permanent, searching = looking or nil}
         end
         local path = path_check(plan)
         if not path.ok then
             local why2 = ('dry run: %s at x%d y%d, elevation %d'):format(path.why, path.at.x, path.at.y, path.at.e)
-            if not dry then st.refused[id] = {tick = now(), why = why2}; save_state(st) end
+            if not dry then st.refused[id] = {tick = now(), why = why2, hall = kind == 'magma' and opts.forge and true or nil}; save_state(st) end
             return {ok = false, rejected = true, error = why2, path = path}
         end
         if dry then return {ok = true, dry_run = true, stage = 'planned', plan = plan, path = path} end

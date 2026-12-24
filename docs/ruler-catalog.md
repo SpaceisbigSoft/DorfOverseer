@@ -172,3 +172,17 @@ Temple, jail, archery range, library (hall only), tavern, a large dining hall, a
 - Wells, tombs, hospital and suites were not pushed as leases.
 - Whether 0.106-0.108 fixed any of the stuck chains: unknown until a long run on it.
 - Forts with different presets were only replayed on War-hold's reports, never compared as real forts.
+
+## The great works (added with 0.109 w3; brain/ruler_works.py)
+Unproven: none has been seen finished in a real fort, so their deadlines are guesses. Two rows at a time at most (`ruler_works_rows`); `ruler_works_on` False takes them all off.
+
+| Kind | Switched on by the lease | Offered only with | Done when the report shows | Days |
+|---|---|---|---|---|
+| mist | `mist_on` | running water over a level with dwarves, 40+ people, no other water work | `waterworks.works.mist.stage` done, not shut | 300 |
+| magma | `magma_forge_on` | a plain forge, smelter or glass furnace, magma outside the caverns within a stair's reach, 30+ | a hall (`style` hall) at stage done | 350 |
+| nature | `ruler_nature` | Design at Guided or Architect, a feature by the first stair, a library hall not yet tried | the landmark built (`stairsite.nature.hall` stands) | 250 |
+| plan | `grandplan_on` | no plan yet, 30+ | two rooms of the plan in use or being dug | 350 |
+| depot | `depot_where` inside | a fort whose own rules leave the market outside | `inner_depot.step` done | 350 |
+| ambush, bait | `ambush_on`, `bait_on` | every way in shuts, quiet outside, 30+ / 25+ | `state` ready (or armed) | 300 / 200 |
+
+A lease over: nothing begun, the switch is off at once; half done, it is finished; a water work still being dug after 168 days (or at the owner's word, or when the fort needs a water work to live) is retired by the bridge. A finished fall, ambush, bait room or plan keeps its switch, for its upkeep. All of this holds with the ruler off too.

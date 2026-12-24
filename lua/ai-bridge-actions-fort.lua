@@ -529,6 +529,7 @@ function act_shelter_squads(a)
         return reject('shelter_squads needs squads: a list of 1-20 squad ids')
     end
     local M, out, n = reqscript('ai-military'), {}, 0
+    local went = {}
     -- (0.105.45) station: {x, y, z}: the squads stand there (between the
     -- threat and the civilians' shelter), not in the shelter
     local st = type(a.station) == 'table' and a.station or nil
@@ -548,10 +549,12 @@ function act_shelter_squads(a)
             r = M.shelter(id, a.dry_run == true)
             out[tostring(id)] = r.ok and 'in the shelter' or r.error
         end
-        if r.ok then n = n + 1 end
+        if r.ok then n = n + 1; table.insert(went, id) end
     end
     if n == 0 then return {ok = false, rejected = true, error = 'no squad could be sent', squads = out} end
-    return {ok = true, sheltered = n, squads = out}
+    local okh, home = false, 0
+    if a.dry_run ~= true then okh, home = pcall(function() return reqscript('ai-gate-call').send_home(went) end) end      -- (0.109)
+    return {ok = true, sheltered = n, squads = out, sent_home = okh and home > 0 and home or nil}
 end
 
 function act_cut_entrance(a)

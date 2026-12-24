@@ -686,7 +686,59 @@ end
 -- for five days, no cell held at the moon, 3 dead (0.106.2, the tavern at 2: all three
 -- walled in after four). The ids put back; the brain raises them again later.
 function others_wait(n)
+    if n > 0 then pcall(miners_on) end
     return n > 0 and reqscript('ai-builder').yield_dig(2) or {}
+end
+
+-- (0.109) Two miners kept to digging while a cursed dwarf's vault is still rock. The bench,
+-- 23 Dec 22:38: twelve vaults marked at 1, everything else behind them, and not one tile dug
+-- in five days: the fort's four miners haul, smelt and smooth as all eleven do, nobody was
+-- idle, and no level had a tile dug for weeks. Then the alarm kept them from that other work, and
+-- thirty tiles of vault were dug in four days. DF's own mark "only do assigned work" does the
+-- same for two of them. On record, and taken off as soon as nothing is left to dig.
+MINERS_KEY, MINERS_N = 'ai-overseer/vault-miners', 2
+
+local function miner_fit(u)
+    local ok, yes = pcall(function()
+        return u.status.labors[df.unit_labor.MINE] and u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u)
+            and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
+            and not (u.health and u.health.flags.needs_healthcare)
+    end)
+    return ok and yes == true
+end
+
+function miners_on()
+    local Ut = reqscript('ai-util')
+    local ids, n, have = Ut.site_get(MINERS_KEY, {}).ids or {}, 0, {}
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        have[id] = true
+        if u and miner_fit(u) and u.flags4.only_do_assigned_jobs then n = n + 1 end
+    end
+    for _, u in ipairs(Ut.citizens(false, true)) do
+        if n >= MINERS_N then break end
+        if miner_fit(u) then
+            if u.flags4.only_do_assigned_jobs then
+                if not have[u.id] then n = n + 1 end                -- (somebody's own mark: he digs already, not ours to lift)
+            else
+                if not have[u.id] then table.insert(ids, u.id) end
+                if Ut.site_put(MINERS_KEY, {ids = ids}) ~= true then return end    -- (no record, no mark)
+                u.flags4.only_do_assigned_jobs = true
+                have[u.id], n = true, n + 1
+            end
+        end
+    end
+end
+
+function miners_back()
+    local Ut = reqscript('ai-util')
+    local ids = Ut.site_get(MINERS_KEY, {}).ids or {}
+    if #ids == 0 then return end
+    for _, id in ipairs(ids) do
+        local u = df.unit.find(id)
+        if u then u.flags4.only_do_assigned_jobs = false end
+    end
+    Ut.site_put(MINERS_KEY, {ids = {}})
 end
 
 -- a vault marked at priority 2 before anybody was cursed: its unworked jobs made again at 1

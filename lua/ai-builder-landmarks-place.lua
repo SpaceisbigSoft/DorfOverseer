@@ -227,7 +227,7 @@ local BLOCKS_WALK = {W = true, O = true}
 -- Does the drawing pass on this site? ok, reasons (8 at most, each {code,
 -- level, x, y, words}), and the placement (for start_landmark).
 -- `site` an offered site's record; `cap` the most jobs it may cost.
-function validate_landmark(bp, site, cap)
+function validate_landmark(bp, site, cap, own_place)
     local B = blueprints()
     local out = {}
     local okf, fr = B.check_format(bp)
@@ -372,7 +372,10 @@ function validate_landmark(bp, site, cap)
     end
     -- the slots and the times
     local open = open_projects(load_projects())
-    if #open >= slot_cap(open) then
+    local no = own_place and ruler_refusal(open) or nil      -- (0.109) in the ruler's own place, none of the fort's
+    if no then
+        reason(out, 'SLOTS', nil, nil, nil, no.error)
+    elseif not own_place and #open >= slot_cap(open) then
         reason(out, 'SLOTS', nil, nil, nil, ('no building slot free (%d projects open)'):format(#open))
     end
     local bad = landmark_times()
@@ -461,7 +464,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
     OFFSET = elevation_offset()
     local B = blueprints()
     if not plan then
-        local ok, reasons, p = validate_landmark(bp, site, meta and meta.cap)
+        local ok, reasons, p = validate_landmark(bp, site, meta and meta.cap, meta and meta.ruler)
         if not ok then return {ok = false, rejected = true, error = reasons[1] and reasons[1].words or 'refused',
                                reasons = reasons} end
         plan = p
@@ -491,7 +494,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
                 local dig = landmark_dig_cells(lv, site, k)
                 local want = count(layouts.tiles_from_dig(dig))
                 table.insert(done, {dig = dig, z = lv.z})
-                local real = quickfort_apply('dig', dig, lv.z, a.x, a.y)
+                local real = quickfort_apply('dig', meta.ruler and ruler_dig(dig) or dig, lv.z, a.x, a.y)
                 if stat(real, 'dig_designated') ~= want then
                     error(('level %d: %d of %d tiles designated'):format(k, stat(real, 'dig_designated'), want))
                 end
@@ -530,7 +533,7 @@ function start_landmark(bp, site, meta, now, dry_run, plan)
             for _, c in ipairs(L.build or {}) do table.insert(build, c) end
             local decor = decoration_cells(L, {anchor = a, z = lv.z, extra = k == 1 and extra or {}}, build)
             local p = {
-                id = data.next_id, kind = 'landmark', phase = 'dig',
+                id = data.next_id, kind = 'landmark', phase = 'dig', ruler = meta.ruler or nil,
                 params = {landmark_id = id, level = k, name = meta.name, purpose = meta.purpose, style = style,
                           deity_hf = meta.deity_hf, zone = (zone_level == k) and zone or nil},
                 stair = {x = site.stair.x, y = site.stair.y}, anchor = {x = a.x, y = a.y}, z = lv.z,
@@ -614,7 +617,7 @@ function build_landmark(bp, site_id, meta, now, dry_run)
         return {ok = false, rejected = true, error = why,
                 reasons = {{code = 'SITE_GONE', words = why}}}
     end
-    local ok, reasons, plan = validate_landmark(bp, site, meta.cap)
+    local ok, reasons, plan = validate_landmark(bp, site, meta.cap, meta.ruler)
     if not ok then
         return {ok = false, rejected = true, error = reasons[1] and reasons[1].words or 'refused', reasons = reasons}
     end

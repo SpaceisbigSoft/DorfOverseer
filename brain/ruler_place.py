@@ -135,9 +135,19 @@ def split(proposals: list, state: dict, memory, cfg: dict, held: list) -> tuple[
                     if a["type"] == "prioritize_dig":
                         a = dict(a, priority=RULER_DIG_RAISED)
                     steps.append(Proposal("ruler_step", a, p.reason, p.priority))
+        # (0.109 w3) the building steps of a great work a lease switched on (brain/ruler_works.py)
+        import ruler_works
+        works = [p for p in fort if ruler_works.mine(p, memory)] if _on(cfg, "ruler_slot_on") else []
+        why = danger(state, memory) if works or mine else ""
+        for p in works:
+            fort.remove(p)
+            if why:
+                held.append(f"{p.rule}: the ruler's work rests: {why}")
+            else:
+                p.own_slot = True
+                steps.append(p)
         if not mine:
             return fort, steps
-        why = danger(state, memory)
         kept = []
         for p in mine:
             no = _refused(p, state, cfg, why)
@@ -176,6 +186,8 @@ def full(p, allowed: list, held: list) -> str:
     """Why the lease's step does not go this cycle ("" when it goes, beside the cycle's limit)."""
     if p.rule == STEP:
         return ""
+    if getattr(p, "own_slot", False):
+        return "the ruler's work has its step this cycle" if any(getattr(q, "own_slot", False) for q in allowed) else ""
     if any(q.rule == RULE for q in allowed):
         return "its one step this cycle is taken"
     if any(_twin(_d(p.action), _d(q.action)) for q in allowed):

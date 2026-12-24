@@ -62,6 +62,7 @@ try {
         $dir = Get-Folder $f
         if (-not (Test-Path $dir)) { continue }      # a fort not set up on this PC: nothing to say each run
         if (Test-Running $f) { continue }
+        if (-not (Test-On $f)) { continue }          # it rests (forts-on.txt)
         $hold = Get-OwnerStop $f
         if ($hold) {
             # said once, the first run after the marker was written (not every 5 minutes)

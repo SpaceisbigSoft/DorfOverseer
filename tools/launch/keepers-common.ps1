@@ -15,9 +15,11 @@
 #   DF-AI\logs\keeper-owner-stop-A.json     fort A's own (B-F: the line above)
 #   DF-AI\logs\keeper-owner-stop.json       holds all six, as it always did (made by hand)
 # The preset, one for all six: the first line of DF-AI\logs\aa-preset.txt (a
-# line starting with # is a remark), else War-hold. A run of forts that differ
-# (tools\six_forts.py writes it): DF-AI\logs\fort-presets.txt, a line a fort,
-# "C = <preset>"; a fort without a line there has the shared one.
+# line starting with # is a remark), else War-hold.
+# Which forts run: DF-AI\logs\forts-on.txt, its first line their letters
+# ("A B C F"; # is a remark). The others rest: neither "Start keepers" nor the
+# watchdog starts them ("Start keeper D.bat" still does). No file, or a line
+# with anything but A-F: all six. (23 Dec, the owner: four for now, for the RAM)
 
 $Docs = $PSScriptRoot
 if (-not $Docs) { $Docs = Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -35,7 +37,6 @@ $StatusLatest = Join-Path $Docs 'DF-AI\_stage\testrunner\results\status\status-l
 $MainLogs = Join-Path $Docs 'DF-AI\logs'
 $GlobalOwnerStop = Join-Path $MainLogs 'keeper-owner-stop.json'
 $PresetFile = Join-Path $MainLogs 'aa-preset.txt'
-$FortPresetFile = Join-Path $MainLogs 'fort-presets.txt'
 $DefaultPreset = 'War-hold'
 $StartNote = ''         # what a start by hand went on without knowing
 $PresetNote = ''        # why the preset file wasn't used, when it is there
@@ -68,23 +69,21 @@ function Get-SharedPreset {
     $script:PresetNote = "aa-preset.txt holds no usable preset name: $DefaultPreset used"
     return $DefaultPreset
 }
+foreach ($f in $Forts) { $f.Preset = Get-SharedPreset }
 
-# This fort's own line in fort-presets.txt, else the shared preset
-function Get-FortPreset($f) {
-    $shared = Get-SharedPreset
-    if (-not (Test-Path -LiteralPath $FortPresetFile)) { return $shared }
+# The letters of the forts that run (read at each start), all six without a usable file
+$FortsOnFile = Join-Path $MainLogs 'forts-on.txt'
+function Get-FortsOn {
+    $all = @($Forts | ForEach-Object { $_.L })
+    if (-not (Test-Path -LiteralPath $FortsOnFile)) { return $all }
     try {
-        foreach ($line in [System.IO.File]::ReadAllLines($FortPresetFile)) {
-            if ($line -match '^\s*([A-Fa-f])\s*=\s*(.+?)\s*$' -and $Matches[1].ToUpper() -eq $f.L) {
-                $name = $Matches[2]
-                if (Test-PresetName $name) { return $name }
-                $script:PresetNote = "fort-presets.txt: fort $($f.L)'s preset can't be used: $shared used"
-            }
-        }
-    } catch { $script:PresetNote = "fort-presets.txt could not be read: $shared used" }
-    return $shared
+        $line = @([System.IO.File]::ReadAllLines($FortsOnFile) | ForEach-Object { $_.Trim() } |
+                  Where-Object { $_ -and -not $_.StartsWith('#') })[0]
+    } catch { return $all }
+    if (-not $line -or $line -notmatch '^[A-Fa-f](\s*[,\s]\s*[A-Fa-f])*$') { return $all }
+    return @($all | Where-Object { $line.ToUpper().Contains($_) })
 }
-foreach ($f in $Forts) { $f.Preset = Get-FortPreset $f }
+function Test-On($f) { @(Get-FortsOn) -contains $f.L }
 
 # A keeper holds a lock on logs\keeper.lock while it runs (brain\util.py
 # folder_lock), in the window's way, the watchdog's or an old console window.
@@ -228,7 +227,7 @@ function Start-KeeperProcess($f, [string]$preset = '', [bool]$watchdog = $false)
     foreach ($p in @(Get-OverseerProcesses $f $snap)) {
         if ((Stop-SameProcess $p) -eq 'could not be ended') { return 'old overseer still running' }
     }
-    if (-not $preset) { $preset = Get-FortPreset $f }
+    if (-not $preset) { $preset = Get-SharedPreset }
     $f.Preset = $preset
     New-Item -ItemType Directory -Force -Path (Join-Path $dir 'logs') | Out-Null
     # a stop asked of the keeper that is gone would stop the new one
