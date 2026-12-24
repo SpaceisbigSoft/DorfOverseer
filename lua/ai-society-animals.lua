@@ -343,7 +343,8 @@ function guard_gate(squad_ids, x, y, z, radius, dry_run)
     if #sent == 0 then
         return {ok = false, rejected = true, error = 'no squad took the order (' .. table.concat(refused, '; ') .. ')'}
     end
-    return {ok = true, burrow_id = b.id, tiles = #tiles, squads = sent, refused = #refused > 0 and refused or nil}
+    local okh, home = pcall(function() return reqscript('ai-gate-call').send_home(sent) end)      -- (0.109)
+    return {ok = true, burrow_id = b.id, tiles = #tiles, squads = sent, sent_home = okh and home > 0 and home or nil, refused = #refused > 0 and refused or nil}
 end
 
 -- (0.104.83) War dogs at the gate: the war-trained animals put in the gate

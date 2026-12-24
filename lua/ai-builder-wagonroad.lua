@@ -373,7 +373,14 @@ function place_deep_depot(dry_run, opts)
         if any_depot() and not beside then
             return {ok = false, rejected = true, error = 'a trade depot already stands'}
         end
-        local plan, why = find_deep_depot(level_areas(), opts.accept)
+        -- (0.109 w2) spread over several calls: nothing is kept until the search has its answer
+        local state, plan, why = deep_depot_hunt(opts.accept)
+        if state == 'looking' then
+            return {ok = false, rejected = true, searching = true, dry_run = dry_run or nil,
+                    error = 'a way for a wagon road down to a depot is being looked for'}
+        elseif state == 'changed' then
+            return {ok = false, rejected = true, error = 'the ground changed while a way for a wagon road was looked for'}
+        elseif state == 'late' then why = 'the search took too long' end
         if not plan then
             if not dry_run then save_deep_depot({stage = 'no_road', why = why, tick = deep_now()}) end
             return {ok = false, rejected = true, no_road = true, error = why, dry_run = dry_run or nil}

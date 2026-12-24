@@ -13,8 +13,7 @@ PART_VERSION = '0.108.1'
 --
 -- The vault: a 1-tile room R in solid rock, two tiles off a corridor, its
 -- doorway D closed by a constructed wall. No door, bridge, lever or mechanism:
--- nothing a beast breaks (BUILDINGDESTROYER takes buildings, not walls) and
--- nothing to get out of step. The way in and out is one DFHack
+-- nothing a beast breaks (it takes buildings, not walls). The way in and out is one DFHack
 -- units.teleport between R and the corridor tile F (`out`), the call moon_cell
 -- has used since 0.105.115, with its rules: the old job and path dropped
 -- first, never a dwarf in beast form, in a fight, caged or chained.
@@ -340,7 +339,7 @@ function wall_down(v, why)
     return false
 end
 
--- the unit moved with DFHack's teleport, its job and path dropped, and looked at again
+-- the unit moved with DFHack's teleport, its job and path dropped, looked at again
 local function move(u, p, keep_job)
     if not keep_job then
         pcall(function() if u.job.current_job then dfhack.job.removeWorker(u.job.current_job, 0) end end)
@@ -384,7 +383,7 @@ local function mirror(uid, key, t, u, d)
     if not ok then say('record', 'the cells\' record could not be written: ' .. tostring(err):sub(1, 100)) end
 end
 
--- the drawbridges of cells left for a vault, lowered once nobody is on or near them
+-- the drawbridges of cells left for a vault, lowered once nobody is near
 local function lower_bridges(d)
     for zone in pairs(d.bridges) do
         local used = false
@@ -978,6 +977,7 @@ function pass()
         end
     end
     if slow then lower_bridges(d) end
+    if slow and S.digging == 0 then pcall(W().miners_back, halted) end
     -- (a let-out: also while halted; the watcher off: only while cells it filled itself
     -- may still be shut, the planner's as before otherwise)
     if (S.on ~= false or d.legacy) and dng == false and slow then release_cells(d) end

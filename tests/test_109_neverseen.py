@@ -31,6 +31,8 @@ import scenario_times as ST  # noqa: E402
 
 REAL = json.loads(gzip.decompress((ROOT / "tests/fixtures/f109/firsts.json.gz").read_bytes()))
 
+EARLY = json.loads(gzip.decompress((ROOT / "tests/fixtures/f109/firsts_early.json.gz").read_bytes()))
+
 
 def tick(s):
     return s["date"]["year"] * 403200 + s["date"]["tick"]
@@ -152,15 +154,18 @@ def _():
     sid = str(s["military"]["squads"][0]["id"])
     both = {"zones": {"30": "Copperwake"}, "squads": {sid: "Ash and Iron"}}
     assert judged("first_names", [s, named], names=[{"zones": [], "squads": []}, both])[0][0] == "pass"
-    for names, rep in (({**both, "zones": []}, named), (both, s), (None, named)):
+    for names, rep in (({**both, "zones": []}, named), (both, s)):
         assert judged("first_names", [s, rep], names=[{}, names])[0][0] == "fail", names
+    # (review) names nobody could read are no proof that none was given
+    (got, why), _ = judged("first_names", [s, named], names=[{}, None])
+    assert got == "void" and "could not be read" in why[0], (got, why)
 
 
 @test("a save that can't show it is void at once; a section that was not read is no evidence")
 def _():
     small = late(lambda x: x["dwarves"].update(total=11))
     small["inner_depot"] = {"step": "plan"}
-    for name in ("first_names", "first_place", "first_depot"):
+    for name in ("first_place", "first_depot"):
         (got, why), _ = judged(name, [small], final=False)
         assert got == "void" and "11 dwarves" in why[0], (name, got, why)
     (got, why), ev = judged("first_books", [late(lambda x: x.update(paper={"error": "x"}))])
@@ -254,6 +259,7 @@ def _():
         save(t / "DF-B" / "old-saves" / "2026-12-05-B" / "autosave 2", 90)
         save(t / "DF-F" / "old-saves" / "2026-11-28-F" / "autosave 1", 40)
         best = save(t / "DF-F" / "old-saves" / "2026-12-05-F" / "autosave 2", 80)
+        save(t / "Dwarf Fortress" / "old-saves" / "2026-12-05-A" / "autosave 2", 70)
         save(t / "DF-F" / "old-saves-2023" / "waterfallpyramid", 200)       # (the player's own: never)
         import save_check
         cmds = []
@@ -278,9 +284,145 @@ def _():
         def of(c, k):
             return c[c.index(k) + 1]
         got = {of(c, "--scenario"): of(c, "--save") for c in cmds[:n]}
-        assert list(got) == list(F.GROUP) and got.pop("first_contact") == "autosave 3" and set(got.values()) == {str(best.resolve())}, got
-        assert [of(c, "--scenario") for c in cmds[n:]] == ["first_contact"]
+        assert list(got) == list(F.GROUP) and {got.pop("first_contact"), got.pop("first_names")} == {"autosave 3"} and set(got.values()) == {str(best.resolve())}, got
+        assert [of(c, "--scenario") for c in cmds[n:]] == ["first_contact", "first_names"]
+        # (review) the six left out are told, so the batch does not read as a whole one that passed
+        rows = json.loads(next((t / "out2").glob("*/batch.json")).read_text(encoding="utf-8"))["runs"]
+        assert [r["outcome"] for r in rows] == ["void"] * 2 + ["not run"] * 6 and "no late" in rows[-1]["reasons"][0], rows
         assert "waterfallpyramid" not in out.getvalue() and "2026-12-05-B" in out.getvalue()
+        assert "2026-12-05-A" in out.getvalue()         # (review) fort A's game folder has no DF- in its name
+
+
+@test("B's autosave 3 of the bench of 23 Dec (11 dwarves, year 251): the messenger and the names can run on it, the rest is void")
+def _():
+    s = EARLY["state"]
+    s = {**s, "renewal": {"n": 0, "can": {}, "past": []}, "inner_depot": {"step": "plan"}}
+    assert s["dwarves"]["total"] == 11 and s["date"]["year"] == 251 and s["military"]["squads"] == []
+    void = {n: judged(n, [s], final=False)[0] for n in F.GROUP}
+    assert {n for n, v in void.items() if v is None} == {n for n in F.GROUP if F.SCENARIOS[n]["save"] == F.EARLY} \
+        == {"first_contact", "first_names"}, void
+    (got, why), _ = judged("first_names", [s])           # (the overseer made no squad in all those days)
+    assert got == "void" and "none was made" in why[0], (got, why)
+
+
+@test("on that save the messenger is sent at once, not on day 9: the bench's own gap between two contacts")
+def _():
+    import planner  # noqa: F401
+    import planner_world
+    from planner_core import PLANNER_CONFIG
+    s = copy.deepcopy(EARLY["state"])
+    m = SimpleNamespace(world_seen=copy.deepcopy(EARLY["world_seen"]), missions_seen={}, crisis=None)
+
+    def day(d):
+        s["date"]["tick"] = 209 + d * 1200
+        x = planner_world._contact_site(s, m, 100830375)
+        return x and x["name"]
+    assert [day(d) for d in (0, 6, 9)] == [None, None, "Pantswordy"]
+    conf = F.SCENARIOS["first_contact"]["config"]
+    was = {k: PLANNER_CONFIG[k] for k in conf}
+    try:
+        PLANNER_CONFIG.update(conf)
+        assert day(0) == "Pantswordy" or day(1) == "Pantswordy", day(1)
+    finally:
+        PLANNER_CONFIG.update(was)
+
+
+@test("on that save the ruler names both though nothing on its menu can begin; without the hook it never held a council")
+def _():
+    import ruler_arms
+    import ruler_loop
+    was = ruler_loop.cycle, ruler_arms.scripted, ruler_arms.feasible, sys.modules.pop("ruler_catalog", None)
+    from planner_core import Memory
+
+    def play():
+        s, m = copy.deepcopy(EARLY["state"]), Memory()
+        s["military"]["squads"] = []
+        ruler_loop.reset()
+        for d in range(6):
+            s["date"]["tick"] = 209 + d * 1200
+            if d:                                          # (the overseer's first squad, made on day 1)
+                s["military"]["squads"] = [{"id": 192, "name": "", "members": 2, "power": {"armored": 0}}]
+            ruler_loop.cycle(s, m, {**ruler_loop.CONFIG, **F.SCENARIOS["first_names"]["ruler"]})
+        return [d["id"].split(":")[0] for d in m.ext["ruler"]["decrees"]]
+    try:
+        assert play() == []
+        with tempfile.TemporaryDirectory() as t:
+            F.write_settings(t, "first_names")
+            F.install(t)
+            assert play() == ["name_hall", "name_squad"]
+    finally:
+        ruler_loop.cycle, ruler_arms.scripted, ruler_arms.feasible, _m = was
+        ruler_loop.reset()
+
+
+def rows_of(feature, *facts, at=None):
+    """An `ev` of rows as F.read gives it, a day apart from the staging's tick (403200 + 0) on."""
+    good = [{"tick": 403200 + (at[i] if at else (i + 1) * 1200), "pop": 99, "f": f} for i, f in enumerate(facts)]
+    return {"rows": len(good), "unread": None, "blind": 0, "start": good[0], "good": good}
+
+
+def verdict(name, ev, final=True):
+    base = {"year": 1, "tick": 0, "citizens": [1], "soldiers": [], "outside": [], "beyond": [], "entrances": [], "staged": [], "dangers": []}
+    tr = SD.Track(SD.SCENARIOS[name], {"what": "goods"}, base)
+    for d in range(1, 31):
+        tr.update({**base, "tick": d * 1200})
+    return SD.judge(tr, {"cycles": 9, "errors": 0, "restarts": 0, "first": ev}, final=final)
+
+
+@test("(review) what was done before the goods came is not their doing")
+def _():
+    lib = {"id": 5, "paper": 0, "want": 10, "books": 3, "blank": 0, "jobs": {}}
+
+    def f(n):
+        return {"writing": {"own": 0, "copies": n}, "libraries": [lib], "sheets": 0, "quires_blank": 0}
+    assert verdict("first_books", rows_of("books", f(0), f(1), f(1), at=[-1200, -300, 900]))[0] == "fail"
+    assert verdict("first_books", rows_of("books", f(0), f(1), f(2), at=[-1200, 900, 2100]))[0] == "pass"
+    assert verdict("first_books", rows_of("books", f(0), f(1), at=[-1200, -300]), final=False) is None
+
+
+@test("(review) the messenger has to be home: the relation alone changes while he is away")
+def _():
+    a, b = copy.deepcopy(REAL["before"]), copy.deepcopy(REAL["after"])
+    with tempfile.TemporaryDirectory() as t:
+        for s, seen in ((a, {}), (b, {"proven": None})):
+            F.note(Path(t) / F.WATCH, "contact", s, SimpleNamespace(missions_seen=seen))
+        ev = F.read(t)
+        got, why = verdict("first_contact", ev)
+        assert got == "fail" and "did not come home" in why[0], (got, why)
+        F.note(Path(t) / F.WATCH, "contact", b, SimpleNamespace(missions_seen={"proven": 7}))
+        assert verdict("first_contact", F.read(t))[0] == "pass"
+
+
+@test("(review) a ward filled out of another's store is no full hospital; full once, then used by a patient, is one")
+def _():
+    def f(**short):
+        return {"hospitals": 2, "short": {k: v for k, v in short.items()}, "store": {}, "kiln": 1}
+    lack = {"powder": [0, 5]}
+    assert verdict("first_hospital", rows_of("hospital", f(a=lack, b={}), f(a={}, b=lack)))[0] == "fail"
+    assert verdict("first_hospital", rows_of("hospital", f(a=lack, b={}), f(a={}, b={}), f(a=lack, b={})))[0] == "pass"
+
+
+@test("(review) the ruler's hall is seen behind eight projects of the fort's own")
+def _():
+    s = copy.deepcopy(REAL["late"])
+    s["projects"]["open"] = [{"id": i, "kind": "bedrooms", "phase": "dig", "dig": {"dug": 1, "total": 9}} for i in range(9)]
+    b = copy.deepcopy(s)
+    b["projects"]["open"].append({"id": 80, "kind": "temple", "phase": "dig", "ruler": True, "dig": {"dug": 4, "total": 60}})
+    assert judged("first_place", [s, b])[0][0] == "pass"
+
+
+@test("(review) a report not read for days at the end is no evidence for a fail; one row missed is")
+def _():
+    for missed, want in ((1, "fail"), (4, "void")):
+        with tempfile.TemporaryDirectory() as t:
+            for d in range(8):
+                s = copy.deepcopy(REAL["late"])
+                s["date"] = {"year": 2, "tick": d * 1200}
+                if d >= 8 - missed:
+                    s["paper"] = {"error": "x"}
+                F.note(Path(t) / F.WATCH, "books", s, SimpleNamespace(ext={}))
+            got, why = verdict("first_books", F.read(t))
+            assert got == want, (missed, got, why)
 
 
 # --- the Lua ------------------------------------------------------------------------------------------------------

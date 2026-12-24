@@ -523,6 +523,32 @@ local function job_row(job, memo)
     return row, cands, wd
 end
 
+-- (0.109 x3) What the miners do now, so a level that stands still tells why: each with the labour,
+-- his job, a pick in hand or not, kept to assigned work, in a squad.
+function miners_now(limit)
+    local out, mine, sk = {}, enum(df.unit_labor, 'MINE'), enum(df.job_skill, 'MINING')
+    for _, u in ipairs(report_citizens(true)) do
+        if #out >= limit then break end
+        if grown(u) and mine and has_labor(u, mine) then
+            local r = {id = u.id, job = 'none', pick = false}
+            local j = u.job.current_job
+            if j then r.job = tostring(df.job_type[j.job_type]) end
+            local ok = pcall(function()
+                for _, it in ipairs(u.inventory) do
+                    local d = it.item.subtype
+                    local oks, s = pcall(function() return d.skill_melee end)
+                    if oks and s ~= nil and s == sk then r.pick = true end
+                end
+            end)
+            if not ok then r.pick = nil end
+            pcall(function() r.only = u.flags4.only_do_assigned_jobs or nil end)
+            r.squad = in_squad(u) or nil
+            table.insert(out, r)
+        end
+    end
+    return out
+end
+
 -- The report's "labor" section: per job, the detail, its mode, who does it,
 -- tools; plus digging and gathering waiting, shrubs and water near.
 function survey()
@@ -578,6 +604,8 @@ function survey()
     out.need = math.max(0, out.want - out.miners)
     out.built_picks = m.built_tools or 0       -- (item33) picks built into traps: no miner's
     out.detail, out.detail_mode = m.detail, m.mode
+    local okm, now_ = pcall(miners_now, 12)
+    out.miners_now = okm and now_ or {error = tostring(now_):sub(1, 160)}
     local okw, w = pcall(waiting_work, 12)
     out.waiting = okw and w or {error = tostring(w):sub(1, 160)}
     lap('waiting')

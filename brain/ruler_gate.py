@@ -92,7 +92,7 @@ def lease_for(report: dict, kind: str, own=None, cfg=None) -> dict | None:
         m, s = _memory(own), normalize(copy.deepcopy(report))
         planner.note_cycle(s, m)
         book = ruler_lease.book({})
-        for row in ruler_catalog.menu(s, m, book, dict(planner.PLANNER_CONFIG, **_d(cfg))):
+        for row in ruler_catalog.menu(s, m, book, {**planner.PLANNER_CONFIG, "ruler_works_rows": 99, **_d(cfg)}):
             if row["kind"] == kind and ruler_lease.can_open(book, row, abs_tick(s), cfg)[0]:
                 first = {k: v[0] for k, v in row["params"].items() if v}
                 return ruler_lease.open_lease(book, row, {"name": row["title"], "params": first}, abs_tick(s), "scripted", cfg)
@@ -104,6 +104,7 @@ def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None):
     lease is {"stance": name}; cfg_: ruler config on top of the defaults. seen(proposals, allowed, held, cycle, lease) is told of every cycle."""
     import planner
     import ruler_catalog
+    import ruler_loop
     from digest import normalize
     from planner_core import abs_tick
     from planner_core_base import effective_config
@@ -128,7 +129,9 @@ def real_plan(own=None, stance=None, mode="scripted", seen=None, cfg_=None):
                 cfg = effective_config(m.adjust, planner.PLANNER_CONFIG)
                 if lease:
                     cfg = {**cfg, **ruler_cfg}
-                props, _notes = planner.plan(s, m, cfg)
+                if work:                   # (a great work's switch, and its steps in the ruler's slot, as in the cycle)
+                    m.ext["ruler"] = {"leases": [work]}
+                props, _notes = ruler_loop.with_works(planner.plan, s, m, cfg)
                 if lease:
                     props = props + ruler_catalog.push(normalize(s), m, work, cfg, props, name)
                 allowed, held = planner.select(props, s, m, cfg)

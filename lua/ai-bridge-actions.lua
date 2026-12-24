@@ -754,11 +754,21 @@ function act_convict(a)
     return out
 end
 
+DIG_KEEP_TICKS = 14 * 1200        -- (the brain asks again a week on while the level still stands)
 -- (0.104.128) an open level's tiles left to dig raised to a higher priority
 function act_prioritize_dig(a)
     local id = project_id(a)
     if not id then return reject('project_id must be a whole number') end
-    return reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true)
+    local r = reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true)
+    -- (0.109 x3) it stands still though in reach: some miners kept to digging for a while (never for the ruler's level, at 4)
+    local n = a.miners ~= nil and int_in(a.miners, 1, 10) or nil
+    if n and r.ok and not r.dry_run and (tonumber(r.priority) or 4) < 4 then
+        local ok, kept = pcall(function()
+            return reqscript('ai-werecells').miners_on(n, reqscript('ai-util').abs_tick() + DIG_KEEP_TICKS)
+        end)
+        r.kept = ok and kept or 0
+    end
+    return r
 end
 
 -- (0.105.35) an AI level's marker-only (blueprint) dig tiles made real designations

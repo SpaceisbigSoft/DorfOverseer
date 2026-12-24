@@ -28,7 +28,7 @@ FORGE_SHOPS = {MagmaForge = true, MagmaSmelter = true, MagmaGlassFurnace = true,
 FORGE_FEED_MAX = 80        -- tiles of channel from the basin to the gate at most
 FORGE_ACCESS_MAX = 80      -- tiles of tunnel from the hall to the fort at most
 FORGE_LEVELS = 6           -- a pipe is tapped this many levels over or under where the fort lies nearest to it
-FORGE_SECONDS = 3          -- the search's time a call: past it, tried again later
+FORGE_SECONDS = 3          -- the search's time where it is not spread over calls (ai-slices hunt)
 FORGE_WANT = 4             -- magma this deep (of 7) under every hole before a shop is placed
 FORGE_PROOF_DAYS = 28      -- the gate not proven, or the breach dry, this long: held
 
@@ -137,8 +137,8 @@ end
 ---------------------------------------------------------------------------
 
 -- The shortest way from any of `starts` over tiles pass(x, y) takes, to the first where goal(x, y) answers;
--- {path (from a start's next tile on), found = goal's answer}, or nil. `toward`: where to look first.
-local function route(starts, pass, goal, toward, max, deadline)
+-- {path (from a start's next tile on), found = goal's answer}, or nil. `toward`: where to look first; late(): out of time?
+local function route(starts, pass, goal, toward, max, late)
     local best, came, heap = {}, {}, {}
     local function push(n)
         table.insert(heap, n)
@@ -167,7 +167,7 @@ local function route(starts, pass, goal, toward, max, deadline)
         local c = pop()
         local ck = c.x .. ',' .. c.y
         n = n + 1
-        if n % 64 == 0 and os.clock() > deadline then return nil, true end
+        if n % 4 == 0 and late() then return nil, true end
         if best[ck] == c.g then
             local found = goal(c.x, c.y, c.g)
             if found then
@@ -209,12 +209,13 @@ local function forge_middle()
 end
 
 -- The hall over magma at (m.x, m.y) on level m.z: the first form and place that fit, or nil, why, later.
-local function forge_at(m, src_kind, opts, mid, deadline)
+-- look: {late(), memo = the tiles read so far, groups() = the citizens' walking areas now}
+local function forge_at(m, src_kind, opts, mid, look)
     local L, H = m.z, m.z + 1
     local deep = (src_kind == 'sea' or src_kind == 'underworld') and H or nil
-    local memo = {}
+    local memo, late_now = look.memo, look.late
     local function M(x, y, z)
-        local k = key(x, y, z)
+        local k = x + y * 4096 + z * 16777216
         local t = memo[k]
         if t == nil then t = T(x, y, z) or false; memo[k] = t end
         return t or nil
@@ -277,19 +278,17 @@ local function forge_at(m, src_kind, opts, mid, deadline)
         end
         return nil
     end
-    local groups = citizen_groups()
     local function fort_floor(x, y, z)
         local t = M(x, y, z)
         return t ~= nil and OPEN[t.shape] == true and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' and not t.outside
-            and not t.liquid and not t.hidden and not t.feature and groups[walk_group(x, y, z)] == true
+            and not t.liquid and not t.hidden and not t.feature and look.groups()[walk_group(x, y, z)] == true
     end
     -- the way in's tile: rock with a roof, no water beside it, opening on nothing but the fort's own floor (never a
     -- cavern or the open: that way in would have no gate), and on the channel's level and the one under it clear of
     -- the channel (`hot`: its tiles and the 8 round each)
-    local hot = {}
-    local function dry_rock(x, y, z)
+    local hot, dry_memo = {}, {}
+    local function dry_look(x, y, z)
         if not stone(x, y, z) or wet_beside(x, y, z) ~= nil then return false end
-        if (z == L or z == L - 1) and hot[x .. ',' .. y] then return false end
         local up = M(x, y, z + 1)
         if not up or ROOFLESS[up.shape] then return false end
         for _, d in ipairs(N8) do
@@ -298,6 +297,12 @@ local function forge_at(m, src_kind, opts, mid, deadline)
         end
         return true
     end
+    local function dry_rock(x, y, z)
+        if (z == L or z == L - 1) and hot[x .. ',' .. y] then return false end
+        local k = key(x, y, z)
+        if dry_memo[k] == nil then dry_memo[k] = dry_look(x, y, z) end
+        return dry_memo[k]
+    end
     -- the tunnel from the hall's side (or a stair's end) to the fort's floor on level z, listed from the fort inward
     local function tunnel(starts, z, on)
         local r, late = route(starts, function(x, y) return not (on and on[x .. ',' .. y]) and dry_rock(x, y, z) end,
@@ -305,7 +310,7 @@ local function forge_at(m, src_kind, opts, mid, deadline)
                 for _, d in ipairs(N4) do
                     if fort_floor(x + d[1], y + d[2], z) then return {x = x + d[1], y = y + d[2]} end
                 end
-            end, mid, FORGE_ACCESS_MAX, deadline)
+            end, mid, FORGE_ACCESS_MAX, late_now)
         if not r then return nil, late end
         local out = {}
         for i = #r.path, 1, -1 do table.insert(out, {x = r.path[i].x, y = r.path[i].y, z = z, text = 'd'}) end
@@ -327,7 +332,7 @@ local function forge_at(m, src_kind, opts, mid, deadline)
             if zf ~= H and math.abs(zf - H) <= MAGMA_STAIR_MAX then
                 local step, tried = zf > H and 1 or -1, 0
                 for _, c in ipairs(h.floor) do
-                    if os.clock() > deadline then return nil, true end
+                    if late_now() then return nil, true end
                     for _, d in ipairs(N4) do
                         local x, y = c.x + d[1], c.y + d[2]
                         if tried < 6 and not h.on[x .. ',' .. y] and not h.under[x .. ',' .. y] then
@@ -374,13 +379,17 @@ local function forge_at(m, src_kind, opts, mid, deadline)
         for _, name in ipairs(take == 1 and {'cell'} or opts.forms) do
             local form = FORMS[name] and FORMS[name](take)
             if form then
+                local at0 = {}              -- the hall turned each way about (0, 0): most spots fail by one look at its floor
+                for turn = 0, 3 do at0[turn] = hall_at(form, turn, 0, 0, opts.cut).floor end
                 for _, s in ipairs(spots) do
-                    if os.clock() > deadline then return nil, 'the search for a magma hall ran out of time: tried again later', true end
+                    if late_now(true) then return nil, 'the search for a magma hall ran out of time: tried again later', true end
                     for turn = 0, 3 do
-                        local h = hall_at(form, turn, s.x, s.y, opts.cut)
-                        if fits(h) then
+                        local may = true
+                        for _, c in ipairs(at0[turn]) do if not stone(s.x + c.x, s.y + c.y, H) then may = false break end end
+                        local h = may and hall_at(form, turn, s.x, s.y, opts.cut)
+                        if h and fits(h) then
                             local feed, late = route(h.basin, function(x, y) return not h.under[x .. ',' .. y] and chan(x, y, h) end,
-                                                     function(x, y) return breach(x, y, h) end, m, FORGE_FEED_MAX, deadline)
+                                                     function(x, y) return breach(x, y, h) end, m, FORGE_FEED_MAX, late_now)
                             local way
                             if feed then way, late = access(h, feed) end
                             if late then return nil, 'the search for a magma hall ran out of time: tried again later', true end
@@ -511,6 +520,7 @@ function flow_sim(o)
     local steps = 0
     while steps < (o.steps or 2000) do
         steps = steps + 1
+        if o.breath then o.breath(true) end
         for i = 1, #list do
             local c = list[i]
             if c.fed then c.d = 7 end
@@ -556,8 +566,9 @@ end
 -- The plan's flow in its three states: the breach dug with the gate shut (nothing past the breach), the gate open
 -- (4/7 under every hole, no tile outside the plan wet), the gate shut on a full basin (nothing more moves out).
 -- {ok, why, tiles, steps}
-function forge_flow(p)
+function forge_flow(p, breath)
     local function run(o)
+        o.breath = breath
         o.wet, o.gate, o.plug, o.at = p.wet, p.gate, p.plug, p.holes
         return flow_sim(o)
     end
@@ -598,7 +609,7 @@ local function magma_on(b, z)
 end
 
 -- opts.forge: {shops = {names, the first the work's own}, forms = {...}, place = 'fort' / 'source', cut = bool}.
--- plan, or nil, why.
+-- plan, or nil, why, later, (never permanent), looking: the search goes on, between the calls too.
 function plan_forge(shop, opts)
     local f = type(opts.forge) == 'table' and opts.forge or {}
     local o = {shops = {MAGMA_SHOPS[shop] and shop or 'MagmaForge'}, forms = {}, place = f.place == 'source' and 'source' or 'fort',
@@ -608,6 +619,26 @@ function plan_forge(shop, opts)
     end
     for _, n in ipairs(type(f.forms) == 'table' and f.forms or {}) do if FORMS[n] then table.insert(o.forms, n) end end
     for _, n in ipairs({'row', 'facing', 'court'}) do table.insert(o.forms, n) end      -- (what fits, when the asked one does not)
+    local far, memo, own = FAR, {}, nil         -- (this call's settings hold for the whole search)
+    local function find(breath) return memo, find_forge(o, breath, memo) end
+    local okS, S = pcall(reqscript, 'ai-slices')
+    if not okS or type(S) ~= 'table' or type(S.hunt) ~= 'function' then return select(2, find()) end
+    local r = table.pack(S.hunt('forge', {key = table.concat(o.shops, ' ') .. '|' .. table.concat(o.forms, ' ') .. '|' .. o.place .. tostring(o.cut),
+        now = now(), fn = find, enter = function() own, FAR = FAR, far end, leave = function() FAR = own end,
+        check = function(seen, p)
+            if p == nil then return true end
+            local cells = {p.lever}
+            for _, l in ipairs({p.dig, p.wet, p.holes}) do for _, c in ipairs(l) do table.insert(cells, c) end end
+            return S.same_ground(cells, function(x, y, z) return seen[x + y * 4096 + z * 16777216] end, T) and path_check(p).ok
+        end}))
+    if r[1] == 'looking' then return nil, 'a place for the magma hall is being looked for', true, nil, true end
+    if r[1] == 'changed' then return nil, 'the ground changed while the magma hall\'s place was looked for', true end
+    if r[1] == 'late' then return nil, 'the search for a magma hall took too long' end
+    return table.unpack(r, 3, r.n)
+end
+
+-- o: plan_forge's wishes, cleaned
+function find_forge(o, breath, memo)
     local mid = forge_middle()
     if not mid then return nil, 'no citizens' end
     local w = water_survey()
@@ -624,7 +655,12 @@ function plan_forge(shop, opts)
         local ra, rb = MAGMA_RANK[a.magma] or 2, MAGMA_RANK[b.magma] or 2
         return ra < rb or (ra == rb and (a.nearest.d or 1e6) < (b.nearest.d or 1e6))
     end)
-    local deadline, why = os.clock() + FORGE_SECONDS, nil
+    local groups, stop, why = citizen_groups(), os.clock() + FORGE_SECONDS, nil
+    local look = {memo = memo, groups = function() return groups end, late = function(long)
+        if not breath then return os.clock() > stop end
+        if breath(long) then groups = citizen_groups() end     -- (a dig meanwhile numbers them anew)
+        return false
+    end}
     for i = 1, math.min(#bodies, 4) do
         local b = bodies[i]
         local lone = b.magma == 'sea' or b.magma == 'cavern' or b.magma == 'surface'
@@ -633,7 +669,7 @@ function plan_forge(shop, opts)
             if lone and dz > 0 then break end
             local m = magma_on(b, z)
             if m then
-                local r, w1, late = forge_at(m, b.magma, o, mid, deadline)
+                local r, w1, late = forge_at(m, b.magma, o, mid, look)
                 if r then
                     local p = forge_plan(r, o.shops, m)
                     p.source = {magma = b.magma, d = b.nearest.d, level = z}
@@ -643,7 +679,7 @@ function plan_forge(shop, opts)
                         if not chk.ok then bad = ('dry run: %s at x%d y%d, elevation %d'):format(chk.why, chk.at.x, chk.at.y, chk.at.e) end
                     end
                     if not bad then
-                        local fl = forge_flow(p)
+                        local fl = forge_flow(p, breath)
                         if fl.ok then p.flow = {tiles = fl.tiles, steps = fl.steps} return p end
                         bad = 'dry run: ' .. fl.why
                     end

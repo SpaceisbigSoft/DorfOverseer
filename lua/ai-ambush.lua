@@ -302,12 +302,10 @@ local function find_place(d, dry)
     local anchors, home = g.anchors(), try(g.home)
     if not anchors then return wait('the entrances are not mapped yet') end
     if not home then return wait('where the citizens can walk could not be read') end
-    local walked = false
-    local at, why = BA().plan_site(read, G().forbid, anchors, function(p)
-        if g.group(p) ~= home then return false end
-        walked = true
-        return try(g.free_ground, p) == true
-    end, nil, function(r, forbid, c) return site_fault(r, forbid, site_of(c)) end)
+    local state, at, why, walked = BA().find_site('ambush', read, G().forbid, anchors,
+        function(r, forbid, c) return site_fault(r, forbid, site_of(c)) end, t)
+    if BA().not_yet(state) then return BA().not_yet(state) end
+    if state == 'late' then why, walked = 'the search took too long', true end
     if not at and #anchors > 0 and not walked then
         return wait('no open ground near the entrances can be walked to now (the gates are shut?)')
     end

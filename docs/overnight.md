@@ -1,4 +1,4 @@
-# The night run on 0.108.1 (six forts, 6-8 h, 23 Dec 2026)
+# The night run on 0.108.1 (four forts: A, B, C, F; 6-8 h, 23 Dec 2026)
 
 Paste each block whole into a normal PowerShell window (not as administrator). Blocks 1, 4 and 5 only look; block 2 copies; block 3 starts.
 
@@ -42,7 +42,7 @@ Get-PSDrive C, D | ForEach-Object { '{0}: {1:N0} GB free (want 20 or more)' -f $
 'Memory free: {0:N1} GB' -f ((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB)
 "Sleep on mains power (0x00000000 = never, as wanted):"; powercfg /query SCHEME_CURRENT SUB_SLEEP STANDBYIDLE | Select-String '0x' | Select-Object -Last 2 | Select-Object -First 1
 ```
-Go on when all six say OK. Anything red: send it to Claude first.
+Go on when all six say OK. `DF-AI` shows `logs\ai-window.json is there` in red: that is the token window of 25 Nov, long ended; it spends nothing. Anything else red: send it to Claude first.
 
 ## 2. The launchers (the old ones are kept)
 ```powershell
@@ -69,16 +69,16 @@ Run block 4. When fort F shows `Connected: bridge 0.108.1` and several `proposal
 ```powershell
 & 'C:\Users\skulr\Documents\Start keepers.bat'
 ```
-The keepers' window shows the six forts; the keepers start 3 seconds apart, then each opens its own game and loads its newest whole save (some minutes for all six). Leave the window open.
+It starts A, B and C (F runs already); D and E show "rests": `DF-AI\logs\forts-on.txt` holds the letters of the forts that run. The keepers start 3 seconds apart, then each opens its own game and loads its newest whole save (some minutes for all). Leave the window open.
 
-In a second PowerShell window, the page with all six (this PC only):
+In a second PowerShell window, the page with the forts (this PC only):
 ```powershell
 python 'C:\Users\skulr\Documents\DF-AI\brain\watch_page.py' --serve --open
 ```
 
 ## 4. After about 15 minutes (changes nothing)
 ```powershell
-foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') {
+foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') {
   $g = "C:\Users\skulr\Documents\$d\logs"
   $h = Get-Item -LiteralPath "$g\heartbeat" -ErrorAction SilentlyContinue
   $age = if ($h) { [int]((Get-Date) - $h.LastWriteTime).TotalSeconds } else { 'none' }
@@ -86,7 +86,7 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') {
   Get-Content -LiteralPath "$g\unattended.log" -Tail 4000 -Encoding UTF8 | Select-String -Pattern 'Connected: bridge|loading the save|proposal\(s\)|nothing is acted on|Traceback|short runs|left at the title|failed cycle' | Select-Object -Last 4 | ForEach-Object { $s = $_.Line; $s.Substring(0, [Math]::Min(170, $s.Length)) }
 }
 ```
-**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.108.1`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page says "6 of 6 running".
+**It goes well when**, for each fort: the heartbeat is under about 60 s old; `Connected: bridge 0.108.1`; `loading the save`; then a line like `12 Granite y251: 18 proposal(s), 11 allowed` about every 12 seconds. The page shows A, B, C and F running.
 
 **Normal:** about every 3 hours each game saves, closes and opens again ("Fresh start"), one at a time. "Paused" for up to half a minute.
 
@@ -94,7 +94,7 @@ foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') {
 
 ## 5. Look in the morning, before stopping (changes nothing)
 ```powershell
-foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-D','DF-AI-E','DF-AI-F') { Write-Host "== $d" -ForegroundColor Cyan; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\unattended-status.txt" -Encoding UTF8; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\soak-report.txt" -Encoding UTF8 -TotalCount 25 -ErrorAction SilentlyContinue }
+foreach ($d in 'DF-AI','DF-AI-B','DF-AI-C','DF-AI-F') { Write-Host "== $d" -ForegroundColor Cyan; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\unattended-status.txt" -Encoding UTF8; Get-Content -LiteralPath "C:\Users\skulr\Documents\$d\logs\soak-report.txt" -Encoding UTF8 -TotalCount 25 -ErrorAction SilentlyContinue }
 ```
 
 ## Stopping: S, not K

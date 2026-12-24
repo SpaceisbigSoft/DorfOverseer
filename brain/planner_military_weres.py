@@ -247,6 +247,37 @@ def guard_order(s: dict, squads: list) -> list:
     return [q for *_x, q in sorted(fit, key=lambda x: x[:3])]
 
 
+def together(s: dict, ids: set, mine: list, proposals: list, notes: list) -> None:
+    """(0.109) No more beasts at a time than two armed soldiers each: the others wait. The bench, 23 Dec
+    22:44: three recruits sent at three beasts in three rooms, each alone; two died, 6.39 and 7.19 days on.
+    First the one already fought, then the one with most civilians by it."""
+    from planner_moon import loose_rows
+    squads = {q.get("id"): q for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)}
+    out = [p for p in mine if any(p is x for x in proposals) and ids & set(_l(_d(p.action).get("kill")))]
+    if not out:
+        return
+
+    def armed(q) -> int:
+        w = _d(_d(q).get("power"))
+        n = w.get("in_hand") if isinstance(w.get("in_hand"), int) else w.get("armed")
+        return n if isinstance(n, int) else 0
+    on = {q["id"]: q for q in squads.values() if q.get("ai_orders") and ids & set(_l(q.get("kill_ids")))}
+    going = set(on) | {p.action.get("squad_id") for p in out}
+    n = max(1, sum(armed(squads.get(i)) for i in going) // 2)
+    if n >= len(ids):
+        return
+    fought = {i for q in on.values() for i in _l(q.get("kill_ids"))}
+    near = {x.get("id"): x.get("near") if isinstance(x.get("near"), int) else 0 for x in loose_rows(s)}
+    first = sorted(ids, key=lambda i: (i not in fought, -near.get(i, 0), i))[:n]
+    for p in out:
+        kill = [x for x in p.action["kill"] if x not in ids or x in first]
+        if set(kill) == set(_l(_d(squads.get(p.action.get("squad_id"))).get("kill_ids"))) or not kill:
+            proposals.remove(p)
+        else:
+            p.action = dict(p.action, kill=kill)
+    notes.append(f"{len(ids)} werebeasts and too few armed soldiers for all: together at {n}, the others after")
+
+
 def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     """The kill orders of this cycle that name a were in beast form, squad by squad.
     Out in the open (every one of them read as outside, none of the fort's own
@@ -289,6 +320,7 @@ def were_fight_filter(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                                                                       "clear": True}, p.reason, 0)
         else:
             proposals.remove(p)
+    together(s, ids, mine, proposals, notes)
     if back:
         left = len(mine) - len(back)
         notes.append(f"a werebeast {'outdoors' if outdoors else 'indoors'}: {', '.join(back[:4])} kept from it (its bite "

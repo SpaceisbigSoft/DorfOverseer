@@ -27,6 +27,7 @@ CONFIG = {
     "gear_few_on": True,        # one or two armed soldiers fight inside at fair odds, else hold the choke
     "gear_few_odds": 1.0,       # their strength against the enemies inside
     "gear_few_rescue": 0.5,     # ...while one of these stands on a dwarf
+    "gear_bare_in_on": True,    # (0.109) a squad with no weapon in hand shelters with the civilians
     "gear_few_near": 5,         # tiles to the nearest dwarf
     "gear_guards_few": 5,       # (0.109) ...a guard of this many armed or fewer only at the few's odds (0: at any)
     "gear_guards_in_on": True,  # (0.107.3) the gate guards turn round for an enemy inside
@@ -115,10 +116,29 @@ def guards_at_beast(cfg: dict, squads: list) -> list:
     return armed[:max(1, len(g) - 1)]
 
 
+def bare_in(s: dict, cfg: dict, squads: list, proposals: list, notes: list) -> None:
+    """(0.109) A squad with no weapon in hand goes into the shelter as the civilians do: the alarm
+    holds civilians only. The bench's Cyclops (23 Dec): the militia commander of an unarmed pair
+    went on fishing, 94 tiles out, and was killed there."""
+    from planner_military_threats import _players
+    if (not on(cfg, "gear_bare_in_on") or s.get("civ_alert") is not True or s.get("civ_alert_ready") is not True
+            or not player_rules(s).get("squads_shelter", True)):
+        return
+    sent = {i for p in proposals for i in [p.action.get("squad_id"), *_l(p.action.get("squads"))]}
+    go = [q["id"] for q in squads if q.get("id") is not None and int(q.get("members") or 0) > 0 and in_hand(q) == 0
+          and not _players(q) and not q.get("guarding") and not q.get("sheltering") and not q.get("stationed")
+          and not int(q.get("parched") or 0) and not _l(q.get("kill_ids")) and q["id"] not in sent]
+    if go:
+        proposals.append(Proposal("shelter_squads", {"type": "shelter_squads", "squads": go[:20]},
+                                  f"{len(go)} squad(s) with no weapon in hand and enemies about: into the shelter with "
+                                  "the civilians", 0))
+
+
 def few_rule(s: dict, cfg: dict, squads: list, targets: list, threats: dict, inside: set,
              proposals: list, notes: list) -> bool:
     """No squad has `min_squad_to_fight` armed and `targets` can reach the
     dwarves: what the few do. True: said here (no other note needed)."""
+    bare_in(s, cfg, squads, proposals, notes)
     if not on(cfg, "gear_few_on"):
         return False
     from planner_military_threats import _players

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from collections import Counter
 from itertools import combinations
@@ -45,26 +44,38 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def charter_of(fort) -> dict | None:
-    """The newest charter told in the ruler's log or the journal."""
+def charter_of(fort, date: dict | None = None) -> dict | None:
+    """The newest charter told in the ruler's log or the journal, up to the report's own `date`."""
+    def then(r) -> bool:
+        return not date or not _d(r.get("date")) or not SC.before({"date": date}, r["date"])
     rows = []
     try:
         text = (fort.fort_dir / "ruler-log.jsonl").read_text(encoding="utf-8", errors="replace")
-        rows = [json.loads(x) for x in text.splitlines() if '"founded"' in x]
-    except (OSError, ValueError):
-        pass
-    rows = [r for r in rows if not (fort.run and str(r.get("time") or "") < fort.run)]
-    rows = rows or [e for e in fort.journal() if e.get("kind") == "ruler" and e.get("what") == "founded"]
+    except OSError:
+        text = ""
+    for x in text.splitlines():
+        try:
+            r = json.loads(x) if '"founded"' in x else None
+        except ValueError:                       # (one line cut short: the others stand)
+            continue
+        if isinstance(r, dict) and then(r) and not (fort.run and str(r.get("time") or "") < fort.run):
+            rows.append(r)
+    rows = rows or [e for e in fort.journal() if e.get("kind") == "ruler" and e.get("what") == "founded" and then(e)]
     return next((r["charter"] for r in reversed(rows) if isinstance(r.get("charter"), dict)), None)
 
 
 def seed_of(fort) -> str | None:
+    """The culture's own, out of the kinds brain/memstore.py keeps as text of their own."""
     try:
-        text = (fort.fort_dir / "memory.json").read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
-    m = re.search(r'\\*"seed\\*":\s*\\*"([^"\\]+)', text)
-    return m.group(1) if m else None
+        kinds = _d(_d(json.loads((fort.fort_dir / "memory.json").read_text(encoding="utf-8", errors="replace"))).get("kinds"))
+        for v in kinds.values():
+            v = _d(json.loads(v) if isinstance(v, str) else v)
+            seed = _d(_d(v.get("data")).get("culture")).get("seed")
+            if seed:
+                return str(seed)
+    except (OSError, ValueError):
+        pass
+    return None
 
 
 def boxes(fort, until: tuple) -> list[dict]:
@@ -99,7 +110,7 @@ def read(fort, key: tuple) -> dict:
     j = SC.journal_counts(fort.journal(), _d(s.get("date")), fort.timeline())
     m = SC.measures(s, j)
     lv = [x for x in j["levels"] if x["kind"] and x["kind"] not in SMALL]
-    bx, stair, charter = boxes(fort, key), stair_of(s), charter_of(fort)
+    bx, stair, charter = boxes(fort, key), stair_of(s), charter_of(fort, _d(s.get("date")))
     big = [b for b in bx if b["kind"] not in SMALL]
     first = list(dict.fromkeys(x["kind"] for x in lv))
     orders = Counter()
@@ -109,7 +120,9 @@ def read(fort, key: tuple) -> dict:
                 and SC.before(e, _d(s.get("date"))):
             orders[str(a.get("recipe") or a.get("job"))] += _num(r.get("amount")) or _num(a.get("amount")) or 1
     b, dw, stocks = _d(s.get("buildings")), _d(s.get("dwarves")), _d(s.get("stocks"))
+    known = isinstance(_d(s.get("military")).get("squads"), list)       # (a list not read is not an army of none)
     squads = [_d(q) for q in _l(_d(s.get("military")).get("squads"))]
+    powers = [_num(_d(q.get("power")).get("power")) for q in squads]
     stress = _d(dw.get("stress"))
     gear = _d(_d(s.get("military")).get("gear"))
     wood = Counter()
@@ -139,9 +152,9 @@ def read(fort, key: tuple) -> dict:
                                                        if _num(v)})),
                            "made to order (pieces)": shares(Counter(dict(orders.most_common(12)))),
                            "farm plots": m.get("plots"), "tame animals": m.get("animals"), "ore dug": m.get("ore_runs")},
-            "army": {"in squads, % of adults": m.get("soldier_pct"), "squads": len(squads), "traps": m.get("traps"),
-                     "fighting power": round(sum(_num(_d(q.get("power")).get("power")) or 0 for q in squads)),
-                     "armoured": gear.get("armored"), "weapons of": shares(wood), "gate works": m.get("gate_works")},
+            "army": {"in squads, % of adults": m.get("soldier_pct"), "squads": len(squads) if known else None, "traps": m.get("traps"),
+                     "fighting power": round(sum(powers)) if known and None not in powers else None,
+                     "armoured": gear.get("armored"), "weapons of": shares(wood) if known else None, "gate works": m.get("gate_works")},
             "wealth": {"wealth": s.get("wealth"), "wealth a dwarf": m.get("wealth_pd"), "sold to caravans": m.get("trade_value"),
                        "metal bars": stocks.get("metal_bars"), "cut gems": stocks.get("cut_gems"),
                        "meals": stocks.get("prepared_meals"), "drink": stocks.get("drink")},
@@ -195,8 +208,11 @@ def alike(forts: list[dict]) -> list[str]:
             if n > 1:
                 who = " ".join(f["label"] for f, x in zip(forts, vals) if x is not None and str(x) == v)
                 out.append(f"{who}: the same {what}" + (f" ({v})" if what != "charter" else ""))
+        unknown = [f["label"] for f, v in zip(forts, vals) if v is None]
         if not same:
             out.append(f"no fort's {what} is known")
+        elif unknown:
+            out.append(f"{' '.join(unknown)}: {what} not known")
     return out
 
 

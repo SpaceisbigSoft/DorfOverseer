@@ -16,7 +16,7 @@ if not PARTS then qerror('ai-builder-grandplan is a part of ai-builder; run ai-b
 PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-grandplan'] = '0.108.1'   -- bumped with BRIDGE_VERSION
 
 GRAND_KEY = 'ai-overseer/grandplan'
-GRAND_SECONDS = 0.25          -- one call's share of the search
+GRAND_SECONDS = 0.15          -- one call's share of the search
 GRAND_AGAIN = 84 * 1200       -- no place found: looked for again after this many ticks
 GRAND_PROBE = 5               -- tiles between the probes of a level
 GRAND_REACH = 30              -- ... this far out
@@ -201,9 +201,9 @@ function grand_compose(ask, now, dry_run)
     local G = planner()
     local k = job_key(seed, st)
     local t0 = 0
-    if not GRAND_JOB or GRAND_JOB.key ~= k then
+    if not GRAND_JOB or GRAND_JOB.key ~= k or tick < GRAND_JOB.at then      -- (0.109 w2) an older save: afresh
         local reserved = grand_reserved(nil, stairs)
-        GRAND_JOB = {key = k, cache = {}, co = coroutine.create(function()
+        GRAND_JOB = {key = k, at = tick, cache = {}, co = coroutine.create(function()
             local m = G.levels_for(ask.n)
             local read = rock_reader(st, reserved)
             local wins = windows(st, m, read)

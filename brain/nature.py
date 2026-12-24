@@ -21,7 +21,7 @@ import hashlib
 
 from util import as_dict as _d, as_list as _l
 
-__all__ = ["KINDS", "seen", "chosen", "claim", "kept", "gone", "lead"]
+__all__ = ["KINDS", "seen", "chosen", "claim", "kept", "lead"]
 
 KINDS = ("volcano", "river", "brook", "lake", "cliff", "cavern")
 WORDS = {"volcano": "a volcano's open pipe", "river": "a river", "brook": "a brook", "lake": "a lake",

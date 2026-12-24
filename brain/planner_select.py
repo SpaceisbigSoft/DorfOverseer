@@ -466,7 +466,7 @@ def select(proposals: list[Proposal], state: dict, memory: Memory,
                         and orders_today >= cfg["max_orders_per_game_day"])
             # never a limit-exempt rule: every EMERGENCY one, however late added; (0.106) a step
             # these two hold as well is not waiting for a slot
-            mine_ = place_ is not None and p.rule in place_.RULES
+            mine_ = place_ is not None and (p.rule in place_.RULES or getattr(p, "own_slot", False))
             if mine_:                       # (0.109) its own slot: none of the cycle's is used
                 why_own = place_.full(p, allowed, held)
                 if why_own:

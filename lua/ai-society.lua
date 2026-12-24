@@ -1052,7 +1052,10 @@ function cover_cut_off(b)
     end
     for _, u in ipairs(dfhack.units.getCitizens()) do
         local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-        if okg and g and g > 0 and not groups[g] and not called(u) then
+        local okc, gate = pcall(function() return reqscript('ai-gate-call').patch(b, u.id, g) end)
+        if okg and g and not groups[g] and okc and gate and not called(u) then      -- (0.109) called to the gate: there
+            people, groups[g], added = people + 1, true, added + gate
+        elseif okg and g and g > 0 and not groups[g] and not called(u) then
             people = people + 1
             -- (item19) and a drink source of theirs, else free to roam (ai-society-burrows cut_off_drink)
             if spots == nil then local oks, sp = pcall(drink_and_wells); spots = oks and sp or false end

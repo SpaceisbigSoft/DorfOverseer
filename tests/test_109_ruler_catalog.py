@@ -25,6 +25,7 @@ import ruler_facts as F  # noqa: E402
 import ruler_lease as L  # noqa: E402
 import ruler_push as P  # noqa: E402
 import ruler_turn as T  # noqa: E402
+import ruler_works as W  # noqa: E402
 from planner_core import Memory, Proposal, abs_tick  # noqa: E402
 
 FOLDER = ROOT / "tests" / "fixtures" / "f106" / "states"
@@ -68,8 +69,8 @@ def _():
             ok, why = L.can_open(L.book({}), r, abs_tick(s), CFG)
             assert ok or (why == "blocked" and r["blockers"]), (name, r["id"], why)
             real += ok
-    # (no report of before 0.109 has a `renewal` section: its row is in test_109_s15_renewal)
-    assert kinds == set(C.ROW_KINDS) - {"renewal"}, set(C.ROW_KINDS) ^ kinds
+    # (no report of before 0.109 has a `renewal` section or a great work's: test_109_s15_renewal, test_109_ruler_works)
+    assert kinds == set(C.ROW_KINDS) - {"renewal"} - (set(W.KINDS) - {"mist"}), set(C.ROW_KINDS) ^ kinds
     assert real > 60, real
 
 
@@ -79,7 +80,7 @@ def _():
     m = Memory()
     msg = T.council_message({}, L.book({}), C.slice_(s, m, {}, CFG), C.menu(s, m, {}, CFG),
                             C.decrees(s, m, CFG, ("name_hall", "name_squad")), CFG)
-    assert len(msg) <= 5500 and "[Some data was cut to fit.]" not in msg, len(msg)
+    assert len(msg.encode()) <= 4000 and "[Some data was cut to fit.]" not in msg, len(msg)
 
 
 @test("menu: the owner's switches, a young or slow fort, hunger, and a level under way")
@@ -104,11 +105,11 @@ def _():
 @test("menu: what was not read is left out, never read as nothing there")
 def _():
     s = raw()
-    for k in ("locations", "homes", "military", "buildings"):
+    for k in ("locations", "homes", "military", "buildings", "waterworks"):
         s[k] = {"error": "lua"}
     s = digest.normalize(s)
     assert C.menu(s, Memory(), {}, CFG) == []
-    for m in [*F.MEASURES, "shop:Loom", "nothing", None, 3]:
+    for m in [*(set(F.MEASURES) - {"nature_halls"}), "shop:Loom", "nothing", None, 3]:
         assert F.value(s, m, Memory()) is None, m
     s = raw()
     for k in ("locations", "homes", "military"):

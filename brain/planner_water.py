@@ -558,6 +558,8 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         # again, so it is skipped and the next kind is looked at
         if r and isinstance(r.get("retired"), int) and r["retired"] >= WATERWORKS_RETIRE_MAX:
             return False
+        if r and id_.startswith("magma:") and forge.on(cfg) and not r.get("hall") and not r.get("retired"):
+            return True             # (0.109 w3) the one-pit workshop was refused: a hall looks for another place, by another way
         wait = cfg["waterworks_retry_ticks"]
         if isinstance(r, dict) and r.get("later"):
             # (0.105.38 review) a search cut short by its time budget: soon again
@@ -588,9 +590,22 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
 
     tr = _traits(s)
     eng = tr.get("engineering", 0) or 0
+    def mist_begun() -> bool:
+        why = planner_mist.wanted(s, cfg, river_found(s, cfg))
+        if not why or started("mist") or not retry_ok("mist"):
+            return False
+        proposals.append(Proposal("waterworks_mist", {"type": "water_work", "kind": "mist", **planner_mist.wish(s, memory, tr)},
+                                  f"{why}: let river water fall beside a hall, through two floodgates (levers \"AI mist\" "
+                                  "and \"AI mist intake\") into a drain over the map's edge", 7))
+        return True
+
+    # (0) (0.109 w3) the work of the ruler's lease (brain/ruler_works.py; not offered while the fort needs one to live)
+    lease = cfg.get("ruler_water")
+    if lease == "mist" and mist_begun():
+        return
     # (1) the moat
     why = moat_wanted(s, cfg)
-    if why and rules_["moat"] and not started("moat") and retry_ok("moat"):
+    if why and lease != "magma" and rules_["moat"] and not started("moat") and retry_ok("moat"):
         act = {"type": "water_work", "kind": "moat", **far_args(cfg)}
         if eng < cfg["moat_drawbridge_engineering"]:
             act["plain"] = True
@@ -683,8 +698,4 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                   "lever (\"AI pump power\") to keep the reservoir filled (no dwarf at the pumps)", 6))
         return
     # (6) (0.109 u2) the mist work, off by default: a comfort, after everything the fort needs
-    why = planner_mist.wanted(s, cfg, river_found(s, cfg))
-    if why and not started("mist") and retry_ok("mist"):
-        proposals.append(Proposal("waterworks_mist", {"type": "water_work", "kind": "mist", **planner_mist.wish(s, memory, tr)},
-                                  f"{why}: let river water fall beside a hall, through two floodgates (levers \"AI mist\" "
-                                  "and \"AI mist intake\") into a drain over the map's edge", 7))
+    mist_begun()
