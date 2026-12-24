@@ -271,6 +271,7 @@ end
 
 -- (0.109) the bait room, and who of these is in it (nil: not read)
 local function bait_facts(units) return try(function() return reqscript('ai-bait').bench(units) end) end
+local function ambush_facts(units) return try(function() return reqscript('ai-ambush').bench(units) end) end
 
 -- the facts of this moment. units: the staged ones to follow (ids)
 function watch(units)
@@ -289,6 +290,7 @@ function watch(units)
     out.stock = {drink = stock('drink'), food = stock('food')}      -- (0.107.1)
     out.caravan, out.ordered = caravan_now(), ordered(units)
     out.bait = bait_facts(units)                                     -- (0.109)
+    out.ambush = ambush_facts(units)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
     for _, id in ipairs(units or {}) do
@@ -542,10 +544,11 @@ SURFACE_RACES = {'CYCLOPS', 'ETTIN', 'MINOTAUR', 'GIANT'}
 local function race_facts(id)
     local _, c = creature(id)
     return try(function()
-        local out = {avoids = false}
+        local out = {avoids = false, flies = false}
         for _, cs in ipairs(c.caste) do
             out.avoids = out.avoids or cs.flags.TRAPAVOID == true
             out.breaks = math.min(out.breaks or 9, cs.misc.buildingdestroyer)
+            out.flies = out.flies or cs.flags.FLIER == true
         end
         return out
     end) or {}
@@ -554,14 +557,14 @@ end
 -- (0.109) Near an opening. beast_surface's own spot is the farthest that fits: the three Cyclopes of
 -- 23 Dec were set down some 30 tiles from the map's edge, 125-130 from the nearest dwarf, and
 -- all walked off. Here: NEAR_MIN..NEAR_MAX tiles from a way in that stands open (near =
--- 'gate'), or from the bait room's stair (near = 'bait'), on open ground, the far end first, and
+-- 'gate'), or from the stair of the bait room or the ambush (near = 'bait', 'ambush'), on open ground, the far end first, and
 -- on that opening's own walk area: it can walk in from where it stands.
 NEAR_MIN, NEAR_MAX = 15, 25
 local function near_spot(what)
     local aims, g = {}, nil
-    if what == 'bait' then
-        local b = bait_facts({})
-        if not b or b.state ~= 'ready' then return nil, 'the bait room is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
+    if what == 'bait' or what == 'ambush' then
+        local b = (what == 'bait' and bait_facts or ambush_facts)({})
+        if not b or b.state ~= 'ready' then return nil, 'the ' .. (what == 'bait' and 'bait room' or what) .. ' is not ready' .. (b and b.stage and ' (' .. b.stage .. ')' or '') end
         aims, g = {b.stair}, group(b.stair)
     else
         g = interior_group()
@@ -590,20 +593,41 @@ local function near_spot(what)
     return nil, ('no open ground %d-%d tiles from it with a way in (every gate shut?)'):format(NEAR_MIN, NEAR_MAX)
 end
 
+-- (0.109) for the ambush: this world's own titans and forgotten beasts that walk, then the usual ones
+local function untrappable()
+    local out = {}
+    for _, kind in ipairs({'^TITAN_', '^FORGOTTEN_BEAST_'}) do
+        for _, c in ipairs(df.global.world.raws.creatures.all) do
+            local f = c.creature_id:match(kind) and race_facts(c.creature_id) or {}
+            if f.avoids and f.flies == false and (f.breaks or 0) >= 2 then table.insert(out, c.creature_id) end
+        end
+    end
+    for _, id in ipairs(SURFACE_RACES) do table.insert(out, id) end
+    return out
+end
+
 local function beast_surface(a, dry)
     local g = danger_about(false)
     if g then return reject('there is already a threat on the map (' .. plain_name(g) .. ')') end
-    if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' then return reject('beast_surface: near is gate or bait') end
+    if a.near ~= nil and a.near ~= 'gate' and a.near ~= 'bait' and a.near ~= 'ambush' then
+        return reject('beast_surface: near is gate, bait or ambush')
+    end
     local race, facts, found
-    for _, id in ipairs(a.race and {a.race} or SURFACE_RACES) do
+    for _, id in ipairs(a.race and {a.race} or a.near == 'ambush' and untrappable() or SURFACE_RACES) do
         if creature(id) then
             found, facts = true, race_facts(id)
             -- (the bait room is for one that breaks furniture and springs traps: any other is no test of it)
-            if a.near ~= 'bait' or (facts.avoids == false and (facts.breaks or 0) >= 2) then race = id break end
+            if (a.near ~= 'bait' or facts.avoids == false) and ((a.near ~= 'bait' and a.near ~= 'ambush') or (facts.breaks or 0) >= 2) then
+                race = id
+                break
+            end
         end
     end
     if not found then return reject('no such creature in this world\'s raws') end
-    if not race then return reject('none of these breaks furniture and springs traps by the raws: no test of the bait room') end
+    if not race then
+        return reject(a.near == 'ambush' and 'none of these breaks furniture by the raws: no test of the ambush'
+            or 'none of these breaks furniture and springs traps by the raws: no test of the bait room')
+    end
     local pos, why
     if a.near then pos, why = near_spot(a.near) else pos, why = surface_spot() end
     if not pos then return reject(why) end
