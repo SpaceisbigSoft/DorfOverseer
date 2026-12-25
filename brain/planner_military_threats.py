@@ -768,7 +768,9 @@ def _no_melee_beasts(s: dict, memory, cfg: dict, threats: dict, cloud: set, squa
     # breath, fire or a body of flame). Its all-out squads are not called back.
     from planner_beast_posture import all_out_ids, no_answer
     allout_prev = all_out_ids(memory) & lines
-    inside_lines = sorted((i for i in lines if beast_inside(s, threats.get(i))), key=str)
+    from planner_beast_strike import breathers_inside
+    on_plan = set(breathers_inside(s)) if cfg.get("beast_waves_on") else set()      # (0.113) in the fort's own stair, whatever its level is called
+    inside_lines = sorted((i for i in lines if i in on_plan or beast_inside(s, threats.get(i))), key=str)
     rows = [threats[i] for i in sorted(cloud, key=str)]
     ff = _d(getattr(memory, "fight_factor", None))
     from planner_beast_factor import learned_factor

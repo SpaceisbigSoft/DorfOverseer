@@ -118,6 +118,8 @@ PART = {
     "shelter_pick_wide_levels": 6,        # a shelter that can't hold them in shelter_pick_max_levels: up to this many
     "shelter_widen_ticks": 600,           # no danger that can come this long: the whole fort again, alarm up or not
     "post_off_breath_on": True,           # (0.112) no squad waits at a choke for a beast whose breath, webs or fire bar melee
+    "beast_short_shelter_on": True,       # (0.113 brain/planner_beast_strike.py) a breath beast inside: a level far from it for two days, drink or none
+    "beast_waves_on": False,              # (0.113) ...and a squad at a time sent at it when waiting costs more (OFF: no game has shown it)
     "shelter_choke_min_tiles": 10,        # the squads' choke this many steps from the shelter at least
     "shelter_choke_max_width": 4,         # ...and no wider than this (walkable neighbours on its level)
     # (0.105.45) the sweep for things stuck "in progress" (brain/planner_stuck.py, lua/ai-stuck.lua):
