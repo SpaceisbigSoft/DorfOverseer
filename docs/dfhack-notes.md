@@ -410,3 +410,5 @@ every look, so neither is a countdown. See `lua/ai-berserk-wake.lua`.
 **A squad out of a barracks (0.109.5).** `dfhack.military.updateRoomAssignments(squad, zone, 0)` deletes the room from
 `squad.rooms` but leaves the squad's row in `zone.squad_room_info`, its `mode` 0. A row alone doesn't mean the squad
 uses the zone: read `info.mode.whole` (0 = not used).
+
+- **Quickfort can place a bolt thrower and a reinforced wall** (0.110, read in 53.17-r1's scripts, not yet placed in a fort): `it` in build mode is a bolt thrower (1x1; its part, a bin, a chain, a mechanism; it shoots the fort's ordinary bolts), `CW` a reinforced wall (2 stones and a metal bar; `Cw` is the plain one). The part's job is `ConstructBoltThrowerParts`. A ballista takes three ballista parts, not one.
