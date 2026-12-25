@@ -146,5 +146,16 @@ def _():
         assert "an aquifer" in no(r), r
 
 
+@test("a brook 20 tiles from the gate: a well on its bank, though the search has little time; the sea is no pond")
+def _():
+    need_lua()
+    if SAY:
+        return
+    E, got = embark("brook_sand")
+    w = got["well"]
+    assert w.get("ok") and w.get("shore"), w
+    assert "nearest surface pond" not in no(embark("shore")[1]["well"])
+
+
 if __name__ == "__main__":
     finish()

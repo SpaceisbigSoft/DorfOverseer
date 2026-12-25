@@ -222,9 +222,14 @@ function find_shore_well_spot(reserved, reach)
     for _, a in ipairs(anchors) do
         if os.clock() > deadline then cut = true break end
         local stop = a.far and deadline or near_deadline
-        for z = a.z - 3, a.z + 3 do
-            for y = a.y - a.r, a.y + a.r do
+        -- (0.112) the open ground at the gate first, and its nearest rows (a stair's way in stands a level under it):
+        -- a slow game was cut off below it, and a brook 20 tiles off was "none within 40"
+        local over = not a.far and tile_info(a.x, a.y, a.z + 1)
+        local ground = over and over.outside and over.shape ~= 'EMPTY' and a.z + 1 or a.z
+        for _, z in ipairs(levels_near(ground, a.z - 3, a.z + 3)) do
+            for _, y in ipairs(levels_near(a.y, a.y - a.r, a.y + a.r)) do
                 if os.clock() > stop then cut = true break end
+                if best and not a.far and math.abs(y - a.y) + 5 * math.abs(z - a.z) > best_score then break end
                 for x = a.x - a.r, a.x + a.r do
                     local k = x .. ',' .. y .. ',' .. z
                     if not seen[k] then
