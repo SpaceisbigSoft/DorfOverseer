@@ -143,6 +143,9 @@ def reserve_off(s: dict, ctx, proposals: list, notes: list) -> None:
     if r.get("stage") and "error" not in r and (r.get("gate") == "open" or (r["stage"] == "filling" and not r.get("off"))):
         proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},
                                   "the reserve beside the cavern lake is switched off: its gate is shut", 2))
+    elif "error" not in r and (r.get("stage") in ("down", "wall", "unwall", "capping") or r.get("stage") == "floor" and isinstance(r.get("depth"), int)):
+        proposals.append(Proposal(RULE, {"type": "lake_cistern", "close": True},
+                                  "the reserve beside the cavern lake is switched off: its way down is closed first", 2))
     if r.get("tanks_off"):
         proposals.append(Proposal("water_tanks", {"type": "lake_cistern", "tanks": "on"},
                                   "the reserve is switched off: the bucket tanks are filled again", 3))
@@ -249,7 +252,7 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         ok, why = _leave(s, cfg)
         if ok:
             step["open_caverns"] = True
-        elif stage == "plug" or stage == "done" and not unproved and not r.get("below") and (walled or r.get("gate") == "shut") \
+        elif stage == "plug" or stage == "done" and not (walled and r.get("gate") == "none") and not unproved and not r.get("below") and (walled or r.get("gate") == "shut") \
                 and r.get("well_built") is not False:
             say_fact(s, memory, notes, "reserve_leave", f"the reserve stands {'dry' if stage == 'plug' else 'low'}: {why}", cfg=cfg)
             return
@@ -265,8 +268,6 @@ def _reserve_well_parts(s: dict, cfg: dict, r: dict, proposals: list, notes: lis
     from planner_wells import well_parts_plan
     from planner_wells_parts import well_lacks
     lacks = well_lacks(s, [{"phase": "furnish", "furnish": {"placed": 1}}], cfg) if r.get("well_placed") else None
-    if r.get("well_placed") and lacks is None:
-        return
     orders, _shops, stuck = well_parts_plan(s, cfg, lacks)
     for recipe, why, extra in orders:
         proposals.append(Proposal("water_reserve_parts", {"type": "work_order", "recipe": recipe, "amount": 1, **extra},
