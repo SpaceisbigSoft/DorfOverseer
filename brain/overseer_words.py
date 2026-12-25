@@ -143,6 +143,8 @@ def camera_feed(memory) -> dict:
     try:
         from features.f_artifacts import camera_extra      # (0.106) the director's switch, the cast, the shots read
         feed.update(camera_extra(memory))
+        from features.f_saga import camera_extra as taste      # (0.110, 4.7)
+        feed.update(taste(memory))
     except Exception:  # noqa: BLE001  (the captions go on without them)
         feed["director"] = False
     return feed

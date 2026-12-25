@@ -98,7 +98,7 @@ local function fresh()
             scene_at = 0, slow_at = 0, art_n = nil, proj = nil, spouse = nil, legend = nil, nobles = nil,
             bad = {}, seen_act = {}, brain = {districts = {}, news = {}},
             run = os.time(), seq = 0, log = {}, moved_at = 0, fight_from = 0, rest_at = 0, blood_at = 0,
-            known = nil, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
+            taste = {}, known = nil, legend_at = -math.huge, legends_more = 0, slew = {}, made = {}, restored = false}
 end
 CAM = CAM or fresh()
 -- (0.104.90) a reload keeps the running camera's state: add what's new to it
@@ -135,6 +135,13 @@ end
 
 -- (0.106) the director's second version runs, unless the brain says no
 local function v2() return CAM.brain.director ~= false end
+
+-- (0.110, 4.7) the taste (ai-camera-taste: stories to their end, people before places), when the brain says so
+local function taste()
+    if not v2() or CAM.brain.taste ~= true then return nil end
+    local ok, t = pcall(reqscript, 'ai-camera-taste')
+    return ok and t or nil
+end
 
 local function pos_of(u)
     local x, y, z = dfhack.units.getPosition(u)
@@ -209,6 +216,11 @@ function set_brain(t)
     CAM.brain = {districts = d, news = n, at = now()}
     -- (0.106) the switch, the cast (what the saga says of a dwarf) and the last shot the brain has
     if type(t.director) == 'boolean' then CAM.brain.director = t.director end
+    if type(t.taste) == 'boolean' then CAM.brain.taste = t.taste end
+    CAM.brain.works = {}
+    for id, name in pairs(type(t.works) == 'table' and t.works or {}) do
+        if type(name) == 'string' then CAM.brain.works[tostring(id)] = name:sub(1, 60) end
+    end
     local cast, nc = {}, 0
     for id, line in pairs(type(t.cast) == 'table' and t.cast or {}) do
         if tonumber(id) and type(line) == 'string' and line ~= '' and nc < 20 then
@@ -326,6 +338,8 @@ function add_event(ev)
     table.sort(CAM.queue, function(a, b) return a.prio > b.prio end)
     while #CAM.queue > QUEUE_MAX do table.remove(CAM.queue) end
 end
+
+local HELP = {pos_of = pos_of, short_name = short_name, add_event = add_event, district_of = district_of}
 
 local function is_beast(u)
     local ok, r = pcall(function()
@@ -566,12 +580,13 @@ function find_levels()
         if not first and a and a.x1 then
             local c = {x = (a.x1 + a.x2) // 2, y = (a.y1 + a.y2) // 2, z = a.z}
             local kind = tostring(p.kind or 'new')
+            local work = taste() and taste().work_name(CAM, p.id)          -- (0.110) a named work, by its name
             if was == nil and (p.phase == 'dig' or p.phase == 'furnish') then
                 add_event({x = c.x, y = c.y, z = c.z, prio = 45, kind = 'event', key = 'start' .. id, cat = 'level',
-                           label = ('The AI starts a %s level'):format(kind), sub = news_for(kind)})
+                           label = work and ('The work on ' .. work .. ' begins') or ('The AI starts a %s level'):format(kind), sub = news_for(kind)})
             elseif was and was ~= 'done' and p.phase == 'done' then
-                add_event({x = c.x, y = c.y, z = c.z, prio = 48, kind = 'event', key = 'done' .. id, cat = 'level',
-                           label = ('The new %s level is finished'):format(kind), sub = news_for(kind)})
+                add_event({x = c.x, y = c.y, z = c.z, prio = work and 63 or 48, kind = 'event', key = 'done' .. id, cat = 'level',
+                           label = work and (work .. ' is finished') or ('The new %s level is finished'):format(kind), sub = news_for(kind)})
             end
         end
         CAM.proj[id] = p.phase
@@ -603,7 +618,8 @@ function find_scenes()
                         if p then
                             CAM.seen_act[act.id] = true
                             add_event({x = p.x, y = p.y, z = p.z, prio = 30, kind = 'scene', key = 'act' .. act.id,
-                                       cat = 'scene_' .. t, unit = uid, ttl = 150, label = word})
+                                       cat = 'scene_' .. t, unit = uid, ttl = 150,
+                                       label = taste() and taste().scene_title(HELP, t, u, word) or word})
                             break
                         end
                     end
@@ -746,7 +762,8 @@ function build_tour()
             local a = p.area
             if (p.phase == 'dig' or p.phase == 'furnish') and a and a.x1 then
                 add({x1 = a.x1, x2 = a.x2, y1 = a.y1, y2 = a.y2, z = a.z, key = 'project' .. tostring(p.id),
-                     label = ('A new %s level, %s'):format(tostring(p.kind), tostring(p.phase or 'under way'))})
+                     label = (taste() and taste().work_name(CAM, p.id) or ('A new %s level'):format(tostring(p.kind)))
+                         .. ', ' .. tostring(p.phase or 'under way')})
             end
         end
     end)
@@ -839,7 +856,7 @@ local function next_tour_stop()
     end)
     local best, bs
     for i, s in ipairs(CAM.tour) do
-        if not CAM.recent[s.key] then
+        if not CAM.recent[s.key] and not (taste() and taste().too_often(CAM, {label = s.label, kind = 'tour'})) then
             local n, working, at = busy_of(s, cits)
             local seen = CAM.last_seen[s.key]
             -- (0.104.92) a crowd counts up to 4, a stop unseen up to 10 (1 a minute): the
@@ -854,6 +871,14 @@ local function next_tour_stop()
                         sub = (n > 0 and ('%d %s here'):format(n, n == 1 and 'dwarf' or 'dwarves')) or (working and 'at work') or nil}
             end
         end
+    end
+    if not best and taste() then                             -- (0.110) every stop shown often enough lately: the longest unseen
+        for _, s in ipairs(CAM.tour) do
+            if not best or (CAM.last_seen[s.key] or 0) < (CAM.last_seen[best.key] or 0) then
+                best = {x = s.x, y = s.y, z = s.z, prio = 10, kind = 'tour', key = s.key, cat = 'tour', label = s.label}
+            end
+        end
+        return best
     end
     if not best then
         CAM.recent = {}
@@ -876,6 +901,7 @@ end
 local function close_shot(ended)
     local h = CAM.shot
     CAM.shot = nil
+    if taste() then taste().stopped(CAM) end
     if not h then return end
     h.secs, h.ended = now() - h.t, ended
     table.insert(CAM.log, h)
@@ -905,6 +931,7 @@ function show(spot, why)
     CAM.recent[spot.key or ''] = true
     CAM.last_seen[spot.key or ''] = now()
     CAM.last_cat[spot.cat or spot.key or ''] = now()
+    local T = taste()
     local n = 0
     for _ in pairs(CAM.recent) do n = n + 1 end
     -- (0.104.92) a stop comes back only after half the tour has been shown (it was 4 stops)
@@ -924,8 +951,9 @@ function show(spot, why)
         sub = #bits > 0 and table.concat(bits, '; ') or nil
     end
     open_shot(spot, sub, why or 'asked for')
+    if T then T.shown(CAM, spot) end
     CAM.caption = {text = spot.label, sub = sub, at = now()}
-    if spot.kind ~= 'tour' then
+    if spot.kind ~= 'tour' and spot.kind ~= 'life' then
         table.insert(CAM.history, 1, {date = game_date(), label = spot.label, sub = sub, kind = spot.kind,
                                       x = spot.x, y = spot.y, z = spot.z})
         while #CAM.history > HISTORY_MAX do table.remove(CAM.history) end
@@ -957,7 +985,9 @@ end
 local function pop_event(peek)
     local t = now()
     for i = #CAM.queue, 1, -1 do
-        if CAM.queue[i].expires < t then table.remove(CAM.queue, i) end
+        if CAM.queue[i].expires < t or CAM.queue[i].kind == 'scene' and taste() and taste().too_often(CAM, CAM.queue[i]) then
+            table.remove(CAM.queue, i)
+        end
     end
     -- (0.104.90) the same kind again too soon waits its turn (urgent ones never)
     for i, e in ipairs(CAM.queue) do
@@ -972,7 +1002,7 @@ local function pop_event(peek)
 end
 
 local function dwell_of(spot)
-    local base = DWELL_CAT[spot.cat or ''] or DWELL[spot.kind] or DWELL.tour
+    local base = taste() and taste().dwell(CAM, spot) or DWELL_CAT[spot.cat or ''] or DWELL[spot.kind] or DWELL.tour
     return base * (spot.kind == 'fight' and 1 or CAM.pace)
 end
 
@@ -989,7 +1019,7 @@ function fight_step(f, cur)
         end
         return 'fight'
     end
-    if cur and cur.kind ~= 'tour' and now() - CAM.since < MIN_SHOT_S then return 'dwell' end
+    if cur and cur.kind ~= 'tour' and cur.kind ~= 'life' and now() - CAM.since < MIN_SHOT_S then return 'dwell' end
     if not (cur and cur.kind == 'fight') then CAM.fight_from = now() end
     CAM.cut = CAM.cut or (cur and cur.kind == 'fight' and 'the fight moved on' or 'cut short by: fight')
     show(f, 'a danger near citizens comes first')
@@ -1049,6 +1079,7 @@ function step()
             CAM.scene_at = now()
             find_scenes()
             find_levels()
+            if taste() then taste().stories(CAM, HELP) end
         end
         if now() - CAM.slow_at >= SLOW_POLL_S then
             CAM.slow_at = now()
@@ -1063,7 +1094,7 @@ function step()
         local on = cur and now() - CAM.since or math.huge
         if top and on < math.huge and on >= MIN_SHOT_S and (top.prio >= URGENT_PRIO and (cur.prio or 0) < URGENT_PRIO
                 or top.prio >= DRAMA_PRIO and on >= DRAMA_CUT_S
-                    and (cur.kind == 'tour' or cur.kind == 'scene' or cur.kind == 'over')) then
+                    and (cur.kind == 'tour' or cur.kind == 'life' or cur.kind == 'scene' or cur.kind == 'over')) then
             due = true
             CAM.cut = CAM.cut or ('cut short by: ' .. tostring(top.cat))
         end
@@ -1074,10 +1105,10 @@ function step()
     end
     local waiting = #CAM.queue
     local ev = mode == 'on' and pop_event() or nil
-    local spot = ev or next_tour_stop()
+    local spot = ev or mode == 'on' and taste() and taste().between(CAM, HELP) or next_tour_stop()
     if spot then
         show(spot, ev and ('the biggest news waiting (%d of %d, %d s old)'):format(ev.prio or 0, waiting,
-                math.max(0, now() - (ev.at or now()))) or 'nothing new: the tour')
+                math.max(0, now() - (ev.at or now()))) or spot.kind == 'life' and 'nothing new: a life in the fort' or 'nothing new: the tour')
         return 'moved'
     end
     return 'nothing to show'
