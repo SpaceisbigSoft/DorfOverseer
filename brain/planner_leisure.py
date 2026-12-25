@@ -192,7 +192,11 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     mts = mtd.get("badly_soldiers")
     mt = _int(mts) if isinstance(mts, int) else _int(mtd.get("badly"))
     cit = max(1, int(_d(s.get("dwarves")).get("total") or 0))
-    if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))):
+    from features.f_health import switch
+    worst_first = switch(cfg, "health_soldiers_on")
+    # (0.110 6.2) the worst need decides: A, 258: 26 soldiers badly wanted to train, 34 friends, drink or prayer, and
+    # the first alone kept every squad at it
+    if mt >= max(5, cit * float(cfg.get("train_all_share", 0.15))) and not (worst_first and short > mt):
         return
     mil = _d(s.get("military"))
     # (106 gear) rested on DF's "Ready" where it exists: the uniform stays on
@@ -227,6 +231,10 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
         if q["id"] in rested and not (isinstance(t, int) and 0 <= now - t < month):
             book[str(q["id"])] = now
     max_off = max(1, len(mine) // max(1, int(cfg.get("war_leisure_one_in", 3))))
+    if worst_first:
+        # (0.110 6.2) half of them while most are short
+        if 2 * sum(1 for q in mine if squad_mostly_short(s, cfg, q["id"])) >= len(mine):
+            max_off = max(max_off, len(mine) // 2)
     if len(resting) >= max_off or len(training) < 3:
         return
     friends = friends_counted(s, cfg)

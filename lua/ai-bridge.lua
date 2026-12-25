@@ -227,6 +227,7 @@ end
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
+    'ai-bodies', 'ai-wounded', 'ai-mood-keep',   -- (0.110) the dead lying about, the wait for a bed, what is put by for a mood
     'ai-shop-first', 'ai-carry',   -- (0.109.2) a marked job stands first in its shop; goods promised to locations carried first
     'ai-artifacts', 'ai-bans', 'ai-benches', 'ai-blueprints', 'ai-builder', 'ai-camera', 'ai-captives', 'ai-census',
     'ai-cleanup', 'ai-constructions', 'ai-diplomacy', 'ai-disposal', 'ai-food-store', 'ai-forestry', 'ai-gates',

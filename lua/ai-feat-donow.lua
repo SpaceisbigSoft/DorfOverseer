@@ -28,6 +28,7 @@ KEY = 'ai-overseer/do-now'
 DAY = 1200
 CLASSES = {                       -- rank: 1 first; days: the lease from the last time it was asked for
     water   = {rank = 1, days = 3},      -- the brews while drink is short
+    wounded = {rank = 1.5, days = 1},    -- (0.110) a bleeding dwarf carried in and tended (ai-wounded)
     cells   = {rank = 2, days = 2},      -- the walled cells of the were-cursed (asked at every look)
     gates   = {rank = 3, days = 2},      -- the pull of a gate's lever
     weapons = {rank = 4, days = 3},      -- the soldiers' weapons, armour and shields in a danger
@@ -35,6 +36,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     shops   = {rank = 5, days = 14},     -- a workshop for the moods
     food    = {rank = 5.5, days = 7},    -- (0.109.1) meals and drink while short (f_orders): before the walls
     dead    = {rank = 6, days = 14},     -- a memorial's slab
+    bodies  = {rank = 6, days = 2},      -- (0.110) the dead and rotten food indoors, out to the dump (ai-bodies)
     posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
     library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)

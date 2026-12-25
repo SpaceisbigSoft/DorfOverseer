@@ -73,6 +73,12 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
                          "gives it to two")
     if proposals is None or not untreated:
         return
+    if inf.get("diagnosers") == 0 and inf.get("hospital_zones"):
+        # (0.110) before the give-up below: with nobody to diagnose, no rest could have helped anyone
+        proposals.append(Proposal("care_diagnose", {"type": "assign_labor", "job": "DIAGNOSE", "count": 1},
+                                  f"{untreated} infected dwarves wait and nobody outside the military can "
+                                  "diagnose: the best civilian at it given the labour", 3))
+        return
     # (review) the give-up: of those put to bed lately, none got a treatment
     # asked (each got up after rest_days, or DF ended the rest): the bridge
     # remembers them 28 days, and the AI waits until then
@@ -84,13 +90,6 @@ def _infection_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
         return
     if not inf.get("hospital_zones"):
         return                                 # the hospital rules build one
-    if inf.get("diagnosers") == 0:
-        # (0.105.35) the labour given by the AI (was a Needs you); the staffing
-        # rule seats a diagnostician or doctor at the hospital's posts
-        proposals.append(Proposal("care_diagnose", {"type": "assign_labor", "job": "DIAGNOSE", "count": 1},
-                                  f"{untreated} infected dwarves wait and nobody outside the military can "
-                                  "diagnose: the best civilian at it given the labour", 3))
-        return
     free = int(inf.get("free_beds") or 0)
     idle = int(inf.get("idle_untreated") or 0)
     if not free:

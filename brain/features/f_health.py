@@ -1,0 +1,289 @@
+"""Feature `health` (0.110): bodies gone before they smell (2.4), the moods' rare goods put by and the patients judged by
+their thirst (1.12), the bleeding first and the wait for a bed measured (2.9), the care for needs judged by its
+effect (6.1), the soldiers' time off by their worst need (6.2: planner_leisure, planner_society read its switch).
+The bridge's half: lua/ai-feat-health.lua (ai-bodies, ai-wounded, ai-mood-keep)."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import Proposal, TICKS_PER_DAY, abs_tick
+from util import int_or_none as _num
+
+CONFIG = {
+    "health_on": True,                # the whole file
+    "health_bodies_on": True,         # 2.4
+    "health_bodies_max": 100, "health_bodies_days": 14, "health_bodies_indoor_days": 3,
+    "health_bodies_butcher_corpses": 10,    # another butcher's shop at this many bodies waiting for each that stands
+    "health_moods_on": True,          # 1.12
+    "health_keep_silk": 3, "health_keep_glass": 2,      # put by (forbidden) until a mood asks
+    "health_kit_silk": 5, "health_kit_glass": 4,        # wanted of the caravans (once a year each)
+    "health_wounded_on": True,        # 2.9
+    "health_care_on": True,           # 6.1
+    "health_soldiers_on": False,      # 6.2, OFF: half done (no one owner of who is off duty yet)
+    "bodies_clear_cooldown_ticks": 600, "bodies_dump_cooldown_ticks": 28 * TICKS_PER_DAY,
+    "wounded_first_cooldown_ticks": 150, "mood_keep_cooldown_ticks": TICKS_PER_DAY,
+}
+MAD = {"melancholy", "raving", "berserk", "catatonic", "traumatized"}
+NO_DUMP_DAYS = 7               # a dump out of every dwarf's reach this long is moved (a gate shut for a day is none)
+
+
+def switch(cfg, name: str) -> bool:
+    """For the base rules' hook lines: one of this file's switches, with the file's own."""
+    c = _d(cfg)
+    return bool(c.get("health_on", True) and c.get(name, CONFIG.get(name, True)))
+
+
+def _on(ctx, name: str) -> bool:
+    return switch(ctx.cfg, name)
+
+
+def _sec(s: dict, name: str) -> dict:
+    v = _d(s.get(name))
+    return {} if v.get("error") or name in _d(s.get("_errors")) else v
+
+
+def _book(memory) -> dict:
+    ext = getattr(memory, "ext", None)
+    return ext.setdefault("health", {}) if isinstance(ext, dict) else {}
+
+
+# --- 2.4 bodies and rot -------------------------------------------------------------------
+
+def bodies_rule(s, ctx, proposals, notes) -> None:
+    b = _sec(s, "bodies")
+    if not b:
+        return
+    on = _on(ctx, "health_bodies_on")
+    if isinstance(b.get("on"), bool) and b["on"] != on:
+        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": on},
+                                  "the bridge's look after the dead lying about follows the setting health_bodies_on", 5))
+    if not on:
+        return
+    n = {k: _num(b.get(k)) or 0 for k in ("mark", "unmark", "first", "rot", "marked", "over14")}
+    if n["marked"] or n["mark"]:
+        notes.append(f"{n['marked']} bodies and rotten things marked for the dump ({b.get('jobs')} jobs, {b.get('taken')} taken, the "
+                     f"oldest {b.get('oldest_days')} days), {n['mark']} lying indoors unmarked")
+    if n["mark"] or n["unmark"] or n["first"] or n["rot"]:
+        what = [w for k, w in (("mark", f"{n['mark']} bodies or rotten things indoors marked for the dump before they smell"),
+                               ("first", f"{n['first']} of their dump jobs before other work"),
+                               ("unmark", f"{n['unmark']} useful bones, shells and wool off the dump list (they never rot; moods want them)"),
+                               ("rot", f"{n['rot']} nobody hauled in time crumbled away, as DFHack's deteriorate does it"))
+                if n[k]]
+        proposals.append(Proposal("bodies_clear", {"type": "bodies_clear", "max": ctx.cfg.get("health_bodies_max", 100),
+                                                   "days": ctx.cfg.get("health_bodies_days", 14),
+                                                   "indoor_days": ctx.cfg.get("health_bodies_indoor_days", 3)}, "; ".join(what), 3))
+    dumps = [d for d in _l(b.get("dumps")) if isinstance(d, dict)]
+    if not n["marked"] and not n["mark"] or _d(s.get("disposal")).get("siege") or s.get("civ_alert"):
+        return
+    coming = _d(_d(s.get("buildings")).get("clearing")).get("dump")
+    if not dumps and not coming:
+        a = {"type": "place_surface", "kind": "dump"}
+        if not any(p.action == a for p in proposals):
+            proposals.append(Proposal("bodies_dump", a, "bodies lie about and the fort has no garbage dump: one made outside", 4))
+    elif dumps and not (_num(b.get("reach")) or 0) and isinstance(_book(ctx.memory).get("no_dump"), int) \
+            and ctx.now - _book(ctx.memory)["no_dump"] >= NO_DUMP_DAYS * TICKS_PER_DAY:
+        proposals.append(Proposal("bodies_dump", {"type": "place_dump", "inside": False, "move": True},
+                                  f"no dwarf has been able to walk to the garbage dump for {NO_DUMP_DAYS} days: another in its place, "
+                                  "in reach", 4))
+
+
+# --- 1.12 moods and patients ----------------------------------------------------------------
+
+def mood_keep_rule(s, ctx, proposals, notes) -> None:
+    k = _sec(s, "mood_keep")
+    if not k:
+        return
+    silk, glass = _num(k.get("silk")) or 0, _num(k.get("glass")) or 0
+    if k.get("moody") is True or not _on(ctx, "health_moods_on"):
+        if silk or glass:
+            proposals.append(Proposal("mood_keep", {"type": "mood_keep", "release": True},
+                                      f"{silk} silk cloth(s) and {glass} raw green glass put by for a strange mood: let go", 0))
+        return
+    st = _sec(s, "mood_stock")
+    ws, wg = int(ctx.cfg.get("health_keep_silk", 3)), int(ctx.cfg.get("health_keep_glass", 2))
+    more = (silk < ws and (_num(st.get("silk")) or 0) > silk) or (glass < wg and (_num(st.get("glass")) or 0) > glass)
+    if more:
+        proposals.append(Proposal("mood_keep", {"type": "mood_keep", "silk": ws, "glass": wg},
+                                  "silk cloth and raw green glass put by for the next strange mood (6 and 3 of the 8 that failed "
+                                  "lacked them; what was bought had been cut up)", 5))
+
+
+def _missing(m: dict) -> list:
+    from planner_moods import mood_item_text
+    out = []
+    for x in _l(m.get("missing")):
+        if isinstance(x, dict):
+            try:
+                out.append(mood_item_text(x))
+            except Exception:  # noqa: BLE001
+                out.append(str(x.get("item") or "?"))
+    return out
+
+
+def mood_ends(s: dict, book: dict, now: int) -> list[dict]:
+    """The moods that ended since the last look: failed with what was missing, or done."""
+    if "moods" in _d(s.get("_errors")) or not isinstance(_d(s.get("moods")).get("list"), (list, dict)):
+        return []
+    rows = {str(m.get("unit_id")): m for m in _l(_d(s.get("moods")).get("list")) if isinstance(m, dict)}
+    was, out = _d(book.get("moods")), []
+    book["moods"] = {}
+    for uid, m in rows.items():
+        if m.get("craft"):
+            old = _d(was.get(uid))
+            book["moods"][uid] = {"name": str(m.get("name") or uid)[:60], "at": old.get("at", now), "missing": _missing(m)[:4],
+                                  "shop": m.get("workshop")}
+    for uid, old in was.items():
+        if uid in book["moods"] or not isinstance(old, dict):
+            continue
+        m = _d(rows.get(uid))
+        # gone from the list with something still missing: dead or mad before this look (a finished one had it all days before)
+        failed = str(m.get("mood") or "").lower() in MAD or not m and bool(old.get("missing"))
+        row = {"kind": "mood_end", "name": old.get("name"), "failed": failed, "days": max(0, now - _num(old.get("at", now))) // TICKS_PER_DAY}
+        if failed:
+            row["missing"] = old.get("missing") or (["a workshop it could claim"] if not old.get("shop") else ["nothing named"])
+        out.append(row)
+    return out
+
+
+def patients(s: dict, book: dict, now: int) -> list[dict]:
+    """The patients who can't get up: is their thirst falling? A drink given is a lower number, not a job counted."""
+    sec = _sec(s, "thirst")
+    if not isinstance(sec.get("list"), list):
+        return []
+    was, is_, out = _d(book.get("thirst")), {}, []
+    for r in _l(sec["list"]):
+        if not isinstance(r, dict) or r.get("can_stand") is not False or r.get("insane"):
+            continue
+        uid, t = str(r.get("id")), _num(r.get("timer"))
+        if t is None:
+            continue
+        old = _d(was.get(uid))
+        if not old or t < (_num(old.get("top")) or 0) - 500:
+            if old.get("n"):
+                out.append({"kind": "patient", "name": r.get("name"), "drank": True, "thirst_before": old["top"], "thirst": t, "asked": old["n"]})
+            old = {"at": now, "from": t, "n": 0}
+        is_[uid] = dict(old, top=t, name=str(r.get("name") or uid)[:60])
+    book["thirst"] = is_
+    return out
+
+
+def patient_note(s, ctx, proposals, notes) -> None:
+    if not _on(ctx, "health_moods_on"):
+        return
+    for r in _d(_book(ctx.memory).get("thirst")).values():
+        r = _d(r)
+        if (_num(r.get("n")) or 0) >= 2 and r.get("top", 0) - r.get("from", 0) >= 3 * TICKS_PER_DAY:
+            notes.append(f"{r.get('name')} lies helpless and has not drunk: thirst {r.get('from')} to {r.get('top')} though water was "
+                         f"asked for {r['n']} times")
+
+
+# --- 2.9 the wounded ---------------------------------------------------------------------------
+
+def wounded_rule(s, ctx, proposals, notes) -> None:
+    w = _sec(s, "wounded")
+    if not w or not _on(ctx, "health_wounded_on"):
+        return
+    n = _num(w.get("first")) or 0
+    if n:
+        proposals.append(Proposal("wounded_first", {"type": "wounded_first"},
+                                  f"{n} job(s) carry in or tend a bleeding or fallen dwarf: before the fort's other work, the emptiest "
+                                  "of blood first", 1))
+    if _num(w.get("waiting")):
+        who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''})"
+                        for r in _l(w.get("list"))[:3] if isinstance(r, dict))
+        notes.append(f"{w['waiting']} wounded out of a hospital bed: {who}"
+                     + (f"; so far {w['n']} waited {w.get('mean_hours')} hours on average, {w.get('worst_hours')} at worst" if w.get("n") else ""))
+
+
+# --- 6.1 the care judged -------------------------------------------------------------------------
+
+def care_filter(s, ctx, proposals, notes) -> None:
+    if not _on(ctx, "health_care_on"):
+        return
+    import planner_care_effect as CE
+    book, keep = _d(_book(ctx.memory).get("care")), []
+    for p in proposals:
+        why = CE.held(book, p, ctx.now)
+        if not why:
+            keep.append(p)
+            continue
+        notes.append(f"{p.rule} left out: {why}")
+        if _d(p.action).get("type") == "recreation" and _num(_d(_d(s.get("society")).get("recreation")).get("members")):
+            keep.append(Proposal("recreation", {"type": "recreation", "release": True, "max": 1, "days": p.action.get("days")},
+                                 "the recreation burrow rests: everyone in it back to the fort", 4))
+    proposals[:] = keep
+
+
+# --- every cycle -----------------------------------------------------------------------------------
+
+def note_cycle(s, memory, cfg) -> list:
+    import planner_care_effect as CE
+    book, now = _book(memory), abs_tick(s)
+    lines, notes = [], []
+    b = _sec(s, "bodies")
+    if b and _l(b.get("dumps")) and not (_num(b.get("reach")) or 0):
+        if not isinstance(book.get("no_dump"), int) or book["no_dump"] > now:
+            book["no_dump"] = now
+    else:
+        book.pop("no_dump", None)
+    if switch(cfg, "health_moods_on"):
+        for r in mood_ends(s, book, now):
+            lines.append(r)
+            if r["failed"]:
+                notes.append(f"the strange mood of {r['name']} failed after {r['days']} days: it lacked {', '.join(r['missing'])}")
+        lines += patients(s, book, now)
+    if switch(cfg, "health_care_on"):
+        for r in CE.judge(book.setdefault("care", {}), s, now):
+            lines.append(r)
+            notes.append(f"care judged: {r['what'].replace('_', ' ')} {r['verdict']}: {r['need']} badly missed by {r['before']}% of the "
+                         f"{'citizens' if r['whom'] == 'all' else r['whom']} before, {r['after']}% after {r['days']} days")
+    if lines:
+        book["say"] = (_l(book.get("say")) + lines)[-20:]
+    return notes
+
+
+def journal(s, memory) -> list:
+    return _book(memory).pop("say", None) or []
+
+
+def record(action, reply, memory, now) -> None:
+    a, r = _d(action), _d(reply)
+    if a.get("dry_run") or r.get("ok") is not True:
+        return
+    book = _book(memory)
+    if a.get("type") in ("thirst_patient", "patient_water"):
+        ids = [a.get("unit_id"), a.get("unit")] + _l(a.get("units"))
+        for uid in {str(i) for i in ids if i is not None}:
+            if uid in _d(book.get("thirst")):
+                book["thirst"][uid]["n"] = (_num(book["thirst"][uid].get("n")) or 0) + 1
+    if isinstance(book.get("care"), dict):
+        import planner_care_effect as CE
+        CE.opened(book["care"], a, now)
+
+
+def off(s, ctx, proposals, notes) -> None:
+    """health_on False: the bridge as before too."""
+    if _sec(s, "bodies").get("on") is True:
+        proposals.append(Proposal("bodies_mode", {"type": "bodies_mode", "on": False}, "the bodies rule is switched off (health_on)", 5))
+    k = _sec(s, "mood_keep")
+    if _num(k.get("silk")) or _num(k.get("glass")):
+        proposals.append(Proposal("mood_keep", {"type": "mood_keep", "release": True}, "what was put by for moods let go (health_on)", 5))
+
+
+FEATURE = {
+    "name": "health",
+    "config": CONFIG,
+    "rules": [("safety", wounded_rule), ("needs", bodies_rule), ("needs", mood_keep_rule), ("needs", patient_note), ("filter", care_filter)],
+    "classes": {k: "survival" for k in ("bodies_clear", "bodies_mode", "bodies_dump", "wounded_first", "mood_keep")},
+    "sections": {"bodies": {}, "wounded": {}, "mood_keep": {}},
+    "words": {"bodies_clear": "the dead and what rots indoors taken away", "bodies_mode": "the look after the dead lying about",
+              "wounded_first": "the bleeding carried in and tended first", "mood_keep": "silk and glass put by for a strange mood"},
+    "themes": {"bodies_clear": "clear what rots indoors", "bodies_mode": "clear what rots indoors", "bodies_dump": "clear what rots indoors",
+               "wounded_first": "care for the wounded", "mood_keep": "materials for a strange mood"},
+    "emergency": ["wounded_first"],
+    "limit_exempt": ["wounded_first", "bodies_mode", "mood_keep"],
+    "note_cycle": note_cycle,
+    "record": record,
+    "journal": journal,
+    "off": off,
+}

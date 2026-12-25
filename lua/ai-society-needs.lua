@@ -300,7 +300,13 @@ local function about_creature(sub)
     local cr = df.creature_raw.find(sub)
     return cr and cr.creature_id or nil
 end
-STRESS_ABOUT = {UnableComplain = about_reason, Complained = about_reason,
+-- (0.110 6.1) what a Syndrome thought came of: 95 citizens' EUPHORIA, the largest comfort in the fort, had no name
+local function about_syndrome(sub)
+    local sd = df.syndrome.find(sub)
+    return sd and (sd.syn_name ~= '' and dfhack.df2utf(sd.syn_name) or 'syndrome ' .. tostring(sub)) or nil
+end
+STRESS_ABOUT = {Syndrome = about_syndrome,
+                UnableComplain = about_reason, Complained = about_reason,
                 AnnoyedVermin = about_creature, NearVermin = about_creature}
 
 function stress_census(units)

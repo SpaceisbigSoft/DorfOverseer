@@ -94,8 +94,8 @@ function act_recreation(a)
     -- (0.105.51) unhappy: the plain unhappy moved in too (a fort unhappy past the brain's share)
     if a.unhappy ~= nil and type(a.unhappy) ~= 'boolean' then return reject('recreation: unhappy is true or false') end
     -- (0.105.97) places for off-duty soldiers badly missing friends, drink or prayer
-    local sn, sd = int_in(a.soldiers or 0, 0, 10), int_in(a.soldier_days or 5, 2, 14)
-    if not sn or not sd then return reject('recreation: soldiers 0-10, soldier_days 2-14') end
+    local sn, sd = int_in(a.soldiers or 0, 0, 20), int_in(a.soldier_days or 5, 2, 14)
+    if not sn or not sd then return reject('recreation: soldiers 0-20, soldier_days 2-14') end
     return reqscript('ai-society').recreation_tick(n, days, a.dry_run == true, txt, f, fd, a.release == true,
                                                    a.unhappy == true, sn, sd)
 end

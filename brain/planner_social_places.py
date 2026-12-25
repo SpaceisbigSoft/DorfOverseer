@@ -67,6 +67,10 @@ def social_places_plan(s: dict, cfg: dict) -> dict | None:
     if rec.get("error"):
         return None
     citizens = int(_d(s.get("dwarves")).get("total") or 0)
+    from features.f_health import switch
+    if citizens > 0 and switch(cfg, "health_care_on"):      # (0.110 6.1) 26 of 33 closings came within 5 days of a raid's start
+        from planner_recovery import fort_pop
+        citizens = int(fort_pop(s) or citizens)
     if citizens <= 0:
         return None
     retired = {x for x in _l(rec.get("retired")) if isinstance(x, int)}

@@ -1007,6 +1007,9 @@ function keep_rotting(e, ctx, dumps)
     if U.fort_remains(it, e.kind, ctx) then return 'own_dead' end
     if f.artifact then return 'artifact' end
     if f.dump then return 'marked' end
+    -- (0.110 2.4) dry bone, shell, wool...: no miasma, and marked it is no mood's: kept, up to a number of stacks
+    local okp, part = pcall(function() return reqscript('ai-bodies').keep_part(it, e.kind, ctx) end)
+    if okp and part == true then return 'for_moods' end
     if f.in_job then return 'in_job' end
     if f.owned then return 'owned' end
     if f.trader then return 'trader' end

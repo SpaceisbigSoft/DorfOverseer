@@ -30,6 +30,9 @@ def rediag_allowed(bed: dict, cfg: dict) -> bool:
     """The re-diagnosis trial: on in the config, and not after
     bed_rest_rediag_give_up failures with none helped (the bridge keeps the
     counts in the save)."""
+    from features.f_health import switch
+    if switch(cfg, "health_wounded_on"):
+        return False           # (0.110 2.9, decided) 3 tried, none helped: an old infection DF counts treated is left alone
     st = _d(bed.get("stats"))
     failed, helped = int(st.get("rediag_failed") or 0), int(st.get("rediag_helped") or 0)
     return bool(cfg["bed_rest_rediag"]) and not (failed >= cfg["bed_rest_rediag_give_up"] and helped == 0)
@@ -80,7 +83,8 @@ def _bed_rest_rule(s: dict, cfg: dict, proposals: list | None, notes: list) -> N
             parts.append(f"{chronic} with a heavy infection DF counts treated (every infected wound diagnosed long "
                          "ago, nothing asked)"
                          + ("" if rediag else f": the re-diagnosis trial is stopped ({int(st.get('rediag_failed') or 0)}"
-                                              " failed, none helped)"))
+                                              " failed, none helped)" if int(st.get("rediag_failed") or 0) else
+                            ": left alone, no doctor of DF's treats them again"))
         text = "; ".join(parts)
         if who:
             text += ": " + "; ".join(who_words(w) for w in who[:4])
