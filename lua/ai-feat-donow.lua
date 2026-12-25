@@ -321,8 +321,9 @@ end
 
 FEATURE = {
     name = 'donow',
-    actions = {donow_mode = mode, stock_look = function(a) return reqscript('ai-stock-word').stock_look(a) end},
-    dry_ok = {'donow_mode', 'stock_look'},
+    actions = {donow_mode = mode, stock_look = function(a) return reqscript('ai-stock-word').stock_look(a) end,
+               melt_spare = function(a) return reqscript('ai-spare-melt').melt_spare(a) end},
+    dry_ok = {'donow_mode', 'stock_look', 'melt_spare'},
     halted_ok = {'stock_look'},
     sections = {do_now = function() return report() end, stock_word = function() return reqscript('ai-stock-word').report() end},
     on_load = function() pcall(function() reqscript('ai-stock-word').forget() end) end,

@@ -668,6 +668,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "built_first": lambda f: {"ids": [f.building]},
     "library_first": lambda f: {},
     "carry_first": lambda f: {},
+    "bench_crew": lambda f: {"smith": 1, "cook": 1},
+    "melt_spare": lambda f: {"weapons": {"ITEM_WEAPON_PIKE": 1}, "max": 1},
     "stock_look": lambda f: {"list": "ore", "material": "HEMATITE"},
     "mission_opts": lambda f: {"row_ticks": True, "other_goals": False, "data_tick": True},
     "send_envoy": lambda f: {"goal": "make_contact", "site_id": 1},

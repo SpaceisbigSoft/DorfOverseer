@@ -167,9 +167,11 @@ def leather_shop(s, ctx, proposals, notes) -> None:
     leather and none), one building on free floor, no level dug."""
     cfg, b = ctx.cfg, _d(s.get("buildings"))
     n = quivers_short(s, False) if cfg.get("gear_on") and cfg.get("gear_leather_shop") else 0
-    if not n or not player_rules(s)["make_gear"] or s.get("civ_alert") is True or not b.get("workshops") \
+    from planner_armoury import flask_shop
+    skins = 0 if n else flask_shop(s, cfg)             # (0.110 3.2) and soldiers without a waterskin
+    if not (n or skins) or not player_rules(s)["make_gear"] or s.get("civ_alert") is True or not b.get("workshops") \
             or {"buildings", "stocks"} & set(_d(s.get("_errors"))) \
-            or not any(is_ranged(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)):
+            or not skins and not any(is_ranged(q) for q in _l(_d(s.get("military")).get("squads")) if isinstance(q, dict)):
         return
     from planner_moods import _shop_coming, leather_count, shop_placed
     leather = leather_count(s) or 0
@@ -178,7 +180,8 @@ def leather_shop(s, ctx, proposals, notes) -> None:
             or any(kind == p.action.get("kind") or kind in _l(p.action.get("shops")) for p in proposals)):
         return
     proposals.append(Proposal("gear_leather_shop", {"type": "place_mood_shop", "kind": kind},
-                              f"{n} archers have no quiver (they can't carry bolts) and the fort has no {kind}"
+                              (f"{n} archers have no quiver (they can't carry bolts)" if n else
+                               f"{skins} soldiers have no waterskin (they carry no water out)") + f" and the fort has no {kind}"
                               + (f" for its {leather} leather" if leather else "") + ": one placed on free floor", 4))
 
 

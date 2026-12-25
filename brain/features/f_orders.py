@@ -24,6 +24,7 @@ bench three of the four orders gear_now had hurried were made (two within about 
 
 from __future__ import annotations
 
+import planner_armoury as armoury
 import planner_bench_crew as bench_crew
 import planner_order_hands as order_hands
 import planner_order_life as order_life
@@ -64,6 +65,7 @@ CONFIG.update(STONE_CONFIG)         # (0.109.5) planner_stone_word
 CONFIG.update(stock_word.CONFIG)    # (0.110) what DF refuses is no stock, by heap
 CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hands
 CONFIG.update(bench_crew.CONFIG)    # (0.110) fixed smiths, masons, cooks, weavers; squads take turns at the benches
+CONFIG.update(armoury.CONFIG)       # (0.110) from ore to worn piece
 CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
 
 
@@ -198,15 +200,19 @@ FEATURE = {
     "config": CONFIG,
     "rules": [("works", first_rule), ("late", ledger_rule), ("late", stock_word.drop_rule), ("late", order_life.end_rule),
               ("late", order_life.gate_rule), ("works", bench_crew.crew_rule), ("late", bench_crew.turn_rule),
+              ("late", armoury.melt_rule), ("late", armoury.flask_rule), ("late", armoury.say),
               ("filter", order_life.cause_filter)],
     "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion",
-                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival"},
+                "order_over": "survival", "meal_gate": "survival", "bench_crew": "survival", "bench_turn": "survival",
+                "melt_spare": "survival", "melt_now": "survival", "flask_metal": "survival"},
     "sections": {"do_now": {}, "stock_word": {}, "bench_crew": {}},
     "words": {"orders_first": "a needed job that stood at its bench goes first",
               "donow_mode": "how jobs done before others are counted",
+              "melt_spare": "arms nobody takes, marked to melt",
               "bench_crew": "who works at the benches and does nothing else",
               "stock_look": "look why a heap is turned down"},
-    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate", "bench_crew", "bench_turn")},
-    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn"],             # once a day, and it adds no work: no place taken from the fort's
+    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate", "bench_crew", "bench_turn")}
+    | {k: "the soldiers' arms" for k in ("melt_spare", "melt_now", "flask_metal")},
+    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over", "bench_crew", "bench_turn", "melt_spare"],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,
 }
