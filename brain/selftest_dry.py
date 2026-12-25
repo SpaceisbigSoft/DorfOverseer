@@ -653,6 +653,8 @@ FEATURE_ARGS: dict[str, Builder] = {
     "hall_crew": lambda f: [{"want": 2, "days": 7}, {"want": 0}],
     "dedicate_spare": lambda f: {"deity_hf": 1},
     "court_place": lambda f: {"zone_id": f.zone, "most": 10, "best": 250},
+    "court_furnish": lambda f: {"unit_id": MISSING_ID, "what": "Cabinet"},
+    "court_suite": lambda f: {"unit_id": MISSING_ID, "project_id": MISSING_ID},
     "landmark_resume": lambda f: {"landmark_id": 1},
     "renewal_calm": lambda f: {},
     "mansion_begin": lambda f: {},

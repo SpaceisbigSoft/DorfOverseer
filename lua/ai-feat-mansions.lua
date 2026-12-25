@@ -8,6 +8,7 @@ PART_VERSION = '0.110.0'
 --
 --   section mansions       {can = {unit_id, name, why, room, kind, zone, other, spare} | nil, no = why not,
 --                          legend = the same where no office counts,
+--                          store = {table, chair}: free ones in store, counted while a home could be begun (0.111),
 --                          now = {unit_id, name, kind, stage, days, ready}, list = {{unit_id, name, kind, year, lived}}}
 --   action mansion_begin   {nobles, dry_run}: looked at again on the spot; the second room is nobody's any more, its bed
 --                          is taken down, the wall tile marked. nobles = false: no office counts (Deference)
@@ -353,6 +354,8 @@ function step(a)
         out.door = Bd.qf_try('build', {{x = 0, y = 0, text = 'd'}}, m.z, m.wall.x, m.wall.y, false) == true
         if not out.door and now - m.at < STAGE_DAYS * DAY then return {ok = false, waiting = true, error = 'the game would not place the door yet'} end
         next_stage(d, 'door')
+        -- (0.111) no door taken in a whole stage: not waited for a second one
+        if not out.door then d.now.at = now - STAGE_DAYS * DAY; U.site_put(KEY, d) end
     elseif m.stage == 'door' then
         -- (he died meanwhile, or the game won't have it for a whole stage: two bedrooms with a door between them)
         if not u then return give_up(d, out, 'its owner is gone') end
@@ -400,6 +403,8 @@ local function together(d)
                 local u = GAME.unit(a.assigned_unit_id)
                 if u and well(u) and GAME.give(b, u) then m.unit_id, m.name, m.moved = u.id, GAME.name(u), true end
             end
+            -- (0.111) he has another bedroom now (a noble's suite): the room behind this one is nobody's either
+            if a and b and a.assigned_unit_id == -1 and b.assigned_unit_id ~= -1 then GAME.free_zone(b) end
             if b then b.spec_sub_flag.active = a == nil or a.assigned_unit_id ~= -1 or b.assigned_unit_id ~= -1 end
         end)
     end
@@ -408,6 +413,13 @@ end
 function section()
     local d, now = state(), GAME.tick()
     local out = {list = {}}
+    -- (0.111) the finished homes are looked after while another is being made
+    if d.now and (not SEEN.kept or now < SEEN.kept or now - SEEN.kept >= SURVEY_DAYS * DAY) then
+        SEEN.kept = now
+        together(d)
+        for _, m in ipairs(d.list) do if m.moved then m.moved = nil; out.moved = true end end
+        if out.moved then U.site_put(KEY, d) end
+    end
     if d.now then
         local why = waits(d.now)
         out.now = {unit_id = d.now.unit_id, name = d.now.name, kind = d.now.kind, stage = d.now.stage, days = (now - d.now.at) // DAY,
@@ -420,7 +432,13 @@ function section()
         local okl, legend = pcall(look, {nobles = false})
         SEEN = {at = now, can = ok and can or nil, legend = okl and legend or nil, no = ok and why or not ok and tostring(can):sub(1, 160) or nil}
     end
-    if not d.now then out.can, out.no, out.legend = SEEN.can, SEEN.no, SEEN.legend end
+    if not d.now then
+        out.can, out.no, out.legend = SEEN.can, SEEN.no, SEEN.legend
+        -- (0.111) what the brain has to order before it asks (25 Dec: refused three times, nothing ordered)
+        if SEEN.can or SEEN.legend then
+            pcall(function() local st = GAME.stock(); out.store = {table = #(st.Table or {}), chair = #(st.Chair or {})} end)
+        end
+    end
     for _, m in ipairs(d.list) do
         local a, b = GAME.zone(m.zone), GAME.zone(m.other)
         table.insert(out.list, {unit_id = m.unit_id, name = m.name, kind = m.kind, why = m.why, year = m.year, short = m.short,

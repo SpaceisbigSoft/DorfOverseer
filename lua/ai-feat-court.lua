@@ -11,6 +11,10 @@ PART_VERSION = '0.110.0'
 --   action court_place   {zone_id, most = statues at most, best (the brain's own note)}: that statue built on a free tile of the room, never one
 --                        that would cut the room in two; else the poorest there taken down first (swap = its worth)
 
+-- (0.111) Beside statues (lua/ai-court-rooms.lua): court_furnish {unit_id, what, room, material, artifact}, the storage and
+-- pieces the office asks for and the fort's own artifact furniture; court_suite {unit_id, project_id}, the royal suite
+-- given. The section's more: {pieces = {free, art, asks, have}, suite = {project_id, phase, ready, owner, old}}.
+
 local U = reqscript('ai-util')
 pcall(function() require('dfhack.buildings') end)
 local function B() return reqscript('ai-builder') end
@@ -38,7 +42,12 @@ end
 function section()
     local list, fine = free_statues(), 0
     for _, s in ipairs(list) do if s.value >= FINE then fine = fine + 1 end end
-    return {best = list[1] and list[1].value or 0, fine = fine}
+    local out = {best = list[1] and list[1].value or 0, fine = fine}
+    local okp, p = pcall(function() return reqscript('ai-court-rooms').pieces(dfhack.df2utf) end)
+    local oks, s = pcall(function() return reqscript('ai-court-rooms').suite_view() end)
+    if okp then out.pieces = p else out.pieces_error = tostring(p):sub(1, 160) end
+    if oks then out.suite, out.suite_read = s, true end
+    return out
 end
 
 -- Pure: may the tile (x, y) be blocked? open: {'x,y' = true} the room's and its ring's tiles one can walk on. Not
@@ -118,13 +127,17 @@ function court_place(a)
     if #mine < (tonumber(a.most) or 8) then
         for _, sp in ipairs(B().zone_spots(area)) do table.insert(spots, sp) end
     end
+    -- (0.111) asked for because a fine one lies ready: no poor one goes in its place, nor back where the poorest stood
+    local least = tonumber(a.best) and math.min(FINE, tonumber(a.best)) or 0
     local function brought(x, y)                 -- the finest somebody can carry there
-        for _, s in ipairs(list) do if reach(s.it, x, y, area.z) then return s end end
+        for _, s in ipairs(list) do if s.value >= least and reach(s.it, x, y, area.z) then return s end end
     end
     local last, cut, far = nil, 0, 0
     for _, sp in ipairs(spots) do
         local best = still_whole(open, sp.x, sp.y) and brought(sp.x, sp.y)
-        if best == false then cut = cut + 1
+        if best == false then
+            cut = cut + 1
+            if sp == kept then SPOTS[id], kept = nil, nil end      -- (0.111) something was set beside it meanwhile: the other statues are looked at again
         elseif not best then far = far + 1
         else
             local out = {ok = true, zone_id = id, x = sp.x, y = sp.y, value = best.value, statues = #mine + 1, asked = tonumber(a.best), dry_run = dry or nil}
@@ -159,10 +172,13 @@ function court_place(a)
               .. ' and no statue there poor enough to give way')
 end
 
+local function court_furnish(a) return reqscript('ai-court-rooms').court_furnish(a, open_tiles, still_whole) end
+local function court_suite(a) return reqscript('ai-court-rooms').suite_give(a) end
+
 FEATURE = {
     name = 'court',
-    actions = {court_place = court_place},
-    dry_ok = {'court_place'},
+    actions = {court_place = court_place, court_furnish = court_furnish, court_suite = court_suite},
+    dry_ok = {'court_place', 'court_furnish', 'court_suite'},
     sections = {court = section},
     on_load = function() SPOTS = {} end,
     on_unload = function() SPOTS = {} end,

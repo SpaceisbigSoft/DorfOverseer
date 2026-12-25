@@ -334,4 +334,5 @@ def _():
     assert E.MEASURES[0]["read"](done) == 1 and all(x["read"]({}) is None for x in E.MEASURES) and E.SWITCH in PLANNER_CONFIG
 
 
-finish()
+if __name__ == "__main__":
+    finish()

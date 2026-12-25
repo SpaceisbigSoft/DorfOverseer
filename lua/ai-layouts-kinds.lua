@@ -278,10 +278,39 @@ function bedrooms(p)
     return finish(L)
 end
 
+-- (0.111) suites{royal = true}: one noble's four rooms dug as one work, side by side off one hall, 5x5: bedroom, office,
+-- dining room and tomb, each with the middle free for the statues the court brings (ai-feat-court). summary.royal
+-- marks it: its rooms are no other noble's (ai-court-rooms).
+ROYAL_ROOMS = {
+    {'b', 5, {b = 'Bed', f = 'Cabinet', h = 'Box', s = 'Statue'}, {{'far', 'b'}, {'mid', 'h'}, {'other', 'f'}, {'low', 's'}}},
+    {'o', 5, {c = 'Chair', t = 'Table', a = 'Armorstand', r = 'Weaponrack', s = 'Statue'},
+     {{'far', 'c'}, {'under', 't'}, {'mid', 's'}, {'other', 'a'}, {'low', 'r'}}},
+    {'h', 5, {t = 'Table', c = 'Chair', f = 'Cabinet', s = 'Statue'}, {{'far', 'c'}, {'under', 't'}, {'other', 's'}, {'mid', 'f'}}},
+    {'T{citizens=false}', 5, {n = 'Coffin', s = 'Statue'}, {{'mid', 'n'}, {'far', 's'}, {'other', 's'}}},
+}
+function royal_suite(p)
+    local L = new_layout('suites', p)
+    local slots = rooms_for(L, #ROYAL_ROOMS, 5)
+    for i, s in ipairs(slots) do
+        local far_y, _, step = corners(s)
+        local left, right, room = s.x, s.x + s.size - 1, ROYAL_ROOMS[i]
+        local a_x = (s.door.x - left <= right - s.door.x) and right or left
+        local b_x = a_x == left and right or left
+        local at = {far = {a_x, far_y}, mid = {left + s.size // 2, far_y}, other = {b_x, far_y},
+                    under = {a_x, far_y + step}, low = {b_x, far_y + 2 * step}}
+        add(L, 'build', s.door.x, s.door.y, 'd', 'Door')
+        for _, f in ipairs(room[4]) do add(L, 'build', at[f[1]][1], at[f[1]][2], f[2], room[3][f[2]]) end
+        add(L, 'zone', s.x, s.y, ('%s(%dx%d)'):format(room[1], s.size, s.size))
+    end
+    L.summary = {suites = 1, royal = true, beds = 1, offices = 1}
+    return finish(L)
+end
+
 -- suites{suites = 1-8}: rooms for the fort's nobles, a pair each: a bedroom
 -- (bed, cabinet, chest, statue) and an office (chair and table, statue),
 -- 4x4, doors, and their zones; the nobles are given them by the AI.
 function suites(p)
+    if p.royal == true then return royal_suite(p) end
     local n = clamp(p.suites, 1, 8)
     local size = 4
     local L = new_layout('suites', p)

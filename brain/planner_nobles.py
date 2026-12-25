@@ -76,7 +76,10 @@ def noble_room_plan(s: dict, cfg: dict, memory=None) -> list:
                    if isinstance(r, dict))
     for n in nobles:
         positions = [str(p) for p in _l(n.get("positions"))]
-        for r in _l(n.get("rooms")):
+        rooms = _l(n.get("rooms"))
+        if _d(cfg).get("court_polish_on"):       # (0.111) the free statue to the room furthest from its worth, as the rule picks
+            rooms = sorted(rooms, key=lambda r: (_d(r).get("value") or 0) - (_d(r).get("need") or 0) if _d(r).get("zone_id") is not None else 0)
+        for r in rooms:
             if not isinstance(r, dict) or r.get("kind") not in KIND_WORDS:
                 continue
             kind, need = r["kind"], int(r.get("need") or 0)
@@ -109,7 +112,10 @@ def noble_room_plan(s: dict, cfg: dict, memory=None) -> list:
                 statues -= 1
                 e["plan"] = "a statue put in"
                 e["action"] = {"type": "place_in_zone", "zone_id": r["zone_id"], "what": "statue"}
-            elif pol_wait:
+            # (0.111) the mayor's bedroom of the night of 24 Dec: one tile nobody came to, eight more never asked for,
+            # two seasons long. A few left over hold back nothing once more than that is still to be asked for
+            elif pol_wait and not (_d(cfg).get("court_polish_on") and r.get("ai_built") and pol_wait * 3 < int(
+                    r.get("smooth_left") or 0) + int(r.get("engrave_left") or 0)):
                 e["plan"] = f"being smoothed or engraved ({pol_wait} tiles to do)"
             elif r.get("ai_built") and int(r.get("engrave_left") or 0) > 0 and not int(r.get("smooth_left") or 0):
                 e["plan"] = f"engraved ({r['engrave_left']} tiles)"

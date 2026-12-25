@@ -533,15 +533,17 @@ function zone_spots(area)
                 -- (0.104.68) else in the open with room all round (Enxah's
                 -- second temple: no free floor by its walls, so no chest)
                 if walls >= 1 and open >= 1 and not door then
-                    table.insert(spots, {x = x, y = y, walls = walls})
+                    table.insert(spots, {x = x, y = y, walls = walls, marked = t.smoothing or nil})
                 elseif walls == 0 and open >= 4 and not door then
-                    table.insert(spots, {x = x, y = y, walls = 0})
+                    table.insert(spots, {x = x, y = y, walls = 0, marked = t.smoothing or nil})
                 end
             end
         end
     end
     -- one wall beside it first (a corner can be the only way past), then reading order
     table.sort(spots, function(a, b)
+        -- (0.111) a tile marked to be smoothed or engraved last: what stands on it loses it its polish
+        if (a.marked == nil) ~= (b.marked == nil) then return a.marked == nil end
         if (a.walls == 0) ~= (b.walls == 0) then return b.walls == 0 end    -- the open floor last
         if (a.walls == 1) ~= (b.walls == 1) then return a.walls == 1 end
         if a.y ~= b.y then return a.y < b.y end

@@ -563,11 +563,6 @@ local function lay(family, g, H, k, m, len, ok, rnd, twin)
             lv.segs[floor].from = last ~= floor and last or hub
         end
     end
-    -- a second staircase on the heart's far side
-    if twin and lv.open[key(twin[1], twin[2])] then
-        lv.segs[lv.owner[key(twin[1], twin[2])]].stairs = {{twin[1], twin[2]}}
-        lv.twin = true
-    end
     local room = family == 'homes' and H.room.d + 2 or family == 'works' and 7 or 11
     local syms = copies(g.symmetry, cx, cy)
     local t = k - 1
@@ -607,6 +602,11 @@ local function lay(family, g, H, k, m, len, ok, rnd, twin)
     end
     lv:heal()
     lv:rejoin()
+    -- a second staircase on the heart's far side (0.111: looked for once the ways are laid; before them none was ever found)
+    if twin and lv.open[key(twin[1], twin[2])] then
+        lv.segs[lv.owner[key(twin[1], twin[2])]].stairs = {{twin[1], twin[2]}}
+        lv.twin = true
+    end
     return lv, syms, ends
 end
 
