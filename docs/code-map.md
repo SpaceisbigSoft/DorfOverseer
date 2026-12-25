@@ -261,3 +261,11 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `tools/probes/stores-trousers.lua` | (0.110 stores) Read only, changes nothing |
 | (0.110.0) `tools/starting_points.py` | (0.110, 1.3) Starting points: saves of several ages kept whole, for the night queue ("save" |
 | (0.110.0) `tools/works_dry.py` | (0.110 release 8, without the game) Every water and magma work planned by the AI's own Lua on maps read out of saves |
+| (0.110.0) `brain/dig_owner.py` | (0.110 1.9) One owner of a dig that stands still (the switch |
+| (0.110.0) `brain/features/f_dig_crew.py` | (0.110 1.9) A digging crew: 2 to 6 dwarves whose only work is the digging (lua/ai-feat-dig_crew.lua) |
+| (0.110.0) `brain/features/f_finished.py` | (0.110 3.4) Finished means finished (lua/ai-feat-finished.lua) |
+| (0.110.0) `brain/scenario_caverns.py` | (0.110 5.8, 5.9) The caverns on the bench (merged into scenario_defs, as scenario_beast is) |
+| (0.110.0) `lua/ai-cavern-open.lua` | (0.110 5.8) The cavern way opened for good |
+| (0.110.0) `lua/ai-cavern-site.lua` | (0.110 5.8, split from ai-cavern-way) Where the cavern way fits |
+| (0.110.0) `lua/ai-feat-dig_crew.lua` | ai-feat-dig_crew (0.110 1.9, brain/features/f_dig_crew.py) |
+| (0.110.0) `lua/ai-feat-finished.lua` | ai-feat-finished (0.110 3.4, brain/features/f_finished.py) |
