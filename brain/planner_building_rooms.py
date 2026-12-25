@@ -351,6 +351,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     their workers (a dwarf who took one and then lay in the hospital held it);
     still nothing after dig_stall_furnish_days and 90%+ dug: furnished
     without the last tiles."""
+    import ruler_hurry
     import dig_keepers      # (0.109 x3) the miners kept to a level that stands still
     dig_keepers.free_miners(s, cfg, proposals)
     now = abs_tick(s)
@@ -379,6 +380,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
     for p in open_:
         if p.get("phase") != "dig" or not isinstance(p.get("id"), int):
             continue
+        report_row, p = p, ruler_hurry.level(p, memory, cfg)      # (0.109.5) the ruler's, needed by the fort: as urgent
         dig = _d(p.get("dig"))
         dug, total = int(dig.get("dug") or 0), int(dig.get("total") or 0)
         if total <= 0:
@@ -424,7 +426,7 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
         # (0.107.3) the miners are at an urgent level, where they belong: a level left for it isn't raised
         # beside it (nor ever before it: priority 1) while that one gets on, yield_days at most
         mine = p.get("urgent") or p.get("kind") == "hospital" or (p.get("kind") == "were_cells" and cursed)
-        first = [] if mine else rush(p)
+        first = [] if mine else rush(report_row)
         if finish and first and days < yield_days and any(
                 now - int(_d(seen.get(str(q.get("id")))).get("tick") or now) < fin_days * TICKS_PER_DAY for q in first):
             finish = False
@@ -444,8 +446,8 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
                      or (dug == 0 and days >= cfg["dig_raise_days"]))):
             pri = 1 if raised and (again or finish) and int(rec.get("raised_pri") or 0) == 2 and not first else 2
             keep = dig_keepers.keep_miners(s, cfg, dig) if fin_days > 0 and days >= fin_days else 0
-            spare = p.get("ruler") is True      # (0.109.4) the ruler's: only miners the fort's own digging can spare
-            if keep and spare and not dig_keepers.ruler_may_keep(s, memory, cfg, p, open_, seen, fin_days * TICKS_PER_DAY):
+            spare = p.get("ruler") is True and p.get("hurry") != ruler_hurry.URGENT      # (0.109.4) the ruler's: only miners the fort's own digging can spare
+            if keep and spare and not dig_keepers.ruler_may_keep(s, memory, cfg, report_row, open_, seen, fin_days * TICKS_PER_DAY):
                 keep = 0
             proposals.append(Proposal("dig_first", {"type": "prioritize_dig", "project_id": p["id"], "priority": pri,
                                                     **({"miners": keep} if keep else {}),

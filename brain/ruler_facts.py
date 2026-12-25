@@ -11,6 +11,7 @@ import re
 
 from digest import _d, _l
 import ruler_works as works
+from ruler_hurry import hurried
 from ruler_place import RULER_SLOT_CONFIG, danger, own_project, side
 
 __all__ = ["RULER_CONFIG", "MEASURES", "value", "values", "low_now", "flags", "slice_", "num", "failed", "open_kinds", "shops_coming",
@@ -264,6 +265,8 @@ def flags(s, memory, cfg, book, now) -> dict:
         if (_d(cfg).get("ruler_whole_hall_on", True) is True and e.get("measure") in ZONED
                 and _d(_lease_project(s, own, e)).get("phase") == "furnish"):
             out.setdefault("unfinished", []).append(e.get("id"))
+        if hurried(memory, e.get("id")):
+            out.setdefault("hurried", []).append(e.get("id"))
         try:
             if e.get("kind") in works.KINDS and works.owner_off(s, e["kind"]):
                 out["owner_off"] = True

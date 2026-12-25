@@ -682,12 +682,17 @@ def _deadline(entry, value, now):
 
 def step(book, values, flags, now, cfg) -> list:
     """`flags`: the stop signs, and "unfinished", the ids of the leases whose own hall is counted before it is
-    furnished (0.109.4): one at its target waits for the end of its work, and is worth "part" until then."""
+    furnished (0.109.4): one at its target waits for the end of its work, and is worth "part" until then.
+    "hurried" (0.109.5): those whose level was dug at the fort's own priority; the row of the ledger says so."""
     if not _prepare(book, now):
         return []
     values = _mapping(values)
     ledger = book["ledger"]
     unfinished = _sequence(_mapping(flags).get("unfinished"))
+    hurried = _sequence(_mapping(flags).get("hurried"))
+
+    def shut(entry, result, why):
+        _close(book, entry, result, why + "; the fort hurried it" if entry["id"] in hurried else why, now)
     max_held = _cfg(cfg, "ruler_suspend_max_days", 120) * DAY
     for entry in book["leases"][:]:
         value = _number(values.get(entry["measure"]))
@@ -705,7 +710,7 @@ def step(book, values, flags, now, cfg) -> list:
         elif decision is not None and decision[0] == "stopped" and counted:
             decision = "part", decision[1]           # dug and counted, not yet furnished
         if decision is not None:
-            _close(book, entry, *decision, now)
+            shut(entry, *decision)
             continue
 
         if not at_target:
@@ -726,11 +731,11 @@ def step(book, values, flags, now, cfg) -> list:
             if entry["met_since"] is None:
                 entry["met_since"] = now
             elif now - entry["met_since"] >= DAY:
-                _close(book, entry, "met", "target held", now)
+                shut(entry, "met", "target held")
             continue                    # (reached on the last day: it has its day to hold)
         decision = _deadline(entry, value, now)
         if decision is not None:
-            _close(book, entry, *decision, now)
+            shut(entry, *decision)
     _trim(book)
     events, ledger.events = ledger.events, []
     return events

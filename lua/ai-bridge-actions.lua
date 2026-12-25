@@ -761,7 +761,7 @@ DIG_KEEP_TICKS = 14 * 1200        -- (the brain asks again a week on while the l
 function act_prioritize_dig(a)
     local id = project_id(a)
     if not id then return reject('project_id must be a whole number') end
-    local r = reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true)
+    local r = reqscript('ai-builder').prioritize_project(id, a.priority, a.dry_run == true, a.lower == true, a.hurry == true)   -- (0.109.5) the ruler's
     -- (0.109 x3) it stands still though in reach: some miners kept to digging for a while (for the ruler's level, at 4,
     -- only `spare` ones: 0.109.4, the brain says the fort has no digging of its own; brain/dig_keepers)
     local n = a.miners ~= nil and int_in(a.miners, 1, 10) or nil
