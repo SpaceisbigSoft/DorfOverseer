@@ -71,6 +71,8 @@ def own_stop(o: dict, cfg) -> bool:
         return False
     if on("missions_turns_on", cfg) and o.get("goal") in WAR_GOALS and not_offered(o) and _int(o.get("site_id")) is not None:
         return True
+    if on("missions_errands_on", cfg) and o.get("goal") == "explore" and not_offered(o) and _int(o.get("site_id")) is not None:
+        return True                                  # (0.112) one site without "Explore" held up every exploration
     return (on("missions_errands_on", cfg) and o.get("reason") in UNLISTED
             and target_key(o.get("goal"), o) is not None)
 
@@ -127,7 +129,7 @@ def note_turns(s: dict, memory, cfg=None) -> None:
                     b["setup"][str(o["sent_ac"])] = [k, g, t]
             b["miss"].pop(f"{k}:{g}", None)
             b["failed"].pop(who, None)
-        elif g in WAR_GOALS and not_offered(o):
+        elif g in WAR_GOALS + ("explore",) and not_offered(o):
             m = b["miss"].get(f"{k}:{g}")
             b["miss"][f"{k}:{g}"] = [(m[0] if isinstance(m, list) and len(m) == 2 else 0) + 1, t]
             if o.get("reason") == "not_offered":     # the panel read, and no such row on it
@@ -168,7 +170,11 @@ def refused_here(s: dict, site_id, memory, goal: str = "raid") -> bool:
     b = turns_book(memory)
     e = _d(_d(b.get("never")).get(str(site_id)))
     asked = {"raid", goal}
-    if e.get("offers") == "EXPLORE" or asked & set(_l(e.get("goals"))):
+    if goal == "explore":                            # (0.112) its own row alone counts
+        asked = {goal}
+    elif e.get("offers") == "EXPLORE":
+        return True
+    if asked & set(_l(e.get("goals"))):
         return True
     for g in asked:
         m = _d(b.get("miss")).get(f"{site_id}:{g}")
@@ -223,8 +229,13 @@ def passed_over(s: dict, t: dict, memory, cfg: dict) -> bool:
             return True
         if not rested(s, sid, memory, cfg):
             return True
+    from planner_mission_outcomes import rests
+    if rests(s, t, memory, cfg):
+        return True                                  # (0.112) it cost dear, brought nothing, or soured them
     if on("missions_errands_on", cfg):
         if goal == "explore":
+            if refused_here(s, sid, memory, "explore"):
+                return True
             at = _int(_d(turns_book(memory).get("explored")).get(str(sid)))
             if at is not None and 0 <= abs_tick(s) - at < int(cfg.get("missions_explore_again_years", 10)) * TICKS_PER_YEAR:
                 return True
@@ -240,6 +251,18 @@ def passed_over(s: dict, t: dict, memory, cfg: dict) -> bool:
     return False
 
 
+def _folkless(s: dict, r: dict, cfg: dict) -> bool:
+    """(0.112) The bridge counted who lives there (lua/ai-raids.lua site_folk) and nobody civilized does: Findkiss was
+    asked for a raid 66 times in four forts, and once more in each game of 0.110, before it could be explored."""
+    if r.get("folk") != 0 or not (_int(r.get("pop")) or 0) > 0 or may_trade(r):
+        return False
+    d = _int(r.get("dist"))
+    if d is None or d > int(cfg.get("missions_explore_tiles", 40)):
+        return False
+    from planner_raids import _at_peace
+    return not _at_peace(s, r)
+
+
 def explore_targets(s: dict, memory, cfg: dict) -> list:
     """The sites DF offered nothing but "Explore" at, as targets."""
     if not on("missions_errands_on", cfg):
@@ -248,9 +271,12 @@ def explore_targets(s: dict, memory, cfg: dict) -> list:
     for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows")):
         r = _d(r)
         e = _d(never.get(str(r.get("site_id"))))
-        if e.get("offers") == "EXPLORE":
-            out.append({**{k: r.get(k) for k in ("site_id", "site", "dist", "civ", "civ_id", "type")},
-                        "goal": "explore", "why": "DF offers only Explore there: nobody civilized lives in it"})
+        why = "DF offers only Explore there: nobody civilized lives in it" if e.get("offers") == "EXPLORE" else None
+        if why is None and on("missions_explore_folk_on", cfg) and _folkless(s, r, cfg):
+            why = "none of those living there can speak: DF offers Explore there, and no raid"      # (0.112)
+        if why:
+            out.append({**{k: r.get(k) for k in ("site_id", "site", "dist", "civ", "civ_id", "type", "pop")},
+                        "goal": "explore", "why": why})
     return out
 
 
@@ -265,10 +291,12 @@ def turn_goals(s: dict, rows: list, memory, cfg: dict, allowed) -> list:
         seen.add(sid)
         n = len(hits_of(s, sid, memory, 3))
         if r.get("hostile") or r.get("at_war") or r.get("relation") in ("TotalWar", "Skirmishing"):
+            from planner_mission_outcomes import rests
             from planner_missions_stops import _stopped
             turns = [g for g in ("raid", "tribute", "pillage") if g in allowed
                      and (g != "tribute" or on("missions_errands_on", cfg))
                      and not refused_here(s, sid, memory, g)
+                     and not (g == "tribute" and rests(s, {**r, "goal": g}, memory, cfg))
                      and _d(_stopped(s, g, cfg)).get("step") != "intent"]      # (its row alone failed: the next goal)
             if turns:                                # the one after the last goal it was gone to for
                 past = [h[1] for h in hits_of(s, sid, memory, 10 ** 4) if h[1] in turns]

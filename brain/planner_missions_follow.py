@@ -61,7 +61,7 @@ def _goal_of(c: dict, send: dict) -> str:
     return game_text(df.lower() or "unknown", 24)
 
 
-def note_missions(s: dict, memory) -> list[str]:
+def note_missions(s: dict, memory, cfg=None) -> list[str]:
     """(0.105.39; planner.note_cycle, before planning) Each of the fort's
     missions followed out and back: counted when first seen, and when its
     controller is gone or its squads are home again, a journal entry and a
@@ -99,13 +99,18 @@ def note_missions(s: dict, memory) -> list[str]:
     done = seen.setdefault("done", [])      # controllers already followed home (DF may keep them listed a while)
     now = abs_tick(s)
     notes += note_send_runs(s, seen, pending)          # (R29) each World-screen run, step by step
-    notes += note_messenger_trips(s, seen, pending, now)   # (R29) the messenger's Make contact out and back
+    notes += note_messenger_trips(s, seen, pending, now, memory)   # (R29) the messenger's Make contact out and back
     # (0.110) a list that wasn't read, or not to its end (the report's ten), brings nobody home
     listed = ms.get("controllers")
     if "missions" in _d(s.get("_errors")) or not isinstance(listed, list) \
             or any("army_controllers" in str(u) for u in _l(ms.get("unknown"))):
         del pending[:-JOURNAL_MAX]
         return dep_notes + notes
+    import planner_mission_outcomes as OC      # (0.112) who fell, what came of it, how the peoples stand since
+    for line, entry in OC.note_watch(s, memory, cfg):
+        pending.append(entry)
+        chronicle.add(memory, s, "mission", line)
+        notes.append(line)
     current = {}
     for c in listed:
         if not isinstance(c, dict) or _int(c.get("id")) is None or c.get("goal") == "DIPLOMACY" \
@@ -132,6 +137,7 @@ def note_missions(s: dict, memory) -> list[str]:
                             t[k] = x[k]
                     break
             track[cid] = t
+            OC.set_out(s, memory, t, sq, cfg)
             seen["missions_sent"] += 1
             pending.append({"event": "out", "goal": goal, "site": t["site"], "site_id": t["site_id"], "squads": sq})
             notes.append(f"a mission went out: {MISSION_WORDS.get(goal, goal)}"
@@ -157,7 +163,8 @@ def note_missions(s: dict, memory) -> list[str]:
         words = [f"the mission to {MISSION_WORDS.get(goal, goal)}" + (f" {t['site']}" if t.get("site") else "")
                  + " came back"]
         if (_int(reports.get("n")) or 0) > int(t.get("reports") or 0):
-            title = _d(reports.get("last")).get("title")
+            # (0.112) this mission's own report: the messenger's may have come in after it
+            title = (OC.report_of(s, goal, t.get("site")) or _d(reports.get("last"))).get("title")
             if title:
                 e["report"] = game_text(title, 60)
                 words.append(f'its report: "{e["report"]}"')
@@ -191,6 +198,7 @@ def note_missions(s: dict, memory) -> list[str]:
                 e["outcome"] = "unknown" if st in (None, "unknown") else "not recovered"
                 words.append("whether the artifact came back isn't known" if st in (None, "unknown")
                              else "the artifact is still away")
+        words += OC.came_home(s, memory, t, e, cfg)
         pending.append(e)
         line = "; ".join(words)
         chronicle.add(memory, s, "mission", line)

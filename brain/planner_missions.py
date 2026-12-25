@@ -91,6 +91,8 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
     stopped, cands, offensive = [], [], []
     gone = unreachable_sites(s, memory, cfg)
     from planner_errands import explore_targets, passed_over
+    from planner_mission_outcomes import beats
+    fit_to_go = sendable_squads(s, cfg)[0] if squads is None else squads
 
     def usable(t) -> bool:
         if t["site_id"] in gone or t.get("inaccessible"):
@@ -101,6 +103,8 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
             return False
         if passed_over(s, t, memory, cfg):
             return False        # (0.110) by turns; never a site that offers no such thing
+        if fit_to_go and t["goal"] in ("rescue", "recover_artifact", "explore") and not beats(s, t, fit_to_go, cfg, memory):
+            return False        # (0.112) too strong for all who may go: it holds up nothing else
         if _stopped(s, t["goal"], cfg):
             if t["goal"] not in stopped:
                 stopped.append(t["goal"])
@@ -163,6 +167,19 @@ def _raid_notes(s: dict, cfg: dict, notes: list, memory=None) -> None:
     _, words = raid_choice(s, cfg, memory)
     for w in words[:2]:
         notes.append(f"raids: {w}")
+
+
+def _too_strong_note(s: dict, cfg: dict, notes: list, memory=None) -> None:
+    """(0.112) Nothing to go for, and a citizen is held where the squads free to go would not clearly win: said."""
+    from planner_mission_outcomes import beats
+    held = [t for t in _l(_m(s).get("targets")) if isinstance(t, dict) and t.get("goal") == "rescue"]
+    squads = sendable_squads(s, cfg)[0] if held else []
+    if squads:
+        for t in held:
+            if not beats(s, t, squads, cfg, memory):
+                notes.append(f"a mission would {_target_words(t)}, but the squads free to go don't clearly beat those who "
+                             "live there: it waits for more or better soldiers")
+                return
 
 
 def _pets_release(s: dict, squads: list, what: str, proposals: list, notes: list) -> bool:
@@ -261,8 +278,9 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         notes.append(f"the World screen is being driven (step {game_text(_d(send['running']).get('step'), 20)}): "
                      "a mission waits, one at a time")
         return
-    if any(p.action.get("type") == "send_mission" for p in proposals):
-        return                       # the messenger goes first this cycle
+    if any(p.action.get("type") in ("send_mission", "send_envoy") for p in proposals):
+        return                       # the messenger goes first this cycle (0.112: on his other errands too; 25 Dec,
+        #                              a raid and "improve trade" in one cycle: "a mission is being sent already")
     if on("missions_contact_first", cfg) and not proven(memory):
         notes.append("missions wait: one messenger must first go out and come home (Make contact), so the World "
                      "screen's sending is known to work; the soldiers stay home")
@@ -290,6 +308,7 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
                              + (f"({game_text(_d(st).get('step'), 20)}: {game_text(_d(st).get('why') or _d(st).get('reason'), 100)}); "
                                 f"{retry_words(st, cfg['mission_retry_ticks'])}" if on("missions_retry", cfg)
                                 else "nobody has recorded; tried again in a year"))
+        _too_strong_note(s, cfg, notes, memory)
         return
     what = _target_words(target)
     unread = _unread_danger(s)
@@ -314,7 +333,7 @@ def _mission_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None)
         return
     if on("missions_party_on", cfg):                   # (0.111) as many as it needs, no recruits, no remnants
         from planner_missions_party import at_home, party
-        squads = party(s, cfg, target, squads)
+        squads = party(s, cfg, target, squads, memory)
         sent = sum(max(0, (_int(q.get("members")) or 0) - (_int(_d(_away_squads(s).get(q["id"])).get("gone")) or 0)) for q in squads)
         reserve = at_home(s, sent)                     # (in the words below: who stays, not the least that must)
         if sent < cfg["mission_min_soldiers"]:

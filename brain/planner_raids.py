@@ -350,8 +350,10 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
     passed: list = early
     out: list = []
 
+    from planner_mission_outcomes import need_factor
+
     def clear(r) -> tuple[bool, float, float]:
-        need = site_strength(r, cfg)
+        need = site_strength(r, cfg) * need_factor(s, r.get("site_id"), memory)      # (0.112) more where it cost dear
         ratio = power / max(1.0, need)
         # (r9, audit A8 #23) no raid_sites (lua/ai-raids failed to load): the
         # site's strength isn't known, so it is never "clearly beaten" (before:

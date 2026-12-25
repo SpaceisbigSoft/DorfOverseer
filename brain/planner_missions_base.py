@@ -18,7 +18,8 @@ MISSION_LEVELS = {"off": (), "rescue": ("rescue", "recover_artifact"),
                   "explore": ("rescue", "recover_artifact", "explore"), "all": MISSION_GOALS}
 MISSION_WORDS = {"rescue": "rescue", "recover_artifact": "recover an artifact", "explore": "explore",
                  "tribute": "demand tribute", "raid": "raid", "pillage": "pillage", "conquer": "conquer",
-                 "make_contact": "make contact"}
+                 "make_contact": "make contact", "open_trade": "open trade", "improve_trade": "ask for more trade",
+                 "request_peace": "offer peace"}
 # (0.105.39 review) the switches as the Army tab names them (lua/gui/ai-overseer-rules.lua)
 MISSIONS_SWITCH = 'the Army tab\'s "Missions to send out"'
 SEND_SWITCH = 'the Army tab\'s "Send missions by the World screen"'

@@ -338,6 +338,46 @@ end
 -- ---------------------------------------------------------------------------
 -- mission and spoils reports
 
+-- (0.112) The last RECENT_REPORTS mission reports, newest first: {title, year, events = {["WAR_PLUNDERED_SITE"] = n},
+-- dead = n}: DF's own list of what happened out there (each campaign's history events), by its event types, and how
+-- many of the fallen are of the fort's group. Read quietly: a field that can't be read leaves its key out.
+RECENT_REPORTS = 4
+function recent_reports(items)
+    local out = {}
+    local ours                                                 -- the group's figures, looked up only when somebody fell
+    local function is_ours(hf)
+        if not ours then
+            ours = {}
+            for _, id in ipairs(each(df.historical_entity.find(df.global.plotinfo.group_id).histfig_ids)) do ours[id] = true end
+        end
+        return ours[hf] == true
+    end
+    for i = #items, math.max(1, #items - RECENT_REPORTS + 1), -1 do
+        local r = items[i]
+        local e = {}
+        pcall(function() e.title = short(r.title, 90) end)
+        pcall(function() e.year = int(r.year) end)
+        local events, n, dead = {}, 0, 0
+        local ok = pcall(function()
+            for _, c in ipairs(each(r.campaigns)) do
+                for k = 0, math.min(64, tonumber(c.events_count) or 0) - 1 do
+                    local ev = df.history_event.find(c.event_id[k])
+                    if ev then
+                        local name = df.history_event_type[ev:getType()]
+                        if name then events[name] = (events[name] or 0) + 1; n = n + 1 end
+                        if name == 'HIST_FIGURE_DIED' and is_ours(ev.victim_hf) then dead = dead + 1 end
+                    end
+                end
+            end
+        end)
+        if ok then
+            if n > 0 then e.events = events end
+            e.dead = dead
+        end
+        if e.title then table.insert(out, e) end
+    end
+    return out
+end
 local function reports(R)
     local out = {n = 0, unviewed = 0}
     local list = R.rd('world.status.mission_reports', function() return df.global.world.status.mission_reports end)
@@ -352,6 +392,8 @@ local function reports(R)
         out.last = {title = short(R.rd('mission_report.title', function() return last.title end), 60),
                     year = int(R.rd('mission_report.year', function() return last.year end))}
     end
+    local okr, recent = pcall(recent_reports, items)          -- (0.112) what the last few say happened
+    if okr and #recent > 0 then out.recent = recent end
     -- the "new report" lights in the game's status flags
     local new = {}
     for _, f in ipairs({'mission', 'spoils', 'tribute'}) do
@@ -385,8 +427,17 @@ local function spoils(R)
     out.n = #items
     local last = items[#items]
     if last then
-        local tribute = R.rd('spoils_report.flags.tribute', function() return last.flags.tribute end)
-        out.last = {kind = tribute == true and 'tribute' or 'spoils', items = spoils_items(R, last)}
+        -- (0.112) DF 53.17's tribute_report_flag holds `viewed` and `spoils`: a delivery that is no spoils is tribute.
+        -- (`tribute`, which never was there, stood in every report's `unknown`, and no tribute would have been told)
+        local okf, loot = pcall(function() return last.flags.spoils end)
+        if not okf or type(loot) ~= 'boolean' then R.note('spoils_report.flags.spoils'); loot = nil end
+        out.last = {kind = loot == false and 'tribute' or 'spoils', items = spoils_items(R, last)}
+        pcall(function() out.last.title = short(last.title, 90) end)
+        pcall(function()
+            local beasts = 0
+            for _, x in ipairs(each(last.creature_counts)) do beasts = beasts + (tonumber(x) or 0) end
+            if beasts > 0 then out.last.livestock = beasts end
+        end)
     end
     return out
 end

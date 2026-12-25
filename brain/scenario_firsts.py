@@ -59,6 +59,10 @@ SCENARIOS: dict[str, dict] = {
     "first_hospital": _entry(
         "hospital", "with bags and gypsum in store: the hospital short of nothing, plaster too, and all of it carried in", 35,
         stage=("goods", {"what": "plaster", "count": 6})),
+    # (0.112) the envoy to an enemy, off as shipped: whatever the fort's character, and before any other errand of his
+    "first_peace": _entry(
+        "peace", "the messenger sent to a people at war with the fort to offer peace, and home again", 40,
+        config={"missions_peace_envoy": True, "missions_peace_any": True, "peoples_on": False}),
     "first_place": _entry(
         "place", "the free ruler's own hall is dug in its own building place", 35, ruler=dict(_RULER)),
     "first_books": _entry(
@@ -71,6 +75,7 @@ SCENARIOS: dict[str, dict] = {
 GROUP = tuple(SCENARIOS)
 FIELD = {               # where a later report shows it
     "contact": "missions.sites.nearest[].relation of the site sent to: not NoContact (and memory missions_seen.proven)",
+    "peace": "missions.send.last_by_goal.request_peace: sent; memory missions_seen.messenger_back; the relation in world.civs[] / raid_sites",
     "names": "military.squads[].name; the hall: the zone's own name, read from the game (no report section holds it)",
     "display": "artifacts.counts.displayed",
     "renewal": "renewal.past[] with ok true (renewal.n)",
@@ -84,6 +89,7 @@ BLIND_DAYS = 2           # the feature unread for so long at the end: a fail wou
 # the journal's lines that belong to a feature (rule, action type or kind)
 ABOUT = {
     "contact": re.compile(r"^(contact|messenger|mission|mission_opts|send_mission)$"),
+    "peace": re.compile(r"^(contact|envoy|messenger|mission|mission_opts|send_envoy)$"),
     "names": re.compile(r"^(ruler|name_hall|name_squad)$"),
     "display": re.compile(r"artifact|^(place_display|carry_first)$"),
     "renewal": re.compile(r"renewal"),
@@ -201,6 +207,19 @@ def _contact(s, memory) -> dict:
             "proven": _d(getattr(memory, "missions_seen", None)).get("proven"), "reports": _d(m.get("reports")).get("n")}
 
 
+def _peace(s, memory) -> dict:
+    m = _section(s, "missions")
+    o = _d(_d(_d(m.get("send")).get("last_by_goal")).get("request_peace"))
+    from planner_mission_outcomes import HOSTILE, standings
+    seen = _d(getattr(memory, "missions_seen", None))
+    return {"messenger": _d(m.get("messenger")).get("held_by"), "proven": seen.get("proven"),
+            "last": {k: o.get(k) for k in ("tick", "result", "step", "reason", "why", "site", "site_id", "sent_ac") if o.get(k) is not None},
+            "steps": [f"{_d(r).get('step')} {_d(r).get('result')}" for r in _l(o.get("results"))],
+            "enemies": {str(r["site_id"]): r.get("relation") for r in _l(_d(m.get("raid_sites")).get("rows"))
+                        if isinstance(r, dict) and "site_id" in r and r.get("relation") in HOSTILE},
+            "stand": standings(s), "back": _n(seen.get("messenger_back"))}
+
+
 def _names(s, memory) -> dict:
     from ruler_catalog import HALL_WORDS
     halls = [x for x in _l(_section(s, "locations").get("list")) if _d(x).get("type") in HALL_WORDS]
@@ -275,7 +294,7 @@ def _depot(s, memory) -> dict:
             "mechanisms": _d(s.get("entrances")).get("free_mechanisms")}
 
 
-READ = {"contact": _contact, "names": _names, "display": _display, "renewal": _renewal, "hospital": _hospital,
+READ = {"contact": _contact, "peace": _peace, "names": _names, "display": _display, "renewal": _renewal, "hospital": _hospital,
         "place": _place, "books": _books, "depot": _depot}
 
 
@@ -311,7 +330,7 @@ def _short(v, n: int = TEXT_MAX):
     return v
 
 
-def screens(rundir, last: dict) -> dict | None:
+def screens(rundir, last: dict, goal: str = "make_contact") -> dict | None:
     """The run whose outcome the report's `last` tells: its steps, and the text of its last three looks. The game
     keeps the file beside its folder, so it holds other copies' runs too (23 Dec): only one that ended at
     `last`'s own moment, with its result, is this run's."""
@@ -320,7 +339,7 @@ def screens(rundir, last: dict) -> dict | None:
             runs = json.loads(p.read_text(encoding="utf-8"))["runs"]
         except (OSError, ValueError, KeyError, TypeError):
             continue
-        runs = [r for r in _l(runs) if _d(r).get("goal") == "make_contact" and r.get("result") == last.get("result")
+        runs = [r for r in _l(runs) if _d(r).get("goal") == goal and r.get("result") == last.get("result")
                 and type(r.get("started")) is int and 0 <= _n(last.get("tick")) - r["started"] <= DAY]
         if not runs:
             continue
@@ -345,9 +364,9 @@ def bundle(rundir, feature: str, journal: list[dict]) -> dict:
                                                    "why", "what", "text", "state") if r.get(k) is not None}))
     out = {"field": FIELD[feature], "rows": [{"tick": r["tick"], **r["f"]} for r in changes(rows)],
            "journal_n": len(lines), "journal": lines[-JOURNAL_KEEP:]}
-    if feature == "contact":
+    if feature in ("contact", "peace"):
         a, b = (rows[0]["f"]["last"], rows[-1]["f"]["last"]) if rows else ({}, {})
-        out["screen"] = screens(rundir, b) if b.get("tick") != a.get("tick") else None      # (None: never on the screen)
+        out["screen"] = screens(rundir, b, "request_peace" if feature == "peace" else "make_contact") if b.get("tick") != a.get("tick") else None      # (None: never on the screen)
     if feature in ("names", "place"):
         try:
             card = json.loads((Path(rundir) / "ruler.json").read_text(encoding="utf-8"))
@@ -366,6 +385,10 @@ def lacks(feature: str, row: dict) -> str | None:
         return f"{_n(n)} dwarves, {MIN_CITIZENS} needed"
     if feature == "contact" and "NoContact" not in f["relations"].values():
         return "no site without contact among the nearest"
+    if feature == "peace" and not f["enemies"]:
+        return "no site of a people at war with the fort in reach"
+    if feature == "peace" and f["proven"] is None:
+        return "no messenger of this fort has gone and come home yet"
     if feature == "names" and not f["halls"]:          # (a squad the overseer makes itself: _first asks at the end)
         return "no tavern, temple, library, hospital or guildhall"
     if feature == "display" and not any(r.get("state") == "loose" for r in f["mine"]):
@@ -406,6 +429,11 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
                 and b["proven"] is not None and b["proven"] != a["proven"] and a["relations"].get(site) == "NoContact" \
                 and b["relations"].get(site) not in (None, "NoContact"):
             return f"{o.get('site')}: NoContact is now {b['relations'][site]}"
+    elif feature == "peace":
+        o = b["last"]
+        if o.get("result") == "sent" and o.get("tick") != a["last"].get("tick") and b["back"] > a["back"]:
+            turned = [f"civ {k}: {v} is now {b['stand'][k]}" for k, v in a["stand"].items() if b["stand"].get(k, v) != v]
+            return f"sent to {o.get('site')} and home again; " + ("; ".join(turned) or "nobody's standing changed")
     elif feature == "names":
         now, was = _d(_d(tr.last).get("names")), _d(_d(tr.base).get("names"))
         halls = [v for k, v in _d(now.get("zones")).items() if v and v != _d(was.get("zones")).get(k)]
@@ -452,7 +480,7 @@ def shown(feature: str, a: dict, b: dict, tr) -> str | None:
 
 def short_of(feature: str, a: dict, b: dict, tr) -> str:
     """How far it got, for a fail."""
-    if feature == "contact":
+    if feature in ("contact", "peace"):
         o = b["last"]
         if not b["messenger"]:
             return "nobody holds the messenger's post"
@@ -460,6 +488,8 @@ def short_of(feature: str, a: dict, b: dict, tr) -> str:
             return "the messenger was never sent (no new run on the World screen)"
         if o.get("result") != "sent":
             return f"the World screen stopped at '{o.get('step')}': {o.get('reason') or ''} {o.get('why') or ''}".strip()
+        if feature == "peace":
+            return f"sent to {o.get('site')}; he did not come home"
         return f"sent to {o.get('site')}, whose relation still reads {b['relations'].get(str(o.get('site_id')))}" \
                + ("" if b["proven"] not in (None, a["proven"]) else "; he did not come home")
     if feature == "names":
@@ -568,6 +598,8 @@ def fake_read(name: str, done: bool, void: bool, at: int = 0, now: int = 10 ** 9
         "contact": ({"messenger": "Kol", "last": {"tick": 1, "result": "stopped"}, "steps": [], "relations": {"1211": "Peace" if void else "NoContact"},
                      "out": [], "proven": None, "reports": 0},
                     {"last": {"tick": 9, "result": "sent", "site": "Pantswordy", "site_id": 1211}, "relations": {"1211": "Peace"}, "proven": 9}),
+        "peace": ({"messenger": "Kol", "proven": 1, "last": {}, "steps": [], "enemies": {} if void else {"674": "TotalWar"}, "stand": {"1317": "TotalWar"}, "back": 1},
+                  {"last": {"tick": 9, "result": "sent", "site": "Amusedtalk", "site_id": 674}, "back": 2}),
         "names": ({"squads": {"7": "The First"}, "halls": {} if void else {"3": [30]}, "decrees": []}, {"squads": {"7": "Ash and Iron"}}),
         "display": ({"displayed": 0, "free": {}, "mine": [] if void else [{"item_id": 8, "state": "loose"}], "displays": [], "rooms": 1, "job": None,
                      "rest": False, "refused": 0}, {"displayed": 1}),
