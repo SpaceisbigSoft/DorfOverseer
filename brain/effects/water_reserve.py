@@ -52,7 +52,7 @@ def wells_giving(report):
         return None
 
 
-EFFECTS = [{"action": "lake_cistern", "what": "the reserve is a step further", "within_days": 28, "check": moved_on}]
+EFFECTS = [{"action": "lake_cistern", "what": "the reserve is a step further", "within_days": 10, "check": moved_on}]
 MEASURES = [{"name": "water in the finished reserve (of 7)", "read": depth, "good": ">= 4"},
             {"name": "its gate open with nobody watching", "read": open_unwatched, "good": "<= 0"},
             {"name": "wells that give water", "read": wells_giving, "good": ">= 1"}]
