@@ -85,7 +85,7 @@ def _():
     assert "function place_mood_shop(kind, dry_run)" in s and "function invite_siege(dry, opts)" in part
     assert "function invite_siege(" not in s.split("if PART_MISSING then", 1)[0], "the hub keeps only a stub"
     assert "out.invited = invited()" in s
-    assert "ai-siege.lua" in SPLIT and split_parts("ai-siege.lua") == ["ai-siege-invite"]
+    assert "ai-siege.lua" in SPLIT and split_parts("ai-siege.lua") == ["ai-siege-wild", "ai-siege-invite"]   # (0.110) the wild animal's tests
     assert "PART_VERSIONS['ai-siege-invite']" in part and "PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}" in s
 
 
