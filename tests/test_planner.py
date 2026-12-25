@@ -2396,14 +2396,14 @@ def _():
     m = Memory()
     s = fort()
     now = abs_tick(s)
-    p = Proposal("arms", {"type": "cancel_work_order", "order_id": 1, "stuck": "metal_gauntlets"}, "x", 3)
-    record([(p, {"ok": True})], s, m)
+    p = lambda n: Proposal("arms", {"type": "cancel_work_order", "order_id": n, "stuck": "metal_gauntlets"}, "x", 3)    # (one order counts once)
+    record([(p(1), {"ok": True})], s, m)
     assert stuck_hold_days(m.stuck_cancelled["metal_gauntlets"], PLANNER_CONFIG) == 28
     s2 = copy.deepcopy(s); s2["date"]["tick"] += 40 * 1200
-    record([(p, {"ok": True})], s2, m)
+    record([(p(2), {"ok": True})], s2, m)
     assert stuck_hold_days(m.stuck_cancelled["metal_gauntlets"], PLANNER_CONFIG) == 56
-    for _ in range(3):
-        record([(p, {"ok": True})], s2, m)
+    for n in range(3):
+        record([(p(3 + n), {"ok": True})], s2, m)
     assert stuck_hold_days(m.stuck_cancelled["metal_gauntlets"], PLANNER_CONFIG) == 112
     # splints: one more for each patient waiting for one
     s = fort()

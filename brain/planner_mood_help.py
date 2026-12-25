@@ -385,6 +385,10 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
     # (0.105.51) an animal sent to the butcher for the leather reserve: one a fortnight
     if getattr(p, "rule", "") == "mood_reserve" and a.get("type") == "slaughter_one" and _d(r).get("ok") is True:
         mh["reserve_slaughter"] = now if isinstance(now, int) else 0
+        from planner_moods import reserve_goods       # (0.110 r3) what the fort had then: animals that bring nothing rest it
+        was = _d(mh.get("reserve_fruitless"))
+        goods = reserve_goods(state)
+        mh["reserve_fruitless"] = {"n": int(was.get("n") or 0) + 1 if was.get("goods") == goods else 1, "goods": goods}
     # the moods gone are forgotten
     live = {str(m.get("unit_id")) for m in _l(_d(state.get("moods")).get("list")) if isinstance(m, dict)}
     if live:

@@ -28,14 +28,22 @@ CONFIG = {
     "orders_end_on": True,
     "orders_never": 3,              # so many ended orders of a recipe, not one piece from any of them
     "orders_never_days": 112,       # held so long after the last of them, then one piece is tried
+    "orders_need_days": 7,          # what the fort needs now (needed_now) waits at most so long after a stuck or fruitless order
     "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
     "orders_gate_rest_days": 56,    # and the gate stays down so long
 }
 DECOR = {"encrust_goods": "cut"}    # recipe -> the stock_word list its material is counted in
 DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
 RECENT = 200
+GATE_REST_MAX = 56
 KEEP_RECIPES = 60
 VITAL = ("brew_", "prepare_", "make_charcoal", "wooden_barrel", "wooden_bucket", "metal_pick")     # never held
+# rules that order only what is short: the wounded's goods and soap, the wells' parts, the last picks
+NEED_RULES = ("hospital", "hospital_beds", "hospital_stock", "traction_parts", "soap", "soap_rush", "well_parts", "cistern_parts", "well_lid", "picks")
+CLOTHES = tuple(f"{k}_{w}" for k in ("cloth", "silk", "yarn", "leather") for w in ("shoes", "trousers", "shirt"))
+CLOTH_WAYS = ("process_plants", "weave_plant_cloth", "weave_silk_cloth", "weave_yarn_cloth", "spin_thread", "shear_creature",
+              "collect_webs", "tan_hide")
+VESSELS = ("wooden_barrel", "stone_large_pot", "wooden_bucket")
 CAUSES = {"material": "for want of material", "worker": "for want of a worker", "gate": "at a bench gate", "shop": "for want of a bench",
           "suspended": "suspended", "hands": "for want of hands"}
 
@@ -141,7 +149,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
     new = [r for r in out["never"] if said.get(r) != _row(memory, r)[2]]
     t["said"] = {r: _row(memory, r)[2] for r in out["never"]}
     return [f"never made: {', '.join(r.replace('_', ' ') for r in new)} (three orders or more, not one piece): "
-            f"each held {_days(cfg)} days, then tried with one"] if new else []
+            f"each held {_days(cfg)} days (what is needed now a week), then tried with one"] if new else []
 
 
 def _days(cfg):
@@ -219,6 +227,35 @@ def summary(memory, n_open: int, waiting: int, cfg: dict) -> dict:
             "never": sorted(r for r in _d(t.get("by")) if _never(memory, r, cfg)), "gems_set": _row(memory, "encrust_goods")[1]}
 
 
+def _bare(s: dict) -> bool:
+    """As many citizens without a piece of clothing as the sewing rule acts on (planner_clothes.sew)."""
+    n = _int(_d(s.get("dwarves")).get("total")) or 0
+    return any((_int(v) or 0) >= max(3, n * 0.05) for v in _d(_d(_d(s.get("needs")).get("clothing")).get("without")).values())
+
+
+def needed_now(p, s: dict, cfg: dict) -> bool:
+    """(0.110 r3) Would a season's hold on this order let somebody thirst, freeze, fester or stand unarmed?"""
+    r = str(p.action.get("recipe"))
+    if p.rule in NEED_RULES:
+        return True
+    if r in CLOTHES or r in CLOTH_WAYS:
+        return _bare(s)
+    if r in VESSELS:
+        from planner_core_base import supply_order_kept
+        return bool(supply_order_kept(s, "brew_drink", cfg))
+    return r == "make_charcoal" and _int(_d(s.get("supplies")).get("fuel")) == 0
+
+
+def hold_over(p, days: int, s: dict, cfg: dict) -> bool:
+    """An order that came to nothing so many days ago holds this one back no longer. Asked of all three holds: the stuck
+    recipe's (planner_select), the missing input's (order_check) and never_held's. One made for the bare soldiers' arms, or
+    needed now, waits a week; what it lacks still holds it (order_feasible)."""
+    from planner_gear_now import bare_hold_over
+    if bare_hold_over(p.action.get("recipe"), days, s, cfg):
+        return True
+    return on(cfg) and days >= int(_d(cfg).get("orders_need_days", CONFIG["orders_need_days"])) and needed_now(p, s, cfg)
+
+
 def never_held(p, s: dict, memory, cfg: dict, now: int) -> str | None:
     """The order gate: none of this recipe's orders ever made a piece. The fort's drink and food, and the dead's
     slabs and coffins while they wait, are never held by it; after the wait one piece is tried."""
@@ -239,10 +276,10 @@ def never_held(p, s: dict, memory, cfg: dict, now: int) -> str | None:
     if r.endswith(("_slab", "_coffin")) and ((_int(dead.get("ghosts")) or 0) or (_int(dead.get("unburied")) or 0)):
         return None
     days = (now - at) // TICKS_PER_DAY
-    from planner_gear_now import bare_hold_over         # (soldiers without a weapon: one is tried after a week)
-    if 0 <= days < _days(cfg) and not bare_hold_over(r, days, s, cfg):
+    if 0 <= days < _days(cfg) and not hold_over(p, days, s, cfg):
+        wait = min(_days(cfg), int(_d(cfg).get("orders_need_days", CONFIG["orders_need_days"]))) if needed_now(p, s, cfg) else _days(cfg)
         return (f"{p.rule}: none of the {none} {r} orders ever made a piece ({CAUSES.get(why, 'no cause seen')}): "
-                f"one is tried again in {_days(cfg) - days} day(s)")
+                f"one is tried again in {wait - days} day(s)")
     if isinstance(a.get("amount"), int) and a["amount"] > 1:
         p.action = dict(a, amount=1)
     return None
@@ -289,8 +326,14 @@ def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             b["gate_down"] = now
             b.pop("gate_try", None)
             b.pop("gate_tries", None)
-        elif now - asked >= min(8, 2 ** max(0, tries - 1)) * TICKS_PER_DAY:
-            b.pop("gate_try", None)                     # "ok" and still shut: asked again, later each time
+        else:                                           # "ok" and still shut: asked again, later each time; a week apart
+            from planner_core_base import supply_order_kept         # at most while meals are short, else the rest goes on doubling
+            wait = min(8 if supply_order_kept(s, "prepare_fine_meal", cfg) else GATE_REST_MAX, 2 ** max(0, tries - 1))
+            if now - asked >= wait * TICKS_PER_DAY:
+                b.pop("gate_try", None)
+            elif tries >= 3:
+                notes.append(f"the kitchens were opened to any cook {tries} times and still take only skill {low}+: asked again in "
+                             f"{wait - (now - asked) // TICKS_PER_DAY} day(s)")
     if gate_rest(m, now, cfg) or _int(b.get("gate_try")) is not None:
         kept = [p for p in proposals if not (p.action.get("type") == "kitchen_skill" and (_int(p.action.get("min_level")) or 0) > 0)]
         if len(kept) != len(proposals):

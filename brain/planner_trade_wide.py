@@ -150,7 +150,7 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
     """`wants` (what the fort lacks) with a mandate's needs after its first `urgent` (a mood that
     waits, hunger, thirst) and the wider wants at its end."""
     from planner_mandates import wants as mandate_wants
-    noble = [dict(w) for w in mandate_wants(s, cfg)]
+    noble = [dict(w) for w in mandate_wants(s, cfg, memory)]
     got: dict = {}
     for w in noble:
         got[w["key"]] = got.get(w["key"], 0) + w["count"]

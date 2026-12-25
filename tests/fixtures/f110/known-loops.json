@@ -12,8 +12,8 @@
  "gear_leather_shop/place_mood_shop": "right: one small shop each 20 days until it stands",
  "ice_traffic/restrict_water": "",
  "inner_depot/inner_depot": "",
+ "melt_spare/melt_spare": "",
  "mood_logs/mood_fell": "",
- "mood_reserve/slaughter_one": "",
  "siege_shop/place_siege_shop": "",
  "slots/park_project": "",
  "squad_trim/squad_trim": "mended: rests of 10, 16, 84 days; after a season it begins again (12 asks in one fort, was 49)",
@@ -21,7 +21,6 @@
  "stuck_order/cancel_work_order": "",
  "stuck_sweep/cancel_work_order": "",
  "thirst/thirst_patient": "",
- "train_cook/train_cook": "",
  "waterworks_magma/water_work": "",
  "waterworks_moat/water_work": "",
  "well/place_well": ""

@@ -230,10 +230,13 @@ local function each_place(f)
     end
 end
 
+local LEFT = -1        -- in the book: its man is gone, the place's uniform is still to be put back
+
 -- Is this place's uniform worn over clothes by this file's choice? (ai-military-uniforms
 -- replace_clothing leaves it.)
 function over_clothes(squad_id, place)
-    return store(DRESS_KEY)[tostring(squad_id) .. ':' .. tostring(place)] ~= nil
+    local at = store(DRESS_KEY)[tostring(squad_id) .. ':' .. tostring(place)]
+    return at ~= nil and tonumber(at) ~= LEFT
 end
 
 local function gear_update()
@@ -255,6 +258,10 @@ function dress(a, count_only)
             SEEN[key] = nil
         end
         local at = tonumber(over[key])
+        if at == LEFT then                                            -- (another man's exception, not his)
+            at, out.back = nil, out.back + 1
+            if not dry then pos.equipment.flags.replace_clothing = true; over[key] = nil end
+        end
         if at then
             if off or (given and (now < at or now - at >= OVER_DAYS * DAY)) then
                 out.back = out.back + 1
@@ -276,8 +283,18 @@ function dress(a, count_only)
         end
     end)
     local left = false
-    for key in pairs(over) do if not live[key] then over[key] = nil; left = true end end      -- the man left the squad
-    if left and a.dry_run ~= true then U.site_put(DRESS_KEY, over) end                        -- (at a report too)
+    for key in pairs(over) do                                         -- the man left the squad
+        if not live[key] then
+            local sid, i = key:match('^(%d+):(%d+)$')
+            local sq = sid and df.squad.find(tonumber(sid))
+            local pos = sq and tonumber(i) < #sq.positions and sq.positions[tonumber(i)] or nil
+            if tonumber(over[key]) ~= LEFT then left = true end
+            if pos then out.back = out.back + 1 end
+            if pos and not dry then pos.equipment.flags.replace_clothing = true end
+            over[key] = pos and dry and LEFT or nil
+        end
+    end
+    if left and a.dry_run ~= true then U.site_put(DRESS_KEY, over) end     -- (a report only notes it; the action puts it back)
     if not dry then
         U.site_put(DRESS_KEY, over)
         if out.due + out.back > 0 then gear_update()

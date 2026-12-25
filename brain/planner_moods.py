@@ -2029,6 +2029,7 @@ def _mood_reserve_rule(s: dict, memory, cfg: dict, proposals: list, notes: list)
         order("stone_blocks", n, f"{have} blocks, a reserve of {want} {FOR}: make stone blocks")
 
 
+RESERVE_SLAUGHTER_REST = 112    # (0.110 r3) ...and when they bring nothing
 RESERVE_SLAUGHTER_DAYS = 14     # (0.105.51) one animal for the leather reserve at most this often
 
 
@@ -2040,7 +2041,18 @@ def _reserve_slaughter_recent(s: dict, memory, cfg: dict) -> bool:
         return True
     last = _d(getattr(memory, "mood_help", None)).get("reserve_slaughter") if memory is not None else None
     days = int(cfg.get("reserve_slaughter_days", RESERVE_SLAUGHTER_DAYS))
+    # (0.110 r3) three animals gone and not a hide, leather or bone more or less in the fort: nobody butchers, or
+    # the hides rot; the next one waits twice as long each time, till that changes
+    r = _d(_d(getattr(memory, "mood_help", None)).get("reserve_fruitless")) if memory is not None else {}
+    n = int(r.get("n") or 0) if r.get("goods") == reserve_goods(s) else 0
+    if n >= 3:
+        days = min(RESERVE_SLAUGHTER_REST, days * 2 ** (n - 2))
     return isinstance(last, int) and 0 <= abs_tick(s) - last < days * TICKS_PER_DAY
+
+
+def reserve_goods(s: dict) -> list:
+    """What a butchered animal brings."""
+    return [_d(s.get("stocks")).get("leather"), raw_hides(s), _d(s.get("needs")).get("bones")]
 
 
 # (0.105.51) the workshops DF sends a strange mood to, kept standing where

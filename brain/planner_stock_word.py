@@ -438,7 +438,8 @@ def note_stuck(memory, recipe, material, order: dict | None, s: dict, now: int, 
     mats = book.setdefault("stuck", {}).setdefault(str(recipe), {})
     prev = _d(mats.get(_mat(material)))
     again = _int(prev.get("tick")) is not None and 0 <= now - prev["tick"] < int(_d(cfg).get("stuck_again_days", 90)) * TICKS_PER_DAY
-    mats[_mat(material)] = {"tick": now, "n": (_int(prev.get("n")) or 1) + 1 if again else 1}
+    oid = _d(order).get("id")
+    mats[_mat(material)] = {"tick": now, "id": oid, "n": (_int(prev.get("n")) or 1) + (oid is None or prev.get("id") != oid) if again else 1}
     for r in list(book["stuck"]):
         book["stuck"][r] = {k: v for k, v in _d(book["stuck"][r]).items() if now - (_int(v.get("tick")) or 0) < 336 * TICKS_PER_DAY}
         if not book["stuck"][r]:

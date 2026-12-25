@@ -409,12 +409,12 @@ def needed(s: dict, cfg: dict, memory=None) -> dict:
     return out
 
 
-def wants(s: dict, cfg: dict) -> list:
+def wants(s: dict, cfg: dict, memory=None) -> list:
     """[{"key", "count"}] to buy for the open mandates: what their ways take and the fort lacks."""
     if not on(cfg):
         return []
-    st, bars, need = _d(s.get("stocks")), _bars(s), needed(s, cfg)
-    out = []
+    st, bars, need = _d(s.get("stocks")), _bars(s), needed(s, cfg, memory)
+    out, metals = [], []
     for k, stock in (("leather", "leather"), ("cloth", "cloth")):
         short = need[k] - _n(st.get(stock))
         if need[k] and short > 0 and isinstance(st.get(stock), int):
@@ -422,16 +422,15 @@ def wants(s: dict, cfg: dict) -> list:
     gear = _d(s.get("military")).get("gear")
     read = isinstance(gear, dict) and "error" not in gear and (isinstance(gear.get("all_bars"), dict) or isinstance(gear.get("bars"), dict))
     for m in makes(s) if read else ():                  # (bars nobody counted are not bought)
-        r, token, _enough = _way(m, s, cfg, None)
+        r, token, _enough = _way(m, s, cfg, memory)
         if r and material_of(r) == "metal":
             metal = token.split(":", 1)[1] if token else "IRON" if r in ARMS or r == "metal_anvil" else "METAL"
-            n = min(_n(m.get("remaining")), 10) * TWO_BARS.get(r, 1)
-            have = bars.get(metal, 0) if metal != "METAL" else sum(bars.values())
-            if have < n:
-                out.append({"key": f"BAR:{metal}", "count": n - max(0, have)})
-            bars[metal] = bars.get(metal, 0) - n        # one purse for all of them
-            if r == "metal_anvil" and have < n:
-                out.append({"key": "ANVIL", "count": 0})        # (a bought one doesn't meet it: DF counts what is made)
+            metals.append((metal, min(_n(m.get("remaining")), 10) * TWO_BARS.get(r, 1)))
+    for metal, n in sorted(metals, key=lambda x: x[0] == "METAL"):      # any metal's last: it takes what the named ones leave
+        have = bars.get(metal, 0) if metal != "METAL" else sum(max(0, b) for k, b in bars.items() if k != "METAL") + bars.get("METAL", 0)
+        if have < n:
+            out.append({"key": f"BAR:{metal}", "count": n - max(0, have)})
+        bars[metal] = bars.get(metal, 0) - n            # one purse for all of them
     return [w for w in out if w["count"] > 0]
 
 
