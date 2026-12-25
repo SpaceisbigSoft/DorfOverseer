@@ -161,7 +161,8 @@ def _archer_post(s: dict, r: dict, cfg: dict, proposals: list, notes: list) -> N
     if not free:
         notes.append(f"{_who(r)} is shut in the lure pocket: no crossbow squad free to post at the fortifications")
         return
-    e = ents[0]
+    from planner_siege_spot import nearest_entrance
+    e = nearest_entrance(ents, o)       # (0.109.2) not the report's first
     proposals.append(Proposal("lure_archer", {"type": "archer_post", "entrance_id": e["id"],
                                               "squads": [q["id"] for q in free][:6]},
                               f"{_who(r)} is shut in the lure pocket: crossbows behind the fortifications at "

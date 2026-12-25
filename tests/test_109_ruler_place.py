@@ -199,7 +199,10 @@ def hall(kind="library", **kw):
 
 
 def pick(props, s=None, m=None, cfg=CFG):
-    s = digest.normalize(s or report())
+    if s is None:                        # (0.109.2) its 3 slots are full: room for the fort's two starts below
+        s = report()
+        s["projects"]["max_open"] += 2
+    s = digest.normalize(s)
     return planner.select([copy.deepcopy(p) for p in props], s, m or Memory(), cfg)
 
 

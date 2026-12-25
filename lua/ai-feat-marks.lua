@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.3'
 -- ai-feat-marks (0.109.1): no building waits for ever on a smoothing mark under it.
 --
 -- DFHack's suspendmanager keeps a building's job suspended ("Waiting for carve/smooth/engrave") while a tile

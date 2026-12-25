@@ -78,7 +78,7 @@ grammar: the look of new halls; shape, stone, motif and spacing, each from CHOIC
 plan: up to eight kinds from CHOICES, the order in which you want them.
   temple, tavern, library (the hall only), jail, dining (a large dining hall), bedrooms (one for every
   adult), craft (workshops for trades it lacks), archery (a range for crossbow soldiers), bolts,
-  stores (a stocked hospital), suits (twenty suits of armour, over a year of work),
+  stores (a stocked hospital), suits (spare armour for a few more soldiers, most of a year of work),
   renewal (an old part of the fort made new, from its fourth year). Great works, offered only where the land
   and the fort allow: mist (river water falling by a hall), magma (forges fed by it), nature (a hall towards
   a volcano, cliff or water), plan (new levels in one design), depot (the market inside a gate), ambush (a slab
@@ -87,7 +87,7 @@ plan: up to eight kinds from CHOICES, the order in which you want them.
 An example, invented for another site; make your own:
 {"ambition":["A road the traders remember"],"obsession":"honest scales","taboo":"statues only for gods and the dead",
 "danger":"duels","grammar":{"shape":"rounded","stone":"cool","motif":"wave","spacing":"even"},
-"voice":"Cheerful, and counts everything twice.","stance":"craft","plan":["craft","tavern","stores","jail"]}"""
+"voice":"Cheerful, and counts everything twice.","stance":"craft","plan":["craft","tavern","library","jail"]}"""
 
 _DAY = 1200
 _MESSAGE_LIMIT = 5500          # bytes of a founding's page

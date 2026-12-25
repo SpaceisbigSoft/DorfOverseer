@@ -6,7 +6,7 @@
 -- loads it into its own environment right after the part before it (PARTS), so every
 -- name here is reqscript('ai-builder').name and the hub's helpers are in reach.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-progress'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-progress'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -25,9 +25,25 @@ REACH_CHECK_MAX = 600
 -- the lost shaft, stair and gallery tiles it would designate again
 -- (`redig_due`, not counted as stuck); redig_projects (an action, so never
 -- while halted) puts them back (`redesignated`), dry_run counting only.
+-- (0.109.2) {['x,y'] = 'j' | 'u' | 'i'}: the stair cells among a level's own dig cells (a landmark's
+-- '>' and '<', a plan's stairs), relative to its anchor. Whoever marks a level's tiles again asks here:
+-- the raise wrote a plain 'd' over all of them, the way down became a floor, and the two chronicle
+-- halls of 24 Dec (A 84, B 87) held a building slot 336 days each over a lower level nobody could enter.
+function stair_keys(p)
+    local out = {}
+    for _, c in ipairs(cells_of(p, 'dig') or {}) do
+        local key = tostring(c.text):match('^([jui])%d?$')
+        if key then out[c.x .. ',' .. c.y] = key end
+    end
+    return out
+end
+
 function dig_progress(p, redig, dry_run)
     local total, dug, stuck, marked, digging, queued = 0, 0, 0, 0, 0, 0
     local jobs = job_tiles()
+    local anchor = anchor_of(p)
+    -- (0.109.2) a drawing's own stair cells: done only as a stair, judged after `keep` (below)
+    local keys, own_stairs = stair_keys(p), {}
     local waiting = {}             -- (0.104.110) what the tiles left wait on: up to 5, with their jobs
     -- (0.104.127) can a dwarf get beside a waiting tile? (Teacheroar: the new
     -- hospital 0 of 175 and a bedrooms level 0 of 89 for years, each one dig
@@ -55,6 +71,14 @@ function dig_progress(p, redig, dry_run)
                         end
                     end
                 end
+            end
+        end
+        -- (0.109.2) an up stair is cut from the way down right over it
+        if keys[(x - anchor.x) .. ',' .. (y - anchor.y)] and z == p.z then
+            local over = tile_info(x, y, z + 1)
+            if over and (over.shape == 'STAIR_DOWN' or over.shape == 'STAIR_UPDOWN') then
+                local okg, g = pcall(dfhack.maps.getWalkableGroup, xyz2pos(x, y, z + 1))
+                if okg and g and groups[g] then return 'reachable' end
             end
         end
         return seen_walk and 'beside ground the dwarves can\'t reach' or 'no open ground beside it'
@@ -116,13 +140,14 @@ function dig_progress(p, redig, dry_run)
     if p.dig_done == 'open' then        -- a channel: done once the floor is gone
         not_wall = function(t) return t.shape ~= 'WALL' and t.shape ~= 'FLOOR' end
     end
-    local anchor = anchor_of(p)
     local up_top = type(p.up) == 'table' and type(well_up_waits) == 'function'    -- (0.105.47)
     local top_waits = 0
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             if up_top and well_up_waits(p, anchor.x + x, anchor.y + y, p.z) then
                 total, top_waits = total + 1, top_waits + 1     -- (0.105.47) the top waits for the shaft under it
+            elseif keys[x .. ',' .. y] then
+                table.insert(own_stairs, {x = anchor.x + x, y = anchor.y + y, key = keys[x .. ',' .. y]})
             else
                 check(anchor.x + x, anchor.y + y, p.z, not_wall)
             end
@@ -183,6 +208,26 @@ function dig_progress(p, redig, dry_run)
         else
             keep(x, y, z, done, key)
         end
+    end
+    for _, c in ipairs(own_stairs) do
+        local want = STAIR_SHAPES[c.key]
+        local t = tile_info(c.x, c.y, p.z)
+        -- a wall marked for a plain dig (what a raise did until 0.109.2) or a floor where the way down
+        -- should be is a lost stair: put back like the others. An up stair can't be cut in a floor: left.
+        -- (review) the same once DF has made the job of it (the mark is off the tile then): Quickfort takes it away
+        local j = t and t.shape == 'WALL' and not t.designated and jobs[c.x .. ',' .. c.y .. ',' .. p.z]
+        local plain = j and df.job_type[j.job_type] == 'Dig' and job_unheld(j)
+            or t and t.shape == 'WALL' and t.designated and t.dig == 'Default' and not t.marked
+        if plain and redig and not dry_run then
+            local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = c.key .. (p.dig_pri or pri or '')}}, p.z, c.x, c.y)
+            if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
+            if j then jobs = job_tiles(true) end          -- (it is freed)
+        elseif plain then
+            due = due + 1
+        end
+        keep(c.x, c.y, p.z, function(q)
+            return q.shape == want or q.shape == 'STAIR_UPDOWN' or (c.key ~= 'j' and q.shape ~= 'WALL')
+        end, c.key)
     end
     for _, zk in ipairs(p.shaft or {}) do
         keep_or_hold(anchor.x, anchor.y, zk, open_shape, 'h')
@@ -277,7 +322,7 @@ end
 -- REPORT_CTX) the fort's buildings are walked once and kept by level, so the
 -- levels being furnished (War-hold: four) no longer walk them each; outside
 -- one, a walk as before.
-local function buildings_on(z)
+function buildings_on(z)
     local okc, ctx = pcall(function() return util_module().REPORT_CTX end)
     if not (okc and type(ctx) == 'table') then return df.global.world.buildings.all, false end
     local by_z = ctx.buildings_by_z
@@ -331,7 +376,7 @@ function furnish_progress(p)
 end
 
 -- A {year, tick} date as ticks, or nil.
-local function tick_of(d)
+function tick_of(d)
     return type(d) == 'table' and (tonumber(d.year) or 0) * 403200 + (tonumber(d.tick) or 0) or nil
 end
 
@@ -466,23 +511,7 @@ function park_project(id, sig, dry_run)
     return {ok = true, project_id = id, parked = true, sig = now_sig}
 end
 
--- Smoothing progress: how many cells still have a smoothing job waiting.
-function decor_progress(p)
-    local a = anchor_of(p)
-    local total, waiting, done, marked = 0, 0, 0, 0
-    for _, c in ipairs(cells_of(p, 'smooth')) do
-        total = total + 1
-        local t = tile_info(a.x + c.x, a.y + c.y, p.z)
-        if t and t.smoothing and t.marked then marked = marked + 1   -- marker mode: never dug
-        elseif t and t.smoothing then waiting = waiting + 1
-        elseif t and t.smoothed then done = done + 1 end
-    end
-    local since = tick_of(p.decorate_started)
-    local days = since and math.max(0, (now_tick() - since) // 1200) or 0
-    return {smooth_total = total, smooth_waiting = waiting, smooth_done = done, smooth_marked = marked,
-            engrave_total = #cells_of(p, 'engrave'), days_waiting = days,
-            timed_out = p.phase == 'decorate' and days >= DECOR_TIMEOUT_DAYS}
-end
+-- (0.109.2) decor_progress, engrave_project: read from the tiles (ai-builder-projects-polish)
 
 -- What the overseer should do next for this project, if anything.
 local function next_step(p, r)
@@ -588,6 +617,11 @@ function projects_report()
     -- kept closed ones (20 at most); done_total every level ever finished
     return {open = out, decorating = decorating, finished = finished, done_total = done_total(data),
             max_open = okc and cap or MAX_OPEN_PROJECTS,
+            -- (0.109.3) why the ruler's place is shut for danger: his lease waits by the game's own reading
+            ruler_danger = (function()
+                local ok, why = pcall(ruler_danger)
+                return not ok and 'the danger could not be judged' or why or nil
+            end)(),
             -- (R2 h3) the small needs' pool: free places (need_slot_free)
             need_slots_free = (function()
                 local ok, n = pcall(need_slots_used, open_projects(data))
@@ -596,6 +630,7 @@ function projects_report()
             -- (0.105.119 item39) polish's next step as the action picks it: smooth |
             -- engrave, wait (a level is being smoothed), none (every finished level polished)
             polish = (function()
+                pcall(halls_refresh, data.list, now_tick())      -- (0.109.2) a few halls' tiles read, the rest kept
                 local ok, p, what = pcall(polish_pick, data.list, now_tick())
                 if not ok then return nil end
                 return p and what or (what and 'wait' or 'none')

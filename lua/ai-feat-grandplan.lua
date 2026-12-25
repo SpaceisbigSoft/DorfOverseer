@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.3'
 -- ai-feat-grandplan (0.109): the fort's own plan of its whole self (lua/ai-builder-grandplan.lua does the work).
 --
 --   action grand_plan   {step = 'compose', seed, n, room, lean}: the search for a place and a composition, 0.15

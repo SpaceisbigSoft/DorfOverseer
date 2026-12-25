@@ -843,13 +843,13 @@ end
 -- answer of place_shop / place_mood_shop. (0.105.119 item41) half 1: a 3x3
 -- footprint (a mood's workshop or furnace: A, 25 Nov, "no free 5x5 of roofed
 -- floor" while a mood waited); the siege workshop keeps its 5x5.
-local function place_one(e, G, key, what, near_ok, dry_run, half)
+local function place_one(e, G, key, what, near_ok, dry_run, half, spot)
     half = half == 1 and 1 or 2
     local size = half == 1 and '3x3' or '5x5'
     local T = reader()
     local okc, ctx = pcall(shop_context)       -- (Y1) the rooms with a purpose, the AI's workshop levels
     ctx = okc and type(ctx) == 'table' and ctx or {}
-    local sp, near = near_ok and shop_spot(e, G.GATES.inside, T, ctx) or nil, near_ok
+    local sp, near = spot or near_ok and shop_spot(e, G.GATES.inside, T, ctx) or nil, near_ok
     if not sp then
         local ok, s2 = pcall(shop_spot_anywhere, e, G.GATES.inside, T, ctx, half)     -- (r2h7)
         sp, near = ok and s2 or nil, false
@@ -905,6 +905,8 @@ local function shop_unfinished(kind)
     end)
     return n
 end
+-- (0.109.2) for ai-feat-decor's shop in a workshop hall
+SHOP_PARTS = {reader = reader, fits = shop_fits, place = place_one}
 
 function place_mood_shop(kind, dry_run)
     local key = MOOD_SHOP_KEYS[kind or '']
@@ -1148,7 +1150,7 @@ PART_LOCALS = {U = U, is = is, entrances_of = entrances_of}
 PARTS = {'invite'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-siege'] = '0.109.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-siege'] = '0.109.3'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local info = debug and debug.getinfo and debug.getinfo(1, 'S')

@@ -27,7 +27,9 @@
 --     invasions {n, sieges, by_no_civ}}
 --@ module = true
 
-REACH = 30              -- world tiles an army comes from (the wiki's figure; towers 10)
+REACH = 30              -- world tiles an army comes from (the wiki's figure; towers 10). No hard limit: on
+                        -- 24 Dec 2026 the bench had DF send one whose nearest site by land is 36 off, and it
+                        -- came. Whether DF picks so far a fort by itself is not known, so the figure stays
 SIEGE_LEVEL = 3         -- of five: the level sieges start at (level 1-2: ambushes)
 CIVS_MAX = 12
 KEEP_TICKS = 7 * 1200   -- read again after a week: the world hardly moves
@@ -110,7 +112,7 @@ function judge(f)
         if dim > 0 or not f.civs_whole then unsure = true
         elseif enemies == 0 then block('no_enemy', 'no civilisation is at war with the fort\'s, and none is goblin-like')
         elseif far then
-            block('too_far', ('the nearest enemy site an army can walk from is %d world tiles off, past about %d'):format(far, REACH))
+            block('too_far', ('the nearest enemy site an army can walk from is %d world tiles off, past about %d, the wiki\'s figure: unlikely, not ruled out (an army DF was made to send came to a fort 36 tiles off)'):format(far, REACH))
         elseif other then
             block('no_land_way', ('every enemy site is on another landmass (the nearest %d tiles off): no army can walk here'):format(other))
         else block('no_enemy', 'the enemy civilisations hold no site') end
@@ -138,7 +140,12 @@ end
 local function settings(unread)
     local d = read(function() return df.global.plotinfo.main.custom_difficulty end)
     local out = {
-        attacks = read(function() return d.flags.sieges end),
+        -- (0.109.2) the bit df-structures calls `sieges` is Bay 12's ALL_ENTITY_ATTACKS_BANNED: set, nobody
+        -- may attack. Read the other way round until now, every fort of 24 Dec said "attacks_off"
+        attacks = read(function()
+            local banned = d.flags.sieges
+            if type(banned) == 'boolean' then return not banned end
+        end),
         preset = int(read(function() return d.difficulty_enemies end)),
         frequency = int(read(function() return d.siege_frequency end)),
         raids_before = int(read(function() return d.min_raids_before_siege end)),

@@ -426,7 +426,9 @@ def _cistern_parts(s: dict, st: dict, proposals: list, notes: list | None = None
     mf = st.get("mechanisms_free")
     if not isinstance(mf, int) or stage not in ("building", "linking"):
         return
-    need = 3 if stage == "building" and st.get("lever") == "planned" else 2   # the lever, then its link
+    # the lever, then its link ((0.109.2) or a built cistern's lost lever)
+    need = 3 if st.get("lever") != "built" and (stage == "building" and st.get("lever") == "planned"
+                                                or st.get("lever_linked") is False) else 2
     held = _d(st.get("mechanisms_held"))
     held_words = ", ".join(f"{n} {why}" for why, n in sorted(held.items())) if held else ""
     if mf < need and not queued(s, {"mechanisms"}):
@@ -491,10 +493,14 @@ def _cistern_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, rule
         # (0.105.36 X1) its own rule, CISTERN_SHUT_RULE: never waits out the
         # cistern rule's cooldown after a routine step (priority 0: before
         # any other cistern step this cycle)
-        if st.get("gate") == "open" and st.get("sealed_now") is False:
-            proposals.append(Proposal(CISTERN_SHUT_RULE, {"type": "cistern_step", "shut": True},
-                                      f"the cistern's floodgate is open and it isn't closed where the water goes "
-                                      f"({st.get('unsealed')}): shut it now", 0))
+        # (0.109.2) or with water over it (the report's `leak_now`)
+        from planner_cistern_wait import cistern_relink, cistern_shut_now
+        shut_why = cistern_shut_now(st)
+        if shut_why:
+            proposals.append(Proposal(CISTERN_SHUT_RULE, {"type": "cistern_step", "shut": True}, shut_why, 0))
+        cistern_relink(s, st, cfg, proposals, notes, Proposal)      # (0.109.2) a lost lever or link made again
+        if st.get("lever_linked") is False:
+            _cistern_parts(s, dict(st, stage="linking"), proposals, notes)
         # (0.104.145) the leak guard shut it, or it isn't closed where the water goes
         # (0.105.35) nothing waits for the player: a cistern that leaked twice
         # (the bridge lets water in again once after the first, when dry and

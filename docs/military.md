@@ -53,6 +53,9 @@ whatever the Militarism slider says. From then on the AI:
   entry for its metal melee squads while shields lie spare), makes the
   weapon the entries name when there is none at all, gives each crossbow
   soldier a free quiver, and sets bolts for a crossbow squad that has none.
+  While a soldier stands without a weapon and none is free, its job goes
+  first at the forge (or the bowyer's) after a day, not five (0.109.3,
+  `gear_bare_first_on`): one forge gave four pieces of armour to a weapon.
   When it hides from a great danger, the squads wait in the civilian
   shelter (Rules tab: "When hiding, squads wait in the shelter").
   **Openings with something in them (bridge 0.34+):** when the opening itself

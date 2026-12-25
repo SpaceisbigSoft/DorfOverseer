@@ -124,6 +124,33 @@ def _():
         assert not bad, (p.name, bad)
 
 
+@test("the way back: its version, commit and file list agree; every act it names is one of the bridge's; the bench's doc is this version's and no pass is claimed")
+def _():
+    import json
+    import subprocess
+    from expected_bridge import EXPECTED_BRIDGE_VERSION as want
+    text = (ROOT / "docs" / "overnight.md").read_text(encoding="utf-8")
+    assert f"docs/bench-{want}.md" in text and (ROOT / "docs" / f"bench-{want}.md").is_file()
+    assert "has passed its bench" not in text
+    old = re.search(r"^## Back to (\d[\d.]+)$", text, re.M).group(1)
+    part = text[text.index(f"## Back to {old}"):]
+    assert old != want and f"$Back = '{old}'; $Commit = '" in part and f"files-of-{want}" in part
+    commit = re.search(r"\$Commit = '(\w+)'", part).group(1)
+    assert f"head = `{commit}`" in part
+    acts = [json.loads(re.sub(r"<\w+>", "1", a)) for a in re.findall(r'`(\{"type".*?\})`', part)]
+    lua = "".join(p.read_text(encoding="utf-8") for p in (ROOT / "lua").glob("ai-*.lua"))
+    assert len(acts) >= 6 and not [a for a in acts if not re.search(rf"\b{a['type']} = ", lua)], acts
+
+    def git(*a):
+        r = subprocess.run(["git", "-C", str(ROOT), *a], capture_output=True, text=True, encoding="utf-8")
+        return r.stdout if r.returncode == 0 else None
+    then = git("show", f"{commit}:brain/expected_bridge.py")      # (a fort's folder has no git: the rest is enough there)
+    if then:
+        assert f'"{old}"' in then, (commit, old)
+        new = (git("diff", "--name-only", "--no-renames", "--diff-filter=A", commit, "--", "lua", "brain") or "").split()
+        assert new and not [p for p in new if p.split("/", 1)[1] not in part], new
+
+
 @test("a tool run from a checkout outside Documents finds the forts there; one beside them, or none anywhere, stays as it was")
 def _():
     import scorecard

@@ -430,7 +430,11 @@ def _dig_stall_rule(s: dict, memory, cfg: dict, open_: list, proposals: list, no
             finish = False
         if vaults and int(rec.get("raised_pri") or 0) == 1:
             rec["raised_pri"] = 2                # (the game put it back: at 1 again when next due, not a week later)
-        if (dug < total and not (vaults and raised) and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
+        # (0.109.2) a landmark's lower level is dug down its own stair once the level above is: with no tile
+        # in reach a raise does nothing (24 Dec: 36 raises each of A's and B's lower halls)
+        below = p.get("kind") == "landmark" and dug == 0 and _d(dig.get("reach")).get("reachable") == 0 \
+            and _d(dig.get("reach")).get("partial") is not True
+        if (dug < total and not below and not (vaults and raised) and (not raised or again or finish)      # (0.104.129: 0.104.128's "raised" marked held ones too)
                 and p.get("kind") not in ("well", "way_in", "dig_way_in")
                 and (p.get("urgent") or (p.get("kind") in DIG_FIRST_KINDS and (p.get("kind") != "tombs" or tombs_now))
                      # (R37 merge) an early (not urgent) were-cell level once anyone is cursed

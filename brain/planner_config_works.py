@@ -38,6 +38,7 @@ PART = {
     # gate, the cavern lake beside the fort, not under it)
     "cavern_well_gallery": 80,         # a tunnel this long at most out to a column over the cavern lake (0: none)
     "well_shore_reach": 60,            # a well on a pond's bank this far from a surface gate (40 before)
+    "cistern_relink_done_on": True,    # (0.109.2) a built cistern's lost lever or link made again (planner_cistern_wait)
     "cistern_tunnel_max": 70,          # the cistern's tunnel to still water this long at most (30 before)
     # (0.105.38) far sources (the player, 12 Nov: the whole map, not only near
     # the fort). The keys above stay the near reach, tried first as before;
@@ -60,6 +61,7 @@ PART = {
     "bolts_low_stall_days": 2,         # ...another material beside an order that stands so long
     "bolts_low_first_days": 1,         # ...and its job done first after this
     "bolts_reserve_grows_on": True,    # (0.109.1) the combat-only bolts follow the squad's size
+    "bolts_handout_min": 5,            # (0.109.2) free bolts worth handing out (fewer only when fewer are short; 0: any)
     "bolts_reserve_per_soldier": 25,   # at war: a combat-only share of each crossbow squad's bolts (0: none)
     "max_quiver_order": 5,         # (0.100) leather quivers for crossbow soldiers, per order
     # (0.100) bars a job takes (DF wiki); boots and gloves are ordered by the

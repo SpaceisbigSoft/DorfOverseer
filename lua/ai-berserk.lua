@@ -74,6 +74,12 @@ function on() return state().off ~= true end
 function together_on() return state().alone_ok ~= true end      -- (safety_berserk_together_on)
 
 local function M() return reqscript('ai-military') end
+-- (0.109.2) ai-berserk-near, the people round him; nil when it is not there or fails: as before it
+local function near(what, ...)
+    local ok, v = pcall(function(...) return reqscript('ai-berserk-near')[what](...) end, ...)
+    if ok then return v end
+    state().near_error = tostring(v):sub(1, 160)
+end
 local function now() return df.global.cur_year * 403200 + df.global.cur_year_tick end
 
 local function is(f, ...)
@@ -310,7 +316,7 @@ end
 
 local function shut_in(S, u, list)
     local doors, why = room_doors(u, list)
-    if not doors then return false, why end
+    if not doors then S.shut = nil return false, why end      -- (he slipped out: he is loose, though the doors stay locked)
     local ids, new = {}, {}
     for id in pairs(doors) do
         local b = df.building.find(id)
@@ -466,7 +472,7 @@ function squads_for(S, u, bare)
                 else
                     row.bare = row.bare or {x = v.pos.x, y = v.pos.y, z = v.pos.z, go = row.go}
                 end
-                if not w then table.insert(S.empty, v) end
+                if not w and near('may_fetch', v, S.found) ~= false then table.insert(S.empty, v) end
             end
         end
         if row.n > 0 and not row.players then table.insert(rows, row) end
@@ -508,6 +514,7 @@ local function send(S, u, rows)
             ok, why = got.ok, got.error or why
             if ok then
                 S.sent = S.sent + 1
+                near('went', S, u, now())
                 -- those sent with empty hands: an earlier order's stay holds them no more
                 pcall(function() reqscript('ai-feat-muster').free(r.id, r.go) end)
                 say('sent', ('squad %d (%d armed, %d tiles) at %s'):format(r.id, r.n, r.d, name_of(u)))
@@ -777,7 +784,7 @@ local function send_home(S)
 end
 
 -- for ai-mood-guard: the same soldiers, doors and draft, a day earlier
-TOOLS = {fit = fit, occupant = occupant, weapon_of = weapon_of, others = others, say = say, draft = draft, arm_up = arm_up, shut_in = shut_in}
+TOOLS = {fit = fit, occupant = occupant, weapon_of = weapon_of, others = others, say = say, draft = draft, arm_up = arm_up, shut_in = shut_in, shelter = shelter}
 
 local function guard(S, idle, t)
     local ok, r = pcall(function() return reqscript('ai-mood-guard').look(S, idle, t) end)
@@ -793,10 +800,11 @@ local function finish(S)
         local ok, b = pcall(shelter)
         if ok and b then put_back(S, b) else S.cut = {} end
     end
+    near('over', S)
     posts_off(S)
     S.bouts, S.spot, S.trace_n, S.trace_at, S.lent = nil, nil, nil, nil, nil
     if next(S.drafted) ~= nil then send_home(S) end
-    S.rows, S.cut_at, S.cut_tick = {}, {}, nil
+    S.rows, S.cut_at, S.cut_tick, S.found = {}, {}, nil, nil
     S.alarm_done, S.alarm_next, S.alarm_tries, S.draft_next, S.draft_why = nil, nil, nil, nil, nil
     S.arm_next, S.empty, S.arm_tries = nil, nil, nil
 end
@@ -867,6 +875,8 @@ local function goers(S, b, u, men, his, at, crowd, t)
     end
     local got = party(armed, S.spot, span, ok)
     if got and (#got > 1 or his_w) then return got end
+    local now_ = near('rush', S, b, u, men, his, at, crowd, others(u))
+    if now_ then return now_ end
     -- one alone, or none: his hands empty, or nobody armed: the empty-handed go along
     if not (his_w and #armed > 0) then got = party(men, S.spot, span, ok) or got end
     -- (0.109.1) bounded, shut in or not: together if they can, then from wherever they are
@@ -1001,8 +1011,9 @@ local function trace(S, u, men, b, t)
             return false
         end)
         table.insert(out, ('%d %s x%d y%d z%d%s%s'):format(m.u.id, m.w or 'bare', m.u.pos.x, m.u.pos.y, m.u.pos.z,
-            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or ''))
+            b.go and b.go[m.u.id] and ' sent' or '', own and ' own order' or '') .. (near('doing', m.u, u) or ''))
     end
+    for _, s in ipairs(near('absent', u, men) or {}) do table.insert(out, s) end
     local text = ('he x%d y%d z%d; '):format(u.pos.x, u.pos.y, u.pos.z) .. table.concat(out, '; ')
     if text ~= S.trace_was then S.trace_was, S.trace_n = text, (S.trace_n or 0) + 1; say('men', text) end
 end
@@ -1128,7 +1139,7 @@ local function one(S, u, t)
     if seen.n == CONFIRM then pcall(function() reqscript('ai-killers').let_berserk_go(u) end) end
     local list = others(u)
     local at = civilians_near(u, list, AT_TILES) > 0
-    if together_on() then return as_one(S, u, t, row, list, at) end
+    if together_on() then return as_one(S, u, t, row, list, at or near('at_ours', u, list) == true) end
     local rows, all, armed = squads_for(S, u)
     if armed == 0 and draft(S, u, t) then rows, all, armed = squads_for(S, u) end
     if armed < all then arm_up(S, t) end
@@ -1161,7 +1172,7 @@ function look(halted)
     if halted or not on() then
         S.near = nil
         guard(S, false, t)
-        if next(S.seen) ~= nil or next(S.drafted) ~= nil or next(S.posts) ~= nil or doors_held() then S.seen = {}; finish(S) end
+        if next(S.seen) ~= nil or next(S.drafted) ~= nil or next(S.posts) ~= nil or doors_held() or near('held', S) then S.seen = {}; finish(S) end
         return
     end
     local found, here = {}, {}
@@ -1190,7 +1201,7 @@ function look(halted)
     end
     if guard(S, #found == 0 and #S.rows == 0, t) then return end
     if #found == 0 then
-        if #S.rows > 0 or S.shut or next(S.cut) ~= nil or next(S.drafted) ~= nil or next(S.posts) ~= nil or doors_held() then finish(S) end
+        if #S.rows > 0 or S.shut or next(S.cut) ~= nil or next(S.drafted) ~= nil or next(S.posts) ~= nil or doors_held() or near('held', S) then finish(S) end
         return
     end
     S.found = found
@@ -1198,6 +1209,7 @@ function look(halted)
     -- each part on its own: a shelter that can't be drawn never keeps the soldiers home
     local okc, errc = pcall(clear_round, S, found, t)
     S.cut_error = not okc and tostring(errc):sub(1, 160) or nil
+    near('look', S, found, t)
     local rows = {}
     for _, u in ipairs(found) do
         local ok, row = pcall(one, S, u, t)
@@ -1208,7 +1220,8 @@ end
 
 function report()
     local S = state()
-    local out = {on = on(), together = together_on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why}
+    local out = {on = on(), together = together_on(), rows = S.rows, sent = S.sent, log = S.log, last = S.last, cut_error = S.cut_error, alarm_why = S.alarm_why,
+                 loose = S.loose, near = near('on'), near_error = S.near_error}
     local ok, mine = pcall(function() return reqscript('ai-society').ai_alarm_mine() end)
     if ok and mine then out.alarm = S.alarm end
     local okg, g = pcall(function() return reqscript('ai-mood-guard').report(S) end)

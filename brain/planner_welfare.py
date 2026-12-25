@@ -180,7 +180,8 @@ def burial_fallback_due(s: dict, cfg: dict, memory=None) -> tuple[int, str]:
     return 0, ""
 
 
-CORNER_CAP = 40      # (fix148 B8) lua/ai-welfare.lua's CORNER_MAX: corner coffins kept, at most
+CORNER_CAP = 40      # (fix148 B8) lua/ai-welfare.lua's CORNER_MAX: corner coffins without a body, at most
+CORNER_KEPT_CAP = 200      # (0.109.2) its CORNER_KEPT_MAX: all of them
 
 
 def _no_tomb_level_coming(s: dict, cfg: dict, memory) -> bool:
@@ -257,7 +258,11 @@ def _burial_rules(s: dict, cfg: dict, proposals: list, notes: list, memory, rule
     if player_rules(s)["levels"].get("tombs", True) and "welfare" not in s.get("_errors", {}):
         short, why = burial_fallback_due(s, cfg, memory)
         placed = corner.get("placed")
-        capped = isinstance(placed, int) and not isinstance(placed, bool) and placed >= CORNER_CAP
+        # (0.109.2) those with a body in them take none of the room
+        full = max(0, corner["built"] - corner["free"]) if all(
+            type(corner.get(k)) is int for k in ("built", "free")) else 0
+        capped = isinstance(placed, int) and not isinstance(placed, bool) and (
+            placed - full >= CORNER_CAP or placed >= CORNER_KEPT_CAP)
         if short > 0 and capped:
             # (fix148 B8) the bridge keeps CORNER_CAP corner coffins and refuses
             # past them (8b067669: 6 dead unburied 136 days): not asked; said to

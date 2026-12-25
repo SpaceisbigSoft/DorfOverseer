@@ -29,7 +29,7 @@
 -- ai-waterworks-mist-work.lua, loaded right after it.
 
 if not WATERWORKS_PART_LOCALS then qerror('ai-waterworks-mist is a part of ai-waterworks; run ai-waterworks') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-waterworks-mist'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local OPEN, key, rock, N4, N8 = WATERWORKS_PART_LOCALS.OPEN, WATERWORKS_PART_LOCALS.key, WATERWORKS_PART_LOCALS.rock, WATERWORKS_PART_LOCALS.N4, WATERWORKS_PART_LOCALS.N8
 

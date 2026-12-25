@@ -29,6 +29,7 @@ from types import SimpleNamespace
 
 import ruler_arms as arms
 import ruler_ask as ask
+import ruler_call
 import ruler_card as cards
 import ruler_charter as charter
 import ruler_lease as lease
@@ -65,7 +66,7 @@ CONFIG = {
     "ruler_call_s": 180,
 }
 # real seconds before the purse is asked again, by what it said
-AGAIN_S = {"call in flight": 60, "daily budget": 1800, "provider cooldown": 3600}
+AGAIN_S = {"call in flight": 60, "daily budget": 1800, "provider cooldown": 3600, ruler_call.PAID_KEY: 86400}
 AGAIN_OTHER_S = 600
 SPOT_S = 600
 BAD_ANSWERS = 3                        # answers in a row that couldn't be used: the turn counts as held
@@ -77,7 +78,9 @@ LIVE: dict = {}
 def reset() -> None:
     LIVE.clear()
     LIVE.update(run=None, job=None, lit=None, sisters={}, spot_at=None, again_at=0.0, bad=0, needs={}, menu_at=None,
-                calm_since=None, first=None, out=[], line="", pushed=[], waiting="", said=set())
+                calm_since=None, first=None, out=[], line="", pushed=[], waiting="", said=set(),
+                # why the last call gave nothing, the one told of, the PC's tokens that day, a founding's model that failed
+                trouble="", told="", spent=None, second=False, panel_cap=0)
 
 
 reset()
@@ -176,7 +179,7 @@ def _tell(s, memory, events) -> None:
         words = cards.said(e)
         if words:
             import chronicle
-            chronicle.add(memory, s, "plan", words)
+            chronicle.add(memory, s, "plan", words if len(words) <= 140 else words[:137].rsplit(" ", 1)[0] + "...")
             if at:
                 at[0].say(words)
         if e["event"] != "archived":
@@ -186,6 +189,10 @@ def _tell(s, memory, events) -> None:
             from datetime import datetime
             memstore.append_journal(at[1] / "ruler-log.jsonl", {
                 "time": datetime.now().isoformat(timespec="seconds"), "date": s.get("date"), **e})
+    if LIVE["trouble"] != LIVE["told"]:
+        LIVE["told"], words = LIVE["trouble"], cards.trouble_words(LIVE["trouble"])
+        if at and words:
+            at[0].say(f"The ruler: no word from the AI: {words}. The fort goes on without it")
     del LIVE["out"][:-60]
 
 
@@ -254,6 +261,9 @@ def cycle(s, memory, cfg) -> list[str]:
         reset()
         LIVE.update(run=run, out=out)
         _recall(s, run, now)
+    settings = s.get("settings") if isinstance(s.get("settings"), dict) else {}
+    if type(settings.get("real_day_token_cap")) is int:            # (not read this time: the last one holds)
+        LIVE["panel_cap"] = settings["real_day_token_cap"]
 
     events: list[dict] = []
     ext = memory.ext
@@ -314,7 +324,7 @@ def cycle(s, memory, cfg) -> list[str]:
         events += _open(book, the_menu, now, mode, cfg)      # a free arm's choice begins the same day
     events += lease.trim(book)
     _tell(s, memory, events)
-    _write_card(book, s, run, mode, now)
+    _write_card(book, s, run, mode, now, memory)
     return notes
 
 
@@ -371,9 +381,15 @@ def council_due(book, mode, now, cfg, lit) -> bool:
     return (idle or stuck) and gone >= _days(cfg, "ruler_quiet_days")
 
 
-def _facts(cat, s, notes) -> dict:
+def _kinds(cat, cfg) -> list:
+    """The kinds a plan may hold: the catalogue's, without those switched off its menu."""
+    offered = getattr(cat, "offered_kinds", None)
+    return list(offered(cfg) if callable(offered) else getattr(cat, "ROW_KINDS", None) or turn.ROW_KINDS)
+
+
+def _facts(cat, s, cfg, notes) -> dict:
     """What a founding is told and may choose from: the plan's kinds are the catalogue's."""
-    return _safe(notes, "charter facts", {}, charter.facts, s=s, kinds=list(getattr(cat, "ROW_KINDS", None) or turn.ROW_KINDS))
+    return _safe(notes, "charter facts", {}, charter.facts, s=s, kinds=_kinds(cat, cfg))
 
 
 def _set_charter(book, chosen, now, done: bool) -> list[dict]:
@@ -394,7 +410,7 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
             return events
     if mode != "scripted" and "founding" not in book["turns"]:
         if calls and LIVE["lit"] is not None and _ready(book):
-            _ask_founding(book, _facts(cat, s, notes), cfg, now, run)
+            _ask_founding(book, _facts(cat, s, cfg, notes), cfg, now, run)
         if book["charter"] is None:
             first = LIVE["first"]
             if first is None or first > now:
@@ -404,8 +420,10 @@ def _turn(book, the_menu, cat, s, memory, cfg, now, run, mode, peril, notes) -> 
                 return events
     if book["charter"] is None:
         given = charter.EXAMPLES.get(cfg.get("ruler_charter")) if mode == "scripted" else None
-        events += _set_charter(book, deepcopy(given) if given else charter.scripted_charter(
-            s, _seed(run), list(LIVE["sisters"].values())), now, False)
+        chosen, may = deepcopy(given) if given else charter.scripted_charter(
+            s, _seed(run), list(LIVE["sisters"].values())), _kinds(cat, cfg)
+        chosen["plan"] = [k for k in chosen["plan"] if k in may]
+        events += _set_charter(book, chosen, now, False)
         LIVE["spot_at"] = None         # told to the sisters at the next cycle: forts begun together part from it
     if peril or book["pending"] is not None:
         return events
@@ -495,14 +513,15 @@ def _seed(run) -> str:
 def _ask_founding(book, facts, cfg, now, run) -> None:
     LIVE["facts"] = facts
     _start(book, "founding", turn.FOUNDING_FRONT, turn.founding_message(facts, charter.seeds(facts, _seed(run)), ask.sister_lines(LIVE["sisters"])),
-           cfg.get("ruler_model_founding"), cfg, now, run, [])
+           cfg.get("ruler_model_council" if LIVE["second"] else "ruler_model_founding"), cfg, now, run, [])
 
 
 def _start(book, kind, front, message, model, cfg, now, run, rows) -> None:
     from dfhack import read_config
     tokens = cfg.get("ruler_answer_tokens")
     estimate = turn.estimate(front, message, tokens if type(tokens) is int and tokens > 0 else 700)
-    how = dict(cfg, strategist_backend=read_config().get("strategist_backend"))      # "api": refused there
+    how = dict(cfg, strategist_backend=read_config().get("strategist_backend"),      # "api": refused there
+               ruler_panel_cap=LIVE["panel_cap"])
     job = LIVE["job"] = ask.start(kind, front, message, model, estimate, how)
     book["pending"] = {"ticket": job.id, "kind": kind, "asked": now, "run": run, "rows": rows}
 
@@ -528,15 +547,22 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
     if now - p["asked"] > _days(cfg, "ruler_answer_days"):
         job.stop()
         LIVE["job"], book["pending"], LIVE["again_at"] = None, None, time.monotonic() + AGAIN_OTHER_S
+        LIVE["trouble"] = "the answer came too late"
         return [{"event": "dropped", "why": "the answer came too late"}]
     r = job.result
     if r is None:
         return []
     LIVE["job"], book["pending"] = None, None
+    if isinstance(r.get("day"), dict):
+        LIVE["spent"] = {"used": r["day"].get("used"), "left": r["day"].get("left"), "at": time.strftime("%d %b").lstrip("0")}
     kind = p["kind"]
     if "denied" in r or r.get("error"):
         why = r.get("denied") or r["error"]
         LIVE["bad"] += 0 if "denied" in r else 1
+        if why not in cards.QUIET and not (why == "provider cooldown" and LIVE["trouble"] in ("rate limit", "overage")):
+            LIVE["trouble"] = str(why)[:120]
+        # (the council's model founds the next time: one the plan does not offer would else keep every council waiting)
+        LIVE["second"] = LIVE["second"] or kind == "founding" and "denied" not in r and not r.get("limit")
         LIVE["again_at"] = time.monotonic() + AGAIN_S.get(why, AGAIN_OTHER_S * 2 ** min(LIVE["bad"], 5))
         return [{"event": "no_answer", "of": kind, "why": str(why)[:120]}]
     if kind == "founding":
@@ -546,6 +572,7 @@ def _harvest(book, the_menu, cat, s, memory, cfg, now, run, mode, notes) -> list
         menu = [x for x in the_menu() if x.get("id") in p["rows"]]
         answer, problems = turn.check_council(r["text"], menu, offers, book, now, cfg)
     events = [{"event": "answer", "of": kind, "tokens": r.get("used"), "problems": [str(x)[:120] for x in problems[:8]]}]
+    LIVE["trouble"] = "unusable" if answer is None else ""
     if answer is None:
         LIVE["bad"] += 1
         LIVE["again_at"] = time.monotonic() + AGAIN_OTHER_S
@@ -584,6 +611,9 @@ def _apply(book, answer, offers, now, by, cfg) -> list[dict]:
     if answer["line"]:
         LIVE["line"] = answer["line"]
     return _drain(book) + [{"event": "council", "by": by, "agenda": [x["row"] for x in answer["agenda"]],
+                            "next": [cards.full_name(x) for x in answer["agenda"]],
+                            "orders": [str(rows[d["id"]].get("title") or "").strip() + (f": {d['what']}" if isinstance(d["what"], str) else "")
+                                       for d in new],
                             "stance": answer["stance"], "decrees": [[d["id"], d["what"]] for d in new],
                             "closed": answer["close"], "line": answer["line"], "wish": answer["wish"]}]
 
@@ -725,10 +755,21 @@ def _card_writer() -> None:
             pass                   # a locked file: the next cycle writes it
 
 
-def _write_card(book, s, run, mode, now) -> None:
+def _work_words(book, s, memory, now) -> str:
+    """How the open lease's building or order stands: a hall's own number moves only on its last day."""
+    try:
+        from ruler_facts import lease_work
+        return str(lease_work(s, memory, book["leases"][0], now).get("work") or "") if book["leases"] else ""
+    except Exception:  # noqa: BLE001  (an odd report: nothing said)
+        return ""
+
+
+def _write_card(book, s, run, mode, now, memory=None) -> None:
     if own_cycle(s) is None:
         return
-    data = cards.build(book, mode, now, LIVE["line"], LIVE["lit"] if mode == "live" else None, LIVE["waiting"])
+    data = cards.build(book, mode, now, LIVE["line"], LIVE["lit"] if mode == "live" else None, LIVE["waiting"],
+                       _work_words(book, s, memory, now), LIVE["trouble"] if mode != "scripted" else "",
+                       book["pending"] is not None, LIVE["spent"])
     data.update(written=time.time(), run=run, needs=LIVE["needs"])
     job = (_card_path(), json.dumps(data, ensure_ascii=False))
     with _CARD_LOCK:
@@ -754,3 +795,4 @@ def _recall(s, run, now) -> None:
         needs = d.get("needs")
         LIVE["needs"] = {k: v for k, v in (needs if isinstance(needs, dict) else {}).items() if type(v) is int and v <= now}
         LIVE["line"] = d["line"] if isinstance(d.get("line"), str) else ""
+        LIVE["spent"] = d["spent"] if isinstance(d.get("spent"), dict) else None

@@ -387,6 +387,38 @@ function words(v)
     return tostring(v.why)
 end
 
+-- (0.109.2) The last tile marked and its mark gone again by the next look, over and over: B, winter 253 to
+-- 257: 39 times in half a year (its gate lowered and raised each time), never dug. Three tries a day apart as
+-- before; then one a season at first, the way shut meanwhile, and what the tile shows is said.
+BREACH_MARKS = 3
+BREACH_REST_DAYS = 28
+
+function tile_words(p)
+    local out = {}
+    pcall(function()
+        local t = B().tile_info(p.x, p.y, p.z)
+        if t.warm then out[#out + 1] = 'warm stone' end
+        if t.hidden then out[#out + 1] = 'not yet seen' end
+        for dz = -1, 1 do for dy = -1, 1 do for dx = -1, 1 do
+            local n = B().tile_info(p.x + dx, p.y + dy, p.z + dz)
+            if n and (n.liquid or n.aquifer) and out[#out] ~= 'water beside it' then out[#out + 1] = 'water beside it' end
+        end end end
+    end)
+    return #out > 0 and (' (' .. table.concat(out, ', ') .. ')') or ''
+end
+
+function mark_lost(d, st, set_pieces, dry_run)
+    local n = tonumber(d.breach_marks) or 0
+    if n < BREACH_MARKS then return nil end
+    local since = now() - (tonumber(d.opened_tick) or 0)
+    if since < 0 or since >= BREACH_REST_DAYS * 1200 * 2 ^ math.min(n - BREACH_MARKS, 3) then return nil end
+    if not st.bridge_up and not dry_run then
+        local okb, by = pcall(function() return CW().beyond(d, false) end)
+        if okb and type(by) == 'table' and (tonumber(by.n) or 0) == 0 then set_pieces(st, true, false) end
+    end
+    return ('the game took its dig mark away %d times%s: asked again in some weeks'):format(n, tile_words(d.plan.door))
+end
+
 -- The breach step, asked: nil (go on: mark the last tile) or the step's answer.
 function breach_gate(d, st, set_pieces, dry_run)
     if not switch('breach') then return nil end
@@ -397,6 +429,8 @@ function breach_gate(d, st, set_pieces, dry_run)
     if not (type(st.bridge) == 'table' and st.bridge.built and st.bridge_linked) then
         return wait('its drawbridge is not built and linked')
     end
+    local lost = mark_lost(d, st, set_pieces, dry_run)
+    if lost then return wait(lost) end
     advance(d, FINAL_S, true)
     local S = SURVEY
     if not S or S.pass or not S.done or S.done.at ~= now() then

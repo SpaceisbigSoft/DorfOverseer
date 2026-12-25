@@ -402,6 +402,19 @@ def _():
     assert verdict("first_hospital", rows_of("hospital", f(a=lack, b={}), f(a={}, b={}), f(a=lack, b={})))[0] == "pass"
 
 
+@test("(0.109.2) a hospital full by DF's count alone is no void: its promised goods must come in; dropped jobs are no pass")
+def _():
+    def f(waiting, came=0):
+        return {"hospitals": 1, "short": {"a": {}}, "store": {}, "kiln": 1,
+                "carry": {"waiting": waiting, "by": {"powder": waiting} if waiting else {}, "tried": 3, "came": came, "gone": 0,
+                          "plain": 0, "plain_came": 0}}
+    assert verdict("first_hospital", rows_of("hospital", f(0), f(0)))[0] == "void"
+    assert verdict("first_hospital", rows_of("hospital", f(5), f(2, 3)))[0] == "fail"
+    assert verdict("first_hospital", rows_of("hospital", f(5), f(0, 1)))[0] == "fail", "four jobs ended with nothing moved"
+    got = verdict("first_hospital", rows_of("hospital", f(5), f(0, 5)))
+    assert got[0] == "pass" and "5 powder" in str(got), got
+
+
 @test("(review) the ruler's hall is seen behind eight projects of the fort's own")
 def _():
     s = copy.deepcopy(REAL["late"])

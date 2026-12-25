@@ -14,6 +14,8 @@ bench three of the four orders gear_now had hurried were made (two within about 
 - At most `orders_first_max` such jobs at a time, one a bench, or everything would be first. An order
   hurried `orders_first_tries` times that still made nothing lacks something else: left to the
   stuck rules. Nothing under the alarm or with an enemy in reach (gear_now's hour).
+- (0.109.3) While soldiers stand without a weapon, its job waits a day, not five, in a place of its own
+  (planner_gear_now.bare_kinds): one such order a bench.
 - Every rule's "do now" goes through one ledger in the bridge (lua/ai-feat-donow.lua): a ceiling from
   the dwarves who can work, water, cells, gates and weapons before the rest, and an end to each.
   `orders_donow_on` False: every flag a rule asks for is set and stays, as before.
@@ -38,7 +40,11 @@ CONFIG = {
     "orders_vital_on": True,        # an order the fort lives by is never held longer than ...
     "orders_vital_days": 7,         # ... this by a refusal or by "done, nothing changed" (order_effect)
     "orders_donow_on": True,        # the bridge's one ledger of "do now" jobs, with its ceiling
+    "orders_first_place_on": True,  # a "do now" job of a workshop also stands first in its shop's list (lua/ai-shop-first.lua)
+    "orders_first_rivals_on": False,   # ...and, untaken for half a day, other shops' jobs for the same hands are suspended as
+                                    # long: only the bench (shop_front) can say whether that is needed
 }
+PLACE = {"place": "orders_first_place_on", "rivals": "orders_first_rivals_on"}      # the report's word -> the setting
 MARK_DAYS = 14                      # a hurried job counts against the most for so long
 LUXURY = ("crafts", "ring", "bracelet", "earring", "amulet", "statue")
 NEVER = {"encrust_goods", "cut_gems", "ballista_parts", "catapult_parts", "ballista_arrows", "ballista_arrowheads"}
@@ -72,6 +78,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
     now, c = abs_tick(s), {k: cfg.get(k, v) for k, v in CONFIG.items()}
     from planner_bolts import BOLT_RECIPES, bolts_low      # (0.109.1) the crossbows nearly empty: not five days, not last
     low = bolts_low(s, m, cfg)
+    from planner_gear_now import bare_kinds                # (0.109.3) soldiers without a weapon: likewise
+    arms, arms_at = bare_kinds(s, cfg), set()
     rows = [o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and _int(o.get("id")) is not None]
     book = _book(m)
     for k in set(book) - {str(o["id"]) for o in rows}:
@@ -84,6 +92,9 @@ def first_rule(s, ctx, proposals, notes) -> None:
             if since is None or since < MARK_DAYS * TICKS_PER_DAY:
                 if o.get("recipe") in BOLT_RECIPES:
                     bolts += 1
+                elif o.get("recipe") in arms:
+                    arms_at.add(j.get("at_id"))
+                    continue
                 else:
                     marked += 1
                 benches.add(j.get("at_id"))
@@ -98,6 +109,8 @@ def first_rule(s, ctx, proposals, notes) -> None:
         wait = c["orders_first_days"]
         if low and o.get("recipe") in BOLT_RECIPES:
             r, wait = 1, cfg.get("bolts_low_first_days", 1)
+        elif o.get("recipe") in arms:
+            r, wait = 1, cfg.get("gear_bare_first_days", 1)
         if r is None or days < wait:
             continue
         if b.get("left") == o.get("amount_left") and since is not None and (
@@ -111,9 +124,16 @@ def first_rule(s, ctx, proposals, notes) -> None:
         at = _d(o.get("jobs")).get("at_id")
         # (0.109.1) one bolt order at a time, and its place is still free for drink, meals and the dead's coffins
         bolt = o.get("recipe") in BOLT_RECIPES
+        if o.get("recipe") in arms:                 # (0.109.3) beside the two others, and beside another job of its forge
+            if at not in arms_at:
+                arms_at.add(at)
+                take.append((o, -d))
+            continue
         if marked + (bolts if r else 0) >= c["orders_first_max"] or bolt and bolts:
             continue
-        if at is not None and at in benches:
+        # an axe is asked for again and again: it keeps its forge from the rest (r 2), never from the well's chain,
+        # the waiting dead's coffin or the last bolts
+        if at is not None and (at in benches or r == 2 and at in arms_at):
             continue
         benches.add(at)
         if bolt:
@@ -127,16 +147,20 @@ def first_rule(s, ctx, proposals, notes) -> None:
         proposals.append(Proposal(RULE, {"type": "orders_first", "orders": [o["id"] for o, _ in take],
                                          "left": [o.get("amount_left") for o, _ in take], **({"food": food} if food else {})},
                                   "; ".join(f"the {str(o['recipe']).replace('_', ' ')} job has waited {d} days at its bench "
-                                            "with nobody at it" for o, d in take)
+                                            "with nobody at it" + (" while soldiers have no weapon" if o["recipe"] in arms else "")
+                                            for o, d in take)
                                   + ": it goes before other work", 3))
 
 
 def ledger_rule(s, ctx, proposals, notes) -> None:
     """The bridge's ledger of "do now" jobs follows the switch."""
     have, want = _d(s.get("do_now")).get("mode"), ctx.cfg.get("orders_donow_on") is not False
-    if isinstance(have, bool) and have != want:
-        proposals.append(Proposal("donow_mode", {"type": "donow_mode", "on": want},
-                                  "the bridge's count of jobs done before others follows the setting orders_donow_on", 5))
+    d = _d(s.get("do_now"))
+    also = {k: bool(ctx.cfg.get(key, CONFIG[key])) for k, key in PLACE.items() if isinstance(d.get(k), bool)}
+    if isinstance(have, bool) and (have != want or any(d[k] != v for k, v in also.items())):
+        proposals.append(Proposal("donow_mode", {"type": "donow_mode", "on": want, **also},
+                                  "the bridge's count of jobs done before others follows the settings orders_donow_on, "
+                                  + " and ".join(PLACE.values()), 5))
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:

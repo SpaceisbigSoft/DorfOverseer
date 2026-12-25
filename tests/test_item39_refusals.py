@@ -430,6 +430,57 @@ def _():
     assert len(ps) == 1
 
 
+def _three(level, cap=3, **kw):
+    return {"projects": {"open": [{"id": i, "kind": "storage", "phase": "dig"} for i in range(2)] + [dict(level, id=9)],
+                         "max_open": cap, "need_slots_free": 0}, "_errors": {}, **kw}
+
+
+def _end(t="finish_project", pri=4, i=9):
+    return Proposal("end", {"type": t, "project_id": i}, "x", pri)
+
+
+@test("(0.109.2) cap: a level that held no slot (parked, in the needs' pool, lent) frees none, past three lent it does; the "
+      "cycle's own starts take nothing here")
+def _():
+    def run(level, *props, cap=3):
+        ps = list(props)
+        cap_full_pass(_three(level, cap), ps, [])
+        return [p.rule for p in ps]
+    temple, dig = _start("homes_temple", "temple"), {"kind": "tavern", "phase": "dig"}
+    fresh, old = ({"kind": "tavern", "phase": "furnish", "furnish": {"days": d}} for d in (3, 30))
+    assert run(dig, _end("cancel_project"), temple) == ["end", "homes_temple"]
+    assert run(fresh, _end(), temple) == ["end", "homes_temple"]
+    assert run(old, _end(), temple) == ["end"]                            # (24 Dec: homes_temple, 19 refusals in A)
+    assert run(dict(old, parked=True), _end(), temple) == ["end"]
+    assert run(dict(dig, need="well"), _end("cancel_project"), temple) == ["end"]
+    assert run(old, _end("park_project"), temple) == ["end"]
+    assert run(dig, _start("build", "jail"), temple, cap=4) == ["build", "homes_temple"]      # (select()'s to say)
+    from planner_slots import freed_by
+    four = {"projects": {"open": [dict(old, id=i) for i in range(5)]}}
+    assert [freed_by(four, [(i, "finish_project") for i in range(n)]) for n in range(6)] == [0, 1, 2, 2, 2, 2]
+
+
+@test("(0.109.2) select(): the last slot goes to one start a cycle, survival first; a start held by its cooldown takes none, "
+      "so a needed temple behind it is never kept waiting")
+def _():
+    from planner import Memory, select
+    from planner_core import PLANNER_CONFIG, abs_tick
+    s = _three({"kind": "tavern", "phase": "dig"}, 4, date={"year": 250, "tick": 200000, "season": "summer", "month": "Galena", "day": 1},
+               dwarves={"total": 60, "adults": 50}, civ_alert=False)
+    names = lambda props, m=None: [p.rule for p in select(props, s, m or Memory(), PLANNER_CONFIG)[0]]  # noqa: E731
+    jail, temple = Proposal("build", {"type": "start_project", "kind": "jail"}, "x", 4), _start("homes_temple", "temple")
+    assert names([jail, temple]) == ["homes_temple"]                      # priority 5, but survival goes before the ladder
+    allowed, held = select([jail, temple], s, Memory(), PLANNER_CONFIG)
+    assert any("the last building slot goes to another level" in h for h in held), held
+    m = Memory()
+    m.last_fired["homes_temple"] = abs_tick(s)
+    assert names([jail, temple], m) == ["build"]                          # the temple waits for its cooldown: no slot kept for it
+    s["projects"]["max_open"] = 3
+    assert names([_end("cancel_project"), jail]) == ["end", "build"]      # the level is given up before the start
+    assert names([_end("cancel_project", 6), jail]) == ["end"]            # after it: the start waits a cycle
+    assert names([_end("cancel_project"), temple]) == ["end"]             # survival is asked first: its place isn't free yet
+
+
 @test("item39 cap: plan() runs the pass after the small needs are marked")
 def _():
     t = (ROOT / "brain" / "planner.py").read_text(encoding="utf-8")

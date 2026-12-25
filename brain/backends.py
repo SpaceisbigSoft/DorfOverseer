@@ -72,6 +72,12 @@ class RateLimited(RuntimeError):
         self.overage = overage
 
 
+class PaidSignIn(RuntimeError):
+    """(0.109.2) Claude Code on this PC would bill an API key (a Console sign-in, a key helper): the
+    subscription backend asks nothing that way. The player spends no extra money."""
+    paid_key = True
+
+
 def is_rate_limit(e: BaseException) -> bool:
     """A refusal for a rate or usage limit, from either backend (never raises)."""
     try:
@@ -262,8 +268,10 @@ class SubscriptionBackend:
                 "the Claude Agent SDK isn't installed (pip install claude-agent-sdk)") from e
         # An API key in the environment would take priority over the subscription
         # sign-in. Remove it from THIS program's environment so the plan is used.
-        os.environ.pop("ANTHROPIC_API_KEY", None)
-        os.environ.pop("ANTHROPIC_AUTH_TOKEN", None)
+        # (0.109.2) So would a cloud's billing or a gateway: ruler_call.paid_name.
+        from ruler_call import paid_name
+        for key in [k for k in os.environ if paid_name(k)]:
+            os.environ.pop(key, None)
         SANDBOX.mkdir(parents=True, exist_ok=True)
         self.model = cfg.get("strategist_model", "haiku")
         self.model_events = cfg.get("strategist_model_events", "sonnet")
@@ -304,17 +312,25 @@ class SubscriptionBackend:
             strict_mcp_config=True,       # and no MCP servers
             model=model,
         )
+        await _signed_in(options)         # (before the prompt: the first message below comes when it is already on its way)
         result, limited = None, None
-        async for msg in query(prompt=message, options=options):
-            if isinstance(msg, ResultMessage):
-                result = msg
-            elif _overage_event(msg):
-                # (r4 merge) pay-as-you-go "extra usage" would be (or is being) used: the player
-                # spends no extra money, so the call is dropped at once and the AI stays off
-                raise RateLimited("the subscription would use pay-as-you-go extra usage: call dropped, "
-                                  "the AI stays off (the player spends no extra money)", overage=True)
-            elif _rate_limit_event(msg):
-                limited = msg       # (r4 k2, B8) the SDK's RateLimitEvent: the plan's limit is reached
+        said = query(prompt=message, options=options)
+        try:
+            async for msg in said:
+                if isinstance(msg, ResultMessage):
+                    result = msg
+                elif _paid_key(msg):
+                    raise PaidSignIn("Claude Code on this PC is signed in with a paid API key, not with the subscription: "
+                                     "call dropped. Run `claude`, type /login and choose the claude.ai account")
+                elif _overage_event(msg):
+                    # (r4 merge) pay-as-you-go "extra usage" would be (or is being) used: the player
+                    # spends no extra money, so the call is dropped at once and the AI stays off
+                    raise RateLimited("the subscription would use pay-as-you-go extra usage: call dropped, "
+                                      "the AI stays off (the player spends no extra money)", overage=True)
+                elif _rate_limit_event(msg):
+                    limited = msg       # (r4 k2, B8) the SDK's RateLimitEvent: the plan's limit is reached
+        finally:
+            await said.aclose()           # the program is ended now, not when Python gets to it
         if result is None:
             if limited is not None:
                 raise RateLimited("the subscription's usage limit is reached (rate-limit event)")
@@ -331,6 +347,52 @@ class SubscriptionBackend:
                      output_tokens=u.get("output_tokens", 0) or 0,
                      cache_write_tokens=u.get("cache_creation_input_tokens", 0) or 0,
                      cache_read_tokens=u.get("cache_read_input_tokens", 0) or 0)
+
+
+async def _signed_in(options) -> None:
+    """(0.109.2) Who would pay, asked of Claude Code before anything is sent to the model (its answer to the first
+    handshake; no tokens). Seen with the real program and a made-up service: its first message comes with the prompt
+    already on its way, so a call dropped there was already billed. Only a claude.ai plan's sign-in goes on; an answer
+    that names none, or that has another form than today's, stops the call."""
+    try:
+        from claude_agent_sdk import ClaudeSDKClient
+    except ImportError as e:
+        raise BackendUnavailable("the Claude Agent SDK is too old to say who pays (pip install -U claude-agent-sdk)") from e
+    async with ClaudeSDKClient(options) as c:
+        info = await c.get_server_info()
+    why = _who_pays(info.get("account") if isinstance(info, dict) else None)
+    if why == "not signed in":
+        raise RuntimeError("not logged in to claude.ai: run `claude` and type /login")
+    if why:
+        raise PaidSignIn(f"Claude Code on this PC would not use the subscription ({why}): nothing was asked. "
+                         "Run `claude`, type /login and choose the claude.ai account")
+
+
+def _who_pays(account) -> str:
+    """"" for a claude.ai plan; else why not, in words that name no key."""
+    if not isinstance(account, dict) or not account:
+        return "it doesn't say who pays"
+    provider, plan, token = (account.get(k) for k in ("apiProvider", "subscriptionType", "tokenSource"))
+    if provider not in (None, "", "firstParty"):
+        return f"another service: {str(provider)[:20]}"
+    if account.get("apiKeySource") not in (None, "", "none", "oauth"):
+        return "a paid API key"
+    if token not in (None, "", "none"):
+        return "" if token == "claude.ai" or str(token).startswith("CLAUDE_CODE_OAUTH_TOKEN") else "a paid key or gateway"
+    if isinstance(plan, str) and plan.strip():
+        return "an API account" if "api" in plan.casefold() else ""
+    return "not signed in" if token == "none" else "it doesn't say who pays"
+
+
+def _paid_key(msg) -> bool:
+    """(0.109.2) The session's first message says where its API key came from: "none" with the claude.ai
+    sign-in; "/login managed key" (a Console sign-in, stored outside the environment), "apiKeyHelper" or a
+    key's name are paid use. Older versions don't say."""
+    if type(msg).__name__ != "SystemMessage" or getattr(msg, "subtype", None) != "init":
+        return False
+    data = getattr(msg, "data", None)
+    source = data.get("apiKeySource") if isinstance(data, dict) else None
+    return source not in (None, "", "none", "oauth")
 
 
 def _info_get(info, k):
@@ -352,7 +414,7 @@ def _overage_event(msg) -> bool:
     kind = _info_get(info, "rate_limit_type") or raw.get("rateLimitType")
     status = _info_get(info, "status") or raw.get("status")
     over = _info_get(info, "overage_status") or raw.get("overageStatus")
-    if kind == "overage" or raw.get("isUsingOverage") is True:
+    if kind == "overage" or raw.get("isUsingOverage") is True or raw.get("overageInUse") is True:
         return True
     return status == "rejected" and over in ("allowed", "allowed_warning")
 

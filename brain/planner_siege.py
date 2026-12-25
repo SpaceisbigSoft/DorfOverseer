@@ -245,9 +245,11 @@ def _engine_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> No
                                           f"Fortification or Engineering at {lean}: no free 5x5 of floor in the fort for "
                                           "a siege workshop: a room on a workshops level for it", 6))
     if not has_shop and ents and held is None:
-        proposals.append(Proposal("siege_shop", {"type": "place_siege_shop", "entrance_id": ents[0]["id"]},
+        from planner_siege_spot import shop_entrance      # (0.109.2) by the engines' gate, not the lowest stair
+        by = shop_entrance(ents)
+        proposals.append(Proposal("siege_shop", {"type": "place_siege_shop", "entrance_id": by["id"]},
                                   f"Fortification or Engineering at {lean}: a siege workshop for ballista parts and "
-                                  f"arrows, by the gate at x{ents[0].get('x')} y{ents[0].get('y')} if there's room, "
+                                  f"arrows, by the gate at x{by.get('x')} y{by.get('y')} if there's room, "
                                   "else on free floor elsewhere in the fort (r2h7: a 5x5 room will do)", 6))
     ai = int(sg.get("ai_engines") or 0)
     if ai < want:

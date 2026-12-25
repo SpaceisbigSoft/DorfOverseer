@@ -539,6 +539,11 @@ end
 -- HUNGER_LAST: a last resort. With none, the old levels (THIRST_OUT,
 -- HUNGER_OUT) stay.
 LARDER_PREFIX = 'AI cell larder '
+-- (0.109.2) Two tiles: a pile each, one for drink and one for meals (MEALS_PREFIX;
+-- the cell's record `meals` = {pile, pile_name}). In one pile of two tiles two drink
+-- barrels took both and no meal had a tile. false: one pile for both, as before.
+MEALS_PREFIX = 'AI cell larder meals '
+LARDER_SPLIT_ON = true
 THIRST_LAST, HUNGER_LAST = 45000, 70000
 RESTOCK_TICKS = 2 * DAY        -- the doors open this long at most for the haulers
 RESTOCK_GAP = 3 * DAY          -- and not again sooner than this after
@@ -692,6 +697,17 @@ local function larder_on(x) return x == true or x == 1 end
 -- (item 5) a switch written in the type it reads: DF's food lists read as
 -- 0/1, and a boolean written to a number errors (in a pcall: B's pile said
 -- pile_all_food, 24 Nov 16:46)
+-- (0.109.2) what a pile of the cell takes: drink, meals
+local function larder_takes(sp)
+    local okn, name = pcall(function() return tostring(sp.name or '') end)
+    if not okn then return true, true end
+    if name:sub(1, #MEALS_PREFIX) == MEALS_PREFIX then return false, true end
+    if name:sub(1, #LARDER_PREFIX) == LARDER_PREFIX and larder_by_name(MEALS_PREFIX .. name:sub(#LARDER_PREFIX + 1)) then
+        return true, false
+    end
+    return true, true
+end
+
 local function larder_put(t, k, want)
     if type(t[k]) == 'number' then t[k] = want and 1 or 0 else t[k] = want end
 end
@@ -719,14 +735,15 @@ function larder_reads_right(sp, quick)
             local okv, v = pcall(function() return fl[k] end)
             if okv and type(v) == 'boolean' and v ~= (k == 'food') then return false end
         end
-        if fl.food ~= true or not larder_on(f.prepared_meals) then return false end
+        local drink, meals = larder_takes(sp)
+        if fl.food ~= true or larder_on(f.prepared_meals) ~= meals then return false end
         local drinks = 0
         for _, k in ipairs(larder_fields(f, LARDER_VECTORS)) do
             local okv, v = pcall(function() return f[k] end)
             v = okv and v
             local n = larder_len(v)
             if n then
-                local want = LARDER_DRINK[k] == true
+                local want = drink and LARDER_DRINK[k] == true
                 if quick then
                     if n > 0 and (larder_on(v[0]) ~= want or larder_on(v[n - 1]) ~= want) then return false end
                 else
@@ -736,11 +753,11 @@ function larder_reads_right(sp, quick)
                 end
                 if want then drinks = drinks + n end
             elseif (type(v) == 'boolean' or (k == 'prepared_meals' and type(v) == 'number'))
-                    and larder_on(v) ~= (k == 'prepared_meals') then
+                    and larder_on(v) ~= (meals and k == 'prepared_meals') then
                 return false
             end
         end
-        if drinks == 0 then return false end      -- lists not filled yet: no drink to take
+        if drink and drinks == 0 then return false end      -- lists not filled yet: no drink to take
         local okb, bins = pcall(function() return sp.storage.max_bins end)
         if okb and type(bins) == 'number' and bins ~= 0 then return false end
         return true
@@ -750,6 +767,7 @@ end
 
 -- the settings written; true when the pile reads right after
 function larder_settings(sp)
+    local drink, meals = larder_takes(sp)
     pcall(function()
         local f = sp.settings.food
         for _, k in ipairs(larder_fields(f, LARDER_VECTORS)) do
@@ -757,14 +775,14 @@ function larder_settings(sp)
                 local v = f[k]
                 local n = larder_len(v)
                 if n then
-                    local want = LARDER_DRINK[k] == true
+                    local want = drink and LARDER_DRINK[k] == true
                     for i = 0, n - 1 do pcall(larder_put, v, i, want) end
                 elseif type(v) == 'boolean' then
-                    f[k] = (k == 'prepared_meals')
+                    f[k] = (meals and k == 'prepared_meals')
                 end
             end)
         end
-        pcall(larder_put, f, 'prepared_meals', true)
+        pcall(larder_put, f, 'prepared_meals', meals)
     end)
     pcall(function()
         local fl = sp.settings.flags
@@ -795,12 +813,13 @@ local function larder_at(x, y, zz)
     return best
 end
 
--- (item 5) barrels: its tiles - 1 (at least 1): a tile holds one item or
--- container, so 2 drink barrels could fill a 2-tile pile and leave the meals
--- no tile. On creation and each cycle (B's were made with 2).
+-- (item 5) barrels: a tile holds one item or container. (0.109.2) None: the
+-- setting is the number of EMPTY barrels the pile sends for (df-structures:
+-- max_barrels, original name barrel_seek_num), and one of those took the only
+-- tile of a 1-tile pile, or the meals' of two. Drink comes in its own barrel
+-- whatever it says. On creation and each cycle (B's were made with 2).
 function larder_barrels(sp)
-    local tiles = (sp.x2 - sp.x1 + 1) * (sp.y2 - sp.y1 + 1)
-    local want = math.max(1, tiles - 1)
+    local want = 0
     if sp.storage.max_barrels ~= want then sp.storage.max_barrels = want end
     return want
 end
@@ -816,16 +835,31 @@ function larder_make(uid, c, z, dry)
     if not r then return nil, 'no free floor in the cell for a pile' end
     if dry then return nil, 'dry run' end
     c.pile_tries = (tonumber(c.pile_tries) or 0) + 1
-    local okq, good = pcall(function()
-        return (larder_builder().qf_try('place', {{x = 0, y = 0, text = ('f(%dx%d)'):format(r.w, r.h)}}, r.z, r.x, r.y, false))
-    end)
-    if not okq or not good then return nil, 'the game would not place a pile in the cell' end
-    local b = larder_at(r.x, r.y, r.z)
-    if not b then return nil, 'the new pile was not found' end
-    pcall(function() b.name = LARDER_PREFIX .. uid end)
-    pcall(larder_barrels, b)
-    pcall(function() b.storage.max_bins = 0 end)
+    -- one pile laid and named: it, or nil and why
+    local function lay(x, y, w, h, name)
+        local okq, good = pcall(function()
+            return (larder_builder().qf_try('place', {{x = 0, y = 0, text = ('f(%dx%d)'):format(w, h)}}, r.z, x, y, false))
+        end)
+        if not okq or not good then return nil, 'the game would not place a pile in the cell' end
+        local b = larder_at(x, y, r.z)
+        if not b then return nil, 'the new pile was not found' end
+        pcall(function() b.name = name end)
+        pcall(larder_barrels, b)
+        pcall(function() b.storage.max_bins = 0 end)
+        return b
+    end
+    local split = LARDER_SPLIT_ON and r.w * r.h > 1
+    local b, why = lay(r.x, r.y, split and 1 or r.w, split and 1 or r.h, LARDER_PREFIX .. uid)
+    if not b then return nil, why end
     c.pile, c.pile_tries = b.id, nil
+    -- (the drink's pile alone lost and made again: the meals' own still stands)
+    if split and not (type(c.meals) == 'table' and larder_pile(c.meals)) then
+        local m = lay(r.x + r.w - 1, r.y + r.h - 1, 1, 1, MEALS_PREFIX .. uid)
+        if m then
+            c.meals = {pile = m.id, pile_name = MEALS_PREFIX .. uid}
+            pcall(larder_settings, m)
+        end
+    end
     c.pile_all_food = (not larder_settings(b)) or nil   -- the write didn't take: said in the report
     pcall(function()
         c.pile_tried = c.pile_all_food and now_tick() or nil
@@ -872,6 +906,7 @@ function larder_stock(c, memo)
     if not sp then return nil, nil end
     if memo and memo[sp.id] then return memo[sp.id][1], memo[sp.id][2] end
     local drink, food, seen = 0, 0, 0
+    local meals = type(c.meals) == 'table' and larder_pile(c.meals) or nil      -- (0.109.2) the meals' own pile
     local function look(it)
         local okf, f = pcall(function() return it.flags.forbid end)
         if okf and f then return end
@@ -881,14 +916,16 @@ function larder_stock(c, memo)
         n = (okn and tonumber(n)) or 1
         if t == 'DRINK' then drink = drink + n elseif t == 'FOOD' then food = food + n end
     end
-    pcall(function()
-        for _, it in ipairs(dfhack.buildings.getStockpileContents(sp)) do
-            seen = seen + 1
-            if seen > LARDER_SCAN then break end
-            look(it)
-            pcall(function() for _, ci in ipairs(dfhack.items.getContainedItems(it)) do look(ci) end end)
-        end
-    end)
+    for _, p in ipairs({sp, meals}) do
+        pcall(function()
+            for _, it in ipairs(dfhack.buildings.getStockpileContents(p)) do
+                seen = seen + 1
+                if seen > LARDER_SCAN then break end
+                look(it)
+                pcall(function() for _, ci in ipairs(dfhack.items.getContainedItems(it)) do look(ci) end end)
+            end
+        end)
+    end
     if memo then memo[sp.id] = {drink, food} end
     return drink, food
 end
@@ -1009,6 +1046,7 @@ local function larder_check(uid, c, z, t, dry, memo, u)
     if not dry then c.pile_error = (not sp) and why or nil end
     pcall(larder_keep_right, c, sp, dry)       -- (0.105.98) drink and meals only, each cycle
     if sp and not dry then pcall(larder_barrels, sp); pcall(larder_meal_track, c, t, memo) end   -- (item 5)
+    if sp and not dry then pcall(larder_meals_right, c); pcall(larder_feed, c, t, memo) end      -- (0.109.2) in ai-killers-cell
     if not sp or not c.locked or c.out then return nil end
     if not larder_low(c, memo) then return nil end
     -- (0.105.97, merge) never opened while the killer rages (B's killings were tantrums)
@@ -1094,7 +1132,7 @@ PART_LOCALS = {U = U, assign = assign, burrow_named = burrow_named, changed = ch
 PARTS = {'cell'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
-PART_VERSIONS = {['ai-killers'] = '0.109.1'}   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = {['ai-killers'] = '0.109.3'}   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local function part_path(name)
     local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')

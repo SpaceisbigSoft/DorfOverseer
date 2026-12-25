@@ -706,6 +706,8 @@ def _():
     props, _ = run(s)
     assert types(props) == [("lure_archer", "archer_post")] and props[0].action == {
         "type": "archer_post", "entrance_id": 3, "squads": [9]}, [p.action for p in props]
+    s["siege"]["entrances"].insert(0, {"id": 1, "x": 18, "y": 5, "z": 0, "posts": 1})      # (0.109.2) the nearest one
+    assert [p.action["entrance_id"] for p in run(s)[0]] == [3]
 
 
 @test("the lure's rule runs in plan() (an older bridge without the section: nothing)")

@@ -76,6 +76,16 @@ def _army_gear_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
     else:
         no_entry = int(sh.get("no_entry") or 0)          # (an older bridge: the fort's count)
     shields = bool(spare_shields > 0 and no_entry > 0 and metal_melee)
+    # (0.109.3) "fillable" counts every empty place one free weapon fits: how many the hand-out
+    # would really fill is its own dry run's number (weapon_gaps_fillable)
+    empty = why.get("fillable", 0)
+    from planner_gear_state import on
+    exact = g.get("weapon_gaps_fillable")
+    if empty and on(cfg, "gear_one_handout_on") and isinstance(exact, int) and not isinstance(exact, bool):
+        why["fillable"] = min(empty, max(0, exact))
+        if empty > why["fillable"]:
+            notes.append(f"{empty - why['fillable']} soldier(s) without a weapon and no free one left for them "
+                         "(those kept for the woodcutters or lying far out don't count): armed as new ones are made")
     fix = sum(why.get(k, 0) for k in FIXABLE)
     if fix or shields:
         bits = [f"{why[k]} {k}" for k in FIXABLE if why.get(k)]
@@ -84,6 +94,8 @@ def _army_gear_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) ->
         proposals.append(Proposal("gear_fix", {"type": "fix_gear_gaps", "shields": shields},
                                   f"{int(g.get('weapon_gaps') or 0)} soldier place(s) without a weapon ("
                                   + "; ".join(bits) + "): mend the uniforms and hand the gear out", 3))
+        # nothing to mend but the hand-out: not beside assign_weapons' own (planner_work_clash.one_handout)
+        proposals[-1].only_handout = not shields and fix == why.get("fillable", 0)
     # an entry naming a weapon the fort has none of at all: make it
     wanted = {k: int(v) for k, v in _d(g.get("weapon_gaps_wanted")).items() if isinstance(v, int) and v > 0}
     bars = _d(g.get("bars"))
@@ -285,7 +297,8 @@ def _bolts_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
         if (isinstance(a, dict) and isinstance(a.get("units"), int) and isinstance(free, int)
                 and not isinstance(free, bool)):
             short = int(a.get("wanted") or 0) - a["units"]
-            if short > 0 and free > 0:
+            # (0.109.2) a bolt or two "free" lie in a quiver or at a bench: 40 asks on 24 Dec, "no free bolts in a stockpile"
+            if short > 0 and free >= min(short, int(cfg.get("bolts_handout_min") or 0)) and free > 0:
                 proposals.append(Proposal("bolts", {"type": "assign_bolts", "limit": min(20, max(1, -(-short // 25)))},
                                           f"{q.get('name') or 'a crossbow squad'} has {a['units']} of the "
                                           f"{a.get('wanted')} bolts it asks for and {free} lie free: hand them out "

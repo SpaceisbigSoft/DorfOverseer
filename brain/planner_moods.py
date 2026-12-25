@@ -764,6 +764,9 @@ def herd_sig(s: dict) -> list:
         if isinstance(k, dict):
             out.append([str(k.get("name")), k.get("f"), k.get("m"), k.get("kids"), k.get("protected"),
                         k.get("caged"), k.get("n")])
+    spare = _d(s.get("herd")).get("butcher_spare")
+    if isinstance(spare, bool):
+        out.append(["butcher_spare", spare])         # (0.109.3) a way opened to the butcher: asked again
     return sorted(out, key=str)
 
 
@@ -887,7 +890,13 @@ def spare_tame_kinds(s: dict) -> int | None:
     adult, no pet, war or hunting animal, no breeder) may take from, at most,
     by the herd report's kinds: the adults out of a cage (f + m) less the
     protected (pets, trained, named, breeders) beyond the kind's young. None
-    from a bridge without the herd's kinds (the bridge then decides)."""
+    from a bridge without the herd's kinds (the bridge then decides).
+    (0.109.3) 0 where the bridge's own dry run finds none (`butcher_spare`
+    false): the counts can't see the cats the AI keeps nor who can walk to
+    the butcher (A, B, C, 24 Dec: 43 refusals in 9 h, each time the herd had
+    changed by a head)."""
+    if _d(s.get("herd")).get("butcher_spare") is False:
+        return 0
     kinds = _d(s.get("herd")).get("kinds")
     if not isinstance(kinds, list):
         return None

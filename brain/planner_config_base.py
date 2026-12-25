@@ -133,6 +133,7 @@ PART = {
     "hospital_items_per_dwarf": 0.025,   # splints, crutches: 1 per 40 citizens
     "min_hospital_items": 2,
     "min_buckets": 3,
+    "buckets_spare": 2,                # (0.109.2) made on top when they run short (0: exactly the shortage)
     # The dead, moods, leisure (game systems audit, step 3)
     "min_free_tombs": 2,
     "free_tombs_per_dwarf": 0.02,

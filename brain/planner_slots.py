@@ -262,8 +262,8 @@ def need_of(s: dict, cfg: dict, p: Proposal, memory=None) -> str | None:
         return None                 # the bridge reads a mood's shop as that need itself (R1 g6's `mood`)
     if p.rule in ("mood", "mood_reserve", "mood_help"):
         return "mood"
-    if p.rule == "paper_shop":
-        return "paper"
+    if p.rule in ("paper_shop", "kiln"):    # (0.109.2) the kiln too, for the library's paper and the hospital's plaster:
+        return "paper"                      # C asked for one from 254 to 257, 10 of 12 refused for want of a slot
     added = set(_l(a.get("added_shops")))
     shops = [x for x in _l(a.get("shops")) if x not in added]
     citizens = max(1, int(_d(s.get("dwarves")).get("total") or 0))
@@ -302,44 +302,97 @@ WERE_EXTRA = 2                      # (0.106 weres) the bridge's slot test gives
 FREEING_TYPES = ("finish_project", "cancel_project", "park_project")
 
 
+FURNISH_LEND_DAYS, FURNISH_LEND_MAX = 14, 3       # lua/ai-builder.lua's: a level furnished longer lends its slot already
+
+
+def freed_by(s: dict, ends: list) -> int:
+    """(0.109.2) How many building slots these ends [(project id, action type)] free. The bridge raised its
+    cap for a level parked, in the needs' pool or lent (FURNISH_LEND_MAX of those), and it falls again with
+    them: only a level that held a slot, or one lent past that number, leaves one."""
+    ids, n, ended, lent = {i for i, _t in ends}, 0, 0, 0
+    for p in _open(s):
+        if p.get("phase") not in ("dig", "furnish") or p.get("parked") is True or p.get("need") in BRIDGE_NEED_KINDS:
+            continue
+        days = _d(p.get("furnish")).get("days")
+        if p["phase"] == "furnish" and isinstance(days, (int, float)) and days >= FURNISH_LEND_DAYS:
+            lent += 1
+            ended += p.get("id") in ids
+        else:
+            n += p.get("id") in ids
+    return n + ended - (min(FURNISH_LEND_MAX, lent) - min(FURNISH_LEND_MAX, lent - ended))
+
+
+def _ends(proposals: list) -> list:
+    return [(_d(p.action).get("project_id"), _d(p.action)["type"]) for p in proposals
+            if _d(p.action).get("type") in FREEING_TYPES]
+
+
+def _room(s: dict, a: dict, cfg: dict) -> int | None:
+    """The number of open levels at which the bridge refuses this start; None: never for its slots."""
+    from planner_moon import weres_on
+    cap = _d(s.get("projects")).get("max_open")
+    if a.get("type") != "start_project" or a.get("crossbows") is True or a.get("ruler") is True:
+        return None                     # (0.109) the ruler's own place is judged in select (ruler_place)
+    if a.get("need") in BRIDGE_NEED_KINDS or (a.get("mood") is True and a.get("kind") == "workshops"):
+        if need_slots_free(s) > 0:
+            return None
+    extra = BRIDGE_URGENT_EXTRA if a.get("urgent") is True else (1 if a.get("kind") == "farms" else 0)
+    if a.get("kind") == "were_cells" and weres_on(cfg):
+        # (0.106 weres) a place of its own on top of the urgent ones (one were level at
+        # a time: were_cells_rule starts none while one is open). F, 5 Dec: 5 open of 2
+        extra += WERE_EXTRA
+    return cap + extra
+
+
+def _counted(s: dict) -> int | None:
+    pr = _d(s.get("projects"))
+    cap = pr.get("max_open")
+    if not isinstance(cap, int) or isinstance(cap, bool) or "error" in pr or "projects" in _d(s.get("_errors")):
+        return None
+    return sum(1 for p in _open(s) if p.get("phase") in ("dig", "furnish"))
+
+
 def cap_full_pass(s: dict, proposals: list, notes: list, cfg: dict | None = None) -> None:
     """(0.105.119 item39) A new level the bridge's cap would refuse ("already N
     unfinished building projects": D's reserve_storage 18 and bottleneck 11 in
     3.5 h, A's and D's homes_dig, cups_home, food_store, cloth) is not asked:
     the report's own count (the open dig and furnish levels) against its own
     cap (max_open, slot_cap's), as the bridge tests it (an urgent level 2 past
-    it, a farm level 1, a small need in its own pool while that has room). Not
-    while a level is finished, cancelled or parked this cycle (a slot frees),
-    nor a crossbows Bowyer's level (its own rule), nor from an older report."""
+    it, a farm level 1, a small need in its own pool while that has room), less
+    the slots that levels ended this cycle really free (freed_by; 0.109.2: it
+    stood aside for any end). What the cycle's own starts take is known only
+    once they are let through: place_taken, in select(). Never held: a
+    crossbows Bowyer's level (its own rule), nor from an older report."""
     from planner_core import PLANNER_CONFIG
-    from planner_moon import weres_on
-    cfg_on = weres_on(cfg if cfg is not None else PLANNER_CONFIG)
-    pr = _d(s.get("projects"))
-    cap = pr.get("max_open")
-    if not isinstance(cap, int) or isinstance(cap, bool) or "error" in pr or "projects" in _d(s.get("_errors")):
+    cfg_all = cfg if cfg is not None else PLANNER_CONFIG
+    n_all = _counted(s)
+    if n_all is None:
         return
-    if any(_d(p.action).get("type") in FREEING_TYPES for p in proposals):
-        return
-    n_open = sum(1 for p in _open(s) if p.get("phase") in ("dig", "furnish"))
-    held = []
+    try:
+        from features import f_decor
+    except Exception:  # noqa: BLE001  (a feature file missing or broken never stops the slots' own rule)
+        f_decor = None
+    n_open, held = n_all - freed_by(s, _ends(proposals)), []
     for p in list(proposals):
-        a = _d(p.action)
-        if a.get("type") != "start_project" or a.get("crossbows") is True:
-            continue
-        if a.get("ruler") is True:
-            continue                    # (0.109) its own place, judged in select (ruler_place)
-        kind = a.get("kind")
-        need = a.get("need") in BRIDGE_NEED_KINDS or (a.get("mood") is True and kind == "workshops")
-        if need and need_slots_free(s) > 0:
-            continue
-        extra = BRIDGE_URGENT_EXTRA if a.get("urgent") is True else (1 if kind == "farms" else 0)
-        if kind == "were_cells" and cfg_on:
-            # (0.106 weres) a place of its own on top of the urgent ones (one were level at
-            # a time: were_cells_rule starts none while one is open). F, 5 Dec: 5 open of 2
-            extra += WERE_EXTRA
-        if n_open >= cap + extra:
-            proposals.remove(p)
-            held.append(f"{p.rule} ({kind})")
+        room = _room(s, _d(p.action), cfg_all)
+        if room is not None and n_open >= room:
+            # (0.109.2) a workshop or two need no level: free floor in a workshop hall (C and F never had a kiln)
+            if f_decor is not None and f_decor.instead(s, cfg_all, p):
+                continue
+            proposals[:] = [q for q in proposals if q is not p]
+            held.append(f"{p.rule} ({_d(p.action).get('kind')})")
     if held:
-        notes.append(f"{n_open} unfinished building projects fill the {cap} slots: "
+        notes.append(f"{n_all} unfinished building projects fill the {s['projects']['max_open']} slots: "
                      + ", ".join(held[:6]) + " wait for one to finish")
+
+
+def place_taken(s: dict, allowed: list, p, cfg: dict) -> bool:
+    """(0.109.2) select(): the steps already let through this cycle leave this start no slot (24 Dec: 28
+    refusals behind another start, 54 before the end that was to free the slot). Only what was let through
+    counts: a start held by its cooldown or an old refusal takes no place, however often it is proposed."""
+    n, room = _counted(s), _room(s, _d(p.action), cfg)
+    if n is None or room is None:
+        return False
+    took = sum(1 for q in allowed if _room(s, _d(q.action), cfg) is not None
+               or _d(q.action).get("type") == "build_blueprint")
+    return n + took - freed_by(s, _ends(allowed)) >= room

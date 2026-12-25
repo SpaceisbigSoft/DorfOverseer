@@ -80,7 +80,7 @@ def _():
             if any(p.rule == "ruler" for p in allowed):
                 went.add(kind)
         for r in some:
-            lease = G.lease_for(r[1], kind)
+            lease = G.lease_for(r[1], kind, cfg={"ruler_stores_on": True})
             if lease is None:
                 continue
             offered.add(kind)

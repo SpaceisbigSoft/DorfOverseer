@@ -10,7 +10,7 @@
 -- helpers are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders-jobs is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders-jobs'] = '0.109.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders-jobs'] = '0.109.3'   -- bumped with BRIDGE_VERSION
 
 -- True if DF's own screens might be holding this order right now. Deleting an
 -- order that a screen points at would crash DF, so we refuse in that case.
@@ -65,10 +65,12 @@ function act_unsuspend_orders(a)
     local ids = ai_orders().ids
     local want = whole_number(a.order_id)
     local n, kinds = 0, {}
+    local okr, resting = pcall(function() return reqscript('ai-feat-donow').resting() end)
+    resting = okr and type(resting) == 'table' and resting or {}
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
-        if j and j.flags.suspend then
+        if j and j.flags.suspend and not resting[tostring(j.id)] then
             local ok, oid = pcall(function() return j.order_id end)
             if ok and oid and oid ~= -1 and ids[tostring(oid)] and (not want or want == oid) then
                 if not a.dry_run then j.flags.suspend = false end

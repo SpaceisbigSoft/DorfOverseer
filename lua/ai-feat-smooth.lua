@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.3'
 -- ai-feat-smooth (0.109.1, brain/features/f_smooth.py): the open smoothing and engraving jobs kept to
 -- what the fort's hands can do, and no floor marked where something is still to be built.
 --
@@ -8,10 +8,12 @@ PART_VERSION = '0.109.1'
 -- (Marks that lie under a waiting building already: ai-feat-marks.)
 --
 --   section smoothing    {mode, open, later, ready}: jobs open; tiles set aside; those of them where
---                        nothing waits to be built, to be marked again
+--                        nothing waits to be built, to be marked again; good: open and set aside in
+--                        rooms people use (0.109.2, by ai-feat-decor's worth)
 --   action smooth_tidy   {cap, all, dry_run}: past `cap` the oldest jobs are set aside (MOST a call);
 --                        under half of it, those set aside are marked again, up to it. all: every one
---                        marked again, and keep_off off (the switch is off).
+--                        marked again, and keep_off off (the switch is off). (0.109.2) The rooms worth
+--                        least go first and those worth most come back first; worth = false: by age alone.
 --   keep_off(cells, z, x, y)   ai-builder's cells to smooth or engrave without those under what is not
 --                        yet built: these are set aside, marked once it stands
 -- Set aside is on record in the save, never lost. One being worked on, one done first ("do now")
@@ -111,12 +113,26 @@ end
 
 function is_on() return U.site_get(OFF_KEY, {}).off ~= true end
 
+-- (0.109.2) {'x,y,z' = {x, y, z, k}}: what is set aside is waiting, not done (ai-builder-projects-polish)
+function later_tiles() return unpack_tiles(U.site_get(KEY, {})) end
+
+-- how much a tile's room is worth, 1 the most; unread: all alike
+local function worth()
+    local ok, f, good = pcall(function() local D = reqscript('ai-feat-decor'); return D.ranker(), D.GOOD end)
+    if ok and f then return f, good end
+    return function() return 0 end
+end
+
 function section()
-    local sites = GAME.sites()
-    local out = {mode = is_on(), open = #GAME.jobs(), later = 0, ready = 0}
-    for k in pairs(unpack_tiles(U.site_get(KEY, {}))) do
+    local sites, jobs = GAME.sites(), GAME.jobs()
+    local rank, good = worth()
+    local out = {mode = is_on(), open = #jobs, later = 0, ready = 0, good = good and 0 or nil}
+    local function count(t) if good and rank(t.x, t.y, t.z) <= good then out.good = out.good + 1 end end
+    for _, j in ipairs(jobs) do count(j) end
+    for k, t in pairs(later_tiles()) do
         out.later = out.later + 1
         if not sites[k] then out.ready = out.ready + 1 end
+        count(t)
     end
     return out
 end
@@ -147,11 +163,13 @@ function smooth_tidy(a)
     local jobs, later = GAME.jobs(), unpack_tiles(U.site_get(KEY, {}))
     local out = {ok = true, open = #jobs, over = 0, back = 0, dry_run = a.dry_run or nil}
     local drop, put = {}, {}
+    local rank = a.worth ~= false and worth() or function() return 0 end
     if not a.all then
         local rest = {}
         for _, j in ipairs(jobs) do if not j.busy then table.insert(rest, j) end end
         -- the newest stay: a noble's room, an archers' wall, the level just furnished
-        table.sort(rest, function(x, y) return x.id < y.id end)
+        for _, j in ipairs(rest) do j.r = rank(j.x, j.y, j.z) end
+        table.sort(rest, function(x, y) if x.r ~= y.r then return x.r > y.r end return x.id < y.id end)
         for i = 1, math.min(MOST, #rest, math.max(0, #jobs - cap)) do drop[i] = rest[i] end
         out.over = #drop
     end
@@ -159,7 +177,9 @@ function smooth_tidy(a)
     if room > 0 then
         local sites, ready = GAME.sites(), {}
         for k, t in pairs(later) do if not sites[k] then table.insert(ready, t) end end
+        for _, t in ipairs(ready) do t.r = rank(t.x, t.y, t.z) end
         table.sort(ready, function(p, q)                -- (level by level: a room done, not a tile here and there)
+            if p.r ~= q.r then return p.r < q.r end
             if p.z ~= q.z then return p.z > q.z end
             if p.y ~= q.y then return p.y < q.y end
             return p.x < q.x

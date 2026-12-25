@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.3'
 -- ai-feat-donow (0.109): the one place that sets DF's "do now" on a job (job.flags.do_now, DO_ME_NOW).
 --
 -- The flag is one bit, no rank: DF gives such a job out before those without it, and DFHack's
@@ -19,7 +19,9 @@ PART_VERSION = '0.109.1'
 -- priority (prioritize_dig, d1..d7) is not this flag: it orders the miners' tiles among themselves.
 --
 --   section do_now       {on, waiting, cap, cap_rest, workers, classes = {class = {on, waiting}}, others, off}
---   action donow_mode    {on}: the config's orders_donow_on. Off: as before, every flag asked for is set
+--   action donow_mode    {on, place, rivals}: the config's orders_donow_on (off: as before, every flag asked for is set),
+--                        orders_first_place_on (a marked shop job also stands first in its shop's list: ai-shop-first)
+--                        and orders_first_rivals_on (other shops' jobs for the same hands suspended for half a day)
 -- `ensure` settles it every DOG_FRAMES (ai-bridge-features), so no bridge call is needed for an end.
 
 KEY = 'ai-overseer/do-now'
@@ -36,6 +38,7 @@ CLASSES = {                       -- rank: 1 first; days: the lease from the las
     posts   = {rank = 6, days = 14},     -- (0.109.1) the archers' fortifications: one tile among thousands to be smoothed
     orders  = {rank = 7, days = 14},     -- a needed order's job that stood at its bench
     library = {rank = 8, days = 14, spare = true},     -- (0.109.1) only places nobody else wants; none while the ledger is off: paper and books carried to the library (ai-paper library_first)
+    stores  = {rank = 8, days = 14, spare = true},     -- (0.109.2) likewise: what a hospital, tavern, temple or display was promised (ai-carry)
 }
 VITAL = 4                         -- ranks up to this one may take the whole ceiling
 VITAL_MAX, REST_MAX = 20, 10
@@ -94,7 +97,7 @@ local function load_state()
     return d
 end
 
-local function empty(d) return next(d.jobs) == nil end
+local function empty(d) return next(d.jobs) == nil and next(d.rivals or {}) == nil end
 
 local function rank(e) return (CLASSES[e.c] or CLASSES.orders).rank end
 
@@ -109,6 +112,7 @@ local function ceilings(d, t)
     return part(2, VITAL_MAX), part(4, REST_MAX)
 end
 
+MOVED = MOVED or 0                -- jobs moved to the front of their shop's list, since the script was loaded
 OFF = OFF or {}                   -- why -> how many flags came off, since the script was loaded
 OTHERS = OTHERS or nil            -- flags in the fort that are not ours, at the last look
 
@@ -172,12 +176,31 @@ local function settle_state(d, t, extra)
             end
         end
     end
+    -- a shop's job is taken from the front of its list only: ai-shop-first (orders_first_place_on)
+    local marked, hold, free = {}, {}, {}
+    for _, w in ipairs(rows) do
+        w.j = by[w.id]
+        if w.e.on then table.insert(marked, w) end
+    end
+    local oks, SF = pcall(reqscript, 'ai-shop-first')
+    SF = oks and SF.front and SF or nil
+    if SF then
+        local okr, h, f = pcall(SF.rivals, d, t, by, marked, d.place ~= false and d.rivals_on == true)
+        if okr then hold, free = h, f end
+    end
     if U.site_put(KEY, d) == false then return false end      -- (no record, no change: tried again at the next look)
+    for _, j in ipairs(hold) do j.flags.suspend = true end
+    for _, j in ipairs(free) do j.flags.suspend = false end
     for id, why in pairs(take_off) do
         by[id].flags.do_now = false
         OFF[why] = (OFF[why] or 0) + 1
     end
     for id in pairs(put_on) do by[id].flags.do_now = true end
+    if SF and d.place ~= false then
+        local jobs = {}
+        for _, w in ipairs(marked) do table.insert(jobs, w.j) end
+        MOVED = MOVED + SF.front(jobs)
+    end
     OTHERS = 0
     for id, j in pairs(by) do
         if j.flags and j.flags.do_now and not (d.jobs[id] and d.jobs[id].on) then OTHERS = OTHERS + 1 end
@@ -251,15 +274,23 @@ function held()
     return out
 end
 
+-- {job id = true}: suspended here for a while so that another shop's job is taken: not anybody's to resume
+function resting()
+    local out = {}
+    for id in pairs(load_state().rivals or {}) do out[id] = true end
+    return out
+end
+
 function report()
     local d = load_state()
-    local out = {mode = not d.off, on = 0, waiting = 0, classes = {}, off = next(OFF) and OFF or nil}
+    local out = {mode = not d.off, place = d.place ~= false, rivals = d.rivals_on == true, moved = MOVED, on = 0, waiting = 0, classes = {}, off = next(OFF) and OFF or nil}
     for _, e in pairs(d.jobs) do
         local c = out.classes[e.c] or {on = 0, waiting = 0}
         out.classes[e.c] = c
         local k = e.on and 'on' or 'waiting'
         c[k], out[k] = c[k] + 1, out[k] + 1
     end
+    for _ in pairs(d.rivals or {}) do out.resting = (out.resting or 0) + 1 end
     if not empty(d) then
         out.workers, out.others = d.workers, OTHERS
         out.cap, out.cap_rest = ceilings(d, GAME.tick())
@@ -271,10 +302,15 @@ end
 function mode(a)
     if type(a.on) ~= 'boolean' then return reject('donow_mode needs on: true or false') end
     local d = load_state()
-    if (not d.off) == a.on then return reject('the bridge is set so already') end
+    local place, rivals = d.place ~= false, d.rivals_on == true
+    if type(a.place) == 'boolean' then place = a.place end
+    if type(a.rivals) == 'boolean' then rivals = a.rivals end
+    if (not d.off) == a.on and place == (d.place ~= false) and rivals == (d.rivals_on == true) then
+        return reject('the bridge is set so already')
+    end
     if a.dry_run then return {ok = true, dry_run = true, on = a.on} end
-    for _, e in pairs(d.jobs) do e.till = 0 end
-    d.off = not a.on or nil
+    if (not d.off) ~= a.on then for _, e in pairs(d.jobs) do e.till = 0 end end
+    d.off, d.place, d.rivals_on = not a.on or nil, place, rivals or nil
     if not settle_state(d, GAME.tick()) then return {ok = false, error = 'the jobs could not be read, or the setting not saved'} end
     return {ok = true, on = a.on}
 end

@@ -52,7 +52,7 @@ def work(listing, only, out, cfg):
                 for p in props:
                     if p.rule == "ruler":
                         acts["pushed"] += 1
-                acts["went"] += sum(p.rule == "ruler" for p in allowed)
+                acts["went"] += sum(p.rule == "ruler" or bool(getattr(p, "own_slot", False)) for p in allowed)
                 for h in held:
                     if h.startswith("ruler:"):
                         acts[h[:70]] += 1

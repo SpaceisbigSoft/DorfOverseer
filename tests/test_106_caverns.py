@@ -572,6 +572,32 @@ def _():
     assert "tunnel" in gate(L, w, d, st).error
 
 
+@test("(lupa, 0.109.2) the last tile's mark gone after each marking (B: 39 times in half a year): three tries, then the way "
+      "shut and asked again only weeks later, with what the tile shows")
+def _():
+    L, w = e_world()
+    d = way_rec(L, w)
+    st = T(L, {"state": "breach", "bridge": {"built": True}, "bridge_linked": True, "bridge_up": False})
+    for n in (None, 1, 2):
+        d.breach_marks, d.opened_tick = n, w.now
+        assert "dig mark" not in str(gate(L, w, d, st).error), n
+    d.breach_marks = 3
+    w.set(20, 21, 137, "FLOOR", True, T(L, {"liquid": "water"}))
+    w.beyond = 1
+    assert "took its dig mark away 3 times (water beside it)" in gate(L, w, d, st).error and not st.bridge_up   # a dwarf in it
+    w.beyond = 0
+    r = gate(L, w, d, st, True)
+    assert r.waiting and not st.bridge_up                                   # dry: nothing pulled
+    assert gate(L, w, d, st).waiting and st.bridge_up is True               # left shut
+    pulls = L.globals().PULLS
+    assert gate(L, w, d, st).waiting and L.globals().PULLS == 0 and pulls == 1
+    w.now = w.now + 28 * 1200
+    assert "dig mark" not in str((gate(L, w, d, st) or T(L, {})).error)     # once more
+    d.breach_marks, d.opened_tick = 4, w.now
+    w.now = w.now + 28 * 1200
+    assert "4 times" in gate(L, w, d, st).error                             # twice as long now
+
+
 @test("(lupa) a stair far outside the citizens' box, a door or a locked hatch at open cavern, a hall's open edge, a "
       "well's shaft with no working gate: each an open way; a survey cut, or no citizen read: not closed")
 def _():

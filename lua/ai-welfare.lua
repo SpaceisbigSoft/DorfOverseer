@@ -46,7 +46,8 @@ local U = reqscript('ai-util')
 WELFARE_KEY = 'ai-overseer/welfare'
 SCAN_MAX = 4000            -- dead units looked at, at most, in one scan
 WANTED_MAX = 20            -- the dead named in the scan's list
-CORNER_MAX = 40            -- corner coffins kept in the save, at most
+CORNER_MAX = 40            -- corner coffins without a body, at most (the brain's CORNER_CAP)
+CORNER_KEPT_MAX = 200      -- corner coffins kept in the save, at most
 -- the AI's levels by how fit their spare floor is for a coffin; levels the
 -- dwarves live, eat, pray or heal in are never used
 CORNER_KINDS = {tombs = 1, storage = 2, workshops = 3, hall = 4, stairwell = 4, landmark = 5, industry = 5}
@@ -401,14 +402,44 @@ function corner_spots(n)
     return picked
 end
 
+-- (0.109.2) A kept spot as it is now: 'gone' (a day or more after its placing
+-- no coffin stands or is planned there: taken down), 'full' (a body in it) or
+-- 'open' (waiting, free, or not to be read: kept).
+local function corner_now(sp)
+    local ok, is = pcall(function()
+        local b = dfhack.buildings.findAtTile(xyz2pos(sp.x, sp.y, sp.z))
+        if not b or b:getType() ~= df.building_type.Coffin then
+            local at = tonumber(sp.at)
+            return at and U.abs_tick() - at >= 1200 and 'gone' or 'open'
+        end
+        for _, ci in ipairs(b.contained_items) do
+            if ci.use_mode == 0 then
+                local t = df.item_type[ci.item:getType()]
+                if t == 'CORPSE' or t == 'CORPSEPIECE' or t == 'REMAINS' then return 'full' end
+            end
+        end
+        return 'open'
+    end)
+    return ok and is or 'open'
+end
+
 -- (0.105.47) coffins planned with a tomb each where the dead can lie now
 function place_corner_coffins(n, dry_run)
     n = math.max(1, math.min(10, math.tointeger(n) or 5))
     local d = state()
-    if #d.corner >= CORNER_MAX then
-        return {ok = false, rejected = true, error = ('%d coffins already stand on the AI\'s levels outside a tomb level'):format(#d.corner)}
+    -- (0.109.2) the cap is for coffins without a body: with the filled and the
+    -- gone counted too, the 40th shut this way of burying off for good
+    local kept, open = {}, 0
+    for _, sp in ipairs(d.corner) do
+        local is = corner_now(sp)
+        if is ~= 'gone' then table.insert(kept, sp) end
+        if is == 'open' then open = open + 1 end
     end
-    n = math.min(n, CORNER_MAX - #d.corner)
+    d.corner = kept
+    if open >= CORNER_MAX or #kept >= CORNER_KEPT_MAX then
+        return {ok = false, rejected = true, error = ('%d coffins already stand on the AI\'s levels outside a tomb level'):format(#kept)}
+    end
+    n = math.min(n, CORNER_MAX - open, CORNER_KEPT_MAX - #kept)
     local B = reqscript('ai-builder')
     local spots = corner_spots(n)
     if #spots == 0 then
@@ -768,7 +799,10 @@ end
 
 function report()
     local d = state()
-    local out = {corner = {placed = #d.corner, built = 0, free = 0}, coffin_items = 0}
+    local out = {corner = {placed = 0, built = 0, free = 0}, coffin_items = 0}
+    for _, sp in ipairs(d.corner) do      -- (0.109.2) not those taken down since
+        if corner_now(sp) ~= 'gone' then out.corner.placed = out.corner.placed + 1 end
+    end
     -- the corner coffins: built (a Coffin building at the spot), free (none in it)
     pcall(function()
         for _, sp in ipairs(d.corner) do

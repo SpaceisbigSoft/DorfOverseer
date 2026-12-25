@@ -9,7 +9,7 @@
 -- command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-report-world is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.109.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-report-world'] = '0.109.3'   -- bumped with BRIDGE_VERSION
 
 local utils = require('utils')
 local inc, TICKS_PER_DAY = REPORT_PART_LOCALS.inc, REPORT_PART_LOCALS.TICKS_PER_DAY
@@ -998,6 +998,8 @@ function death_details(ev, id)
         pcall(function()
             if k.pos.x >= 0 then ev.killer_x, ev.killer_y, ev.killer_z = k.pos.x, k.pos.y, k.pos.z end
         end)
+    elseif inc.criminal ~= -1 then
+        ev.killer_id = inc.criminal      -- (0.109.2) its unit is gone: the number still tells whose sighting it was
     end
 end
 

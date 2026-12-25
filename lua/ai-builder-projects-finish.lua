@@ -8,7 +8,7 @@
 -- The top-level locals the ai-builder-projects files share come through
 -- PROJECTS_PART_LOCALS (the same functions).
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-projects-finish'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 
@@ -134,11 +134,12 @@ end
 function renew_dig_jobs(p, level)
     local anchor, at = anchor_of(p), {}
     if p.dig_done ~= 'open' then
+        local keys = stair_keys(p)              -- (0.109.2) a stair cell stays a stair
         for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
             for y in pairs(col) do
                 -- (0.109 review) rock still: on a tile dug out a job is another's (a wall, furniture)
                 local t = tile_info(anchor.x + x, anchor.y + y, p.z)
-                if t and t.shape == 'WALL' then at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = 'd' end
+                if t and t.shape == 'WALL' then at[(anchor.x + x) .. ',' .. (anchor.y + y) .. ',' .. p.z] = keys[x .. ',' .. y] or 'd' end
             end
         end
     end
@@ -259,12 +260,12 @@ function prioritize_project(id, pri, dry_run, lower)
         local okr, gone = pcall(renew_jobs, p.dig_pri)
         return {ok = true, already = true, priority = p.dig_pri, tiles = 0, renewed = okr and gone or 0}
     end
-    local anchor, cells = anchor_of(p), {}
+    local anchor, cells, keys = anchor_of(p), {}, stair_keys(p)
     for x, col in pairs(layouts.tiles_from_dig(cells_of(p, 'dig'))) do
         for y in pairs(col) do
             local t = tile_info(anchor.x + x, anchor.y + y, p.z)
             if t and t.shape == 'WALL' and (not lower or t.designated and not t.marked) then
-                table.insert(cells, {x = x, y = y, text = 'd' .. pri})
+                table.insert(cells, {x = x, y = y, text = (keys[x .. ',' .. y] or 'd') .. pri})
             end
         end
     end
@@ -736,26 +737,6 @@ function finish_project(id, decor_only, stalled, give_up, drop, leave_planned)
     return {ok = true, project_id = id, phase = p.phase, burial = burial, dropped = dropped,
             dropped_kinds = dropped and dropped_kinds or nil,
             left_planned = kept}   -- (r2h7)
-end
-
--- Smoothing finished -> engrave the halls (Quickfort only engraves smooth
--- stone, so anything not smoothed is skipped).
-function engrave_project(id)
-    local data = load_projects()
-    local p = find(data, id)
-    if not p or p.phase ~= 'decorate' then
-        return {ok = false, rejected = true, error = 'not a project waiting to be engraved'}
-    end
-    local d = decor_progress(p)
-    if d.smooth_waiting > 0 and not d.timed_out then
-        return {ok = false, rejected = true, error = ('%d tiles still being smoothed'):format(d.smooth_waiting)}
-    end
-    local cells = cells_of(p, 'engrave')
-    pcall(function() cells = reqscript('ai-feat-smooth').keep_off(cells, p.z, anchor_of(p).x, anchor_of(p).y) end)   -- (0.109.1)
-    local ok, s = pcall(quickfort_apply, 'dig', cells, p.z, anchor_of(p).x, anchor_of(p).y)
-    p.phase = 'done'
-    save_projects(data)
-    return {ok = true, project_id = id, engraved = ok and stat(s, 'dig_designated') or 0}
 end
 
 -- (r8) handed on to the ai-builder-projects files after this one (ai-builder-projects-founding)

@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import scenario_firsts
 import scenario_orders
+import scenario_siegerun
 from scenario_defs import DAY, SCENARIOS, YEAR
 
 TICKS_PER_S = 100            # DF's usual cap
@@ -48,7 +49,7 @@ class FakeSlot:
                            "mood": {"place": False}, "grow": {"stock_read": False}, "berserk": {"mad": False},
                            "caravan": {"comes": None}, "two": {"second": False}, "ruler_off": {"mode": "live"}, "ruler_scripted": {"result": None},
                            "ruler_hang": {"hangs": 0}, "ruler_live": {"tokens": 0},
-                           "beast_bait": {"room": None}, "beast_ambush": {"room": None}}.get(
+                           "beast_bait": {"room": None}, "beast_ambush": {"room": None}, "siege": {}}.get(
                 name, {"turn": False} if self.kind == "were" else {"place": False}))
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
             self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
@@ -115,6 +116,8 @@ class FakeSlot:
 
     def journal(self) -> list:
         """The AI's own journal: the deal a caravan's rule asks for."""
+        if self.kind == "siege":                 # (0.109.2)
+            return scenario_siegerun.fake(self.play, self.stage_at, self.abs())[1] if self.stage_at else []
         if self.kind != "caravan" or not self.past("deal"):
             return []
         return [{"kind": "decision", "rule": "trade", "action": {"type": "trade_deal"}, "result": {"ok": True, "traded": True}}]
@@ -178,7 +181,7 @@ class FakeSlot:
         self.stage_at = self.abs()
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
-        if op in ("thirst", "caravan", "goods"):
+        if op in ("thirst", "caravan", "goods", "siege"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
         citizen = op in ("were_attach", "strand", "mood", "berserk")
@@ -256,6 +259,7 @@ class FakeSlot:
                 "ambush": {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building",
                            "stage": "slab", "inside": [], "killed": [{"id": i, "cause": "CAVEIN"} for i in self.staged] if fell else [],
                            "fired": {"beast": self.staged[0], "result": "killed", "fell_ticks": 5, "pulls": 1} if fell else None},
+                "siege": scenario_siegerun.fake(self.play, self.stage_at, t)[0] if self.kind == "siege" and self.stage_at else None,
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 

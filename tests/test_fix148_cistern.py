@@ -219,15 +219,16 @@ def _():
 
 @test("W3b: a refill (or shut) with no lever linked is not asked, said why; linked or an older bridge: asked")
 def _():
+    relink = {"type": "cistern_step", "relink": True}          # (0.109.2) asked for now, no longer only noted
     p, n = crule(cstate(stage="done", gate="shut", depth=1, lever_linked=False, sealed_now=True))
-    assert p == [] and any("no lever is linked" in x and "can't refill it" in x for x in n), n
+    assert [x.action for x in p] == [relink] and any("no lever is linked" in x and "can't refill it" in x for x in n), n
     p, n = crule(cstate(stage="done", gate="open", depth=7, lever_linked=False, sealed_now=True))
-    assert p == [] and any("can't shut it" in x for x in n), n
+    assert [x.action for x in p] == [relink] and any("can't shut it" in x for x in n), n
     for extra in ({"lever_linked": True}, {}):
         p, _ = crule(cstate(stage="done", gate="shut", depth=1, sealed_now=True, **extra))
         assert [x.action.get("type") for x in p] == ["cistern_step"], (extra, p)
     p, n = crule(cstate(stage="done", gate="shut", depth=5, lever_linked=False))
-    assert p == [] and not any("no lever" in x for x in n), n          # nothing wanted: nothing said
+    assert [x.action for x in p] == [relink] and not any("no lever" in x for x in n), n
 
 
 # --- the bridge: the status's new fields and the step's answers (lupa) -------------------
@@ -348,10 +349,118 @@ if LuaRuntime is not None:
         d = B.cistern_data()
         d.lever_id = 5
         BW.persist["ai-overseer/cistern"] = d
+        assert B.cistern_status().lever_linked is False                 # (0.109.2) the saved id alone is no link
+        BL.execute("local g = ... ; LINKS[g] = {5}", gate.id)
         assert B.cistern_status().lever_linked is True
         BW.persist["ai-overseer/cistern/retired"] = T({1: T({"by_ai": True}), 2: T({"by_ai": True}),
                                                        3: T({"why": "first design"}), 4: T({"by_ai": True})})
         assert B.cistern_status().retired_by_ai == 3
+
+
+    def built_cistern(depth=1, closed=True, link=True):
+        """(0.109.2) A cistern at `done`: its floodgate standing, its lever built and linked (or neither)."""
+        plan = lake_cistern()
+        zi = plan.intake_z or plan.cistern.z
+        gate = BL.globals().MKB(plan.floodgate.x, plan.floodgate.y, zi, 1, T({"gate_flags": T({"closed": closed})}))
+        gate.built = True
+        BW.set(plan.well.x, plan.well.y, plan.cistern.z, T({"shape": "FLOOR", "liquid": True, "depth": depth}))
+        d = T({"stage": "done", "plan": plan, "gate_id": gate.id, "lever_id": 5})
+        BW.persist["ai-overseer/cistern"] = d
+        if link:
+            BL.execute("local g = ... ; LINKS[g] = {5}", gate.id)
+        return plan, gate
+
+    RELINKER = """local log = ...
+      local req = reqscript
+      reqscript = function(name)
+        local r = req(name)
+        if name == 'ai-gates' then
+          r.link_lever = function(l, g) log[#log + 1] = {l, g}; LINKS[g] = {l}; return {ok = true} end
+        end
+        return r
+      end"""
+
+    @test("bridge 0.109.2: a built cistern's toppled lever: seen by the link, placed again, linked, refilled; dry runs write nothing")
+    def _():
+        plan, gate = built_cistern(link=False)                 # the saved lever 5 is gone
+        st = B.cistern_status()
+        assert st.lever_linked is False and st.lever is None
+        assert B.cistern_step(False).no_lever                  # no pull on a lever that isn't there
+        r = B.cistern_relink(True)
+        assert r.ok and r.dry_run and not B.cistern_data().relink_at
+        r = B.cistern_relink(False)
+        assert r.ok and r.placed == "lever", dict(r)
+        lv = B.cistern_data().plan.lever
+        lever = BL.globals().MKB(lv.x, lv.y, plan.well.z, 2)
+        assert B.cistern_status().lever == "planned"
+        r = B.cistern_relink(False)
+        assert r.waiting and "being built" in r.error, dict(r)
+        lever.built = True
+        log = T([])
+        BL.execute(RELINKER, log)
+        r = B.cistern_relink(False)
+        assert r.ok and r.linking and r.relinks == 1 and B.cistern_data().lever_id == lever.id, dict(r)
+        assert (log[1][1], log[1][2]) == (lever.id, gate.id)
+        assert B.cistern_status().lever_linked is True
+        r = B.cistern_relink(False)
+        assert r.rejected and "linked already" in r.error
+        assert B.cistern_step(False).no_lever is None          # the refill's own checks again
+
+    @test("bridge 0.109.2: another lever that works this gate alone is taken over; one that works more is not")
+    def _():
+        plan, gate = built_cistern(link=False)
+        BL.execute("local g = ... ; LINKS[g] = {9}; LINKS[1] = {9}", gate.id)
+        r = B.cistern_relink(False)
+        assert not r.taken_over, dict(r)
+        plan, gate = built_cistern(link=False)
+        BL.execute("local g = ... ; LINKS[g] = {9}", gate.id)
+        r = B.cistern_relink(False)
+        assert r.ok and r.taken_over and B.cistern_data().lever_id == 9, dict(r)
+
+    @test("bridge 0.109.2: water over an open cistern is in every report (leak_now); the shut books the leak and "
+          "pulls at once; with no lever linked it says so and pulls nothing")
+    def _():
+        plan, gate = built_cistern(depth=4, closed=False)
+        assert B.cistern_status().leak_now is None
+        c = plan.cistern
+        BW.set(c.x1 - 1, c.y1, plan.well.z, T({"shape": "FLOOR", "liquid": True, "depth": 2}))
+        assert f"x{c.x1 - 1} y{c.y1}" in B.cistern_status().leak_now
+        BL.execute("local g = ... ; LINKS[g] = {}", gate.id)
+        r = B.cistern_shut(False)
+        assert r.rejected and r.no_lever and gate.gate_flags.closed is False and BL.eval("#PULLS") == 0, dict(r)
+        BL.execute("local g = ... ; LINKS[g] = {5}", gate.id)
+        r = B.cistern_shut(False)
+        assert r.ok and r.shut and gate.gate_flags.closed is True and BL.eval("#PULLS") == 1, dict(r)
+        assert B.cistern_data().leaks == 1 and r.leak == B.cistern_data().leak
+        assert B.cistern_status().leak_now is None                 # shut: the step's own guard has it
+
+    @test("bridge 0.109.2 review: a lever linked anew stands at 0 by an open floodgate: its first instant pull shuts it "
+          "(lever.lua sends the state, then turns the lever over)")
+    def _():
+        plan, gate = built_cistern(depth=4, closed=False)
+        c = plan.cistern
+        BW.set(c.x1 - 1, c.y1, plan.well.z, T({"shape": "FLOOR", "liquid": True, "depth": 2}))
+        lever = BL.execute("""
+          local gate = ...
+          local lever = {id = 5, state = 0, jobs = {}, linked_mechanisms = setmetatable({[0] = {}}, {__len = function() return 1 end})}
+          KEEP = {df.building, dfhack.run_command_silent, dfhack.items, df.general_ref_type}
+          df.building = {find = function(id) if id == 5 then return lever end return KEEP[1] and KEEP[1].find(id) end}
+          df.general_ref_type = df.general_ref_type or {BUILDING_HOLDER = 1}
+          df.building_type.Floodgate = 1
+          dfhack.items = setmetatable({getGeneralRef = function() return {getBuilding = function() return gate end} end}, {__index = KEEP[3]})
+          dfhack.run_command_silent = function()
+            gate.gate_flags.closed = lever.state == 1
+            lever.state = lever.state == 1 and 0 or 1
+            return '', CR_OK
+          end
+          return lever""", gate)
+        try:
+            r = B.cistern_shut(False)
+            assert r.ok and gate.gate_flags.closed is True and lever.state == 0, (dict(r), lever.state)
+        finally:
+            BL.execute("""local gate = ...
+              df.building, dfhack.run_command_silent, dfhack.items = KEEP[1], KEEP[2], KEEP[3]
+              df.general_ref_type = KEEP[4]""", gate)
 
 
 finish(None if LuaRuntime is not None else "the bridge's tests need the lupa package (pip install lupa)")

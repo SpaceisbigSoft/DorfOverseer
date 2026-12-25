@@ -13,7 +13,7 @@
 -- one level.
 
 if not PARTS then qerror('ai-builder-grandplan is a part of ai-builder; run ai-builder') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-grandplan'] = '0.109.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-grandplan'] = '0.109.3'   -- bumped with BRIDGE_VERSION
 
 GRAND_KEY = 'ai-overseer/grandplan'
 GRAND_SECONDS = 0.15          -- one call's share of the search

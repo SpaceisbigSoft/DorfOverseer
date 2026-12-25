@@ -10,7 +10,13 @@ free, after hauling and digging.
   `gear_now_days` days: the kind the soldiers on duty lack (weapons, then body armour, then
   shields), if the AI's order of it has a job waiting at the forge that nobody works: that
   job done first (lua/ai-feat-gear.lua gear_now, DF's "do now").
-- One kind at a time, or everything would be first. Nothing in peace."""
+- One kind at a time, or everything would be first. Nothing in peace.
+
+(0.109.3) In peace: bare_kinds, for f_orders. The night of 24 Dec, four forts: each had one forge, 20-25 jobs
+waiting at it, and in the months with soldiers unarmed it gave the army four pieces of armour to each
+weapon (F: 7 axes ordered on day 391, the last made about day 460; 8 of 36 bare, iron and fuel in store).
+Only a shop's first job is taken (ai-shop-first), and an order's days count anew with each piece made: every
+axe waited the five days of orders_first again."""
 
 from __future__ import annotations
 
@@ -19,16 +25,32 @@ from planner_core import Proposal, _traits, player_rules, reachable_threats
 from planner_gear_state import on
 from util import int_or_none as _int
 
-__all__ = ["CONFIG", "forge_first"]
+__all__ = ["CONFIG", "forge_first", "bare_kinds"]
 
 CONFIG = {
     "gear_now_on": True,        # the lacking weapons', armour's and shields' jobs first in a danger
     "gear_now_days": 3,         # ...and this long after it
     "gear_now_cooldown_ticks": 600,
+    "gear_bare_first_on": True,     # (0.109.3) in peace too: soldiers without a weapon and none free, its job soon first ...
+    "gear_bare_first_days": 1,      # ... after so long with nobody at it (any other order: orders_first_days)
 }
 
 WEAPONS = {"metal_battle_axe", "metal_spear", "metal_mace"}
 KINDS = (("weapons", WEAPONS), ("body armour", {"metal_mail_shirt", "metal_breastplate"}), ("shields", {"metal_shield"}))
+
+
+def bare_kinds(s: dict, cfg: dict) -> frozenset:
+    """The recipes of the weapons soldiers' places are empty of, with no free one to hand out (the
+    bridge's weapon_gaps, _ranged, _fillable). Empty: none lacks, off, or not read."""
+    g = _d(_d(s.get("military")).get("gear"))
+    gaps = _int(g.get("weapon_gaps")) or 0
+    if (not on(cfg, "gear_bare_first_on") or "error" in g or gaps - (_int(g.get("weapon_gaps_fillable")) or 0) <= 0
+            or not player_rules(s)["make_gear"]):
+        return frozenset()
+    from planner_core import GEAR_WEAPONS
+    from planner_gear_arms import CROSSBOWS
+    bows = _int(g.get("weapon_gaps_ranged")) or 0
+    return frozenset((GEAR_WEAPONS.values() if gaps > bows else ())) | frozenset(CROSSBOWS if bows > 0 else ())
 
 
 def _lacking(mil: dict) -> set:

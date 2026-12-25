@@ -494,6 +494,7 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 - **A real one (0.109.1).** DF makes him a FORMER_MEMBER of the fort at once: `rows[]` must hold him within two looks (state `seen`, then `hunted`), and no `squad_orders` at him refused with "none of those units is a threat". The bench's `berserk` writes the mood and ends his membership and offices by hand; `--args way=mood` lets a real mood run out (4 of 5 ended in another madness). `log`: `late` (half a day waited, they go as they are), `gave up` (row `gave`: shut in for good, the drafted home). `weapon`: what became of a drafted one's own axe or pick (hand, down, swapped, taken) and the job he had then; a `men` line with `pick` and later `bare` for one `sent` must not come again.
 - **Who goes.** state.json `insane_spared.berserk.rows[]`: `armed` counts weapons on the soldiers (in hand or strapped), `going` those sent, `his` his own weapon, `bare` true when empty hands go along. `log`: seen, alarm, `arm`, drafted, sent, dead, each with its tick.
 - **Together (0.109.1).** `state` `gathering` (with `shut` true: behind his locked door), `why` their strength against his; `log`: `gather` (the spot), `sent`, `back` (called back: weapons lost or too few), and `men` every 100 ticks: each soldier's id, weapon, place, `sent`, `own order`. From two `men` lines: does one marked `own order` stay while the squad's kill order stands (his own order wins), and do the drafted still have their axe or pick 100 ticks after `drafted`? Off: `safety_berserk_together_on`.
+- **People round him (0.109.2).** `berserk.log`: `at once` (they went without being together, and why), `turned back` (a civilian whose path led past him), `people` (who stands near him, every 100 ticks, ten times). `berserk.loose`: `ticks` loose, `among` with any of ours near, `civ` of those with civilians near (the rest: only the soldiers sent), `at` at somebody, `shut` behind his locked doors, alone (not in `ticks`), `went` the first order; the bench says it beside its verdict. Run 2 of 24 Dec 18:41 read "400 with people near": all soldiers. Its men went to the drink store and stood in the temple for some 170 ticks after `sent`, the order standing and the way open: a `men` line now has each one's job (`no way`: he can't walk to him) and the soldiers `not counted` (one asleep counts as unfit and is not woken). Which job keeps them? Not seen in a game yet: does one turned back stay where he is (the same id at the same place in the next `people` line), or set out again; do three who went `at once` reach him within some 130 ticks of each other (`men`)? `near_error` must be empty. Off: `safety_berserk_near_on`.
 - **Record**: whether soldiers with a weapon assigned fetch it (job PickupEquipment) after an `arm` line, and whether a drafted miner keeps his pick.
 - **The bench's JSON**: `hunt` (that log, in ticks after the staging), `deaths[].day` by DF's own time, `deaths_after` (dead between the verdict and the end).
 
@@ -505,3 +506,60 @@ The messenger, the missions' sending and the raids are on by default now (`send_
 ## 0.109.1: water for the unconscious patient
 - **State.** state.json `patient_water.list`: the unconscious in bed from thirst 25000 (`thirst`, `tried`, `n`, `error`). Journal rule `patient_water`: `units[].thirst_before` at 50000 or a little over; at the next report the dwarf is off the list or near 0.
 - **Record**: the reason in `skipped` whenever nobody was watered, any death of thirst with reason `injured`, and whether they wake later.
+
+## 0.109.2: visitors, great beasts, sieges
+
+- **Citizens-only places**: seen working 24 Dec (A, B, C, F: every tavern, temple and library shut to visitors and residents in all seasonal states from summer 251 on). Left: a fort that is not closed (Outsiders above -50) doing the same; the four were all War-holds at -80.
+- **A gate shut on a great beast's arrival**: built, never yet seen to shut one. Both titans of 24 Dec raised the alarm and armed the gates in the same look, but the gates stayed open, first for those outside, then for the squads going out (they killed both). The `arrival_watch` line now has `open_for`: civilians and soldiers waited for, and until when. Wanted: one with `gates` filled, with the squads staying in.
+- **`siege_odds`**: `settings.attacks` true and `blocked` no longer `attacks_off`.
+- **A breach**: the journal's `siege_breach` line while an invader is inside; it must never come for one standing outside or for a caged one.
+- **Scorecard, Outsiders**: "kinds of outsiders let stay, of 5" and "outsiders living here" in place of the two visitor lines.
+
+## 0.109.2: the outside audits' last items
+- **Save first** (only with "Save the game before each new level" on, off by default). The log: "saving the game before digging a new level; it starts once the save is on the disk", then the level some cycles later; "no new save on the disk 10 minutes after" must not come with a running game (if it does: where the save went). The journal's `start_project` comes after the save's world.sav time.
+- **Corner coffins.** `welfare.corner.placed` falls when a coffin is taken down; past 40, with bodies in some (`built` over `free`), `burial_corner` still places more.
+- **A killer gone from the map.** A death event with `killer_id` and no `killer`: the run digest names it a great beast when that number was sighted.
+
+## 0.109.2: goods promised to the hospital, taverns, temples and displays
+- **State.** state.json `carry`: `by` (what waits: `powder` 0 means the plaster is really inside), `show`, `held` (3 at most). `supplies.hospital.plaster` and `.soap` rise from 0 while `locations` reads full all along.
+- **Does "do now" move them?** After a season compare `came` of `tried` (marked) with `plain_came` of `plain` (not marked). The note "asking for them first moved none of 9" means the flag does nothing for these jobs: then the haulers' labour split is the next thing to try, not more flags.
+- **Displays.** Journal `artifact_display`: fewer "given up" lines with `state` in_job; `days` from assigned to shown.
+- **C's kiln.** The first `start_project` of rule `kiln` carries `need: paper` and is no longer refused "already N unfinished building projects".
+
+## 0.109.2: water, the siege workshop, the killers' cells
+- **A built cistern's lever.** `water.cistern_status.lever_linked` is read from the link itself at every stage past `linking`. False: journal `cistern` with `relink`, first `placed: lever`, then `linking`, then true again; `relinks` climbing means the link is lost each time. The first pull of a new lever may do nothing (its own state against the floodgate's): the next one, 3 days on, must.
+- **`leak_now`** (water over an open cistern) is followed by `cistern_shut` in the same cycle.
+- **Siege workshop.** `place_siege_shop` names the entrance with `posts` (the great gate), not entrance 1.
+- **Killer cells.** `killers.cells[]`: `drink` and `food` both over 0 within the 2 days the doors stand open (`stocking`); two piles, "AI cell larder N" and "AI cell larder meals N", each taking from another pile. `feed_error`: none of the AI's own piles holds any. **Record**: whether an empty barrel stays on the drink's tile and keeps the next one out, and "cancels Store Item" lines while the doors are locked.
+
+## 0.109.2: the halls finished
+- **State.** state.json `halls`: `list[]` (`kind`, `state`, `smooth` and `engraved` in percent, `value`, `days` since read), `finished`, `unread` (0 within a few reports). Old halls show `smooth` 100 with `engraved` near 0, or both low: their engraving was lost; `polish` takes them up again, suites and dining halls first.
+- **Engraving orders.** Journal `engrave_project`: `engraved` near the level's `engrave_total` (was 0 in 34 of 53); `step` `smooth` means dropped marks put back.
+- **Record**: whether `value` agrees with the room's own screen; whether `smoothing.good` stays under the cap while stores and corridors wait.
+- **A kiln without a slot.** Journal rule `kiln`, action `shop_in_hall`: `placed[]` with its tile; then a Kiln in `buildings.furnaces`. Look at the spot: in an empty room, no doorway or walkway shut. `halls.no_shop_room`: every workshop hall is full.
+
+## 0.109.2: the ruler's first live fort
+- **The answers.** `forts/<fort>/ruler-log.jsonl`: `answer` rows with `tokens` (planned: founding about 12,000, a council about 4,000) and `problems` (want few); any `no_answer` with its `why`. A real answer's cost has never been measured: only guessed from the length of the text.
+- **The opus founding.** The ruler asks opus with thinking off; that has never been tried on the subscription. (Seen with Claude Code 2.1.345 and sonnet against a made-up service: "off" still sends the light adaptive thinking, with room for 128,000 tokens; so an answer can cost more than was reserved. Compare `tokens` with the estimate.) If `why` is "the model was refused", the next try goes to the council's model.
+- **The work.** `ruler.json` `now.work` on the Fort Watch card: "told to begin N days ago, no site seen yet" for more than 14 days means its building place gives nothing.
+- **The pace.** The fort's own digs beside the ruler's (`projects.open[]` with and without `ruler`): not yet seen in a game.
+- **Record**: every promise with its result, whether the owner could tell from the card what was chosen, why, and what came of it.
+
+## 0.109.2: what the suggestion inbox found
+- **A landmark with a lower level** (chronicle hall, Deep Tombs). After a `dig_first` raise its stair tile is still marked as a stair; when the upper level is dug, `projects.open[]` shows the lower one with `dig.queued` above 0 within a week or two. B's Deep Tombs (levels 92/93) were already hurt: one `redig` line in the journal, then the same.
+- **Building slots.** "already N unfinished building projects" in the journal: 27 to 51 a fort on 24 Dec, now nearly none; the note "... wait for one to finish" instead.
+- **B's cavern way.** "the game took its dig mark away 3 times (...)": note what stands in the brackets, and look at the tile x111 y156 elevation 8. Nothing in the logs says what takes the mark.
+- **Trinkets** about once a week, not every third day, and "badly want something to own" not much higher than before.
+- **Buckets** ordered three at a time, and fewer orders.
+
+## 0.109.2: the ruler's menu measured again
+- **Second forge** (`craft:MetalsmithsForge`): offered with 50+ dwarves, one forge and an anvil in store. Look for a workshops level marked `ruler`, the forge standing within 90 days, and whether it gets work at all.
+- **Suits**: a lease promises at most 5 more than the soldiers; look whether it closes `met` inside 350 days.
+- **Hospital**: `supplies.hospital` (really inside) against `locations.list[].have` (promised). When soap reaches 5 and cloth and thread 2 in several forts, `ruler_stores_on` can go on again.
+- **Renewal**: `renewal.errors.furniture` must be gone; before, "Cannot be used as a module" in every report.
+
+## 0.109.3: weapons, records, the ruler's start
+- **Bare soldiers:** with places empty of a weapon and none free, `orders_first` names the weapon's job after a day ("while soldiers have no weapon"). The monthly rows' weapon gaps should fall within weeks. Armour comes a little later.
+- **`fight_record`** (journal, one line a fight): the odds judged, killed, left, lost. Compare fliers apart from walkers: a crossbow squad against giant birds was judged 1.2-1.7x and killed none.
+- **Fewer refusals:** `gear_fix` "nothing to fix", `mood_reserve` "no spare tame animal", `squad_fill` "0 added".
+- **The ruler** (only where on): `start_project` with `ruler: true` taken with ravens far off, and still refused with a danger near (`projects.ruler_danger` says why). Under the `build` stance a statue in the least worthy hall, 14 days apart.

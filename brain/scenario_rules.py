@@ -23,6 +23,8 @@ DAY = 1200
 MAD = ("Melancholy", "Raving", "Berserk")
 NEGLECT = ("HUNGER", "THIRST", "INFECTION")      # df.death_type
 
+from util import as_dict as _d
+
 SCENARIOS: dict[str, dict] = {
     "grow": {
         "about": "nothing staged for 120 days: nobody dead of hunger, thirst or neglect, no error, 2 drinks and 2 meals "
@@ -131,6 +133,11 @@ class Facts:
         rows = [r for r in _list(h.get("rows")) if isinstance(r, dict) and r.get("id") in tr.staged]
         if rows:
             self.hunt["row"] = rows[0]
+        if isinstance(h.get("loose"), dict) and h["loose"].get("id") in tr.staged:
+            self.hunt["loose"] = h["loose"]                 # (0.109.2) counted by the game's own look, 25 ticks apart
+            # sent and killed between two of these looks (3 to 80 ticks after, 24 Dec 18:42): the game's own count knows
+            if type(h["loose"].get("went")) is int:
+                self.told_order(tr, [h["loose"]["id"]], "a squad was sent at the insane, by the game's own log")
 
     def told_order(self, tr, ids, what: str) -> None:
         for i in ids:
@@ -155,7 +162,7 @@ class Facts:
             tr.step("caravan_left", t)
 
 
-ASKS_JOURNAL = ("caravan", "insane")
+ASKS_JOURNAL = ("caravan", "insane", "siege")
 
 
 def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
@@ -164,6 +171,9 @@ def from_journal(kind: str, rows: list[dict], staged: list) -> dict:
     out: dict = {}
     if kind not in ASKS_JOURNAL:
         return out
+    if kind == "siege":                 # (0.109.2)
+        from scenario_siegerun import from_journal as told
+        return told(rows)
     for r in rows:
         a, res = r.get("action"), r.get("result")
         if r.get("kind") != "decision" or not isinstance(a, dict) or not isinstance(res, dict) or res.get("ok") is not True:
@@ -283,6 +293,22 @@ def _caravan(tr, rule, final):
     if not isinstance(tr.last.get("cut_off"), (list, dict)):
         return "void", ["who is outside without a way in could not be read"]
     return "pass", [f"goods brought, {tr.deals} deal(s), nobody shut out; the caravan {end}"]
+
+
+def loose_words(more) -> str | None:
+    """(0.109.2) How long a berserk one was loose among people; None: not counted. Told beside any
+    verdict, no part of it."""
+    r = _d(more.hunt.get("loose"))
+    n = {k: r.get(k) for k in ("ticks", "among", "at")}
+    if not all(type(v) is int for v in n.values()):
+        return None
+    went, civ, shut = r.get("went"), r.get("civ"), r.get("shut")
+    near, held = f"{n['among']} with people near", ""
+    if type(civ) is int and type(shut) is int:      # (his hunters are no people in danger; shut in alone is not loose)
+        near = f"{civ} with civilians near, {max(0, n['among'] - civ)} with soldiers only"
+        held = f" and shut in alone for {shut}" if shut else ""
+    return (f"loose {n['ticks']} ticks{held}: {near}, {n['at']} at somebody; "
+            + (f"the first soldiers sent after {went}" if type(went) is int else "no soldier sent"))
 
 
 KINDS = {"grow": _grow, "stock": _stock, "insane": _insane, "caravan": _caravan}

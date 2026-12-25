@@ -26,7 +26,7 @@ RULES = (RULE, STEP)
 MODES = ("scripted", "frozen", "live")
 # what a lease, a stance's slot or a decree may ask for: work, never a gate, a squad or an alarm
 TYPES = frozenset({"start_project", "work_order", "give_room", "engrave_memorials", "place_slabs", "polish_room",
-                   "furnish_liked", "name_hall", "name_squad", "renewal_begin"})
+                   "furnish_liked", "name_hall", "name_squad", "renewal_begin", "place_in_zone"})
 # the steps of a project under way that go with it
 STEP_TYPES = frozenset({"furnish_project", "finish_project", "engrave_project", "cancel_project", "park_project",
                         "prioritize_dig", "unmark_project_dig", "free_dig_jobs"})
@@ -35,6 +35,7 @@ RULER_SLOT_CONFIG = {
     "ruler_mode": "off",             # off | scripted | frozen | live
     "ruler_place_on": True,          # one building place beside the fort's
     "ruler_slot_on": True,           # one action slot beside the cycle's
+    "ruler_same_danger_on": True,    # the lease waits while the game's side would refuse its start for danger
     "ruler_cooldown_ticks": 1200,    # between two of the ruler's own steps (select reads it by the rule's name)
 }
 RULER_DIG_RAISED = 4            # DF's ordinary digging priority: a ruler's dig left lying is raised this far, no further
@@ -59,6 +60,11 @@ def side(memory) -> dict:
     return b
 
 
+def _same_danger() -> bool:
+    from planner_config import PLANNER_CONFIG
+    return PLANNER_CONFIG.get("ruler_same_danger_on", True) is True
+
+
 def danger(state, memory=None) -> str:
     """Why the ruler rests now ("" in a calm fort). The same strict reading as the game's fast speed:
     a threat about, the alarm, a siege, the gates shut, or a section that could not be read."""
@@ -74,6 +80,11 @@ def danger(state, memory=None) -> str:
         from planner_recovery import in_recovery
         if in_recovery(memory):
             return "the fort is recovering from a collapse"
+        # (0.109.3) the game's side refuses a start by its own reading (lua ruler_danger): with only this
+        # side calm the lease stayed open, was refused 20 times and ended "missed", its row locked for 60 days
+        why = _d(_d(state).get("projects")).get("ruler_danger")
+        if why and _same_danger():
+            return f"the game's side: {why}"
         return ""
     except Exception as e:  # noqa: BLE001  (not judged is not calm)
         return f"the danger could not be judged ({type(e).__name__})"

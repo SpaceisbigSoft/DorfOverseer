@@ -16,25 +16,94 @@ DAY = 1200
 STOPS = {"danger_long": "danger stays too long", "food_low": "food runs low", "drink_low": "drink runs low",
          "clothes_low": "clothes run out", "haul_worse": "hauling falls behind", "site_lost": "the site is lost",
          "owner_off": "you switch it off"}
-RESULTS = {"met": "kept", "part": "kept in part", "missed": "not kept", "stopped": "given up",
+RESULTS = {"met": "kept", "part": "kept in part", "missed": "not kept in time", "stopped": "given up",
            "danger": "called off for danger", "void": "could not be measured", "owner": "stopped by you"}
-MODES = {"live": "the AI rules", "scripted": "the free chooser rules", "frozen": "following the founding's plan"}
+MODES = {"live": "the AI rules", "scripted": "the free chooser rules, no AI", "frozen": "following the plan of its founding"}
+# what a promise's number counts, by the kind of work: (one, several)
+UNITS = {"temple": ("temple", "temples"), "jail": ("prison cell", "prison cells"), "archery": ("archery range", "archery ranges"),
+         "library": ("library", "libraries"), "tavern": ("tavern", "taverns"),
+         "dining": ("table in the dining halls", "tables in the dining halls"),
+         "bedrooms": ("adult without a bedroom", "adults without a bedroom"), "craft": ("workshop of this kind", "workshops of this kind"),
+         "bolts": ("bolt", "bolts"), "stores": ("kind of hospital supply short", "kinds of hospital supply short"),
+         "suits": ("suit of body armour", "suits of body armour"), "renewal": ("old part made new", "old parts made new"),
+         "mist": ("mist hall", "mist halls"), "magma": ("magma forge hall", "magma forge halls"),
+         "nature": ("hall towards the land", "halls towards the land"), "plan": ("room of the great plan", "rooms of the great plan"),
+         "depot": ("inner depot", "inner depots"), "ambush": ("falling slab", "falling slabs"), "bait": ("bait room", "bait rooms")}
+WORK = {"temple": "a temple", "jail": "a jail", "archery": "an archery range", "library": "a library hall", "tavern": "a tavern",
+        "dining": "a large dining hall", "bedrooms": "a bedroom for everyone", "bolts": "bolts", "stores": "a stocked hospital",
+        "suits": "suits of armour", "renewal": "an old part made new", "mist": "a waterfall of mist", "magma": "a magma forge hall",
+        "nature": "a hall towards the land", "plan": "the fort drawn whole", "depot": "a depot inside a gate",
+        "ambush": "a falling slab for a great beast", "bait": "a baited trap room"}
+SHOPS = {"Craftsdwarfs": "a craft shop", "Jewelers": "a jeweller's shop", "Leatherworks": "a leather works",
+         "Clothiers": "a clothier's shop", "Loom": "a loom", "MetalsmithsForge": "a second forge",
+         "Mechanics": "a mechanic's shop", "Bowyers": "a bowyer's shop"}
+STANCES = {"build": "finer halls and rooms", "arm": "weapons, armour and bolts", "craft": "crafts and trade goods",
+           "comfort": "beds, furniture and rooms", "grow": "room and stores for more people"}
+DECREES = {"name_hall": "a hall is to be called", "name_squad": "a squad is to be called", "room": "a dwarf gets an own",
+           "slab": "memorial slabs for the dead:"}
+# why there was no answer, for the owner: what it means and what he can do. Others are told as they are.
+TROUBLE = {
+    "daily budget": "the day's token budget is used up; it asks again after midnight",
+    "provider cooldown": "it rests after the subscription's limit was reached",
+    "rate limit": "the subscription's limit is reached; it rests for five hours or more",
+    "overage": "Claude would have charged extra usage: the call was dropped, and no other is made for 28 days",
+    "signed in with a paid API key": "Claude on this PC would bill an API key: nothing more is asked today. Run claude, type "
+                                     "/login and choose the claude.ai account",
+    "not signed in": "Claude on this PC is not signed in. Run claude, type /login and choose the claude.ai account",
+    "backend unavailable": "the claude-agent-sdk package is missing on this PC",
+    "api backend refused": "config.json asks for the paid API, and the ruler only uses the subscription",
+    "purse unavailable": "its token count can't be read or written, so it asks nothing",
+    "the model was refused": "the subscription does not offer the model it asked for",
+    "timeout": "the AI did not answer in time", "unusable": "the AI's last answer could not be used",
+    "the answer came too late": "the AI's last answer came too late for the fort"}
+QUIET = ("call in flight", "stopped", "killed", "the ruler is switched off")      # no trouble: another fort asks, or you said so
 
 
 def num(v) -> str:
     return "unknown" if type(v) not in (int, float) else f"{round(v, 1):g}"
 
 
+def _kind(row) -> str:
+    head, _, tail = str(row or "").partition(":")
+    return "craft" if head == "craft" else tail
+
+
+def work_of(row) -> str:
+    """"hall:jail" -> "a jail"; "" for a row not known here."""
+    kind, tail = _kind(row), str(row or "").partition(":")[2]
+    return SHOPS.get(tail, f"a {tail} workshop") if kind == "craft" and tail else WORK.get(kind, "")
+
+
+def count(v, row) -> str:
+    unit = UNITS.get(_kind(row))
+    return f"{num(v)} {unit[0 if v == 1 else 1]}" if unit else num(v)
+
+
+def measured(start, now, target, row) -> str:
+    """Where a promise's number stands beside what was promised and where it began."""
+    if type(now) not in (int, float):
+        return f"{count(target, row)} promised; today's number could not be read"
+    if now == start:
+        return f"still {count(now, row)}, {num(target)} promised"
+    return f"{count(now, row)}, {num(target)} promised ({num(start)} at the start)"
+
+
 def result_words(row: dict) -> str:
     """What came of a promise, failures as plainly as the rest."""
-    result = row.get("result")
+    result, got = row.get("result"), row.get("got")
     if result == "met" and not row.get("did"):
         return "reached, but the everyday rules did it"
     words = RESULTS.get(result, str(result))
+    if result == "met":
+        return words + (f": {count(got, row.get('row'))} ({num(row.get('from'))} at the start)" if type(got) in (int, float) else "")
     if result in ("part", "missed"):
-        words += f": {num(row.get('got'))} of {num(row.get('to'))}"
+        if row.get("why") == "the ruler let it go":
+            words = "the ruler let it go"
+        words += f": {measured(row.get('from'), got, row.get('to'), row.get('row'))}"
     elif result == "stopped":
         words += f": {STOPS.get(row.get('why'), row.get('why') or 'no reason kept')}"
+    elif result == "owner" and row.get("why") == "the ruler was away":
+        words = "ended: the ruler was off for more than ten days"
     return words
 
 
@@ -42,30 +111,72 @@ def name_of(entry: dict) -> str:
     return entry.get("name") or entry.get("title") or entry.get("row") or "?"
 
 
+def full_name(entry: dict) -> str:
+    """The ruler's own name for a work and what the work is."""
+    name, what = name_of(entry), entry.get("title") or work_of(entry.get("row"))
+    return f"{name} ({what})" if what and what.casefold() != name.casefold() else name
+
+
+def trouble_words(why) -> str:
+    if not why or why in QUIET:
+        return ""
+    return TROUBLE.get(why, f"the last call to the AI failed ({why})")
+
+
+def _charter_words(c) -> str:
+    if not isinstance(c, dict):
+        return ""
+    look = c.get("grammar") if isinstance(c.get("grammar"), dict) else {}
+    plan = [WORK.get(k, "new workshops" if k == "craft" else k) for k in (c.get("plan") or [])[:3]]
+    said_ = [("Wants: ", "; ".join(c.get("ambition") or [])), ("Can't leave alone: ", c.get("obsession")), ("Forbids: ", c.get("taboo")),
+             ("Builds: ", " ".join(str(look[k]) for k in ("shape", "stone") if look.get(k)) + (" halls" if look.get("shape") else "")),
+             ("First wishes: ", ", ".join(plan))]
+    return ". ".join(a + str(b).rstrip(".") for a, b in said_ if b)
+
+
 def said(event: dict) -> str | None:
-    """The line for the panel and the log when a lease opens or closes; None for anything else."""
-    if event.get("event") == "opened":
+    """The line for the panel and the log: a lease opened or closed, the AI's founding and councils, a decree;
+    None for anything else. (The panel keeps the first 140 characters: what matters comes first.)"""
+    what = event.get("event")
+    if what == "opened":
         e = event["lease"]
-        title = f" ({e['title']})" if e.get("title") and e["title"] != name_of(e) else ""
-        return f"The ruler begins {name_of(e)}{title}" + (f": {e['why']}" if e.get("why") else "")
-    if event.get("event") == "closed":
-        return f"The ruler's {name_of(event['row'])}: {result_words(event['row'])}"
+        return f"The ruler begins {full_name(e)}" + (f": {e['why']}" if e.get("why") else "")
+    if what == "closed":
+        return f"The ruler's {full_name(event['row'])}: {result_words(event['row'])}"
+    if what == "founded" and event.get("by") == "live":
+        return f"The fort has a ruler. {_charter_words(event.get('charter'))}"
+    if what == "council":
+        out = []
+        if event.get("by") == "live" and event.get("next"):
+            out.append("The ruler's council, next: " + ", then ".join(event["next"]))
+        if event.get("orders"):
+            out.append("The ruler decrees: " + "; ".join(event["orders"]))
+        if event.get("by") == "live" and event.get("line"):
+            out.append(f'"{event["line"]}"' if out else f'The ruler: "{event["line"]}"')
+        return ". ".join(out) or None
     return None
 
 
-def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=None) -> dict:
+def build(book: dict, mode: str, now: int, line: str = "", lit=None, waiting=None, work: str = "", trouble: str = "",
+          asking: bool = False, spent=None) -> dict:
+    """`work`: how the open lease's building or order stands (ruler_facts.lease_work); `trouble`: why the last
+    call gave nothing; `spent`: the PC's token count for the day (ruler_purse.today, with its "at")."""
     lease = (book.get("leases") or [None])[0]
+    charter, council = book.get("charter") or {}, (book.get("turns") or {}).get("council")
     out = {"v": SCHEMA, "mode": mode, "spotlight": lit, "waiting": waiting, "now": None, "line": line or "",
-           "next": [name_of(x) for x in book.get("agenda") or []],
-           "last": [{"name": name_of(r), "words": result_words(r), "good": r["result"] == "met",
+           "next": [full_name(x) for x in book.get("agenda") or []],
+           "last": [{"name": full_name(r), "words": result_words(r), "good": r["result"] == "met" and bool(r.get("did")),
                      "days": max(0, now - r["closed"]) // DAY} for r in (book.get("ledger") or [])[::-1][:3]],
            "decrees": [{"kind": d["kind"], "what": str(d.get("what") or ""), "seen": d.get("seen") is not None}
                        for d in (book.get("decrees") or [])[::-1][:2]],
            "stance": (book.get("stance") or {}).get("name"), "wish": book.get("wish") or "",
-           "ambition": ((book.get("charter") or {}).get("ambition") or [""])[0]}
+           "ambition": (charter.get("ambition") or [""])[0], "character": _charter_words(charter),
+           "asking": bool(asking), "trouble": trouble_words(trouble), "spent": spent if isinstance(spent, dict) else None,
+           "council_days": max(0, now - council) // DAY if type(council) is int and mode == "live" else None}
     if lease:
-        out["now"] = {"name": name_of(lease), "title": lease.get("title"), "why": lease.get("why"),
+        out["now"] = {"name": name_of(lease), "title": lease.get("title"), "why": lease.get("why"), "work": work or "",
                       "start": lease["start"], "last": lease.get("last"), "target": lease["target"],
+                      "stands": measured(lease["start"], lease.get("last"), lease["target"], lease.get("row")),
                       "days_left": max(0, lease["deadline"] - now) // DAY, "waits": lease["state"] == "suspended",
                       "stop_if": [STOPS[c] for c in lease.get("stop_if") or [] if c in STOPS], "did": lease.get("did")}
     return out
@@ -81,44 +192,68 @@ def section(c) -> str:
         return ""                # an odd file never takes the fort's own card with it
 
 
+def _days(n) -> str:
+    return "today" if n == 0 else "1 day ago" if n == 1 else f"{n} days ago"
+
+
 def _section(c: dict) -> str:
 
     def E(v):
         return html.escape(str(v if v is not None else ""), quote=True)
-    out = [f'<h3>Overseer <span class="count">{E(MODES.get(c.get("mode"), ""))}'
-           f'{", in the spotlight" if c.get("spotlight") else ""}</span></h3>']
+
+    def row(label, text, small=""):
+        return f'<p class="rul"><b>{label}:</b> {E(text)}' + (f"<span>{E(small)}</span>" if small else "") + "</p>"
+    out = [f'<h3>The ruler <span class="count">{E(MODES.get(c.get("mode"), ""))}'
+           f'{", with a council each season" if c.get("spotlight") else ""}</span></h3>']
+    if c.get("trouble"):
+        out.append(f'<p class="rul bad"><b>No word from the AI:</b> {E(c["trouble"])}. The fort goes on without it.</p>')
     n = c.get("now")
     if n:
-        title = f" ({E(n['title'])})" if n.get("title") and n["title"] != n["name"] else ""
+        title = f" ({n['title']})" if n.get("title") and n["title"] != n["name"] else ""
+        stands = n.get("stands") or f"{num(n.get('last'))} now, {num(n['target'])} promised"
         state = "waits until the danger is over" if n.get("waits") else f"{n['days_left']} days left"
-        out.append(f'<p class="rul"><b>Now:</b> {E(n["name"])}{title}'
-                   f'<span>{E(num(n.get("last")))} now, {E(num(n["target"]))} promised; {E(state)}</span></p>')
+        out.append(row("Now", f"{n['name']}{title}", f"{stands}; {state}"))
+        if n.get("work"):
+            out.append(row("The work", n["work"]))
         if n.get("why"):
-            out.append(f'<p class="rul"><b>Why:</b> {E(n["why"])}</p>')
+            out.append(row("Why", n["why"]))
         if n.get("stop_if"):
-            out.append(f'<p class="rul"><b>I\'ll stop if:</b> {E(", or ".join(n["stop_if"]))}</p>')
+            out.append(row("It stops if", ", or ".join(n["stop_if"])))
     else:
-        out.append(f'<p class="rul"><b>Now:</b> nothing of its own{": " + E(c["waiting"]) if c.get("waiting") else ""}</p>')
+        out.append(row("Now", "nothing of its own" + (f": {c['waiting']}" if c.get("waiting") else "")))
     if c.get("next"):
-        out.append(f'<p class="rul"><b>Next:</b> {E("; ".join(c["next"]))}</p>')
+        out.append(row("Next", "; ".join(c["next"])))
     last = c.get("last") or []
     if last:
         rows = "".join(f'<li>{E(r["name"])}: <em class="{"m did" if r["good"] else "no"}">{E(r["words"])}</em>'
-                       f'<span>{r["days"]} days ago</span></li>' for r in last)
-        out.append(f'<p class="rul"><b>Last promise{"s" if len(last) > 1 else ""}</b></p><ul>{rows}</ul>')
+                       f'<span>{_days(r["days"])}</span></li>' for r in last)
+        out.append(f'<p class="rul"><b>What came of its last promise{"s" if len(last) > 1 else ""}</b></p><ul>{rows}</ul>')
     if c.get("decrees"):
-        out.append('<p class="rul"><b>Decrees:</b> ' + "; ".join(
-            f'{E(d["kind"].replace("_", " "))}{" " + E(d["what"]) if d["what"] else ""}'
-            f' ({"done" if d["seen"] else "not done yet"})' for d in c["decrees"]) + "</p>")
+        out.append(row("Decrees", "; ".join(
+            f'{DECREES.get(d["kind"], d["kind"].replace("_", " "))}{" " + d["what"] if d["what"] else ""}'
+            f' ({"done" if d["seen"] else "not done yet"})' for d in c["decrees"])))
     if c.get("stance"):
-        out.append(f'<p class="rul"><b>Stance:</b> {E(c["stance"])}</p>')
+        out.append(row("This season it favours", STANCES.get(c["stance"], c["stance"])))
+    if c.get("character"):
+        out.append(row("Its character", c["character"]))
     if c.get("wish"):
-        out.append(f'<p class="rul"><b>Wishes for:</b> {E(c["wish"])}</p>')
+        out.append(row("It wishes for", c["wish"]))
     if c.get("line"):
         out.append(f'<p class="quiet">"{E(c["line"])}"</p>')
+    if c.get("mode") == "live":
+        s, small = c.get("spent") or {}, []
+        if c.get("asking"):
+            small.append("The AI is being asked now")
+        elif type(c.get("council_days")) is int:
+            small.append(f"Last council {_days(c['council_days'])}")
+        if type(s.get("used")) is int and type(s.get("left")) is int:
+            small.append(f"{s['used']:,} tokens used on {s.get('at') or 'that day'} by the rulers on this PC, {s['left']:,} left")
+        if small:
+            out.append(f'<p class="quiet">{E(". ".join(small))}.</p>')
     return "".join(out)
 
 
 CSS = """.rul{margin-bottom:5px;font-size:15px;line-height:1.36}.rul b{font-weight:600}.rul span{display:block;color:var(--soft);font-size:14px}
+.rul.bad{color:var(--red)}
 section.ruler li{margin-bottom:4px}section.ruler li em{font-style:normal;font-size:inherit}
 """

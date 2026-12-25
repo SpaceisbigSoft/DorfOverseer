@@ -198,6 +198,10 @@ def _supply_rules(s: dict, citizens: int, cfg: dict, proposals: list, notes: lis
         short = [(k, r, n) for k, r, n in short if n > 0]
         if short:
             k, r, n = short[0]          # one order per cycle; the next comes after
+            # (0.109.2) lye, milk and water fill the empty ones as fast as they come: one more made each time was
+            # 95 orders of one in the four forts of 24 Dec, so some to spare
+            if k == "buckets" and n + (sup.get(k) or 0) > 0:
+                n = min(n + int(cfg.get("buckets_spare") or 0), max(n, wood))
             if wood >= n:
                 proposals.append(Proposal(
                     "hospital", {"type": "work_order", "recipe": r, "amount": n},

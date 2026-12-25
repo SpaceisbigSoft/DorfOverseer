@@ -59,7 +59,7 @@ end})
 G.diff = {difficulty_enemies = 1, siege_frequency = 25, min_raids_before_siege = 2, min_raids_between_sieges = 3,
           enemy_pop_trigger = {20, 50, 80, 110, 140}, enemy_prod_trigger = {5000, 25000, 100000, 200000, 300000},
           enemy_trade_trigger = {500, 2500, 10000, 20000, 30000},
-          flags = {sieges = true, megabeasts = true}}
+          flags = {sieges = false, megabeasts = false}}     -- (bits that ban: Bay 12's *_ATTACKS_BANNED)
 G.plot = H.strict('plotinfost', {civ_id = 300, group_id = 3169, site_id = 1430, main = {custom_difficulty = G.diff},
     progress_population = 4, progress_production = 5, progress_trade = 0,
     tasks = {wealth = {total = 386318, exported = 1200}},
@@ -166,7 +166,7 @@ def _():
     r = ask(env)
     assert r["blockers"] == ["no_land_way", "too_small"] and r["met"] == "none", r
     G.pop, G.diff.enemy_pop_trigger = 300, lua.table_from([0] * 5)
-    G.diff.flags.sieges = False
+    G.diff.flags.sieges = True              # ALL_ENTITY_ATTACKS_BANNED
     r = ask(env)
     assert r["blockers"] == ["attacks_off", "no_land_way", "too_small"] and r["levels"]["pop"]["level"] == 0, r
 

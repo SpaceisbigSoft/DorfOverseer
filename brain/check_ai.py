@@ -1,6 +1,8 @@
 """Check that the AI strategist can reach Claude. Costs a few hundred tokens.
 
     python brain/check_ai.py
+    python brain/check_ai.py --ruler      the two models the ruler asks (ruler_mode "live"), each once, on the
+                                          subscription only: do this before its first fort
 
 Tells you which route it used (API key or your Pro/Max subscription) and how
 many tokens the test took. Doesn't need the game running.
@@ -13,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from backends import BackendUnavailable, get_backend  # noqa: E402
+from backends import BackendUnavailable, get_backend, scrub  # noqa: E402
 from strategist import check_answer  # noqa: E402
 
 HELP = """
@@ -38,9 +40,30 @@ TEST_INSTRUCTIONS = ("You are testing a connection. Answer with exactly this JSO
                      '{"note":"connection works","actions":[]}')
 
 
+def ruler() -> int:
+    """The ruler's own road (ruler_call), a line to each of its models; refuses a paid key like the real call."""
+    import ruler_call
+    from dfhack import read_config
+    from ruler_loop import CONFIG
+    theirs, bad = read_config(), 0
+    for kind in ("founding", "council"):
+        key = f"ruler_model_{kind}"
+        model = theirs.get(key) or CONFIG[key]
+        got = ruler_call._subscription({"model": model, "front": TEST_INSTRUCTIONS, "message": "Test."})
+        if got["error"] or not got["text"].strip():
+            bad += 1
+            print(f"{kind} ({model}): FAILED: {got['error'] or 'an empty answer'}")
+        else:
+            print(f"{kind} ({model}): answers, {got['used']} tokens")
+    print("The ruler can ask Claude, on the subscription." if not bad else "Don't switch the ruler on yet.")
+    return 1 if bad else 0
+
+
 def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(errors="replace")
+    if "--ruler" in sys.argv[1:]:
+        return ruler()
     try:
         backend = get_backend()
     except BackendUnavailable as e:
@@ -55,7 +78,7 @@ def main() -> int:
     try:
         reply = backend.ask(TEST_INSTRUCTIONS, "Test.", important=False)
     except Exception as e:  # noqa: BLE001 - show any connection problem plainly
-        print(f"FAILED: {type(e).__name__}: {e}")
+        print(f"FAILED: {type(e).__name__}: {scrub(e)}")
         if backend.name == "subscription":
             print("\nIf it says you're not signed in: run `claude`, sign in, type /exit, and try again.")
         else:

@@ -221,6 +221,10 @@ def _():
                       "stress_causes": {"citizens": 100, "causes": [{"thought": "SameBooze",
                                                                       "citizens": 5 if p in ("Monastery", "Garden fort") else 40}]}}
         s["supplies"]["drink_kinds"] = 6 if p in ("Monastery", "Garden fort") else 2
+        stay = ("performer", "scholar", "sanctuary", "monster_hunter", "mercenary")
+        s["petitions"] = {} if p == "Monastery" else {
+            "orders": dict({x: int(p == "Merchant city") for x in stay}, citizenship=1),
+            "residents": [], "residents_n": 7 if p == "Merchant city" else 0}
         if p == "War-hold":
             return [{"kind": "decision", "date": {"year": 249, "tick": 0}, "action": {"type": "build_gatehouse"},
                      "result": {"ok": True}},
@@ -249,11 +253,13 @@ def _():
     g = row(rows, "worshipped gods with a temple, %")
     assert g["values"]["F2"] == 50.0 and g["values"]["F1"] == 0 and g["result"] == "pass", g
     assert row(rows, "grand temples (tier 2+)")["result"] == "pass"
-    v = row(rows, "locations open to visitors, %")
-    assert v["values"]["F3"] == 100.0 and v["result"] == "half", v     # Hermit and War tie with the others at the bottom
-    sd = row(rows, "days shut to visitors")
-    assert sd["values"]["F1"] == 20.0 and sd["values"]["F3"] == 0, sd   # 2 ids shut, last opened 20 days on
-    assert sd["values"]["F4"] > 300, sd                                  # still shut at the date
+    # (0.109.2) citizens-only in every fort: what is open to visitors no longer tells the slider
+    assert not any(r["line"] in ("locations open to visitors, %", "days shut to visitors") for r in rows)
+    k = row(rows, "kinds of outsiders let stay, of 5")
+    assert k["values"]["F3"] == 5 and k["values"]["F1"] == 0 and k["values"]["F2"] is None, k   # (unread: no data, not 0)
+    assert row(rows, "outsiders living here")["values"]["F3"] == 7
+    a = scorecard.shut_days([(0, False, [1, 2]), (12000, True, [1]), (24000, True, [2])], 99999)
+    assert a == 20.0, a                                                  # (still measured, for the tables)
     assert row(rows, "drink kinds")["result"] == "pass"
     sb = row(rows, "upset by the same booze, % (lowest wins)")
     assert sb["values"]["F2"] == 5.0 and sb["result"] == "pass", sb

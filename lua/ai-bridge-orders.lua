@@ -8,7 +8,7 @@
 -- in_fort, NOT_IN_FORT, OUT_DIR) are at hand. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-orders is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-orders'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 
 ---------------------------------------------------------------------------
@@ -426,6 +426,8 @@ function order_jobs(ids)
     local memo = {}            -- (0.105.46, I3) labour -> holders, once a call
     local okh, held = pcall(function() return reqscript('ai-feat-donow').held() end)
     held = okh and type(held) == 'table' and held or {}        -- (0.109) asked for, and waiting its turn
+    local okr, resting = pcall(function() return reqscript('ai-feat-donow').resting() end)
+    resting = okr and type(resting) == 'table' and resting or {}      -- suspended by us for half a day: comes back by itself
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
@@ -434,7 +436,7 @@ function order_jobs(ids)
             if ok and oid and oid ~= -1 and ids[tostring(oid)] then
                 local e = by[oid] or {n = 0, suspended = 0, working = 0}
                 e.n = e.n + 1
-                if j.flags.suspend then e.suspended = e.suspended + 1 end
+                if j.flags.suspend and not resting[tostring(j.id)] then e.suspended = e.suspended + 1 end
                 if dfhack.job.getWorker(j) then e.working = e.working + 1
                 elseif (j.flags.do_now or held[tostring(j.id)]) and not j.flags.suspend then e.first = (e.first or 0) + 1 end   -- (0.109) done before others
                 -- (0.104.73) where an unworked job waits, and the labour and

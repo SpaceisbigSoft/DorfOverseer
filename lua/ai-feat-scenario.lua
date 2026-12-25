@@ -21,7 +21,7 @@
 -- DFHack 53.17-r1 names (tests/fixtures/df-names.json); the curse goes on by
 -- DFHack's own library/lua/syndrome-util.lua (infectWithSyndrome).
 --@ module = true
-PART_VERSION = '0.109.1'
+PART_VERSION = '0.109.3'
 
 local U = reqscript('ai-util')
 
@@ -303,7 +303,7 @@ function watch(units)
     out.ambush = ambush_facts(units)
     out.hunt = try(function()                                        -- (0.109) ai-berserk's own log and rows
         local r = reqscript('ai-berserk').report()
-        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows} end
+        if #r.log > 0 or #r.rows > 0 then return {log = r.log, rows = r.rows, loose = r.loose} end
     end)
     if ig and ig > 0 then out.cut_off = {} end
     local mine, unread = {}, false
@@ -1098,6 +1098,15 @@ for _, op in ipairs({'own_order', 'do_now', 'irritation', 'birds', 'leash'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-orders').stage(op, a, dry) end
 end
 
+-- (0.109.2) A real siege, DF's own army (lua/ai-scenario-siege.lua)
+STAGE.siege = function(a, dry)
+    local g = danger_about(false)
+    local r = g and reject('there is already a threat on the map (' .. plain_name(g) .. ')')
+        or reqscript('ai-scenario-siege').stage(a, dry, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
+    if a.hold and r.error and not r.error:find('hold=', 1, true) then r.error = ('siege hold=%s: %s'):format(tostring(a.hold), r.error) end
+    return r
+end
+
 -- one request {op, run, args, dry, units, ids}. Never throws.
 function handle(q)
     if type(q) ~= 'table' or type(q.op) ~= 'string' then return reject('a request needs op') end
@@ -1110,6 +1119,7 @@ function handle(q)
     if q.op == 'watch' then
         ok, r = pcall(watch, q.units)
         if ok and q.orders then r.orders = try(function() return reqscript('ai-scenario-orders').facts() end) end      -- (0.109.1)
+        if ok and q.siege then r.siege = try(function() return reqscript('ai-scenario-siege').facts() end) end
         if ok and q.firsts then r.names = try(function() return reqscript('ai-scenario-firsts').names() end) end
     elseif q.op == 'fate' then ok, r = pcall(fate, q.ids)
     elseif q.op == 'guard' then ok, r = pcall(guard, a, dry)

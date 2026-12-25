@@ -36,7 +36,8 @@ COPIES = {
 # A season's stance: sliders moved (points, on top of the fort's own; never a meals, drink or squad
 # number) and whose waiting steps the ruler's slot goes to while no lease uses it. Arm and grow are
 # sliders too when ruler_stance_sliders is on; build and craft only steer the slot (their sliders change nothing: docs/ruler-catalog.md);
-# comfort works through rooms and halls, never through smaller squads or food.
+# comfort works through rooms and halls, never through smaller squads or food. The build stance also puts
+# statues in the halls (_dress_hall): nothing of its rules waited for a slot (docs/ruler-catalog.md, the five stances).
 STANCE_BUNDLES = {
     "build": {"sliders": {}, "rules": ("noble_value", "polish", "grandeur", "location_value", "construct_blocks")},
     "arm": {"sliders": {"militarism": 60, "fortification": 40}, "rules": ("arms", "arms_kit", "bolts", "quivers")},
@@ -244,6 +245,29 @@ def _renewal(s, memory, lease, cfg) -> list:
     return [_proposal(a, f"the ruler's work, {lease.get('name') or lease.get('title')}: {lease.get('why') or 'as the council chose'}")] if a else []
 
 
+def _dress_hall(s, memory, cfg, proposals, now) -> list:
+    """(0.109.2) The build stance: a statue in the least worthy temple, tavern, library or guildhall, a season six at
+    most, by the grand fort's own rule (its worth to reach, young, hungry and stone checks) for a fort of any Grandeur;
+    three are carved when none is free. Never beside a statue step of the fort's own: the nobles' rooms come first."""
+    import customs
+    from planner_locations import _grandeur_rule
+    if (_d(cfg).get("ruler_dress_on") is not True or customs.TABOO == customs.TABOO_STATUES
+            or failed(s, "locations", "supplies", "stocks", "orders", "buildings")):
+        return []
+    for p in _l(proposals):
+        a = _d(getattr(p, "action", None))
+        if a.get("what") == "statue" or a.get("recipe") == "stone_statue":
+            return []
+    found = []
+    _grandeur_rule(s, {**cfg, "grandeur_dress_at": -SLIDER_MAX}, found, [], memory)
+    from planner_core import _has_shop
+    hold = (num(_d(cfg).get("ruler_dress_days")) or 0) * DAY
+    dressed = _d(side(memory).get("dressed"))
+    return [_proposal(p.action, f"the ruler's season of building: {p.reason.partition(': ')[2]}") for p in found
+            if not (type(dressed.get(p.action["type"])) is int and 0 <= now - dressed[p.action["type"]] < hold)
+            and (p.action["type"] != "work_order" or _has_shop(s["buildings"], "Masons"))]
+
+
 WORK = {"bolts": _bolts, "stores": _stores, "suits": _suits}
 
 
@@ -278,7 +302,8 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
         if kind:
             return []
         name = _d(stance).get("name") if isinstance(stance, dict) else stance
-        return _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
+        steps = _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
+        return steps + (_dress_hall(s, memory, cfg, proposals, now) if name == "build" else [])
     except Exception:  # noqa: BLE001  (an odd report: the ruler waits a cycle)
         return []
 
@@ -342,6 +367,10 @@ def dispatched(action, reply, memory, now, book) -> bool:
         while len(given) > 24:
             given.pop(next(iter(given)))
         return True
+    if t == "place_in_zone" or a.get("recipe") == "stone_statue":
+        own["dressed"] = {**_d(own.get("dressed")), t: now}
+        if t == "place_in_zone":
+            return True
     if t in ("engrave_memorials", "place_slabs"):
         return True
     e = next((e for e in leases if e.get("state") == "open" and (t != "start_project" or e.get("kind") in _kinds(a))), None)

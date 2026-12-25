@@ -6,7 +6,7 @@
 -- (r8) Split off ai-builder-cistern.lua by theme; the top-level locals the
 -- ai-builder-cistern files share with this one come from CISTERN_PART_LOCALS.
 
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-status'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-builder-cistern-status'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local ez = ez
 local DIR8 = CISTERN_PART_LOCALS.DIR8
@@ -92,6 +92,22 @@ function cancel_lever_pulls(lever_id)
     return n
 end
 
+-- (0.109.2 review) DFHack's lever.lua sends the gate the lever's own state (0: open, 1: shut) and only then turns
+-- the lever over. A lever linked anew stands at 0 whatever the gate does, so its first pull at an open gate
+-- opened it again: "shut" was answered and the water ran on until the next cycle. Set by the gate as it stands.
+function lever_in_step(lever_id)
+    pcall(function()
+        local lever = df.building.find(lever_id)
+        if #lever.linked_mechanisms ~= 1 then return end
+        local ref = dfhack.items.getGeneralRef(lever.linked_mechanisms[0], df.general_ref_type.BUILDING_HOLDER)
+        local gate = ref:getBuilding()
+        local f = gate.gate_flags
+        if gate:getType() ~= df.building_type.Floodgate or f.closing or f.opening then return end
+        local want = f.closed and 0 or 1
+        if lever.state ~= want then lever.state = want end
+    end)
+end
+
 -- instant: the lever acts now, no dwarf needed (DFHack's lever --instant),
 -- for a flood in the fort, when the lever may stand in the water
 function pull(lever_id, instant)
@@ -99,7 +115,10 @@ function pull(lever_id, instant)
         return true, 'a dwarf is already on the way to pull it', true
     end
     local args = {'lever', 'pull', '--id', tostring(lever_id)}
-    if instant then table.insert(args, '--instant') end
+    if instant then
+        table.insert(args, '--instant')
+        lever_in_step(lever_id)
+    end
     local out, rv = dfhack.run_command_silent(table.unpack(args))
     return rv == CR_OK, tostring(out or '')
 end
@@ -173,6 +192,65 @@ function cistern_dig_left(d)
     return left
 end
 
+-- (0.109.2) The stages past the link: a lever or its link lost there is made
+-- again by cistern_relink (the linking stage watches its own).
+CISTERN_LINKED_STAGES = {opening = true, plug = true, filling = true, hole = true, well = true, done = true}
+
+-- (0.109.2) Does the saved lever really drive the floodgate now: {linked, id
+-- (another lever that works only this gate: one the player linked), pending (a
+-- link job waits at the lever)}. The saved id alone is no proof: a lever toppled
+-- or taken down leaves it. Links that can't be read: the saved id is believed.
+function cistern_lever_link(d, gate)
+    local out = {linked = d.lever_id ~= nil}
+    pcall(function()
+        local G = reqscript('ai-gates')
+        local links = G.lever_links()
+        local gid = gate and gate.id or d.gate_id
+        if type(links) ~= 'table' or gid == nil then return end
+        local linked, other = false, nil
+        for _, lid in ipairs(links[gid] or {}) do
+            if lid == d.lever_id then
+                linked = true
+            else
+                local n = 0
+                for _, lids in pairs(links) do
+                    for _, l in ipairs(lids) do if l == lid then n = n + 1 end end
+                end
+                if n == 1 then other = other or lid end
+            end
+        end
+        out.linked, out.id = linked, (not linked) and other or nil
+    end)
+    if not out.linked and d.lever_id then
+        pcall(function()
+            for _, j in ipairs(df.building.find(d.lever_id).jobs) do
+                if j.job_type == df.job_type.LinkBuildingToTrigger then out.pending = true end
+            end
+        end)
+    end
+    return out
+end
+
+-- (0.109.2) Water where it must not be: over the cistern, on the well's level over
+-- the room or round it (the shaft's own column and the tunnel hold water by design).
+-- Where, or nil. Read by the step's leak guard and, while the floodgate is open, by
+-- every report, so the brain shuts it at once and the step itself may wait.
+function cistern_leak_at(p)
+    local z, zi, zw = p.cistern.z, p.intake_z or p.cistern.z, p.well.z
+    local own = {}
+    if p.shaft then own[p.shaft.x .. ',' .. p.shaft.y] = true end
+    if zi == zw then for _, q in ipairs(p.tunnel_path or {}) do own[q.x .. ',' .. q.y] = true end end
+    for yy = p.cistern.y1 - 1, p.cistern.y2 + 1 do
+        for xx = p.cistern.x1 - 1, p.cistern.x2 + 1 do
+            local tt = tile_info(xx, yy, zw)
+            if tt and tt.liquid and not tt.magma and not own[xx .. ',' .. yy] then
+                return ('x%d y%d elevation %d'):format(xx, yy, ez(zw))
+            end
+        end
+    end
+    return nil
+end
+
 -- How it stands: stage, depth in the cistern's middle, the floodgate's state.
 function cistern_status()
     local d = cistern_data()
@@ -217,6 +295,10 @@ function cistern_status()
         if oks then
             out.sealed_now = sealed == true
             out.unsealed = (sealed ~= true) and where or d.unsealed
+        end
+        if CISTERN_LINKED_STAGES[d.stage] then
+            local okl, at = pcall(cistern_leak_at, p)
+            out.leak_now = okl and at or nil         -- (0.109.2) the brain shuts it at once
         end
     end
     -- (0.92.1) while its parts wait: the lever's state, and the floodgates and
@@ -314,9 +396,28 @@ function cistern_status()
             end
         end
     end)
-    -- (fix148 W3) at done: whether the floodgate has a lever the AI can pull
-    -- (the refill needs one; the bridge says "no lever linked" otherwise)
-    if d.stage == 'done' then out.lever_linked = d.lever_id ~= nil end
+    -- (fix148 W3) whether the floodgate has a lever the AI can pull (the refill
+    -- needs one); (0.109.2) by the link itself, at every stage past the linking,
+    -- and what the relink waits for (its parts counted as in the linking stage)
+    if CISTERN_LINKED_STAGES[d.stage] then
+        local lk = cistern_lever_link(d, gate)
+        out.lever_linked = lk.linked
+        if not lk.linked then
+            out.link_pending = lk.pending
+            local lever = p.lever and building_info(p.lever.x, p.lever.y, p.well.z, 'Trap')
+            out.lever = lever and (lever.built and 'built' or 'planned') or nil
+            local at = math.tointeger(d.relink_at)
+            if at then
+                out.relinks = math.tointeger(d.relinks) or 0
+                out.relink_days = math.max(0, (game_tick() - at) // 1200)
+            end
+            pcall(function()
+                local mc = reqscript('ai-gates').mechanism_counts()
+                out.mechanisms_free, out.mechanisms_reserved = mc.usable, mc.reserved
+                if next(mc.why) then out.mechanisms_held = mc.why end
+            end)
+        end
+    end
     -- (fix148 W3) the cisterns the AI retired itself, and its cap: past it a
     -- retire is refused, so the brain stops asking and tells the player once
     pcall(function()
@@ -383,8 +484,54 @@ end
 -- (0.105.35) the lever's link lost 3 times: asked for afresh (another 3
 -- tries), CISTERN_RELINK_MAX rounds at most; a dry run changes nothing
 CISTERN_RELINK_MAX = 2
+
+-- (0.109.2) The same past the linking stage (done, or its water coming in): a
+-- toppled lever, or a link that went with it, left the floodgate as it stood for
+-- good (the brain only noted it). One step a call: another lever that works this
+-- gate alone is taken over; the lever placed again; linked once built. The brain
+-- paces a link lost again by relinks and relink_at. No water moves here.
+local function relink_built(d, dry_run)
+    local p = d.plan
+    local gate = building_info(p.floodgate.x, p.floodgate.y, p.intake_z or p.cistern.z, 'Floodgate')
+    if not gate then return {ok = false, rejected = true, error = 'the cistern\'s floodgate itself is gone: nothing to link'} end
+    local function wait(why) return {ok = false, rejected = true, waiting = true, stage = d.stage, error = why} end
+    if not gate.built then return wait('the cistern\'s floodgate is being built') end
+    local lk = cistern_lever_link(d, gate)
+    if lk.linked then return {ok = false, rejected = true, nothing_to_do = true, error = 'the cistern\'s lever is linked already'} end
+    if lk.id then
+        if dry_run then return {ok = true, dry_run = true, relink = true} end
+        d.lever_id, d.gate_id = lk.id, gate.id
+        save_cistern(d)
+        return {ok = true, stage = d.stage, relink = true, lever_id = lk.id, taken_over = true}
+    end
+    if lk.pending then return wait('the lever is being linked to the floodgate') end
+    local lever = p.lever and building_info(p.lever.x, p.lever.y, p.well.z, 'Trap')
+    if lever and not lever.built then return wait('the cistern\'s lever is being built') end
+    if dry_run then return {ok = true, dry_run = true, relink = true} end
+    if not lever then
+        local lv = p.lever or cistern_lever_spot(p.well.x, p.well.y, p.well.z)
+        if not lv then return {ok = false, rejected = true, error = 'no free floor for the lever near the well (2-3 tiles from it)'} end
+        if not designate({{x = lv.x, y = lv.y, text = 'Tl'}}, p.well.z, 'build') then
+            p.lever = nil                 -- something else stands there now: another spot next time
+            save_cistern(d)
+            return {ok = false, error = 'the game would not place the cistern\'s lever'}
+        end
+        p.lever = lv
+        save_cistern(d)
+        return {ok = true, stage = d.stage, relink = true, placed = 'lever'}
+    end
+    local r = reqscript('ai-gates').link_lever(lever.id, gate.id, false)
+    if not r.ok then return r end
+    local now_t, at = game_tick(), math.tointeger(d.relink_at)
+    d.relinks = (at and now_t - at < 336 * 1200) and (math.tointeger(d.relinks) or 0) + 1 or 1
+    d.lever_id, d.gate_id, d.relink_at = lever.id, gate.id, now_t
+    save_cistern(d)
+    return {ok = true, stage = d.stage, relink = true, linking = true, relinks = d.relinks}
+end
+
 function cistern_relink(dry_run)
     local d = cistern_data()
+    if d and CISTERN_LINKED_STAGES[d.stage] then return relink_built(d, dry_run) end
     if not d or d.stage ~= 'linking' then return {ok = false, rejected = true, error = 'no cistern lever being linked'} end
     local rounds = math.tointeger(d.relink_rounds) or 0
     if rounds >= CISTERN_RELINK_MAX then
@@ -412,12 +559,28 @@ function cistern_shut(dry_run)
                 error = n == 0 and 'the pull queued on the lever could not be taken away' or nil}
     end
     if not gate or gate.closed then return {ok = false, rejected = true, error = 'the floodgate is already shut'} end
+    -- (0.109.2) a pull on a lever that no longer drives it would answer "shut" and shut nothing
+    if CISTERN_LINKED_STAGES[d.stage] and not cistern_lever_link(d, gate).linked then
+        return {ok = false, rejected = true, no_lever = true, error = 'no cistern lever linked now: it is linked again first'}
+    end
     if dry_run then return {ok = true, dry_run = true} end
     if pending then cancel_lever_pulls(d.lever_id) end
     -- (0.100, review) at once: a queued pull waits for a dwarf to wade to
     -- the lever, and the planner asks again every cycle while dwarves are wet
+    -- (0.109.2) the leak that asked for it booked as the step's guard does (once), so
+    -- a second one still retires the cistern
+    local leak
+    if CISTERN_LINKED_STAGES[d.stage] then
+        local okl, at = pcall(cistern_leak_at, p)
+        leak = okl and at or nil
+    end
+    if leak then
+        if not d.leak then d.leaks = (math.tointeger(d.leaks) or 0) + 1 end
+        d.leak = leak
+        save_cistern(d)
+    end
     local ok, out = pull(d.lever_id, true)
-    return {ok = ok, shut = ok, instant = true, error = not ok and out or nil}
+    return {ok = ok, shut = ok, instant = true, leak = leak, error = not ok and out or nil}
 end
 
 -- (0.104.0) The cistern's room and its tunnel (all but the plug), the tiles

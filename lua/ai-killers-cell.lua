@@ -8,7 +8,7 @@
 -- names defined there are in reach.
 
 if not PART_LOCALS then qerror('ai-killers-cell is a part of ai-killers; run ai-killers') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-killers-cell'] = '0.109.1'   -- (0.105.26) bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-killers-cell'] = '0.109.3'   -- (0.105.26) bumped with BRIDGE_VERSION
 
 local U, assign, burrow_named, changed, citizen, count_rooms, dead, free, in_zone, larder_by_name, larder_check, larder_low, let_out, mood_name, name_of, need, now_tick, other_in_zone, resident, restocking, save, taken_zones, zone_by_id = PART_LOCALS.U, PART_LOCALS.assign, PART_LOCALS.burrow_named, PART_LOCALS.changed, PART_LOCALS.citizen, PART_LOCALS.count_rooms, PART_LOCALS.dead, PART_LOCALS.free, PART_LOCALS.in_zone, PART_LOCALS.larder_by_name, PART_LOCALS.larder_check, PART_LOCALS.larder_low, PART_LOCALS.let_out, PART_LOCALS.mood_name, PART_LOCALS.name_of, PART_LOCALS.need, PART_LOCALS.now_tick, PART_LOCALS.other_in_zone, PART_LOCALS.resident, PART_LOCALS.restocking, PART_LOCALS.save, PART_LOCALS.taken_zones, PART_LOCALS.zone_by_id   -- (0.105.113) the hub's locals
 
@@ -48,6 +48,7 @@ function larder_row(row, c, memo, u)
         row.meals_out = (okt and meals_unreachable(c, t, memo)) or nil
     end
     row.pile_error = (drink == nil and c.pile_error) or nil
+    row.feed_error = (drink ~= nil and (drink <= 0 or food <= 0)) and c.feed_error or nil      -- (0.109.2)
     row.pile_all_food = (drink ~= nil and c.pile_all_food) or nil
     -- (0.105.98) the settings put right after it was made; found again by its name; lost
     for _, k in ipairs({'pile_fixed', 'pile_refound', 'pile_lost'}) do
@@ -56,8 +57,139 @@ function larder_row(row, c, memo, u)
     end
 end
 
+-- (0.109.2) Why the drink never came. The cell's pile was linked to nothing, and a
+-- hauler takes an item to a pile only while it lies loose: a barrel already in a
+-- stockpile stays there unless a pile is linked to take from that one (quickfort's
+-- guide, "feeder stockpile"; DF wiki, Stockpile: give / take). So only a barrel fresh
+-- from the still, or a meal fresh from the kitchen, could come, and only when the cell's
+-- pile was the one chosen, inside the 2 days in 5 its doors stand open: B, 24 Nov, 3
+-- drink and no meal while the fort cooked ~110 a day. Now the pile takes from the
+-- nearest of the AI's own piles that holds what it lacks (LARDER_FEEDS_MAX at most);
+-- the game's haulers do the rest. The player's piles are left (feed_error says so).
+-- LARDER_FEED_ON false: linked to nothing, as before.
+LARDER_FEED_ON = true
+LARDER_FEEDS_MAX = 2
+LARDER_FEED_GAP = 300          -- ticks between two looks for a source
+LARDER_FEED_LOOK = 25          -- piles looked into at most, nearest first
+
+local function vec_find(vec, id)
+    for i = 0, #vec - 1 do if vec[i] ~= nil and vec[i].id == id then return i end end
+    return nil
+end
+
+local function vec_put(vec, b)               -- sorted by id, as quickfort's links
+    if vec_find(vec, b.id) then return end
+    local at = #vec
+    for i = 0, #vec - 1 do if vec[i].id > b.id then at = i break end end
+    vec:insert(at, b)
+end
+
+local function vec_take(vec, id)
+    local i = vec_find(vec, id)
+    if i then vec:erase(i) end
+end
+
+-- the usable drink or prepared meals (kind 'DRINK', 'FOOD') a stockpile holds: any?
+local function pile_has(sp, kind)
+    local seen, found = 0, false
+    local function look(it)
+        local ok, yes = pcall(function() return not it.flags.forbid and df.item_type[it:getType()] == kind end)
+        if ok and yes then found = true end
+    end
+    pcall(function()
+        for _, it in ipairs(dfhack.buildings.getStockpileContents(sp)) do
+            seen = seen + 1
+            if found or seen > LARDER_SCAN then return end
+            look(it)
+            pcall(function() for _, ci in ipairs(dfhack.items.getContainedItems(it)) do look(ci) end end)
+        end
+    end)
+    return found
+end
+
+local function feed_one(sp, kind)
+    local from = sp.links.take_from_pile
+    local n = 0
+    for i = #from - 1, 0, -1 do
+        local src = from[i]
+        if pile_has(src, kind) then
+            n = n + 1
+        else                                 -- run dry: its place for another
+            pcall(function() vec_take(src.links.give_to_pile, sp.id) end)
+            from:erase(i)
+        end
+    end
+    if n >= LARDER_FEEDS_MAX then return true end
+    local P = reqscript('ai-pile-links')
+    local own = P.own_set()
+    local rows = {}
+    for _, b in ipairs(df.global.world.buildings.other.STOCKPILE) do
+        local name = tostring(b.name or '')
+        if b.id ~= sp.id and b.settings.flags.food and name:sub(1, 8) ~= 'AI cell ' and not vec_find(from, b.id)
+                and P.is_own(b, own) then
+            table.insert(rows, {b = b, d = math.abs(b.x1 - sp.x1) + math.abs(b.y1 - sp.y1) + 3 * math.abs(b.z - sp.z)})
+        end
+    end
+    table.sort(rows, function(a, b) if a.d ~= b.d then return a.d < b.d end return a.b.id < b.b.id end)
+    for i, r in ipairs(rows) do
+        if n >= LARDER_FEEDS_MAX or i > LARDER_FEED_LOOK then break end
+        if pile_has(r.b, kind) then
+            vec_put(r.b.links.give_to_pile, sp)
+            vec_put(from, r.b)
+            n = n + 1
+        end
+    end
+    return n > 0
+end
+
+function larder_feed(c, t, memo)
+    if not LARDER_FEED_ON then return end
+    local sp = larder_pile(c)
+    local drink, food = larder_stock(c, memo)
+    if not sp or drink == nil or (drink > 0 and food > 0) then c.feed_error = nil; return end
+    if t and c.feed_at and t >= c.feed_at and t - c.feed_at < LARDER_FEED_GAP then return end
+    c.feed_at = t
+    local meals = type(c.meals) == 'table' and larder_pile(c.meals) or sp
+    local lack = {}
+    local function try(p, kind, word)
+        local ok, got = pcall(feed_one, p, kind)
+        if not (ok and got) then table.insert(lack, word) end
+    end
+    if drink <= 0 then try(sp, 'DRINK', 'drink') end
+    if food <= 0 and fort_meals(memo) > 0 then try(meals, 'FOOD', 'meals') end
+    c.feed_error = #lack > 0 and ('no stockpile of the AI\'s own holds ' .. table.concat(lack, ' or ') .. ' to send it') or nil
+end
+
+-- the links off both sides before a pile of the cell goes
+local function unfeed(sp)
+    pcall(function()
+        local from = sp.links.take_from_pile
+        for i = #from - 1, 0, -1 do
+            local src = from[i]
+            pcall(function() vec_take(src.links.give_to_pile, sp.id) end)
+            from:erase(i)
+        end
+    end)
+end
+
+-- the meals' own pile kept right, as the drink's (larder_keep_right, larder_barrels)
+function larder_meals_right(c)
+    if type(c.meals) ~= 'table' then return end
+    local m = larder_pile(c.meals)
+    if not m then
+        if not c.meals.pile then c.meals = nil end        -- gone: the other takes both again
+        return
+    end
+    larder_keep_right(c.meals, m, false)
+    larder_barrels(m)
+end
+
 function larder_remove(c)
     local sp = larder_pile(c)
+    local m = type(c.meals) == 'table' and larder_pile(c.meals) or nil     -- (0.109.2) and the meals' pile
+    if m then unfeed(m); pcall(dfhack.buildings.deconstruct, m) end
+    c.meals = nil
+    if sp then unfeed(sp) end
     if sp then pcall(dfhack.buildings.deconstruct, sp) end   -- a pile goes at once; its items stay
     -- (0.105.98) and any other pile of the cell's name (one made again after its id was lost)
     for _ = 1, 4 do
@@ -326,6 +458,7 @@ function report()
             c.pile_name = c.pile_name or (LARDER_PREFIX .. uid)
             pcall(function() larder_keep_right(c, larder_pile(c), false) end)
             pcall(function() larder_barrels(larder_pile(c)) end)   -- (item 5)
+            pcall(larder_meals_right, c)                           -- (0.109.2)
         end
     end
     local ids = {}

@@ -25,13 +25,13 @@
 -- here is the bridge's. Not a command of its own.
 
 if not BRIDGE_VERSION then qerror('ai-bridge-features is a part of ai-bridge; run ai-bridge') end
-PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.109.1'   -- bumped with BRIDGE_VERSION
+PART_VERSIONS = PART_VERSIONS or {}; PART_VERSIONS['ai-bridge-features'] = '0.109.3'   -- bumped with BRIDGE_VERSION
 
 FEATURE_NAMES = {
     'upkeep', 'squadown', 'alarm', 'weres', 'gates', 'caverns', 'arrivals', 'gear', 'muster', 'moods', 'safety',
     'trade', 'benches', 'wood', 'built', 'homes', 'missions', 'speed', 'farms', 'saga', 'sixpage', 'seasons',
     'artifacts', 'drop', 'fps', 'scenario', 'firstyear', 'siege', 'years', 'bait', 'naming', 'renewal', 'depot', 'ambush', 'grandplan',
-    'donow', 'tree', 'marks', 'smooth',
+    'donow', 'tree', 'marks', 'smooth', 'decor',
 }
 
 -- kept across commands (DFHack keeps a script's globals):

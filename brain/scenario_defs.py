@@ -25,6 +25,7 @@ import scenario_firsts as SF     # (0.109) built features never seen working in 
 import scenario_orders as SO    # (0.109.1) what DF does with orders and do-now; birds, the leash
 import scenario_rules as SR      # (0.107.1) the second set: its scenarios, rules and what they follow
 import scenario_ruler as SRU     # (0.109) the ruler's
+import scenario_siegerun as SSI  # (0.109.2) a real siege
 
 DAY = 1200
 YEAR = 403200
@@ -93,6 +94,7 @@ SCENARIOS: dict[str, dict] = {
     **SBE.SCENARIOS,
     **SF.SCENARIOS,
     **SO.SCENARIOS,
+    **SSI.SCENARIOS,
 }
 
 
@@ -229,6 +231,7 @@ class Track:
         self._gates(f, t)
         self.more.update(self, f, t)
         SBE.note(self, f, t)
+        SSI.note(self, f)
         for i in as_list(f.get("cursed")):
             if i not in self.staged and i not in self.base_cursed and i not in self.new_cursed:
                 self.new_cursed.add(i)
@@ -487,7 +490,7 @@ def _quiet(tr: Track, rule: dict, final: bool):
 
 
 KINDS = {"threat": _threat, "were": _were, "strand": _strand, "mood": _mood, "quiet": _quiet, **SR.KINDS,
-         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS}
+         **SRU.KINDS, **SBE.KINDS, **SF.KINDS, **SO.KINDS, **SSI.KINDS}
 
 
 def judge(tr: Track, evidence: dict, final: bool = False):
@@ -505,6 +508,7 @@ def judge(tr: Track, evidence: dict, final: bool = False):
         tr.more.ruler = evidence["ruler"]
     SF.from_evidence(tr.more, evidence)
     SO.from_evidence(tr, evidence)
+    SSI.from_evidence(tr, evidence)
     if tr.rule["kind"] not in ("quiet", "grow", *SRU.KINDS, *SF.KINDS) and not tr.staged and not tr.staged_reply.get("what"):
         return "void", ["the danger was not placed"]
     # a danger of the game's own is told before the deaths it may have caused
