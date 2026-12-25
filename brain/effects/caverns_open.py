@@ -10,6 +10,10 @@ def _way(r):
     return w if isinstance(w, dict) and w.get("state") and "error" not in w else None
 
 
+def _stage(result):
+    return result.get("stage") if isinstance(result, dict) else None
+
+
 def _is(action, step):
     return isinstance(action, dict) and action.get("type") == "cavern_way" and action.get("step") == step
 
@@ -70,10 +74,14 @@ def _beyond_shut(r):
 
 
 EFFECTS = [
-    {"action": "cavern_way", "what": "the way is a step further", "within_days": 28, "check": step_done},
-    {"action": "cavern_way", "what": "the last tile into the cavern is dug", "within_days": 14, "check": last_tile_dug},
-    {"action": "cavern_way", "what": "the way's gate is shut", "within_days": 1, "check": gate_shut},
-    {"action": "cavern_way", "what": "silk has come up", "within_days": 7, "check": silk_come},
+    {"action": "cavern_way", "what": "the way is a step further", "within_days": 28, "check": step_done,
+     "when": lambda a, r: a.get("step") == "build"},
+    {"action": "cavern_way", "what": "the last tile into the cavern is dug", "within_days": 14, "check": last_tile_dug,
+     "when": lambda a, r: a.get("step") == "build" and _stage(r) == "breach"},
+    {"action": "cavern_way", "what": "the way's gate is shut", "within_days": 1, "check": gate_shut,
+     "when": lambda a, r: a.get("step") == "shut"},
+    {"action": "cavern_way", "what": "silk has come up", "within_days": 7, "check": silk_come,
+     "when": lambda a, r: a.get("step") == "open" and a.get("why") == "silk"},
 ]
 MEASURES = [
     {"name": "the cavern way open behind its drawbridge", "read": _opened, "good": ">= 1"},

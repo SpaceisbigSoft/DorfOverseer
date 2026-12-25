@@ -397,7 +397,9 @@ function report()
     return out
 end
 
-function cavern_logging(limit, dry_run, stop, inside_only, unsafe_only)
+-- near (0.110): {x, y, z}: only cavern trees within NEAR_TILES of it, the nearest first (the cavern way's door)
+NEAR_TILES = 40
+function cavern_logging(limit, dry_run, stop, inside_only, unsafe_only, near)
     local d = load_state()
     if stop then
         local n, kept = 0, 0
@@ -441,13 +443,18 @@ function cavern_logging(limit, dry_run, stop, inside_only, unsafe_only)
     local c = census(true)
     local cave_d, all_d = dangers()
     local unsafe = unsafe_zs(c.trees, cave_d)
-    local from = anchor()
+    if near ~= nil and not (type(near) == 'table' and tonumber(near.x) and tonumber(near.y) and tonumber(near.z)) then
+        return {ok = false, rejected = true, error = 'cavern_logging: near is a tile {x, y, z}'}
+    end
+    local from = near or anchor()
     local picks = {}
     for _, t in ipairs(c.trees) do
         if t.where ~= 'surface' and t.reach and not t.marked and not (t.where == 'cavern' and (unsafe[t.z] or inside_only))
                 and not U.near_danger(all_d, t.x, t.y, t.z, DANGER_TILES) then
             local dist = from and (math.abs(t.x - from.x) + math.abs(t.y - from.y) + 3 * math.abs(t.z - from.z)) or 0
-            table.insert(picks, {t = t, d = dist})
+            if not near or (t.where == 'cavern' and math.max(math.abs(t.x - near.x), math.abs(t.y - near.y)) <= NEAR_TILES) then
+                table.insert(picks, {t = t, d = dist})
+            end
         end
     end
     if #picks == 0 then

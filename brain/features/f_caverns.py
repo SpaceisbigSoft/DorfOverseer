@@ -5,6 +5,7 @@ workers called up, no hunt through a seal, no cages against forgotten beasts
 
 from __future__ import annotations
 
+import planner_cavern_wood as C
 import planner_cavern_ways as W
 import planner_seal_doors as D
 
@@ -28,12 +29,19 @@ FEATURE = {
         "caverns_open_on": True,              # (0.110 5.8) the way opened for good: a waiting dig job counts, builders reach it, more places
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
+        "caverns_wood_on": True,              # (0.110 5.8) a few trees by its door felled while the way is open for silk
+        "caverns_wood_trees": 6,
+        "caverns_wood_days": 1.5,             # ...marked in the first days of an opening only (it lasts 3 at most)
+        "caverns_wood_enough": 2,             # ...while there are fewer logs than this many times what the fort wants
+        "caverns_wood_cooldown_ticks": 1200,
+        "caverns_wood_stop_cooldown_ticks": 300,
     },
-    "rules": [("late", W.way_recall), ("late", D.not_shut), ("filter", W.no_hunt_opening)],
-    "classes": {"caverns_switches": "defence"},
+    "rules": [("late", W.way_recall), ("late", D.not_shut), ("works", C.fetch), ("filter", W.no_hunt_opening)],
+    "classes": {"caverns_switches": "defence", "caverns_wood": "expansion", "caverns_wood_stop": "survival"},
     "sections": {"caverns": {}},
     "words": {"caverns_switches": "set the cavern rules"},
-    "themes": {"caverns_switches": "a guarded way onto the cavern floor"},
+    "themes": {"caverns_switches": "a guarded way onto the cavern floor", "caverns_wood": "fell cavern trees for wood",
+               "caverns_wood_stop": "call the woodcutters back"},
     "note_cycle": _note_cycle,
     "journal": D.journal,
 }

@@ -39,8 +39,8 @@ def _misses(r):
 
 
 EFFECTS = [
-    {"action": "drop", "what": "the Drop is a step further", "within_days": 28, "check": built_on},
-    {"action": "drop", "what": "the Drop is armed", "within_days": 1, "check": armed},
+    {"action": "drop", "what": "the Drop is a step further", "within_days": 28, "check": built_on, "when": lambda a, r: a.get("step") == "build"},
+    {"action": "drop", "what": "the Drop is armed", "within_days": 1, "check": armed, "when": lambda a, r: a.get("step") == "arm"},
 ]
 MEASURES = [
     {"name": "beasts killed by the Drop", "read": _kills, "good": ">= 1"},
