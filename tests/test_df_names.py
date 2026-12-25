@@ -266,7 +266,7 @@ def shown_as(name: str, why: str) -> str:
     return name
 
 
-LUA = sorted((ROOT / "lua").glob("*.lua"))
+LUA = sorted((ROOT / "lua").glob("*.lua")) + sorted((ROOT / "tools" / "probes").glob("*.lua"))      # (0.110) and the probes
 FOUND = {(p.name, shown_as(n, w)): (ln, w) for p in LUA for ln, n, w in scan(p)}
 
 
@@ -323,7 +323,7 @@ def _():
     assert got == [("df.global.world.buildings.other.ZONE_PIT_POND", "no field ZONE_PIT_POND")], got
 
 
-@test("every df.* and dfhack.* name in lua/*.lua exists in DFHack 53.17-r1")
+@test("every df.* and dfhack.* name in lua/*.lua and tools/probes/*.lua exists in DFHack 53.17-r1")
 def _():
     bad = [f"{f}:{ln}: {n} ({w})" for (f, n), (ln, w) in sorted(FOUND.items())
            if (f, n) not in ALLOWED and (f, n) not in EXPECTED_WRONG and (f, n) not in REPORTED]
