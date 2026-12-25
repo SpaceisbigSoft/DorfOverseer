@@ -414,3 +414,4 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.112) `brain/planner_dryland.py` | (0.112 4.9) A land without open water. All six forts so far had a pond or a river, so the wells' rules wait for the injured or the parched before they dig in haste, and a cavern nobody has found is opened only when the drink is down to ... |
 | (0.112) `lua/ai-waterworks-pump.lua` | ai-waterworks-pump (0.112, 8.3): the pump stack's plan, and its emergency stop |
 | (0.112) `brain/planner_breath_post.py` | (0.112) No squad waits at a choke for a beast no melee may face |
+| (0.112) `lua/ai-stair-plug.lua` | ai-stair-plug (0.112): the way up out of a cavern under one of the AI's own wells walled inside our own rock |
