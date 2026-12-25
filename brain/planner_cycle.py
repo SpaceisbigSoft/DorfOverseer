@@ -195,7 +195,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
         if "settings" not in errors:
             if st.get("fort_goal") == "maintain":
                 if memory.maintain_pop is None:
-                    memory.maintain_pop = _d(s.get("dwarves")).get("total") or None
+                    from fort_people import fort_people
+                    memory.maintain_pop = fort_people(s) or None
             else:
                 memory.maintain_pop = None
 
@@ -384,7 +385,8 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
         notes += _step(_order_effect, s, memory, now, cfg) or []     # an AI order gone, nothing made: "none"
 
     def pop_seen():
-        pop = _d(s.get("dwarves")).get("total")
+        from fort_people import fort_people
+        pop = fort_people(s)
         if isinstance(pop, int) and pop > 0:
             pw = memory.pop_watch
             if pw.get("pop") != pop or not isinstance(pw.get("since"), int) or pw["since"] > now:

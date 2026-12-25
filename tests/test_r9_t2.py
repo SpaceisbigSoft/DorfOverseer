@@ -27,7 +27,7 @@ from lua_modules_util import SPLIT, split_parts, split_src, module_src  # noqa: 
 
 LUA_DIR = ROOT / "lua"
 HUB_NAME = "ai-mission-send"
-PARTS = ["ai-mission-send-steps", "ai-mission-send-data", "ai-mission-send-run"]   # (0.107 x4) data: the messenger written on his mission
+PARTS = ["ai-mission-send-steps", "ai-mission-send-data", "ai-mission-send-errands", "ai-mission-send-run"]   # (0.107 x4) data: the messenger written on his mission
 BRIDGE = (LUA_DIR / "ai-bridge.lua").read_text(encoding="utf-8")
 VERSION = re.search(r"^BRIDGE_VERSION = '([^']+)'", BRIDGE, re.M).group(1)
 
@@ -46,7 +46,7 @@ def _():
 @test("hub: PARTS lists steps, data, run; the tests' helper reads the family (SPLIT, split_parts, split_src)")
 def _():
     hub = text(HUB_NAME)
-    assert re.search(r"^PARTS = \{'steps', 'data', 'run'\}$", hub, re.M)
+    assert re.search(r"^PARTS = \{'steps', 'data', 'errands', 'run'\}$", hub, re.M)
     assert "ai-mission-send.lua" in SPLIT and split_parts("ai-mission-send.lua") == PARTS
     whole = split_src("ai-mission-send.lua")
     assert whole == "\n".join(text(n) for n in [HUB_NAME] + PARTS)
@@ -79,7 +79,7 @@ SCAFFOLD = [
 ]
 SCAFFOLD_RE = re.compile("^(?:" + "|".join(SCAFFOLD) + ")$")
 # the hub's end: the hand-over, the part list and the loader (lua/ai-gates.lua's, with this module's name)
-LOADER = """PARTS = {'steps', 'data', 'run'}
+LOADER = """PARTS = {'steps', 'data', 'errands', 'run'}
 -- each part marks the version it came with; started afresh at each load, so
 -- a part that failed to load shows as unmarked
 PART_VERSIONS = {['ai-mission-send'] = 'V'}   -- (0.105.26) bumped with BRIDGE_VERSION
@@ -261,7 +261,7 @@ def _():
     assert extra == "PARTS PART_LOCALS PART_SOURCES PART_VERSIONS", extra
     assert dict(env.PART_VERSIONS) == {n: VERSION for n in [HUB_NAME] + PARTS}, dict(env.PART_VERSIONS)
     given = re.search(r"^PART_LOCALS = \{([\w =,]+)\}$", text(HUB_NAME), re.M).group(1)
-    names = [p.split(" = ")[0] for p in given.split(", ")] + ["first_name", "contains"]
+    names = [p.split(" = ")[0] for p in given.split(", ")] + ["first_name", "contains", "shown_names", "index_of"]
     for n in names:
         assert env.PART_LOCALS[n] is not None, n
     assert len(list(env.PART_LOCALS.keys())) == len(names)

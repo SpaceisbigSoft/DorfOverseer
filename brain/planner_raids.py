@@ -381,6 +381,17 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
         if kept:
             passed.append(f"{len(kept)} site(s) of peoples at peace with the fort, or of unknown standing, never raided ("
                           + ", ".join(_site_words(r) for r in kept[:2]) + ")")
+    if on("missions_turns_on", cfg):        # (0.110) the sites by turns, and no people that may yet send caravans
+        from planner_errands import may_trade, refused_here, rested, turns_words
+        for words, out_ in (("offer(s) no raid on DF's own screen: never asked again",
+                             lambda r: refused_here(s, r["site_id"], memory)),
+                            (f"gone to {cfg.get('missions_trips_a_year', 2)} times this year: others first",
+                             lambda r: not rested(s, r["site_id"], memory, cfg)),
+                            ("of peoples not met yet who may send caravans: left alone", may_trade)):
+            kept = [r for r in rows if out_(r)]
+            rows = [r for r in rows if r not in kept]
+            if kept:
+                passed.append(f"{len({r['site_id'] for r in kept})} site(s) {words} ({turns_words(kept)})")
     if stance == "aggressive":
         friends = raid_friends(s, memory, cfg)
         greedy = _trait(s, "greed") >= cfg.get("raid_greed_rich", 60)
@@ -401,6 +412,10 @@ def raid_candidates(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=Non
         from planner_missions import MISSION_GOALS
         order = {g: i for i, g in enumerate(MISSION_GOALS)}
         out.sort(key=lambda t: (order.get(t["goal"], 99), t["_key"], _int(t.get("dist")) or 10 ** 6, t["site_id"]))
+        if on("missions_turns_on", cfg):
+            from planner_errands import turn_goals
+            from planner_missions import allowed_goals
+            out = turn_goals(s, out, memory, cfg, allowed_goals(s))
         if friends:
             passed.append("friends never raided: " + ", ".join(
                 f"civ {k} ({v})" for k, v in list(friends.items())[:4]))

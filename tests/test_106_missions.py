@@ -530,15 +530,16 @@ def _():
     s["offices"] = {"offices": {"MESSENGER": {"held": ["Led"], "vacant": 0}}}
     s["missions"]["sites"] = {"nearest": [{"id": 9, "name": "Pantswordy", "dist": 5, "relation": "Peace", "owner_civ": 20,
                                            "type": "Town"}]}
-    on = {**CFG, "missions_other_goals": True}
-    assert ME.envoy_plan(s, mem(), CFG) is None and ME.envoy_plan(s, mem(False), on) is None
+    was = {**CFG, "missions_errands_on": False}          # (0.110) the errands' switch turns them on by itself: test_110
+    on = {**was, "missions_other_goals": True}
+    assert ME.envoy_plan(s, mem(), was) is None and ME.envoy_plan(s, mem(False), on) is None
     e = ME.envoy_plan(s, mem(), on)
     assert e["goal"] == "open_trade" and e["site"]["id"] == 9
     s["missions"]["sites"]["nearest"][0].update(relation="TotalWar", owner_civ=26)
     assert ME.envoy_plan(s, mem(), on)["goal"] == "request_peace"
     s["missions"]["send"].update(row_ticks=True, other_goals=False)
     props = []
-    ME.opts_rule(s, CFG, props)
+    ME.opts_rule(s, was, props)
     assert props == []
     ME.opts_rule(s, on, props)
     assert props[0].action == {"type": "mission_opts", "row_ticks": True, "other_goals": True}

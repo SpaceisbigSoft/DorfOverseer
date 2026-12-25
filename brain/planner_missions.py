@@ -87,6 +87,7 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
     order = {g: i for i, g in enumerate(MISSION_GOALS)}
     stopped, cands, offensive = [], [], []
     gone = unreachable_sites(s, memory, cfg)
+    from planner_errands import explore_targets, passed_over
 
     def usable(t) -> bool:
         if t["site_id"] in gone or t.get("inaccessible"):
@@ -95,12 +96,14 @@ def mission_target(s: dict, cfg: dict = PLANNER_CONFIG, memory=None, squads=None
             return False        # (r9) DF said "not OKAY" for this goal there: the next site
         if t.get("ready") not in (None, "OKAY"):
             return False
+        if passed_over(s, t, memory, cfg):
+            return False        # (0.110) by turns; never a site that offers no such thing
         if _stopped(s, t["goal"], cfg):
             if t["goal"] not in stopped:
                 stopped.append(t["goal"])
             return False
         return True
-    for t in _l(_m(s).get("targets")):
+    for t in _l(_m(s).get("targets")) + explore_targets(s, memory, cfg):
         if not isinstance(t, dict) or t.get("goal") not in allowed or _int(t.get("site_id")) is None:
             continue
         if not usable(t):

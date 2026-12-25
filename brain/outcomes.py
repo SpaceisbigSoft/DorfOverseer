@@ -107,7 +107,8 @@ def measure(state: dict) -> dict:
     out: dict = {}
     dw = _d(s.get("dwarves"))
     pop = dw.get("total") or 0
-    out["pop"] = pop
+    from fort_people import fort_people
+    out["pop"] = all_of = fort_people(s) or pop       # (0.110) those out on a mission are the fort's too
     if pop and "stocks" not in err:
         st = _d(s.get("stocks"))
         out["drink_pd"] = round((st.get("drink") or 0) / pop, 2)
@@ -131,7 +132,7 @@ def measure(state: dict) -> dict:
         out["hungry"] = (so.get("starving") or 0) + (so.get("parched") or 0)
         out["unpastured"] = so.get("grazers_unpastured") or 0
     if "buildings" not in err and pop:
-        out["free_beds"] = (_d(_d(s.get("buildings")).get("other")).get("Bed") or 0) - pop
+        out["free_beds"] = (_d(_d(s.get("buildings")).get("other")).get("Bed") or 0) - all_of
     return out
 
 
@@ -193,7 +194,8 @@ def _state(memory) -> dict:
 
 def _context(state: dict, memory) -> dict:
     h = memory.culture if isinstance(memory.culture, dict) else {}
-    return {"pop": _d(normalize(state).get("dwarves")).get("total") or 0,
+    from fort_people import fort_people
+    return {"pop": fort_people(normalize(state)) or 0,
             "sieges": int(h.get("sieges", 0) or 0),
             "deaths": int(h.get("citizen_deaths", 0) or 0)}
 

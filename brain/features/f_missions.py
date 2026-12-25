@@ -9,9 +9,11 @@ from __future__ import annotations
 
 
 def note_cycle(s, memory, cfg):
+    from planner_errands import note_turns
     from planner_messenger import mark_controllers, note_innocent_sites
     mark_controllers(s, memory, cfg)
     note_innocent_sites(s, memory)
+    note_turns(s, memory, cfg)
 
 
 FEATURE = {
@@ -31,6 +33,18 @@ FEATURE = {
         "missions_away_share": 1 / 3,
         "missions_other_goals": False,    # 53.13's open trade, improve trade, make peace: never seen live
         "missions_other_days": 168,       # ...two seasons between two of them
+        # (0.110, 1.13) the squads' trips by turns; a site that offers no raid never asked again (planner_errands)
+        "missions_turns_on": False,       # WIP: no test of its own yet; on once tested
+       
+        "missions_trips_a_year": 2,                # one site gone to at most so often in a year
+        # (0.110, 4.3) explore, tribute, rescue, artifacts, and the messenger's trade and peace errands
+        "missions_away_ours_on": False,   # (0.110, 1.13) the squads out are the fort's people (brain/fort_people.py)
+        "missions_errands_on": False,     # WIP: no test, never seen in a game
+       
+        "missions_errand_days": 84,       # one exploration or artifact errand in so many days
+        "missions_explore_again_years": 10,
+        "missions_peace_envoy": False,    # ...the offer of peace to an enemy too (off: he may not come back; never seen)
+        "missions_envoy_try_days": 28,    # one try of the messenger's other errands in so many days
     },
     "classes": {"mission_opts": "expansion", "envoy": "expansion", "send_envoy": "expansion"},
     "words": {"mission_opts": "set the mission sender's switches", "send_envoy": "send the messenger on an errand"},

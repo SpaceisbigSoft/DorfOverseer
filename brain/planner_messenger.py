@@ -39,6 +39,11 @@ def on(key: str, cfg=None) -> bool:
     return bool(c.get("missions_on")) and bool(c.get(key, True))
 
 
+def other_goals_on(cfg=None) -> bool:
+    """The messenger's errands besides Make contact: the old switch, or (0.110) the errands'."""
+    return on("missions_other_goals", cfg) or on("missions_errands_on", cfg)
+
+
 def riders(c: dict) -> int | None:
     """How many messengers a controller holds (the report's `epp`: a count, a list in old reports), None unread."""
     e = _d(c).get("epp")
@@ -125,7 +130,9 @@ def opts_rule(s: dict, cfg: dict, proposals: list, memory=None) -> None:
     if "missions_on" not in PLANNER_CONFIG:
         return                       # the feature isn't loaded: nothing to say
     send = _d(_d(s.get("missions")).get("send"))
-    want = {"row_ticks": on("missions_rows", cfg), "other_goals": on("missions_other_goals", cfg)}
+    want = {"row_ticks": on("missions_rows", cfg), "other_goals": other_goals_on(cfg)}
+    if "errands" in send:            # (0.110) a bridge that knows DF's lists of the missing and of artifacts
+        want["errands"] = on("missions_errands_on", cfg)
     if "data_tick" in send:          # (0.107) a bridge that can write the messenger on his mission
         want["data_tick"] = on("missions_data", cfg) and not _d(getattr(memory, "missions_seen", None)).get("data_failed")
     if any(isinstance(send.get(k), bool) and send[k] != v for k, v in want.items()):
@@ -138,8 +145,9 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
     or None: only with missions_other_goals, once a messenger has come home, one
     a missions_other_days. Trade with a people at peace first, then peace with
     an enemy (never an aggressive fort's, nor when the Rules refuse peace)."""
-    if not on("missions_other_goals", cfg) or not proven(memory):
+    if not other_goals_on(cfg) or not proven(memory):
         return None
+    errands = on("missions_errands_on", cfg)
     ms = _d(s.get("missions"))
     by = _d(_d(ms.get("send")).get("last_by_goal"))
     now = abs_tick(s)
@@ -150,12 +158,24 @@ def envoy_plan(s: dict, memory, cfg: dict) -> dict | None:
         t = _int(_d(by.get(g)).get("tick"))
         if _d(by.get(g)).get("result") == "sent" and t is not None and 0 <= now - t < wait:
             return None
+        # (0.110) one that DF said no to, or that stopped: one try a month, not a site a cycle
+        if errands and t is not None and 0 <= now - t < int(cfg.get("missions_envoy_try_days", 28)) * TICKS_PER_DAY:
+            return None
     gone = unreachable_sites(s, memory, cfg)
     traders = _d(_d(_d(getattr(memory, "missions_seen", None)).get("raids")).get("traders"))
     rows = [x for x in _l(_d(ms.get("sites")).get("nearest"))
             if isinstance(x, dict) and _int(x.get("id")) is not None and x["id"] not in gone and not x.get("inaccessible")]
+    if errands:                      # (0.110) the peoples' own towns too: the nearest sites are mostly monuments
+        have = {x["id"] for x in rows}
+        rows += [{"id": r["site_id"], "name": r.get("site"), "dist": r.get("dist"), "owner_civ": r.get("civ_id"),
+                  "relation": r.get("relation"), "type": r.get("type")}
+                 for r in _l(_d(ms.get("raid_sites")).get("rows"))
+                 if isinstance(r, dict) and _int(r.get("site_id")) is not None and r.get("owner_kind") == "SiteGovernment"
+                 and r["site_id"] not in gone and r["site_id"] not in have]
+        rows = [x for x in rows if x.get("type") != "Monument"]
     rows.sort(key=lambda x: (_int(x.get("dist")) if _int(x.get("dist")) is not None else 999, x["id"]))
-    peace_ok = raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse"
+    # (0.110) nobody has seen what an enemy does with an envoy: by the errands' switch alone, trade only
+    peace_ok = (on("missions_other_goals", cfg) or on("missions_peace_envoy", cfg)) and raid_stance(s, cfg)[0] != "aggressive" and player_rules(s)["peace"] != "refuse"
     for g in ENVOY_GOALS:
         if _stopped(s, g, cfg):
             continue

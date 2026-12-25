@@ -70,6 +70,7 @@ local function small(o)
             results = o.results, popup = o.popup, popup_closed = o.popup_closed, dismissed = o.dismissed,
             -- (0.106 missions) stops in a row (the planner's waits), whether the screen's text was kept, who was ticked where
             stops = o.stops, dump = o.dump, tick_by = o.tick_by, removed = o.removed,
+            offers = o.offers,                    -- (0.110) what DF's Mission details offered instead
             data_why = o.data_why, data_lost = o.data_lost, confirm_by = o.confirm_by}      -- (0.107)
 end
 
@@ -97,7 +98,7 @@ function save_tag()
 end
 
 NO_STOP = {player_busy = true, halted = true, timeout = true, stale = true, no_messenger = true,
-           inaccessible = true, unavailable = true}
+           inaccessible = true, unavailable = true, not_offered = true}
 local function save_outcome(run)
     local out = {goal = run.goal, site_id = run.site_id, site = run.site, result = run.result, step = run.stopped_at,
                  reason = run.reason, why = run.why, tick = now_tick(), closed = run.closed,
@@ -109,6 +110,7 @@ local function save_outcome(run)
                  results = run.results, popup = run.popup, popup_closed = run.popup_closed,   -- (R29)
                  dismissed = run.dismissed}
     out.dump = run.screen and true or nil
+    out.offers = run.offers
     out.tick_by, out.removed = run.tick_by, run.removed
     out.data_why, out.data_lost, out.confirm_by = run.data_why, run.data_lost, run.confirm_by
     local okp, old = pcall(function() return last_outcome() end)
@@ -962,6 +964,7 @@ function status()
     out.buttons = sorted_buttons()
     out.on = switch_on('make_contact') == true
     out.row_ticks, out.other_goals, out.data_tick = ROW_TICKS == true, ENVOY_GOALS == true, DATA_TICK == true     -- (0.106 missions) action mission_opts
+    out.errands = ERRANDS == true           -- (0.110)
     local known = buttons()
     out.goals = {}
     for g, G in pairs(GOALS) do
