@@ -202,7 +202,8 @@ NAMES_AT_6298B4A["planner_wells"] = """
     "thief_rows", "thread_plants_here", "timeout_streak", "unfound_cavern", "unmet", "unstored_cups",
     "update_idle", "usable_wells", "watch_since", "water_summary", "water_zones_usable", "well_parts_plan",
     "wild_pack", "wild_rows", "wildlife_threat", "wildlife_threats", "winter_cistern_action", "winter_factor",
-    "winter_water_need", "winter_wells", "wool_route", "young_fort", "zone_full_days", "_cistern_pull_wait"
+    "winter_water_need", "winter_wells", "wool_route", "young_fort", "zone_full_days", "_cistern_pull_wait",
+    "brook_arg"
 """
 NAMES_AT_6298B4A = {k: [x.strip().strip('"') for x in v.replace("\n", " ").split(",") if x.strip()]
                     for k, v in NAMES_AT_6298B4A.items()}

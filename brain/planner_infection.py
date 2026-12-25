@@ -28,7 +28,7 @@ WINDOW = 84 * DAY
 KEEP = 40
 
 
-def _int(v):
+def _whole_or_none(v):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
@@ -38,7 +38,7 @@ def _rows(s: dict) -> list:
         return []
     out = {}
     for w in _l(inf.get("worst")) + _l(_d(inf.get("bed")).get("who")):
-        if isinstance(w, dict) and _int(w.get("id")) is not None and _int(w.get("load")) is not None:
+        if isinstance(w, dict) and _whole_or_none(w.get("id")) is not None and _whole_or_none(w.get("load")) is not None:
             out.setdefault(w["id"], w)
     return list(out.values())
 
@@ -58,7 +58,7 @@ def note(s: dict, memory, cfg: dict, now: int) -> None:
     for w in _rows(s):
         k, load = str(w["id"]), w["load"]
         r = old.get(k)
-        if not (isinstance(r, list) and len(r) == 4 and all(_int(x) is not None for x in r)) or r[1] > now or r[3] > now:
+        if not (isinstance(r, list) and len(r) == 4 and all(_whole_or_none(x) is not None for x in r)) or r[1] > now or r[3] > now:
             r = [load, now, load, now]
         if abs(load - r[0]) > STILL_BAND:
             r = [load, now, r[2], r[3]]
@@ -67,7 +67,7 @@ def note(s: dict, memory, cfg: dict, now: int) -> None:
         new[k] = list(r)
     # one off the short list keeps his record a season (the list holds the five worst)
     for k, r in old.items():
-        if k not in new and len(new) < KEEP and isinstance(r, list) and len(r) == 4 and _int(r[3]) is not None and 0 <= now - r[3] <= WINDOW:
+        if k not in new and len(new) < KEEP and isinstance(r, list) and len(r) == 4 and _whole_or_none(r[3]) is not None and 0 <= now - r[3] <= WINDOW:
             new[k] = r
     memory.ext.setdefault("health", {})["inf"] = new
 

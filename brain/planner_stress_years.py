@@ -27,7 +27,7 @@ YEAR = 336
 PACE = 8                 # long-term stress a day: the plain unhappy gain 11, one who mends loses
 
 
-def _int(v):
+def _int_or_blank(v):
     return v if isinstance(v, int) and not isinstance(v, bool) else None
 
 
@@ -40,12 +40,12 @@ def turned(memory, now: int, cfg: dict) -> set:
     if not health_on(cfg, "health_turn_on"):
         return set()
     out = int(cfg.get("health_turn_out_days", 84)) * DAY
-    return {int(k) for k, t in _book(memory).items() if str(k).isdigit() and _int(t) is not None and 0 <= now - t < out}
+    return {int(k) for k, t in _book(memory).items() if str(k).isdigit() and _int_or_blank(t) is not None and 0 <= now - t < out}
 
 
 def stuck(r: dict, days: int) -> bool:
     """This row of the section minds: `days` of it and still as unhappy, his long-term stress rising all the while."""
-    d, lt, lt0, cat = (_int(r.get(k)) for k in ("days", "lt", "lt0", "cat"))
+    d, lt, lt0, cat = (_int_or_blank(r.get(k)) for k in ("days", "lt", "lt0", "cat"))
     return None not in (d, lt, lt0, cat) and d >= days and cat <= 1 and lt - lt0 >= PACE * d
 
 
@@ -58,9 +58,9 @@ def turn(s: dict, memory, cfg: dict, now: int, proposals: list) -> None:
     import planner_minds as pm
     if not pm.on(cfg, "homes_minds_quiet"):
         return
-    rows = [r for r in sec["list"] if isinstance(r, dict) and _int(r.get("id")) is not None]
+    rows = [r for r in sec["list"] if isinstance(r, dict) and _int_or_blank(r.get("id")) is not None]
     held = {r["id"] for r in rows} | turned(memory, now, cfg)
-    citizens = _int(_d(s.get("dwarves")).get("total")) or 0
+    citizens = _int_or_blank(_d(s.get("dwarves")).get("total")) or 0
     places = max(1, min(int(cfg["homes_minds_quiet_max"]), int(citizens * float(cfg["homes_minds_quiet_share"]))))
     waits = [x for x in pm.quiet_rows(s, cfg) if x["id"] not in held] if len(rows) >= places else []
     need = int(cfg.get("health_turn_days", 168)) // (2 if waits else 1)
@@ -76,11 +76,11 @@ def turn(s: dict, memory, cfg: dict, now: int, proposals: list) -> None:
 
 
 def record(a: dict, memory, now: int) -> None:
-    if a.get("type") != "mind_quiet" or a.get("release") is not True or _int(a.get("unit_id")) is None:
+    if a.get("type") != "mind_quiet" or a.get("release") is not True or _int_or_blank(a.get("unit_id")) is None:
         return
     book = memory.ext.setdefault("health", {}).setdefault("turned", {})
     book[str(a["unit_id"])] = now
-    for k in [k for k, t in book.items() if _int(t) is None or not 0 <= now - t < YEAR * DAY]:
+    for k in [k for k, t in book.items() if _int_or_blank(t) is None or not 0 <= now - t < YEAR * DAY]:
         del book[k]
 
 
@@ -93,7 +93,7 @@ def coming(s: dict, cfg: dict) -> str:
     for x in _l(_d(s.get("needs")).get("stressed")):
         if not isinstance(x, dict) or x.get("child") or x.get("stress") not in DRIFT:
             continue
-        lt = _int(x.get("longterm"))
+        lt = _int_or_blank(x.get("longterm"))
         if lt is not None and lt + DRIFT[x["stress"]] * YEAR >= BREAK:
             rows.append((lt, str(x.get("name") or x.get("id"))))
     if not rows:

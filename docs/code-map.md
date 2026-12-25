@@ -305,3 +305,11 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/planner_taverns.py` | (0.110) Who may come into the taverns: the one owner of the fort's doors wherever the Rules line "Taverns" says other than private, and the second tavern, dug for visitors |
 | (0.110.0) `lua/ai-feat-taverns.lua` | ai-feat-taverns (0.110): one more tavern for visitors, by the way in, beside the fort's own |
 | (0.110.0) `tools/probe_copies.py` | (0.110) The read-only probes (tools/probes/*.lua) on copies of the forts |
+| (0.111) `brain/late_years.py` | What an old fort becomes (0.111, 7.3): quirks and ages of years 5 to 12 |
+| (0.111) `brain/planner_gear_flasks.py` | planner_gear_flasks (0.111): a flask made is a flask carried, and no squad changes its barracks in an alarm |
+| (0.111) `brain/planner_infection.py` | (0.111, 2.9) An old infection: does it grow, or does it stand still? |
+| (0.111) `brain/planner_slider_deeds.py` | The upper ends of five sliders in a grown fort (0.111, 7.2) |
+| (0.111) `brain/planner_stress_years.py` | (0.111, 10.1) The few who stay unhappy for years |
+| (0.111) `brain/planner_wells_parts.py` | (0.111 reserve) What a new well really still lacks |
+| (0.111) `lua/ai-lake-cistern-seal.lua` | (0.111) The reserve's last steps: once it is full, the way to the lake walled up from the inside |
+| (0.111) `lua/ai-minds-why.lua` | ai-minds-why (0.111, 10.1): what keeps the few unhappy for years |
