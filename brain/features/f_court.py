@@ -43,7 +43,7 @@ CONFIG = {
     "court_artifacts_on": True,     # (0.111) the fort's own artifact furniture in the court's room
     "court_suite_on": True,         # (0.111) the royal suite dug as one work and given
     "court_suite_share": 0.5,       # the best room at under this share of its worth: a suite
-    "court_suite_adults": 40,
+    "court_suite_adults": 25,         # workers (fort A with its queen: 31 of 101 adults)
     "court_suite_miners": 3,
     "court_piece_worth": 100,       # a fine piece of furniture (a plain silver one)
     "court_furnish_cooldown_ticks": 1200,

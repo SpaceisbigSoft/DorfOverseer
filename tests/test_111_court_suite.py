@@ -291,7 +291,7 @@ def _():
         assert a["court_suite_dig"] == dig, a
         F.record(dig, {"ok": True}, m, 0)
         assert m.ext["court"]["suite"] == {"5": 0} and "court_suite_dig" not in went(s, m)[0], "one a noble"
-        for kw in ({"labor": {"adults": 30, "miners": 5}}, {"projects": {"open": [{}, {}], "max_open": 2}}, {"civ_alert": True},
+        for kw in ({"labor": {"adults": 20, "miners": 5}}, {"projects": {"open": [{}, {}], "max_open": 2}}, {"civ_alert": True},
                    {"projects": {"open": [{"kind": "suites"}], "max_open": 2}}, {"_errors": {"projects": "x"}}):
             assert "court_suite_dig" not in went(dict(lord(), **kw), mem())[0], kw
         assert "court_suite_dig" not in went(lord(values=(5200, 18, 40, 30)), mem())[0], "near enough"
