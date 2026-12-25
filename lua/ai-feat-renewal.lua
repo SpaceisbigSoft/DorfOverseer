@@ -95,21 +95,21 @@ end
 
 -- (0.110 9.1) push (brain/features/f_showpieces.py): what is to be taken down before other work
 local function first(b)
-    for _, j in ipairs(b.jobs) do
-        if df.job_type[j.job_type] == 'DestroyBuilding' then
-            pcall(function() if not dfhack.job.getWorker(j) then j.flags.do_now = true end end)
-        end
-    end
+    local jobs = {}
+    for _, j in ipairs(b.jobs) do if df.job_type[j.job_type] == 'DestroyBuilding' then table.insert(jobs, j) end end
+    if #jobs > 0 then pcall(function() reqscript('ai-feat-donow').want('renewal', jobs) end) end
 end
 
--- (0.110 9.1) a shop that is to go takes no more of the manager's orders; given back as it was when it is kept
-local function closed(b, w, shut)
+-- (0.110 9.1) a shop that is to go takes no more of the manager's orders; given back as it was when it is kept.
+-- How it was is on record before anything changes: a save that failed left it shut for good
+local function closed(st, b, w, shut)
     pcall(function()
         local f = b.profile.flags
         if shut and w.blocked == nil then
             w.blocked = f.block_general_orders == true
+            if save(st) == false then w.blocked = nil return end
             f.block_general_orders = true
-        elseif not shut and w.blocked == false then f.block_general_orders = false end
+        elseif not shut and w.blocked == false then f.block_general_orders, w.blocked = false, nil end
     end)
 end
 
@@ -280,7 +280,8 @@ end
 
 local function open_to_all(b)
     local p = b.profile
-    return p.max_level >= 3000 and p.min_level == 0 and #p.permitted_workers == 0
+    local okf, shut = pcall(function() return p.flags.block_general_orders end)      -- (one shut to them brews nothing)
+    return p.max_level >= 3000 and p.min_level == 0 and #p.permitted_workers == 0 and not (okf and shut == true)
 end
 
 -- How many other shops of its kind stand for anyone to work in, and whether one of them is idle.
@@ -515,17 +516,17 @@ end
 function STEP.workshop(st, w, now, days)
     local b = find(w.b)
     if b then
-        if w.push then closed(b, w, true) end
+        if w.push then closed(st, b, w, true) end
         local others = stand_ins(b, w.kind2)
         if others < 2 or days >= STEP_MAX_DAYS.workshop then
             call_off(b)
-            closed(b, w, false)
+            closed(st, b, w, false)
             return finish(st, now, false, others < 2 and 'kept: the fort needs it after all' or 'kept: nobody took it down')
         end
         if w.down then
             -- its job is gone and it stands: called off (the player, or the game), so it stays
             if not has_job(b, 'DestroyBuilding') then
-                closed(b, w, false)
+                closed(st, b, w, false)
                 finish(st, now, false, 'kept: its end was called off')
             elseif w.push and now - w.down >= PUSH_DAYS * DAY then first(b) end
         -- (what lies in it falls to the floor there and is carried off, before the statue comes)
@@ -533,7 +534,7 @@ function STEP.workshop(st, w, now, days)
             dfhack.buildings.deconstruct(b)
             w.down = now
         elseif days >= EMPTY_DAYS * (w.push and 2 or 1) then
-            closed(b, w, false)
+            closed(st, b, w, false)
             finish(st, now, false, 'kept: it is still in use')
         end
         return
@@ -679,7 +680,11 @@ function tick()
         w.at = now
         local okw, err = pcall(STEP[w.kind], st, w, now, (now - w.since) // DAY)
         w.error = not okw and tostring(err):sub(1, 160) or nil
-        if w.error and now - w.since >= 2 * YEAR_DAYS * DAY then finish(st, now, false, 'left as it is') end
+        if w.error and now - w.since >= 2 * YEAR_DAYS * DAY then
+            local b = w.b and find(w.b)
+            if b then call_off(b); closed(st, b, w, false) end
+            finish(st, now, false, 'left as it is')
+        end
     end
     save(st)
     return st, now, was
@@ -691,7 +696,7 @@ function report()
                  errors = st.errors, shut = #st.shut, off = st.off}
     local w = st.now
     if w then
-        out.now = {kind = w.kind, key = w.key, what = w.what, days = (now - w.since) // DAY, waits = w.waits, error = w.error}
+        out.now = {kind = w.kind, key = w.key, what = w.what, days = (now - w.since) // DAY, waits = w.waits, error = w.error, push = w.push}
     end
     return out
 end
@@ -724,6 +729,20 @@ function begin(a)
     st.tried[r.key], st.now = r.begun, r
     save(st)
     return out
+end
+
+-- (0.110 9.1) showpieces_on switched off: the renewal under way goes on under its old rules
+function unpush(dry)
+    local st = load_state()
+    local w = st.now
+    if not (w and w.push) then return no('no renewal is being hurried') end
+    if dry then return {ok = true, dry_run = true} end
+    w.push = nil
+    if save(st) == false then return {ok = false, error = 'it could not be kept with the fort'} end
+    local b = w.b and find(w.b)
+    if b then closed(st, b, w, false); save(st) end
+    pcall(function() reqscript('ai-feat-donow').want('renewal', {}, {whole = true}) end)
+    return {ok = true}
 end
 
 function switch(a)

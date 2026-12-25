@@ -36,7 +36,8 @@ def _crew(before, now, action, result):
     crew = x.get("crew") if isinstance(x, dict) else None
     if not isinstance(crew, list):
         return None
-    return len(crew) == 0 if not action.get("want") else any(
+    asked = action.get("want") and not (isinstance(result, dict) and result.get("crew") == 0)
+    return len(crew) == 0 if not asked else any(
         c.get("job") in ("SmoothWall", "SmoothFloor", "DetailWall", "DetailFloor") for c in crew if isinstance(c, dict))
 
 

@@ -35,11 +35,13 @@ def _resumed(before, now, action, result):
         return None
     if x.get("status") == "built":
         return True
-    dug = [_dug(now, i) for i in ids]
-    if all(d is None for d in dug):
-        return x.get("status") == "building"            # past the digging, or given up again
-    was = [_dug(before, i) or 0 for i in ids]
-    return any((d or 0) > w for d, w in zip(dug, was))
+    # what was open before is the bridge's own count (a level given up is not among the open ones)
+    old = _d(result).get("dug")
+    old = old if isinstance(old, list) and len(old) == len(ids) else [_dug(before, i) for i in ids]
+    pairs = [(d, w) for d, w in zip([_dug(now, i) for i in ids], old) if d is not None and w is not None]
+    if not pairs:
+        return None if x.get("status") == "building" else False
+    return any(d > w for d, w in pairs)
 
 
 def _begun(before, now, action, result):
@@ -58,6 +60,18 @@ def _renewed(before, now, action, result):
     return (v.get("done") or 0) > (was or 0)
 
 
+def _court(before, now, action, result):
+    a, b = _d(_d(before).get("garden_court")), _d(_d(now).get("garden_court"))
+    if not b.get("stage"):
+        return None
+    return bool(b.get("done")) or b["stage"] != a.get("stage")
+
+
+def _courts(r):
+    x = _d(_d(r).get("garden_court"))
+    return None if not x.get("stage") else int(bool(x.get("done") or x["stage"] == "done"))
+
+
 def _count(status, levels=1):
     def read(r):
         rows = _rows(r)
@@ -74,11 +88,13 @@ EFFECTS = [
     {"action": "build_blueprint", "what": "the landmark is under way", "within_days": 3, "check": _begun},
     {"action": "landmark_resume", "what": "the level given up is dug again", "within_days": 56, "check": _resumed},
     {"action": "renewal_begin", "what": "the old part is gone and the new stands", "within_days": 170, "check": _renewed},
+    {"action": "place_garden_court", "what": "the garden court is a stage further", "within_days": 28, "check": _court},
 ]
 MEASURES = [
     {"name": "landmarks built", "read": _count("built"), "good": ">= 1"},
     {"name": "two-level landmarks built", "read": _count("built", 2), "good": ">= 1"},
     {"name": "landmarks given up in part", "read": _count("dropped"), "good": "0"},
     {"name": "renewals completed", "read": _done, "good": ">= 1"},
+    {"name": "garden court finished (forts that want one)", "read": _courts, "good": ">= 1"},
 ]
 DONE = "one two-level landmark built to its end and one renewal completed in every fort within six years, the first landmark begun by the third"

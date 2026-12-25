@@ -10,6 +10,8 @@ nothing. A landmark waits for idle hands, 14% of the workers: that was so on 3 t
                   most, not sooner than `showpieces_again_days`.
   renewal         the first shop of a kind stands closed to new orders once it is to go, may go with things lying in it, and
                   what is to be taken down is done first after two weeks: 0 of 7 renewals changed anything that night.
+  openings        while the middle of a two-level hall is cut out over the hall below and has no rail yet, the zones under
+                  it sleep and paths go round the edge (landmark_step careful); given back by the bridge itself.
 
 ext: {"again": {landmark id: [times, tick]}}
 """
@@ -75,7 +77,8 @@ def resume_rule(s, ctx, proposals, notes) -> None:
     if not lm or pd.active_landmark(memory) is not None or not isinstance(_d(s.get("landmarks")).get("list"), list):
         return
     lab = _d(s.get("labor"))
-    if _n(lab.get("miners")) < opt(cfg, "showpieces_miners") or _n(lab.get("adults")) < opt(cfg, "showpieces_workers"):
+    if (_n(lab.get("miners")) < opt(cfg, "showpieces_miners") or _n(lab.get("adults")) < opt(cfg, "showpieces_workers")
+            or _n(lab.get("dig")) > opt(cfg, "showpieces_dig_most")):
         return
     for e in _l(lm.get("list")):
         if not isinstance(e, dict) or e.get("status") != "built" or not e.get("partial"):
@@ -118,6 +121,13 @@ def renewal_filter(s, ctx, proposals, notes) -> None:
             p.action = dict(p.action, push=True)
 
 
+def care_filter(s, ctx, proposals, notes) -> None:
+    """While an opening is cut and has no rail, nobody gathers under it and paths go round its edge."""
+    for p in proposals:
+        if p.action.get("type") == "landmark_step":
+            p.action = dict(p.action, careful=True)
+
+
 def _record(action, reply, memory, now) -> None:
     if action.get("type") != "landmark_resume" or action.get("dry_run"):
         return
@@ -135,13 +145,22 @@ def _record(action, reply, memory, now) -> None:
         book[str(lid)] = [2 if reply.get("gone") else times, now]
 
 
+def _off(s, ctx, proposals, notes) -> None:
+    if _d(_d(s.get("renewal")).get("now")).get("push"):
+        proposals.append(Proposal("showpieces_calm", {"type": "renewal_calm"},
+                                  "showpieces_on is off: the renewal under way is hurried no more", 4))
+
+
 FEATURE = {
     "name": NAME,
     "config": CONFIG,
-    "rules": [("works", resume_rule), ("filter", hold_filter), ("filter", renewal_filter)],
+    "rules": [("works", resume_rule), ("filter", hold_filter), ("filter", renewal_filter), ("filter", care_filter)],
+    "off": _off,
     "record": _record,
-    "classes": {"showpieces_resume": "expansion", "landmark_resume": "expansion"},
+    "classes": {"showpieces_resume": "expansion", "landmark_resume": "expansion",
+                "showpieces_calm": "survival", "renewal_calm": "survival"},
     "sections": {},
-    "words": {"landmark_resume": "dig the rest of a landmark that stands in part"},
-    "themes": {"showpieces_resume": "a landmark to its end"},
+    "words": {"landmark_resume": "dig the rest of a landmark that stands in part",
+              "renewal_calm": "a renewal under way no longer hurried"},
+    "themes": {"showpieces_resume": "a landmark to its end", "showpieces_calm": "a landmark to its end"},
 }

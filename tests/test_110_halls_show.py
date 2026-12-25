@@ -119,17 +119,18 @@ def _():
     assert ps[0].action == {"type": "hall_crew", "want": 0, "done": True}
 
 
-@test("run200's heap: 2,902 tiles set aside are dropped, the marks kept to the hall in hand and 40; switched off as before")
+@test("a hall in hand: what lies aside of the halls is dropped, the marks kept to it and 40 more; none in hand, or off: as before")
 def _():
-    m, s = mem(), state(smoothing={"mode": True, "open": 98, "later": 2902, "ready": 2902, "good": 640})
+    m, s = mem(), state(smoothing={"mode": True, "open": 98, "later": 2902, "ready": 2902, "halls": 410, "good": 640})
     F.note(s, m, PLANNER_CONFIG)
     s["show_halls"]["halls"][2].update(rough=0, waiting=90)
     ps = []
-    f_smooth.tidy_rule(s, ctx(m), ps, [])
-    assert ps[0].action == {"type": "smooth_tidy", "cap": 130, "forget": True}, ps[0].action
-    ps = []
-    f_smooth.tidy_rule(s, ctx(m, showhalls_on=False), ps, [])
-    assert not ps                                       # (98 open is over half of 124: nothing comes back, as in run200)
+    f_smooth.tidy_rule(s, ctx(m, finished_on=False), ps, [])
+    assert ps[0].action == {"type": "smooth_tidy", "cap": 130, "forget": True} and "410" in ps[0].reason, ps[0].action
+    for mm, kw in ((m, {"showhalls_on": False}), (mem(), {})):      # (a finished tavern alone is no reason to forget a bedroom)
+        ps = []
+        f_smooth.tidy_rule(s, ctx(mm, finished_on=False, **kw), ps, [])
+        assert not ps
 
 
 def temples(n):
@@ -221,7 +222,7 @@ E.df = {civzone_type = {}, building = {find = function(id) return W.zones[id] en
   global = {plotinfo = {labor_info = {work_details = {}}}}}
 E.df.unit_labor.STONECUTTER, E.df.unit_labor.ENGRAVER = 1, 2
 local AUTO = {[0] = true, true, true, true, true, true, true}
-E.dfhack = {df2utf = tostring, units = {isAdult = function() return true end, isSane = function() return true end,
+E.dfhack = {df2utf = tostring, units = {isActive = function(u) return not u.dead end, isDead = function(u) return u.dead == true end, isAdult = function() return true end, isSane = function() return true end,
     getNoblePositions = function(u) return u.noble and {1} or {} end, getNominalSkill = function(u) return u.skill or 0 end,
     setAutomaticProfessions = function(u) W.detailed = W.detailed + 1; for l, on in pairs(u.details) do u.status.labors[l] = on end end}}
 E.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
@@ -266,7 +267,7 @@ W.unit = function(id, labors, o)
     return u
 end
 W.on = function(u) local out = {} for l = 0, 6 do if u.status.labors[l] then table.insert(out, E.df.unit_labor[l]) end end table.sort(out) return table.concat(out, ' ') end
-return {W = W, H = H, D = D, S = S}
+return {W = W, H = H, D = D, S = S, E = E}
 """
 
 
@@ -322,6 +323,104 @@ def _():
     assert H.hall_crew(lua.eval("{want = 0}")).rejected
 
 
+@test("the only two brewers are not both taken; one made a miner since, or the last left of his trade, goes back; the file gone: all go")
+def _():
+    lua, g = world()
+    W, H = g.W, g.H
+    W.unit(1, lua.eval("{'BREWER', 'ENGRAVER'}"), lua.eval("{skill = 9}"))
+    W.unit(2, lua.eval("{'BREWER', 'ENGRAVER'}"), lua.eval("{skill = 8}"))
+    W.unit(3, lua.eval("{'ENGRAVER'}"), lua.eval("{skill = 1}"))
+    crew = lambda: [x.id for x in H.section().crew.values()]  # noqa: E731
+    H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert crew() == [1, 3], crew()
+    W.units[3].status.labors[0] = True                                  # given a pick
+    H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert crew() == [1] and not W.units[3].flags4.only_do_assigned_jobs
+    W.units[2].military.squad_id = 4                                    # the other brewer drafted: nobody else to take
+    W.units[3].status.labors[0], W.units[3].noble = False, True
+    r = H.hall_crew(lua.eval("{want = 2, days = 7}"))
+    assert r.ok and r.crew == 0 and r.let_go == 1 and "BREWER" in W.on(W.units[1]), dict(r)
+    W.units[2].military.squad_id = -1
+    H.hall_crew(lua.eval("{want = 1, days = 7}"))
+    assert crew() == [1]
+    H.FEATURE.on_unload("map")
+    assert crew() == [1]
+    H.FEATURE.on_unload("removed")
+    assert crew() == [] and not W.units[1].flags4.only_do_assigned_jobs and "BREWER" in W.on(W.units[1])
+
+
+@test("a dead one leaves the crew; a labour no detail gives him is kept for him, though another's detail carries it")
+def _():
+    lua, g = world()
+    lua.execute("""local E = ...
+        E.df.work_detail_mode = {[1] = 'EverybodyDoesThis', [2] = 'NobodyDoesThis', [3] = 'OnlySelectedDoesThis'}
+        E.df.global.plotinfo.labor_info.work_details = {{allowed_labors = {[5] = true}, flags = {mode = 3}, assigned_units = {77}},
+            {allowed_labors = {[6] = true}, flags = {mode = 1}, assigned_units = {}}}""", g.H.FEATURE and g.E)
+    u = g.W.unit(1, lua.eval("{'ENGRAVER', 'HAUL_STONE'}"), lua.eval("{skill = 9}"))
+    v = g.W.unit(2, lua.eval("{'COOK'}"))
+    u.status.labors[5] = True                       # given to him alone
+    assert g.H.hall_crew(lua.eval("{want = 1, days = 7}")).crew == 1
+    assert list(g.W.sites["ai-overseer/show-halls"].crew.own["1"].values()) == ["ENGRAVER", "COOK"]
+    g.H.hall_crew(lua.eval("{want = 0}"))
+    assert "COOK" in g.W.on(u) and v is not None
+    g.H.hall_crew(lua.eval("{want = 1, days = 7}"))
+    u.dead = True
+    g.H.settle()
+    assert not len(g.H.section().crew)
+
+
+@test("one the digging crew has taken over is theirs: the halls' record lets go of him and nothing else; no building cap: no word")
+def _():
+    lua, g = world()
+    u = g.W.unit(1, lua.eval("{'ENGRAVER'}"), lua.eval("{skill = 9}"))
+    for turn in ("settle", "renewal", "joining"):
+        g.W.sites["ai-overseer/vault-miners"] = None
+        if turn != "joining":
+            assert g.H.hall_crew(lua.eval("{want = 1, days = 7}")).ok
+        g.W.sites["ai-overseer/vault-miners"] = lua.eval("{ids = {1}}")
+        u.flags4.only_do_assigned_jobs = turn != "joining"
+        u.status.labors[0] = turn != "joining"
+        if turn == "settle":
+            g.H.settle()
+        else:
+            g.H.hall_crew(lua.eval("{want = 1, days = 7}"))
+        assert not len(g.H.section().crew) and u.flags4.only_do_assigned_jobs is (turn != "joining"), turn
+        assert u.status.labors[0] is (turn != "joining")
+        u.flags4.only_do_assigned_jobs, u.status.labors[0] = False, False
+    s = state(projects={"open": []}, **temples(2))
+    ps = [shrine(deity_hf=538)]
+    F.temple_rule(s, ctx(mem()), ps, [])
+    assert ps[0].action["type"] == "start_project"
+
+
+@test("a temple refused, or given and seen to change nothing, isn't asked again while the temples stay the same: the shrine's wait counts")
+def _():
+    m, act = mem(), {"type": "dedicate_spare", "deity_hf": 538}
+    def ask(day, n=2):
+        ps = [shrine(deity_hf=538)]
+        F.temple_rule(state(day, projects=full(), **temples(n)), ctx(m), ps, [])
+        return ps[0].action
+    assert ask(0) == act
+    F._record(act, {"ok": False, "rejected": True}, m, F.abs_tick(state(0)))
+    assert ask(1)["type"] == "start_project" and ask(47).get("urgent")
+    assert ask(48, n=3) == act and ask(115) == act
+
+
+@test("no second statue on a reading older than the first")
+def _():
+    m, s = mem(), state()
+    F.note(s, m, PLANNER_CONFIG)
+    h = s["show_halls"]["halls"][2]
+    h.update(rough=0, smooth=120, engraved=120, value=900, statues=5, days=0)
+    assert rules(s, m)["showhalls_statue"]["type"] == "place_in_zone"
+    F._record({"type": "place_in_zone", "zone_id": 933, "what": "statue"}, {"ok": True}, m, F.abs_tick(s))
+    later = state(302, rows=[h])
+    h["days"] = 2
+    assert "showhalls_statue" not in rules(later, m)
+    h["days"] = 0
+    assert "showhalls_statue" in rules(later, m)
+
+
 @test("a crew member has had his 28 days: another's turn, and 28 days' rest")
 def _():
     lua, g = world()
@@ -335,16 +434,16 @@ def _():
     assert [x.id for x in g.H.section().crew.values()] == [2]
 
 
-@test("smooth_tidy forget: what is set aside is dropped, but for what lies under something unbuilt; without it as before")
+@test("smooth_tidy forget: what is set aside of a hall is dropped, but under something unbuilt; a bedroom's comes back as ever")
 def _():
     lua, g = world()
     key = g.S.KEY
-    g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30 11:4-4'}")
-    g.W.built = lua.eval("{['4,11,5'] = {x = 4, y = 11, z = 5}}")
+    g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30 11:10-10'}")
+    g.W.built = lua.eval("{['10,11,5'] = {x = 10, y = 11, z = 5}}")
     r = g.S.smooth_tidy(lua.eval("{cap = 130, forget = true, dry_run = true}"))
-    assert r.ok and r.forgot == 30 and g.S.section().later == 31
+    assert r.ok and r.forgot == 9 and r.back == 21 and g.S.section().later == 31 and g.S.section().halls == 9, dict(r)
     r = g.S.smooth_tidy(lua.eval("{cap = 130, forget = true}"))
-    assert r.ok and r.back == 0 and g.S.section().later == 1
+    assert r.ok and r.back == 21 and g.S.section().later == 1
     assert g.S.smooth_tidy(lua.eval("{cap = 130, forget = true}")).rejected
     g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30'}")
     assert g.S.smooth_tidy(lua.eval("{cap = 130}")).back == 30

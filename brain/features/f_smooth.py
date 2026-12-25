@@ -44,16 +44,19 @@ def cap(s: dict, cfg: dict) -> int:
 def tidy_rule(s, ctx, proposals, notes) -> None:
     x, most = _section(s), cap(s, ctx.cfg)
     n, ready = (_int(x.get(k)) or 0 for k in ("open", "ready"))
-    hall = bool(ctx.cfg.get("showhalls_on")) and bool(_d(s.get("show_halls")).get("halls"))
-    if hall:                                            # (0.110 6.3) hall by hall: the heap dropped, few marks beside the one in hand
+    hall, heap = False, 0
+    if ctx.cfg.get("showhalls_on") and _d(s.get("show_halls")).get("halls"):
+        # (0.110 6.3) hall by hall: what lies aside of halls is dropped, they are asked for one by one; few marks beside
         from features import f_showhalls
+        hall = f_showhalls.in_hand(s, ctx.memory) is not None
         most = f_showhalls.tidy_cap(s, ctx, most)
+        heap = _int(x.get("halls")) or 0 if hall else 0
     drop = ctx.cfg.get("finished_on") is True      # (0.110 3.4) no heap: 2,902 tiles lay aside on 24 Dec, 71 came back in 200 days
     spare = _int(x.get("spare")) or 0 if drop else 0
     if n > most * 3 // 2:
         why = f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}"
-    elif hall and ready:
-        why = f"{ready} smoothing job(s) set aside: dropped, the halls are finished one by one"
+    elif heap:
+        why = f"{heap} smoothing job(s) of the halls set aside: dropped, the halls are finished one by one"
     elif ready and n * 2 <= most:
         why = f"{n} smoothing job(s) open and {ready} set aside: marked again, up to {most}"
     elif spare:

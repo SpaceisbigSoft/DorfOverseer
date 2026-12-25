@@ -50,6 +50,7 @@ local function designed_open()
             end
         end
     end
+    pcall(function() reqscript('ai-feat-mansions').open_tiles(set) end)      -- (0.110 9.2) two rooms joined on purpose
     return set
 end
 
