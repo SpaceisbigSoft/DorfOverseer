@@ -261,7 +261,7 @@ def _():
     assert sw.kind == "GearAssembly" and sw.z == 99 and sw.x == p.shaft.x           # the switch bears nothing
     assert not any(b.after == p.switch for b in builds)
     # DF's numbers: 3 pumps and 2 seals x 10, 3 gears x 5, 8 vertical + 2 horizontal axles, the wheel's own 10
-    assert p.pumps == 3 and p.need == 50 + 15 + 8 + 2 + 10 and p.have == 100, (p.need, p.have)
+    assert p.pumps == 3 and p.need == 50 + 15 + 8 + 1 + 10 and p.have == 100, (p.need, p.have)
     assert p.lever.name == "AI pump power" and p.hatch.lock
 
 
@@ -333,8 +333,8 @@ def _():
         W.build_all()
         if works(W).power.dig3:
             W.dig_all(p.dig3)
-    assert r.stage == "linking" and W.locked is not None
-    assert step(env, "power").stage == "running"
+    assert r.stage == "linking"
+    assert step(env, "power").stage == "running" and W.locked is not None      # (0.111: once the gear under it is linked)
 
 
 @test("power: running keeps the reservoir between 3/7 and 5/7 with the switch, no dwarf at the pumps")

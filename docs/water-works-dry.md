@@ -122,6 +122,23 @@ steps, the levers and the watcher are the fort's own. Same command as every scen
 | `works_magma` | the one-pit forge built, then the leak shut | the old magma workshop |
 | `works_forge` | gate proven, breached, forge built, gate shut | `magma_forge_on`, with the next |
 | `works_forge_leak` | gate shut within 400 ticks of the leak | |
+| `works_job` (0.112) | the hall done, one iron craft made with all charcoal and coke forbidden | |
+| `works_pump` (0.112) | a pool under the fort lifted by hand to 4/7, the fort dry | `pump_stack_on`, with the next |
+| `works_power` (0.112) | the same, then a wheel or a windmill: power over need for a day | |
+| `works_mist` (0.112) | the fort's own river falls through its hall; void where the fort finds no place | `mist_on` |
+| `works_goods` (0.112) | something made of twelve boulders of obsidian; glass counted beside it | |
 
 In each, nobody may die or stand in deep water or magma. A scene whose pool finds no rock is void, not failed. Play them
 from spring to autumn: `works_moat` is refused in winter.
+
+## The pump stack (0.112, release 8.3)
+
+A screw pump draws from one level under the tile beside its input, and gives to the tile beside its output. The stack
+planned before 0.112 had only the pumps' own two tiles a level: none could have drawn a drop, and its stair was locked, so
+nobody could have worked them. On the drawn map it stands at 0/7 after 28 days. The new one has four tiles a level, as
+DFHack's own `pump_stack.csv` (`lua/ai-waterworks-pump.lua`; the drawing is at its top). `pump_stack_on` is OFF until
+`works_pump` and `works_power` have passed; while it is off no stack is begun.
+
+`tests/power_world.py` draws the machines by the game's rules and knows nothing of the plan; `tests/test_112_power_*.py` let
+every work meet a stuck gate, an empty lever, lost power, winter, a dwarf in the channel, an overseer gone for forty days
+and a step broken off.

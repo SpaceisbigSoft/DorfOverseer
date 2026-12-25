@@ -33,6 +33,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |
 | `grandplan_on` | digging for nothing, a level opened wrongly | `long`, two years | its marks on the map stand (`tools/grandplan_marks.py`) |
 | `mist_on` | flood in the dining hall | `long`, on a map with a brook | lane brook's scene |
+| `pump_stack_on` | nobody; labour spent, the lowest hall wet at worst | `works_pump`, `works_power` (0.112) | the old layout could not lift a drop |
 | `missions_peace_envoy` | the envoy does not come back | `first_contact` with `--switches-on` cannot show it: needs an enemy that would talk | he is home again, once |
 | `arrivals_breach_send_on` | a squad drawn away | `breach --switches-on arrivals_breach_send_on` | the squad meets them, the gates still held |
 | `orders_first_rivals_on` | other work held up | `shop_front` (group `orders`) | its own verdict says whether it is needed |

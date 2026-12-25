@@ -140,7 +140,7 @@ local function places(kind, k, high, mid, f)
         return
     end
     if kind == 'pump' then
-        -- from each fort floor that could be over its stair: the pool where the stack's line begins (ai-waterworks-pump)
+        -- from each fort floor that could be over its stair: the pool where the stack's line begins (the pump stack's part)
         for r = 0, 24 do for dx = -r, r do for dy = -r, r, (math.abs(dx) == r) and 1 or math.max(1, 2 * r) do
             local cx, cy = mid.x + dx, mid.y + dy
             local t = W_floor(cx, cy, mid.low)

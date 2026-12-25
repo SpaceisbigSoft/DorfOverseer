@@ -1,5 +1,5 @@
 """(0.112, 8.1 to 8.3) Every water work against what goes wrong: its gate stuck, nobody at the levers, the power lost, winter,
-a dwarf in the channel, the overseer gone at any stage, a step broken off in the middle. Each must end safe: water only
+a dwarf in the channel (the overseer gone, a step broken off: test_112_power_gone.py). Each must end safe: water only
 on the work's own tiles, the fort's floors and the works' dry side dry, and the work done, given up or waiting shut.
 
     python tests/test_112_power_harm.py
@@ -26,27 +26,31 @@ MAKE = {"moat": lambda: P.with_machines(B.river()), "irrigation": lambda: P.with
 FLOORS = {"moat": (100, (41, 30, 60, 51)), "irrigation": (90, B.HALL), "pump": (90, (30, 30, 100, 95))}
 
 
+UNSAFE = r"""
+local W, kind, p, z, x1, y1, x2, y2 = ...
+local function key(x, y, zz) return x .. ',' .. y .. ',' .. zz end
+for x = x1, x2 do for y = y1, y2 do if W.depth(x, y, z) > 0 then return 'the floor at ' .. key(x, y, z) end end end
+if not p then return nil end
+for _, c in ipairs(p.dry or {}) do if W.depth(c.x, c.y, c.z) > 0 then return 'the dry side at ' .. key(c.x, c.y, c.z) end end
+if kind == 'moat' then return nil end
+local own, g = {}, p.gate
+for _, c in ipairs(p.tiles) do own[key(c.x, c.y, c.z)] = true end
+for x = g.x - 9, g.x + 9 do for y = g.y - 9, g.y + 9 do
+  local t = W.raw(x, y, g.z)
+  if W.depth(x, y, g.z) > 0 and not own[key(x, y, g.z)] and not t.depth then return 'off its tiles at ' .. key(x, y, g.z) end
+end end
+"""
+
+
 def unsafe(g, kind):
-    """Water where none may be: the fort's floor, or off the work's own tiles."""
+    """Water where none may be: the fort's floor, the stack's dry side, off the work's own tiles. Where, or None."""
     z, box = FLOORS[kind]
-    out = [("floor", c) for c in g.wet(z, box)]
     wk = g.wk(kind)
-    if wk is not None:
-        p = wk.plan
-        out += [("dry side", (c.x, c.y, c.z)) for c in (p.dry.values() if p.dry else []) if g.W.depth(c.x, c.y, c.z) > 0]
-        if kind != "moat":
-            own = {(c.x, c.y, c.z) for c in p.tiles.values()}
-            x, y, gz = p.gate.x, p.gate.y, p.gate.z
-            for a in range(x - 9, x + 10):
-                for b in range(y - 9, y + 10):
-                    t = g.W.raw(a, b, gz)
-                    if g.W.depth(a, b, gz) > 0 and (a, b, gz) not in own and t.shape != "WALL" and not t.depth:
-                        out.append(("off its tiles", (a, b, gz)))
-    return out
+    return g.lua.execute(UNSAFE, g.W, kind, wk.plan if wk is not None else None, z, *box)
 
 
-def go(g, kind, days, each=lambda d, stage: None, asked=lambda d: True):
-    """A day after the other; safe at every tenth of each. The stages gone through."""
+def go(g, kind, days, each=lambda d, stage: None, asked=lambda d: True, linger=40):
+    """A day after the other; safe at every tenth of each; once done, looked at till day `linger`. The stages gone through."""
     seen = []
     for d in range(days):
         if asked(d):
@@ -65,8 +69,8 @@ def go(g, kind, days, each=lambda d, stage: None, asked=lambda d: True):
         for _ in range(10):
             g.W.advance(120)
             bad = unsafe(g, kind)
-            assert not bad, (kind, d, stage, bad[:4])
-        if stage in ("held", "retired") or stage == "done" and d > 40:
+            assert not bad, (kind, d, stage, bad)
+        if stage in ("held", "retired") or stage == "done" and d > linger:
             break
     return seen
 
@@ -138,38 +142,6 @@ def _():
             assert gate_state(g, "moat") == "closed", g.wk("moat").why
 
 
-@test("the overseer killed at any stage and gone for forty days: the game goes on without it, nothing gets out; back again, the work ends")
-def _():
-    for kind, make in MAKE.items():
-        for gone_at in (("filling", "done") if kind != "irrigation" else ("filling",)):
-            g = make()
-            away = {}
-
-            def note(d, stage, away=away, gone_at=gone_at):
-                if stage == gone_at:
-                    away.setdefault("from", d)
-            seen = go(g, kind, 110, note, lambda d, away=away: "from" not in away or d - away["from"] in (0,) or d - away["from"] > 40)
-            assert "from" in away and seen[-1] in ("done", "held"), (kind, gone_at, seen)
-
-
-@test("a step broken off at any of the game's hands: the next steps end the work, or give it up with its gate shut")
-def _():
-    for kind, make in MAKE.items():
-        g = make()
-        g.W.arm()
-        go(g, kind, 60)
-        total = g.W.calls
-        assert total > 10, (kind, total)
-        for n in range(2, total + 1, max(1, total // 9)):
-            g = make()
-            g.W.arm()
-            g.W.kill = n
-            seen = go(g, kind, 90)
-            assert g.W.killed, (kind, n)
-            assert seen[-1] in ("done", "held"), (kind, n, g.W.killed, seen, g.wk(kind).stage)
-            assert seen[-1] == "done" or gate_state(g, kind) in ("closed", None), (kind, n, g.W.killed, g.wk(kind).why)
-
-
 @test("the stack's wall between a pump's water and the walkway opened: seen on the dry side, its gate shut and its pumps stopped at once, no brain")
 def _():
     g = P.stack(3)
@@ -180,7 +152,7 @@ def _():
     p = g.wk("pump").plan
     top = max(b.z for b in p.builds.values() if b.kind == "ScrewPump")
     pump = [b for b in g.W.all.values() if b.kind == "ScrewPump" and b.z == top][0]
-    side = [c for c in p.dry.values() if c.z == top and (c.x, c.y) not in ((pump.input.x, pump.input.y), (pump.output.x, pump.output.y))]
+    side = [c for c in p.dry.values() if c.z == top and g.W.raw(c.x, c.y, c.z).shape == "FLOOR" and (c.x, c.y) not in ((pump.input.x, pump.input.y), (pump.output.x, pump.output.y))]
     c = min(side, key=lambda c: abs(c.x - pump.input.x) + abs(c.y - pump.input.y))
     dx, dy = pump.output.x - pump.input.x, pump.output.y - pump.input.y
     g.set(c.x + dx, c.y + dy, top, shape="FLOOR")              # (beside the output, a corner from the pumped water)
@@ -189,7 +161,9 @@ def _():
     assert wk.stage == "held" and "got out" in wk.why and gate_state(g, "pump") == "closed", (wk.stage, wk.why)
     assert g.env.gear_engaged(g.wk("power").gate_id) is False
     g.W.advance(1200)
-    assert g.W.running == 0 and not g.wet(90, (30, 30, 100, 95))
+    on = [b.z for b in g.W.all.values() if b.kind == "ScrewPump" and b.on and b.z < 91]      # (the shaft's top seal may turn: it draws on rock)
+    assert not on, on
+    assert not g.wet(90, (30, 30, 100, 95)), g.wet(90, (30, 30, 100, 95))
     g.step("power")
     assert g.wk("power").stage == "held" and g.env.gear_engaged(g.wk("power").gate_id) is False
 
@@ -222,27 +196,6 @@ def _():
             assert g.wk("power").paused is None
         else:
             assert w.stage == "held" and "not turned" in w.why and g.env.gear_engaged(gear) is False, (w.stage, w.why)
-
-
-@test("the power's steps broken off or left alone for forty days with its gear engaged: the reservoir full, no drop over it")
-def _():
-    g = P.stack(3)
-    g.run("pump", days=60)
-    g.W.arm()
-    g.W.kill = g.W.calls + 14
-    for _ in range(90):
-        try:
-            r = g.step("power", source="wheel")
-        except Exception as e:  # noqa: BLE001
-            assert "killed in" in str(e), e
-        g.W.work()
-        g.W.advance(300)
-        if g.wk("power") is not None and g.wk("power").stage in ("running", "held"):
-            break
-    assert g.W.killed and g.wk("power").stage == "running", (g.W.killed, g.wk("power").stage, dict(r))
-    for _ in range(10):
-        g.W.advance(4800)
-        assert not unsafe(g, "pump")
 
 
 if __name__ == "__main__":
