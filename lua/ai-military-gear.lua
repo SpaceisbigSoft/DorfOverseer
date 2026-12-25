@@ -293,6 +293,15 @@ local function weapon_specs_empty(pos)
     return out
 end
 
+-- (0.111) "any ranged weapon": an archer's place too, though no crossbow by name (his bow stood for a melee weapon)
+local function any_ranged(spec)
+    local ok, yes = pcall(function()
+        local c = spec.indiv_choice
+        return spec.item_subtype == -1 and c.ranged and not c.melee
+    end)
+    return ok and yes == true
+end
+
 -- occupied places whose weapon entry has nothing; and how many melee
 -- entries have a weapon given (fetched or not: the arms rule counts them)
 function weapon_gaps()
@@ -313,7 +322,7 @@ function weapon_gaps()
                     pcall(function()
                         for _, spec in ipairs(pos.equipment.uniform[df.uniform_category.weapon]) do
                             if spec.item_type == df.item_type.WEAPON and #spec.assigned > 0
-                                    and spec.item_subtype ~= xbow then
+                                    and spec.item_subtype ~= xbow and not any_ranged(spec) then
                                 given = given + 1
                             end
                         end
@@ -687,7 +696,7 @@ function assign_weapons(dry_run, limit, away)
     local ledger = (not dry_run) and check_ledger(eq) or nil
     local colours = fix_weapon_colours(dry_run)
     local names = safe_routines()
-    local done, swapped, wanting, out = 0, 0, 0, {}
+    local done, swapped, wanting, bows, out = 0, 0, 0, 0, {}
     for _, sid in ipairs(fort.squads) do
         local sq = df.squad.find(sid)
         for pi, pos in ipairs(sq and sq.positions or {}) do
@@ -732,6 +741,7 @@ function assign_weapons(dry_run, limit, away)
                                                   tick = df.global.cur_year_tick or 0, routine = routine_of(sq, names)}
                         end
                         done = done + 1
+                        if weapon_is_ranged(weapon_def(c.it)) then bows = bows + 1 end
                         local okd, d = pcall(function()
                             return (dfhack.df2utf or tostring)(dfhack.items.getDescription(c.it, 0, true))
                         end)
@@ -741,7 +751,8 @@ function assign_weapons(dry_run, limit, away)
             end
         end
     end
-    if dry_run then return {ok = true, dry_run = true, would_assign = done, swapped = swapped, items = out} end
+    if dry_run then return {ok = true, dry_run = true, would_assign = done, swapped = swapped, items = out,
+                            ranged = bows > 0 and bows or nil} end
     local specs
     if ledger and ledger.booked > ledger.kept then specs = spec_dump() end
     if done == 0 and colours == 0 then
@@ -990,6 +1001,7 @@ gear_report_body = function()        -- (the local declared above gear_report)
         pcall(function()
             local r = assign_weapons(true, 50)
             out.weapon_gaps_fillable = (r and r.would_assign) or 0
+            out.weapon_gaps_fillable_ranged = r and r.ranged or nil        -- (0.111) ...of them crossbows
         end)
     end
     pcall(function() out.weapons_away = weapons_away() end)      -- (0.109)

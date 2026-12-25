@@ -207,13 +207,30 @@ local function worn_types(u)
     return out, ids
 end
 
+-- (0.111) No metal piece of this kind lies free anywhere (fort A, 25 Dec: 21 without greaves, 0 spare): then waiting
+-- five days for the game to hand one out leaves the man bare for nothing. Unread: false. Asked once a look.
+local function none_free(memo, kind)
+    if memo[kind] == nil then
+        local ok, none = pcall(function()
+            local G = reqscript('ai-military-gear')
+            for _, id in ipairs(G.equipment_lists().items_unassigned[kind]) do
+                local it = df.item.find(id)
+                if it and G.metal_token(it) then return false end
+            end
+            return true
+        end)
+        memo[kind] = ok and none == true
+    end
+    return memo[kind]
+end
+
 -- Every filled place of the squads the AI dressed: f(key, position, unit, bare, given).
 -- bare: a part he wears nothing on and his uniform has no piece for; given: a piece for every part.
 -- (0.111, with gear_on) idle: a part he wears nothing on though a piece is given (it lies out of his reach, or in
 -- another's hands: one man in each fort, 25 Dec); unworn: some given piece he doesn't have on.
 local function each_place(f)
     local M = reqscript('ai-military')
-    local look = M.gear_mode ~= nil and M.gear_mode() ~= false
+    local look, free = M.gear_mode ~= nil and M.gear_mode() ~= false, {}
     for sid in pairs(M.ai_uniforms()) do
         local sq = df.squad.find(tonumber(sid) or -1)
         for i = 0, (sq and #sq.positions or 0) - 1 do
@@ -222,7 +239,7 @@ local function each_place(f)
             local u = hf and df.unit.find(hf.unit_id)
             if u and dfhack.units.isActive(u) and not dfhack.units.isDead(u) then
                 local worn, ids = worn_types(u)
-                local bare, given, idle, unworn = false, true, false, false
+                local bare, given, idle, unworn, vain = false, true, false, false, false
                 for _, part in ipairs(PARTS) do
                     local have, his = 0, false
                     for _, spec in ipairs(pos.equipment.uniform[df.uniform_category[part[1]]]) do
@@ -230,11 +247,11 @@ local function each_place(f)
                         for _, id in ipairs(spec.assigned) do his = his or ids[id] == true end
                     end
                     if have == 0 then given = false end
-                    if have == 0 and not worn[part[2]] then bare = true end
+                    if have == 0 and not worn[part[2]] then bare, vain = true, vain or look and none_free(free, part[2]) end
                     if look and have > 0 and not worn[part[2]] then idle = true end
                     if look and have > 0 and not his and part[1] ~= 'shoes' then unworn = true end      -- (his own shoes keep the boots off)
                 end
-                f(sid .. ':' .. i, pos, u, bare, given, idle, unworn)          -- (i from 0: a DF vector)
+                f(sid .. ':' .. i, pos, u, bare, given, idle, unworn, vain)    -- (i from 0: a DF vector)
             end
         end
     end
@@ -259,9 +276,9 @@ function dress(a, count_only)
     local dry, off = count_only or a.dry_run == true, a.off == true
     local over, now, live = store(DRESS_KEY), now_tick(), {}
     local out = {ok = true, dry_run = dry or nil, due = 0, back = 0, over = 0, bare = 0}
-    each_place(function(key, pos, u, bare, given, idle, unworn)
+    each_place(function(key, pos, u, bare, given, idle, unworn, vain)
         live[key] = true
-        local wait = (bare and 1 or 2) * BARE_DAYS * DAY              -- (0.111) a piece just given is fetched first
+        local wait = vain and DAY or (bare and 1 or 2) * BARE_DAYS * DAY              -- (0.111) a piece just given is fetched first
         bare = bare or idle
         if bare then
             out.bare = out.bare + 1

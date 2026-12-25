@@ -21,11 +21,12 @@ local U, M, fort_squads, free_gear, vec_remove, vec_add, claim_map, item_stage =
 --  * a metal melee uniform the AI set with no shield entry, while shields
 --    lie spare: a shield entry (any shield) on each place;
 -- then the weapons are handed out (assign_weapons).
-local function stale_places(dry_run)
+-- (0.111) kinds: others than weapons and shields; found: a table the ids are put into (a dry run's answer)
+function stale_places(dry_run, kinds, found)
     local eq = equipment_lists()
     if not eq then return 0 end
     local una, asg = {}, {}
-    for _, k in ipairs({'WEAPON', 'SHIELD'}) do
+    for _, k in ipairs(kinds or {'WEAPON', 'SHIELD'}) do
         for id in pairs(id_set(eq.items_unassigned[k])) do una[id] = true end
         for id in pairs(id_set(eq.items_assigned[k])) do asg[id] = k end
     end
@@ -74,6 +75,7 @@ local function stale_places(dry_run)
                     local id = v[i]
                     if una[id] and not mine[id] and not held_by_occupant(id) then
                         if not dry_run then v:erase(i) end
+                        if found then found[id] = true end
                         n = n + 1
                     elseif not mine[id] and not held_by_occupant(id) and free_again(id) then
                         if not dry_run then
@@ -85,6 +87,7 @@ local function stale_places(dry_run)
                             end
                         end
                         moved[id] = true
+                        if found then found[id] = true end
                         n = n + 1
                     end
                 end
@@ -442,7 +445,8 @@ function fix_gear_gaps(dry_run, shields)
     end
     local okw, w = pcall(assign_weapons, dry_run, 10)
     out.weapons = okw and type(w) == 'table' and (w.assigned or w.would_assign) or 0
-    if out.stale + out.loosened + out.shields_added + out.weapons + out.unforbidden == 0 then
+    out.colours_fixed = okw and type(w) == 'table' and w.colours_fixed or nil       -- (0.111) entries mended are no refusal
+    if out.stale + out.loosened + out.shields_added + out.weapons + out.unforbidden + (out.colours_fixed or 0) == 0 then
         local why = 'nothing to fix (see the report\'s weapon_gaps_why)'
         -- (0.105.2 review) enemies or melt marks: looked at again in 2 days,
         -- no back-off (a long siege's waits kept the dead's weapons forbidden

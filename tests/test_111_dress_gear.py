@@ -151,4 +151,89 @@ def _():
     assert act().ok and man.equipment.flags.replace_clothing is True
 
 
+@test("lua: no greaves free anywhere: a day bare, not five; one free in store: the game gets its five days")
+def _():
+    need_lua()
+    for metal, want in ((None, 1), ("IRON", 0)):
+        lua, w = TS.world()
+        w.soldier(0, False)
+        w.env.reqscript = lua.eval("""function(old, metal, df) df.item = {find = function(id) return {id = id} end}
+            return function(n)
+                if n == 'ai-military-gear' then return {equipment_lists = function() return {items_unassigned = {PANTS = {5}}} end,
+                    metal_token = function() return metal end} end
+                local m = old(n)
+                if n == 'ai-military' then m.gear_mode = function() return true end end
+                return m
+            end end""")(w.env.reqscript, metal, w.env.df)
+        due = lambda: w.mods["stores"].FEATURE.sections.stores_watch().dress.due
+        assert due() == 0
+        w.tick += 1300
+        assert due() == want, metal
+        w.tick += 5 * 1200
+        assert due() == 1
+
+
+@test("lua kit: a lone gauntlet gets its other side; armour left on a place's list with no entry behind it is free again")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, eq, sq = lua.execute(TM.KIT_FAKE, TM.module_src("ai-military.lua"))
+    n = lua.eval("function(v) return #v end")
+    seq = lambda v: sorted(v[i] for i in range(n(v)))
+    lua.execute("""local env, eq, sq = ...
+        local all = env.df.global.world.items.other
+        env.df.item = {find = function(id) for _, l in pairs(all) do for i = 0, #l - 1 do if l[i].id == id then return l[i] end end end end}
+        local p = sq.positions
+        -- place 0 was given the near right gauntlet alone; 42 stands on place 1's list, its old uniform's
+        p[0].equipment.uniform[3][0].assigned:insert('#', 52)
+        p[0].equipment.assigned_items:insert('#', 52)
+        eq.items_unassigned.GLOVES:erase(1); eq.items_assigned.GLOVES:insert('#', 52)
+        p[1].equipment.assigned_items:insert('#', 42)
+        eq.items_unassigned.ARMOR:erase(1); eq.items_assigned.ARMOR:insert('#', 42)""", env, eq, sq)
+    d = env.assign_kit(True, 10)
+    assert d.would_assign == 3, dict(d)
+    assert seq(sq.positions[1].equipment.assigned_items) == [42], "a dry run changes nothing"
+    r = env.assign_kit(False, 10)
+    assert r.ok and r.assigned == 3, dict(r)
+    p0, p1 = sq.positions[0].equipment, sq.positions[1].equipment
+    assert seq(p0.uniform[3][0].assigned) == [52, 53], "the left one, not the far right"
+    assert seq(p0.uniform[0][0].assigned) == [42] and seq(p1.uniform[0][0].assigned) == [41]
+    assert seq(p1.assigned_items) == [41] and seq(eq.items_assigned.ARMOR) == [41, 42]
+
+
+@test("lua kit: nothing is handed out from far outside while there is danger; gear_on off, as before")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    for off, want in ((False, 2), (True, 3)):
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        env, _eq, _sq = lua.execute(TM.KIT_FAKE, TM.module_src("ai-military.lua"))
+        env.gear_mode = lua.eval("function() return %s end" % ("false" if off else "true"))
+        env.reqscript("ai-military-gear").far_test = lua.eval("function() return function(x) return x == 40 end end")
+        assert env.assign_kit(True, 10).would_assign == want, off
+
+
+@test("an archer's 'any ranged' entry is no melee weapon given; a free crossbow leaves the axeman's place bare")
+def _():
+    need_lua()
+    from planner_gear_now import bare_melee
+    lua, _n, env, _eq, _sq7, sq8 = TM.army()
+    lua.execute("local s = ...; s.positions[1].equipment.uniform[2][0].assigned:insert('#', 44)", sq8)
+    assert env.weapon_gaps() == (5, 0)
+    s = TA.fort(sq=[TA.squad(4, 0)], adults=20, weapon_gaps=4, weapon_gaps_ranged=2, weapon_gaps_fillable=2)
+    assert bare_melee(s, CFG) == 0
+    s["military"]["gear"]["weapon_gaps_fillable_ranged"] = 2
+    assert bare_melee(s, CFG) == 2
+
+
+
+@test("in a danger the arms of a squad off duty hide no bare soldier on duty")
+def _():
+    from planner_gear_now import _lacking
+    gear = {"soldiers": 14, "on_duty": 10, "armed": 6, "armored": 10, "shielded": 10, "held": {"armed": 12, "armored": 14, "shielded": 14}}
+    assert _lacking({"gear": gear}) == {"weapons"}
+    assert _lacking({"gear": {"on_duty": 3, "held": {"armed": 3, "armored": 2}}}) == {"body armour"}
+
+
 finish()

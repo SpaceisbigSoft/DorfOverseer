@@ -19,6 +19,7 @@
   "crossbows_total": 2,
   "flask_places": 3,
   "flasks_assigned": 0,
+  "flasks_fillable": 1,
   "flasks_free": 1,
   "forges": 0,
   "gloved": 0,
@@ -139,6 +140,7 @@
    "2": "squad 2 place 0 wants ITEM_WEAPON_CROSSBOW: fillable"
   },
   "weapon_gaps_fillable": 2,
+  "weapon_gaps_fillable_ranged": 1,
   "weapon_gaps_ranged": 1,
   "weapon_gaps_why": {
    "fillable": 2
