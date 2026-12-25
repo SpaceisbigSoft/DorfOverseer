@@ -60,8 +60,8 @@
  "enxah-0.104.52-y73-winter.json:False": [
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
-   "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:1656f90fd752090ae5d70916",
+   "notes": "sha256:e8bc2ed9fcf15117156fea5c",
+   "props": "sha256:ecf12801d2476c0a7eb9278e",
    "rules": [
     "build",
     "build",
@@ -101,7 +101,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a2757d9f5d7a90d89b6b266a",
-   "props": "sha256:df134e3a83aebb61a8bc504e",
+   "props": "sha256:f5f09592347fd1dd13d7314d",
    "rules": [
     "well",
     "build",
@@ -140,7 +140,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:e9d41a9b24a7d1afa10e75a2",
-   "props": "sha256:4c93c06455e89202d5917e06",
+   "props": "sha256:3293d87555386d3a50265b62",
    "rules": [
     "build",
     "build",
@@ -180,8 +180,8 @@
  "enxah-0.104.52-y73-winter.json:True": [
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
-   "notes": "sha256:9b58542e6a23106601c52ac7",
-   "props": "sha256:63a36b0c5baffa6b8ea31810",
+   "notes": "sha256:79e84f4a65e4b134bc663daa",
+   "props": "sha256:a5d0ff83afc9c7e91c57ffc0",
    "rules": [
     "build",
     "doctor_post",
@@ -220,7 +220,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:e614dccbdd68e31cf0eb3e8a",
-   "props": "sha256:dbccfc2e76c86c78b1041c08",
+   "props": "sha256:7d1f8622ca05dd2d655c059b",
    "rules": [
     "well",
     "build",
@@ -258,7 +258,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c35104f9c7194a1421cb6a1",
-   "props": "sha256:443acc43882a9c9c06dceac9",
+   "props": "sha256:6cd1deac875c60b266611812",
    "rules": [
     "build",
     "doctor_post",
@@ -298,14 +298,13 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
+   "props": "sha256:13fb70b147c89004cacd0bdc",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -320,14 +319,13 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:1baaf220a09f735443dc278c",
+   "props": "sha256:4f04722deb60358bdaa52cfa",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -341,14 +339,13 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
+   "props": "sha256:13fb70b147c89004cacd0bdc",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -365,7 +362,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:a11ea03f5f3cbce4d15c1aea",
+   "props": "sha256:52f8d550490a16fc2dabff3a",
    "rules": [
     "build",
     "appoint",
@@ -373,7 +370,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -388,7 +384,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:f8f7bc3c587b89932288a6e8",
+   "props": "sha256:91c48c700c1a0b949baa2a78",
    "rules": [
     "build",
     "appoint",
@@ -396,7 +392,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -410,7 +405,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:a11ea03f5f3cbce4d15c1aea",
+   "props": "sha256:52f8d550490a16fc2dabff3a",
    "rules": [
     "build",
     "appoint",
@@ -418,7 +413,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -435,7 +429,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:6b68f15635c43e0304a7771a",
+   "props": "sha256:b8bf29309039cf0c474d1110",
    "rules": [
     "build",
     "appoint",
@@ -443,7 +437,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -451,7 +444,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:b8840fb88bfe734e3875f9c3",
+   "props": "sha256:53fcc94f427cde2334b41438",
    "rules": [
     "build",
     "appoint",
@@ -459,14 +452,13 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:6b68f15635c43e0304a7771a",
+   "props": "sha256:b8bf29309039cf0c474d1110",
    "rules": [
     "build",
     "appoint",
@@ -474,7 +466,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -484,7 +475,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:d6ddc1f8e540ce4fb4dc5f73",
+   "props": "sha256:1b80064474158fc3a13aa297",
    "rules": [
     "appoint",
     "furniture",
@@ -492,7 +483,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -500,7 +490,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:3e0dd6fcbbbcca716dfe9a63",
+   "props": "sha256:32f393c8d82a2d936dcef7de",
    "rules": [
     "appoint",
     "furniture",
@@ -508,14 +498,13 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "polish"
    ]
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6fd36ddb216438bd0eb221d4",
-   "props": "sha256:d6ddc1f8e540ce4fb4dc5f73",
+   "props": "sha256:1b80064474158fc3a13aa297",
    "rules": [
     "appoint",
     "furniture",
@@ -523,7 +512,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -651,7 +639,7 @@
  "region2-0.83-y62-spring.json:False": [
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:21b32778f0f2ab04504d1d9d",
    "rules": [
     "hospital",
@@ -760,7 +748,7 @@
  "region2-0.83-y62-spring.json:True": [
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:7138ade1a82a128ae49f3a18",
+   "notes": "sha256:8206465007619105e6d920ee",
    "props": "sha256:72f584270db49aec7bfb41e8",
    "rules": [
     "hospital",

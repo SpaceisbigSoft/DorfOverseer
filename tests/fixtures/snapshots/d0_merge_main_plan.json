@@ -183,8 +183,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
-   "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:41f7ad191c68c0cc68dc854f",
+   "notes": "sha256:50f2150efa60eacceb83fadd",
+   "props": "sha256:ae79fa56e18a43641bc41787",
    "rules": [
     "build",
     "stress_danger",
@@ -225,7 +225,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:b315ac170eb850e8c2ddb6a7",
+   "props": "sha256:8b37ac994114803eb1175e67",
    "rules": [
     "build",
     "stress_danger",
@@ -265,7 +265,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:5f45d2fb511c443930f59204",
+   "props": "sha256:0ea4d6946ed77e81f6e4e2fc",
    "rules": [
     "well",
     "build",
@@ -307,8 +307,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
-   "notes": "sha256:1d54210acc6c22f89675941f",
-   "props": "sha256:a016761a454d0eb58c630bf7",
+   "notes": "sha256:6b8e9a53c2f66fbce5b4d981",
+   "props": "sha256:242f29b344ab6262ec8cc4f5",
    "rules": [
     "build",
     "stress_danger",
@@ -351,7 +351,7 @@
   },
   {
    "notes": "sha256:d11fa196027a3a832b97d01f",
-   "props": "sha256:79cc198a1d21cff4c4bdd012",
+   "props": "sha256:e68a28e5c20519c476d72d08",
    "rules": [
     "build",
     "stress_danger",
@@ -393,7 +393,7 @@
   },
   {
    "notes": "sha256:d11fa196027a3a832b97d01f",
-   "props": "sha256:e82b7c27da65d003a0d671c6",
+   "props": "sha256:a921a0c9cced19c57deff6e8",
    "rules": [
     "well",
     "build",
@@ -437,8 +437,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
-   "notes": "sha256:d8737d8cf05b896b10570ad3",
-   "props": "sha256:67eb1cb6e4045316081def48",
+   "notes": "sha256:0a120296c57bfdfaa0f9d220",
+   "props": "sha256:96a9bb429dfadcae7361f94f",
    "rules": [
     "build",
     "stress_danger",
@@ -477,7 +477,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:a1cf8951e44c13b605fdea47",
+   "props": "sha256:c1e4f2cc89d11b2bcbfccab7",
    "rules": [
     "build",
     "stress_danger",
@@ -515,7 +515,7 @@
   },
   {
    "notes": "sha256:a4bcfd10ce0645855b80a293",
-   "props": "sha256:47d064ce43d48c07bdb6e6b3",
+   "props": "sha256:319d12142b612dd313393aaf",
    "rules": [
     "well",
     "build",
@@ -555,8 +555,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
-   "notes": "sha256:a67e39d50a50b92f215c9892",
-   "props": "sha256:eabdcf46d01470b5c78646f5",
+   "notes": "sha256:1f54afc185eb6dbc48f6d74c",
+   "props": "sha256:a86219b47b46410081c7b54b",
    "rules": [
     "build",
     "stress_danger",
@@ -590,6 +590,8 @@
     "reserve_storage",
     "hall",
     "saga_tavern",
+    "saga_hall",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -599,7 +601,7 @@
   },
   {
    "notes": "sha256:1e833642cb00baffecaeb3d0",
-   "props": "sha256:92e3848907781ef625723855",
+   "props": "sha256:cb99e962e5e3666c843c5770",
    "rules": [
     "build",
     "stress_danger",
@@ -633,6 +635,8 @@
     "reserve_storage",
     "hall",
     "saga_tavern",
+    "saga_hall",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -641,7 +645,7 @@
   },
   {
    "notes": "sha256:1e833642cb00baffecaeb3d0",
-   "props": "sha256:8122323d21a1db62ab0af673",
+   "props": "sha256:714b58491f493e04744bcb33",
    "rules": [
     "well",
     "build",
@@ -675,6 +679,8 @@
     "reserve_storage",
     "hall",
     "saga_tavern",
+    "saga_hall",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -685,8 +691,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
-   "notes": "sha256:0825f5818f727f9c3aa6a770",
-   "props": "sha256:ff669443245e59014d22597f",
+   "notes": "sha256:7c2a65f2d52cef814a4ecf3b",
+   "props": "sha256:ea67720419ee091dc6bd7b4b",
    "rules": [
     "build",
     "stress_danger",
@@ -716,6 +722,7 @@
     "grandeur",
     "build",
     "saga_tavern",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -725,7 +732,7 @@
   },
   {
    "notes": "sha256:614389acde782765339a0262",
-   "props": "sha256:29d45796c135c31f1e5888bb",
+   "props": "sha256:e24c5cb7d2ea590d1e993803",
    "rules": [
     "build",
     "stress_danger",
@@ -755,6 +762,7 @@
     "grandeur",
     "build",
     "saga_tavern",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -763,7 +771,7 @@
   },
   {
    "notes": "sha256:614389acde782765339a0262",
-   "props": "sha256:160fd47880b6d6dcad762ea0",
+   "props": "sha256:ecd763f1394b3b8eccf5e2b0",
    "rules": [
     "well",
     "build",
@@ -793,6 +801,7 @@
     "grandeur",
     "build",
     "saga_tavern",
+    "saga_seat",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -803,8 +812,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:War-hold": [
   {
-   "notes": "sha256:46714af95c32314f1b83dabe",
-   "props": "sha256:3a9472a34bc2b3d39d03022d",
+   "notes": "sha256:bcd12b3711afaff9dcddf3e9",
+   "props": "sha256:a03aee2ecf31a6dca300cbbc",
    "rules": [
     "build",
     "stress_danger",
@@ -842,7 +851,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:93005f43ecfc2d48f9b6a7b8",
+   "props": "sha256:beb7cfdf541aa701dc6d60f1",
    "rules": [
     "build",
     "stress_danger",
@@ -879,7 +888,7 @@
   },
   {
    "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
-   "props": "sha256:828d1942eb77c3dc9f0201a1",
+   "props": "sha256:327870fe5dd3047649fd979f",
    "rules": [
     "well",
     "build",
@@ -918,8 +927,8 @@
  ],
  "enxah-0.104.52-y73-winter.json:own": [
   {
-   "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:42738941addc4c578fb392c9",
+   "notes": "sha256:50f2150efa60eacceb83fadd",
+   "props": "sha256:aeb61d719219def6ccd7b62b",
    "rules": [
     "build",
     "stress_danger",
@@ -959,7 +968,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:a9947c4c327b91a2899fa4eb",
+   "props": "sha256:f428531f5a4923ac69f58391",
    "rules": [
     "build",
     "stress_danger",
@@ -998,7 +1007,7 @@
   },
   {
    "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
-   "props": "sha256:267419fe8121f5464ece3633",
+   "props": "sha256:c855a0de9aea44e656309ad7",
    "rules": [
     "well",
     "build",
@@ -1040,14 +1049,13 @@
  "region2-0.42-y51-winter.json:Deep mine": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:ce5a47b4d325d3bdb9f1a86d",
+   "props": "sha256:63bd412648dcaaa5490f5704",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1062,14 +1070,13 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:59c3d322aeb0d14e34be9872",
+   "props": "sha256:3f82b7918d4bb91f239fc1d0",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1083,14 +1090,13 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:ce5a47b4d325d3bdb9f1a86d",
+   "props": "sha256:63bd412648dcaaa5490f5704",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1107,14 +1113,13 @@
  "region2-0.42-y51-winter.json:Garden fort": [
   {
    "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
-   "props": "sha256:1575953720b38469037c20b6",
+   "props": "sha256:9fdf4390d239ab25bd231fde",
    "rules": [
     "appoint",
     "squad_fill",
     "labor",
     "bins",
     "farms",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1128,13 +1133,12 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:a7b4b618026daa276c7d5d98",
+   "props": "sha256:1569b84dbd672a1c0b97420b",
    "rules": [
     "appoint",
     "squad_fill",
     "labor",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1148,13 +1152,12 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:0e6356216e3e13c035f34226",
+   "props": "sha256:3e5d69fc2280bd829a3a3e59",
    "rules": [
     "appoint",
     "squad_fill",
     "labor",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1171,7 +1174,7 @@
  "region2-0.42-y51-winter.json:Hermit hold": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:187a9301f968d290b32f6cc9",
+   "props": "sha256:60a3aba20db3c0245f0e3962",
    "rules": [
     "drink",
     "food",
@@ -1181,7 +1184,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1197,7 +1199,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:0ea80e62427226a1c52aefaa",
+   "props": "sha256:3adcc55cd99659fb82862e98",
    "rules": [
     "drink",
     "food",
@@ -1207,7 +1209,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1222,7 +1223,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:187a9301f968d290b32f6cc9",
+   "props": "sha256:60a3aba20db3c0245f0e3962",
    "rules": [
     "drink",
     "food",
@@ -1232,7 +1233,6 @@
     "pop_cap",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1250,14 +1250,13 @@
  "region2-0.42-y51-winter.json:Merchant city": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:9f5973bed75768e18e3c1321",
+   "props": "sha256:c041bb96105c32f91ccf853e",
    "rules": [
     "food",
     "appoint",
     "squad_fill",
     "pop_cap",
     "bins",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1273,14 +1272,13 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:80972ea5eb5ecff0a4b5b7be",
+   "props": "sha256:19ceb3279db4062d9c7b0d75",
    "rules": [
     "food",
     "appoint",
     "squad_fill",
     "pop_cap",
     "bins",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1295,14 +1293,13 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:9f5973bed75768e18e3c1321",
+   "props": "sha256:c041bb96105c32f91ccf853e",
    "rules": [
     "food",
     "appoint",
     "squad_fill",
     "pop_cap",
     "bins",
-    "smelting",
     "entrances",
     "idle",
     "gather_trim",
@@ -1320,12 +1317,11 @@
  "region2-0.42-y51-winter.json:Monastery": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:0a56e4057be41dc89969a761",
+   "props": "sha256:b2363ebeb496f146a1a698a2",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1339,12 +1335,11 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:5c3caaf987687447f6fb8494",
+   "props": "sha256:6773d180dfee70b8e223ce61",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1357,12 +1352,11 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:0a56e4057be41dc89969a761",
+   "props": "sha256:b2363ebeb496f146a1a698a2",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1378,12 +1372,11 @@
  "region2-0.42-y51-winter.json:War-hold": [
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:bf85a2e5d913b2c0ef41f7fc",
+   "props": "sha256:43fb0d7eff2a11c576397b45",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1398,12 +1391,11 @@
   },
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:74ed5db4d51253b9116a9172",
+   "props": "sha256:dd06c81268852b9ce5509147",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1417,12 +1409,11 @@
   },
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:bf85a2e5d913b2c0ef41f7fc",
+   "props": "sha256:43fb0d7eff2a11c576397b45",
    "rules": [
     "appoint",
     "squad_fill",
     "bins",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1439,14 +1430,13 @@
  "region2-0.42-y51-winter.json:own": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
+   "props": "sha256:13fb70b147c89004cacd0bdc",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1460,14 +1450,13 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:1baaf220a09f735443dc278c",
+   "props": "sha256:4f04722deb60358bdaa52cfa",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1480,14 +1469,13 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
+   "props": "sha256:13fb70b147c89004cacd0bdc",
    "rules": [
     "build",
     "appoint",
     "squad_fill",
     "bins",
     "bags",
-    "smelting",
     "entrances",
     "gather_trim",
     "refuse",
@@ -1503,7 +1491,7 @@
  "region2-0.48-y52-spring.json:Deep mine": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:caf2661b9e98be4ad0e7ad0b",
+   "props": "sha256:5a62399c0d0699fbad1399b0",
    "rules": [
     "build",
     "appoint",
@@ -1511,7 +1499,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "prospect",
     "polish",
     "join_levels"
@@ -1519,7 +1506,7 @@
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:608938ab4c70f93fd305eda1",
+   "props": "sha256:fed0b4c5d8fea38617d4bb3e",
    "rules": [
     "build",
     "appoint",
@@ -1527,14 +1514,13 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "prospect",
     "polish"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:bc82787bc0ad34dfc81301fa",
+   "props": "sha256:8940bc001e2c1348f592a6f9",
    "rules": [
     "build",
     "appoint",
@@ -1542,7 +1528,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -1551,7 +1536,7 @@
  "region2-0.48-y52-spring.json:Garden fort": [
   {
    "notes": "sha256:02b76231e91801279423f0da",
-   "props": "sha256:9e629098ff934c33fefb02a8",
+   "props": "sha256:816ac1b84b233b108f6e6ead",
    "rules": [
     "build",
     "appoint",
@@ -1561,7 +1546,6 @@
     "gear_tools",
     "labor",
     "farms",
-    "smelting",
     "keep",
     "polish",
     "join_levels"
@@ -1569,7 +1553,7 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:adbf6982229b42553e677abe",
+   "props": "sha256:fc68ff9667caf6d448e040f1",
    "rules": [
     "build",
     "appoint",
@@ -1578,7 +1562,6 @@
     "train",
     "gear_tools",
     "labor",
-    "smelting",
     "waterworks_irrigation",
     "keep",
     "polish"
@@ -1586,7 +1569,7 @@
   },
   {
    "notes": "sha256:52b35c78770bf6044fd760bb",
-   "props": "sha256:ef843f32da5f091d446402f5",
+   "props": "sha256:0b37bbe5889788399a6696e5",
    "rules": [
     "build",
     "appoint",
@@ -1595,7 +1578,6 @@
     "train",
     "gear_tools",
     "labor",
-    "smelting",
     "waterworks_irrigation",
     "keep",
     "polish",
@@ -1606,7 +1588,7 @@
  "region2-0.48-y52-spring.json:Hermit hold": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:ef6ea22e650d0d78386c5e39",
+   "props": "sha256:4bfe79d6ae7c66161acb5860",
    "rules": [
     "build",
     "food",
@@ -1616,7 +1598,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish",
     "join_levels"
@@ -1624,7 +1605,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:3b79b4dceada565a0756cc99",
+   "props": "sha256:bb5227950ce3f30e65298ee8",
    "rules": [
     "build",
     "food",
@@ -1634,14 +1615,13 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:ef6ea22e650d0d78386c5e39",
+   "props": "sha256:4bfe79d6ae7c66161acb5860",
    "rules": [
     "build",
     "food",
@@ -1651,7 +1631,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish",
     "join_levels"
@@ -1661,7 +1640,7 @@
  "region2-0.48-y52-spring.json:Merchant city": [
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:5f61b61091ae8b51c8aeb406",
+   "props": "sha256:cb8eea6b839463b055399177",
    "rules": [
     "build",
     "food",
@@ -1671,7 +1650,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish",
     "join_levels"
@@ -1679,7 +1657,7 @@
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:28c6accf256851663755e404",
+   "props": "sha256:1d2e0111b76a9a4d1aaf05e4",
    "rules": [
     "build",
     "food",
@@ -1689,14 +1667,13 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish"
    ]
   },
   {
    "notes": "sha256:cbdf0925cf7bb8cad1816b6e",
-   "props": "sha256:5f61b61091ae8b51c8aeb406",
+   "props": "sha256:cb8eea6b839463b055399177",
    "rules": [
     "build",
     "food",
@@ -1706,7 +1683,6 @@
     "pop_cap",
     "train",
     "gear_tools",
-    "smelting",
     "idle",
     "polish",
     "join_levels"
@@ -1716,7 +1692,7 @@
  "region2-0.48-y52-spring.json:Monastery": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:72b6e130b6ab91068e2e5e1e",
+   "props": "sha256:4fbde2058faea69263f6268d",
    "rules": [
     "build",
     "appoint",
@@ -1724,14 +1700,13 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:9fdfa402d69da6efb5ae00d1",
+   "props": "sha256:5ff0b5ea980f830798f2ad75",
    "rules": [
     "build",
     "appoint",
@@ -1739,13 +1714,12 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:72b6e130b6ab91068e2e5e1e",
+   "props": "sha256:4fbde2058faea69263f6268d",
    "rules": [
     "build",
     "appoint",
@@ -1753,7 +1727,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -1762,7 +1735,7 @@
  "region2-0.48-y52-spring.json:War-hold": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:f5660491b1dea06963a1ac91",
+   "props": "sha256:4091f8198c2edb2154496755",
    "rules": [
     "build",
     "appoint",
@@ -1770,14 +1743,13 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:f1fb0a1c2f57127ae32df63f",
+   "props": "sha256:bf9a7cae80fb315c3df2117e",
    "rules": [
     "build",
     "appoint",
@@ -1785,13 +1757,12 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:f5660491b1dea06963a1ac91",
+   "props": "sha256:4091f8198c2edb2154496755",
    "rules": [
     "build",
     "appoint",
@@ -1799,7 +1770,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -1808,7 +1778,7 @@
  "region2-0.48-y52-spring.json:own": [
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:6b68f15635c43e0304a7771a",
+   "props": "sha256:b8bf29309039cf0c474d1110",
    "rules": [
     "build",
     "appoint",
@@ -1816,14 +1786,13 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:b8840fb88bfe734e3875f9c3",
+   "props": "sha256:53fcc94f427cde2334b41438",
    "rules": [
     "build",
     "appoint",
@@ -1831,13 +1800,12 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish"
    ]
   },
   {
    "notes": "sha256:a3740856dd64378e6e9c3a13",
-   "props": "sha256:6b68f15635c43e0304a7771a",
+   "props": "sha256:b8bf29309039cf0c474d1110",
    "rules": [
     "build",
     "appoint",
@@ -1845,7 +1813,6 @@
     "furniture",
     "train",
     "gear_tools",
-    "smelting",
     "polish",
     "join_levels"
    ]
@@ -2282,7 +2249,7 @@
  ],
  "region2-0.83-y62-spring.json:Deep mine": [
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:4fa2f3585e52292f579e38e6",
    "rules": [
     "hospital",
@@ -2391,7 +2358,7 @@
  ],
  "region2-0.83-y62-spring.json:Garden fort": [
   {
-   "notes": "sha256:92adc18858813e8ba5014702",
+   "notes": "sha256:644cb82da3f748637349b114",
    "props": "sha256:5ed3be33d76d70de1ff96541",
    "rules": [
     "hospital",
@@ -2506,7 +2473,7 @@
  ],
  "region2-0.83-y62-spring.json:Hermit hold": [
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:b8e5d79e9ceec72ba104eead",
    "rules": [
     "hospital",
@@ -2612,7 +2579,7 @@
  ],
  "region2-0.83-y62-spring.json:Merchant city": [
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:afd43efec214c5b576e376a5",
    "rules": [
     "hospital",
@@ -2727,7 +2694,7 @@
  ],
  "region2-0.83-y62-spring.json:Monastery": [
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:0c6336d8573633428b53cb58",
    "rules": [
     "hospital",
@@ -2824,7 +2791,7 @@
  ],
  "region2-0.83-y62-spring.json:War-hold": [
   {
-   "notes": "sha256:553a4427224711c19e00497e",
+   "notes": "sha256:0ac03eb3dcb1c14ce555d808",
    "props": "sha256:6f8c33287789b139e51c5b60",
    "rules": [
     "hospital",
@@ -2927,7 +2894,7 @@
  ],
  "region2-0.83-y62-spring.json:own": [
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
    "props": "sha256:21b32778f0f2ab04504d1d9d",
    "rules": [
     "hospital",

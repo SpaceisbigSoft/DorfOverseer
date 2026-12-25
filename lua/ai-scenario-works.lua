@@ -197,7 +197,7 @@ local function fill(tiles, magma)
 end
 
 -- the work's parts at a dwarf inside, all of one stone that stands magma; the fort's own stay where they are
-PARTS = {{'FLOODGATE', 1}, {'TRAPPARTS', 4}, {'HATCH_COVER', 1}}
+WORK_ITEMS = {{'FLOODGATE', 1}, {'TRAPPARTS', 4}, {'HATCH_COVER', 1}}
 SHOP_PARTS = {{'ANVIL', 1}, {'BOULDER', 4}}
 STONES = {'BAUXITE', 'DOLOMITE', 'OBSIDIAN', 'ALUNITE', 'ANORTHOSITE'}
 local function safe_stone(W)
@@ -213,7 +213,7 @@ local function lay_parts(W, shop)
     for _, u in ipairs(dfhack.units.getCitizens(true)) do if dfhack.units.isAdult(u) then maker = u break end end
     local stone = safe_stone(W)
     if not maker or not stone then return 0, 'no dwarf to lay them by, or no stone in this world that stands magma' end
-    local n, want = 0, {table.unpack(PARTS)}
+    local n, want = 0, {table.unpack(WORK_ITEMS)}
     for _, p in ipairs(shop and SHOP_PARTS or {}) do table.insert(want, p) end
     for _, p in ipairs(want) do
         local mi = p[1] == 'ANVIL' and dfhack.matinfo.find('INORGANIC:IRON') or stone

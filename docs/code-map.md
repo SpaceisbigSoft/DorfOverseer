@@ -356,3 +356,13 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_peoples.py` | (0.111, 4.2 and 4.3) The peoples whose caravans could come |
 | (0.111) `lua/ai-agreements.lua` | ai-agreements (0.111, 4.2): on the liaison's Requests screen, which metals and which stones |
 | (0.111) `lua/ai-feat-world.lua` | ai-feat-world (0.111): who could follow the fort's last masters, and whether anybody is left at home |
+| (0.111) `brain/features/f_lurkers.py` | (0.111) Thieves in sight and vampires sent away |
+| (0.111) `brain/new_version.py` | (0.111, 10.4) A new Dwarf Fortress or DFHack, tried on a COPY of a game before a fort uses it |
+| (0.111) `brain/planner_lurkers.py` | (0.111) A thief in sight answered by enough of the right soldiers, for a time |
+| (0.111) `brain/scenario_defence.py` | (0.111) The refuge and the second line played for the first time (merged into scenario_defs, as scenario_beast is) |
+| (0.111) `brain/scenario_works.py` | (0.111, package 8.1) The works bench: a water or magma work on a copy of a save, from its plan to its end, and a leak forced while its gate stands open (the game's side |
+| (0.111) `brain/setup_check.py` | (0.111, 10.5) Is everything in place? What is still missing, in plain words, one thing to do after the other |
+| (0.111) `lua/ai-gate-race.lua` | ai-gate-race (0.111): a gate about to be shut while some of the fort's own run for it ahead of the enemy |
+| (0.111) `lua/ai-lurkers.lua` | ai-lurkers (0.111): who hides among the dwarves, or creeps up to them |
+| (0.111) `lua/ai-scenario-works.lua` | ai-scenario-works (0.111, package 8.1): the works bench |
+| (0.111) `lua/ai-waterworks-brook.lua` | ai-waterworks-brook (0.111, 8.1 and 8.2) |
