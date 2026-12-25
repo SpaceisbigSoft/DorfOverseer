@@ -29,7 +29,6 @@ def _spare(report, action):
     return sum(by.get(k) or 0 for k in action.get("weapons") or {}) + sum(gear["spare"].get(k) or 0 for k in action.get("armour") or {})
 
 
-EFFECTS = [{"action": "melt_spare", "what": "the spare arms are molten", "within_days": 28, "check": _bars,
-            "when": lambda action, result: bool(result.get("marked"))}]
+EFFECTS = [{"action": "melt_spare", "what": "the spare arms are molten", "within_days": 28, "check": _bars}]
 MEASURES = [{"name": "soldier-days without weapon, shirt or helm this year", "read": lambda r: num(r, "arms_ledger.bare_days"), "good": "<= 170", "over": "max"},
             {"name": "days the longest bare kind has waited", "read": lambda r: num(r, "arms_ledger.longest"), "good": "<= 56", "over": "max"}]

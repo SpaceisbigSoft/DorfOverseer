@@ -15,8 +15,8 @@
  "gear_now/gear_now": "",
  "ice_traffic/restrict_water": "",
  "inner_depot/inner_depot": "",
+ "melt_spare/melt_spare": "",
  "mood_logs/mood_fell": "",
- "mood_reserve/slaughter_one": "",
  "siege_shop/place_siege_shop": "",
  "slots/park_project": "",
  "squad_fill/squad_fill": "",
@@ -27,7 +27,6 @@
  "stuck_order/cancel_work_order": "",
  "stuck_sweep/cancel_work_order": "",
  "thirst/thirst_patient": "",
- "train_cook/train_cook": "",
  "waterworks_magma/water_work": "",
  "waterworks_moat/water_work": "",
  "well/place_well": ""
