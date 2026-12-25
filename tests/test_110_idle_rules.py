@@ -210,7 +210,7 @@ def _():
 @test("every rule that never acted says what it waits for, in one table; the test named is there; the list of the untested only shrinks")
 def _():
     kinds = {"occasion", "settled", "gated", "character", "map", "off", "shadowed", "held", "dead"}
-    assert len(WA.WAITS) == 207 and not [r for r, w in WA.WAITS.items() if len(w) != 3 or w[0] not in kinds or not w[1]]
+    assert len(WA.WAITS) + len(WA.GONE) == 207 and not WA.GONE & set(WA.WAITS) and not [r for r, w in WA.WAITS.items() if len(w) != 3 or w[0] not in kinds or not w[1]]
     lost = [(r, w[2]) for r, w in WA.WAITS.items() if w[2] and not (ROOT / "tests" / f"test_{w[2]}.py").is_file()]
     assert not lost, lost
     assert {r for r, w in WA.WAITS.items() if not w[2]} == WA.UNTESTED <= {"killzone_parts", "landmark_level", "landmark_step", "waterworks_pump_labor"}

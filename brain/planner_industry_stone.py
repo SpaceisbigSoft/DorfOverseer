@@ -23,7 +23,7 @@ from planner_trade import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_labor import *  # noqa: F401,F403  (13c: split out by theme)
 from planner_farms import *  # noqa: F401,F403  (13c: split out by theme)
 
-__all__ = ["GEAR_ORDER_METALS", "_kiln_rules", "INDUSTRY_SHOPS", "_industry_rules", "_steel_rule", "COAL_STONES", "_coal_rule", "_picks_order", "PRECIOUS_ORES", "stone_crisis", "quarry_size", "_quarry_stock", "_quarry_status", "note_quarry", "quarry_wait", "note_quarry_dug", "_stone_rule", "_glass_rule", "_smelting_rule", "_fuel_trim_rule"]
+__all__ = ["GEAR_ORDER_METALS", "_kiln_rules", "INDUSTRY_SHOPS", "_industry_rules", "_steel_rule", "COAL_STONES", "_coal_rule", "_picks_order", "PRECIOUS_ORES", "stone_crisis", "quarry_size", "_quarry_stock", "_quarry_status", "note_quarry", "quarry_wait", "note_quarry_dug", "_stone_rule", "_glass_rule", "_fuel_trim_rule"]
 # ore worth mining for gear, most wanted first (iron makes steel; tin with copper makes bronze)
 GEAR_ORDER_METALS = ("IRON", "COPPER", "TIN", "BISMUTH", "SILVER")
 
@@ -160,7 +160,7 @@ def _fuel_trim_rule(s: dict, cfg: dict, proposals: list) -> None:
 def _industry_rules(s: dict, memory, cfg: dict, citizens: int, proposals: list, notes: list) -> None:
     """Metal: once ore is uncovered near the fort, the furnaces and forge;
     a vein of the most wanted metal mined while bars run low; charcoal for
-    the smelter. Smelting itself is DFHack's smelting orders (_smelting_rule)."""
+    the smelter. The AI gives its own smelting orders (0.111: DFHack's library is no longer imported)."""
     ores = {k: v for k, v in _d(_d(s.get("industry")).get("ores")).items() if isinstance(v, dict)}
     # (0.110) with the last vein dug the ore in store is still smelted and the coke orders still end
     from planner_stock_word import on as word_on
@@ -663,28 +663,3 @@ def _glass_rule(s: dict, cfg: dict, proposals: list, notes: list) -> None:
     proposals.append(Proposal("glass", {"type": "work_order", "recipe": "glass_crafts", "amount": n},
                               f"{round(100 * idle)}% of the dwarves are idle and there are only {tr.get('goods') or 0} "
                               f"crafts to sell: make {n} of green glass", 6, True))
-
-
-def _smelting_rule(s: dict, memory, cfg: dict, rules_: dict, proposals: list, notes: list) -> None:
-    """When weapon-grade metal runs low, import DFHack's own smelting orders
-    once: they smelt ore whenever bars drop below their limits."""
-    gear = _d(_d(s.get("military")).get("gear"))
-    bars = _d(gear.get("bars"))
-    if not bars and "bars" not in gear:
-        return                                       # older bridge: unknown
-    total = sum(v for v in bars.values() if isinstance(v, (int, float)))
-    if total >= cfg["smelt_when_bars_below"] or "smelting" in memory.libraries_imported:
-        return
-    if not rules_["import_smelting"]:
-        return
-    if "ore_stock_by" in _d(s.get("industry")):
-        return              # bridge 0.49+: the AI gives its own smelting orders (_industry_rules)
-    furnaces = _d(_d(s.get("buildings")).get("furnaces"))
-    if not (furnaces.get("Smelter") or furnaces.get("MagmaSmelter")):
-        if not _d(_d(s.get("industry")).get("ores")):
-            notes.append(f"only {total} bars of weapon-grade metal, and no ore uncovered near the fort yet "
-                         "(the AI builds a smelter once there is)")
-        return                         # (the industry rule builds the furnaces once ore is known)
-    proposals.append(Proposal("smelting", {"type": "import_orders", "library": "smelting"},
-                              f"only {total} bars of weapon-grade metal: add DFHack's smelting orders "
-                              "(they smelt ore whenever bars run low)", 5))

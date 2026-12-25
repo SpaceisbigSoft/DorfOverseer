@@ -5730,22 +5730,6 @@ def _():
     assert any("sheriff (justice)" in n and "captain" not in n for n in notes), notes
 
 
-@test("smelting: metal low and a smelter -> DFHack's smelting orders, once; no smelter -> needs you")
-def _():
-    s = geared(bars={"IRON": 10, "COPPER": 5})
-    m = Memory()
-    p, _ = plan(s, m)
-    sm = by_rule(p, "smelting")
-    assert sm and sm[0].action == {"type": "import_orders", "library": "smelting"}, sm
-    record([(sm[0], {"ok": True, "added": 40})], s, m)
-    assert m.libraries_imported == ["smelting"] and not by_rule(plan(s, m)[0], "smelting")
-    s["buildings"]["furnaces"].pop("MagmaSmelter")
-    s["buildings"]["furnaces"].pop("Smelter", None)
-    _, notes = plan(s, Memory())
-    assert any("no ore uncovered" in n for n in notes), notes               # no smelter: wait for ore
-    assert not by_rule(plan(geared(), Memory())[0], "smelting")            # plenty of bars
-
-
 @test("pastures (older bridge, no grass figures): into an existing pasture; none -> the AI makes one by a guess (0.105.35)")
 def _():
     s = fort()

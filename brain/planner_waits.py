@@ -99,6 +99,8 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
                          f"({WAITS.get(rule, ('', '?', ''))[1]})")
 
 
+# (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
+GONE = frozenset(("smelting",))
 WAITS = {
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
@@ -277,7 +279,6 @@ WAITS = {
     "slabs_free": ("occasion", "ghosts with a slab claimed elsewhere", "planner"),
     "slabs_orders": ("settled", "no stale or endless memorial orders", "item7_memorials"),
     "slaughter": ("shadowed", "\"no spare tame animal\"; mood_reserve and mood do the killing (24 and 13)", "106_missions"),
-    "smelting": ("dead", "a bridge that doesn't send industry.ore_stock_by: planner_stock_word took its place", "f10_rule_properties"),
     "soap_rush": ("occasion", "infected wounded, no soap and all parts ready at once", "109_s2_hospital"),
     "soil_floor": ("character", "Grandeur or Craftsmanship high", "construct_planner"),
     "strategist": ("off", "the AI strategist is switched off (ai_frequency 0)", "r4_k4"),
