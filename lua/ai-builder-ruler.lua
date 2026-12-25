@@ -268,6 +268,7 @@ end
 -- used: a citizen was in the finished hall with nothing to carry or build (one who only eats or drinks there too).
 RULER_HALLS_MAX = 6
 RULER_USED = {}           -- project id -> true, since this script was loaded (the brain keeps what it saw)
+local USED_KINDS = {temple = true, tavern = true, library = true, dining = true}      -- (ruler_honest.USED)
 local USE_JOBS = {'Eat', 'Drink', 'Read', 'Ponder', 'Discuss', 'Write', 'Pray', 'Perform', 'Listen'}
 
 local function at_leisure(u)
@@ -280,21 +281,37 @@ local function at_leisure(u)
     return false
 end
 
-local function in_use(p)
-    if RULER_USED[p.id] then return true end
-    local a = p.area
+-- Where the citizens at leisure stand: read once for all the halls of a report.
+local function idlers()
+    local out = {}
     for _, u in ipairs(df.global.world.units.active) do
-        local ok, here = pcall(function()
-            if not dfhack.units.isCitizen(u) then return false end
+        pcall(function()
+            if not dfhack.units.isCitizen(u) or not at_leisure(u) then return end
             local x, y, z = dfhack.units.getPosition(u)
-            return z == a.z and x >= a.x1 and x <= a.x2 and y >= a.y1 and y <= a.y2 and at_leisure(u)
+            if z then table.insert(out, {x = x, y = y, z = z}) end
         end)
-        if ok and here then
+    end
+    return out
+end
+
+local function in_use(p, there)
+    local a = p.area
+    for _, c in ipairs(there()) do
+        if c.z == a.z and c.x >= a.x1 and c.x <= a.x2 and c.y >= a.y1 and c.y <= a.y2 then
             RULER_USED[p.id] = true
             return true
         end
     end
     return false
+end
+
+-- Stands all that was promised of it? (Doors apart: one beside another level's doorway is never placed.)
+local function whole(p, f)
+    local n = 0
+    for k, v in pairs(type(p.furniture) == 'table' and p.furniture or {}) do
+        if k ~= 'Door' then n = n + (tonumber(v) or 0) end
+    end
+    return p.phase ~= 'furnish' and f.placed > 0 and f.done >= math.max(f.placed, n)
 end
 
 -- Its zones, and the first name one of them shows (never the names the AI finds its own zones by).
@@ -317,6 +334,11 @@ end
 function ruler_halls(data)
     local out = {}
     local list = data and data.list or load_projects().list
+    local spots
+    local function there()
+        spots = spots or idlers()
+        return spots
+    end
     for i = #list, 1, -1 do
         local p = list[i]
         if #out >= RULER_HALLS_MAX then break end
@@ -327,9 +349,11 @@ function ruler_halls(data)
                 local r = {id = p.id, kind = p.kind, phase = p.phase, placed = f.placed, done = f.done,
                            waiting = f.waiting, promised = p.furniture, zones = zones, name = name, z = p.z,
                            x = (p.area.x1 + p.area.x2) // 2, y = (p.area.y1 + p.area.y2) // 2}
-                -- (looked for only in a hall that stands: carriers and builders are no use of it)
-                if f.placed > 0 and f.done >= f.placed then
-                    local oku, used = pcall(in_use, p)
+                -- (looked for only in a whole hall of a kind that people come to: who ate there while its shelves
+                -- were still to come is no use of the library; a jail may well stand empty)
+                if RULER_USED[p.id] then r.used = true
+                elseif USED_KINDS[p.kind] and whole(p, f) then
+                    local oku, used = pcall(in_use, p, there)
                     if oku then r.used = used end
                 end
                 return r

@@ -11,11 +11,21 @@ def _orders(report):
 
 
 def _done(before, now, action, result):
-    """One of the season's own orders: made in full (gone from the manager's list), any other order: not judged."""
+    """One of the season's own orders: the game said it was filled. Gone without that word: not known; any other order: not judged."""
     if not action.get("stance") or not isinstance(result, dict) or type(result.get("order_id")) is not int:
         return None
     rows = _orders(now)
-    return None if rows is None else result["order_id"] not in rows
+    if rows is None:
+        return None
+    if result["order_id"] in rows:
+        return False
+    d = before.get("date") if isinstance(before, dict) and isinstance(before.get("date"), dict) else {}
+    try:
+        from ruler_stance import _filled
+        at = d["year"] * 403200 + d["tick"]
+        return _filled(now, {"recipe": action["recipe"], "n": action.get("amount"), "at": at}, set()) or None
+    except (KeyError, TypeError):
+        return None
 
 
 def _bench(before, now, action, result):

@@ -29,7 +29,7 @@ class World:
         self.log, self.memory, self.now = [], Memory(), 250 * YEAR
         self.memory.fort_run = "202612230101-ab12"
         self.cfg = dict(PLANNER_CONFIG, ruler_mode="scripted")
-        self.siege = False
+        self.siege, self.shows, self.rooms = False, False, []       # shows: the report tells of the rooms he gave (0.110)
         self.slowest = 0.0
 
     def install(self):
@@ -65,7 +65,8 @@ class World:
 
     def state(self):
         y, t = divmod(self.now, YEAR)
-        return {"date": {"year": y, "tick": t, "day": t // DAY % 28 + 1, "month": "Slate",
+        more = {"projects": {"ruler_rooms": list(self.rooms)}} if self.shows else {}
+        return {**more, "date": {"year": y, "tick": t, "day": t // DAY % 28 + 1, "month": "Slate",
                          "season": ("spring", "summer", "autumn", "winter")[t // (84 * DAY)]},
                 "fort": {"name": "Test", "world": "W", "fort_run": self.memory.fort_run}, "dwarves": {"total": 60},
                 "others_on_map": {"threats": [], "threats_that_can_reach_dwarves": 3 if self.siege else 0},
@@ -88,6 +89,10 @@ class World:
             features.record(p.action, {"ok": ok}, m, self.now, self.cfg)
             if ok and p.action["type"] == "start_project":
                 self.have[p.action["kind"]] += 1
+            if ok and p.action["type"] == "give_room":
+                d = next(d for d in self.book["decrees"] if d["id"] == p.action["decree"])
+                who = d["id"].partition(":")[2]
+                self.rooms.append({"unit_id": who, "kind": d["what"], "owner": who})
         self.log += [(self.now, x) for x in lines if x["kind"] == "ruler"]
         size = len(json.dumps(m.ext.get("ruler", {}), ensure_ascii=False, separators=(",", ":")).encode())
         assert size < 4000, size

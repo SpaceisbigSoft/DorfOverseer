@@ -3,15 +3,21 @@ PART_VERSION = '0.109.5'
 -- ai-feat-ruler-stance (0.110 7.4): the benches of the ruler's season.
 --
 --   stance_bench {orders = {ids}}   the work orders whose bench jobs are taken before other small work; {}: none
+--   section ruler_stance            {orders, till, filled = {{id, n, what, at}}}: the game's own "... (3) has been
+--                                   completed." of the last weeks, the proof that an order was made and not only gone
 --
 -- A stance's order lay at a bench nobody came to (24 Dec: 19 of 19 tries in 200 days held for orders stuck so). DF hands
 -- a job marked "do now" out before the others; ai-feat-donow is the one place that marks them, by class: `stance` is
 -- the last of all, takes only places nobody else wants, and its marks come off by themselves. The ids are kept with the
--- save; an order gone from the manager's list is forgotten here too.
+-- save; an order gone from the manager's list is forgotten here too. The place is lent for LEASE_DAYS and asked for again
+-- by a ruler whose season is calm: with him off, or his stance, it ends; in danger it is given back at the next look.
 
 KEY = 'ai-overseer/stance-bench'
 MOST = 8                -- jobs asked for at once
 LOOK_TICKS = 600
+DAY = 1200
+LEASE_DAYS = 8          -- (brain/ruler_stance.py BENCH_DAYS: 3)
+FILLED_DAYS, FILLED_MOST, FILLED_LOOK = 28, 24, 1500
 
 local U = reqscript('ai-util')
 
@@ -62,9 +68,41 @@ function stance_bench(a)
         if there[id] and #ids < MOST then table.insert(ids, id) end
     end
     if a.dry_run then return {ok = true, dry_run = true, orders = #ids} end
-    if not U.site_put(KEY, {orders = ids}) then return {ok = false, error = 'the orders could not be kept with the save'} end
+    if not U.site_put(KEY, {orders = ids, till = U.abs_tick() + LEASE_DAYS * DAY}) then return {ok = false, error = 'the orders could not be kept with the save'} end
     local ok, r = pcall(look, {orders = ids})
     return {ok = true, orders = #ids, first = ok and r.first or nil, waiting = ok and r.waiting or nil}
+end
+
+local function in_danger()
+    local ok, why = pcall(function() return reqscript('ai-builder').ruler_danger() end)
+    return ok and why ~= nil and why ~= false
+end
+
+-- What the game said was filled, newest first. Its dates are the announcements' own; nothing is kept here.
+function filled()
+    local out, now = {}, U.abs_tick()
+    local reps = df.global.world.status.reports
+    local tail
+    for i = #reps - 1, math.max(0, #reps - FILLED_LOOK), -1 do
+        local r = reps[i]
+        local at = U.abs_tick(r.year, r.time)
+        if #out >= FILLED_MOST or not at or now - at > FILLED_DAYS * DAY then break end
+        if df.announcement_type[r.type] == 'QUOTA_FILLED' then
+            local text = dfhack.df2utf(r.text)
+            if r.flags.continuation then tail = text .. (tail and ' ' .. tail or '')      -- (a long line goes on in the next one)
+            else
+                local what, n = (tail and text .. ' ' .. tail or text):match('^(.-)%s*%((%d+)%)')
+                if what then table.insert(out, {id = r.id, n = math.tointeger(tonumber(n)), what = what, at = at}) end
+                tail = nil
+            end
+        end
+    end
+    return out
+end
+
+local function report()
+    local d = load_state()
+    return {orders = #d.orders, till = d.till, filled = filled()}
 end
 
 -- Between the brain's looks: new jobs of these orders are asked for, orders done are forgotten.
@@ -75,6 +113,12 @@ function ensure()
     if LAST and t >= LAST and t - LAST < LOOK_TICKS then return end
     LAST = t
     if reqscript('ai-status').is_halted() == true then return end
+    if type(d.till) ~= 'number' or t >= d.till or d.till - t > LEASE_DAYS * DAY then       -- (nobody asked again; an older save)
+        d.orders = {}
+        if U.site_put(KEY, d) then look(d) end
+        return
+    end
+    if in_danger() then look({orders = {}}) return end
     local there, left = standing(), {}
     for _, id in ipairs(d.orders) do if there[id] then table.insert(left, id) end end
     if #left ~= #d.orders then
@@ -88,5 +132,6 @@ FEATURE = {
     name = 'ruler-stance',
     actions = {stance_bench = stance_bench},
     dry_ok = {'stance_bench'},
+    sections = {ruler_stance = report},
     ensure = ensure,
 }

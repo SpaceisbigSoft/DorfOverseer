@@ -200,7 +200,7 @@ def _():
 
 # --- after ----------------------------------------------------------------------------------------
 
-def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usable=True):
+def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usable=True, shows=True):
     """World's fort under the real loop in a fort folder, every line written by its own writer. Returns the logs folder."""
     root = home / HOME / "DF-AI-C"
     logs, fort = root / "logs", root / "logs" / "forts" / "k-1"
@@ -209,6 +209,7 @@ def play(home, reply, days, mode="live", refuse=(), extra=None, back=None, usabl
     (root / "config.json").write_text(json.dumps({**GOOD, "ruler_mode": mode, "pc_token_file": str(purse_ / "tokens-today.json")}))
     model = Model(reply)
     w = World(broken=refuse).install()
+    w.shows = shows
     live(w, model, purse_, ruler_council_days=20, ruler_min_age_days=5)
     w.cfg["ruler_mode"] = mode
     ov = SimpleNamespace(LAST_FORT={"key": "k#1", "acting": True}, fort_key=lambda _s: "k#1", say=lambda *_a: None,
@@ -287,12 +288,32 @@ def _():
         assert f"{n * 3500:,} of 135,000 tokens" in text and f"{n} call(s) (DF-AI-C" in text and "OVER THE CAP" not in text, text
         assert "Bell Hall (" in text and "kept: 2 " in text and "step(s) of the ruler's own taken by the game" in text, text
         assert "(1 by its own work, 0 by the everyday" in text, text
-        assert "A room for Urist: Urist" in text and "carried out" in text, text
+        assert "A room for Urist: Urist" in text and "): carried out" in text and "NOT CARRIED" not in text, text
         assert "THE DEAD: 1" in text and "Urist Oak, Miner: thirst inside, thirst (a lease was open)" in text and "Calf" not in text, text
         assert "- drink (work_order), 1 time(s): no barrel" in text and "gate_lever" not in text and "mission" not in text, text
         assert len(text.splitlines()) < 60
         if "--show" in sys.argv:
             print(text)
+
+
+@test("after: a decree's end in the game's own terms: shown, lost, refused, not to be read, the same id a second time")
+def _():
+    def at(day, **r):
+        return {"date": {"year": 250, "tick": day * DAY, "day": day, "month": "Slate"}, **r}
+    log = [at(1, event="council", orders=["Name it: Old", "A room: bedroom", "Slabs"], decrees=[["name_hall:7", "Old"], ["room:3", "bedroom"],
+                                                                                            ["slab:raise", 2]]),
+           at(4, event="decree", id="name_hall:7", what="Old", result="seen"),
+           at(5, event="decree", id="room:3", what="bedroom", result="refused", why="already has one"),
+           at(20, event="council", orders=["Name it: New", "A room: tomb"], decrees=[["name_hall:7", "New"], ["room:4", "tomb"]]),
+           at(30, event="decree", id="slab:raise", what=2, result="unread"),
+           at(50, event="decree", id="name_hall:7", what="New", result="lost")]
+    got = [x.partition("): ")[2] for x in N._decrees(log, [], {"decrees": [{"id": "room:4", "what": "tomb", "seen": None}]})]
+    assert got[0] == "carried out" and got[1] == "REFUSED by the game: already has one" and "no report can show" in got[2], got
+    assert got[3].startswith("NOT CARRIED OUT") and got[4] == "not seen carried out", got
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        logs, _w, _m = play(Path(tmp), agenda, 40, shows=False)
+        text = "\n".join(N.after(logs))
+        assert "NOT CARRIED OUT" not in text and "no report can show whether it was done" in text, text
 
 
 @test("after: calls that failed or never left say why; a night without one answer says so")
