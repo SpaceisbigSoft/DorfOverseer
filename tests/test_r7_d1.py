@@ -3,6 +3,7 @@
     overseer_words.py   short / SHORT_WORDS, the big moves, answer ids, the camera feed, event lines
     overseer_cycle.py   one_cycle and its guarded steps
     overseer_world.py   remember_world, the world facts, the culture and learned pushes
+    overseer_presets.py --preset NAME, the fort's run, logs/rules-request.json (0.113)
     overseer_loop.py    _run (the main loop) and its timings
 
 overseer.py re-exports every name it had; the parts look up what they use from
@@ -35,15 +36,17 @@ sys.path.insert(0, str(ROOT / "brain"))
 import overseer  # noqa: E402
 import overseer_cycle  # noqa: E402
 import overseer_loop  # noqa: E402
+import overseer_presets  # noqa: E402
 import overseer_words  # noqa: E402
 import overseer_world  # noqa: E402
 
 BRAIN = ROOT / "brain"
 PARTS = {"overseer_words": overseer_words, "overseer_cycle": overseer_cycle, "overseer_world": overseer_world,
-         "overseer_loop": overseer_loop}
+         "overseer_presets": overseer_presets, "overseer_loop": overseer_loop}
 PRIVATE = {"overseer_words": ("_CAMERA_LEVELS", "_victim_mood"),
            "overseer_cycle": ("_calibrate_step", "_outcomes_step"),
            "overseer_world": ("_style_choices", "_note_adjust", "_newest_season"),
+           "overseer_presets": ("_onoff", "_same_fort"),
            "overseer_loop": ("_run",)}
 LIMIT = 60 * 1024
 
