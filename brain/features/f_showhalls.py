@@ -1,0 +1,311 @@
+"""(0.110 6.3) Halls worth visiting (lua/ai-feat-showhalls.lua).
+
+The night of 24 Dec and run200: taverns worth 144, 205 and 741, temples 183-279 in the eighth year. Only the last 20 closed
+levels were ever looked at for polish, so no hall of the first three years was; 34 of 53 engraving orders found no smooth rock
+(mended in 0.109.2); and one or two free hands stood before 2,900 marked tiles.
+
+  the hall in hand   the best tavern, then temple, then dining hall, then the others: smoothed, engraved, given statues until
+                     it is worth `showhalls_value`, before the next. No progress for `showhalls_stall_days`: it rests, the next.
+  the crew           two dwarves, three in a fort with 45 workers, do nothing else while its rock is unfinished; none with
+                     under `showhalls_min_workers` workers, short food or drink, or an alarm.
+  smoothing          only the hall's and `showhalls_beside` more tiles stay marked; what was set aside is dropped (f_smooth).
+  temples            a temple asked for while the building slots are full: one of two or more temples to every god is given to
+                     that god, no digging; else after `showhalls_temple_days` the level is urgent (two places past the slots).
+
+ext: {"zone", "since", "best", "moved", "tries", "rest": {zone: tick}, "done": {zone: value}, "asked": tick, "say": []}
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core import TICKS_PER_DAY, Proposal, abs_tick, queued, stone_short, young_fort
+from util import int_or_none as _int
+
+NAME = "showhalls"
+CONFIG = {
+    "showhalls_on": True,
+    "showhalls_value": 2000,
+    "showhalls_statues": 6,           # in one hall at most
+    "showhalls_min_workers": 20,      # grown dwarves outside the squads
+    "showhalls_beside": 40,
+    "showhalls_stall_days": 28,
+    "showhalls_rest_days": 112,
+    "showhalls_temple_days": 45,
+    "showhalls_work_cooldown_ticks": 1200,
+    "showhalls_crew_cooldown_ticks": 3 * 1200,
+    "showhalls_release_cooldown_ticks": 1200,
+    "showhalls_statue_cooldown_ticks": 2 * 1200,
+    "showhalls_temple_cooldown_ticks": 14 * 1200,
+}
+ORDER = ("tavern", "temple", "dining", "guildhall", "library")
+FEW = 3                               # so many tiles left over hold no hall up
+
+
+def opt(cfg, k):
+    v = _d(cfg).get(k)
+    return CONFIG[k] if v is None else v
+
+
+def _n(v) -> int:
+    return _int(v) or 0
+
+
+def halls(s: dict) -> list:
+    x = _d(s.get("show_halls"))
+    if x.get("error") or "show_halls" in _d(s.get("_errors")):
+        return []
+    return [h for h in _l(x.get("halls")) if isinstance(h, dict) and _int(h.get("zone")) is not None]
+
+
+def rock_left(h: dict) -> int:
+    return _n(h.get("rough")) + _n(h.get("plain")) + _n(h.get("waiting"))
+
+
+def finished(h: dict, cfg: dict) -> bool:
+    """Its rock smooth and engraved; what it is worth is told apart (a hall in soil has no rock to work)."""
+    return rock_left(h) <= FEW
+
+
+def worth(h: dict, cfg: dict) -> bool:
+    return _n(h.get("value")) >= opt(cfg, "showhalls_value")
+
+
+def ranked(rows: list) -> list:
+    """The best of each kind in ORDER, then the second of each, and so on: those most seen first."""
+    by = {k: sorted((h for h in rows if h.get("kind") == k),
+                    key=lambda h: (-_n(h.get("value")), -_n(h.get("area")), h["zone"])) for k in ORDER}
+    out = []
+    for i in range(max((len(v) for v in by.values()), default=0)):
+        out += [by[k][i] for k in ORDER if i < len(by[k])]
+    return out
+
+
+def book(memory) -> dict:
+    ext = memory.ext if isinstance(getattr(memory, "ext", None), dict) else {}
+    return ext.setdefault(NAME, {}) if isinstance(ext, dict) else {}
+
+
+def in_hand(s: dict, memory) -> dict | None:
+    z = book(memory).get("zone")
+    return next((h for h in halls(s) if h["zone"] == z), None) if z is not None else None
+
+
+def tidy_cap(s: dict, ctx, most: int) -> int:
+    """(f_smooth) How many smoothing jobs may stand open: the hall's in hand and a few."""
+    h = in_hand(s, ctx.memory) if opt(ctx.cfg, "showhalls_on") else None
+    return max(opt(ctx.cfg, "showhalls_beside"), _n(h.get("waiting")) + opt(ctx.cfg, "showhalls_beside")) if h else most
+
+
+def _full(memory, zone, now) -> bool:
+    try:
+        from planner_core import zone_full_days
+    except ImportError:
+        from planner_core_refusals import zone_full_days
+    return zone_full_days(memory, zone, now) is not None
+
+
+def statues_wanted(h: dict, memory, cfg: dict, now: int) -> bool:
+    return (not worth(h, cfg) and _n(h.get("statues")) < opt(cfg, "showhalls_statues")
+            and not _full(memory, h["zone"], now))
+
+
+def quiet(s: dict) -> bool:
+    return s.get("civ_alert") is False and "civ_alert" not in _d(s.get("_errors"))
+
+
+def fed(s: dict, cfg: dict) -> bool:
+    from dig_keepers import FED
+    from dig_keepers import fed as enough
+    try:
+        return enough(s, cfg, FED)
+    except KeyError:
+        return True
+
+
+def crew_wanted(s: dict, cfg: dict) -> int:
+    w = _n(_d(s.get("labor")).get("adults"))
+    if w < opt(cfg, "showhalls_min_workers") or not quiet(s) or not fed(s, cfg):
+        return 0
+    return 3 if w >= 45 else 2
+
+
+def note(s: dict, memory, cfg) -> list:
+    """Which hall is in hand, from the report alone: done, stalled, gone, or the next one taken up."""
+    b, rows, now = book(memory), halls(s), abs_tick(s)
+    if not rows or not isinstance(now, int):
+        return []
+    out, say = [], b.setdefault("say", [])
+    rest, done = b.setdefault("rest", {}), b.setdefault("done", {})
+    for z, t in list(rest.items()):
+        if not isinstance(t, int) or now >= t or t - now > opt(cfg, "showhalls_rest_days") * TICKS_PER_DAY:
+            del rest[z]
+    live = {str(h["zone"]) for h in rows}
+    if not _n(_d(s.get("show_halls")).get("unread")):
+        for z in [z for z in done if z not in live]:
+            del done[z]
+    h = in_hand(s, memory)
+    if b.get("zone") is not None and h is None:
+        b.pop("zone")                                   # its zone is gone, or nobody's any more
+    if h is not None:
+        so_far = _n(h.get("smooth")) + _n(h.get("engraved")) + 5 * _n(h.get("statues"))
+        # (an alarm is no stall; a clock gone back begins anew)
+        if so_far > _n(b.get("best")) or not quiet(s) or not isinstance(b.get("moved"), int) or now < b["moved"]:
+            b["best"], b["moved"] = max(so_far, _n(b.get("best"))), now
+        what = None
+        if finished(h, cfg) and not statues_wanted(h, memory, cfg, now) and not _n(h.get("statues_pending")):
+            done[str(h["zone"])] = _n(h.get("value"))
+            what = "finished"
+        elif now - b["moved"] >= opt(cfg, "showhalls_stall_days") * TICKS_PER_DAY:
+            rest[str(h["zone"])] = now + opt(cfg, "showhalls_rest_days") * TICKS_PER_DAY
+            what = "rests"
+        if what:
+            say.append({"what": what, "zone": h["zone"], "hall": h.get("kind"), "value": h.get("value"),
+                        "smooth": h.get("smooth"), "tiles": h.get("tiles"), "engraved": h.get("engraved"),
+                        "to_engrave": h.get("to_engrave"), "statues": h.get("statues"),
+                        "days": round((now - _n(b.get("since"))) / TICKS_PER_DAY)})
+            out.append(f"halls: the {h.get('kind')} (zone {h['zone']}) " + (
+                f"is finished, worth {h.get('value')}" if what == "finished" else
+                f"has not moved on in {opt(cfg, 'showhalls_stall_days')} days ({rock_left(h)} tiles left): the next one first"))
+            b.pop("zone")
+    b["say"] = say[-6:]
+    if b.get("zone") is None and not young_fort(s, cfg):
+        for h in ranked(rows):
+            z = str(h["zone"])
+            if z in rest or (finished(h, cfg) and (z in done or not statues_wanted(h, memory, cfg, now))):
+                continue
+            b.update(zone=h["zone"], since=now, moved=now, tries={},
+                     best=_n(h.get("smooth")) + _n(h.get("engraved")) + 5 * _n(h.get("statues")))
+            break
+    return out
+
+
+def work_rule(s, ctx, proposals, notes) -> None:
+    x, cfg = _d(s.get("show_halls")), ctx.cfg
+    h, crew = in_hand(s, ctx.memory), _l(x.get("crew"))
+    want = crew_wanted(s, cfg) if h and rock_left(h) > FEW else 0
+    if want == 0 and (crew or (h is None and x.get("at") is not None)):
+        proposals.append(Proposal("showhalls_release", {"type": "hall_crew", "want": 0, "done": h is None},
+                                  "the finishing crew goes back to all its work" if crew else "no hall is in hand any more", 4))
+    if not h or young_fort(s, cfg) or not quiet(s):
+        return
+    if want:                                            # (asked every third day: it binds them for a week)
+        proposals.append(Proposal("showhalls_crew", {"type": "hall_crew", "want": want, "days": 7},
+                                  f"{want} dwarves keep to finishing the {h['kind']} (zone {h['zone']}): {_n(h.get('smooth'))} of "
+                                  f"{_n(h.get('tiles'))} tiles smooth, {_n(h.get('engraved'))} of {_n(h.get('to_engrave'))} engraved", 5))
+    tries = book(ctx.memory).setdefault("tries", {})
+    rough, plain, waiting = (_n(h.get(k)) for k in ("rough", "plain", "waiting"))
+    late = abs_tick(s) - _n(book(ctx.memory).get("moved")) >= 14 * TICKS_PER_DAY
+    step = None
+    if rough and _n(tries.get("smooth")) < 4:
+        step, n = "smooth", rough
+    elif plain and _n(tries.get("engrave")) < 6 and (waiting <= FEW or late):
+        step, n = "engrave", plain                      # all of it smooth first, but for what nobody gets to
+    if step and _n(h.get("days")) <= 1:
+        proposals.append(Proposal("showhalls_work", {"type": "hall_work", "zone_id": h["zone"], "step": step},
+                                  f"the {h['kind']} (zone {h['zone']}, worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}) is the "
+                                  f"hall in hand: {step} {n} tiles", 5))
+    elif rock_left(h) <= FEW and statues_wanted(h, ctx.memory, cfg, abs_tick(s)) and not _n(h.get("statues_pending")):
+        if _n(_d(s.get("supplies")).get("statues")) > 0:
+            proposals.append(Proposal("showhalls_statue", {"type": "place_in_zone", "zone_id": h["zone"], "what": "statue"},
+                                      f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: a statue", 5))
+        elif not queued(s, {"stone_statue"}) and not stone_short(s, 10):
+            proposals.append(Proposal("showhalls_statue", {"type": "work_order", "recipe": "stone_statue", "amount": 3},
+                                      f"the {h['kind']} is worth {_n(h.get('value'))} of {opt(cfg, 'showhalls_value')}: statues for it", 6, True))
+
+
+def polish_filter(s, ctx, proposals, notes) -> None:
+    """One hall at a time: no other level is polished beside it."""
+    if in_hand(s, ctx.memory):
+        proposals[:] = [p for p in proposals if p.action.get("type") != "polish"]
+
+
+# --- temples --------------------------------------------------------------------------------
+
+def spare_temples(s: dict) -> int:
+    """Temples to every god past the one that stays so."""
+    if "locations" in _d(s.get("_errors")):
+        return 0
+    return max(0, sum(1 for e in _l(_d(s.get("locations")).get("list")) if isinstance(e, dict) and e.get("type") == "TEMPLE"
+                      and e.get("any_deity") and not e.get("inactive")) - 1)
+
+
+def slots_full(s: dict, action: dict, cfg: dict) -> bool:
+    import planner_slots
+    n, room = planner_slots._counted(s), planner_slots._room(s, action, cfg)
+    return n is not None and room is not None and n >= room
+
+
+def _god(w: dict) -> dict:
+    return {k: w[k] for k in ("religion", "deity_hf") if _int(w.get(k)) is not None and (k == "religion" or w.get("religion") is None)}
+
+
+def temple_rule(s, ctx, proposals, notes) -> None:
+    b, cfg, now = book(ctx.memory), ctx.cfg, abs_tick(s)
+    asked = next((p for p in proposals if p.action.get("type") == "start_project" and p.action.get("kind") == "temple"), None)
+    spare = spare_temples(s)
+    if asked is not None and slots_full(s, asked.action, cfg):
+        god = _god(asked.action)
+        if god and spare:
+            asked.rule, asked.action = "showhalls_temple", dict(god, type="dedicate_spare")
+            asked.reason += " (the building slots are full: one of the temples to every god is given to it)"
+            return
+        if not isinstance(b.get("asked"), int) or now < b["asked"] or now - _n(b.get("asked_last")) > 56 * TICKS_PER_DAY:
+            b["asked"] = now
+        b["asked_last"] = now
+        if now - b["asked"] >= opt(cfg, "showhalls_temple_days") * TICKS_PER_DAY and not asked.action.get("urgent"):
+            asked.action = dict(asked.action, urgent=True)
+            asked.reason += f" (asked for {round((now - b['asked']) / TICKS_PER_DAY)} days: ahead of the slots)"
+        return
+    if asked is not None:
+        b.pop("asked", None)
+        return
+    if not spare:
+        return
+    from planner_locations import _wish_met, _wish_words
+    for w in _l(_d(s.get("petitions")).get("agreed")):
+        if isinstance(w, dict) and w.get("loc") == "TEMPLE" and _god(w) and not _wish_met(s, w):
+            proposals.append(Proposal("showhalls_temple", dict(_god(w), type="dedicate_spare"),
+                                      f"the fort agreed to {_wish_words(w)}: one of its temples to every god is given to it", 5))
+            return
+
+
+def _record(action, reply, memory, now) -> None:
+    if action.get("type") != "hall_work" or action.get("dry_run"):
+        return
+    tries = book(memory).setdefault("tries", {})
+    # (one that took nothing: not asked over and over)
+    tries[action.get("step")] = _n(tries.get(action.get("step"))) + (1 if reply.get("ok") is True else 2)
+
+
+def _journal(s, memory) -> list:
+    b = book(memory)
+    say, b["say"] = _l(b.get("say")), []
+    return [{"kind": "show_hall", **e} for e in say if isinstance(e, dict)]
+
+
+def _off(s, ctx, proposals, notes) -> None:
+    x = _d(s.get("show_halls"))
+    if _l(x.get("crew")) or x.get("at") is not None:
+        proposals.append(Proposal("showhalls_release", {"type": "hall_crew", "want": 0, "done": True},
+                                  "showhalls_on is off: the finishing crew goes back to all its work", 4))
+
+
+FEATURE = {
+    "name": NAME,
+    "config": CONFIG,
+    "rules": [("works", work_rule), ("works", temple_rule), ("filter", polish_filter)],
+    "off": _off,
+    "note_cycle": note,
+    "record": _record,
+    "journal": _journal,
+    "classes": {"showhalls_work": "expansion", "showhalls_crew": "expansion", "showhalls_statue": "expansion",
+                "showhalls_release": "survival", "showhalls_temple": "expansion",
+                "hall_work": "expansion", "hall_crew": "expansion", "dedicate_spare": "expansion"},
+    "sections": {"show_halls": {}},
+    "words": {"hall_work": "smooth or engrave the hall in hand", "hall_crew": "a small crew that finishes the halls",
+              "dedicate_spare": "give one of the temples to every god to one of them"},
+    "themes": {"showhalls_work": "halls worth visiting", "showhalls_crew": "halls worth visiting",
+               "showhalls_statue": "halls worth visiting", "showhalls_release": "halls worth visiting",
+               "showhalls_temple": "a place to pray"},
+    "limit_exempt": ["showhalls_work", "showhalls_crew", "showhalls_release", "showhalls_temple"],
+}

@@ -14,6 +14,8 @@ PART_VERSION = '0.109.5'
 --                        under half of it, those set aside are marked again, up to it. all: every one
 --                        marked again, and keep_off off (the switch is off). (0.109.2) The rooms worth
 --                        least go first and those worth most come back first; worth = false: by age alone.
+--                        (0.110 6.3) forget: what is set aside is dropped, not marked again, but for what lies under
+--                        something unbuilt: halls are asked for one by one (ai-feat-showhalls), 2,902 tiles never came back
 --   keep_off(cells, z, x, y)   ai-builder's cells to smooth or engrave without those under what is not
 --                        yet built: these are set aside, marked once it stands
 -- Set aside is on record in the save, never lost. One being worked on, one done first ("do now")
@@ -173,7 +175,7 @@ function smooth_tidy(a)
         for i = 1, math.min(MOST, #rest, math.max(0, #jobs - cap)) do drop[i] = rest[i] end
         out.over = #drop
     end
-    local room = a.all and MOST or (#jobs * 2 <= cap and math.min(MOST, cap - #jobs) or 0)
+    local room = a.all and MOST or a.forget and 0 or (#jobs * 2 <= cap and math.min(MOST, cap - #jobs) or 0)
     if room > 0 then
         local sites, ready = GAME.sites(), {}
         for k, t in pairs(later) do if not sites[k] then table.insert(ready, t) end end
@@ -188,7 +190,13 @@ function smooth_tidy(a)
         out.back = #put
     end
     local switch = is_on() == (a.all == true)
-    if #drop + #put == 0 and not switch then return reject('no smoothing to set aside or to mark again') end
+    if a.forget and not a.all then
+        local sites, gone = GAME.sites(), {}
+        for k in pairs(later) do if not sites[k] then table.insert(gone, k) end end
+        out.forgot = #gone
+        if not a.dry_run then for _, k in ipairs(gone) do later[k] = nil end end
+    end
+    if #drop + #put + (out.forgot or 0) == 0 and not switch then return reject('no smoothing to set aside or to mark again') end
     if a.dry_run then return out end
     for _, t in ipairs(put) do later[tkey(t.x, t.y, t.z)] = nil end
     for _, t in ipairs(drop) do later[tkey(t.x, t.y, t.z)] = {x = t.x, y = t.y, z = t.z, k = t.k} end
