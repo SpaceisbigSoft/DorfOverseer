@@ -21,12 +21,26 @@ end
 -- (0.89) The temple location quickfort just made for a project's zone,
 -- dedicated to the deity (or religion) a petition asked for. Returns the
 -- location id, or false if none was found. Swapped by the tests.
+-- (0.110 6.3) The zone is looked for on its whole rectangle: a cruciform hall's corner is rock nobody has seen, which
+-- quickfort leaves out of the zone, so all three shrines of the night of 24 Dec answered "failed: false" and serve any god.
+local function zones_of_cell(c, a, z)
+    local w, h = tostring(c.text):match('%((%d+)x(%d+)%)$')
+    local out, seen = {}, {}
+    for y = 0, (tonumber(h) or 1) - 1 do
+        for x = 0, (tonumber(w) or 1) - 1 do
+            for _, b in ipairs(dfhack.buildings.findCivzonesAt({x = a.x + c.x + x, y = a.y + c.y + y, z = z}) or {}) do
+                if not seen[b] then seen[b] = true; table.insert(out, b) end
+            end
+        end
+    end
+    return out
+end
+
 function dedicate_temple(p, pr)
     local site = dfhack.world.getCurrentSite()
     local a = anchor_of(p)
     for _, c in ipairs(cells_of(p, 'zone')) do
-        local zones = dfhack.buildings.findCivzonesAt({x = a.x + c.x, y = a.y + c.y, z = p.z}) or {}
-        for _, z in ipairs(zones) do
+        for _, z in ipairs(zones_of_cell(c, a, p.z)) do
             if z.location_id and z.location_id >= 0 then
                 for _, loc in ipairs(site.buildings) do
                     if loc.id == z.location_id and df.abstract_building_type[loc:getType()] == 'TEMPLE'

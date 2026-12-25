@@ -1,0 +1,214 @@
+"""(0.110 9.1) A landmark begun in time and built to its end; renewals that complete.
+
+    python tests/test_110_halls_showpieces.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+from types import SimpleNamespace as NS
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "brain"))
+sys.path.insert(0, str(ROOT / "tests"))
+from harness import finish, test  # noqa: E402
+import planner_design as PD  # noqa: E402
+import test_d0_sites as D  # noqa: E402
+import test_109_s15_renewal as R  # noqa: E402
+import test_r2_h8 as H8  # noqa: E402
+from features import f_showpieces as F  # noqa: E402
+from planner import PLANNER_CONFIG  # noqa: E402
+from planner_core import Proposal, abs_tick  # noqa: E402
+
+DAY = 1200
+B, LUA, lt, W = D.B, D.LUA, D.lt, D.W
+
+
+def fort(busy=True, **labor):
+    s = H8.design_fort()
+    s["labor"] = dict({"adults": 40, "miners": 6, "dig": 40}, **labor)
+    s["dwarves"].update(idle_free=0 if busy else 20, idle_adults=0 if busy else 20)
+    s["projects"] = {"open": [], "max_open": 2, "decorating": []}
+    s.setdefault("others_on_map", {})
+    s["civ_alert"] = False
+    return s
+
+
+def due(kind="chronicle_hall", last=0):
+    m = H8.lm_memory("due", landmark_id=None, project_ids=[], site=None)
+    m.atlas["landmarks"]["last_started"] = last
+    return m
+
+
+def steps(s, m, **cfg):
+    ps, notes = [], []
+    PD.run_landmarks(s, {"grandeur": 60}, dict(PLANNER_CONFIG, **cfg), ps, notes, m, "guided", abs_tick(s))
+    return [p.action["type"] for p in ps]
+
+
+@test("F's 57 searches: none while the landmark can't begin; overdue and with the hands, it begins though nobody is idle")
+def _():
+    s = fort()
+    now = abs_tick(s)
+    young = due(last=now - 100 * DAY)
+    assert steps(s, young, showpieces_on=False) == ["blueprint_sites"] and steps(s, young) == []
+    old = due(last=now - 500 * DAY)
+    assert steps(s, old) == ["blueprint_sites"]
+    assert steps(fort(miners=2), old) == [] and steps(fort(adults=15), old) == [] and steps(fort(dig=900), old) == []
+    full = fort()
+    full["projects"]["open"] = [{"id": 1, "phase": "dig", "kind": "dining"}, {"id": 2, "phase": "dig", "kind": "dining"}]
+    assert steps(full, old) == [], "no slot: no search"
+
+
+@test("the landmark overdue lacks only a slot: levels that can wait leave it the next one; a dining hall goes on; off: as before")
+def _():
+    s = fort()
+    s["projects"]["open"] = [{"id": 1, "phase": "dig", "kind": "dining"}]
+    m = due(last=abs_tick(s) - 500 * DAY)
+    m.ext["showpieces"] = {}
+    ctx = lambda **k: NS(memory=m, cfg=dict(PLANNER_CONFIG, **k), traits={"grandeur": 60})  # noqa: E731
+    level = lambda kind: Proposal("build", {"type": "start_project", "kind": kind}, "", 5)  # noqa: E731
+    ps, notes = [level("garden"), level("dining")], []
+    F.hold_filter(s, ctx(), ps, notes)
+    assert [p.action["kind"] for p in ps] == ["dining"] and notes
+    ps = [level("garden")]
+    F.hold_filter(s, ctx(showpieces_on=False), ps, notes)
+    assert len(ps) == 1
+
+
+def half(done=0, status="dropped"):
+    m = H8.lm_memory("built", partial=True, part_built=True, done=done)
+    m.ext["showpieces"] = {}
+    s = fort()
+    s["landmarks"] = {"list": [{"id": 4, "status": status, "ground": "rock", "levels": 2, "project_ids": [102, 103]}]}
+    return s, m
+
+
+def asked(s, m):
+    ps = []
+    F.resume_rule(s, NS(memory=m, cfg=PLANNER_CONFIG, traits={}), ps, [])
+    return [p.action for p in ps]
+
+
+@test("a two-level hall standing in part is taken up again after 56 days, twice at most, and counts as under way")
+def _():
+    s, m = half()
+    now = abs_tick(s)
+    act = {"type": "landmark_resume", "landmark_id": 4}
+    assert asked(s, half(done=now - 20 * DAY)[1]) == []
+    assert asked(s, m) == [act]
+    assert asked(half(status="built")[0], m) == []
+    F._record(act, {"ok": False, "rejected": True, "waiting": True}, m, now)
+    assert asked(s, m) == [act], "no slot: asked again"
+    F._record(act, {"ok": True}, m, now)
+    e = m.atlas["landmarks"]["list"][0]
+    assert e["status"] == "building" and "partial" not in e and asked(s, m) == []
+    e.update(status="built", partial=True)
+    assert asked(s, m) == []
+    m.ext["showpieces"]["again"]["4"] = [1, now - 60 * DAY]
+    assert asked(s, m) == [act]
+    F._record(act, {"ok": False, "rejected": True, "gone": True}, m, now - 60 * DAY)
+    assert asked(s, m) == []
+
+
+def game():
+    """ai-feat-showpieces beside the fake fort."""
+    src = (ROOT / "lua" / "ai-feat-showpieces.lua").read_text(encoding="utf-8").replace("--@module = true", "")
+    return LUA.eval("""function(src, B)
+        local e = setmetatable({reqscript = function(n)
+            if n == 'ai-builder' then return B end
+            if n == 'ai-util' then return {site_put = B.site_put} end error(n) end}, {__index = _G})
+        assert(load(src, 'ai-feat-showpieces', 't', e))() return e end""")(src, B)
+
+
+def two_levels():
+    D._reset()
+    D.rock_site()
+    r = B.build_landmark(lt(D.descent()), "S1", D.meta(), lt(D.NOW), False)
+    ids = D.lua_list(r.project_ids)
+    p = {q.id: q for q in D.lua_list(B.load_projects().list)}
+    z = p[ids[0]].z
+    for k, t in list(W.tiles.items()):
+        if t.designated and int(str(k).split(",")[-1]) == z:
+            t.shape, t.designated = {"j": "STAIR_DOWN", "i": "STAIR_UPDOWN"}.get((t.dig_text or "d")[0], "FLOOR"), False
+    assert B.furnish_project(ids[0], True).ok and B.finish_project(ids[0]).ok
+    assert B.cancel_project(ids[1], True).ok
+    return ids, z - 1
+
+
+@test("the game's side: the cancelled level is marked again, its stair as a stair, and the landmark is under way")
+def _():
+    ids, z = two_levels()
+    G = game()
+    assert D.lua_list(B.landmarks_report().list)[0].status == "dropped" and D.designated_count() == 0
+    dry = G.resume(lt({"landmark_id": 1, "dry_run": True}))
+    assert dry.ok and dry.tiles > 10 and D.designated_count() == 0
+    r = G.resume(lt({"landmark_id": 1}))
+    assert r.ok and r.marked > 10 and not r.warning, dict(r)
+    down = [t.dig_text for k, t in W.tiles.items() if t.designated]
+    assert len(down) == dry.tiles and any(str(x).startswith("u") for x in down), down
+    assert D.lua_list(B.landmarks_report().list)[0].status == "building"
+    assert not G.resume(lt({"landmark_id": 1})).ok
+
+
+@test("not when water stands in it, nor without a free slot, nor a third time")
+def _():
+    ids, z = two_levels()
+    G = game()
+    keep = B.slot_cap
+    B.slot_cap = LUA.eval("function() return 0 end")
+    try:
+        assert G.resume(lt({"landmark_id": 1})).waiting
+    finally:
+        B.slot_cap = keep
+    p = next(q for q in D.lua_list(B.load_projects().list) if q.id == ids[1])
+    at = B.anchor_of(p)
+    cell = next(iter(D.lua_list(B.cells_of(p, "dig"))))
+    k = f"{at.x + cell.x},{at.y + cell.y},{p.z}"
+    t = W.peek(at.x + cell.x, at.y + cell.y, p.z)
+    assert t is not None, k
+    t.liquid = True
+    assert G.resume(lt({"landmark_id": 1})).gone
+    t.liquid = False
+    G.RESUME_MOST = 0
+    assert G.resume(lt({"landmark_id": 1})).gone
+
+
+@test("renewal: a shop to go takes no new orders and goes with things lying in it; kept, it is as it was; not pushed: as before")
+def _():
+    for push in (True, False):
+        w = R.world(R.SHOPS)
+        R.days(w, 33)
+        w.b[1].profile.flags = R.lua.table_from({"block_general_orders": False})
+        assert w.env.begin(R.lua.table_from({"kind": "workshop", "push": push})).ok
+        R.lua.execute("local W = ...; W.b[1].contained_items = {{use_mode = 0, item = {id = 9, flags = {}}}}", w)   # never carried off
+        r = R.days(w, 5, work=False)[-1]
+        assert w.b[1].profile.flags.block_general_orders is push
+        r = R.days(w, 30, work=False)[-1]
+        if push:
+            assert "down 1" in R.calls(w), r
+            R.lua.execute("local W = ...; W.b[1].jobs = {}", w)           # called off
+            r = R.days(w, 2, work=False)[-1]
+            assert r["past"][-1]["ok"] is False and w.b[1].profile.flags.block_general_orders is False
+        else:
+            assert "in use" in r["past"][-1]["became"]
+
+
+@test("the brain sends the push with a renewal; what the effects read")
+def _():
+    ps = [Proposal("renewal_begin", {"type": "renewal_begin", "kind": "fields"}, "", 6)]
+    F.renewal_filter({}, None, ps, [])
+    assert ps[0].action["push"] is True
+    from effects import halls_showpieces as E
+    chk = {e["action"]: e["check"] for e in E.EFFECTS}
+    lm = lambda st: {"landmarks": {"list": [{"id": 4, "status": st, "levels": 2}]}, "projects": {"open": [{"id": 9, "dig": {"dug": 3}}]}}  # noqa: E731
+    a = {"landmark_id": 4}
+    assert chk["landmark_resume"]({}, lm("building"), a, {"project_ids": [9]}) is True
+    assert chk["landmark_resume"](lm("building"), lm("building"), a, {"project_ids": [9]}) is False
+    assert chk["landmark_resume"]({}, {}, a, {}) is None and chk["renewal_begin"](None, None, {}, None) is None
+    assert E.MEASURES[1]["read"](lm("built")) == 1 and all(x["read"]({}) is None for x in E.MEASURES)
+    assert E.SWITCH in PLANNER_CONFIG
+
+
+finish()

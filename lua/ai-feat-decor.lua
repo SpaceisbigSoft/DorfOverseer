@@ -84,8 +84,15 @@ local function make_map(b, list)
             for x = z.x1 - 1, z.x2 + 1 do for y = z.y1 - 1, z.y2 + 1 do set(x, y, z.z, 1, true) end end
         end
     end)
+    -- (0.110 6.3) the hall in hand before all else, with its walls: its level may have left the projects' list long ago
+    pcall(function()
+        local z = reqscript('ai-feat-showhalls').in_hand()
+        if z then for x = z.x1 - 1, z.x2 + 1 do for y = z.y1 - 1, z.y2 + 1 do set(x, y, z.z, 0, true) end end end
+    end)
     return at
 end
+
+function changed() MAP = {} end        -- (0.110 6.3) another hall in hand: made anew at the next look
 
 function ranker()
     local b = B()

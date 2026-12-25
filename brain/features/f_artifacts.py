@@ -79,7 +79,7 @@ def taste(room: dict, traits) -> float:
     return max((_num(_d(traits).get(k)) for k in ks), default=0.0)
 
 
-def rooms_for(a: dict, cfg: dict, traits) -> tuple[list, bool]:
+def rooms_for(a: dict, cfg: dict, traits, memory=None) -> tuple[list, bool]:
     """(the rooms fit to show in, best first; whether they are shut in by doors)."""
     rooms = [r for r in PA.artifact_rooms(a, dict(cfg, artifact_display_need_doors=True)) if not r.get("unread")]
     shut = True
@@ -87,7 +87,9 @@ def rooms_for(a: dict, cfg: dict, traits) -> tuple[list, bool]:
         shut = False
         rooms = [r for r in PA.artifact_rooms(a, dict(cfg, artifact_display_need_doors=False))
                  if r.get("visitors") is False and r.get("outside") is False and not r.get("unread")]
-    rooms.sort(key=lambda r: (bool(r.get("visitors")), bool(r.get("outside")), -taste(r, traits),
+    # (0.110 6.3) of rooms alike in that, the hall in hand first: an artifact adds its worth to it
+    here = _d((_d(memory.ext) if memory is not None and _d(cfg).get("showhalls_on") else {}).get("showhalls")).get("zone")
+    rooms.sort(key=lambda r: (bool(r.get("visitors")), bool(r.get("outside")), -taste(r, traits), r.get("zone_id") != here,
                               int(r.get("displays") or 0), r["zone_id"]))
     return rooms, shut
 
@@ -177,7 +179,7 @@ def note_cycle(s: dict, memory, cfg) -> list:
         why = "never shown, taken out of its bin too" if job.get("took") else "never shown"
         PA.hold_item(memory, s, job["item"], "streak", why, _holds(memory), HOLDS_KEEP)
         _line(st, what="given up", item=job["item"], building=job["b"], artifact=name, why=why,
-              state=_d(r).get("state") or "not on the map", why_not=_l(_d(r).get("why_not"))[:4])
+              state=_d(r).get("state") or "not on the map", why_not=_l(job.get("why")) or _l(_d(r).get("why_not"))[:4])
         out.append(f"artifacts: {name} would not go on display ({why}); it waits a week at least")
         if st["fails"] >= opt(cfg, "artifacts_give_up") and not st.get("shown"):
             rest(memory, s, cfg)
@@ -199,6 +201,10 @@ def note_cycle(s: dict, memory, cfg) -> list:
     # not "never shown" before artifacts_haul_days; ai-carry asks for that job first meanwhile
     if "job_pending" in _l(_d(r).get("why_not")) and now - job["at"] < _num(_d(cfg).get("artifacts_haul_days", 28)) * TICKS_PER_DAY:
         return out
+    # (0.110 6.3) why, before the assignment is taken back: afterwards nothing shows it (8 of the 18 given up on
+    # 24 Dec had no reason at all)
+    job["why"] = [c for c in _l(_d(r).get("why_not")) if isinstance(c, str)][:4] or [
+        "not_listed" if r is None else "no_job" if loose and r.get("assigned") == job["b"] else str(state)]
     job["do"] = "takeout" if loose and r.get("in_container") is not None and not job.get("took") else "unshow"
     return out
 
@@ -271,7 +277,7 @@ def show_rule(s, ctx, proposals, notes) -> None:
              and PA.item_held(memory, s, r["item_id"], _holds(memory)) is None]
     if not loose:
         return
-    rooms, shut = rooms_for(a, cfg, traits)
+    rooms, shut = rooms_for(a, cfg, traits, memory)
     if not shut:                                        # what others want stays in store until a door shuts it in
         loose = [r for r in loose if not r.get("claimed_by") and not r.get("sought")]
     if not rooms or not loose:

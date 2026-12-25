@@ -44,8 +44,14 @@ def cap(s: dict, cfg: dict) -> int:
 def tidy_rule(s, ctx, proposals, notes) -> None:
     x, most = _section(s), cap(s, ctx.cfg)
     n, ready = (_int(x.get(k)) or 0 for k in ("open", "ready"))
+    hall = bool(ctx.cfg.get("showhalls_on")) and bool(_d(s.get("show_halls")).get("halls"))
+    if hall:                                            # (0.110 6.3) hall by hall: the heap dropped, few marks beside the one in hand
+        from features import f_showhalls
+        most = f_showhalls.tidy_cap(s, ctx, most)
     if n > most * 3 // 2:
         why = f"{n} smoothing jobs are open, more than the hands can do: the oldest set aside, down to {most}"
+    elif hall and ready:
+        why = f"{ready} smoothing job(s) set aside: dropped, the halls are finished one by one"
     elif ready and n * 2 <= most:
         why = f"{n} smoothing job(s) open and {ready} set aside: marked again, up to {most}"
     elif x.get("mode") is False:
@@ -55,6 +61,8 @@ def tidy_rule(s, ctx, proposals, notes) -> None:
     action = {"type": "smooth_tidy", "cap": most}
     if not ctx.cfg.get("smooth_worth_on", True):
         action["worth"] = False
+    if hall:
+        action["forget"] = True
     proposals.append(Proposal(RULE, action, why, 4))
 
 
