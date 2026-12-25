@@ -9,6 +9,12 @@
 # session), hidden. Run it from a normal PowerShell as the player (no admin
 # needed for a task of one's own). Task Scheduler's own history and
 # DF-AI\logs\watchdog.log tell what it did.
+#
+# (0.110) Or double-click "Install watchdog.bat" beside it. These files must lie
+# in Documents, beside the DF-AI folders. What it starts: only a keeper that died
+# and a night that broke off, never a fort you stopped (keeper-watchdog.ps1).
+# After a blue screen Windows must also log you on, or nothing can run: with a
+# password asked at the start, the night waits for you.
 
 param([switch]$Remove)
 
@@ -30,6 +36,9 @@ if ($Remove) {
 foreach ($need in @($Script, (Join-Path $Here 'keepers-common.ps1'))) {
     if (-not (Test-Path $need)) { throw "Not found: $need (copy it beside this file first)" }
 }
+if (-not (Test-Path (Join-Path $Here 'DF-AI\logs'))) {
+    throw "There is no DF-AI folder beside this file ($Here): copy tools\launch\* into Documents and run it there"
+}
 
 $user = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -WorkingDirectory $Here `
@@ -41,7 +50,9 @@ $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhen
     -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 4)
 
 Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal `
-    -Settings $settings -Description 'DF AI Overseer: starts the six forts'' keepers that are not running (unless the owner stopped them) and writes the hourly status. tools\launch\keeper-watchdog.ps1' `
+    -Settings $settings -Description 'DF AI Overseer: starts a keeper that died and a night that broke off, and writes the hourly status. tools\launch\keeper-watchdog.ps1' `
     -Force | Out-Null
 Write-Host "Installed the task '$TaskName': every 5 minutes while $user is logged on, running $Script" -ForegroundColor Green
 Write-Host "Its log: $(Join-Path $Here 'DF-AI\logs\watchdog.log'). Remove it with -Remove." -ForegroundColor DarkGray
+Write-Host 'What it would do right now (nothing below: nothing died, nothing to do):' -ForegroundColor DarkGray
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Script -DryRun
