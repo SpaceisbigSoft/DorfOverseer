@@ -4,7 +4,7 @@
 -- brain's speed_on: brain/features/f_speed.py).
 --@module = true
 
-PART_VERSION = '0.109.3'
+PART_VERSION = '0.109.4'
 
 local UNAVAILABLE = 'speed tuning unavailable: ai-util is of another version'
 -- ai-util, or nil when it has no switch (an older file beside this one)

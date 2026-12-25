@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.3'   -- bumped with BRIDGE_VERSION
+PART_VERSION = '0.109.4'   -- bumped with BRIDGE_VERSION
 -- ai-feat-parley (0.109.4): an army that came to talk. An invasion with DF's own flag want_parley sends a
 -- petition and waits at the map's edge (24 Dec 2026: 49 invaders, 14 days, nobody within 135 tiles of a gate).
 -- Reads only: nothing here answers the petition, frees an envoy or touches an artifact.

@@ -54,7 +54,7 @@ CONFIG = {
 }
 
 
-def _c(cfg, k):
+def _conf(cfg, k):
     v = cfg.get(k) if isinstance(cfg, dict) else None
     if v is None:
         v = CONFIG[k] if k in CONFIG else PLANNER_CONFIG[k]
@@ -117,7 +117,7 @@ def _killed(memory, ids: set, now: int) -> bool:
 def _whole(a: dict, r: dict | None, now: int, cfg: dict) -> int:
     """How many to weigh: those alive on the map (the report's rows may leave some out), all who set out while they walk in."""
     n = a["n"] if _int(a.get("n")) else len(_ids(a))
-    walk = r is None or now - r["t"] < _c(cfg, "parley_come_days") * TICKS_PER_DAY
+    walk = r is None or now - r["t"] < _conf(cfg, "parley_come_days") * TICKS_PER_DAY
     return max(n, a["size"]) if walk and _int(a.get("size")) else n
 
 
@@ -130,7 +130,7 @@ def _trouble(s: dict, memory, cfg: dict, a: dict, rows: list, far: bool) -> str:
     if any(ids & set(_l(q.get("kill_ids"))) for q in _squads(s)):
         return "a squad is out on them"
     inside = set(_l(_d(s.get("entrances")).get("intruders_inside")))
-    lim = _c(cfg, "alarm_far_off_tiles" if far else "alarm_far_tiles")
+    lim = _conf(cfg, "alarm_far_off_tiles" if far else "alarm_far_tiles")
     seen = {t.get("id"): t for t in invaders(s) + rows}
     for t in seen.values():
         d = t.get("distance_to_nearest_dwarf")
@@ -194,7 +194,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
         else:
             book[k].update(hold=False, near=True)
     by = {t.get("id"): t for t in _l(_d(s.get("others_on_map")).get("threats")) if isinstance(t, dict)}
-    turn = _c(cfg, "parley_turn_days") * TICKS_PER_DAY
+    turn = _conf(cfg, "parley_turn_days") * TICKS_PER_DAY
     for a in here:
         r = book.get(str(a["id"]))
         new = r is None
@@ -224,11 +224,11 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
                 r.update(hold=False, why="the squads' strength isn't known")
             else:
                 go, fresh = r.get("go"), not _int(r.get("turn")) or now - r["turn"] >= turn
-                if go is None or (fresh and (x >= _c(cfg, "parley_go_ratio") if not go else x < _c(cfg, "parley_hold_ratio"))):
-                    r["go"], r["turn"] = (x >= _c(cfg, "parley_go_ratio")) if go is None else not go, now
+                if go is None or (fresh and (x >= _conf(cfg, "parley_go_ratio") if not go else x < _conf(cfg, "parley_hold_ratio"))):
+                    r["go"], r["turn"] = (x >= _conf(cfg, "parley_go_ratio")) if go is None else not go, now
                 r["hold"] = not r["go"]
                 r["why"] = (f"every squad together {x:.1f}x of them, " + (
-                    f"{_c(cfg, 'parley_go_ratio'):g}x wanted: the squads stay in, eat, drink and rest" if r["hold"]
+                    f"{_conf(cfg, 'parley_go_ratio'):g}x wanted: the squads stay in, eat, drink and rest" if r["hold"]
                     else "enough: they are attacked as any siege"))
         if bool(r["hold"]) != was:
             _say(e, "waits" if r["hold"] else "as usual", f"{_who(r)} wants to talk; {r.get('why') or 'as usual'}")
@@ -239,7 +239,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
 
 def held(memory, cfg: dict) -> set:
     """The ids of the armies ({army id as text}) the squads leave alone now."""
-    return {k for k, r in _d(_book(memory).get("a")).items() if _d(r).get("hold") is True} if _c(cfg, "parley_on") else set()
+    return {k for k, r in _d(_book(memory).get("a")).items() if _d(r).get("hold") is True} if _conf(cfg, "parley_on") else set()
 
 
 def held_ids(s: dict, memory, cfg: dict) -> set:
@@ -250,7 +250,7 @@ def held_ids(s: dict, memory, cfg: dict) -> set:
 def standing(s: dict, memory, cfg: dict) -> bool:
     """An army waits to talk, and there is no trouble with any."""
     book = _d(_book(memory).get("a"))
-    here = armies(s) if _c(cfg, "parley_on") and book else []
+    here = armies(s) if _conf(cfg, "parley_on") and book else []
     return bool(here) and all(_d(book.get(str(a["id"]))).get("near") is False for a in here)
 
 
@@ -283,7 +283,7 @@ def parley_filter(s: dict, memory, cfg: dict, proposals: list, notes: list) -> N
 def drink_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """A squad that stands at the muster's spot, a gate or the archers' post, thirsty or hungry, goes to
     drink while enemies are in reach but none is near: one at a time."""
-    if not _c(cfg, "parley_drink_on") or memory is None or {"military", "others_on_map"} & set(_d(s.get("_errors"))):
+    if not _conf(cfg, "parley_drink_on") or memory is None or {"military", "others_on_map"} & set(_d(s.get("_errors"))):
         return
     dry = [q for q in _squads(s) if _int(q.get("parched")) and q["parched"] > 0]
     old = _d(_book(memory).get("d"))
@@ -296,7 +296,7 @@ def drink_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     from planner_squad_owner import owners
     now, by = abs_tick(s), {str(q["id"]): q for q in dry}
     out = {k: t for k, t in old.items() if k in by and not by[k].get("ai_orders") and _int(t)
-           and 0 <= now - t < _c(cfg, "parley_drink_days") * TICKS_PER_DAY}
+           and 0 <= now - t < _conf(cfg, "parley_drink_days") * TICKS_PER_DAY}
     if not isinstance(getattr(memory, "ext", None), dict):
         memory.ext = {}
     memory.ext["parley"] = dict(_book(memory), d=out)

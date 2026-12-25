@@ -1,5 +1,5 @@
 --@module = true
-PART_VERSION = '0.109.3'   -- bumped with BRIDGE_VERSION
+PART_VERSION = '0.109.4'   -- bumped with BRIDGE_VERSION
 -- ai-feat-saga: what the fort's story needs from the game and no announcement
 -- tells (brain/saga.py, docs/saga-format.md): who is married to whom, and who is
 -- legendary at something. Reads only; no action, no watcher.
