@@ -9,7 +9,7 @@ PART_VERSION = '0.110.0'
 -- time, and two or three dwarves do nothing else until it stands.
 --
 --   section show_halls    {halls = [{zone, kind, location, elevation, area, tiles, smooth, to_engrave, engraved, waiting,
---                         rough, plain, value, statues, statues_pending, days}], unread, at = the hall in hand,
+--                         rough, plain, value, df_value (a location's, as DF last reckoned it), statues, statues_pending, days}], unread, at = the hall in hand,
 --                         crew = [{id, name, job, days}]}
 --                         kind: tavern, temple, dining (a hall nobody owns), guildhall, library
 --   action hall_work      {zone_id, step = smooth | engrave}: that hall's rock marked; it is the hall in hand from now on
@@ -94,6 +94,11 @@ local function context(levels, fresh)
     return {jobs = B().rock_jobs(fresh), later = later, engraved = ND().engravings_on(levels)}
 end
 
+-- (0.112) DF reckons a location's worth anew only now and then: B's tavern read 996 before its 82 tiles were smoothed and
+-- after 74 of them were engraved (25 Dec), F's 236 from 252 to 254. What its pieces and engravings are worth by our own count
+-- goes before an older, smaller number. (Our count leaves smooth rock out: DF's stands where it is the larger.)
+function known_value(df_value, worth) return math.max(math.floor(tonumber(df_value) or 0), math.floor(tonumber(worth) or 0)) end
+
 local ORIGIN = {x = 0, y = 0}
 function read_hall(h, ctx, now)
     local cells, area = cells_of_zone(h.z)
@@ -102,7 +107,7 @@ function read_hall(h, ctx, now)
     local r = {zone = h.id, kind = h.kind, location = h.location, z = h.z.z, at = now, area = area, tiles = m.tiles,
                smooth = m.smooth, to_engrave = m.to_engrave, engraved = m.engraved,
                waiting = m.waiting + m.engraving, rough = #m.rough, plain = #m.plain, marked = m.marked,
-               value = (tonumber(h.value) or 0) > 0 and h.value or worth, statues = statues, statues_pending = pending}
+               value = known_value(h.value, worth), worth = worth, statues = statues, statues_pending = pending}
     READ[h.id] = r
     return r, m
 end
@@ -165,7 +170,7 @@ function section()
         if r then
             table.insert(out.halls, {zone = r.zone, kind = r.kind, location = r.location, elevation = r.z + off, area = r.area,
                 tiles = r.tiles, smooth = r.smooth, to_engrave = r.to_engrave, engraved = r.engraved, waiting = r.waiting,
-                rough = r.rough, plain = r.plain, value = (tonumber(h.value) or 0) > 0 and h.value or r.value,
+                rough = r.rough, plain = r.plain, value = known_value(h.value, r.worth or r.value), df_value = tonumber(h.value),
                 statues = r.statues, statues_pending = r.statues_pending, days = (now - r.at) // DAY})
         else
             out.unread = out.unread + 1
