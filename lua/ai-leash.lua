@@ -22,7 +22,7 @@ local function call_in(...) return HOST.call_in(...) end
 local function gate_module() return HOST.gate_module() end
 local function cavern_levels(S) return HOST.cavern_levels(S) end
 local function curfew_phase(p) return HOST.curfew_phase(p) end
-local function now_tick() return HOST.now_tick() end
+local function now_tick() return U.now_tick(nil) end
 
 EXEMPT_CUTTERS, EXEMPT_HAULERS = 4, 4
 -- a member of the leash this thirsty or hungry (DF's own marks: 25000 and 50000) and
@@ -30,6 +30,7 @@ EXEMPT_CUTTERS, EXEMPT_HAULERS = 4, 4
 -- ends a leash that starves people (f_arrivals leash_stop)
 LEASH_THIRST, LEASH_HUNGER = 35000, 60000
 PARCHED_TICKS = 3 * 1200
+LET_BE = 2 * 1200            -- a soldier let out (cut off, or called from the caverns) is not taken in again for this long
 STRAND_TICKS = 2 * 1200      -- a member past the burrow this long can't get home (or won't): let out, he finds his own way
 OFF_DUTY_MAX = 200
 SITE_FROM, SITE_WIDE, SITES_MAX = 12, 15, 4      -- outdoor work this far from a way in; one place; places told
@@ -225,6 +226,17 @@ local function ring_guests(d, nd)
     return leash_live(d, nd) and d.cur and type(d.cur.temp) == 'table' and d.cur.temp or {}
 end
 
+-- A soldier without orders whom the leash holds (soldiers_step).
+function soldier_in(d, nd, b, u)
+    if not (leash_live(d, nd) and d.leash.soldiers) then return false end
+    local ok, yes = pcall(function()
+        if u.military.squad_id < 0 then return false end
+        for _, id in ipairs(u.burrows) do if id == b.id then return true end end
+        return false
+    end)
+    return ok and yes == true
+end
+
 -- These out of the near-gates burrow and its list, if it is this file's. How many.
 function free_from_leash(units)
     local N, nd = near_state()
@@ -233,9 +245,13 @@ function free_from_leash(units)
     if not burrow_ours(d, nd) then return 0 end
     local guests, sent = ring_guests(d, nd), false
     local b, n = burrow_of(N), 0
+    local S = state()
     for _, u in ipairs(b and units or {}) do
         local id = tostring(u.id)
-        if (nd.members[id] or guests[id]) and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+        -- (0.110) a soldier the leash took in is on no list: known by the burrow; left alone for a while
+        local kept = soldier_in(d, nd, b, u)
+        if (nd.members[id] or guests[id] or kept) and pcall(dfhack.burrows.setAssignedUnit, b, u, false) then
+            if kept then S.let_be = S.let_be or {}; S.let_be[id] = now_tick() end
             if guests[id] then guests[id], sent = nil, true end
             nd.members[id] = nil
             n = n + 1
@@ -303,13 +319,15 @@ end
 
 -- `on` false: all of them out. How many are in it.
 local function soldiers_step(b, on)
-    local n = 0
+    local n, S, now = 0, state(), now_tick()
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local okq, squad = pcall(function() return u.military.squad_id >= 0 end)
         if okq and squad then
             local mine, other = false, false
             for _, id in ipairs(u.burrows or {}) do if id == b.id then mine = true else other = true end end
             local want = on and n < OFF_DUTY_MAX and not other and off_duty(u) and not lies_wounded(u) and not dry(u)
+            local let = want and (S.let_be or {})[tostring(u.id)]
+            if let and now and now >= let and now - let < LET_BE then want = false end
             if want then
                 local okp, sick = pcall(function() return mod('ai-society').is_patient(u) end)
                 want = okp and sick ~= true
@@ -321,12 +339,23 @@ local function soldiers_step(b, on)
     return n
 end
 
+-- (0.110) Every look (50 ticks): a soldier given an order is out of the leash at once, so the order is all he has.
+function orders_step(S)
+    if not (S.cfg.leash.on and S.cfg.leash.soldiers) then return end
+    local N, nd = near_state()
+    local b = N and leash_live(S.cfg, nd) and burrow_of(N) or nil
+    if not b then return end
+    for _, u in ipairs(dfhack.units.getCitizens(true)) do
+        if soldier_in(S.cfg, nd, b, u) and not off_duty(u) then pcall(dfhack.burrows.setAssignedUnit, b, u, false) end
+    end
+end
+
 -- The members who have been past the burrow for STRAND_TICKS: cut off, or a job that never ends.
 local function stranded(S, b, nd, now)
     local out, past = {}, {}
     for _, u in ipairs(dfhack.units.getCitizens(true)) do
         local id = tostring(u.id)
-        if nd.members[id] then
+        if nd.members[id] or soldier_in(S.cfg, nd, b, u) then
             local ok, has = pcall(dfhack.burrows.isAssignedTile, b, xyz2pos(u.pos.x, u.pos.y, u.pos.z))
             if ok and not has then
                 local since = (S.past or {})[id]
@@ -444,6 +473,7 @@ function leash(on, radius, wood, dry_run, birds, guard, soldiers)
     end
     local c0 = os.clock()
     local was = leash_live(d, nd)
+    local fresh = not was or d.leash.soldiers ~= true or radius < (d.leash.radius or 0)    -- those out now were not called in for this
     local r = N.set(true, radius, dry_run, nil, drawer(N))
     if dry_run or r.rejected then return r end
     local function failed(why)                   -- never a standing burrow that stops the digging
@@ -493,7 +523,7 @@ function leash(on, radius, wood, dry_run, birds, guard, soldiers)
     if soldiers then
         r.soldiers = soldiers_step(b, true)
         state().off_duty = r.soldiers
-        if not was then r.called_in = call_in(outsiders(), radius, true) end
+        if fresh then r.called_in = call_in(outsiders(), radius, true) end
     else
         state().off_duty = nil
         soldiers_step(b, false)
@@ -619,7 +649,15 @@ function let_go(S, why)
     if d.cur then curfew_end(S, d, S.last, why) end
     if d.leash.on then
         local N, nd = near_state()
-        if N and leash_live(d, nd) then N.set(false, nil, false) end
+        if not N then return end
+        if leash_live(d, nd) then
+            local ok, r = pcall(N.set, false, nil, false)
+            if not ok or type(r) ~= 'table' or not (r.ok or r.nothing_to_do) then   -- still the leash's: tried again at the next look
+                S.let_go_failed = short(not ok and r or type(r) == 'table' and r.error or 'no answer')
+                return
+            end
+        end
+        S.let_go_failed = nil
         d.leash = {let_go = why}
         save(d)
     end

@@ -13,7 +13,7 @@ PART_VERSION = '0.109.5'
 --                      the ways in that could be marked, each cutter (axe in
 --                      hand, what stops him), and the edged axes: in all,
 --                      claimed by the squads, free where a cutter can walk.
---   fell_near          {count}: the nearest reachable surface trees marked
+--   fell_near          {count, wide}: the nearest reachable surface trees marked (wide: beyond NEAR_TILES too)
 --                      (never the grove's, near a danger or under an alarm).
 --                      No mark is ever lifted: whose it is can't be told.
 --   wood_focus         {on}: the cutters do only the work details they are
@@ -32,6 +32,7 @@ PART_VERSION = '0.109.5'
 local U = reqscript('ai-util')
 
 NEAR_TILES = 40          -- a tree this near a way in (or the centre) is near (arrivals_leash_radius)
+WIDE_TILES = 200         -- ...and how far for a fort with no tree left near it (fell_near wide)
 FAR_TILES = 75           -- a mark farther than this from all of them is far (reported)
 DANGER_TILES = 25        -- no tree marked this near a danger (ai-forestry's)
 MARK_MAX = 8             -- a call's cap
@@ -143,6 +144,11 @@ function dist(sp, p)
     return best
 end
 
+local function own_marks()
+    local ok, d = pcall(function() return reqscript('ai-feat-tree').own() end)
+    return ok and type(d) == 'table' and d or {}
+end
+
 -- The open felling jobs: {{x, y, z, taken, suspended}...}; nil when unread.
 function fell_jobs()
     local out = {}
@@ -174,9 +180,9 @@ end
 
 -- May a cutter be sent to the tree at t? Near, on the surface, not the grove's,
 -- no danger about, a way there. dangers: U.danger_spots(). Also why not.
-function good_tree(t, sp, from, grove, dangers)
+function good_tree(t, sp, from, grove, dangers, wide)
     local d = dist(sp, t)
-    if not d or d > NEAR_TILES or in_grove(grove, t) then return false, 'far' end
+    if not d or d > (wide and WIDE_TILES or NEAR_TILES) or in_grove(grove, t) then return false, 'far' end
     if U.near_danger(dangers, t.x, t.y, t.z, DANGER_TILES) then return false, 'danger' end
     if not F().tree_reachable(from, t.x, t.y, t.z) then return false, 'way' end
     return true
@@ -196,13 +202,13 @@ end
 
 -- Up to `most` unmarked surface trees good to fell, nearest first (`c`: a
 -- census), and how many nearer ones stood near a danger.
-function near_trees(c, sp, from, dangers, most)
+function near_trees(c, sp, from, dangers, most, wide)
     local grove, risky = F().grove_rect(), 0
     local list = {}
     for _, t in ipairs(c.trees) do
         if t.where == 'surface' and not t.marked then
             local d = dist(sp, t)
-            if d and d <= NEAR_TILES then table.insert(list, {t = t, d = d}) end
+            if d and d <= (wide and WIDE_TILES or NEAR_TILES) then table.insert(list, {t = t, d = d}) end
         end
     end
     table.sort(list, function(a, b)
@@ -212,7 +218,7 @@ function near_trees(c, sp, from, dangers, most)
     local out = {}
     for _, e in ipairs(list) do
         if #out >= most then break end
-        local ok, why = good_tree(e.t, sp, from, grove, dangers)
+        local ok, why = good_tree(e.t, sp, from, grove, dangers, wide)
         if ok and markable(e.t) then table.insert(out, e) elseif why == 'danger' then risky = risky + 1 end
     end
     return out, risky
@@ -264,7 +270,7 @@ function report()
     local from, sp = walker(civil), spots()
     local rec = L().rec_member_ids()
     local st = U.site_get(FOCUS_KEY, {})
-    local out = {cutters = {}, soldier_cutters = soldiers, focus = 0}
+    local out = {v = 2, cutters = {}, soldier_cutters = soldiers, focus = 0}
     for _, u in ipairs(civil) do
         local row = {id = u.id, axe = axe_in_hand(u), unfit = unfit(u, rec)}
         pcall(function() if u.job.current_job then row.job = df.job_type[u.job.current_job.job_type] end end)
@@ -287,12 +293,15 @@ function report()
     local jobs = fell_jobs()
     if jobs then
         out.open, out.taken, out.suspended, out.near_open, out.far_open = #jobs, 0, 0, 0, 0
+        local mine = own_marks()
+        out.wide_open = 0                   -- (0.110) those marked beyond, for want of a near one
         out.near_all = 0                    -- (0.107) every one within NEAR_TILES, whatever keeps it from being cut
         for _, j in ipairs(jobs) do
             if j.taken then out.taken = out.taken + 1 end
             if j.suspended then out.suspended = out.suspended + 1 end
             local d = dist(sp, j)
             local _, where = F().tile_class(j.x, j.y, j.z)
+            if d and d > NEAR_TILES and (mine[key(j)] or {}).kind == 'wide' then out.wide_open = out.wide_open + 1 end
             if not j.suspended and where == 'surface' and dangers and good_tree(j, sp, from, grove, dangers) then
                 out.near_open = out.near_open + 1
             end
@@ -328,7 +337,7 @@ function fell_near(a)
     end
     local c = F().census(true)
     local marked, first, last = {}, nil, nil
-    local picks, skipped = near_trees(c, sp, from, dangers, n)
+    local picks, skipped = near_trees(c, sp, from, dangers, n, a.wide == true)
     for _, r in ipairs(picks) do
         local t = r.t
         local ok = a.dry_run == true
@@ -341,13 +350,16 @@ function fell_near(a)
         if ok then
             table.insert(marked, key(t))
             first, last = first or r.d, r.d
-            if a.dry_run ~= true then t.marked = true end
+            if a.dry_run ~= true then
+                t.marked = true
+                if r.d > NEAR_TILES then pcall(function() reqscript('ai-feat-tree').own_add(t.x, t.y, t.z, 'wide') end) end
+            end
         end
     end
     if #marked == 0 then
         return {ok = false, rejected = true, near_danger = skipped > 0 and skipped or nil,
                 error = skipped > 0 and 'every tree near the fort stands near a danger'
-                    or ('no unmarked tree within %d tiles of the ways in that a dwarf can walk to'):format(NEAR_TILES)}
+                    or ('no unmarked tree within %d tiles of the ways in that a dwarf can walk to'):format(a.wide == true and WIDE_TILES or NEAR_TILES)}
     end
     NEAR_CACHE = nil
     return {ok = true, marked = #marked, trees = marked, nearest = first, farthest = last,

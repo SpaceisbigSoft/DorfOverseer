@@ -134,8 +134,8 @@ def _():
     assert reachable_threats(with_thieves([k1], 1, [held]), {}, CFG) == [9001]
 
 
-@test("plan: a falcon over the fields: no alarm, no gates armed, no squad of the defence; a crossbow squad "
-      "with bolts goes at it, never a melee one")
+@test("plan: a falcon over the fields: no alarm, no gates armed, no squad of the defence; nobody runs after it in "
+      "the air (0.110), but once it strikes a crossbow squad with bolts goes at it, never a melee one")
 def _():
     f = falcon(can_reach_dwarves=None)
     fw = {"merchants": 0, "caravan": [], "wild": [{"id": f["id"], "name": "peregrine falcon", "wild": True,
@@ -150,11 +150,15 @@ def _():
     props, notes = plan(s, m)
     assert not alarm_on(props) and not by(props, "gates") and not by(props, "squad_attack"), \
         [(p.rule, p.action) for p in props if p.rule in ("threat_alert", "gates", "squad_attack")]
-    hunt = by(props, "wild_hunt")
-    assert len(hunt) == 1 and hunt[0].action["squad_id"] == 12, [(p.rule, p.action) for p in hunt]
+    assert not by(props, "wild_hunt"), [p.action for p in by(props, "wild_hunt")]
+    was = dict(CFG, arrivals_birds_on=False)                  # (as before 0.110: the crossbows at once)
+    assert [p.action["squad_id"] for p in by(plan(s, Memory(), was)[0], "wild_hunt")] == [12]
+    s["field_watch"] = {**fw, "wild": [dict(fw["wild"][0], attacking=True)]}
+    hunt = by(plan(s, Memory())[0], "wild_hunt")
+    assert len(hunt) == 1 and hunt[0].action["squad_id"] == 12 and hunt[0].action["kill"] == [f["id"]], [p.action for p in hunt]
     s2 = fort([f], [melee], field_watch=fw)
     props, notes = plan(s2, Memory())
-    assert not by(props, "wild_hunt") and any("crossbow squad with bolts" in n for n in notes), \
+    assert not by(props, "wild_hunt") and any("not hunted" in n for n in notes), \
         [n for n in notes if "falcon" in n]
 
 

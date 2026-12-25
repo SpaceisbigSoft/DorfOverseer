@@ -31,7 +31,8 @@ NUMBERS = {"bolts_wood_share": 0.15,         # wooden bolts' part of the wood or
            "bolts_wood_free": 3,              # ...and these lots a year whatever the share
            "bolts_practice_per_soldier": 10,  # bolts a soldier's range may use up at a time (the rest: combat only)
            "bolts_practice_year": 2,          # lots (25) a soldier a year made for the range
-           "bolts_low_bars_keep": 5}          # bars left for armour while the squads are nearly out of bolts
+           "bolts_low_bars_keep": 5,          # bars left for armour while the squads are nearly out of bolts
+           "bolts_low_wood_keep": 4}          # ...and logs; wood then for one fill of the fight's bolts a year, whatever the share
 BOLT_RECIPES = ("metal_bolts", "wooden_bolts", "bone_bolts")
 
 
@@ -73,7 +74,25 @@ def note_wood(s: dict, memory) -> None:
         now_["all"] = now_.get("all", 0) + n
         if o.get("recipe") == "wooden_bolts":
             now_["bolts"] = now_.get("bolts", 0) + n
-    ext["bolt_wood"] = dict(b, now=now_, ids=sorted(new)[-200:], tick=now)
+    ext["bolt_wood"] = dict(b, now=now_, ids=sorted(new), tick=now)
+
+
+def book_wood(action: dict, reply: dict, memory, now) -> None:
+    """An order just placed, by the number the game gave it: one done before the next report is counted too."""
+    from order_check import order_needs
+    ext, a, i = getattr(memory, "ext", None), _d(action), _d(reply).get("order_id")
+    n = _d(reply).get("amount") or a.get("amount")
+    if not isinstance(ext, dict) or a.get("type") != "work_order" or _d(reply).get("ok") is not True \
+            or not isinstance(i, int) or not isinstance(n, int) or n <= 0 \
+            or _d(order_needs(a.get("recipe"))).get("input") != ("wood", 1):
+        return
+    b, year = _d(ext.get("bolt_wood")), int(now) // 403200
+    if b.get("year") != year or i in _l(b.get("ids")):
+        return                                           # (the year's first report opens its book)
+    was = _d(b.get("now"))
+    ext["bolt_wood"] = dict(b, ids=[*_l(b.get("ids")), i], now={
+        **was, "all": was.get("all", 0) + n,
+        **({"bolts": was.get("bolts", 0) + n} if a.get("recipe") == "wooden_bolts" else {})})
 
 
 def wood_share(memory) -> float | None:
@@ -83,11 +102,11 @@ def wood_share(memory) -> float | None:
     return sum(_d(b.get(k)).get("bolts", 0) for k in ("now", "last")) / every if every else None
 
 
-def wood_lots(memory, cfg) -> int:
-    """How many more lots of wooden bolts may be ordered now."""
+def wood_lots(memory, cfg, fill: int = 0) -> int:
+    """How many more lots of wooden bolts may be ordered now (fill: this many a year whatever the share)."""
     b, share = wood_book(memory), float(_n(cfg, "bolts_wood_share"))
     every, bolts = (sum(_d(b.get(k)).get(w, 0) for k in ("now", "last")) for w in ("all", "bolts"))
-    return max(int((share * every - bolts) / (1 - share)), int(_n(cfg, "bolts_wood_free")) - _d(b.get("now")).get("bolts", 0), 0)
+    return max(int((share * every - bolts) / (1 - share)), max(fill, int(_n(cfg, "bolts_wood_free"))) - _d(b.get("now")).get("bolts", 0), 0)
 
 
 def practice_lots(memory, members: int, cfg, year) -> int:
@@ -242,9 +261,18 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
         cands.append(("bone_bolts", min(jobs, bones - bone_keep), {}, "of bone bolts"))
     if practice:
         cands.sort(key=lambda c: c[0] == "metal_bolts")
-    skipped = []
+    skipped, low = [], False
     if _answered(cfg):
-        cands, skipped, practice = _thrifty(s, g, cfg, memory, members, cands, bars, jobs)
+        low = bolts_low(s, memory, cfg)
+        if low:                                          # (0.110) nearly out: the last logs and bones but a few too
+            by = {c[0]: c for c in cands}
+            keep = int(_n(cfg, "bolts_low_wood_keep"))
+            if shop and wood > keep:
+                by["wooden_bolts"] = ("wooden_bolts", min(jobs, wood - keep), {}, "of wooden bolts")
+            if _has_shop(s["buildings"], "Craftsdwarfs") and bones:
+                by["bone_bolts"] = ("bone_bolts", min(jobs, bones), {}, "of bone bolts")
+            cands = list(by.values())
+        cands, skipped, practice = _thrifty(s, g, cfg, memory, members, cands, bars, jobs, low)
     for recipe, n, extra, words in cands:
         if n < 1:
             continue
@@ -262,25 +290,26 @@ def bolts_order(s: dict, g: dict, cfg: dict, proposals: list, memory, members: i
         proposals.append(Proposal("arms", action,
                                   f"{g.get('bolts') or 0} bolts for {members} crossbow soldiers ({want} wanted): "
                                   f"make {n} lot(s) {words}"
-                                  + (f" ({'; '.join(skipped)})" if skipped else ""), 4, True))
+                                  + (f" ({'; '.join(skipped)})" if skipped else ""), 3 if low else 4, True))
         return
 
 
-def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bars: dict, jobs: int) -> tuple:
+def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bars: dict, jobs: int,
+             low: bool) -> tuple:
     """(0.110) (the ways to make bolts in the order of the wood they spare, why one is left out, for the range?)."""
     have, said = int(g.get("bolts") or 0), []
     year = _d(s.get("date")).get("year")
     fight = members * (int(cfg.get("bolts_per_soldier", 50)) - int(_n(cfg, "bolts_practice_per_soldier")))
-    practice = have >= fight
+    practice, lack = have >= fight, -(-(fight - have) // 25)     # (what goes past the fight's share is the range's)
     by = {c[0]: c for c in cands}
-    if "metal_bolts" not in by and g.get("forges") and bolts_low(s, memory, cfg):
+    if "metal_bolts" not in by and g.get("forges") and low:
         keep = int(_n(cfg, "bolts_low_bars_keep"))       # nearly out: bars the armour would else have
         metal = next((m for m in GEAR_METALS if (bars.get(m) or 0) > keep), None)
         if metal:
             by["metal_bolts"] = ("metal_bolts", min(jobs, int(bars[metal]) - keep), {"material": f"INORGANIC:{metal}"},
                                  f"in {metal.lower()}")
     if "wooden_bolts" in by:
-        c, lots = by["wooden_bolts"], wood_lots(memory, cfg)
+        c, lots = by["wooden_bolts"], wood_lots(memory, cfg, -(-fight // 25) if low else 0)
         if lots < c[1]:
             said.append(f"wooden bolts: {'no' if not lots else 'only %d' % lots} lot(s) more, they are to stay under "
                         f"{float(_n(cfg, 'bolts_wood_share')):.0%} of the wood ordered")
@@ -292,6 +321,8 @@ def _thrifty(s: dict, g: dict, cfg: dict, memory, members: int, cands: list, bar
     if practice:
         lots = practice_lots(memory, members, cfg, year)
         out = [(c[0], min(c[1], lots), *c[2:]) for c in out if c[0] != "metal_bolts"]
+    else:
+        out = [(c[0], min(c[1], lack), *c[2:]) for c in out]
     return out, said, practice
 
 

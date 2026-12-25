@@ -82,6 +82,37 @@ function report()
     return out
 end
 
+-- (0.110) The marks the AI made for a reason of its own, wherever they stand: a building's ground (`site`,
+-- ai-builder-surface) or the nearest tree of a bare fort (`wide`, ai-feat-wood). {'x,y,z' = {k, tick}}, two years long.
+OWN_KEY = 'ai-overseer/tree-own'
+OWN_TICKS = 2 * 403200
+
+function own()
+    local d = reqscript('ai-util').site_get(OWN_KEY, {})
+    return type(d) == 'table' and d or {}
+end
+
+function own_add(x, y, z, kind)
+    local U, d = reqscript('ai-util'), own()
+    local k, now = ('%d,%d,%d'):format(x, y, z), U.now_tick(0)
+    if d[k] then return end
+    for i, r in pairs(d) do
+        if type(r) ~= 'table' or now - (tonumber(r.tick) or 0) > OWN_TICKS or now < (tonumber(r.tick) or 0) then d[i] = nil end
+    end
+    d[k] = {kind = kind, tick = now}
+    U.site_put(OWN_KEY, d)
+end
+
+-- One of those, or a tree somebody is up in or right beside (marked to bring him down).
+local function meant(mine, people, j)
+    if mine[('%d,%d,%d'):format(j.x, j.y, j.z)] then return true end
+    for _, u in ipairs(people) do
+        local p = u.pos
+        if math.max(math.abs(p.x - j.x), math.abs(p.y - j.y)) <= 5 and p.z >= j.z - 1 and p.z <= j.z + 20 then return true end
+    end
+    return false
+end
+
 -- (0.110) The felling marks past ai-feat-wood's FAR_TILES from every way in lifted: autochop's, which picks over
 -- the whole map. A tree being cut stays, the caverns' too, and (`moods`) all of them while a dwarf is in a mood.
 function far(a)
@@ -94,10 +125,11 @@ function far(a)
     local sp, jobs = W.spots(), W.fell_jobs()
     if not jobs or #sp == 0 then return {ok = false, rejected = true, error = 'the marks could not be read'} end
     local n, left = 0, 0
+    local mine, people = own(), dfhack.units.getCitizens(true)
     for _, j in ipairs(jobs) do
         local d = W.dist(sp, j)
         local _, where = F.tile_class(j.x, j.y, j.z)
-        if d and d > W.FAR_TILES and where == 'surface' and not j.taken then
+        if d and d > W.FAR_TILES and where == 'surface' and not j.taken and not meant(mine, people, j) then
             local done = a.dry_run == true
             if not done then
                 pcall(function()

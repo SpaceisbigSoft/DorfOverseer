@@ -47,6 +47,8 @@ CONFIG = {
     "bird_flock": 3,
     "wild_flier_escort_from": 2,        # dwarves at one place outside before a squad stands by them
     "wild_flier_escort_tiles": 20,      # a post answers for the work this near it
+    "wild_flier_post_levels": 5,        # ...and no more levels than this above or under it (the bridge's one place)
+    "wild_flier_shooters_off": 2,       # fewer loaded crossbows than this at a post: called home for bolts
 }
 RULE = "wild_hunt"
 
@@ -224,6 +226,26 @@ def worse(s: dict, memory, cfg: dict) -> str:
     return "invaders are outside the gates" if gate_invaders(s) else ""
 
 
+def spent(s: dict, q: dict, cfg: dict) -> str:
+    """(0.110) Why a squad on a post is of no more use there: its bolts shot, half of it parched, or too few left."""
+    from planner_core import is_ranged
+    from planner_muster import may_go, ready_n
+    if not answered(cfg):
+        return ""
+    if 2 * (_int(q.get("parched")) or 0) >= max(1, _int(q.get("members")) or 0):
+        return "half of them are thirsty or hungry"
+    if is_ranged(q):
+        return "too few loaded crossbows are left" if ready_n(q) < int(conf(cfg, "wild_flier_shooters_off")) else ""
+    rows = agitated(s, cfg)
+    if not may_go(q, _d(cfg)) or rows and ratio(rows, q) < float(conf(cfg, "wild_flier_ratio")) / 2:
+        return "too few of them are left fit to fight"
+    return ""
+
+
+def able_posts(s: dict, memory, cfg: dict) -> list:
+    return [x for x in posts(s, memory) if not spent(s, x[0], cfg)]
+
+
 def _spare(s: dict, cfg: dict, but=None) -> bool:
     """A squad at home that could go at a caravan's attacker now, beside `but`."""
     from planner_muster import may_go
@@ -254,34 +276,36 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
     rows.sort(key=lambda r: (not r.get("attacking"), r.get("reach") is not True, r["id"]))
     names = ", ".join(str(r.get("name") or "?") for r in rows[:3])
     down = [r for r in rows if r.get("attacking") or r.get("reach") is True]
+    new = answered(cfg)
     hit = any(r.get("attacking") for r in rows)
     what = "attacking a dwarf" if hit else "come down near the dwarves" if down else "a dangerous wild animal"
     pri = 1 if hit else 2
 
     def kill(q, why):
-        proposals.append(Proposal(RULE, {"type": "squad_orders", "squad_id": q["id"], "kill": [r["id"] for r in rows][:10]},
+        proposals.append(Proposal(RULE, {"type": "squad_orders", "squad_id": q["id"], "kill": [r["id"] for r in (down if new else rows)][:10]},
                                   f"{names} ({what}) near the dwarves at work outside: send "
                                   f"{q.get('name') or 'the squad'} to kill it{why}", pri))
     q = strongest(free, rows, cfg, shooters)
-    if answered(cfg) and not down:                       # (0.110) in the air: nobody runs after it
+    if new and not down:                       # (0.110) in the air: nobody runs after it
         if not escort(s, memory, cfg, proposals, notes, free):
             notes.append(f"{names} ({what}): in the air, and not hunted; squads stand by the dwarves at work outside")
         return
     if q is not None:
         return kill(q, "")
     lim = float(conf(cfg, "wild_flier_post_tiles"))
-    out = posts(s, memory)
+    out, lev = able_posts(s, memory, cfg), int(conf(cfg, "wild_flier_post_levels")) if new else None
+    work = _xyz(next(iter(sites(s, cfg)), None)) if new else None        # (no place to stand known: by the others at work)
 
     def covered(r):
-        at = _spot(r)
-        return at and any(max(abs(at["x"] - p["x"]), abs(at["y"] - p["y"])) <= lim for _q, p, _t in out)
+        at = _spot(r) or work
+        return at and any(_by(p, at, lim, lev) for _q, p, _t in out)
     left = [r for r in down if not covered(r)]
     bad = worse(s, memory, cfg)
     if down and not left:
         notes.append(f"{names} ({what}): a squad stands guard there already")
         return
     if left:
-        at = next((x for x in map(_spot, left) if x), None)
+        at = next((x for x in map(_spot, left) if x), None) or work
         v = strongest(free, rows, cfg, veteran) if (
             not bad and len(out) < int(conf(cfg, "wild_flier_posts"))) else None
         if v is not None and _for_caravan(s, cfg, v, rows):
@@ -302,10 +326,13 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
                                       f"({'moves to' if moved else 'stands guard at'} x{at['x']} y{at['y']} z{at['z']}, "
                                       f"{ratio(rows, v):.1f}x the biggest)", pri))
             return
+        if v is not None and new:                # (never hand to hand after a bird)
+            notes.append(f"{names} ({what}): no crossbow squad strong enough is free and no place to stand is known")
+            return
         if v is not None:
             return kill(v, " (no crossbow squad strong enough is free)")
         weak = [q for q in free if is_ranged(q) and not (_int(q.get("parched")) or 0)]
-        if weak and answered(cfg):
+        if weak and new:
             notes.append(f"{names} ({what}): the crossbow squad has too few loaded crossbows for it and stays in")
             return
         if weak:                                 # no better squad in the fort: as before
@@ -320,8 +347,8 @@ def sites(s: dict, cfg) -> list:
     return [r for r in _l(_d(s.get("arrivals")).get("work")) if _xyz(r) and (_int(r.get("n")) or 0) >= least]
 
 
-def _by(p: dict, r: dict, lim) -> bool:
-    return max(abs(p["x"] - r["x"]), abs(p["y"] - r["y"])) <= lim
+def _by(p: dict, r: dict, lim, levels=None) -> bool:
+    return max(abs(p["x"] - r["x"]), abs(p["y"] - r["y"])) <= lim and (levels is None or abs(p["z"] - r["z"]) <= levels)
 
 
 def escort(s: dict, memory, cfg: dict, proposals: list, notes: list, free: list) -> bool:
@@ -332,8 +359,9 @@ def escort(s: dict, memory, cfg: dict, proposals: list, notes: list, free: list)
     birds = agitated(s, cfg)
     if not work or not birds or worse(s, memory, cfg) or not near_bird(s, cfg):
         return False
-    out, lim = posts(s, memory), float(conf(cfg, "wild_flier_escort_tiles"))
-    left = [r for r in work if not any(_by(p, r, lim) for _q, p, _t in out)]
+    out, lim = able_posts(s, memory, cfg), float(conf(cfg, "wild_flier_escort_tiles"))
+    lev = int(conf(cfg, "wild_flier_post_levels"))
+    left = [r for r in work if not any(_by(p, r, lim, lev) for _q, p, _t in out)]
     if not left:
         return True
     at, moved, now = _xyz(left[0]), False, abs_tick(s)
@@ -343,9 +371,9 @@ def escort(s: dict, memory, cfg: dict, proposals: list, notes: list, free: list)
         if q is not None and _for_caravan(s, cfg, q, [dict(b, attacking=False) for b in birds]):
             q = None
     if q is None:                                        # a post whose people have gone moves with the work
-        due = [(p, t) for p, a, t in out if not any(_by(a, r, lim) for r in work)
+        due = [(p, t) for p, a, t in out if not any(_by(a, r, lim, lev) for r in work)
                and (t is None or now - t >= int(conf(cfg, "wild_flier_move_ticks")))
-               and not any(_by(a, _spot(r), float(conf(cfg, "wild_flier_post_tiles"))) for r in striking(s, cfg) if _spot(r))]
+               and not any(_by(a, _spot(r), float(conf(cfg, "wild_flier_post_tiles")), lev) for r in striking(s, cfg) if _spot(r))]
         if not due:
             return bool(out)
         q, moved = min(due, key=lambda x: x[1] or 0)[0], True
@@ -385,6 +413,15 @@ def release(s: dict, memory, cfg: dict, proposals: list) -> None:
     from actuator_claims import ordered_squads
     from planner_core import Proposal
     out = posts(s, memory)
+    if not out:
+        return
+    sent = {i for p in proposals for i in ordered_squads(p.action)}
+    for q, _at, _t in out:                               # (0.110) one of no use there comes home for bolts and drink
+        bad = spent(s, q, cfg)
+        if bad and q["id"] not in sent:
+            proposals.append(Proposal("squad_recall", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                      f"{bad}: {q.get('name') or 'the squad'} leaves its post against the birds", 1))
+    out = [x for x in out if not spent(s, x[0], cfg)]
     if not out:
         return
     why, most = worse(s, memory, cfg), len(out)
