@@ -473,6 +473,21 @@ function breach_gate(d, st, set_pieces, dry_run)
     return nil
 end
 
+-- (0.110 r2) The last tile's job waits: why it may not go on for the other ways, or nil.
+-- fresh: the whole survey now (before the gate opens again); else what the last whole pass says.
+function other_way(d, fresh)
+    if not switch('breach') then return nil end
+    if fresh then
+        advance(d, FINAL_S, true)
+        local S = SURVEY
+        if not S or S.pass or not S.done then return 'the ways between the cavern and the fort could not be surveyed in one go' end
+        local v = verdict(d)
+        return not v.closed and words(v) or nil
+    end
+    local v = verdict(d)
+    return (tonumber(v.n_open) or 0) > 0 and words(v) or nil
+end
+
 -- The door is being built with the drawbridge up (a danger shut the way first):
 -- lowered for its builder once it is safe, as the breach.
 function open_for_door(d, st, set_pieces, dry_run, sealed)

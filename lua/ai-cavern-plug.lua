@@ -38,6 +38,7 @@
 
 PLUG_TEXT = 'Cw'
 CLOSE_TILES = 12            -- a danger this near the plug's tile: its builders aren't let down
+HOLD_TILES = 30             -- (0.110 r2) one this near its tile: walled whoever is still beyond; farther off they come back first
 
 local function CW() return reqscript('ai-cavern-way') end
 local function U() return reqscript('ai-util') end
@@ -137,12 +138,18 @@ local function free_stones()
     return n
 end
 
+-- (0.110) a level the citizens can't walk to brings no builder
+local function cut_off(joins)
+    local ok, cut = pcall(function() local O = reqscript('ai-cavern-open'); return O.on() and O.joined(joins) == false end)
+    return ok and cut == true
+end
+
 -- The gate opened for the plug's builders where no fort level reaches the
 -- column (as the drawbridge's: open_for 'plug', the watcher on); nil: not needed
 local function open_for_plug(d, st, p, dry_run, t)
     if not st.hatch_closed or not st.lever then return nil end
     local okj, joins = pcall(function() return CW().column_joins(read, d.plan) end)
-    if okj and type(joins) == 'table' and #joins > 0 then return nil end
+    if okj and type(joins) == 'table' and #joins > 0 and not cut_off(joins) then return nil end
     if st.gate == 'pulling' then return wait('the gate is being pulled') end
     local oks, sealed = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
     if not oks or sealed then      -- the seal holds the gate shut: never opened against it (no flapping)
@@ -165,16 +172,22 @@ local function announce(text, color)
     pcall(function() dfhack.gui.showAnnouncement('AI Overseer: ' .. text, color or COLOR_YELLOW, true) end)
 end
 
--- The wall placed (buildingplan takes stone the fort has). urgent: a beast
--- about, placed whoever is beyond (the seal calls them up; their gate lets them back)
+-- (0.110 r2) Who is beyond the plug, and must it stand all the same? n (nil: not read), first, near (the danger's
+-- name). A wall let nobody back in: an urgent one was placed over a miner's head while the seal called him up.
+local function left_out(d, shut, p)
+    local okb, by = pcall(function() return CW().beyond(d, shut) end)
+    local n = okb and type(by) == 'table' and tonumber(by.n) or nil
+    local okn, near = pcall(function() return CW().dangers_near(p, HOLD_TILES) end)
+    return n, n and by.first, okn and type(near) == 'table' and near[1] and tostring(near[1].name) or nil
+end
+
+-- The wall placed (buildingplan takes stone the fort has). urgent: a beast about; whoever is beyond comes
+-- back first (the seal calls them up), unless it is near the way already
 local function place(d, st, p, dry_run, t, urgent)
-    if not urgent then
-        local okb, by = pcall(function() return CW().beyond(d, st.closed == true) end)
-        local n = okb and type(by) == 'table' and tonumber(by.n) or 0
-        if n > 0 then
-            return wait(('%d citizen(s) beyond the way (%s): the plug waits for them'):format(n, tostring(by.first)),
-                        {beyond = n})
-        end
+    local n, first, near = left_out(d, st.closed == true, p)
+    if n ~= 0 and not (urgent and near) and (n or urgent) then
+        return wait(n and ('%d citizen(s) beyond the way (%s): the plug waits for them'):format(n, tostring(first))
+                    or 'who is beyond the way could not be read: the plug waits', {beyond = n})
     end
     local t0 = read(p.x, p.y, p.z)
     if not free_floor(t0) then
@@ -222,7 +235,8 @@ local function remove(d, st, p, dry_run, t)
     d.plug = d.plug or {x = p.x, y = p.y, z = p.z}
     d.plug.removing = t
     save(d)
-    announce(('the cavern way\'s drawbridge works: its plug at %s taken down'):format(where(p)), COLOR_GREEN)
+    announce(('%s: its plug at %s taken down'):format(held(st) and 'the cavern way\'s drawbridge works'
+             or 'someone is beyond the cavern way', where(p)), COLOR_GREEN)
     return {ok = true, stage = 'plug_removing', x = p.x, y = p.y, z = p.z}
 end
 
@@ -234,6 +248,16 @@ function step(d, st, dry_run, t, urgent, no_gate)
     t = t or now()
     if held(st) then return remove(d, st, p, dry_run, t) end
     if not st.breached then return nil end
+    if p.built or p.planned then
+        -- (0.110 r2) never walled out for good: someone beyond it and no danger near takes it away again
+        local n, first, near = left_out(d, p.built or st.closed == true, p)
+        local oks, shut = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
+        if (n or 0) > 0 and not near and (p.planned or oks and not shut) then
+            if p.removing then return wait('the plug is being taken down for those beyond it') end
+            local r = remove(d, {bridge_up = true}, p, dry_run, t)
+            if r then r.why = ('%d citizen(s) beyond it (%s)'):format(n, tostring(first)); return r end
+        end
+    end
     if p.built then
         if d.open_for == 'plug' and not dry_run then
             -- the plug stands: the builders' opening shut (nobody left out there)
@@ -306,17 +330,24 @@ function unmark(p, dry_run)
         local blk = dfhack.maps.getTileBlock(p.x, p.y, p.z)
         if blk then blk.flags.designated = true end
     end)
-    pcall(function()
-        local gone = {}
+    local function jobs()
+        local l = {}
         for _, j in require('utils').listpairs(df.global.world.jobs.list) do
             if j.job_type == df.job_type.Dig and j.pos.x == p.x and j.pos.y == p.y and j.pos.z == p.z then
-                table.insert(gone, j)
+                table.insert(l, j)
             end
         end
+        return l
+    end
+    -- (0.110 r2) a job left is a miner who digs on: taken off, and looked at again before it is said to be gone
+    local okj, left = pcall(function()
+        local gone = jobs()
         for _, j in ipairs(gone) do pcall(dfhack.job.removeJob, j) end
-        if #gone > 0 then reqscript('ai-builder').job_tiles(true) end      -- (0.109) freed: not kept for this moment's readers
+        if #gone > 0 then pcall(function() reqscript('ai-builder').job_tiles(true) end) end      -- (0.109) freed: not kept for this moment's readers
+        return #gone > 0 and #jobs() or 0
     end)
     if not ok then return {ok = false, error = 'the last tile\'s dig mark would not come off'} end
+    if not okj or left > 0 then return {ok = false, error = 'the last tile\'s dig job would not come off the list'} end
     return {ok = true, stage = 'breach_unmark',
             note = 'the last tile into the cavern waits for the drawbridge, built and linked'}
 end
@@ -327,9 +358,7 @@ end
 function reach(d)
     local okj, joins = pcall(function() return CW().column_joins(read, d.plan) end)
     if okj and type(joins) == 'table' and #joins > 0 then
-        -- (0.110) a level the citizens can't walk to brings no builder
-        local oko, cut = pcall(function() local O = reqscript('ai-cavern-open'); return O.on() and O.joined(joins) == false end)
-        if not (oko and cut == true) then return 'joined' end
+        if not cut_off(joins) then return 'joined' end
     end
     local oks, sealed = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
     if oks and not sealed then return 'gate' end

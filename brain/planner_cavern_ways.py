@@ -82,6 +82,11 @@ def breach_waits(s: dict, cfg: dict, w: dict) -> str:
     return ""
 
 
+def rock_holds(cfg: dict, w: dict) -> bool:
+    """(0.110) The way is not dug through and no other hole beside it is open to the cavern: nothing below gets in."""
+    return _d(w).get("breached") is False and not w.get("side_open") and switched(cfg, "caverns_open_on")
+
+
 def unguarded(cfg: dict, w: dict) -> bool:
     """Opened into the cavern, no working drawbridge, and its plug not built
     (none, planned, or no tile for it): only its door is there."""
@@ -136,9 +141,9 @@ def way_recall(s: dict, ctx, proposals: list, notes: list) -> None:
     n = _d(w).get("beyond")
     if not w or w.get("gate") != "open" or not isinstance(n, int) or n <= 0:
         return
-    if w.get("breached") is False and switched(cfg, "caverns_open_on"):
-        # (0.110) still rock before the cavern: whoever is in the way is its own digger or builder (B: 29 calls
-        # up while the last tile was dug)
+    if rock_holds(cfg, w) and w.get("state") != "breaching":
+        # (0.110) still rock before the cavern: whoever is in the way is its own builder (B: 29 calls up).
+        # (r2) not while the last tile is dug: that miner may be through it any moment
         return
     if any(p.action.get("type") == "seal_cavern" and p.action.get("recall") is True and not p.action.get("open")
            for p in proposals):

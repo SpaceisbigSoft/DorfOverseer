@@ -43,6 +43,8 @@ local function B() return reqscript('ai-builder') end
 local function S() return reqscript('ai-cavern-site') end      -- (0.110) where the way fits
 local function O() return reqscript('ai-cavern-open') end      -- (0.110) what kept it shut for years
 local function open_on() local ok, v = pcall(function() return O().on() end); return ok and v == true end
+-- (0.110) nothing comes through the rock: the undug way asks for no seal, guard or watcher (r2: only while no other hole joins it)
+local function rock_holds(d, st) return st.breached == false and open_on() and O().isolated(d) end
 -- (0.110) the way's cells dug before the fort's other digs
 local function first(cells)
     if not open_on() then return cells end
@@ -424,6 +426,10 @@ function status(d)
     local ds = cell_state(read, cells[#cells])
     local bs = bridge_spot(plan)
     out.breached = ds == 'done'
+    if not out.breached and open_on() then      -- (0.110 r2) a job of any age can still be dug
+        out.door_job = (read(plan.door.x, plan.door.y, plan.door.z) or {}).job
+        if out.door_job then ds = 'marked' end
+    end
     if not out.breached then
         -- (G1) the cavern opened only once the drawbridge is built and linked
         local s = bs and bridge_state(d, out, bs, G)
@@ -554,7 +560,15 @@ local function watch_tick()
             return
         end
         -- (0.110) still rock before the cavern: no danger comes through it to the builders
-        if st.breached == false and st.state ~= 'breaching' and open_on() then return end
+        if st.state ~= 'breaching' and rock_holds(d, st) then return end
+        if st.state == 'breaching' and open_on() then       -- (r2) the last tile's job taken back first, the gate after
+            local r = O().breaching(d, st, set_pieces, true, sealed)
+            if type(r) == 'table' and r.stage == 'breach_called_off' then
+                r = O().breaching(d, st, set_pieces, false, sealed)
+                if type(r) == 'table' and r.shut then CW_WATCH.on = false end
+                return
+            end
+        end
         local hit = watch_verdict(dangers_near(d.plan.door, WATCH_NEAR, way_tiles(d.plan)), beyond(d, false).n)
         if hit and not job_on(d.lever_id, df.job_type.PullLever) then
             local r = set_pieces(st, true, false)
@@ -660,7 +674,7 @@ local function open_for_bridge(d, st, plan, dry_run, t)
     -- (0.110) a level the citizens can't walk to brings no builder (A: 1,800 days)
     if okj and type(joins) == 'table' and #joins > 0 and not (new and O().joined(joins) == false) then return nil end
     if st.gate == 'pulling' then return wait('the gate is being pulled') end
-    local rock = new and st.breached == false      -- (0.110) nothing comes through the rock
+    local rock = rock_holds(d, st)
     if not rock and sealed() then return wait('the caverns are sealed against a great beast: the drawbridge waits') end
     local okg, why = pcall(function() local G = reqscript('ai-way-guard')     -- (fix2way) no flapping
         if rock then return nil end
@@ -690,7 +704,8 @@ function build_step(a, dry_run, layers)
         if not layer.discovered and a.unfound_ok ~= true then
             return wait('the first cavern is not found yet (and the AI may not open it)')
         end
-        if sealed() then return wait('the caverns are sealed against a great beast') end
+        -- (0.110 r2) dug down to its last tile with a beast below too: the rock holds, and it is ready the day it is safe
+        if sealed() and not open_on() then return wait('the caverns are sealed against a great beast') end
         local starts = S().start_tiles({caution = a.caution, layer_top = layer.z_top})
         -- (a search takes several calls) the place it reached kept
         local sr = type(d.search) == 'table' and (d.search.n == #starts
@@ -753,8 +768,6 @@ function build_step(a, dry_run, layers)
         end
         local early
         if not dry_run and open_on() then
-            d.dig_watch, d.dig_stalled = nil, nil
-            save(d)
             early = O().ahead(d, plan, place, lever_spot)
             if early > 0 then save(d) end
         end
@@ -770,7 +783,8 @@ function build_step(a, dry_run, layers)
                     if B().qf_try('dig', first({{x = 0, y = 0, text = c.text}}), c.z, c.x, c.y, false, 1, false) then n = n + 1 end
                 end
             end
-            d.dig_stalled, d.dig_watch = nil, nil
+            d.dig_stalled = nil
+            O().dug_anew(d, t)
             save(d)
             return {ok = n > 0, stage = 'dig_again', marked = n, error = n == 0 and 'the game took none of the way\'s dig marks' or nil}
         end
@@ -781,6 +795,7 @@ function build_step(a, dry_run, layers)
         if dry_run then return {ok = true, dry_run = true, stage = 'lever'} end
         if not place('build', 'Tl', lv) then return {ok = false, error = 'the game would not place the lever'} end
         d.lever = lv
+        O().own(d, 'lever', lv)
         save(d)
         return {ok = true, stage = 'lever_placed'}
     elseif st.state == 'hatch' then
@@ -791,6 +806,9 @@ function build_step(a, dry_run, layers)
         local t0 = bs and read(bs.x, bs.y, bs.z)
         local with = t0 and t0.shape == 'FLOOR' and not t0.building and not t0.designated
             and place('build', ('%s(1x1)'):format(bs.dir), bs) or nil
+        O().own(d, 'hatch', plan.top)
+        if with then O().own(d, 'bridge', bs) end
+        save(d)
         return {ok = true, stage = 'hatch_placed', bridge = with or nil}
     elseif st.state == 'link' then
         if mechanisms() < 2 then return wait('2 free mechanisms are needed for the link (the brain has them made meanwhile)', {mechanisms = mechanisms()}) end
@@ -825,7 +843,7 @@ function build_step(a, dry_run, layers)
         local ok = B().qf_try('dig', first({{x = 0, y = 0, text = 'd'}}), plan.door.z, plan.door.x, plan.door.y, false, 1, false)
         if not ok then return {ok = false, error = 'the game would not dig the last tile into the cavern'} end
         d.lever_id, d.hatch_id = st.lever.id, st.hatch.id
-        d.open_for, d.opened_tick, d.breach_marks = 'build', t, (d.breach_marks or 0) + 1
+        d.open_for, d.opened_tick, d.breach_marks, d.breach_tick = 'build', t, (d.breach_marks or 0) + 1, t
         save(d)
         watch_start()
         return {ok = true, stage = 'breach'}
@@ -862,6 +880,8 @@ function build_step(a, dry_run, layers)
             bridge_failed(d, 'the game would not place it', t)
             return {ok = false, error = 'the game would not place the tunnel\'s drawbridge'}
         end
+        O().own(d, 'bridge', bs)
+        save(d)
         return {ok = true, stage = 'bridge_placed'}
     elseif st.state == 'bridge_lever' then
         local lv = (d.bridge_lever and read(d.bridge_lever.x, d.bridge_lever.y, d.bridge_lever.z)
@@ -876,6 +896,7 @@ function build_step(a, dry_run, layers)
             return {ok = false, error = 'the game would not place the bridge\'s lever'}
         end
         d.bridge_lever = lv
+        O().own(d, 'bridge_lever', lv)
         save(d)
         return {ok = true, stage = 'bridge_lever_placed'}
     elseif st.state == 'bridge_link' then
@@ -1076,7 +1097,7 @@ function report(layers)
             if pr == 'gave_up' or pr == 'retry' then st = status(d) end
         end
         local okg, over = pcall(function() return reqscript('ai-way-guard').over(d, now()) end)  -- (fix2way) capped
-        if okg and over and not (st.breached == false and open_on()) and tostring(st.state):match('^bridge_') and beyond(d, false).n == 0
+        if okg and over and not rock_holds(d, st) and tostring(st.state):match('^bridge_') and beyond(d, false).n == 0
                 and set_pieces(st, true, false).ok then
             d.open_for, d.build_paused, d.shut_tick, d.shut_why = nil, now(), now(), 'build opening capped'
             save(d)
@@ -1091,12 +1112,14 @@ function report(layers)
             st = status(d)
         end
     end
+    local side = st.breached == false and st.hatch and open_on() and not O().isolated(d) or nil
     local function el(p) return p and {x = p.x, y = p.y, z = p.z, elevation = p.z + off} or nil end
     local out = {state = st.state, layer = d.layer, top = el(plan.top), door = el(plan.door), out = el(plan.out),
                  depth = plan.depth, length = plan.length, gate = st.gate, linked = st.linked or nil,
                  lever_id = st.lever and st.lever.id or nil, hatch_id = st.hatch and st.hatch.id or nil,
                  door_id = st.door and st.door.id or nil, open_for = d.open_for, opened_tick = d.opened_tick,
-                 shut_tick = d.shut_tick, shut_why = d.shut_why, built = d.built}
+                 shut_tick = d.shut_tick, shut_why = d.shut_why, built = d.built,
+                 side_open = side}       -- (r2) not dug, and yet open to the cavern by another hole beside it
     if st.door and st.door.built then   -- (G1) a planned door locks nothing
         local f = door_flags(st.door.b)
         out.door_locked = f.locked or nil
@@ -1132,8 +1155,8 @@ function report(layers)
                 if t and t.queued then queued = queued + 1 end
             end
         end
-        local days, new = O().dig_watch(d, left, now())
-        local stalled = days >= O().STALL_DAYS or nil
+        local days, new, due = O().dig_watch(d, left, now())
+        local stalled = due or nil
         if new or stalled ~= d.dig_stalled then d.dig_stalled = stalled; save(d) end
         out.dig_left, out.dig_queued, out.dig_idle_days, out.dig_stalled = left, queued, days, stalled
     end
