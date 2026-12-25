@@ -146,5 +146,14 @@ def _():
     assert said("works_mist", m, m.W.tick - 200)[0] == "void", said("works_mist", m, 0)
 
 
+@test("moat: a plain bridge raises to no side (it was built as a drawbridge no lever worked); the other as before")
+def _():
+    for plain in (True, False):
+        g = P.with_machines(BB.B.river())
+        seen, r = g.run("moat", days=40, plain=plain)
+        b = [b for b in g.W.all.values() if b.kind == "Bridge"][0]
+        assert seen[-1] == "done" and b.built and b.text[:1] == "g" and (b.text.startswith("gs(") == plain), (plain, seen, b.text)
+
+
 if __name__ == "__main__":
     finish()

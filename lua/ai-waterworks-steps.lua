@@ -440,7 +440,7 @@ function step(kind, opts)
         local gone = p.kind ~= 'magma' and works_missing(p) or {}
         if #gone > 0 and not dry then            -- (0.111) a piece called off or destroyed: placed again (it was waited on for ever)
             if not designate_all(gone, 'build') then return {ok = false, error = 'a piece of it is gone and the game would not place it again'} end
-            return wait(('%d piece(s) of it placed: the next, or gone before'):format(#gone))
+            return wait(((p.kind == 'pump' and '%d more piece(s) of it placed' or '%d piece(s) of it were gone: placed again')):format(#gone))
         end
         if not g or not l then return {ok = false, error = 'the floodgate or the lever is gone'} end
         local left = {}

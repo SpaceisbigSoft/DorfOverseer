@@ -331,6 +331,7 @@ def _():
     assert go("digging", 1, over=lambda t, m: t["settings"].update(water_works=False))[0]
     def thirsty(t, m):
         m.farm_failure = "no soil"
+        t["farms"] = {"error": "unread"}      # (0.112: only a fort short of fields waits for its farm room; unknown counts as short)
     assert go("digging", 1, over=thirsty, ended=False)[0], "one water work at a time: the fort's own first"
     t["waterworks"] = {"works": {"mist": {"kind": "mist", "stage": "retired"}}, "refused": {}}
     assert W.apply(t, m, CFG) is CFG and not W.entries(m)
