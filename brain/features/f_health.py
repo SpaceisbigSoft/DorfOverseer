@@ -103,7 +103,7 @@ def mood_keep_rule(s, ctx, proposals, notes) -> None:
     st = _sec(s, "mood_stock")
     ws, wg = int(ctx.cfg.get("health_keep_silk", 3)), int(ctx.cfg.get("health_keep_glass", 2))
     more = (silk < ws and (_num(st.get("silk")) or 0) > silk) or (glass < wg and (_num(st.get("glass")) or 0) > glass)
-    if more:
+    if more or _num(k.get("far")):
         proposals.append(Proposal("mood_keep", {"type": "mood_keep", "silk": ws, "glass": wg},
                                   "silk cloth and raw green glass put by for the next strange mood (6 and 3 of the 8 that failed "
                                   "lacked them; what was bought had been cut up)", 5))

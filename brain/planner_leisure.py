@@ -261,6 +261,8 @@ def war_leisure_rule(s: dict, cfg: dict, proposals: list | None, memory=None) ->
     for q in cands:
         if still - _int(q.get("members")) < 3:
             continue
+        if worst_first and not any(x is not q and _int(x.get("members")) >= 3 for x in training):
+            continue                              # (planner_off_duty keeps one squad of three at it)
         # (106 gear) off duty takes the uniform off: never the last armed squad's
         if (on(cfg, "gear_ready_on") and not is_ready(off)
                 and not any(x["id"] != q["id"] and in_uniform(x)

@@ -6,7 +6,8 @@
 -- of raw green glass are set aside (DF's forbidden flag, the ids kept in the save), and let go the moment a dwarf
 -- is in a strange mood: here at each look (ensure), without waiting for the brain.
 --   section mood_keep {silk, glass, far, moody}      action mood_keep {silk, glass, release}
--- silk and glass: those a dwarf can walk to; far: put by and shut off now (they count for nothing; let go with the rest)
+-- silk and glass: those a dwarf can walk to; far: put by and shut off now (no good to a mood: `keep` lets them go and
+-- puts others by)
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -98,7 +99,12 @@ function keep(a)
     local st = state()
     local at = near()
     local h, n = held(st, at)
-    if n.far >= MAX then return {ok = false, rejected = true, error = 'what was put by before lies out of reach', far = n.far} end
+    local off = {}
+    for key in pairs(n.far > 0 and h or {}) do
+        local it = df.item.find(tonumber(key))
+        if it and not at(it) then table.insert(off, it) end
+    end
+    for _, it in ipairs(off) do h[tostring(it.id)] = nil end
     local want = {silk = math.min(MAX, math.tointeger(tonumber(a.silk)) or 0), glass = math.min(MAX, math.tointeger(tonumber(a.glass)) or 0)}
     local new = {}
     for _, kind in ipairs({'CLOTH', 'ROUGH'}) do
@@ -112,12 +118,13 @@ function keep(a)
     end
     if not dry then
         -- the record first: a thing forbidden and not on it would stay forbidden for good
+        for _, it in ipairs(off) do it.flags.forbid = false end
         st.ids = h
         if U.site_put(KEY, st) == false then return {ok = false, error = 'the record could not be saved: nothing put by'} end
         for _, it in ipairs(new) do it.flags.forbid = true end
     end
-    if #new == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
-    return {ok = true, kept = #new, silk = n.silk, glass = n.glass, dry_run = dry or nil}
+    if #new + #off == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
+    return {ok = true, kept = #new, let_go = #off > 0 and #off or nil, silk = n.silk, glass = n.glass, dry_run = dry or nil}
 end
 
 -- at every look of the watchdog: a mood has begun, all is let go

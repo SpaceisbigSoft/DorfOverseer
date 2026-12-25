@@ -229,8 +229,8 @@ local function context()
     return ctx
 end
 
--- Every body, part, remains and rotten food in play: fn(it, kind). Past READ_MAX items a call looks at so many, the
--- next call at those after them (true: not all were seen).
+-- Every body, part, remains and rotten food in play: fn(it, kind). Past READ_MAX items a call looks at so many, from FROM
+-- on. Returns where the next ones begin (nil: all were seen); the caller moves FROM there once these are dealt with.
 local function walk(fn)
     local lists, total = {}, 0
     for _, set in ipairs({BODY, FOOD}) do
@@ -258,8 +258,8 @@ local function walk(fn)
     local to = from + math.min(total, READ_MAX)
     part(from, math.min(to, total))
     if to > total then part(0, to - total) end
-    FROM = total > READ_MAX and to % total or 0
-    return total > READ_MAX
+    if total <= READ_MAX then FROM = 0 return nil end
+    return to % total
 end
 
 -- What to do with one: 'unmark', 'mark', 'wait', or nil and why it is left alone.
@@ -301,7 +301,7 @@ local function pass(ctx, st, now)
     out.parts = parts_free()
     ctx.parts = {}
     for k, v in pairs(out.parts) do ctx.parts[k] = v end
-    out.capped = walk(function(it, kind)
+    out.next = walk(function(it, kind)
         local key = tostring(it.id)
         looked[key] = true
         local ok, what, why, x, y, z = pcall(judge, it, kind, ctx)
@@ -316,7 +316,8 @@ local function pass(ctx, st, now)
             row.days = (now - at) // DAY
         end
         table.insert(out[what], row)
-    end) or nil
+    end)
+    out.capped = out.next and true or nil
     -- those this call had no room to look at keep their first sight while they are there
     for key, at in pairs(out.capped and st.seen or {}) do
         if not looked[key] and df.item.find(tonumber(key)) then seen[key] = at end
@@ -395,6 +396,8 @@ function report()
         table.insert(out.dumps, {id = d.id, outside = d.outside, reach = ok})
         if ok and d.outside then out.reach = out.reach + 1 end
     end
+    -- (nothing to do among these: the next look is at the ones after; else bodies_clear finds the same ones)
+    if p.next and out.unmark + out.mark + out.first + out.rot == 0 then FROM = p.next end
     if now > 0 and changed(p.seen, st.seen) then
         st.seen = p.seen
         U.site_put(KEY, st)
@@ -461,6 +464,7 @@ function clear(a)
     if not try then
         st.seen, st.rotted = p.seen, (tonumber(st.rotted) or 0) + res.rotted
         U.site_put(KEY, st)
+        FROM = p.next or 0
     end
     if res.unmarked + res.marked + res.first + (res.waiting or 0) + res.rotted == 0 and not try then
         res.ok, res.rejected, res.error = false, true, 'nothing marked, unmarked, pushed or crumbled now'

@@ -3,7 +3,7 @@
 The squads' months off come from three places (planner_gear_train's turns, planner_leisure's war rests, the training
 squad's own), each right by itself; the recreation burrow read a fourth. Here is the one list of the squads resting now
 (`off_squads`) and `settle`, run over the cycle's finished proposals:
-  * one routine a squad a cycle: the most pressing;
+  * one routine a squad a cycle: training before a rest, then the most pressing;
   * nobody is sent to rest under an order, sheltering, or while the alarm is on or an enemy can reach the dwarves;
   * not every squad rests: with two or more, one of three soldiers or more goes on training (but in a fort too small to
     train, or so peaceful that none does: `all_may`).
@@ -48,17 +48,17 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list, danger: bool, all_m
     asked = [p for p in proposals if _d(p.action).get("type") == "squad_routine"]
     if not asked:
         return
+
+    def rests(p):
+        return resting({"routine": p.action.get("routine")})
     best, drop = {}, {}
     for p in asked:
         sid = p.action.get("squad_id")
         old = best.get(sid)
-        if old is None or p.priority < old.priority:
+        if old is None or (rests(p), p.priority) < (rests(old), old.priority):
             best[sid] = p
         if old is not None:
             drop[id(p if best[sid] is old else old)] = "another order for the squad goes first"
-
-    def rests(p):
-        return resting({"routine": p.action.get("routine")})
     going = [p for p in best.values() if rests(p) and p.action.get("squad_id") in squads
              and not resting(squads[p.action["squad_id"]])]
     for p in list(going):
@@ -72,10 +72,12 @@ def settle(s: dict, cfg: dict, proposals: list, notes: list, danger: bool, all_m
         back = {sid for sid, p in best.items() if not rests(p)}
 
         def trains(q, off):
-            return q["id"] not in off and _count(q.get("members")) >= GUARD and (q["id"] in back or not resting(q))
+            away = q.get("ai_orders") or _count(q.get("orders")) or q.get("sheltering")
+            return q["id"] not in off and _count(q.get("members")) >= GUARD and (q["id"] in back or not resting(q) and not away)
         off = {p.action["squad_id"] for p in going}
-        if off and any(trains(q, set()) for q in squads.values()) and not any(trains(q, off) for q in squads.values()):
-            last = max(going, key=lambda p: (p.priority, _count(squads[p.action["squad_id"]].get("members"))))
+        big = [p for p in going if _count(squads[p.action["squad_id"]].get("members")) >= GUARD]
+        if big and not any(trains(q, off) for q in squads.values()):
+            last = max(big, key=lambda p: (p.priority, _count(squads[p.action["squad_id"]].get("members"))))
             drop[id(last)] = "the others rest: one squad goes on training"
     if drop:
         notes.append("off duty: " + "; ".join(f"{_d(squads.get(p.action.get('squad_id'))).get('name') or 'a squad'} not to "

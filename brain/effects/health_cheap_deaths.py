@@ -45,7 +45,7 @@ def _drank(before, now, action, result):
     seen = []
     for uid, what, was in asked:
         a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)
-        alive = _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0
+        alive = what == "thirst" and _num(_d(_d(now).get("thirst")).get("new_deaths")) == 0
         seen.append((True if alive else None) if b is None else None if a is None else b < a)
     return False if False in seen else None if None in seen else True
 
@@ -56,6 +56,8 @@ def _put_by(before, now, action, result):
         return None
     if action.get("release"):
         return not b["silk"] and not b.get("glass")
+    if _d(result).get("kept") == 0:
+        return None                 # (only what lay out of reach let go)
     return b["silk"] + (b.get("glass") or 0) > (a.get("silk") or 0) + (a.get("glass") or 0)
 
 

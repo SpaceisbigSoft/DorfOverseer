@@ -169,8 +169,9 @@ def _():
         x.x = 250
     r = env.report()
     assert (r.silk, r.far) == (0, 3)
-    assert env.keep(t({"silk": 3})).kept == 3 and all(x.flags.forbid for x in s)
-    assert env.keep(t({"release": True})).released == 6 and not any(x.flags.forbid for x in s)
+    r = env.keep(t({"silk": 3}))              # those shut off let go: none stays forbidden for good, none is hoarded
+    assert (r.kept, r.let_go) == (3, 3) and [bool(x.flags.forbid) for x in s] == [False] * 3 + [True] * 3
+    assert env.keep(t({"release": True})).released == 3 and not any(x.flags.forbid for x in s)
 
 
 @test("lua patient_water: whoever lies unconscious in traction is a patient too")
@@ -405,7 +406,11 @@ def _():
         assert bool(notes) == kw.get("said", True), notes
         return [(p.action.get("squad_id"), p.action.get("routine")) for p in ps]
     assert left(three(con, con), order(1, "Ready"), order(1, con, 2)) == [(1, con)]
-    assert left(three(con, con, con, q1={"orders": 1}, q2={"sheltering": True}), *[order(i, "Ready") for i in (1, 2, 3)]) == [(3, "Ready")]
+    assert left(three("Ready", con), order(1, "Ready", 3), order(1, con, 4), danger=True) == [(1, con)]
+    # a pair is no guard, nor is a squad out under an order: the one squad of five trains on
+    assert left(three("Ready", con, con, q3={"members": 2}), order(2, "Ready"), order(3, "Ready", 5)) == [(3, "Ready")]
+    assert left(three(con, con, q2={"orders": 1}), order(1, "Ready")) == []
+    assert left(three(con, con, con, con, q1={"orders": 1}, q2={"sheltering": True}), *[order(i, "Ready") for i in (1, 2, 3)]) == [(3, "Ready")]
     assert left(three(con, "Ready"), order(1, "Ready"), order(2, con), danger=True) == [(2, con)]
     assert left(three(con, "Ready"), order(1, "Ready")) == []
     assert left(three(con, "Ready"), order(1, "Ready"), order(2, con), said=False) == [(1, "Ready"), (2, con)]
@@ -467,6 +472,7 @@ def _():
     assert H._drank({}, rep([], new_deaths=1), act, res) is None and H._drank({}, rep([], new_deaths=0), act, res) is True
     fed = {"units": [{"id": 7, "fed": True, "hunger_before": 60000}]}
     assert H._drank({}, rep([{"id": 7, "thirst": 1, "hunger": 61000}]), act, fed) is False
+    assert H._drank({}, rep([], new_deaths=0), act, fed) is None           # (nobody died of thirst: of hunger?)
     m = SimpleNamespace(ext={"health": {"thirst": {"7": {"n": 0}, "8": {"n": 0}}}})
     FH.record(act, res, m, 0)
     assert [m.ext["health"]["thirst"][k]["n"] for k in "78"] == [1, 0]

@@ -240,6 +240,11 @@ def _():
     add(11, "MEAT", 5, dump=True, rotten=True)
     for _i in range(3):
         env.report()
+    # what the report found is what the action finds: the window moves on only once it is dealt with
+    w.now += 3 * 1200
+    due = env.report().rot
+    assert due == 4 and env.report().rot == 4
+    assert _c(dry_run=True).rotted == 4
     seen = set(w.site["ai-overseer/bodies"].seen.keys())
     assert seen == {str(i) for i in range(1, 12)}, seen
     env.mode(lua.table_from({"on": False}))
