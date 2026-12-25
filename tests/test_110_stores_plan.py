@@ -229,10 +229,9 @@ def _():
     s["stores_watch"]["herd"] = {"days": [15, 2]}
     S.herd_rule(s, ctx(m), ps, [])
     assert [p.action for p in ps] == [{"type": "stores_cull", "days": 14}], ps
-    S.record(ps[0].action, {"ok": False, "rejected": True}, m, S.abs_tick(s))
-    ps = []
+    s["stores_watch"]["herd"], ps = {"days": []}, []          # (only pets and breeders wait: never asked)
     S.herd_rule(s, ctx(m), ps, [])
-    assert ps == [], "refused: not asked again at every cooldown"
+    assert ps == []
 
 
 @test("9.3: porcelain from the kaolinite at hand with fuel to spare, a month apart")
@@ -275,6 +274,16 @@ def _():
     assert asked(6) == [] and len(asked(8)) == 1
     s["supplies"]["empty_bags"] = 9
     assert asked(8) == [] and len(asked(29)) == 1
+
+
+@test("9.4: a tidying that failed doesn't hold back the training ground")
+def _():
+    s, m = rep(), mem()
+    s["zoo_watch"] = {"grounds": 0, "stale": 0, "orders": 2, "beasts": 0, "asked": 0, "shown": 0}
+    Z.record({"type": "zoo_training", "zone": False, "tidy": True}, {"ok": False}, m, S.abs_tick(s))
+    ps = []
+    Z.rule(s, ctx(m), ps, [])
+    assert ps and ps[0].action["zone"] is True, ps
 
 
 @test("9.4: one caged beast on show, a third at most; quiet for a season after a refusal and while one is being tamed")
@@ -345,6 +354,9 @@ def _():
     s["farms"].update(season="summer", crops={k: {"seeds": n, "stock": 0, "brews": "plant", "underground": True, "seasons": ["summer"]}
                                               for k, n in (("A", 0), ("B", 60))})
     assert S.fields_plan(s, mem(), cfg(), 20, plots, 20)["summer"] == [["B", 20]]
+    plots[0]["lately"] = True
+    assert S.fields_plan(s, mem(), cfg(), 20, plots, 20)["summer"] == [["B", 20]], "harvested: its seeds are in the store's count"
+    assert not S.sown_fields([dict(plots[0], dead=True)], cfg())[0]["dead"]
     plots[0]["sown"] = True
     assert "A" in dict(S.fields_plan(s, mem(), cfg(), 20, plots, 20)["summer"])
     assert not S.conf(cfg(stores_on=False), "stores_fields_on") and S.conf(cfg(stores_on=False), "stores_spare") == 6

@@ -309,6 +309,32 @@ def _():
     assert a.plant_id[1] == 0, a.plant_id[1]
 
 
+@test("fields: every plot sown with another crop is no refusal: the coming seasons are set")
+def _():
+    lua, w = world()
+    a = w.plot(1, 1, 10, 0, True)
+    r = act(lua, w, "stores", "stores_fields", "{plan = {summer = {{'PIGTAIL', 10}}, autumn = {{'PIGTAIL', 10}}}}")
+    assert r.ok and a.plant_id[1] == 0, dict(r)
+
+
+@test("fields: a big plot that holds a wanted kitchen crop goes to the brew a thirsty fort is short of")
+def _():
+    lua, w = world()
+    big, small = w.plot(1, 1, 25, 1, False), w.plot(2, 1, 9, -1, False)
+    w.site.fc = lua.eval("{set = {['1'] = {1, 1, 1, 1}}}")
+    act(lua, w, "stores", "stores_fields", "{first = {'PLUMP'}, plan = {summer = {{'PLUMP', 25}, {'PIGTAIL', 4}}}}")
+    assert (big.plant_id[1], small.plant_id[1]) == (0, 1)
+
+
+@test("fields: what is short under the sky leaves no spare plot below in crop")
+def _():
+    lua, w = world()
+    low, spare = w.plot(1, 1, 10, 1, False), w.plot(2, 1, 10, 0, False)
+    w.site.fc = lua.eval("{set = {['1'] = {1, 1, 1, 1}, ['2'] = {0, 0, 0, 0}}}")
+    act(lua, w, "stores", "stores_fields", "{under = {'PLUMP', 'PIGTAIL'}, plan = {summer = {{'PIGTAIL', 10}, {'BERRY', 10}}}}")
+    assert (low.plant_id[1], spare.plant_id[1]) == (1, -1)
+
+
 @test("fields: a plan nothing can grow is refused and changes nothing; one half met leaves what grows, but not a crop at rest")
 def _():
     for rest, want in (("{}", 2), ("{'BERRY'}", -1)):
@@ -318,8 +344,23 @@ def _():
         r = act(lua, w, "stores", "stores_fields", "{plan = {summer = {{'PIGTAIL', 20}}}}")
         assert r.ok is False and sky.plant_id[1] == 2, dict(r)
         low.centerx = 1
-        r = act(lua, w, "stores", "stores_fields", "{rest = %s, plan = {summer = {{'PIGTAIL', 20}}}}" % rest)
+        r = act(lua, w, "stores", "stores_fields", "{under = {'PLUMP'}, rest = %s, plan = {summer = {{'PIGTAIL', 20}}}}" % rest)
         assert r.ok and low.plant_id[1] == 1 and sky.plant_id[1] == want and r.unmet == 10, (dict(r), sky.plant_id[1])
+
+
+@test("dress: a man gone from his squad leaves no exception to the next in his place")
+def _():
+    lua, w = world()
+    w.soldier(0, False)
+    rep = w.mods["stores"].FEATURE.sections.stores_watch
+    rep()
+    w.tick += 6 * 1200
+    act(lua, w, "stores", "stores_dress")
+    assert w.mods["stores"].over_clothes(7, 0)
+    w.units[10].dead = True
+    w.tick += 1200
+    rep()
+    assert not w.mods["stores"].over_clothes(7, 0)
 
 
 @test("dress: a new uniform that replaces clothes again is seen as due and put right")

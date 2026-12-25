@@ -56,5 +56,5 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
         return
     if t == "zoo_training" and action.get("tidy") and not _n(r.get("cleared")):
         memory.ext["zoo"]["tidy"] = now
-    if r.get("ok") is False or t == "zoo_training" and action.get("zone") and r.get("ok") is True and not r.get("zone"):
+    if r.get("ok") is False and t == "zoo_show" or t == "zoo_training" and action.get("zone") and not r.get("zone"):
         memory.ext["zoo"][t[4:]] = now

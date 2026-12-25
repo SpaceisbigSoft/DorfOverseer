@@ -765,7 +765,7 @@ def _booze_variety_rule(s: dict, memory, cfg: dict, proposals: list, notes: list
     swap = _bz.crop_swap(s, cfg) if _bz.on(cfg) else ()
     if swap != ():
         planted, spare = ([swap[0]], [swap[1]]) if swap else ([], [])
-    if crops_owned(s, memory) and len(planted) <= 1 and spare:
+    if crops_owned(s, memory, cfg) and len(planted) <= 1 and spare:
         proposals.append(Proposal("booze_variety", {"type": "set_farm_crops", "variety": True,
                                                     "drink": drink_known_short_s(s, cfg)},
                                   f"{n} citizens are upset at drinking the same booze and the farms grow "

@@ -99,7 +99,7 @@ def sown_fields(plots: list, cfg: dict | None = None) -> list:
         from planner_core import PLANNER_CONFIG as cfg
     if not conf(cfg, "stores_sown_on"):
         return plots
-    return [dict(p, dead=None, sown=True) if p.get("dead") and p.get("sown") is True else p for p in plots]
+    return [dict(p, dead=None) if p.get("dead") and True in (p.get("sown"), p.get("lately")) else p for p in plots]
 
 
 # --- 3.7: the season's fields ---------------------------------------------------------------
@@ -233,6 +233,7 @@ def fields_rule(s: dict, memory, cfg: dict, citizens: int, plots: list, proposal
     here = plan[str(_d(s.get("farms")).get("season"))]
     proposals.append(Proposal(
         "stores_fields", {"type": "stores_fields", "plan": plan, "sig": sig, "rest": rest,
+                          "under": sorted(k for k, c in _crops(s).items() if c.get("underground")),
                           "first": sorted(k for k, c in _crops(s).items() if c.get("brews")) if thirsty(s, cfg) else []},
         f"the season's fields for a target of {target} tiles: "
         + (", ".join(f"{names.get(k, k)} {n}" for k, n in here) or "none")
@@ -404,7 +405,6 @@ def herd_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     so, wait = _d(s.get("society")), int(conf(ctx.cfg, "stores_herd_days"))
     due = [d for d in _l(_d(_d(s.get("stores_watch")).get("herd")).get("days")) if _n(d) >= wait]
     if (not conf(ctx.cfg, "stores_herd_on") or not due or not _n(so.get("grazers_unpastured")) or _keeps_all(ctx.memory)
-            or _within(_read(ctx.memory).get("cull_failed"), abs_tick(s), wait)
             or not player_rules(s).get("pasture_animals") or s.get("civ_alert") is True
             or not _has_shop(_d(s.get("buildings")), "Butchers")):
         return
@@ -434,7 +434,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
     t, r = action.get("type"), _d(reply)
-    if action.get("dry_run") or t not in ("stores_fields", "stores_bin_pile", "stores_cull"):
+    if action.get("dry_run") or t not in ("stores_fields", "stores_bin_pile"):
         return
     b = book(memory)
     if t == "stores_fields":
@@ -444,4 +444,4 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
         elif r.get("ok") is False:
             b["fields_failed"] = now
     elif r.get("ok") is False:
-        b["bins_failed" if t == "stores_bin_pile" else "cull_failed"] = now
+        b["bins_failed"] = now

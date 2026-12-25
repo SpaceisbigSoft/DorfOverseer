@@ -88,6 +88,7 @@ function fields(a)
     if type(data.set) ~= 'table' then data.set = {} end
     local cur_n = (tonumber(df.global.cur_year) or 0) * 4 + now_s
     local places, raws, first, rest, sets = {}, {}, set_of(a.first), set_of(a.rest), {}
+    local below = set_of(a.under)                 -- the crops of the caverns' kind
     local function raw(i)
         if i == nil or i < 0 then return nil end
         if raws[i] == nil then raws[i] = df.plant_raw.find(i) or false end
@@ -122,33 +123,45 @@ function fields(a)
         end
         -- those that hold a wanted crop already keep it
         local open = {}
+        local function grows(p, idx)
+            local r = raw(idx)
+            return r ~= nil and B.crop_in_season(r, s) and B.crop_grows_on(r, places[p.n])
+        end
+        local function owed_first(p)              -- a crop that comes first is short and grows here
+            for _, r in ipairs(rows) do if r.first and r.left > 0 and grows(p, r.idx) then return true end end
+            return false
+        end
         table.sort(free, function(x, y) if x.tiles ~= y.tiles then return x.tiles > y.tiles end return x.n < y.n end)
         local got, all = {}, {}
         for _, p in ipairs(free) do
             all[#all + 1] = p
-            if p.cur >= 0 and want[p.cur] and want[p.cur].left > 0 then
+            if p.cur >= 0 and want[p.cur] and want[p.cur].left > 0 and (want[p.cur].first or not owed_first(p)) then
                 got[p.n] = p.cur
                 count(p.cur, p.tiles)
             else
                 table.insert(open, p)
             end
         end
-        local dealt = deal(rows, open, function(p, idx)
-            local r = raw(idx)
-            return r ~= nil and B.crop_in_season(r, s) and B.crop_grows_on(r, places[p.n])
-        end)
-        local unmet = 0
-        for _, r in ipairs(rows) do unmet = unmet + math.max(0, r.left) end
+        local dealt = deal(rows, open, grows)
+        local unmet, any = {[true] = 0, [false] = 0}, false
+        for _, r in ipairs(rows) do
+            local u = below[r.id] == true
+            unmet[u] = unmet[u] + math.max(0, r.left)
+            if k == 0 and not any then
+                for i in ipairs(plots) do any = any or grows({n = i}, r.idx) end
+            end
+        end
         if k == 0 then
-            out.unmet = unmet
-            if asked > 0 and unmet == asked then
-                return {ok = false, unmet = unmet, error = 'no plot can take any crop of the plan this season'}
+            out.unmet = unmet[true] + unmet[false]
+            if asked > 0 and not any then
+                return {ok = false, unmet = out.unmet, error = 'no plot can take any crop of the plan this season'}
             end
         end
         for _, p in ipairs(all) do
             local idx = got[p.n] or dealt[p.n] or -1
-            if idx < 0 and p.cur >= 0 and unmet > 0 and not rest[raw(p.cur).id] then
-                idx, unmet = p.cur, unmet - p.tiles
+            local u = places[p.n].under == true
+            if idx < 0 and p.cur >= 0 and unmet[u] > 0 and not rest[raw(p.cur).id] then
+                idx, unmet[u] = p.cur, unmet[u] - p.tiles
             end
             if p.b.plant_id[s] ~= idx then
                 out.changed = out.changed + 1
@@ -262,8 +275,10 @@ function dress(a, count_only)
             end
         end
     end)
+    local left = false
+    for key in pairs(over) do if not live[key] then over[key] = nil; left = true end end      -- the man left the squad
+    if left and a.dry_run ~= true then U.site_put(DRESS_KEY, over) end                        -- (at a report too)
     if not dry then
-        for key in pairs(over) do if not live[key] then over[key] = nil end end      -- the man left the squad
         U.site_put(DRESS_KEY, over)
         if out.due + out.back > 0 then gear_update()
         else out.ok, out.rejected, out.error = false, true, 'no soldier\'s clothes to change' end
