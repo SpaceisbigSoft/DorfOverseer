@@ -17,7 +17,17 @@
 -- step(a, dry)          {unit_id, step}: walk (posts off, told to go again), edge (set down on the nearest tile of
 --                       the map's edge he can walk to, as ai-recovery does with a stuck merchant), take_back (a
 --                       citizen again, DFHack's makeown: only such a one can be given a cell)
--- Only a vampire this file sent is ever touched. Nobody is killed here.
+-- (0.112) Game 3, 25 Dec 2026, twice: sent, told again, set down at the edge: he was in the tavern again each time, his
+-- posts long off him. DF has no word of why; `flags2.visitor`, which emigration sets, makes a tavern's guest of him, so
+-- walk and edge now take it off (a stranger with `forest` alone "just tries to leave": df-structures). `was` says
+-- what he carried. Taken back and locked in a jail cell he stood in it to the end, and DF walked out of it all the
+-- while (92 of 92 citizens in one walk group, no unlock of ours): a locked door is no wall. So he goes behind rock:
+-- wall_in(u)            into a spare walled cell of the werebeasts' (ai-feat-weres: two tiles of rock, a built wall, DF's
+--                       walk map parted), never one the cursed may need: its key, or nil and why
+-- walled(u)             a vampire whose cell is such a vault: he stays (asked by the weres' watcher and vault_rescue)
+-- in_wall(u)            he stands in it now, and it is shut; wall_out(u): let out
+-- apart(u)              does DF's walk map part his tile from the fort? true, false, nil: not read
+-- Only a vampire this file sent is ever sent on or taken back. Nobody is killed here.
 --@ module = true
 
 local U = reqscript('ai-util')
@@ -120,7 +130,7 @@ end
 
 local function told_to_go(u)
     pcall(function() u.flags1.forest = true end)
-    pcall(function() u.flags2.visitor = true end)
+    pcall(function() u.flags2.visitor = false end)
     pcall(function() u.animal.leave_countdown = 2 end)
 end
 
@@ -142,6 +152,9 @@ function step(a, dry)
     if dfhack.units.isCitizen(u, true) or not dfhack.units.isBloodsucker(u) then return reject('no vampire sent away is here by that id') end
     if u.flags1.caged or u.flags1.chained then return reject('he is held') end
     local out = {ok = true, unit_id = id, step = a.step, dry_run = dry or nil}
+    out.was = {x = u.pos.x, y = u.pos.y, z = u.pos.z, forest = try(function() return u.flags1.forest end),
+               visitor = try(function() return u.flags2.visitor end), countdown = try(function() return u.animal.leave_countdown end),
+               goal = try(function() return df.unit_path_goal[u.path.goal] end)}
     if a.step == 'edge' then
         local spot = edge_of(u)
         if not spot then
@@ -169,4 +182,72 @@ function step(a, dry)
     r.step, r.step_tick = a.step, now()
     save(d)
     return out
+end
+
+-- --- behind rock (0.112) ------------------------------------------------------------------
+
+local function V() return reqscript('ai-feat-weres') end
+
+function walled(u)
+    if dfhack.units.isBloodsucker(u) ~= true then return false end
+    local c = reqscript('ai-killers').state().cells[tostring(u.id)]
+    return type(c) == 'table' and c.kind == 'vault'
+end
+
+function in_wall(u) return V().holds(u.id, u) == true end
+
+-- a ready one nobody stands in or is on record for; one is left over for each cursed citizen, and one more
+function wall_in(u)
+    local W = V()
+    if W.GAME.halted() or not W.GAME.allowed() then return nil, 'halted, or the walled cells are off' end
+    local why = W.not_now(u)
+    if why then return nil, why end
+    local d, used, free, cursed = W.load_state(), {}, {}, 0
+    for uid, r in pairs(d.inside) do
+        if uid == tostring(u.id) and W.holds(uid, u) then return r.key end
+        used[r.key] = true
+    end
+    for key, v in pairs(d.vaults) do
+        if v.phase == 'ready' and not used[key] and W.key_shut(key) and not W.GAME.occupied(v) then
+            table.insert(free, {key = key, far = gap(u.pos, v)})
+        end
+    end
+    for _, c in ipairs(W.GAME.citizens()) do
+        if W.cursed(c) and not d.inside[tostring(c.id)] then cursed = cursed + 1 end
+    end
+    if #free <= (cursed > 0 and cursed + 1 or 0) then return nil, ('no walled cell to spare (%d free, %d cursed)'):format(#free, cursed) end
+    table.sort(free, function(a, b) return a.far < b.far or a.far == b.far and a.key < b.key end)
+    local ok, err = W.enter(d, tostring(u.id), u, free[1].key, {}, W.GAME.tick(), true)
+    if ok and not in_wall(u) then return nil, 'moved, but not shut in' end
+    if ok then return free[1].key end
+    return nil, err
+end
+
+function wall_out(u)
+    local W = V()
+    local d, uid = W.load_state(), tostring(u.id)
+    if not d.inside[uid] then return true end
+    local ok = W.let_out(d, uid, 'no longer kept', W.GAME.tick())
+    W.save_state(d)
+    return ok
+end
+
+local function group(p)
+    local g = try(dfhack.maps.getWalkableGroup, xyz2pos(p.x, p.y, p.z))
+    return g ~= 0 and g or nil
+end
+
+function apart(u)
+    local own = group(u.pos)
+    if not own then return nil end
+    local n, most, main = {}, 0, nil
+    for _, c in ipairs(dfhack.units.getCitizens(true)) do
+        local g = c.id ~= u.id and group(c.pos)
+        if g then
+            n[g] = (n[g] or 0) + 1
+            if n[g] > most then most, main = n[g], g end
+        end
+    end
+    if not main then return nil end
+    return own ~= main
 end

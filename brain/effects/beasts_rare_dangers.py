@@ -21,7 +21,7 @@ def _celled(before, now, action, result):
     ids = action.get("units")
     if rows is None or cells is None or not isinstance(ids, list):
         return None
-    shut = {c.get("unit_id") for c in cells if c.get("locked")}
+    shut = {c.get("unit_id") for c in cells if c.get("locked") and c.get("shut") is not False}
     return all(i in shut for i in ids if any(x.get("id") == i for x in rows))
 
 
@@ -46,7 +46,7 @@ def vampires_loose(r):
     rows, cells = _rows(r), _rows(r, "cells")
     if rows is None or cells is None:
         return None
-    shut = {c.get("unit_id") for c in cells if c.get("locked")}
+    shut = {c.get("unit_id") for c in cells if c.get("locked") and c.get("shut") is not False}
     here = {x.get("id") for x in rows if x.get("kind") == "vampire"} | {x.get("id") for x in _rows(r, "leaving") or []}      # (0.111)
     return len(here - shut)
 

@@ -81,7 +81,7 @@ end
 GAME = GAME or {}
 GAME.tick = function() return df.global.cur_year * YEAR + df.global.cur_year_tick end
 GAME.mad = function() return W().mad_own() end
-GAME.still_mad = function(u) return u.mood == df.mood_type.Berserk end
+GAME.still_mad = function(u) return u.mood == df.mood_type.Berserk or reqscript('ai-lurkers').walled(u) end   -- (0.112) a vampire stays too
 -- (0.110) the melancholy, raving and catatonic; the berserk are mad_look's
 GAME.insane = function()
     local out = {}
@@ -873,6 +873,7 @@ function lock_watch(t)
     end
     S.counts.relocked = S.counts.relocked + relocked
     S.locks = seen
+    pcall(function() reqscript('ai-killers').doors_look(t) end)          -- (0.112) the killers' cells too
 end
 
 -- --- who a werebeast hit ----------------------------------------------------------------------

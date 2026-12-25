@@ -338,6 +338,7 @@ function state()
     local d = U.site_get(SITE_KEY, {})
     d.seen = type(d.seen) == 'table' and d.seen or {}
     d.cells = type(d.cells) == 'table' and d.cells or {}
+    d.tried = type(d.tried) == 'table' and d.tried or {}
     RARE = d.rare_off ~= true
     return d
 end
@@ -476,7 +477,7 @@ end
 -- holds drink (meals), only at THIRST_LAST (HUNGER_LAST): out_levels, in
 -- the larder's part below. Each let-out counted (let_outs, in the save).
 local function let_out(uid, c, u, t, dry, memo)
-    if not c.locked or not u then return false end
+    if not c.locked or not u or c.kind == 'vault' then return false end
     local th, hu = need(u)
     if mood_name(u) == 'Berserk' then
         -- (0.107.1) never let out: a berserk dwarf eats and drinks nothing outside either.
@@ -503,6 +504,7 @@ end
 
 local function free(uid, c, u, dry)
     if dry then return end
+    if c.kind == 'vault' then if u then pcall(function() reqscript('ai-lurkers').wall_out(u) end) end return end      -- (0.112)
     set_doors(c, false)
     pcall(function()
         local b = burrow_named(CELL_PREFIX .. uid, false)

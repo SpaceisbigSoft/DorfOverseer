@@ -389,7 +389,12 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
     # until the cell action would end it (stocking_ends: stocked, its time up, the
     # killer not calm): a note, not "lock them in a cell" every cycle (3 h, D)
     stocking = {i for i in cell_ids if _stocking_wait(held.get(i))}
-    pending = [i for i in cell_ids if not held.get(i, {}).get("locked") and i not in stocking]
+    # (0.112) a vampire's cell that reads locked and is not shut (DF's walk map, or he is not in it) is no cell
+    open_ = {i for i in cell_ids if lurk.on(cfg, "vampire") and _d(held.get(i)).get("foodless") and _d(held.get(i)).get("shut") is False}
+    for i in sorted(open_):
+        notes.append(f"the vampire's cell ({_d(held.get(i)).get('kind') or 'a room'}) is not shut: {_d(held.get(i)).get('why') or 'not known why'}: "
+                     "another try, or another room")
+    pending = [i for i in cell_ids if (not held.get(i, {}).get("locked") or i in open_) and i not in stocking]
     # (0.105.97) a held cell whose pile waits for drink (none made yet, or
     # none in it) keeps the cell action running: it makes the pile and opens
     # the doors for the haulers while it runs low
@@ -411,7 +416,8 @@ def _killer_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) 
                 and isinstance(rows.get(i, {}).get("squad_id"), int)]
     if not cell_ids and not stale:
         return
-    if pending and rooms == 0 and not any(i in held for i in pending):
+    walled = lurk.on(cfg, "vampire") and any(_d(rows.get(i)).get("kind") == "vampire" for i in pending)      # (0.112) behind rock, no room
+    if pending and rooms == 0 and not walled and not any(i in held for i in pending):
         notes.append(f"{len(pending)} to lock away and no jail zone or free bedroom for a cell: the AI's rooms "
                      "come first (a jail zone is made by the justice rules)")
         if not stale:
