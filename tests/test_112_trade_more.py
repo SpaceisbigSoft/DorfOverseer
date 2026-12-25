@@ -61,6 +61,7 @@ def _():
         cfg, memory = CFG, Memory()
     s, out = fort(), []
     s["buildings"].setdefault("workshops", {})["Craftsdwarfs"] = 1
+    s["industry"]["ore_stock_by"] = {}
     was, W.stone_short = W.stone_short, lambda *a, **k: False
     try:
         W.export_rule(s, Ctx, out, [])
@@ -78,7 +79,43 @@ def _():
         W.stone_short = was
     s["trade"]["bans"] = [{"item": "GOBLET", "days_left": 60}]
     s["mandates"] = [{"kind": "Export", "item": "GOBLET", "days_left": 60, "remaining": 1, "total": 1}]
-    assert M.short_of(s, CFG)[0] == "stone_figurine", "no mugs while the mayor bans goblets"
+    import planner_core as C
+    keep, C.stone_short = C.stone_short, lambda *a, **k: False
+    try:
+        s["military"]["gear"]["all_bars"] = {}
+        assert M.ware(s, CFG, 10, 100)[0]["recipe"] == "stone_figurine", "no mugs while the mayor bans goblets"
+        s["military"]["gear"].update(all_bars={"PLATINUM": 16}, forges=1)
+        s["supplies"]["fuel"] = 50
+        assert M.ware(s, CFG, 10, 100)[0] == {"recipe": "metal_crafts", "amount": 6, "material": "INORGANIC:PLATINUM"}
+        C.stone_short = lambda *a, **k: True
+        s["military"]["gear"]["all_bars"] = {}
+        s["needs"]["bones"], s["stocks"]["wood"] = 5, 334
+        assert M.ware(s, CFG, 10, 100)[0] == {"recipe": "wood_crafts", "amount": 10}
+        s["stocks"]["wood"] = 111
+        assert M.ware(s, CFG, 10, 100) is None
+    finally:
+        C.stone_short = keep
+
+
+@test("native platinum by the smelter for six years: four stones smelted for the caravans, not twice, nor with fuel low")
+def _():
+    s = fort()
+    s["buildings"]["furnaces"] = {"Smelter": 2}
+    s["military"]["gear"].update(all_bars={"SILVER": 4}, forges=2)
+    s["industry"]["ore_stock_by"] = {"MAGNETITE": {"n": 24, "metals": ["IRON"]}, "NATIVE_PLATINUM": {"n": 9, "metals": ["PLATINUM"]}}
+    s["supplies"]["fuel"] = 57
+
+    class Ctx:
+        cfg, memory = CFG, Memory()
+    out = []
+    W.export_rule(s, Ctx, out, [])
+    p, = [p for p in out if p.rule == "export_ore"]
+    assert p.action["material"] == "INORGANIC:NATIVE_PLATINUM" and p.action["amount"] == 4, p.action
+    for change in ({"supplies": {"fuel": 12}}, {"military": {"gear": {"all_bars": {"PLATINUM": 20}, "forges": 2}}},
+                   {"orders": [{"recipe": "smelt_ore", "material": "INORGANIC:NATIVE_PLATINUM", "by_ai": True, "amount_left": 3, "amount": 3}]}, {"trade": dict(s["trade"], goods_value=5000)}):
+        out = []
+        W.export_rule(dict(s, **change), Ctx, out, [])
+        assert not any(p.rule == "export_ore" for p in out), change
 
 
 @test("a visit from its coming to its going: one line, with the deal, or with why there was none")

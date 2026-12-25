@@ -83,7 +83,7 @@ local function depot()
     end
     -- (0.112) still on their way: the one they walk to (the goods went to the depot outside while the
     -- merchants came down the road to the one inside)
-    local to = bound_for(df.global.world.buildings.other.TRADE_DEPOT)
+    local to = bound_for and bound_for(df.global.world.buildings.other.TRADE_DEPOT)
     if to then return to end
     -- nobody at either: the one a caravan just left, its trader still called or the fort's goods in it
     -- (else nobody ends the call or takes the goods out until the other depot is gone)

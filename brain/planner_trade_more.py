@@ -62,7 +62,7 @@ def wear_wants(s: dict, cfg: dict, citizens: int) -> list:
 # --- goods to sell ------------------------------------------------------------------------
 
 def short_of(s: dict, cfg: dict):
-    """(recipe, worth in store, worth wanted) when the fort has too little to sell; None otherwise."""
+    """(worth in store, worth wanted) when the fort has too little to sell; None otherwise."""
     if not _opt(cfg, "trademore_on"):
         return None
     tr = _d(s.get("trade"))
@@ -70,15 +70,55 @@ def short_of(s: dict, cfg: dict):
     if not tr.get("depot") or not isinstance(have, (int, float)) or isinstance(have, bool) or people < 10:
         return None
     want = min(_n(_opt(cfg, "trademore_stock")), people * _n(_opt(cfg, "trademore_stock_a_dwarf")))
-    if have >= want:
-        return None
+    return None if have >= want else (int(have), want)
+
+
+def ware(s: dict, cfg: dict, n: int, citizens: int):
+    """({recipe, amount, material}, of what) for goods to sell: gold and silver to spare first (a craft is worth its
+    material), then rock (the fort of 258 had 351 stones, all but a few of them ores and clays the masons leave alone),
+    then bone and wood; None when nothing is to spare."""
     from planner_bans import banned_items
-    banned = banned_items(s)
-    # mugs: three to a stone, and no dwarf keeps them for a trinket; else what the nobles let out
-    for item, recipe in (("GOBLET", "stone_mugs"), ("FIGURINE", "stone_figurine"), ("SCEPTER", "stone_scepter"), ("CROWN", "stone_crown")):
-        if item not in banned:
-            return recipe, int(have), want
+    from planner_core import stone_short
+    from planner_trade import precious_metal
+    metal = precious_metal(s, cfg)
+    if metal:
+        over = _n(_d(_d(_d(s.get("military")).get("gear")).get("all_bars")).get(metal)) - _n(_d(cfg).get("precious_crafts_bars"))
+        return {"recipe": "metal_crafts", "amount": max(3, min(n, over)), "material": f"INORGANIC:{metal}"}, metal.lower().replace("_", " ")
+    if not stone_short(s, n + 20):
+        banned = banned_items(s)
+        # mugs: three to a stone, and no dwarf keeps them for a trinket; else what the nobles let out
+        for item, recipe in (("GOBLET", "stone_mugs"), ("FIGURINE", "stone_figurine"), ("SCEPTER", "stone_scepter"), ("CROWN", "stone_crown")):
+            if item not in banned:
+                return {"recipe": recipe, "amount": n}, "rock"
+        return None
+    if _n(_d(s.get("needs")).get("bones")) >= n + _n(_d(cfg).get("bone_crafts_min")):
+        return {"recipe": "bone_crafts", "amount": n}, "bone"
+    if _n(_d(s.get("stocks")).get("wood")) - citizens * float(_d(cfg).get("wood_per_dwarf") or 1) >= n + 5:
+        return {"recipe": "wood_crafts", "amount": n}, "wood"
     return None
+
+
+PRECIOUS_ORES = ("NATIVE_PLATINUM", "NATIVE_GOLD", "NATIVE_SILVER", "HORN_SILVER")      # four bars a stone, worth 40, 30, 10 and 10 times plain rock
+
+
+def precious_ore(s: dict, cfg: dict):
+    """(ore, stones) to smelt for goods to sell, or None. Four forts in six years never smelted one: their only
+    smelting rule stops at the metals of war, and four to nine stones of native platinum lay by (36 bars, some 14,000 as
+    plain crafts; a caravan's shopping is 3,000). A few at a time, after the iron
+    has had its order, with fuel to spare."""
+    from planner_core import player_rules
+    from planner_trade import precious_metal
+    furnaces = _d(_d(s.get("buildings")).get("furnaces"))
+    magma, fuel = bool(furnaces.get("MagmaSmelter")), _n(_d(s.get("supplies")).get("fuel"))
+    if (not (furnaces.get("Smelter") or magma) or not _d(_d(s.get("military")).get("gear")).get("forges")
+            or not player_rules(s).get("import_smelting") or precious_metal(s, cfg)
+            or any(_d(o).get("recipe") == "smelt_ore" and str(_d(o).get("material")).split(":")[-1] in PRECIOUS_ORES for o in _l(s.get("orders")))):
+        return None
+    stock = _d(_d(s.get("industry")).get("ore_stock_by"))
+    ore = next((o for o in PRECIOUS_ORES if _n(_d(stock.get(o)).get("n")) > 0), None)
+    n = min(4, _n(_d(stock.get(ore)).get("n")) if ore else 0)
+    # (the crafts want fuel too, and the smelter of iron keeps its own)
+    return (ore, n) if n and (magma or fuel >= _n(_d(cfg).get("fuel_min")) + n + 10) else None
 
 
 # --- each visit written down ----------------------------------------------------------------

@@ -6,6 +6,8 @@ import planner_trade_more as more
 FEATURE = {
     "name": "trademore",
     "config": dict(more.CONFIG),
+    "classes": {"export_ore": "expansion"},
+    "themes": {"export_ore": "goods for the caravans"},
     "note_cycle": more.note,
     "record": more.record,
     "journal": more.journal,
