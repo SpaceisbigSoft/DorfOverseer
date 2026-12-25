@@ -298,6 +298,10 @@ def order_feasible(recipe, s: dict, action: dict | None = None, cfg: dict = PLAN
     if n["input"]:
         key, per = n["input"]
         have = _gross(key, s)
+        if have:                    # (0.110) less what the dwarves turned down
+            from planner_stock_word import left_of
+            live = left_of(key, s) if _d(_d(s.get("stock_word")).get("dead")).get(key) else None
+            have = have if live is None else live
         if have is not None:
             from planner_years import anvil_first
             from planner_gear_now import bars_yield
@@ -430,7 +434,7 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
     if a.get("type") != "work_order":
         return None
     from planner_stock_word import order_held          # (0.110) a heap the dwarves turned down; the reserves' orders too
-    held_ = order_held(p, s, cfg)
+    held_ = order_held(p, s, cfg, [q.action for q in allowed if q.action.get("type") == "work_order"])
     if held_:
         return held_
     a = p.action
@@ -469,6 +473,10 @@ def order_gate(p, s: dict, memory, cfg: dict, now: int, allowed=()) -> str | Non
         if held and isinstance(a.get("amount"), int) and a["amount"] > link:
             p.action = dict(a, amount=link)
         rec = None
+    if rec:
+        from planner_stock_word import heap_frees
+        if heap_frees(memory, a, rec.get("tick"), s, cfg):
+            rec = None      # (0.110) its heap was written off for it: that was the hold
     if rec and isinstance(rec.get("tick"), int) and _supply_kept(s, recipe, cfg):
         rec = None          # (r1g8) drink and meals short or under the alarm: no stuck hold
     if rec and isinstance(rec.get("tick"), int):
@@ -509,6 +517,10 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
     if r.get("ok") is not True or memory is None or r.get("dry_run"):
         return
     book = _book(memory)
+    if a.get("type") == "work_order":
+        from planner_stock_word import note_own
+        note_own(p, r, s, memory, cfg)
+        return
     if a.get("type") == "approve_orders":
         book["approved"] = now
         book["approved_ids"] = [str(o.get("id")) for o in _l(s.get("orders"))
@@ -544,7 +556,7 @@ def note_order_loop(p, r: dict, s: dict, memory, now: int, cfg: dict = PLANNER_C
             book["misses"].pop(k, None)
 
 
-def drink_fruit_rule(s: dict, memory, proposals: list) -> None:
+def drink_fruit_rule(s: dict, memory, proposals: list, cfg: dict = PLANNER_CONFIG) -> None:
     """(0.99.5) An AI fruit brew with no fermentable fruit only ties up the
     stills (each job is made, then cancelled): cancel it. (fix148 O4) The
     bridge counts only fruit no job holds (brewable_growths), so the brew's
@@ -566,7 +578,8 @@ def drink_fruit_rule(s: dict, memory, proposals: list) -> None:
                 and not int(_int(_d(o.get("jobs")).get("n")) or 0) > 0):
             growths = _d(s.get("stocks")).get("plant_growths", 0)
             # (0.110) one that brewed what fruit there was is done, not stuck: its recipe is not held for it
-            some = (_int(o.get("amount_total")) or 0) > (_int(o.get("amount_left")) or 0)
+            some = _d(cfg).get("orders_end_on", True) is not False \
+                and (_int(o.get("amount_total")) or 0) > (_int(o.get("amount_left")) or 0)
             proposals.append(Proposal("drink_fruit", {"type": "cancel_work_order", "order_id": o["id"],
                                                       **({} if some else {"stuck": "brew_drink_from_fruit"})},
                                       f"no fruit a still can brew ({growths} growths, none fermentable): "

@@ -24,12 +24,13 @@ OFF = {**PLANNER_CONFIG, "orders_end_on": False}
 SARD = "INORGANIC:SARDONYX"
 
 
-def fort(day=100, orders=(), cut=None, **more):
+def fort(day=100, orders=(), cut=None, cut_all=None, **more):
     s = {"date": {"year": 251, "tick": day * DAY}, "bridge_version": "0.110.0", "supplies": {"fuel": 9}, "stocks": {"wood": 90},
          "buildings": {"workshops": {"Jewelers": 1, "Kitchen": 1, "Carpenters": 1}}, "dwarves": {"total": 80}, "tools": {"autogems": None},
          "trade": {"goods": 100}, "orders": [dict(by_ai=True, active=True, validated=True, **o) for o in orders]}
     if cut is not None:
-        s["stock_word"] = {"cut": {SARD: {"n": cut, "reach": cut}, "INORGANIC:ONYX": {"n": 4, "reach": 4}}}
+        s["stock_word"] = {"cut": {SARD: {"n": cut, "reach": cut}, "INORGANIC:ONYX": {"n": 4, "reach": 4}},
+                           "cut_all": {SARD: cut, "INORGANIC:ONYX": 4} if cut_all is None else cut_all}
     s.update(more)
     return s
 
@@ -161,9 +162,22 @@ def _():
     assert [p.action for p in out] == [{"type": "kitchen_skill", "min_level": 0}], out
     record([(out[0], {"ok": True, "min_level": 0})], s, m)
 
-    def raised(day):
-        return rules(fort(day), m, out=[Proposal("good_cooks", {"type": "kitchen_skill", "min_level": 7}, "", 4)])[0]
-    assert not raised(110) and raised(162)
+    def raised(day, low=0):
+        s = fort(day, [o], supplies={"cooks": {"kitchen_min": low, "best": 9}})
+        note_cycle(s, m)
+        return [p.action["min_level"] for p in rules(s, m, out=[Proposal("good_cooks", {"type": "kitchen_skill", "min_level": 7}, "", 4)])[0]]
+    assert raised(106) == [] and raised(110) == [] and raised(163) == [7]
+    # "ok" and the kitchen still shut (the merged review): asked again after a day, then two; a rest cut short likewise
+    m = Memory()
+    for day, want in ((100, []), (105, [0]), (105.5, []), (106, [0]), (107, []), (108, [0])):
+        s = fort(day, [o], supplies=sup)
+        s["date"]["tick"] = int(day * DAY)
+        note_cycle(s, m)
+        out = rules(s, m)[0]
+        assert [p.action["min_level"] for p in out] == want, (day, out, m.ext["order_life"])
+        record([(p, {"ok": True}) for p in out], s, m)
+    assert raised(109) == [], "open now: the rest begins"
+    assert rules(fort(112, [o], supplies=sup), m)[0][0].action == {"type": "kitchen_skill", "min_level": 0}
 
 
 @test("a fruit brew that used up what fruit there was is done; one that never began holds its recipe as before")
@@ -173,6 +187,9 @@ def _():
         o = {"id": 60, "recipe": "brew_drink_from_fruit", "amount_left": left, "amount_total": 5}
         drink_fruit_rule(fort(100, [o], supplies={"brewable_growths": 0}), Memory(), out)
         assert ("stuck" in out[0].action) is stuck_, out[0].action
+    out = []
+    drink_fruit_rule(fort(100, [dict(o, amount_left=2)], supplies={"brewable_growths": 0}), Memory(), out, OFF)
+    assert "stuck" in out[0].action, "switched off: as before"
 
 
 @test("the switch off: no book, no word; and the books stay small")

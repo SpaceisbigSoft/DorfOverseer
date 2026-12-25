@@ -33,6 +33,11 @@ def _order(s, ctx, proposals, notes):
     pc.bags_wait(s, ctx.cfg, proposals, notes)
     pm.cloth_first(s, ctx.cfg, ctx.citizens, proposals)
     cl.sew(s, ctx.cfg, ctx.citizens, proposals, ctx.memory)
+
+
+def _slabs(s, ctx, proposals, notes):
+    # (0.110) a rule of its own: the read guard holds what a rule proposes when any section it read is missing, and
+    # the sewing before it reads `society` (a ghost's slab fell with it)
     pm.slabs(s, ctx.memory, ctx.cfg, proposals)
 
 
@@ -71,7 +76,7 @@ FEATURE = {
                    stress_danger_cooldown_ticks=1200,
                    minds_quiet_cooldown_ticks=1200, minds_slab_cooldown_ticks=3 * 1200,
                    minds_silk_cooldown_ticks=3 * 1200, minds_cloth_cooldown_ticks=3 * 1200),
-    "rules": [("needs", _danger), ("works", _works), ("late", _late), ("filter", _order)],
+    "rules": [("needs", _danger), ("works", _works), ("late", _late), ("filter", _order), ("filter", _slabs)],
     "classes": {"homes_furniture": "survival", "homes_temple": "survival", "homes_ghost_slab": "survival",
                 "homes_slabs": "expansion", "stress_danger": "survival", "stress_release": "survival",
                 "minds_quiet": "survival", "mind_quiet": "survival", "minds_slab": "survival",

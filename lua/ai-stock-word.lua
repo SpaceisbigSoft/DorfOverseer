@@ -5,6 +5,8 @@
 --
 --   section stock_word   {ore = {MAGNETITE = {n, reach}}, rough = {['INORGANIC:ONYX'] = {n, reach}}, cut = {...}}
 --       ore              ores and coal by inorganic id; rough, cut: gems by material token. Free ones only
+--       cut_all          {['INORGANIC:SARDONYX'] = n}: every cut gem but a merchant's, free or not. One that is gone from
+--                        here was set (or sold); one merely forbidden, dumped or in a job is not
 --       reach            of those, how many lie where a citizen can walk to (left out when no citizen's place is known)
 --   action stock_look {list, material}   reads only: where the first LOOK_MAX of a heap lie and what holds them. Why DF
 --                        refuses a heap that is on the books was never seen (24 Dec); this writes it into the journal
@@ -84,6 +86,17 @@ function report()
         end)
         if ok then out[kind] = by end
     end
+    local all, n = {}, 0
+    local ok = pcall(function()
+        for _, it in ipairs(df.global.world.items.other.SMALLGEM) do
+            n = n + 1
+            if n > WALK_MAX then break end
+            local k = it.flags.trader ~= true and it.flags.garbage_collect ~= true and it.flags.removed ~= true
+                and barred_by(it) ~= 'trader' and key_of('cut', it)
+            if k then all[k] = (all[k] or 0) + it:getStackSize() end
+        end
+    end)
+    if ok and n <= WALK_MAX then out.cut_all = all end
     return out
 end
 

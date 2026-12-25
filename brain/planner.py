@@ -377,7 +377,7 @@ def plan(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> tuple[list[
     def _drink_fruit_rule():
         if can_use("orders"):
             import order_check
-            order_check.drink_fruit_rule(s, memory, proposals)
+            order_check.drink_fruit_rule(s, memory, proposals, cfg)
     _guard(_drink_fruit_rule)
 
     # 3. Food --------------------------------------------------------------
