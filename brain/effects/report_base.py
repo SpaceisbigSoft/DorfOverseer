@@ -348,7 +348,7 @@ EFFECTS = [
     _e("bed_rest", "the sick lie in bed", 3, _abed, S, hold_days=0, when=_sent_to_bed),
     _e("place_well", "another well stands", 84, up("buildings.other.Well"), S, hold_days=0),
     _e("well_shaft", "the lids are as asked", 7, _lids, S, hold_days=0),
-    _e("water_zone", "a water zone is there", 2, up("thirst.water_zones", "thirst.water_zones"), S),
+    _e("water_zone", "a water zone is there", 2, lambda b, n, a, r: None if num(n, "thirst.water_zones") is None else num(n, "thirst.water_zones") > 0, S),
     _e("clear_miasma", "what was marked is carried off", 14, _rot, S, hold_days=0, when=_marked),
     _e("mark_dump", "what was marked is carried off", 14, _rot, S, hold_days=0, when=_marked),
     _e("entomb_dead", "fewer dead lie unburied", 14, down("dead.unburied"), S, hold_days=0),

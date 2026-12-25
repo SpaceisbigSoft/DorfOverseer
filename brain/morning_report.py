@@ -59,10 +59,11 @@ def _of_the_night(forts, regs) -> list:
 
 
 def effect_classes(regs) -> dict:
-    out: dict = {}
-    for q in sorted(regs, key=lambda q: not q["base"]):
-        out.update({**(q.get("classes") or {}), **{e["action"]: e["class"] for e in q["effects"]}})
-    return out
+    return {e["action"]: e["class"] for q in _base_first(regs) for e in q["effects"]}
+
+
+def _base_first(regs) -> list:
+    return sorted(regs, key=lambda q: not q["base"])
 
 
 def _one(kind, cls, key, text, by: dict, factor=1.0, rule=None) -> dict:
@@ -95,7 +96,7 @@ def kind_of_killer(name) -> str:
 def findings(forts: list[dict], regs=()) -> list[dict]:
     regs = _of_the_night(forts, regs)
     cls_of, out = effect_classes(regs), []
-    want = {e["action"]: e["what"] for q in regs for e in q["effects"]}
+    want = {e["action"]: e["what"] for q in _base_first(regs) for e in q["effects"]}
 
     def add(*a, **k):
         out.append(_one(*a, **k))

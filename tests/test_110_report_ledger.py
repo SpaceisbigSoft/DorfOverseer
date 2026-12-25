@@ -170,20 +170,97 @@ def _():
     assert g("fewer") is None and g(None) is None
 
 
-@test("the repo's own files all load; a base entry gives way to a package that names its action")
+@test("the repo's own files all load; the base keeps every check of its own")
 def _():
     packs = effects.load(again=True)
     assert not effects.BROKEN, effects.BROKEN
     base = next(q for q in packs if q["file"] == "report_base.py")
-    spoken = {e["action"] for q in packs if not q["base"] for e in q["effects"]}
     import effects.report_base as B
-    assert len(B.EFFECTS) >= 40 and not spoken & {e["action"] for e in base["effects"]}
-    assert len(base["effects"]) == len({e["action"] for e in B.EFFECTS} - spoken)
+    assert len(B.EFFECTS) >= 40 and len(base["effects"]) == len(B.EFFECTS)
+
+
+VARIANTS = '''
+PACKAGE = "9.1"; SWITCH = None; TITLE = "Kills only"; DONE = ""
+def beaten(b, n, a, r):
+    return None if not a.get("kill") or "foes" not in n else n["foes"] == 0
+EFFECTS = [{"action": "order", "what": "the foes are gone", "within_days": 3, "check": beaten, "hold_days": 0},
+           {"action": "make", "rule": "mandate", "what": "fewer wanted", "within_days": 3, "check": lambda b, n, a, r: True, "hold_days": 0},
+           {"action": "brew", "when": lambda a, r: a.get("of") == "wine", "what": "wine", "within_days": 3, "check": lambda b, n, a, r: True, "hold_days": 0}]
+'''
+PLAIN = '''
+PACKAGE = "1.6"; BASE = True; SWITCH = None; TITLE = "The rest"; DONE = ""
+def told(b, n, a, r):
+    return n.get("orders") == 0 if "orders" in n else None
+EFFECTS = [{"action": k, "what": "base " + k, "within_days": 1, "check": told, "class": "defence", "hold_days": 0} for k in ("order", "make", "brew")]
+'''
+
+
+@test("a package's check for one variant of an action leaves the base's check to the others; its \"unknown\" is not written")
+def _():
+    with ledger(VARIANTS, PLAIN) as (play, rows):
+        def go(day, act, rule="r", **state):
+            L.note_actions([(N(action=act, rule=rule), {"ok": True})], report(day, **state), play.key, {})
+        play(1)
+        go(1, {"type": "order", "clear": True})                       # only the base can tell, and it says no
+        go(1, {"type": "order", "kill": [1]})                         # the package tells; the base's word is not needed
+        go(1, {"type": "make"}), go(1, {"type": "make", "n": 2}, "mandate")
+        go(1, {"type": "brew", "of": "ale"}), go(1, {"type": "brew", "of": "wine"})
+        for d in range(2, 9):
+            play(d, orders=1, foes=0)
+        got = sorted((r["what"], r["target"].count("clear") + r["target"].count("wine"), r["verdict"], r["class"]) for r in rows())
+        assert got == [("base brew", 0, "never", "defence"), ("base make", 0, "never", "defence"), ("base order", 1, "never", "defence"),
+                       ("fewer wanted", 0, "seen", "defence"), ("the foes are gone", 0, "seen", "defence"), ("wine", 1, "seen", "defence")], got
+        assert not L._FORTS[play.key]["open"]
+
+
+@test("the repo's packages: an order cleared, an order to brew and a mandate's order each go to the check that can tell")
+def _():
+    by = effects.by_action(effects.load(again=True))
+
+    def files(action, rule):
+        return [(q["file"], spare) for q, e, spare in effects.chosen(by[action["type"]], action, {"ok": True}, rule)]
+    assert ("report_base.py", True) in files({"type": "squad_orders", "clear": True}, "squad_recall")
+    brew = files({"type": "work_order", "recipe": "brew_drink"}, "drink")
+    assert ("report_base.py", False) in brew and ("world_mandates.py", False) not in brew, brew
+    assert files({"type": "work_order", "recipe": "iron_bed"}, "mandate") == [("world_mandates.py", False)]
+
+
+@test("a hold needs a look that says yes; one that nobody can read ends as unknown, not never and not open for ever")
+def _():
+    with ledger(GOOD) as (play, rows):
+        play(1, 0, "grow")
+        play(2, 1)
+        for d in range(3, 20):
+            play(d)                                                   # the section is gone
+        assert verdicts(rows) == ["unknown"], rows()
+        play(20, 0, "grow")
+        play(21, 1), play(22, 0)
+        for d in range(23, 40):
+            play(d)
+        assert verdicts(rows) == ["unknown", "unknown"] and not L._FORTS[play.key]["open"], rows()
+        play(40, 0, "grow")
+        play(41, 1), play(42), play(43), play(44), play(45, 1)
+        assert verdicts(rows)[2:] == ["seen"], rows()
+
+
+@test("a section kept from before the action is no witness; read anew, it is, and not late for it")
+def _():
+    with ledger(GOOD) as (play, rows):
+        play(1, 0, "grow2")
+        for d in range(2, 6):
+            play(d, 7, perf={"kept_age": {"x": {"days": d - 0.5, "real_s": 9}}})
+            assert rows() == [], (d, rows())
+        play(6, 7, perf={"kept_age": {"x": {"days": 0.5}}, "cache_age": {"x": 6}})     # the bridge's own cache is older still
+        assert rows() == []
+        play(7, 7, perf={"kept_age": {"x": {"days": 0.5}}})
+        assert [(r["verdict"], r["took"]) for r in rows()] == [("seen", 6)], rows()
 
 
 @test("the base checks: the squad's barracks, the shooting slits, the cavern way's step, on report rows as the game gives them")
 def _():
     import effects.report_base as B
+    zone = next(e["check"] for e in B.EFFECTS if e["action"] == "water_zone")
+    assert [zone({}, {"thirst": {"water_zones": n}}, {}, {}) for n in (0, 1, None)] == [False, True, None]
     c = {e["action"]: e["check"] for e in B.EFFECTS}
     old = {"military": {"barracks": [{"id": 9, "squads": [1]}, {"id": 8, "squads": {}}]}, "cavern_way": {"state": "breach"},
            "siege": {"entrances": [{"id": 1, "x": 133, "y": 127, "z": 165, "fortifications": 0}]}}

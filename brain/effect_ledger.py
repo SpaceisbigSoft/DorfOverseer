@@ -7,7 +7,7 @@ be true in a later report and by when. Here each such action done is followed un
     late     true, but only within twice its days
     never    not true after twice its days
     undone   it was true, and two looks running within `hold_days` it no longer was
-    unknown  no report could tell
+    unknown  no report could tell (nor whether it held)
 
 and every package's measures are read once a game day. Written to <fort's folder>/effects.jsonl
 (rotated like the journal), one line each:
@@ -17,7 +17,8 @@ and every package's measures are read once a game day. Written to <fort's folder
     {"kind": "day", "m": {file: {measure: number}}}           only what changed; all of it every FULL_DAYS
 
 The same action on the same target asked again while it is followed is one entry ("asked" counts).
-Looks only at full reports, once a game day. The report as it was before is kept packed, one a day,
+Several checks may follow one action (effects.chosen); one that can't tell is silent once another told.
+Looks only at full reports, once a game day; a section the brain kept from before the action is no witness. The report as it was before is kept packed, one a day,
 and what is still followed outlives a restart (effects-open.json, at most SAVE_S old).
 Nothing here steers the fort. Off: effect_ledger_on.
 """
@@ -36,6 +37,8 @@ DAY = 1200
 OPEN_MAX = 300            # followed at once, a fort
 SAVE_S = 600
 FULL_DAYS = 28
+KIN_DAYS = 56             # so long the ledger knows that a check of this action and target could tell
+OLD_DAYS = 7              # so long at least a check waits for a section that is read anew
 LOOK_S = 0.15             # a day's looks take no longer: the rest the day after
 _FORTS: dict = {}
 
@@ -63,6 +66,25 @@ def _view(state: dict) -> dict:
     """The report without the sections that failed (normalize put empty ones there)."""
     bad = state.get("_errors")
     return {k: v for k, v in state.items() if k not in bad} if isinstance(bad, dict) and bad else state
+
+
+def _ages(state: dict) -> dict:
+    """{section: days since the game was read for it}: kept by the brain, or by the bridge's cache."""
+    p = state.get("perf") if isinstance(state.get("perf"), dict) else {}
+    out: dict = {}
+    for k, v in (p.get("cache_age") if isinstance(p.get("cache_age"), dict) else {}).items():
+        if isinstance(v, (int, float)):
+            out[k] = v
+    for k, v in (p.get("kept_age") if isinstance(p.get("kept_age"), dict) else {}).items():
+        v = v.get("days") if isinstance(v, dict) else v
+        if isinstance(v, (int, float)):
+            out[k] = max(v, out.get(k, 0))
+    return {k: v for k, v in out.items() if v > 0}
+
+
+def _tick(state) -> float:
+    d = state.get("date") or {}
+    return d["year"] * 336 * DAY + d["tick"]
 
 
 def _day_of(state) -> int | None:
@@ -134,20 +156,20 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
     day = _day_of(state)
     if not key or day is None or not switched(cfg):
         return 0
-    f, new, have = _fort(key, cfg, day), 0, {}
+    f, new = _fort(key, cfg, day), 0
+    import effects
+    have = None
     for p, r in results or []:
         a = getattr(p, "action", None)
         if not isinstance(a, dict) or not isinstance(r, dict) or r.get("ok") is not True or a.get("dry_run") \
                 or r.get("nothing_to_do") or r.get("waiting"):
             continue
-        for q, e in f["by"].get(a.get("type"), ()):
-            try:
-                if e["when"] is not None and not e["when"](a, r):
-                    continue
-            except Exception:  # noqa: BLE001  (a bad filter filters nothing)
-                pass
-            have = have or {(x["file"], x["what"], x["target"]): x for x in f["open"]}
-            t = _target(a)[:400]
+        rows = f["by"].get(a.get("type"))
+        if not rows:
+            continue
+        have = {(x["file"], x["what"], x["target"]): x for x in f["open"]} if have is None else have
+        t = _target(a)[:400]
+        for q, e, spare in effects.chosen(rows, a, r, getattr(p, "rule", None)):
             old = have.get((q["file"], e["what"], t))
             if old:
                 old["asked"] += 1
@@ -158,15 +180,17 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
             if day not in f["snaps"]:
                 f["snaps"][day] = _pack(state)
             x = {"file": q["file"], "package": q["package"], "action": e["action"], "what": e["what"], "target": t, "a": a, "r": r,
-                 "rule": getattr(p, "rule", None), "at": day, "asked": 1, "next": day + 1, "told": False, "took": None, "back": 0, "e": e}
+                 "rule": getattr(p, "rule", None), "at": day, "tick": _tick(state), "asked": 1, "next": day + 1, "told": False, "took": None, "back": 0,
+                 "no": None, "e": e, **({"spare": True} if spare else {})}
             f["open"].append(x)
             have[(q["file"], e["what"], t)] = x
             new += 1
     return new
 
 
-def _look(x: dict, before: dict, now: dict, day: int) -> str | None:
-    """One look at one followed action; its verdict once there is one."""
+def _look(x: dict, before: dict, now: dict, day: int, old: bool = False) -> str | None:
+    """One look at one followed action; its verdict once there is one. `old`: some sections of this report are
+    from before the action and were left out."""
     e = x["e"]
     try:
         v = e["check"](before, now, x["a"], x["r"])
@@ -180,12 +204,14 @@ def _look(x: dict, before: dict, now: dict, day: int) -> str | None:
         if v:
             x["took"] = age
             if e["hold_days"] <= 0:
-                return "seen" if age <= within else "late"
-        elif age >= within and not x["told"]:
-            return "unknown"
-        elif age >= 2 * within:
-            return "never"
+                return _in_time(x)
         else:
+            if v is False:
+                x["no"] = age
+            if age >= within and not x["told"] and not (old and age < within + max(within, OLD_DAYS)):
+                return "unknown"
+            if age >= 2 * within and x["told"]:
+                return "never" if (x.get("no") or 0) >= within else "unknown"      # the last word is from its days: nobody saw it after
             x["next"] = day + max(1, int(within // 4) if age >= 3 else 1)
             if x["next"] > x["at"] + within > day:
                 x["next"] = int(x["at"] + within)       # one look falls on the last day it has
@@ -196,10 +222,18 @@ def _look(x: dict, before: dict, now: dict, day: int) -> str | None:
             return "undone"
     elif v:
         x["back"] = 0
-    if age >= x["took"] + e["hold_days"] and not x["back"]:
-        return "seen" if x["took"] <= within else "late"
+        if age >= x["took"] + e["hold_days"]:
+            return _in_time(x)
+    if age >= x["took"] + e["hold_days"] + max(within, OLD_DAYS):
+        return "unknown"                                # it was so once; whether it held nobody could read
     x["next"] = day + 1
     return None
+
+
+def _in_time(x: dict) -> str:
+    """Late only if a look after its days still said no (a report may have come late)."""
+    within = x["e"]["within_days"]
+    return "late" if x["took"] > within and (x.get("no") or 0) >= within else "seen"
 
 
 def cycle(state: dict, key, cfg=None) -> list[str]:
@@ -216,26 +250,51 @@ def cycle(state: dict, key, cfg=None) -> list[str]:
     if f["day"] is None or day < f["day"]:                # an older save, or a restart after one: what it did later never was
         f["open"] = [x for x in f["open"] if x["at"] <= day]
         f["last"], f["full"] = {}, None
+        f.pop("spoke", None), f.pop("spared", None)
         for x in f["open"]:
             x["next"] = min(x["next"], day + 1)
     f["day"] = day
-    now, t0, packed, left = _view(state), time.monotonic(), {}, []
+    now, t0, packed, left, ended = _view(state), time.monotonic(), {}, [], []
+    ages, tick, views = _ages(state), _tick(state), {}
+    told = f.setdefault("spoke", {})                      # (action, target) -> the day a check of it last told
     for x in f["open"]:
         verdict = None
         if x["next"] <= day and x["at"] < day and time.monotonic() - t0 < LOOK_S:
             try:
                 if x["at"] not in packed:
                     packed[x["at"]] = _unpack(f["snaps"][x["at"]])
-                verdict = _look(x, packed[x["at"]], now, day)
+                since = x.get("tick") or x["at"] * DAY
+                if since not in views:
+                    stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
+                    views[since] = ({k: v for k, v in now.items() if k not in stale} if stale else now, bool(stale))
+                verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
-        if verdict is None:
-            left.append(x)
-            continue
+            if x["told"] and not x.get("spare"):
+                told[(x["action"], x["target"])] = day
+        (left if verdict is None else ended).append(x if verdict is None else (x, verdict))
+    spare = set()
+    for x, verdict in ended:
+        k = (x["action"], x["target"])
+        if x.get("spare") and (k in told or not x["told"]):
+            continue                                      # the package's own check told, or none can
+        if not x["told"] and (k in told or k in spare or k in f.setdefault("spared", {})):
+            continue                                      # made for another variant of this action
+        if x.get("spare"):
+            spare.add(k)
+            f.setdefault("spared", {})[k] = day
         _write(key, {"kind": "effect", "day": day, **{k: x[k] for k in ("file", "package", "action", "what", "rule", "target", "asked", "at", "took")},
                      "class": x["e"]["class"], "within": x["e"]["within_days"], "verdict": verdict,
                      **({"err": x["err"]} if x.get("err") else {})})
-    f["open"] = left
+
+    def idle(x):
+        k = (x["action"], x["target"])
+        return k in told if x.get("spare") else not x["told"] and day - x["at"] >= max(3, x["e"]["within_days"] / 2) \
+            and (k in told or k in f.get("spared", {}))
+    left = f["open"] = [x for x in left if not idle(x)]
+    for book in (told, f.get("spared", {})):
+        for k in [k for k, d in book.items() if day - d > KIN_DAYS]:
+            del book[k]
     used = {x["at"] for x in left}
     f["snaps"] = {k: v for k, v in f["snaps"].items() if k in used}
     _measure(f, key, now, day, state)

@@ -10,11 +10,14 @@
     DONE = "the milestone sentence from the plan, in numbers"
 
 May also be there:
-    BASE = True           its effects stand only for actions no other file speaks for (and a package that gives
-                          such an action no class of its own keeps the base's)
+    BASE = True           its effects stand where no package's own check can tell (and a package that gives
+                          an action no class of its own keeps the base's)
     SURVIVAL = True       never off in the same fort as every other survival package (switch_sets)
     NEEDS = ["1.7"]       off together with those (switch_sets)
     an effect's "when"    fn(action, result) -> bool: which answers are worth watching
+    an effect's "rule"    "mandate" or a list: only when that rule asked
+                          (which variants of an action a check is for belongs in these two. A check that answers None
+                          for the others is borne: its "unknown" is not written once another check of the action told)
     an effect's "hold_days"   how long after "seen" a way back is "undone" (3; 0: not looked at)
     an effect's "class"   "survival" | "defence" | "works": how much a "never" weighs (works)
     a measure's "over"    what of the season is held against `good`: "median" (the default), "last", "mean", "max", "min", "sum"
@@ -66,8 +69,10 @@ def _effect(e) -> dict:
         raise ValueError("no check function")
     if e.get("when") is not None and not callable(e["when"]):
         raise ValueError("`when` is no function")
-    cls = e.get("class")
-    return {"action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"),
+    if e.get("rule") is not None and not (isinstance(e["rule"], str) or (isinstance(e["rule"], (list, tuple, set)) and all(isinstance(x, str) for x in e["rule"]))):
+        raise ValueError("`rule` is no name and no list of names")
+    cls, rule = e.get("class"), e.get("rule")
+    return {"rule": None if rule is None else frozenset([rule] if isinstance(rule, str) else rule), "action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"),
             "within_days": max(1.0, _days(e.get("within_days"), WITHIN_DAYS)), "hold_days": _days(e.get("hold_days"), HOLD_DAYS),
             "class": cls if cls in CLASSES else None}
 
@@ -138,14 +143,10 @@ def load(folder=None, again: bool = False) -> list[dict]:
             raise
         except BaseException as e:  # noqa: BLE001  (a file that calls exit() at its top, too)
             broken[p.name] = f"{type(e).__name__}: {str(e)[:200]}"
-    spoken = {e["action"] for q in out if not q["base"] for e in q["effects"]}
     known = {e["action"]: e["class"] for q in out if q["base"] for e in q["effects"] if e["class"]}
     for q in out:
         for e in q["effects"]:
             e["class"] = e["class"] or known.get(e["action"], "works")
-        if q["base"]:
-            q["classes"] = {e["action"]: e["class"] for e in q["effects"]}         # of the spoken for, too
-            q["effects"] = [e for e in q["effects"] if e["action"] not in spoken]
     out.sort(key=lambda q: (number_key(q["package"]), q["file"]))
     _LOADED[here] = out
     BROKEN.clear()
@@ -155,6 +156,27 @@ def load(folder=None, again: bool = False) -> list[dict]:
 
 def number_key(text) -> tuple:
     return tuple(int(n) for n in re.findall(r"\d+", str(text))) or (999,)
+
+
+def applies(e: dict, action: dict, result: dict, rule=None) -> bool:
+    """Is this effect meant for this action, asked by this rule and answered so?"""
+    if e.get("rule") is not None and rule not in e["rule"]:
+        return False
+    try:
+        return e.get("when") is None or bool(e["when"](action, result))
+    except Exception:  # noqa: BLE001  (a bad filter filters nothing)
+        return True
+
+
+def chosen(rows, action: dict, result: dict, rule=None) -> list:
+    """[(package, effect, spare)] to follow for one action done: the packages' own that apply. The base's too, unless
+    a package says outright (`when`, `rule`) that its check is for this one; beside a package's it is spare: only
+    heard if the package's check can't tell."""
+    fit = [(q, e) for q, e in rows if applies(e, action, result, rule)]
+    own = [(q, e) for q, e in fit if not q["base"]]
+    if any(e.get("when") is not None or e.get("rule") is not None for _, e in own):
+        return [(q, e, False) for q, e in own]
+    return [(q, e, False) for q, e in own] + [(q, e, bool(own)) for q, e in fit if q["base"]]
 
 
 def by_action(packages) -> dict:
