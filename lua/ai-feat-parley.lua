@@ -6,6 +6,9 @@ PART_VERSION = '0.109.3'   -- bumped with BRIDGE_VERSION
 --
 --   parley = {ok, armies = {{id, civ, name, ids = {its units alive on the map}, n,
 --             demand = {id, name},      the artifact, only where DF has written it down (unit.status.parleys)
+--             size,                     how many set out (they walk in over a while: 16 of 49 at the announcement)
+--             waits,                    those of n DF itself marks as waiting for the parley (invader_waits_for_parley)
+--             refused,                  true: the demand was refused (the record's refused_demand_start_year)
 --             petition, asked, until_}}} ticks (year * 403200 + the year's tick) of the petition
 --
 -- Every field but id, ids and n may be missing (not read). An army with nobody left on the map is not listed: DF
@@ -63,7 +66,9 @@ function report()
     local okl = pcall(function()
         for _, v in ipairs(df.global.plotinfo.invasions.list) do
             if try(function() return v.flags.want_parley end) == true then
-                local r = {id = v.id, ids = {}, n = 0, civ = try(function() return v.civ_id end)}
+                local r = {id = v.id, ids = {}, n = 0, civ = try(function() return v.civ_id end),
+                           size = try(function() return v.size end),
+                           refused = try(function() return v.refused_demand_start_year > 0 end) or nil}
                 by[v.id] = r
                 table.insert(out.armies, r)
             end
@@ -76,6 +81,8 @@ function report()
             local r = by[u.invasion_id]
             if r and not dfhack.units.isDead(u) and dfhack.units.isActive(u) then
                 r.n = r.n + 1
+                local w = try(function() return u.flags4.invader_waits_for_parley end)
+                if w ~= nil then r.waits = (r.waits or 0) + (w and 1 or 0) end
                 if #r.ids < IDS_MAX then table.insert(r.ids, u.id) end
                 if not r.demand then
                     r.demand = try(function()
@@ -100,7 +107,8 @@ function report()
         r.name = try(function() return words(df.historical_entity.find(r.civ).name) end)
         for _, p in ipairs(pets) do
             -- its own entity among those who ask; else the only petition of the only army
-            if try(has, p.ents, r.civ) == true or (#pets == 1 and #here == 1) then
+            if not p.taken and (try(has, p.ents, r.civ) == true or (#pets == 1 and #here == 1)) then
+                p.taken = true       -- (two armies of one people: a petition each)
                 r.petition, r.asked, r.until_ = p.id, p.asked, p.until_
                 break
             end

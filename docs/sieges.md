@@ -144,7 +144,9 @@ DF's flag `want_parley` on the invasion (`lua/ai-feat-parley.lua`, section `parl
 - **Poor odds: the squads stay in.** Every squad together against the army: they attack from `parley_go_ratio` (1.25), and once let go stay in again only under `parley_hold_ratio` (1.0), a day apart at least (`parley_turn_days`). The 1.0-1.2x in the logs is the smallest party that reaches 1x; all together the three sieges of 24 Dec were about 1.5x, so that fort still attacks. What the wait does away with is a weak fort's all-out attack after 4 days, at 0.25x.
 - **Over at once,** all rules as before: the flag gone, any invader within 35 tiles of a dwarf (`alarm_far_off_tiles`) or inside, a caravan or a citizen struck, a squad out on them (nobody is called back), the shelter dry. Again only with all of them 45 tiles off (`alarm_far_tiles`) and a day on.
 - **Alarm, gates, work outside: unchanged.** Only the stills, kitchens and stores under the roof are let into the shelter at once, not after three days.
-- **Thirst** (`parley_drink_on`, in any siege): a squad standing at the muster's spot, a gate or the archers' post was let off by no rule while an enemy was in reach (37,000 in that run). Now one squad at a time goes to drink, no enemy within 25 tiles.
+- **Weighed:** two armies that ask, together; for `parley_come_days` (3) all who set out (24 Dec: 16 of 49 on the map at the announcement).
+- **Ends although the flag stands:** the petition's end has passed, the demand was refused, or DF's mark on its units (`invader_waits_for_parley`) is gone after it was there (fields from the structures, not yet seen in a game).
+- **Thirst** (`parley_drink_on`, in any siege): a squad standing at the muster's spot, a gate or the archers' post was let off by no rule while an enemy was in reach (37,000 in that run). Now one squad at a time goes to drink, no enemy within 25 tiles, nor an invader at the shut gate; with an enemy near, one that has drunk may be posted again at once.
 
 **The summary's dead:** up to 0.109.3 "Siege over" left out the deaths of the cycle that ended it, ours too: 34 said of 47, 4 of 41, 31 of 45.
 

@@ -225,6 +225,85 @@ def _():
     assert len(m.atlas["events"]) == n and "siege_ended" not in m.holdfast, "the atlas notes them itself, later"
 
 
+@test("(review) the flag still stands and they wait no longer: the end passed (its petition gone too), refused, no more marked as waiting")
+def _():
+    m, end = Memory(), 148 * YEAR + int(103 * DAY)
+    PP.note_cycle(ask(fort(0), until_=end, waits=30), m, CFG)
+    assert PP.held(m, CFG) == {"5"}
+    PP.note_cycle(ask(fort(2.9), waits=1), m, CFG)
+    assert PP.held(m, CFG) == {"5"}, m.ext
+    for s, why in ((ask(fort(3.1), waits=30), "run out"), (ask(fort(2.9), refused=True), "refused"), (ask(fort(2.9), waits=0), "no longer wait")):
+        m2 = copy.deepcopy(m)
+        PP.note_cycle(s, m2, CFG)
+        assert not PP.held(m2, CFG) and not PP.standing(s, m2, CFG) and why in rec(m2)["why"], (why, m2.ext)
+    m = Memory()
+    PP.note_cycle(ask(fort(0), waits=0), m, CFG)                  # DF never marked one: that says nothing
+    assert PP.held(m, CFG) == {"5"}
+
+
+@test("(review) 16 of 49 stand there at the announcement (24 Dec): the whole army is weighed; after three days those who are here")
+def _():
+    m = Memory()
+    with_size = lambda day: ask(fort(day, n=16, power=65.0), 16, size=49)
+    assert PP.odds(fort(0, n=16, power=65.0), m, CFG, SC.army(16, 150)) >= CFG["parley_go_ratio"]
+    assert not sent(SC.cycle(with_size(0), m)[0]) and PP.held(m, CFG) == {"5"}, m.ext
+    PP.note_cycle(with_size(3.1), m, CFG)
+    assert not PP.held(m, CFG), m.ext
+
+
+@test("(review) two armies ask at once: the squads that would beat each alone are weighed against both")
+def _():
+    m, s = Memory(), fort(0, power=90.0)
+    more = [dict(t, id=t["id"] + 50) for t in SC.army(30, 150)]
+    assert PP.odds(s, m, CFG, SC.army(30, 150)) >= CFG["parley_go_ratio"]
+    s["others_on_map"].update(threats=s["others_on_map"]["threats"] + more, threats_that_can_reach_dwarves=60)
+    s["parley"]["armies"].append({"id": 6, "civ": 7, "name": "B", "n": 30, "ids": [t["id"] for t in more]})
+    PP.note_cycle(s, m, CFG)
+    assert PP.held(m, CFG) == {"5", "6"}, m.ext
+
+
+@test("(review) a citizen killed by one of them ends it in the same cycle, by the overseer's own order; cycles over a day apart")
+def _():
+    from planner import note_cycle
+    from planner_fliers import note_kills
+    from planner_killer_hold import note_citizen_killers
+    m, held = Memory(), []
+    for day in (0, 1.1, 2.2):
+        s = fort(day)
+        ev = [{"kind": "death", "own_civ": True, "unit_id": 1, "killer_id": 7003, "killer_kind": "outsider"}] if day == 1.1 else []
+        note_kills(s, m, ev)
+        note_cycle(s, m)
+        note_citizen_killers(s, m, ev)                            # (overseer_cycle: only after note_cycle)
+        held.append(bool(PP.held(m, CFG)))
+    assert held == [True, False, True], held
+
+
+@test("(review) nobody leaves a post to drink with invaders at the shut gate; one who drank goes back to the gate with an enemy near")
+def _():
+    from planner_core import Proposal
+    from planner_squad_owner import _wall, rest_filter
+    s = fort(0, talk=False)
+    s["others_on_map"]["threats"].append(dict(SC.army(1, 6)[0], id=9, can_reach_dwarves=False))
+    for q in s["military"]["squads"]:
+        q.update(guarding=True, ai_orders=1, orders=1, parched=4, kill_ids=None)
+    m = Memory()
+    m.claims = {"squads": {str(q["id"]): {"what": "gate", "rule": "guard_gate"} for q in s["military"]["squads"]}}
+    ps = []
+    PP.drink_rule(s, m, CFG, ps, [])
+    assert ps == [], ps
+    s["others_on_map"]["threats"].pop()
+    PP.drink_rule(s, m, CFG, ps, [])
+    assert len(ps) == 1, "the same without him"
+
+    def back(dist, parched):
+        s = fort(0, dist, talk=False)
+        s["military"]["squads"][0]["parched"] = parched
+        ps = [Proposal("guard_gate", {"type": "guard_gate", "squads": [11]}, "x", 0)]
+        rest_filter(s, {"rest": {"11": _wall(s) - 1}}, CFG, ps, [])
+        return bool(ps)
+    assert [back(150, None), back(20, None), back(20, 4)] == [False, True, False]
+
+
 @test("Lua: the flag, its units alive on the map, the artifact written down, the petition's end; nothing read is nothing said")
 def _():
     need_lua()
@@ -239,9 +318,9 @@ def _():
         if m then return m.__ipairs() end
         return ipairs(v)
       end
-      local function u(id, inv, dead, art) return {id = id, invasion_id = inv, dead = dead,
+      local function u(id, inv, dead, art) return {id = id, flags4 = {invader_waits_for_parley = id == 2}, invasion_id = inv, dead = dead,
         status = {parleys = vec(art and {{invasion = inv, artifact = art}} or {})}} end
-      local inv = {{id = 3, civ_id = 294, flags = {want_parley = false}}, {id = 5, civ_id = 294, flags = {want_parley = true}},
+      local inv = {{id = 3, civ_id = 294, flags = {want_parley = false}}, {id = 5, civ_id = 294, size = 49, refused_demand_start_year = how == 'nopet' and 257 or -1, flags = {want_parley = true}},
                    {id = 6, civ_id = 7, flags = {want_parley = true}}}      -- 6: long gone, DF keeps the record
       local units = {u(1, 3), u(2, 5), u(3, 5, false, how == 'demand' and 77 or nil), u(4, 5, true), u(9, -1)}
       if how == 'noflag' then inv[2].flags = setmetatable({}, {__index = function() error('no field') end}) end
@@ -267,10 +346,10 @@ def _():
         d = {k: py(v) for k, v in t.items()}
         return [d[k] for k in sorted(d)] if d and all(isinstance(k, int) for k in d) else d
     assert py(run(src, "demand")) == {"ok": True, "armies": [{
-        "id": 5, "civ": 294, "name": CIV, "n": 2, "ids": [2, 3], "demand": {"id": 77, "name": "The Tactics of Flaying"},
+        "id": 5, "civ": 294, "name": CIV, "n": 2, "ids": [2, 3], "size": 49, "waits": 1, "demand": {"id": 77, "name": "The Tactics of Flaying"},
         "petition": 11, "asked": 257 * YEAR + 100, "until_": 257 * YEAR + 9000}]}
     a = py(run(src, "nopet"))["armies"][0]
-    assert "demand" not in a and "until_" not in a and a["n"] == 2, a
+    assert "demand" not in a and "until_" not in a and a["n"] == 2 and a["refused"] is True, a
     assert py(run(src, "noflag")) == {"ok": True, "armies": {}} and py(run(src, "nounits"))["ok"] is False
 
 
