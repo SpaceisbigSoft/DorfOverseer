@@ -2,8 +2,10 @@
 
 A, spring of 256: door 1267 of the standing seal found open ten times; each lock was answered "ok" and nothing
 more was done. lua/ai-feat-seal.lua puts walls behind the seal's doors and says whether they hold; here:
-- keep_rule: once a game day while the seal stands and a great beast lives below, `seal_keep` renews the seal's
-  plan (after three days without it the game's own watcher of the locks stopped) and has the walls looked at;
+- keep_rule: while the seal stands and a great beast lives below, `seal_keep` gives the seal's plan (after three
+  days without it the game's own watcher of the locks stopped) and has the walls looked at. (0.111) Once, and
+  again when a fact of it changes (a beast, a way, a door's state) or the game holds it no more (`kept`); until
+  then the report itself keeps it fresh. It was asked for every day, 25 times in 32 days, to hear the same;
 - leak_rule: a beast that can walk to the dwarves with every lock on, a day long: a way in nobody has on
   record. The entrances are mapped again (what is found gets its door, planner_threats._cavern_doors), said;
 - down_rule: the seal gone and a wall left: taken down.
@@ -64,6 +66,13 @@ def keep_action(s: dict, great: list) -> dict:
     return act
 
 
+def _facts_of(act: dict, rows: list) -> list:
+    """What a seal_keep would tell or find: the beasts, the ways, each door's state. Plain lists (kept in memory)."""
+    return [sorted(act.get("beast_ids") or [], key=str), act.get("beast_zs") or [], act.get("z1"), act.get("z2"),
+            sorted([t["x"], t["y"], t["z"]] for t in act.get("tiles") or []),
+            sorted([str(r.get("door")), str(r.get("state"))] for r in rows)]
+
+
 def _below(s: dict) -> list:
     """The great beasts the seal is for: those in the caverns, seen or not."""
     from planner_cavern_seal import great_on_map
@@ -85,7 +94,11 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     n = sum(1 for r in rows if r.get("state") == "walled")
     todo = [r for r in rows if r.get("state") in ("lock", "walling", "open")]
     names = ", ".join(str(_d(b).get("name") or "a great beast") for b in great[:2])
-    proposals.append(Proposal("seal_keep", keep_action(s, great),
+    act, ext = keep_action(s, great), ctx.memory.ext.setdefault("seal", {})
+    facts, open_now = _facts_of(act, rows), any(r.get("state") == "open" for r in rows)
+    if open_now or v.get("kept") is not True or ext.get("kept") != facts:
+        ext["keep_try"] = facts                      # (theirs once the game has answered: `record`)
+        proposals.append(Proposal("seal_keep", act,
                               f"{names} below: the seal's {len(rows)} door(s) looked at, {n} walled, {len(todo)} by a "
                               "lock alone (a beast breaks doors, no wall)", 2))
     for r in rows:
@@ -121,7 +134,12 @@ def leak_rule(s, ctx, proposals, notes) -> None:
 
 
 def record(action, reply, memory, now) -> None:
-    """A scan the game did, whoever asked for it: the week until the next one runs from here."""
+    """A scan the game did, whoever asked for it: the week until the next one runs from here. A seal_keep it did:
+    not asked again for the same facts."""
+    if _d(action).get("type") == "seal_keep" and _d(action).get("on") is True and _d(reply).get("ok") is True:
+        ext = memory.ext.setdefault("seal", {})
+        if isinstance(ext.get("keep_try"), list):
+            ext["kept"] = ext["keep_try"]
     if _d(action).get("type") == "scan_entrances" and _d(reply).get("ok") is True and isinstance(now, int):
         was = _d(memory.ext.get("seal")).get("leak")
         if isinstance(was, dict) and isinstance(was.get("tried"), int):

@@ -164,6 +164,10 @@ def ambush(s: dict, ctx, proposals: list, notes: list) -> None:
     there = [q for q in squads if {c: _d(q.get("stationed")).get(c) for c in "xyz"} == at]
     near = _d(d.get("watch")).get("near")
     busy = {p.action.get("squad_id") for p in proposals}
+    for q in [q for q in there if q.get("parched") and q["id"] not in busy and q.get("ai_orders") and (q.get("orders") or 0) <= q["ai_orders"]]:      # (0.111) an arming lasts up to 28 days
+        proposals.append(Proposal("drop_ambush", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                  f"{q.get('name') or 'the squad'} goes to drink: off its post behind the Drop", 1))
+        busy.add(q["id"])
     if d["state"] == "fired" or (d["state"] == "armed" and _num(near)):
         free = [q for q in squads if q not in there and q["id"] not in busy and not q.get("ai_orders")
                 and not q.get("orders") and not q.get("sheltering") and not q.get("parched") and can_fight(q, ctx.cfg)]
@@ -198,7 +202,8 @@ def make_way(s: dict, ctx, proposals: list, notes: list) -> None:
         a = p.action
         t = a.get("type")
         if p.rule == "cavern_way_shut":
-            return bool(builders) and p.priority > 0
+            # (0.111) nor for the door it has locked itself while its table is set (shut and opened by turns)
+            return bool(builders) and (p.priority > 0 or bool(d.get("table_open")) and "door is locked" in str(a.get("why")))
         if d["state"] != "waiting" and (t in ("build_lure", "lure_open") and a.get("opening") == key
                                         or t == "build_killzone" and a.get("entrance_id") in ours):
             return True

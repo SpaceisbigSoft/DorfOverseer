@@ -524,7 +524,7 @@ local function beast_cavern(a, dry)
     if g then return reject('a great danger is already about (' .. plain_name(g) .. ')') end
     local race
     for _, r in ipairs(BI.beast_races()) do
-        if a.race == nil and (a.flier == nil or a.flier == r.flier) or a.race == r.id then race = r break end
+        if a.race == nil and (a.flier == nil or a.flier == r.flier) and (not a.quiet or reqscript('ai-scenario-hurry').quiet(r)) or a.race == r.id then race = r break end
     end
     if not race then return reject('no such FORGOTTEN_BEAST in this world\'s raws') end
     local pos, why = BI.spot(reqscript('ai-spawn').standable)
@@ -1122,6 +1122,8 @@ TOOLS = {danger_about = danger_about, plain_name = plain_name, interior_group = 
 for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patient', 'bodies', 'tidy', 'save', 'gates'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
+TOOLS.shut_below = shut_below
+STAGE.hurry = function(a, dry) return reqscript('ai-scenario-hurry').stage(a, dry, TOOLS) end      -- (0.111) the caverns' works finished at once
 STAGE.siege_resume = function(a)
     return reqscript('ai-scenario-siege').resume(a.siege, {entrances = entrances, ordered = ordered, alarm_on = alarm_on, mark = run_mark})
 end

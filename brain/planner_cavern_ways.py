@@ -41,7 +41,7 @@ BRIDGE_RAW_LIMIT = 1_200_000          # the wiki's drawbridge limit, in the raws
 # the bridge's switch -> the config key
 LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "resite": "caverns_resite",
                 "sealed": "caverns_sealed_no_job", "cages": "caverns_no_way_cages",
-                "open": "caverns_open_on"}
+                "open": "caverns_open_on", "apart": "caverns_apart_on"}
 
 
 def switched(cfg: dict | None, key: str) -> bool:
@@ -85,6 +85,71 @@ def breach_waits(s: dict, cfg: dict, w: dict) -> str:
 def rock_holds(cfg: dict, w: dict) -> bool:
     """(0.110) The way is not dug through and no other hole beside it is open to the cavern: nothing below gets in."""
     return _d(w).get("breached") is False and not w.get("side_open") and switched(cfg, "caverns_open_on")
+
+
+def apart(s: dict) -> dict:
+    """(0.111) The bridge's word on the great beasts parted by whole levels of rock from the way's cavern (lua/
+    ai-cavern-apart.lua): {} when it says nothing."""
+    w = s.get("cavern_way")
+    return _d(_d(w).get("apart")) if "cavern_way" not in _d(s.get("_errors")) else {}
+
+
+def apart_ids(s: dict) -> set:
+    return {i for i in _l(apart(s).get("ids")) if isinstance(i, int)}
+
+
+def seal_not_for_way(s: dict) -> bool:
+    """(0.111) The seal stands against beasts that can't come into the way's cavern, every one of them."""
+    return apart(s).get("free") is True
+
+
+def seal_layers(s: dict, x: dict, caverns: list) -> list:
+    """(0.111) The caverns a great beast can come up from: all, but for one parted from the way's cavern not that one."""
+    if _d(x).get("id") not in apart_ids(s):
+        return caverns
+    return [c for c in caverns if _d(c).get("name") != _d(s.get("cavern_way")).get("layer")]
+
+
+LONG_SHUT_DAYS = 336                  # a beast in the way's own cavern this long: said once, with what it costs
+
+
+def long_shut(s: dict, memory) -> list:
+    """(0.111) A beast that never leaves holds the way for years: one journal line for each, no more (B: Alu, 1,016 days)."""
+    from planner_core import PLANNER_CONFIG
+    if not switched(PLANNER_CONFIG, "caverns_apart_on"):
+        return []
+    w = _d(s.get("cavern_way"))
+    rows = [v for v in _d(_d(s.get("threats")).get("sealed")).values() if isinstance(v, dict)]
+    days = max([v["days"] for v in rows if isinstance(v.get("days"), int)] or [0])
+    if days < LONG_SHUT_DAYS or w.get("state") in (None, "none", "refused") or seal_not_for_way(s):
+        return []
+    off = apart_ids(s)
+    who = [b for b in _l(_d(s.get("lures")).get("beasts")) if isinstance(b, dict) and not b.get("caged") and b.get("id") not in off]
+    told = memory.ext.setdefault("caverns", {}).setdefault("long_shut", [])
+    new = [b for b in who if isinstance(b.get("id"), int) and b["id"] not in told]
+    if not new:
+        return []
+    told.extend(b["id"] for b in new)
+    del told[:-20]
+    names = ", ".join(str(b.get("name") or "a great beast") for b in new[:3])
+    return [{"what": "caverns_long_shut", "days": days,
+             "text": f"{names} has kept the caverns shut for {days} days and no rock is known to part it from the AI's way: no "
+                     "silk, cavern wood or hunt from there while it lives; the fort does without"}]
+
+
+def recall_for(s: dict, unseen: list, down: list) -> list:
+    """(0.111) The unseen beasts the citizens below are called up for: not those parted from the way's cavern while
+    everybody below is in that cavern (its levels: `deep`)."""
+    ids = apart_ids(s)
+    if not ids:
+        return unseen
+    home = next((c for c in _l(_d(s.get("deep")).get("caverns"))
+                 if isinstance(c, dict) and c.get("name") == _d(s.get("cavern_way")).get("layer")), {})
+    lo, hi = home.get("z_bottom"), home.get("z_top")
+    if not (isinstance(lo, int) and isinstance(hi, int)) \
+            or any(not isinstance(_d(x).get("z"), int) or not lo <= x["z"] <= hi for x in down):
+        return unseen
+    return [x for x in unseen if _d(x).get("id") not in ids]
 
 
 def unguarded(cfg: dict, w: dict) -> bool:

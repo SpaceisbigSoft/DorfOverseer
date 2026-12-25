@@ -624,6 +624,8 @@ class Play:
         while True:
             if f:
                 gone = (abs_tick(f) - start) / DAY
+                if when.get("hurry") and gone >= getattr(self, "hurry_at", 0):
+                    self.hurry(when["hurry"], gone)
                 if "day" in when:
                     if gone >= when["day"]:
                         return f
@@ -643,6 +645,22 @@ class Play:
                         raise Void(f"the moon was never read in phase {a}-{b} (last: {ph})")
             self.sleep(POLL_S)
             f = self.facts()
+
+    def hurry(self, what: str, day: float) -> None:
+        """(0.111) What the AI has ordered for the scene finished at once (lua/ai-scenario-hurry.lua), looked at twice a
+        game day while it is waited for. One that fails is only told: the dwarves build it, slower."""
+        self.hurry_at = day + 0.5
+        self.slot.ours()
+        r = self.slot.ask("hurry", args={"what": what, "clear": True})
+        if r.get("ok") is not True:
+            why = str(r.get("error") or "no answer")[:200]
+        else:
+            gone = [str(x) for x in as_list(r.get("removed"))]
+            why = ", ".join([f"{r[k]} {w}" for k, w in (("dug", "tile(s) dug"), ("built", "building(s) built")) if r.get(k)]
+                            + ([f"off the map: {', '.join(gone)}"] if gone else []))
+        if why and why != getattr(self, "hurried", None):
+            self.log(f"  day {day:.1f}, hurried on: {why}")
+        self.hurried = why
 
     def place(self, op: str, args: dict) -> tuple[dict | None, str, bool]:
         """One staging asked for: (reply when it is there, why not, may it be asked again)."""

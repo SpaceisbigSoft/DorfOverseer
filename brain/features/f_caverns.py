@@ -28,6 +28,7 @@ FEATURE = {
         "caverns_hunt_keeps_seal": True,      # no hunt opens the seal
         "caverns_way_recall": True,           # those beyond the open way called up for any danger at it
         "caverns_open_on": True,              # (0.110 5.8) the way opened for good: a waiting dig job counts, builders reach it, more places
+        "caverns_apart_on": True,             # (0.111) a beast in another cavern, whole levels of rock between: it holds the way no more
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
         "caverns_choke_on": False,            # (0.110 5.9) crossbows beside the way's tunnel: off until the bench's beast_choke has passed
@@ -52,5 +53,5 @@ FEATURE = {
     "themes": {"caverns_switches": "a guarded way onto the cavern floor", "caverns_wood": "fell cavern trees for wood",
                "caverns_wood_stop": "call the woodcutters back"},
     "note_cycle": _note_cycle,
-    "journal": D.journal,
+    "journal": lambda s, memory: D.journal(s, memory) + W.long_shut(s, memory),
 }

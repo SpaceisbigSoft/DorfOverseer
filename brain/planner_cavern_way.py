@@ -105,24 +105,29 @@ from util import int_or_zero as _int  # noqa: E402  (the shared helper: 0 for no
 
 
 def _great_in_caverns(s: dict, layer: str | None) -> str:
-    """A great danger loose in the caverns (seen, or unseen in the way's layer): its name, else ''."""
+    """A great danger loose in the caverns (seen, or unseen in the way's layer): its name, else ''.
+    (0.111) None that whole levels of rock part from the way's cavern."""
+    from planner_cavern_ways import apart_ids
+    off = apart_ids(s)
     for x in _l(_d(s.get("deep")).get("dangers")):
-        if isinstance(x, dict) and not x.get("caged"):
+        if isinstance(x, dict) and not x.get("caged") and x.get("id") not in off:
             lay = str(x.get("layer") or "")
             if not lay or lay.lower().startswith("cavern"):
                 return str(x.get("name") or "a great danger")
     for x in _l(_d(s.get("deep")).get("unseen")):
-        if isinstance(x, dict) and (x.get("layer") == layer or (layer is None and str(x.get("layer", "")).startswith("Cavern"))) \
+        if isinstance(x, dict) and x.get("id") not in off and (x.get("layer") == layer or (layer is None and str(x.get("layer", "")).startswith("Cavern"))) \
                 and str(x.get("kind") or "") in GREAT_KINDS:
             return str(x.get("name") or x.get("kind"))
     for x in _l(_d(s.get("lures")).get("beasts")):
-        if isinstance(x, dict) and not x.get("caged") and not x.get("dead"):
+        if isinstance(x, dict) and not x.get("caged") and not x.get("dead") and x.get("id") not in off:
             return str(x.get("name") or x.get("kind") or "a great beast")
     return ""
 
 
 def _sealed(s: dict) -> bool:
-    return any(isinstance(v, dict) for v in _d(_d(s.get("threats")).get("sealed")).values())
+    """The caverns sealed against a beast that could come into the way's cavern (0.111: or not known to be apart)."""
+    from planner_cavern_ways import seal_not_for_way
+    return not seal_not_for_way(s) and any(isinstance(v, dict) for v in _d(_d(s.get("threats")).get("sealed")).values())
 
 
 def _lure_rows(s: dict, door_key: str | None) -> list:
@@ -242,7 +247,7 @@ def way_danger(s: dict, cfg: dict, w: dict, job: str | None, ignore: set | None 
         return f"{first.get('name') or 'a hostile'} is {first['d']} tile(s) from its door", dist
     if _d(s.get("others_on_map")).get("threats_that_can_reach_dwarves"):
         return "enemies can reach the dwarves", dist
-    if w.get("door_locked"):
+    if w.get("door_locked") and w.get("door_seal") is not True:      # (0.111: the seal's lock comes off as it opens)
         return "its door is locked (the seal or a lure holds it)", dist
     if any(r.get("open") for r in _lure_rows(s, _door_key(w))):
         return "a lure holds its door open", dist
@@ -465,6 +470,13 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "its end, a hatch on a lever as its gate, kept shut): the silk webs, cavern "
                                   "hunts, a lure pocket and the cavern trees within reach"
                                   + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 4 if _open_on(cfg) else 6))
+        return
+    if gate == "open" and w.get("open_for") == "let_out":
+        # (0.111) its hatch alone open for somebody it was shut on, the drawbridge up or the rock whole
+        if beyond and (w.get("bridge_up") or w.get("breached") is False):
+            notes.append(f"the cavern way's hatch is open for {w.get('beyond_first') or 'a citizen'}, shut in on its stair")
+        else:
+            shut("whoever was shut in on its stair is out", 1)
         return
     if w.get("breached") is False and gate == "open" and not beyond and _open_on(cfg) \
             and (not on or w.get("side_open") and way_danger(s, cfg, w, None)[0]):

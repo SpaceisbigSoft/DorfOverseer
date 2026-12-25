@@ -44,6 +44,10 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
     at = {k: post.get(k) for k in "xyz"}
     there = [q for q in squads if all(_is_int(v) for v in at.values()) and {k: _d(q.get("stationed")).get(k) for k in "xyz"} == at]
     act = {"type": "cavern_choke"}
+    for q in [q for q in there if q.get("parched") and q.get("ai_orders") and (q.get("orders") or 0) <= q["ai_orders"]]:      # (0.111) nobody dies of thirst at the openings
+        proposals.append(Proposal("caverns_choke_post", {"type": "squad_orders", "squad_id": q["id"], "clear": True},
+                                  f"{q.get('name') or 'the squad'} comes up from the cavern gallery to drink", 1))
+        there.remove(q)
     x = _d(c.get("target"))
     if on and c["state"] == "ready" and x and not c.get("unsafe") and c.get("barrier") is True:
         busy = {p.action.get("squad_id") for p in proposals}
@@ -66,8 +70,9 @@ def choke(s: dict, ctx, proposals: list, notes: list) -> None:
                                                                 "what": "the cavern gallery"},
                                           f"{q.get('name') or 'a crossbow squad'} shoots from the gallery beside the cavern way at "
                                           f"{x.get('name') or 'the beast'}", 1))
-            # (asked again: the hatch is let down by itself when the brain is gone)
-            proposals.append(Proposal("caverns_choke_open", {**act, "step": "open"}, "the gallery's hatch is kept open for the squad", 2))
+            # (asked again, 0.111: twice a day: the hatch is let down by itself when the brain is gone)
+            if not _is_int(c.get("asked_ticks")) or c["asked_ticks"] >= TICKS_PER_DAY // 2:
+                proposals.append(Proposal("caverns_choke_open", {**act, "step": "open"}, "the gallery's hatch is kept open for the squad", 2))
             return
     if there:
         why = "the switch is off" if not on else str(c.get("unsafe") or "no beast is near the way")

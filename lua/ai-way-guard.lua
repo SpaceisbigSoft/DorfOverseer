@@ -32,11 +32,20 @@ local function held_now()
     return ok and type(h) == 'table' and h or {}
 end
 
+-- (0.111) a beast that whole levels of rock part from the way's cavern
+local function apart(b)
+    local ok, v = pcall(function()
+        local d = reqscript('ai-util').site_get(reqscript('ai-cavern-way').SITE_KEY, {})
+        return reqscript('ai-cavern-apart').beast(b, d)
+    end)
+    return ok and v == true
+end
+
 -- beasts: ai-lure great_beasts() rows; held: ai-lure held_open() (both read
 -- here when nil). st: ai-cavern-way's status (its door).
 function blocked(st, beasts, held)
     for _, b in ipairs(beasts or beasts_now()) do
-        if type(b) == 'table' and b.cavern and not b.caged then
+        if type(b) == 'table' and b.cavern and not b.caged and not apart(b) then
             return ('%s is in the caverns: the drawbridge\'s builders wait'):format(tostring(b.name or 'a great beast'))
         end
     end

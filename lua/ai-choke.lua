@@ -24,7 +24,7 @@
 --@ module = true
 
 SITE_KEY = 'ai-overseer/choke'
-LONG = 4                       -- fortifications, and gallery tiles in a row
+LONG, SHORT = 4, 3             -- fortifications, and gallery tiles in a row; in a tunnel of 8 (0.111: fort B's) one less
 BEYOND = 3                     -- tunnel tiles left between the last of them and the door
 NEAR = 25                      -- a danger this near the door: the squad goes down
 DAY = 1200
@@ -48,9 +48,9 @@ function cell(s, i, a)          -- i along the tunnel, a to the gallery's side
 end
 
 function parts(s)
-    local p = {passage = {cell(s, 0, 1), cell(s, 0, 2), cell(s, 1, 2)}, gallery = {}, slits = {}}
-    for a = 2, 3 do for i = 2, 1 + LONG do table.insert(p.gallery, cell(s, i, a)) end end
-    for i = 2, 1 + LONG do table.insert(p.slits, cell(s, i, 1)) end
+    local p, long = {passage = {cell(s, 0, 1), cell(s, 0, 2), cell(s, 1, 2)}, gallery = {}, slits = {}}, s.long or LONG
+    for a = 2, 3 do for i = 2, 1 + long do table.insert(p.gallery, cell(s, i, a)) end end
+    for i = 2, 1 + long do table.insert(p.slits, cell(s, i, 1)) end
     p.post = cell(s, 3, 2)
     return p
 end
@@ -67,7 +67,7 @@ end
 local function fault(read, forbid, s)
     local p, ours = parts(s), {}
     for _, l in ipairs({p.passage, p.gallery, p.slits}) do for _, c in ipairs(l) do ours[key(c.x, c.y, c.z)] = true end end
-    for i = 0, 2 + LONG do local c = cell(s, i, 0); ours[key(c.x, c.y, c.z)] = true end        -- the way's own stair and tunnel
+    for i = 0, 2 + (s.long or LONG) do local c = cell(s, i, 0); ours[key(c.x, c.y, c.z)] = true end        -- the way's own stair and tunnel
     for n, l in ipairs({p.passage, p.gallery, p.slits}) do
         for _, c in ipairs(l) do
             local why = not_rock(read(c.x, c.y, c.z), n == 3 and HARD or nil)
@@ -85,10 +85,11 @@ end
 function plan_site(read, forbid, way)
     if type(way) ~= 'table' or type(way.top) ~= 'table' or type(way.tunnel) ~= 'table' or type(way.dir) ~= 'table'
             or not tonumber(way.bottom_z) then return nil, 'no cavern way' end
-    if #way.tunnel < 1 + LONG + BEYOND + 1 then return nil, ('the way\'s tunnel is only %d tiles long'):format(#way.tunnel) end
+    local long = #way.tunnel >= 1 + LONG + BEYOND + 1 and LONG or SHORT
+    if #way.tunnel < 1 + long + BEYOND + 1 then return nil, ('the way\'s tunnel is only %d tiles long'):format(#way.tunnel) end
     local why
     for _, side in ipairs({1, -1}) do
-        local s = {x = way.top.x, y = way.top.y, z = way.bottom_z, dx = way.dir[1], dy = way.dir[2], side = side}
+        local s = {x = way.top.x, y = way.top.y, z = way.bottom_z, dx = way.dir[1], dy = way.dir[2], side = side, long = long}
         local bad = fault(read, forbid, s)
         if not bad then return s end
         why = why or bad
@@ -387,6 +388,7 @@ function report()
     local job = todo(GAME.read, d.site, try(GAME.jobs, p.slits) or {})
     local out = {state = job.stage == 'ready' and 'ready' or 'building', stage = job.stage, wait = job.wait, post = p.post,
                  hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, barrier = up(way),
+                 asked_ticks = d.hatch and GAME.tick() - (tonumber(d.hatch.tick) or 0) or nil,
                  inside = try(GAME.folk, where(d.site, way))}
     if job.stage == 'ready' then out.target, out.unsafe = target(way) end
     return out

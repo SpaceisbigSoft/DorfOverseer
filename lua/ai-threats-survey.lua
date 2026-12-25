@@ -221,6 +221,8 @@ function seal_lockable(o, row, ctx)
         return false, row.building and ('a ' .. tostring(row.building) .. ', not a door or hatch') or 'no door or hatch there',
             nil, 'none'
     end
+    local oka, apart = pcall(function() return reqscript('ai-cavern-apart').spares(o.x, o.y, o.z) end)      -- (0.111)
+    if oka and apart == true then return false, 'rock parts every great beast from the cavern the AI\'s way leads to', nil, 'skip' end
     if type(o.source) == 'string' and o.source:find('^cavern well') then
         local okw, WSAFE = pcall(reqscript, 'ai-well-safety')
         if okw and WSAFE then

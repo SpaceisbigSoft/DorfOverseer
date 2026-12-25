@@ -75,6 +75,8 @@ def unseen_recall(s, cfg, memory, unseen, down, caverns, sealed, proposals, note
     (seal_cavern recall_only). Renewed each cycle while one lives (the
     bridge's plan would go stale and let them go); no alarm (it can't reach
     them: the alarm flapped for that before). True if proposed."""
+    from planner_cavern_ways import recall_for
+    unseen = recall_for(s, unseen, down)          # (0.111) not for one parted by rock from where they all are
     if not unseen or all_caverns in sealed:
         return False
     import planner_cavern_seal as pcs

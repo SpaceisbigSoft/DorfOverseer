@@ -652,7 +652,7 @@ local function let_in(d, way, st, dry)
     return nil
 end
 
--- The way's door as the Drop left it (locked) given back once no beast is about
+-- The way's door, left locked, given back when no beast is about
 function free_door(d, way, st)
     if not d.door_held or d.armed or d.table_open or not st then return false end
     if layer_beast(way) or try(GAME.sealed) ~= false then return false end
@@ -662,7 +662,7 @@ function free_door(d, way, st)
     return true
 end
 
--- Citizens behind the built walls: the walls come down and, B1 being up and no seal on, the
+-- Citizens behind the walls: down with them, B1 being up and no seal on, the
 -- hatch is opened whatever is near (never sealed in). nil: nobody is; else whether anything was done.
 local function let_out(d, dry)
     if type(d.site) ~= 'table' or d.armed then return nil end
@@ -798,8 +798,7 @@ function step(a, dry)
     return {ok = true, stage = job.stage}
 end
 
--- No spare animal: a table on the bait's tile (beasts that break buildings go for
--- furniture). Its builders go in by the way's own gate, the door locked.
+-- No spare animal: a table. Its builders go in by the gate, the door locked.
 function bait_step(d, way, st, f, dry)
     local s = d.site
     local t = GAME.building(parts(s).bait, 'Table')
@@ -813,10 +812,14 @@ function bait_step(d, way, st, f, dry)
     if dry then return {ok = true, dry_run = true, stage = 'bait'} end
     if st.closed then
         if not (st.door and st.door.built) then return wait('the way\'s door is not built: the bait waits') end
+        local was = GAME.door_locked(st.door.id)
         try(GAME.lock_door, st.door.id, true)
         if GAME.door_locked(st.door.id) ~= true then return wait('the way\'s door did not lock: the bait waits') end
         local r = GAME.set_gate(true, 'lure')
-        if not r.ok then return r end
+        if not r.ok then
+            if was ~= true then try(GAME.lock_door, st.door.id, false) end
+            return r
+        end
         d.table_open, d.door_held = GAME.tick(), true
         GAME.save(d)
         watch_start()
