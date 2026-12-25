@@ -27,7 +27,7 @@ __all__ = ["CONFIG", "NAMES", "names", "of", "steps", "sent", "look", "counts"]
 DAY = 1200
 SEASON = 84 * DAY
 CONFIG = {
-    "ruler_stances_on": False,      # 7.4, the master (WIP: off until reviewed and seen): off, 0.109's five stances, which only repeat the fort's own steps
+    "ruler_stances_on": True,       # 7.4, the master: off, 0.109's five stances, which only repeat the fort's own steps
     "ruler_stance_gap_days": 5,     # between two of his own orders
     "ruler_stance_open": 2,         # so many of them under way at most
 }
@@ -36,6 +36,7 @@ FIVE = ("build", "arm", "craft", "comfort", "grow")
 WAS = {"comfort": "build", "grow": "craft"}
 STONE_KEPT, WOOD_KEPT = 15, 40      # usable stones and logs his orders leave lying
 WAITS_DAYS = 28                     # an order lying longer than this is taken back
+OFFERED = 2                         # ways a plan is shown, best first
 BACK_DAYS = 5                       # ...asked again so much later when the game would not
 BENCH_DAYS = 3                      # the bench's lease is asked for again (lua LEASE_DAYS: 8)
 FAILED_DAYS, NEVER_DAYS = 3, 28     # after an error, and after a plain no
@@ -126,7 +127,7 @@ def _arm(s, people) -> list:
     fuel = _snum(sup.get("fuel"))
     if metal and clad and _snum(g.get("forges")) and fuel >= FUEL_KEPT:
         out += [(r, 2, "spare armour for the next recruits", f"INORGANIC:{metal}") for r in SUIT]
-    if archers and _told(g.get("bolts")) and g["bolts"] < 40 * archers:
+    if archers and _told(g.get("bolts")) and g["bolts"] < 60 * archers:
         if _snum(sup.get("bones")) >= 30 and _shops(s, "Craftsdwarfs"):
             out.append(("bone_bolts", 3, "bolts for the crossbows"))
         if _snum(stock.get("wood")) >= WOOD_KEPT + 20 and _shops(s, "Bowyers"):
@@ -268,12 +269,15 @@ def steps(s, memory, name, cfg, proposals, now) -> list:
     rows = [r for r in maker(s, people) if r[0] not in planned and r[0] not in lying and not queued(s, {r[0]})]
     if not rows:
         return []
-    last = _l(w.get("last"))
-    r = min(rows, key=lambda x: last.index(x[0]) if x[0] in last else -1)        # (the one longest ago)
-    act = {"type": "work_order", "recipe": r[0], "amount": r[1], "stance": of(name, cfg)}
-    if len(r) > 3:
-        act["material"] = r[3]
-    return [_proposal(act, f"the ruler's season ({of(name, cfg)}): {r[2]}")]
+    last, out = _l(w.get("last")), []
+    rows.sort(key=lambda x: last.index(x[0]) if x[0] in last else -1)            # (the one longest ago)
+    # one goes; the next stand behind it, for the fort's own checks may hold the first for good (logs kept for a mood)
+    for r in rows[:OFFERED]:
+        act = {"type": "work_order", "recipe": r[0], "amount": r[1], "stance": of(name, cfg)}
+        if len(r) > 3:
+            act["material"] = r[3]
+        out.append(_proposal(act, f"the ruler's season ({of(name, cfg)}): {r[2]}"))
+    return out
 
 
 def sent(action, reply, memory, now) -> bool:

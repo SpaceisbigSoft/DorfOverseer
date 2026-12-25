@@ -285,6 +285,29 @@ The table above moved sliders. Since 0.109 a stance only steers the ruler's slot
 - **Engraving is not the lever.** The bridge had a hall to smooth or engrave in most reports, but the hands are what lack: 56 of the forts' 76 engrave orders found "nothing there could be engraved" weeks after the smoothing was asked for, and on the 0.109.2 bench 526-620 jobs lay open or set aside in the rooms people use, against a limit of about 120. More orders only make that heap bigger.
 - **Arm, comfort and grow do nothing new without their sliders**, and with them they cost safety steps. Tried in the replay, not built: arm with `smelt`, `steel` and `fuel` sent a step in 18 reports, new in 3; grow with `dairy`, `shearing` and `milking` in 21, new in 4; comfort with `recreation` and trinkets in 33, new in 0. Proposed: take the three off the ruler's list, or give them work of their own.
 
+### Three stances with orders of their own (0.110, package 7.4; `ruler_stances_on`, on)
+Build, craft and arm are left. An older "comfort" goes on as build, "grow" as craft (`brain/ruler_stance.py`).
+
+| Stance | Its own small orders (2 to 4 pieces) | Only when |
+|---|---|---|
+| build | statues, blocks, spare doors, tables, chairs, cabinets, chests; a ready statue goes into the least worthy hall first | 15 usable stones stay |
+| craft | stone jewellery, mugs, trinkets of wood and bone, gems set | 15 stones, 40 logs (60 more for trinkets) stay |
+| arm | spare armour, bolts to 60 an archer, iron smelted, quivers, flasks | armour: every soldier is known to be clad, 10 bars; 12 fuel stay |
+
+- Two orders open at most, five days between two. One a month old is taken back. Never a recipe the fort has open or plans itself.
+- Its bench jobs come first among small work (`stance_bench`, class `stance` of ai-feat-donow, the last rank). That place is a loan of 8 days, asked for again every 3: with the ruler off it lapses, in danger it is given back at once.
+- An order counts as made only when the game said "... (3) has been completed." (section `ruler_stance.filled`). One gone without that word is told as unsure and not counted.
+- **Replay, 25 Dec:** 41 saved reports (forts A to F, years 250 to 258), four cycles each (`tools/ruler_replay.py --stances on` / `off`). A stance here is compared with the same fort under a ruler who sends nothing: against a fort without one, a report with his level under way showed a "lost" `dig_first` step that had only changed its name.
+
+| Stance | Steps sent, of them new: 0.109's five | The three | Reports with a survival or defence step lost |
+|---|---|---|---|
+| build | 25, 17 | 54, 53 | 0 |
+| craft | 26, 8 | 50, 45 | 0 |
+| arm | 6, 1 | 19, 17 | 0 |
+
+- **Arm stays thin.** It sent something in 10 of the 41 reports, craft in 25, build in 29. A fort without a forge, metal or archers has nothing to arm with that its own rules are not already making. "Five orders a season" is to be hoped for in a grown fort only.
+- Unproven: no game has run these orders yet. The replay shows what is sent, not what is made.
+
 ## Proposed first menu (5 Dec; since 0.109.2 without hospital stores, with a second forge)
 Temple, jail, archery range, library (hall only), tavern, a large dining hall, a named craft or workshop, bedrooms for all, bolts, hospital stores. Then landmark and "20 more suits of armour". All need the lease's own place or action first; without it a choice is advice the planner ignores.
 

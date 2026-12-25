@@ -22,7 +22,7 @@ import ruler_turn as T  # noqa: E402
 from planner_core import Memory, Proposal, abs_tick  # noqa: E402
 from test_110_ruler_honest import CFG as BASE, report  # noqa: E402
 
-CFG = dict(BASE, ruler_stances_on=True)            # (off as shipped until a game has shown it)
+CFG = BASE
 
 D, SEASON = 1200, 84 * 1200
 OFF = dict(CFG, ruler_stances_on=False)
@@ -57,7 +57,7 @@ def season(name, cfg=CFG, days=84, making=6, tell=True):
         events += S.look(s, m, t)
         ps = S.steps(s, m, name, cfg, [], t)
         held = []
-        for p in ps:
+        for p in ps[:1]:
             assert place._refused(p, s, cfg, "") == "" and place.full(p, [], held) == "", (p, held)
             if p.action["type"] == "work_order":
                 nxt += 1
@@ -175,6 +175,7 @@ def _():
 @test("through push(): the stance's own order beside a lease that digs, none in danger; the bench is told once")
 def _():
     s, m = calm(), Memory()
+    s["supplies"]["statues"] = 0
     now = abs_tick(s)
     got = P.push(s, m, None, CFG, [], {"name": "comfort", "until": now + SEASON})
     assert got and got[0].action["type"] == "work_order" and got[0].action["stance"] == "build" and got[0].stance is True, got
@@ -187,6 +188,15 @@ def _():
     assert S.look(s, m, now + 5 * D) == [] and S.counts(m) == {}                 # taken off is not done
     s["civ_alert"] = True
     assert P.push(s, m, None, CFG, [], "build") == []
+
+
+@test("a statue that lies ready goes into a hall before the next order; an order the fort's checks would hold has another behind it")
+def _():
+    s, m = calm(), Memory()
+    s["supplies"]["statues"] = 1
+    got = [p.action for p in P.push(s, m, None, CFG, [], "build")]
+    assert [a["type"] for a in got[:3]] == ["place_in_zone", "work_order", "work_order"] and got[1]["recipe"] != got[2]["recipe"], got
+    assert not [a for a in got if a.get("recipe") == "stone_statue" and "stance" not in a], got
 
 
 @test("every recipe is one the bridge knows")

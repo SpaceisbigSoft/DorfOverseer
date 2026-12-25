@@ -314,7 +314,9 @@ def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
         name = ruler_stance.of(_d(stance).get("name") if isinstance(stance, dict) else stance, cfg)
         own = ruler_stance.steps(s, memory, name, cfg, proposals, now)          # (0.110 7.4) its own orders first
         steps = own + _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
-        steps += _dress_hall(s, memory, cfg, proposals, now) if name == "build" else []
+        dress = _dress_hall(s, memory, cfg, proposals, now) if name == "build" else []
+        # (a carved statue put up is what one sees of the season: before the next order. The carving is among his own)
+        steps = [p for p in dress if p.action["type"] != "work_order"] + steps if ruler_stance.on(cfg) else steps + dress
         for p in steps:
             p.stance = True
         return steps

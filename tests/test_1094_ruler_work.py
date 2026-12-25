@@ -26,7 +26,8 @@ import ruler_loop as L  # noqa: E402
 import ruler_turn as T  # noqa: E402
 from planner_core import Memory, Proposal, abs_tick  # noqa: E402
 
-CFG = {**planner.PLANNER_CONFIG, **C.RULER_CONFIG, "ruler_mode": "scripted"}
+# (0.110: 0.109's stances here, which only copy the fort's steps; those with orders of their own: test_110_ruler_stance)
+CFG = {**planner.PLANNER_CONFIG, **C.RULER_CONFIG, "ruler_mode": "scripted", "ruler_stances_on": False}
 DAY = 1200
 
 

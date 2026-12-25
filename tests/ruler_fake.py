@@ -89,7 +89,7 @@ class World:
             features.record(p.action, {"ok": ok}, m, self.now, self.cfg)
             if ok and p.action["type"] == "start_project":
                 self.have[p.action["kind"]] += 1
-            if ok and p.action["type"] == "give_room":
+            if ok and p.action["type"] == "give_room" and "decree" in p.action:
                 d = next(d for d in self.book["decrees"] if d["id"] == p.action["decree"])
                 who = d["id"].partition(":")[2]
                 self.rooms.append({"unit_id": who, "kind": d["what"], "owner": who})
