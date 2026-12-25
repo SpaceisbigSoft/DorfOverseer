@@ -49,6 +49,7 @@ def cmd(a):
         return json.dumps(dict(ok=True, folder=want))
     if a[0] == 'ai-title': return json.dumps(dict(ok=True, folder=loaded, steps=[]))
     if a[0] == 'quicksave':
+        if (home / 'nosave').exists(): return 'saved'
         n = max([p.stat().st_mtime_ns, int(p.name[-1])] for p in save.glob('autosave ?')) if list(save.glob('autosave ?')) else [0, 0]
         d = save / ('autosave %d' % (n[1] % 3 + 1)); d.mkdir(exist_ok=True)
         (d / 'world.sav').write_bytes(json.dumps(dict(tick=tick(), mark=site_mark)).encode() + b'\\n' + b'x' * 9000)
@@ -139,7 +140,7 @@ def main():
         if d.get('loaded'):
             with (fort / 'perf.jsonl').open('a') as f: f.write(json.dumps({'time': datetime.now().isoformat(), 'tick': d['tick']}) + '\\n')
             revive.write_last_fort(d['home'], d['loaded'], 'W@r#7', world='W')
-            (logs / 'calm.json').write_text(json.dumps({'why': [], 'threat': False}))
+            (logs / 'calm.json').write_text(json.dumps({'why': [], 'threat': False, 'cycle_at': time.time(), 'status_at': time.time(), 'in_fort': True}))
         time.sleep(0.2)
 if __name__ == '__main__': main()
 """
@@ -150,7 +151,7 @@ SHORT = {"keeper.py": [(r"time\.sleep\(5\)", "time.sleep(0.2)"), (r"^BACKOFF = .
                        (r"^TITLE_OWN_S = 15", "TITLE_OWN_S = 0.3"), (r"^LAUNCH_EVERY_S = 120", "LAUNCH_EVERY_S = 2"), (r"^LOADS_PER_HOUR = 3", "LOADS_PER_HOUR = 99")],
          "session_end.py": [(r'_cfg\("g9_all_closed_hold_s", 600\.0\)', "0.0")],
          "fresh_start.py": [(r"^SAVE_STABLE_S = 30", "SAVE_STABLE_S = 0.5"), (r"^        sleep\(5\)", "        sleep(0.2)")],
-         "night_long.py": [(r"^POLL_S = 5\.0", "POLL_S = 0.2")],
+         "night_long.py": [(r"^POLL_S = 5\.0", "POLL_S = 0.2"), (r"^SAVE_AGAIN_S = 60", "SAVE_AGAIN_S = 1"), (r"^SAVE_S = 600", "SAVE_S = 6")],
          "night_drill.py": [(r"^GAP_S = 300", "GAP_S = 1"), (r"^BACK_S = 600", "BACK_S = 25")],
          "scenario_bench.py": [(r"^        time\.sleep\(3\)|(?<=    )time\.sleep\(3\)", "time.sleep(0.2)")],
          "health_check.py": [], "backup.py": []}

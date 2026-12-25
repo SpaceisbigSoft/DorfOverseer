@@ -1,0 +1,16 @@
+{
+ "until": "07:30",
+ "out": "D:\\DF-nights",
+ "store": "D:\\DF-starting-points",
+ "slots": [
+  {"name": "A", "slot_dir": "C:\\Users\\Me\\Documents\\DF-AI", "game_dir": "D:\\DF-A", "jobs": [{"kind": "fort"}]},
+  {"name": "B", "slot_dir": "C:\\Users\\Me\\Documents\\DF-AI-B", "game_dir": "D:\\DF-B", "jobs": [{"kind": "fort", "years": 6}]},
+  {"name": "C", "slot_dir": "C:\\Users\\Me\\Documents\\DFBench-C", "game_dir": "D:\\DF-C", "save": "point:year1", "jobs": [
+   {"kind": "drill", "faults": ["all"]},
+   {"kind": "batch", "scenarios": ["goblins", "mood"]},
+   {"kind": "long", "years": 4, "preset": "War-hold", "config": {"switches_off": ["army_afford_on"]}}]},
+  {"name": "G", "slot_dir": "C:\\Users\\Me\\Documents\\DFBench-G", "game_dir": "D:\\DF-G", "save": "point:year6", "jobs": [
+   {"kind": "gauntlet"},
+   {"kind": "ground", "args": ["--armies", "4"]}]}
+ ]
+}

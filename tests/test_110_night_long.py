@@ -22,7 +22,15 @@ LINUX = sys.platform.startswith("linux")
 
 
 def test(name):
-    return _test(name) if LINUX else (lambda _fn: skip(name, "needs /proc"))
+    """Made-up games are processes read from /proc: anywhere else each test counts as skipped."""
+    def wrap(fn):
+        def run():
+            if not LINUX:
+                skip("needs /proc")
+            fn()
+        run.__module__ = fn.__module__            # (the harness runs only the tests of the file being run)
+        return _test(name)(run)
+    return wrap
 
 
 def told(d):
@@ -89,13 +97,13 @@ def _():
     with NF.Pc() as pc:
         before = pc.saves()
         d = pc.job(until=time.time() + 100)
-        pc.start(d)
+        p = pc.start(d)
         assert pc.wait(lambda: (d / "run.json").is_file() and "first_tick" in (d / "run.json").read_text()), told(d)
         (pc.game / "broken").write_text("")
         for pid, line in pc.mine():
             if line.rstrip().endswith("df.exe"):
                 os.kill(pid, 9)
-        pc.wait(lambda: (d / "result.json").is_file(), 60)
+        assert p.wait(90) == 1, told(d)          # (its end, not result.json: that is written before it ends)
         r = pc.result(d)
         assert r["outcome"] == "broke" and "started 3 times" in r["why"], (r, told(d))
         assert any("nothing more is tried" in x for x in r["alerts"]), r["alerts"]
@@ -128,6 +136,134 @@ def _():
         assert r["outcome"] == "done" and r["years"] >= 0.2 and not r["trouble"], r
         assert pc.mine() == [] and not (pc.game / "ai-night-aside").exists()
         assert not (pc.slot / "logs" / "keeper-wanted.json").exists(), "stopped in order: the watchdog must not start it"
+
+
+@test("a planned restart inside a long run: saved, closed, opened again by a new keeper; the run follows it and goes on")
+def _():
+    with NF.Pc() as pc:
+        before = pc.saves()
+        d = pc.job(years=0.9, until=time.time() + 150, config={"fresh_start_hours": 0.0012})
+        assert pc.start(d).wait(170) == 0, told(d)
+        r = pc.result(d)
+        log = (Path(r["logs"]) / "unattended.log").read_text()
+        assert "this keeper started again after the planned close" in log, log[-3000:]
+        assert r["outcome"] == "done" and r["years"] >= 0.9 and r["keepers_started_again"] == 0, r
+        assert pc.saves() == before and pc.mine() == [] and not r["trouble"], (r["trouble"], pc.mine())
+
+
+@test("a real fort whose last save fails is not closed: two tries, its keeper back at work, said loudly")
+def _():
+    with NF.Pc("DF-AI-X", bench_slot=False) as pc:
+        (pc.slot / "logs" / "last-fort.json").write_text(json.dumps({"df_path": str(pc.game), "save_dir": "region4", "fort": "W#7", "world": "W"}))
+        (pc.game / "nosave").write_text("")
+        d = pc.job(kind="fort", years=0.1, until=time.time() + 90)
+        pc.start(d).wait(120)
+        r = pc.result(d)
+        assert "could not be saved" in r["left_open"] and any("STILL RUNS" in t for t in r["trouble"]), r
+        assert any("save and close it by hand" in x for x in r["alerts"]), r["alerts"]
+        alive = [x for _p, x in pc.mine()]
+        assert any(x.rstrip().endswith("df.exe") for x in alive) and any("keeper.py" in x for x in alive), alive
+
+
+@test("a copy whose last save fails is closed all the same")
+def _():
+    with NF.Pc() as pc:
+        (pc.game / "nosave").write_text("")
+        before = pc.saves()
+        d = pc.job(years=0.1, until=time.time() + 90)
+        assert pc.start(d).wait(120) == 0, told(d)
+        assert "left_open" not in pc.result(d) and pc.mine() == [] and pc.saves() == before
+
+
+@test("a marker left by a dead keeper whose number is another program's by now: never taken for the keeper, never killed")
+def _():
+    import subprocess
+    with NF.Pc() as pc:
+        other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(100)"])
+        try:
+            sys.path.insert(0, str(pc.slot / "brain"))
+            import night_guard
+            import night_long
+            for name in ("keeper-wanted.json", "overseer-child.json"):
+                for born in ({}, {"born": 1}):
+                    (pc.dir / name).write_text(json.dumps({"pid": other.pid, **born}))
+                    s = night_long.Common()
+                    s.rundir, s.info = pc.dir, {}
+                    assert s.keeper_pid() is None and s.overseer_pid() is None
+                    s.stop_keeper("the end")
+                    assert other.poll() is None
+            assert night_guard.same(other.pid, night_guard.born(other.pid))
+        finally:
+            other.kill()
+            other.wait()
+
+
+@test("a job's own switches_off holds for its drills (void, nothing struck); night_guard_on can't be switched off in a run")
+def _():
+    with NF.Pc() as pc:
+        d = pc.job(until=time.time() + 60, drill=["all"], config={"switches_off": ["crash_drill_on"]})
+        assert pc.start(d).wait(60) == 2, told(d)
+        r = pc.result(d)
+        assert r["drill"] == [] and "crash_drill_on is off" in r["why"] and "Drill:" not in (d / "log.txt").read_text(), r
+        d = pc.job("two", until=time.time() + 60, config={"switches_off": ["night_guard_on"]})
+        assert pc.start(d).wait(60) == 2 and "night_guard_on can't be off" in pc.result(d)["why"]
+
+
+def play(what, tmp, **job):
+    """A Long over a slot that does nothing but `what`."""
+    import night_long as NL
+
+    class S(NL.FortRun):
+        def __init__(self):
+            self.rundir, self.info, self.again, self.exe, self.n = Path(tmp), {}, None, "df", 0
+            self.proc, self.proc_keeper = object(), None
+
+        def ticks(self):
+            self.n += 1
+            return self.n * 100, 5.0                 # (each cycle's time long past: the clock was set back)
+        begin = stop_keeper = start_keeper = check = saves_after = lambda self, *a: None
+        keeper_pid = lambda self: 1                  # noqa: E731
+        deaths = lambda self, since: 0               # noqa: E731
+
+        def save_or_keep(self):
+            self.info["game_closed"] = True
+        close = save_or_keep
+    for k, v in what.items():
+        setattr(S, k, v)
+    NL.POLL_S = 0.01
+    return NL.Long(S(), {"kind": "fort", "years": 0.001, **job}, Path(tmp))
+
+
+@_test("no result better than what happened: a failed close, a failing drill, a hang; a clock set back hides no cycle; a silent DFHack is a fort to be saved")
+def _():
+    import tempfile
+    import night_long as NL
+
+    def bad(self, *_a):
+        raise RuntimeError("no")
+    with tempfile.TemporaryDirectory() as tmp:
+        (Path(tmp) / "run.json").write_text("{}")
+        r = play({}, tmp).run()
+        assert r["outcome"] == "done" and "game years played" in r["why"] and r["ticks_s"] > 0, r
+        for step in ("close", "saves_after", "stop_keeper"):
+            r = play({step: bad}, tmp).run()
+            assert r["outcome"] == "broke" and "failed" in r["why"] and r["trouble"], (step, r)
+        assert play({"check": bad}, tmp).run()["outcome"] == "done"
+        x = play({}, tmp)
+
+        class D:
+            finished, rows = True, [{"fault": "game", "outcome": "fail"}, {"fault": "keeper", "outcome": "pass"}]
+        x.drill = D()
+        assert x.over() == ("fail", "the drill is over: game fail")
+        D.rows = [{"fault": "game", "outcome": "pass"}]
+        assert x.over() == ("done", "the drill is over")
+        for word, want in (("no sign of life for 80 minutes", "broke"), ("the night is over", "done"), ("", "done")):
+            (Path(tmp) / "stop").write_text(word)
+            assert x.over()[0] == want
+        s = x.s
+        for probe, pids, want in (("down", [5], True), ("unknown", None, True), ("title", [5], False), ("down", [], False), ("world", [5], True)):
+            s.pids, s.rv = (lambda p=pids: p), type("R", (), {"probe": lambda self, p=probe: p})()
+            assert NL.Common.loaded(s) is want, (probe, pids)
 
 
 if __name__ == "__main__":

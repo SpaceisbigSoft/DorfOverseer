@@ -52,10 +52,14 @@ from util import folder_lock, load_json  # noqa: E402
 
 KINDS = ("long", "fort", "drill", "batch", "gauntlet", "ground", "command")
 LONG = ("long", "fort", "drill")
-GAMES = ("gauntlet", "ground")          # sub-commands of the slot's own bench
+GAMES = {"gauntlet": "gauntlet_on", "ground": "siege_ground_on"}          # sub-commands of the slot's own bench
 POLL_S = 10.0
 END_BEFORE_S = 900           # a long run is asked to end this long before the night does (a save, a close: some 5 minutes)
 GRACE_S = 600                # asked to stop: after this it is ended by force
+GRACE_LONG_S = 2700          # ... a long run: its keeper's stop, two tries of a save of 10 minutes, the check
+JUMP_S = 300                 # so long between two looks: the PC slept or its clock was set: nobody hung
+GAMES_AGAIN_S = 120
+UNTOLD_MAX = 10              # looks a minute apart at whether a slot's game runs, before a job is given up for it
 HANG_MIN = 75                # no sign of life from a job for so long: it hangs (a long run ends itself after 60)
 SHORT_S = 600                # with less time than this left, no job is started
 MEMORY_AGAIN_S = 300
@@ -176,11 +180,18 @@ def bad_job(plan: dict, s: dict, j) -> str | None:
             return "a batch needs scenarios"
         from scenario_defs import SCENARIOS
         import scenario_ruler
-        bad = [n for n in names if n not in SCENARIOS or scenario_ruler.spends(n)]
-        if bad and slot.resolve() == ROOT:
+        theirs = "" if slot.resolve() == ROOT else "".join(_text(p) for p in (slot / "brain").glob("scenario_*.py"))
+        bad = [n for n in names if not isinstance(n, str) or n in SCENARIOS and scenario_ruler.spends(n)
+               or n not in SCENARIOS and f'"{n}"' not in theirs]
+        if bad:
             return f"no such scenario, or one that spends tokens: {', '.join(map(str, bad))}"
-    if kind in GAMES and f'"{kind}"' not in _text(slot / "brain" / "scenario_bench.py"):
-        return f"the bench in {slot} knows no {kind}"
+    if kind in GAMES:
+        if f'"{kind}"' not in _text(slot / "brain" / "scenario_bench.py"):
+            return f"the bench in {slot} knows no {kind}"
+        name = GAMES[kind]
+        off = load_json(slot / "config.json", {}).get("switches_off")
+        if not re.search(rf'"{name}":\s*True', _text(slot / "brain" / "scenario_long.py")) or isinstance(off, list) and name in off:
+            return f"{name} is off in {slot}: its bench would refuse"
     if kind == "command" and not (isinstance(j.get("command"), list) and j["command"]):
         return "a command needs a list of words"
     if "--spend-tokens" in json.dumps(j):
@@ -308,6 +319,8 @@ class SlotRun:
         self.proc = None
         self.not_before = 0.0
         self.said = None
+        self.woke = self.games_at = 0.0
+        self.untold = 0
 
     @property
     def finished(self) -> bool:
@@ -315,10 +328,12 @@ class SlotRun:
 
     # starting
 
-    def command(self, j: dict, folder: Path, minutes: float, again: bool) -> list[str]:
+    def command(self, j: dict, folder: Path, minutes: float, again: bool, ending: bool = False) -> list[str]:
         slot, py = Path(self.spec["slot_dir"]).resolve(), [sys.executable, "-u"]
         kind = j["kind"]
         if kind in LONG:
+            if ending:
+                return py + [str(slot / "brain" / "night_long.py"), "end", str(folder)]
             if not again:
                 save = save_of(self.n.plan, self.spec, j) if kind != "fort" else ""
                 write_json(folder / "job.json", long_job(self.spec, j, self.n.until - END_BEFORE_S, save))
@@ -339,18 +354,29 @@ class SlotRun:
         more = (["--days", str(j["days"])] if j.get("days") else []) + (["--args", str(j["args"])] if j.get("args") else [])
         return py + [str(slot / "brain" / "scenario_bench.py"), "batch", "--scenarios", *left, *common, *more]
 
-    def start(self, now: float, again: bool = False) -> None:
+    def start(self, now: float, again: bool = False, ending: bool = False) -> None:
+        """`again`: a job that broke off taken up where it was. `ending`: a fort whose runner died, saved and closed."""
         i = self.d["next"]
         j = self.spec["jobs"][i]
         folder = self.n.dir / f"{self.name}-{i + 1}-{j['kind']}"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "stop").unlink(missing_ok=True)
-        job = {"i": i, "kind": j["kind"], "dir": str(folder), "started": now, "pid": None, "asked": None, "again": again}
+        job = {"i": i, "kind": j["kind"], "dir": str(folder), "started": now, "pid": None, "asked": None, "again": again,
+               "ending": ending, "games": ((self.d.get("job") or {}).get("games") or []) if again or ending else []}
         try:
-            self.mend()
-            cmd = self.command(j, folder, (self.n.until - now) / 60 - 3, again)
+            if not (j["kind"] == "fort" and (again or ending)):
+                there = self.n.games(self.spec)
+                if there is None:
+                    raise OSError("whether its game runs can't be told")
+                if there:
+                    raise OSError("its game already runs, and this night did not start it: left alone")
+            self.mend(folder if again and j["kind"] in LONG else None)
+            for old in ("result.json", "bench.json"):
+                if (folder / old).is_file():
+                    (folder / old).replace(folder / f"{Path(old).stem}-before.json")
+            cmd = self.command(j, folder, (self.n.until - now) / 60 - 3, again, ending)
             if j["kind"] == "batch" and cmd[cmd.index("--scenarios") + 1] == "--slot-dir":
-                self.d["next"] = i + 1               # (every scenario was told before the night broke off)
+                self.d.update(job=None, next=i + 1)  # (every scenario was told before the night broke off)
                 self.d["rows"].append(self.row({**job, "why": "all of it was played before the night broke off"}, 0))
                 return self.n.keep()
             env = {k: v for k, v in os.environ.items() if k != "DFAI_LOG_DIR"}
@@ -360,19 +386,24 @@ class SlotRun:
                                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
                                          start_new_session=os.name != "nt")
         except (OSError, ValueError, KeyError) as e:
-            self.d["next"] = i + 1
+            self.d.update(job=None, next=i + 1)
             self.d["rows"].append(self.row({**job, "why": f"not started: {e}"}, None))
+            self.not_before = now + 30
             say(f"{self.name}: job {i + 1} ({j['kind']}): not started: {e}")
             return self.n.keep()
-        job["pid"] = self.proc.pid
+        job["pid"], job["born"] = self.proc.pid, night_guard.born(self.proc.pid)
         self.d["job"] = job
         say(f"{self.name}: job {i + 1} of {len(self.spec['jobs'])} ({j['kind']}) "
             + ("taken up again" if again else "started") + f" (process {self.proc.pid}; {folder / 'log.txt'})")
         self.n.keep()
 
-    def mend(self) -> None:
-        """Autosaves a run that died left aside, put back; never under a running game."""
-        if night_saves.pending(self.spec["game_dir"]) and not (self.d.get("job") or {}).get("again"):
+    def mend(self, taken_up: Path | None = None) -> None:
+        """Autosaves a run that died left aside, put back; never under a running game. `taken_up`: the job folder of
+        the run that is gone on with: what lies aside for that very run stays there."""
+        lies = night_saves.pending(self.spec["game_dir"])
+        if taken_up and [b.name for b in lies] == [load_json(taken_up / "run.json", {}).get("run_id")]:
+            return
+        if lies:
             if self.n.games(self.spec) != []:
                 raise OSError("its game runs, and a broken-off night's saves lie aside: close it first")
             got = night_saves.put_back(self.spec["game_dir"])
@@ -427,46 +458,100 @@ class SlotRun:
         try:
             (Path(job["dir"]) / "stop").write_text(why, encoding="utf-8")
             if job["kind"] not in LONG:
+                new = "stop-run" in _text(Path(self.spec["slot_dir"]) / "brain" / "scenario_bench.py")     # (else older than 0.110)
                 for d in self.rundirs():
-                    (d / "keeper-stop").write_text(json.dumps({"by": "the night queue", "why": why}), encoding="utf-8")
+                    (d / ("stop-run" if new else "keeper-stop")).write_text(json.dumps({"by": "the night queue", "why": why}), encoding="utf-8")
         except OSError as e:
             say(f"{self.name}: it could not be asked ({e})")
         self.n.keep()
 
+    def note_games(self, now: float) -> None:
+        """Which game is this job's: there was none as it began, so what runs now was started by it. Kept with the
+        time the process began: after a crash of the queue only that very one may be closed."""
+        self.games_at, job = now, self.d["job"]
+        for pid in self.n.games(self.spec) or []:
+            one = [pid, night_guard.born(pid)]
+            if one not in job["games"]:
+                job["games"].append(one)
+                self.n.keep()
+
+    def its_games(self, sure: bool = False) -> list[int]:
+        """The running games that are this job's (`sure`: only those seen while the queue was at work)."""
+        known = [g for g in self.d["job"]["games"] if night_guard.same(*g)]
+        return [g[0] for g in known] if sure or not self.watched else self.n.games(self.spec) or []
+
+    @property
+    def watched(self) -> bool:
+        """This queue started the job's process itself (a queue taken up again knows only what the old one kept)."""
+        return self.proc is not None
+
+    def clear_up(self) -> str | None:
+        """What a job that died, or was ended by force, left running: keeper, overseer, then its game. Why it is not
+        all gone, or None. Never a real fort's: that is ended in order, or left (collect)."""
+        left = []
+        for d in self.rundirs():
+            for f in ("keeper-wanted.json", "overseer-child.json"):
+                pid = night_guard.marked(f, d)
+                if pid and not self.n.kill(pid) and night_guard.marked(f, d):
+                    left.append(f"process {pid} ({f}) could not be ended")
+        for pid in self.its_games():
+            if not self.n.kill(pid):
+                left.append(f"its game (process {pid}) could not be closed")
+        if not left:
+            for d in self.rundirs():
+                (d / "keeper-wanted.json").unlink(missing_ok=True)
+        return "; ".join(left) or None
+
     def end_by_force(self) -> None:
-        """The job, all it started, and its game."""
+        """The job and all it started. A real fort's: only the runner; its keeper and game go on."""
         job = self.d["job"]
         say(f"{self.name}: job {job['i'] + 1} is ended by force")
         job["forced"] = True
         if self.alive():
-            self.n.kill(job["pid"])
-        for d in self.rundirs():
-            for f, word in (("keeper-wanted.json", ""), ("overseer-child.json", "--unattended")):
-                pid = load_json(d / f, {}).get("pid")
-                if night_guard.pid_alive(pid) and word in (night_guard.command_line(pid) or "") and ".py" in (night_guard.command_line(pid) or ""):
-                    self.n.kill(pid)
-        for pid in self.n.games(self.spec) or []:
-            self.n.kill(pid)
+            (self.n.kill if job["kind"] != "fort" else self.n.kill_one)(job["pid"])
         if self.proc is not None:
             try:
                 self.proc.wait(30)
             except subprocess.TimeoutExpired:
                 pass
 
+    def told(self) -> dict | None:
+        """What the job itself said of its end; None: it died before it could."""
+        job = self.d["job"]
+        folder = Path(job["dir"])
+        r = load_json(folder / "result.json", {})
+        if r.get("outcome"):
+            return r
+        b = load_json(folder / "bench.json", {})
+        if b.get("outcome") and b.get("ended"):       # (written after each part: whole only with its end)
+            return b
+        if self.proc is None or job.get("forced"):
+            return None
+        code = self.proc.poll()
+        return {} if job["kind"] == "command" and code is not None and code >= 0 or job["kind"] in ("batch", *GAMES) and code in (0, 1, 2, 3) else None
+
+    def drop_rest(self, why: str) -> None:
+        for i in range(self.d["next"], len(self.spec["jobs"])):
+            self.d["rows"].append({"slot": self.name, "job": i + 1, "kind": self.spec["jobs"][i]["kind"], "outcome": "not run", "why": why})
+        self.d["next"] = len(self.spec["jobs"])
+        self.n.keep()
+
     def step(self, now: float) -> None:
         job = self.d["job"]
         if job is not None:
             if not self.alive():
                 return self.collect(now)
+            if now - self.games_at >= GAMES_AGAIN_S:
+                self.note_games(now)
             if job["asked"] is None:
-                quiet = now - max(self.pulse(), job["started"])
+                quiet = now - max(self.pulse(), job["started"], self.woke)
                 if self.n.stopping:
                     self.ask_stop(self.n.stopping, now)
                 elif quiet > self.n.hang_s:
                     self.ask_stop(f"no sign of life for {quiet / 60:.0f} minutes", now)
                 elif now >= self.n.until - (0 if job["kind"] in LONG else GRACE_S / 2):
                     self.ask_stop("the night is over", now)
-            elif now - job["asked"] >= GRACE_S:
+            elif now - max(job["asked"], self.woke) >= (GRACE_LONG_S if job["kind"] in LONG else GRACE_S):
                 self.end_by_force()
                 self.collect(now)
             return
@@ -474,11 +559,7 @@ class SlotRun:
             return
         left = self.n.until - now
         if self.n.stopping or left < SHORT_S + (END_BEFORE_S if self.spec["jobs"][self.d["next"]]["kind"] in LONG else 0):
-            for i in range(self.d["next"], len(self.spec["jobs"])):
-                self.d["rows"].append({"slot": self.name, "job": i + 1, "kind": self.spec["jobs"][i]["kind"], "outcome": "not run",
-                                       "why": self.n.stopping or "no time left"})
-            self.d["next"] = len(self.spec["jobs"])
-            return self.n.keep()
+            return self.drop_rest(self.n.stopping or "no time left")
         gb = self.n.memory()
         if gb is not None and gb < self.n.game_gb + self.n.reserve_gb:
             self.not_before = now + MEMORY_AGAIN_S
@@ -486,17 +567,23 @@ class SlotRun:
                 say(f"{self.name}: only {gb:.1f} GB of memory free: it waits for {self.n.game_gb + self.n.reserve_gb:g}")
             self.said = "memory"
             return
-        self.said = None
+        if self.n.games(self.spec) is None and self.untold < UNTOLD_MAX:
+            self.untold += 1                         # (Windows can't read a process that just starts or ends)
+            self.not_before = now + 60
+            return
+        self.said, self.untold = None, 0
         self.start(now)
 
-    def row(self, job: dict, code) -> dict:
+    def row(self, job: dict, code, told: dict | None = None) -> dict:
         out = {"slot": self.name, "job": job["i"] + 1, "kind": job["kind"], "dir": job["dir"], "code": code,
                "started": f"{datetime.fromtimestamp(job['started']):%Y-%m-%d %H:%M}"}
         r = load_json(Path(job["dir"]) / "result.json", {})
         rows = batch_rows(Path(job["dir"]))
         one = load_json(Path(job["dir"]) / "bench.json", {})
         out["logs"] = [str(d) for d in self.rundirs(every=True)]
-        if one.get("outcome"):
+        if one.get("outcome") and not one.get("ended"):
+            out.update(outcome="broke", why=f"it ended with {code} in the middle; parts played: {len(one.get('parts') or [])} (bench.json)")
+        elif one.get("outcome"):
             out.update(outcome=one["outcome"], why="; ".join(map(str, one.get("reasons") or [])), deaths=len(one["deaths"]) if isinstance(one.get("deaths"), list) else None,
                        trouble=one.get("trouble"))
         elif r:
@@ -504,34 +591,72 @@ class SlotRun:
                                              "run_saves", "source_untouched")})
         elif rows:
             n = {k: sum(x.get("outcome") == k for x in rows) for k in ("pass", "fail", "void")}
-            out.update(outcome="done", why=", ".join(f"{v} {k}" for k, v in n.items()), runs=rows)
+            told_of = {x.get("scenario") for x in rows}
+            missing = [x for x in self.spec["jobs"][job["i"]].get("scenarios") or [] if x not in told_of]
+            out.update(outcome="broke" if missing else "done", runs=rows, why=", ".join(f"{v} {k}" for k, v in n.items())
+                       + (f"; it ended with {code}, never told of: {', '.join(missing)}" if missing else ""))
         else:
-            out.update(outcome="done" if code == 0 else "broke", why=job.get("why") or ("" if code == 0 else f"it ended with {code} and left no result"))
+            out.update(outcome="done" if code == 0 else "broke", why=job.get("why") or ("" if code == 0 else f"it ended with {code} and left no result: "
+                                                                                                    + last_line(Path(job["dir"]) / "log.txt")))
         if job.get("forced"):
             out.update(outcome="broke", why=f"ended by force: {job.get('why')}")
         return out
 
-    def collect(self, now: float, close: bool = True) -> None:
-        job = self.d["job"]
-        row = self.row(job, self.proc.poll() if self.proc is not None else None)
-        # a runner that died alone (no result) leaves its game and keeper: nothing goes on beside them
-        left = self.n.games(self.spec) if close else []
-        for d in self.rundirs() if not load_json(Path(job["dir"]) / "result.json", {}) else []:
-            (d / "keeper-wanted.json").unlink(missing_ok=True)
-        if left and not job.get("forced"):
-            row.setdefault("trouble", None)
-            row["trouble"] = (row["trouble"] or []) + ["its game was still running and was closed"]
-            self.end_by_force()
+    def collect(self, now: float) -> None:
+        job, held = self.d["job"], None
+        told = self.told()
+        if told is None and job["kind"] == "fort" and (self.n.games(self.spec) != [] or self.keepers()):
+            # a real fort plays on without its runner: ended in order by another, never by force
+            if not job.get("ending") and now < self.n.until + 2 * GRACE_LONG_S:
+                say(f"{self.name}: job {job['i'] + 1}: its runner is gone, the fort is not: it is saved and closed by another")
+                return self.start(now, again=True, ending=True)
+            held = "its fort still runs: left as it is. Needs you: save and close it by hand"
+        row = self.row(job, self.proc.poll() if self.proc is not None else None, told)
+        if told is None and job["kind"] != "fort" or told is not None and (
+                told.get("game_closed") is False or job["kind"] == "command" or job["kind"] == "batch" and batch_left(Path(job["dir"]))):
+            had = self.its_games()
+            why = self.clear_up()
+            if why:
+                held = f"what it left running could not be ended: {why}"
+            elif had:
+                row["trouble"] = (row.get("trouble") or []) + ["its game was still running and was closed"]
+        if told and told.get("left_open"):
+            held = "its fort still runs: " + str(told["left_open"])
         self.d.update(job=None, next=job["i"] + 1)
         self.d["rows"].append(row)
         self.proc = None
         try:
-            self.mend()
-        except (OSError, ValueError) as e:
-            row["trouble"] = (row.get("trouble") or []) + [f"the fort's own autosaves are still aside: {e}"]
+            if not held:
+                self.mend()
+        except (OSError, ValueError, KeyError) as e:
+            held = f"the fort's own autosaves are still aside: {e}"
         self.not_before = now + 30
         say(f"{self.name}: job {job['i'] + 1} ({job['kind']}): {row['outcome']}: {row.get('why')}")
+        if held:
+            row["trouble"] = (row.get("trouble") or []) + [held]
+            say(f"{self.name}: nothing more is started here: {held}")
+            self.drop_rest(held)
         self.n.keep()
+
+    def keepers(self) -> list[int]:
+        return [p for d in self.rundirs() if (p := night_guard.marked("keeper-wanted.json", d))]
+
+
+def batch_left(folder: Path) -> bool:
+    """Did a run of the batch start a game and not close it (or die without a word)?"""
+    for f in Path(folder).glob("*-batch*/batch.json"):
+        for i, r in enumerate(load_json(f, {}).get("runs") or [], 1):
+            if r.get("outcome") in ("not run", "skipped"):
+                continue
+            one = load_json(f.parent / f"{i}-{r.get('scenario')}.json", {})
+            if not one.get("outcome") or one.get("game_closed") is False:
+                return True
+    return False
+
+
+def last_line(p: Path) -> str:
+    rows = [x.strip() for x in _text(p).splitlines() if x.strip()]
+    return rows[-1][:200] if rows else "its log is empty"
 
 
 def batch_rows(folder: Path) -> list[dict]:
@@ -545,11 +670,11 @@ def batch_rows(folder: Path) -> list[dict]:
 
 class Night:
     def __init__(self, plan: dict, until: float, folder: Path, state: Path, slots: dict | None = None, started: float | None = None,
-                 clock=time.time, sleep=time.sleep, popen=subprocess.Popen, memory=free_memory_gb):
+                 clock=time.time, sleep=time.sleep, popen=subprocess.Popen, memory=free_memory_gb, stopping: str | None = None):
         self.plan, self.until, self.dir, self.state = plan, until, Path(folder), Path(state)
         self.clock, self.sleep, self.popen, self.memory = clock, sleep, popen, memory
         self.started = started or clock()
-        self.stopping: str | None = None
+        self.stopping = stopping
         self.hang_s = 60 * float(plan.get("hang_min") or HANG_MIN)
         self.game_gb = float(plan.get("memory_gb_per_game") or MEMORY_GB)
         self.reserve_gb = float(plan.get("memory_reserve_gb") or RESERVE_GB)
@@ -560,15 +685,12 @@ class Night:
         self.phase = "running"
 
     kill = staticmethod(lambda pid: night_guard.kill(pid, tree=True))
+    kill_one = staticmethod(lambda pid: night_guard.kill(pid))
 
     @staticmethod
     def alive(job: dict) -> bool:
-        """A job taken over from a queue that died: that very process, by its folder in its command line."""
-        pid = job.get("pid")
-        if not night_guard.pid_alive(pid):
-            return False
-        line = night_guard.command_line(pid)
-        return line is None or Path(job["dir"]).name in line
+        """A job taken over from a queue that died: that very process, by its number and its beginning."""
+        return night_guard.same(job.get("pid"), job.get("born"))
 
     @staticmethod
     def games(spec: dict) -> list[int] | None:
@@ -579,40 +701,61 @@ class Night:
 
     def keep(self) -> None:
         write_json(self.state, {"phase": self.phase, "pid": os.getpid(), "tool": str(THIS), "python": sys.executable, "dir": str(self.dir),
-                                "started": self.started, "until": self.until, "until_text": f"{datetime.fromtimestamp(self.until):%Y-%m-%d %H:%M}",
+                                "started": self.started, "until": self.until, "stopping": self.stopping, "until_text": f"{datetime.fromtimestamp(self.until):%Y-%m-%d %H:%M}",
                                 "plan": self.plan, "slots": {s.name: s.d for s in self.slots}})
 
     def take_up(self) -> None:
-        """After a crash: jobs whose process still lives are watched on, the others begun again where they were."""
         for s in self.slots:
-            job = s.d.get("job")
-            if job and not s.alive():
-                done = load_json(Path(job["dir"]) / "result.json", {})
-                if done.get("outcome") or self.until - self.clock() < SHORT_S + END_BEFORE_S:
-                    # (hours later the game that runs may be the owner's own: never closed)
-                    s.collect(self.clock(), close=self.clock() < self.until + GRACE_S)
-                    continue
-                for pid in self.games(s.spec) or []:       # (the queue and its runner killed, the game not)
-                    say(f"{s.name}: its game was left running: closed")
-                    s.end_by_force()
-                    break
-                s.d["next"] = job["i"]
-                s.start(self.clock(), again=(Path(job["dir"]) / "run.json").is_file() or job["kind"] == "batch")
+            try:
+                self.take_up_one(s)
+            except (OSError, ValueError, KeyError, TypeError) as e:
+                s.d["job"] = None
+                s.drop_rest(f"its job could not be taken up again: {type(e).__name__}: {str(e)[:200]}")
+
+    def take_up_one(self, s: SlotRun) -> None:
+        """After a crash: a job whose process still lives is watched on, another begun again where it was."""
+        job = s.d.get("job")
+        if not job or s.alive():
+            return
+        now, kind = self.clock(), job["kind"]
+        if s.told() is not None or self.stopping or job.get("ending") or self.until - now < SHORT_S + END_BEFORE_S:
+            s.collect(now)
+            return
+        if kind != "fort":
+            why = s.clear_up()                       # (the queue and its runner killed, the game not)
+            there = [] if why else self.games(s.spec)
+            if why or there != []:
+                # nobody knows whose it is: hours later it may be the owner's own
+                job["why"] = why or "a game of this slot runs that the night can't tell for its own: left alone"
+                s.collect(now)
+                return
+        s.start(now, again=(Path(job["dir"]) / "run.json").is_file() or kind == "batch")
 
     def run(self) -> int:
         ask = self.state.with_name("night-stop")
-        ask.unlink(missing_ok=True)
         self.keep()
         awake(True)
+        last = self.clock()
         try:
             while not all(s.finished for s in self.slots):
                 try:
                     if ask.exists():
-                        ask.unlink(missing_ok=True)
                         self.stopping = "the night was asked to stop"
+                        try:
+                            ask.unlink(missing_ok=True)
+                            self.keep()
+                        except OSError:              # (still open in the one that wrote it: the next look)
+                            pass
+                    now = self.clock()
+                    if not 0 <= now - last <= JUMP_S:
+                        say(f"The clock went from {datetime.fromtimestamp(last):%H:%M} to {datetime.fromtimestamp(now):%H:%M} between two looks "
+                            "(the PC slept?): nobody is taken for hanging because of it.")
+                        for s in self.slots:
+                            s.woke = now
+                    last = now
                     for s in self.slots:
                         try:
-                            s.step(self.clock())
+                            s.step(now)
                         except (OSError, ValueError, KeyError, TypeError) as e:      # one slot's trouble never ends the others' night
                             say(f"{s.name}: {type(e).__name__}: {str(e)[:300]}")
                     self.sleep(POLL_S)
@@ -622,11 +765,22 @@ class Night:
                     self.stopping = "stopped by hand"
         finally:
             awake(False)
-        self.phase = "done"
-        self.summary()
-        self.morning()
-        self.keep()
+        for step in (self.summary, self.over, self.morning):
+            try:
+                step()
+            except Exception as e:  # noqa: BLE001  (every game is closed: a night always ends, or the watchdog keeps off the forts)
+                say(f"{step.__name__} failed: {type(e).__name__}: {str(e)[:300]}")
         return 0
+
+    def over(self) -> None:
+        self.phase = "done"
+        for k in range(6):
+            try:
+                return self.keep()
+            except OSError:
+                if k == 5:
+                    raise
+                self.sleep(POLL_S)
 
     def morning(self) -> None:
         f = ROOT / "tools" / "morning.py"
@@ -748,6 +902,7 @@ def cmd_run(plan: dict, state: Path) -> int:
         folder = Path(plan["out"]).resolve() / f"{datetime.now():%Y%m%d-%H%M}-night"
         folder.mkdir(parents=True)
         LOG[0] = folder / "night.log"
+        state.with_name("night-stop").unlink(missing_ok=True)        # (an old one)
         write_json(folder / "plan.json", plan)
         say(f"The night begins: {len(plan['slots'])} slots; results in {folder}")
         return Night(plan, end_time(plan, now), folder, state).run()
@@ -762,12 +917,23 @@ def cmd_resume(state: Path) -> int:
         return 0
     try:
         d = load_json(state, {})
-        if d.get("phase") != "running" or not night_guard.on("night_queue_on"):
+        if d.get("phase") != "running":
             say("There is no night to go on with.")
             return 0
-        LOG[0] = Path(d["dir"]) / "night.log"
-        n = Night(d["plan"], d["until"], d["dir"], state, d["slots"], d["started"])
-        say("The night broke off: it is taken up again.")
+        LOG[0] = Path(str(d.get("dir"))) / "night.log"
+        ask = state.with_name("night-stop")
+        # a stop asked while no queue was at work holds; switched off meanwhile: only cleared up, so that the
+        # watchdog gets a night that has ended and looks after the forts again
+        why = d.get("stopping") or ("the night was asked to stop" if ask.exists() else None) or (
+            None if night_guard.on("night_queue_on") else "the night queue was switched off")
+        ask.unlink(missing_ok=True)
+        try:
+            n = Night(d["plan"], d["until"], d["dir"], state, d["slots"], d["started"], stopping=why)
+        except Exception as e:  # noqa: BLE001  (never a state that keeps the watchdog off the forts for ever)
+            write_json(state, {**d, "phase": "broken"})
+            say(f"The night's state can't be read ({type(e).__name__}: {str(e)[:200]}): it is given up. Look at {d.get('dir')}")
+            return 1
+        say("The night broke off: " + (f"it is only cleared up ({why})." if why else "it is taken up again."))
         n.take_up()
         return n.run()
     finally:
