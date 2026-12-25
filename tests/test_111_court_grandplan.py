@@ -44,6 +44,19 @@ def start(a, dig=True):
     return r
 
 
+def _apart(old):
+    """The plan's own tiles, not only its boxes, keep off what stood before."""
+    d = py(g.W.persist["ai-overseer/grandplan"])
+    for k, lv in enumerate(d["plan"]["levels"]):
+        for part in list(lv["segs"]) + list(lv["units"]):
+            for y, x1, x2 in ((r[0], r[1], r[2]) for r in part["runs"]):
+                for o in old:
+                    if o["z"] == d["z"] - k and o["y1"] <= y + d["stair"]["y"] <= o["y2"] and x1 + d["stair"]["x"] <= o["x2"] \
+                            and x2 + d["stair"]["x"] >= o["x1"]:
+                        return False
+    return True
+
+
 @test("twelve forts beside a cavern and water, with floors of their own dug before: no tile dug touches water, a cavern or an older level")
 def _():
     need_lua()
@@ -82,19 +95,6 @@ def _():
             assert "~" not in before.get((x, y, z + 1), ""), (seed, "under water", x, y, z)
         seen += 1
     assert seen >= 8 and two >= 1, (seen, two)
-
-
-def _apart(old):
-    """The plan's own tiles, not only its boxes, keep off what stood before."""
-    d = py(g.W.persist["ai-overseer/grandplan"])
-    for k, lv in enumerate(d["plan"]["levels"]):
-        for part in list(lv["segs"]) + list(lv["units"]):
-            for y, x1, x2 in ((r[0], r[1], r[2]) for r in part["runs"]):
-                for o in old:
-                    if o["z"] == d["z"] - k and o["y1"] <= y + d["stair"]["y"] <= o["y2"] and x1 + d["stair"]["x"] <= o["x2"] \
-                            and x2 + d["stair"]["x"] >= o["x1"]:
-                        return False
-    return True
 
 
 @test("two levels of the plan under way at once: neither shuts the other out")

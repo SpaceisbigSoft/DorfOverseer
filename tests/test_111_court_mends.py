@@ -62,13 +62,12 @@ def _():
 
 @test("the spot of a statue taken down that has since become the only way: the room is not shut to the next swap")
 def _():
-    env, w, place = game(4, 1)
-    w.statue(50, 4, 1, 25)
+    env, w, place = game(3, 2)
+    w.statue(50, 2, 1, 25)
     assert place(most=1).swap == 25
-    w.statue(51, 3, 1, 30)
-    # tile 4 now lies behind 51: nothing can be set there; 51 may still give way
+    w.statue(51, 2, 2, 30)              # set below it meanwhile: a statue at 2,1 would cut the room in two
     r = place(most=1)
-    assert r.swap == 30 or (r.ok and r.x == 3), dict(r)
+    assert r.ok and r.swap == 30, dict(r)
 
 
 @test("no door taken in a whole stage: the home goes on at once, not after a second one")
@@ -143,7 +142,7 @@ def _():
     assert C.begun({}, s(), {}, {}) is False and C.begun({}, {}, {}, {}) is None and C.asked({"court": {"pieces": {"asks": [{}, {"met": True}]}}}) == 1
     room = lambda v: {"noble_demands": {"nobles": [{"title": "monarch", "rooms": [{"zone_id": 3, "value": v}]}]}}  # noqa: E731
     assert C.put(room(100), room(400), {}, {"zone_id": 3, "value": 300}) is True and C.put(room(100), room(100), {}, {"zone_id": 3, "value": 300}) is False
-    w = H.MEASURES[0]["read"]
+    w = H.MEASURES[-1]["read"]
     assert w({"mansions": {"list": [], "store": {"table": 1, "chair": 0}}}) == 1 and w({"mansions": {"list": []}}) is None
 
 

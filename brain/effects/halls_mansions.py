@@ -57,8 +57,8 @@ EFFECTS = [
     {"action": "mansion_step", "what": "the home is a stage further", "within_days": 2, "check": _stepped},
 ]
 MEASURES = [
-    {"name": "homes that could be made larger but for a table or chair", "read": lambda r: _wait(r), "good": "<= 0"},
     {"name": "joined homes lived in", "read": _lived, "good": ">= 1"},
     {"name": "days the stage under way has taken", "read": _days, "good": "<= 28"},
+    {"name": "homes that could be made larger but for a table or chair", "read": lambda r: _wait(r), "good": "<= 0"},
 ]
 DONE = "one joined home finished with its table and chair and lived in by the end of the fifth year"
