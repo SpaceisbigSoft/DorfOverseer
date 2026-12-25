@@ -97,11 +97,13 @@ function count_stock(out)
     if not group then error('no citizen stands anywhere walkable') end
     for _, k in ipairs(COUNTERS) do out[k] = 0 end
     out.far = {}
+    local okk, put_by = pcall(function() return reqscript('ai-mood-keep').ids() end)      -- (0.110) forbidden, but ours for a mood
+    put_by = okk and put_by or {}
     for _, row in ipairs(LISTS) do
         for _, it in ipairs(df.global.world.items.other[row[1]]) do
             if row[3] and out[row[3]] >= STOCK_ENOUGH then break end
             local k = row[2](it, mood)
-            if k and out[k] < STOCK_ENOUGH and mood.item_standing(it) == 'free' then
+            if k and out[k] < STOCK_ENOUGH and (mood.item_standing(it) == 'free' or put_by[tostring(it.id)]) then
                 local n = row[1] == 'CORPSEPIECE' and 1 or it:getStackSize()
                 if group_at(it) == group then out[k] = out[k] + n
                 else out.far[k] = (out.far[k] or 0) + n end

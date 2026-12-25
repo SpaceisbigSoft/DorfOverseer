@@ -54,7 +54,8 @@ function fit(u)
     if unc <= 0 then return no('conscious') end
     local bed = read(function()
         local b = dfhack.buildings.findAtTile(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
-        return b ~= nil and df.building_type[b:getType()] == 'Bed'
+        local t = b ~= nil and df.building_type[b:getType()] or nil
+        return t == 'Bed' or t == 'TractionBench'          -- (0.110) whoever is in traction lies on the bench, for weeks
     end)
     if bed == nil then return no('in a bed or not could not be read') end
     if not bed then return no('not in a bed') end

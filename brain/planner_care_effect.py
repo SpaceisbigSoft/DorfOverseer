@@ -1,0 +1,141 @@
+"""(0.110 6.1) The care for needs, judged by the need itself.
+
+Night of 24 Dec: `needs_trinkets` ran 1,877 times in four forts, `recreation` 781 times, every answer "ok", and
+badly missing friends were 56 of 93 all the same; nothing ever compared the need before and after. Here each such
+action opens one entry (the need's share before), judged 28 days later (56 for a new place): helped, none, hurt,
+or met (there was nothing to better). Two in a row that did not help and the action rests a season, then is
+tried again. Judged on the group it serves: the recreation burrow holds civilians, a squad's rest soldiers.
+
+The book is memory.ext["health"]["care"]: {now, open, last, tally, rest, wants}. Pure but for that dict."""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from util import int_or_none as _num
+
+DAY = 1200
+STEP = 3.0                     # points of the citizens (or soldiers) that count as a change...
+STEP_REL = 0.1                 # ...and this share of what it was
+REST_DAYS = 84
+NEW_PLACE = {"tavern": "MakeMerry", "temple": "PrayOrMeditate", "library": "LearnSomething"}
+# action type -> (need, whom, days, may it be rested)
+KINDS = {
+    "give_trinkets": ("AcquireObject", "all", 28, True),
+    "recreation": ("BeWithFriends", "civilians", 28, True),
+    "social_places": ("BeWithFriends", "all", 28, True),
+    "idle_crafting": ("CraftObject", "civilians", 28, False),
+    "lavish": ("EatGoodMeal", "all", 28, False),
+    "squad_rest": ("PrayOrMeditate", "soldiers", 28, False),
+    **{"new_" + k: (need, "all", 56, False) for k, need in NEW_PLACE.items()},
+}
+
+
+def kind_of(a: dict) -> str | None:
+    t = a.get("type")
+    if a.get("release"):
+        return None
+    if t == "work_order":
+        return "lavish" if a.get("recipe") == "prepare_lavish_meal" else None
+    if t == "squad_routine":
+        return "squad_rest" if str(a.get("routine") or "").lower() in ("ready", "off duty") else None
+    if t == "start_project":
+        return "new_" + a["kind"] if a.get("kind") in NEW_PLACE else None
+    return t if t in KINDS else None
+
+
+def share(s: dict, need: str, whom: str) -> float | None:
+    """How many of a hundred of the group miss it badly; None when not read."""
+    if "needs" in _d(s.get("_errors")):
+        return None
+    row, dw = _d(_d(_d(s.get("needs")).get("needs")).get(need)), _d(s.get("dwarves"))
+    n, total, sol = _num(row.get("badly")), _num(dw.get("total")), _num(dw.get("in_squads")) or 0
+    if n is None or not total:
+        return None
+    ns = _num(row.get("badly_soldiers")) or 0
+    n, base = (n, total) if whom == "all" else (ns, sol) if whom == "soldiers" else (n - ns, total - sol)
+    return round(100.0 * max(0, n) / base, 1) if base > 0 else None
+
+
+def readings(s: dict) -> dict:
+    out = {}
+    for need, whom, _days, _r in KINDS.values():
+        v = share(s, need, whom)
+        if v is not None:
+            out[f"{need}/{whom}"] = v
+    return out
+
+
+def verdict(before: float, after: float) -> str:
+    if before < STEP and after < STEP:
+        return "met"
+    step = max(STEP, STEP_REL * before)
+    return "helped" if before - after >= step else "hurt" if after - before >= step else "none"
+
+
+def opened(book: dict, a: dict, now: int) -> bool:
+    """After an action answered ok: its entry, one at a time for each kind."""
+    kind = kind_of(a)
+    if not kind:
+        return False
+    need, whom, _days, _r = KINDS[kind]
+    was = _d(book.get("now")).get(f"{need}/{whom}")
+    if was is None or kind in _d(book.get("open")):
+        return False
+    book.setdefault("open", {})[kind] = {"at": now, "was": was}
+    return True
+
+
+def judge(book: dict, s: dict, now: int) -> list[dict]:
+    """The readings renewed, the due entries judged. Returns the verdicts."""
+    book["now"], done = readings(s), []
+    for kind, e in list(_d(book.get("open")).items()):
+        if kind not in KINDS or not isinstance(e, dict) or (_num(e.get("at")) or 0) > now:
+            del book["open"][kind]            # (an older save loaded: it never happened)
+            continue
+        need, whom, days, may = KINDS[kind]
+        is_ = book["now"].get(f"{need}/{whom}")
+        if now - e["at"] < days * DAY or is_ is None:
+            continue
+        del book["open"][kind]
+        v = verdict(e["was"], is_)
+        t = book.setdefault("tally", {}).setdefault(kind, {})
+        t[v] = t.get(v, 0) + 1
+        last = (_l(_d(book.get("last")).get(kind)) + [v])[-2:]
+        book.setdefault("last", {})[kind] = last
+        row = {"kind": "care", "what": kind, "need": need, "whom": whom, "before": e["was"], "after": is_, "days": (now - e["at"]) // DAY,
+               "verdict": v}
+        if may and len(last) == 2 and "helped" not in last:
+            book.setdefault("rest", {})[kind] = now + REST_DAYS * DAY
+            book["last"][kind] = []           # after the rest it has two tries again
+            row["rests_days"] = REST_DAYS
+        done.append(row)
+    book["rest"] = {k: t for k, t in _d(book.get("rest")).items() if isinstance(t, int) and now < t <= now + REST_DAYS * DAY}
+    # things to own: wanted from 3 badly or a tenth distracted, until none is badly and a twentieth distracted
+    row, total = _d(_d(_d(s.get("needs")).get("needs")).get("AcquireObject")), _num(_d(s.get("dwarves")).get("total")) or 0
+    bad, some = _num(row.get("badly")), _num(row.get("distracted")) or 0
+    if bad is not None and total:
+        if bad >= 3 or some >= 0.1 * total:
+            book["wants"] = True
+        elif bad == 0 and some <= 0.05 * total:
+            book["wants"] = False
+    return done
+
+
+def held(book: dict, p, now: int) -> str:
+    """Why a proposal is left out ("" when it goes)."""
+    a = _d(getattr(p, "action", None))
+    kind = kind_of(a)
+    if kind == "give_trinkets" and p.rule == "needs_trinkets" and book.get("wants") is False:
+        return "nobody badly wants something to own"
+    till = _d(book.get("rest")).get(kind) if kind else None
+    if isinstance(till, int) and now < till:
+        need, whom, _d1, _r = KINDS[kind]
+        return f"twice it changed nothing for {need} ({whom}): it rests {-(-(till - now) // DAY)} days more"
+    return ""
+
+
+def words(book: dict) -> str:
+    out = []
+    for kind, t in sorted(_d(book.get("tally")).items()):
+        out.append(f"{kind.replace('_', ' ')} " + ", ".join(f"{v} {n}" for v, n in sorted(_d(t).items())))
+    return "; ".join(out)

@@ -1,0 +1,102 @@
+-- ai-mood-keep (0.110 1.12): what no fort can make in time, put by for the next strange mood.
+--
+-- Six of the eight moods that failed in the night of 24 Dec lacked silk cloth and three raw green glass. Both were
+-- bought (fort A: 7 silk cloths and a raw glass in three years) and gone when the mood came: a cloth in
+-- the store is cut for clothes, sutures and bags like any other. So up to `silk` whole silk cloths and `glass` pieces
+-- of raw green glass are set aside (DF's forbidden flag, the ids kept in the save), and let go the moment a dwarf
+-- is in a strange mood: here at each look (ensure), without waiting for the brain.
+--   section mood_keep {silk, glass, moody}      action mood_keep {silk, glass, release}
+--@ module = true
+
+local U = reqscript('ai-util')
+KEY = 'ai-overseer/mood-keep'
+MAX = 8
+
+local function M() return reqscript('ai-moods') end
+local function state()
+    local d = U.site_get(KEY, {})
+    d = type(d) == 'table' and d or {}
+    d.ids = type(d.ids) == 'table' and d.ids or {}
+    return d
+end
+
+-- a dwarf in a strange mood (their crafting kinds)
+function moody()
+    for _, u in ipairs(U.citizens(false, true)) do
+        local ok, yes = pcall(function() return u.mood >= 0 and u.mood <= df.mood_type.Fell end)
+        if ok and yes then return true end
+    end
+    return false
+end
+
+-- 'silk' or 'glass' for a piece worth putting by, whole; nil else
+function kind_of(it, kind)
+    local ok, k = pcall(function()
+        if kind == 'CLOTH' then
+            return it:getTotalDimension() >= M().CLOTH_DIM and M().cloth_kind(it) == 'silk' and 'silk' or nil
+        end
+        local mi = dfhack.matinfo.decode(it)
+        return mi and mi:getToken():find('^GLASS_GREEN') and 'glass' or nil
+    end)
+    return ok and k or nil
+end
+
+-- the ones still set aside: {id = kind}; a gone, a used or an already freed one is forgotten
+local function held(st)
+    local out, n = {}, {silk = 0, glass = 0}
+    for key, k in pairs(st.ids) do
+        local it = df.item.find(tonumber(key))
+        if it and it.flags.forbid and not (it.flags.removed or it.flags.garbage_collect) and n[k] then
+            out[key], n[k] = k, n[k] + 1
+        end
+    end
+    return out, n
+end
+
+function ids() return (held(state())) end
+
+function report()
+    local _, n = held(state())
+    return {silk = n.silk, glass = n.glass, moody = moody()}
+end
+
+function release(dry)
+    local st, n = state(), 0
+    local h = held(st)
+    for key in pairs(h) do
+        local it = df.item.find(tonumber(key))
+        if it then
+            if not dry then it.flags.forbid = false end
+            n = n + 1
+        end
+    end
+    if not dry and next(st.ids) then st.ids = {}; U.site_put(KEY, st) end
+    return n
+end
+
+-- mood_keep{silk, glass, release, dry_run}
+function keep(a)
+    local dry = a.dry_run == true
+    if a.release or moody() then return {ok = true, released = release(dry), dry_run = dry or nil} end
+    local st = state()
+    local h, n = held(st)
+    local want = {silk = math.min(MAX, math.tointeger(tonumber(a.silk)) or 0), glass = math.min(MAX, math.tointeger(tonumber(a.glass)) or 0)}
+    local added = 0
+    for _, kind in ipairs({'CLOTH', 'ROUGH'}) do
+        for _, it in ipairs(df.global.world.items.other[kind]) do
+            local k = kind_of(it, kind)
+            if k and n[k] < want[k] and M().item_standing(it) == 'free' then
+                if not dry then it.flags.forbid = true end
+                h[tostring(it.id)], n[k], added = k, n[k] + 1, added + 1
+            end
+        end
+    end
+    if not dry then st.ids = h; U.site_put(KEY, st) end
+    if added == 0 then return {ok = false, rejected = true, error = 'nothing free to put by', silk = n.silk, glass = n.glass} end
+    return {ok = true, kept = added, silk = n.silk, glass = n.glass, dry_run = dry or nil}
+end
+
+-- at every look of the watchdog: a mood has begun, all is let go
+function ensure()
+    if next(state().ids) and moody() then release(false) end
+end

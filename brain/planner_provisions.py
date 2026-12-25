@@ -174,7 +174,11 @@ def _butchery_rule(s, pv, cfg, citizens, proposals, notes, memory) -> None:
             # bodies always waiting, its meat and leftovers rotting in the shop
             # into miasma for 82 citizens)
             shops = _int(_d(blds.get("workshops")).get("Butchers"))
-            if (corpses >= cfg.get("butcher_more_corpses", 25) and 0 < shops < cfg.get("butcher_shops_max", 3)
+            from features.f_health import switch
+            more = cfg.get("butcher_more_corpses", 25)
+            if switch(cfg, "health_bodies_on"):        # (0.110 2.4) by the bodies waiting for each shop, before they rot
+                more = min(more, int(cfg.get("health_bodies_butcher_corpses", 10)) * max(1, shops))
+            if (corpses >= more and 0 < shops < cfg.get("butcher_shops_max", 3)
                     and not _workshops_busy(open_)):
                 proposals.append(Proposal("butchery_shop", {"type": "start_project", "kind": "workshops",
                                                             "shops": ["Butchers"]},

@@ -321,6 +321,9 @@ def _soap_rule(s: dict, cfg: dict, proposals: list, notes: list, say, memory=Non
     # Bars lying loose count once (Enxah, winter y73: 2 of 4 in the hospital, 8 wanted, 24 infected:
     # "half of it is enough" took the fat ban off while 529 tallow lay beside the kitchens)
     low = (soap + stored if whole else soap) < keep
+    from features.f_health import switch
+    if whole and int(_d(s.get("health")).get("infected") or 0) >= cfg["soap_rush_infected"] and switch(cfg, "health_wounded_on"):
+        low = soap < keep          # (0.110 2.9) with this many wounds festering the bars count once: 3 of 5 is short
     if not low and memory is not None and memory.fat_ban:     # (the alarm is over, not only at the full stock)
         proposals.append(Proposal("fat_ban", {"type": "kitchen_fat", "ban": False},
                                   f"{soap} soap kept: fat and tallow may be cooked again", 5))

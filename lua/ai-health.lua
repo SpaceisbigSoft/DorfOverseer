@@ -135,6 +135,8 @@ local function hospitals()
     return zones, staff
 end
 
+function hospital_zones() return hospitals() end          -- (0.110, for ai-wounded)
+
 local function in_hospital(u, zones)
     local ok, inside = pcall(function()
         for _, z in ipairs(dfhack.buildings.findCivzonesAt(u.pos) or {}) do

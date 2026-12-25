@@ -1,0 +1,331 @@
+"""(0.110 1.12, 2.9, 6.1, 6.2) Mood goods put by, patients judged by thirst, the bleeding first, the care judged by the
+need, the squads away counted, the soldiers' rest by their worst need. A's report of summer 258: fixtures/health_run200.json.
+
+    python tests/test_110_health_people.py
+"""
+
+from __future__ import annotations
+
+import copy
+import importlib
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "tests"))
+sys.path.insert(0, str(ROOT / "brain"))
+from harness import finish, need_lua, test  # noqa: E402
+
+from planner import PLANNER_CONFIG, Memory  # noqa: E402
+from planner_core import Proposal  # noqa: E402
+from features import f_health as FH  # noqa: E402
+import planner_care_effect as CE  # noqa: E402
+
+DAY = 1200
+REAL = json.loads((ROOT / "tests" / "fixtures" / "health_run200.json").read_text(encoding="utf-8"))
+
+
+def real(**sec):
+    s = copy.deepcopy(REAL)
+    s.update(sec)
+    return s
+
+
+def ctx(memory=None, now=10**6, **cfg):
+    return SimpleNamespace(cfg=dict(PLANNER_CONFIG, **cfg), memory=memory or SimpleNamespace(ext={"health": {}}), now=now)
+
+
+def ask(rule, s, **kw):
+    props, notes = [], []
+    rule(s, ctx(**kw), props, notes)
+    return [p.action for p in props], notes
+
+
+# --- the game's side --------------------------------------------------------------------
+
+LUA = r'''
+local src, name = ...
+local W = {units = {}, items = {}, site = {}, now = 100000, jobs = {}, hosp = {}}
+local env = setmetatable({}, {__index = _G})
+local U = {now_tick = function() return W.now end, site_get = function(k, d) return W.site[k] or d end,
+  site_put = function(k, v) W.site[k] = v end, citizens = function() local o = {} for _, u in pairs(W.units) do if not u.dead then o[#o + 1] = u end end return o end}
+env.xyz2pos = function(x, y, z) return {x = x, y = y, z = z} end
+env.dfhack = {df2utf = function(s) return s end, units = {getReadableName = function(u) return 'U' .. u.id end, isDead = function(u) return u.dead == true end},
+  buildings = {findCivzonesAt = function(p) return p.x >= 50 and {{id = 9}} or {} end},
+  job = {getWorker = function(j) return j.worker end, getGeneralRef = function(j) return j.patient and {getUnit = function() return j.patient end} or nil end},
+  matinfo = {decode = function(it) return {getToken = function() return it.tok end} end}}
+env.df = {unit = {find = function(id) return W.units[id] end}, item = {find = function(id) for _, l in pairs(W.items) do for _, it in ipairs(l) do if it.id == id then return it end end end end},
+  mood_type = {Fell = 4}, general_ref_type = {UNIT_PATIENTREF = 1}, job_type = {'RecoverWounded', 'Suture', 'Sleep'},
+  global = {world = {items = {other = W.items}, jobs = {list = {}}}}}
+env.reqscript = function(n)
+  if n == 'ai-util' then return U end
+  if n == 'ai-health' then return {hospital_zones = function() return {[9] = true} end} end
+  if n == 'ai-feat-donow' then return {want = function(c, js) W.first = {} for _, j in ipairs(js) do W.first[#W.first + 1] = j.id end return {first = #js, waiting = 0, already = 0} end} end
+  if n == 'ai-moods' then return {CLOTH_DIM = 10000, cloth_kind = function(it) return it.cloth end, item_standing = function(it) return it.flags.forbid and 'forbidden' or 'free' end} end
+end
+W.items.CLOTH, W.items.ROUGH = {}, {}
+assert(load(src, name, 't', env))()
+function W.unit(id, x, o)
+  local u = {id = id, pos = {x = x, y = 1, z = 1}, mood = o.mood or -1, body = {wounds = {}, blood_count = o.blood or 100, blood_max = 100},
+             health = {flags = {needs_healthcare = o.care == true}}}
+  if o.bleeds then u.body.wounds = {{parts = {{bleeding = 5}}}} end
+  W.units[id] = u
+  return u
+end
+function W.job(id, t, patient, worker)
+  local l = env.df.global.world.jobs.list
+  while l.next do l = l.next end
+  l.next = {item = {id = id, job_type = t, patient = patient, worker = worker, flags = {}}}
+end
+function W.cloth(id, kind, dim) local it = {id = id, cloth = kind, flags = {}, getTotalDimension = function() return dim or 10000 end}
+  table.insert(W.items.CLOTH, it) return it end
+function W.glass(id, tok) local it = {id = id, tok = tok, flags = {}} table.insert(W.items.ROUGH, it) return it end
+return env, W
+'''
+
+
+def world(name):
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    env, w = lua.execute(LUA, (ROOT / "lua" / f"{name}.lua").read_text(encoding="utf-8"), name)
+    return env, w, lua.table_from
+
+
+@test("lua wounded: a wait runs from the first look hurt to the first in the hospital; the dead while waiting counted; well again without a bed: no wait")
+def _():
+    env, w, t = world("ai-wounded")
+    a, b, c = w.unit(1, 5, t({"care": True, "bleeds": True, "blood": 40})), w.unit(2, 5, t({"care": True})), w.unit(3, 5, t({"care": True}))
+    r = env.report()
+    assert r.waiting == 3 and r.bleeding == 1 and r.list[1].id == 1 and r.list[1].blood == 40 and r.n == 0
+    w.now += 500
+    a.pos.x, b.dead, c.health.flags.needs_healthcare = 60, True, False
+    r = env.report()
+    assert (r.waiting, r.n, r.mean_hours, r.died, r.healed) == (0, 1, 10, 1, 1), dict(r)
+    assert r.waits[1].bled is True and r.worst_hours == 10
+
+
+@test("lua wounded_first: the emptiest of blood first, carried before stitched, then the fallen; a sleeper's job or a taken one never")
+def _():
+    env, w, t = world("ai-wounded")
+    a, b, c = w.unit(1, 5, t({"care": True, "bleeds": True, "blood": 70})), w.unit(2, 5, t({"care": True, "bleeds": True, "blood": 30})), w.unit(3, 5, t({"care": True}))
+    w.job(10, 1, c), w.job(11, 1, a), w.job(12, 2, b), w.job(13, 1, b), w.job(14, 3, b), w.job(15, 1, a, "Urist"), w.job(16, 2, c)
+    assert env.report().first == 4
+    assert env.first(t({})).ok and list(w.first.values()) == [13, 12, 11, 10], list(w.first.values())
+
+
+@test("lua mood_keep: whole silk and green glass forbidden up to the number, counted once, let go when a mood begins, by the look itself")
+def _():
+    env, w, t = world("ai-mood-keep")
+    s = [w.cloth(i, "silk") for i in range(1, 6)]
+    part, plant, clear, green = w.cloth(7, "silk", 4000), w.cloth(8, "plant"), w.glass(9, "GLASS_CLEAR:X"), w.glass(10, "GLASS_GREEN:X")
+    dwarf = w.unit(1, 5, t({}))
+    r = env.keep(t({"silk": 3, "glass": 2}))
+    assert r.ok and (r.silk, r.glass) == (3, 1) and sum(bool(x.flags.forbid) for x in s) == 3 and green.flags.forbid
+    assert not (part.flags.forbid or plant.flags.forbid or clear.flags.forbid)
+    assert env.keep(t({"silk": 3, "glass": 2})).ok is False and env.ids()["10"] == "glass"
+    dwarf.mood = 7                       # insane: no strange mood
+    env.ensure()
+    assert green.flags.forbid
+    dwarf.mood = 0
+    env.ensure()
+    assert not any(x.flags.forbid for x in s) and not green.flags.forbid and env.report().silk == 0
+
+
+@test("lua patient_water: whoever lies unconscious in traction is a patient too")
+def _():
+    src = (ROOT / "lua" / "ai-patient-water.lua").read_text(encoding="utf-8")
+    assert "t == 'TractionBench'" in src
+
+
+# --- 1.12 ---------------------------------------------------------------------------------
+
+@test("mood_keep: put by when there is more to be had, let go in a mood or switched off; the caravans asked for 5 silk and 4 glass")
+def _():
+    st = {"silk": 2, "glass": 0}
+    assert ask(FH.mood_keep_rule, real(mood_keep={"silk": 0, "glass": 0, "moody": False}, mood_stock=st))[0] == [
+        {"type": "mood_keep", "silk": 3, "glass": 2}]
+    assert ask(FH.mood_keep_rule, real(mood_keep={"silk": 2, "glass": 0, "moody": False}, mood_stock=st))[0] == []
+    for kw in ({"moody": True}, {}):
+        off = {} if kw else {"health_moods_on": False}
+        assert ask(FH.mood_keep_rule, real(mood_keep={"silk": 2, "glass": 0, "moody": False, **kw}, mood_stock=st), **off)[0] == [
+            {"type": "mood_keep", "release": True}]
+    import planner_mood_kit as MK
+    assert MK.kit_want(REAL, PLANNER_CONFIG, "silk_cloth", 3) == 5 and MK.kit_want(REAL, PLANNER_CONFIG, "green_glass", 3) == 4
+    assert MK.kit_want(REAL, dict(PLANNER_CONFIG, health_moods_on=False), "silk_cloth", 3) == 3
+    assert MK.kit_want(REAL, PLANNER_CONFIG, "yarn_cloth", 3) == 3
+
+
+@test("a failed mood is told with what it lacked; a finished one is no failure")
+def _():
+    book = {}
+    lack = [{"item": "CLOTH", "flags": ["silk"], "quantity": 1}]
+    m = {"unit_id": 5, "name": "Asen", "craft": True, "missing": lack, "workshop": "Jewelers", "mood": "Fey"}
+    FH.mood_ends(real(moods={"list": [m, dict(m, unit_id=6, missing=[]), dict(m, unit_id=7)]}), book, 0)
+    out = FH.mood_ends(real(moods={"list": [{"unit_id": 5, "craft": False, "mood": "Raving"}]}), book, 30 * DAY)
+    assert [(r["failed"], r["days"]) for r in out] == [(True, 30), (False, 30), (True, 30)]
+    assert "silk" in out[0]["missing"][0].lower(), out
+    assert FH.mood_ends(real(moods={"list": []}), book, 31 * DAY) == []
+
+
+@test("patients: a job asked is no drink: only the lower number counts; three days higher after two askings is said")
+def _():
+    m = SimpleNamespace(ext={"health": {}})
+
+    def s(t):
+        return real(thirst={"list": [{"id": 7, "name": "Sigun", "timer": t, "can_stand": False}]})
+    for i, t in enumerate((40000, 42000, 44000)):
+        assert FH.patients(s(t), m.ext["health"], i) == []
+        FH.record({"type": "thirst_patient", "unit_id": 7}, {"ok": True}, m, 0)
+    assert "has not drunk" in ask(FH.patient_note, s(44000), memory=m)[1][0]
+    got = FH.patients(s(900), m.ext["health"], 9)
+    assert got[0]["drank"] and got[0]["asked"] == 3 and ask(FH.patient_note, s(900), memory=m)[1] == []
+
+
+# --- 2.9 ---------------------------------------------------------------------------------
+
+@test("wounded: the jobs first while there are any; old infections are left alone; many infected: soap counted once; no diagnoser: one named past the give-up")
+def _():
+    sec = {"first": 2, "waiting": 1, "list": [{"name": "Urist", "hours": 9, "bleeding": True, "blood": 55}], "n": 0}
+    acts, notes = ask(FH.wounded_rule, real(wounded=sec))
+    assert acts == [{"type": "wounded_first"}] and "55% of the blood" in notes[0]
+    assert ask(FH.wounded_rule, real(wounded=sec), health_wounded_on=False) == ([], [])
+    from planner_bedrest import rediag_allowed
+    assert not rediag_allowed({"stats": {}}, PLANNER_CONFIG) and rediag_allowed({"stats": {}}, dict(PLANNER_CONFIG, health_wounded_on=False))
+    from planner_care import _infection_rule
+    props = []
+    _infection_rule({"infection": {"infected": 4, "untreated": 4, "hospital_zones": 1, "diagnosers": 0, "failed": 99, "helped": 0}},
+                    PLANNER_CONFIG, props, [])
+    assert [p.rule for p in props] == ["care_diagnose"], props
+    from planner_industry import _soap_rule
+
+    def soap(**cfg):
+        s = {"supplies": {"ash": 5, "soap": 3, "lye": 0, "tallow": 4, "fat": 0, "buckets": 3}, "stocks": {"wood": 50}, "projects": {"open": []},
+             "locations": {"list": [{"type": "HOSPITAL", "id": 1, "have": {"soap": 450}, "want": {"soap": 750}}]},
+             "buildings": {"workshops": {"Ashery": 1, "SoapMaker": 1, "Kitchen": 1}, "furnaces": {"WoodFurnace": 1}},
+             "health": {"infected": 40}, "orders": []}
+        p = []
+        _soap_rule(s, dict(PLANNER_CONFIG, soap_keep=5, soap_keep_max=5, **cfg), p, [], lambda *_: None, SimpleNamespace(fat_ban=False))
+        return {x.rule for x in p}
+    assert "fat_ban" in soap() and "fat_ban" not in soap(health_wounded_on=False), (soap(), soap(health_wounded_on=False))
+
+
+# --- 6.1 ---------------------------------------------------------------------------------
+
+def with_need(badly, soldiers, need="BeWithFriends"):
+    s = real()
+    s["needs"]["needs"][need] = {"badly": badly, "badly_soldiers": soldiers, "distracted": badly, "have": 90}
+    return s
+
+
+@test("care: judged on the group it serves 28 days on; two that changed nothing and it rests 84 days, then is tried again")
+def _():
+    book = {}
+    s = with_need(56, 37)                       # A: 19 of 36 civilians
+    CE.judge(book, s, 0)
+    now = 0
+    for turn in (1, 2):
+        assert CE.opened(book, {"type": "recreation", "max": 8}, now) and not CE.opened(book, {"type": "recreation"}, now)
+        assert CE.judge(book, s, now + 27 * DAY) == []
+        now += 28 * DAY
+        r = CE.judge(book, with_need(46, 27), now)      # ten soldiers better off: not the burrow's doing
+        assert r[0]["verdict"] == "none" and r[0]["whom"] == "civilians", r
+        s = with_need(46, 27)
+    p = Proposal("recreation", {"type": "recreation", "max": 8}, "x", 4)
+    assert r[0]["rests_days"] == 84 and "rests 84 days" in CE.held(book, p, now)
+    assert CE.held(book, Proposal("recreation", {"type": "recreation", "release": True}, "x", 4), now) == ""
+    assert CE.held(book, p, now + 84 * DAY) == ""
+    assert CE.verdict(30, 20) == "helped" and CE.verdict(30, 36) == "hurt" and CE.verdict(1, 0) == "met"
+
+
+@test("care: a rested burrow lets its members out; trinkets only from 3 badly on until nobody is; off: nothing touched")
+def _():
+    m = SimpleNamespace(ext={"health": {"care": {"rest": {"recreation": 10**6 + 9 * DAY}, "wants": False}}})
+    props = [Proposal("recreation", {"type": "recreation", "max": 8, "days": 28}, "x", 4), Proposal("needs_trinkets", {"type": "give_trinkets"}, "x", 5),
+             Proposal("stress_care", {"type": "give_trinkets"}, "x", 5)]
+    got = list(props)
+    FH.care_filter(real(), ctx(memory=m), got, [])
+    assert [(p.rule, p.action.get("release")) for p in got] == [("recreation", True), ("stress_care", None)], got
+    got = list(props)
+    FH.care_filter(real(), ctx(memory=m, health_care_on=False), got, [])
+    assert got == props
+    book = {}
+    for badly, some, want in ((0, 7, None), (3, 7, True), (1, 7, True), (0, 5, False), (2, 9, False)):
+        s = real()
+        s["needs"]["needs"]["AcquireObject"] = {"badly": badly, "distracted": some}
+        CE.judge(book, s, 0)
+        assert book.get("wants") is want, (badly, some, book.get("wants"))
+
+
+@test("care: through the loader's hooks: a reply opens it, the verdict comes to the journal and the notes; an older save drops it")
+def _():
+    m = SimpleNamespace(ext={"health": {}})
+    s = with_need(56, 37)
+    now = FH.abs_tick(s)
+    FH.note_cycle(s, m, PLANNER_CONFIG)
+    FH.record({"type": "recreation", "max": 8}, {"ok": True}, m, now)
+    m.ext["health"]["care"]["open"]["recreation"]["at"] -= 28 * DAY
+    notes = FH.note_cycle(with_need(38, 37), m, PLANNER_CONFIG)
+    assert any("recreation helped" in n for n in notes), notes
+    assert FH.journal(s, m)[0]["kind"] == "care" and FH.journal(s, m) == []
+    m.ext["health"]["care"]["open"]["recreation"] = {"at": now + 5, "was": 50}
+    FH.note_cycle(s, m, PLANNER_CONFIG)
+    assert not m.ext["health"]["care"]["open"]
+    json.dumps(m.ext)
+
+
+@test("social places: a raid of 30 away shuts no tavern (it did: 26 of 33 closings); the fort really smaller does")
+def _():
+    from planner_social_places import social_places_plan
+    s = {"dwarves": {"total": 75, "away": 30}, "society": {"recreation": {}}, "locations": {"list": [
+        {"id": i, "type": k, "zones": [i], "any_deity": True} for i, k in enumerate(["INN_TAVERN"] * 3 + ["TEMPLE"] * 3)]}}
+    assert social_places_plan(s, PLANNER_CONFIG) is None
+    assert social_places_plan(s, dict(PLANNER_CONFIG, health_care_on=False))["taverns"] == 2
+    s["dwarves"]["away"] = 0
+    assert social_places_plan(s, PLANNER_CONFIG)["taverns"] == 2
+
+
+# --- 6.2 ---------------------------------------------------------------------------------
+
+def rest(**cfg):
+    from planner_leisure import war_leisure_rule
+    s = real()
+    s["others_on_map"], s["civ_alert"] = {"threats": []}, False
+    s["dwarves"]["stress"] = {"unhappy": 30, "miserable": 5}
+    for q in s["military"]["squads"]:
+        q.update(ai_uniform=True, ai_orders=None, orders=0, sheltering=None, routine="Constant training")
+    props = []
+    war_leisure_rule(s, dict(PLANNER_CONFIG, **cfg), props, Memory())
+    return props
+
+
+@test("soldiers: A's own summer 258: 26 long to train, more lack friends, drink or prayer: a squad rests (it never did)")
+def _():
+    got = rest(health_soldiers_on=True)
+    assert [p.rule for p in got] == ["war_leisure"], got
+    assert rest() == []      # (off until it is whole)
+
+
+@test("the effect files: every action known to the bridge or the planner, checks and measures answer None on nothing")
+def _():
+    lua = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in (ROOT / "lua").glob("ai-*.lua"))
+    for name in ("health_bodies", "health_cheap_deaths", "health_wounded", "health_care", "health_soldiers"):
+        e = importlib.import_module(f"effects.{name}")
+        assert e.SWITCH in FH.CONFIG and e.DONE and e.PACKAGE
+        for x in e.EFFECTS:
+            assert x["action"] in lua and x["check"]({}, {}, {"type": x["action"]}, {}) is None, x
+        for x in e.MEASURES:
+            assert x["read"]({}) is None, x
+            v = x["read"](REAL)
+            assert v is None or isinstance(v, (int, float)), x
+    from effects import health_cheap_deaths as H, health_care as C
+    a, b = ({"thirst": {"list": [{"id": 7, "timer": t}]}} for t in (40000, 41000))
+    act = {"type": "thirst_patient", "unit_id": 7}
+    assert H._drank(a, b, act, {}) is False and H._drank(b, a, act, {}) is True
+    assert C.badly("BeWithFriends")(REAL) == 53.3
+
+
+if __name__ == "__main__":
+    finish()
