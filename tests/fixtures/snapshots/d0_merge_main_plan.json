@@ -184,7 +184,7 @@
  "enxah-0.104.52-y73-winter.json:Deep mine": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:56db63f206b2cc19363bd71d",
+   "props": "sha256:41f7ad191c68c0cc68dc854f",
    "rules": [
     "build",
     "stress_danger",
@@ -224,8 +224,8 @@
    ]
   },
   {
-   "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:afda63836fe41b1744fcb193",
+   "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
+   "props": "sha256:b315ac170eb850e8c2ddb6a7",
    "rules": [
     "build",
     "stress_danger",
@@ -264,8 +264,8 @@
    ]
   },
   {
-   "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:8c846bd5bca8ca4c5e2e6abd",
+   "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
+   "props": "sha256:5f45d2fb511c443930f59204",
    "rules": [
     "well",
     "build",
@@ -308,7 +308,7 @@
  "enxah-0.104.52-y73-winter.json:Garden fort": [
   {
    "notes": "sha256:1d54210acc6c22f89675941f",
-   "props": "sha256:05e0e6434cb9b1a63fec36b4",
+   "props": "sha256:a016761a454d0eb58c630bf7",
    "rules": [
     "build",
     "stress_danger",
@@ -350,8 +350,8 @@
    ]
   },
   {
-   "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:83c76431f785108e23a1a74a",
+   "notes": "sha256:d11fa196027a3a832b97d01f",
+   "props": "sha256:79cc198a1d21cff4c4bdd012",
    "rules": [
     "build",
     "stress_danger",
@@ -392,8 +392,8 @@
    ]
   },
   {
-   "notes": "sha256:6cd672ca69e0da191931269e",
-   "props": "sha256:465b2d616c96228de02c5178",
+   "notes": "sha256:d11fa196027a3a832b97d01f",
+   "props": "sha256:e82b7c27da65d003a0d671c6",
    "rules": [
     "well",
     "build",
@@ -438,7 +438,7 @@
  "enxah-0.104.52-y73-winter.json:Hermit hold": [
   {
    "notes": "sha256:d8737d8cf05b896b10570ad3",
-   "props": "sha256:6147aef34a539b220c67a0c7",
+   "props": "sha256:67eb1cb6e4045316081def48",
    "rules": [
     "build",
     "stress_danger",
@@ -476,8 +476,8 @@
    ]
   },
   {
-   "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:fb0a4c73907f3fce53b5b171",
+   "notes": "sha256:a4bcfd10ce0645855b80a293",
+   "props": "sha256:a1cf8951e44c13b605fdea47",
    "rules": [
     "build",
     "stress_danger",
@@ -514,8 +514,8 @@
    ]
   },
   {
-   "notes": "sha256:4ca9b968ae40358552cd1614",
-   "props": "sha256:affcf6e95edc9006e7a18381",
+   "notes": "sha256:a4bcfd10ce0645855b80a293",
+   "props": "sha256:47d064ce43d48c07bdb6e6b3",
    "rules": [
     "well",
     "build",
@@ -556,7 +556,7 @@
  "enxah-0.104.52-y73-winter.json:Merchant city": [
   {
    "notes": "sha256:a67e39d50a50b92f215c9892",
-   "props": "sha256:59111442ef61e82ded5f18a3",
+   "props": "sha256:eabdcf46d01470b5c78646f5",
    "rules": [
     "build",
     "stress_danger",
@@ -589,6 +589,7 @@
     "build",
     "reserve_storage",
     "hall",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -597,8 +598,8 @@
    ]
   },
   {
-   "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:313e2141cb38327346cfb388",
+   "notes": "sha256:1e833642cb00baffecaeb3d0",
+   "props": "sha256:92e3848907781ef625723855",
    "rules": [
     "build",
     "stress_danger",
@@ -631,6 +632,7 @@
     "build",
     "reserve_storage",
     "hall",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -638,8 +640,8 @@
    ]
   },
   {
-   "notes": "sha256:d9fde94238e8465a3f6ab139",
-   "props": "sha256:23ddf15123e85581445409b3",
+   "notes": "sha256:1e833642cb00baffecaeb3d0",
+   "props": "sha256:8122323d21a1db62ab0af673",
    "rules": [
     "well",
     "build",
@@ -672,6 +674,7 @@
     "build",
     "reserve_storage",
     "hall",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -683,7 +686,7 @@
  "enxah-0.104.52-y73-winter.json:Monastery": [
   {
    "notes": "sha256:0825f5818f727f9c3aa6a770",
-   "props": "sha256:66ec89f44d6ba57cb421ec2b",
+   "props": "sha256:ff669443245e59014d22597f",
    "rules": [
     "build",
     "stress_danger",
@@ -712,6 +715,7 @@
     "library_chest",
     "grandeur",
     "build",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -720,8 +724,8 @@
    ]
   },
   {
-   "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:f353f03bb6f3b966137d9198",
+   "notes": "sha256:614389acde782765339a0262",
+   "props": "sha256:29d45796c135c31f1e5888bb",
    "rules": [
     "build",
     "stress_danger",
@@ -750,6 +754,7 @@
     "library_chest",
     "grandeur",
     "build",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -757,8 +762,8 @@
    ]
   },
   {
-   "notes": "sha256:18485460882f7f483bf237ab",
-   "props": "sha256:7340b5ea94b48aa087af48ca",
+   "notes": "sha256:614389acde782765339a0262",
+   "props": "sha256:160fd47880b6d6dcad762ea0",
    "rules": [
     "well",
     "build",
@@ -787,6 +792,7 @@
     "library_chest",
     "grandeur",
     "build",
+    "saga_tavern",
     "alerts",
     "meal_drink",
     "meal_cheap",
@@ -835,7 +841,7 @@
    ]
   },
   {
-   "notes": "sha256:1efead801916472ec9cf2609",
+   "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
    "props": "sha256:93005f43ecfc2d48f9b6a7b8",
    "rules": [
     "build",
@@ -872,7 +878,7 @@
    ]
   },
   {
-   "notes": "sha256:1efead801916472ec9cf2609",
+   "notes": "sha256:344a7d2d3657bc7d2ee0e5ae",
    "props": "sha256:828d1942eb77c3dc9f0201a1",
    "rules": [
     "well",
@@ -913,7 +919,7 @@
  "enxah-0.104.52-y73-winter.json:own": [
   {
    "notes": "sha256:5f8c7b456ea058dee6f17598",
-   "props": "sha256:b665deec6351840b37b270b8",
+   "props": "sha256:42738941addc4c578fb392c9",
    "rules": [
     "build",
     "stress_danger",
@@ -952,8 +958,8 @@
    ]
   },
   {
-   "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:ac4366d4f670ee2083b0f5d9",
+   "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
+   "props": "sha256:a9947c4c327b91a2899fa4eb",
    "rules": [
     "build",
     "stress_danger",
@@ -991,8 +997,8 @@
    ]
   },
   {
-   "notes": "sha256:353e5270aaf493f0cb1f45ec",
-   "props": "sha256:53315434f0b347c1f8b62b17",
+   "notes": "sha256:e2e6bdbcfbd1fab4f9b82770",
+   "props": "sha256:267419fe8121f5464ece3633",
    "rules": [
     "well",
     "build",
@@ -1034,7 +1040,7 @@
  "region2-0.42-y51-winter.json:Deep mine": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:7a03e1f809fbaa15794b546c",
+   "props": "sha256:ce5a47b4d325d3bdb9f1a86d",
    "rules": [
     "build",
     "appoint",
@@ -1056,7 +1062,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:f9390d8cb960e6f5c3780366",
+   "props": "sha256:59c3d322aeb0d14e34be9872",
    "rules": [
     "build",
     "appoint",
@@ -1077,7 +1083,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:7a03e1f809fbaa15794b546c",
+   "props": "sha256:ce5a47b4d325d3bdb9f1a86d",
    "rules": [
     "build",
     "appoint",
@@ -1101,7 +1107,7 @@
  "region2-0.42-y51-winter.json:Garden fort": [
   {
    "notes": "sha256:4eb1a0c76fded3ca8f8916ac",
-   "props": "sha256:3fcf6641101b49f2ec78586b",
+   "props": "sha256:1575953720b38469037c20b6",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1122,7 +1128,7 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:eaa7adc1f841443d1f7709ee",
+   "props": "sha256:a7b4b618026daa276c7d5d98",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1142,7 +1148,7 @@
   },
   {
    "notes": "sha256:20bd71aa32a39a213bd5fac5",
-   "props": "sha256:6d3edfe23cc4a7dbbd0634a5",
+   "props": "sha256:0e6356216e3e13c035f34226",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1165,7 +1171,7 @@
  "region2-0.42-y51-winter.json:Hermit hold": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:a69a0fa7e59e08e4df3a1db0",
+   "props": "sha256:187a9301f968d290b32f6cc9",
    "rules": [
     "drink",
     "food",
@@ -1191,7 +1197,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:1ed904e5ffad3643310d9b92",
+   "props": "sha256:0ea80e62427226a1c52aefaa",
    "rules": [
     "drink",
     "food",
@@ -1216,7 +1222,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:a69a0fa7e59e08e4df3a1db0",
+   "props": "sha256:187a9301f968d290b32f6cc9",
    "rules": [
     "drink",
     "food",
@@ -1244,7 +1250,7 @@
  "region2-0.42-y51-winter.json:Merchant city": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:134a1a21f060721ff54c6053",
+   "props": "sha256:9f5973bed75768e18e3c1321",
    "rules": [
     "food",
     "appoint",
@@ -1267,7 +1273,7 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:4e8ecd17ad1d802675f4f26b",
+   "props": "sha256:80972ea5eb5ecff0a4b5b7be",
    "rules": [
     "food",
     "appoint",
@@ -1289,7 +1295,7 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:134a1a21f060721ff54c6053",
+   "props": "sha256:9f5973bed75768e18e3c1321",
    "rules": [
     "food",
     "appoint",
@@ -1314,7 +1320,7 @@
  "region2-0.42-y51-winter.json:Monastery": [
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:2943b9f29252e350d7f63760",
+   "props": "sha256:0a56e4057be41dc89969a761",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1333,7 +1339,7 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:f94206c49a9763914d8f7e66",
+   "props": "sha256:5c3caaf987687447f6fb8494",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1351,7 +1357,7 @@
   },
   {
    "notes": "sha256:563fa6de1d5c40674ceada91",
-   "props": "sha256:2943b9f29252e350d7f63760",
+   "props": "sha256:0a56e4057be41dc89969a761",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1372,7 +1378,7 @@
  "region2-0.42-y51-winter.json:War-hold": [
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:5546d0cd30113cf9a782711b",
+   "props": "sha256:bf85a2e5d913b2c0ef41f7fc",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1392,7 +1398,7 @@
   },
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:8b817b9b6397c520651e9109",
+   "props": "sha256:74ed5db4d51253b9116a9172",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1411,7 +1417,7 @@
   },
   {
    "notes": "sha256:42a49868e9173c8a5a5a9e17",
-   "props": "sha256:5546d0cd30113cf9a782711b",
+   "props": "sha256:bf85a2e5d913b2c0ef41f7fc",
    "rules": [
     "appoint",
     "squad_fill",
@@ -1433,7 +1439,7 @@
  "region2-0.42-y51-winter.json:own": [
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -1454,7 +1460,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:e5ede8e35e864074a35cad76",
+   "props": "sha256:1baaf220a09f735443dc278c",
    "rules": [
     "build",
     "appoint",
@@ -1474,7 +1480,7 @@
   },
   {
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -2277,7 +2283,7 @@
  "region2-0.83-y62-spring.json:Deep mine": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0b1c2140b6a7896cf32de7c2",
+   "props": "sha256:4fa2f3585e52292f579e38e6",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2312,8 +2318,8 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:ffd33ce3220118607aeeab1e",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:16950048490db77ac20e9fa1",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2347,8 +2353,8 @@
    ]
   },
   {
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:c95f00b76ef35712c722bff6",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:99de6958a4f02597e2e7165f",
    "rules": [
     "well",
     "hospital",
@@ -2386,7 +2392,7 @@
  "region2-0.83-y62-spring.json:Garden fort": [
   {
    "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:8dd94311859a713945838136",
+   "props": "sha256:5ed3be33d76d70de1ff96541",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2423,8 +2429,8 @@
    ]
   },
   {
-   "notes": "sha256:92adc18858813e8ba5014702",
-   "props": "sha256:922fe82fd45c30d72c52b0de",
+   "notes": "sha256:644cb82da3f748637349b114",
+   "props": "sha256:d625e3c57379c1bac80d1e48",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2460,8 +2466,8 @@
    ]
   },
   {
-   "notes": "sha256:158a62e128394dded716412e",
-   "props": "sha256:f12db34c5413677cf50cf8b3",
+   "notes": "sha256:611673eb7a84c69f7ef01153",
+   "props": "sha256:2b0b3809163810dbe2bcb26a",
    "rules": [
     "well",
     "hospital",
@@ -2501,7 +2507,7 @@
  "region2-0.83-y62-spring.json:Hermit hold": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:23052c7bc9fc7801b789a25b",
+   "props": "sha256:b8e5d79e9ceec72ba104eead",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2535,8 +2541,8 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:d47025081a87320e1cbacb9e",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:4de6a700006906757bf1e73e",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2569,8 +2575,8 @@
    ]
   },
   {
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:33bd76dc31942b07f274d7db",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:1175f5d55befc4de9699bcd0",
    "rules": [
     "well",
     "hospital",
@@ -2607,7 +2613,7 @@
  "region2-0.83-y62-spring.json:Merchant city": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:c4f9396ca8ebbb702b9bf52e",
+   "props": "sha256:afd43efec214c5b576e376a5",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2644,8 +2650,8 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:601823b69710d43d5528fdb5",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:6d582f07c4f0857fed0fc50b",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2681,8 +2687,8 @@
    ]
   },
   {
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:e584b1265244b373231bb5f2",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:71f233a8ab78e018fb9d3ae1",
    "rules": [
     "well",
     "hospital",
@@ -2722,7 +2728,7 @@
  "region2-0.83-y62-spring.json:Monastery": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:ee7c41aef95730e5ae2d9d31",
+   "props": "sha256:0c6336d8573633428b53cb58",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2753,8 +2759,8 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:fd21c1f469661f8cf72eb14b",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:326b2b575c7b204385cc3cbc",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2784,8 +2790,8 @@
    ]
   },
   {
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:7d41ff6fa39b1da9c40990a2",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:5d1bd8a66b37897c6d05e394",
    "rules": [
     "well",
     "hospital",
@@ -2852,7 +2858,7 @@
    ]
   },
   {
-   "notes": "sha256:553a4427224711c19e00497e",
+   "notes": "sha256:0ac03eb3dcb1c14ce555d808",
    "props": "sha256:05097bbd4d51f578026fb5f7",
    "rules": [
     "hospital",
@@ -2885,7 +2891,7 @@
    ]
   },
   {
-   "notes": "sha256:b636d6d4ce16283079cb7317",
+   "notes": "sha256:7346e82a2cc7151df257458b",
    "props": "sha256:a15faf42e3e8b83b79ca4049",
    "rules": [
     "well",
@@ -2922,7 +2928,7 @@
  "region2-0.83-y62-spring.json:own": [
   {
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0d1996497f8165ca6c8b4707",
+   "props": "sha256:21b32778f0f2ab04504d1d9d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2956,8 +2962,8 @@
    ]
   },
   {
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:57f6d571840f3d40b4ea5702",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:acd0420e60fdefa48d392db4",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -2990,8 +2996,8 @@
    ]
   },
   {
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:e62ddf12697e6554f05e1545",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:40de876e92c2b214f7e6a5c8",
    "rules": [
     "well",
     "hospital",
@@ -3064,11 +3070,12 @@
  "test_fort.json:Garden fort": [
   {
    "notes": "sha256:d0d1ecd1ff5cf40af873fa19",
-   "props": "sha256:57003dde76d0b8da02e0ece8",
+   "props": "sha256:933da71cc047bd15db7c670e",
    "rules": [
     "mandate",
     "tools",
     "farms",
+    "squad_trim",
     "build",
     "keep",
     "garden_court",
@@ -3078,10 +3085,11 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:682820ba72acf2b3e4486d1b",
+   "props": "sha256:5fb3bb58f78e7723aac31f95",
    "rules": [
     "mandate",
     "tools",
+    "squad_trim",
     "waterworks_irrigation",
     "build",
     "keep",
@@ -3090,10 +3098,11 @@
   },
   {
    "notes": "sha256:71cca1d2ee4fa9edd3580f0e",
-   "props": "sha256:6631e22d3dbabc3a2ae97c64",
+   "props": "sha256:eaff31aca9b0df20d0329dd5",
    "rules": [
     "mandate",
     "tools",
+    "squad_trim",
     "waterworks_irrigation",
     "build",
     "keep",
@@ -3181,7 +3190,7 @@
  "test_fort.json:Monastery": [
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:afbca325588661e8a45e0727",
+   "props": "sha256:7205efb0679b3d40350687e4",
    "rules": [
     "mandate",
     "tools",
@@ -3193,7 +3202,7 @@
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:3beba792711fe00689ff025d",
+   "props": "sha256:d2c8631858010d3c2d6298aa",
    "rules": [
     "mandate",
     "tools",
@@ -3203,7 +3212,7 @@
   },
   {
    "notes": "sha256:97cd24fed560913515ebe9cd",
-   "props": "sha256:c2f744901c6b6c10ae395aa1",
+   "props": "sha256:578c326595d7b7947b33f668",
    "rules": [
     "mandate",
     "tools",
@@ -3216,7 +3225,7 @@
  "test_fort.json:War-hold": [
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:421b876a3a8074fb313cce68",
+   "props": "sha256:c1fef8a49bcbd13313fe3968",
    "rules": [
     "mandate",
     "squad_make",
@@ -3228,7 +3237,7 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:134b8c2b0f201c781ae4c953",
+   "props": "sha256:10a2f643aba594b325b56652",
    "rules": [
     "mandate",
     "squad_make",
@@ -3238,7 +3247,7 @@
   },
   {
    "notes": "sha256:4f53cda18c2baa0c0354bb5f",
-   "props": "sha256:db9058b77f17bc6046bbb020",
+   "props": "sha256:8c0b4d517b21500a3652d4d8",
    "rules": [
     "mandate",
     "squad_make",

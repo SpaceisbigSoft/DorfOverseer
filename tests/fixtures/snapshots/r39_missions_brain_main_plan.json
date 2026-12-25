@@ -61,7 +61,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:4f2f90e74cf547728f6081cd",
+   "props": "sha256:1656f90fd752090ae5d70916",
    "rules": [
     "build",
     "build",
@@ -100,8 +100,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:1a4dd0d1b175aecf2139082a",
+   "notes": "sha256:a2757d9f5d7a90d89b6b266a",
+   "props": "sha256:df134e3a83aebb61a8bc504e",
    "rules": [
     "well",
     "build",
@@ -139,8 +139,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:5170ee1b2a732c8a5bdeb958",
-   "props": "sha256:0930b2a5245330491cf26bc4",
+   "notes": "sha256:e9d41a9b24a7d1afa10e75a2",
+   "props": "sha256:4c93c06455e89202d5917e06",
    "rules": [
     "build",
     "build",
@@ -181,7 +181,7 @@
   {
    "cycle": "sha256:ae5998383c68df91fd7ec5c4",
    "notes": "sha256:a76be1d185e69e105d3b5eb9",
-   "props": "sha256:4f2f90e74cf547728f6081cd",
+   "props": "sha256:1656f90fd752090ae5d70916",
    "rules": [
     "build",
     "build",
@@ -220,8 +220,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:4b4604253d59b494def3104b",
-   "props": "sha256:1a4dd0d1b175aecf2139082a",
+   "notes": "sha256:a2757d9f5d7a90d89b6b266a",
+   "props": "sha256:df134e3a83aebb61a8bc504e",
    "rules": [
     "well",
     "build",
@@ -259,8 +259,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:5170ee1b2a732c8a5bdeb958",
-   "props": "sha256:0930b2a5245330491cf26bc4",
+   "notes": "sha256:e9d41a9b24a7d1afa10e75a2",
+   "props": "sha256:4c93c06455e89202d5917e06",
    "rules": [
     "build",
     "build",
@@ -301,7 +301,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -323,7 +323,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:e5ede8e35e864074a35cad76",
+   "props": "sha256:1baaf220a09f735443dc278c",
    "rules": [
     "build",
     "appoint",
@@ -344,7 +344,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -368,7 +368,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -390,7 +390,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:e5ede8e35e864074a35cad76",
+   "props": "sha256:1baaf220a09f735443dc278c",
    "rules": [
     "build",
     "appoint",
@@ -411,7 +411,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:6304c4ec3036dc5e3a0851c2",
-   "props": "sha256:d129b5134eda04a9b52f2958",
+   "props": "sha256:5f6fd2858848b7c3ba9e0c56",
    "rules": [
     "build",
     "appoint",
@@ -649,7 +649,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0d1996497f8165ca6c8b4707",
+   "props": "sha256:21b32778f0f2ab04504d1d9d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -684,8 +684,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:57f6d571840f3d40b4ea5702",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:acd0420e60fdefa48d392db4",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -719,8 +719,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:e62ddf12697e6554f05e1545",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:40de876e92c2b214f7e6a5c8",
    "rules": [
     "well",
     "hospital",
@@ -758,7 +758,7 @@
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
    "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:0d1996497f8165ca6c8b4707",
+   "props": "sha256:21b32778f0f2ab04504d1d9d",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -793,8 +793,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:2c5f3e2b89176f135a992cd0",
-   "props": "sha256:57f6d571840f3d40b4ea5702",
+   "notes": "sha256:b6fcd93fec0a0c46964ddb79",
+   "props": "sha256:acd0420e60fdefa48d392db4",
    "rules": [
     "hospital",
     "hospital_stock",
@@ -828,8 +828,8 @@
   },
   {
    "cycle": "sha256:4f53cda18c2baa0c0354bb5f",
-   "notes": "sha256:5616464e6ed5439ab0e37fa2",
-   "props": "sha256:e62ddf12697e6554f05e1545",
+   "notes": "sha256:43dfd379f5f15b75cc62cdc9",
+   "props": "sha256:40de876e92c2b214f7e6a5c8",
    "rules": [
     "well",
     "hospital",
