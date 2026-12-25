@@ -411,7 +411,13 @@ def _():
         PB.bolts_order(s, s["military"]["gear"], {**CFG, "gear_bolts_on": False}, p, m, 10, 500, True, n)
         return [(x.action["recipe"], x.action["amount"]) for x in p]
     keep = CFG.get("bolt_wood_keep", 10)
-    assert wood(keep + 2) == [("wooden_bolts", 2)] and wood(keep) == [] and wood(1) == []
+    assert wood(keep + 2) == [("wooden_bolts", 8)] and wood(4) == [] == wood(1), "none in store (0.110 1.11): all but 4 logs"
+    CFG["arrivals_birds_on"] = False
+    try:
+        old = [wood(n) for n in (keep + 2, keep, 1)]
+    finally:
+        CFG["arrivals_birds_on"] = True
+    assert old == [[("wooden_bolts", 2)], [], []]
 
 
 @test("lua: shoes in a bin on a stockpile count, in a bin elsewhere or on a dwarf not; those a week at the bench no more")

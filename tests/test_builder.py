@@ -160,7 +160,7 @@ B.walk_group = function(x,y,z) local t = W.peek(x,y,z)
 B.floor_material = function(x,y,z) local t = W.peek(x,y,z)
   return t ~= nil and t.shape == 'FLOOR' and t.material or nil end
 B.mud_at = function(x,y,z) local t = W.peek(x,y,z); return t ~= nil and t.mud == true end
-B.tile_taken = function(x,y,z) local t = W.peek(x,y,z); return t ~= nil and t.taken == true end
+B.tile_taken = function(x,y,z) local t = W.peek(x,y,z); return t ~= nil and (t.taken == true or t.zones ~= nil and #t.zones > 0) end
 B.grass_at = function(x,y,z) local t = W.peek(x,y,z)
   return t ~= nil and (t.shape == 'FLOOR' or t.shape == 'SHRUB')
     and (t.material == 'GRASS_LIGHT' or t.material == 'GRASS_DARK' or t.material == 'GRASS_DRY') end

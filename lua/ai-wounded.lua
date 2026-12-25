@@ -67,7 +67,7 @@ local function in_hospital(u, zs)
     end) == true
 end
 
-local function name_of(u) return read(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or tostring(u.id) end
+local function called(u) return read(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end) or tostring(u.id) end
 
 -- one look: the book brought up to now. Returns the rows of those who wait.
 function look(st, now)
@@ -78,7 +78,7 @@ function look(st, now)
         local rec, bled = st.hurt[key], bleeds(u)
         if hurt(u) and not in_hospital(u, zs) then
             if type(rec) ~= 'table' or (tonumber(rec.at) or 0) > now then
-                rec = {at = now, name = name_of(u)}
+                rec = {at = now, name = called(u)}
                 st.hurt[key], changed = rec, true
             end
             if bled and not rec.bled then rec.bled, changed = true, true end

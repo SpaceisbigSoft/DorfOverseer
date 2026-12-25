@@ -118,7 +118,7 @@ NOT_IN_FORT = {ok = false, error = 'no fortress is loaded (the game is at a menu
 -- (r6) ai-bridge-report and ai-bridge-actions each in four files (by theme;
 -- each file's later parts right after it, in the order the one file had)
 BRIDGE_PARTS = {'ai-bridge-report', 'ai-bridge-report-civic', 'ai-bridge-report-supplies', 'ai-bridge-report-dead', 'ai-bridge-report-fort', 'ai-bridge-report-world', 'ai-bridge-orders', 'ai-bridge-orders-jobs', 'ai-bridge-actions', 'ai-bridge-actions-fort', 'ai-bridge-actions-kitchen', 'ai-bridge-actions-works', 'ai-bridge-actions-trade', 'ai-bridge-actions-civic', 'ai-bridge-probes', 'ai-bridge-design'}
--- (0.105.119) -report-civic, -orders-jobs and -actions-trade split off at the size limit, each right after the file it came from; (0.109) -actions-kitchen off -actions-fort
+-- parts split off at the size limit stand right after the file they came from
 -- (0.105.26) Each part carries a marker, PART_VERSIONS['<part>'] = '<version>',
 -- the same string as BRIDGE_VERSION: one find-replace of the quoted version
 -- across lua/*.lua bumps them all. `version` lists a part whose marker differs
@@ -205,7 +205,7 @@ function version_info()
         map_loaded = dfhack.isMapLoaded(),
         df_path = dfhack.getDFPath(),     -- the game's folder (saves are in save/)
         actions = sorted_keys(ACTIONS),
-        -- (0.105.40) the commands this bridge knows (the brain sends `batch` only when listed)
+        -- the commands this bridge knows
         commands = BRIDGE_COMMANDS and sorted_keys(BRIDGE_COMMANDS) or nil,
         numbers = tonumber((select(2, pcall(function() return reqscript('ai-action-book').KEPT end)))),
         recipes = sorted_keys(ORDER_RECIPES),
@@ -215,10 +215,10 @@ function version_info()
         workshops = sorted_keys(reqscript('ai-layouts').WORKSHOPS),
         -- (0.105.26) parts whose version mark isn't BRIDGE_VERSION (nil: none)
         stale_parts = (function() local s = stale_parts(); return #s > 0 and s or nil end)(),
-        -- (0.106) the feature files merged, and the ones left out ({name, error}; nil: none)
+        -- the feature files merged, and the ones left out
         features = feature_names(),
         features_failed = #FEATURES_FAILED > 0 and FEATURES_FAILED or nil,
-        -- (D0) ai-blueprints' limits and legend items, for brain/blueprint.py's mirror check
+        -- ai-blueprints' limits and legend items, for brain/blueprint.py's mirror check
         blueprint_limits = (blueprint_mirror()),
         blueprint_items = select(2, blueprint_mirror()),
     }
@@ -502,10 +502,10 @@ build_state_body = function(include_units, tier, extra)
         end
     end
     local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
-    if added and #added >= 10 then ctx.tier = 'day' end      -- (0.110 2.7) most of a full report: the shelter's walk has its budget
+    if added and #added >= 10 then ctx.tier = 'day' end
     local clock = os.clock
     local t0 = clock()
-    local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110) DFHack's Lua memory before and after, KB
+    local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110)
     REPORT_MEMO = {}       -- (13c) lists more than one section reads, walked once
     -- (0.105.33) a throw here no longer loses the whole report: the section
     -- says it failed (the brain plans nothing without it) and the rest is sent
@@ -695,7 +695,7 @@ local function cmd_status()
         -- in-game controls: the halt switch, and your answers to the co-pilot
         halted = st.is_halted(),
         decisions = st.decisions(),
-        -- (F5a) the game's dead-man pause (ai-status): armed, the gap before this check-in, its last pause
+        -- the game's dead-man pause (ai-status): armed, the gap before this check-in, its last pause
         deadman = (function()
             local ok, v = pcall(function() return st.deadman_state() end)
             return ok and type(v) == 'table' and v or nil
@@ -711,12 +711,12 @@ local function cmd_status()
         saving = saving_now() or nil,
         -- (0.105.0) DF's meeting screen is open (the overseer answers it)
         meeting = meeting_focus() ~= nil or nil,
-        -- (0.105.48, K9) DF's World screen is open (the overseer leaves it unattended after a while)
+        -- DF's World screen is open
         world_open = (function()
             local ok, v = pcall(function() return reqscript('ai-mission-send').world_screen() ~= nil end)
             return ok and v or nil
         end)(),
-        -- (0.105.47) meetings queued behind DF's diplomacy light (the overseer opens them unattended)
+        -- meetings queued behind DF's diplomacy light
         meeting_waiting = (function()
             local ok, n = pcall(function() return #df.global.plotinfo.dipscript_popups end)
             return ok and n > 0 and n or nil
@@ -978,7 +978,7 @@ local function cmd_events()
     if ok then
         LAST_REPORT_ID = newest
         for _, ev in ipairs(found) do
-            -- (r1 g7) a hero spotted after an artifact: a target at once (ai-threats TURNED)
+            -- a hero spotted after an artifact: a target at once
             pcall(function() reqscript('ai-threats').note_report(ev, txt) end)
             push_event(ev)
         end

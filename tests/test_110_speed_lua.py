@@ -142,7 +142,7 @@ def _():
       local unit = {id = 1, race = 1, caste = 0, pos = {x = 5, y = 5, z = 2}, flags1 = {}}
       dfhack = {units = {isGreatDanger = function(u) WALKS = WALKS + 1; return true end, isActive = function() return true end,
                          isDead = function() return false end, getReadableName = function() return 'X' end},
-                maps = {}, persistent = {getSiteData = function() return {on = false} end, saveSiteData = function() end}}
+                maps = {}, persistent = {getSiteData = function() return {on = true} end, saveSiteData = function() end}}
       df = {global = {world = {units = {active = {unit}}}}}
     """)
     L.execute(text("ai-shaft-reach.lua"))
@@ -152,8 +152,8 @@ def _():
     assert L.eval("WALKS") == 1 and a.great[1].d == b.great[1].d == 8 and a.clear is False
     L.execute("CTX = nil; verdict(W, false); verdict(W, false)")
     assert L.eval("WALKS") == 3, "outside a report each look is its own"
-    src = text("ai-builder-wells-watch.lua")
-    assert "if not SR.on() then return {on = false} end" in src
+    L.execute("ON = false; WALKS = 0")
+    assert L.eval("verdict(W, false)").on is False and L.eval("WALKS") == 0, "switched off no unit is looked at"
 
 
 if __name__ == "__main__":

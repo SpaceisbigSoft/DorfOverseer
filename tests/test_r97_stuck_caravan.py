@@ -96,7 +96,11 @@ def _():
         if p.action.get("step") == "edge":
             return {"ok": True, "step": "edge", "moved": 2, "told": 2}
         return {"ok": True, "told": 2, "step": "walk"}
-    log = run(m, 200, [car()], ans)
+    was, CFG["tradewide_on"] = CFG["tradewide_on"], False       # (0.110 4.2 gives each step 14 days, not 28)
+    try:
+        log = run(m, 200, [car()], ans)
+    finally:
+        CFG["tradewide_on"] = was
     st = steps(log)
     assert [s for _, s in st] == ["walk", "walk", "edge"], st
     assert st[0][0] >= CFG["h9_caravan_stuck_days"], st

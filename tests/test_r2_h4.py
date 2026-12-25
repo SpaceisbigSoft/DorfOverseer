@@ -358,16 +358,17 @@ def _():
 
 @test("3 brain: bolts short, no forge bars and no bowyer's: bone bolts at the craftsdwarf's, the bones' reserve kept")
 def _():
+    cfg = dict(CFG, arrivals_birds_on=False)       # (0.110 1.11 cuts an empty store's order to the fight's share: test_110_birds_*)
     s = fort(bolts=0, bars={})
     s.setdefault("needs", {})["bones"] = 40
-    p = [x for x in by_rule(plan(s, Memory())[0], "arms") if x.action.get("recipe") == "bone_bolts"]
+    p = [x for x in by_rule(plan(s, Memory(), cfg)[0], "arms") if x.action.get("recipe") == "bone_bolts"]
     # (item2) one order sized to the gap (500 wanted, 0 in stock: 20 lots, at most bolts_order_max)
     assert p and p[0].action == {"type": "work_order", "recipe": "bone_bolts", "amount": CFG["bolts_order_max"]}, p
     s["needs"]["bones"] = CFG["h4_bone_bolts_keep"] + 2      # (item2) the lots the reserve leaves
-    p = [x for x in by_rule(plan(s, Memory())[0], "arms") if x.action.get("recipe") == "bone_bolts"]
+    p = [x for x in by_rule(plan(s, Memory(), cfg)[0], "arms") if x.action.get("recipe") == "bone_bolts"]
     assert p and p[0].action["amount"] == 2, p
     s["needs"]["bones"] = CFG["h4_bone_bolts_keep"]
-    assert not [x for x in by_rule(plan(s, Memory())[0], "arms") if x.action.get("recipe") == "bone_bolts"]
+    assert not [x for x in by_rule(plan(s, Memory(), cfg)[0], "arms") if x.action.get("recipe") == "bone_bolts"]
 
 
 # ---- 4. the crossbow squad filled with shooters -------------------------------------------------------

@@ -12,6 +12,7 @@ PART_VERSION = '0.109.5'
 --                        that would cut the room in two; else the poorest there taken down first (swap = its worth)
 
 local U = reqscript('ai-util')
+pcall(function() require('dfhack.buildings') end)
 local function B() return reqscript('ai-builder') end
 local function no(why) return {ok = false, rejected = true, error = why} end
 
