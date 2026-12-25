@@ -135,7 +135,8 @@ def near_bird(s: dict, cfg, ids=None) -> bool:
     bird striking near one."""
     if not on(cfg):
         return False
-    lim = float(conf(cfg, "wild_flier_keep_tiles"))
+    # (0.110) a kill order (`ids`) ends sooner than a post: a bird up and away again is not chased across the map
+    lim = float(conf(cfg, "wild_flier_post_tiles" if ids is not None and answered(cfg) else "wild_flier_keep_tiles"))
     return any((ids is None or t["id"] in ids) and _num(t.get("distance_to_nearest_dwarf")) is not None
                and t["distance_to_nearest_dwarf"] <= lim for t in agitated(s, cfg)) or any(
                    ids is None or r["id"] in ids for r in striking(s, cfg))

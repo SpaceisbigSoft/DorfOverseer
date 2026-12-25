@@ -188,6 +188,13 @@ def _():
     assert TB.wild_rule(T1.out_there(vets, [a], hit[:1], sites=()))[0] == []
 
 
+@test("a bird that struck and is 40 tiles off again: the kill order is no longer held for it, a post is; near still, both are")
+def _():
+    far, near = (TB.fort([], [TB.bird(d=d)]) for d in (40, 20))
+    assert not PB.near_bird(far, CFG, {18971}) and PB.near_bird(far, CFG) and PB.near_bird(near, CFG, {18971})
+    assert PB.near_bird(far, TB.WAS, {18971}), "switched off: as before"
+
+
 def shooting(held):
     """The crossbow squad 200 on its post at the work, with so many loaded crossbows left."""
     m, q = Memory(), TB.sq(200, 9, 10.0, 90.0, 9)
