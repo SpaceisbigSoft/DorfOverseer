@@ -295,3 +295,5 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/planner_cavern_wood.py` | (0.110 5.8) Cavern wood fetched while the way stands open for silk |
 | (0.110.0) `lua/ai-choke.lua` | ai-choke (0.110 5.9): crossbows at the cavern way's choke |
 | (0.110.0) `brain/ruler_offers.py` | Two more kinds on the ruler's menu, of what the forts have been seen to finish by themselves (0.110, package 8.6) |
+| (0.110.0) `tools/death_cases.py` | (0.110, 2.6) Every death a test: the citizens' deaths of a night's journals as cases, each staged again on a real report |
+| (0.110.0) `tools/replay_answers.py` | (0.110, 2.6) A replay that answers back: which rules go on ordering what never happens, or is undone again |
