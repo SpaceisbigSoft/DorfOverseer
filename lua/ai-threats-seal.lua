@@ -506,7 +506,8 @@ function seal_cavern(layer, tiles, open, dry_run, z1, z2, openings, opts)
             if okf and not f then
                 table.insert(open_or_lost, {id = id, why = 'found open', at = where(b, id)})
                 see(b, id, 'found open')
-                if not dry_run and not held_open[id] then pcall(function() reqscript('ai-feat-seal').found_open(id) end) end   -- (0.110) walled
+                local oku, un = pcall(function() return b:getBuildStage() < b:getMaxBuildStage() end)      -- (0.112) one not built yet holds no lock
+                if not dry_run and not held_open[id] and not (oku and un) then pcall(function() reqscript('ai-feat-seal').found_open(id) end) end   -- (0.110) walled
                 found[b.id] = found[b.id] or b
             end
         end

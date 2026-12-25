@@ -95,14 +95,16 @@ def keep_rule(s, ctx, proposals, notes) -> None:
     todo = [r for r in rows if r.get("state") in ("lock", "walling", "open")]
     names = ", ".join(str(_d(b).get("name") or "a great beast") for b in great[:2])
     act, ext = keep_action(s, great), ctx.memory.ext.setdefault("seal", {})
-    facts, open_now = _facts_of(act, rows), any(r.get("state") == "open" for r in rows)
+    facts, open_now = _facts_of(act, rows), any(r.get("state") == "open" and not r.get("unbuilt") for r in rows)
     if open_now or v.get("kept") is not True or ext.get("kept") != facts:
         ext["keep_try"] = facts                      # (theirs once the game has answered: `record`)
         proposals.append(Proposal("seal_keep", act,
                               f"{names} below: the seal's {len(rows)} door(s) looked at, {n} walled, {len(todo)} by a "
                               "lock alone (a beast breaks doors, no wall)", 2))
     for r in rows:
-        if r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread") and r.get("why"):
+        if r.get("unbuilt"):                         # (0.112, B 257: a rescue stair's hatch "locked" 68 times in 20 days, never built)
+            notes.append(f"the cavern seal's door {r.get('door')} is ordered and not built yet: it holds nothing till then")
+        elif r.get("state") in ("round", "wide", "parts", "built", "stairs", "beyond", "lost", "way_open", "unread") and r.get("why"):
             notes.append(f"the cavern seal's door {r.get('door')} holds by its lock only: {r['why']}")
 
 

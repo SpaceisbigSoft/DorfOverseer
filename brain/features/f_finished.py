@@ -82,6 +82,14 @@ def cut_since(s: dict, rows: list, ext: dict, now: int) -> dict:
     return new
 
 
+def seal_doors(s: dict) -> set:
+    """(0.112) The doors and hatches of the cavern seal not built yet: B's rescue stair, the caverns' way in, waited over
+    17 days for a builder with its cover there, a forgotten beast about in that cavern."""
+    rows = [r for r in _l(_d(s.get("seal_walls")).get("rows")) if isinstance(r, dict) and r.get("unbuilt")]
+    rows += [r for r in _l(_d(_d(s.get("threats")).get("openings")).get("list")) if isinstance(r, dict) and r.get("kind") == "gate" and r.get("built") is False]
+    return {r.get("door", r.get("id")) for r in rows} - {None}
+
+
 def finished_rule(s, ctx, proposals, notes) -> None:
     x, cfg = _section(s), {k: ctx.cfg.get(k, v) for k, v in CONFIG.items()}
     if not x:
@@ -92,10 +100,13 @@ def finished_rule(s, ctx, proposals, notes) -> None:
     rows = s["_unbuilt"] = unbuilt(s)
     ext = ctx.memory.ext["finished"]
     mine = [r for r in rows if r["level_kind"] and r["level_kind"] != "well"]
-    late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"] and r["days"] >= cfg["finished_first_days"]),
-                  key=lambda r: (not r["closed"], -r["days"], r["id"]))[:12]
+    seal = seal_doors(s)
+    late = sorted((r for r in rows if r["kind"] != "Construction" and r["cause"] == "idle" and not r["held"]
+                   and (r["days"] >= cfg["finished_first_days"] or r["id"] in seal)),
+                  key=lambda r: (r["id"] not in seal, not r["closed"], -r["days"], r["id"]))[:12]
     at = ext.get("first_at")
-    due = not isinstance(at, int) or not 0 <= ctx.now - at < cfg["finished_again_days"] * TICKS_PER_DAY
+    again = 1 if any(r["id"] in seal for r in late) else cfg["finished_again_days"]
+    due = not isinstance(at, int) or not 0 <= ctx.now - at < again * TICKS_PER_DAY
     if late and due and x.get("mode") is True:
         loose = any(r not in mine for r in late)
         proposals.append(Proposal("pieces_first", {"type": "pieces_first", "ids": [r["id"] for r in late], **({"any": True} if loose else {})},

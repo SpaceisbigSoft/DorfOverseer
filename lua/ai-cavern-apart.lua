@@ -20,6 +20,10 @@
 --   beast(b, d)             true: this beast {x, y, z} is in a layer proven apart from the way's
 --   free(d)                 true: a great beast is about, and every one is apart from the way's cavern
 --   spares(x, y, z)         true: a door or hatch of the way itself, and free: the seal leaves it to the way's rules
+--   frees(p)                (0.112) true: as free, for the cavern the tile p lies in
+--   lets(x, y, z)           (0.112) true: a cavern well's door or rescue hatch with somebody of ours beyond it, or held for
+--                           the builders of the walls at its foot, and frees: the seal leaves it open to them
+--   release(id)             (0.112) such a door off the seal's record and unlocked
 --   unlock_door(d)          the way's door (and hatch) taken off the seal's record, the door unlocked, when free(d)
 --   report(d)               {free, ids, layers = {[name] = {apart, why}}} for the cavern_way section
 --@ module = true
@@ -257,10 +261,57 @@ end
 function spares(x, y, z)
     local d = U().site_get(CW().SITE_KEY, {})
     local p = type(d) == 'table' and d.plan
-    if type(p) ~= 'table' or not x then return false end
+    if not x then return false end
+    if type(p) ~= 'table' then return lets(x, y, z) end
     local ours = p.top.x == x and p.top.y == y and p.top.z == z
     for _, c in ipairs(ours and {} or p.tunnel) do if c.x == x and c.y == y and c.z == z then ours = true end end
-    return ours and free(d)
+    if not ours then return lets(x, y, z) end
+    return free(d)
+end
+
+function frees(p)
+    if not on() then return false end
+    local ok, name = pcall(function() return GAME.layer_at(p) end)
+    return ok and tostring(name):match('^Cavern') ~= nil and free({layer = name})
+end
+
+-- (0.112, B 257) Alu in Cavern2 kept Cavern1 sealed. A new well's stair hatch was locked on a dwarf and a child for days: he
+-- came out by the shaft into Cavern1, the rescue stair dug for him was never walled at its foot (Alu again), and half a
+-- year later a forgotten beast of Cavern1 came up it: 33 dead.
+function lets(x, y, z)
+    if not on() then return false end
+    local ok, v = pcall(function()
+        local WS, F = reqscript('ai-well-safety'), reqscript('ai-cavern-feet')
+        local data = WS.builder().load_projects()
+        for _, o in ipairs(WS.fort_doors(data)) do
+            if o.x == x and o.y == y and o.z == z then
+                if not (o.rescue and F.holding_open(o.project_id)) and not WS.door_blocked(o, nil, data) then return false end
+                for _, p in ipairs(data.list or {}) do
+                    if p.id == o.project_id then
+                        local g = WS.geom(p)
+                        return frees({x = g.x, y = g.y, z = g.hz - 1})
+                    end
+                end
+            end
+        end
+    end)
+    return ok and v == true
+end
+
+function release(id, dry_run)
+    local T = reqscript('ai-threats')
+    local td, hit = T.load_state(), false
+    for _, rec in pairs(td.sealed or {}) do
+        for i = #(type(rec) == 'table' and type(rec.ids) == 'table' and rec.ids or {}), 1, -1 do
+            if tonumber(rec.ids[i]) == id then hit = true; if not dry_run then table.remove(rec.ids, i) end end
+        end
+    end
+    if not hit or dry_run then return hit end
+    U().site_put(T.STATE_KEY, td)
+    pcall(function() T.hold_seal_doors(td) end)       -- (the guard's list without it: it would refuse the unlock)
+    local b = df.building.find(id)
+    if b then U().lock_door(b, false, 'seal') end
+    return true
 end
 
 -- A door the seal locked before its beast was known to be apart (or by a version before 0.111)

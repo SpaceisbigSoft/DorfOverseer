@@ -532,22 +532,26 @@ def _refuge_choke(s: dict, plan: dict, proposals) -> dict | None:
     return {"x": m["x"], "y": m["y"], "z": m["z"], "kind": "choke", "drink": False, "why": "the way to the refuge's drawbridge"}
 
 
-def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None) -> dict | None:
+def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None, archers: bool = False) -> dict | None:
     """Where the squads stand while the dwarves hide: {x, y, z, kind, why}.
     A choke on the threat's walk to the shelter (the nearest shelter level's
     path), at least `shelter_choke_min_tiles` from it, no wider than
     `shelter_choke_max_width`, off the shelter's levels: the first from the
     threat's side (just inside the gate it faces). Else the barracks (off
-    the shelter's levels; the squads' own first). None: neither."""
+    the shelter's levels; the squads' own first). None: neither. No choke
+    against a beast whose breath fills one ((0.112) planner_breath_post),
+    but for the crossbows' own rules (`archers`)."""
     plan = plan_ready(s)
     if not plan:
         return None
     levels = shelter_levels_now(s, proposals)
     on = set(levels)
-    ref = _refuge_choke(s, plan, proposals)
+    from planner_breath_post import breath_rows, breath_words
+    away = [] if archers else breath_rows(s, cfg)
+    ref = None if away else _refuge_choke(s, plan, proposals)
     if ref:
         return ref
-    cands = [c for c in _l(plan.get("candidates")) if isinstance(c, dict) and _int(c.get("z")) is not None]
+    cands = [c for c in _l(plan.get("candidates")) if not away and isinstance(c, dict) and _int(c.get("z")) is not None]
     if on:
         cands = [c for c in cands if c["z"] in on]
     cands = [c for c in cands if _int(c.get("d_threat")) is not None]
@@ -584,6 +588,6 @@ def squad_station_spot(s: dict, cfg: dict, proposals: list | None = None) -> dic
     if bars:
         b = bars[0]
         return {"x": b["x"], "y": b["y"], "z": b["z"], "kind": "barracks", "drink": b["z"] in wet,
-                "why": "no choke between the threat and the shelter: the barracks"
+                "why": (f"{breath_words(away)}: the barracks" if away else "no choke between the threat and the shelter: the barracks")
                 + ("; drink on its level" if b["z"] in wet else "")}
     return None

@@ -64,6 +64,8 @@ def journal(s: dict, memory) -> list:
         ext["doors_told"] = r["tick"]
         end = {True: "; locked again", False: "; it would NOT lock"}.get(r.get("shut"), "") if r.get("why") != "lost" else ""
         what = {"lost": "gone", "would not lock": "not to be locked"}.get(r.get("why"), "found open")
+        if r.get("built") is False:
+            what = "open, for it is not built yet"
         out.append({"what": "seal_door_open", "door": r,
                     "text": f"the cavern seal's {_where(s, r)} {what}{end} ({opener(r)})"})
     return out
@@ -73,5 +75,8 @@ def not_shut(s: dict, ctx, proposals: list, notes: list) -> None:
     if ctx.cfg.get("caverns_door_told_on") is False:
         return
     for r in {r.get("id"): r for r in _rows(s) if r.get("shut") is False and r.get("why") != "lost"}.values():
+        if r.get("built") is False:                  # (0.112) DF keeps no lock on what is not built: nobody opened it
+            notes.append(f"the cavern seal's {_where(s, r)} is not built yet: no lock holds on it, its builder goes first")
+            continue
         ask_player(notes, f"the cavern seal's {_where(s, r)} stays unlocked though the AI locks it again and again: a great "
                           "beast below can come in by it. A wall in its place would hold")

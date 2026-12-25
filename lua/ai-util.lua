@@ -584,6 +584,12 @@ end
 -- The dead report (dead.why.not_ours_dumpable) and dump_bodies both ask this.
 function dumpable_other_body(it, kind, ctx)
     if corpse_side(it, kind, ctx) ~= 'other' then return false end
+    -- (0.112, B 257) a stranger's bone, shell or hair the moods may want: ai-bodies takes it off the dump list, so it was
+    -- marked and unmarked by turns, 21 times in nine months, and never carried anywhere
+    if kind == 'CORPSEPIECE' then
+        local okk, keep = pcall(function() return reqscript('ai-bodies').keep_part(it, kind, ctx) end)
+        if okk and keep == true then return false end
+    end
     local okp, person = pcall(function()
         if ctx.race ~= nil and tonumber(it.race) == ctx.race then return true end
         if it.flags.dead_dwarf then return true end          -- (0.109.1) a thinking creature's, wild or not
