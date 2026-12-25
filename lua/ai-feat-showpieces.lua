@@ -123,6 +123,84 @@ function resume(a)
     return out
 end
 
+-- --- an opening being cut ------------------------------------------------------------------
+-- The hall below is furnished and a meeting place by the time the floor over it is cut away, tile by tile over weeks,
+-- with the miners' stones still lying on it, and the edge has no rail until the last tile is gone. So from the first
+-- cut the zones under it are asleep and paths go round the edge (Restricted: the miners still come); both given back
+-- once the rails stand, the landmark is ended, or after CARE_DAYS, by `ensure`, with no brain needed.
+CARE_KEY = 'ai-overseer/opening-care'          -- {landmark id = {at, zones = {ids}, tiles = {{x, y, z}}}}
+CARE_DAYS = 112
+
+GAME = GAME or {}
+GAME.tick = function() return U.abs_tick() end
+GAME.zones_at = function(x, y, z) return dfhack.buildings.findCivzonesAt(xyz2pos(x, y, z)) or {} end
+GAME.zone = function(id) return df.building.find(id) end
+-- true when the tile was Normal and is Restricted now (back: the other way round)
+GAME.shy = function(x, y, z, back)
+    local d = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
+    local T = df.tile_traffic
+    if not d or d.traffic ~= (back and T.Restricted or T.Normal) then return false end
+    d.traffic = back and T.Normal or T.Restricted
+    return true
+end
+
+local function landmark(id)
+    for _, l in ipairs(B().landmarks_data().list) do if l.landmark_id == id then return l end end
+end
+
+function care(id)
+    local d, rec = U.site_get(CARE_KEY, {}), landmark(id)
+    if not rec or rec.status ~= 'building' or type(rec.open) ~= 'table' or d[tostring(id)] or rec.cared then return false end
+    local c, seen, tiles = {at = GAME.tick(), zones = {}, tiles = {}}, {}, {}
+    for _, e in ipairs(rec.open) do
+        for _, wave in ipairs(e.waves or {}) do
+            for _, t in ipairs(wave) do
+                table.insert(tiles, {t.x, t.y, e.z})
+                for _, z in ipairs(GAME.zones_at(t.x, t.y, e.z - 1)) do
+                    if not seen[z.id] and z.spec_sub_flag.active == true then
+                        seen[z.id] = true
+                        table.insert(c.zones, z.id)
+                    end
+                end
+            end
+        end
+        for _, t in ipairs(e.rails or {}) do table.insert(tiles, {t.x, t.y, e.z}) end
+    end
+    c.tiles, d[tostring(id)] = tiles, c                  -- (on record first: nothing asleep that nobody would wake)
+    if U.site_put(CARE_KEY, d) == false then return false end
+    for _, zid in ipairs(c.zones) do GAME.zone(zid).spec_sub_flag.active = false end
+    c.tiles = {}
+    for _, t in ipairs(tiles) do if GAME.shy(t[1], t[2], t[3]) then table.insert(c.tiles, t) end end
+    U.site_put(CARE_KEY, d)
+    return true
+end
+
+function care_over(all)
+    local d, over = U.site_get(CARE_KEY, {}), {}
+    if next(d) == nil then return end
+    local now = GAME.tick()
+    for k, c in pairs(d) do
+        local rec = landmark(math.tointeger(tonumber(k)))
+        local open_ = false
+        for _, e in ipairs(rec and rec.status == 'building' and type(rec.open) == 'table' and rec.open or {}) do
+            open_ = open_ or not (e.done or e.stalled)
+        end
+        if all or not open_ or now < c.at or now - c.at >= CARE_DAYS * 1200 then table.insert(over, k) end
+    end
+    for _, k in ipairs(over) do
+        for _, id in ipairs(d[k].zones or {}) do
+            pcall(function() local z = GAME.zone(id); if z then z.spec_sub_flag.active = true end end)
+        end
+        for _, t in ipairs(d[k].tiles or {}) do pcall(GAME.shy, t[1], t[2], t[3], true) end
+        d[k] = nil
+        local ds = B().landmarks_data()
+        for _, l in ipairs(ds.list) do
+            if tostring(l.landmark_id) == k and l.status == 'building' then l.cared = true; U.site_put(B().LANDMARKS_KEY, ds) end
+        end
+    end
+    if #over > 0 then U.site_put(CARE_KEY, d) end
+end
+
 -- showpieces_on switched off while a renewal is hurried
 function renewal_calm(a) return reqscript('ai-feat-renewal').unpush(a.dry_run) end
 
@@ -130,4 +208,6 @@ FEATURE = {
     name = 'showpieces',
     actions = {landmark_resume = resume, renewal_calm = renewal_calm},
     dry_ok = {'landmark_resume', 'renewal_calm'},
+    ensure = function() care_over(false) end,
+    on_unload = function(reason) if reason == 'removed' then care_over(true) end end,
 }

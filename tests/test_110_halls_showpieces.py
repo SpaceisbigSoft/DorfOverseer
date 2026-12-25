@@ -267,11 +267,55 @@ def _():
         assert [p.action["type"] for p in ps] == ["renewal_calm"] * n
 
 
+@test("an opening being cut: the zones under it sleep and paths go round its edge; all given back when its rails stand, or nobody comes")
+def _():
+    import test_x_e1 as X
+    for how in ("railed", "late", "gone"):
+        bp = X.LIB["chronicle_hall"]
+        X._reset()
+        X.rock_site(21, 15, 2)
+        r = X.B.build_landmark(X.lt(bp), "S1", X.meta(name=bp["name"], purpose="chronicle_hall"), X.lt(X.NOW), False)
+        X.dig_all()
+        X.furnish_levels(r)
+        src = (ROOT / "lua" / "ai-feat-showpieces.lua").read_text(encoding="utf-8").replace("--@module = true", "")
+        G = X.LUA.eval("""function(src, B)
+            local e = setmetatable({SITES = {}, SHY = {}, TICK = 5000, Z = {id = 3, spec_sub_flag = {active = true}}}, {__index = _G})
+            e.reqscript = function(n) if n == 'ai-builder' then return B end
+                if n == 'ai-util' then return {site_put = function(k, v) if k == B.LANDMARKS_KEY then return B.site_put(k, v) end e.SITES[k] = v return true end,
+                    site_get = function(k, d) return e.SITES[k] or d end} end error(n) end
+            assert(load(src, 'ai-feat-showpieces', 't', e))()
+            e.GAME.tick = function() return e.TICK end
+            e.GAME.zones_at = function() return {e.Z} end
+            e.GAME.zone = function() return e.Z end
+            e.GAME.shy = function(x, y, z, back) local k = x .. ',' .. y .. ',' .. z
+                if (e.SHY[k] or false) ~= (back or false) then return false end e.SHY[k] = not back or nil return true end
+            e.shy_n = function() local n = 0 for _ in pairs(e.SHY) do n = n + 1 end return n end
+            return e end""")(src, X.B)
+        assert G.care(1) and G.Z.spec_sub_flag.active is False and G.shy_n() > 135
+        assert not G.care(1)
+        G.FEATURE.ensure()
+        assert G.Z.spec_sub_flag.active is False
+        if how == "late":
+            G.TICK += 113 * DAY
+        elif how == "gone":
+            G.FEATURE.on_unload("removed")
+        else:
+            for e in X.lua_list(X.B.landmarks_data().list[1].open):
+                e.done = True
+        G.FEATURE.ensure()
+        assert G.Z.spec_sub_flag.active is True and G.shy_n() == 0, how
+        if how == "late":
+            assert not G.care(1), "once"
+
+
 @test("the brain sends the push with a renewal; what the effects read")
 def _():
     ps = [Proposal("renewal_begin", {"type": "renewal_begin", "kind": "fields"}, "", 6)]
     F.renewal_filter({}, None, ps, [])
     assert ps[0].action["push"] is True
+    ps = [Proposal("landmark_step", {"type": "landmark_step", "landmark_id": 1}, "", 6)]
+    F.care_filter({}, None, ps, [])
+    assert ps[0].action["careful"] is True
     from effects import halls_showpieces as E
     chk = {e["action"]: e["check"] for e in E.EFFECTS}
     lm = lambda st: {"landmarks": {"list": [{"id": 4, "status": st, "levels": 2}]}, "projects": {"open": [{"id": 9, "dig": {"dug": 3}}]}}  # noqa: E731

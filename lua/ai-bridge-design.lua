@@ -87,6 +87,9 @@ end
 function act_landmark_step(a)
     local id = int_in(a.landmark_id, 1, 1000000)
     if not id then return reject('landmark_id must be a landmark\'s number') end
+    if a.careful == true and a.dry_run ~= true then          -- (0.110 9.1) nobody gathers under an opening being cut
+        pcall(function() reqscript('ai-feat-showpieces').care(id) end)
+    end
     return reqscript('ai-builder').landmark_step(id, a.dry_run == true)
 end
 

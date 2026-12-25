@@ -238,8 +238,9 @@ def spare_temples(s: dict) -> int:
 
 def slots_full(s: dict, action: dict, cfg: dict) -> bool:
     import planner_slots
-    n, room = planner_slots._counted(s), planner_slots._room(s, action, cfg)
-    return n is not None and room is not None and n >= room
+    n = planner_slots._counted(s)
+    room = planner_slots._room(s, action, cfg) if n is not None else None      # (it wants a cap that can be read)
+    return room is not None and n >= room
 
 
 def _god(w: dict) -> dict:

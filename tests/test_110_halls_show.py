@@ -119,17 +119,18 @@ def _():
     assert ps[0].action == {"type": "hall_crew", "want": 0, "done": True}
 
 
-@test("run200's heap: 2,902 tiles set aside are dropped, the marks kept to the hall in hand and 40; switched off as before")
+@test("a hall in hand: what lies aside of the halls is dropped, the marks kept to it and 40 more; none in hand, or off: as before")
 def _():
-    m, s = mem(), state(smoothing={"mode": True, "open": 98, "later": 2902, "ready": 2902, "good": 640})
+    m, s = mem(), state(smoothing={"mode": True, "open": 98, "later": 2902, "ready": 2902, "halls": 410, "good": 640})
     F.note(s, m, PLANNER_CONFIG)
     s["show_halls"]["halls"][2].update(rough=0, waiting=90)
     ps = []
-    f_smooth.tidy_rule(s, ctx(m), ps, [])
-    assert ps[0].action == {"type": "smooth_tidy", "cap": 130, "forget": True}, ps[0].action
-    ps = []
-    f_smooth.tidy_rule(s, ctx(m, showhalls_on=False), ps, [])
-    assert not ps                                       # (98 open is over half of 124: nothing comes back, as in run200)
+    f_smooth.tidy_rule(s, ctx(m, finished_on=False), ps, [])
+    assert ps[0].action == {"type": "smooth_tidy", "cap": 130, "forget": True} and "410" in ps[0].reason, ps[0].action
+    for mm, kw in ((m, {"showhalls_on": False}), (mem(), {})):      # (a finished tavern alone is no reason to forget a bedroom)
+        ps = []
+        f_smooth.tidy_rule(s, ctx(mm, finished_on=False, **kw), ps, [])
+        assert not ps
 
 
 def temples(n):
@@ -348,6 +349,30 @@ def _():
     assert crew() == [] and not W.units[1].flags4.only_do_assigned_jobs and "BREWER" in W.on(W.units[1])
 
 
+@test("one the digging crew has taken over is theirs: the halls' record lets go of him and nothing else; no building cap: no word")
+def _():
+    lua, g = world()
+    u = g.W.unit(1, lua.eval("{'ENGRAVER'}"), lua.eval("{skill = 9}"))
+    for turn in ("settle", "renewal", "joining"):
+        g.W.sites["ai-overseer/vault-miners"] = None
+        if turn != "joining":
+            assert g.H.hall_crew(lua.eval("{want = 1, days = 7}")).ok
+        g.W.sites["ai-overseer/vault-miners"] = lua.eval("{ids = {1}}")
+        u.flags4.only_do_assigned_jobs = turn != "joining"
+        u.status.labors[0] = turn != "joining"
+        if turn == "settle":
+            g.H.settle()
+        else:
+            g.H.hall_crew(lua.eval("{want = 1, days = 7}"))
+        assert not len(g.H.section().crew) and u.flags4.only_do_assigned_jobs is (turn != "joining"), turn
+        assert u.status.labors[0] is (turn != "joining")
+        u.flags4.only_do_assigned_jobs, u.status.labors[0] = False, False
+    s = state(projects={"open": []}, **temples(2))
+    ps = [shrine(deity_hf=538)]
+    F.temple_rule(s, ctx(mem()), ps, [])
+    assert ps[0].action["type"] == "start_project"
+
+
 @test("a temple refused, or given and seen to change nothing, isn't asked again while the temples stay the same: the shrine's wait counts")
 def _():
     m, act = mem(), {"type": "dedicate_spare", "deity_hf": 538}
@@ -389,16 +414,16 @@ def _():
     assert [x.id for x in g.H.section().crew.values()] == [2]
 
 
-@test("smooth_tidy forget: what is set aside is dropped, but for what lies under something unbuilt; without it as before")
+@test("smooth_tidy forget: what is set aside of a hall is dropped, but under something unbuilt; a bedroom's comes back as ever")
 def _():
     lua, g = world()
     key = g.S.KEY
-    g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30 11:4-4'}")
-    g.W.built = lua.eval("{['4,11,5'] = {x = 4, y = 11, z = 5}}")
+    g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30 11:10-10'}")
+    g.W.built = lua.eval("{['10,11,5'] = {x = 10, y = 11, z = 5}}")
     r = g.S.smooth_tidy(lua.eval("{cap = 130, forget = true, dry_run = true}"))
-    assert r.ok and r.forgot == 30 and g.S.section().later == 31
+    assert r.ok and r.forgot == 9 and r.back == 21 and g.S.section().later == 31 and g.S.section().halls == 9, dict(r)
     r = g.S.smooth_tidy(lua.eval("{cap = 130, forget = true}"))
-    assert r.ok and r.back == 0 and g.S.section().later == 1
+    assert r.ok and r.back == 21 and g.S.section().later == 1
     assert g.S.smooth_tidy(lua.eval("{cap = 130, forget = true}")).rejected
     g.W.sites[key] = lua.eval("{['5|s'] = '10:1-30'}")
     assert g.S.smooth_tidy(lua.eval("{cap = 130}")).back == 30

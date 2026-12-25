@@ -10,6 +10,8 @@ nothing. A landmark waits for idle hands, 14% of the workers: that was so on 3 t
                   most, not sooner than `showpieces_again_days`.
   renewal         the first shop of a kind stands closed to new orders once it is to go, may go with things lying in it, and
                   what is to be taken down is done first after two weeks: 0 of 7 renewals changed anything that night.
+  openings        while the middle of a two-level hall is cut out over the hall below and has no rail yet, the zones under
+                  it sleep and paths go round the edge (landmark_step careful); given back by the bridge itself.
 
 ext: {"again": {landmark id: [times, tick]}}
 """
@@ -119,6 +121,13 @@ def renewal_filter(s, ctx, proposals, notes) -> None:
             p.action = dict(p.action, push=True)
 
 
+def care_filter(s, ctx, proposals, notes) -> None:
+    """While an opening is cut and has no rail, nobody gathers under it and paths go round its edge."""
+    for p in proposals:
+        if p.action.get("type") == "landmark_step":
+            p.action = dict(p.action, careful=True)
+
+
 def _record(action, reply, memory, now) -> None:
     if action.get("type") != "landmark_resume" or action.get("dry_run"):
         return
@@ -145,7 +154,7 @@ def _off(s, ctx, proposals, notes) -> None:
 FEATURE = {
     "name": NAME,
     "config": CONFIG,
-    "rules": [("works", resume_rule), ("filter", hold_filter), ("filter", renewal_filter)],
+    "rules": [("works", resume_rule), ("filter", hold_filter), ("filter", renewal_filter), ("filter", care_filter)],
     "off": _off,
     "record": _record,
     "classes": {"showpieces_resume": "expansion", "landmark_resume": "expansion",

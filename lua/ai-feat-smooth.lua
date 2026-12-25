@@ -14,8 +14,8 @@ PART_VERSION = '0.109.5'
 --                        under half of it, those set aside are marked again, up to it. all: every one
 --                        marked again, and keep_off off (the switch is off). (0.109.2) The rooms worth
 --                        least go first and those worth most come back first; worth = false: by age alone.
---                        (0.110 6.3) forget: what is set aside is dropped, not marked again, but for what lies under
---                        something unbuilt: halls are asked for one by one (ai-feat-showhalls), 2,902 tiles never came back
+--                        (0.110 6.3) forget: what is set aside of the halls is dropped, not marked again, but for what lies
+--                        under something unbuilt: halls are asked for one by one (ai-feat-showhalls; section `halls`: how many)
 --                        (0.110 3.4) drop = true: stores, workshops and corridors are not kept for later: what is over
 --                        the cap or set aside of them is let go (section `spare`: how many of those)
 --   keep_off(cells, z, x, y)   ai-builder's cells to smooth or engrave without those under what is not
@@ -127,16 +127,23 @@ local function worth()
     return function() return 0 end
 end
 
+local function hall_at()
+    local ok, f = pcall(function() return reqscript('ai-feat-showhalls').hall_at() end)
+    return ok and f or function() return false end
+end
+
 function section()
     local sites, jobs = GAME.sites(), GAME.jobs()
     local rank, good = worth()
     local out = {mode = is_on(), open = #jobs, later = 0, ready = 0, good = good and 0 or nil}
+    local hall = hall_at()
     local function count(t) if good and rank(t.x, t.y, t.z) <= good then out.good = out.good + 1 end end
     for _, j in ipairs(jobs) do count(j) end
     for k, t in pairs(later_tiles()) do
         out.later = out.later + 1
         if not sites[k] then
             out.ready = out.ready + 1
+            if hall(t.x, t.y, t.z) then out.halls = (out.halls or 0) + 1 end
             if good and rank(t.x, t.y, t.z) > good then out.spare = (out.spare or 0) + 1 end
         end
         count(t)
@@ -190,7 +197,14 @@ function smooth_tidy(a)
         out.dropped = #heap
         for _, k in ipairs(heap) do later[k] = nil end
     end
-    local room = a.all and MOST or a.forget and 0 or (#jobs * 2 <= cap and math.min(MOST, cap - #jobs) or 0)
+    local gone = {}
+    if a.forget and not a.all then
+        local sites, hall = GAME.sites(), hall_at()
+        for k, t in pairs(later) do if not sites[k] and hall(t.x, t.y, t.z) then table.insert(gone, k) end end
+        out.forgot = #gone
+        for _, k in ipairs(gone) do later[k] = nil end          -- (`later` is a copy: saved below, not in a dry run)
+    end
+    local room = a.all and MOST or (#jobs * 2 <= cap and math.min(MOST, cap - #jobs) or 0)
     if room > 0 then
         local sites, ready = GAME.sites(), {}
         for k, t in pairs(later) do if not sites[k] then table.insert(ready, t) end end
@@ -205,12 +219,6 @@ function smooth_tidy(a)
         out.back = #put
     end
     local switch = is_on() == (a.all == true)
-    if a.forget and not a.all then
-        local sites, gone = GAME.sites(), {}
-        for k in pairs(later) do if not sites[k] then table.insert(gone, k) end end
-        out.forgot = #gone
-        if not a.dry_run then for _, k in ipairs(gone) do later[k] = nil end end
-    end
     if #drop + #put + #heap + (out.forgot or 0) == 0 and not switch then return reject('no smoothing to set aside or to mark again') end
     if a.dry_run then return out end
     for _, t in ipairs(put) do later[tkey(t.x, t.y, t.z)] = nil end

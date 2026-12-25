@@ -120,6 +120,18 @@ local function halls()
     return out
 end
 
+-- fn(x, y, z): is this tile a hall's, or its wall's? (ai-feat-smooth: halls are asked for one by one)
+function hall_at()
+    local boxes = {}
+    for _, h in ipairs(halls()) do table.insert(boxes, h.z) end
+    return function(x, y, z)
+        for _, b in ipairs(boxes) do
+            if b.z == z and x >= b.x1 - 1 and x <= b.x2 + 1 and y >= b.y1 - 1 and y <= b.y2 + 1 then return true end
+        end
+        return false
+    end
+end
+
 function section()
     local d, now, list = state(), GAME.tick(), halls()
     local due, there = {}, {}
@@ -255,8 +267,15 @@ local function spare(list, n, own)
     return true
 end
 
-local function free_to_join(u)
-    if not able(u) or has(u, 'MINE') then return false end
+-- {id = true}: kept to digging (ai-feat-dig_crew, ai-werecells miners_on): theirs, whatever his mark says
+local function miners()
+    local out = {}
+    for _, id in ipairs((U.site_get('ai-overseer/vault-miners', {}) or {}).ids or {}) do out[id] = true end
+    return out
+end
+
+local function free_to_join(u, dig)
+    if not able(u) or has(u, 'MINE') or dig[u.id] then return false end
     local ok, yes = pcall(function()
         if u.flags4.only_do_assigned_jobs then return false end
         local np = dfhack.units.getNoblePositions(u)
@@ -325,12 +344,13 @@ function hall_crew(a)
     local want = math.min(CREW_MOST, math.max(0, math.tointeger(a.want) or 0))
     for k, t in pairs(c.rest) do if now >= t or t - now > CREW_REST * DAY then c.rest[k] = nil end end
     local all, keep, gone, new = GAME.units(), {}, {}, {}
-    local n = trades(all)
+    local n, dig = trades(all), miners()
     for _, id in ipairs(c.ids) do
         local u, k = GAME.unit(id), tostring(id)
         local over = now - (tonumber(c.since[k]) or now) >= CREW_DAYS * DAY
         -- (mark cleared by you: his work is his own again; a miner since he joined, or the last left of his trade: too)
-        if u and able(u) and not over and #keep < want and u.flags4.only_do_assigned_jobs and not has(u, 'MINE')
+        if dig[id] then table.insert(gone, {id = id})            -- (the digging crew's now: their mark, their labours)
+        elseif u and able(u) and not over and #keep < want and u.flags4.only_do_assigned_jobs and not has(u, 'MINE')
                 and spare(c.trades[k] or {}, n) and spare(trades_of(u), n) then
             table.insert(keep, u)
         else
@@ -341,7 +361,7 @@ function hall_crew(a)
     if #keep < want then
         local pool = {}
         for _, u in ipairs(all) do
-            if free_to_join(u) and not c.rest[tostring(u.id)] then table.insert(pool, {u = u, s = skill(u)}) end
+            if free_to_join(u, dig) and not c.rest[tostring(u.id)] then table.insert(pool, {u = u, s = skill(u)}) end
         end
         table.sort(pool, function(x, y) if x.s ~= y.s then return x.s > y.s end return x.u.id < y.u.id end)
         for _, e in ipairs(pool) do
@@ -378,10 +398,11 @@ function settle()
     local c, now = d.crew, GAME.tick()
     if #c.ids == 0 then return end
     local over = not tonumber(c.till) or now >= c.till or c.till - now > 15 * DAY
-    local ids, gone = {}, {}
+    local ids, gone, dig = {}, {}, miners()
     for _, id in ipairs(c.ids) do
         local u = GAME.unit(id)
-        if u and able(u) and not over then table.insert(ids, id)
+        if dig[id] then table.insert(gone, {id = id})
+        elseif u and able(u) and not over then table.insert(ids, id)
         else table.insert(gone, {id = id, u = u, own = c.own[tostring(id)]}) end
     end
     if #gone == 0 then return end
@@ -397,9 +418,10 @@ local function all_go()
     local d = state()
     local c, left = d.crew, {}
     if #c.ids == 0 and not d.at then return end
+    local dig = miners()
     for _, id in ipairs(c.ids) do
         local u = GAME.unit(id)
-        if u and not pcall(let_go, u, c.own[tostring(id)]) then table.insert(left, id) end
+        if u and not dig[id] and not pcall(let_go, u, c.own[tostring(id)]) then table.insert(left, id) end
     end
     c.ids, d.at = left, nil
     U.site_put(KEY, d)
