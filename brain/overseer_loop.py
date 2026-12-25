@@ -422,6 +422,8 @@ def _run(args) -> int:
                        or (st.get("events_waiting", 0) > 0 and now - last_plan_tick >= EVENT_CYCLE_MIN_TICKS
                            and pace.rested(nowt)))
                 controls["urgent_pace"] = [] if due else pace.due(now, last_plan_tick, nowt, bool(fps_low), args.autopilot)
+                if due and not (daily or trade_now or answered) and args.autopilot:
+                    controls["urgent_pace"] = pace.event()       # (0.111)
                 due = due or bool(controls["urgent_pace"])
                 if due:
                     last_plan_tick = now      # set first: a failed cycle isn't retried at once

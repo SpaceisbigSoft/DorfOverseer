@@ -513,6 +513,14 @@ def report_status(bridge: Bridge, payload: dict) -> None:
 LAST_FULL: dict = {}
 
 
+def _more(bridge, names: list):
+    """(0.111) These sections alone, now; None from a bridge that can't."""
+    try:
+        return bridge.state(include_units=False, tier="more", sections=names)
+    except (TypeError, BridgeError):
+        return None
+
+
 def get_state(bridge: Bridge, tier: str = "daily") -> dict:
     """The fort report. A pulse is the small report (date, threats, stocks,
     orders, projects, gates, moods, military, settings) merged over the last
@@ -528,6 +536,7 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
         stale = stale + [n for n in report_keep.critical_due(LAST_FULL, mono) if n not in stale and n not in carried]
         # (0.110, 2.7) the day's own sections, the slow ones by turns
         more = [n for n in report_keep.day_sections(LAST_FULL, not report_keep.calm()) if n not in stale] if tier == "day" else []
+        stale, later = report_keep.early_split(LAST_FULL, stale)      # (0.111) between the days: what danger needs
         limit, stale = report_keep.limit_ticks(LAST_FULL), stale + more
         try:
             pulse = (bridge.state(include_units=False, tier="pulse", sections=stale) if stale
@@ -545,8 +554,10 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
             # under a day old, (0.110) two in a calm grown fort (a new year always gets a full report)
             fresh = d1.get("year") == d0.get("year") and 0 <= t1 - t0 < limit
             if (fresh and limit > report_keep.DAY_TICKS and not report_keep.calm({**full, **pulse})
-                    and (not report_keep.turns() or report_keep.over_day(LAST_FULL, pulse))):
-                fresh = False               # (0.110, 2.7) a danger, and what it stands on is over a day old: the full report now
+                    and (not report_keep.turns() or (old := report_keep.over_day(LAST_FULL, pulse)))):
+                # (0.110, 2.7) a danger, and what it stands on is over a day old: read now ((0.111) those alone, else all)
+                fresh = report_keep.turns() and report_keep.top_up(LAST_FULL, pulse, old, lambda names: _more(bridge, names))
+                stale += old if fresh else []
             if fresh:
                 report_keep.drop_gone(LAST_FULL, pulse, stale)
                 report_keep.absorb(LAST_FULL, pulse, stale, mono)   # (F3a) kept for the next pulses
@@ -563,6 +574,8 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
                     pass
                 report_keep.seen(LAST_FULL, pulse, mono)
                 LAST_FULL["pulse_keys"] = report_keep.own_keys(pulse, stale)
+                if later:
+                    LAST_FULL["stale"] = later
                 return merged
         if isinstance(pulse, dict) and pulse.get("tier") is None and isinstance(pulse.get("date"), dict):
             # a bridge from before 0.31 ignores --tier and sends the full report: use it
@@ -571,6 +584,7 @@ def get_state(bridge: Bridge, tier: str = "daily") -> dict:
             LAST_FULL.pop("pulse_keys", None)
             report_keep.read_full(LAST_FULL, pulse, time.monotonic())    # (item7)
             return pulse
+    LAST_FULL.pop("early", None)
     state = bridge.state(include_units=False)
     if drop_stale(state, LAST_FULL):
         return state

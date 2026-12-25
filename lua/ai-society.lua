@@ -29,6 +29,11 @@ SHELTER_CIVS_PER_WELL = 40
 
 local OPEN = {FLOOR = true, STAIR_UP = true, STAIR_DOWN = true, STAIR_UPDOWN = true,
               RAMP = true, RAMP_TOP = true}
+local OPEN_TT = {}
+local function open_tt(tt)
+    if OPEN_TT[tt] == nil then OPEN_TT[tt] = OPEN[df.tiletype_shape[df.tiletype.attrs[tt].shape]] == true end
+    return OPEN_TT[tt]
+end
 
 -- The civilian alert's own entry (as DFHack's gui/civ-alert keeps it).
 local function civ_alert()
@@ -605,19 +610,19 @@ function fill_shelter(b, only)
             local bx, by = block.map_pos.x or 0, block.map_pos.y or 0
             blocks[bx .. ',' .. by .. ',' .. z] = block
             local near_list = #open > 0 and entrances_for_block(open, bx, by, z) or nil
+            local des, tts = block.designation, block.tiletype
             for x = 0, 15 do
+                local dr, tr = des[x], tts[x]
                 for y = 0, 15 do
-                    local d = block.designation[x][y]
-                    if not d.hidden and not d.outside and not d.feature_local and not d.feature_global
+                    local d = open_tt(tr[y]) and dr[y]      -- (0.111) rock and air by one number: 2 million tiles, 1 s
+                    if d and not d.hidden and not d.outside and not d.feature_local and not d.feature_global
                             and d.flow_size == 0 and not (cut and cut(bx + x, by + y)) then
-                        local tt = block.tiletype[x][y]
-                        local shape = df.tiletype_shape[df.tiletype.attrs[tt].shape]
                         local k = (bx + x) .. ',' .. (by + y) .. ',' .. z
-                        if OPEN[shape] and deep and deep[k] then
+                        if deep and deep[k] then
                             deep_out = deep_out + 1
-                        elseif OPEN[shape] and ai_box and ai_box[k] then
+                        elseif ai_box and ai_box[k] then
                             ai_out = ai_out + 1
-                        elseif OPEN[shape] then
+                        else
                             local near, far = false, nil
                             if near_list then near = near_entrance(near_list, bx + x, by + y, z) end
                             if near then

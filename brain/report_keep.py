@@ -46,6 +46,18 @@ on by turns; those of the slow ones a fight may need (DANGER_DAILY) are read eac
 days stands on nothing older than a day in danger, or the full one is read (over_day). An action in danger
 that names no section has everything read again but the leaves its rule did not read.
 `faster_turns_on` False: the full report every second calm day, as above.
+
+(0.111, 2.7: `early_report_on`) Less read in danger, so that it is looked at more often. In the first game of 0.110 five
+goblins were looked at every 8-14 s (1000 ticks): each cycle of the alarm read a full report (1000-1400 ms), or a day
+report and then a full one because the day's was not enough, and the pace gives a cycle four times its own length
+of rest. Now, with the turns on:
+- a cycle between the days (urgent_pace: danger's answers only go) reads the pulse and, of what the last actions
+  changed, the sections those answers are made from (EARLY_SEED, and what they were seen to read since:
+  note_urgent). The rest stays stale and is read by the day's own report;
+- where a report in danger stands on sections over a day old, those are read, not everything (top_up: the
+  bridge's tier "more", the asked sections alone);
+- an action of a rule whose reads are not known has everything read again by the day's report (or, of
+  that, what danger needs by the next early one); a lost answer still clears the kept report.
 """
 
 from __future__ import annotations
@@ -71,6 +83,7 @@ FASTER_CONFIG = {
     "faster_report_min_ms": 600,     # the last full report cost this much: a grown fort
     "faster_turns_on": True,         # (0.110) False: the full report every second calm day, none skipped in danger
     "faster_report_full_days": 4,    # game days from one full report to the next (a new year has its own)
+    "early_report_on": True,         # (0.111) False: a cycle in danger reads all but the leaves, or the full report
 }
 PLANNER_CONFIG.update({k: v for k, v in FASTER_CONFIG.items() if k not in PLANNER_CONFIG})
 # cached by the bridge (SECTION_CACHE_DAYS): a day's report would mostly be sent the same copy
@@ -96,6 +109,13 @@ TURN_USUAL = 2
 # (stuck: a squad's kill order is called stuck after a day, a lever's pull after two; buildings: what an enemy breaks,
 # wells, traps and forges, is counted there. `caverns` is in every pulse: lua/ai-feat-caverns.lua)
 DANGER_DAILY = frozenset("siege killzones siege_lane food_store provisions homes stuck buildings".split())
+# (0.111) what danger's answers are made from, the leaves apart: read_guard's word over 38 saved forts (5-23 Dec)
+EARLY_SEED = frozenset("""alarm_foes alerts army arrivals buildings captives civ_alert_shelter dead deep diplomacy
+    entrances fights field_watch food_store hazards health homes hunt infection insane insane_spared jobs justice killers
+    killzones lake_cistern lures military mood_help mood_stock moods muster near_gates necro order_desk orders
+    others_on_map patient_water projects provisions siege siege_lane society stocks stuck supplies taverns tantrums
+    thirst threats trade water way_out well_safety welfare werewatch world wounded""".split())
+EARLY_SEEN: set = set()          # and what they read since this process began (note_urgent)
 # actions that change none of these sections, whatever their rule read
 ORDER_ACTIONS = frozenset({"work_order", "cancel_work_order", "orders_first", "dismiss_alerts"})
 ORDER_LEAVES = frozenset({"labor", "offices", "siege_lane", "miasma", "cleanup", "traffic", "floors",
@@ -167,6 +187,49 @@ def grown(last_full: dict) -> bool:
 def turns() -> bool:
     """The slow sections by turns (else the full report every second calm day)."""
     return bool(_cfg("faster_report_on") and _cfg("faster_turns_on"))
+
+
+def early_on() -> bool:
+    return turns() and bool(_cfg("early_report_on"))
+
+
+def note_urgent(proposals) -> None:
+    """The sections the answers to danger were made from this cycle."""
+    from urgent_pace import only_urgent
+    for p in only_urgent(list(proposals or [])):
+        EARLY_SEEN.update(getattr(p, "reads", None) or ())
+
+
+def early_split(last_full: dict, names: list) -> tuple[list, list]:
+    """(what this cycle asks for, what waits for the day's report): all of it now but in an early cycle."""
+    if not (last_full.pop("early", False) and early_on()):
+        return names, []
+    need = EARLY_SEED | EARLY_SEEN
+    return [n for n in names if n in need], [n for n in names if n not in need]
+
+
+def top_up(last_full: dict, pulse: dict, old: list, ask) -> bool:
+    """The sections `old` read now and put into the pulse (ask(names) -> the bridge's report of tier "more"). False:
+    they did not come."""
+    if not early_on() or not old:
+        return False
+    got = ask(old)
+    if not (isinstance(got, dict) and got.get("tier") == "more" and got.get("fort") == pulse.get("fort")
+            and not got.get("_bridge_stale") and not set(old) - built(got)):
+        return False
+    for n in old:
+        if n in got:
+            pulse[n] = got[n]
+    extra = pulse.get("sections_extra")
+    pulse["sections_extra"] = (extra if isinstance(extra, list) else []) + old
+    p, q = pulse.get("perf"), got.get("perf")
+    if isinstance(p, dict) and isinstance(q, dict):              # (perf.jsonl: both reports' time)
+        for k in ("sections", "cached", "cache_age"):
+            if isinstance(q.get(k), dict):
+                p[k] = {**(p[k] if isinstance(p.get(k), dict) else {}), **{n: v for n, v in q[k].items() if n in old}}
+        if isinstance(p.get("total_ms"), (int, float)) and isinstance(q.get("total_ms"), (int, float)):
+            p["total_ms"] += q["total_ms"]
+    return True
 
 
 def limit_ticks(last_full: dict) -> int:
@@ -273,7 +336,10 @@ def _by_rule(last_full: dict, results, calm_now: bool = True) -> list[str] | Non
             if kind in ORDER_ACTIONS:
                 got = (reads or frozenset()) & (slow - ORDER_LEAVES)
             elif reads is None:
-                return None
+                if not early_on():
+                    return None
+                got = frozenset(k for k in _known(last_full.get("state")) if k not in ("date", *META)
+                                and k not in (last_full.get("pulse_keys") or ()))
             else:
                 got = reads & slow
         names += [n for n in sorted(got) if n not in names]

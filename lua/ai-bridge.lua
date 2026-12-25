@@ -468,13 +468,14 @@ build_state_body = function(include_units, tier, extra)
     tier = tier or 'daily'
     local names
     local added    -- (F3a) the extra sections this report builds
-    if tier == 'pulse' then
-        names = PULSE_SECTIONS
+    if tier == 'pulse' or tier == 'more' then
+        local own = tier == 'more' and MORE_SECTIONS or PULSE_SECTIONS
+        names = own
         include_units = false
         if type(extra) == 'table' and #extra > 0 then
             local seen = {}
             names = {}
-            for _, n in ipairs(PULSE_SECTIONS) do seen[n] = true; table.insert(names, n) end
+            for _, n in ipairs(own) do seen[n] = true; table.insert(names, n) end
             added = {}
             for _, n in ipairs(extra) do
                 if type(n) == 'string' and SECTIONS[n] and not seen[n] then
@@ -505,7 +506,7 @@ build_state_body = function(include_units, tier, extra)
         end
     end
     local ctx = {tier = tier}       -- (0.105.48, A1) a section may budget its walk by the tier
-    if added and #added >= 10 then ctx.tier = 'day' end
+    if tier == 'more' or added and #added >= 10 then ctx.tier = 'day' end
     local clock = os.clock
     local t0 = clock()
     local okb, mb0 = pcall(collectgarbage, 'count')      -- (0.110)
@@ -740,7 +741,7 @@ local function cmd_state(args)
     local tier = 'daily'
     if flags['--tier'] then
         tier = args[flags['--tier'] + 1]
-        if not TIERS[tier] then return reject('--tier must be pulse, daily or survey') end
+        if not TIERS[tier] then return reject('--tier must be pulse, more, daily or survey') end
     end
     -- (F3a) --sections a,b,c: these built too (with --tier pulse)
     local extra

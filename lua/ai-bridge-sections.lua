@@ -529,7 +529,8 @@ PULSE_SECTIONS = {
     'near_gates',    -- (0.105.47, I7d) a titan reaches the far-out workers in 500 ticks: read each cycle
     'way_out',       -- (0.105.47, J16) a fort sealed in: read each cycle (the edge groups cached)
 }
-TIERS = {pulse = true, daily = true, survey = true}
+MORE_SECTIONS = {'bridge_version', 'paused', 'fort', 'date', 'dwarves'}      -- (0.111) tier 'more': these and the asked ones
+TIERS = {pulse = true, daily = true, survey = true, more = true}
 -- report sections rebuilt only every so many game days (the lag pass, Oct 23:
 -- each full report froze the game ~0.5 s; these walk every item or stockpile)
 SECTION_CACHE_DAYS = {logistics = 3, industry = 7,   -- industry: 300-450 ms live (veins and every boulder)

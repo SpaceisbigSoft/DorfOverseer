@@ -456,6 +456,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         proposals, learned_notes = cycle_step(memory, state, "learning_apply",
                                               lambda: learning.apply(proposals, memory, abs_tick(state))) or (proposals, [])
         notes += [n for n in learned_notes if n not in notes]
+        cycle_step(memory, state, "urgent_reads", lambda: report_keep.note_urgent(proposals))     # (0.111)
         if state.get("urgent_pace"):
             from urgent_pace import only_urgent
             proposals = only_urgent(proposals)
