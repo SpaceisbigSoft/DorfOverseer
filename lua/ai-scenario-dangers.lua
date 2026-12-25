@@ -15,7 +15,7 @@
 --                                  conscious again; all: every other threat in sight too, and a siege's run ended
 --   save          {}               DFHack's quicksave asked for (DF writes an "autosave N": the bench allows it only
 --                                  in a game folder of its own)
---   gates         {shut = true | false}   every gated surface way in, by the AI's own levers
+--   gates         {shut = true | false, ids}   every gated surface way in (ids: of them these), by the AI's own levers
 -- facts()   {op, fire {now, most, out_at}, patient {...}, bodies {...}, thief {moved}}: what the rules ask
 --@ module = true
 
@@ -397,9 +397,10 @@ end
 local function gates(a, dry, T)
     local G = T.gates()
     if not G or not G.GATES.scanned then return reject('the entrances are not mapped yet') end
-    local list, ids = {}, {}
+    local list, ids, want = {}, {}, nil
+    if type(a.ids) == 'table' then want = {} for _, id in ipairs(a.ids) do want[id] = true end end
     for _, e in ipairs(G.GATES.entrances or {}) do
-        if e.kind ~= 'cavern' and #(e.equipment or {}) > 0 then
+        if e.kind ~= 'cavern' and (not want or want[e.id]) and #(e.equipment or {}) > 0 then
             table.insert(list, e)
             table.insert(ids, e.id)
         end

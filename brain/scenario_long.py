@@ -450,9 +450,9 @@ class Long:
             return None
         return f"gates: {sorted(still)} still shut with nothing about"
 
-    def open_gates(self, told: dict) -> None:
+    def open_gates(self, told: dict, ids: list) -> None:
         try:
-            r = self.slot.ask("gates", args={"shut": False})
+            r = self.slot.ask("gates", args={"shut": False, "ids": ids})
             told["opened"] = r.get("entrances") if r.get("ok") is True else str(r.get("error") or r.get("refused"))
         except Exception as e:  # noqa: BLE001  (told; the wait goes on)
             told["opened"] = f"{type(e).__name__}: {str(e)[:120]}"
@@ -483,7 +483,7 @@ class Long:
                     gate_at = (t if gate_at is None else gate_at) if why.startswith("gates: [") else None
                     if gate_at is not None and t - gate_at >= cfg("long_gate_days") * DAY and asked < 2:
                         asked += 1                       # (twice: somebody may have stood on the bridge)
-                        self.open_gates(told)
+                        self.open_gates(told, sorted((surface_shut(f) or set()) - (self.shut_first or set())))
                         gate_at = t
                     elif gate_at is not None and asked == 2 and t - gate_at >= (cfg("long_gate_wait_days") - 1) * DAY:
                         self.gates_given_up, told["gates_shut"] = True, sorted(surface_shut(f) or [])

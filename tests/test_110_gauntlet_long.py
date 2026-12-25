@@ -593,10 +593,10 @@ def _():
         def ask(self, op, **q):
             r = super().ask(op, **q)
             if op == "gates":
-                assert q["args"] == {"shut": False}
+                assert q["args"]["shut"] is False
                 if self.opens:
-                    self.rows = [{**x, "shut": False} for x in self.rows]
-                return {"ok": True, "entrances": [x["id"] for x in self.rows]}
+                    self.rows = [{**x, "shut": x["shut"] and x["id"] not in q["args"]["ids"]} for x in self.rows]
+                return {"ok": True, "entrances": q["args"]["ids"]}
             if op == "watch" and self.name == "smoke":
                 r["entrances"] = list(self.rows)
             return r
@@ -615,7 +615,7 @@ def _():
         return r["parts"][1], [op for op, _q in s.said].count("gates")
     a, b = {"id": 1, "kind": "stair", "shut": True}, {"id": 2, "kind": "surface", "shut": False}
     p, n = play([a, b])
-    assert p["outcome"] == "pass" and p["opened"] == [1, 2] and n == 1 and 1.4 < p["waited_days"] < 3, p
+    assert p["outcome"] == "pass" and p["opened"] == [1] and n == 1 and 1.4 < p["waited_days"] < 3, p
     p, n = play([a, b], opens=False)                      # (sticks, another way in is open: told, played)
     assert p["outcome"] == "pass" and n == 2 and p["gates_shut"] == [1] and p["waited_days"] < 6, p
     p, n = play([a, {**b, "shut": True}], opens=False)    # (nobody could come home)

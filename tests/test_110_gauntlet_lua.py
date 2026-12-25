@@ -518,6 +518,7 @@ def _():
     r = g.ask("gates", shut=True)
     assert r["ok"] and r["entrances"] == [1, 4] and dict(g.W.shut.items()) == {1: True, 4: True} and g.W.kept, r
     assert g.ask("gates", shut=False)["ok"] and dict(g.W.shut.items()) == {1: False, 4: False}
+    assert g.ask("gates", shut=True, ids=[4, 2])["entrances"] == [4] and dict(g.W.shut.items()) == {1: False, 4: True}
     g.W.stuck = 4
     assert "entrance 4 did not shut" in g.ask("gates", shut=True)["error"]
     g.W.gt.GATES.entrances = g.to([{"id": 2, "kind": "cavern", "equipment": [{"id": 5}]}])
