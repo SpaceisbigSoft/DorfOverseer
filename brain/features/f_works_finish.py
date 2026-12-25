@@ -113,7 +113,9 @@ def works(s: dict, cfg: dict) -> list:
         if p.get("phase") == "dig":
             left = max(0, (_int(dig.get("total")) or 0) - (_int(dig.get("dug")) or 0))
             waiting = [str(w) for w in _l(dig.get("waiting"))]
-            why = (str(dig["well_check"])[:120] if dig.get("well_check") else
+            chk = dig.get("well_check")                  # ({cause, text}, not words: 25 Dec the note showed the raw table)
+            chk = chk.get("text") or chk.get("cause") if isinstance(chk, dict) else chk
+            why = (str(chk)[:160] if chk else
                    f"{dig['held']} of its tiles are held back till the shaft under them is safe" if _int(dig.get("held")) and _int(dig.get("held")) >= left else
                    f"DF calls its digging off ({waiting[0]})" if waiting and all("damp" in w or "warm" in w for w in waiting) else
                    why_no_digging(s, cfg))

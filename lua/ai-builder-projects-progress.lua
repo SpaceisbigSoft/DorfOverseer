@@ -38,6 +38,27 @@ function stair_keys(p)
     return out
 end
 
+-- (0.111) The way down to a landmark's lower level, dug as a plain floor on the level above: nothing puts it back once
+-- that level is off the list (B's Deep Tombs, 25 Dec: the raise of 0.109.0 wrote a 'd' over its '>', the hall was
+-- furnished, and the 145 tiles under it stood in nobody's reach, one of the fort's two building slots with them).
+-- c: an up stair of p's drawing, {x, y}. The tile above when it is that floor, free and not marked yet, else nil.
+function way_down_lost(p, c)
+    if p.kind ~= 'landmark' or c.key == 'j' then return nil end
+    local z = p.z + 1
+    local t = tile_info(c.x, c.y, z)
+    if not t or t.shape ~= 'FLOOR' or t.designated or t.marked or t.building or t.liquid or job_tiles()[c.x .. ',' .. c.y .. ',' .. z] then return nil end
+    local mine = type(p.params) == 'table' and p.params or {}
+    for _, q in ipairs(projects_read_only().list) do
+        local pr = type(q.params) == 'table' and q.params or {}
+        -- (one still being dug puts its own stairs back)
+        if q.kind == 'landmark' and mine.landmark_id and pr.landmark_id == mine.landmark_id and q.z == z and q.phase ~= 'dig' and q.phase ~= 'cancelled' then
+            local a = anchor_of(q)
+            local key = stair_keys(q)[(c.x - a.x) .. ',' .. (c.y - a.y)]
+            if key == 'j' or key == 'i' then return {x = c.x, y = c.y, z = z, key = 'j'} end      -- (a floor takes no up/down stair)
+        end
+    end
+end
+
 function dig_progress(p, redig, dry_run)
     local total, dug, stuck, marked, digging, queued = 0, 0, 0, 0, 0, 0
     local jobs = job_tiles()
@@ -210,6 +231,19 @@ function dig_progress(p, redig, dry_run)
         end
     end
     for _, c in ipairs(own_stairs) do
+        local okl, lost = pcall(way_down_lost, p, c)
+        local lk = okl and lost and lost.x .. ',' .. lost.y .. ',' .. lost.z
+        local times = lk and type(p.redug) == 'table' and tonumber(p.redug[lk]) or 0
+        if lk and times < REDIG_MAX then
+            if redig and not dry_run then
+                local okq, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'j' .. (p.dig_pri or pri or '')}}, lost.z, lost.x, lost.y)
+                if okq and stat(st, 'dig_designated') == 1 then redug = redug + 1 end
+                if type(p.redug) ~= 'table' then p.redug = {} end
+                p.redug[lk], p.redug_changed = times + 1, true
+            else
+                due = due + 1
+            end
+        end
         local want = STAIR_SHAPES[c.key]
         local t = tile_info(c.x, c.y, p.z)
         -- a wall marked for a plain dig (what a raise did until 0.109.2) or a floor where the way down
