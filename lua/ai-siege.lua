@@ -359,7 +359,7 @@ function report()
     return out
 end
 
--- (0.110 5.4) the posts of the archers' room dug beside this way in (ai-defence-works)
+-- (0.110) the archers' room's posts (ai-defence-works)
 function room_posts(e)
     local ok, l = pcall(function() return reqscript('ai-defence-works').posts(e) end)
     return ok and l or {}
@@ -506,36 +506,16 @@ function archer_post(entrance_id, squad_ids, dry_run)
             refused = #refused > 0 and refused or nil}
 end
 
--- (0.110) A new engine named, kept as the AI's and turned to shoot along {dx, dy}. (0.105.48 r2) Its facing is a
--- df.siegeengine_orientation, no building_siegeenginest.T_facing; its resting one too, so it turns back out.
+-- (0.110) A new engine named, kept as the AI's and turned (its resting way too) to shoot along {dx, dy}
 ENGINE_WAY = {Up = {0, -1}, Down = {0, 1}, Left = {-1, 0}, Right = {1, 0}}
 function engine_set(b, way, name)
     pcall(function() b.name = name end)
     note_engine(b.id)
     local o = way and (way[1] > 0 and 'East' or way[1] < 0 and 'West' or way[2] > 0 and 'South' or 'North')
-    local okf = o ~= nil and pcall(function()
-        local v = df.siegeengine_orientation[o]
-        assert(type(v) == 'number')
-        b.facing = v
-    end)
-    if okf then pcall(function() b.resting_orientation = df.siegeengine_orientation[o] end) end
+    local v = o and df.siegeengine_orientation[o]
+    local okf = type(v) == 'number' and pcall(function() b.facing = v end)
+    if okf then pcall(function() b.resting_orientation = v end) end
     return okf or nil
-end
-
--- (0.110) where a bolt thrower fits behind an opening of this way in that stands already (ai-defence-plans)
-function bolt_spot(id)
-    local e, G = entrance_by_id(id)
-    if not e or not (G.GATES or {}).inside then return nil end
-    local T = reader()
-    local _, lists = survey(e, G.GATES.inside, T, {})
-    local function free(x, y)
-        local t = T(x, y, e.z)
-        return t and t.walk and not t.outside and not t.liquid and not t.occupied and not t.designated and G.GATES.inside[gkey(x, y, e.z)] == true
-    end
-    return reqscript('ai-defence-plans').bolt_site(lists.posts, function(x, y)
-        local t = T(x, y, e.z)
-        return t and t.shape == 'FORTIFICATION'
-    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end)
 end
 
 -- A ballista (or catapult) behind an entrance's fortifications, facing out;

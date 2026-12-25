@@ -264,6 +264,26 @@ local function hunt(name, key, fn, check)
     return S.hunt(name, {key = key, now = GAME.tick(), fn = fn, check = check})
 end
 
+-- where a bolt thrower fits behind an opening of this way in that stands already (ai-siege's own survey of it)
+function GAME.bolt_spot(e)
+    local S, inside, key, memo = reqscript('ai-siege'), G().GATES.inside, G().key, {}
+    if not inside then return nil end
+    local function T(x, y, z)
+        local k = key(x, y, z)
+        if memo[k] == nil then memo[k] = S.tile(x, y, z) or false end
+        return memo[k] or nil
+    end
+    local _, lists = S.survey(e, inside, T, {})
+    local function free(x, y)
+        local t = T(x, y, e.z)
+        return t and t.walk and not t.outside and not t.liquid and not t.occupied and not t.designated and inside[key(x, y, e.z)] == true
+    end
+    return P().bolt_site(lists.posts, function(x, y)
+        local t = T(x, y, e.z)
+        return t and t.shape == 'FORTIFICATION'
+    end, free, function(x, y) local t = T(x, y, e.z); return t and t.walk end)
+end
+
 function GAME.find(kind, w, opts)
     local Pl = P()
     if kind == 'refuge' then
@@ -294,8 +314,7 @@ function GAME.find(kind, w, opts)
                                  inside = function(x, y, z) return GT.inside[G().key(x, y, z)] == true and group(x, y, z) == home end}, g)
         end)
     elseif kind == 'bolts' then
-        local s = reqscript('ai-siege').bolt_spot(e.id)
-        return 'done', s, 'no opening with two free floor tiles in line behind it'
+        return 'done', GAME.bolt_spot(e), 'no opening with two free floor tiles in line behind it'
     end
 end
 

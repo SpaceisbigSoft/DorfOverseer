@@ -154,11 +154,7 @@ local WK = load_('ai-defence-works', S.works)
 local BR = load_('ai-defence-breach', S.breach)
 mods['ai-shelter-plan'] = {current_pick = function() return W.pick end,
                            pick = function(l, o) if o.clear then W.pick = nil end return {ok = true} end}
-mods['ai-siege'] = {bolt_spot = function()          -- (its own survey is test_siege's: here one drawn opening)
-    if not W.post then return nil end
-    return mods['ai-defence-plans'].bolt_site({W.post}, function(x, y) return W.raw(x, y, 100).shape == 'FORTIFICATION' end,
-        function(x, y) local q = tile(x, y, 100); return q.walk and not q.occupied end, function(x, y) return tile(x, y, 100).walk end)
-end}
+mods['ai-siege'] = {tile = tile, survey = function() return {}, {posts = W.post and {W.post} or {}} end}     -- (the survey is test_siege's)
 local FE = load_('ai-feat-defence', S.feat).FEATURE
 WK.GAME.read = tile
 WK.GAME.forbid = function(x, y, z) return W.forbid and W.forbid(x, y, z) or nil end
