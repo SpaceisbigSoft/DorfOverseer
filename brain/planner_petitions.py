@@ -10,9 +10,9 @@ another promised hall is unbuilt; at most homes_guild_halls halls against the fo
 
 The book: memory.ext["homes"]["asked"] = {wish: {at: [ticks of the last year], ids: [petitions counted]}}.
 
-homes_open_fort_on: a welcoming fort (Outsiders at residency_accept_outsiders or more) opens its
-tavern, temples, library and guildhalls to visitors again, in spite of homes_citizens_only. OFF: the
-owner's order of 26 Nov (citizens only in every fort) stands until he says otherwise.
+homes_open_fort_on: a fort whose Rules line "Taverns" says open to all visitors (the Monastery's preset brings it; every
+other fort: private) lets them in, in spite of homes_citizens_only (the owner, 25 Dec: the peaceful fort is open; his order
+of 26 Nov, citizens only, stands in the others). Its doors: planner_taverns. Off: citizens only in every fort.
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ CONFIG = {
     "homes_guildhalls_on": True,       # (4.4) a trade that keeps asking gets one modest hall
     "homes_guild_asks": 3,             # so many times in a year
     "homes_guild_halls": 4,            # so many halls at most in a fort whose leaning is against them
-    "homes_open_fort_on": False,       # (4.4) visitors welcome in a welcoming fort: the owner's word first
+    "homes_open_fort_on": True,        # (4.4) visitors welcome where the Rules line "Taverns" says open (the owner, 25 Dec)
 }
 WISHES_MAX, IDS_MAX = 12, 6
 
@@ -36,12 +36,12 @@ def _on(cfg, key: str) -> bool:
     return bool(_d(cfg).get("homes_on") and _d(cfg).get(key))
 
 
-def open_fort(s: dict, cfg: dict) -> bool:
+def open_fort(s: dict, cfg: dict, memory=None) -> bool:
     """The fort lets visitors in, whatever homes_citizens_only says."""
     if not _on(cfg, "homes_open_fort_on"):
         return False
-    o = _d(_d(s.get("settings")).get("traits")).get("outsiders", 0) or 0
-    return isinstance(o, (int, float)) and o >= int(cfg.get("residency_accept_outsiders", 30))
+    from planner_taverns import how
+    return how(s, memory) == "open"
 
 
 def _asked(memory) -> dict:

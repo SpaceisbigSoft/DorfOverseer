@@ -282,6 +282,9 @@ function room_candidates()
                 if loc.flags.DOES_NOT_EXIST then return end
                 local t = df.abstract_building_type[loc:getType()]
                 if not ROOM_TYPES[t] then return end
+                -- (0.110) a tavern dug for visitors, and what an open fort lets them into (ai-feat-taverns)
+                local okn, never = pcall(function() return reqscript('ai-feat-taverns').no_artifacts(loc.id, t) end)
+                if okn and never == true then return end
                 local visitors = false
                 pcall(function() visitors = loc.flags.VISITORS_ALLOWED == true end)
                 for _, bid in ipairs(loc:getContents().building_ids) do

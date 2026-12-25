@@ -38,6 +38,20 @@ function RulesPage:init()
             initial_option = p.settings.fort_goal,
             on_change = function(v) p:set_field('fort_goal', v) end,
         },
+        -- (0.110) who may come into the taverns: right of the fort's goal
+        widgets.CycleHotkeyLabel{
+            view_id = 'taverns',
+            frame = {t = 1, l = 76, w = 42},
+            label = 'Taverns:',
+            label_width = 10,
+            options = (function()
+                local out = {}
+                for _, m in ipairs(S.TAVERN_CHOICES) do table.insert(out, {label = S.TAVERN_NAMES[m], value = m}) end
+                return out
+            end)(),
+            initial_option = S.TAVERN_NAMES[p.settings.taverns] and p.settings.taverns or 'private',
+            on_change = function(v) p:set_field('taverns', v) end,
+        },
         widgets.CycleHotkeyLabel{
             view_id = 'memorial_pace',
             frame = {t = 2, l = 0, w = 70},
@@ -766,6 +780,7 @@ function RulesPage:refresh()
     self.subviews.memorial_pace:setOption(s.memorial_pace, false)
     self.subviews.landmark_pace:setOption(s.landmark_pace or 'season', false)     -- (D0)
     self.subviews.fort_goal:setOption(s.fort_goal, false)
+    self.subviews.taverns:setOption(S.TAVERN_NAMES[s.taverns] and s.taverns or 'private', false)     -- (0.110)
     self.subviews.set_pop_cap:setOption(s.set_pop_cap, false)
     self.subviews.call_migrants:setOption(s.call_migrants ~= false, false)          -- (0.105.46, I4)
     for _, l in ipairs(S.OPTIONAL_LEVELS) do

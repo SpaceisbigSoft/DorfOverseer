@@ -582,6 +582,8 @@ def short(a: dict) -> str:
         if a.get("count") == 0:        # (0.105.51) every fort's plain one
             return "build a gatehouse at the founding stair (a drawbridge at the end of a walled corridor)"
         return f"build a gatehouse at the founding stair (drawbridge, walls, {a.get('kind') or 'cage'} trap corridor)"
+    if t == "location_access" and a.get("door"):     # (0.110) planner_taverns
+        return f"{len(a.get('ids') or [])} location(s) for {str(a['door']).replace('residents', 'citizens and residents')}"
     if t == "location_access":
         return ("open" if a.get("visitors") else "close") + f" {len(a.get('ids') or [])} location(s) to visitors"
     if t == "fortify_entrance":

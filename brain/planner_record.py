@@ -300,7 +300,7 @@ def record(results: list[tuple[Proposal, dict]], state: dict, memory: Memory,
         if a["type"] == "location_access" and r.get("ok") is True and isinstance(r.get("changed"), list):
             ids = [i for i in r["changed"] if isinstance(i, int)]
             mine = [i for i in (memory.locations_closed or []) if isinstance(i, int)]
-            memory.locations_closed = (sorted(set(mine) | set(ids)) if a.get("visitors") is False
+            memory.locations_closed = (sorted(set(mine) | set(ids)) if a.get("visitors") is False and not a.get("door")   # (0.110) planner_taverns keeps its own
                                        else [i for i in mine if i not in ids])
             if a.get("visitors") is False and set(ids) & set(memory.locations_yours or []):
                 # (0.105.51) shut again after a theft (planner_visitors): the AI's

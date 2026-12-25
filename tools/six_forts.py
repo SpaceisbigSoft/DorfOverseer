@@ -137,6 +137,12 @@ def founded(docs: Path, letter: str, preset: str, charter: str) -> list[tuple[bo
     import ruler_charter
     ch, meant = charter_of(f), ruler_charter.EXAMPLES[charter]["obsession"]
     out.append((None if not ch else ch.get("obsession") == meant, f"its ruler's charter ({charter}: {meant}): {ch.get('obsession') if ch else 'none yet'}"))
+    if preset == "Monastery":        # (0.110) the peaceful fort lets visitors in: its Rules line "Taverns", set by the preset
+        try:
+            line = json.loads(f.states[max(f.states)].read_text(encoding="utf-8"))["settings"].get("taverns")
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            line = None
+        out.append((None if line is None else line == "open", f"its doors (Rules, \"Taverns\"): {line or 'not told'}"))
     out.append((None if f.preset == "?" else f.preset == preset, f"the newest report's preset: {f.preset}, {len(f.states)} season(s) played"))
     return out
 

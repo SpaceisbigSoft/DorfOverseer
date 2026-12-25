@@ -243,14 +243,16 @@ end
 
 -- The fort's locations as rec_gathering reads them (never a hospital: it is
 -- left out of the burrow anyway), and each one's zones.
+-- (0.110) nor the tavern dug for visitors (ai-feat-taverns): no burrow of the low-spirited, never retired
 local function rec_locations()
-    local out = {}
+    local out, okp, pub = {}, pcall(function() return reqscript('ai-feat-taverns').public_ids() end)
+    pub = okp and pub or {}
     pcall(function()
         for _, b in ipairs(dfhack.world.getCurrentSite().buildings) do
             pcall(function()
                 local gone = false
                 pcall(function() gone = b.flags.DOES_NOT_EXIST end)
-                if gone then return end
+                if gone or pub[b.id] then return end
                 local c = b:getContents()
                 local e = {id = b.id, kind = df.abstract_building_type[b:getType()], zones = {}}
                 pcall(function()

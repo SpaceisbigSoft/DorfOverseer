@@ -137,6 +137,8 @@ def player_rules(s: dict) -> dict:
             # (DFHack's force Migrants; brain/planner_recovery.py): off only when the settings say so
             "call_migrants": st.get("call_migrants") is not False,
             # (layout B) new levels along a main hall on each floor (the default), or each on its own
+            # (0.110) who may come into the taverns (planner_taverns): private / public (one more, open) / open (the whole fort)
+            "taverns": st.get("taverns") if st.get("taverns") in ("private", "public", "open") else "private",
             "floor_layout": "classic" if st.get("floor_layout") == "classic" else "hallway",
             # (0.105.47) a training-only squad for the keen at high Welfare (brain/planner_training.py)
             "training_squad": st.get("training_squad") is not False}
