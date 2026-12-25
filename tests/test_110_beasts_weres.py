@@ -74,6 +74,28 @@ def _():
     assert O.one_system(W.fort([CURSED], t0, None), cfg, m) is False  # no watcher in the game at all
 
 
+@test("(r2) the watcher alive and the cursed without a finished vault for 14 days: the old cells and their mechanisms again")
+def _():
+    import planner_one_were as O
+    from planner_mechanisms import mechanism_demand
+    m, cfg, t0 = Memory(), dict(PLANNER_CONFIG), 100000
+    two = [CURSED, dict(CURSED, id=5)]
+    stuck = {"free": 0, "vaults": 2, "rows": [{"phase": "wall", "days": 90}] * 2}
+
+    def at(t, ww):
+        s = W.fort(two, t, ww)
+        O.note(s, m, cfg)
+        return s, O.one_system(s, cfg, m)
+    assert at(t0, dict(stuck, rows=[{"phase": "wall", "days": 3}] * 2))[1] and not m.ext["weres"].get("trouble")     # under way: no trouble
+    assert at(t0, stuck)[1] and at(t0 + 13 * 1200, stuck)[1]
+    s, one = at(t0 + 14 * 1200, stuck)
+    assert not one
+    assert levels(plan(s, m)[0]), "the old system must stand in"
+    s["threats"]["were"]["were_cells"] = {"n": 3, "built": 1, "unlinked": 1}
+    assert [w for w, _n, _x in mechanism_demand(s, cfg, m)][:1] == ["were cells"]
+    assert "were cells" not in [w for w, _n, _x in mechanism_demand(s, cfg, Memory())]
+
+
 @test("the rooms the retired systems kept are given back once each cursed one has a vault, not at the full moon")
 def _():
     cell = [{"unit_id": 4, "reserved": True, "kind": "jail"}]
@@ -82,6 +104,8 @@ def _():
     assert [a.get("all") for a in back] == [True] and back[0]["release"], back
     assert not W.moon(plan(W.fort([row], 320000, {"free": 0}, cells=cell), Memory())[0])
     assert not W.moon(plan(W.fort([row], 308200, {"free": 1, "vaults": 1}, cells=cell), Memory())[0])
+    # (r2) a vault still being dug is no place yet: the room is kept
+    assert not W.moon(plan(W.fort([row], 320000, {"free": 0, "vaults": 1, "rows": [{"phase": "dig", "days": 1}]}, cells=cell), Memory())[0])
 
 
 @test("no mechanisms are kept for the retired cells")
@@ -122,6 +146,36 @@ def _():
         assert go({}, {"kill": [7686], "stay_at": {"x": 1, "y": 2, "z": 3}}) == {"x": 1, "y": 2, "z": 3, "green": True}
         assert go(OLD, {"kill": [7686]}) is None
         assert go({}, {"kill": [99]}) is None                     # another enemy: as ever
+    finally:
+        planner_muster._spot = was
+
+
+@test("(r2) the least equipped squad indoors leaves its recruits too; two fighters are sent at one beast, not at two")
+def _():
+    from planner_military_weres import were_fight_filter, were_fit
+    import planner_muster
+    was = planner_muster._spot
+    planner_muster._spot = lambda *a, **k: {"x": 133, "y": 127, "z": 165}
+    try:
+        s = W.f_fort(False)
+        q = next(x for x in s["military"]["squads"] if x["id"] == 181)
+        q.update(members=5, ai_orders=0, kill_ids=[], power={"armed": 5, "armored": 2, "skill": 2, "ranged": 0})
+        s["military"]["squads"] = [q]
+        s["werewatch"]["squads"] = [{"id": 181, "n": 5, "unarmed": 0, "bare": 3, "green": 3, "shooters": 0}]
+        assert were_fit(s, q) == "no"
+
+        def go(kill, cfg=None):
+            p = [Proposal("squad_attack", {"type": "squad_orders", "squad_id": 181, "kill": kill}, "x", 0)]
+            were_fight_filter(s, dict(PLANNER_CONFIG, **(cfg or {})), p, [], Memory())
+            return p[0].action
+        assert go([7686])["stay_at"].get("green") is True
+        t = s["others_on_map"]["threats"][0]
+        s["others_on_map"]["threats"].append(dict(t, id=7687))
+        q["power"]["armored"] = 3
+        s["werewatch"]["squads"][0].update(n=4, bare=2, green=2)
+        q["members"] = 4
+        assert len(go([7686, 7687])["kill"]) == 1
+        assert len(go([7686, 7687], OLD)["kill"]) == 2
     finally:
         planner_muster._spot = was
 
@@ -218,9 +272,15 @@ def _():
     w.F.act_watch(w.lua.table_from({"on": True, "pen": True}))
     w.run(310000)
     assert w.held(9)
-    w.run(310000 + 7300)
+    w.F.act_watch(w.lua.table_from({"on": True, "pen": False}))          # (r2) told off with the beast still about: out
+    w.run(310900)
     assert not w.held(9), w.log()
-    w.run(310000 + 9000)
+    w.F.act_watch(w.lua.table_from({"on": True, "pen": True}))
+    w.run(311100)
+    assert w.held(9), w.log()
+    w.run(311100 + 7300)
+    assert not w.held(9), w.log()
+    w.run(311100 + 9000)
     assert not w.held(9), "not in again at once"
 
 

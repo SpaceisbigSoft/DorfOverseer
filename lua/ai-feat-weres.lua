@@ -480,8 +480,8 @@ end
 -- PEN_QUIET ticks after the last beast was seen, or on the time limit.
 function pen_insane(d, beasts, waiting, list, t)
     if #beasts == 0 then return end
+    if d.no_pen then return end                 -- (told off: those in it are let out as if the beast had gone)
     for _, r in pairs(d.inside) do if r.pen then r.seen = t end end
-    if d.no_pen then return end
     local spare = -#waiting
     for key, v in pairs(d.vaults) do if v.phase == 'ready' and not user_of(d, key) then spare = spare + 1 end end
     local rows = {}

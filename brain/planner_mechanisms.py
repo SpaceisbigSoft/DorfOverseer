@@ -58,10 +58,9 @@ def _werebeasts(s: dict) -> list:
     return [x for x in _l(w.get("list")) if isinstance(x, dict) and x.get("id") is not None]
 
 
-def _were_need(s: dict) -> tuple[int, str]:
-    from planner_core import PLANNER_CONFIG
+def _were_need(s: dict, cfg: dict | None = None, memory=None) -> tuple[int, str]:
     from planner_one_were import one_system
-    if one_system(s, PLANNER_CONFIG):                      # (0.110) the vaults need none
+    if one_system(s, PLANNER_CONFIG if cfg is None else cfg, memory):                   # (0.110) the vaults need none
         return 0, ""
     w = _d(_d(s.get("threats")).get("were"))
     wc = _d(w.get("were_cells"))
@@ -151,12 +150,12 @@ def _planned_need(s: dict) -> tuple[int, str]:
     return n, (f"{n} for planned buildings" if n else "")
 
 
-def mechanism_demand(s: dict) -> list:
+def mechanism_demand(s: dict, cfg: dict | None = None, memory=None) -> list:
     """[(what, mechanisms, words)] for the links and levers waiting, were
     cells first, then the gates, the kill zones and the rest."""
     bridges: set = set()
     out = []
-    for what, fn in (("were cells", lambda: _were_need(s)), ("gates", lambda: _gate_need(s, bridges)),
+    for what, fn in (("were cells", lambda: _were_need(s, cfg, memory)), ("gates", lambda: _gate_need(s, bridges)),
                      ("kill zones", lambda: _killzone_need(s, bridges)),
                      ("the cavern way", lambda: _cavern_way_need(s)), ("the rest", lambda: _planned_need(s))):
         try:
@@ -203,7 +202,7 @@ def _quarry_for_links(s: dict, cfg: dict, memory, proposals: list, notes: list, 
 
 
 def _mechanism_stock_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:
-    demand = mechanism_demand(s)
+    demand = mechanism_demand(s, cfg, memory)
     if not demand:
         return
     need = sum(n for _, n, _ in demand)

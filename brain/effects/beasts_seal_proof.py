@@ -21,7 +21,8 @@ def _rows(r):
 
 def _walled(before, now, action, result):
     if action.get("on") is False:
-        return _sec(now).get("on") is False if "on" in _sec(now) else None
+        n = _sec(now).get("walls")
+        return _sec(now)["on"] is False and n == 0 if "on" in _sec(now) and isinstance(n, int) else None
     rows = _rows(now)
     return None if rows is None else all(x.get("state") in HELD for x in rows)
 

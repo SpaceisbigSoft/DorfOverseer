@@ -10,7 +10,7 @@ While the watcher is in the game and `weres_one_system_on`:
 - no room is reserved or changed before the moon, and no squad posted at one; rooms still held for later are let go;
 - a cursed dwarf no vault took is still put in what locks by the watcher itself (its `fallback`, counted).
 The old systems are the planner's again only when the vaults have failed for `weres_failed_days` without a break:
-no rock for one, or the watcher's beats fail or have stopped. A moment's silence is no failure.
+no rock for one, too few finished for the cursed, or the watcher's beats fail or have stopped. A moment's silence is no failure.
 """
 
 from __future__ import annotations
@@ -25,13 +25,18 @@ DAY = 1200
 
 
 def _trouble(s: dict) -> str:
-    from planner_moon import watch_alive, watch_of
+    from planner_moon import vault_places, watch_alive, watch_of
     v = watch_of(s)
     if v.get("no_site") is True and not (is_num(v.get("free")) and v["free"] > 0):
         return "no rock for a walled cell"
     if v.get("halted"):
         return ""                          # (the AI halted: nothing is built then either)
-    return "" if watch_alive(s) else "the watcher in the game does not answer"
+    if not watch_alive(s):
+        return "the watcher in the game does not answer"
+    # (r2) alive, and yet a cursed dwarf with no place: walls ordered and never built, or too few
+    rows = [x for x in _l(_d(_d(s.get("threats")).get("were")).get("list")) if isinstance(x, dict) and x.get("id") is not None]
+    short = len(rows) - vault_places(s, rows)
+    return f"{short} cursed dwarf(s) without a walled cell, none being finished" if short > 0 else ""
 
 
 def note(s: dict, memory, cfg: dict) -> None:

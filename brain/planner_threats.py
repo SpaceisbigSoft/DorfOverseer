@@ -892,7 +892,7 @@ def _were(s, cfg, t, rules, proposals, notes, memory=None):
             free = ww.get("free")
             if one:
                 from planner_moon import vault_places
-                let_rooms_go(s, w, due, vault_places(s, rows), rows, proposals)
+                let_rooms_go(s, w, due, vault_places(s, rows, coming_too=False), rows, proposals)
             else:
                 _were_to_bridge(w, rows, proposals)
             if (one or not _were_reserve(rows, proposals, int(free) if _num(free) else 0)) and not live_cells \
