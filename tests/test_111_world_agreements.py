@@ -164,5 +164,22 @@ return env, T
     assert m("BAG", c("BAG")) and m("SEEDS", c("SEEDS", "plump"))
 
 
+@test("the first caravan: seven dwarves without farms have a depot placed in late summer; not when hungry, in spring, or switched off")
+def _():
+    from planner_industry_crafts import _surface_basics
+
+    def depot(cfg=CFG, tick=150_000, **kw):
+        s = fort(**{"drink": 40, "prepared_meals": 60, **kw})
+        s["date"].update(year=250, tick=tick)
+        s["dwarves"].update(total=7, adults=7)
+        s["farms"], s["buildings"]["farm_plots"] = {}, 0
+        s["buildings"].update(other={}, being_built={}, clearing={})
+        ps = []
+        _surface_basics(s, cfg, 7, ps)
+        return [p.action["kind"] for p in ps if p.rule == "depot"]
+    assert depot() == ["depot"] and depot(dict(CFG, trade_first_depot=False)) == [] and depot(tick=30_000) == []
+    assert depot(drink=5) == [] and depot(prepared_meals=0, plants=3, plant_growths=0, meat=0, fish=0, eggs=0, cheese=0) == []
+
+
 if __name__ == "__main__":
     finish()
