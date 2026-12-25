@@ -94,6 +94,7 @@ def first_rule(s, ctx, proposals, notes) -> None:
                     bolts += 1
                 elif o.get("recipe") in arms:
                     arms_at.add(j.get("at_id"))
+                    continue
                 else:
                     marked += 1
                 benches.add(j.get("at_id"))
@@ -126,12 +127,13 @@ def first_rule(s, ctx, proposals, notes) -> None:
         if o.get("recipe") in arms:                 # (0.109.3) beside the two others, and beside another job of its forge
             if at not in arms_at:
                 arms_at.add(at)
-                benches.add(at)
                 take.append((o, -d))
             continue
         if marked + (bolts if r else 0) >= c["orders_first_max"] or bolt and bolts:
             continue
-        if at is not None and at in benches:
+        # an axe is asked for again and again: it keeps its forge from the rest (r 2), never from the well's chain,
+        # the waiting dead's coffin or the last bolts
+        if at is not None and (at in benches or r == 2 and at in arms_at):
             continue
         benches.add(at)
         if bolt:
