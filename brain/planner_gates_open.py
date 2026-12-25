@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from digest import _d
 
-__all__ = ["with_spot", "cure_failed", "up_tree", "off_ground", "tree_notes"]
+__all__ = ["with_spot", "cure_failed", "up_tree", "off_ground", "tree_notes", "middle_of"]
 
 
 def _on(cfg: dict) -> bool:
@@ -56,3 +56,16 @@ def tree_notes(rows: list, notes: list, cfg: dict, where, days) -> list:
                      f"{', '.join(where(r) for r in up[:3])}: no stair helps them; the AI has the tree felled once "
                      f"they've been up {n} day(s), with no enemy about")
     return [r for r in rows if not up_tree(r, cfg)]
+
+
+def middle_of(rows: list) -> tuple[int, int, int]:
+    """(0.110 4.8) The spot of the one who stands nearest the middle of them. The medians of x, y and z were taken
+    apart, so with two or more it could be a tile nobody stands on (rock, air), and the stair was refused."""
+    import statistics
+    from bridge_safety import on
+    mid = [int(statistics.median_low([r[k] for r in rows])) for k in ("x", "y", "z")]
+    if not on("safety_honest_bridge_on"):
+        return mid[0], mid[1], mid[2]
+    # (a level counts for more than a tile: the stair starts on the level it is given)
+    r = min(rows, key=lambda r: (max(abs(r["x"] - mid[0]), abs(r["y"] - mid[1])) + 5 * abs(r["z"] - mid[2]), r["x"], r["y"], r["z"]))
+    return int(r["x"]), int(r["y"]), int(r["z"])

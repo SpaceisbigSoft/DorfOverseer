@@ -115,8 +115,11 @@ end
 
 -- --- the game -----------------------------------------------------------------
 
+DOCTORS = {}        -- the holders of a post that diagnoses, as hospitals() last read them
 local function hospitals()
     local zones, staff = {}, {}
+    local away
+    DOCTORS = {}
     local site = dfhack.world.getCurrentSite()
     for _, loc in ipairs(site and site.buildings or {}) do
         if df.abstract_building_type[loc:getType()] == 'HOSPITAL' then
@@ -127,7 +130,20 @@ local function hospitals()
             end
             pcall(function()
                 for _, o in ipairs(loc.occupations) do
-                    if o.unit_id ~= -1 then staff[o.unit_id] = true end
+                    if o.unit_id ~= -1 then
+                        staff[o.unit_id] = true
+                        -- (0.110 4.8) DF's recompute takes a post's labours off (they are in no work detail) and the
+                        -- report's health section gives them back a moment later (ai-bridge-report-fort): read in
+                        -- between, a fort with doctors had none, and a dwarf without the skill got the labour
+                        local post = df.occupation_type[o.type]
+                        if post == 'DOCTOR' or post == 'DIAGNOSTICIAN' then
+                            if not away then       -- (one sent to rest from work has his labours off on purpose)
+                                local okr, ids = pcall(function() return reqscript('ai-labor').rec_member_ids() end)
+                                away = okr and type(ids) == 'table' and ids or {}
+                            end
+                            if not away[o.unit_id] then DOCTORS[o.unit_id] = true end
+                        end
+                    end
                 end
             end)
         end
@@ -922,6 +938,7 @@ local function bed_cand(u, zones, staff, d, t)
     local cd = tonumber(d.cooldown[tostring(u.id)])
     c.cooldown = cd ~= nil and t < cd
     pcall(function() c.diagnoser = u.status.labors[df.unit_labor.DIAGNOSE] == true end)
+    if DOCTORS[u.id] then c.diagnoser = true end
     pcall(function() c.skill = dfhack.units.getNominalSkill(u, df.job_skill.DIAGNOSE, true) end)
     c.staff = staff[u.id] == true
     c.cursed = were_patient(u)
@@ -1151,6 +1168,8 @@ function bed_rest(max, dry_run, txt, cap, keep_free, rediag)
         if n == 0 then
             why = ('no room: %d of the AI\'s sleepers in bed (at most %d), %d bed(s) free (%d kept for the doctors\' '
                    .. 'own patients)'):format(tended.sleeping + others, cap, #beds, keep_free)
+        elseif h then
+            why = ('the labour to diagnose could not be given to %s, and nobody is sent to bed'):format((txt or tostring)(dfhack.units.getReadableName(h.unit)))
         elseif #picks == 0 then
             why = #kept > 0 and 'the only one waiting is the last dwarf able to diagnose: kept up'
                   or 'nobody up and working waits for a treatment (or each is barred: thirsty, a soldier, raging...)'

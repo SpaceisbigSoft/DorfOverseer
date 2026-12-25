@@ -354,7 +354,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
     line; refused `way_in_max_refusals` times, the AI goes on trying every
     8 days (it never stops for the player)."""
     status = status if isinstance(status, dict) else {}
-    from planner_gates_open import off_ground, up_tree     # (0.105.153) no stair brings one down a tree
+    from planner_gates_open import middle_of, off_ground, up_tree     # (0.105.153) no stair brings one down a tree
     ent = _d(s.get("entrances"))
     done = gate_exhausted(s, memory, cfg)
     explained, given_up = set(), set()
@@ -395,8 +395,7 @@ def _way_in_rule(s: dict, memory, cfg: dict, proposals: list, notes: list, off: 
         return ""
     if _way_in_doing(s, memory, second=False):
         return ""
-    import statistics
-    x, y, z = (int(statistics.median_low([r[k] for r in rows])) for k in ("x", "y", "z"))
+    x, y, z = middle_of(rows)
     now = abs_tick(s)
     if not isinstance(getattr(memory, "way_in", None), dict):
         memory.way_in = {}

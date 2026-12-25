@@ -743,6 +743,18 @@ function dump_bodies(ctx, want, max, res, dry_run)
     end)
 end
 
+-- (0.110 4.8) May this one, lying beside a dump and not marked, be marked again: true and its kind, or
+-- false and why not. The one test for dump_near and for the report's near_refuse (they counted apart:
+-- 14-63 items reported, not one of them taken).
+local function near_takes(it, ctx)
+    local kind = U.item_kind(it)
+    if not NEAR_KINDS[kind or ''] then return false, 'kind' end
+    if U.fort_remains(it, kind, ctx) then return false, 'own_remains' end
+    local why = blocked(it, it.pos.x, it.pos.y, it.pos.z, 'dumped', ctx)
+    if why then return false, why end
+    return true, kind
+end
+
 -- (item8) What lies beside a dump zone (near_items) of the refuse kinds
 -- (NEAR_KINDS) marked for the dump again (dump on, forbid and melt off): DF
 -- left it there forbidden and unmarked when the zone's tiles were full. Only
@@ -760,12 +772,8 @@ function dump_near(ctx, max, res, dry_run)
             local go = near_items(zn, function(it)
                 local f = it.flags
                 if f.dump then return end
-                local kind = U.item_kind(it)
-                if not NEAR_KINDS[kind or ''] then skip(res, 'kind'); return end
-                if U.fort_remains(it, kind, ctx) then skip(res, 'own_remains'); return end
-                local x, y, z = it.pos.x, it.pos.y, it.pos.z
-                local why = blocked(it, x, y, z, 'dumped', ctx)
-                if why then skip(res, why); return end
+                local may, kind = near_takes(it, ctx)
+                if not may then skip(res, kind); return end
                 if not dry_run then
                     if f.melt then pcall(dfhack.items.cancelMelting, it) end
                     f.dump = true
@@ -1001,10 +1009,10 @@ end
 -- ---------------------------------------------------------------------------
 
 -- {dump_zones = [{id, x, y, z, inside, items, near_items, near_unmarked,
--- near_dumped, ramp_edge}], dumped_items, marked_dump,
+-- near_refuse (what mark_dump near takes), near_dumped, ramp_edge}], dumped_items, marked_dump,
 -- marked_melt, smelters, magma_smelters, sealed_caverns, siege, invaders}
 function report()
-    local out = {dump_zones = {}, dumped_items = 0, marked_dump = 0, marked_melt = 0}
+    local out, ctx = {dump_zones = {}, dumped_items = 0, marked_dump = 0, marked_melt = 0}, nil
     for _, zn in ipairs(dump_zones()) do
         local n = 0
         zone_items(zn, function() n = n + 1 end)
@@ -1012,17 +1020,22 @@ function report()
         -- those no longer marked, those of them forbidden (DF's dumped mark)
         -- and of the refuse kinds (what empty_dump near takes), and the
         -- ring's ramps (ramp_edge: DF ends the dump job a level off)
-        local near, unmarked, dumped = 0, 0, 0
+        local near, unmarked, dumped, refuse = 0, 0, 0, 0
         pcall(near_items, zn, function(it)
             near = near + 1
             if not it.flags.dump then
                 unmarked = unmarked + 1
                 if it.flags.forbid and NEAR_KINDS[U.item_kind(it) or ''] then dumped = dumped + 1 end
+                if refuse then
+                    local okt, may = pcall(function() ctx = ctx or context({}); return (near_takes(it, ctx)) end)
+                    if not okt then refuse = nil elseif may then refuse = refuse + 1 end
+                end
             end
         end)
         local okr, edge = pcall(ramp_edge, zn)
         table.insert(out.dump_zones, {id = zn.id, x = zn.x, y = zn.y, z = zn.z, inside = zn.inside, items = n,
                                       near_items = near, near_unmarked = unmarked, near_dumped = dumped,
+                                      near_refuse = refuse,
                                       ramp_edge = okr and edge or nil})
         out.dumped_items = out.dumped_items + n
     end
