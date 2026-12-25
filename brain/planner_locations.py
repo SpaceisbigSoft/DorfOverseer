@@ -125,7 +125,10 @@ def _location_supply_rules(s: dict, cfg: dict, proposals: list, notes: list) -> 
     if lib is not None:
         short = _location_short(lib, ("paper",))
         if "paper" in short or not lib.get("books"):
-            notes.append(f"the library has {lib.get('books') or 0} books and "
+            w = _d(_d(s.get("paper")).get("writing"))      # (0.109.4) `books` is what stands on its shelves now
+            held = f" on its shelves (the fort holds {w['works']} written works, {w.get('own') or 0} by its own dwarves)" \
+                if w.get("works") and not lib.get("books") else ""
+            notes.append(f"the library has {lib.get('books') or 0} books{held} and "
                          f"{short.get('paper', (0, 0))[0]} of {short.get('paper', (0, 0))[1]} sheets of paper "
                          "(writing needs paper and scribes)")
         # (0.104.79) a library keeps its paper in a chest of its own, as a
