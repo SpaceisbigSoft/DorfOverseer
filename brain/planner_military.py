@@ -458,6 +458,9 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
             open_ = [(q, min(n, max(room["axes"] if "axes" in room and not is_ranged(q) and axes_only(q)
                                     else room[is_ranged(q)], guard))) for q, n in open_]
             open_ = [(q, n) for q, n in open_ if n > 0]
+            from planner_squad_arms import room_of           # (0.110 7.4) maces for the squad of maces
+            mace = [(q, n, room_of(memory, cfg, _d(mil.get("gear")), q)) for q, n in open_]
+            open_ = [(q, n if r is None else min(n, max(r, guard))) for q, n, r in mace if r is None or max(r, guard) > 0]
         open_ = fill_first(cfg, open_)
         if open_:
             q, n = open_[0]
@@ -573,7 +576,7 @@ def _military_rules(s: dict, memory, cfg: dict, traits: dict, citizens: int,
         from planner_defence_floor import peaceful_ranged
         _ranged_squad_rule(s, g, squads, templates, cfg, proposals, getattr(memory, "squads_made", None),
                            peaceful_ranged(s, traits), memory=memory, traits=traits)
-        _uniform_weapon_rule(s, g, squads, rules_, proposals)
+        _uniform_weapon_rule(s, g, squads, rules_, proposals, memory, cfg)
     elif isinstance(g.get("squads"), int) and g["squads"] > (g.get("squads_with_uniform") or 0):
         n_bare = g["squads"] - (g.get("squads_with_uniform") or 0)
         if not rules_["make_gear"]:

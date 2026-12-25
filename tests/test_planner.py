@@ -1136,10 +1136,12 @@ def _():
     s["dwarves"].update(adults=36, idle_adults=1)
     from planner_military import soldier_share
     share = soldier_share(s, PLANNER_CONFIG)
-    assert soldiers_wanted(s, 39, PLANNER_CONFIG) == 36 - 12
-    s["settings"]["traits"] = {"militarism": 200}                       # 90%: a big fort keeps 30%
+    assert soldiers_wanted(s, 39, PLANNER_CONFIG) == 36 - 17            # (0.110 1.8) 45% of the adults stay workers
+    s["settings"]["traits"] = {"militarism": 200}                       # 90%: a big fort keeps 45%
     s["dwarves"]["adults"] = 200
-    assert soldiers_wanted(s, 200, PLANNER_CONFIG) == 200 - 60
+    assert soldiers_wanted(s, 200, PLANNER_CONFIG) == 200 - 90
+    before = dict(PLANNER_CONFIG, gear_afford_on=False)                 # (switched off: 30% and 12, as before)
+    assert soldiers_wanted(s, 200, before) == 200 - 60
     s["settings"]["traits"] = {"militarism": 150}
     s["dwarves"].pop("adults")                                          # no count: the slider alone
     assert soldiers_wanted(s, 40, PLANNER_CONFIG) == round(40 * share)
@@ -5212,7 +5214,7 @@ def _():
     s["military"]["barracks"] = [{"id": 900, "squads": [99]}, {"id": 901, "squads": []}]
     b = by_rule(plan(s, Memory())[0], "barracks_assign")
     sid = s["military"]["squads"][0]["id"]
-    assert b and b[0].action == {"type": "squad_barracks", "squad_id": sid, "zone_id": 901}, b
+    assert b and b[0].action == {"type": "squad_barracks", "squad_id": sid, "zone_id": 901, "walk": True}, b
     s["military"]["barracks"][1]["squads"] = [q["id"] for q in s["military"]["squads"]]
     assert not by_rule(plan(s, Memory())[0], "barracks_assign")
 

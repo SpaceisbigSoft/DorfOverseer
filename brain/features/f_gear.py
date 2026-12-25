@@ -18,6 +18,7 @@ from planner_gear_away import CONFIG as AWAY_CONFIG, swap_near
 from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
 from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
+from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
 from planner_squads_train import CONFIG as WALK_CONFIG, flat_squads, note_skill, rooms_for, skill_line, train_rooms
 from planner_gear_state import book_rest, gear_mem, on, resting
 
@@ -60,6 +61,7 @@ CONFIG = {
     **FEW_CONFIG,                      # (planner_military_few) one or two armed soldiers
     **GUARD_CONFIG,                    # (0.106.2) soldiers in a small fort (planner_draft_guard)
     **FIGHT_CONFIG,                    # (0.109.1) nobody drafted into a fight (planner_draft_fight)
+    **KIND_CONFIG,                     # (0.110 7.4) a squad in four with a weapon of its own (planner_squad_arms)
     **WALK_CONFIG,                     # (0.110 1.7) every squad trains (planner_squads_train)
     **SIZE_CONFIG,                     # (0.110 1.8) an army the fort can afford (planner_army_size)
 }
@@ -274,6 +276,7 @@ def note(s, memory, cfg) -> None:
 def record(action, reply, memory, now) -> None:
     book_rest(action, reply, memory, now)
     book_release(action, reply, memory, now)
+    book_kind(action, reply, memory, now)
     if _d(reply).get("ok") is True:
         book_disband(action, reply, memory, now)
     if _d(action).get("type") == "gear_barracks_move" and isinstance(now, int):
@@ -301,9 +304,9 @@ def journal(s, memory) -> list:
 FEATURE = {
     "name": "gear",
     "config": CONFIG,
-    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads),
+    "rules": [("safety", far_mode), ("needs", tool_soldiers), ("needs", forge_first), ("needs", swap_near), ("works", even_barracks), ("works", drill_ground), ("works", train_rooms), ("works", flat_squads), ("works", squad_kinds),
               ("works", leather_shop), ("works", copper_limbs), ("filter", swap_brakes), ("filter", quivers_first)],
-    "classes": {"arms_kit": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
+    "classes": {"arms_kit": "defence", "arms_kinds": "defence", "squad_kinds": "defence", "arms_bolts": "defence", "gear_tools": "defence", "gear_barracks": "defence",
                 "gear_barracks_move": "defence", "gear_mode": "defence", "gear_far_mode": "defence", "army_mode": "defence",
                 "gear_leather_shop": "defence", "gear_copper_limbs": "defence",
                 "gear_now": "defence", "arms_near": "defence", "gear_drill": "defence", "gear_drill_zone": "defence"},
@@ -314,7 +317,7 @@ FEATURE = {
               "gear_mode": "the bridge's side of the gear switch",
               "army_mode": "the best at the fort's trades kept out of the draft",
               "gear_drill_zone": "a training ground for the squads"},
-    "themes": {"gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
+    "themes": {"gear_now": "arm and armour the soldiers", "arms_near": "arm and armour the soldiers", "arms_kit": "arm and armour the soldiers", "arms_kinds": "arm and armour the soldiers", "squad_kinds": "arm and armour the soldiers", "arms_bolts": "arm and armour the soldiers",
                "gear_tools": "arm and armour the soldiers", "gear_barracks": "house the squads",
                "gear_far_mode": "arm and armour the soldiers", "army_mode": "arm and armour the soldiers",
                "gear_mode": "arm and armour the soldiers", "gear_leather_shop": "arm and armour the soldiers",

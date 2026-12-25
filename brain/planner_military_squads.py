@@ -614,7 +614,7 @@ def _ranged_squad_rule(s: dict, g: dict, squads: list, templates: list, cfg: dic
 WEAPON_IDS = {"axe": "ITEM_WEAPON_AXE_BATTLE", "spear": "ITEM_WEAPON_SPEAR", "mace": "ITEM_WEAPON_MACE"}
 
 
-def _uniform_weapon_rule(s: dict, g: dict, squads: list, rules_: dict, proposals: list) -> None:
+def _uniform_weapon_rule(s: dict, g: dict, squads: list, rules_: dict, proposals: list, memory=None, cfg=None) -> None:
     """The fort's templates arm a squad with "any melee weapon", and a mining
     pick is one: region2's soldiers took a miner's pick. Once there are
     enough of the AI's weapon (battle axes by default, the Rules tab's
@@ -622,7 +622,11 @@ def _uniform_weapon_rule(s: dict, g: dict, squads: list, rules_: dict, proposals
     and nothing else; the pick goes back to the miners."""
     wid = WEAPON_IDS.get(rules_["gear_weapon"])
     spare = int(_d(g.get("spare_weapons")).get(wid) or 0)
+    from planner_squad_arms import own_kinds              # (0.110 7.4) a squad with a weapon of its own keeps it
+    kinds = own_kinds(memory, cfg or {}, squads)
     for q in squads:
+        if q.get("id") in kinds:
+            continue
         ai = str(q.get("ai_uniform") or "")
         n = int(q.get("members") or 0)
         if is_ranged(q):
