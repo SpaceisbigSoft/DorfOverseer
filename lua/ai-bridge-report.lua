@@ -455,60 +455,6 @@ function get_needs(txt_fn)
                 if here then soc.idle_in_zone = soc.idle_in_zone + 1 else soc.idle_elsewhere = soc.idle_elsewhere + 1 end
             end
         end
-        -- (0.104.63, a probe for Be with friends) how DF keeps who knows whom:
-        -- the fields of a citizen's first relationship entry, and each
-        -- citizen's entries bucketed by the entry's rank (friends form near 15)
-        pcall(function()
-            local fr = {fields = {}, entries = {}, none = 0, sampled = 0, by_rank = {}}
-            local function dump(o, depth, prefix)
-                if depth > 2 then return end
-                for k, v in pairs(o) do
-                    local tv = type(v)
-                    if tv == 'number' or tv == 'boolean' or tv == 'string' then
-                        fr.fields[prefix .. tostring(k)] = v
-                    elseif tv == 'userdata' then
-                        pcall(dump, v, depth + 1, prefix .. tostring(k) .. '.')
-                    end
-                end
-            end
-            for _, u in ipairs(report_citizens(true)) do
-                local hf = df.historical_figure.find(u.hist_figure_id)
-                local okv, list = pcall(function() return hf.info.relationships.hf_visual end)
-                if okv and list then
-                    fr.sampled = fr.sampled + 1
-                    if #list == 0 then fr.none = fr.none + 1 end
-                    fr.entries[#fr.entries + 1] = #list
-                    if next(fr.fields) == nil and #list > 0 then pcall(dump, list[0], 0, '') end
-                    -- love and trust by bucket; citizens with no one of love 50+
-                    local close = 0
-                    for _, r in ipairs(list) do
-                        local okr, love, trust = pcall(function() return r.core.love, r.core.trust end)
-                        local function bucket(v)
-                            return (not okr or type(v) ~= 'number') and '?' or v >= 100 and '100+' or v >= 50 and '50-99'
-                                or v >= 10 and '10-49' or v >= 0 and '0-9' or 'neg'
-                        end
-                        local bl, bt = 'love ' .. bucket(love), 'trust ' .. bucket(trust)
-                        fr.by_rank[bl] = (fr.by_rank[bl] or 0) + 1
-                        fr.by_rank[bt] = (fr.by_rank[bt] or 0) + 1
-                        if okr and type(love) == 'number' and love >= 50 then close = close + 1 end
-                    end
-                    fr.close = fr.close or {}
-                    local cb = close == 0 and '0' or close <= 2 and '1-2' or close <= 5 and '3-5' or '6+'
-                    fr.close[cb] = (fr.close[cb] or 0) + 1
-                    -- the badly-wanting-friends citizens among them
-                    pcall(function()
-                        for _, nd in ipairs(u.status.current_soul.personality.needs) do
-                            if df.need_type[nd.id] == 'BeWithFriends' and nd.focus_level <= -1000 then
-                                fr.close_badly = fr.close_badly or {}
-                                fr.close_badly[cb] = (fr.close_badly[cb] or 0) + 1
-                            end
-                        end
-                    end)
-                end
-            end
-            table.sort(fr.entries)
-            soc.relations = fr
-        end)
         out.social = soc
     end)
     local okc, ic = pcall(function() return reqscript('ai-society').idle_crafting_status() end)
@@ -841,7 +787,7 @@ function get_petitions()
     pcall(function()
         for _, id in ipairs(df.global.plotinfo.petitions) do
             local a = df.agreement.find(id)
-            local d = a and a.details[0]
+            local d = a and #a.details > 0 and a.details[0] or nil
             if d then
                 local e = {id = id, type = df.agreement_details_type[d.type] or tostring(d.type)}
                 -- (0.89.1) every waiting petition's age and applicant: the

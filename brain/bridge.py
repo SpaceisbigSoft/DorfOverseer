@@ -82,6 +82,7 @@ REPORT_TIMEOUT_S = 30.0      # (0.100.1) the full report's own time limit
 # the game, not the AI's work)
 CALL_MS = {"ms": 0.0, "calls": 0}
 CALL_MS_SKIP = frozenset({"status"})
+CALL_POLL = {"ms": 0.0, "calls": 0}     # (0.111) those polls, counted apart (perf.jsonl polls, poll_ms)
 
 
 # (0.110, 2.7) of these, what the game itself says it worked (a report's build and writing, a batch's actions): the rest
@@ -209,6 +210,10 @@ def _d_version(bridge) -> dict:
     return v if isinstance(v, dict) else {}
 
 
+# (0.111) the cycle's bookkeeping: it does nothing in the fort, so after no answer it may be sent again
+BOOKKEEPING = frozenset({"report_status", "ledger_set", "set_learned", "set_culture", "save_memory"})
+
+
 class BridgeError(DFHackError):
     """The bridge script answered, but with an error. (F2b) reply: that answer
     (its target: a site, a building), when there was one."""
@@ -244,7 +249,10 @@ class Bridge:
             self.log.error("%s -> %s", " ".join(args), e)
             raise
         ms = (time.perf_counter() - start) * 1000
-        if not (args and args[0] in CALL_MS_SKIP):
+        if args and args[0] in CALL_MS_SKIP:
+            CALL_POLL["ms"] += ms
+            CALL_POLL["calls"] += 1
+        else:
             b, w = reply.get("build_ms"), reply.get("write_ms")
             note_call_ms(ms, b + w if isinstance(b, (int, float)) and isinstance(w, (int, float)) else None)
         # The overseer checks status every 2 s; logging each one would fill the
@@ -284,7 +292,7 @@ class Bridge:
             args.append("--events")
         # (0.100.1, review) the full report may take longer than a command at
         # a low frame rate (23 timeouts in one night's log): a day was skipped
-        reply = self._call(*args, timeout=REPORT_TIMEOUT_S if tier != "pulse" else None)
+        reply = self._call(*args, timeout=REPORT_TIMEOUT_S if tier != "pulse" or sections else None)
         path = Path(reply["file"])
         self.out_dir = path.parent          # where the game reads and writes our files
         if join and isinstance(reply.get("events_file"), str):
@@ -599,7 +607,9 @@ class Bridge:
                 else:
                     self._deliver_one(a, cb)
                 continue
-            replies = self._batch_call([a for a, _, _ in chunk], has_host)
+            # (0.111) a cut-off first part holds real actions too, not the host's alone
+            real = has_host or any(a.get("type") not in BOOKKEEPING for a, _, _ in chunk)
+            replies = self._batch_call([a for a, _, _ in chunk], real)
             if replies is None:
                 # the batch failed as a whole: each alone, as before (nothing ran)
                 for a, cb, is_host in chunk:

@@ -62,6 +62,15 @@ def _in_game() -> dict:
         return {}
 
 
+def _polls() -> dict:
+    """(0.111) bridge.CALL_POLL: the status polls, in neither ai_ms nor calls."""
+    try:
+        import bridge
+        return {"polls": bridge.CALL_POLL["calls"], "poll_ms": round(bridge.CALL_POLL["ms"], 1)}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def _wall() -> float:
     return time.monotonic()
 
@@ -198,7 +207,7 @@ class Meter:
             return None
 
     def _reset(self, key, tick, call_ms, calls, game_tick=None) -> None:
-        self.base[key] = {"tick": tick, "ms": call_ms, "in_game": _in_game(), "calls": calls, "wall": self.clock(),
+        self.base[key] = {"tick": tick, "ms": call_ms, "in_game": _in_game(), "polls": _polls(), "calls": calls, "wall": self.clock(),
                           "game_tick": game_tick if _num(game_tick) else None}   # (F3a) perf.game_tick
         self.reports[key] = []
         self.tiers[key] = {"full": [], "pulse": []}
@@ -249,6 +258,8 @@ class Meter:
                # (0.110) of ai_ms, what the reports and batches worked in the game and what their calls waited outside it
                **{k: round(v - b["in_game"].get(w, 0.0), 1) for k, w, v in
                   (("game_ms", "ms", _in_game().get("ms")), ("wait_ms", "wait", _in_game().get("wait"))) if _num(v)},
+               **{k: round(v - b.get("polls", {}).get(k, 0), 1) for k, v in _polls().items()},
+               "scripts": p.get("scripts") if isinstance(p.get("scripts"), dict) else None,      # (0.111) asked for, looked up
                "lua_mb": p.get("lua_mb") if isinstance(p.get("lua_mb"), list) else None,
                "wall_s": round(wall, 1) if _num(wall) and wall > 0 else None,
                # (a share only over a real second or more: a test's or a replay's instant row has none)

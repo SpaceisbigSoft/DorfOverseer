@@ -467,6 +467,10 @@ def _run(args) -> int:
             if args.once:
                 say(f"Problem talking to the game: {e}. Retrying in 10 s.")
                 return 1
+            if in_cycle:                      # (0.111) the game's silence took the day's report: again in a quarter day, not a day
+                in_cycle = False
+                if daily and not trade_now:
+                    last_full_tick -= max(0, every - 300)
             # (0.104.138) an unanswered call while DF autosaves (it said it was
             # saving lately, or the season is ending) is the save, not a fault:
             # said once, and asked again less often (10 -> 20 -> 40 -> 60 s)

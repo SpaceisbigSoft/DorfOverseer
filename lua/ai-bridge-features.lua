@@ -317,6 +317,7 @@ end
 
 if dfhack.onStateChange then
     dfhack.onStateChange['ai-bridge-features'] = function(sc)
+        if sc == SC_MAP_UNLOADED or sc == SC_MAP_LOADED then HUB = nil end        -- (0.111) another map: the bridge runs whole
         if sc ~= SC_MAP_UNLOADED then pcall(features_dog) end
         if sc == SC_MAP_UNLOADED then features_unload() end
         if sc == SC_MAP_LOADED and dfhack.timeout then     -- a few frames on, the map settled

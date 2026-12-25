@@ -206,6 +206,65 @@ if R.LuaRuntime is not None:
         L.execute("ON = false")
         assert f("ok")[2] == 100, "the speed switch off: the disk each time, as before"
 
+    @test("lua: the bridge's parts and features are looked at once in 30 s, not at each command; a changed file, another "
+          "map, `version`, the speed switch off: whole")
+    def _():
+        L = R.LuaRuntime(unpack_returned_tuples=True)
+        H = L.execute(R.HARNESS, R.HUB, str(R.LUA_DIR))
+        run = L.execute(r"""local H, src, dir = ...
+            H.speed, H.now, OPENS = true, 1000, 0
+            local env = H.module()
+            local plain = env.reqscript
+            env.reqscript = function(n)
+              local f = n:match('^ai%-feat%-(.+)$')
+              if f then return {FEATURE = {name = f}, PART_VERSION = env.BRIDGE_VERSION} end
+              if n == 'ai-util' then return setmetatable({SPEED_ON = H.speed}, {__index = function() return function() end end}) end
+              return plain(n)
+            end
+            env.os = setmetatable({time = function() return H.now end}, {__index = os})
+            env.io = setmetatable({open = function(...) OPENS = OPENS + 1; return io.open(...) end}, {__index = io})
+            env.dfhack_flags = {}
+            H.env = env
+            local chunk
+            function H.fresh() chunk = assert(load(src, '@' .. dir .. '/ai-bridge.lua', 't', env)) end
+            H.fresh()
+            return function(cmd)
+              OPENS, H.printed = 0, nil
+              chunk(cmd, '{}')
+              return OPENS, H.printed
+            end""", H, R.HUB, str(R.LUA_DIR))
+        H.action = L.table_from({"type": "nope"})
+        first, a = run("act")
+        assert first > 60 and a.rejected, (first, dict(a))
+        n, c = run("act")
+        assert n == 0 and c.rejected and "unknown action type" in c.error
+        for name in ("version", "fresh", "map", "late", "off"):
+            assert run("act")[0] == 0 or name == "off", name
+            if name == "fresh":
+                H.fresh()
+            if name == "map":
+                H.dfhack.onStateChange = H.dfhack.onStateChange or L.table()
+                H.env.HUB = None
+            if name == "late":
+                H.now = H.now + 31
+            if name == "off":
+                H.speed = False
+                H.now = H.now + 31
+                run("act")
+            assert run("version" if name == "version" else "act")[0] == first, name
+        src = (ROOT / "lua/ai-bridge-features.lua").read_text(encoding="utf-8")
+        assert "sc == SC_MAP_LOADED then HUB = nil" in src
+
+
+@test("a run longer than one call: the first part too is not sent again when it gave no answer and carries no numbers")
+def _():
+    b, g = R.game()
+    g.fail_batch = "timeout"
+    ps = [step("tool", name=str(i)) for i in range(25)]
+    got = C.send(b, ps)
+    assert not g.ran and g.calls == ["batch"], g.calls
+    assert all(isinstance(r, DFHackError) for r in got.values())
+
 
 if __name__ == "__main__":
     finish()

@@ -48,6 +48,18 @@
 -- and ai-bridge-design.lua. All the parts go to the game together.
 --@ module = true
 
+-- (0.111, 2.7) dfhack-run runs this file at each command, and it all its parts and the 60 feature files: some 400 looks
+-- at the disk with the game held, every 2 s poll too. While this file is the one that ran before (a release always
+-- changes it) and a whole run is under HUB_KEEP_S old, its tables stand and only the command runs. Set at the end.
+HUB_KEEP_S = 30
+local THIS = debug.getinfo(1, 'f').func
+if type(HUB) == 'table' and HUB.chunk == THIS and not (dfhack_flags and dfhack_flags.module) and HUB.names[(...)]
+        and math.abs(os.time() - HUB.at) < HUB_KEEP_S then
+    AI_TOMBS, HOSPITAL_ZONES, REPORT_MEMO, REPORT_CTX = nil, {}, nil, nil       -- (what a whole run starts with)
+    return HUB.run({...})
+end
+HUB = nil
+
 local json = require('json')
 local utils = require('utils')
 
@@ -554,6 +566,7 @@ build_state_body = function(include_units, tier, extra)
     -- (0.105.40, 13e) every section's time (os.clock, ms) and the ones sent
     -- from the cache, for the perf section built last
     local perf_ms, perf_cached = {}, {}
+    local dw_ms = timing.dwarves
     -- (F3a) the deadline: past it, a section that would be rebuilt sends its
     -- cached copy when it has one (deferred), unless deferred too often
     local deadline = tonumber(REPORT_DEADLINE_MS)
@@ -601,6 +614,7 @@ build_state_body = function(include_units, tier, extra)
         if ms >= 5 then timing[name] = ms end
         perf_ms[name] = math.floor(dt * 10 + 0.5) / 10
     end
+    if perf_ms.dwarves then perf_ms.dwarves = perf_ms.dwarves + dw_ms end     -- (0.111) read before the sections
     state.perf = perf_section(perf_ms, perf_cached, (clock() - t0) * 1000, now)
     if type(state.perf) == 'table' and not state.perf.error then
         local oke, mb1 = pcall(collectgarbage, 'count')
@@ -752,6 +766,7 @@ local function cmd_state(args)
     local start = os.clock()
     local state = build_state(include_units, tier, extra)
     local built = os.clock()
+    local build_ms = math.floor((built - start) * 1000 + 0.5)      -- (0.111) the writing counted once
     dfhack.filesystem.mkdir_recursive(OUT_DIR)
     json.encode_file(state, STATE_FILE, {pretty = false})
     -- the five slowest sections, and the time to write the file, for bridge.log
@@ -765,7 +780,7 @@ local function cmd_state(args)
         ok = true,
         events_file = ev.file, events_count = ev.count,
         file = STATE_FILE,
-        build_ms = math.floor((os.clock() - start) * 1000 + 0.5),
+        build_ms = build_ms,
         write_ms = math.floor((os.clock() - built) * 1000 + 0.5),
         slowest = table.concat(top, ', '),
         citizens = state.dwarves.total,
@@ -1145,4 +1160,8 @@ if dfhack_flags.module then
     return
 end
 
-print(json.encode(main({...}), {pretty = false}))
+local function run(args) print(json.encode(main(args), {pretty = false})) end
+run({...})
+if select(2, pcall(function() return reqscript('ai-util').SPEED_ON end)) == true and #FEATURES_FAILED == 0 then
+    HUB = {chunk = THIS, at = os.time(), run = run, names = {status = true, state = true, act = true, batch = true, events = true}}
+end
