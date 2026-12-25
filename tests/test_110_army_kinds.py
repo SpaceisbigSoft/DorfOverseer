@@ -66,10 +66,39 @@ def _():
     s["dwarves"].update(total=105, adults=101)                  # too big an army: 211 goes home first
     assert got(s)[0] == []
     assert got(fort(steel=15))[0] == [] and got(fort(), cfg_off=True)[0] == []
-    assert got(fort(militarism=0))[0][0]["recipe"] == "metal_spear"
+    s = fort(militarism=45)                                     # a quieter fort, big enough for its 69 soldiers
+    s["dwarves"].update(total=294, adults=290)
+    assert got(s)[0][0]["recipe"] == "metal_spear"
     s = fort()
     s["military"]["squads"] = s["military"]["squads"][:4]               # three melee squads: all axes
     assert got(s)[0] == []
+
+
+@test("the soldiers' own arms on order too: only from plenty of bars")
+def _():
+    from planner_core import Proposal
+    q, cfg = {"id": 211, "name": "x"}, dict(CFG)
+    gear = {"forges": 1, "bars": {"STEEL": 25}}
+    own = [Proposal("arms", {"type": "work_order", "recipe": "metal_battle_axe"}, "", 3)]
+    s = fort()
+    assert SA._order(s, cfg, gear, "mace", 10, q, "", []) and not SA._order(s, cfg, gear, "mace", 10, q, "", list(own))
+    gear["bars"]["STEEL"] = 40
+    assert SA._order(s, cfg, gear, "mace", 10, q, "", list(own))
+
+
+@test("effects/army_7_4: seen when the squad's uniform has it and most hold one; the kinds counted")
+def _():
+    from effects import army_7_4 as E
+    act = {"type": "set_uniform_weapon", "squad_id": 211, "weapon": MACE, "kind": "mace"}
+    s, chk = fort(), E.EFFECTS[0]["check"]
+    assert chk(None, s, act, {}) is False and chk(None, {}, act, {}) is None and E.MEASURES[0]["read"]({}) is None
+    q = next(q for q in s["military"]["squads"] if q["id"] == 211)
+    n = E.MEASURES[0]["read"](s)
+    q["ai_uniform"] = "Melee, metal armor |weapon:" + MACE
+    q["power"]["armed"] = 3
+    assert chk(None, s, act, {}) is False and E.MEASURES[1]["read"](s) == 7
+    q["power"]["armed"] = 10
+    assert chk(None, s, act, {}) is True and E.MEASURES[0]["read"](s) == n + 1 and E.MEASURES[1]["read"](s) == 0
 
 
 @test("a squad that knows the spear gets spears; no axe lord changes his weapon")
@@ -101,6 +130,12 @@ def _():
     s = changed(armed=8)
     a, _p = got(s, m)
     assert a and a[0]["recipe"] == "metal_mace" and a[0]["amount"] == 2, a
+    s2 = changed(armed=8)                                       # filling off, a trim last week: replaced all the same
+    s2["settings"]["fill_squads"] = False
+    m.trimmed = {"5": D.abs_tick(s2) - D.DAY}
+    a, _p = got(s2, m)
+    m.trimmed = {}
+    assert player_rules(s2)["fill_squads"] is False and a and a[0]["amount"] == 2, a
     squads = s["military"]["squads"]
     t = arms_truth(s, m, CFG, player_rules(s), {}, 105, squads, False)
     assert t["rows"]["weapons"]["empty"] == 0, t["rows"]["weapons"]

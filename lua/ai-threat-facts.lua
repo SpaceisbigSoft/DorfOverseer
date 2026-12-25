@@ -504,8 +504,10 @@ end
 function add_facts(t, u)
     if type(t) ~= 'table' or not u then return t end
     local okr, raw = pcall(raw_facts, u.race, u.caste)
-    local read = okr and type(raw) == 'table' and next(raw) ~= nil
-    if read then
+    local read = false
+    -- (0.110) the race's name alone is no fact about how it fights
+    for k in pairs(okr and type(raw) == 'table' and raw or {}) do if k ~= 'race' then read = true break end end
+    if okr and type(raw) == 'table' then
         for k, x in pairs(raw) do
             if k ~= 'flier' and t[k] == nil then t[k] = x end
         end

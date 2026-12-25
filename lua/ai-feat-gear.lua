@@ -175,8 +175,12 @@ function drill_zone(a)
     if not sq then return reject('gear_drill_zone needs a squad of this fort') end
     local mine
     for _, b in ipairs(M.barracks_report()) do
-        if not b.drill then return reject('the fort has a barracks zone') end
-        mine = mine or b.id
+        if b.drill then mine = mine or b.id
+        else
+            -- (0.110) one the squad cannot walk to (cut off, not joined yet) teaches it nothing
+            local ok, far = pcall(function() return not reachable(sq, df.building.find(b.id)) end)
+            if not (ok and far) then return reject('the fort has a barracks zone') end
+        end
     end
     if mine then                                     -- (0.107.4) made, and the assignment failed (or its squad is gone)
         local z = df.building.find(mine)

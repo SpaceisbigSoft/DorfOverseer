@@ -159,6 +159,7 @@ def _():
     assert not r.ok and r.rejected and "insane" in r.error, dict(r)
     r = w.env.orders(1, lua.table_from([7, 8]), False)
     assert r.ok and r.targets == 1 and list(w.squad.orders[1].units[i] for i in (1,)) == [8]
+    assert list(r.skipped.values()) == [7]                         # (0.110) said: the odds don't learn from him
     w.units[7].pos = lua.table_from({"x": 10, "y": 10, "z": 5})
     lua.eval("function(W) W.env.df.global.world.units.active[1] = W.units[7] end")(w)
     lua.eval("function(W) local a = W.env.df.global.world.units.active; a[2] = a[1]; "

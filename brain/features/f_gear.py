@@ -19,7 +19,7 @@ from planner_gear_now import CONFIG as NOW_CONFIG, forge_first
 from planner_gear_arms import book_release, readiness
 from planner_army_size import CONFIG as SIZE_CONFIG, army_mode, book_disband
 from planner_squad_arms import CONFIG as KIND_CONFIG, book_kind, squad_kinds
-from planner_squads_train import CONFIG as WALK_CONFIG, flat_squads, note_skill, rooms_for, skill_line, train_rooms
+from planner_squads_train import CONFIG as WALK_CONFIG, book_room, cut_off, flat_squads, note_skill, rooms_for, skill_line, train_rooms
 from planner_gear_state import book_rest, gear_mem, on, resting
 
 CONFIG = {
@@ -218,13 +218,14 @@ def drill_ground(s, ctx, proposals, notes) -> None:
     zones, drills = [b for b in _l(mil.get("barracks")) if isinstance(b, dict)], _drills(s)
     if drills and len(zones) > len(drills):
         used = {i for b in drills for i in _l(b.get("squads"))}
-        q = next((q for q in squads if q["id"] in used), None)
+        full = [b for b in zones if not b.get("drill")]
+        q = next((q for q in squads if q["id"] in used and rooms_for(s, ctx.cfg, q["id"], full)), None)   # (0.110) one that can walk there
         if q and not any(p.action.get("type") == "gear_barracks_move" for p in proposals):
             old = next(b for b in drills if q["id"] in _l(b.get("squads")))
             bad, now = _d(gear_mem(ctx.memory).get("bad_zone")), abs_tick(s)
             days = int(ctx.cfg.get("gear_barracks_bad_days", 56)) * TICKS_PER_DAY
-            real = [b for b in zones if not b.get("drill")               # (0.107.4) not one the bridge refused lately
-                    and not (isinstance(bad.get(str(b.get("id"))), int) and 0 <= now - bad[str(b.get("id"))] < days)]
+            real = [b for b in rooms_for(s, ctx.cfg, q["id"], full)          # (0.107.4) not one the bridge refused lately
+                    if not (isinstance(bad.get(str(b.get("id"))), int) and 0 <= now - bad[str(b.get("id"))] < days)]
             if not real:
                 return
             new = min(real, key=lambda b: len(_l(b.get("squads"))))
@@ -233,16 +234,19 @@ def drill_ground(s, ctx, proposals, notes) -> None:
                                                             "from": old["id"], "to": new["id"]},
                                           f"the barracks stands: {q.get('name') or 'a squad'} leaves its training "
                                           "ground in the hall for it", 4))
-        return
+        if q:
+            return
     # (0.107.4) a training ground no squad uses (the assignment failed, or its squad is gone) is none
-    if (any(not b.get("drill") or _l(b.get("squads")) for b in zones) or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
+    # (0.110) a barracks a squad has been unable to walk to for days is none for that squad
+    squads = cut_off(s, ctx.memory, ctx.cfg, squads, [b for b in zones if not b.get("drill")])
+    if (any(b.get("drill") and _l(b.get("squads")) for b in zones) or not isinstance(mil.get("barracks"), list) or "military" in _d(s.get("_errors"))
             or s.get("civ_alert") is True or not squads):
         return
     train = [q for q in squads if "training" in str(q.get("routine") or "").lower() and not is_ranged(q)]
     if train:
         q = max(train, key=lambda q: (int(q["members"]), -q["id"]))
         proposals.append(Proposal("gear_drill", {"type": "gear_drill_zone", "squad_id": q["id"]},
-                                  f"{q.get('name') or 'a squad'} is on training and the fort has no barracks: a squad "
+                                  f"{q.get('name') or 'a squad'} is on training and has no barracks it can walk to: a squad "
                                   "without one learns nothing; a training ground on the floor of a hall until the "
                                   "barracks is dug", 4))
 
@@ -277,8 +281,8 @@ def record(action, reply, memory, now) -> None:
     book_rest(action, reply, memory, now)
     book_release(action, reply, memory, now)
     book_kind(action, reply, memory, now)
-    if _d(reply).get("ok") is True:
-        book_disband(action, reply, memory, now)
+    book_disband(action, reply, memory, now)
+    book_room(action, reply, memory, now)
     if _d(action).get("type") == "gear_barracks_move" and isinstance(now, int):
         if isinstance(reply, dict) and reply.get("ok") is not True:
             gear_mem(memory).setdefault("bad_zone", {})[str(action.get("to"))] = now

@@ -631,6 +631,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "gates_switch": lambda f: {"on": True, "pulse": True, "split": True},
     "gear_mode": lambda f: {"on": False},
     "gear_far_mode": lambda f: {"far": True, "rescue": True},
+    "army_mode": lambda f: [{"trades": True}, {"trades": False}],
     "gear_tools": lambda f: {"jobs": ["mining", "hunting"]},
     "gear_barracks_move": lambda f: {"squad_id": f.squad, "from": f.zone, "to": f.building},
     "gear_now": lambda f: {"orders": [MISSING_ID]},

@@ -337,6 +337,10 @@ assert(act({squad_id = 7}).zone_id == 44 and asked[1] == 7 and asked[2] == 44)
 assert(ran.data[5][20][11] == 'B{name="AI drill"}(4x4)' and ran.mode == 'zone', ran.data[5][20][11])
 barracks = {{id = 45, squads = {}}}
 assert(act({squad_id = 7}).rejected, 'a barracks stands')
+env.df.building = {find = function(id) return id == 45 and zone(45, 9, 10, 20, 12, 22) or zone(id, 9, 60, 20, 62, 22) end}
+assert(act({squad_id = 7}).rejected, 'a barracks it can walk to')
+barracks = {{id = 46, squads = {}}}
+assert(act({squad_id = 7, dry_run = true}).size == 4, 'the only barracks out of its reach')      -- (0.110)
 barracks, outside = {}, true
 assert(act({squad_id = 7}).rejected, 'no hall under the sky')
 return 'ok'

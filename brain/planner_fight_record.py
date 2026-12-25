@@ -119,7 +119,9 @@ def lesson(line: dict, f_now: float) -> tuple[float, float] | None:
 def learn(memory, line: dict, races: dict, least: int = 3) -> str:
     """One fight's lesson for each race in it, by its share. The words, or ""."""
     n = sum(v for v in races.values() if isinstance(v, int))
-    if n < least:
+    # (round 2) by its share of all the enemies: three goblins among seventeen others taught as if they were all
+    of = max(n, int(line.get("n") or 0))
+    if n < least or n * 2 < of:
         return ""
     ff = memory.fight_factor if isinstance(getattr(memory, "fight_factor", None), dict) else {}
     said = []
@@ -130,7 +132,7 @@ def learn(memory, line: dict, races: dict, least: int = 3) -> str:
         if got is None:
             continue
         w0 = 1.0 + (ff.get(key + "#n") if isinstance(ff.get(key + "#n"), (int, float)) else 0.0)
-        w = got[1] * k / n
+        w = got[1] * k / of
         f = math.exp((w0 * math.log(was) + w * math.log(got[0])) / (w0 + w))
         ff[key], ff[key + "#n"] = round(min(FACTOR_HI, max(FACTOR_LO, f)), 3), round(min(5.0, w0 - 1.0 + w), 2)
         said.append(f"{race.lower()} {was:g} to {ff[key]:g}")
@@ -146,6 +148,12 @@ def forget(memory) -> None:
         del ff[k]
 
 
+def off(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(the feature's off hook) `fightrec_on` False: nothing learned is read either."""
+    if ctx.memory is not None:
+        forget(ctx.memory)
+
+
 def note_cycle(s: dict, memory, cfg: dict) -> None:
     _NOW["s"], _NOW["cfg"] = s, cfg
     if memory is not None and not cfg.get("fightrec_learn_on", True):
@@ -159,6 +167,10 @@ def note_order(action: dict, reply: dict, memory, now: int) -> None:
             or _d(reply).get("ok") is not True or not isinstance(s, dict) or abs_tick(s) != now):
         return
     from planner_holdfast import _target_rows
+    left_out = set(_ids(_d(reply).get("skipped")))       # dead or no threat: the game's list hasn't them
+    kill = [i for i in kill if i not in left_out]
+    if not kill:
+        return
     fights = _own(memory)
     f = next((f for f in fights if set(_ids(f.get("ids"))) & set(kill)), None)
     rows = _target_rows(s, kill)
@@ -190,8 +202,13 @@ def note_order(action: dict, reply: dict, memory, now: int) -> None:
     est = estimate(s, memory, _target_rows(s, [i for i in f["ids"] if i not in f["dead"]]), out)
     if now == f["t"]:
         f["est"] = est
-    if est["n"] >= _d(f.get("est_most")).get("n", 0):
+    most = _d(f.get("est_most"))
+    if est["n"] >= most.get("n", 0):
         f["est_most"] = est
+    elif est["army"] > most.get("army", 0):
+        # (round 2) more squads joined once some enemies were dead: the enemies at their most, the army at its most
+        f["est_most"] = dict(most, army=est["army"], squads=est["squads"], soldiers=est["soldiers"], skill=est["skill"],
+                             ratio=round(est["army"] / most["need"], 2) if most.get("need") else most.get("ratio"))
 
 
 def note_deaths(memory, events) -> None:

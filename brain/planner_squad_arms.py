@@ -23,11 +23,12 @@ from planner_gear_state import ai_squad_ids, gear_mem, on
 __all__ = ["CONFIG", "own_kinds", "apart", "squad_kinds", "book_kind", "choose", "room_of"]
 
 CONFIG = {
-    "gear_kinds_on": False,            # (0.110 7.4) all of the above. OFF: WIP, the last changes not tested
+    "gear_kinds_on": True,             # (0.110 7.4) all of the above
     "gear_kinds_squads": 4,            # melee squads for one of another weapon
     "gear_kinds_warlike": 50,          # Militarism: maces from here on, spears below
     "gear_kinds_green": 5.0,           # mean skill with the fort's weapon under this: it may change
-    "gear_kinds_bars": 10,             # weapon-grade bars left after such an order
+    "gear_kinds_bars": 10,             # weapon-grade bars left after such an order...
+    "gear_kinds_bars_busy": 30,        # ...while the forge works for the soldiers' own gear too
 }
 SKILL = {"axe": "AXE", "spear": "SPEAR", "mace": "MACE"}
 
@@ -98,27 +99,29 @@ def choose(s: dict, cfg: dict, squads: list, kinds: dict, fort: str, militarism)
 def squad_kinds(s, ctx, proposals, notes) -> None:
     """(works) Another weapon for one squad in four: forged when there are bars to spare, then handed over."""
     cfg, memory, rules_ = ctx.cfg, ctx.memory, player_rules(s)
-    if not on(cfg, "gear_kinds_on") or memory is None or not rules_.get("make_gear", True) or not rules_.get("fill_squads", True):
+    if not on(cfg, "gear_kinds_on") or memory is None or not rules_.get("make_gear", True):
         return
     mil = _d(s.get("military"))
     gear = _d(mil.get("gear"))
-    if "error" in gear or not isinstance(gear.get("spare_weapons"), dict) or s.get("civ_alert") is True:
+    if "error" in gear or not isinstance(gear.get("spare_weapons"), dict):
+        return
+    squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and _or0(q.get("members")) > 0 and not is_ranged(q)
+              and not q.get("training") and q.get("id") is not None]
+    kinds, spare = own_kinds(memory, cfg, squads), gear["spare_weapons"]
+    # a squad that has its own: the weapons its men lack, whatever else holds (the fort's own rule counts them out)
+    for q in squads:
+        k = kinds.get(q["id"])
+        if k and _order(s, cfg, gear, k, _bare(q) - _or0(spare.get(_ids()[k])), q, "some of its men have none", proposals):
+            return
+    if s.get("civ_alert") is True or not rules_.get("fill_squads", True):
         return
     if reachable_threats(s, ctx.traits, cfg):
         return
     from planner_squad_trim import trimmed_since
     if any(p.rule == "squad_trim" for p in proposals) or trimmed_since(memory, abs_tick(s), 28):
         return                                       # the army shrinks: the greenest squad may be the next to go home
-    squads = [q for q in _l(mil.get("squads")) if isinstance(q, dict) and _or0(q.get("members")) > 0 and not is_ranged(q)
-              and not q.get("training") and q.get("id") is not None]
     mine = ai_squad_ids(memory, squads)
     own = [q for q in squads if q["id"] in mine and q.get("ai_uniform") and not q.get("orders")]
-    kinds, spare = own_kinds(memory, cfg, squads), gear["spare_weapons"]
-    # a squad that has its own: the weapons its recruits lack
-    for q in squads:
-        k = kinds.get(q["id"])
-        if k and _order(s, cfg, gear, k, _bare(q) - _or0(spare.get(_ids()[k])), q, "its recruits have none", proposals):
-            return
     each = max(1, int(cfg.get("gear_kinds_squads", 4)))
     if len(kinds) >= min(2, len(squads) // each) or any(_bare(q) for q in squads):
         return
@@ -141,9 +144,11 @@ def squad_kinds(s, ctx, proposals, notes) -> None:
 
 def _order(s: dict, cfg: dict, gear: dict, k: str, n: int, q: dict, why: str, proposals: list) -> bool:
     n -= queued(s, {GEAR_WEAPONS[k]})
-    if n <= 0 or not gear.get("forges") or any(p.rule in ("arms", "arms_kit") for p in proposals):
-        return False                                 # (the soldiers' own needs come first at the forge)
-    bars, keep = _d(gear.get("bars")), int(cfg.get("gear_kinds_bars", 10))
+    if n <= 0 or not gear.get("forges"):
+        return False
+    # the soldiers' own needs come first at the forge; a growing fort always has some: then only from plenty
+    busy = any(p.rule in ("arms", "arms_kit") for p in proposals)
+    bars, keep = _d(gear.get("bars")), int(cfg.get("gear_kinds_bars_busy" if busy else "gear_kinds_bars", 10))
     metal = next((m for m in GEAR_METALS if _or0(bars.get(m)) >= n + keep), None)
     if not metal:
         return False

@@ -23,6 +23,12 @@ TRADES = {
     {'fuel maker', 'BURN_WOOD', {'WOOD_BURNING'}, 2},
     {'mason', 'STONE_CARVER', {'CARVE_STONE', 'MASONRY'}, 2},
     {'cook', 'COOK', {'COOK'}, 2},
+    -- (round 2) the healers by skill too: where every labour is everybody's, ai-military-draft's count of
+    -- hospital hands is never short, and the only surgeon was as free to go as anyone
+    {'doctor', 'DIAGNOSE', {'DIAGNOSE'}, 2},
+    {'surgeon', 'SURGERY', {'SURGERY'}, 1},
+    {'bone doctor', 'BONE_SETTING', {'SET_BONE'}, 1},
+    {'suturer', 'SUTURING', {'SUTURE'}, 1},
 }
 ADULTS_EACH = 15          -- so many adults for each one kept of a trade
 
@@ -43,9 +49,11 @@ local function does(u, labor)
     return ok and yes == true
 end
 
-function kept_trades()
-    local out = {}
-    if not trades_on() then return out end
+-- kept_trades()'s table, and {[unit id] = true}: those of them who are the last at it (no other outside the
+-- squads ever did it): not even for the guard of 3
+function trades_read()
+    local out, last = {}, {}
+    if not trades_on() then return out, last end
     local free = {}
     for _, u in ipairs(U.report_citizens(true)) do
         local ok, yes = pcall(function() return dfhack.units.isAdult(u) and u.military.squad_id == -1 end)
@@ -65,11 +73,16 @@ function kept_trades()
         local keep = math.min(t[4], math.max(1, #free // ADULTS_EACH))
         for i = 1, math.min(keep, #rows) do
             -- one who never did it is no loss, unless hardly anybody has the work at all
-            if rows[i].s > 0 or hands <= keep then out[rows[i].id] = out[rows[i].id] or t[1] end
+            if rows[i].s > 0 or hands <= keep then
+                out[rows[i].id] = out[rows[i].id] or t[1]
+                if hands == 1 or i == 1 and (not rows[2] or rows[2].s == 0) and rows[1].s > 0 then last[rows[i].id] = true end
+            end
         end
     end
-    return out
+    return out, last
 end
+
+function kept_trades() return (trades_read()) end
 
 function draft_ctx()
     local M, c = mil(), {}
@@ -116,6 +129,12 @@ local function members(sq)
         end
     end
     return out, away
+end
+
+-- has DF given it a mission, set out or still assembling (then nobody of it is away yet)? Its men stay in it.
+function on_mission(sq)
+    local ok, c = pcall(function() return sq.assigned_army_controller_id end)
+    return ok and type(c) == 'number' and c >= 0
 end
 
 -- the office that leads a squad: MILITIA_COMMANDER, MILITIA_CAPTAIN, CAPTAIN_OF_THE_GUARD...
@@ -172,6 +191,12 @@ function report()
     local M, fort = mil(), U.fort_entity()
     local out = {trades = trades_on(), kept = {}, squads = {}, zones = {}}
     if not fort then return out end
+    -- the recruits a warlike fort's trim could take now, by the trim's own look (the brain's guess from
+    -- `skilled_ids` counted a training squad's volunteers among them, and the veterans' turn never came)
+    local okg, g = pcall(function() return M.trim(9999, true, function() return '' end, true, true, {}) end)
+    if okg and type(g) == 'table' and (g.ok or g.rejected) and type(M.skilled_soldiers) == 'function' then
+        out.green = #(g.removed or {})
+    end
     local okk, kept = pcall(kept_trades)
     for id, t in pairs(okk and kept or {}) do table.insert(out.kept, {id = id, trade = t}) end
     table.sort(out.kept, function(a, b) return a.id < b.id end)
@@ -193,7 +218,7 @@ function report()
             local vets = 0
             for _, m in ipairs(men) do if veteran(m.u) then vets = vets + 1 end end
             local row = {id = sid, office = office_of(sq), here = #men, away = away > 0 and away or nil,
-                         vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
+                         mission = on_mission(sq) or nil, vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
             for _, r in ipairs(#men > 0 and rooms or {}) do
                 local okw, w = pcall(walks, men, r.b)
                 if okw and w == true then table.insert(row.walks, r.id)
@@ -227,7 +252,7 @@ local function leave_rooms(sid)
     end
 end
 
--- {disband = squad id, into = {squad ids for its veterans}}
+-- {disband = squad id, into = {squad ids for its veterans}, most = how many may go home}
 function disband(a, txt)
     local M, sid = mil(), tonumber(a.disband)
     local sq = sid and M.fort_squad(sid)
@@ -236,6 +261,7 @@ function disband(a, txt)
         return no('this DFHack cannot take a dwarf out of a squad')
     end
     if #sq.orders > 0 then return no('the squad is out on orders') end
+    if on_mission(sq) then return no('the squad has a mission') end
     local okt, marks = pcall(function() return reqscript('ai-training-squad').marks() end)
     if okt and type(marks) == 'table' and marks[tostring(sid)] then return no('the training squad') end
     if not M.ai_uniforms()[tostring(sid)] then return no('not a squad in the AI\'s uniform: left alone') end
@@ -249,11 +275,22 @@ function disband(a, txt)
     local places = {}
     for _, to in ipairs(type(a.into) == 'table' and a.into or {}) do
         local t = tonumber(to) ~= sid and M.fort_squad(tonumber(to)) or nil
-        if t and #t.positions > 0 and t.positions[0].occupant ~= -1 and #t.orders == 0 then
+        if t and #t.positions > 0 and t.positions[0].occupant ~= -1 and #t.orders == 0 and not on_mission(t) then
             for i, pos in ipairs(t.positions) do
                 if i > 0 and i < 10 and pos.occupant == -1 then table.insert(places, {sid = t.id, at = i}) end
             end
         end
+    end
+    local nv = 0
+    for _ in pairs(vets) do nv = nv + 1 end
+    local most = tonumber(a.most)
+    if most and #men - math.min(nv, #places) > most then
+        return no('more of them would go home than the fort can spare (no places for its veterans)')
+    end
+    -- the leader's seat is no place addToSquad fills
+    local function back(u, at)
+        if at == 0 then return M.seat_leader(u, sq) end
+        return dfhack.military.addToSquad(u.id, sid, at)
     end
     local home, moved, kept = {}, {}, 0
     -- the leader last: his office stands while the others go
@@ -266,6 +303,7 @@ function disband(a, txt)
         if not gone then kept = kept + 1
         elseif to and (a.dry_run or dfhack.military.addToSquad(u.id, to.sid, to.at)) then
             table.insert(moved, {unit_id = u.id, squad_id = to.sid, name = name})
+        elseif to and back(u, m.at) then kept = kept + 1           -- the other squad would not have him: not sent home
         else table.insert(home, {unit_id = u.id, squad_id = sid, name = name, veteran = vets[u.id]}) end
     end
     if a.dry_run then return {ok = true, dry_run = true, disbanded = sid, removed = home, moved = moved} end

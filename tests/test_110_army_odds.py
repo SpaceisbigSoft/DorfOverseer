@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
-from harness import finish, test  # noqa: E402
+from harness import finish, need_lua, test  # noqa: E402
 
 sys.path.insert(0, str(ROOT / "brain"))
 import planner_fight_record as FR  # noqa: E402
@@ -100,6 +100,61 @@ def _():
     m2 = Memory()
     e, _odds = fight(m2, p, cfg=OFF)
     assert "learned" not in e and not m2.fight_factor and copy.deepcopy(e)["killed"] == 40
+
+
+@test("review: more squads later: the enemies at their most against the army at its most")
+def _():
+    m, p = Memory(), even()
+    ids = list(range(1, 41))
+    T.cycle(m, fort(1000, 40, p), [(203, ids)])
+    T.cycle(m, fort(1100, 40, p, out=(203,), dead=(1,)), [(q, ids[1:]) for q in SQUADS[1:]], events=[T.death(1)])
+    f = m.ext["fightrec"]["open"][0]
+    assert f["est_most"]["n"] == 40 and f["est_most"]["squads"] == 4, f["est_most"]
+    assert f["est_most"]["army"] > 2 * f["est"]["army"] and abs(f["est_most"]["ratio"] - 1.01) < 0.02, f
+
+
+@test("review: three goblins among seventeen others teach nothing; half of them, half as much")
+def _():
+    line = {"n": 20, "left": 0, "by_fort": 20, "lost": 0, "est_most": {"raw": 100, "army": 100, "soldiers": 36}}
+    m = Memory()
+    assert FR.learn(m, line, {"GOBLIN": 3}) == "" and not m.fight_factor
+    FR.learn(m, line, {"GOBLIN": 10})
+    half = m.fight_factor["race:GOBLIN"]
+    m = Memory()
+    FR.learn(m, line, {"GOBLIN": 20})
+    assert m.fight_factor["race:GOBLIN"] < half < 1.0
+
+
+@test("review: a target the bridge left off its list isn't in the fight; fightrec_on off: what was learned is forgotten")
+def _():
+    import features
+    from types import SimpleNamespace
+    m, s = Memory(), fort(1000, 5, even())
+    T.cycle(m, s)
+    now = 257 * 403200 + 1000
+    features.record({"type": "squad_orders", "squad_id": 203, "kill": [1, 2, 3, 4, 5]},
+                    {"ok": True, "targets": 3, "skipped": [2, 5]}, m, now, PLANNER_CONFIG)
+    assert m.ext["fightrec"]["open"][0]["ids"] == [1, 3, 4] and m.ext["fightrec"]["open"][0]["races"] == {"GOBLIN": 3}
+    m.fight_factor = {"race:GOBLIN": 0.6, "race:GOBLIN#n": 2, "ForgottenBeast": 1.5}
+    features.run("safety", s, SimpleNamespace(cfg=dict(PLANNER_CONFIG, fightrec_on=False), memory=m, traits={}, now=now), [], [],
+                 lambda fn, *a, **k: fn(*a, **k))
+    assert m.fight_factor == {"ForgottenBeast": 1.5}, m.fight_factor
+
+
+@test("review: lua: a race's name alone is no fact: the row stays unread, the race is there")
+def _():
+    need_lua()
+    from lupa.lua53 import LuaRuntime
+    src = (ROOT / "lua/ai-threat-facts.lua").read_text(encoding="utf-8")
+    body = src[src.index("function add_facts"):src.index("-- (r34b) A were by its curse")]
+    f = LuaRuntime(unpack_returned_tuples=True).execute("""local body = ...
+      return function(more)
+        local env = setmetatable({raw_facts = function() return {race = 'GOBLIN', size = more} end,
+                                  body_facts = function() return {} end}, {__index = _G})
+        assert(load(body, 'f', 't', env))()
+        local t = env.add_facts({}, {})
+        return t.race, t.facts, t.facts_unread end""", body)
+    assert f(None) == ("GOBLIN", None, True) and f(5) == ("GOBLIN", 1, None), (f(None), f(5))
 
 
 if __name__ == "__main__":
