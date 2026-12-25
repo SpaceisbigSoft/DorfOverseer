@@ -268,6 +268,22 @@ Tested as bundles of existing sliders (moved 30-80 points from War-hold), adjust
 - For build and craft, let the stance choose **what the extra slot is spent on** (halls and engraving; crafts, gems and benches). That is the lever shown to work above, but it is untested as a stance.
 - The population cap change is a setting, not something a watcher sees.
 
+### Measured again: 24 Dec, through the ruler's own slot (0.109.2)
+The table above moved sliders. Since 0.109 a stance only steers the ruler's slot (`ruler_stance_sliders` is off), so it is measured by what that slot sent. 56 seasonal reports (A, B, C, F; 14 each, every second season, autumn or winter 250 to spring or summer 257; 46 of them calm), planned as in `tools/ruler_replay.py`: four cycles, day 0, 1, 8 and 36, no lease. "New" = a step the fort itself sends in none of the four cycles; "sooner" = one it sends in a later cycle anyway.
+
+| Stance | 5 Dec: selected changes, lost (of 124, sliders) | 24 Dec, before: reports with a step; with a new one | After | Lost | Which rules |
+|---|---|---|---|---|---|
+| build | 4, 1 | 3; **0** | 30; **27** | 0 | `noble_value` (sooner); new: statues for the halls |
+| arm | 27, 15 | 1; **0** | the same | 0 | `arms` (sooner) |
+| craft | 1, 1 | 19; **10** | the same | 0 | `encrust`, `gem_cutting` (19 new orders), `trinket_orders` |
+| comfort | 105, 94 | 5; **0** | the same | 0 | `furniture`, `noble_value` (sooner) |
+| grow | 124, 75 | 3; **0** | the same | 0 | `furniture` (sooner) |
+
+- **Craft works** since its rules got the slot. **Build was hollow and now dresses the halls** (`ruler_push._dress_hall`, `ruler_dress_on`): a statue in the temple, tavern, library or guildhall worth least, one each `ruler_dress_days` (14: six a season), three carved when none is free. Never beside a statue step of the fort's own. In the replay 23 reports sent the carving and 4 the placing: a saved report never shows the carved statues.
+- Evidence for statues: all 55 orders to carve some were taken in the four forts' journals, and free ones lay in A, B and C. Of 11 put in nobles' rooms (A 10, B 1) 6 stood within a season or two (one office 78 -> 320 in worth, 1 to 6 statues); 5 waited one to four years, all in rooms with smoothing marks still open. The marks under waiting furniture were mended in 0.109.1; not yet seen in a long run, nor has a hall yet been dressed in a game.
+- **Engraving is not the lever.** The bridge had a hall to smooth or engrave in most reports, but the hands are what lack: 56 of the forts' 76 engrave orders found "nothing there could be engraved" weeks after the smoothing was asked for, and on the 0.109.2 bench 526-620 jobs lay open or set aside in the rooms people use, against a limit of about 120. More orders only make that heap bigger.
+- **Arm, comfort and grow do nothing new without their sliders**, and with them they cost safety steps. Tried in the replay, not built: arm with `smelt`, `steel` and `fuel` sent a step in 18 reports, new in 3; grow with `dairy`, `shearing` and `milking` in 21, new in 4; comfort with `recreation` and trinkets in 33, new in 0. Proposed: take the three off the ruler's list, or give them work of their own.
+
 ## Proposed first menu (5 Dec; since 0.109.2 without hospital stores, with a second forge)
 Temple, jail, archery range, library (hall only), tavern, a large dining hall, a named craft or workshop, bedrooms for all, bolts, hospital stores. Then landmark and "20 more suits of armour". All need the lease's own place or action first; without it a choice is advice the planner ignores.
 

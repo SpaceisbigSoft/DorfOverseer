@@ -344,6 +344,50 @@ def _():
         assert set(b) == {"sliders", "rules"} and "welfare" not in b["sliders"]
 
 
+@test("the build stance: a statue for the hall worth least, or three carved; two weeks apart; none beside the fort's own, "
+      "under the statues' taboo, for another stance, with a lease, in danger, switched off or with the ruler off")
+def _():
+    import customs
+    s, m = fort(), Memory()
+    s["supplies"]["statues"] = 1
+    halls = {e["zones"][0]: e["value"] or 0 for e in s["locations"]["list"]
+             if e["type"] in ("TEMPLE", "INN_TAVERN", "LIBRARY", "GUILDHALL") and e["zones"]}
+    before = copy.deepcopy(s)
+    got = P.push(s, m, None, CFG, [], {"name": "build", "until": 9})
+    assert [p.action for p in got] == [{"type": "place_in_zone", "zone_id": min(halls, key=halls.get), "what": "statue",
+                                        "ruler": True}] and s == before
+    ok, _held = planner.select(got, s, m, CFG)
+    assert [p.rule for p in ok] == ["ruler"], _held                    # the slot takes it
+    placed = 0
+    for _day in range(84):
+        for p in P.push(s, m, None, CFG, [], "build"):
+            placed += P.dispatched(p.action, {"ok": True}, m, abs_tick(s), {"leases": []})
+        s["date"]["tick"] += D
+    assert placed == 6, placed                                         # a season's
+    s, m = fort(), Memory()
+    s["supplies"]["statues"] = 0
+    carve = P.push(s, m, None, CFG, [], "build")
+    assert [(p.action["recipe"], p.action["amount"]) for p in carve] == [("stone_statue", 3)]
+    assert P.dispatched(carve[0].action, {"ok": True}, m, abs_tick(s), {}) and not P.push(s, m, None, CFG, [], "build")
+    s["supplies"]["statues"] = 3
+    assert P.push(s, m, None, CFG, [], "build")[0].action["type"] == "place_in_zone"
+    m, own = Memory(), Proposal("noble_value", {"type": "place_in_zone", "zone_id": 3, "what": "statue"}, "x", 5)
+    assert [p.copy_of for p in P.push(s, m, None, CFG, [own], "build")] == ["noble_value"]
+    kept = customs.TABOO
+    try:
+        customs.TABOO = customs.TABOO_STATUES
+        assert P.push(s, m, None, CFG, [], "build") == []
+    finally:
+        customs.TABOO = kept
+    for x in ("arm", "craft", "comfort", "grow", None):
+        assert P.push(s, m, None, CFG, [], x) == []
+    assert P.push(s, m, None, dict(CFG, ruler_dress_on=False), [], "build") == []
+    assert P.push(s, m, None, dict(CFG, ruler_mode="off"), [], "build") == []
+    assert P.push(s, m, {"kind": "bolts", "state": "suspended"}, CFG, [], "build") == []
+    s["threats"] = {"error": "x"}
+    assert P.push(s, m, None, CFG, [], "build") == []
+
+
 @test("decrees: a room for an office holder and a slab for the dead now; names only when the bridge has the action")
 def _():
     s, m = fort(), Memory()
