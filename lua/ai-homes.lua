@@ -315,6 +315,21 @@ function held_rooms()
     pcall(function() for id in pairs(reqscript('ai-court-rooms').royal_zones()) do calm[id] = true end end)   -- (0.111) a royal suite waiting
     return calm
 end
+-- (0.112) whoever the AI keeps in a cell for good wants no bedroom: the vampire of 25 Dec 2026, taken back in for a
+-- cell, was given one within a day
+function held_people()
+    local out = {}
+    pcall(function()
+        local d = reqscript('ai-killers').state()
+        for uid in pairs(d.cells) do out[tonumber(uid) or uid] = true end
+        for uid in pairs(d.seen) do                    -- (a vampire on his way to one; never a werebeast in his own form)
+            local u = df.unit.find(tonumber(uid))
+            if u and dfhack.units.isBloodsucker(u) == true then out[u.id] = true end
+        end
+    end)
+    return out
+end
+
 function other_rooms()
     -- (0.104.169) never a room an AI calm burrow holds now (a dwarf in a
     -- tantrum kept there: lua/ai-society.lua, the calm-down burrows)
@@ -359,8 +374,9 @@ function census(units, txt)
     local function name(p) return txt(dfhack.units.getReadableName(p.u)) end
     local roomless = {}      -- one per household with no bedroom
     local areas = memo_areas()          -- (r9) the AI's levels, read once if a hoarder is seen
+    local held = held_people()
     for _, p in ipairs(order) do
-        local home = housed(by, p)
+        local home = housed(by, p) or held[p.id]
         if p.child then
             c.children = c.children + 1
             if not home then
@@ -960,10 +976,10 @@ function house(n_house, n_upgrade, dry_run, txt, units, place)
     end
     -- 2. a bedroom for each household with none: the most stressed first,
     -- the grown-ups before the children
-    local roomless = {}
+    local roomless, held = {}, held_people()
     for _, p in ipairs(order) do
         local q = p.spouse and by[p.spouse]
-        if not housed(by, p) and not (q and housed(by, q)) and not (q and seen[q.id]) then
+        if not held[p.id] and not housed(by, p) and not (q and housed(by, q)) and not (q and seen[q.id]) then
             seen[p.id] = true
             table.insert(roomless, p)
         end

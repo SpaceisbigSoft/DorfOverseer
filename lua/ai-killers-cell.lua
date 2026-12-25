@@ -277,6 +277,88 @@ function move_in(u, z)
     pcall(function() reqscript('ai-threats').drop_path(u) end)
 end
 
+-- (0.112) Is he shut in now? true; false and why; nil: DF's walk map was not read. `locked` said only that the AI had
+-- turned a key: the vampire of 25 Dec 2026 read locked for twelve days in a jail cell DF walked out of all the while.
+function cell_shut(c, u)
+    if c.kind == 'vault' then
+        local ok, yes = pcall(function() return reqscript('ai-lurkers').in_wall(u) end)
+        if not ok then return nil end
+        return yes, not yes and 'he is not behind the wall' or nil
+    end
+    if not c.locked then return false, 'not locked yet' end
+    local z = c.zone and zone_by_id(c.zone)
+    if not z then return false, 'its room is gone' end
+    if not in_zone(z, u.pos.x, u.pos.y, u.pos.z) then return false, 'he is not in it' end
+    local n = 0
+    for _, b in pairs(zone_doors(z)) do
+        n = n + 1
+        if b.door_flags.forbidden ~= true then return false, 'a door of it stands unlocked' end
+    end
+    if n == 0 then return false, 'it has no door' end
+    local ok, apart = pcall(function() return reqscript('ai-lurkers').apart(u) end)
+    if not ok or apart == nil then return nil end
+    return apart, not apart and 'its doors are locked, yet DF walks out of it' or nil
+end
+
+-- (0.112) every WATCH_TICKS of ai-feat-weres: a door we locked and found unlocked is locked again, counted. (F, 24 Dec: bedroom
+-- doors of the moon cells read unlocked seven times in four days with no write of ours.)
+function doors_look(t)
+    local d, changed = state(), false
+    for _, c in pairs(d.cells) do
+        if type(c) == 'table' and c.locked and not c.restock then
+            for _, id in ipairs(c.doors or {}) do
+                pcall(function()
+                    local b = df.building.find(id)
+                    if b and not b.door_flags.forbidden and select(2, U.lock_door(b, true, 'killers')) then
+                        c.relocked, c.relocked_at, changed = (tonumber(c.relocked) or 0) + 1, t, true
+                    end
+                end)
+            end
+        end
+    end
+    if changed then save(d) end
+end
+
+SHUT_WAIT = 300               -- ticks after the lock before DF's walk map is held against it
+
+-- (0.112) The vampire behind rock, if a walled cell can be spared; true: nothing more to do for him
+local function behind_rock(uid, u, d, t, dry, out)
+    local c = d.cells[uid]
+    if c and c.kind == 'vault' then
+        if cell_shut(c, u) ~= false then return true end
+        d.cells[uid], c = nil, nil
+    end
+    if dry then return false end
+    local ok, key, why = pcall(function() return reqscript('ai-lurkers').wall_in(u) end)
+    if not ok or not key then
+        out.no_wall = tostring(ok and why or key):sub(1, 120)
+        return false
+    end
+    if c then free(uid, c, u, false) end
+    d.cells[uid] = {zone = key, kind = 'vault', tick = t, doors = {}, locked = true}
+    pcall(keep_apart, u, nil, false)
+    table.insert(out.locked, name_of(u))
+    return true
+end
+
+-- his room can't be shut: given up, another one next (d.tried[uid] = {zone = tick})
+local function no_cell(uid, u, d, t, dry, out)
+    local c = d.cells[uid]
+    if not c or not c.locked or dry then return end
+    local shut, why = cell_shut(c, u)
+    if shut ~= false then return end
+    if t - (tonumber(c.locked_at) or 0) < SHUT_WAIT then return end
+    out.not_shut = why
+    if why == 'he is not in it' or why == 'a door of it stands unlocked' then
+        c.locked = false                                  -- set down in it, or locked, once more
+        return
+    end
+    d.tried[uid] = type(d.tried[uid]) == 'table' and d.tried[uid] or {}
+    d.tried[uid][tostring(c.zone)] = t
+    free(uid, c, u, false)
+    d.cells[uid] = nil
+end
+
 -- --- the cell action ---------------------------------------------------------
 
 function cell(o, dry)
@@ -320,6 +402,10 @@ function cell(o, dry)
         for uid in pairs(want) do
             local u = df.unit.find(tonumber(uid))
             if u and not dead(u) then
+                local vamp = LURKERS and foodless(u)               -- (0.112)
+                local done = vamp and behind_rock(uid, u, d, t, dry, out)
+                if vamp and not done then no_cell(uid, u, d, t, dry, out) end
+                if done then goto next_one end
                 local c = d.cells[uid]
                 local z = c and c.zone and zone_by_id(c.zone)
                 -- (0.105.97) the cell's pile made, and a locked cell opened for the haulers when it runs low
@@ -329,7 +415,14 @@ function cell(o, dry)
                 if lk == 'wait' or (lk == 'open' and dry) then table.insert(out.stocking, name_of(u)) end
                 if not z then
                     local kind
-                    z, kind = cell_room(u.pos, taken, mood_name(u) == 'Berserk' or LURKERS and foodless(u))
+                    local not_these = taken
+                    if vamp then
+                        not_these = {}
+                        for id in pairs(taken) do not_these[id] = true end
+                        for id in pairs(d.tried[uid] or {}) do not_these[tonumber(id) or id] = true end
+                    end
+                    z, kind = cell_room(u.pos, not_these, mood_name(u) == 'Berserk' or vamp)
+                    if not z and vamp then d.tried[uid] = nil end                -- all of them tried: from the first again, next time
                     if not z then
                         out.error = 'no jail zone or free bedroom for a cell' .. (foodless(u) and ' (with a door, and empty)' or '')
                     elseif not dry then
@@ -375,10 +468,10 @@ function cell(o, dry)
                                 table.insert(c.doors, id)
                             end
                         end
-                        if not dry then c.locked = true end
+                        if not dry then c.locked, c.locked_at = true, t end
                         table.insert(out.locked, name_of(u))
                     else
-                        if LURKERS and foodless(u) and not dry and t - (tonumber(c.tick) or t) >= DAY then out.move_error = move_in(u, z) end
+                        if LURKERS and foodless(u) and not dry then out.move_error = move_in(u, z) end
                         table.insert(out.waiting, name_of(u))
                     end
                 end
@@ -389,6 +482,7 @@ function cell(o, dry)
                     local okk, kept = pcall(keep_apart, u, burrow_named(CELL_PREFIX .. uid, false), dry)
                     if okk and kept then table.insert(out.apart, kept) end
                 end
+                ::next_one::
             end
         end
     end
@@ -560,7 +654,11 @@ function report()
             end
             local crow = {unit_id = tonumber(uid), locked = c.locked or nil, out = c.out and true or nil,
                           kind = c.kind, days = c.tick and (t - c.tick) // DAY or nil}
-            if u and not dead(u) then crow.urgent = urgent_of(u) end    -- (0.105.114) the unit's own, live
+            if u and not dead(u) then
+                crow.urgent = urgent_of(u)    -- (0.105.114) the unit's own, live
+                pcall(function() crow.shut, crow.why = cell_shut(c, u) end)              -- (0.112)
+                crow.relocked = c.relocked
+            end
             pcall(function() larder_row(crow, c, memo, (u and not dead(u)) and u or nil) end)                 -- (0.105.97)
             table.insert(out.cells, crow)
         end

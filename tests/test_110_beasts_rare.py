@@ -59,13 +59,15 @@ def _():
     assert go({}) == [] and go(OFF) == ["expel_dwarf"]
 
 
-@test("no room for a new prisoner: the ones in a cell get their drink all the same")
+@test("no room for a new prisoner: the ones in a cell get their drink all the same; a vampire is asked for too (0.112: behind rock, no room needed)")
 def _():
     old = K.krow(43, "Calm", people=2, conf="strong", ago=5 * K.DAY)
-    got, notes = ask([old, vamp()], [K.empty_cell(43)], rooms=0)
+    new = K.krow(44, "New", people=2, conf="strong", ago=5 * K.DAY)
+    got, notes = ask([old, new], [K.empty_cell(43)], rooms=0)
     assert got == [{"type": "killer_cell", "units": [43]}] and any("no jail zone" in n for n in notes), got
-    assert ask([old, vamp()], [K.empty_cell(43)], rooms=0, cfg=OFF, squads=())[0] == []
-    assert ask([vamp()], rooms=0)[0] == []
+    assert ask([old, new], [K.empty_cell(43)], rooms=0, cfg=OFF, squads=())[0] == []
+    assert ask([new], rooms=0)[0] == [] and ask([vamp()], rooms=0, cfg={"lurkers_vampire_on": False})[0] == []
+    assert ask([vamp()], rooms=0)[0] == [{"type": "killer_cell", "units": [1]}]
 
 
 @test("lua: a vampire's cell has no pile and opens for no haulers; the switch off: as before")

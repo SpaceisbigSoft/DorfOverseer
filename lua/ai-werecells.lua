@@ -1090,6 +1090,7 @@ function vault_rescue()
         local gone = not u or dfhack.units.isDead(u)
         local stay = t - tick
         local mad = r.mad and not gone and u.mood == df.mood_type.Berserk     -- (0.107.1) stays (ai-feat-weres)
+        if r.mad and not gone and not mad then pcall(function() mad = reqscript('ai-lurkers').walled(u) end) end      -- (0.112) a vampire
         if v and not mad and not (u and not gone and vault_changed(u)) and
                 (stay >= VAULT_STAY + VAULT_FRESH or not fresh and (gone or over or stay >= VAULT_STAY)) then
             local out = true
