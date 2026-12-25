@@ -706,10 +706,13 @@ def _watch(proc, t) -> tuple[int | None, str]:
 def nap(proc, seconds: float = 5) -> None:
     """(0.111) The pause between two looks, over at once when the overseer ends."""
     if isinstance(proc, subprocess.Popen) and switched("keeper_quick_on"):
-        try:
-            proc.wait(timeout=seconds)
-        except subprocess.TimeoutExpired:
-            pass
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            try:
+                proc.wait(timeout=min(1.0, left))      # (a second at a time: on Windows Ctrl-C can't break into it)
+                return
+            except subprocess.TimeoutExpired:
+                pass
     else:
         time.sleep(seconds)
 

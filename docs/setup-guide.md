@@ -185,7 +185,8 @@ a fort (`B = Monastery`); without it all get War-hold. `Install watchdog.bat`, o
 and is signed in again, is started again by itself.
 
 With `--revive`, a keeper starts its own game about 15 seconds after it
-finds nothing on its port. So either start all six games first and load
+finds nothing on its port. In a folder that has never run a fort it loads the game's one saved fort; with several saves it
+can't tell which is meant: load yours in the game that first time. So either start all six games first and load
 their forts, or let the keepers start them. Never both: two copies of one
 game fight over the port, and the window you play in gets no bridge.
 

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import shutil
 import socket
 import sys
@@ -197,6 +198,43 @@ def _():
             assert dfhack.save_roots(pc.game) == [pc.game / "save"]
         finally:
             dfhack.CONFIG_PATH = old
+
+
+@test("a new set-up whose game the keeper starts itself: its one fort is loaded; of several none is guessed, said, and nothing is given up")
+def _():
+    import night_guard
+    import pin
+    import revive
+    import util
+    with Pc() as pc:
+        pc.install()
+        save = pc.game / "save"
+        for n, name in enumerate(("region1", "autosave 1")):
+            (save / name).mkdir(parents=True)
+            (save / name / "world.sav").write_text("x")
+            os.utime(save / name / "world.sav", (1000 + n, 1000 + n))
+        old = dfhack.CONFIG_PATH
+        dfhack.CONFIG_PATH = pc.root / "config.json"
+        dfhack.CONFIG_PATH.write_text(json.dumps({"df_launch": str(pc.game / C.EXE), "df_save_dir": str(save)}))
+        try:
+            assert pin.current() in (None, {}) and util.own_df_folder()
+            assert revive.load_candidates() == (["autosave 1", "region1"], None)
+            (save / "region2").mkdir()
+            (save / "region2" / "world.sav").write_text("x")
+            assert revive.load_candidates() == ([], None)
+            t, said = [0.0], []
+            rv = revive.Reviver(said.append, dfhack=object(), launcher=lambda c: None, clock=lambda: t[0])
+            rv.probe, rv.session_ending = lambda: "title", lambda: None
+            for _i in range(40):
+                t[0] += 60
+                rv.tick()
+            assert len(said) == 1 and "load your fort in the game once" in said[0], said
+            assert not (night_guard.logs() / night_guard.GAVE_UP).exists() and not rv.tries.said
+            revive.LAST_FORT.write_text("{}")                # a folder that did run: never guessed
+            assert revive.load_candidates() == ([], None)
+        finally:
+            dfhack.CONFIG_PATH = old
+            revive.LAST_FORT.unlink(missing_ok=True)
 
 
 def newer(text: str) -> list[int]:

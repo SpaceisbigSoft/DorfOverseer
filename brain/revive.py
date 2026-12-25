@@ -125,6 +125,29 @@ def last_fort() -> dict:
     return {"df_path": str(own), "save_dir": m["save_dir"], "world": m["world"]}
 
 
+def never_ran() -> bool:
+    """(0.111) No fort was ever played from this folder (a new set-up): no pin, no logs/last-fort.json."""
+    import pin
+    return not pin.current() and not LAST_FORT.exists()
+
+
+def only_fort() -> list[str]:
+    """(0.111) A new set-up, its game started by the keeper: which fort is meant is plain when the game's save folder
+    holds one named save (DF's autosaves beside it): that and the autosaves, newest first. More than one: [] (the
+    player loads theirs once; the overseer writes it down)."""
+    from util import own_df_folder
+    from backup import save_mtime
+    import save_check
+    own = own_df_folder()
+    root = save_root(own) if own and never_ran() else None
+    if not root:
+        return []
+    saves = [c for c in root.iterdir() if (c / "world.sav").is_file()]
+    if len([c for c in saves if not c.name.lower().startswith("autosave")]) != 1:
+        return []
+    return [c.name for c in sorted(saves, key=save_mtime, reverse=True) if not save_check.damage(c)]
+
+
 def load_candidates() -> tuple[list[str], str | None]:
     """The fort's own save folder and DF's autosaves, newest first, and the
     world they must belong to: DF's "autosave 1/2" folders are shared by every
@@ -141,7 +164,7 @@ def load_candidates() -> tuple[list[str], str | None]:
     else:
         d = last_fort()
     if not d.get("df_path") or not d.get("save_dir"):
-        return [], d.get("world")
+        return ([], d.get("world")) if d else (only_fort(), None)
     root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"   # (0.99.13)
     from backup import save_mtime
     import save_check
@@ -1097,6 +1120,11 @@ class Reviver:
                     # (0.105.0) every save failed: the newest copy in backups/
                     restored = self.restore(self.log) if self.restore else None
                     if not restored:
+                        if never_ran() and not skipped and not failed:
+                            # (0.111) nothing went wrong: it was only never told which fort is its own
+                            self._say_hourly("which", now, "Revive: no fort was ever played from this folder, and which save is meant "
+                                             "can't be told: load your fort in the game once. From then on it is loaded by itself.")
+                            return
                         if not getattr(self, "none_said", False):
                             # (r14 k1 fixes) which were ruled out, and why
                             why = []
