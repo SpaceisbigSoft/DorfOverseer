@@ -2,11 +2,12 @@
 -- ai-court-rooms (0.111 6.5, for lua/ai-feat-court.lua): what a noble's rooms hold beside statues, and the royal suite.
 --
 --   pieces(txt)        {free = {Box = {n, best}, ...}, art = {{item_id, what, value}}, asks = {...}, have = {{unit_id, boxes..}}}
---                      asks: DF's own demands (unit.status.demands): {unit_id, name, room, what, item, material_token, met}
+--                      asks: DF's own demands (unit.status.demands): {unit_id, name, room, what, item, material_token, met,
+--                      free = free pieces of that material (only where a material is named)}
 --   court_furnish      {unit_id, what, room, material, artifact}: the finest free piece of that kind (an artifact of the
 --                      fort's own with artifact = its item id) built in one of the noble's rooms, on a free tile that
 --                      leaves the way through it open. Nothing is taken down for it.
---   suite_view()       the latest royal suite the AI dug (ai-layouts royal_suite): {project_id, phase, rooms, ready, owner, old}
+--   suite_view()       the latest royal suite the AI dug (ai-layouts royal_suite): {project_id, phase, rooms, ready, owner, split, old}
 --   suite_give         {unit_id, project_id}: its four rooms the noble's. The old bedroom is let go at once (one bed a
 --                      head); another old room only when the new one is worth as much, so call it again later.
 --   royal_zones()      {[zone id] = true}: the rooms of a royal suite nobody has yet: no other noble's, no home
@@ -80,10 +81,8 @@ end
 GAME.demands = function(u)         -- {{room, item, material_token}}
     local out = {}
     for _, d in ipairs(u.status.demands) do
-        -- (df.demand_room)
-        local okp, place = pcall(function() return df.demand_room[d.place] end)
-        if not okp then place = nil end
-        local e = {room = DEMAND_ROOM[place], item = df.item_type[d.item_type]}
+        -- (unit_demand.place is a df.demand_room in 53.17; a name that is gone shows as asks_unread, not as no room)
+        local e = {room = DEMAND_ROOM[df.demand_room[d.place]], item = df.item_type[d.item_type]}
         if d.mat_type >= 0 then
             local mi = dfhack.matinfo.decode(d.mat_type, d.mat_index)
             e.material_token = mi and mi:getToken() or '?'
@@ -179,7 +178,8 @@ function pieces(txt)
             local what = WHAT_OF[d.item]
             local mine = d.room and rooms_of(u, d.room, new) or {}
             table.insert(out.asks, {unit_id = u.id, name = GAME.name(u, txt), room = d.room, item = d.item, what = what,
-                                    material_token = d.material_token, no_room = #mine == 0 or nil,
+                                    material_token = d.material_token,
+                                    free = what and d.material_token and #free_pieces(what, d.material_token) or nil, no_room = #mine == 0 or nil,
                                     met = what ~= nil and count(mine, what, d.material_token) > 0 or nil})
         end
         if not ok then out.asks_unread = tostring(list):sub(1, 120) end
@@ -287,6 +287,7 @@ function suite_view()
         if z.assigned_unit_id == -1 then out.unowned = (out.unowned or 0) + 1 end
     end
     out.owner = owner or nil
+    out.split = owner == false or nil        -- rooms of it are two dwarves': it can't be given
     local u = owner and GAME.unit(owner)
     if u and n == 4 and not out.unowned then
         for k in pairs(ZONES) do

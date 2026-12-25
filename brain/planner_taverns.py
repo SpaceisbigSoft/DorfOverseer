@@ -167,15 +167,15 @@ def shut_cause(s: dict, memory, cfg: dict):
         return "heist", left(h[0], days), f"a thief ({h[1]}) came for an artifact"
     from planner_guests import trouble                       # (0.111) the drink runs low, or the fort is overrun
     g = trouble(s, memory, cfg)
-    if g:
+    if g and g[0] != "dry":
         return g[0], None, g[1]
-    if how(s, memory) == "open":
+    if how(s, memory) == "open":                             # (before "dry": the mayor's rest shuts the temples too)
         w = visitor_shut(s, memory, cfg)
         if w:
             return "mayor", max(1, -(-(int(w["until"]) - now) // TICKS_PER_DAY)), (
                 f"{w.get('visitors')} of the mayor's {w.get('meetings')} meetings are with visitors and "
                 f"{w.get('unheard')} citizens went unheard")
-    return None
+    return (g[0], None, g[1]) if g else None
 
 
 def _wanted(e: dict, cause) -> str:

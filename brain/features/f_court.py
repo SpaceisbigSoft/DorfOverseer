@@ -154,7 +154,7 @@ ROOM_WORD = {"dining": "dining room"}
 
 def _pieces(s: dict) -> dict:
     p = _d(_d(s.get("court")).get("pieces"))
-    return p if "court" not in _d(s.get("_errors")) and isinstance(p.get("free"), dict) or p.get("free") == [] else {}
+    return p if "court" not in _d(s.get("_errors")) and (isinstance(p.get("free"), dict) or p.get("free") == []) else {}
 
 
 def _free(p: dict, what: str, key: str = "n") -> int:
@@ -194,7 +194,8 @@ def _order(s: dict, cfg: dict, what: str, fine=None, token=None):
 
 
 def _wishes(s: dict, cfg: dict, memory, kinds) -> list:
-    """What the nobles ask for and have not: [(who, unit, what, room or None, token or None, why)], DF's own demands first."""
+    """What the nobles ask for and have not: [(who, unit, what, room or None, token or None, why, free ones of that
+    material or None)], DF's own demands first."""
     from planner_nobles import noble_rank
     p, out = _pieces(s), []
     if not p or not kinds:
@@ -203,14 +204,15 @@ def _wishes(s: dict, cfg: dict, memory, kinds) -> list:
         d = _d(d)
         if d.get("what") in WORD and d.get("room") and not d.get("met") and not d.get("no_room"):
             out.append((d.get("name"), d.get("unit_id"), d["what"], d["room"], d.get("material_token"),
-                        f"demands a {WORD[d['what']]} in the {ROOM_WORD.get(d['room'], d['room'])}"))
+                        f"demands a {WORD[d['what']]} in the {ROOM_WORD.get(d['room'], d['room'])}",
+                        _int(d.get("free")) if d.get("material_token") else None))
     have = {_d(h).get("unit_id"): _d(h) for h in _l(p.get("have"))}
     for n in sorted((_d(n) for n in _l(_d(s.get("noble_demands")).get("nobles"))), key=noble_rank):
         h = have.get(n.get("unit_id"))
         for k, what in STORE.items() if h else ():
             want, got = _int(_d(n.get("storage")).get(k)) or 0, _int(h.get(k))
             if got is not None and got < want:
-                out.append((n.get("name"), n.get("unit_id"), what, None, None, f"has {got} of the {want} {k} the office asks for"))
+                out.append((n.get("name"), n.get("unit_id"), what, None, None, f"has {got} of the {want} {k} the office asks for", None))
     return out
 
 
@@ -222,12 +224,15 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
     put = made = False
     free = {k: _free(p, k) for k in WORD}
     if opt(cfg, "court_furnish_on"):
-        for who, uid, what, room, token, why in _wishes(s, cfg, ctx.memory, kinds):
+        for who, uid, what, room, token, why, there in _wishes(s, cfg, ctx.memory, kinds):
             if put and made:
                 break
             if _shut(e, f"{uid}|{what}|{room or ''}", now, cfg):
                 continue
-            if free[what] > 0 and not (token and _shut(e, f"{uid}|{what}|{token}", now, cfg)):
+            no = bool(token) and _shut(e, f"{uid}|{what}|{token}", now, cfg)
+            if there and no:
+                continue                                 # made, and the room would not take it: no second one is ordered
+            if (free[what] if there is None else there) > 0 and not no:
                 if not put:
                     put = True
                     a = {"type": "court_furnish", "unit_id": uid, "what": what}
@@ -295,11 +300,15 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
     v, top = _d(x.get("suite")), None
     if v.get("project_id") is not None and v.get("phase") not in ("done", "decorate") or not x.get("suite_read"):
         return                                           # under way, or not read
-    if v.get("ready"):
+    if v.get("ready") and not v.get("split"):             # (split: two dwarves have rooms of it, it is never given)
         from planner_nobles import noble_rank
         owner = v.get("owner")
         lords = sorted((_d(n) for n in _l(_d(s.get("noble_demands")).get("nobles")) if _d(n).get("title")), key=noble_rank)
-        top = next((n for n in lords if n.get("unit_id") == owner), None) if owner is not None else (lords or [None])[0]
+        # nobody's yet: the one it was dug for last, before a higher one who has a suite or needs none
+        dug = _d(_d(ctx.memory.ext.get("court")).get("suite"))
+        last = max((k for k in dug if _int(dug[k]) is not None), key=lambda k: dug[k], default=None)
+        top = next((n for n in lords if n.get("unit_id") == owner), None) if owner is not None else next(
+            (n for n in lords if str(n.get("unit_id")) == last), (lords or [None])[0])
         if top and (_int(v.get("unowned")) or _int(v.get("old"))):
             what = "the royal suite is ready" if _int(v.get("unowned")) else "the new rooms are worth the old ones by now"
             proposals.append(Proposal("court_suite", {"type": "court_suite", "unit_id": top["unit_id"], "project_id": v["project_id"]},

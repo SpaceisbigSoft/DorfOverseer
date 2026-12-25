@@ -115,7 +115,7 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         spare -= shrine()
     if guests >= 50 and spare > 0 and due("saga_tavern"):
         spare -= dress("saga_tavern", "INN_TAVERN", "tavern", temple_worth(guests, cfg["saga_shrine_value"]), f"Outsiders {int(guests):+d}")
-    if court >= 50 and spare > 0 and "noble_demands" not in _d(s.get("_errors")):
+    if court >= 50 and spare > 0 and due("saga_court") and "noble_demands" not in _d(s.get("_errors")):
         times = 1.5 if court < 100 else 2
         rooms = [r for n in _l(_d(s.get("noble_demands")).get("nobles")) for r in _l(_d(n).get("rooms")) if isinstance(r, dict)
                  and _int(r.get("zone_id")) is not None and _n(r.get("need")) > 0 and _n(r.get("need")) <= _n(r.get("value")) < times * r["need"]
