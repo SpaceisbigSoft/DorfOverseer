@@ -40,7 +40,7 @@ OFF_AS_SHIPPED = {"ruler_mode": "off", "mist_on": False, "magma_forge_on": False
 # switch: (default, the file that reads it, what it is off at)
 SWITCHES = {
     "ruler_mode": ("off", "ruler_loop.py"), "ruler_on": (True, "ruler_loop.py"), "ruler_works_on": (True, "ruler_works.py"),
-    "ruler_place_on": (True, "ruler_place.py"), "ruler_slot_on": (True, "ruler_place.py"), "charter_on": (True, "ruler_charter.py"),
+    "ruler_dig_keep_on": (True, "ruler_place.py"), "ruler_place_on": (True, "ruler_place.py"), "ruler_slot_on": (True, "ruler_place.py"), "charter_on": (True, "ruler_charter.py"),
     "mist_on": (False, "planner_mist.py"), "magma_forge_on": (False, "planner_magma_forge.py"),
     "grandplan_on": (False, "features/__init__.py"), "bait_on": (False, "features/__init__.py"),
     "ambush_on": (False, "features/__init__.py"), "renewal_on": (True, "planner_renewal.py"),
