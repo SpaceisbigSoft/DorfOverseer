@@ -61,7 +61,7 @@ def cases(label: str, folder, states=None) -> list[dict]:
     have = states if states is not None else kept()
     out = []
     for d in death_ledger.deaths(rows):
-        if d.get("tick") is None:
+        if d.get("tick") is None or d.get("class") == "old_age":     # (0.112) nothing to stage
             continue
         day, kind = d["tick"] // 1200, kind_of(d)
         did = sorted({str(r["action"].get("type")) for r in rows if r.get("kind") == "decision" and isinstance(r.get("action"), dict)

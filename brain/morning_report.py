@@ -80,7 +80,7 @@ def _plural(n, word):
 def death_text(ds: list) -> str:
     """'17 killed by an animal (birds)...' by class, the most first."""
     names = {"other_enemy": "killed by an animal or enemy", "were": "a werebeast", "failed_mood": "a strange mood that failed",
-             "thirst_inside": "thirst", "great_beast": "a great beast", "semi_megabeast": "a giant", "own_fight": "a fight of their own",
+             "thirst_inside": "thirst", "old_age": "old age", "great_beast": "a great beast", "semi_megabeast": "a giant", "own_fight": "a fight of their own",
              "stress_insanity": "madness", "drowned": "drowned", "stranded": "shut outside", "unknown": "no cause known"}
     out = []
     for c, n in Counter(d["class"] for d in ds).most_common():
