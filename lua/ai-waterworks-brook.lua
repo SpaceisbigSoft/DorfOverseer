@@ -126,7 +126,7 @@ function works_trial(p)
     s, bad = trial_run(p, src, top, false)
     if bad then
         return ('the trial: with the gate stuck open the water would come out%s%s'):format(at(bad),
-            top > src.z and (' (its source stands %d level(s) higher and pushes it)'):format(top - src.z) or ''), top > src.z
+            top > src.z and (' (its source stands %d level(s) higher and pushes it)'):format(top - src.z + 1) or ''), top > src.z
     end
     local want = p.kind == 'moat' and s:depth(p.test.x, p.test.y, p.test.z) or 0
     if p.room then

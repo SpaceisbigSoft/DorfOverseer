@@ -202,6 +202,13 @@ local function moat_for(river, river_z2, feed_max, opts, es)
             local by = bypass(p)             -- (0.105.33) the water never round the floodgate
             if by then why = why or by.why goto next end
             -- (R29 W3) the dry run here, so a refused side lets the next one be tried
+            -- (0.111) pushed over its own gate, which stands open to the sky in its channel: a fact of the map
+            if BROOK.trial and p.pressure_top > river.z then
+                n_level = n_level + 1
+                why = why or ('the river stands %d level(s) higher upstream (elevation %d): its water would be pushed over the '
+                              .. 'moat\'s gate and over the ground'):format(river_z2 - river.z, ez(river_z2))
+                goto next
+            end
             local chk = dry_try(p)
             if chk then why = why or chk goto next end
             -- (0.111) its water run through the simulator: a river pushed from higher reaches would go over the gate

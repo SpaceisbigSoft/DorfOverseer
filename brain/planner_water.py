@@ -101,7 +101,12 @@ def river_found(s: dict, cfg: dict | None = None) -> bool:
 
 def _fixes(cfg: dict) -> dict:
     """(0.106 built) Sent only to turn off the farm plots' and the magma shop's fixes."""
-    return {} if cfg.get("built_water_fixes", True) and cfg.get("built_on", True) else {"fixes": False}
+    out = {} if cfg.get("built_water_fixes", True) and cfg.get("built_on", True) else {"fixes": False}
+    # (0.111 8.2) likewise only what is off its default (lua/ai-waterworks-brook.lua)
+    for key, arg, usual in (("works_watch_on", "watch", True), ("works_trial_on", "trial", True), ("works_step_on", "pressure_step", False)):
+        if (cfg.get(key, usual) is True) != usual:
+            out[arg] = not usual
+    return out
 
 
 def far_args(cfg: dict) -> dict:
@@ -247,9 +252,25 @@ def magma_shop_wanted(s: dict) -> str | None:
     return None
 
 
-def irrigation_wanted(s: dict, memory) -> str | None:
+def farms_short(s: dict, cfg: dict) -> bool:
+    """(0.111 8.2) Fewer farm tiles than the farm rule itself would lay out more for. Not known: short, as before."""
+    fm, n = _d(s.get("farms")), _d(s.get("dwarves")).get("total")
+    if "error" in fm or not isinstance(fm.get("tiles"), int) or not isinstance(n, int):
+        return True
+    from planner_farms import drink_known_short, farm_plots_live, farm_target
+    if drink_known_short(s, cfg):
+        return True
+    live = farm_plots_live(s, cfg)
+    have = sum(int(p.get("tiles") or 0) for p in live if not p.get("dead")) if live else fm["tiles"]
+    return have < farm_target(s, _traits(s), n, cfg) * cfg["farm_refill_share"]
+
+
+def irrigation_wanted(s: dict, memory, cfg: dict | None = None) -> str | None:
     """No soil for farms (the farm scan failed) and the fort short of farm tiles."""
     if memory is None or not getattr(memory, "farm_failure", ""):
+        return None
+    # (0.111 8.2) the failed search alone asked for it: fort A dug for one with 41 plots
+    if cfg is not None and cfg.get("irrigation_short_only_on", True) is True and not farms_short(s, cfg):
         return None
     return f"no soil for a farm ({memory.farm_failure})"
 
@@ -528,7 +549,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
         for id_, row in works.items():
             if ((row.get("gate") == "open" or (row.get("kind") == "power" and row.get("engaged")))   # (0.105.37 E3) the power too
                     and row.get("stage") != "retired" and not (row.get("kind") == "power" and row.get("shut"))):
-                act = {"type": "water_work", "kind": row.get("kind"), "shut": True, "why": "dwarves in deep water"}
+                act = {"type": "water_work", "kind": row.get("kind"), "shut": True, "why": "dwarves in deep water", **_fixes(cfg)}
                 if row.get("shop"):
                     act["shop"] = row["shop"]
                 proposals.append(Proposal("waterworks_shut", act,
@@ -680,7 +701,7 @@ def _waterworks_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -
                                               6))
                     return
     # (3) irrigation
-    why = irrigation_wanted(s, memory)
+    why = irrigation_wanted(s, memory, cfg)
     if why and rules_["irrigation"] and not started("irrigation") and retry_ok("irrigation"):
         proposals.append(Proposal("waterworks_irrigation", {"type": "water_work", "kind": "irrigation", **far_args(cfg)},
                                   f"{why}: dig a farm room in stone, let a little water in through a floodgate "
