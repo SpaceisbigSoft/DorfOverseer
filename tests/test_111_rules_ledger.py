@@ -144,6 +144,23 @@ def _():
         assert ("mark_dump", "what was marked is carried off", "never") in rows(), rows()
 
 
+@test("the first game's unjudged: goods carried, another drink, stone for the masons, an animal butchered")
+def _():
+    import effects
+    by = effects.by_action(effects.load())
+
+    def word(act, reply, before, now):
+        (_, e, _), = effects.chosen(by[act], {"type": act}, {**OK, **reply}, "r")
+        return e["check"](before, now, {"type": act}, {**OK, **reply})
+    kinds = lambda a, b: {"supplies": {"drink_by_kind": {"PLUMP": a, "TAIL": b}}}  # noqa: E731
+    assert word("farms_brew_kinds", {"named": 1}, kinds(977, 4), kinds(990, 4)) is False
+    assert word("farms_brew_kinds", {"named": 1}, kinds(977, 4), kinds(960, 29)) is True and word("farms_brew_kinds", {"named": 1}, {}, {}) is None
+    carry = lambda n, c: {"carry": {"waiting": n, "came": c}}  # noqa: E731
+    assert word("carry_first", {"first": 3}, carry(42, 0), carry(44, 3)) and word("carry_first", {"first": 3}, carry(42, 0), carry(42, 0)) is False
+    assert word("quarry", {"tiles": 1, "stone": "CARNELIAN"}, {"stone_use": {"usable": 0}}, {"stone_use": {"usable": 0}}) is False
+    assert word("slaughter_one", {}, {"herd": {"tame": 24}}, {"herd": {"tame": 23}}) is True
+
+
 @test("the works' mode with no work named has nothing to show: no line")
 def _():
     with fort() as (play, rows):
