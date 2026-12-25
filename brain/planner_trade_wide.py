@@ -26,7 +26,7 @@ from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, stone_short
 
 CONFIG = {
-    "tradewide_on": False,             # OFF until the older trade tests are settled (rep110 world.md)
+    "tradewide_on": True,
     "tradewide_leather_per_dwarf": 0.8,     # leather bought up to this many a dwarf...
     "tradewide_leather_max": 80,            # ...and at most
     "tradewide_drinks": 75,                 # units of drinks the fort has none of, a visit
@@ -149,11 +149,7 @@ def first_margin(memory, civ, margin: float, cfg: dict) -> float:
 def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0) -> list:
     """`wants` (what the fort lacks) with a mandate's needs after its first `urgent` (a mood that
     waits, hunger, thirst) and the wider wants at its end."""
-    if not on(cfg):
-        return wants
     from planner_mandates import wants as mandate_wants
-    st, su = _d(s.get("stocks")), _d(s.get("supplies"))
-    gear = _d(_d(s.get("military")).get("gear"))
     noble = [dict(w) for w in mandate_wants(s, cfg)]
     got = {w["key"]: w["count"] for w in noble}
     out = [dict(w) for w in wants[:urgent]] + noble
@@ -163,6 +159,10 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0) 
             got[w["key"]] -= less
         if w["count"] > less:
             out.append(dict(w, count=w["count"] - less))
+    if not on(cfg):                                  # (a mandate's goods are bought by its own switch)
+        return out
+    st, su = _d(s.get("stocks")), _d(s.get("supplies"))
+    gear = _d(_d(s.get("military")).get("gear"))
 
     def more(key: str, n) -> None:
         n = _n(n) - sum(w["count"] for w in out if w["key"] == key)
@@ -197,6 +197,11 @@ def best_export(s: dict, memory, cfg: dict):
                 and (best is None or pct > best[2]):
             best = (item, EXPORTS[item], pct, w.get("civ"))
     return best
+
+
+def for_sale(p) -> bool:
+    """Is this order made only to be sold (an export, or crafts for idle hands)? It waits for hands like all luxury."""
+    return p.rule == "export_stock" or (p.rule in CRAFT_RULES and p.action.get("recipe") in EXPORTS.values())
 
 
 def exports(s: dict, ctx, proposals: list, notes: list) -> None:

@@ -64,7 +64,8 @@ def luxury(recipe) -> bool:
 
 def hands_held(p, s: dict, memory, cfg: dict) -> str | None:
     d = _d(s.get(BOOK))
-    if not on(cfg) or d.get("luxury_waits") is not True or not luxury(p.action.get("recipe")):
+    from planner_trade_wide import for_sale             # (goods made for a caravan's agreement, mugs too)
+    if not on(cfg) or d.get("luxury_waits") is not True or not (luxury(p.action.get("recipe")) or for_sale(p)):
         return None
     return (f"{p.rule}: no {p.action.get('recipe')} order: {d.get('waiting')} jobs wait at the benches and {d.get('hands')} civilians "
             "can work: beds, barrels and tools first")

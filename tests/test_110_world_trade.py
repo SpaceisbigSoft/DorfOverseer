@@ -126,6 +126,27 @@ def _():
     assert ps[0].action["recipe"] == "stone_crafts"
 
 
+@test("review: with too few hands no figurine, crown, toy or mug for sale either; a mandate's is made")
+def _():
+    import test_110_orders_hands as H
+    m, s = Memory(), H.fort(101, 25)
+    note_cycle(s, m)
+    for r in W.EXPORTS.values():
+        assert H.gate(s, m, r, rule="export_stock"), r
+        assert H.gate(s, m, r, rule="crafts"), r
+        assert H.gate(s, m, r, rule="mandate") is None, r
+    assert H.gate(s, m, "stone_mugs", rule="cups") is None
+
+
+@test("review: a mandate's bars are asked of the caravan with the wider trade off")
+def _():
+    s = fort()
+    s["military"]["gear"].update(bars={}, all_bars={})
+    s["mandates"] = [{"kind": "Make", "item": "ANVIL", "remaining": 1, "days_left": 90}]
+    on, off = (T.lacks(s, dict(OFF, mandates_on=v), 100, {}, Memory()) for v in (True, False))
+    assert on != off and "DRINK:NEW" not in goods(on) and sum(w["count"] for w in on if w["key"] == "BAR:IRON") >= 1, on
+
+
 @test("the planner's own deal carries all of it, and a caravan is told to go after 14 days")
 def _():
     from planner_outside import _told_after
