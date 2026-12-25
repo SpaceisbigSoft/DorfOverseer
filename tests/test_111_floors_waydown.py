@@ -47,7 +47,10 @@ def _():
     r = B.redig_projects()
     assert r.ok and r.tiles == 1 and W.get(52, 50, 21).dig_text == "j", dict(r)
     assert W.get(52, 50, 20).dig_text == "u", "the stair below keeps its own mark"
+    d = B.dig_progress(p)
+    assert d.redig_due is None and d.way_waits, "marked, not cut yet"
     W.set(52, 50, 21, T({"shape": "STAIR_DOWN", "designated": False}))
+    assert B.dig_progress(p).way_waits is None
     assert B.dig_progress(p).redig_due is None
 
 
@@ -118,7 +121,7 @@ def _():
             F.finish_rule({"projects": {"open": rows}}, NS(cfg=dict(PLANNER_CONFIG), memory=m, now=10 ** 8 + at * TICKS_PER_DAY), ps, [])
         return [p.action for p in ps]
     assert asked(84) == [{"type": "cancel_project", "project_id": 93}] == asked(84, "furnish")
-    assert asked(83) == [] == asked(84, "dig") == asked(84, dug=1) == asked(84, redig_due=1)
+    assert asked(83) == [] == asked(84, "dig") == asked(84, dug=1) == asked(84, redig_due=1) == asked(84, way_waits=True)
     assert asked(84, reach={"checked": 9, "reachable": 1, "tiles": 145}) == []
 
 

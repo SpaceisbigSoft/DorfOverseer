@@ -155,6 +155,7 @@ def _():
     world()
     X.graves = lt({1: {"x": 58, "y": 50, "z": 70}})
     assert left() == []
+    LUA.execute("X.graves = {}")
     world()
     W.set(44, 54, 70, lt({"building": True, "door": "shut"}))
     assert left() == [50]
@@ -229,6 +230,55 @@ def _():
     W.set(30, 30, 74, lt({"shape": "FLOOR"}))
     look(8)
     assert rooms() == [(42, 50, 6, 5, "quarry")], "the quarry's tiles are remembered"
+
+
+@test("second look: a door locked, a coffin put near or the level closed with rooms of its own since the survey: not taken; two rooms with another's ground between them make no level")
+def _():
+    def world():
+        TB._reset(False)
+        LUA.execute("X.graves, X.kept = {}, {}; R.FEATURE.on_load()")
+        fort()
+        look()
+        look(28)
+        assert R.section().ready == 2
+
+    def taken(**kw):
+        r = R.take(TB.params(**(kw or {"kind": "workshops", "shops": ["Masons", "Loom"]})), B.load_projects(), None, True)
+        return r and r.reused
+    world()
+    assert taken() == 2
+    W.set(44, 54, 70, lt({"building": True, "door": "shut"}))
+    assert taken() is None and taken(kind="workshops", shops=["Loom"]) == 1
+    world()
+    X.graves = lt({1: {"x": 48, "y": 51, "z": 70}})
+    assert taken(kind="workshops", shops=["Loom"]) is None
+    world()
+    W.persist["ai-overseer/projects"].list[1].need = "well"
+    assert taken(kind="workshops", shops=["Loom"]) is None
+    world()
+    X.kept = lt({1: {"x1": 48, "y1": 51, "x2": 48, "y2": 51, "z": 70}})
+    assert taken() is None and taken(kind="workshops", shops=["Loom"]) == 1
+
+
+@test("second look: a quarry a corridor goes through is no room; a throw after the project is saved digs no second level")
+def _():
+    R.mode(lt({"on": True}))
+    carve(42, 50, 47, 54, 72)
+    carve(44, 47, 44, 49, 72)
+    X.quarries = lt({1: {"x": 42, "y": 50, "z": 72, "tiles": {i + 1: {1: 42 + i % 6, 2: 50 + i // 6} for i in range(30)}}})
+    look()
+    assert rooms() == []
+    TB._reset(False)
+    R.FEATURE.on_load()
+    fort()
+    look()
+    look(28)
+    LUA.execute("PUT = PUT or R.reqscript('ai-util').site_put; R.reqscript('ai-util').site_put = function() error('disk') end")
+    try:
+        r = TB.start(kind="storage", piles=["wood"], room_size=5)
+    finally:
+        LUA.execute("R.reqscript('ai-util').site_put = PUT")
+    assert r.ok and r.reused == 1 and len(list(W.persist["ai-overseer/projects"].list.values())) == 2 and TB.designated_count() == 0
 
 
 @test("the record not saved: told, and no project stands")

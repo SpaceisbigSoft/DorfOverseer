@@ -41,12 +41,13 @@ end
 -- (0.111) The way down to a landmark's lower level, dug as a plain floor on the level above: nothing puts it back once
 -- that level is off the list (B's Deep Tombs, 25 Dec: the raise of 0.109.0 wrote a 'd' over its '>', the hall was
 -- furnished, and the 145 tiles under it stood in nobody's reach, one of the fort's two building slots with them).
--- c: an up stair of p's drawing, {x, y}. The tile above when it is that floor, free and not marked yet, else nil.
+-- c: an up stair of p's drawing, {x, y}. The tile above when it is that floor and free; `waits`: marked already. Else nil.
 function way_down_lost(p, c)
     if p.kind ~= 'landmark' or c.key == 'j' then return nil end
     local z = p.z + 1
     local t = tile_info(c.x, c.y, z)
-    if not t or t.shape ~= 'FLOOR' or t.designated or t.marked or t.building or t.liquid or job_tiles()[c.x .. ',' .. c.y .. ',' .. z] then return nil end
+    if not t or t.shape ~= 'FLOOR' or t.marked or t.building or t.liquid then return nil end
+    local waits = t.designated or job_tiles()[c.x .. ',' .. c.y .. ',' .. z] ~= nil
     local mine = type(p.params) == 'table' and p.params or {}
     for _, q in ipairs(projects_read_only().list) do
         local pr = type(q.params) == 'table' and q.params or {}
@@ -54,7 +55,7 @@ function way_down_lost(p, c)
         if q.kind == 'landmark' and mine.landmark_id and pr.landmark_id == mine.landmark_id and q.z == z and q.phase ~= 'dig' and q.phase ~= 'cancelled' then
             local a = anchor_of(q)
             local key = stair_keys(q)[(c.x - a.x) .. ',' .. (c.y - a.y)]
-            if key == 'j' or key == 'i' then return {x = c.x, y = c.y, z = z, key = 'j'} end      -- (a floor takes no up/down stair)
+            if key == 'j' or key == 'i' then return {x = c.x, y = c.y, z = z, key = 'j', waits = waits} end      -- (a floor takes no up/down stair)
         end
     end
 end
@@ -230,8 +231,10 @@ function dig_progress(p, redig, dry_run)
             keep(x, y, z, done, key)
         end
     end
+    local way_waits = nil          -- (0.111) the way down over this level is marked and not cut yet
     for _, c in ipairs(own_stairs) do
         local okl, lost = pcall(way_down_lost, p, c)
+        if okl and lost and lost.waits then way_waits, lost = true, nil end
         local lk = okl and lost and lost.x .. ',' .. lost.y .. ',' .. lost.z
         local times = lk and type(p.redug) == 'table' and tonumber(p.redug[lk]) or 0
         if lk and times < REDIG_MAX then
@@ -331,6 +334,7 @@ function dig_progress(p, redig, dry_run)
     end
     if top_waits > 0 then shaft_open = false end      -- (0.105.47)
     if p.shaft then out.shaft_open = shaft_open end
+    out.way_waits = way_waits
     if redug > 0 then out.redesignated = redug end
     if due > 0 then out.redig_due = due end           -- (0.105.48) lost tiles redig_projects puts back
     if held_n > 0 then out.held = held_n end          -- (0.105.4 review)

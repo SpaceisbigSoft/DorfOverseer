@@ -121,6 +121,7 @@ def works(s: dict, cfg: dict) -> list:
             why = (str(chk)[:160] if chk else
                    # (0.111) B's Deep Tombs: 73 days at 0 of 145, one of two building slots, and no line said so
                    "its stair is lost and is marked again" if _int(dig.get("redig_due")) else
+                   "its way down is marked and nobody has cut it yet" if dig.get("way_waits") else
                    "no dwarf can get to where its digging starts" if cut_off(p, dig, waiting) else
                    f"{dig['held']} of its tiles are held back till the shaft under them is safe" if _int(dig.get("held")) and _int(dig.get("held")) >= left else
                    f"DF calls its digging off ({waiting[0]})" if waiting and all("damp" in w or "warm" in w for w in waiting) else
@@ -132,7 +133,7 @@ def works(s: dict, cfg: dict) -> list:
         name = {"well": "the well", "landmark": f"the landmark {_d(p.get('summary')).get('landmark') or ''}".rstrip()
                 + (f", level {_d(p.get('summary')).get('level')}" if _int(_d(p.get('summary')).get("level")) else ""),
                 "way_in": "the way in"}[kind]
-        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"))
+        add(f"{kind}:{p['id']}", f"{name} (project {p['id']})", str(p.get("phase")), left, why, dig.get("dug"), *(["way"] if dig.get("way_waits") else []))
     return out
 
 
@@ -168,7 +169,7 @@ def shut_out(s: dict, cfg: dict, rows: list, proposals: list) -> None:
     for r in rows:
         p = open_.get(int(r["id"].split(":")[1])) if r["id"].startswith("landmark:") and r["days"] >= cfg["works_finish_end_days"] else None
         dig = _d(_d(p).get("dig"))
-        if not p or p.get("phase") != "dig" or _int(dig.get("dug")) != 0 or _int(dig.get("redig_due")) or not cut_off(p, dig, []):
+        if not p or p.get("phase") != "dig" or _int(dig.get("dug")) != 0 or _int(dig.get("redig_due")) or dig.get("way_waits") or not cut_off(p, dig, []):
             continue
         name = _d(p.get("summary")).get("landmark")
         if any(q is not p and q.get("kind") == "landmark" and q.get("phase") == "dig" and _d(q.get("summary")).get("landmark") == name
