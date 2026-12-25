@@ -305,7 +305,7 @@ def moat_world(guard_why):
 def _():
     state = {"on": False}
     lua, env, W, Uu = moat_world(lambda x, y, z: "next to raw adamantine" if state["on"] else None)
-    step = lambda: env.step("moat", lua.table_from({}))
+    step = lambda: env.step("moat", lua.table_from({"trial": False}))
     assert step().stage == "planned"
     assert step().stage == "digging"
     wk = W.saved["ai-overseer/waterworks"].works.moat
@@ -542,7 +542,7 @@ def _():
 
 
 def _moat_to_filling(lua, env, W):
-    step = lambda: env.step("moat", lua.table_from({}))
+    step = lambda: env.step("moat", lua.table_from({"trial": False}))
     assert step().stage == "planned"
     assert step().stage == "digging"
     wk = W.saved["ai-overseer/waterworks"].works.moat

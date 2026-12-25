@@ -290,7 +290,7 @@ def _():
             r = SFK.play(name, how, log=lambda *_: None)
             assert r["outcome"] == how, (name, how, r["outcome"], r["reasons"])
     src = (ROOT / "brain/scenario_bench.py").read_text(encoding="utf-8")
-    assert "scenario_dangers, scenario_works))]" in src
+    assert "scenario_dangers, scenario_scenes, scenario_works))]" in src
 
 
 @test("names: the tiles, liquids and items the scene names are DFHack 53.17's; the bridge knows the file; both hooks are there")

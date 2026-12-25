@@ -57,7 +57,7 @@ class Pc:
     def night(self, cmd, env, told=None):
         """story: one entry a start: {"played": {danger: outcome}, "long": result | None, "broke": bool}"""
         self.cmds.append(cmd)
-        if "check" in cmd:
+        if "check" in cmd or "-Check" in cmd:
             return 0
         s, state = self.story.pop(0), Path(env["DFAI_NIGHT_STATE"])
         if "resume" in cmd:

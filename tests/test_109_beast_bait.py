@@ -526,6 +526,7 @@ def _():
             raise AssertionError("taken")
         except KeyError:
             pass
+    import planner  # noqa: F401  (0.111: with the features' settings, as the game's planner has them)
     for sc in SD.SCENARIOS.values():
         assert not set(sc.get("config", {})) - set(PLANNER_CONFIG)
 

@@ -389,7 +389,7 @@ def _():
 
 # --- the outside reader's finds that were real -------------------------------------------------------
 
-@test("a lone enemy inside: never the player's own squad; the most weapons in hand first; the player's crossbows keep their dress")
+@test("a lone enemy inside: the player's own squad only when there is no other; the most weapons in hand first; the player's crossbows keep their dress")
 def _():
     import planner_military_squads as SQ
     thief = {"id": 5, "name": "Goblin", "size": 6000, "inside": True}
@@ -401,7 +401,7 @@ def _():
         props = []
         SQ._lone_squad(scene(goblins(), squads=squads), Memory(), CFG, squads, [5], {5: thief}, props, [])
         return [p.action["squad_id"] for p in props]
-    assert sent([mine, bare]) == [203] and sent([mine]) == []
+    assert sent([mine, bare]) == [203] and sent([mine]) == [mine["id"]]
     assert sent([bare, squad(*SQUADS[5])]) == [214], "four weapons in hand of ten given, eight of eight"
 
 
