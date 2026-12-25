@@ -3,6 +3,7 @@
     python brain/tools/gen_df_fields.py                 # clone df-structures at the tag into a temp folder
     python brain/tools/gen_df_fields.py DFS_DIR         # or use a clone you have
     python brain/tools/gen_df_fields.py --live DUMP.json   # or a dump from the live game (below)
+    python brain/tools/gen_df_fields.py --probes [DFS_DIR] # (0.110) df_probe_fields_53_17.json: what tools/probes/*.lua read
 
 The strict fakes of the Lua tests (tests/strict_fakes.py) are built from it: a
 fake item, unit or building that reads a field its df type does not have
@@ -64,6 +65,13 @@ STOP = {"world", "world_data", "world_raws", "creature_raw", "caste_raw", "map_b
         "historical_entity", "entity_raw", "language_name", "material", "matgloss",
         "graphic", "interface", "gview", "enabler", "renderer", "plant_raw", "inorganic_raw",
         "itemdef", "texture_handlerst", "plotinfost.main"}
+
+# (0.110) --probes: the types tools/probes/*.lua read that the list above leaves out (tests/test_110_probes.py)
+PROBES_OUT = OUT.with_name("df_probe_fields_53_17.json")
+PROBE_ROOTS = ["itemimprovement", "itemimprovement_coveredst", "report", "job_item", "job_item_ref", "squad_position",
+               "squad_position_equipmentst", "squad_uniform_spec", "training_assignment", "reaction", "reaction_reagent",
+               "reaction_reagent_itemst", "reaction_product_itemst", "map_block", "job_list_link", "inorganic_raw",
+               "unit_inventory_item", "popup_message"]
 
 # What DFHack answers on every struct (LuaWrapper.cpp MakeMetatable) and bitfield.
 BUILTINS = ["_type", "_kind", "_field", "sizeof", "new", "delete", "assign", "_displace"]
@@ -154,7 +162,11 @@ def live(path: Path, out: dict) -> None:
 
 
 def main(argv: list[str]) -> int:
+    global ROOTS, FAMILIES, STOP, OUT
     live_dump = None
+    if argv[:1] == ["--probes"]:
+        ROOTS, FAMILIES, OUT, argv = PROBE_ROOTS, [], PROBES_OUT, argv[1:]
+        STOP = (STOP | {"item", "unit", "building", "job"}) - {"map_block", "inorganic_raw"}
     if len(argv) >= 2 and argv[0] == "--live":
         live_dump, argv = Path(argv[1]), argv[2:]
     if argv:
