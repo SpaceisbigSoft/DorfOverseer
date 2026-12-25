@@ -698,187 +698,8 @@ function standing(d, late)
     return n, ready, free
 end
 
-local function new_site(d, list, near)
-    local taken = {}
-    for _, v in pairs(d.vaults) do taken[W().side_key(v)] = true end
-    pcall(function() for key in pairs(T().load_state().digs) do taken[key] = true end end)
-    local home, best = {}, nil
-    for _, u in ipairs(list) do
-        local g = GAME.group(u.pos.x, u.pos.y, u.pos.z)
-        if g then home[g] = (home[g] or 0) + 1; if not best or home[g] > home[best] then best = g end end
-    end
-    if not best then return nil end
-    local spots = {}
-    if near then table.insert(spots, {x = near.pos.x, y = near.pos.y, z = near.pos.z}) end
-    local oka, anchors = pcall(GAME.anchors)
-    for _, a in ipairs(oka and anchors or {}) do table.insert(spots, a) end
-    -- (0.106.2) first where the alarm's shelter reaches, then anywhere
-    local okm, margin = pcall(GAME.margin)
-    local function by_gate(x, y, z)
-        local ok, yes = pcall(margin, x, y, z)
-        return ok and yes == true
-    end
-    for _, skip in ipairs(okm and type(margin) == 'function' and {by_gate, false} or {false}) do
-        local seen = {}
-        for key in pairs(taken) do seen[key] = true end
-        for _, pos in ipairs(spots) do
-            for _ = 1, 6 do
-                local s = W().side_site(pos, seen, skip or nil)
-                if not s then break end
-                seen[W().side_key(s)] = true
-                s.out = {x = 2 * s.door.x - s.x, y = 2 * s.door.y - s.y, z = s.z}
-                local up = GAME.shape(s.x, s.y, s.z + 1)
-                local okb, b = pcall(GAME.building, s.out)
-                if up and not OPEN_ABOVE[up] and okb and not b and GAME.group(s.out.x, s.out.y, s.z) == best
-                    and not (skip and skip(s.out.x, s.out.y, s.z)) then return s end
-            end
-        end
-    end
-    return nil
-end
+-- (0.113) The vaults' digging (build) and lock_watch are in ai-weres-vaults.lua.
 
-local function dig(v, t, now)                                   -- now: someone is cursed, before all other digging
-    local old = now and v.dug and not v.first
-    v.dug, v.first = t, now or nil
-    local text = now and 'd1' or 'd2'
-    local ok, n = pcall(GAME.dig, {{x = v.door.x, y = v.door.y, text = text}, {x = v.x, y = v.y, text = text}}, v.z)
-    if old then pcall(GAME.renew, v) end                        -- (marked before the curse: its job waits at 2)
-    if now then pcall(GAME.to_shelter) end                      -- (the alarm up: its miners may go there)
-    return ok and (tonumber(n) or 0) or 0
-end
-
-function build(d, list, want, near, t)
-    for key, v in pairs(d.vaults) do
-        local door, room = GAME.shape(v.door.x, v.door.y, v.z), GAME.shape(v.x, v.y, v.z)
-        if v.phase == 'dig' then
-            if door == 'FLOOR' and room == 'FLOOR' then
-                v.phase = 'wall'
-            elseif t - (v.tick or t) >= DIG_GIVE_UP then
-                v.phase, v.why = 'bad', 'not dug in 60 days'
-                say('gave_up', key .. ': not dug in 60 days, another place')
-            elseif t - (v.dug or 0) >= REDIG_TICKS or near and not d.no_first and not v.first then
-                dig(v, t, near ~= nil)
-            end
-        end
-        if v.phase == 'open' and not user_of(d, key) then
-            if door == 'FLOOR' and t - (v.opened or v.removing or t) >= REDIG_TICKS then
-                v.phase, v.removing, v.opened = 'wall', nil, nil
-            elseif door == 'WALL' then
-                wall_down(v, 'opened')
-            end
-        end
-        if v.phase == 'wall' then
-            if door == 'WALL' then
-                local ok, why = shut(v)
-                if ok then
-                    v.phase, v.why = 'ready', nil
-                    say('ready', key .. ' ready')
-                elseif ok == false then
-                    v.phase, v.why = 'bad', why       -- its rock was dug away since, or DF walks through
-                    say('lost', key .. ': ' .. tostring(why) .. ': another place')
-                else
-                    v.why = why
-                end
-            elseif door == 'FLOOR' and t - (v.walled or 0) >= REWALL_TICKS and not GAME.occupied(v.door) and not GAME.occupied(v) then
-                local okb, b = pcall(GAME.building, v.door)
-                if okb and not b then
-                    v.walled = t
-                    local okw, done = pcall(GAME.order_wall, {x = v.door.x, y = v.door.y, z = v.z})
-                    if not (okw and done) then say('wall_wait', key .. ': its wall could not be ordered yet') end
-                end
-            end
-        elseif v.phase == 'ready' and not user_of(d, key) then
-            local ok, why = shut(v)
-            if ok == false then v.phase, v.why = 'wall', why end
-        end
-    end
-    -- (0.109) someone cursed: all that are wanted begun in one look, other digging behind them
-    local first = near and not d.no_first
-    watch().no_site = nil
-    for _ = 1, first and VAULT_MAX or 1 do
-        if standing(d, near and t) >= math.min(want, VAULT_MAX) or standing(d) >= 3 * VAULT_MAX then break end
-        local s = new_site(d, list, near)
-        if not s then watch().no_site = true break end
-        local v = {x = s.x, y = s.y, z = s.z, door = s.door, out = s.out, tick = t, phase = 'dig'}
-        d.vaults[key_of(v)] = v
-        save_state(d)                    -- (the next site and the shelter read the save's record)
-        say('dig', key_of(v) .. ': ' .. dig(v, t, near ~= nil) .. ' tiles marked')
-    end
-    local _, ready = standing(d)
-    _, watch().jobs = pcall(GAME.hurry, d.vaults, first and want - ready or 0, t, DIG_LATE)
-    -- (one late, DIG_LATE, holds nobody up: others are begun for it)
-    local n = 0
-    for _, v in pairs(d.vaults) do if v.phase == 'dig' and t - (v.tick or t) < DIG_LATE then n = n + 1 end end
-    watch().digging = first and n or 0
-    local ok, ids = pcall(GAME.others_wait, watch().digging)
-    if not ok then say('dig_yield_failed', tostring(ids):sub(1, 120))
-    elseif #ids > 0 then say('dig_yields', 'levels ' .. table.concat(ids, ', ') .. ' dug after the vaults now') end
-end
-
--- the tiles of the vaults still being made, for the alarm's shelter (ai-werecells add_to_shelter)
-function open_tiles()
-    local out = {}
-    for _, v in pairs(load_state().vaults) do
-        if v.phase == 'dig' or v.phase == 'wall' then
-            table.insert(out, {{x = v.out.x, y = v.out.y, z = v.z}, {x = v.door.x, y = v.door.y, z = v.z}, {x = v.x, y = v.y, z = v.z}})
-        end
-    end
-    return out
-end
-
--- --- the locks of the door cells ----------------------------------------------------------
--- F, 5 Dec: a jail door read unlocked at every look with no door write of ours
--- since it was locked: DF or another script opens it, which is not known. Each
--- lock is read every beat; one gone is logged, with the AI's door writes since the last
--- beat (0: not ours), and locked again.
-function lock_watch(t)
-    local S = watch()
-    local td = T().load_state()
-    local ok, rep = pcall(function() return U().repath_summary() end)
-    rep = ok and type(rep) == 'table' and rep or {}
-    local writes = tonumber(rep.writes)
-    local seen, relocked = {}, 0
-    for uid, c in pairs(td.cells) do
-        if type(c) == 'table' and c.locked and c.kind ~= 'were' and c.kind ~= 'vault' then
-            local u = GAME.find(tonumber(uid))
-            for _, id in ipairs(type(c.doors) == 'table' and c.doors or {}) do
-                local b = df.building.find(tonumber(id) or id)
-                local okf, f = pcall(function() return b.door_flags.forbidden end)
-                local state = (not b and 'gone') or (okf and (f and 'locked' or 'unlocked')) or 'unread'
-                local k = tostring(id)
-                local was = S.locks[k]
-                seen[k] = {state = state, tick = t}
-                if state ~= 'locked' and state ~= 'unread' and (not was or was.state == 'locked') then
-                    S.counts.lock_lost = S.counts.lock_lost + 1
-                    local n = writes and S.writes and writes - S.writes or nil
-                    local who = n == nil and 'not known (first look)' or n > 0 and ('the AI wrote ' .. n .. ' door flag(s), the last for ' .. tostring(rep.why))
-                        or 'not the AI (no door write of ours)'
-                    local fl = {}
-                    pcall(function()
-                        for _, nme in ipairs({'closed', 'taken_by_invaders', 'used_by_intruder', 'operated_by_mechanisms'}) do
-                            if b.door_flags[nme] then table.insert(fl, nme) end
-                        end
-                    end)
-                    local inside
-                    pcall(function() inside = T().cell_has(c, u) end)
-                    say('lock_lost', ('door %s of %s (%s): %s; by %s; flags: %s; the dwarf is %s'):format(k, u and unit_name(u) or uid,
-                        tostring(c.kind), state, who, #fl > 0 and table.concat(fl, '+') or 'none',
-                        inside == nil and 'unread' or inside and 'inside' or 'outside'))
-                end
-                if state == 'unlocked' and u and not is(dfhack.units.isDead, u) and danger((phase_now())) then
-                    local okh, inside = pcall(function() return T().cell_has(c, u) end)
-                    if okh and inside == true and select(2, U().lock_door(b, true, 'cell')) then
-                        relocked = relocked + 1
-                        seen[k].state = 'locked'
-                    end
-                end
-            end
-        end
-    end
-    S.counts.relocked = S.counts.relocked + relocked
-    S.locks = seen
-    pcall(function() reqscript('ai-killers').doors_look(t) end)          -- (0.112) the killers' cells too
-end
 
 -- --- who a werebeast hit ----------------------------------------------------------------------
 -- The beasts loose now: {id, name, own, outside, x, y, z}
@@ -1128,6 +949,25 @@ end
 function on_unload()
     rawset(_G, WATCH_KEY, fresh())     -- DFHack drops the tick timers itself; the old token is gone too
 end
+
+-- (0.113) this file's locals ai-weres-vaults uses, handed on: all functions, tables and fixed values, set once
+WERES_PART_LOCALS = {W = W, T = T, U = U, is = is, say = say, unit_name = unit_name, user_of = user_of}
+-- (0.113) run here in this file's own environment (not named ai-feat-...: it is no feature)
+do
+    local name = 'ai-weres-vaults'
+    local src = type(PART_SOURCES) == 'table' and PART_SOURCES[name] or nil     -- (a test's: tests/lua_modules_util.py hub_src)
+    if src then
+        assert(load(src, name, 't', _ENV))()
+    else
+        local dir = debug.getinfo(1, 'S').source:match('^@(.*[/\\])')
+        local f = dir and io.open(dir .. name .. '.lua', 'r')
+        if f then f:close() end
+        local path = f and dir .. name .. '.lua' or dfhack.findScript and dfhack.findScript(name)
+        if not path then error('ai-feat-weres: ' .. name .. '.lua is missing (it goes beside ai-feat-weres.lua)') end
+        assert(loadfile(path, 't', _ENV))()
+    end
+end
+if PART_VERSIONS['ai-weres-vaults'] ~= PART_VERSION then PART_VERSION = tostring(PART_VERSIONS['ai-weres-vaults']) end     -- (one left behind shows in stale_parts)
 
 -- --- actions -----------------------------------------------------------------------------------
 -- weres_watch{on}: nobody new put in while off (those inside come out as their time comes)
