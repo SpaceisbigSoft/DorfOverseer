@@ -27,9 +27,10 @@ def _power(q: dict) -> float:
     return _party_num(_d(q.get("power")).get("power")) or 0.0
 
 
-def fit(q: dict, cfg: dict) -> bool:
+def fit(q: dict, cfg: dict, lost: int = 0) -> bool:
+    """`lost`: those on its roll who are gone from the map (_away_squads' `gone`)."""
     skill = _party_num(_d(q.get("power")).get("skill"))
-    return ((_int(q.get("members")) or 0) >= int(cfg.get("min_squad_to_fight", 3))
+    return ((_int(q.get("members")) or 0) - lost >= max(int(cfg.get("min_squad_to_fight", 3)), int(cfg.get("mission_min_soldiers", 2)))
             and (skill is None or skill >= float(cfg.get("missions_party_skill", 3.0))))
 
 
@@ -37,7 +38,9 @@ def party(s: dict, cfg: dict, target: dict, squads: list) -> list:
     """Those of `squads` (strongest first) that go for this target; [] when none is fit."""
     if not on("missions_party_on", cfg):
         return squads
-    able = [q for q in squads if fit(q, cfg)]
+    from planner_missions_base import _away_squads
+    away = _away_squads(s)
+    able = [q for q in squads if fit(q, cfg, _int(_d(away.get(q.get("id"))).get("gone")) or 0)]
     goal = target.get("goal")
     if goal in ERRANDS:
         return able[-1:]

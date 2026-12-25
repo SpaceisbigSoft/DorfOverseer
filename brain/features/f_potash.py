@@ -3,6 +3,16 @@
 from __future__ import annotations
 
 import planner_potash as _p
+from digest import _d
+from planner_core import Proposal
+
+
+def _off(s, ctx, proposals, notes):
+    """Switched off with a field asked for: its flag comes off, or DF's planters would feed it every season."""
+    w = _d(s.get("potash_watch"))
+    if w.get("plot") is not None and not w.get("error"):
+        proposals.append(Proposal("potash_done", {"type": "potash_done"}, "potash is off: the field asks for no more", 7))
+
 
 FEATURE = {
     "name": "potash",
@@ -13,4 +23,5 @@ FEATURE = {
     "words": {"potash_feed": "potash on a field", "potash_done": "the field is fed"},
     "themes": {k: "tend the farms" for k in ("potash_make", "potash_feed", "potash_done")},
     "record": _p.record,
+    "off": _off,
 }

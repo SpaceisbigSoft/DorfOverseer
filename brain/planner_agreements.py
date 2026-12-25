@@ -118,4 +118,4 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
 
 def fields() -> dict:
     """(planner_mood_kit.liaison_action) what is added to the main loop's answer; {} before the first cycle or when off."""
-    return {k: list(v) for k, v in _d(_ASK["fields"]).items() if v}
+    return {k: list(v) for k, v in _d(_ASK["fields"]).items() if v or k == "wishes"}     # (no wishes: none, not the bridge's ten)

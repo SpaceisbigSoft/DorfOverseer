@@ -32,8 +32,8 @@ local function wax_reaction()
             if ok and tostring(v):find('WAX', 1, true) then wax = true end
         end
         for _, p in ipairs(r.products) do
-            local ok, t = pcall(function() return df.item_type[p.item_type] end)
-            if ok and t == 'CRAFTS' then crafts = true end
+            local ok, yes = pcall(function() return p.flags.CRAFTS end)     -- (the raws' CRAFTS is a flag here, no item type)
+            if ok and yes == true then crafts = true end
         end
         if (wax or tostring(r.code):find('WAX', 1, true)) and crafts then return r.code end
     end

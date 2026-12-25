@@ -440,7 +440,7 @@ function gate_dogs_report()
     local pen = gate_pen()
     local posted, ok, plain = 0, pcall(plain_dogs)
     for _, id in ipairs(pen and pen.assigned_units or {}) do      -- (0.111: the living; a dead dog's place is free again)
-        local okd, dead = pcall(function() return not dfhack.units.isAlive(df.unit.find(id)) end)
+        local okd, dead = pcall(function() local u = df.unit.find(id); return not u or not dfhack.units.isAlive(u) end)
         if not (okd and dead) then posted = posted + 1 end
     end
     return {free = #war_dogs_free(), pen = pen and pen.id or nil, posted = posted, plain = ok and #plain or nil}
