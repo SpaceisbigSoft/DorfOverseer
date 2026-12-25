@@ -25,6 +25,7 @@ from planner_thirst import thirst_journal
 from planner_recovery import recovery_journal
 from planner_shopslots import shop_level_action
 from planner_slot_order import free as free_step, on as slots_on, send_together
+import cycle_calls   # (0.111) the steps in few calls
 from planner_never import never_step   # (F2d) the player's "never" rules, read last before dispatch
 from planner_floors import floor_action, floor_outcome, not_on_floor_words
 from planner_floors import journal_hint as floor_journal_hint
@@ -523,7 +524,7 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
         import save_first            # (0.109.2)
         together = None              # (0.107.3) the settings' answers: one call for them all, at the first one's turn
         try:
-            for p in allowed:
+            for i, p in enumerate(allowed):
                 floor_forget_sent()           # (r3 V4) no hint left over from an earlier send that never reached its line
                 r = None
                 if no_answer and acting and id(p) not in (together or {}):
@@ -577,7 +578,10 @@ def one_cycle(bridge: Bridge, autopilot: bool, backend=None, controls: dict | No
                         # was: r = bridge.act(shop_level_action(p.action, state))   (two tests look for that text)
                         # (0.105.54) a workshops level: a standing level first, a new one planned for several
                         # (layout B) every level with its floor hint; p.action itself stays the proposal's
-                        if together is None and slots_on(cfg) and free_step(p):
+                        if cycle_calls.on(cfg):
+                            if id(p) not in (together or {}):
+                                together = cycle_calls.send(bridge, cycle_calls.run(allowed, i, mode == "copilot"))
+                        elif together is None and slots_on(cfg) and free_step(p):
                             together = send_together(bridge, [q for q in allowed
                                                               if not (mode == "copilot" and is_big(q.action))])
                         r = (together or {}).get(id(p))

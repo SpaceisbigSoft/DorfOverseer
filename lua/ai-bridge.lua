@@ -207,6 +207,7 @@ function version_info()
         actions = sorted_keys(ACTIONS),
         -- the commands this bridge knows
         commands = BRIDGE_COMMANDS and sorted_keys(BRIDGE_COMMANDS) or nil,
+        state_events = true,     -- (0.111) state --events
         numbers = tonumber((select(2, pcall(function() return reqscript('ai-action-book').KEPT end)))),
         recipes = sorted_keys(ORDER_RECIPES),
         tools = sorted_keys(TOOL_ALLOWLIST),
@@ -758,8 +759,10 @@ local function cmd_state(args)
     table.sort(slow, function(a, b) return a[2] > b[2] end)
     local top = {}
     for i = 1, math.min(6, #slow) do top[i] = slow[i][1] .. ' ' .. slow[i][2] end
+    local ev = flags['--events'] and cmd_events() or {}      -- (0.111) one call for both
     return {
         ok = true,
+        events_file = ev.file, events_count = ev.count,
         file = STATE_FILE,
         build_ms = math.floor((os.clock() - start) * 1000 + 0.5),
         write_ms = math.floor((os.clock() - built) * 1000 + 0.5),
@@ -912,6 +915,12 @@ BATCH_NEVER.open_meeting = true   -- (0.105.47) drives a screen
 BATCH_NEVER.close_world = true    -- (0.105.48, K9) drives a screen over later frames
 BATCH_NEVER.send_envoy = true     -- (0.106 missions) as send_mission
 
+-- (0.111) a water survey's slice of half a second at most may go with the others
+function short_survey(a)
+    local s = type(a.seconds) == 'number' and a.seconds or 0
+    return a.type == 'survey_water' and s > 0 and s <= 0.5
+end
+
 function cmd_batch(args)
     if not in_fort() then return NOT_IN_FORT end
     local text = table.concat(args, ' ')
@@ -932,7 +941,7 @@ function cmd_batch(args)
         local action = list[i]
         local t = clock()
         local result
-        if type(action) == 'table' and BATCH_NEVER[action.type] then
+        if type(action) == 'table' and BATCH_NEVER[action.type] and not short_survey(action) then
             result = reject(('%s is not run in a batch (send it alone with act)'):format(tostring(action.type)))
             result.action = action.type
         else
@@ -970,7 +979,7 @@ end
 
 -- ai-bridge events: hand over queued events (written to a file, since unit
 -- names can contain characters the console can't carry) and clear the queue.
-local function cmd_events()
+function cmd_events()
     if not in_fort() then return NOT_IN_FORT end
     ensure_watching()
     -- announcements (moods, tantrums, ghosts, crimes...) become events too
