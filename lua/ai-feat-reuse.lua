@@ -13,9 +13,13 @@ PART_VERSION = '0.110.0'
 --   never          beside water (two tiles round, one level up and down) or in an aquifer, on a level with a coffin, a
 --                  well, werebeast cells, a landmark, a tomb or memorial level, behind a locked door, out of the
 --                  dwarves' reach, under the sky, on the ground of a big work, the defence's, the visitors' tavern's
---   take(...)      asked by start_project for a storage or a workshops level once no standing workshops level has a free
+--                  (0.112) a bedrooms level too: beds, doors and zones in the rooms of levels given up
+--   take(...)      asked by start_project for a storage, workshops or bedrooms level once no standing workshops level has a free
 --                  room: a project whose digging is done already, so it is furnished, followed and closed like any other
---   section reuse  {mode, rooms = {{x, y, e, w, h, from, days}}, ready, tiles, used, last}
+--   old plans      (0.112) the outline of a level given up is kept for good, dug or not (31 of 38 on 24 Dec had not one tile
+--                  dug): the quarries, the renewal and the deep depot stay out of solid rock. One that is all rock at the
+--                  survey, with nothing marked in it, is struck off the record
+--   section reuse  {mode, cleaned, rooms = {{x, y, e, w, h, from, days}}, ready, tiles, used, last}
 --   action reuse_mode {on}   the config's reuse_on; off: nothing is surveyed and nothing taken
 
 KEY = 'ai-overseer/reuse'
@@ -24,6 +28,7 @@ SURVEY_DAYS, EMPTY_DAYS, USED_DAYS = 7, 28, 336
 AREAS_A_LOOK = 4
 SIDE_MIN, SIDE_MAX, WAYS_MAX = 3, 11, 2
 ROOMS_MAX, QUARRIES_MAX = 40, 12
+BED_SIDE, BED_ROOMS_MIN, BED_SHARE = 5, 3, 0.4      -- (0.112) a bedroom's longest side; so many of them, and of those asked for
 SPREAD = 40                       -- the rooms of one level at most so far apart, nobody else's ground in the box round them
 GRAVE_CLEAR = 8
 SHARE = 0.6                       -- of the tiles a new store would have: fewer, and it is dug
@@ -76,7 +81,7 @@ local function meet(a, b) return a.z == b.z and a.x1 <= b.x2 and a.x2 >= b.x1 an
 local function box(r, pad) return {x1 = r.x - pad, y1 = r.y - pad, x2 = r.x + r.w - 1 + pad, y2 = r.y + r.h - 1 + pad, z = r.z} end
 
 -- 'wall', 'free' (bare floor), 'way' (a door), 'used' or 'bad'
-local function class(x, y, z)
+function class(x, y, z)
     local t = GAME.tile(x, y, z)
     if not t or t.hidden or t.liquid or t.outside then return 'bad' end
     if t.shape == 'WALL' or t.shape == 'FORTIFICATION' then return t.designated and 'bad' or 'wall' end
@@ -228,7 +233,12 @@ local function jobs_of_survey(r)
         if open_to_use(p) then add(p.area, p.kind)
         elseif type(p.area) == 'table' then table.insert(keep, p.area) end
     end
-    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do if not a.well and (a.kind == nil or KINDS[a.kind]) then add(a, 'old level') end end
+    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do 
+        if type(a) == 'table' and not a.well then
+            if a.kind == nil or KINDS[a.kind] then add(a, 'old level') end
+            if int(a.x1) and int(a.y1) and int(a.x2) and int(a.y2) and int(a.z) then table.insert(out, {plan = a}) end
+        end
+    end
     -- the quarries' tiles are kept with the newest three only: taken down here while they are known
     local at = {}
     for _, q in ipairs(r.quarries) do at[rkey(q)] = true end
@@ -250,13 +260,38 @@ local function jobs_of_survey(r)
     return out, keep
 end
 
+-- (0.112) nothing of it was ever dug, and nothing is marked
+local function never_dug(a)
+    for y = a.y1, a.y2 do
+        for x = a.x1, a.x2 do
+            local t = GAME.tile(x, y, a.z)
+            if not t or t.shape ~= 'WALL' or t.designated or t.marked then return false end
+        end
+    end
+    return true
+end
+local function strike(plans, r)
+    if #plans == 0 then return end
+    local gone, data = {}, B().load_projects()
+    local function k(a) return table.concat({a.x1, a.y1, a.x2, a.y2, a.z}, ',') end
+    for _, a in ipairs(plans) do gone[k(a)] = true end
+    local left, n = {}, 0
+    for _, a in ipairs(type(data.old_areas) == 'table' and data.old_areas or {}) do
+        if type(a) == 'table' and not a.well and gone[k(a)] then n = n + 1 else table.insert(left, a) end
+    end
+    if n == 0 then return end
+    data.dropped_done = int(data.dropped_done) or #data.old_areas      -- (it was read from their number)
+    data.old_areas = left
+    if B().save_projects(data) then r.cleaned = (int(r.cleaned) or 0) + n end
+end
+
 local function survey(now)
     local r = record()
     if not SCAN then
         if r.at and now >= r.at and now - r.at < SURVEY_DAYS * DAY then return end
         local queue, keep = jobs_of_survey(r)
         for _, b in ipairs(GAME.kept()) do table.insert(keep, b) end
-        SCAN = {queue = queue, keep = keep, i = 0, found = {}}
+        SCAN = {queue = queue, keep = keep, i = 0, found = {}, plans = {}}
         U.site_put(KEY, r)
         return
     end
@@ -264,7 +299,8 @@ local function survey(now)
         SCAN.i = SCAN.i + 1
         local q = SCAN.queue[SCAN.i]
         if not q then break end
-        for _, room in ipairs(q.area and rooms_in(q.area) or {best_of(q.tiles, q.z)}) do
+        if q.plan and never_dug(q.plan) then table.insert(SCAN.plans, q.plan) end
+        for _, room in ipairs(q.plan and {} or q.area and rooms_in(q.area) or {best_of(q.tiles, q.z)}) do
             local twice = false
             for _, o in ipairs(SCAN.found) do if meet(box(o, 0), box(room, 0)) then twice = true end end
             room.from = q.from
@@ -285,7 +321,9 @@ local function survey(now)
             table.insert(new, room)
         end
     end
+    local plans = SCAN.plans
     SCAN, r.rooms, r.at = nil, new, now
+    strike(plans, r)
     U.site_put(KEY, r)
 end
 
@@ -327,9 +365,45 @@ local function pick(rooms, n, ok, enough, kept)
     return best, most
 end
 
+-- (0.112) the one tile into a room, when a door can stand there: bare floor between two walls. nil: none, or a room open
+-- on two sides (no bedroom)
+function way_of(o)
+    local at
+    local function see(x, y, dx, dy)
+        local c = class(x, y, o.z)
+        if c == 'wall' then return true end
+        if at or c ~= 'free' and c ~= 'way' then return false end
+        if class(x - dy, y - dx, o.z) ~= 'wall' or class(x + dy, y + dx, o.z) ~= 'wall' then return false end
+        at = {x = x, y = y, door = c == 'way'}
+        return true
+    end
+    for x = o.x, o.x + o.w - 1 do if not (see(x, o.y - 1, 0, 1) and see(x, o.y + o.h, 0, 1)) then return nil end end
+    for y = o.y, o.y + o.h - 1 do if not (see(o.x - 1, y, 1, 0) and see(o.x + o.w, y, 1, 0)) then return nil end end
+    return at
+end
+
+-- bed, cabinet and box along the wall farthest from the way in, never on the tile before it; its door
+function bedroom_of(o)
+    local w, out = way_of(o), {}
+    local spots = {}
+    for x = o.x, o.x + o.w - 1 do
+        for y = o.y, o.y + o.h - 1 do
+            local side = (x == o.x or x == o.x + o.w - 1) and (y == o.y or y == o.y + o.h - 1)
+            if side then table.insert(spots, {x = x, y = y, d = math.abs(x - w.x) + math.abs(y - w.y)}) end
+        end
+    end
+    table.sort(spots, function(m, n) return m.d > n.d or m.d == n.d and (m.x < n.x or m.x == n.x and m.y < n.y) end)
+    for i, k in ipairs({{'b', 'Bed'}, {'f', 'Cabinet'}, {'h', 'Box'}}) do
+        local s = spots[i]
+        if s and (i == 1 or s.d > 1) then table.insert(out, {x = s.x, y = s.y, text = k[1], name = k[2]}) end
+    end
+    if not w.door then table.insert(out, {x = w.x, y = w.y, text = 'd', name = 'Door'}) end
+    return out
+end
+
 function take(params, data, now_date, dry_run)
     local kind, urgent = params.kind, params.urgent == true
-    if kind ~= 'storage' and kind ~= 'workshops' then return nil end
+    if kind ~= 'storage' and kind ~= 'workshops' and kind ~= 'bedrooms' or params.dormitory then return nil end
     if params.ruler or params.landmark or params.join == false or params.join == 'band' then return nil end
     local r = record()
     if r.on ~= true then return nil end
@@ -357,6 +431,10 @@ function take(params, data, now_date, dry_run)
         local need = #want * (int(params.room_size) or 5) ^ 2 * SHARE
         if #want == 0 then return nil end
         got, tiles = pick(ready, #want, good, function(_, t) return t >= need end, kept)
+    elseif kind == 'bedrooms' then
+        local n = math.max(1, math.min(32, int(params.rooms) or 1))
+        got, tiles = pick(ready, n, function(o) return o.w <= BED_SIDE and o.h <= BED_SIDE and good(o) and way_of(o) ~= nil end,
+                          function(g) return #g >= math.min(n, math.max(BED_ROOMS_MIN, math.ceil(n * BED_SHARE))) end, kept)
     else
         local shops = layouts.LEVEL_SHOPS or layouts.WORKSHOPS
         local side = 3
@@ -372,7 +450,7 @@ function take(params, data, now_date, dry_run)
     local a, z = {x = got[1].x, y = got[1].y}, got[1].z
     local out = {ok = true, dry_run = dry_run or nil, kind = kind, reused = #got, z = z, elevation = z + b.elevation_offset(), anchor = a,
                  corridor = 0, new_corridor = 0, extends_stairs = false, tiles = 0, designated = 0, free_tiles = tiles, from = got[1].from,
-                 summary = {how = 'empty rooms', rooms = #got, piles = kind == 'storage' and want or nil, workshops = kind == 'workshops' and want or nil}}
+                 summary = {how = 'empty rooms', rooms = #got, beds = kind == 'bedrooms' and #got or nil, piles = kind == 'storage' and want or nil, workshops = kind == 'workshops' and want or nil}}
     if dry_run then return out end
     local cells, furniture, area = {dig = {}, build = {}, place = {}, zone = {}, smooth = {}, engrave = {}}, {}, nil
     for i, o in ipairs(got) do
@@ -382,6 +460,12 @@ function take(params, data, now_date, dry_run)
             local keys = {}                    -- (fewer rooms than kinds: some hold two)
             for j = i, #want, #got do table.insert(keys, layouts.STOCKPILES[want[j]]) end
             table.insert(cells.place, {x = dx, y = dy, text = ('%s(%dx%d)'):format(table.concat(keys), o.w, o.h)})
+        elseif kind == 'bedrooms' then
+            for _, c in ipairs(bedroom_of(o)) do
+                table.insert(cells.build, {x = c.x - a.x, y = c.y - a.y, text = c.text})
+                furniture[c.name] = (furniture[c.name] or 0) + 1
+            end
+            table.insert(cells.zone, {x = dx, y = dy, text = ('b(%dx%d)'):format(o.w, o.h)})
         else
             table.insert(cells.build, {x = dx + o.w // 2, y = dy + o.h // 2, text = (layouts.LEVEL_SHOPS or layouts.WORKSHOPS)[want[i]]})
             furniture[want[i]] = (furniture[want[i]] or 0) + 1
@@ -391,7 +475,7 @@ function take(params, data, now_date, dry_run)
     out.project_id = data.next_id
     data.next_id = data.next_id + 1
     table.insert(data.list, {id = out.project_id, kind = kind, phase = 'dig', urgent = urgent or nil, reused = #got,
-        params = {piles = params.piles, shops = params.shops, room_size = params.room_size, name = params.name, style = {}},
+        params = {piles = params.piles, shops = params.shops, rooms = kind == 'bedrooms' and #got or nil, room_size = params.room_size, name = params.name, style = {}},
         stair = {x = a.x, y = a.y}, anchor = a, z = z, area = area, corridor = 0, new_corridor = 0, stairs = {}, links = {},
         summary = out.summary, furniture = furniture, cells = cells, started = now_date, designated = 0, plan = params.plan})
     -- (nothing thrown from here on: start_project would dig a second level with the same data)
@@ -411,7 +495,7 @@ function section()
     if r.on ~= true then return {mode = false} end
     local now, off = GAME.tick(), 0
     pcall(function() off = B().elevation_offset() end)
-    local out = {mode = true, rooms = {}, ready = 0, tiles = 0, used = int(r.n) or 0, last = r.last, error = LAST_ERROR}
+    local out = {mode = true, rooms = {}, ready = 0, tiles = 0, used = int(r.n) or 0, cleaned = int(r.cleaned), last = r.last, error = LAST_ERROR}
     for _, o in ipairs(r.rooms) do
         local days = (now - o.since) // DAY
         if days >= EMPTY_DAYS then out.ready, out.tiles = out.ready + 1, out.tiles + o.w * o.h end

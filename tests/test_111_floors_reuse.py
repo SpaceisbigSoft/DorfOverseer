@@ -125,7 +125,7 @@ def _():
     look()
     look(28)
     assert R.take(TB.params(kind="storage", piles=["wood", "food", "cloth", "stone"], room_size=7), B.load_projects(), None, True) is None
-    assert R.take(TB.params(kind="bedrooms", rooms=2), B.load_projects(), None, True) is None
+    assert R.take(TB.params(kind="bedrooms", rooms=8), B.load_projects(), None, True) is None      # (0.112: two rooms for eight)
     for kw in ({"ruler": True}, {"join": False}, {"join": "band"}, {"max_elev": -60}):
         assert R.take(TB.params(kind="storage", piles=["wood"], **kw), B.load_projects(), None, True) is None, kw
     assert R.take(TB.params(kind="workshops", shops=["Masons", "Still", "Loom"]), B.load_projects(), None, True) is None
