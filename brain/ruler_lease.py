@@ -681,10 +681,13 @@ def _deadline(entry, value, now):
 
 
 def step(book, values, flags, now, cfg) -> list:
+    """`flags`: the stop signs, and "unfinished", the ids of the leases whose own hall is counted before it is
+    furnished (0.109.4): one at its target waits for the end of its work, and is worth "part" until then."""
     if not _prepare(book, now):
         return []
     values = _mapping(values)
     ledger = book["ledger"]
+    unfinished = _sequence(_mapping(flags).get("unfinished"))
     max_held = _cfg(cfg, "ruler_suspend_max_days", 120) * DAY
     for entry in book["leases"][:]:
         value = _number(values.get(entry["measure"]))
@@ -695,9 +698,12 @@ def step(book, values, flags, now, cfg) -> list:
         # suspended too long is danger's doing, whatever else is short that day; the owner's word stands
         if (decision is None or decision[0] == "stopped") and entry["held_ticks"] + elapsed > max_held:
             decision = "danger", "suspended too long"
-        at_target = _at_target(entry, value)
+        counted = _at_target(entry, value)
+        at_target = counted and entry["id"] not in unfinished
         if decision is not None and decision[0] in ("danger", "stopped") and at_target:
             decision = "met", "target held"          # what stands is no failure, whatever stops the work now
+        elif decision is not None and decision[0] == "stopped" and counted:
+            decision = "part", decision[1]           # dug and counted, not yet furnished
         if decision is not None:
             _close(book, entry, *decision, now)
             continue

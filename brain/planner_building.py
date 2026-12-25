@@ -624,7 +624,8 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
         return
     kinds_open = {p.get("kind") for p in open_}
     lb = _d(s.get("labor"))
-    if "dig" in lb and lb.get("dig", 0) > max(1, lb.get("miners") or 0) * cfg["dig_backlog_per_miner"]:
+    from ruler_place import waiting_tiles      # (0.109.4) the ruler's tiles are dug last: they stop no level of the fort's
+    if "dig" in lb and lb.get("dig", 0) - waiting_tiles(s, cfg) > max(1, lb.get("miners") or 0) * cfg["dig_backlog_per_miner"]:
         notes.append(f"no new level yet: {lb['dig']} tile(s) wait to be dug by {lb.get('miners') or 0} miner(s)")
         return
     b = s["buildings"]
