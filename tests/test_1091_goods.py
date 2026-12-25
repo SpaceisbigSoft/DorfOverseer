@@ -162,7 +162,7 @@ def _():
     def split(**kw):
         cfg = kw.pop("cfg", {})
         p = []
-        PB.reserve_split(army(300, **kw)[0], {**CFG, **cfg}, p)
+        PB.reserve_split(army(300, **kw)[0], {**CFG, "arrivals_birds_on": False, **cfg}, p)
         return [x.action["reserve"] for x in p]
     assert split() == [250] and split(reserve=0) == [250]
     assert split(reserve=250) == [] and split(reserve=225) == [] and split(raises=None) == []

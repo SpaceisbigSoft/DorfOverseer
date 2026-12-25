@@ -19,7 +19,13 @@ struck at. (Whether a soldier strikes at a bird still in the air is not known.)
   * ranged_squads: a second crossbow squad once one has killed or bird_flock of them came, given
     back second_crossbow_ticks (a year) after the last such day.
 
-Off (wild_flier_melee_on / second_crossbow_squad_on False): as before."""
+Off (wild_flier_melee_on / second_crossbow_squad_on False): as before.
+
+(0.110, package 1.11, switch arrivals_birds_on in features/f_arrivals) Hunts of single birds: 73 parties sent in
+the night of 24 Dec, most home without a kill after three days. Now a bird in the air is chased by nobody
+(planner_hunt sends no party at one): a squad stands where the dwarves work farthest out (the bridge's
+arrivals `work`), loaded crossbows before veterans, and goes with them as the work moves (escort); a kill order
+only at a bird that strikes or has come down, and only to a squad with bolts in hand."""
 
 from __future__ import annotations
 
@@ -39,6 +45,8 @@ CONFIG = {
     "second_crossbow_ticks": 403200,    # a year after the last killer bird or flock
     "second_crossbow_from_squads": 4,   # squads with soldiers, before two of them shoot
     "bird_flock": 3,
+    "wild_flier_escort_from": 2,        # dwarves at one place outside before a squad stands by them
+    "wild_flier_escort_tiles": 20,      # a post answers for the work this near it
 }
 RULE = "wild_hunt"
 
@@ -50,6 +58,12 @@ def conf(cfg, k):
 
 def on(cfg) -> bool:
     return bool(conf(cfg, "wild_flier_melee_on"))
+
+
+def answered(cfg) -> bool:
+    """(0.110) Package 1.11's one switch."""
+    v = cfg.get("arrivals_birds_on") if isinstance(cfg, dict) else None
+    return True if v is None else bool(v)
 
 
 def _threats(s: dict) -> dict:
@@ -249,6 +263,10 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
                                   f"{names} ({what}) near the dwarves at work outside: send "
                                   f"{q.get('name') or 'the squad'} to kill it{why}", pri))
     q = strongest(free, rows, cfg, shooters)
+    if answered(cfg) and not down:                       # (0.110) in the air: nobody runs after it
+        if not escort(s, memory, cfg, proposals, notes, free):
+            notes.append(f"{names} ({what}): in the air, and not hunted; squads stand by the dwarves at work outside")
+        return
     if q is not None:
         return kill(q, "")
     lim = float(conf(cfg, "wild_flier_post_tiles"))
@@ -287,10 +305,77 @@ def send(s: dict, memory, cfg: dict, proposals: list, notes: list, rows: list, f
         if v is not None:
             return kill(v, " (no crossbow squad strong enough is free)")
         weak = [q for q in free if is_ranged(q) and not (_int(q.get("parched")) or 0)]
+        if weak and answered(cfg):
+            notes.append(f"{names} ({what}): the crossbow squad has too few loaded crossbows for it and stays in")
+            return
         if weak:                                 # no better squad in the fort: as before
             return kill(weak[0], " (no stronger squad is free)")
     notes.append(f"{names} near the dwarves outside and no squad free to hunt it (a flier: a crossbow squad with bolts, "
                  f"{conf(cfg, 'wild_flier_ratio'):g}x its strength; a veteran melee squad once it strikes or lands)")
+
+
+def sites(s: dict, cfg) -> list:
+    """(0.110) Where civilians work outside now: [{x, y, z, n, d}], most first ([]: nobody, or not read)."""
+    least = int(conf(cfg, "wild_flier_escort_from"))
+    return [r for r in _l(_d(s.get("arrivals")).get("work")) if _xyz(r) and (_int(r.get("n")) or 0) >= least]
+
+
+def _by(p: dict, r: dict, lim) -> bool:
+    return max(abs(p["x"] - r["x"]), abs(p["y"] - r["y"])) <= lim
+
+
+def escort(s: dict, memory, cfg: dict, proposals: list, notes: list, free: list) -> bool:
+    """One squad at most to the outdoor work nobody guards, or the post that guards none moved there. True: a
+    post stands or was asked for."""
+    from planner_core import Proposal, abs_tick
+    work = sites(s, cfg)
+    birds = agitated(s, cfg)
+    if not work or not birds or worse(s, memory, cfg) or not near_bird(s, cfg):
+        return False
+    out, lim = posts(s, memory), float(conf(cfg, "wild_flier_escort_tiles"))
+    left = [r for r in work if not any(_by(p, r, lim) for _q, p, _t in out)]
+    if not left:
+        return True
+    at, moved, now = _xyz(left[0]), False, abs_tick(s)
+    q = None
+    if len(out) < int(conf(cfg, "wild_flier_posts")):
+        q = strongest(free, birds, cfg, shooters) or strongest(free, birds, cfg, veteran)
+        if q is not None and _for_caravan(s, cfg, q, [dict(b, attacking=False) for b in birds]):
+            q = None
+    if q is None:                                        # a post whose people have gone moves with the work
+        due = [(p, t) for p, a, t in out if not any(_by(a, r, lim) for r in work)
+               and (t is None or now - t >= int(conf(cfg, "wild_flier_move_ticks")))
+               and not any(_by(a, _spot(r), float(conf(cfg, "wild_flier_post_tiles"))) for r in striking(s, cfg) if _spot(r))]
+        if not due:
+            return bool(out)
+        q, moved = min(due, key=lambda x: x[1] or 0)[0], True
+    proposals.append(Proposal(RULE, {"type": "squad_station", "squad_id": q["id"], **at, "what": "the work outside"},
+                              f"{birds[0].get('name') or 'agitated birds'} about and {left[0]['n']} dwarves at work outside, "
+                              f"{left[0].get('d', '?')} tiles from the gates: {q.get('name') or 'squad %s' % q['id']} "
+                              f"{'goes with them to' if moved else 'stands by them at'} x{at['x']} y{at['y']} z{at['z']}", 2))
+    return True
+
+
+def escort_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.110, a rule of features/f_arrivals) The same when no bird is near enough for planner_siege's wild rule."""
+    from planner_core import player_rules
+    from planner_siege import _free_squads, _on, _weather
+    cfg, memory = ctx.cfg, ctx.memory
+    if (not answered(cfg) or not on(cfg) or not sites(s, cfg) or not agitated(s, cfg) or not _on(s, "wildlife_hunts")
+            or player_rules(s)["attack_policy"] == "never" or _weather(s, cfg)
+            or any(p.rule == RULE for p in proposals)):
+        return
+    taken = resting(s, memory) | {i for p in proposals if p.action.get("type") in ("squad_station", "hunt_send")
+                                  for i in [p.action.get("squad_id"), *_l(p.action.get("squad_ids"))]}
+    escort(s, memory, cfg, proposals, notes,
+           [q for q in _free_squads(s, cfg, proposals, rows=agitated(s, cfg)) if q["id"] not in taken])
+
+
+def not_hunted(s: dict, t: dict, cfg) -> bool:
+    """(0.110, planner_hunt) No party is sent after a bird: the posts and the leash answer it."""
+    r = {**t, **_d(_threats(s).get(t.get("id")))}
+    return (answered(cfg) and on(cfg) and is_bird(r, cfg)
+            and (r.get("agitated") is True or r.get("animal") is True or r.get("why") == "hostile_wild"))
 
 
 def release(s: dict, memory, cfg: dict, proposals: list) -> None:

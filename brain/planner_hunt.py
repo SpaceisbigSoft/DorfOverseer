@@ -607,6 +607,7 @@ def _hunt_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
     # is the hunt's, at the hunt's bar
     mil = set(military_reach(s, cfg) or [])
     guard = _guard_near(s, cfg)
+    from planner_birds import not_hunted            # (0.110) 73 parties after single birds in the night of 24 Dec
     for t in targets_l:
         tid, head = t["id"], _head(t)
         r = _d(t.get("route"))
@@ -621,6 +622,9 @@ def _hunt_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) ->
             continue
         if tid in ordered:
             said.append(f"{head}: a squad is sent at it this cycle by another rule; not hunted as well")
+            continue
+        if not_hunted(s, t, cfg):
+            said.append(f"{head}: a bird: no party is sent after it; squads stand by the dwarves at work outside")
             continue
         if t.get("can_reach_dwarves") is True and cfg.get("r3_hunt_reachable", True):
             # (0.105.47, I7d 2e) a wild animal near the dwarves is the field

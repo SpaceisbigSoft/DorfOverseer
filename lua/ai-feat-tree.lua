@@ -11,7 +11,7 @@ PART_VERSION = '0.109.5'
 -- never falls; an invasion's chance a season is counter / 10,000.
 --
 --   section `wild`: {counter, trees, min, sens, decay, savagery, chance (%),
---   caverns = {{layer, counter, chance}...}}. Only read, never written; what
+--   caverns = {{layer, counter, chance}...}}. The counter is only read, never written; what
 --   could not be read is left out.
 
 SAVAGE_OVER = 65            -- DFHack: Maps::describeSurroundings, agitation-rebalance
@@ -76,10 +76,40 @@ function report()
         sens = get(function() return d().wild_sens end),
         decay = get(function() return d().wild_irritate_decay end),
         savagery = savagery(),
-        caverns = caverns(),
+        caverns = caverns(), v = 2,         -- (0.110: tree_far)
     }
     out.chance = surface_chance(out)
     return out
 end
 
-FEATURE = {name = 'tree', actions = {}, dry_ok = {}, sections = {wild = report}}
+-- (0.110) The felling marks past ai-feat-wood's FAR_TILES from every way in lifted: autochop's, which picks over
+-- the whole map. A tree being cut stays, the caverns' too, and (`moods`) all of them while a dwarf is in a mood.
+function far(a)
+    local ok, moody = pcall(function()
+        for _, u in ipairs(dfhack.units.getCitizens(true)) do if u.mood >= 0 then return true end end
+        return false
+    end)
+    if not ok or moody then return {ok = false, rejected = true, error = 'a dwarf is in a mood: its trees may be among them'} end
+    local W, F = reqscript('ai-feat-wood'), reqscript('ai-forestry')
+    local sp, jobs = W.spots(), W.fell_jobs()
+    if not jobs or #sp == 0 then return {ok = false, rejected = true, error = 'the marks could not be read'} end
+    local n, left = 0, 0
+    for _, j in ipairs(jobs) do
+        local d = W.dist(sp, j)
+        local _, where = F.tile_class(j.x, j.y, j.z)
+        if d and d > W.FAR_TILES and where == 'surface' and not j.taken then
+            local done = a.dry_run == true
+            if not done then
+                pcall(function()
+                    local plant = dfhack.maps.getPlantAtTile(j.x, j.y, j.z)
+                    done = plant ~= nil and dfhack.designations.unmarkPlant(plant) ~= false
+                end)
+            end
+            if done then n = n + 1 else left = left + 1 end
+        end
+    end
+    if n == 0 then return {ok = false, rejected = true, error = left > 0 and 'no mark could be lifted' or 'no mark that far out'} end
+    return {ok = true, unmarked = n, left = left, dry_run = a.dry_run or nil}
+end
+
+FEATURE = {name = 'tree', actions = {tree_far = far}, dry_ok = {'tree_far'}, sections = {wild = report}}

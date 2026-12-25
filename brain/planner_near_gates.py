@@ -242,8 +242,8 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
     """The standing leash on: the burrow at its radius, the wood cutters free while
     logs are few, looked over every few days (newcomers, new reasons to go farther).
     birds: the radius of the burrow that stands for birds, drawn the same way."""
-    from features.f_arrivals import _c, leash_radius, section, wood_free
-    radius = birds or leash_radius(cfg)
+    from features.f_arrivals import _c, leash_extra, leash_extra_same, leash_radius, section, wood_free
+    radius = birds or leash_radius(cfg, memory)
     what, live = ("near gates", "birds") if birds else ("work leash", "on")
     leash = _d(_d(section(s)).get("leash"))
     wood = wood_free(s, memory, cfg)
@@ -258,11 +258,11 @@ def _leash_step(s: dict, memory, cfg: dict, sec: dict, sw, why: str, proposals: 
         notes.append(f"{what}: {'uncounted' if logs is None else logs} free log(s) within {radius} tiles of the "
                      "gates: the wood cutters and a few haulers may go farther")
     if sec.get("on") is True and leash.get(live) is True and sec.get("radius") == radius and not old \
-            and (leash.get("wood") is True) == bool(wood.state):
+            and (leash.get("wood") is True) == bool(wood.state) and leash_extra_same(s, cfg):
         return
     proposals.append(Proposal("arrivals_leash",
                               {"type": "arrivals_leash", "on": True, "radius": radius, "wood": bool(wood.state),
-                               **({"birds": True} if birds else {})},
+                               **({"birds": True} if birds else {}), **leash_extra(s, cfg)},
                               f"{why}: outdoor work stays within {radius} tiles of the gates (building sites, the depot "
                               "and the fort's own dead farther out excepted"
                               + ("; the wood cutters go free, logs are few)" if wood.state else ")"), 1 if birds else 3))

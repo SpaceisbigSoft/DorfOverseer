@@ -225,7 +225,7 @@ def _():
     assert not acts(props(s)[0], "wood_focus")                            # over the floor, under 1.5 of it: stays
     s["supplies"]["wood_reach"] = 200
     assert acts(props(s)[0], "wood_focus") == [{"type": "wood_focus", "on": False}]
-    assert acts(props(state(open=0, **on))[0], "wood_focus") == [{"type": "wood_focus", "on": False}]
+    assert acts(props(state(open=0, **on), arrivals_birds_on=False)[0], "wood_focus") == [{"type": "wood_focus", "on": False}]
     m = Memory()
     note_cycle(state(0, **on), m)
     note_cycle(state(29, **on), m)

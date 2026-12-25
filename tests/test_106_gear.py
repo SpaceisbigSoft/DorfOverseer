@@ -31,7 +31,7 @@ import planner_leisure as PL  # noqa: E402
 from features.f_gear import FEATURE  # noqa: E402
 
 STATES = json.loads((ROOT / "tests" / "fixtures" / "f106" / "gear_states.json").read_text(encoding="utf-8"))
-NEW = {**FEATURE["config"], **PLANNER_CONFIG}
+NEW = {**FEATURE["config"], **PLANNER_CONFIG, "arrivals_birds_on": False}      # (0.110: the bolts' new order is test_110_birds_answered's)
 OLD = dict(NEW, gear_on=False)
 Y254 = [k for k in STATES if k.endswith("254-winter")]
 

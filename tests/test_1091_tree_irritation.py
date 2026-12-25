@@ -29,6 +29,7 @@ FORT_B = {"counter": 9345, "trees": 128, "min": 2000, "sens": 10000, "decay": 50
 def state(days=0, wood=None, **w):
     s = wood_state(days, **{"near_open": 0, "open": 0, **(wood or {})})
     s["wild"] = {**copy.deepcopy(FORT_B), **w}
+    s["supplies"]["wood_reach"] = 7                      # (short, and more than tree_crisis_logs)
     s["tools"] = {**(s.get("tools") or {}), "autochop": False}
     return s
 
@@ -64,71 +65,104 @@ CHOP = {"type": "tool", "name": "autochop", "enabled": True}
 MOOD, STUCK = {"type": "mood_fell", "limit": 2}, {"type": "gates_fell_tree", "unit_id": 5}
 
 
-@test("the feature loads, the budget is off by default")
+@test("the feature loads, the budget is on with package 1.11 (0.110)")
 def _():
     features.load()
     assert "tree" in features.FEATURES and not features.ERRORS, features.ERRORS
-    assert PLANNER_CONFIG["tree_irritation_on"] is False and PLANNER_CONFIG["tree_on"] is True
+    assert PLANNER_CONFIG["tree_irritation_on"] is True and PLANNER_CONFIG["tree_on"] is True
 
 
 @test("off: autochop and fell_near as before, whatever the anger")
 def _():
-    p, _n = run(state(), memory())
-    assert any(x.action == CHOP for x in p) and any(x.action["type"] == "fell_near" for x in p)
+    for off in ("arrivals_birds_on", "tree_irritation_on"):
+        p, _n = run(state(), memory(), **{off: False})
+        assert any(x.action == CHOP for x in p) and any(x.action["type"] == "fell_near" for x in p), off
 
 
-@test("on, at the minimum: no autochop, no fell_near; a mood's trees and a stuck climber's go on")
+def spent(s, m, n, **cfg):
+    """The year's budget begun `n` trees ago."""
+    c = {**PLANNER_CONFIG, **cfg}
+    first = copy.deepcopy(s)
+    first["wild"]["trees"] -= n
+    m.ext.setdefault("tree", {})
+    pt.note(first, m, c)
+    return m
+
+
+@test("the year's trees down: no autochop, no fell_near; a mood's trees and a stuck climber's go on")
 def _():
     s = state(counter=1950, chance=0)
-    assert kept(s, memory(), FELL, CHOP, MOOD, STUCK) == [MOOD, STUCK]
-    p, n = run(s, memory(), tree_irritation_on=True)
+    assert kept(s, spent(s, memory(), 5), FELL, CHOP, MOOD, STUCK) == [MOOD, STUCK]
+    p, n = run(s, spent(s, memory(), 5))
     assert not any(x.action == CHOP or x.action["type"] == "fell_near" for x in p)
-    assert any("no more trees felled for now" in x for x in n), n
+    assert any("no more trees felled for now: 5 of the year's 5 are down" in x for x in n), n
     s["tools"]["autochop"] = True
-    p, _n = run(s, memory(), tree_irritation_on=True)
+    p, _n = run(s, spent(s, memory(), 5))
     assert [x.action["enabled"] for x in p if x.action.get("name") == "autochop"] == [False]
 
 
-@test("on, with room: fell_near clipped to it, the marks standing taken off")
+@test("by the year: 14 trees at first; later the new year's 500 and half the room; at the minimum 3; past saving 5; clipped, "
+      "the marks standing taken off")
 def _():
-    assert kept(state(counter=1000), memory(), FELL) == [FELL]
-    assert kept(state(counter=1500, wood={"near_open": 3}), memory(), FELL) == [{"type": "fell_near", "count": 2}]
+    may = lambda s, m: (kept(s, m), m.ext["tree"]["year"]["may"], pt.allowance(s, m, PLANNER_CONFIG))[1:]  # noqa: E731
+    assert may(state(counter=0, trees=0), memory(0)) == (14, 14) and may(state(counter=0, trees=0), Memory()) == (14, 14)
+    assert may(state(counter=900), memory()) == (10, 10)                     # five and half of eleven
+    assert may(state(counter=1500), memory()) == (7, 5)                      # never past the minimum
+    assert may(state(counter=1950), memory())[1] == 3 and may(state(counter=4000), memory())[1] == 3
+    assert may(state(), memory()) == (5, 5)                                  # 9,345
+    assert may(state(counter=19626, trees=260), memory(8)) == (5, 5)
+    s = state(counter=1500, wood={"near_open": 3})
+    assert kept(s, memory(), FELL) == [] or kept(s, memory(), FELL)[0]["count"] == 2
 
 
-@test("two thresholds and a week's hold: one new year's 500 frees 4-5 trees, not one at a time")
+@test("seven years on the budget from the first: under 2,000 all the while; the four forts stood at 8,025 to 17,224")
 def _():
-    m, day0 = memory(), 0
-    assert kept(state(day0, counter=1950), m, FELL) == []
-    assert kept(state(day0 + 20, counter=1750), m, FELL) == [], "2 fit: under the resume line"
-    assert kept(state(day0 + 40, counter=1450), m, FELL) == [FELL]
-    assert kept(state(day0 + 41, counter=1950), m, FELL) == [], "holding never waits"
-    assert kept(state(day0 + 43, counter=1450), m, FELL) == [], "a flip back waits out the week"
-    assert kept(state(day0 + 50, counter=1450), m, FELL) == [FELL]
+    m, counter, trees = memory(0), 0, 0
+    for year in range(8):
+        s = state(counter=counter, trees=trees)
+        s["date"]["year"] += year
+        kept(s, m)
+        n = pt.allowance(s, m, PLANNER_CONFIG)
+        assert n >= 3, (year, n)
+        counter, trees = counter + 100 * n, trees + n
+        assert counter <= 2300, (year, counter)
+        counter = max(0, counter - 500)
+    assert 45 <= trees <= 70, trees
 
 
-@test("exempt: the first year, land that is not savage, a counter unread, a fort past saving")
+@test("a fort with five logs left gets two trees more a week, four a year at most, held or not")
 def _():
-    s = state(counter=1950)
-    assert kept(s, memory(0), FELL, CHOP) == [FELL, CHOP]
-    assert kept(s, Memory(), FELL) == [FELL], "age unknown: as before"
+    m = spent(state(), memory(), 5)
+    dry = lambda d, **w: (lambda s: (s["supplies"].__setitem__("wood_reach", 4), s)[1])(state(d, **w))  # noqa: E731
+    assert kept(state(1), m, FELL) == [], "seven logs: held"
+    assert kept(dry(2), m, FELL) == [{"type": "fell_near", "count": 2}]
+    assert kept(dry(3, trees=130), m, FELL) == []
+    assert kept(dry(10, trees=130), m, FELL) == [{"type": "fell_near", "count": 2}]
+    assert kept(dry(30, trees=132), m, FELL) == []
+
+
+@test("exempt: land that is not savage, a counter unread, no way to mark a tree near the fort")
+def _():
     assert kept(state(counter=1950, savagery=60), memory(), FELL) == [FELL]
     assert kept(state(counter=1950, savagery=None), memory(), FELL) == [FELL]
     assert kept(state(counter=None), memory(), FELL) == [FELL]
-    m = memory()
-    assert kept(state(), m, FELL, CHOP) == [FELL, CHOP], "9,345: no calm for ten years"
-    assert kept(state(counter=6500), m, FELL, CHOP) == [FELL, CHOP], "between the lines: as it was"
-    assert kept(state(counter=5900), m, FELL, CHOP) == []
+    s = state()
+    s["wood"] = {"error": "x"}
+    assert kept(s, memory(), CHOP) == [CHOP]
 
 
-@test("held: a caravan is asked for the logs that are short; a bigger ask stands; the plan's own list is not touched")
+@test("a caravan is asked for the logs that are short, held or not; a bigger ask stands; the plan's own list is not touched")
 def _():
     deal = {"type": "trade_deal", "wants": [{"key": "CLOTH", "count": 3}]}
-    got = kept(state(counter=1950), memory(), deal)[0]["wants"]
-    assert got[0] == {"key": "CLOTH", "count": 3} and got[1]["key"] == "WOOD" and 20 <= got[1]["count"] <= 100, got
+    for counter in (0, 1950, 19626):
+        got = kept(state(counter=counter), memory(), deal)[0]["wants"]
+        assert got[0] == {"key": "CLOTH", "count": 3} and got[1]["key"] == "WOOD" and 20 <= got[1]["count"] <= 100, got
     assert len(deal["wants"]) == 1
     big = {"type": "trade_deal", "wants": [{"key": "WOOD", "count": 200}]}
     assert kept(state(counter=1950), memory(), big) == [big]
-    assert kept(state(counter=0), memory(), deal) == [deal]
+    full = state(counter=1950)
+    full["supplies"]["wood_reach"] = 500
+    assert kept(full, memory(), deal) == [deal]
 
 
 @test("the warning from 50%, until under 40%")

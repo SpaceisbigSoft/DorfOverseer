@@ -30,14 +30,25 @@ seven years where these forts felled 115-207. Five trees are 50-60 logs a year l
 most 175): enough for most of what only wood does, 120-280 short of what was used. The rest has
 to come from caravans or go without (the bolts first).
 
-`tree_irritation_on` (off until a run has shown the formula and the chance in a game):
-from the second year on autochop is off (it can't be given a number), fell_near marks no more
-than the room left under the minimum, and while the felling is held a caravan is asked for the
-logs. Never held: a mood's trees (mood_fell), the tree under a dwarf who is stuck in it
-(gates_fell_tree), a building's ground, the first year (beds and barrels), and the caverns'
-trees (they count in the caverns). A fort more than `tree_irritation_lost` over the minimum
-fells as before: at 500 a year it would go without wood for ten years and more and be attacked
-all the same.
+(0.110, package 1.11, with arrivals_birds_on: the owner, 24 Dec: less felling, wood by trade, no reset of
+the counter and no change of the game's setting) A yearly budget from the first year on, on top of the
+room under the minimum:
+
+    the first year        tree_first_year (14: some 350 logs, 25-35 a tree then)
+    each year after       what the new year takes off (5) and half of the room left at its start
+    at the minimum, over  tree_least_year (3): the anger falls by 200 a year
+    past saving           tree_lost_year (5): the anger rises no more (19,626 in run200's fort)
+    nearly no logs left   tree_crisis_marks trees more, at most tree_crisis_year of them a year
+
+and marks more than FAR tiles out (autochop's: it picks over the whole map) are lifted (`tree_far`),
+for each costs 100 and a long walk under the birds. The first year needs no age known: the budget
+goes by the calendar year.
+
+While the budget is kept autochop is off (it can't be given a number), fell_near marks no more than
+is left, and every caravan is asked for the logs that are short. Never held: a mood's trees
+(mood_fell), the tree under a dwarf who is stuck in it (gates_fell_tree), a building's ground, and
+the caverns' trees (they count in the caverns). `tree_irritation_on` or arrivals_birds_on off:
+felled as before 0.109.1.
 """
 
 from __future__ import annotations
@@ -50,11 +61,19 @@ DAY = 1200
 
 CONFIG = {
     "tree_on": True,                 # the counter read, logged and told
-    "tree_irritation_on": False,     # felling kept under the wild's minimum
+    "tree_irritation_on": True,      # felling kept under the wild's minimum (with arrivals_birds_on)
+    "tree_first_year": 14,           # (0.110) trees in the fort's first year
+    "tree_least_year": 3,            # ...a year at the minimum or a little over it: the anger still falls
+    "tree_lost_year": 5,             # ...a year once the anger is past saving
+    "tree_crisis_logs": 5,           # ...logs in reach at which a few more fall all the same
+    "tree_crisis_marks": 2,
+    "tree_crisis_year": 4,           # ...this many a year at most
+    "tree_far_on": True,             # ...marks far from the ways in lifted
+    "tree_far_cooldown_ticks": 7 * DAY,
     "tree_irritation_resume": 4,     # felling again once this many trees fit under the minimum
     "tree_irritation_hold_days": 7,  # ...and never sooner than this after a change
-    "tree_irritation_lost": 5000,    # this far over the minimum it is past saving: felled as before
-    "tree_irritation_buy": 100,      # logs asked of a caravan at most while the felling is held
+    "tree_irritation_lost": 5000,    # this far over the minimum it is past saving: the year's few trees whatever the room
+    "tree_irritation_buy": 100,      # logs asked of a caravan at most
     "tree_warn_chance": 50,          # said from this chance (%) on...
     "tree_warn_chance_off": 40,      # ...until it is under this
     "tree_autochop_cooldown_ticks": DAY,
@@ -72,6 +91,52 @@ def day_numbers(s: dict) -> dict:
     trees = _num(w.get("trees"))
     return {"irritation": _num(w.get("counter")), "irritation_chance": _num(w.get("chance")),
             "trees_removed": trees if trees is not None else _num(_d(s.get("diplomacy")).get("trees_removed"))}
+
+
+def answered(cfg: dict) -> bool:
+    v = cfg.get("arrivals_birds_on")
+    return True if v is None else bool(v)
+
+
+def allowance(s: dict, memory, cfg: dict) -> int | None:
+    """(0.110) Trees that may still be marked now (None: the counters were not read): the year's, within the
+    room under the minimum (a fort past saving: the year's alone), and what is left of a shortage's few."""
+    w, e = section(s), _ext(memory)
+    y, trees, free = _d(e.get("year")), _num(w.get("trees")), room(w, 0)
+    if free is None or trees is None or not y:
+        return None
+    felled = max(0, trees - y["trees"])
+    base = y["may"] - felled
+    if not e.get("lost"):                    # (a few each year whatever the anger: fewer than a new year takes off)
+        base = max(min(base, free), cfg["tree_least_year"] - felled)
+    return max(0, base) + _extra(y, trees) - _marked(s)
+
+
+def _extra(y: dict, trees) -> int:
+    more = _d(y.get("more"))
+    return max(0, int(more["n"]) - max(0, int(trees - more["trees"]))) if more else 0
+
+
+def _note_year(s: dict, memory, cfg: dict) -> None:
+    """The year's budget, set once a year; and a few trees more in a fort with hardly a log left."""
+    from planner_core import abs_tick
+    from planner_moods import reach_wood
+    w, e = section(s), memory.ext["tree"]
+    trees, year, free = _num(w.get("trees")), _d(s.get("date")).get("year"), room(w, 0)
+    if trees is None or free is None:
+        return
+    y = _d(e.get("year"))
+    if y.get("y") != year or trees < y["trees"]:                         # a new year, or an older save
+        age = _years(s, memory)
+        may = cfg["tree_lost_year"] if e.get("lost") else cfg["tree_first_year"] if age == 0 or age is None and trees < 5 \
+            else int((_num(w.get("decay")) or 0) // PER_TREE) + max(0, free) // 2
+        y = e["year"] = {"y": year, "trees": trees, "may": int(may)}
+    now, more = abs_tick(s), _d(y.get("more"))
+    if (reach_wood(s) <= cfg["tree_crisis_logs"] and allowance(s, memory, cfg) < 1 and not _marked(s)
+            and y.get("crisis", 0) < cfg["tree_crisis_year"]
+            and not (more and 0 <= now - more["at"] < cfg["tree_irritation_hold_days"] * DAY)):
+        n = min(cfg["tree_crisis_marks"], cfg["tree_crisis_year"] - y.get("crisis", 0))
+        y["more"], y["crisis"] = {"n": n, "trees": trees, "at": now}, y.get("crisis", 0) + n
 
 
 def _ext(memory) -> dict:
@@ -112,14 +177,14 @@ def room(w: dict, marked: int) -> int | None:
 
 
 def in_play(s: dict, memory, cfg: dict) -> bool:
-    """The budget is kept now: switched on, read, savage land, past the first year, not past saving."""
-    w = section(s)
-    if not cfg.get("tree_irritation_on") or room(w, 0) is None:
+    """The budget is kept now: switched on, read, savage land."""
+    w, wood = section(s), _d(s.get("wood"))
+    if not (cfg.get("tree_irritation_on") and answered(cfg)) or allowance(s, memory, cfg) is None:
         return False
     if _num(w.get("savagery")) is None or w["savagery"] <= 65:
         return False                         # (never agitated there, or not known: felled as before)
-    years = _years(s, memory)
-    return bool(years) and not _ext(memory).get("lost")
+    # (fell_near is what fells now: without it nothing would)
+    return bool(cfg.get("wood_on", True)) and _num(wood.get("open")) is not None and "error" not in wood
 
 
 def _marked(s: dict) -> int:
@@ -161,12 +226,18 @@ def note(s: dict, memory, cfg: dict) -> None:
         e["lost"] = True
     elif over <= cfg["tree_irritation_lost"] * 0.8:
         e.pop("lost", None)
-    left = room(w, _marked(s))
-    want = True if left < 1 else False if left >= cfg["tree_irritation_resume"] else None
+    if not answered(cfg):
+        return
+    _note_year(s, memory, cfg)
+    left = allowance(s, memory, cfg)
+    if left is None:
+        return
+    extra = left > 0 and _extra(_d(e["year"]), trees) > 0
+    want = True if left < 1 else False if left >= cfg["tree_irritation_resume"] or extra else None
     at = _num(e.get("held_at"))
     if want is not None and want != bool(e.get("held")):
         # (holding waits for nothing: a tree too many can't be put back)
-        if want or at is None or now < at or now - at >= cfg["tree_irritation_hold_days"] * DAY:
+        if want or extra or at is None or now < at or now - at >= cfg["tree_irritation_hold_days"] * DAY:
             e["held"], e["held_at"] = want, now
 
 
@@ -183,25 +254,32 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
     if e.get("warn") and _num(w.get("chance")) is not None:
         notes.append(f"tree felling has angered the wild: expect attacks (about {w['chance']}% of the animals that "
                      f"come; its anger {w.get('counter')}, attacks begin over {w.get('min')})")
-    if cfg.get("tree_irritation_on") and e.get("lost") and _num(w.get("counter")) is not None:
-        notes.append(f"the wild's anger ({w['counter']}) is years over its minimum ({w.get('min')}): felling fewer "
-                     "trees would not calm it, so wood comes first")
     if not in_play(s, ctx.memory, cfg):
         return
+    if e.get("lost"):
+        notes.append(f"the wild's anger ({w['counter']}) is years over its minimum ({w.get('min')}): no more than "
+                     f"{_d(e.get('year')).get('may')} trees this year, so it rises no more; wood by trade, work kept near")
+    far = _num(_d(s.get("wood")).get("far_open")) or 0
+    if far and cfg.get("tree_far_on", True) and _num(w.get("v")) and not _l(_d(s.get("moods")).get("list")):
+        proposals.append(Proposal("tree_far", {"type": "tree_far"},
+                                  f"{int(far)} trees marked far from the ways in: each angers the wild and sends a dwarf "
+                                  "out under it, so the marks are lifted", 4))
     if _d(s.get("tools")).get("autochop") is True:
         proposals.append(Proposal("tree_autochop", {"type": "tool", "name": "autochop", "enabled": False},
                                   "autochop fells as many trees as it likes and each one angers the wild: off, the AI "
                                   "marks the few that fit", 3))
     if e.get("held"):
-        notes.append(f"no more trees felled for now: the wild's anger ({w.get('counter')}) is at the edge of its "
-                     f"minimum ({w.get('min')}) and falls by {w.get('decay')} each new year (moods and stuck climbers aside)")
+        y = _d(e.get("year"))
+        notes.append(f"no more trees felled for now: {max(0, w['trees'] - y['trees'])} of the year's {y['may']} are down, the "
+                     f"wild's anger is {w.get('counter')} (attacks begin over {w.get('min')}) and falls by {w.get('decay')} each "
+                     "new year (moods and stuck climbers aside)")
 
 
 def keep(s: dict, ctx, proposals: list, notes: list) -> None:
-    """The filter: autochop stays off, fell_near keeps to the room, a caravan is asked for the logs."""
+    """The filter: autochop stays off, fell_near keeps to the budget, a caravan is asked for the logs that are short."""
     if not in_play(s, ctx.memory, ctx.cfg):
         return
-    held, left = bool(_ext(ctx.memory).get("held")), room(section(s), _marked(s))
+    held, left = bool(_ext(ctx.memory).get("held")), allowance(s, ctx.memory, ctx.cfg)
     out = []
     for p in proposals:
         a = p.action
@@ -212,7 +290,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
                 continue
             if int(a.get("count") or 0) > left:
                 p.action = {**a, "count": left}
-        elif a.get("type") == "trade_deal" and held:
+        elif a.get("type") == "trade_deal":
             _ask_logs(s, ctx, p)
         out.append(p)
     proposals[:] = out

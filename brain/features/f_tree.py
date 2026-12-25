@@ -7,9 +7,10 @@ FEATURE = {
     "name": "tree",
     "config": dict(pt.CONFIG),
     "rules": [("needs", pt.rule), ("filter", pt.keep)],
-    "classes": {"tree_autochop": "defence"},
+    "classes": {"tree_autochop": "defence", "tree_far": "defence"},
     "sections": {"wild": {}},
-    "themes": {"tree_autochop": "fell few trees, so the wild stays calm"},
+    "words": {"tree_far": "lift the felling marks far from the fort"},
+    "themes": {"tree_autochop": "fell few trees, so the wild stays calm", "tree_far": "fell few trees, so the wild stays calm"},
     "note_cycle": pt.note,
     "journal": pt.journal,
 }
