@@ -173,8 +173,10 @@ def wide_wants(s: dict, cfg: dict, citizens: int, wants: list, urgent: int = 0, 
     if isinstance(st.get("leather"), int):
         line = min(_n(_opt(cfg, "tradewide_leather_max")), int(citizens * float(_opt(cfg, "tradewide_leather_per_dwarf"))))
         more("SKIN_TANNED", line - st["leather"])
-    more("DRINK:NEW", _opt(cfg, "tradewide_drinks"))
-    more("SEEDS:NEW", _opt(cfg, "tradewide_seeds"))
+    if isinstance(st.get("drink"), int):             # (a store nobody read is no want)
+        more("DRINK:NEW", _opt(cfg, "tradewide_drinks"))
+    if isinstance(st.get("seeds"), int):
+        more("SEEDS:NEW", _opt(cfg, "tradewide_seeds"))
     if gear.get("forges"):
         if su.get("anvils") == 0 and citizens >= 30:
             more("ANVIL", 1)

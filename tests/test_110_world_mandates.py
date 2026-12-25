@@ -171,6 +171,8 @@ def _():
     assert kept(x, helm(), traits={"deference": -100}) == ["gear"]
     assert kept(s(civ_alert=True), helm()) == ["gear"]
     assert kept(s(), [go("picks", "metal_pick", 1, "IRON")]) == ["picks"]
+    x = fort(mandates=[{"item": "SHOES", "subtype": "ITEM_SHOES_SHOES", "remaining": 3, "days_left": 90}], cloth=2, civ_alert=False)
+    assert kept(x, [go("bags", "cloth_bag"), go("well_parts", "cloth_rope")]) == ["well_parts"], "the well before the noble's shoes"
 
 
 @test("review: what is kept: a breastplate's three bars, one purse for all orders, and the way it is made by")

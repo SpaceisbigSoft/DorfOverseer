@@ -434,7 +434,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
     cfg = ctx.cfg
     if not on(cfg) or not makes(s) or s.get("civ_alert"):         # (under the alarm nothing waits for a noble)
         return
-    from planner_core import _traits, limit_exempt
+    from planner_core import STUCK_HOLD_EXEMPT, _traits, limit_exempt      # (a well's rope, drink, a mood: no noble's)
     if not obeyed(s, cfg, getattr(ctx, "traits", None) or (_traits(s) if isinstance(s.get("settings"), dict) else {})):
         return
     # what is left is one purse: each order let through takes its part of it
@@ -444,7 +444,7 @@ def keep(s: dict, ctx, proposals: list, notes: list) -> None:
     def takes(p) -> bool:
         a = p.action
         if a.get("type") != "work_order" or p.rule in ("mandate", "mood", "mood_reserve") \
-                or limit_exempt(p.rule) or a.get("recipe") == "metal_pick":
+                or limit_exempt(p.rule) or p.rule in STUCK_HOLD_EXEMPT or a.get("recipe") == "metal_pick":
             return False
         r, n = str(a.get("recipe")), _n(a.get("amount"), 1)
         kind = material_of(r)
