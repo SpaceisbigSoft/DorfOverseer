@@ -365,7 +365,9 @@ def quarry_size(s: dict, cfg: dict) -> int:
 def _quarry_stock(su: dict) -> int:
     """Ordinary stone the masons have or are using: free boulders and those a
     job holds (a mason's, a hauler's; 0 from a bridge that doesn't say)."""
-    return int(su.get("usable") or 0) + int(su.get("in_job") or 0)
+    # (0.109.5) all of it, those the masons turned down too (planner_stone_word): a word come or gone between
+    # a quarry's start and its count read as stone lost, and two such quarries as a reason to dig none
+    return int((su["counted"] if "counted" in su else su.get("usable")) or 0) + int(su.get("in_job") or 0)
 
 
 def _quarry_status(su: dict, q: dict) -> dict | None:

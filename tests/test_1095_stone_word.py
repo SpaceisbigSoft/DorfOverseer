@@ -98,6 +98,48 @@ def _():
     assert s["stone_use"]["usable"] == 22 and "counted" not in s["stone_use"], s["stone_use"]
 
 
+@test("review: refused while the civilians were kept in (the alarm): the stone lies outside, it isn't gone; refused later: it is")
+def _():
+    m = Memory()
+    s = fort(day=100, usable=22, n=9)
+    s["civ_alert"] = True
+    note_cycle(s, m)
+    assert s["stone_use"]["usable"] == 22, s["stone_use"]
+    s = fort(day=102, n=9, ago=2)                  # over; the bridge's row still holds its refusals
+    note_cycle(s, m)
+    assert s["stone_use"]["usable"] == 22, s["stone_use"]
+    s = fort(day=106, n=2)
+    note_cycle(s, m)
+    assert s["stone_use"]["usable"] == 0, s["stone_use"]
+
+
+@test("review: one shop's refusals in a fort full of stone: only what no dwarf can walk to is left out, no other stone allowed")
+def _():
+    for su, left in (({"reach": 300}, 300), ({}, 322)):
+        s, m = fort(usable=322, n=9, **su), Memory()
+        note_cycle(s, m)
+        assert s["stone_use"]["usable"] == left, s["stone_use"]
+        assert not any(a["type"] in ("allow_stone", "quarry") for a in rule(s, m)), rule(s, m)
+    # the fort of 24 Dec after kaolinite was allowed, one shop still refusing: not written off in its turn
+    m = Memory()
+    note_cycle(fort(), m)
+    note_cycle(fort(day=102, usable=134, n=0), m)
+    s = fort(day=104, usable=134, reach=112)
+    note_cycle(s, m)
+    assert s["stone_use"]["usable"] == 112, s["stone_use"]
+
+
+@test("review: a refusal between a quarry's start and its count is no failed quarry")
+def _():
+    m = Memory()
+    note_cycle(fort(n=0), m)
+    m.quarry_seen = {"tick": abs_tick(fort(n=0)), "tiles": 30, "before": 22, "forbidden_before": 0, "settled": False,
+                     "strikes": 0, "pauses": 0}
+    s = fort(day=101, usable=30, quarry={"pending": 0, "dug": 30, "tiles": 30})
+    note_cycle(s, m)
+    assert m.quarry_seen["gain"] == 8 and m.quarry_seen["strikes"] == 0, m.quarry_seen
+
+
 REACH = r"""
 local env, H = ...
 local df = H.df
