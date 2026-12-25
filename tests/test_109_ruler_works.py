@@ -34,7 +34,8 @@ import ruler_works as W  # noqa: E402
 from planner_core import Memory, Proposal, abs_tick  # noqa: E402
 
 DAY = 1200
-CFG = {**planner.PLANNER_CONFIG, **C.RULER_CONFIG, "ruler_mode": "scripted", "ruler_mist_if_on": False}      # (0.111: tests/test_111_ruler_works.py)
+planner.PLANNER_CONFIG["ruler_mist_if_on"] = C.RULER_CONFIG["ruler_mist_if_on"] = False      # (0.111: tests/test_111_ruler_works.py)
+CFG = {**planner.PLANNER_CONFIG, **C.RULER_CONFIG, "ruler_mode": "scripted"}
 RAW = gzip.open(ROOT / "tests" / "fixtures" / "f106" / "states" / "a-y254-summer.json.gz").read()
 
 

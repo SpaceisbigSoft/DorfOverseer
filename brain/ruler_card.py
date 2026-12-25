@@ -98,12 +98,13 @@ def measured(start, now, target, row) -> str:
 def result_words(row: dict) -> str:
     """What came of a promise, failures as plainly as the rest."""
     result, got = row.get("result"), row.get("got")
+    code = str(row.get("why") or "").partition(";")[0]            # ("food_low; the fort hurried it")
     if result == "met" and not row.get("did"):
         return "reached, but the everyday rules did it"
     words = RESULTS.get(result, str(result))
     if result == "met":
         return words + (f": {count(got, row.get('row'))} ({num(row.get('from'))} at the start)" if type(got) in (int, float) else "")
-    if result == "danger" and row.get("why") == "deaths":
+    if result == "danger" and code == "deaths":
         return "called off: too many dwarves died"
     if result == "part" and str(row.get("why")).startswith(("unfinished: ", "whole, but nobody")):      # (0.110: the bridge's own look)
         return f"{words}: {row['why'].removeprefix('unfinished: ')}" + (" stand" if row["why"].startswith("unfin") else "")
@@ -112,7 +113,7 @@ def result_words(row: dict) -> str:
             words = "the ruler let it go"
         words += f": {measured(row.get('from'), got, row.get('to'), row.get('row'))}"
     elif result == "stopped":
-        words += f": {STOPS.get(row.get('why'), row.get('why') or 'no reason kept')}"
+        words += f": {STOPS.get(code, row.get('why') or 'no reason kept')}"
     elif result == "owner" and row.get("why") == "the ruler was away":
         words = "ended: the ruler was off for more than ten days"
     return words

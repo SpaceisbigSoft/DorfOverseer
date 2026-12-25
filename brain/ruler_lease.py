@@ -749,11 +749,12 @@ def step(book, values, flags, now, cfg) -> list:
             entry["met_since"] = None
         if suspended:
             continue
-        if entry["blind_since"] is not None and now - entry["blind_since"] > 10 * DAY:
+        if value is None and entry["blind_since"] is not None and now - entry["blind_since"] > 10 * DAY:
             entry["last"] = None
             _close(book, entry, "void", "no reading by the end of the deadline grace", now)
             continue
         if value is not None:
+            entry["blind_since"] = None        # (0.111) read again: a promise reached in its last days was still ended "void"
             active_ticks = now - entry["opened"] - entry["held_ticks"]
             for index, day in enumerate(_CHECK_DAYS):
                 if entry["checks"][index] is None and active_ticks >= day * DAY:
@@ -773,6 +774,9 @@ def step(book, values, flags, now, cfg) -> list:
     return events
 
 
+GONE_DAYS = 3
+
+
 def next_agenda(book, menu, now, cfg) -> tuple[dict, dict] | None:
     """Peek at the first usable entry while aging the entries that still have to wait."""
     if not _prepare(book, now):
@@ -790,6 +794,12 @@ def next_agenda(book, menu, now, cfg) -> tuple[dict, dict] | None:
         raw = rows.get(row_id)
         row = _row(raw)
         ok, why = _opening(book, row, now, cfg, book["leases"])
+        if raw is None:                 # (0.111) not on the menu of this one report: a section unread for a cycle wiped it out
+            since = waits.get(row_id, now)
+            if now - since < GONE_DAYS * DAY:
+                waiting[row_id] = since
+                kept.append(item)
+            continue
         if why in ("invalid row", "done", "already at target", "lease ids exhausted"):
             continue
         # Only what is wrong with the row itself ages it: waiting behind the open lease does not.

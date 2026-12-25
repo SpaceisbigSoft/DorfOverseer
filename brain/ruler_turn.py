@@ -544,7 +544,10 @@ def _agenda_item(value, rows: dict, path: str, problems: list[str]) -> dict | No
     if item is None:
         return None
     row_id = _option(item.get("row"), rows, f"{path}.row", problems)
-    name = _name(item.get("name"), f"{path}.name", problems)
+    given = _name(item.get("name"), f"{path}.name", problems)
+    name = _font(given)                      # (0.111) as a decree's: the hall is to carry it in the game
+    if given is not None and name is None:
+        problems.append(f"{path}.name has letters the game can't show")
     why = _text(item.get("why"), f"{path}.why", 120, problems)
     params = item.get("params")
     if params is None:                       # left out, whole or in part: the first value of each list

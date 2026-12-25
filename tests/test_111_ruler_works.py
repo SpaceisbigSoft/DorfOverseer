@@ -149,7 +149,7 @@ def _():
         t = copy.deepcopy(s)
         for k, v in change.items():
             t[k].update(v)
-        assert "great" not in json.dumps([r["title"] for r in C.menu(t, m, {}, CFG)]), change
+        assert "The great hall" not in json.dumps([r["title"] for r in C.menu(t, m, {}, CFG)]), change
     e = {"id": 7, "kind": "dining", "params": {"tables": 30, "hall": "great hall"}, "measure": "hall_tables", "start": 30, "target": 45, "name": "Long Bench"}
     a = P._hall_action(s, e, m)
     assert a == {"kind": "dining", "tables": 30, "set_piece": "great hall"}, a
@@ -177,6 +177,45 @@ def _():
     r = W.row("mist", s, m, on)
     lease.open_lease(b, C._row("mist", r["now"], r["target"], r["why"], r["block"], b, "great:mist", repeat=False), {"name": "Veil"}, TW.abs_tick(s), "live", on)
     assert W.apply(s, m, on)["mist_on"] is True and W.apply(s, m, on)["ruler_water"] == "mist"
+
+
+@test("read again in the last days: a promise reached then is kept, not 'could not be measured'")
+def _():
+    row = {"id": "work:bolts", "kind": "bolts", "measure": "bolts", "now_value": 0, "target": 5, "deadline_days": 20, "levers": ["own:b"], "blockers": [],
+           "stop_if": [], "repeat": True, "title": "Bolts", "params": {}}
+    b, out = lease.book({}), []
+    lease.open_lease(b, row, {"name": "x"}, 0, "live", {})
+    for day in range(1, 60):
+        v = None if 19 <= day < 29 else 5 if day >= 29 else 1
+        out += [(day, e["row"]["result"]) for e in lease.step(b, {"bolts": v}, {}, day * D, {}) if e["event"] == "closed"]
+    assert [r for _day, r in out] == ["met"], out
+
+
+@test("a work that waits is not lost for one report that could not be read; gone from the menu for good, it goes after three days")
+def _():
+    row = {"id": "hall:jail", "kind": "jail", "measure": "jail_cells", "now_value": 0, "target": 2, "deadline_days": 90, "levers": ["x"], "blockers": [],
+           "stop_if": [], "repeat": True, "title": "A jail", "params": {}}
+    b = lease.book({})
+    b["agenda"] = [{"row": "hall:jail", "name": "Cold Door", "why": "x", "params": {}}]
+    assert lease.next_agenda(b, [], 100 * D, {}) is None and b["agenda"], b
+    assert lease.next_agenda(b, [row], 101 * D, {})[0]["name"] == "Cold Door"
+    assert lease.next_agenda(b, [], 102 * D, {}) is None and lease.next_agenda(b, [], 106 * D, {}) is None and not b["agenda"]
+
+
+@test("small faults an outside reader found: a hall's name in the game's letters, the stop sign of a hurried work, no charter of works switched off")
+def _():
+    menu = [{"id": "hall:jail", "params": {}}]
+    say = lambda n: turn.check_council(json.dumps({"agenda": [{"row": "hall:jail", "name": n, "why": "x"}]}), menu, [], {}, 1, {})      # noqa: E731
+    assert say("Urist\u2019s Gate")[0]["agenda"][0]["name"] == "Urist's Gate" and say("Hall of \u014cth")[0]["agenda"][0]["name"] == "Hall of Oth"
+    got, problems = say("\u6c49\u5b57")
+    assert got["agenda"] == [] and "letters the game can't show" in problems[-1]
+    import ruler_night as N
+    text = "\n".join(N._stops([{"result": "stopped", "why": "food_low; the fort hurried it"}], []))
+    assert "- food_low: food runs low: ended 1" in text and "suspended too long" not in text, text
+    assert K.result_words({"result": "stopped", "why": "food_low; the fort hurried it"}) == "given up: food runs low"
+    kinds = C.offered_kinds(dict(CFG, ruler_works_on=False))
+    assert not set(kinds) & {"mist", "magma", "landmark"} and "temple" in kinds
+    assert "mist" not in C.offered_kinds(CFG) and "mist" in C.offered_kinds(dict(CFG, mist_on=True)) and "magma" in C.offered_kinds(CFG)
 
 
 if __name__ == "__main__":

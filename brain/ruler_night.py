@@ -358,8 +358,10 @@ def _stops(ended, log) -> list[str]:
     import ruler_card
     from ruler_lease import STOP_CODES
     # (a sign from the game's side ends a work as "stopped" or, for danger and the dead, "danger")
-    n = Counter(r.get("why") if r.get("why") in STOP_CODES else "suspended too long" for r in ended
-                if r.get("result") in ("stopped", "danger") or r.get("why") in STOP_CODES)
+    def code_of(r):                      # ("food_low; the fort hurried it")
+        code = str(r.get("why") or "").partition(";")[0]
+        return code if code in STOP_CODES else None
+    n = Counter(code_of(r) or "suspended too long" for r in ended if r.get("result") in ("stopped", "danger") or code_of(r))
     out = [f"- {code}: {ruler_card.STOPS.get(code, 'held back too long')}: ended {k} work(s)" for code, k in n.most_common()]
     rest = [f"{c} ({ruler_card.STOPS.get(c, c)})" for c in sorted(STOP_CODES) if c not in n]
     out.append(("Not once: " if out else "None ended a work. Watched for: ") + ", ".join(rest) + ".")

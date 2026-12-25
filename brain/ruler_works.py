@@ -393,7 +393,7 @@ def _sync(s, memory, cfg) -> dict:
         if at == "none":
             continue                        # never begun, or called off: nothing of it is left to tend
         if at == "done":
-            if kind in KEPT and allowed:
+            if kind in KEPT and allowed and not owner_off(s, kind):      # (0.111) your Rules tab ends the tending too
                 out[kind] = {"id": e.get("id"), "state": "kept", "at": now}
             continue
         since = e.get("at") if e.get("state") == "closing" and type(e.get("at")) is int else now
