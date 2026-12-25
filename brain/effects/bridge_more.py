@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from effects._ways import at, num, row, rows
 
-PACKAGE = "3.9"
+PACKAGE = "3.9.1"
 SWITCH = None
 BASE = True
 TITLE = "Fifteen more kinds of steps looked at afterwards"

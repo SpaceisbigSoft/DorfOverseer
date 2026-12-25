@@ -82,6 +82,9 @@ def _():
                      Proposal("staff", {"type": "add_posts", "location_id": 1, "posts": ["SCHOLAR"]}, "", 5)], []
         known_rule({"known": known} if known is not None else {}, NS(cfg=cfg), ps, notes)
         return [p.action["type"] for p in ps], notes
+    ps, notes = [Proposal("squad_make", {"type": "make_squad"}, "", 3), Proposal("cook", {"type": "train_cook", "release": True}, "", 3)], []
+    known_rule({"known": {"refused": {"make_squad": "no dwarf fit to lead a squad", "train_cook": "nobody free"}}}, NS(cfg={}), ps, notes)
+    assert [p.action["type"] for p in ps] == ["train_cook"] and "fit to lead" in notes[0], (ps, notes)      # (a release always goes)
     left, notes = go({"staff_free": 0})
     assert left == ["add_posts"] and "nobody is free" in notes[0]
     for k in ({"staff_free": 2}, {}, None, {"error": "x"}):
@@ -122,6 +125,36 @@ def _():
     posts = (ROOT / "lua/ai-society-posts.lua").read_text(encoding="utf-8")
     body = posts[posts.index("function staff_free"):posts.index("function staff_location")]
     assert "can_staff(u, T, ledger) and u.hist_figure_id ~= -1" in body
+
+
+@test("the section `known`: what the dry runs refuse, read again after half a day, a wait or a throw told as nothing")
+def _():
+    try:
+        from lupa.lua53 import LuaRuntime
+    except ImportError:
+        return
+    lua = LuaRuntime(unpack_returned_tuples=True)
+    lua.execute("""
+        NOW, ASKS = 1000, {}
+        local M = {['ai-util'] = {now_tick = function() return NOW end, fort_id = function() return 'f' end},
+                   ['ai-society'] = {staff_free = function() return 0 end},
+                   ['ai-bridge'] = {run_action = function(a)
+                       table.insert(ASKS, a)
+                       if a.type == 'make_squad' then return {ok = false, rejected = true, error = 'no dwarf fit to lead a squad'} end
+                       return {ok = false, rejected = true, waiting = true, error = 'later'}
+                   end}}
+        reqscript = function(n) return M[n] end
+        function break_it() M['ai-bridge'].run_action, M['ai-society'].staff_free = function() error('x') end, function() error('y') end end
+    """)
+    lua.execute((ROOT / "lua/ai-feat-idle.lua").read_text(encoding="utf-8"))
+    k = lua.eval("FEATURE.sections.known()")
+    assert k.staff_free == 0 and dict(k.refused) == {"make_squad": "no dwarf fit to lead a squad"}
+    assert lua.eval("ASKS[1].dry_run and ASKS[2].dry_run") is True and lua.eval("#ASKS") == 2
+    lua.eval("FEATURE.sections.known()")
+    assert lua.eval("#ASKS") == 2
+    lua.execute("NOW = NOW + 600; break_it()")
+    k = lua.eval("FEATURE.sections.known()")
+    assert k.staff_free is None and k.refused is None and "y" in k.staff_error
 
 
 finish()
