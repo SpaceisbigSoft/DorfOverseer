@@ -8,7 +8,7 @@ tank given up once the reserve holds water.
 from __future__ import annotations
 
 from digest import _d, _l
-from planner_core import Proposal, abs_tick, player_rules, queued, TICKS_PER_DAY
+from planner_core import LOOP_EXEMPT, Proposal, abs_tick, player_rules, queued, TICKS_PER_DAY
 
 __all__ = ["CONFIG", "RULE", "reserve_rule", "reserve_off", "tank_rule", "reserve_holds", "reserve_coming", "reserve_stage"]
 
@@ -25,6 +25,9 @@ CONFIG = {
     "water_reserve_cooldown_ticks": 300,
     "water_reserve_parts_cooldown_ticks": 1200,
 }
+# (r3) its steps are many by nature (a level of the shaft each, up to 60) and one of them closes a way up from the
+# cavern: never counted as a loop. One that changes nothing rests by the effect ledger (effect_ledger.HOLD).
+LOOP_EXEMPT.add(RULE)
 HOLDS = 3                                    # sevenths a well draws from
 
 
@@ -78,6 +81,14 @@ def _leave(s: dict, cfg: dict) -> tuple[bool, str]:
         return True, ""
     return False, (f"its lake lies in {r.get('cavern') or 'a cavern'}, which no dwarf has seen, and the Rules tab says "
                    "never to open one")
+
+
+def _known_caverns(s: dict) -> list:
+    """The caverns of the lakes a dwarf has seen, for the search under "never" (r3: it took the lake of another cavern,
+    and the whole work was dug to stand dry at its plug)."""
+    layers = [x for x in _l(_d(s.get("map")).get("layers")) if isinstance(x, dict) and str(x.get("name") or "").startswith("Cavern")]
+    return sorted({b["cavern"] for b in _lakes(s) if isinstance(b.get("cavern"), str)
+                   and _known(layers, b["cavern"], _d(b.get("nearest")).get("z"))})
 
 
 def _known(layers: list, name, z) -> bool:
@@ -182,6 +193,11 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
         if not ok:
             say_fact(s, memory, notes, "reserve_leave", f"no reserve beside the cavern lake: {why}", cfg=cfg)
             return
+        if player_rules(s)["open_caverns"] == "never" and _known_caverns(s):
+            step["caverns"] = _known_caverns(s)
+        if r.get("searching"):
+            say_fact(s, memory, notes, "reserve_search", "the reserve beside the cavern lake: a place is looked for, a "
+                     "slice a call", days=28, cfg=cfg)
         proposals.append(Proposal(RULE, step, "water that stays: a sealed cistern beside the cavern lake, filled once "
                                   "through a gate, with a well of its own: a beast in the cavern or the ice takes "
                                   "nothing from it", 4))
@@ -217,6 +233,8 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
             say_fact(s, memory, notes, "reserve_leave", f"the reserve stands dry: {why}", cfg=cfg)
             return
     # the stair about to be taken away, a gate that stands open: every cycle counts
+    if stage == "capping":
+        step["shut"] = True                     # a way up from the cavern being closed: no hold is for it
     pri = 2 if stage in ("filling", "capping") or r.get("gate") == "open" else 3 if _hurry(s, memory, cfg) else 4
     proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
 
@@ -227,6 +245,10 @@ def _stalled(s: dict, memory, r: dict, cfg: dict, notes: list) -> bool:
     if not isinstance(ext, dict):
         return True
     b, now = ext.setdefault("water", {}).setdefault("reserve", {}), abs_tick(s)
+    if r["stage"] == "tunnel" and b.get("stage") != "tunnel":      # (r3) its gate has just opened: marked now, not in a week
+        b["stage"], b["left"], b["at"], b["asked"] = "tunnel", r["left"], now, now
+        return True
+    b["stage"] = r["stage"]
     if b.get("left") != r["left"]:
         b["left"], b["at"], b["asked"] = r["left"], now, now
     days = (now - int(b.get("at") or now)) // TICKS_PER_DAY

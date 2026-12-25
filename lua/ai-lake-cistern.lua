@@ -49,6 +49,7 @@ RETRY_DAYS = 112          -- after a search with no place
 SPAN = 60                 -- the search's box round the lake's nearest tile
 WATCH = WATCH or {on = false}
 SEARCH = SEARCH or nil
+ONLY = nil                -- {[cavern] = true}: the caverns a search may look in (nil: every one)
 CHECK = CHECK or nil      -- the lake walked again before an opening
 KEPT = KEPT or nil        -- the plan whose rock is kept off now
 
@@ -94,7 +95,7 @@ function sources()
     for _, b in ipairs(ok and type(w) == 'table' and type(w.waters) == 'table' and w.waters or {}) do
         if b.kind == 'cavern' and type(b.nearest) == 'table' and (tonumber(b.salt_share) or 0) == 0
                 and (tonumber(b.tiles) or 0) >= LAKE_MIN and math.tointeger(b.nearest.x) then
-            table.insert(out, b)
+            if not ONLY or ONLY[tostring(b.cavern)] then table.insert(out, b) end
         end
     end
     return out
@@ -679,7 +680,13 @@ end
 -- The bucket tanks given up while the reserve holds water, filled again when it holds none.
 function tanks(want, dry)
     local n = B().filled_wells_keep(want, dry)
-    if n == 0 then return {ok = false, rejected = true, error = 'no bucket tank to change'} end
+    if n == 0 then
+        -- (none is left to fill again, the zones gone: no longer given up either, or it is asked for ever)
+        local d = want and load_state()
+        if not (d and d.tanks_off) then return {ok = false, rejected = true, error = 'no bucket tank to change'} end
+        if not dry then d.tanks_off = nil; save_state(d) end
+        return {ok = true, tanks = 0, filled = true, dry_run = dry or nil}
+    end
     if not dry then local d = load_state(); d.tanks_off = (not want) or nil; save_state(d) end
     return {ok = true, tanks = n, filled = want, dry_run = dry or nil}
 end
@@ -728,6 +735,10 @@ function step(opts)
         if d.none and now() - (d.none_at or 0) < RETRY_DAYS * 1200 and now() >= (d.none_at or 0) and not opts.again then
             return {ok = false, rejected = true, permanent = true, error = d.none}
         end
+        if type(opts.caverns) == 'table' then
+            ONLY = {}
+            for _, c in ipairs(opts.caverns) do ONLY[tostring(c)] = true end
+        else ONLY = nil end
         local st, plan, why, whole = search()
         if st == 'looking' then return {ok = false, rejected = true, waiting = true, searching = true, error = 'looking for a place beside the cavern lake'} end
         if not plan then
@@ -1009,7 +1020,7 @@ function step(opts)
             watch_start()
             mend()
         end
-        return wait(('%d/7, its gate is being shut: %s'):format(depth, why), {depth = depth, danger = why ~= 'full' and why or nil})
+        return wait(('%d/7, its gate is being shut: %s'):format(depth, why), {depth = depth, danger = why ~= 'full' and why or nil, shutting = true})
     end
     if d.shut_since and not dry then d.shut_since = nil; save_state(d) end
     local r = mend() or well_up()
@@ -1057,7 +1068,14 @@ function report()
     out.since, out.begun, out.proven, out.filled, out.held, out.fails, out.slow = d.since, d.begun, d.proven, d.filled, d.held, d.fails, d.slow
     local g = gate_of(p)
     out.gate = g and (not g.built and 'planned' or g.closed and 'shut' or 'open') or 'none'
-    if d.stage == 'dig' then out.left = dig_left(p) elseif d.stage == 'tunnel' then out.left = walls_left(way(p, 2), p.zr) end
+    if d.stage == 'dig' then out.left = dig_left(p) elseif d.stage == 'tunnel' then out.left = walls_left(way(p, 2), p.zr)
+    elseif d.stage == 'shaft' then
+        out.left = 0
+        for z = p.zr + 1, p.zw do
+            local t = T(p.x, p.y, z)
+            if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then out.left = out.left + 1 end
+        end
+    end
     if d.stage == 'filling' or d.stage == 'done' then
         out.depth = depth_of(p)
         out.unwatched = (out.gate == 'open' and not WATCH.on) or nil

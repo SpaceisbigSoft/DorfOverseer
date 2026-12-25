@@ -10,6 +10,7 @@ FEATURE = {
     "config": dict(_p.CONFIG),
     "rules": [("needs", _p.reserve_rule), ("needs", _p.tank_rule), ("needs", _w.layers_rule)],
     "classes": {_p.RULE: "survival", "water_reserve_parts": "survival", "water_tanks": "survival", _w.RULE: "expansion", "lake_cistern": "survival"},
+    "limit_exempt": [_p.RULE],       # a step costs the game nothing and most answers are "wait": it takes no other's turn
     "record": _w.layers_record,
     "off": _p.reserve_off,
     "sections": {"lake_cistern": {}},

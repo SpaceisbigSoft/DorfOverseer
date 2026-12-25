@@ -25,10 +25,12 @@ def moved_on(before, now, action, result):
         return bool(b.get("tanks_off")) == (action["tanks"] == "off")
     if a is None:
         return None
+    # (its gate open, shut for a danger, or its shaft being closed: no word of failure, so no rest comes of it)
+    no = None if b.get("gate") == "open" or b.get("held") or b.get("stage") in ("capping", "capped") else False
     if _at(a) == ORDER.index("done"):            # a refill
-        return (b.get("depth") or 0) >= 4
+        return (b.get("depth") or 0) >= 4 or no
     left = isinstance(a.get("left"), int) and isinstance(b.get("left"), int) and b["left"] < a["left"]
-    return _at(b) > _at(a) or left or (b.get("depth") or 0) > (a.get("depth") or 0)
+    return _at(b) > _at(a) or left or (b.get("depth") or 0) > (a.get("depth") or 0) or no
 
 
 def depth(report):

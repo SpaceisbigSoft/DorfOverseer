@@ -297,6 +297,15 @@ def _():
     assert CE.held(book, Proposal("needs_trinkets", a, "x", 5), now) and not CE.held(book, Proposal("stress_care", a, "x", 5), now)
 
 
+@test("care: trinkets for one breaking down open no trial of the whole fort's need (r3), the general giving does")
+def _():
+    import features
+    for rule, n in (("stress_care", 0), ("needs_trinkets", 1)):
+        m = SimpleNamespace(ext={"health": {"care": {"now": {"AcquireObject/all": 20.0}}}})
+        features.record({"type": "give_trinkets", "max": 3}, {"ok": True}, m, 1000, PLANNER_CONFIG, rule)
+        assert len(m.ext["health"]["care"].get("open") or {}) == n, rule
+
+
 @test("care: a rested burrow lets its members out; trinkets only from 3 badly on until nobody is; off: nothing touched")
 def _():
     m = SimpleNamespace(ext={"health": {"care": {"rest": {"recreation": 10**6 + 9 * DAY}, "wants": False}}})
@@ -469,7 +478,11 @@ def _():
     act = {"type": "patient_water", "units": [7, 8]}
     res = {"ok": True, "units": [{"id": 7, "watered": True, "thirst_before": 50000}], "skipped": [{"id": 8}]}
     assert H._drank({}, rep([{"id": 7, "thirst": 900}]), act, res) is True
-    assert H._drank({}, rep([], new_deaths=1), act, res) is None and H._drank({}, rep([], new_deaths=0), act, res) is True
+    dead = lambda n, y=250: {"dead": {"deaths": {"n": n, "since_year": y}}}  # noqa: E731
+    gone = lambda before, after, thirsted=0: H._drank(before, dict(rep([], new_deaths=thirsted), **after), act, res)  # noqa: E731
+    assert gone(dead(1), dead(1)) is True and gone(dead(1), dead(1), thirsted=1) is None
+    # (r3) off every list with one more dead, of whatever: no word that the patient drank; nor where the dead are not read
+    assert gone(dead(1), dead(2)) is None and gone({}, {}) is None and gone(dead(3), dead(1, 251)) is None
     fed = {"units": [{"id": 7, "fed": True, "hunger_before": 60000}]}
     assert H._drank({}, rep([{"id": 7, "thirst": 1, "hunger": 61000}]), act, fed) is False
     assert H._drank({}, rep([], new_deaths=0), act, fed) is None           # (nobody died of thirst: of hunger?)
