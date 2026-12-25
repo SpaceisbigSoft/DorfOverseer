@@ -24,6 +24,9 @@ bench three of the four orders gear_now had hurried were made (two within about 
 
 from __future__ import annotations
 
+import planner_order_hands as order_hands
+import planner_order_life as order_life
+import planner_stock_word as stock_word
 from digest import _d, _l
 from order_check import LAVISH_NEEDS
 from planner_core import Proposal, _traits, abs_tick, reachable_threats, stuck_days, supply_order_kept
@@ -57,6 +60,9 @@ SOON = {"wooden_bed", "wooden_bucket", "wooden_splint", "wooden_crutch", "cloth_
 
 CONFIG.update(FUEL_CONFIG)          # (0.109.4) planner_fuel_now
 CONFIG.update(STONE_CONFIG)         # (0.109.5) planner_stone_word
+CONFIG.update(stock_word.CONFIG)    # (0.110) what DF refuses is no stock, by heap
+CONFIG.update(order_hands.CONFIG)   # (0.110) no more luxury than there are hands
+CONFIG.update(order_life.CONFIG)    # (0.110) each order from placed to ended
 
 
 def _book(memory) -> dict:
@@ -174,6 +180,9 @@ def ledger_rule(s, ctx, proposals, notes) -> None:
 
 
 def record(action: dict, reply: dict, memory, now: int) -> None:
+    stock_word.record(action, reply, memory, now)
+    order_life.record(action, reply, memory, now)
+    order_life.note_gate(action, reply, memory, now)
     if action.get("type") != "orders_first" or action.get("dry_run") or _d(reply).get("ok") is not True:
         return
     book = _book(memory)
@@ -185,12 +194,15 @@ def record(action: dict, reply: dict, memory, now: int) -> None:
 FEATURE = {
     "name": "orders",
     "config": CONFIG,
-    "rules": [("works", first_rule), ("late", ledger_rule)],
-    "classes": {RULE: "survival", "donow_mode": "survival"},
-    "sections": {"do_now": {}},
+    "rules": [("works", first_rule), ("late", ledger_rule), ("late", stock_word.drop_rule), ("late", order_life.end_rule),
+              ("late", order_life.gate_rule), ("filter", order_life.cause_filter)],
+    "classes": {RULE: "survival", "donow_mode": "survival", "stock_word": "survival", "stock_look": "expansion",
+                "order_over": "survival", "meal_gate": "survival"},
+    "sections": {"do_now": {}, "stock_word": {}},
     "words": {"orders_first": "a needed job that stood at its bench goes first",
-              "donow_mode": "how jobs done before others are counted"},
-    "themes": {RULE: "the work orders kept moving", "donow_mode": "the work orders kept moving"},
-    "limit_exempt": [RULE],             # once a day, and it adds no work: no place taken from the fort's
+              "donow_mode": "how jobs done before others are counted",
+              "stock_look": "look why a heap is turned down"},
+    "themes": {k: "the work orders kept moving" for k in (RULE, "donow_mode", "stock_word", "stock_look", "order_over", "meal_gate")},
+    "limit_exempt": [RULE, "stock_word", "stock_look", "order_over"],             # once a day, and it adds no work: no place taken from the fort's
     "record": record,
 }

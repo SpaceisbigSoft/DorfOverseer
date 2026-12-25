@@ -1,0 +1,313 @@
+"""Orders that end (0.110, 3.1): each of the AI's orders from placed to ended, in one book.
+
+Gem setting: 66 orders in four forts "never moved" and were cancelled as stuck. They had worked. DF never counts a
+decoration order down (bug 10092 of its tracker, open since 0.43): the order stays at 3 of 3 left and goes on until no
+gem of its kind is left. Fort F, 251: nine sardonyxes cut, an order to set 2; 86 days later 30 gems of other kinds cut
+and 21 cut gems counted: all nine sardonyxes were gone, no caravan had come. DF said so itself: "cancels
+Encrust finished goods with sardonyx: Needs gem sardonyxes". So such an order is judged by its gems, and taken off when
+as many as were asked for are gone.
+
+For the rest one record per order: what, how many, made so far, days without a hand on it. It ends "made" (off the list by
+itself) or "cancelled" with a cause: material, worker (nobody has the labour), bench gate (the workshop's own list or
+skill), shop, suspended, hands (somebody could have, nobody came). The cause stands in the cancel's reason. A recipe
+none of whose last NEVER_ORDERS orders made a single piece is said and held NEVER_DAYS, then tried with one piece.
+
+Kept in memory.ext["order_life"] (the open ones) and ["order_tally"] (by recipe, and how the last RECENT ended); the summary goes into the report as `order_life`:
+  {open, waiting, ended, made, stuck, stuck_pct, never: [...], causes: {...}, gems_set}   (of the last RECENT orders)
+`orders_end_on` False: none of it.
+"""
+
+from __future__ import annotations
+
+from digest import _d, _l
+from planner_core_base import TICKS_PER_DAY, abs_tick
+from util import int_or_none as _int
+
+BOOK, TALLY = "order_life", "order_tally"
+CONFIG = {
+    "orders_end_on": True,
+    "orders_never": 3,              # so many ended orders of a recipe, not one piece from any of them
+    "orders_never_days": 112,       # held so long after the last of them, then one piece is tried
+    "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
+    "orders_gate_rest_days": 56,    # and the gate stays down so long
+}
+DECOR = {"encrust_goods": "cut"}    # recipe -> the stock_word list its material is counted in
+DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
+RECENT = 200
+KEEP_RECIPES = 60
+VITAL = ("brew_", "prepare_")
+CAUSES = {"material": "for want of material", "worker": "for want of a worker", "gate": "at a bench gate", "shop": "for want of a bench",
+          "suspended": "suspended", "hands": "for want of hands"}
+
+
+CODE = {"done": "d", "over": "d", "taken off": "t", "material": "m", "worker": "w", "gate": "g", "shop": "b", "suspended": "s", "hands": "h"}
+
+
+def on(cfg) -> bool:
+    return _d(cfg).get("orders_end_on", True) is not False
+
+
+def _book(memory) -> dict:
+    b = memory.ext.setdefault(BOOK, {})
+    if not isinstance(b.get("open"), dict):
+        b["open"] = {}
+    return b
+
+
+def _tally(memory) -> dict:
+    """{"by": {recipe: [ended, pieces made, cancelled with nothing made in a row, tick, last cause]}, "recent": "ddmh..."}"""
+    t = memory.ext.setdefault(TALLY, {})
+    if not isinstance(t.get("by"), dict):
+        t["by"] = {}
+    if not isinstance(t.get("recent"), str):
+        t["recent"] = ""
+    return t
+
+
+def _row(memory, recipe) -> list:
+    r = _d(_d(_d(getattr(memory, "ext", None)).get(TALLY)).get("by")).get(str(recipe))
+    return r if isinstance(r, list) and len(r) == 5 else [0, 0, 0, None, None]
+
+
+def cause_of(o: dict, s: dict, cfg: dict, memory=None) -> tuple:
+    """(one of CAUSES, words): why this order made nothing lately."""
+    from order_check import order_feasible
+    from planner_stock_word import heap_of, left_of, refused, words
+    recipe, mat, j = o.get("recipe"), o.get("material"), _d(o.get("jobs"))
+    n = _int(j.get("n")) or 0
+    heap = heap_of(recipe, mat)
+    if left_of(heap, s) == 0:
+        return "material", f"the {words(heap)} there is was turned down by the dwarves"
+    if heap:
+        r = next((r for r in _l(_d(s.get("mood_help")).get("cancels")) if isinstance(r, dict) and refused(heap, r)), None)
+        if r:
+            return "material", f"the job was dropped: {str(r.get('why'))[:60]}"
+    if n and (_int(j.get("suspended")) or 0) >= n:
+        return "suspended", "its job is suspended at the bench"
+    if n and j.get("holders") == 0:
+        return "worker", f"nobody outside the squads has the labour {j.get('labor')}"
+    if n and (j.get("permitted") or j.get("min_skill") or j.get("max_skill")):
+        who = (f"only {j['permitted']} named dwarf(s)" if j.get("permitted")
+               else f"only skill {j.get('min_skill') or 0} to {j.get('max_skill') or 'any'}")
+        return "gate", f"{who} may work at its bench"
+    chk = order_feasible(recipe, s, {"material": mat}, cfg, exclude_id=o.get("id"))
+    if not chk["ok"]:
+        return {"inputs": "material", "fuel": "material", "workshop": "shop", "labour": "worker"}.get(chk.get("missing"), "material"), \
+            str(chk.get("what"))
+    if n:
+        return "hands", (f"its job waited at the bench, {j['holders']} dwarves have the labour and none came" if j.get("holders")
+                         else "its job waited at the bench and nobody came")
+    return "material", "no job came of it: the game found no material or no bench with room"
+
+
+def _rows(s: dict) -> dict:
+    return {str(o["id"]): o for o in _l(s.get("orders")) if isinstance(o, dict) and o.get("by_ai") and not o.get("repeats")
+            and o.get("recipe") and _int(o.get("id")) is not None}
+
+
+def note(s: dict, state: dict, memory, cfg: dict) -> list:
+    """Once a report, after the order watch."""
+    if memory is None:
+        return []
+    if not on(cfg):
+        memory.ext.pop(BOOK, None)
+        memory.ext.pop(TALLY, None)
+        return []
+    if "orders" in _d(s.get("_errors")) or not isinstance(s.get("orders"), list):
+        return []
+    now, b = abs_tick(s), _book(memory)
+    rows, live, waiting = _rows(s), b["open"], 0
+    for k, e in list(live.items()):
+        if k not in rows:
+            _end(_tally(memory), _d(e), now, memory)
+            del live[k]
+    for k, o in rows.items():
+        left = _int(o.get("amount_left")) or 0
+        e = live.get(k)
+        if not isinstance(e, dict) or _int(e.get("at")) is None or e["at"] > now:
+            e = live[k] = {"r": o["recipe"], "m": str(o.get("material") or "")[:40], "n": _int(o.get("amount_total")) or left,
+                           "left": left, "at": now, "moved": now}
+        if left != e.get("left"):
+            e["left"], e["moved"] = left, now
+        if o["recipe"] in DECOR:
+            _decor(e, s, memory, k, now)
+        j = _d(o.get("jobs"))
+        if (_int(j.get("n")) or 0) > (_int(j.get("working")) or 0):
+            waiting += 1
+    out = summary(memory, len(live), waiting, cfg)
+    s[BOOK] = state[BOOK] = out
+    return [f"never made: {', '.join(r.replace('_', ' ') for r in out['never'])} (three orders or more, not one piece): "
+            f"each held {_days(cfg)} days, then tried with one"] if out["never"] else []
+
+
+def _days(cfg):
+    return int(_d(cfg).get("orders_never_days", CONFIG["orders_never_days"]))
+
+
+def _cut_left(e: dict, s: dict) -> int | None:
+    by = _d(s.get("stock_word")).get(DECOR[e["r"]])
+    return None if not isinstance(by, dict) else _int(_d(by.get(e.get("m"))).get("n")) or 0
+
+
+def _decor(e: dict, s: dict, memory, k: str, now: int) -> None:
+    """Gems gone since the last look are gems set (or sold: the order ends a little early then)."""
+    n = _cut_left(e, s)
+    if n is None:
+        return
+    last = _int(e.get("gems"))
+    if last is not None and n < last:
+        e["set"] = (_int(e.get("set")) or 0) + last - n
+        e["moved"] = now
+        w = _d(getattr(memory, "order_watch", None)).get(k)
+        if isinstance(w, dict):
+            w["since"] = now                            # it moves, whatever DF's counter says
+    e["gems"] = n
+
+
+def decor_done(e: dict, now: int) -> str | None:
+    """Why a decoration order is over; None: it goes on."""
+    done = _int(e.get("set")) or 0
+    if done >= (_int(e.get("n")) or 1):
+        return f"{done} set of {e.get('n')} asked for"
+    if done and e.get("gems") == 0:
+        return f"{done} set, no gem of the kind is left"
+    if e.get("gems") is None and now - (_int(e.get("at")) or now) >= DECOR_BLIND_DAYS * TICKS_PER_DAY:
+        return f"{DECOR_BLIND_DAYS} days given to it"
+    return None
+
+
+def _end(t: dict, e: dict, now: int, memory) -> None:
+    """Off the list: cancelled by the AI (record() left how in `end`), else done."""
+    r, end = str(e.get("r")), e.get("end")
+    n, left = _int(e.get("n")) or 0, _int(e.get("left")) or 0
+    if r in DECOR:
+        made, how = _int(e.get("set")) or 0, "done" if e.get("set") or not end else end
+    elif end:
+        made, how = max(0, n - left), end
+    else:
+        made, how = n, "done"
+    ended, pieces, none, _at, why = _row(memory, r)
+    blind = how in ("done", "over", "taken off")        # (nothing seen, and no failure either)
+    t["by"][r] = [ended + 1, pieces + made, 0 if made else none if blind else none + 1, now, how if how in CAUSES else why]
+    t["recent"] = (t["recent"] + CODE.get(how, "h"))[-RECENT:]
+    for k in sorted(t["by"], key=lambda k: _row(memory, k)[3] or 0)[:-KEEP_RECIPES]:
+        del t["by"][k]
+
+
+def _never(memory, recipe, cfg) -> bool:
+    ended, pieces, none, at, _why = _row(memory, recipe)
+    return not pieces and none >= int(_d(cfg).get("orders_never", CONFIG["orders_never"])) and at is not None and recipe not in DECOR
+
+
+def summary(memory, n_open: int, waiting: int, cfg: dict) -> dict:
+    t = _d(memory.ext.get(TALLY))
+    rec = [c for c in str(t.get("recent") or "") if c != "t"]
+    causes = {k: rec.count(CODE[k]) for k in CAUSES if CODE[k] in rec}
+    stuck = sum(causes.values())
+    return {"open": n_open, "waiting": waiting, "ended": len(rec), "stuck": stuck,
+            "stuck_pct": round(100 * stuck / len(rec), 1) if len(rec) >= 20 else None, "causes": causes,
+            "never": sorted(r for r in _d(t.get("by")) if _never(memory, r, cfg)), "gems_set": _row(memory, "encrust_goods")[1]}
+
+
+def never_held(p, s: dict, memory, cfg: dict, now: int) -> str | None:
+    """The order gate: none of this recipe's orders ever made a piece. The fort's drink and food, and the dead's
+    slabs and coffins while they wait, are never held by it; after the wait one piece is tried."""
+    a = p.action
+    r = str(a.get("recipe"))
+    if memory is None or not on(cfg) or r.startswith(VITAL) or r in DECOR:
+        return None
+    if not _never(memory, r, cfg):
+        return None
+    _ended, _pieces, none, at, why = _row(memory, r)
+    dead = _d(s.get("dead"))
+    if r.endswith(("_slab", "_coffin")) and ((_int(dead.get("ghosts")) or 0) or (_int(dead.get("unburied")) or 0)):
+        return None
+    days = (now - at) // TICKS_PER_DAY
+    if 0 <= days < _days(cfg):
+        return (f"{p.rule}: none of the {none} {r} orders ever made a piece ({CAUSES.get(why, 'no cause seen')}): "
+                f"one is tried again in {_days(cfg) - days} day(s)")
+    if isinstance(a.get("amount"), int) and a["amount"] > 1:
+        p.action = dict(a, amount=1)
+    return None
+
+
+def record(action: dict, reply: dict, memory, now: int) -> None:
+    """A cancel that went through: the order's end is known when it leaves the list."""
+    if action.get("type") != "cancel_work_order" or _d(reply).get("ok") is not True or action.get("dry_run") or memory is None:
+        return
+    b = _d(_d(getattr(memory, "ext", None)).get(BOOK))
+    e = _d(b.get("open")).get(str(action.get("order_id")))
+    if isinstance(e, dict):
+        e["end"] = (e.get("cause") or "hands") if action.get("stuck") else "over" if e.get("r") in DECOR else "taken off"
+
+
+def end_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """A decoration order that has set what was asked for is taken off: DF never ends it."""
+    from planner_core import Proposal
+    m = ctx.memory
+    if m is None or not on(ctx.cfg) or "orders" in _d(s.get("_errors")):
+        return
+    now = abs_tick(s)
+    for k, e in sorted(_d(_d(m.ext.get(BOOK)).get("open")).items()):
+        why = decor_done(e, now) if _d(e).get("r") in DECOR else None
+        if why:
+            proposals.append(Proposal("order_over", {"type": "cancel_work_order", "order_id": int(k)},
+                                      f"the {e['r']} order in {e.get('m', '').split(':')[-1].lower()} is over ({why}): DF never "
+                                      "counts such an order down and would go on till the last gem", 4))
+
+
+def gate_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """A meal stands at a kitchen that takes only skilled cooks, and nobody comes: any cook again, for a while."""
+    from planner_core import Proposal
+    m, cfg = ctx.memory, ctx.cfg
+    if m is None or not on(cfg):
+        return
+    now, b = abs_tick(s), _d(m.ext.get(BOOK))
+    if not b:
+        return
+    if gate_rest(m, now, cfg):
+        kept = [p for p in proposals if not (p.action.get("type") == "kitchen_skill" and (_int(p.action.get("min_level")) or 0) > 0)]
+        if len(kept) != len(proposals):
+            proposals[:] = kept
+            notes.append("the kitchens stay open to any cook a while: with a skill gate the meals stood")
+        return
+    low = _int(_d(_d(s.get("supplies")).get("cooks")).get("kitchen_min"))
+    if low is None or low <= 0 or s.get("civ_alert") is True or any(p.action.get("type") == "kitchen_skill" for p in proposals):
+        return
+    for k, o in _rows(s).items():
+        e, j = _d(_d(b.get("open")).get(k)), _d(o.get("jobs"))
+        if (str(o["recipe"]).startswith("prepare_") and _int(j.get("n")) and not _int(j.get("working")) and j.get("min_skill")
+                and now - (_int(e.get("moved")) or now) >= int(cfg.get("orders_gate_days", 5)) * TICKS_PER_DAY):
+            proposals.append(Proposal("meal_gate", {"type": "kitchen_skill", "min_level": 0},
+                                      f"a {o['recipe'].replace('_', ' ')} order has stood {(now - e['moved']) // TICKS_PER_DAY} days: the "
+                                      f"kitchens take only cooks of skill {low}+ and none came: any cook again", 3))
+            return
+
+
+def gate_rest(memory, now: int, cfg: dict) -> bool:
+    at = _int(_d(_d(getattr(memory, "ext", None)).get(BOOK)).get("gate_down"))
+    return at is not None and 0 <= now - at < int(_d(cfg).get("orders_gate_rest_days", 56)) * TICKS_PER_DAY
+
+
+def note_gate(action: dict, reply: dict, memory, now: int) -> None:
+    if (action.get("type") == "kitchen_skill" and action.get("min_level") == 0 and _d(reply).get("ok") is True
+            and not action.get("dry_run") and memory is not None and isinstance(memory.ext.get(BOOK), dict)):
+        memory.ext[BOOK]["gate_down"] = now
+
+
+def cause_filter(s: dict, ctx, proposals: list, notes: list) -> None:
+    """Every cancel of a stuck order names its cause, in its reason and in the book."""
+    m, cfg = ctx.memory, ctx.cfg
+    if m is None or not on(cfg):
+        return
+    rows, live = _rows(s), _d(_d(m.ext.get(BOOK)).get("open"))
+    for p in proposals:
+        a = p.action
+        if a.get("type") != "cancel_work_order" or not a.get("stuck"):
+            continue
+        o, e = rows.get(str(a.get("order_id"))), live.get(str(a.get("order_id")))
+        if o is None or not isinstance(e, dict):
+            continue
+        kind, why = cause_of(o, s, cfg, m)
+        e["cause"] = kind
+        p.reason = f"{p.reason}; {CAUSES[kind]}: {why}"

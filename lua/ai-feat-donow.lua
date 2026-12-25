@@ -318,10 +318,11 @@ end
 
 FEATURE = {
     name = 'donow',
-    actions = {donow_mode = mode},
-    dry_ok = {'donow_mode'},
-    halted_ok = {},
-    sections = {do_now = function() return report() end},
+    actions = {donow_mode = mode, stock_look = function(a) return reqscript('ai-stock-word').stock_look(a) end},
+    dry_ok = {'donow_mode', 'stock_look'},
+    halted_ok = {'stock_look'},
+    sections = {do_now = function() return report() end, stock_word = function() return reqscript('ai-stock-word').report() end},
+    on_load = function() pcall(function() reqscript('ai-stock-word').forget() end) end,
     pulse = {},
     ensure = settle,
 }

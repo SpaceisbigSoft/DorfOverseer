@@ -1,0 +1,138 @@
+-- ai-stock-word (0.110): what lies in the fort by kind, so that a heap DF refuses can be left out and the next one tried.
+--
+-- Night of 24 Dec: 24 boulders of magnetite ore stood on the books of fort A for years and every smelter dropped the
+-- job; the largest heap always won, so its hematite waited. The trade section names the commonest gem only: the same.
+--
+--   section stock_word   {ore = {MAGNETITE = {n, reach}}, rough = {['INORGANIC:ONYX'] = {n, reach}}, cut = {...}}
+--       ore              ores and coal by inorganic id; rough, cut: gems by material token. Free ones only
+--       reach            of those, how many lie where a citizen can walk to (left out when no citizen's place is known)
+--   action stock_look {list, material}   reads only: where the first LOOK_MAX of a heap lie and what holds them. Why DF
+--                        refuses a heap that is on the books was never seen (24 Dec); this writes it into the journal
+--@module = true
+
+LOOK_MAX = 6
+WALK_MAX = 6000                 -- items looked at in one list
+
+local U = reqscript('ai-util')
+local HELD_OK = {held = true}
+local FUEL = {COAL_BITUMINOUS = true, LIGNITE = true}
+local LISTS = {ore = 'BOULDER', rough = 'ROUGH', cut = 'SMALLGEM'}
+
+local function groups_now()
+    local ok, g = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+    if ok and type(g) == 'table' and next(g) ~= nil then return g end
+    return nil
+end
+
+local function group_of(it)
+    local x, y, z = dfhack.items.getPosition(it)
+    if not x then return 0 end
+    return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0, x, y, z
+end
+
+-- the name a heap goes by: an ore's or a coal's inorganic id, a gem's token; nil for anything else
+local KEYS = {}
+function key_of(kind, it)
+    local mt, mi = it:getMaterial(), it:getMaterialIndex()
+    local k = kind .. ':' .. mt .. ':' .. mi
+    if KEYS[k] == nil then
+        KEYS[k] = false
+        pcall(function()
+            local info = dfhack.matinfo.decode(mt, mi)
+            if kind == 'ore' then
+                local inorg = mt == 0 and info and info.inorganic
+                if inorg and (FUEL[inorg.id] or #inorg.metal_ore.mat_index > 0) then KEYS[k] = inorg.id end
+            elseif info then KEYS[k] = info:getToken() end
+        end)
+    end
+    return KEYS[k] or nil
+end
+
+-- what the item lies in, up the chain: a bin that is forbidden, marked for the dump, a merchant's or built in keeps its
+-- goods from every job though their own flags are clean (one a hauler carries does so for a day only: counted)
+local BARRED = {'forbid', 'dump', 'trader', 'hostile', 'owned', 'garbage_collect', 'removed', 'construction', 'encased'}
+function barred_by(it)
+    local c = dfhack.items.getContainer(it)
+    for _ = 1, 4 do
+        if not c then return nil end
+        for _, f in ipairs(BARRED) do if c.flags[f] == true then return f end end
+        c = dfhack.items.getContainer(c)
+    end
+    return nil
+end
+
+local function each(kind, fn)
+    local n = 0
+    for _, it in ipairs(df.global.world.items.other[LISTS[kind]]) do
+        n = n + 1
+        if n > WALK_MAX then return end
+        local k = U.item_free(it, HELD_OK) and barred_by(it) == nil and key_of(kind, it)
+        if k and fn(it, k) == false then return end
+    end
+end
+
+function report()
+    local out, groups = {}, groups_now()
+    for kind in pairs(LISTS) do
+        local by = {}
+        local ok = pcall(each, kind, function(it, k)
+            local e = by[k]
+            if not e then e = {n = 0, reach = groups and 0 or nil}; by[k] = e end
+            local size = it:getStackSize()
+            e.n = e.n + size
+            if groups and groups[(group_of(it))] then e.reach = e.reach + size end
+        end)
+        if ok then out[kind] = by end
+    end
+    return out
+end
+
+-- another world's material numbers mean something else
+function forget() KEYS = {} end
+
+function stock_look(a)
+    local kind, want = a.list, a.material
+    if not LISTS[kind] or type(want) ~= 'string' then
+        return {ok = false, rejected = true, error = 'stock_look needs list (ore, rough or cut) and material'}
+    end
+    local groups, seen, total = groups_now(), {}, 0
+    each(kind, function(it, k)
+        if k ~= want then return end
+        total = total + 1
+        if #seen >= LOOK_MAX then return end
+        local g, x, y, z = group_of(it)
+        local e = {id = it.id, x = x, y = y, z = z, group = g, reach = groups and groups[g] == true or nil}
+        pcall(function()
+            local c = dfhack.items.getContainer(it)
+            if c then e.inside = df.item_type[c:getType()]; e.inside_job = c.flags.in_job or nil end
+        end)
+        pcall(function()
+            local refs = {}
+            for _, r in ipairs(it.general_refs) do refs[#refs + 1] = df.general_ref_type[r:getType()] end
+            for _, r in ipairs(it.specific_refs) do refs[#refs + 1] = df.specific_ref_type[r.type] end
+            if #refs > 0 then e.refs = table.concat(refs, ' ') end
+        end)
+        pcall(function()
+            local fl = {}
+            for name, on in pairs(it.flags) do if on == true then fl[#fl + 1] = tostring(name) end end
+            table.sort(fl)
+            if #fl > 0 then e.flags = table.concat(fl, ' ') end
+        end)
+        pcall(function()
+            local d = dfhack.maps.getTileFlags(xyz2pos(x, y, z))
+            if d.flow_size > 0 then e.water = d.flow_size end
+            if d.hidden then e.hidden = true end
+        end)
+        pcall(function()
+            for _, b in ipairs(df.global.world.buildings.other.STOCKPILE) do
+                if b.z == z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then
+                    e.pile = b.id
+                    e.pile_gives = #b.links.give_to_workshop
+                    if b.stockpile_flag and b.stockpile_flag.use_links_only then e.links_only = true end
+                end
+            end
+        end)
+        seen[#seen + 1] = e
+    end)
+    return {ok = true, list = kind, material = want, total = total, items = seen, dry_run = a.dry_run == true or nil}
+end

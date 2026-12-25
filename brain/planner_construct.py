@@ -495,7 +495,8 @@ def _construction_blocks_rule(s: dict, cfg: dict, citizens: int, traits: dict, p
     jobs = min(cfg["construct_blocks_max_jobs"], math.ceil(gap / per_job))
     usable = _d(s.get("stone_use")).get("usable")
     stone = usable if isinstance(usable, int) else int(_d(s.get("stocks")).get("boulders") or 0)
-    if stone < math.ceil(gap / per_job):
+    from planner_stock_word import on as word_on
+    if stone < (jobs if word_on(cfg) else math.ceil(gap / per_job)):      # (0.110) stone for this batch, not for the whole gap
         notes.append(f"{', '.join(what)} want(s) {need} blocks ({have} free or ordered), but only {stone} "
                      "usable stone for the masons")
         return
