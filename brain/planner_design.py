@@ -321,7 +321,8 @@ def landmark_times(s: dict, memory, traits: dict, cfg: dict) -> str | None:
     if drink < cfg["good_times_drink_per_dwarf"]:
         return "drink is short"
     if _idle_share(s) < idle_line(s, cfg, "garden_idle_share"):
-        return "no hands to spare"
+        from features import f_showpieces           # (0.110 9.1) one overdue does not wait for idle hands
+        return None if f_showpieces.overdue(s, memory, cfg) else "no hands to spare"
     return None
 
 
@@ -762,6 +763,8 @@ def run_landmarks(s: dict, traits: dict, cfg: dict, proposals: list, notes: list
             e["status"] = "sites"
             st = "sites"
         else:
+            if cfg.get("showpieces_on") and _landmark_waits(s, memory, traits, cfg, e):
+                return                    # (0.110 9.1) no site looked for that would be out of date (F: 57 times)
             w, h, lv, g = e.get("env") or LANDMARK_ENV.get(e["kind"], (15, 15, 1, "rock"))
             proposals.append(Proposal("landmark_sites", {"type": "blueprint_sites",
                                                    "env": {"w": w, "h": h, "levels": lv, "ground": g},

@@ -25,7 +25,7 @@ local function no(why) return {ok = false, rejected = true, error = why} end
 
 DAY = 1200
 READ_DAYS, READ_TILES = 7, 700        -- a hall is read again after so long, the one in hand every day; so many tiles a report
-AREA_MIN = 9
+AREA_MIN = 20                         -- (a 3x3 dining room that has lost its owner is no hall)
 KEY = 'ai-overseer/show-halls'        -- {at = zone id, crew = {ids, since = {}, own = {}, rest = {}, till}}
 KINDS = {INN_TAVERN = 'tavern', TEMPLE = 'temple', GUILDHALL = 'guildhall', LIBRARY = 'library'}
 

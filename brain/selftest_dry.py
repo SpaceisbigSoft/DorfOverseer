@@ -635,6 +635,7 @@ FEATURE_ARGS: dict[str, Builder] = {
     "hall_work": lambda f: [{"zone_id": f.zone, "step": "smooth"}, {"zone_id": f.zone, "step": "engrave"}],
     "hall_crew": lambda f: [{"want": 2, "days": 7}, {"want": 0}],
     "dedicate_spare": lambda f: {"deity_hf": 1},
+    "landmark_resume": lambda f: {"landmark_id": 1},
     "shop_in_hall": lambda f: {"shops": ["Kiln"]},
     "gear_drill_zone": lambda f: {"squad_id": f.squad},
     "mood_fell": lambda f: [{"limit": 2}, {"limit": 2, "unit_id": f.unit}],

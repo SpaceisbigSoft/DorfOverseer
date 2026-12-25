@@ -39,6 +39,7 @@ PAIRS_MIN, PAIRS_MAX, PAIRS_AT_ONCE = 3, 6, 2
 PLOTS_MAX = 8
 SEAT_DAYS = 7              -- a seat both pieces are kept from this long gets any piece there is
 STEP_MAX_DAYS = {fields = 84, furniture = 84, workshop = 112, hall = 168}
+PUSH_DAYS, SHOP_LOOSE_DAYS = 14, 7   -- (0.110 9.1)
 EMPTY_DAYS = 28            -- a shop that hasn't emptied by then is kept
 HALL_MIN_CITIZENS = 40
 HALL_DEPTH, HALL_CLEAR = 3, 2       -- tiles dug, and solid rock kept beyond them on every side
@@ -90,6 +91,26 @@ local function free(it) return it ~= nil and it.flags.on_ground and U.item_free(
 local function has_job(b, what)
     for _, j in ipairs(b.jobs) do if not what or df.job_type[j.job_type] == what then return true end end
     return false
+end
+
+-- (0.110 9.1) push (brain/features/f_showpieces.py): what is to be taken down before other work
+local function first(b)
+    for _, j in ipairs(b.jobs) do
+        if df.job_type[j.job_type] == 'DestroyBuilding' then
+            pcall(function() if not dfhack.job.getWorker(j) then j.flags.do_now = true end end)
+        end
+    end
+end
+
+-- (0.110 9.1) a shop that is to go takes no more of the manager's orders; given back as it was when it is kept
+local function closed(b, w, shut)
+    pcall(function()
+        local f = b.profile.flags
+        if shut and w.blocked == nil then
+            w.blocked = f.block_general_orders == true
+            f.block_general_orders = true
+        elseif not shut and w.blocked == false then f.block_general_orders = false end
+    end)
 end
 
 -- a taking-down still waiting when its work is ended here: it must not happen unwatched later
@@ -422,7 +443,7 @@ local STEP = {}
 
 function STEP.fields(st, w, now, days)
     -- seeds may have come since, or the other fields gone: then what still stands stays
-    local B, ripe, left, stop = builder(), {}, 0, days >= STEP_MAX_DAYS.fields
+    local B, ripe, left, stop = builder(), {}, 0, days >= STEP_MAX_DAYS.fields * (w.push and 2 or 1)
     local plots = B.farm_plot_list(B.seed_stock(), B.current_season(), true)
     for _, id in ipairs(w.ids) do if find(id) then ripe[idk(id)] = true end end
     for _, p in ipairs(plots) do if ripe[idk(p.id)] and not bare(p) then stop = true end end
@@ -435,6 +456,7 @@ function STEP.fields(st, w, now, days)
                 w.box[idk(id)] = {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = b.z}
             end
             if not stop and not has_job(b, 'DestroyBuilding') then dfhack.buildings.deconstruct(b) end
+            if not stop and w.push and days >= PUSH_DAYS then first(b) end
         end
     end
     if left > 0 and not stop then return end
@@ -443,7 +465,7 @@ function STEP.fields(st, w, now, days)
         local b = find(id)
         if b then call_off(b) elseif box then table.insert(st.shut, box) end
     end
-    finish(st, now, left < #w.ids, left == #w.ids and 'kept: they are of use again' or left == 0 and 'open ground again' or ('open ground, but for %d'):format(left))
+    finish(st, now, left < #w.ids, left == #w.ids and (w.push and days >= STEP_MAX_DAYS.fields * 2 and 'kept: nobody took them down' or 'kept: they are of use again') or left == 0 and 'open ground again' or ('open ground, but for %d'):format(left))
 end
 
 function STEP.furniture(st, w, now, days)
@@ -493,18 +515,27 @@ end
 function STEP.workshop(st, w, now, days)
     local b = find(w.b)
     if b then
+        if w.push then closed(b, w, true) end
         local others = stand_ins(b, w.kind2)
         if others < 2 or days >= STEP_MAX_DAYS.workshop then
             call_off(b)
+            closed(b, w, false)
             return finish(st, now, false, others < 2 and 'kept: the fort needs it after all' or 'kept: nobody took it down')
         end
         if w.down then
             -- its job is gone and it stands: called off (the player, or the game), so it stays
-            if not has_job(b, 'DestroyBuilding') then finish(st, now, false, 'kept: its end was called off') end
-        elseif #b.jobs == 0 and loose(b) == 0 then
+            if not has_job(b, 'DestroyBuilding') then
+                closed(b, w, false)
+                finish(st, now, false, 'kept: its end was called off')
+            elseif w.push and now - w.down >= PUSH_DAYS * DAY then first(b) end
+        -- (what lies in it falls to the floor there and is carried off, before the statue comes)
+        elseif #b.jobs == 0 and (loose(b) == 0 or w.push and days >= SHOP_LOOSE_DAYS) then
             dfhack.buildings.deconstruct(b)
             w.down = now
-        elseif days >= EMPTY_DAYS then finish(st, now, false, 'kept: it is still in use') end
+        elseif days >= EMPTY_DAYS * (w.push and 2 or 1) then
+            closed(b, w, false)
+            finish(st, now, false, 'kept: it is still in use')
+        end
         return
     end
     local here, HF = at(w.x, w.y, w.z), furnish()
@@ -685,6 +716,7 @@ function begin(a)
     if a.dry_run then return out end
     r.kind2, r.kind = r.kind, a.kind
     r.since, r.begun = now, df.global.cur_year
+    r.push = a.push == true or nil
     if a.kind == 'fields' then
         r.box = {}
         for _, id in ipairs(r.ids) do st.tried['fields:' .. idk(id)] = r.begun end
