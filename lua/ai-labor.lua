@@ -128,6 +128,13 @@ function kept_miner_ids()
     pcall(function()
         for _, id in ipairs(U.site_get(MINERS_KEY, {}).ids or {}) do set[id] = true end
     end)
+    for id in pairs(bench_ids()) do set[id] = true end
+    return set
+end
+-- (0.110 3.3) likewise the smiths, masons, cooks and weavers kept to a bench (ai-feat-bench_crew)
+function bench_ids()
+    local set = {}
+    pcall(function() for id in pairs(U.site_get('ai-overseer/bench-crew', {}).members or {}) do set[tonumber(id)] = true end end)
     return set
 end
 
@@ -445,7 +452,10 @@ local function citizens(job, memo)
     memo.units = memo.units or report_citizens(true)
     memo.noble = memo.noble or {}
     memo.rec = memo.rec or rec_member_ids()     -- (item33) never a recreation member
-    memo.kept = memo.kept or job ~= 'mining' and kept_miner_ids() or {}
+    -- (0.110: each its own, a survey asks for mining first and the rest took over its list)
+    local which = job == 'mining' and 'bench' or 'kept'
+    memo[which] = memo[which] or (job == 'mining' and bench_ids or kept_miner_ids)()
+    local kept = memo[which]
     for _, u in ipairs(memo.units) do
         if grown(u) then
             if labor and has_labor(u, labor) then
@@ -453,7 +463,7 @@ local function citizens(job, memo)
                     soldiers = soldiers + 1
                     squads[u.military.squad_id] = true
                 else table.insert(doing, u) end
-            elseif not in_squad(u) and not memo.rec[u.id] and not memo.kept[u.id] then
+            elseif not in_squad(u) and not memo.rec[u.id] and not kept[u.id] then
                 table.insert(cands, cand_of(u, job, sk, memo))
             end
         end

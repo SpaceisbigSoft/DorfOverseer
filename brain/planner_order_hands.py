@@ -19,6 +19,7 @@ from util import int_or_none as _int
 BOOK = "order_hands"
 CONFIG = {"orders_hands_on": True, "orders_hands_from": 0.6, "orders_hands_to": 0.3}
 MIN_JOBS, MIN_DAYS = 8, 3
+OLD_DAYS = 5                    # the plan's measure: jobs untaken so long, of all at the benches
 
 
 def on(cfg) -> bool:
@@ -40,11 +41,16 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
     n = hands(s)
     if not n or "orders" in _d(s.get("_errors")) or s.get("civ_alert") is True:
         return
-    wait = 0
+    wait, now_, benched, old = 0, abs_tick(s), 0, 0
     for o in _l(s.get("orders")):
         j = _d(_d(o).get("jobs"))
         if _d(o).get("by_ai"):
-            wait += max(0, (_int(j.get("n")) or 0) - (_int(j.get("working")) or 0) - (_int(j.get("suspended")) or 0))
+            free = max(0, (_int(j.get("n")) or 0) - (_int(j.get("working")) or 0) - (_int(j.get("suspended")) or 0))
+            wait += free
+            benched += _int(j.get("n")) or 0
+            at = _int(_d(_d(getattr(memory, "order_watch", None)).get(str(o.get("id")))).get("since"))
+            if free and at is not None and now_ - at >= OLD_DAYS * TICKS_PER_DAY:
+                old += free
     b, now, share = memory.ext.setdefault(BOOK, {}), abs_tick(s), wait / n
     since = _int(b.get("since"))
     if since is not None and since > now:
@@ -53,7 +59,8 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
         since = b["since"] = now
     elif since is not None and share < float(_d(cfg).get("orders_hands_to", 0.3)) and now - since >= MIN_DAYS * TICKS_PER_DAY:
         since = b["since"] = None
-    s[BOOK] = state[BOOK] = {"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None}
+    s[BOOK] = state[BOOK] = {"waiting": wait, "hands": n, "share": round(share, 2), "luxury_waits": since is not None,
+                                  "untaken_pct": round(100 * old / benched, 1) if benched else 0.0}
 
 
 def luxury(recipe) -> bool:
