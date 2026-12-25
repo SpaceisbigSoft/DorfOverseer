@@ -88,6 +88,21 @@ def _():
     assert len(set(seen)) == len(seen) and {i for i, _z in seen} >= {211, 214}, seen
 
 
+@test("review: the only barracks out of a squad's reach for days: a training ground in a hall for it, not for a day")
+def _():
+    m = Memory()
+    for day, want in ((0, []), (4, [211])):
+        s = fort(day, {k: 256 for k in ALL}, {211: [256], 189: []})
+        s["military"]["barracks"] = [b for b in s["military"]["barracks"] if b["id"] == 256]
+        ST.note_skill(s, m, CFG)
+        got = [p.action["squad_id"] for p in plan(s, m)[0] if p.action.get("type") == "gear_drill_zone"]
+        assert got == want, (day, got)
+    s["military"]["barracks"].append({"id": 999, "squads": [211], "drill": True})     # it has one: not moved to what it can't reach
+    p = plan(s, m)[0]
+    assert not [x.action for x in p if x.action.get("type") in ("gear_drill_zone", "gear_barracks_move")
+                and x.action["squad_id"] == 211]
+
+
 @test("run200: three of four ranges empty: the crossbow squad gets a second one, not a third")
 def _():
     s = fort(0, ALL)

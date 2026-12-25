@@ -130,6 +130,12 @@ def _():
     s = changed(armed=8)
     a, _p = got(s, m)
     assert a and a[0]["recipe"] == "metal_mace" and a[0]["amount"] == 2, a
+    s2 = changed(armed=8)                                       # filling off, a trim last week: replaced all the same
+    s2["settings"]["fill_squads"] = False
+    m.trimmed = {"5": D.abs_tick(s2) - D.DAY}
+    a, _p = got(s2, m)
+    m.trimmed = {}
+    assert player_rules(s2)["fill_squads"] is False and a and a[0]["amount"] == 2, a
     squads = s["military"]["squads"]
     t = arms_truth(s, m, CFG, player_rules(s), {}, 105, squads, False)
     assert t["rows"]["weapons"]["empty"] == 0, t["rows"]["weapons"]

@@ -120,19 +120,27 @@ def _green(s: dict, memory, cfg: dict, squads: list) -> list:
     return sorted(rows, key=lambda q: (_skill(q), -int(q["members"]), q["id"]))
 
 
+def _bound(s: dict) -> set:
+    """The squads with a mission, set out or still assembling: nobody leaves or joins them."""
+    out = {r.get("id") for r in _l(_d(s.get("army")).get("squads")) if isinstance(r, dict) and r.get("mission")}
+    return out | {r.get("id") for r in _l(_d(s.get("missions")).get("squads")) if isinstance(r, dict)
+                  and (_n(r.get("controller")) is not None or (_n(r.get("away")) or 0) > 0)}
+
+
 def _home_whole(s: dict, memory, cfg: dict, squads: list, over: int, now: int) -> tuple[dict, list] | None:
     """(the squad to send home whole, the squads that take its veterans)."""
     t = gear_mem(memory).get("disbanded_at")
     if isinstance(t, int) and 0 <= now - t < float(cfg.get("gear_afford_squad_days", 14)) * TICKS_PER_DAY:
         return None
     rows = {r.get("id"): r for r in _l(_d(s.get("army")).get("squads")) if isinstance(r, dict)}
+    bound = _bound(s)
     stuck, wait = _d(gear_mem(memory).get("stuck")), float(cfg.get("gear_afford_stuck_days", 84)) * TICKS_PER_DAY
     for q in _green(s, memory, cfg, squads):
         r, t = _d(rows.get(q["id"])), stuck.get(str(q["id"]))
-        if (r.get("office") != "MILITIA_CAPTAIN" or r.get("away") or r.get("here") != q["members"]
+        if (q["id"] in bound or r.get("office") != "MILITIA_CAPTAIN" or r.get("away") or r.get("here") != q["members"]
                 or isinstance(t, int) and 0 <= now - t < wait):
             continue
-        into = [x for x in squads if x.get("id") != q["id"] and x.get("ai_uniform") and not is_ranged(x)
+        into = [x for x in squads if x.get("id") != q["id"] and x.get("id") not in bound and x.get("ai_uniform") and not is_ranged(x)
                 and not x.get("orders") and not x.get("training") and x.get("leader")
                 and 0 < int(x.get("members") or 0) < min(10, int(x.get("size") or 10))
                 and _skill(x) >= float(cfg.get("gear_afford_green", 5.0))][:6]

@@ -18,7 +18,7 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, abs_tick, is_ranged
 from planner_gear_state import ai_squad_ids, gear_mem, on, resting
 
-__all__ = ["CONFIG", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line", "book_room"]
+__all__ = ["CONFIG", "rooms_for", "squad_rooms", "train_rooms", "note_skill", "skill_line", "book_room", "cut_off"]
 
 CONFIG = {
     "gear_walk_on": True,              # (0.110 1.7) all of the above
@@ -67,6 +67,19 @@ def rooms_for(s: dict, cfg: dict, sid, zones: list) -> list:
         return zones
     no = _blocked(s, sid)
     return [z for z in zones if z.get("id") not in no]
+
+
+def cut_off(s: dict, memory, cfg: dict, squads: list, zones: list) -> list:
+    """Those of `squads` that no zone of `zones` serves: all while there is none, else the ones that could walk to
+    none of them for `gear_walk_days` on end."""
+    if not zones:
+        return squads
+    if memory is None or not on(cfg, "gear_walk_on"):
+        return []
+    since, now = _d(gear_mem(memory).get("bare")), abs_tick(s)
+    wait = float(cfg.get("gear_walk_days", 3)) * TICKS_PER_DAY
+    return [q for q in squads if not rooms_for(s, cfg, q["id"], zones) and isinstance(since.get(str(q["id"])), int)
+            and now - since[str(q["id"])] >= wait]
 
 
 def squad_rooms(s: dict, q: dict) -> tuple[list, list]:

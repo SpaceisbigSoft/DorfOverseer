@@ -583,6 +583,8 @@ function trim(count, dry_run, txt, veterans, longing, opts)
         end
         if shoots then why['in a crossbow squad'] = true end
         if sq and not shoots and #sq.orders > 0 then why['out on orders'] = true end
+        local okm, bound = pcall(function() return reqscript('ai-army').on_mission(sq) end)      -- (0.110) it may still assemble
+        if sq and okm and bound == true then why['on a mission'] = true sq = nil end
         if sq and #sq.orders == 0 and not tmarks[tostring(sid)] and not shoots then
             for i, pos in ipairs(sq.positions) do
                 if i > 0 and pos.occupant ~= -1 then

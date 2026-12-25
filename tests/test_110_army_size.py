@@ -175,6 +175,26 @@ def _():
     assert "disband" not in trims(s)[0][0].action, trims(s)
 
 
+@test("review: the fort's only squad is never sent home whole, nor one with a mission still assembling")
+def _():
+    s = fort_a(vets=3)
+    s["dwarves"].update(adults=20, total=20)
+    only = next(q for q in s["military"]["squads"] if q["id"] == 211)
+    only["members"] = 7
+    s["military"].update(squads=[only], soldiers=7)
+    s["army"]["squads"] = [dict(r, here=7) for r in s["army"]["squads"] if r["id"] == 211]
+    s["settings"]["traits"]["militarism"] = -100
+    a = [p.action for p in trims(s)[0]]
+    assert a and "disband" not in a[0], a
+    s = fort_a()
+    s["missions"] = {"squads": [{"id": 211, "away": 0, "controller": 5}, {"id": 214, "away": 0, "controller": 5}]}
+    a = trims(s)[0][0].action
+    assert a.get("disband") != 211 and 214 not in a.get("into", []), a
+    s = fort_a()
+    next(r for r in s["army"]["squads"] if r["id"] == 211)["mission"] = True
+    assert trims(s)[0][0].action.get("disband") != 211
+
+
 @test("review: one soldier past the workers' 45% goes home; under it the margin of 3 holds")
 def _():
     s = fort_a()
@@ -336,6 +356,11 @@ assert(env.disband({disband = 100, into = {101}, dry_run = true}).moved[1].unit_
 units[51].gone = true
 assert(env.disband({disband = 100}).error:find('away')); units[51].gone = nil
 assert(env.disband({disband = 100, into = {101}, most = 2}).rejected and units[50].military.squad_id == 100, 'more than may go')
+squads[100].assigned_army_controller_id = 4
+assert(env.disband({disband = 100}).error:find('mission') and env.report().squads[1].mission == true)
+squads[100].assigned_army_controller_id, squads[101].assigned_army_controller_id = -1, 4
+assert(env.disband({disband = 100, into = {101}, dry_run = true}).moved[1] == nil and not env.report().squads[1].mission)
+squads[101].assigned_army_controller_id = nil
 local add = env.dfhack.military.addToSquad                 -- the other squad won't have the veteran: he stays where he was
 env.dfhack.military.addToSquad = function(id, s, at) return s ~= 101 and add(id, s, at) end
 local half = env.disband({disband = 100, into = {101}})

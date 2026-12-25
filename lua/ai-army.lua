@@ -131,6 +131,12 @@ local function members(sq)
     return out, away
 end
 
+-- has DF given it a mission, set out or still assembling (then nobody of it is away yet)? Its men stay in it.
+function on_mission(sq)
+    local ok, c = pcall(function() return sq.assigned_army_controller_id end)
+    return ok and type(c) == 'number' and c >= 0
+end
+
 -- the office that leads a squad: MILITIA_COMMANDER, MILITIA_CAPTAIN, CAPTAIN_OF_THE_GUARD...
 function office_of(sq)
     local ok, code = pcall(function()
@@ -212,7 +218,7 @@ function report()
             local vets = 0
             for _, m in ipairs(men) do if veteran(m.u) then vets = vets + 1 end end
             local row = {id = sid, office = office_of(sq), here = #men, away = away > 0 and away or nil,
-                         vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
+                         mission = on_mission(sq) or nil, vets = vets, arms = arms_of(men), walks = {}, no_walk = {}}
             for _, r in ipairs(#men > 0 and rooms or {}) do
                 local okw, w = pcall(walks, men, r.b)
                 if okw and w == true then table.insert(row.walks, r.id)
@@ -255,6 +261,7 @@ function disband(a, txt)
         return no('this DFHack cannot take a dwarf out of a squad')
     end
     if #sq.orders > 0 then return no('the squad is out on orders') end
+    if on_mission(sq) then return no('the squad has a mission') end
     local okt, marks = pcall(function() return reqscript('ai-training-squad').marks() end)
     if okt and type(marks) == 'table' and marks[tostring(sid)] then return no('the training squad') end
     if not M.ai_uniforms()[tostring(sid)] then return no('not a squad in the AI\'s uniform: left alone') end
@@ -268,7 +275,7 @@ function disband(a, txt)
     local places = {}
     for _, to in ipairs(type(a.into) == 'table' and a.into or {}) do
         local t = tonumber(to) ~= sid and M.fort_squad(tonumber(to)) or nil
-        if t and #t.positions > 0 and t.positions[0].occupant ~= -1 and #t.orders == 0 then
+        if t and #t.positions > 0 and t.positions[0].occupant ~= -1 and #t.orders == 0 and not on_mission(t) then
             for i, pos in ipairs(t.positions) do
                 if i > 0 and i < 10 and pos.occupant == -1 then table.insert(places, {sid = t.id, at = i}) end
             end
