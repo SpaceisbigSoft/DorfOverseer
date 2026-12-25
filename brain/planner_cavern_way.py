@@ -332,18 +332,58 @@ def _bridge_step(s: dict, cfg: dict, w: dict, state: str, proposals: list, notes
                                   f"the cavern way's next step ({BRIDGE_WORDS.get(state)})", 4))
         return True
     if state in ("bridge_building", "bridge_linking"):
-        if _l(w.get("joined")):
+        new = _open_on(cfg)
+        if _l(w.get("joined")) and not (new and w.get("joined_reach") is False):
             return False               # the fort reaches the column below its top: no gate needed
         # (fix2way) every reason the gate rules would shut it again (a great beast in the
         # caverns, enemies that can reach the dwarves, the door locked, a lure): never
         # opened only to be shut the next cycle
-        why = way_danger(s, cfg, w, None)[0]
+        # (0.110) before the last tile is dug the rock holds the cavern: nothing below stops its builders
+        why = "" if new and w.get("breached") is False else way_danger(s, cfg, w, None)[0]
         if why:
             notes.append(f"the cavern way's drawbridge waits: {why} (its builders need the gate open)")
             return False
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
                                   "the cavern way's gate opened for its drawbridge's builders (no fort level "
                                   "reaches the stair below its top); shut once it stands", 4))
+        return True
+    return False
+
+
+def _open_on(cfg: dict) -> bool:
+    from planner_cavern_ways import switched
+    return switched(cfg, "caverns_open_on")
+
+
+def _held_below(s: dict, w: dict) -> str:
+    """(0.110) Why nobody goes into the caverns now, whatever is near the door: the seal, or a great beast."""
+    if _sealed(s):
+        return "the caverns are sealed against a great beast"
+    great = _great_in_caverns(s, w.get("layer"))
+    return f"{great} is in the caverns" if great else ""
+
+
+def _under_way(s: dict, w: dict, gate, beyond: int, shut, proposals: list, notes: list) -> bool:
+    """(0.110 5.8) The steps that once waited for good, and a beast come before the door stands."""
+    state = w.get("state")
+    held = _held_below(s, w)
+    if state in ("door", "door_building") and gate == "open" and held and w.get("open_for") != "plug":
+        if beyond:
+            notes.append(f"the cavern way stays open while {beyond} citizen(s) come back ({held})")
+        else:
+            shut(held, 0)
+        return True
+    if state == "breach" and held:
+        notes.append(f"the cavern way's last tile into the cavern waits: {held}")
+        return True
+    if state == "breaching" and (held or gate == "closed"):
+        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                  f"the cavern way's last tile is not dug now: {held}" if held else
+                                  "the cavern way's gate opened again for the last tile's digger", 2 if held else 4))
+        return True
+    if state == "digging" and w.get("dig_stalled"):
+        proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
+                                  f"no tile of the cavern way dug for {w.get('dig_idle_days')} days: all marked anew", 4))
         return True
     return False
 
@@ -411,7 +451,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "one guarded way onto the first cavern's floor (a stair and a tunnel, a door at "
                                   "its end, a hatch on a lever as its gate, kept shut): the silk webs, cavern "
                                   "hunts, a lure pocket and the cavern trees within reach"
-                                  + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 6))
+                                  + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 4 if _open_on(cfg) else 6))
         return
     if state in BUILDING and state not in BRIDGE_STATES:
         if gate == "open":
@@ -423,6 +463,8 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 shut("the cavern way is switched off on the Rules tab")
                 return
         if not on:
+            return
+        if _open_on(cfg) and _under_way(s, w, gate, beyond, shut, proposals, notes):
             return
         if state == "door_building" and w.get("bridge_linked") and w.get("bridge_up"):
             # (0.106) a danger raised the drawbridge before the door stood: lowered for its builder once it is safe
@@ -448,7 +490,7 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                 notes.append(f"the cavern way's last tile into the cavern waits: {why}")
                 return
         proposals.append(Proposal("cavern_way_build", {"type": "cavern_way", "step": "build"},
-                                  f"the cavern way's next step ({state.replace('_', ' ')})", 6))
+                                  f"the cavern way's next step ({state.replace('_', ' ')})", 4 if _open_on(cfg) else 6))
         return
     if state in BRIDGE_STATES:
         # (fixway) the drawbridge's steps first (it is what keeps a beast out), then the gate as when ready

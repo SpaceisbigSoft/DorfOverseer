@@ -57,35 +57,52 @@ end
 -- who lies in the hospital with it).
 JOB_DAYS = 3
 local DIG = {'Dig', 'DigChannel', 'CarveUpwardStaircase', 'CarveDownwardStaircase', 'CarveUpDownStaircase', 'CarveRamp'}
-local JOBS, JOBS_AT, SEEN = nil, nil, {}
+local JOBS, JOBS_AT, JOBS_TICK, SEEN = nil, nil, nil, {}
+
+-- (0.110) a job no miner holds yet is the mark all the same: DF takes the mark off the tile when it
+-- puts the job on its list ("Dig, no worker (dessource)"), and it waits there for a miner. Read as
+-- "not marked" it was marked again every day (B: 157 times) and the breach called lost (39 times).
+QUEUE_DAYS = 21                     -- waiting longer than this: marked anew
+local function queue_on() local ok, v = pcall(function() return reqscript('ai-cavern-open').on() end); return ok and v == true end
+
+-- (0.110) a job was taken off or put on in this very moment: read again
+function forget() JOBS = nil end
+
+function is_dig(j)
+    for _, k in ipairs(DIG) do if df.job_type[k] and j.job_type == df.job_type[k] then return true end end
+    return false
+end
 
 local function dig_jobs()
     local c = os.clock()
-    if JOBS and JOBS_AT and c >= JOBS_AT and c - JOBS_AT < 0.2 then return JOBS end
-    local out, seen, types = {}, {}, {}
     local now = U().abs_tick()
+    if JOBS and JOBS_AT and JOBS_TICK == now and c >= JOBS_AT and c - JOBS_AT < 0.2 then return JOBS end
+    local out, seen, types = {}, {}, {}
+    local queue = queue_on()
     for _, k in ipairs(DIG) do if df.job_type[k] then types[df.job_type[k]] = true end end
     local link = df.global.world.jobs.list.next
     while link do
         local j = link.item
-        if j and types[j.job_type] and dfhack.job.getWorker(j) then
+        local held = j and types[j.job_type] and dfhack.job.getWorker(j)
+        if held or (queue and j and types[j.job_type]) then
             local k = key(j.pos.x, j.pos.y, j.pos.z)
-            local id = j.id .. ':' .. k
+            local id = j.id .. ':' .. k .. (held and '' or ':waits')
             local since = SEEN[id]
             if not since or since > now then since = now end
             seen[id] = since
-            if now - since < JOB_DAYS * 1200 then out[k] = true end
+            if now - since < (held and JOB_DAYS or QUEUE_DAYS) * 1200 then out[k] = held and 'held' or 'queued' end
         end
         link = link.next
     end
-    JOBS, JOBS_AT, SEEN = out, c, seen
+    JOBS, JOBS_AT, JOBS_TICK, SEEN = out, c, now, seen
     return out
 end
 
 function jobbed(t, x, y, z)
     if type(t) ~= 'table' or t.designated then return t end
     local ok, jobs = pcall(dig_jobs)
-    if ok and jobs[key(x, y, z)] then t.designated = true end
+    local how = ok and jobs[key(x, y, z)]
+    if how then t.designated, t.queued = true, how == 'queued' or nil end
     return t
 end
 

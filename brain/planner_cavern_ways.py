@@ -40,7 +40,8 @@ RAW_PER_SIZE = 10                     # the raws' BODY_SIZE for one of DFHack's 
 BRIDGE_RAW_LIMIT = 1_200_000          # the wiki's drawbridge limit, in the raws' units
 # the bridge's switch -> the config key
 LUA_SWITCHES = {"feet": "caverns_feet_on", "breach": "caverns_breach_check", "resite": "caverns_resite",
-                "sealed": "caverns_sealed_no_job", "cages": "caverns_no_way_cages"}
+                "sealed": "caverns_sealed_no_job", "cages": "caverns_no_way_cages",
+                "open": "caverns_open_on"}
 
 
 def switched(cfg: dict | None, key: str) -> bool:
@@ -134,6 +135,10 @@ def way_recall(s: dict, ctx, proposals: list, notes: list) -> None:
     w = cavern_way(s)
     n = _d(w).get("beyond")
     if not w or w.get("gate") != "open" or not isinstance(n, int) or n <= 0:
+        return
+    if w.get("breached") is False and switched(cfg, "caverns_open_on"):
+        # (0.110) still rock before the cavern: whoever is in the way is its own digger or builder (B: 29 calls
+        # up while the last tile was dug)
         return
     if any(p.action.get("type") == "seal_cavern" and p.action.get("recall") is True and not p.action.get("open")
            for p in proposals):

@@ -451,6 +451,7 @@ function GAME.find_animal() return F().find_animal() end
 function GAME.set_animal(id, p) return F().set_animal(id, p, BAIT_ZONE, GAME.build) end
 function GAME.return_animal(b) return F().return_animal(b) end
 -- true / false; an error or a unit no longer known: the caller counts it as alive
+function GAME.death_cause(id) return df.death_type[df.incident.find(df.unit.find(id).counters.death_id).death_cause] end
 function GAME.beast_dead(id) return dfhack.units.isDead(df.unit.find(id)) end
 -- a floor tile by the top of the way's stair: where the squads wait, behind the hatch and B1
 function GAME.post(top)
@@ -911,7 +912,7 @@ local function fired_look(d, t)
     local s = d.site
     local gone = GAME.building(parts(s).support, 'Support') == nil
     if gone and not a.fell then a.fell = t - a.tick end                      -- pull to fall, ticks
-    if not a.killed and try(GAME.beast_dead, a.beast) == true then a.killed = t - a.tick end
+    if not a.killed and try(GAME.beast_dead, a.beast) == true then a.killed, a.cause = t - a.tick, try(GAME.death_cause, a.beast) end
     if not gone and not a.killed then
         -- the pull did not take: once more (DFHack's instant pull gives the lever's state, 0 then 1),
         -- then the support's own bit, each only while the beast is still under it and nobody else is
@@ -1121,7 +1122,7 @@ function report()
     local f = d.fired
     if f then
         out.fired = {beast = f.beast, name = f.name, days = (t - f.tick) // DAY, result = f.result, fell_ticks = f.fell,
-                     killed_ticks = f.killed, pulls = f.pulls}
+                     killed_ticks = f.killed, cause = f.cause, pulls = f.pulls}
         if not f.done then out.state = 'fired'; return out end
         if t - f.done < CLEAN_AFTER then out.state = 'resting'; return out end
     end

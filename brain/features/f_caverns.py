@@ -25,6 +25,7 @@ FEATURE = {
         "caverns_no_way_cages": True,         # no cage traps in the ways into the caverns
         "caverns_hunt_keeps_seal": True,      # no hunt opens the seal
         "caverns_way_recall": True,           # those beyond the open way called up for any danger at it
+        "caverns_open_on": True,              # (0.110 5.8) the way opened for good: a waiting dig job counts, builders reach it, more places
         "caverns_door_told_on": True,         # (0.109.5) a door of the seal found open: a journal line; Needs you when it won't shut
         "caverns_switches_cooldown_ticks": 100,
     },
