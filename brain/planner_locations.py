@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from digest import _d, _l
 from planner_core import *  # noqa: F401,F403
+from util import int_or_none as _int
 
 __all__ = ["_location_supply_rules", "_wish_words", "_wish_met", "petition_lean", "wish_key", "_location_petition_rules", "_meeting_notes", "_grandeur_rule", "_location_value_rule", "_quick_location_rule"]
 
@@ -85,7 +86,7 @@ def _location_supply_rules(s: dict, cfg: dict, proposals: list, notes: list) -> 
     # `instruments` tool orders a hand-held one with all its parts (each world
     # invents its own instruments); a month between orders (the tool's orders
     # aren't the AI's, so they can't be counted as queued)
-    lack = []
+    lack, unbuilt = [], 0
     chest_asked = False
     for e in _l(_d(s.get("locations")).get("list")):
         # (0.105.113 item9) never for one retired (its zones inactive)
@@ -104,6 +105,8 @@ def _location_supply_rules(s: dict, cfg: dict, proposals: list, notes: list) -> 
                         chest_asked = True
                     continue
                 lack.append((e.get("type"), *sh["instruments"]))
+                # (0.109.5) placed, not built: `chests` counts it, and it holds nothing yet
+                unbuilt += 1 if (_int(e.get("chests_open")) or 0) >= max(1, _int(e.get("chests")) or 0) else 0
     # (0.104.69) the instruments tool's orders (a reaction MAKE_ENT<n> IN...):
     # one still open holds the next; more than 3 not begun are trimmed to one
     # (Enxah: 31 open, ~150 instruments asked, the carpenters' slots full)
@@ -118,9 +121,19 @@ def _location_supply_rules(s: dict, cfg: dict, proposals: list, notes: list) -> 
     if lack and _has_shop(s["buildings"], "Craftsdwarfs"):
         missing = sum(w - h for _, h, w in lack)
         where = ", ".join(f"{'the tavern' if t == 'INN_TAVERN' else 'a temple'} {h} of {w}" for t, h, w in lack[:3])
-        proposals.append(Proposal("instruments", {"type": "order_instrument", "amount": max(1, min(5, missing))},
-                                  f"instruments kept: {where}: order hand-held ones with their parts "
-                                  "(DFHack's instruments tool)", 6))
+        # (0.109.5) not one more while those made have not arrived: 144 orders in the night of 24 Dec, one a
+        # month for years, while the temples' chests stood unbuilt over a smoothing mark (ai-feat-marks) and
+        # DF, which stores instruments only in a chest that stands, had 300 of them lying in the fort
+        loose = _d(s.get("locations")).get("loose_instruments")
+        loose = (_int(loose) or 0) if cfg.get("instruments_wait_on", True) else 0
+        if loose >= missing:
+            notes.append(f"instruments kept: {where}: {loose} made already lie in the fort, so none are ordered; "
+                         + (f"{unbuilt} of these places wait{'s' if unbuilt == 1 else ''} for the chest to be built"
+                            if unbuilt else "they wait to be carried there"))
+        else:
+            proposals.append(Proposal("instruments", {"type": "order_instrument", "amount": max(1, min(5, missing - loose))},
+                                      f"instruments kept: {where}" + (f" ({loose} more lie in the fort)" if loose else "")
+                                      + ": order hand-held ones with their parts (DFHack's instruments tool)", 6))
     lib = _location(s, "LIBRARY")
     if lib is not None:
         short = _location_short(lib, ("paper",))

@@ -200,6 +200,7 @@ function get_locations()
     -- count = {...}: never an empty table, which would reach Python as a list
     local out = {count = {}, total = 0}
     if not site then return out end
+    local zones, lacks = {}, false      -- (0.109.5) every location's zones; one short of instruments
     for _, b in ipairs(site.buildings) do
         local gone = false
         pcall(function() gone = b.flags.DOES_NOT_EXIST end)
@@ -221,6 +222,7 @@ function get_locations()
                         e.have[k] = c['count_' .. k]
                     end)
                 end
+                if (tonumber(e.have.instruments) or 0) < (tonumber(e.want.instruments) or 0) then lacks = true end
                 pcall(function() e.want.copies = c.desired_copies end)
                 pcall(function()
                     for _, k in ipairs(LOCATION_SUPPLIES) do
@@ -285,12 +287,14 @@ function get_locations()
                     for _, bid in ipairs(c.building_ids) do
                         e.zones = e.zones or {}
                         table.insert(e.zones, bid)
+                        zones[#zones + 1] = df.building.find(bid)
                     end
                 end)
                 -- (0.104.4) chests standing in its zones: a tavern keeps its goblets
                 -- (and a temple its instruments) in a chest of its own
                 pcall(function()
                     local n, off, ch, lone = 0, 0, {}, {}
+                    local open = 0          -- (0.109.5) of the chests, those placed and not built yet: they hold nothing
                     e.zone_chairs = ch      -- (item39) zone id -> its chairs (pair_chairs)
                     -- (R30c item24) zone id -> its chairs with no chair beside them
                     -- (pair_chairs' own test, the four sides): A asked 5 times in 3 h
@@ -302,6 +306,7 @@ function get_locations()
                         for _, ib in ipairs(z and z.contained_buildings or {}) do
                             local t = df.building_type[ib:getType()]
                             if t == 'Box' then n = n + 1
+                                pcall(function() if ib:getBuildStage() < ib:getMaxBuildStage() then open = open + 1 end end)
                             elseif t == 'Chair' then ch[tostring(bid)] = (ch[tostring(bid)] or 0) + 1
                                 at[#at + 1] = {ib.x1, ib.y1}
                             end
@@ -319,6 +324,7 @@ function get_locations()
                         pcall(function() if z.spec_sub_flag.active == false then off = off + 1 end end)
                     end
                     e.chests = n
+                    e.chests_open = open > 0 and open or nil
                     -- (0.105.113 item9) every zone inactive: nobody gathers there
                     if off > 0 and off == #c.building_ids then e.inactive = true end
                 end)
@@ -356,6 +362,7 @@ function get_locations()
             end)
         end
     end
+    if lacks then pcall(function() out.loose_instruments = reqscript('ai-carry').loose_instruments(zones) end) end   -- (0.109.5)
     out.built = abs_tick()     -- (0.105.26) when this copy was built (the section is cached): the planner
                                -- tells a stale "open" from the player opening a place the AI shut
     return out

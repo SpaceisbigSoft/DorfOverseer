@@ -18,6 +18,7 @@
 --   action carry_first   up to CARRY_MAX of them before other work (ai-feat-donow, class stores): those asked for lately
 --                        keep their place, then the hospital's, the displays', the taverns' and temples'. The library's
 --                        have a call of their own (ai-paper library_first). Only what a citizen can walk to.
+--   loose_instruments    (0.109.5) hand-held instruments that lie in the fort and belong to no location yet
 --@module = true
 
 CARRY_MAX = 3
@@ -173,4 +174,32 @@ function carry_first(a)
         end
     end
     return {ok = true, dry_run = a.dry_run or nil, asked = #take, what = names, first = r.first, waiting = r.waiting, left = #list - #take}
+end
+
+-- (0.109.5) Hand-held instruments made, within a citizen's walk and in no location's keeping: not in a chest or any
+-- other building, not promised (a StoreItemInLocation job: DF counts those as there), not lying in a location's zone
+-- (played and put down: `zones` are the locations' zone buildings). Fort A's temples read 0 of 5 for five years with
+-- some 280 of these in the fort, and one more order of 5 went out each month. nil: the game can't say.
+function loose_instruments(zones)
+    local ok, n = pcall(function()
+        local bound = {}
+        for _, r in ipairs(jobs()) do if r.what ~= 'show' then bound[r.item] = true end end
+        local okg, groups = pcall(function() return reqscript('ai-builder').citizen_groups() end)
+        groups = okg and type(groups) == 'table' and next(groups) ~= nil and groups or nil
+        local n = 0
+        for _, it in ipairs(df.global.world.items.other.INSTRUMENT) do
+            local okp, placed = pcall(function() return it.subtype.flags.PLACED_AS_BUILDING end)
+            if not bound[it.id] and not (okp and placed) and U.item_free(it, {in_job = true})
+                    and not dfhack.items.getHolderBuilding(it) then
+                local x, y, z = dfhack.items.getPosition(it)
+                local inside = false
+                for _, b in ipairs(x and zones or {}) do
+                    if z == b.z and x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then inside = true end
+                end
+                if x and not inside and (not groups or groups[dfhack.maps.getWalkableGroup(xyz2pos(x, y, z))]) then n = n + 1 end
+            end
+        end
+        return n
+    end)
+    return ok and n or nil
 end
