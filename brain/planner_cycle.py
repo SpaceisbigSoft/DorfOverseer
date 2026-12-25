@@ -118,7 +118,7 @@ def note_cycle(state: dict, memory: Memory, cfg: dict = PLANNER_CONFIG) -> list[
     if "world" not in errors:
         _step(note_world, s, memory)                            # (0.105.0) grudges, export wishes
     if "missions" not in errors:
-        notes += _step(note_missions, s, memory) or []          # (0.105.39) missions followed out and back
+        notes += _step(note_missions, s, memory, cfg) or []          # (0.105.39) missions followed out and back
     if "stone_use" not in errors:
         from planner_stone_word import note_stone
         notes += _step(note_stone, s, state, memory, cfg) or []  # (0.109.5) boulders DF refuses the masons left out

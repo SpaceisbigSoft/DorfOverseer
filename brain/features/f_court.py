@@ -90,6 +90,11 @@ def forge(s: dict) -> bool:
     return _has_shop(b, "MetalsmithsForge") and ((_int(fuel) or 0) >= 3 or bool(_d(b.get("workshops")).get("MagmaForge")))
 
 
+def holds_metal(s: dict, memory, cfg: dict) -> bool:
+    """The gold and silver to spare is for a noble's room in hand: no goods to sell are made of it (court_filter's own test)."""
+    return _d(_d(getattr(memory, "ext", None)).get("court")).get("zone") is not None and _read(s) and forge(s) and metal(s, cfg) is not None
+
+
 def note(s: dict, memory, cfg: dict) -> None:
     """The room in hand: kept until it is worthy, lost or stands still too long."""
     e, now = memory.ext["court"], abs_tick(s)

@@ -292,7 +292,7 @@ def _errand_of(send: dict, cid) -> str:
     return "make_contact"
 
 
-def note_messenger_trips(s: dict, seen: dict, pending: list, now: int, memory=None) -> list[str]:
+def note_messenger_trips(s: dict, seen: dict, pending: list, now: int, memory=None, cfg=None) -> list[str]:
     """(R29, Phase 13b's exit: a messenger appointed, sent and back) The
     fort's own Diplomacy controllers with a messenger on them (the report's
     `controllers`, `epp`, a count; not one a stopped run left behind) followed: an
@@ -324,13 +324,13 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int, memory=No
             continue
         site = _q(c.get("site"), 40) if c.get("site") else None
         trips[cid] = {"site": site, "site_id": c.get("site_id"), "since": now,
-                      "hf": _int(_d(ms.get("messenger")).get("holder_hf"))}
+                      "reports": _int(_d(ms.get("reports")).get("n")) or 0, "hf": _int(_d(ms.get("messenger")).get("holder_hf"))}
         seen["messenger_sent"] = (_int(seen.get("messenger_sent")) or 0) + 1
         goal = _errand_of(send, cid)
         if goal != "make_contact":
             trips[cid]["goal"] = goal
         from planner_mission_outcomes import set_out
-        set_out(s, memory, trips[cid], [])
+        set_out(s, memory, trips[cid], [], cfg)
         pending.append({"event": "out", "goal": goal, "site": site, "site_id": c.get("site_id"),
                         "messenger": True})
         notes.append(f"the messenger set off to {ERRAND_WORDS.get(goal, 'make contact')}" + (f" with {site}" if site else ""))
@@ -357,7 +357,7 @@ def note_messenger_trips(s: dict, seen: dict, pending: list, now: int, memory=No
         goal = t.get("goal") or "make_contact"
         e = {"event": "back", "goal": goal, "site": t.get("site"), "site_id": t.get("site_id"), "messenger": True, "days": days}
         from planner_mission_outcomes import envoy_home
-        more = envoy_home(s, memory, {**t, "goal": goal}, e)
+        more = envoy_home(s, memory, {**t, "goal": goal}, e, cfg)
         pending.append(e)
         notes.append(f"the messenger's mission to {ERRAND_WORDS.get(goal, 'make contact')}" + (f" with {t['site']}" if t.get("site") else "")
                      + f" is over after {days} day(s) (" + ("he is home" if c is not None else
