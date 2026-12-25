@@ -287,3 +287,7 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `lua/ai-feat-works_finish.lua` | ai-feat-works_finish (0.110 3.5, brain/features/f_works_finish.py) |
 | (0.110.0) `lua/ai-siege-wild.lua` | a wild animal near the dwarves: is it at grips with one, does it only defend itself, is it wildlife at all, where can a squad stand against one that flies |
 | (0.110.0) `tools/probes/stores-shops.lua` | Read-only. Why do finished things lie in the workshops (run200 |
+| (0.110.0) `brain/planner_armoury.py` | From ore to worn piece (0.110, 3.2): one ledger for every piece the soldiers lack, and what it waits for |
+| (0.110.0) `brain/planner_bench_crew.py` | Fixed hands at the benches, and soldiers' turns at them (0.110, 3.3 second part |
+| (0.110.0) `lua/ai-feat-bench_crew.lua` | ai-feat-bench_crew (0.110 3.3, brain/planner_bench_crew.py) |
+| (0.110.0) `lua/ai-spare-melt.lua` | ai-spare-melt (0.110 3.2, brain/planner_armoury.py) |
