@@ -21,7 +21,7 @@
 --     walked again, the rock round the water is whole, nobody is below, no great beast could be at the lake's side in
 --     time (ai-shaft-reach) and no enemy is near it. While it stands open a watcher looks every 100 ticks, until the
 --     gate itself reads shut. Full: shut, and the lake's beasts don't matter to this well any more;
---   * switched off (`close`): its gate is shut and stays so;
+--   * switched off (`close`): its gate shut, an open stair closed;
 --   * the gate gone: the well is taken down and floored over (the shaft is a way up then).
 -- Stages: dig, gate, link, try_open, tunnel, try_shut, shaft, top, floor, well, plug, filling, done | capping, capped
 -- (0.111) With `seal` the room lies a level lower and, once full, the way to the lake is walled up from the inside:
@@ -260,6 +260,7 @@ function find_place(breath)
     for _, p in ipairs((B().load_projects() or {}).list or {}) do
         if type(p.area) == 'table' and p.phase ~= 'cancelled' then table.insert(taken, p.area) end
     end
+    pcall(B().add_work_boxes, taken)
     local levels = {}
     for _, l in ipairs(area.levels) do if #levels < 8 then table.insert(levels, l.z) end end
     table.sort(levels)
@@ -754,9 +755,9 @@ function step(opts)
     local dry = opts.dry_run == true
     pcall(function() B().OFFSET = B().elevation_offset() end)
     local d = load_state()
-    if opts.close then return close(d, dry) end
+    if opts.close and not S().ends(d) then return close(d, dry) end
     if opts.tanks == 'off' or opts.tanks == 'on' then return tanks(opts.tanks == 'on', dry) end
-    if d.off and not dry then d.off = nil; save_state(d) end
+    if (d.off or opts.close) and not dry then d.off = opts.close or nil; save_state(d) end
     local function out(t) t.stage = t.stage or d.stage; return t end
     local function wait(why, more)
         local r = {ok = false, rejected = true, waiting = true, stage = d.stage, error = why}
@@ -933,7 +934,6 @@ function step(opts)
     end
     if d.stage == 'shaft' then
         -- from the bottom up, a level at a time, from the stair beside it; the well's own floor last
-        -- (0.111: that last one only when the well is about to be placed: nobody falls down it for want of a bucket)
         for z = zb(p) + 1, p.seal and p.zw - 1 or p.zw do
             local t = T(p.x, p.y, z)
             if t and t.shape ~= 'EMPTY' and t.shape ~= 'RAMP_TOP' then
@@ -1052,7 +1052,7 @@ function step(opts)
     if p.seal and (S().STAGES[d.stage] or wall_up or d.stage == 'done' and opts.seal == true) then
         local r = S().after({L = _ENV, d = d, p = p, dry = dry, wait = wait, go = go, refused = refused, gate = gate, now = now, depth = depth,
                              seal = opts.seal == true, leave = opts.open_caverns == true, up = wall_up, mend = mend, well_up = well_up, LOW = LOW,
-                             shut = function() shut_now(p, d); watch_start() end, danger = function() return danger_at(p, false) end})
+                             shut = function() shut_now(p, d); watch_start() end, danger = function() return opts.close and 'switched off' or danger_at(p, false) end})
         r.depth = depth
         return r
     end

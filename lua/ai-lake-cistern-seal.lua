@@ -152,6 +152,12 @@ function keep(L, c, z)
     end)
 end
 
+-- Switched off now: is it to be gone on with until its way down is closed (the stair, or the shaft of a well given up)?
+function ends(d)
+    local s = d.stage
+    return s == 'down' or s == 'wall' or s == 'unwall' or s == 'capping' or s == 'floor' and d.after ~= nil
+end
+
 -- One step of drain, down, wall, unwall. K: the reserve's own tools (L module, d state, p plan, dry, wait, go, refused,
 -- gate, mend, shut, danger, below(), now).
 function step(K)
@@ -202,7 +208,9 @@ function step(K)
     end
     if stage == 'drain' then
         local deep = wet(L, p)
-        if deep > 0 and (deep > WADE or K.now() - (d.since or K.now()) < DRAIN_DAYS * 1200) then
+        local t = L.tile(seal.x, seal.y, p.zr)
+        local at = t and t.liquid and t.depth or 0              -- (the game takes no wall on a tile with 2/7 or more)
+        if deep > 0 and (deep > WADE or at > 1 or K.now() - (d.since or K.now()) < DRAIN_DAYS * 1200) then
             return K.wait(('the landing under its stair falls dry: %d/7'):format(deep), {wet = deep})
         end
         if not dry then d.work = 'wall' end
