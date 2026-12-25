@@ -155,8 +155,9 @@ def _siege(tr, rule: dict, final: bool):
         at, seen = b["tick"], _seen(tr, b)
         # (the AI's cycles and these looks are not in step: its line may stand a little before ours)
         due = _look_due(b, rule)
+        # (0.110: told too late, in the last day of it: too late all the same)
         if due is not None and not any(t <= due + rule["seen_days"] * DAY for t in seen) \
-                and tr.now > due + (rule["seen_days"] + 1) * DAY:
+                and (tr.now > due + (rule["seen_days"] + 1) * DAY or seen and (final or g["state"] == "over")):
             return "fail", [f"a breach on day {tr.day(at)} that the AI did not see within {rule['seen_days']} day(s)"
                             + (f" of its look at the fort on day {tr.day(due)}" if due != at else "") + f"; {told}"]
         done = [b[k] for k in ("ordered", "cleared") if is_int(b.get(k))]

@@ -712,7 +712,7 @@ def _():
         to = lambda v: lua2.table_from({k: to(x) for k, x in v.items()} if isinstance(v, dict) else [to(x) for x in v]) if isinstance(v, (dict, list)) else v  # noqa: E731
         return W2, W2.env.resume(to(json.loads(json.dumps(f))), W2.tools)
     W2, r = opened([1, 2])
-    assert r.ok and r.alive == 2 and r.what == "siege", py(r)
+    assert r.ok and r.alive == 2 and r.what == "siege" and py(W2.env.facts())["sieges"] == 1, py(r)
     W2.unit(3, 5, 2)
     W2.run(100)
     f2 = py(W2.env.facts())

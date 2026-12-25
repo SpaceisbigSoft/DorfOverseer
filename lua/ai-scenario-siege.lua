@@ -512,7 +512,7 @@ function resume(f, tools)
     if type(f) ~= 'table' or type(f.first_id) ~= 'number' or type(f.arrived) ~= 'number' then return reject('siege_resume: no siege to go on with') end
     local run = {way = f.way, tools = tools or {}, tick = f.since or now(), first_id = f.first_id, tried = f.tried or {{}}, left = {}, state = 'here',
                  seen = {}, total = f.total or 0, alive = 0, most = f.most, roles = f.roles or {}, races = f.races or {}, plans = f.plans or {},
-                 sieges = 0, raids = 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
+                 sieges = f.sieges or 0, raids = f.raids or 0, digs = f.digs, arrived = f.arrived, siege_at = f.siege_at, last_seen = now(), alarm_at = f.alarm_at,
                  breach = f.breach, breaches = f.breaches, looked = now(), asked = f.since or now()}
     local here = {}                     -- DF's own record of these attacks, as look() takes it
     for _, v in ipairs(df.global.plotinfo.invasions.list) do here[v.id] = v.id >= f.first_id and v.civ_id >= 0 or nil end

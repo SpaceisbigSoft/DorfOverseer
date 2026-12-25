@@ -89,6 +89,16 @@ class Ground(SL.Long):
         if not save:
             p.gate = {"tried": False, "why": self.slot.info.get("not_saved")}
             return
+        # (the game ran on while it was saved: only a gate shut before and after it was shut in the save)
+        try:
+            mine &= shut_ids(self.slot.ask("watch", units=[])) or set()
+        except Exception as e:  # noqa: BLE001
+            self.log(f"The gates after the save: {type(e).__name__}: {str(e)[:120]}")
+            mine = set()
+        if not mine:
+            p.gate = {"tried": False, "why": "no gate stood shut before and after the save"}
+            self.slot.drop(save)
+            return
         p.gate = {"tried": True, "shut": sorted(mine), "day": tr.day(), "after": None}
         p.how_before = merge_how(p.how_before, tr.last.get("how"))
 
@@ -155,9 +165,10 @@ class Ground(SL.Long):
             return "breached"
         if Ground.unseen(p, g):
             return "void"
-        if g.get("breach") and g.get("state") == "over":
-            return "breached"
-        return "held" if g.get("state") == "over" and g["last_seen"] - g["arrived"] >= DAY / 2 else "void"
+        if g.get("state") != "over" or g["last_seen"] - g["arrived"] < DAY / 2:
+            return "void"
+        # (cleared between two reports of the AI's: whether it answers is untested there, but the fort did deal with it)
+        return "held" if not g.get("breach") else "breached" if is_int(_d(g["breach"]).get("cleared")) else "void"
 
     @staticmethod
     def unseen(p, g: dict) -> list:

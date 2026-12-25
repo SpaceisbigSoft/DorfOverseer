@@ -708,6 +708,68 @@ def _():
         assert not (root / "autosave backup" / "ai-scenario.json").exists()
 
 
+@test("(the second review) a breach counts only cleared and in a siege of half a day; one told a day and a half late is a fail")
+def _():
+    def kind(**more):
+        def change(f, _a, _n):
+            g = f["siege"]
+            if g.get("breach"):
+                g["breach"].update(looked=None, longest=50)
+                g["breach"].update(more.get("breach", {}))
+            if g.get("arrived") and more.get("brief"):
+                g["last_seen"] = g["arrived"] + 200
+        s = Story(change)
+        s.journal = lambda: []
+        return ground(s, armies=1, variants=("plain",))[1]["parts"][0]["kind"]
+    assert kind() == "breached", "cleared between two reports"
+    assert kind(brief=True) == "void" and kind(breach={"cleared": None, "ordered": 1}) == "void"
+    import scenario_siegerun as SSI
+    rule, z = SD.SCENARIOS["siege"]["rule"], 1000 * DAY
+    g = {"state": "over", "arrived": z, "alarm_at": z, "sieges": 1, "last_seen": z + int(1.4 * DAY), "inside": 0,
+         "breach": {"tick": z, "looked": z, "ordered": z, "cleared": z + DAY, "most": 1}}
+    def told(at):
+        tr = SimpleNamespace(siege=g, deaths=[], base={"citizens": [1]}, now=z + int(1.9 * DAY), breach_told=[z + int(at * DAY)],
+                             day=lambda t=None: 0, staged_reply={})
+        return SSI.KINDS["siege"](tr, rule, True)[0]
+    assert told(0.5) == "pass" and told(1.5) == "fail"
+
+
+@test("(the second review) the game gone in a drill: its fail is told; a unit that would not go is asked for again and waited for")
+def _():
+    class Falls(SF.LongFake):
+        def game_ok(self):
+            return False
+    s = Falls(scripts={"back_s": 5000}, saves=False)
+    r = gauntlet(s, names=["overseer_killed", "goblins"])[1]
+    assert r["outcome"] == "fail" and r["parts"][0]["outcome"] == "fail" and "the game is gone" in r["parts"][0]["reasons"][1], r["parts"]
+
+    class Stays(SF.LongFake):
+        def tidied(self, f):
+            return f
+    s = Stays()
+    r = gauntlet(s, names=["were_inside", "goblins", "berserk"])[1]
+    by = {p["name"]: p for p in r["parts"]}
+    assert "not off the map yet" in by["goblins"]["reasons"][0] and "not off the map yet" in by["berserk"]["reasons"][0], r["parts"]
+    assert [q["args"]["ids"] for op, q in s.said if op == "tidy"].count([1, 2, 3]) >= 3
+
+
+@test("(the second review) a gate opened again while the game was saved is no gate that did not outlast it")
+def _():
+    class Opens(Story):
+        saved = False
+
+        def save_now(self, label):
+            self.saved = self.saved or label == "gate-shut"
+            return super().save_now(label)
+
+    def change(f, _a, _n):
+        day = (f["year"] * SD.YEAR + f["tick"] - f["siege"]["since"]) / DAY
+        f["entrances"] = [{"id": 1, "kind": "stair", "shut": 7 <= day < 14 and not s.saved}]
+    s = Opens(change)
+    p = ground(s, armies=1, variants=("reload",))[1]["parts"][0]
+    assert p["kind"] == "breached" and p["gate"]["tried"] is False and not s.reloaded and "/no/such/AI Run gate-shut" in s.dropped, p
+
+
 @test("the two effect files say their package, switch and milestone")
 def _():
     import importlib.util

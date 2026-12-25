@@ -85,7 +85,7 @@ python "$slot\brain\scenario_bench.py" ground --slot-dir $slot --game-dir 'D:\DF
 
 A line is `held` (nobody got in), `breached` (somebody did, and the fort dealt with it) or `fail`. `parley`, `raid`,
 `no army` and `void` do not count: the next army is asked for at once. `void` too when it cannot be known: a citizen's
-fate not read, days without facts, the inside not read, the army gone after the load.
+fate not read, days without facts, the inside not read, the army gone after the load, a stay of under half a day.
 
 As jobs of a night queue: kinds `gauntlet` and `ground` (`tools/night_queue.py`), the options above as `args`.
 

@@ -98,10 +98,10 @@ class Gauntlet(SL.Long):
         s, who, p = self.slot, name.split("_")[0], self.Part("smoke")
         row = {"name": name, "outcome": "void", "reasons": []}
         pid, errors = s.pid(who), s.errors() or 0
-        if not pid or s.pid_alive(pid) is not True or not s.runs_as(pid, who):
+        f, over = p.facts(), s.pid("overseer")
+        if not pid or s.pid_alive(pid) is not True or not s.runs_as(pid, who):       # (looked at last: nothing between it and the ending)
             row["reasons"] = [f"the {who}'s process was not found ({pid})"]
             return row
-        f, over = p.facts(), s.pid("overseer")
         self.log(f"Ending the {who} (process {pid})")
         if s.kill_pid(pid) is not True:
             row["reasons"] = [f"the {who} (process {pid}) could not be ended: nothing was tried"]
@@ -121,7 +121,11 @@ class Gauntlet(SL.Long):
         while s.cycles() < base + 2 or s.pid("overseer") in (None, over):      # (a new one's, not the old one's last)
             if self.clock() - began > SL.cfg("long_back_s"):
                 row.update(outcome="fail", reasons=[f"no two cycles of the overseer within {SL.cfg('long_back_s') // 60} minutes"])
-                self.mend()
+                try:
+                    self.mend()
+                except SL.Broken as b:                    # (told with the drill's own line)
+                    self.broken = b
+                    row["reasons"].append(str(b))
                 return row
             self.sleep(2)
         took = round(self.clock() - began)
@@ -138,9 +142,11 @@ class Gauntlet(SL.Long):
         before = {}
         try:
             _f, why, before = self.settle(self.away)
-            self.away = []
             if why:
+                if self.away:                            # (asked for once more: the next one waits for them too)
+                    self.tidy(ids=self.away)
                 return {"name": name, "outcome": "void", "reasons": [why], "unsettled": True, **before}
+            self.away = []
             if name in DRILLS:
                 return {**self.drill(name), "minutes": round((self.clock() - began) / 60, 1), **before}
             save = self.slot.save_now(f"before-{name}")
