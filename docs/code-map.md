@@ -316,3 +316,9 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.111) `brain/planner_missions_party.py` | (0.111 muster) Which of the squads free to go do go on a mission |
 | (0.111) `brain/planner_muster_gate.py` | (0.111 muster) What comes before the fight |
 | (0.111) `lua/ai-muster-call.lua` | ai-muster-call (0.111 muster): no soldier meets the enemy alone |
+| (0.111) `brain/planner_glass.py` | (0.111 magma, 8.5) Glass and obsidian, on the maps that hold them |
+| (0.111) `brain/planner_stone_way.py` | A passage to stone, ore and gems in a cut-off pocket of the fort (0.111) |
+| (0.111) `lua/ai-cavern-apart.lua` | (0.111 5.8) Is a great beast below parted by rock from the cavern the AI's way leads to? |
+| (0.111) `lua/ai-court-rooms.lua` | ai-court-rooms (0.111 6.5, for lua/ai-feat-court.lua) |
+| (0.111) `lua/ai-scenario-hurry.lua` | (0.111 5.8, 5.9) The bench's hurry: the cavern scenes staged in minutes instead of a season |
+| (0.111) `lua/ai-stone-way.lua` | ai-stone-way (0.111): a short passage to a pocket of the fort's own diggings that nobody can walk to any more, when boulders and rough gems lie in it |
