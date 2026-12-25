@@ -55,7 +55,7 @@ class FakeSlot:
         if name in ("vampire", "thief"):         # (0.110)
             self.s.update(place=True, die=[], gone=99 if play == "fail" or name == "thief" and play == "void" else 2.0, blind_reach=name == "vampire" and play == "void")
         elif scenario_dangers.grouped(name) and self.kind != "threat":
-            self.s.update(place=True, die=[])
+            self.s.update(place=True, die=[], cut=0.1 if name == "surface_fire" and play == "fail" else None)
         if scenario_firsts.grouped(name):        # (0.109) its own story: the day the effect is there
             self.s.update(place=True, die=[], **scenario_firsts.fake_script(name, play))
         if scenario_orders.grouped(name):        # (0.109.1)

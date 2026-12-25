@@ -413,7 +413,7 @@ def _():
 def _():
     with World(foreign=True) as w, contextlib.redirect_stdout(io.StringIO()):
         before = SB.stamps(w.game / "save" / "autosave 1")
-        r, slot = w.play(["goblins", "ambush"])
+        r, slot = w.play(["goblins", "berserk"])      # (this fake game steps half a day a look: too coarse for the ambush's alarm)
         assert r["outcome"] == "pass" and w.n == 0 and not r.get("trouble"), (r["reasons"], r.get("trouble"), r["parts"])
         assert SB.stamps(w.game / "save" / "autosave 1") == before and "not the bench's" in r["not_saved"], r.get("not_saved")
         assert slot.rebind() is False
