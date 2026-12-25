@@ -116,6 +116,20 @@ def _():
     assert [x.action["stuck"] for x in asks(m, s)] == [84]
 
 
+@test("game 2: Alath, on lighter days and 23,000 stressed, is not drafted by the fill; a content one may be; off: as before")
+def _():
+    from planner_core_fort import recently_home
+    row = {"id": 18804, "name": "Alath", "days": 800, "cat": 2, "lt": 45437, "lt0": 5485}
+    s = at(3, [man(18804, 23400), man(7, 15000), man(8, 15000, squad=True)], [row])
+    m = mem()
+    PE.note(s, m, CFG, abs_tick(s))
+    assert recently_home(s, m) == [7, 18804]
+    PE.note(s, m, off("health_people_on"), abs_tick(s))
+    assert recently_home(s, m) == [] and recently_home(s, Memory()) == [] and recently_home(s, None) == []
+    PE.note(s, m, off("health_people_soldier_on"), abs_tick(s))
+    assert recently_home(s, m) == []
+
+
 @test("B, 256: eight miserable and four places: each has one; a tenth of the fort, eight at most; off: four")
 def _():
     rows = [man(i, 60000) for i in range(1, 9)]

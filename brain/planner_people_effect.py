@@ -17,17 +17,19 @@ unhappy, who took up to a fifth of B's fort off its work.
   * `still`: has it stood still for so many days? (planner_stress_years.stuck ends lighter days by it)
   * `places`: lighter days for each of the miserable, a tenth of the fort and eight at most (four were full in B, for years)
   * `soldiers`: who has been unhappy in a squad for half a year without mending goes home (one a month)
+  * `mending`: who is on lighter days or still unhappy is not drafted (game 2, 1 Limestone: Alath, B's longest unhappy, was
+    put into a squad off his lighter days, and sent home three weeks later)
   * `plain`: the burrow is for the very unhappy and the lonely
   * trials: each cure is judged on its man 28 days later, beside those left alone; the journal and `words` tell it.
 
-ext["health"]["people"] = {marks: {id: [[tick, stress], ...]}, open: {id: {kind, at, was, who}}, tally: {kind: {verdict: n}}, sent: tick}"""
+ext["health"]["people"] = {marks: {id: [[tick, stress], ...]}, open: {id: {kind, at, was, who}}, tally: {kind: {verdict: n}}, sent: tick, home: [id]}"""
 
 from __future__ import annotations
 
 from digest import _d, _l
 from planner_health_switch import health_on
 
-__all__ = ["note", "still", "places", "soldiers", "plain", "record", "words"]
+__all__ = ["note", "still", "places", "soldiers", "mending", "plain", "record", "words"]
 
 DAY = 1200
 MARK, KEEP, GONE = 28, 336, 56          # days: between two marks, how far back, how long one unseen is remembered
@@ -70,6 +72,7 @@ def _judged(e: dict, row, full: bool) -> str:
 def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
     """Every cycle: the marks renewed, the due trials judged. The journal's lines."""
     if not health_on(cfg, "health_people_on"):
+        _book(memory).pop("home", None)
         return []
     rows, book, lines = _worst(s), _book(memory), []
     if rows is None:
@@ -100,7 +103,8 @@ def note(s: dict, memory, cfg: dict, now: int) -> list[dict]:
         if e["kind"] not in ("alone", "squad"):
             lines.append({"kind": "care", "what": "person: " + KINDS[e["kind"]], "who": e.get("who"), "unit": int(k), "before": e["was"],
                           "after": _d(rows.get(int(k))).get("stress_now"), "days": (now - e["at"]) // DAY, "verdict": v})
-    quiet = {_d(r).get("id") for r in _l(_d(s.get("minds")).get("list"))}
+    quiet = {_d(r).get("id") for r in _l(_d(s.get("minds")).get("list"))} - {None}
+    book["home"] = sorted(quiet | {i for i, r in rows.items() if not r.get("squad") and r["stress_now"] >= 10000}) if health_on(cfg, "health_people_soldier_on") else []
     for i, r in rows.items():                 # those nothing is done for: what a month does by itself
         if str(i) not in open_ and i not in quiet and r["stress_now"] >= 10000 and not r.get("child"):
             open_[str(i)] = {"kind": "squad" if r.get("squad") else "alone", "at": now, "was": r["stress_now"]}
@@ -168,6 +172,11 @@ def soldiers(s: dict, memory, cfg: dict, now: int) -> list:
         if days and still(memory, x["id"], days, now):
             out.append(dict(x, stuck=days))
     return sorted(out, key=lambda x: (-(_whole(x.get("stress_now")) or 0), x["id"]))
+
+
+def mending(memory) -> list:
+    """The ids no fill may draft: a squad is where the unhappy stay unhappy."""
+    return [i for i in _l(_d(_d(_d(getattr(memory, "ext", None)).get("health")).get("people")).get("home")) if _whole(i) is not None]
 
 
 def plain(s: dict, cfg: dict, proposals: list, notes: list) -> None:
