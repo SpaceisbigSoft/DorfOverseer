@@ -9,20 +9,33 @@ then once in REMIND_DAYS while it stands. Every line still goes where it went be
 (standing.json, the panel, the memory), and each change of words into the fort's own
 notes.log; only the night's log is quiet.
 
+(0.111) The first game of 0.110 wrote 171 lines in 27 days: 47 of them were said twice, because the overseer had
+been started again and what was printed was known to the process only. It is kept beside notes.log now
+(quiet.json); an autosave loaded after a crash, a few days back, makes nothing new. The AI's own workings (OWN_WORK:
+a step held, a level's placement, a mission's turn) go to notes.log alone; a thirsty or mad dwarf is one matter,
+whichever rule speaks of them.
+
+Off (`saga_notes_book_on`): the notes as 0.110 printed them.
+
 A failing rule ("rule x failed ...") is never quiet: loud() lines are printed as before.
 """
 
 from __future__ import annotations
 
+import json
 import re
 
 REMIND_DAYS = 336            # a year: a matter standing so long is said again
 AGAIN_DAYS = 168              # gone this long and back: new again
+BACK_DAYS = 84               # a save this much older is another story: all is new again; less is a crash's autosave
+SAVE_DAYS = 7                # the book is written at least so often while nothing new is said
+BOOK = "quiet.json"
 KEPT = 600                   # matters remembered a fort
 LOUD = re.compile(r"^(?:rule |quiet rule:|cycle |\w+ failed)", re.I)   # (run_digest reads the quiet rules in the log)
 
 FULL_BYTES = 3_000_000       # notes.log, and one old copy
 _FULL: dict = {}
+_SAVED: dict = {}            # {fort key: the day its book was last written}
 SEEN: dict = {}              # {fort key: {matter: [last seen day, last printed day]}}
 
 _QUOTED = re.compile(r'\s*[“"][^“”"]*[”"]')
@@ -32,12 +45,34 @@ _PLACE = re.compile(r"\b(?:at )?[xyz]N\b|\belevation N\b|\bzN\b")
 _PERSON = re.compile(r'^[^"“:;()]{2,60} ["“][^"”]*["”],? [^:;()]*?(?= (?:has|is|stays|was|carries|would|lies)\b|:|$)')
 _NAMED = re.compile(r'[^\W\d_][\w\'’-]* [^\W\d_][\w\'’-]* ["“][^"”]*["”](?:, [A-Z][a-z]+(?: [A-Z][a-z]+)?)?')
 GRAVE = re.compile(r"\b(?:insane|raving|berserk|melancholy|catatonic|starving|dehydrated|thirsty|dying|bleed|no way to drink|walk to a drink|drink in reach)", re.I)   # each dwarf's own
+THIRST = re.compile(r"\b(?:thirsty|parched|dehydrated|dying of thirst|no way to drink|unconscious in bed and close to dying)\b", re.I)
+MAD = re.compile(r"\binsane\b|\braving mad\b", re.I)
+_WHO = re.compile(r"([^\W\d_][\w'’-]* [^\W\d_][\w'’-]*) [\"“]")
+# the AI's own workings: true, and of use to whoever mends it, but nothing stands or falls in the fort by them
+OWN_WORK = re.compile("|".join((
+    r"^held: ", r"refused \d+ times in a row for the same reason", r"^stuck: the AI's \S+ order", r"went to the classic placement",
+    r"^next level by the fort's temperament", r"^the water survey is due", r"^design: the fort's language is written by rules",
+    r"^World screen: .+ set up \(", r"one mission at a time$", r"^the next building place that comes free", r"has no more room for the .+: the next",
+    r"^the season's \w+ (?:waits|goes ahead)", r"\bwaits? apart for\b", r"^the alarm stays up", r"stay inside a while yet",
+    r"but not while (?:a threat is near|the civilian alert is on)", r"^the alarm is up: the squads are left", r"\bkey workers?\b.* haul\b",
+    r"\bnot asked again\b", r"^work leash:", r"^soldier far from his post")))
 SHORT = 14                   # a first part this short names a rule, not the matter: the next part counts too
+
+
+def book_on() -> bool:
+    try:
+        from planner_core import PLANNER_CONFIG as cfg
+    except Exception:  # noqa: BLE001  (a tool without the planner)
+        return True
+    return cfg.get("saga_notes_book_on", True) is True
 
 
 def matter(note: str) -> str:
     """What a note is about."""
     s = str(note)
+    who = _WHO.search(s) if book_on() else None
+    if who and (MAD.search(s) or THIRST.search(s)):       # one dwarf's trouble, by whichever rule
+        return f"{'mad' if MAD.search(s) else 'thirst'} {who[1].lower()}"
     if not GRAVE.search(s):
         s = _NAMED.sub("one", _PERSON.sub("one", s))    # "X, Axe Lord stays in the squad": the matter, not the man
     s = _QUOTED.sub("", s)
@@ -59,8 +94,12 @@ def loud(note: str) -> bool:
 def fresh(key: str, notes: list, day: int, seen: dict | None = None) -> list:
     """The quiet notes to print this cycle; the rest stand as they stood."""
     book = (SEEN if seen is None else seen).setdefault(key, {})
-    if any(v[0] > day for v in book.values()):
+    ahead = max((v[0] for v in book.values()), default=day)
+    if ahead - day >= (BACK_DAYS if book_on() else 1):
         book.clear()                          # an older save: everything is new again
+    elif ahead > day:                         # a crash's autosave, some days back: what stood stands
+        for v in book.values():
+            v[0], v[1] = min(v[0], day), min(v[1], day)
     out = []
     for n in notes:
         if loud(n):
@@ -87,12 +126,43 @@ OWN = (re.compile(r"^(?:LONG WAIT: )?(?:the|a) [\w -]+ planned at .+ has waited 
        re.compile(r"^(?:missions|Make contact) \(13b\): the AI's try to .+ stopped"))
 
 
+def load(folder, key: str) -> None:
+    """What was printed before the overseer was started again."""
+    if folder is None or key in SEEN:
+        return
+    try:
+        rows = json.loads((folder / BOOK).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        rows = {}
+    SEEN[key] = {k: list(v) for k, v in (rows.items() if isinstance(rows, dict) else ())
+                 if isinstance(v, list) and len(v) == 2 and all(isinstance(x, int) and not isinstance(x, bool) for x in v)}
+
+
+def save(folder, key: str, day: int, new: bool) -> None:
+    last = _SAVED.get(key)
+    if folder is None or not new and last is not None and 0 <= day - last < SAVE_DAYS:
+        return
+    folder.mkdir(parents=True, exist_ok=True)
+    part = folder / (BOOK + ".part")
+    part.write_text(json.dumps(SEEN.get(key) or {}, ensure_ascii=False), encoding="utf-8")
+    part.replace(folder / BOOK)
+    _SAVED[key] = day
+
+
+LEVER = re.compile(r"^lever \d+'s link job .+: the AI cancels the job")       # (0.111) asked for again by the AI itself
+
+
 def printed(folder, key: str, notes: list, day: int, stamp: str) -> list:
     """What the log shows of this cycle's notes; every changed one goes to the
     fort's own notes.log, so nothing a later look needs is lost. Never raises."""
     from memstore import cap_file
-    new = fresh(key, notes, day)
+    kept = book_on()
+    if kept:
+        load(folder, key)
+    new = [n for n in fresh(key, notes, day) if not (kept and OWN_WORK.search(n))]
     try:
+        if kept:
+            save(folder, key, day, bool(new))
         old = _FULL.get(key, set())
         now = {re.sub(r"\d+", "#", n): n for n in notes}
         more = [n for sh, n in now.items() if sh not in old]
@@ -112,5 +182,5 @@ def printed(folder, key: str, notes: list, day: int, stamp: str) -> list:
 
 def his(todo: list) -> tuple[list, list]:
     """(what only the owner can do, what the AI is still at)."""
-    own = [t for t in todo if any(p.search(t) for p in OWN)]
+    own = [t for t in todo if any(p.search(t) for p in (OWN + (LEVER,) if book_on() else OWN))]
     return [t for t in todo if t not in own], own

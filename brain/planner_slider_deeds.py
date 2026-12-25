@@ -48,11 +48,23 @@ def deeds_on(cfg) -> bool:
 
 
 def more_statues(s: dict, traits: dict, cfg: dict) -> int:
-    """How many more statues are kept ready for the tavern and the nobles' rooms."""
+    """How many more statues are kept ready for the temples, the tavern and the nobles' rooms."""
     if not deeds_on(cfg):
         return 0
-    inn = any(_d(e).get("type") == "INN_TAVERN" for e in _l(_d(s.get("locations")).get("list")))
-    return (1 if inn and step(_of(traits, "outsiders")) else 0) + (1 if rooms_of(s, "bedroom", "office") and step(_of(traits, "deference")) else 0)
+    kinds = {_d(e).get("type") for e in _l(_d(s.get("locations")).get("list"))}
+    inn = "INN_TAVERN" in kinds
+    holy = 1 if "TEMPLE" in kinds and step(_of(traits, "piety")) and _of(traits, "craftsmanship") <= -50 else 0     # (else Craft's own one is there)
+    return holy + (1 if inn and step(_of(traits, "outsiders")) else 0) + (1 if rooms_of(s, "bedroom", "office") and step(_of(traits, "deference")) else 0)
+
+
+def on_the_way(s: dict, memory, now: int, cfg: dict) -> int:
+    """Statues the report still counts as free though a room waits for them: a noble's, or one these rules placed in the last two days."""
+    if not deeds_on(cfg):
+        return 0
+    rooms = [r for n in _l(_d(s.get("noble_demands")).get("nobles")) for r in _l(_d(n).get("rooms")) if isinstance(r, dict)]
+    fired = _d(getattr(memory, "last_fired", None))
+    lately = sum(1 for k in ("saga_shrine", "saga_tavern", "saga_hall") if _int(fired.get(k)) is not None and 0 <= now - fired[k] < 2 * TICKS_PER_DAY)
+    return sum(_int(r.get("statues_pending")) or 0 for r in rooms) + lately
 
 
 def finest(s: dict, traits: dict, cfg: dict) -> str | None:

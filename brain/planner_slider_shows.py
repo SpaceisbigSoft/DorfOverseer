@@ -81,14 +81,14 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         proposals.append(Proposal(rule_, {"type": "place_in_zone", "zone_id": zone, "what": what, **cell}, why, 7))
 
     want = statues_ready(craft)
-    want += DEEDS.more_statues(s, t, cfg) if want else 0          # ("quantity over quality": none is kept, for nobody)
+    want += DEEDS.more_statues(s, t, cfg)                # (0.111) for a slider that asks for one, whatever Craft says
     stone = DEEDS.finest(s, t, cfg)
     have = _int(sup.get("statues"))
     if want and have is not None and have < want and not queued(s, {"stone_statue", "metal_statue"}) and not stone_short(s, 20):
         proposals.append(Proposal("saga_statues", {"type": "work_order", "recipe": "stone_statue", "amount": min(2, want - have),
                                                    **({"material": stone} if stone else {})},
                                   f"Craft {int(craft):+d}: {have} statue(s) ready for the halls, {want} kept", 7, True))
-    spare, mine = _n(have), _d(_d(getattr(ctx.memory, "ext", None)).get("saga"))
+    spare, mine = _n(have) - DEEDS.on_the_way(s, ctx.memory, now, cfg), _d(_d(getattr(ctx.memory, "ext", None)).get("saga"))
 
     def due(rule_):
         """Not in its days of rest: one that waits doesn't hold the only free statue from the next."""
@@ -107,8 +107,12 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
         place(rule_, e["zones"][0], "statue", f"{why}: a {word} worth {e['value']} of the {top} it should be: a statue in it")
         return 1
     top = temple_worth(piety, cfg["saga_shrine_value"])
-    if top and spare > 0 and due("saga_shrine"):
-        spare -= dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}")
+
+    def shrine():
+        return dress("saga_shrine", "TEMPLE", "temple", top, f"Piety {int(piety):+d}") if top and spare > 0 and due("saga_shrine") else 0
+    last = DEEDS.deeds_on(cfg) and piety < 50 <= max(guests, court)    # (0.111) a slider moved goes before one left at 0
+    if not last:
+        spare -= shrine()
     if guests >= 50 and spare > 0 and due("saga_tavern"):
         spare -= dress("saga_tavern", "INN_TAVERN", "tavern", temple_worth(guests, cfg["saga_shrine_value"]), f"Outsiders {int(guests):+d}")
     if court >= 50 and spare > 0 and "noble_demands" not in _d(s.get("_errors")):
@@ -122,6 +126,8 @@ def rule(s: dict, ctx, proposals: list, notes: list) -> None:
             spare -= 1
             place("saga_court", r["zone_id"], "statue", f"Noble deference {int(court):+d}: a noble's {r.get('kind')} worth {r['value']}, "
                   f"up to {int(times * r['need'])} though the office asks {r['need']}: a statue in it")
+    if last:
+        spare -= shrine()
     DEEDS.rule(s, ctx, proposals, dress, place, due, spare, mine)
     things = cell_wants(justice)
     if things and "justice" not in _d(s.get("_errors")):

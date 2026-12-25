@@ -28,6 +28,7 @@ from features import f_showhalls  # noqa: E402
 from weights import TRAIT_NAMES  # noqa: E402
 
 CFG = planner_core.PLANNER_CONFIG
+PLAIN = {**CFG, "saga_deeds_on": False}       # (0.111: what more the upper ends do is test_111_sliders_deeds)
 F = ROOT / "tests/fixtures"
 GROWN = [F / "f110/states/a-y254-winter.json.gz", F / "f110/states/c-y254-winter.json.gz", F / "f106/states/c-y253-summer.json.gz",
          F / "f106/states/f-y254-winter.json.gz", F / "f106/states/b-y252-winter.json.gz", F / "f106/states/e-y251-summer.json.gz"]
@@ -125,18 +126,18 @@ def _():
     s["supplies"]["statues"] = 5
     s["noble_demands"] = {"nobles": [{"unit_id": 1, "rooms": [{"kind": "office", "need": 100, "value": 120, "zone_id": 77, "statues": 1},
                                                              {"kind": "bedroom", "need": 100, "value": 90, "zone_id": 78}]}]}
-    assert not {"saga_tavern", "saga_court"} & set(asks(s)) and not {"saga_tavern", "saga_court"} & set(asks(s, outsiders=-100, deference=-100))
-    got = asks(s, outsiders=100, deference=60)
+    assert not {"saga_tavern", "saga_court"} & set(asks(s, cfg=PLAIN)) and not {"saga_tavern", "saga_court"} & set(asks(s, cfg=PLAIN, outsiders=-100, deference=-100))
+    got = asks(s, cfg=PLAIN, outsiders=100, deference=60)
     taverns = {e["zones"][0]: e["value"] for e in s["locations"]["list"] if e["type"] == "INN_TAVERN"}
     assert got["saga_tavern"].action["zone_id"] == min(taverns, key=taverns.get)
     assert got["saga_court"].action["zone_id"] == 77, "the one under its need is noble_value's"
     s["supplies"]["statues"] = 1
-    assert set(asks(s, outsiders=100, deference=100, justice=100)) == {"saga_shrine"}
+    assert set(asks(s, cfg=PLAIN, outsiders=100, deference=100, justice=100)) == {"saga_shrine"}
     m = planner.Memory()
     m.last_fired["saga_shrine"] = planner.abs_tick(s) - 1200
-    assert set(asks(s, m, outsiders=100, deference=100, justice=100)) == {"saga_tavern"}, "the temple's turn is over: the next"
+    assert set(asks(s, m, cfg=PLAIN, outsiders=100, deference=100, justice=100)) == {"saga_tavern"}, "the temple's turn is over: the next"
     s["supplies"]["statues"], s["noble_demands"]["nobles"][0]["rooms"][0]["value"] = 5, 150
-    assert "saga_court" not in asks(s, deference=60) and "saga_court" in asks(s, deference=100)
+    assert "saga_court" not in asks(s, cfg=PLAIN, deference=60) and "saga_court" in asks(s, cfg=PLAIN, deference=100)
 
 
 @test("nothing in danger, thirst, a crisis, a small fort, a report half read, or switched off")

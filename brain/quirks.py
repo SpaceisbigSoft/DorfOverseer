@@ -63,6 +63,13 @@ FACT_TEXT = {
     "top_stone_share": "{v:g} of the stone one kind",
     "years_since_trade": "{v:g} years without a trade",
     "surface_share": "{v:g} of the dwarves living out under the sky",
+    "fort_years": "{v:g} years old",
+    "citizens": "{v:g} citizens",
+    "crowned": "the monarch lives here",
+    "treasures": "{v:g} artifacts made here",
+    "marches": "{v:g} marches brought home",
+    "moons": "{v:g} turnings of the curse lived through",
+    "births": "{v:g} born here",
     "materials_pd": "{v:g} logs and stones a dwarf",
 }
 
@@ -161,8 +168,10 @@ def fade_text(qid: str) -> str:
     return " or ".join(parts) + hold
 
 
-def q_name(qid: str) -> str:
-    return (data()["quirks"].get(qid) or {}).get("name") or qid
+def q_name(qid: str, history: dict | None = None) -> str:
+    """A quirk's name; with the fort's history the one it bears in this fort."""
+    own = _d(_d(_d(history).get("quirks")).get(qid)).get("name")
+    return own or (data()["quirks"].get(qid) or {}).get("name") or qid
 
 
 def _dict(history: dict, key: str) -> dict:
@@ -173,10 +182,12 @@ def _dict(history: dict, key: str) -> dict:
 
 
 def update(history: dict, traits: dict, stocks: dict | None, date: dict,
-           extra: dict | None = None, goes_on: bool = False) -> list[str]:
+           extra: dict | None = None, goes_on: bool = False, late: bool = False) -> list[str]:
     """Check every quirk; earn and lose them. Returns what changed, in words.
-    goes_on: (0.110, 7.3) places as brain/character.py gives them."""
+    goes_on: (0.110, 7.3) places as brain/character.py gives them.
+    late: (0.111, 7.3) and the quirks only years give (brain/late_years.py)."""
     import character
+    import late_years
     qs, limits = data()["quirks"], data()["quirk_limits"]
     now, year = abs_tick(date), int(date.get("year", 0))
     f = facts(history, stocks, year, extra)
@@ -196,26 +207,30 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
             continue
         w = watch.setdefault(qid, {})
         ok, _, texts = _test(qs[qid]["lose"], traits, f)
+        if late and not ok and late_years.no_hermit(qid, traits, f):
+            ok, texts = True, ["it has traded, and would again"]
         if not ok:
             w.pop("lose", None)
             continue
         w.setdefault("lose", now)
         if now - w["lose"] >= qs[qid].get("lose_days", 0) * DAY:
-            why = ", ".join(texts)
+            why, name = ", ".join(texts), q_name(qid, history)
             del held[qid]
             watch.pop(qid, None)
             log.append({"year": year, "quirk": qid, "change": "lost", "why": why})
-            changes.append(f"the fort is no longer {qs[qid]['name']} ({why})")
+            changes.append(f"the fort is no longer {name} ({why})")
 
     # then earning: candidates whose conditions have held long enough
     ready = []
     for qid, q in qs.items():
-        if qid in held:
+        if qid in held or q.get("late") and not late:
             continue
         w = watch.setdefault(qid, {})
         ok, strength, texts = _test(q["earn"], traits, f)
-        if goes_on and ok and (character.resting(history, qid, now) or _test(q["lose"], traits, f)[0]):
+        if goes_on and ok and (character.resting(history, qid, now, late_years.REST_YEARS_LATE if late else character.REST_YEARS) or _test(q["lose"], traits, f)[0]):
             ok = False                     # it made room not long ago, or would be lost again
+        if late and ok and late_years.no_hermit(qid, traits, f):
+            ok = False
         if not ok:
             w.pop("earn", None)
             continue
@@ -236,16 +251,19 @@ def update(history: dict, traits: dict, stocks: dict | None, date: dict,
             if out is None:
                 continue
             if out:
+                gone = q_name(out, history)
                 del held[out]
                 watch.pop(out, None)
-                character.made_room(history, out, now)
-                log.append({"year": year, "quirk": out, "change": "faded", "why": f"{q_name(out)} made room for {q_name(qid)}"})
-                changes.append(f"the fort is no longer {q_name(out)}: those years are behind it")
+                character.made_room(history, out, now, late_years.REST_YEARS_LATE if late else character.REST_YEARS)
+                log.append({"year": year, "quirk": out, "change": "faded", "why": f"{gone} made room for {q_name(qid)}"})
+                changes.append(f"the fort is no longer {gone}: those years are behind it")
         held[qid] = {"year": year, "why": why}
+        if qs[qid].get("names"):
+            held[qid]["name"] = late_years.own_name(qs[qid], history.get("seed"))
         history["quirk_last"] = now
         watch.pop(qid, None)
         log.append({"year": year, "quirk": qid, "change": "earned", "why": why})
-        changes.append(f"the fort became {qs[qid]['name']} ({why})")
+        changes.append(f"the fort became {q_name(qid, history)} ({why})")
         break                              # one new quirk at a time
     del log[:-LOG_MAX]
     return changes
@@ -258,7 +276,7 @@ def describe(history: dict | None) -> list[dict]:
     held = (history or {}).get("quirks")
     for qid, info in (held.items() if isinstance(held, dict) else []):
         if qid in qs and isinstance(info, dict):
-            out.append({"id": qid, "name": qs[qid]["name"], "since": info.get("year"),
+            out.append({"id": qid, "name": q_name(qid, history), "since": info.get("year"),
                         "why": info.get("why", ""), "does": qs[qid]["does"], "fade": fade_text(qid),
                         "ai": qs[qid]["ai"]})
     return out
