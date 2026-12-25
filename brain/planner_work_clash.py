@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from digest import _d, _l
 
-__all__ = ["one_order", "yields", "SALE", "sale_yields"]
+__all__ = ["one_order", "one_handout", "yields", "SALE", "sale_yields"]
 
 SALE = {"stone_crafts", "stone_mugs", "stone_ring", "stone_earring", "stone_amulet", "stone_bracelet",
         "wood_crafts", "metal_crafts", "metal_ring", "metal_earring", "metal_amulet", "metal_bracelet"}
@@ -75,6 +75,25 @@ def one_order(p, allowed: list, cfg: dict) -> tuple[str | None, int]:
         q.action = new
         return f"{p.rule}: one order with {q.rule}'s this cycle ({total} {str(a['recipe']).replace('_', ' ')})", total - m
     return None, 0
+
+
+def one_handout(p, allowed: list, cfg: dict) -> str | None:
+    """(0.109.3) The free weapons are handed out once a cycle. gear_fix (fix_gear_gaps) ends in the same
+    hand-out as assign_weapons, both on a cooldown of three days: in 46 of its 61 refusals of 24 Dec ("nothing
+    to fix") assign_weapons had given the last free weapon in the same second. The second one waits, its cooldown
+    unspent, for the next report; gear_fix still goes where it has more to mend (stale lists, shields ...).
+    Off: gear_one_handout_on. Why p is held, or None."""
+    from planner_gear_state import on
+    t = _d(p.action).get("type")
+    if t not in ("assign_weapons", "fix_gear_gaps") or not on(cfg, "gear_one_handout_on"):
+        return None
+    if t == "fix_gear_gaps" and getattr(p, "only_handout", False) is not True:
+        return None
+    other = "fix_gear_gaps" if t == "assign_weapons" else "assign_weapons"
+    q = next((q for q in allowed if _d(q.action).get("type") == other), None)
+    if q is None or _d(p.action).get("away"):
+        return None
+    return f"{p.rule}: {q.rule} hands out the free weapons this cycle; asked again at the next report if one is left"
 
 
 def _ready(p, s: dict, memory, cfg: dict, now: int) -> bool:
