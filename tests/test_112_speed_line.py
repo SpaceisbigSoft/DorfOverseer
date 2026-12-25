@@ -178,6 +178,7 @@ def _():
 def _():
     with world() as w:
         w.srv.close()
+        w.df.timeout_s = 6              # (Windows tries a closed port for some 2 s before it says so)
         raises(dfhack.GameNotRunning, lambda: w.df.run_json("ai-bridge", "act", "{}"))
         assert w.ran == []
 

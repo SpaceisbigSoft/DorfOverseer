@@ -39,4 +39,4 @@ def test_the_reviews_use_the_same_record():
 if __name__ == "__main__":
     test_no_strategist_needed()
     test_the_reviews_use_the_same_record()
-    print("2 passed")
+    print("2 passed, 0 failed")

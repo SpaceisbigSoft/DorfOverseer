@@ -66,6 +66,7 @@ def _():
     for proved in (True, False):
         with ns["world"](proved=proved) as w:
             w.srv.close()
+            w.df.timeout_s = 6                            # (Windows tries a closed port for some 2 s)
             w.df._ok_at = ns["time"].monotonic()           # (it answered a moment ago: no probe)
             ns["raises"](ns["dfhack"].GameNotRunning, lambda: w.df.run_json("ai-bridge", "status"))
             assert w.ran == [] and w.df._ok_at is None
