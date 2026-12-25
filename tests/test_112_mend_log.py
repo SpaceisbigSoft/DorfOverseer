@@ -209,6 +209,69 @@ def _():
     assert "crundle" in C6.both(w2.F.due())[1]
 
 
+# --- 24 Timber 257 to 27 Slate 258: cavern well 101, 40 of 42 levels dug, its top refused 1,108 times ---
+
+@test("(lua) a shaft's level the game refuses: five times, then once a day; one that stands open already is dug")
+def _():
+    from lupa.lua53 import LuaRuntime
+    L = LuaRuntime(unpack_returned_tuples=True)
+    G = L.table_from({"now": 100000, "asked": 0, "ok": False, "top": "FLOOR"})
+    fn = L.execute(r"""
+      local src, G = ...
+      local env = setmetatable({}, {__index = _G})
+      env.anchor_of = function() return {x = 137, y = 129} end
+      env.tile_info = function(x, y, z) return {shape = z == 163 and G.top or 'EMPTY'} end
+      env.quickfort_apply = function() G.asked = G.asked + 1 return {dig_designated = G.ok and 1 or 0} end
+      env.stat = function(st, k) return st[k] or 0 end
+      env.reqscript = function() return {abs_tick = function() return G.now end} end
+      env.OPEN_SHAPE = function(t) return t ~= nil and t.shape ~= 'WALL' and t.shape ~= 'FLOOR' and t.shape ~= 'RAMP' end
+      local body = src:match('(function well_up_advance.-\nend\n)')
+      assert(load(body, 'up', 't', env))()
+      return env.well_up_advance""", (ROOT / "lua" / "ai-builder-wells-place.lua").read_text(encoding="utf-8"), G)
+    p = L.eval("{z = 163, up = {zs = {163, 162}, top_first = true}}")
+    for i in range(2160):                                 # (the watcher looks each 100 ticks: 180 days)
+        G.now += 100
+        fn(p, False, None)
+    assert G.asked < 190, G.asked                          # (as it was: 2,160)
+    assert fn(p, True, None)[0] == "below", "no step is told for the report's list meanwhile"
+    G.now += 1200
+    G.ok = True
+    assert fn(p, False, None) == ("designated", 163) and list(p.up.zs.values()) == [162] and p.up.refused is None
+    q = L.eval("{z = 163, up = {zs = {163, 162}, top_first = true, refused = 1108}}")
+    G.top, G.ok = "RAMP_TOP", False
+    assert fn(q, False, None) == ("designated", 163) and list(q.up.zs.values()) == [162]
+
+
+# --- Galena 257 to Felsite 258: 34 pieces for three places in the nobles' rooms, two ever free ---
+
+@test("a rack made twice and never free: no third one for half a year; one set, or DF's own demand: as before")
+def _():
+    from types import SimpleNamespace as N
+    from features import f_court as FC
+    m = Memory()
+    m.ext["court"] = {}
+    s = {"date": {"year": 257, "tick": 1000}, "orders": [], "supplies": {"stone": 200}, "stocks": {"blocks": 100},
+         "court": {"suite_read": True, "best": 0, "pieces": {"free": {}, "art": [], "asks": [], "have": [
+             {"unit_id": 5, "boxes": 1, "cabinets": 1, "racks": 0, "stands": 1}]}},
+         "noble_demands": {"nobles": [{"unit_id": 5, "name": "Udil", "storage": {"racks": 1}, "rooms": []}]}}
+    made, keep, notes = 0, FC._order, []
+    FC._order = lambda *a, **k: {"type": "work_order", "recipe": "stone_weapon_rack", "amount": 1}
+    try:
+        for day in range(0, 190, 10):                    # (every tenth day the last one is done, and none is free)
+            s["date"]["tick"] = 1000 + day * 1200
+            now, p = FC.abs_tick(s), []
+            FC.furnish(s, N(cfg=PLANNER_CONFIG, memory=m, traits={}), p, notes)
+            for x in p:
+                made += 1
+                FC.record(x.action, {"ok": True}, m, now)
+        assert made == 3, made                           # (the third after the half year)
+        assert "none was ever free to be set" in str(notes), notes
+        FC.record({"type": "court_furnish", "unit_id": 5, "what": "Weaponrack"}, {"ok": True}, m, now)
+        assert FC._made(m.ext["court"], "5|Weaponrack") == (0, 0)
+    finally:
+        FC._order = keep
+
+
 if __name__ == "__main__":
     bad = 0
     for name, fn in TESTS:

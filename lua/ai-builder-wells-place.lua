@@ -144,16 +144,27 @@ function well_up_advance(p, dry_run, busy)
     elseif not OPEN_SHAPE(tile_info(a.x, a.y, z - 1)) then
         return 'below', z
     end
+    -- (0.112, B 257: the top of a shaft 40 of 42 levels dug asked for 1,108 times in 90 days, every look of the watcher's,
+    -- and the well given up) a level that is open already is dug; one refused so often is asked for once a day
+    if OPEN_SHAPE(tile_info(a.x, a.y, z)) and not dry_run then
+        table.remove(up.zs, 1)
+        up.refused, up.refused_at = nil, nil
+        return 'designated', z
+    end
+    local okt, t = pcall(function() return reqscript('ai-util').abs_tick() end)
+    t = okt and tonumber(t) or nil
+    local at = tonumber(up.refused_at)
+    if t and at and (tonumber(up.refused) or 0) >= 5 and t >= at and t - at < 1200 then return 'below', z end
     if busy then return 'busy', z end
     if dry_run then return 'next', z end
     local pri = type(p.params) == 'table' and p.params.pri or ''
     local ok, st = pcall(quickfort_apply, 'dig', {{x = 0, y = 0, text = 'h' .. (pri or '')}}, z, a.x, a.y)
     if not ok or stat(st, 'dig_designated') ~= 1 then
-        up.refused = (tonumber(up.refused) or 0) + 1
+        up.refused, up.refused_at = (tonumber(up.refused) or 0) + 1, t
         return 'refused', z
     end
     table.remove(up.zs, 1)
-    up.refused = nil
+    up.refused, up.refused_at = nil, nil
     return 'designated', z
 end
 

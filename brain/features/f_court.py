@@ -46,6 +46,8 @@ CONFIG = {
     "court_suite_adults": 25,         # workers (fort A with its queen: 31 of 101 adults)
     "court_suite_miners": 3,
     "court_piece_worth": 100,       # a fine piece of furniture (a plain silver one)
+    "court_made_tries": 2,          # (0.112) a piece an office asks for, made so often and never free to be set: no more of it...
+    "court_made_days": 168,         # ...for so long
     "court_furnish_cooldown_ticks": 1200,
     "court_piece_cooldown_ticks": 2 * TICKS_PER_DAY,
     "court_suite_cooldown_ticks": 2 * TICKS_PER_DAY,
@@ -166,6 +168,11 @@ def _shut(e: dict, key: str, now: int, cfg: dict) -> bool:
     return t is not None and 0 <= now - t < opt(cfg, "court_no_days") * TICKS_PER_DAY
 
 
+def _made(e: dict, key: str) -> tuple:
+    v = _l(_d(e.get("made")).get(key))
+    return (v[0], v[1]) if len(v) == 2 and all(_int(x) is not None for x in v) else (0, 0)
+
+
 def _ways(what: str) -> list:
     w = WORD[what].replace(" ", "_")
     return ["wooden_bed"] if what == "Bed" else [f"stone_{w}", f"wooden_{w}", f"metal_{w}"]
@@ -240,9 +247,16 @@ def furnish(s: dict, ctx, proposals: list, notes: list) -> None:
                     proposals.append(Proposal("court_furnish", a, f"{who or 'a noble'} {why}: a free one goes in", 4 if room else 5))
                 continue
             if not made:
+                # (0.112, B 257: 34 racks, stands and chests in nine months for three places, two ever free; each 17 to 29 days
+                # at the fort's one mason's bench)
+                n, at = _made(e, f"{uid}|{what}")
+                if not token and n >= opt(cfg, "court_made_tries") and 0 <= now - at < opt(cfg, "court_made_days") * TICKS_PER_DAY:
+                    notes.append(f"{who or 'a noble'} {why}: {n} made, and none was ever free to be set: no more for a while")
+                    continue
                 a = _order(s, cfg, what, token=token)
                 if a:
                     made = True
+                    e["ask"] = [a["recipe"], f"{uid}|{what}"]
                     proposals.append(Proposal("court_piece", a, f"{who or 'a noble'} {why}: one ordered", 4 if room else 6, True))
         lost = next((d for d in map(_d, _l(p.get("asks"))) if not d.get("met") and d.get("what") not in WORD), None)
         if lost:
@@ -330,6 +344,14 @@ def suite(s: dict, ctx, proposals: list, notes: list) -> None:
 
 def record(action, reply, memory, now) -> None:
     a, r, e = _d(action), _d(reply), memory.ext["court"]
+    ask = _l(e.get("ask"))
+    if a.get("type") == "work_order" and len(ask) == 2 and a.get("recipe") == ask[0] and r.get("ok") and not a.get("dry_run"):
+        n, at = _made(e, ask[1])
+        n = n if 0 <= now - at < 336 * TICKS_PER_DAY else 0
+        e["made"] = dict(sorted({**_d(e.get("made")), ask[1]: [n + 1, now]}.items(), key=lambda x: -x[1][1])[:40])
+        e["ask"] = None
+    if a.get("type") == "court_furnish" and r.get("ok") and not a.get("dry_run"):
+        _d(e.get("made")).pop(f"{a.get('unit_id')}|{a.get('what')}", None)
     if a.get("type") == "court_furnish" and not a.get("dry_run") and r.get("ok") is False:
         shut = {k: t for k, t in _d(e.get("shut")).items() if _int(t) is not None and 0 <= now - t < 336 * TICKS_PER_DAY}
         keys = [f"art|{a['artifact']}|{a.get('room')}"] if a.get("artifact") else [f"{a.get('unit_id')}|{a.get('what')}|" + (
