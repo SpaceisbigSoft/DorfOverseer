@@ -27,6 +27,7 @@ RULER_CONFIG = dict(RULER_SLOT_CONFIG, **works.CONFIG, **{
     "ruler_haul_worse": 60,           # hauling jobs that wait long: over this and over twice the count at the opening
     "ruler_danger_long_days": 60,     # a lease held back by danger this long is ended ("danger", no penalty)
     "ruler_stance_sliders": False,    # arm and grow move sliders too (ruler_push.stance_traits: costs safety steps)
+    "ruler_stance_beside_on": True,  # (0.109.4) a stance has the slot too while the open lease has no step to send
     "ruler_dress_on": True,           # (0.109.2) the build stance puts statues in the halls worth least (ruler_push._dress_hall)
     "ruler_dress_days": 14,           # days between two of them, and between two orders to carve some
     # the menu

@@ -465,6 +465,18 @@ def _name(value, path: str, problems: list[str]) -> str | None:
     return None
 
 
+_FONT = frozenset("ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜáíóúñÑß")        # DF's own letters beyond a-z (lua/ai-feat-naming.lua LETTERS)
+
+
+def _font(name):
+    """(0.109.4) A name in letters the game can show: a curly apostrophe or an "o" with a line over it was taken here,
+    refused by the game each time and never told."""
+    if name is None:
+        return None
+    out = "".join(c if c.isascii() or c in _FONT else "'" if c == "’" else unicodedata.normalize("NFD", c)[0] for c in name)
+    return out if all(c.isascii() or c in _FONT for c in out) else None
+
+
 def _option(value, allowed, path: str, problems: list[str]) -> str | None:
     if _identifier(value) and value in allowed:
         return value
@@ -535,8 +547,10 @@ def _decree_item(value, rows: dict, path: str, problems: list[str]) -> dict | No
         return None
     param = item["param"]
     if type(options) is str and options == "name":
-        param = _name(param, f"{path}.param", problems)
+        param, given = _font(_name(param, f"{path}.param", problems)), param
         if param is None:
+            if type(given) is str and not (problems and problems[-1].startswith(f"{path}.param")):
+                problems.append(f"{path}.param has letters the game can't show")
             return None
     elif not _allowed(param, options):
         problems.append(f"{path}.param requires an offered value")

@@ -34,7 +34,7 @@ COPIES = {
     "suits": (("arms", "arms_kit"), ("metal_mail_shirt",)),
 }
 # A season's stance: sliders moved (points, on top of the fort's own; never a meals, drink or squad
-# number) and whose waiting steps the ruler's slot goes to while no lease uses it. Arm and grow are
+# number) and whose waiting steps the ruler's slot goes to while no lease has a step for it. Arm and grow are
 # sliders too when ruler_stance_sliders is on; build and craft only steer the slot (their sliders change nothing: docs/ruler-catalog.md);
 # comfort works through rooms and halls, never through smaller squads or food. The build stance also puts
 # statues in the halls (_dress_hall): nothing of its rules waited for a slot (docs/ruler-catalog.md, the five stances).
@@ -281,29 +281,41 @@ def can_begin(kind, s, memory, lease, cfg) -> bool:
     return bool(queued(s, order_recipes(kind)) or WORK[kind](s, memory, lease, cfg))
 
 
+def _lease_steps(s, memory, lease, cfg, proposals, now) -> list:
+    kind = lease["kind"]
+    if kind == "renewal":
+        return _renewal(s, memory, lease, cfg)
+    if kind in works.KINDS:                     # (its own rule asks for its steps: ruler_works)
+        return _last_pieces(s, memory, lease, cfg) if kind == "nature" else []
+    if kind in WORK:
+        rules, recipes = COPIES[kind]
+        return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]
+    return _start_hall(s, memory, lease, cfg, now)
+
+
 def push(s, memory, lease, cfg, proposals=(), stance=None) -> list:
     """The ruler's steps for this cycle, the wanted one first; select() lets one go at most, every
-    second cycle at most. [] when off, in danger, or for a lease that is suspended. Without a lease
-    the stance's rules get the slot."""
+    second cycle at most. [] when off, in danger, or for a lease that is suspended. Without a lease,
+    or with one that has nothing to send now, the stance's rules get the slot (marked `stance`: no step of the lease's)."""
     try:
         if not on(cfg) or danger(s, memory):
             return []
         from planner_core import abs_tick
         now, kind = abs_tick(s), _d(lease).get("kind")
-        if kind and _d(lease).get("state") == "open":
-            if kind == "renewal":
-                return _renewal(s, memory, lease, cfg)
-            if kind in works.KINDS:             # (its own rule asks for its steps: ruler_works)
-                return _last_pieces(s, memory, lease, cfg) if kind == "nature" else []
-            if kind in WORK:
-                rules, recipes = COPIES[kind]
-                return (_copies(proposals, rules, recipes) + WORK[kind](s, memory, lease, cfg))[:4]
-            return _start_hall(s, memory, lease, cfg, now)
-        if kind:
+        if kind and _d(lease).get("state") != "open":
             return []
+        if kind:
+            steps = _lease_steps(s, memory, lease, cfg, proposals, now)
+            # (0.109.4) a hall sends one start and then digs for months; a stance slept as long as any lease
+            # was open (nearly all of the 190 days on the bench of 24 Dec)
+            if steps or _d(cfg).get("ruler_stance_beside_on") is not True:
+                return steps
         name = _d(stance).get("name") if isinstance(stance, dict) else stance
         steps = _copies(proposals, _d(STANCE_BUNDLES.get(name)).get("rules") or ())[:4]
-        return steps + (_dress_hall(s, memory, cfg, proposals, now) if name == "build" else [])
+        steps += _dress_hall(s, memory, cfg, proposals, now) if name == "build" else []
+        for p in steps:
+            p.stance = True
+        return steps
     except Exception:  # noqa: BLE001  (an odd report: the ruler waits a cycle)
         return []
 

@@ -571,6 +571,7 @@ def open_lease(book, row, answer, now, by, cfg) -> dict:
     entry = _new_lease(row, answer, now, by, book["next"])
     book["next"] += 1
     book["leases"].append(entry)
+    book.pop("_wait", None)             # (0.109.4) what waits behind a lease does not age: its days start again after it
     counts = book["counts"].setdefault(entry["kind"], [0, 0])
     counts[0] = min(_LIMIT, counts[0] + 1)
     book["ledger"].events.append({"event": "opened", "lease": deepcopy(entry)})
