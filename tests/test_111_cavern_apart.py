@@ -225,5 +225,21 @@ def _():
     assert W.recall_for({}, [alu], [{"z": 130}]) == [alu] and W.recall_for(s, [alu], [{}]) == [alu]
 
 
+@test("a beast in the way's own cavern for a year is said once; one apart, a fresh seal or a fort without a way: nothing")
+def _():
+    import planner_cavern_ways as W
+    from planner import Memory
+    m = Memory()
+    s = {"cavern_way": {"state": "breach", "layer": "Cavern1"}, "threats": {"sealed": {"all caverns": {"days": 1016}}},
+         "lures": {"beasts": [{"id": 1, "name": "Alu"}]}}
+    assert not W.long_shut({**s, "cavern_way": {**s["cavern_way"], "apart": {"ids": [1], "free": True}}}, m)
+    assert not W.long_shut({**s, "threats": {"sealed": {"all caverns": {"days": 90}}}}, m) and not W.long_shut({**s, "cavern_way": {"state": "none"}}, m)
+    got = W.long_shut(s, m)
+    assert len(got) == 1 and "Alu has kept the caverns shut for 1016 days" in got[0]["text"], got
+    assert not W.long_shut(s, m)
+    s["lures"]["beasts"].append({"id": 2, "name": "Kol"})
+    assert "Kol" in W.long_shut(s, m)[0]["text"]
+
+
 if __name__ == "__main__":
     finish()

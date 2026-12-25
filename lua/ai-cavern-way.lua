@@ -458,9 +458,9 @@ function status(d)
         return out
     end
     if bs and type(d.bridge_given_up) == 'table' then
-        -- (fixway) given up: ready on its door (a bridge finished meanwhile counts)
+        -- (fixway) given up: ready on its door (a bridge finished, and linked, meanwhile counts)
         local br0 = at(bs, 'Bridge')
-        if not (br0 and br0.built) then out.bridge_given_up = d.bridge_given_up; bs = nil end
+        if not (br0 and br0.built) or bridge_state(d, out, bs, G) then out.bridge_given_up = d.bridge_given_up; bs = nil end
     end
     local s = bs and bridge_state(d, out, bs, G)
     if s then out.state = s; return out end
@@ -562,6 +562,7 @@ local function watch_tick()
         if not h then CW_WATCH.on = false; return end
         local okc, held = pcall(function() return reqscript('ai-choke').holds() end)      -- (0.110 5.9) its hatch open for the gallery, the bridge up
         if okc and held == true then return end
+        if d.open_for == 'let_out' and O().shut_in(d, main_group()).stair + beyond(d, false).n > 0 and status(d).bridge_up then return end   -- (0.111)
         -- (fb round) open while either piece is
         local st = status(d)
         if st.closed or (door_flags(h).closed and not (st.bridge_linked and not st.bridge_up)) then
@@ -1177,6 +1178,21 @@ function report(layers)
     for i = 1, math.min(5, #list) do table.insert(out.dangers, list[i]) end
     local by = beyond(d, st.closed == true)
     out.beyond, out.beyond_first = by.n, by.first
+    -- (0.111) those the gate shut in the way itself: off the stair by its hatch alone, whatever is below (the drawbridge
+    -- up, or rock); in the tunnel beyond the bridge they wait as those in the cavern do
+    if st.hatch_closed and st.linked and open_on() then
+        local oki, inn = pcall(function() return O().shut_in(d, main_group()) end)
+        if oki and inn.stair + inn.tunnel > 0 then
+            out.beyond, out.beyond_first, out.shut_in = by.n + inn.tunnel, by.first or inn.first, inn.stair + inn.tunnel
+            if inn.stair > 0 and (st.bridge_up or rock_holds(d, st)) and st.gate ~= 'pulling' and not halted() and pull(st.lever.id) then
+                d.open_for, d.opened_tick = 'let_out', now()
+                save(d)
+                watch_start()
+                st = status(d)
+                out.open_for, out.gate, out.hatch_closed, out.beyond = 'let_out', st.gate, st.hatch_closed, beyond(d, false).n
+            end
+        end
+    end
     if st.state == 'ready' or st.state == 'door' or st.state == 'door_building' then out.webs = webs_beyond(plan.out, st.closed == true) end
     -- (item6, R32 e) the parts a waiting step wants, for the brain to order
     if st.state == 'link' then out.mechanisms = mechanisms() end

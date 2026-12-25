@@ -53,5 +53,5 @@ FEATURE = {
     "themes": {"caverns_switches": "a guarded way onto the cavern floor", "caverns_wood": "fell cavern trees for wood",
                "caverns_wood_stop": "call the woodcutters back"},
     "note_cycle": _note_cycle,
-    "journal": D.journal,
+    "journal": lambda s, memory: D.journal(s, memory) + W.long_shut(s, memory),
 }

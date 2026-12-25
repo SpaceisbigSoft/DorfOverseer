@@ -85,17 +85,17 @@ def beast_far_side(great: list, caverns: list):
     for c in caverns:
         if isinstance(c, dict) and _num(c.get("z_top")) and _num(c.get("z_bottom")):
             rng[c.get("name")] = [int(min(c["z_top"], c["z_bottom"])), int(max(c["z_top"], c["z_bottom"]))]
-    zs, ids = [], []
+    zs, ids, unknown = [], [], False
     for b in great:
         b = _d(b)
         if isinstance(b.get("id"), int) and not isinstance(b.get("id"), bool):
             ids.append(b["id"])
         r = rng.get(b.get("layer"))
         if r is None:
-            return None, ids
-        if r not in zs:
+            unknown = True                       # (0.111: the ids of those after it all the same)
+        elif r not in zs:
             zs.append(r)
-    return (zs or None), ids
+    return (None if unknown else zs or None), ids
 
 
 def _row(s: dict, bid) -> dict:

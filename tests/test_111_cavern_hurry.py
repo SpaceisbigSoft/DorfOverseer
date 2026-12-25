@@ -38,7 +38,7 @@ G.run = function(name, p)
 end
 G.info = function(p) local t = W.t[k(p)]; return t and {shape = t.shape, smoothed = t.smoothed, material = 'STONE'} end
 G.folk = function() return W.folk end
-G.jobs = function(want) local out = {}; for _, j in ipairs(W.jobs) do if want[k(j.p)] then table.insert(out, {job = j, kind = j.kind, at = want[k(j.p)]}) end end return out end
+G.jobs = function(want) local out = {}; for _, j in ipairs(W.jobs) do if want[k(j.p)] and not j.gone then table.insert(out, {job = j, kind = j.kind, at = want[k(j.p)]}) end end return out end
 G.mark = function(r) W.t[k(r.at)].mark = r.kind == 'Dig' and 'd' or 's'; r.job.gone = true; return true end
 G.marked = function(p) return W.t[k(p)] and W.t[k(p)].mark ~= nil end
 G.unmark = function(p) W.t[k(p)].mark = nil end

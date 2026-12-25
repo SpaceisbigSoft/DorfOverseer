@@ -110,6 +110,33 @@ def seal_layers(s: dict, x: dict, caverns: list) -> list:
     return [c for c in caverns if _d(c).get("name") != _d(s.get("cavern_way")).get("layer")]
 
 
+LONG_SHUT_DAYS = 336                  # a beast in the way's own cavern this long: said once, with what it costs
+
+
+def long_shut(s: dict, memory) -> list:
+    """(0.111) A beast that never leaves holds the way for years: one journal line for each, no more (B: Alu, 1,016 days)."""
+    from planner_core import PLANNER_CONFIG
+    if not switched(PLANNER_CONFIG, "caverns_apart_on"):
+        return []
+    w = _d(s.get("cavern_way"))
+    rows = [v for v in _d(_d(s.get("threats")).get("sealed")).values() if isinstance(v, dict)]
+    days = max([v["days"] for v in rows if isinstance(v.get("days"), int)] or [0])
+    if days < LONG_SHUT_DAYS or w.get("state") in (None, "none", "refused") or seal_not_for_way(s):
+        return []
+    off = apart_ids(s)
+    who = [b for b in _l(_d(s.get("lures")).get("beasts")) if isinstance(b, dict) and not b.get("caged") and b.get("id") not in off]
+    told = memory.ext.setdefault("caverns", {}).setdefault("long_shut", [])
+    new = [b for b in who if isinstance(b.get("id"), int) and b["id"] not in told]
+    if not new:
+        return []
+    told.extend(b["id"] for b in new)
+    del told[:-20]
+    names = ", ".join(str(b.get("name") or "a great beast") for b in new[:3])
+    return [{"what": "caverns_long_shut", "days": days,
+             "text": f"{names} has kept the caverns shut for {days} days and no rock is known to part it from the AI's way: no "
+                     "silk, cavern wood or hunt from there while it lives; the fort does without"}]
+
+
 def recall_for(s: dict, unseen: list, down: list) -> list:
     """(0.111) The unseen beasts the citizens below are called up for: not those parted from the way's cavern while
     everybody below is in that cavern (its levels: `deep`)."""

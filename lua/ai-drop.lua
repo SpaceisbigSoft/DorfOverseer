@@ -798,8 +798,7 @@ function step(a, dry)
     return {ok = true, stage = job.stage}
 end
 
--- No spare animal: a table on the bait's tile (beasts that break buildings go for
--- furniture). Its builders go in by the way's own gate, the door locked.
+-- No spare animal: a table (beasts that break buildings go for it). Its builders go in by the way's gate, the door locked.
 function bait_step(d, way, st, f, dry)
     local s = d.site
     local t = GAME.building(parts(s).bait, 'Table')
@@ -813,10 +812,14 @@ function bait_step(d, way, st, f, dry)
     if dry then return {ok = true, dry_run = true, stage = 'bait'} end
     if st.closed then
         if not (st.door and st.door.built) then return wait('the way\'s door is not built: the bait waits') end
+        local was = GAME.door_locked(st.door.id)
         try(GAME.lock_door, st.door.id, true)
         if GAME.door_locked(st.door.id) ~= true then return wait('the way\'s door did not lock: the bait waits') end
         local r = GAME.set_gate(true, 'lure')
-        if not r.ok then return r end
+        if not r.ok then
+            if was ~= true then try(GAME.lock_door, st.door.id, false) end
+            return r
+        end
         d.table_open, d.door_held = GAME.tick(), true
         GAME.save(d)
         watch_start()

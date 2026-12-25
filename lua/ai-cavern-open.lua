@@ -77,6 +77,32 @@ function joined(joins)
     return false
 end
 
+-- (0.111) The fort's own shut in the way itself: {stair = n, tunnel = n, first}. The gate shut on them: on the stair, before
+-- the raised drawbridge, or in the tunnel beyond it. Neither the fort's ground nor the cavern's: nobody counted them.
+function shut_in(d, home)
+    local out = {stair = 0, tunnel = 0}
+    local C, p = CW(), type(d) == 'table' and d.plan
+    if type(p) ~= 'table' or not home or home == 0 then return out end
+    local at, bs = {}, C.bridge_spot(p)
+    for _, c in ipairs(C.plan_cells(p)) do
+        if c.part ~= 'top' and c.part ~= 'spur' then
+            at[('%d,%d,%d'):format(c.x, c.y, c.z)] = (c.part == 'column' or c.part == 'bottom') and 'stair' or 'tunnel'
+        end
+    end
+    if bs then at[('%d,%d,%d'):format(bs.x, bs.y, bs.z)] = nil end
+    local far = dfhack.maps.getWalkableGroup(xyz2pos(p.out.x, p.out.y, p.out.z))
+    for _, u in ipairs(U().citizens(true)) do
+        local part = at[('%d,%d,%d'):format(u.pos.x, u.pos.y, u.pos.z)]
+        local g = part and dfhack.maps.getWalkableGroup(xyz2pos(u.pos.x, u.pos.y, u.pos.z))
+        if part and g ~= home and (part == 'stair' or g ~= far) then
+            out[part] = out[part] + 1
+            local ok, nm = pcall(function() return dfhack.df2utf(dfhack.units.getReadableName(u)) end)
+            out.first = out.first or (ok and nm) or ('unit ' .. tostring(u.id))
+        end
+    end
+    return out
+end
+
 -- (r2) The building just placed: its id on the way's record at once, so that a plan given up takes it down.
 function own(d, piece, p)
     pcall(function()
@@ -130,7 +156,11 @@ function isolated(d)
             local q = queue[head]
             head = head + 1
             if q[4].feature or head > FLOOD_MAX then return false end
-            for dz = -1, 1 do for dy = -1, 1 do for dx = -1, 1 do look(q[1] + dx, q[2] + dy, q[3] + dz) end end end
+            for dy = -1, 1 do for dx = -1, 1 do look(q[1] + dx, q[2] + dy, q[3]) end end
+            -- (0.111) up and down only where there is no floor between: a pocket over the cavern was called open to it
+            if OPEN_OVER[q[4].shape or ''] then look(q[1], q[2], q[3] - 1) end
+            local over = shape(q[1], q[2], q[3] + 1)
+            if over and OPEN_OVER[over.shape or ''] then look(q[1], q[2], q[3] + 1) end
         end
         return true
     end)

@@ -388,6 +388,7 @@ function report()
     local job = todo(GAME.read, d.site, try(GAME.jobs, p.slits) or {})
     local out = {state = job.stage == 'ready' and 'ready' or 'building', stage = job.stage, wait = job.wait, post = p.post,
                  hatch = d.hatch and true or nil, hatch_for = d.hatch and d.hatch.why or nil, barrier = up(way),
+                 asked_ticks = d.hatch and GAME.tick() - (tonumber(d.hatch.tick) or 0) or nil,
                  inside = try(GAME.folk, where(d.site, way))}
     if job.stage == 'ready' then out.target, out.unsafe = target(way) end
     return out

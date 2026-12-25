@@ -471,6 +471,13 @@ def _cavern_way_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=No
                                   "hunts, a lure pocket and the cavern trees within reach"
                                   + (" (its top away from the homes: Caution)" if caution >= 50 else ""), 4 if _open_on(cfg) else 6))
         return
+    if gate == "open" and w.get("open_for") == "let_out":
+        # (0.111) its hatch alone open for somebody it was shut on, the drawbridge up or the rock whole
+        if beyond and (w.get("bridge_up") or w.get("breached") is False):
+            notes.append(f"the cavern way's hatch is open for {w.get('beyond_first') or 'a citizen'}, shut in on its stair")
+        else:
+            shut("whoever was shut in on its stair is out", 1)
+        return
     if w.get("breached") is False and gate == "open" and not beyond and _open_on(cfg) \
             and (not on or w.get("side_open") and way_danger(s, cfg, w, None)[0]):
         # (0.110 r2) open for its builders: shut with the switch, and for a danger where another hole joins it
