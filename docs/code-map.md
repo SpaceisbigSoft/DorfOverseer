@@ -291,3 +291,6 @@ Moved out of the handoff at 0.105.64 (its "How it fits together" table). Add a r
 | (0.110.0) `brain/planner_bench_crew.py` | Fixed hands at the benches, and soldiers' turns at them (0.110, 3.3 second part |
 | (0.110.0) `lua/ai-feat-bench_crew.lua` | ai-feat-bench_crew (0.110 3.3, brain/planner_bench_crew.py) |
 | (0.110.0) `lua/ai-spare-melt.lua` | ai-spare-melt (0.110 3.2, brain/planner_armoury.py) |
+| (0.110.0) `brain/planner_cavern_choke.py` | (0.110 5.9) Crossbows at the cavern way's choke (lua/ai-choke.lua has the drawing) |
+| (0.110.0) `brain/planner_cavern_wood.py` | (0.110 5.8) Cavern wood fetched while the way stands open for silk |
+| (0.110.0) `lua/ai-choke.lua` | ai-choke (0.110 5.9): crossbows at the cavern way's choke |
