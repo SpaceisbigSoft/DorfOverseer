@@ -245,7 +245,7 @@ MOOD_LEATHER_USES = ("leather_shoes", "leather_low_boots", "leather_quiver", "le
 # (0.105.24) the AI's own orders that use up what a mood waits for: cancelled
 # while the mood finds none free and another job holds it (cancelling an
 # order drops its jobs nobody works, and their items with them)
-MOOD_CONSUMERS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone": ("bone_crafts",),
+MOOD_CONSUMERS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods", "encrust_furniture"), "bone": ("bone_crafts",),
                   "cloth": ("cloth_bag", "yarn_bag", "silk_bag", "cloth_socks", "cloth_shoes", "cloth_trousers",
                             "cloth_shirt", "silk_shoes", "silk_trousers", "silk_shirt", "yarn_shoes",
                             "yarn_trousers", "yarn_shirt"),            # (0.109) planner_clothes.sew
@@ -257,7 +257,7 @@ MOOD_CONSUMERS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone":
 # needs, held in select() while it waits (the bag, quiver, shoe, jewellery,
 # crafts and cloth rules re-ordered what a mood had just cancelled); cloth and
 # thread by the kind of thread a request names (none named: every kind)
-MOOD_BLOCKS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods",), "bone": ("bone_crafts",),
+MOOD_BLOCKS = {"rough": ("cut_gems",), "cut_gem": ("encrust_goods", "encrust_furniture"), "bone": ("bone_crafts",),
                "leather": MOOD_LEATHER_USES,
                "bar": ("metal_crafts", "metal_amulet", "metal_bracelet", "metal_ring", "metal_earring")}
 MOOD_CLOTH_BLOCKS = {"plant": ("cloth_bag", "cloth_socks", "cloth_shoes", "cloth_trousers", "cloth_shirt"),

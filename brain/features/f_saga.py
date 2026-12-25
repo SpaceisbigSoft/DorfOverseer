@@ -15,6 +15,7 @@ import sys
 import zlib
 
 import planner_slider_shows as _shows
+import planner_squad_names as _squads
 
 CHRONICLE = {"death": "death", "slaying": "beast", "killing": "beast", "other_death": "beast", "beast": "beast",
              "artifact": "artifact", "curse": "curse", "turned": "curse", "ghost": "curse", "madness": "madness",
@@ -124,9 +125,15 @@ def note_cycle(s: dict, memory, cfg: dict):
     return None
 
 
+def _record(action: dict, reply: dict, memory, now: int) -> None:
+    _shows.record(action, reply, memory, now)
+    _squads.record(action, reply, memory, now)
+
+
 FEATURE = {
     "name": "saga",
-    "config": {**_shows.CONFIG,        # (0.110, 7.2) Craft, Piety, Justice, Outsiders, Deference in a grown fort (brain/planner_slider_shows.py)
+    "config": {**_squads.CONFIG,       # (0.112, 7.4) every squad a name of its own (brain/planner_squad_names.py)
+               **_shows.CONFIG,        # (0.110, 7.2) Craft, Piety, Justice, Outsiders, Deference in a grown fort (brain/planner_slider_shows.py)
                "saga_on": True,
                "saga_camera_taste_on": True,    # (0.110, 4.7) stories to their end, people before places (lua/ai-camera-taste.lua)
                "saga_character_on": True,       # (0.110, 7.3) quirks and ages after year one, names of their own (brain/character.py)
@@ -137,8 +144,8 @@ FEATURE = {
                "saga_worth_on": True},     # (0.110, 4.5) people counted, raids and works told, a yearly chapter (brain/saga_tales.py)
     "sections": {"saga_people": {}},       # lua/ai-feat-saga.lua: couples and legends
     "note_cycle": note_cycle,
-    "rules": [("late", _shows.rule)],
-    "classes": {r: "expansion" for r in _shows.RULES},
-    "themes": {r: "what the fort cares for" for r in _shows.RULES},
-    "record": _shows.record,
+    "rules": [("late", _shows.rule), ("late", _squads.rule)],
+    "classes": {r: "expansion" for r in _shows.RULES + _squads.RULES},
+    "themes": {r: "what the fort cares for" for r in _shows.RULES + _squads.RULES},
+    "record": _record,
 }

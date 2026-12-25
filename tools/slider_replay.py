@@ -32,7 +32,8 @@ STYLE = {"style", "hint", "reason", "why", "note", "plan", "place", "drawn", "gr
 
 def bare(action: dict) -> str:
     """The action without its style and place: what is asked, not how it looks."""
-    return json.dumps({k: v for k, v in action.items() if k not in STYLE}, sort_keys=True, default=str)
+    out = STYLE | {"name"} if action.get("type") == "name_squad" else STYLE      # (0.112: a squad's name follows the sliders)
+    return json.dumps({k: v for k, v in action.items() if k not in out}, sort_keys=True, default=str)
 
 
 def worker(listing: str, out: str) -> int:

@@ -66,7 +66,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> None:
 def luxury(recipe) -> bool:
     from features.f_orders import LUXURY
     r = str(recipe or "")
-    return r.endswith(LUXURY) or r in ("encrust_goods", "cut_gems")
+    return r.endswith(LUXURY) or r in ("encrust_goods", "encrust_furniture", "cut_gems")
 
 
 def hands_held(p, s: dict, memory, cfg: dict) -> str | None:

@@ -32,7 +32,7 @@ CONFIG = {
     "orders_gate_days": 5,          # a meal stood so long at a kitchen whose skill gate keeps every free cook out
     "orders_gate_rest_days": 56,    # and the gate stays down so long
 }
-DECOR = {"encrust_goods": "cut"}    # recipe -> the stock_word list its material is counted in
+DECOR = {"encrust_goods": "cut", "encrust_furniture": "cut"}    # recipe -> the stock_word list its material is counted in
 DECOR_BLIND_DAYS = 28               # a bridge that doesn't count gems by kind: such an order is taken off after this
 RECENT = 200
 GATE_REST_MAX = 56

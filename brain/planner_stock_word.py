@@ -40,7 +40,7 @@ KEEP = 60
 COAL = {"coke_bituminous": "COAL_BITUMINOUS", "coke_lignite": "LIGNITE"}
 MOOT = ("ore", "coal", "rough", "cut")      # heaps that stand for one another: the write-off is the whole hold
 OWN = ("mood", "mandate")       # a life, or a noble's patience, hangs on these orders: never held or taken off for a heap
-BY_MATERIAL = {"smelt_ore": "ore", "cut_gems": "rough", "encrust_goods": "cut"}
+BY_MATERIAL = {"smelt_ore": "ore", "cut_gems": "rough", "encrust_goods": "cut", "encrust_furniture": "cut"}
 SUPPLY = {"tan_hide": "hides", "shear_creature": "wool", "milk_creature": "milk"}
 
 

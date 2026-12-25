@@ -535,7 +535,8 @@ def _stone_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> Non
                    and k not in COAL_STONES and int(v.get("n") or 0) >= cfg["stone_low"]),
                   reverse=True)
     if free:
-        n, k = free[0]
+        from planner_crafts import last_to_the_masons      # (0.112) the kiln's kaolinite after any other
+        n, k = last_to_the_masons(free, cfg)[0]
         proposals.append(Proposal("stone", {"type": "allow_stone", "stone": k},
                                   f"only {su.get('usable')} boulders of stone the masons may use and {n} of "
                                   f"{k.lower().replace('_', ' ')} kept as \"economic\": let them use it", 3))
