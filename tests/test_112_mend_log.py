@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 
 import planner_army as PA  # noqa: E402
@@ -93,6 +94,119 @@ def _():
 def _():
     s = fort(dict(BEAST, can_reach_dwarves=False))
     assert PS.squad_station_spot(s, PLANNER_CONFIG)["kind"] == "choke"
+
+
+# --- 12 Timber 257 to 28 Slate 258: the rescue stair's hatch ---
+
+def seal_state(**row):
+    return {"date": {"year": 257, "tick": 302400}, "map": {"elevation_offset": -129}, "threats": {"sealed": {"all caverns": {"days": 1}}, **row},
+            "seal_walls": {"on": True, "sealed": True, "kept": True, "walls": 0, "built": 0, "rows": [
+                {"door": 1458, "kind": "Hatch", "locked": False, "state": "open", "unbuilt": True, "x": 134, "y": 131, "z": 143}]},
+            "deep": {"caverns": [{"name": "Cavern1", "open": False, "z_top": 146, "z_bottom": 123}],
+                     "unseen": [{"id": 16628, "name": "Alu", "kind": "forgotten beast", "layer": "Cavern2", "flier": True}]}}
+
+
+@test("a seal's hatch not built yet ('found open' 68 times): no call to lock it, no word that somebody opens it; its builder goes first")
+def _():
+    from types import SimpleNamespace as N
+    import planner_seal_doors as D
+    import planner_seal_proof as P
+    from features import f_finished as FF
+    door = {"id": 1458, "why": "found open", "tick": 104000000, "n": 4, "shut": False, "built": False, "x": 134, "y": 131, "z": 143}
+    s = seal_state(seal_doors={"list": [door]})
+    ctx = N(cfg=PLANNER_CONFIG, memory=Memory(), now=104000000)
+    notes = []
+    D.not_shut(s, ctx, [], notes)
+    assert len(notes) == 1 and "not built yet" in notes[0] and "again and again" not in notes[0], notes
+    door["built"] = True
+    D.not_shut(s, ctx, [], notes)
+    assert "stays unlocked though the AI locks it again and again" in str(notes[1]), notes
+    p, notes = [], []
+    P.keep_rule(s, ctx, p, notes)
+    first = len(p)                                       # (its facts are new: told once)
+    P.record({"type": "seal_keep", "on": True}, {"ok": True}, ctx.memory, 0)
+    P.keep_rule(s, ctx, p, notes)
+    assert (first, len(p)) == (1, 1) and "holds nothing till then" in notes[0], (p, notes)
+    s["seal_walls"]["rows"][0]["unbuilt"] = None         # built and open: asked for each time, as before
+    P.keep_rule(s, ctx, p, notes)
+    assert len(p) == 2, p
+    s["seal_walls"]["rows"][0]["unbuilt"] = True
+    s["finished"] = {"mode": True, "pieces": {}, "levels": []}
+    s["built_watch"] = {"tick": 1, "n": 2, "list": [{"days": 3, "id": 1427, "kind": "Statue", "reach": True, "x": 1, "y": 1, "z": 166, "e": 37},
+                                                    {"days": 1, "id": 1458, "kind": "Hatch", "reach": True, "x": 134, "y": 131, "z": 143, "e": 14}]}
+    ctx.memory.ext["finished"] = {"first_at": ctx.now - 2 * 1200}
+    p = []
+    FF.finished_rule(s, ctx, p, [])
+    assert [x.action for x in p] == [{"type": "pieces_first", "ids": [1458], "any": True}], [x.action for x in p]
+    s["seal_walls"]["rows"] = []
+    p = []
+    FF.finished_rule(s, ctx, p, [])
+    assert p == [], "ten days for the rest, as before"
+
+
+APART = r"""
+local src, W = ...
+local env = setmetatable({}, {__index = _G})
+env.dfhack, env.df = {}, {building = {find = function(id) return {id = id} end}}
+local mods = {
+  ['ai-util'] = {abs_tick = function() return 5000 end, site_get = function(_, d) return d end, site_put = function(_, v) W.saved = v end,
+                 lock_door = function(b, on) W.lock = {b.id, on} return b, true end},
+  ['ai-cavern-ways'] = {switch = function() return W.on end}, ['ai-cavern-way'] = {SITE_KEY = 'way'},
+  ['ai-threats'] = {STATE_KEY = 't', load_state = function() return W.td end, hold_seal_doors = function() W.held = true end},
+  ['ai-cavern-feet'] = {holding_open = function() return W.builders == true end},
+  ['ai-well-safety'] = {builder = function() return {load_projects = function() return {list = {{id = 101}}} end} end,
+                        geom = function() return {x = 137, y = 129, hz = 143} end, door_blocked = function() return W.who end,
+                        fort_doors = function() return {{x = 138, y = 129, z = 163, project_id = 101, rescue = W.rescue}} end}}
+env.reqscript = function(n) return mods[n] or error('no module ' .. n) end
+env.GAME = {layers = function() return {list = {{name = 'Cavern1', z_top = 146, z_bottom = 123}, {name = 'Cavern2', z_top = 118, z_bottom = 114}}} end,
+            layer_at = function(p) return p.z >= 123 and p.z <= 146 and 'Cavern1' or p.z >= 114 and p.z <= 118 and 'Cavern2' or 'between_layers' end,
+            beasts = function() return W.beasts end, size = function() return 1, 1 end, block = function() return nil end}
+assert(load(src, 'apart', 't', env))()
+env.WORK = {pairs = {['Cavern1,146,123|Cavern2,118,114'] = {at = 5000, apart = true, why = 'rock'}}}
+return env
+"""
+
+
+@test("(lua) caverns_apart_on: a sealed well hatch opens to our own beyond it while the only beast is in another cavern; not without the switch, "
+      "with nobody there, or with a beast in that cavern")
+def _():
+    from lupa.lua53 import LuaRuntime
+    L = LuaRuntime(unpack_returned_tuples=True)
+    t = L.table_from
+    alu = t({"id": 16628, "kind": "forgotten beast", "cavern": True, "x": 278, "y": 262, "z": 117})
+    W = t({"on": True, "who": "Likot, Dwarven Child", "beasts": t([alu]), "td": t({"sealed": t({"all caverns": t({"ids": t([848, 1436])})})})})
+    A = L.execute(APART, (ROOT / "lua" / "ai-cavern-apart.lua").read_text(encoding="utf-8"), W)
+    assert A.lets(138, 129, 163) is True and A.spares(138, 129, 163) is True and A.lets(131, 128, 161) is False
+    assert A.release(1436) is True and list(W.td.sealed["all caverns"].ids.values()) == [848] and list(W.lock.values()) == [1436, False] and W.held
+    assert A.release(7) is False
+    W.who = None
+    assert A.lets(138, 129, 163) is False
+    W.rescue, W.builders = True, True                    # (the builders of the walls at a rescue stair's foot)
+    assert A.lets(138, 129, 163) is True
+    W.beasts = t([alu, t({"id": 16696, "kind": "forgotten beast", "cavern": True, "x": 150, "y": 110, "z": 133})])
+    assert A.lets(138, 129, 163) is False and A.frees(t({"x": 1, "y": 1, "z": 137})) is False
+    W.beasts, W.on = t([alu]), False
+    assert A.lets(138, 129, 163) is False and A.frees(t({"x": 1, "y": 1, "z": 137})) is False
+
+
+@test("(lua) the rescue stair's foot is walled with a beast in another cavern alone, the seal on or not; as shipped it waits")
+def _():
+    import test_106_caverns as C6
+    L, w = C6.e_world()
+    w.beasts = C6.T(L, [{"name": "Alu", "cavern": True}])
+    w.sealed = C6.T(L, {"all caverns": {"ids": [782]}})
+    d, why = C6.both(w.F.due())
+    assert d is None and "sealed against a great beast" in why, why
+    L.execute("""local W = ... W.stub['ai-cavern-apart'] = {frees = function() return true end, release = function(id) W.released = id return true end}""", w)
+    d, why = C6.both(w.F.due())
+    assert d is not None and d.what == "walls", why
+    r = w.F.step(None, False)
+    assert r.placed == 5 and r.unlocked is True and w.released == 782, dict(r)
+    w.dangers = C6.T(L, [{"name": "a crundle", "x": 140, "y": 131, "z": 137}])
+    L2, w2 = C6.e_world()
+    L2.execute("""local W = ... W.stub['ai-cavern-apart'] = {frees = function() return true end}""", w2)
+    w2.dangers = C6.T(L2, [{"name": "a crundle", "x": 140, "y": 131, "z": 137}])
+    assert "crundle" in C6.both(w2.F.due())[1]
 
 
 if __name__ == "__main__":

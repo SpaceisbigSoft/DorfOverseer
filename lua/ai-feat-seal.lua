@@ -381,6 +381,16 @@ function look(dry)
         SEEN = {tick = t, left = walls_down(dry)}
         return SEEN
     end
+    -- (0.112) one that shuts our own people in, every beast parted from them by rock (caverns_apart_on): let go
+    if not dry then
+        pcall(function()
+            local A = reqscript('ai-cavern-apart')
+            for _, id in ipairs(A.on() and {table.unpack(rec.ids or {})} or {}) do
+                local b = GAME.find(id)
+                if b and A.lets(b.centerx, b.centery, b.z) and A.release(tonumber(id)) then td = T().load_state(); rec = seal_of(td) or rec end
+            end
+        end)
+    end
     local rows, placed = walls_up({ids = rec.ids, stood = rec.tick, destroyer = rec.destroyer or (td.seal_plan or {}).destroyer}, dry)
     SEEN = {tick = t, rows = rows, placed = placed, leak = leaks(td.seal_plan)}
     return SEEN

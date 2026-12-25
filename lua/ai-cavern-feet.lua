@@ -264,6 +264,12 @@ end
 
 -- why no way into the caverns is opened now (unknown: as if one were about)
 function unsafe(foot)
+    -- (0.112) every great beast in another cavern, rock between (caverns_apart_on, off as shipped): the danger near alone counts
+    local oka, apart = pcall(function() return reqscript('ai-cavern-apart').frees(foot) end)
+    if oka and apart == true then
+        local near = danger_near(foot, DANGER_NEAR)
+        return near and near .. ' is near its foot' or nil
+    end
     local oks, sealed = pcall(function() return next(reqscript('ai-threats').load_state().sealed or {}) ~= nil end)
     if not oks or sealed then return 'the caverns are sealed against a great beast' end
     local okb, l = pcall(function() return reqscript('ai-lure').great_beasts() end)
@@ -306,6 +312,15 @@ function wall_job(x, y, z)
                set = function(v) j.flags.suspend = v and true or false end}
     end)
     return out
+end
+
+-- its hatch open for the builders; one on the seal's record comes off it first ((0.112) only where the beasts are apart)
+local function open_hatch(h, foot)
+    pcall(function()
+        local A = reqscript('ai-cavern-apart')
+        if A.frees(foot) then A.release(h.id) end
+    end)
+    return W().unlock(h)
 end
 
 -- == The step ==
@@ -390,7 +405,7 @@ function step(data, dry_run)
     local o = type(d.open[src.key]) == 'table' and d.open[src.key].since and d.open[src.key] or nil
     d.open[src.key] = o or {since = t, project_id = src.project_id}
     local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
-    if h and h.locked and src.kind == 'well' then out.unlocked = W().unlock(h) and true or false end
+    if h and h.locked and src.kind == 'well' then out.unlocked = open_hatch(h, src.foot) and true or false end
     save_book(d)
     pcall(function() W().watch_start() end)
     return out
@@ -475,7 +490,7 @@ function watch(data)
         elseif act and switched_on() and left_below(src) and not unsafe(src.foot) then
             -- shut for a danger with a builder below, the hatch their only way back: the danger is gone
             local h = src.hatch and W().building_on(src.hatch.x, src.hatch.y, src.hatch.z) or nil
-            if h and h.locked and src.kind == 'well' then W().unlock(h) end
+            if h and h.locked and src.kind == 'well' then open_hatch(h, src.foot) end
             d.open[key], changed = {since = t, project_id = src.project_id}, true
             res.reopened = (res.reopened or 0) + 1
         elseif left_below(src) then
