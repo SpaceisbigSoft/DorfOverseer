@@ -207,6 +207,7 @@ function version_info()
         actions = sorted_keys(ACTIONS),
         -- (0.105.40) the commands this bridge knows (the brain sends `batch` only when listed)
         commands = BRIDGE_COMMANDS and sorted_keys(BRIDGE_COMMANDS) or nil,
+        numbers = tonumber((select(2, pcall(function() return reqscript('ai-action-book').KEPT end)))),
         recipes = sorted_keys(ORDER_RECIPES),
         tools = sorted_keys(TOOL_ALLOWLIST),
         level_kinds = reqscript('ai-layouts').KINDS,
@@ -227,7 +228,7 @@ end
 -- `--@ module = true`, but this one and the parts, which are no modules);
 -- `modules` loads each. tests/test_fix26_bridge.py keeps it in step with lua/.
 BRIDGE_MODULES = {
-    'ai-army', 'ai-leash',   -- (0.110.0)
+    'ai-army', 'ai-leash', 'ai-action-book',   -- (0.110.0)
     'ai-bodies', 'ai-wounded', 'ai-mood-keep', 'ai-stock-word',   -- (0.110) ore, coal and gems by kind, and how much of each a dwarf can walk to
     'ai-shop-first', 'ai-carry',   -- (0.109.2) a marked job stands first in its shop; goods promised to locations carried first
     'ai-artifacts', 'ai-bans', 'ai-benches', 'ai-blueprints', 'ai-builder', 'ai-camera', 'ai-captives', 'ai-census',
@@ -867,6 +868,12 @@ function run_action(action)
     return result
 end
 
+-- (0.110) lua/ai-action-book.lua
+local function run_numbered(a)
+    if type(a) ~= 'table' or not (a._n or a._v) then return run_action(a) end
+    return reqscript('ai-action-book').once(a, run_action, BRIDGE_VERSION)
+end
+
 local function cmd_act(args)
     if not in_fort() then return NOT_IN_FORT end
     local text = table.concat(args, ' ')
@@ -874,7 +881,7 @@ local function cmd_act(args)
     if not ok or type(action) ~= 'table' then
         return reject('act needs one JSON object, e.g. {"type":"tool","name":"autochop","enabled":true}')
     end
-    return run_action(action)
+    return run_numbered(action)
 end
 
 -- (0.105.40, Phase 13e) ai-bridge batch <json list of actions>: several
@@ -922,7 +929,7 @@ function cmd_batch(args)
             result = reject(('%s is not run in a batch (send it alone with act)'):format(tostring(action.type)))
             result.action = action.type
         else
-            local okr, r = xpcall(run_action, debug.traceback, action)
+            local okr, r = xpcall(run_numbered, debug.traceback, action)
             if not okr then
                 result = {ok = false, error = tostring(r),
                           action = type(action) == 'table' and action.type or nil}

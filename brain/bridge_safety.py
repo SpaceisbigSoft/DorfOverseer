@@ -34,6 +34,7 @@ CONFIG = {
     "safety_batch_on": True,          # a malformed batch answer with a real action in it is not sent again
     "safety_window_on": True,         # the AI window's ledger unreadable or unwritable: closed
     "safety_save_data_on": True,      # (0.109) a save whose DFHack data (the AI's memory) is torn is passed over (save_check.py)
+    "safety_honest_bridge_on": True,         # (0.110 4.8) every write numbered and marked with the bridge version (bridge.Bridge._stamp); both sides count alike
     "safety_versions_on": True,       # the keeper checks DF against DFHack at its start
 }
 

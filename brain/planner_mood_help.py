@@ -300,6 +300,21 @@ def hospital_none_skip(s: dict, memory, give: str, fibre: str) -> bool:
     return seen is not None and seen == _hospital_sig(s)
 
 
+STILL_UNBUILT_DAYS = 40
+
+
+def _still_unbuilt(p, r, mh: dict, now) -> bool:
+    """(0.110 4.8) Refused because the shop placed before still waits to be built: it is coming all the same,
+    so the mark that ran out (planner_moods.SHOP_PLACED_DAYS) is renewed instead of asking every other day
+    (a leatherworks: 63 refusals in a night). A mood's own shop only until STILL_UNBUILT_DAYS: after that
+    another way is looked for, as before."""
+    from bridge_safety import on
+    if not on("safety_honest_bridge_on") or "is placed already" not in str(_d(r).get("error") or ""):
+        return False
+    since = _d(mh.get("shop_since")).get(_d(getattr(p, "action", None)).get("kind"))
+    return getattr(p, "rule", "") != "mood" or not isinstance(since, int) or not isinstance(now, int) or now - since < STILL_UNBUILT_DAYS * 1200
+
+
 def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
     """record(): a mood_free_items call that found nothing forbidden keeps the
     counts it saw; a workshop built past the cap for a mood is remembered
@@ -350,11 +365,15 @@ def note_mood_help(p, r: dict, state: dict, memory, now) -> None:
             mh["cap_built"] = cap
     # (0.105.116 item27) a mood workshop placed as one building: coming (planner_moods.shop_placed)
     if (getattr(p, "rule", "") in ("mood", "mood_reserve", "gear_leather_shop") and a.get("type") in ("place_mood_shop", "mood_place_shop")
-            and _d(r).get("ok") is True and not a.get("dry_run") and isinstance(a.get("kind"), str)):
+            and (_d(r).get("ok") is True or _still_unbuilt(p, r, mh, now)) and not a.get("dry_run") and isinstance(a.get("kind"), str)):
         sp = {k: v for k, v in _d(mh.get("shop_placed")).items()
               if isinstance(v, int) and isinstance(now, int) and 0 <= now - v < 40 * 1200}
         sp[a["kind"]] = now if isinstance(now, int) else 0
         mh["shop_placed"] = sp
+        since = {k: v for k, v in _d(mh.get("shop_since")).items() if k in sp}
+        if _d(r).get("ok") is True or a["kind"] not in since:
+            since[a["kind"]] = sp[a["kind"]]
+        mh["shop_since"] = since
     # (0.105.119 item36) the reserve's slaughter refused for want of a spare animal: the herd
     # remembered, not asked again till it changes (planner_moods.reserve_no_spare)
     if getattr(p, "rule", "") == "mood_reserve" and a.get("type") == "slaughter_one":

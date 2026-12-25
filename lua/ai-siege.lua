@@ -906,17 +906,27 @@ MOOD_SHOP_KEYS = {Smelter = 'es', MetalsmithsForge = 'wf', Jewelers = 'wj', Leat
                   Loom = 'wo', Still = 'wl', Kitchen = 'wz', Farmers = 'ww', WoodFurnace = 'ew', Dyers = 'wd'}
 local MOOD_SHOP_TYPES = {Smelter = 'Smelter', GlassFurnace = 'GlassFurnace', WoodFurnace = 'WoodFurnace'}   -- furnaces; the rest workshops
 
+-- how many of this kind stand unbuilt, and the first of them
 local function shop_unfinished(kind)
-    local n = 0
+    local n, one = 0, nil
     pcall(function()
         local furnace = MOOD_SHOP_TYPES[kind] ~= nil
         local list = furnace and df.global.world.buildings.other.FURNACE_ANY or df.global.world.buildings.other.WORKSHOP_ANY
         for _, b in ipairs(list) do
             local t = furnace and df.furnace_type[b.type] or df.workshop_type[b.type]
-            if t == kind and b:getBuildStage() < b:getMaxBuildStage() then n = n + 1 end
+            if t == kind and b:getBuildStage() < b:getMaxBuildStage() then n, one = n + 1, one or b end
         end
     end)
-    return n
+    return n, one
+end
+-- its building job before other work; true when it is asked for now
+local function shop_first(b)
+    local ok, first = pcall(function()
+        local jobs = {}
+        for _, j in ipairs(b and b.jobs or {}) do table.insert(jobs, j) end
+        return #jobs > 0 and reqscript('ai-feat-donow').want('shops', jobs).first > 0 or nil
+    end)
+    return ok and first or nil
 end
 -- (0.109.2) for ai-feat-decor's shop in a workshop hall
 SHOP_PARTS = {reader = reader, fits = shop_fits, place = place_one}
@@ -924,8 +934,9 @@ SHOP_PARTS = {reader = reader, fits = shop_fits, place = place_one}
 function place_mood_shop(kind, dry_run)
     local key = MOOD_SHOP_KEYS[kind or '']
     if not key then return {ok = false, rejected = true, error = 'place_mood_shop: no such mood workshop ' .. tostring(kind)} end
-    if shop_unfinished(kind) > 0 then
-        return {ok = false, rejected = true, waiting = true, error = ('a %s is placed already and waits to be built'):format(kind)}
+    local n, old = shop_unfinished(kind)
+    if n > 0 then
+        return {ok = false, rejected = true, waiting = true, do_now = not dry_run and shop_first(old) or nil, error = ('a %s is placed already and waits to be built'):format(kind)}
     end
     local G = gates()
     local e
@@ -937,12 +948,7 @@ function place_mood_shop(kind, dry_run)
     if not (G.GATES or {}).inside then return {ok = false, rejected = true, error = 'the fort is not mapped yet'} end
     local out = place_one(e, G, key, kind, false, dry_run, 1)    -- (item41) every mood shop is 3x3
     if out.ok and not dry_run and out.at then
-        pcall(function()
-            local b = dfhack.buildings.findAtTile(xyz2pos(out.at.x, out.at.y, out.at.z))
-            local jobs = {}
-            for _, j in ipairs(b and b.jobs or {}) do table.insert(jobs, j) end
-            out.do_now = #jobs > 0 and reqscript('ai-feat-donow').want('shops', jobs).first > 0 or nil
-        end)
+        pcall(function() out.do_now = shop_first(dfhack.buildings.findAtTile(xyz2pos(out.at.x, out.at.y, out.at.z))) end)
     end
     out.kind = kind
     return out

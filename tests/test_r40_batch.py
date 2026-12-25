@@ -315,6 +315,20 @@ return H
             assert r.ok is False and "no fortress" in r.error
         finally:
             LUA.execute("local H = ... H.dfhack.world.isFortressMode = function() return true end", H)
+    @test("(0.110 4.8) numbered: act and batch run a number once through lua/ai-action-book.lua; another version's is refused; `version` says it can")
+    def _():
+        M = module()
+        H.scripts["ai-action-book"] = LUA.execute("local src = ... local env = setmetatable({}, {__index = _G}) assert(load(src, 'book', 't', env))() return env",
+                                                  (LUA_DIR / "ai-action-book.lua").read_text(encoding="utf-8"))
+        V = M.BRIDGE_VERSION
+        acts = [{"type": "t_ok", "n": 1, "_n": "r-1", "_v": V}, {"type": "t_ok", "n": 2, "_n": "r-2", "_v": "0.1"}, {"type": "t_ok", "n": 3}]
+        for ran in ([1, 3], [1, 3, 3]):          # the bare one runs again, the numbered one does not
+            res = lua_list(batch(M, acts).results)
+            assert res[0].n == 1 and res[0].ok and res[1].rejected and res[1].other_version and lua_list(M.RAN) == ran, lua_list(M.RAN)
+        H.scripts["ai-layouts"] = t({"KINDS": [], "STOCKPILES": {}, "WORKSHOPS": {}})
+        assert H.cmd(M, "version", None).numbers == 200
+        r = H.cmd(M, "act", t({"type": "ledger_set", "values": {}, "_n": "r-9", "_v": "0.1"}))
+        assert r.rejected and r.other_version, dict(r)
 else:
     print("SKIPPED (Lua part): needs the lupa package with Lua 5.3 (pip install lupa)")
 

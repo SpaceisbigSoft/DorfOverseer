@@ -499,6 +499,7 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
     # what DF left is marked again (mark_dump near); beside a ramp's edge
     # marking only repeats: the dump is moved to flat ground (place_dump
     # move; dump_move_ramp_edge) or, with that off, it is said.
+    from bridge_safety import on as honest
     near_dumped = 0
     for z in zones:
         if z.get("ramp_edge") is None:
@@ -507,6 +508,8 @@ def _disposal_rules(s: dict, cfg: dict, proposals: list, notes: list, memory=Non
         if edge:
             near_dumped += int(z.get("near_dumped") or 0)
         near = int(z.get("near_unmarked") or 0)
+        if not edge and type(z.get("near_refuse")) is int and honest("safety_honest_bridge_on"):
+            near = z["near_refuse"]         # (0.110 4.8) what the bridge would really take, by its own test
         if near < cfg["disposal_near_min"]:
             continue
         zid = z.get("id")

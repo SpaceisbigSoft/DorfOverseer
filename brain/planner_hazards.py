@@ -243,8 +243,8 @@ def _cave_ins(s, cfg, e, memory, proposals, notes):
         notes.append(f"a way is being dug to the dwarves cut off by the cave-in ({doing})")
         return
     rows = old[0][1]
-    import statistics
-    x, y, z = (int(statistics.median_low([r[k] for r in rows])) for k in ("x", "y", "z"))
+    from planner_gates_open import middle_of
+    x, y, z = middle_of(rows)
     # (0.105.41 review) cave_in: the panel's own label (the bridge ignores it)
     proposals.append(Proposal("cave_in_dig_out", {"type": "dig_way_in", "x": x, "y": y, "z": z, "cave_in": True},
                               f"{len(rows)} dwarf(s) cut off by a cave-in for {old[0][0] // TICKS_PER_HOUR} hour(s) "
