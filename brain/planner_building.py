@@ -247,6 +247,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
     # tiles in six game years) is given up; a level furnished but for statues
     # there's no stone for is finished without them (they stay planned)
     now_ = abs_tick(s)
+    import dig_owner                        # (0.110 1.9) an ordinary level's stalled dig is judged there
     for p in open_:
         started = stamp_tick(p.get("started"))
         if started is None:
@@ -269,7 +270,7 @@ def _project_rules(s, traits, cfg, proposals, notes, can_use, memory) -> None:
             unreached_days, slow_days = max(unreached_days, lm_days), max(slow_days, lm_days)
         none_dug = (int(dig.get("dug") or 0) == 0 and age >= unreached_days
                     and int(dig.get("total") or 0) > 0)
-        if (p.get("phase") == "dig" and int(dig.get("total") or 0) > 0
+        if (p.get("phase") == "dig" and int(dig.get("total") or 0) > 0 and not dig_owner.owns(p, cfg)
                 and ((age >= slow_days and int(dig.get("dug") or 0) * 2 < int(dig.get("total") or 0))
                      or none_dug)):
             # (0.105.26) `unreached` (its spot kept off-limits) only where nothing

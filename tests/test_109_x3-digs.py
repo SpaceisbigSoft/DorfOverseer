@@ -45,7 +45,7 @@ def raises(days=30, cfg=CFG, waiting=(OPEN,), miners=4, queued=9, **labor):
 @test("brain: the tavern that stood 45 days: from a week on two of its four miners are kept to digging, what they do is told")
 def _():
     now = [{"id": 1, "job": "SmoothFloor", "pick": True}, {"id": 2, "job": "StoreItemInStockpile", "pick": False},
-           {"id": 3, "job": "Dig", "pick": True, "only": True}]
+           {"id": 3, "job": "Dig", "pick": True, "only": True, "kept": True}]
     got = raises(miners_now=now)
     kept = [(d, n) for d, n, _r in got if n]
     assert kept and kept[0][0] <= 9 and {n for _d, n in kept} == {2}, got          # (old code: never)

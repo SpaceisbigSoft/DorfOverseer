@@ -806,8 +806,16 @@ end
 -- work (17 vaults then). Returns how many are kept to digging now.
 -- (0.109.1) the record: {ids, till, at = {id = since}, had = {id = {his vital labours}}, own = {id = {own_labors}}, rest = {id = not again before},
 -- hold = nobody before (miners_free)}
+-- (0.110 1.9) nil unless a standing crew has the record (ai-feat-dig_crew): then it alone looks after it
+local function crew(rec)
+    if type(rec.crew) ~= 'table' then return nil end
+    return reqscript('ai-feat-dig_crew')
+end
+
 function miners_on(want, till)
     local Ut = reqscript('ai-util')
+    local C = crew(Ut.site_get(MINERS_KEY, {}))
+    if C then return C.refresh() end
     local rec, now = Ut.site_get(MINERS_KEY, {}), VAULT_DO.tick()
     local n, have, all = 0, {}, Ut.citizens(false, true)
     want = want or MINERS_N
@@ -878,6 +886,8 @@ MINERS_HOLD = 3 * 1200
 function miners_free(dry_run)
     local rec = reqscript('ai-util').site_get(MINERS_KEY, {})
     local n = #(rec.ids or {})
+    local C = crew(rec)
+    if C then return dry_run and n or C.let_all_go(VAULT_DO.tick() + MINERS_HOLD) end
     if not dry_run and n > 0 then let_all_go(rec, VAULT_DO.tick() + MINERS_HOLD) end
     return n
 end
@@ -885,6 +895,8 @@ end
 -- all: whatever a level still wants (the AI halted)
 function miners_back(all)
     local rec = reqscript('ai-util').site_get(MINERS_KEY, {})
+    local C = crew(rec)
+    if C then if all then C.let_all_go() else C.refresh() end return end
     if #(rec.ids or {}) == 0 then return end
     if not all and tonumber(rec.till) and VAULT_DO.tick() < rec.till then
         local ok, open = pcall(function()

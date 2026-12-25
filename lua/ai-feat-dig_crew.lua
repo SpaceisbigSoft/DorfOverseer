@@ -1,0 +1,447 @@
+--@module = true
+PART_VERSION = '0.109.5'
+-- ai-feat-dig_crew (0.110 1.9, brain/features/f_dig_crew.py): 2 to 6 miners with no other work.
+--
+-- 0.109's kept miners (ai-werecells miners_on) had their other labours switched off one by one, and DF gives
+-- them back at every new reckoning from the work details, which seven of our own rules ask for the whole
+-- fort: run200, both of the kept at HarvestPlants on the 22nd and the 31st day of a store of 24 tiles in reach.
+-- Now the details themselves say it: one of the crew stands on no list but the miners', and is marked "only
+-- assigned work". The lists he was on are kept in the save and given back.
+--
+--   the record     ai-werecells' MINERS_KEY (ids: ai-labor keeps those off other work already), with
+--                  crew = {size, since, lists = {[id] = {list keys}}}; miners_on, miners_back and miners_free come here
+--   section dig_crew   {size, n, members = {{id, name, job, pick}}, waiting, reach, given, leaked, smooth, looks = {all, dig, idle, need, other}}
+--                  waiting: dig jobs nobody holds; reach: of them in reach of the crew; given: jobs handed over;
+--                  leaked: times a member had other work again; smooth: open smoothing and engraving jobs;
+--                  looks: what the crew did at the looks of the last LOOKS_KEEP while there was digging to do
+--   action dig_crew    {size, dry_run}: 0 lets them all go
+-- `ensure` looks after them every DOG_FRAMES: who is hurt, drafted or the last brewer is replaced; one who
+-- stands idle beside waiting digging is given the nearest job of the highest priority. DF's own board of
+-- applications holds 2,000 (df-structures, job_application_binary_heapst): with 2,650 to 4,300 smoothing
+-- jobs open a dig may never be offered. That this was the cause is inferred, not seen.
+
+local U = reqscript('ai-util')
+KEY = 'ai-overseer/vault-miners'
+SIZE_MAX = 6
+LOOKS_KEEP = 40
+GIVE_MAX = 3                       -- jobs handed over at one look
+NEEDS = {Sleep = true, Rest = true, Eat = true, DrinkItem = true, Drink = true, FillWaterskin = true, SeekInfant = true}
+READY = {PickupEquipment = true}   -- fetching the pick: on the way to the digging
+DIGS = {Dig = true, DigChannel = true, CarveUpwardStaircase = true, CarveDownwardStaircase = true,
+        CarveUpDownStaircase = true, CarveRamp = true, RemoveStairs = true}
+VITAL = {'PLANT', 'BREWER', 'COOK'}
+
+S = S or {looks = {}, given = 0, leaked = 0}
+
+local function reject(why) return {ok = false, rejected = true, error = why} end
+local function W() return reqscript('ai-werecells') end
+
+-- --- what is asked of the game (tests replace these) ---------------------------------
+GAME = GAME or {}
+GAME.tick = function() return U.abs_tick() end
+GAME.halted = function() return reqscript('ai-status').is_halted() == true end
+GAME.alarm = function() return df.global.plotinfo.alerts.civ_alert_idx ~= 0 end
+GAME.citizens = function() return U.citizens(false, true) end
+GAME.unit = function(id) return df.unit.find(id) end
+GAME.details = function() return df.global.plotinfo.labor_info.work_details end
+GAME.recompute = function(u) dfhack.units.setAutomaticProfessions(u) end
+GAME.group = function(x, y, z) return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0 end
+GAME.pos = function(u) return dfhack.units.getPosition(u) end
+GAME.give = function(j, u) return dfhack.job.addWorker(j, u) end
+GAME.worker = function(j) return dfhack.job.getWorker(j) end
+-- the dig jobs nobody holds {{job, x, y, z, kind, pri}}, and how many smoothing jobs stand open
+GAME.jobs = function()
+    local out, smooth, link = {}, 0, df.global.world.jobs.list.next
+    while link do
+        local j = link.item
+        link = link.next
+        local kind = j and df.job_type[j.job_type]
+        if kind and (kind:find('^Smooth') or kind:find('^Detail')) then smooth = smooth + 1 end
+        if kind and DIGS[kind] and not j.flags.suspend then
+            local ok, w = pcall(GAME.worker, j)
+            if ok and not w then table.insert(out, {job = j, x = j.pos.x, y = j.pos.y, z = j.pos.z, kind = kind}) end
+        end
+    end
+    return out, smooth
+end
+GAME.priority = function(x, y, z)
+    local n = 4
+    pcall(function()
+        for _, ev in ipairs(dfhack.maps.getTileBlock(x, y, z).block_events) do
+            if df.block_square_event_designation_priorityst:is_instance(ev) then
+                local p = ev.priority[x % 16][y % 16]
+                if p and p > 0 then n = p // 1000 end
+            end
+        end
+    end)
+    return n
+end
+GAME.pick = function(u)
+    for _, it in ipairs(u.inventory) do
+        local ok, s = pcall(function() return it.item.subtype.skill_melee end)
+        if ok and s ~= nil and s == df.job_skill.MINING then return true end
+    end
+    return false
+end
+
+-- --- the record ------------------------------------------------------------------------
+function record()
+    local r = U.site_get(KEY, {})
+    r = type(r) == 'table' and r or {}
+    r.ids = r.ids or {}
+    return r
+end
+
+function is_on(r) r = r or record(); return type(r.crew) == 'table' and (tonumber(r.crew.size) or 0) > 0 end
+
+-- of the crew now? (the draft: never one of them)
+function is_member(id)
+    local ok, yes = pcall(function()
+        local r = record()
+        if not is_on(r) then return false end
+        for _, x in ipairs(r.ids) do if x == id then return true end end
+        return false
+    end)
+    return ok and yes == true
+end
+
+local function holds(u, name)
+    local l = df.unit_labor[name]
+    local ok, on = pcall(function() return l ~= nil and u.status.labors[l] == true end)
+    return ok and on == true
+end
+
+-- fit to dig: ai-werecells' own test of a miner, the labour aside
+local function fit(u)
+    local ok, yes = pcall(function()
+        return u.mood == -1 and u.military.squad_id == -1 and dfhack.units.isAdult(u) and not dfhack.units.isDead(u)
+            and not u.flags1.caged and not u.flags1.chained and not reqscript('ai-threats').were_cursed(u)
+            and not (u.health and u.health.flags.needs_healthcare)
+    end)
+    return ok and yes == true
+end
+
+local function key_of(d) return tostring(d.icon) .. '|' .. tostring(d.name) end
+local function on_list(d, id)
+    for i = 0, #d.assigned_units - 1 do if d.assigned_units[i] == id then return i end end
+    return nil
+end
+local function list_add(d, id)
+    if on_list(d, id) then return end
+    local at = #d.assigned_units
+    for i = 0, #d.assigned_units - 1 do if d.assigned_units[i] > id then at = i break end end   -- (DF finds them by binary search)
+    d.assigned_units:insert(at, id)
+end
+
+-- is he the last who can do one of `names` (those he did before)?
+local function last_hand(u, names, all)
+    for _, name in ipairs(names) do
+        local other = false
+        for _, o in ipairs(all) do if o.id ~= u.id and fit(o) and holds(o, name) then other = true break end end
+        if not other then return true end
+    end
+    return false
+end
+
+-- his labours but the digging and the sick off; how many were on
+local function only_mine(u)
+    local off = {}
+    for l, has in ipairs(u.status.labors) do
+        local name = type(l) == 'string' and l or df.unit_labor[l]
+        if has and name and not W().MINER_KEEPS[name] then table.insert(off, l) end
+    end
+    for _, l in ipairs(off) do u.status.labors[l] = false end
+    return #off
+end
+
+-- He stands on the miners' list alone, marked, with no other labour. lists: where he stood before (added to).
+-- true when something had to be put right
+local function hold(u, lists)
+    local changed = false
+    for _, d in ipairs(GAME.details()) do
+        if d.allowed_labors[df.unit_labor.MINE] then
+            local mode = df.work_detail_mode[d.flags.mode]
+            if mode ~= 'EverybodyDoesThis' and mode ~= 'NobodyDoesThis' and not on_list(d, u.id) then
+                list_add(d, u.id)
+                lists.mine = true                   -- (off it again when he is let go)
+                changed = true
+            end
+        elseif on_list(d, u.id) then
+            d.assigned_units:erase(on_list(d, u.id))
+            local k = key_of(d)
+            local seen = false
+            for _, x in ipairs(lists) do if x == k then seen = true end end
+            if not seen then table.insert(lists, k) end
+            changed = true
+        end
+    end
+    if not u.flags4.only_do_assigned_jobs then u.flags4.only_do_assigned_jobs, changed = true, true end
+    if changed or not holds(u, 'MINE') then pcall(GAME.recompute, u) end
+    return only_mine(u) > 0 or changed
+end
+
+local function release(u, lists, own)
+    lists = lists or {}
+    for _, d in ipairs(GAME.details()) do
+        local k = key_of(d)
+        for _, x in ipairs(lists) do if x == k then list_add(d, u.id) end end
+        if lists.mine and d.allowed_labors[df.unit_labor.MINE] and on_list(d, u.id) then
+            d.assigned_units:erase(on_list(d, u.id))
+        end
+    end
+    u.flags4.only_do_assigned_jobs = false
+    pcall(GAME.recompute, u)
+    for _, name in ipairs(own or {}) do pcall(function() u.status.labors[df.unit_labor[name]] = true end) end
+end
+
+-- JSON keeps no table that is both a list and a map: {list keys} and `mine` apart
+local function lists_out(l) return {keys = {table.unpack(l)}, mine = l.mine} end
+local function lists_in(l)
+    local out = {}
+    for _, k in ipairs(type(l) == 'table' and l.keys or {}) do table.insert(out, k) end
+    out.mine = type(l) == 'table' and l.mine or nil
+    return out
+end
+
+local function let_go(r, id)
+    local k, u = tostring(id), GAME.unit(id)
+    if u then pcall(release, u, lists_in(r.crew.lists[k]), (r.own or {})[k]) end
+    r.crew.lists[k] = nil
+    for _, t in ipairs({'at', 'had', 'own'}) do if r[t] then r[t][k] = nil end end
+end
+
+-- the labours he holds that no list carries: given to him alone, lost at a new reckoning
+local function own_labors(u)
+    local out = {}
+    for l, has in ipairs(u.status.labors) do
+        local name, carried = type(l) == 'string' and l or df.unit_labor[l], false
+        for _, d in ipairs(GAME.details()) do if d.allowed_labors[l] then carried = true end end
+        if has and name and not carried then table.insert(out, name) end
+    end
+    return out
+end
+
+local function level_of(u, sk)
+    local ok, n = pcall(dfhack.units.getNominalSkill, u, sk, true)
+    return ok and tonumber(n) or 0
+end
+
+local function worth(u)
+    local n = (holds(u, 'MINE') and 100 or 0) + 4 * level_of(u, df.job_skill.MINING)
+    local okp, p = pcall(GAME.pick, u)
+    if okp and p then n = n + 30 end
+    local okn, posts = pcall(function() return #dfhack.units.getNoblePositions(u) end)
+    if okn and posts > 0 then n = n - 60 end
+    for _, l in ipairs({'DIAGNOSE', 'SURGERY'}) do
+        if level_of(u, df.job_skill[l]) > 0 then n = n - 40 end        -- (the hospital's hands)
+    end
+    return n
+end
+
+-- the crew brought to its size and to its work: how many stand in it. dry: how many could
+function refresh()
+    local r = record()
+    if not is_on(r) then return 0 end
+    local now, all = GAME.tick(), GAME.citizens()
+    if r.hold and now < r.hold then return 0 end
+    r.hold = nil
+    r.at, r.had, r.own, r.rest = r.at or {}, r.had or {}, r.own or {}, r.rest or {}
+    r.crew.lists = r.crew.lists or {}
+    local keep, gone, inn = {}, {}, {}
+    for _, id in ipairs(r.ids) do
+        local u = GAME.unit(id)
+        if u and fit(u) and #keep < r.crew.size and not last_hand(u, r.had[tostring(id)] or {}, all) then
+            table.insert(keep, id)
+            inn[id] = u
+        else table.insert(gone, id) end
+    end
+    local fresh = {}
+    if #keep < r.crew.size then
+        local rec = {}
+        pcall(function() rec = reqscript('ai-labor').rec_member_ids() end)
+        for _, u in ipairs(all) do
+            -- (somebody's own mark, a dwarf on lighter days or a specialist, is not ours to take)
+            if not inn[u.id] and fit(u) and not rec[u.id] and not u.flags4.only_do_assigned_jobs then
+                local had = {}
+                for _, name in ipairs(VITAL) do if holds(u, name) then table.insert(had, name) end end
+                if not last_hand(u, had, all) then table.insert(fresh, {u = u, had = had, w = worth(u)}) end
+            end
+        end
+        table.sort(fresh, function(a, b) if a.w ~= b.w then return a.w > b.w end return a.u.id < b.u.id end)
+    end
+    for _, id in ipairs(gone) do let_go(r, id) end
+    r.ids = keep
+    if #gone > 0 then U.site_put(KEY, r) end
+    -- (on record first, then marked: a crash between leaves nobody marked for good)
+    for _, f in ipairs(fresh) do
+        local k = tostring(f.u.id)
+        if #r.ids >= r.crew.size then break end
+        if not last_hand(f.u, f.had, all) then            -- (one taken a moment ago may have been the other)
+            r.at[k], r.had[k], r.own[k] = now, f.had, own_labors(f.u)
+            local lists = {}
+            for _, d in ipairs(GAME.details()) do
+                if on_list(d, f.u.id) and not d.allowed_labors[df.unit_labor.MINE] then table.insert(lists, key_of(d)) end
+            end
+            if not holds(f.u, 'MINE') then lists.mine = true end
+            r.crew.lists[k] = lists_out(lists)
+            table.insert(r.ids, f.u.id)
+            if U.site_put(KEY, r) ~= true then
+                table.remove(r.ids)
+                r.crew.lists[k] = nil
+                return #r.ids
+            end
+            pcall(hold, f.u, lists)
+        end
+    end
+    local dirty = false
+    for _, id in ipairs(keep) do
+        local k = tostring(id)
+        local lists = lists_in(r.crew.lists[k])
+        local n = #lists
+        local ok, off = pcall(hold, inn[id], lists)
+        if ok and off then S.leaked = S.leaked + 1 end
+        if #lists ~= n or lists.mine and not (r.crew.lists[k] or {}).mine then r.crew.lists[k], dirty = lists_out(lists), true end
+    end
+    if dirty then U.site_put(KEY, r) end
+    return #r.ids
+end
+
+-- everybody back to his own work; hold: nobody taken again before that tick
+function let_all_go(hold_till)
+    local r = record()
+    if type(r.crew) ~= 'table' then return 0 end
+    r.crew.lists = r.crew.lists or {}
+    local n = #r.ids
+    for _, id in ipairs(r.ids) do let_go(r, id) end
+    r.ids = {}
+    r.hold = hold_till
+    U.site_put(KEY, r)
+    return n
+end
+
+-- --- at work ------------------------------------------------------------------------------
+
+-- can somebody of walk group g get at this dig?
+function in_reach(j, g)
+    if g == 0 then return false end
+    for dy = -1, 1 do
+        for dx = -1, 1 do
+            if GAME.group(j.x + dx, j.y + dy, j.z) == g then return true end
+        end
+    end
+    -- a stair is cut from the one right over or under it too
+    return j.kind:find('Stair', 1, true) ~= nil and (GAME.group(j.x, j.y, j.z + 1) == g or GAME.group(j.x, j.y, j.z - 1) == g)
+end
+
+local function what_now(u)
+    local j = u.job.current_job
+    if not j then return 'none' end
+    return tostring(df.job_type[j.job_type])
+end
+
+-- One look: what each does, and the idle given the digging that waits
+function look()
+    local r = record()
+    if not is_on(r) or #r.ids == 0 then return end
+    local jobs, smooth = GAME.jobs()
+    local seen, given, reach = {all = 0, dig = 0, idle = 0, need = 0, other = 0}, 0, {}
+    local halted = GAME.halted()
+    local oka, alarm = pcall(GAME.alarm)
+    alarm = not oka or alarm
+    local digging = #jobs > 0
+    for _, id in ipairs(r.ids) do
+        local u = GAME.unit(id)
+        if u then
+            local what = what_now(u)
+            local class = (DIGS[what] or READY[what]) and 'dig' or NEEDS[what] and 'need' or what == 'none' and 'idle' or 'other'
+            if class == 'dig' then digging = true end
+            if class == 'idle' then
+                local okb, busy = pcall(function() return #u.social_activities > 0 end)
+                if okb and busy then class = 'need' end                       -- (praying, at the tavern: his own time)
+            end
+            seen.all, seen[class] = seen.all + 1, seen[class] + 1
+            local okg, g = pcall(function() local x, y, z = GAME.pos(u) return GAME.group(x, y, z) end)
+            local best, bs
+            for i, j in ipairs(okg and jobs or {}) do
+                if not j.taken and in_reach(j, g) then
+                    reach[i] = true
+                    if class == 'idle' then
+                        local x, y, z = GAME.pos(u)
+                        local s = GAME.priority(j.x, j.y, j.z) * 10000 + math.abs(j.x - x) + math.abs(j.y - y) + 10 * math.abs(j.z - z)
+                        if not bs or s < bs then best, bs = j, s end
+                    end
+                end
+            end
+            local okp, pick = pcall(GAME.pick, u)
+            if best and okp and pick and not halted and not alarm and given < GIVE_MAX then
+                local ok, done = pcall(GAME.give, best.job, u)
+                if ok and done then best.taken, given = true, given + 1 end
+            end
+        end
+    end
+    S.waiting, S.smooth, S.reach = #jobs, smooth, 0
+    for _ in pairs(reach) do S.reach = S.reach + 1 end
+    S.given = S.given + given
+    if digging and not alarm then
+        table.insert(S.looks, seen)
+        while #S.looks > LOOKS_KEEP do table.remove(S.looks, 1) end
+    end
+end
+
+function ensure()
+    local r = record()
+    if not is_on(r) then return end
+    if GAME.halted() then if #r.ids > 0 then let_all_go() end return end
+    refresh()
+    look()
+end
+
+function section()
+    local r = record()
+    local out = {size = is_on(r) and r.crew.size or 0, n = 0, members = {}, waiting = S.waiting, reach = S.reach, smooth = S.smooth,
+                 given = S.given, leaked = S.leaked, hold = r.hold, looks = {all = 0, dig = 0, idle = 0, need = 0, other = 0}}
+    if type(r.crew) ~= 'table' then return out end
+    for _, id in ipairs(r.ids) do
+        local u = GAME.unit(id)
+        if u then
+            local okp, pick = pcall(GAME.pick, u)
+            table.insert(out.members, {id = id, name = U.name_of_raw(u, dfhack.df2utf), job = what_now(u), pick = okp and pick or nil})
+        end
+    end
+    out.n = #out.members
+    for _, l in ipairs(S.looks) do for k, n in pairs(l) do out.looks[k] = out.looks[k] + n end end
+    return out
+end
+
+function act(a)
+    local size = math.tointeger(a.size)
+    if not size or size < 0 or size > SIZE_MAX then return reject('dig_crew needs size, 0-' .. SIZE_MAX) end
+    local r = record()
+    if a.dry_run then return {ok = true, dry_run = true, size = size, n = #r.ids} end
+    if not dfhack.units.setAutomaticProfessions then return reject('this DFHack cannot work labours out anew') end
+    if size == 0 then
+        local n = let_all_go()
+        r = record()
+        r.crew = nil
+        U.site_put(KEY, r)
+        return {ok = true, size = 0, n = 0, freed = n}
+    end
+    if type(r.crew) ~= 'table' then
+        if #r.ids > 0 then W().miners_free(false) end          -- those of the old rule go first
+        r = record()
+        r.crew, r.hold = {lists = {}}, nil
+        S.looks = {}
+    end
+    r.crew.size = size
+    if U.site_put(KEY, r) ~= true then return {ok = false, error = 'could not save the crew with the fort'} end
+    local n = refresh()
+    return {ok = true, size = size, n = n}
+end
+
+FEATURE = {
+    name = 'dig_crew',
+    actions = {dig_crew = act},
+    dry_ok = {'dig_crew'},
+    sections = {dig_crew = section},
+    ensure = ensure,
+}

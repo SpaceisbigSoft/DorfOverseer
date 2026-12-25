@@ -315,7 +315,7 @@ def _():
     assert left(open=100, later=3000, good=20) == 1 and left(open=100, later=3000, good=120) == 0
     assert left(on=False, open=100, later=3000, good=20) == 0 == left(open=100, later=3000)
     out = []
-    F.tidy_rule({"smoothing": {"open": 999}, "labor": {"adults": 30}}, NS(cfg={**PLANNER_CONFIG, "smooth_worth_on": False}), out, [])
+    F.tidy_rule({"smoothing": {"open": 999}, "labor": {"adults": 30}}, NS(cfg={**PLANNER_CONFIG, "smooth_worth_on": False, "finished_on": False}), out, [])
     assert out[0].action == {"type": "smooth_tidy", "cap": 120, "worth": False}
 
 

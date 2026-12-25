@@ -173,7 +173,7 @@ def _():
 def _():
     from features import f_smooth as F
     from planner_core import Proposal
-    ctx = NS(cfg=CFG, memory=Memory())
+    ctx = NS(cfg=dict(CFG, finished_on=False), memory=Memory())     # (0.110 3.4: on, drop too)
 
     def ask(rule=F.tidy_rule, adults=30, **sec):
         out = []

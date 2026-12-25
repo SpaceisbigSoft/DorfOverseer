@@ -291,7 +291,9 @@ def needs_pass(s: dict, cfg: dict, proposals: list, memory=None) -> None:
 def slots_rules(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None:
     """The slot rules (planner._project_rules' neighbours), each guarded by the caller."""
     _park_rule(s, memory, cfg, proposals, notes)
-    _dig_check_rule(s, memory, cfg, proposals, notes)
+    import dig_owner
+    if not dig_owner.on(cfg):       # (0.110 1.9) else one owner judges a stalled dig (features/f_dig_crew.py)
+        _dig_check_rule(s, memory, cfg, proposals, notes)
 
 
 # (0.105.119 item39) lua/ai-builder.lua's: the small needs' kinds, and the

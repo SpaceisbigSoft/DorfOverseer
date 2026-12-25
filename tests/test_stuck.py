@@ -322,7 +322,7 @@ def at(s, days):
 
 def run(s, memory, proposals=None):
     props, notes = list(proposals or []), []
-    PS._stuck_rule(s, memory, dict(PLANNER_CONFIG), props, notes)
+    PS._stuck_rule(s, memory, dict(PLANNER_CONFIG, dig_crew_on=False), props, notes)      # (0.110 1.9: on, a dig is dig_owner's)
     return props, notes
 
 
