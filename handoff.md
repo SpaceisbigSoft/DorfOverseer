@@ -21,7 +21,7 @@ The AI Overseer runs a Dwarf Fortress fort through DFHack while the player watch
 
 **AI module work (Phase 14.3, 14a-14d) has its own note: `handoff-ai.md` (project doc "DF AI Overseer AI Module Handoff"), rewritten 29 Nov for the offline rule-writer; read it with this one.**
 
-**Where it stands (25 Dec, 02:30):** **0.109.3 is installed in all six folders** and has never run in a real fort. **0.110.0 is built and merged in `dev-0.110`**: nearly every package of the Release Plan that code alone can finish, reviewed three times; no game has played it (START HERE). The real forts last ran the night of 24 Dec on 0.109.0: 25.3 fort-years, 25 dead, 17 by birds.
+**Where it stands (25 Dec, 02:30):** **0.109.3 is installed in all six folders** and has never run in a real fort. **0.110.0 is built and merged in `dev-0.110`**: most packages of the Release Plan, reviewed three times; no game has played it (START HERE). The real forts last ran the night of 24 Dec on 0.109.0: 25.3 fort-years, 25 dead, 17 by birds.
 
 **The PC:** the 03:42 blue screen of 23 Dec came seconds after Claude started a 28-worker test suite on top of six games. The owner put the undervolt from -0.180 to -0.160 V that day at 14:01 (RAM 7000); that mix is not proven stable. His words: stability "will be dealt with later" (30 Nov): don't press it.
 
