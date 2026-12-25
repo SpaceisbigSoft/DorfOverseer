@@ -78,7 +78,8 @@ def own_stop(o: dict, cfg) -> bool:
 def _owner_now(s: dict, sid: int):
     for r in _l(_d(_d(s.get("missions")).get("raid_sites")).get("rows")):
         if _d(r).get("site_id") == sid:
-            return _int(_d(r).get("owner_id"))
+            n = _int(_d(r).get("owner_id"))
+            return -1 if n is None else n            # listed and nobody's: somebody may settle there later
     return None
 
 

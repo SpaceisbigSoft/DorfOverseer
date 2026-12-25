@@ -55,7 +55,9 @@ def note_petitions(s: dict, memory, cfg: dict) -> None:
         return
     from planner_locations import wish_key
     now, home = abs_tick(s), memory.ext.setdefault("homes", {})
-    book = home["asked"] if isinstance(home.get("asked"), dict) else home.setdefault("asked", {})
+    if not isinstance(home.get("asked"), dict):
+        home["asked"] = {}
+    book = home["asked"]
     for w in pt["pending"]:
         w = _d(w)
         if w.get("type") != "Location" or w.get("loc") != "GUILDHALL" or not w.get("profession") or _int(w.get("id")) is None:
@@ -75,7 +77,7 @@ def note_petitions(s: dict, memory, cfg: dict) -> None:
 def halls_modest(w: dict, traits: dict, cfg: dict) -> bool:
     """A guildhall this fort builds only to end the asking: the small one."""
     from planner_locations import petition_lean
-    return (_on(cfg, "homes_guildhalls_on") and w.get("loc") == "GUILDHALL"
+    return (_on(cfg, "homes_guildhalls_on") and w.get("loc") == "GUILDHALL" and int(w.get("tier") or 1) < 2
             and petition_lean(w, traits)[0] <= cfg["petition_decline_lean"])
 
 

@@ -66,6 +66,8 @@ def _():
     assert b[0].action == {"type": "start_project", "kind": "temple", "size": "shrine", "profession": "FARMER"}, b
     b = [p for p in says(fort(agreed=[{**ask(102), "days": 1}], traits={}), m) if p.rule == "petition_build"]
     assert b[0].action["size"] == "grand", "a fort that likes halls builds as before"
+    b = [p for p in says(fort(agreed=[{**ask(102, tier=2), "days": 1}]), m) if p.rule == "petition_build"]
+    assert b[0].action["size"] == "grand", "a grand guildhall somebody promised is no small hall"
     assert len(json.dumps(m.ext["homes"]["asked"])) < 300
 
 

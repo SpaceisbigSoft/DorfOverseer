@@ -92,6 +92,19 @@ def _():
         assert book(m)["never"] == {} and not PE.refused_here(s, 4, m)
 
 
+@test("nobody's site refused, then settled: asked again; a site merely missing from one report isn't")
+def _():
+    m, s = mem(), fort([TR.site(4, None, 12, pop=5, relation=None, bandit=True)])
+    s = after(s, m, raid=dict(FIND, reason="not_offered", tick=abs_tick(s)))
+    rows = s["missions"]["raid_sites"]["rows"]
+    s["missions"]["raid_sites"]["rows"] = []
+    PE.note_turns(s, m, CFG)
+    assert "4" in book(m)["never"]
+    s["missions"]["raid_sites"]["rows"] = [{**rows[0], "owner_id": 42}]
+    PE.note_turns(s, m, CFG)
+    assert book(m)["never"] == {}
+
+
 @test("no tribute row there: only tribute is passed over, the site is still raided")
 def _():
     m, s = mem(), fort([A])
