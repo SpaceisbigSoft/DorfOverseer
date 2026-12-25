@@ -608,6 +608,13 @@ def join_words(base: str, ours: str, theirs: str) -> str | None:
     return out
 
 
+def renewed_line(ln: str) -> bool:
+    """A line feature_lists() writes anew: of the feature list in test_106_hooks_lua (one string over several lines), or
+    test_features' count."""
+    return bool(re.fullmatch(r"""\s*(?:NAMES = )?\(?["'](?:[\w-]+,? ?)+["']\)?(?:\.split\(", "\))?\s*""", ln)
+                or "len(set(features.NAMES)) == len(features.NAMES)" in ln)
+
+
 def join_file(path: str) -> bool:
     """A file left in conflict: put right when all its conflicts are such lists."""
     with tempfile.TemporaryDirectory(prefix="dfai-join-") as t:
@@ -624,7 +631,7 @@ def join_file(path: str) -> bool:
 
     def put(m):
         got = join_words(m.group(2), m.group(1), m.group(3))
-        if got is None and path in RENEWED and "NAMES" in m.group(2) and m.group(2).count("\n") <= 2:
+        if got is None and path in RENEWED and all(renewed_line(ln) for g in (1, 2, 3) for ln in m.group(g).splitlines()):
             got = m.group(1)
         bad.append(got is None)
         return m.group(0) if got is None else got
