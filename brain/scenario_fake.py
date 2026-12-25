@@ -199,7 +199,7 @@ class FakeSlot:
         self.stage_at = self.abs()
         if scenario_orders.grouped(op) and scenario_orders.fake_stage(op):
             return scenario_orders.fake_stage(op)
-        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies"):
+        if op in ("thirst", "caravan", "goods", "siege", "surface_fire", "bodies", "reserve", "reserve_after"):
             return {"ok": True, "units": [], "what": op}
         n = int((q.get("args") or {}).get("count") or 1)
         if op in ("shut_out", "breach", "refuge", "line"):
@@ -289,8 +289,8 @@ class FakeSlot:
                 "dangers_told": scenario_dangers.fake(self.name, self.play, self.stage_at, t) if scenario_dangers.grouped(self.name) else
                 scenario_dangers.fake({"thief_night": "thief", "wounded_out": "patient"}.get(self.name, ""), self.play, self.stage_at, t),
                 "scene": scenario_scenes.fake(self.name, self.play, self.stage_at, t),
-                **({self.name: {"state": "ready" if self.s["room"] is not None and self.past_start(self.s["room"]) else "building"}}
-                   if self.name in ("refuge", "line") else {}),
+                **({k: {"state": "ready" if self.s.get("room") is not None and self.past_start(self.s["room"]) else "building"}
+                    for k in ("refuge", "line", "reserve") if self.name.startswith(k)}),
                 "orders": scenario_orders.fake(self.name, self.s.get("orders_play"), self.gone_days(), self.staged),
                 "ordered": self.staged if self.past("ordered") else [], "cut_off": [7] if self.past("cut") else []}
 

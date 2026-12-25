@@ -81,7 +81,7 @@ python "$slot\brain\scenario_bench.py" gauntlet --slot-dir $slot --game-dir 'D:\
 
 What is still to be shown, game by game: `docs/unseen.md`.
 
-- **Scenes** (`--dangers scenes`): `shut_out`, `wounded_out`, `thief_night`, `breach`; `walls`: `refuge`, `line`. Other sets: `short`, `new`, `cavern`, `morning`.
+- **Scenes** (`--dangers scenes`): `shut_out`, `wounded_out`, `thief_night`, `breach`; `walls`: `refuge`, `line`. Other sets: `short`, `new`, `cavern`, `water`, `morning`.
 - **A run's own switches**: `--switches-on NAME ...`, `--switches-off NAME ...` for `run`, `batch`, `gauntlet`, `ground`. For the overseer of that run
   alone; a name nobody knows ends it before the save is copied. The result's `switches` says what it played with.
 - **One load for more**: `goblins goblins:2 goblins:3` plays one danger three times in one game. Dangers with settings of their own come last, in one

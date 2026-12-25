@@ -522,6 +522,88 @@ def _():
     assert s.told()["scene"]["closed_at"] and not s.told().get("broken")
 
 
+LAKE = r"""
+return function(s_W, X, row)
+  local env = s_W.env
+  X.row, X.flow = row, {}
+  local p = {x = 20, y = 5, zr = 10, zb = 9, zw = 14, stair = {x = 21, y = 5}, gate = {x = 26, y = 5}, water = {x = 32, y = 5}}
+  local L = {HALF = 2, report = function() return X.row end, load_state = function() return {plan = p} end}
+  local real = env.reqscript
+  env.reqscript = function(n)
+    if n == 'ai-lake-cistern' then return L end
+    if n == 'ai-beast-invite' then return {beast_races = function() return {{id = 'FB_WALKS', index = 0}, {id = 'FB_SWIMS', index = 1}} end} end
+    return real(n)
+  end
+  s_W.g.world.raws.creatures = {all = {[0] = {caste = {{flags = {}, misc = {buildingdestroyer = 2}}}}, {caste = {{flags = {CAN_SWIM_INNATE = true}, misc = {buildingdestroyer = 2}}}}}}
+  env.dfhack.maps.getTileFlags = function(x, y, z) return {flow_size = X.flow[x .. ',' .. y .. ',' .. z] or 0} end
+  env.dfhack.maps.getTileBlock = function(bx, by, z)
+    return {designation = setmetatable({}, {__index = function(_, x) return setmetatable({}, {__index = function(_, y)
+      return setmetatable({}, {__newindex = function(_, k, v) assert(k == 'flow_size') X.flow[bx .. ',' .. by .. ',' .. z] = v end}) end}) end})}
+  end
+  s_W.T.group = function(q) return q.x > 40 and 7 or 1 end
+  s_W.T.put_beast = function(race, q) s_W.next = s_W.next + 1; s_W.unit(s_W.next, q.x, {race = 2, y = q.y}); X.race = race; return {ok = true, units = {s_W.next}} end
+  s_W.T.outside = function() return false end
+end
+"""
+
+
+def lake(row):
+    s = Scene()
+    s.g.lua.execute(LAKE)(s.W, s.X, s.g.to(row))
+    return s
+
+
+@test("the reserve: its stages written down; a swimming beast as it fills, the gate seen shut before it is near; done; water too high told")
+def _():
+    s = lake({"searching": True})
+    r = s.ask("reserve", beasts=["filling"])
+    assert r["ok"] and r["what"] == "reserve", r
+    s.W.run(300)
+    s.X.row = s.g.to({"stage": "filling", "gate": "open", "depth": 1, "sealed": False})
+    s.W.run(300)
+    t = s.told()["scene"]
+    b = t["beasts"][0]
+    assert s.X.race == "FB_SWIMS" and b["swims"] and b["off"] >= 45 and "shut_at" not in b and [x["stage"] for x in t["stages"]] == ["search", "filling"], t
+    s.X.row = s.g.to({"stage": "filling", "gate": "shut", "held": "a beast, 40 tiles off", "depth": 1})
+    s.W.units[b["id"]].pos.x, s.W.units[b["id"]].pos.y = 40, 5
+    s.W.run(300)
+    b = s.told()["scene"]["beasts"][0]
+    assert b["shut_at"] and b["near"] <= 10 and "open_near" not in b and "beast" in b["held"], b
+    s.W.run(4000)
+    assert s.told()["scene"]["beasts"][0]["taken_off"]
+    s.X.row = s.g.to({"stage": "done", "gate": "shut", "depth": 5, "sealed": True, "well_built": True})
+    s.W.run(200)
+    t = s.told()["scene"]
+    assert t["done_at"] and t["most"] == 5 and "high_at" not in t and s.py(s.X.ops.bench())["reserve"]["state"] == "ready", t
+    s.X.flow["20,5,12"] = 3
+    s.W.run(200)
+    assert s.told()["scene"]["high"] == "x20 y5 z12" and not s.told().get("error"), s.told()
+
+
+@test("the reserve that stands: the destroyer set into its lake; its room let down to 2/7 and followed until it is sealed again")
+def _():
+    done = {"stage": "done", "gate": "shut", "depth": 5, "sealed": True, "well_built": True}
+    assert "does not stand" in lake({"stage": "dig"}).ask("reserve_after", what="low")["error"]
+    s = lake(done)
+    r = s.ask("reserve_after", what="destroyer")
+    t = s.W.units[r["units"][0]]
+    assert r["ok"] and (t.pos.x, t.pos.z) == (32, 10), r
+    s.W.run(300)
+    assert s.told()["scene"]["in_lake"] and "inside_at" not in s.told()["scene"]
+    t.pos.x, t.pos.z = 20, 9
+    s.W.run(200)
+    assert s.told()["scene"]["inside_at"]
+    s = lake(done)
+    assert s.ask("reserve_after", what="low")["ok"] and s.X.flow["20,5,9"] == 2
+    s.W.run(200)
+    assert "done_at" not in s.told()["scene"], "the old done is no refill"
+    s.X.row = s.g.to({"stage": "filling", "gate": "open", "depth": 3})
+    s.W.run(200)
+    s.X.row = s.g.to(done)
+    s.W.run(200)
+    assert s.told()["scene"]["done_at"] and not s.told().get("error"), s.told()
+
+
 @test("names: tiles, flags and lists the scenes use are DFHack 53.17's; every tool is handed over; the file sizes")
 def _():
     N = json.loads((ROOT / "tests/fixtures/df-names.json").read_text(encoding="utf-8"))["types"]

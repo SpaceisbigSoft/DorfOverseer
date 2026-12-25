@@ -10,6 +10,9 @@
 --   refuge    {race}        a beast that breaks buildings, near an open gate; once those who hide are in the refuge (or after
 --                 HIDE_MAX) it is set down inside the fort; HOLD ticks after the bridge is up it is taken off the map
 --   line      {count = 5}   goblins at the map's edge; taken off once the second line's bridge has been up for HOLD ticks
+--   reserve   {beasts = {'filling', 'wall'}}   nothing at first: the AI builds its water reserve (ai-lake-cistern), written down;
+--                 beasts: at the beginning of each of these stages a forgotten beast near the lake, coming on
+--   reserve_after {what = 'destroyer' | 'low'}   the reserve stands: a breaker of buildings in its lake; or the room let down to 2/7
 --   held      {}            read only: what is held in this fort, by the game's own fields alone (the way back's judge)
 -- facts()   the scene's own record, looked at every BEAT ticks: {op, ran, broken, error, scene = {...}}
 -- bench()   {refuge = {state, stage, wait}, line = {...}}: is it built? (the bench waits for "ready")
@@ -333,6 +336,9 @@ local function works_of(kind)
 end
 
 -- The state of what the scenes wait for. The report of the works reads the whole of each layout: kept for SLOW ticks.
+local function lake() return reqscript('ai-lake-cistern') end
+function lake_row() return try(function() return lake().report() end) end
+
 local KEPT = {}
 function bench()
     local t = try(now)
@@ -349,6 +355,11 @@ function bench()
             if not best or row.state == 'ready' then best = row end
         end
         out[kind] = best or {state = 'none', stage = 'not begun'}
+    end
+    local r = lake_row()
+    if r then
+        out.reserve = {state = r.stage == 'done' and r.sealed ~= false and 'ready' or 'building', stage = r.stage or (r.searching and 'search') or nil,
+                       wait = r.held, why = r.none}
     end
     KEPT = {at = t, out = out}
     return out
@@ -474,6 +485,172 @@ local function line(a, dry, T)
     return r
 end
 
+-- --- the water reserve ----------------------------------------------------------------------------------------------
+
+BEAST_OFF, BEAST_NEAR = 60, 15      -- tiles from the plug: set down about there; so near the gate has to be shut
+BEAST_TICKS = 3 * 1200              -- so long about, then taken off (or half a day after the gate was seen shut to it)
+
+local function flow(x, y, z)
+    local f = dfhack.maps.getTileFlags(x, y, z)
+    return f and f.flow_size or 0
+end
+
+-- its tiles by the plan: the room, the two columns over it, the well's room; nil: no plan
+local function reserve_tiles()
+    local p = lake().load_state().plan
+    if not p then return nil end
+    local o = {p = p, zb = p.zb or p.zr, room = {}, up = {}}
+    local h = lake().HALF or 2
+    for x = p.x - h, p.x + h do for y = p.y - h, p.y + h do table.insert(o.room, {x = x, y = y, z = o.zb}) end end
+    for z = p.zr + 1, p.zw do
+        table.insert(o.up, {x = p.x, y = p.y, z = z})
+        table.insert(o.up, {x = p.stair.x, y = p.stair.y, z = z})
+    end
+    for x = p.x - 1, p.x + 2 do for y = p.y - 1, p.y + 1 do table.insert(o.up, {x = x, y = y, z = p.zw}) end end
+    return o
+end
+
+-- a race of great beasts: one that swims before one that walks; breaks: one that breaks buildings too
+local function water_race(breaks)
+    local best, rank
+    for _, r in ipairs(reqscript('ai-beast-invite').beast_races()) do
+        local c = df.global.world.raws.creatures.all[r.index]
+        local swims, destroys = true, true
+        for _, cs in ipairs(c.caste) do
+            swims = swims and (cs.flags.CAN_SWIM_INNATE or cs.flags.CAN_SWIM) and true or false
+            destroys = destroys and cs.misc.buildingdestroyer >= 2
+        end
+        local n = (swims and 2 or 0) + ((not breaks or destroys) and 4 or 0) + (r.flier and 0 or 1)
+        if not rank or n > rank then best, rank = {id = r.id, swims = swims, breaks = destroys}, n end
+    end
+    return best
+end
+
+-- dry cavern floor r1..r2 tiles from the lake's water, on no ground of the fort's own; the farthest first
+local function shore_spot(p, r1, r2, T)
+    local SP, ig = reqscript('ai-spawn'), T.interior_group()
+    for r = r2, r1, -1 do
+        for dx = -r, r do
+            for dy = -r, r, math.abs(dx) == r and 1 or 2 * r do
+                for dz = 0, 3 do
+                    local q = {x = p.water.x + dx, y = p.water.y + dy, z = p.zr + dz}
+                    if SP.standable(q.x, q.y, q.z, false) and T.outside(q) == false then
+                        local g = T.group(q)
+                        if g and g > 0 and g ~= ig then return q end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function put_by_lake(p, breaks, r1, r2, T)
+    local race = water_race(breaks)
+    if not race then error('no FORGOTTEN_BEAST in this world\'s raws') end
+    local spot = shore_spot(p, r1, r2, T)
+    if not spot then error(('no dry cavern floor %d-%d tiles from the lake\'s plug'):format(r1, r2)) end
+    local r = T.put_beast(race.id, spot, {})
+    if not r.ok then error(tostring(r.error)) end
+    return r.units[1], race, spot
+end
+
+local function vanish(u) reqscript('exterminate').killUnit(u, reqscript('exterminate').killMethod.DISINTEGRATE) end
+
+-- what every scene of the reserve writes down at a look
+local function note_reserve(s)
+    local r = lake().report()
+    local t = now()
+    local st = r.stage or (r.searching and 'search') or 'none'
+    if s.stage ~= st then
+        s.stage = st
+        table.insert(s.stages, {stage = st, at = t})
+        while #s.stages > 60 do table.remove(s.stages, 2) end
+    end
+    s.gate, s.depth, s.sealed, s.well, s.held, s.none, s.below = r.gate, r.depth, r.sealed, r.well_built, r.held, r.none, r.below
+    s.most = math.max(s.most or 0, r.depth or 0)
+    if r.unwatched then s.unwatched_at = s.unwatched_at or t end
+    if r.wet and r.wet > 0 then s.wet_ticks = (s.wet_ticks or 0) + SLOW end
+    local o = reserve_tiles()
+    if o then
+        for _, c in ipairs(o.up) do
+            if flow(c.x, c.y, c.z) > 0 and not s.high_at then s.high_at, s.high = t, ('x%d y%d z%d'):format(c.x, c.y, c.z) end
+        end
+    end
+    if st == 'done' and r.sealed ~= false and not s.done_at then s.done_at = t end
+    return r, o, t
+end
+
+local function reserve(a, dry, T)
+    local beasts = type(a.beasts) == 'table' and a.beasts or {}
+    for _, b in ipairs(beasts) do if b ~= 'filling' and b ~= 'wall' then return reject('reserve: beasts are filling, wall') end end
+    if not lake_row() then return reject('the reserve could not be read') end
+    if dry then return {ok = true, dry_run = true, what = 'reserve'} end
+    local scene = {stages = {}, beasts = {}}
+    begin('reserve', scene, SLOW, function(run, s)
+        local r, o, t = note_reserve(s)
+        local b = s.beasts[#s.beasts]
+        if b and not b.gone_at then
+            local u = living({b.id})[1]
+            if not u then b.gone_at = t
+            else
+                local d = dist(at(u), {x = o.p.water.x, y = o.p.water.y, z = o.p.zr})
+                b.near = math.min(b.near or 999, d)
+                if r.gate == 'shut' then b.shut_at = b.shut_at or t
+                elseif d <= BEAST_NEAR and not b.open_near then b.open_near = d end
+                if r.held then b.held = tostring(r.held) end
+                if (r.below or 0) > 0 and t - b.at > 1200 then b.below_late = r.below end
+                for _, c in ipairs(o.room) do if u.pos.x == c.x and u.pos.y == c.y and u.pos.z == c.z then b.inside = true end end
+                if t - b.at >= BEAST_TICKS then vanish(u) b.gone_at, b.taken_off = t, true end
+            end
+        elseif #s.beasts < #beasts and s.stage == beasts[#s.beasts + 1] then
+            local id, race, spot = put_by_lake(o.p, false, 45, BEAST_OFF, run.T)
+            table.insert(s.beasts, {id = id, stage = s.stage, at = t, race = race.id, swims = race.swims, off = dist(spot, {x = o.p.water.x, y = o.p.water.y, z = o.p.zr})})
+        end
+    end, T)
+    return {ok = true, what = 'reserve', units = {}, name = 'the water reserve' .. (#beasts > 0 and ', with a beast at its ' .. table.concat(beasts, ' and its ') or '')}
+end
+
+local function reserve_after(a, dry, T)
+    if a.what ~= 'destroyer' and a.what ~= 'low' then return reject('reserve_after: what is destroyer or low') end
+    local r0, o0 = lake_row(), try(reserve_tiles)
+    if not r0 or not o0 or r0.stage ~= 'done' then return reject('the reserve does not stand yet') end
+    if dry then return {ok = true, dry_run = true, what = a.what} end
+    local scene, ids = {stages = {}, what = a.what}, {}
+    if a.what == 'low' then
+        for _, c in ipairs(o0.room) do
+            local b = dfhack.maps.getTileBlock(c.x, c.y, c.z)
+            b.designation[c.x % 16][c.y % 16].flow_size = 2
+        end
+        if flow(o0.room[1].x, o0.room[1].y, o0.zb) ~= 2 then return {ok = false, error = 'the room\'s water did not go down'} end
+    else
+        local id, race, spot = put_by_lake(o0.p, true, 2, 30, T)
+        local u = df.unit.find(id)
+        -- (into the lake itself: units are set down on dry ground only)
+        scene.in_lake = race.swims and try(dfhack.units.teleport, u, xyz2pos(o0.p.water.x, o0.p.water.y, o0.p.zr)) == true or false
+        scene.race, scene.swims, scene.breaks, scene.spot = race.id, race.swims, race.breaks, spot
+        ids = {id}
+    end
+    begin('reserve_after', scene, SLOW, function(run, s)
+        local r, o, t = note_reserve(s)
+        if r.depth and r.depth < 3 then s.dry_ticks = (s.dry_ticks or 0) + SLOW end
+        if r.well_built == false then s.no_well_at = s.no_well_at or t end
+        if a.what == 'low' then
+            if s.stage ~= 'done' then s.left_done = true s.done_at = nil
+            elseif not s.left_done then s.done_at = nil end
+            return
+        end
+        s.done_at = nil
+        local u = living(ids)[1]
+        if not u then s.gone_at = s.gone_at or t return end
+        for _, list in ipairs({o.room, o.up}) do
+            for _, c in ipairs(list) do if u.pos.x == c.x and u.pos.y == c.y and u.pos.z == c.z then s.inside_at = s.inside_at or t end end
+        end
+        s.near = math.min(s.near or 999, dist(at(u), {x = o.p.gate.x, y = o.p.gate.y, z = o.p.zr}))
+        if r.gate == 'none' and not s.gate_gone_at then s.gate_gone_at = t end
+    end, T)
+    return {ok = true, what = a.what, units = ids, name = a.what == 'low' and 'the reserve\'s room at 2/7' or scene.race .. ' in the reserve\'s lake'}
+end
+
 -- --- the way back's judge -----------------------------------------------------------------------------------------
 
 -- What holds somebody or something in this fort now, by the game's own fields: no record of any version of the AI is
@@ -511,7 +688,7 @@ local function held(_, dry, T)
     return out
 end
 
-OPS = {shut_out = shut_out, breach = breach, refuge = refuge, line = line, held = held}
+OPS = {shut_out = shut_out, breach = breach, refuge = refuge, line = line, held = held, reserve = reserve, reserve_after = reserve_after}
 
 function stage(op, a, dry, T) return OPS[op](a, dry, T) end
 

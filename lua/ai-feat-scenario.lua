@@ -1117,7 +1117,7 @@ for _, op in ipairs({'vampire', 'walking_dead', 'surface_fire', 'thief', 'patien
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-dangers').stage(op, a, dry, TOOLS) end
 end
 -- (0.111) lua/ai-scenario-scenes.lua
-for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held'}) do
+for _, op in ipairs({'shut_out', 'breach', 'refuge', 'line', 'held', 'reserve', 'reserve_after'}) do
     STAGE[op] = function(a, dry) return reqscript('ai-scenario-scenes').stage(op, a, dry, TOOLS) end
 end
 STAGE.siege_resume = function(a)

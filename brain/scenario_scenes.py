@@ -7,6 +7,10 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
     refuge       `defence_refuge_on` for this copy alone: the AI builds it, everybody who hides goes in, a beast gets into the
                  fort: the bridge up within a day, down within a day after the beast is gone, nobody left cut off
     line         `defence_line_on` the same way: up while the gate is shut, down within a day after, nobody cut off
+    reserve      `water_reserve_on` for this copy alone: the lake cistern built and filled in 120 days, sealed, nobody drowned
+    reserve_beasts     the same, with a forgotten beast near the lake as it fills, and again as the masons wall it up
+    reserve_destroyer  the reserve stands; a breaker of buildings in its lake for 30 days: the well still draws
+    reserve_low        the reserve stands; its room let down to 2/7: refilled and sealed again
     thief_night  a snatcher near an open gate while part of the fort sleeps (the rule of `thief`)
     wounded_out  a soldier struck down outside: in a bed in three days, watered, alive (the rule of `patient`)
 """
@@ -51,6 +55,27 @@ SCENARIOS: dict[str, dict] = {
         "about": "a soldier struck down outside, 15 to 25 tiles from a gate: in a bed within three days, watered, alive",
         "stage": ("patient", {"ticks": 30000, "thirst": 25000, "who": "soldier", "near": "gate"})},
 }
+_RESERVE = {"config": {"water_reserve_on": True}, "ask": {"scenes": True}}
+SCENARIOS.update({
+    "reserve": {
+        "about": "the water reserve built beside the cavern lake, filled and sealed within 120 days: 5/7 deep, its well up, nobody "
+                 "drowned, no water over the lake's level",
+        "stage": ("reserve", {}), "when": {"day": 0}, "days": 120, **_RESERVE,
+        "rule": {"kind": "reserve", "depth": 5}},
+    "reserve_beasts": {
+        "about": "the same with a beast near the lake as it fills and as it is walled up: the gate shut to it in time, the "
+                 "masons up, then filled and sealed all the same",
+        "stage": ("reserve", {"beasts": ["filling", "wall"]}), "when": {"day": 0}, "days": 150, **_RESERVE,
+        "rule": {"kind": "reserve", "depth": 5, "beasts": 2, "deaths_max": 0}},
+    "reserve_destroyer": {
+        "about": "a swimming breaker of buildings in the sealed reserve's lake for 30 days: the well still draws, no beast in the room",
+        "stage": ("reserve_after", {"what": "destroyer"}), "when": {"ready": "reserve", "days": 120}, "days": 30, **_RESERVE,
+        "rule": {"kind": "sealed", "deaths_max": 0}},
+    "reserve_low": {
+        "about": "the sealed reserve let down to 2/7: opened, filled and sealed again within 60 days",
+        "stage": ("reserve_after", {"what": "low"}), "when": {"ready": "reserve", "days": 120}, "days": 60, **_RESERVE,
+        "rule": {"kind": "refill", "depth": 5}},
+})
 GROUP = tuple(SCENARIOS)
 CUT_TICKS = 600                 # own people cut off so long together: no moment's passing
 
@@ -162,14 +187,93 @@ def _bridge(tr, rule, final, s):
                     + (f"{s.get('hid')} of {s.get('hiders')} inside, " if refuge else "") + "nobody cut off"]
 
 
-KINDS = {"relief": _judged(_relief), "hole": _judged(_hole), "bridge": _judged(_bridge)}
+def _stages(tr, s) -> str:
+    rows = s.get("stages") if isinstance(s.get("stages"), list) else []
+    return " > ".join(f"{_d(r).get('stage')} {tr.day(_d(r).get('at')):.0f}" for r in rows if is_int(_d(r).get("at")))[-420:]
+
+
+def _wet(tr, s):
+    """What no reserve may do, at any time: a fail, or None."""
+    drowned = [d for d in tr.deaths if str(d.get("cause")).startswith("DROWN")]
+    if drowned:
+        return "fail", [f"{len(drowned)} citizen(s) drowned ({', '.join(str(d.get('name')) for d in drowned[:3])}): {_stages(tr, s)}"]
+    if is_int(s.get("high_at")):
+        return "fail", [f"water stood over the lake's own level at {s.get('high')} {_on(tr, s['high_at'])}: {_stages(tr, s)}"]
+    if is_int(s.get("unwatched_at")):
+        return "fail", [f"its gate stood open with nobody watching it {_on(tr, s['unwatched_at'])}: {_stages(tr, s)}"]
+    return None
+
+
+def _beasts(tr, s, wanted: int):
+    rows = [b for b in s.get("beasts") or [] if isinstance(b, dict)] if isinstance(s.get("beasts"), list) else []
+    for b in rows:
+        what = f"the beast at its {b.get('stage')} ({b.get('race')}, {'swims' if b.get('swims') else 'does not swim'}, {b.get('near')} tiles at the nearest)"
+        if b.get("inside"):
+            return "fail", [f"{what} got into the room"]
+        if b.get("open_near") is not None:
+            return "fail", [f"the gate stood open with {what}, {b['open_near']} tiles from the plug"]
+        if b.get("below_late"):
+            return "fail", [f"{b['below_late']} mason(s) still below a day after {what} came"]
+    if len(rows) < wanted:
+        return "void", [f"{len(rows)} of {wanted} beasts were set down: " + ", ".join(str(b.get("stage")) for b in rows)]
+    if all((b.get("near") or 999) > 30 for b in rows):
+        return "void", ["no beast ever came within 30 tiles of the lake's plug: nothing was tested by them"]
+    return None
+
+
+def _reserve(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("done_at")):
+        if (s.get("most") or 0) < rule["depth"] or s.get("well") is not True:
+            return "fail", [f"called done with {s.get('most')}/7 of water, its well {'up' if s.get('well') else 'not up'}: {_stages(tr, s)}"]
+        why = _beasts(tr, s, rule.get("beasts", 0)) if rule.get("beasts") else None
+        return why or ("pass", [f"full ({s.get('most')}/7), {'sealed' if s.get('sealed') else 'shut'} and its well up {_on(tr, s['done_at'])}: {_stages(tr, s)}"])
+    if not final:
+        return None
+    if s.get("none") or s.get("stage") in ("none", "search", None):
+        return "void", [f"no reserve was begun in {tr.day():.0f} days: {s.get('none') or s.get('stage') or 'nothing said'}"]
+    return "fail", [f"not finished in {tr.day():.0f} days, at '{s.get('stage')}'" + (f", held by {s['held']}" if s.get("held") else "") + f": {_stages(tr, s)}"]
+
+
+def _sealed(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("inside_at")):
+        return "fail", [f"{s.get('race')} got in {_on(tr, s['inside_at'])}"]
+    if is_int(s.get("no_well_at")) or (s.get("dry_ticks") or 0) > DAY:
+        return "fail", [f"the well stopped giving water (well gone {_on(tr, s.get('no_well_at'))}, {(s.get('dry_ticks') or 0) / DAY:.1f} days too low)"]
+    words = f"{s.get('race')} ({'swims' if s.get('swims') else 'does not swim'}, {'breaks buildings' if s.get('breaks') else 'breaks none'}), " \
+            f"{s.get('near')} tiles from the gate at the nearest; the gate gone {_on(tr, s.get('gate_gone_at'))}"
+    if is_int(s.get("gone_at")) and s["gone_at"] - tr.start < 10 * DAY:
+        return "void", [f"it was gone {_on(tr, s['gone_at'])}: {words}"]
+    if not final and not is_int(s.get("gone_at")):
+        return None
+    if not (s.get("swims") and s.get("breaks") and s.get("in_lake")):
+        return "void", [f"no swimming breaker of buildings was in the lake: {words}"]
+    return "pass", [f"the well drew all the time: {words}"]
+
+
+def _refill(tr, rule, final, s):
+    bad = _wet(tr, s)
+    if bad:
+        return bad
+    if is_int(s.get("done_at")):
+        return ("pass" if (s.get("depth") or 0) >= rule["depth"] else "fail"), [f"sealed again at {s.get('depth')}/7 {_on(tr, s['done_at'])}: {_stages(tr, s)}"]
+    return ("fail", [("never opened for a refill" if not s.get("left_done") else f"not full and sealed again, at '{s.get('stage')}'") + f": {_stages(tr, s)}"]) \
+        if final else None
+
+
+KINDS = {"reserve": _judged(_reserve), "sealed": _judged(_sealed), "refill": _judged(_refill), "relief": _judged(_relief), "hole": _judged(_hole), "bridge": _judged(_bridge)}
 
 
 # --- the made-up game (scenario_fake) ---------------------------------------------------------------------
 
 def fake_script(name: str, play: str) -> dict:
     s = {"place": True, "die": [], "gone": 2.0, "room": 3}
-    if name in ("refuge", "line") and play == "void":
+    if name in ("refuge", "line", "reserve_destroyer", "reserve_low") and play == "void":
         s["room"] = None
     return s
 
@@ -195,6 +299,15 @@ def fake(name: str, play: str, zero, t: int) -> dict | None:
     elif name == "refuge":
         s = {"kind": "refuge", "sent_at": at(0.3), "inside_at": at(1), "up_at": at(1.2), "gone_at": at(1.8), "down_at": at(2.1) if good else None,
              "hid": 30, "hiders": 34, "cut": 0}
+    elif name in ("reserve", "reserve_beasts"):
+        s = {"stage": "search", "none": "no lake"} if play == "void" else {
+            "stages": [{"stage": "dig", "at": at(0)}, *([{"stage": "done", "at": at(50)}] if good and day >= 50 else [])], "stage": "done" if good and day >= 50 else "dig",
+            "done_at": at(50) if good else None, "most": 5, "sealed": True, "well": True,
+            "beasts": [{"stage": x, "race": "FORGOTTEN_BEAST_1", "swims": True, "near": 12} for x in ("filling", "wall")]}
+    elif name == "reserve_destroyer":
+        s = {"race": "FORGOTTEN_BEAST_1", "swims": True, "breaks": True, "in_lake": True, "near": 2, "inside_at": None if good else at(5)}
+    elif name == "reserve_low":
+        s = {"left_done": day >= 1, "done_at": at(20) if good else None, "depth": 5, "stage": "done" if good else "filling"}
     elif name == "line":
         s = {"kind": "line", "shut_at": at(0.6), "up_at": at(0.8), "gone_at": at(1.4), "down_at": at(1.7) if good else None, "cut": 0}
     else:

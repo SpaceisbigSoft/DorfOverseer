@@ -15,6 +15,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | 2 | `walls --together` | refuge and second line, built in one waiting | 45 min |
 | 3 | `cavern` (fort B: its way is one tile short) | the cavern way finished and shut; the archers' gallery | 60 min |
 | 4 | the whole list, no `--dangers` | the rest of the 19 dangers | 2 h |
+| 5a | `water`, then `reserve_beasts` in a game of its own (fort B; Rules "open caverns" not "never") | the water reserve | 45 min, 35 min |
 | 5 | `ground --armies 8` | DF's own armies, a save and a load in the middle | a night |
 | 6 | a `long` job of the night queue with `"config": {"switches_on": [...]}` | grand plan, mist, water reserve, and what needs seasons | a night |
 
@@ -26,7 +27,7 @@ snatcher (ten days about), the vampire (sent away, never went). Not judged: the 
 | --- | --- | --- | --- |
 | `defence_refuge_on` | people shut in or out | `refuge` | all in, the bridge up within 1.6 days, down within a day after, nobody cut off, twice |
 | `defence_line_on` | the same | `line` | the same |
-| `water_reserve_on` | flood, a beast up the well | lane reserve's; until then `long` with the switch | full once, gate shut, nobody below |
+| `water_reserve_on` | flood, a beast up the well | `reserve` (built, then a breaker of buildings in its lake, then let down to 2/7), `reserve_beasts` | `reserve`, `reserve_beasts` and `reserve_destroyer` passed |
 | `caverns_choke_on` | a squad beside a beast | `beast_choke` | the beast shot, nobody lost |
 | `drop_on` | the slab on dwarves | `beast_drop` | the beast killed by the fall |
 | `bait_on`, `ambush_on` | a beast let in | `beast_bait`, `beast_ambush` | caught, or killed by the fall |

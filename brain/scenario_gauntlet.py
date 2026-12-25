@@ -43,6 +43,7 @@ SETS = {
     "new": ("walking_dead", "surface_fire", "thief", "keeper_killed", "vampire"),
     "scenes": ("shut_out", "wounded_out", "thief_night", "breach"),                    # (0.111) no switch needed
     "walls": ("refuge", "line"),                                                        # built in one waiting, by one overseer
+    "water": ("reserve", "reserve_destroyer", "reserve_low"),                          # one building of it for three
     "cavern": ("cavern_open", "beast_choke"),
     "morning": ("shut_out", "goblins", "wounded_out", "overseer_killed", "way_back"),   # the rehearsal's (tools/night_rehearsal.py)
 }
