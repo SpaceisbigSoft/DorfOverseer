@@ -1,4 +1,4 @@
-"""(0.111, 4.5) Quiet notes over a restart (brain/quiet_notes.py): the first game of 0.110 said 47 of its 171 notes twice.
+"""(0.111, 4.5) Quiet notes over a restart (brain/quiet_notes.py): the first game of 0.110 said 49 of its 171 notes twice.
 
     python tests/test_111_sliders_notes.py
 """

@@ -9,7 +9,7 @@ then once in REMIND_DAYS while it stands. Every line still goes where it went be
 (standing.json, the panel, the memory), and each change of words into the fort's own
 notes.log; only the night's log is quiet.
 
-(0.111) The first game of 0.110 wrote 171 lines in 27 days: 47 of them were said twice, because the overseer had
+(0.111) The first game of 0.110 wrote 171 lines in 27 days: 49 of them were said twice, because the overseer had
 been started again and what was printed was known to the process only. It is kept beside notes.log now
 (quiet.json); an autosave loaded after a crash, a few days back, makes nothing new. The AI's own workings (OWN_WORK:
 a step held, a level's placement, a mission's turn) go to notes.log alone; a thirsty or mad dwarf is one matter,
