@@ -107,7 +107,7 @@ def _():
 
 @test("gates 11, 12: a report walks the job list once for all the seal's walls; a wall that can't be marked for removal is said")
 def _():
-    from lupa.lua54 import LuaRuntime
+    from lupa.lua53 import LuaRuntime
     lua = LuaRuntime(unpack_returned_tuples=True)
     r = lua.execute(r"""
 local src = ...

@@ -57,12 +57,13 @@ def _():
 
 def bolts_state(day, left, total):
     return {"date": {"year": 260, "tick": day * TICKS_PER_DAY},
-            "orders": [{"id": 77, "recipe": "wooden_bolts", "amount_left": left, "amount_total": total,
+            "orders": [{"id": 77 + day, "recipe": "wooden_bolts", "amount_left": left, "amount_total": total,
                         "by_ai": True}]}
 
 
 def cancel(s, m):
-    a = {"type": "cancel_work_order", "order_id": 77, "stuck": "wooden_bolts"}
+    # (0.110: each day's is an order of its own; one order cancelled again counts once)
+    a = {"type": "cancel_work_order", "order_id": 77 + s["date"]["tick"] // TICKS_PER_DAY, "stuck": "wooden_bolts"}
     record([(Proposal("stuck_order", a, "x", 6), {"ok": True})], s, m, CFG)
     return m.stuck_cancelled["wooden_bolts"]
 
