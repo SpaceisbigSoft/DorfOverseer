@@ -123,10 +123,22 @@ python "$slot\brain\scenario_bench.py" run --scenario siege --args 'way=event,ho
 
 Fort B's game and keeper closed first. Keep the quotes round the args: PowerShell makes two of them at a bare comma. The slot must hold the code that has the variant (its files copied in again first): an older one takes `hold` without a word and plays the plain siege. The result shows which it was: `staged.hold` is `inside`.
 
+**The variant's first two runs** (24 Dec 2026, 0.109.3, `Work\bench-0.109.3\C\20261224-195001-batch`; one save, two armies):
+
+- `1-siege.json`, void: 49 invaders and nobody inside in 14 days, with both surface ways open. DF's announcement says why: the army came "seeking a parley". It never came nearer than 135 tiles to a gate; let go on day 19.25, the squads killed 41 near the east edge, none lost. So this was **not** a fort they would not enter: they waited to talk. The AI doesn't know a parley: it keeps the alarm up and would send its squads.
+- `2-siege.json`: another army, no parley. Ambushers at gate 2 (x108 y149) on day 7.4, where soldiers without any order killed eight; three goblins **inside** by that gate on day 13.75, dead in the shaft under it within 96 ticks, another in on day 14.4-14.7. Two soldiers dead in the siege. Its verdict, "the AI did not see", was unfair: the AI's reports were of day 13.48 and 14.05, none while the three were in.
+
+**Since 0.109.4** a breach counts as overlooked only if a report of the AI's fell into it (`breach.looked`), or it lasted a day; else the verdict is void, "BREACHED ... untested". An army asking for a parley (`parley`, DF's own flag) ends the variant as void after two days. What comes is DF's dice, and so is a report falling into so short a breach: ask for several runs at once.
+
+```powershell
+python "$slot\brain\scenario_bench.py" batch --scenarios siege siege siege siege --args 'way=event,hold=inside' --slot-dir $slot --game-dir 'D:\DF-C' --save 'D:\DF-B\save\region4' --out-dir $out
+```
+
 **In a fort,** 0.109.2 adds one thing: a `siege` journal line `siege_breach` when an invader is first seen within the walls, with whether every gate stood shut and how many squads are ordered on it (`siege_breach_on`). The answer is the squads' rule as it was.
 
 ## Not known
 
+- What an army that seeks a parley does when nobody comes for longer than 14 days, or is refused.
 - Whether an army can cross ice or water DF counts as passable; whether DF by itself sends an army from more than 30 tiles (made to, it sent one from 36).
 - Exports: seen first in `siege_odds.levels.exports.now`.
 
