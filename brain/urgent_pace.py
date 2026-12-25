@@ -45,10 +45,10 @@ PLANNER_CONFIG.update({k: v for k, v in URGENT_CONFIG.items() if k not in PLANNE
 DAYS = {"danger": 14, "alarm": 14}
 DAYS_USUAL = 5
 GONE_TICKS = TICKS_PER_DAY           # a reason away this long has ended: its days start afresh
-WATCH = ("foes", "hurt", "mad", "changed")
+WATCH = ("foes", "hurt", "mad", "changed", "inside")
 WATCH_TICKS = 100                    # after a cycle, at the earliest, for a count gone up
 WATCH_WORDS = {"foes": "an enemy came in sight", "hurt": "a dwarf is bleeding", "mad": "a dwarf went berserk",
-               "changed": "a dwarf changed shape"}
+               "changed": "a dwarf changed shape", "inside": "an invader is within the walls"}
 
 
 def _n(v) -> int:

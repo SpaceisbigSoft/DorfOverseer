@@ -106,6 +106,8 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
         w = None                                   # an older save or a reload from before it
         h.pop("siege_watch", None)
     if not inv:
+        if _c(cfg, "siege_breach_on"):
+            _watched(s, h, w, now)
         if w and now - int(w.get("last") or 0) > _c(cfg, "siege_watch_end_ticks"):
             entry = siege_summary(s, memory, w, now)
             if entry:
@@ -138,6 +140,7 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
         w["shelter_plan"] = sp.get("burrow") or sp.get("pick")
     _track(w, inv, now)
     if _c(cfg, "siege_breach_on"):
+        _watched(s, h, w, now)
         _breach(s, h, w, inv, now)
     # each gate: seen shut, how near the invaders were then, the nearest ever
     pos = [_d(t.get("pos")) for t in inv]
@@ -175,6 +178,35 @@ def note_siege_watch(s: dict, memory, cfg: dict | None = None) -> None:
     fw = _d(s.get("field_watch"))
     w["caravan"] = max(int(w.get("caravan") or 0), len(_l(fw.get("caravan"))))
     h["siege_watch"] = w
+
+
+def _watched(s: dict, h: dict, w: dict | None, now: int) -> None:
+    """(0.109.4) The breaches the game's own watch wrote down between two reports (lua/ai-breach-watch): each
+    told once, dated when it was seen, and kept as the siege's breach, so that _breach tells it no second time."""
+    aw = _d(_d(s.get("arrivals")).get("breach_watch"))
+    told = h.get("breach_told")
+    told = told if _int(told) is not None and told <= now else -1      # (an older save loaded: afresh)
+    for r in _l(aw.get("seen")):
+        at = _int(_d(r).get("tick"))
+        if at is None or at <= told or at > now:
+            continue
+        told = h["breach_told"] = at
+        b = w["breach"] if w and isinstance(w.get("breach"), dict) else None
+        if b and at >= b["tick"] and not (isinstance(b.get("clear"), int) and at - b["clear"] >= TICKS_PER_DAY):
+            continue                                    # (told already from a report)
+        n, over, sent = _int(r.get("most")) or 1, _int(r.get("over")), _l(r.get("squads"))
+        if w is not None:
+            w["breach"] = {"tick": at, "n": n, "most": n, "id": r.get("id"), "shut": r.get("shut") is True,
+                           "times": int((b or {}).get("times") or 0) + 1, **({"clear": over} if over is not None else {})}
+        where = f" at x{r.get('x')} y{r.get('y')} z{r.get('z')}" if _int(r.get("x")) is not None else ""
+        _queue(h, {"what": "siege_breach", "tick": at, "told_tick": now, "by": "watch", "ids": _l(r.get("ids"))[:20],
+                   "gates_shut": r.get("shut") is True, "deep": r.get("deep"), "over": over, "squads_sent": sent,
+                   "text": f"BREACH: {n} invader(s) inside the fort, first {r.get('name') or r.get('id')}{where}, seen by the game's own "
+                           f"watch {now - at} ticks ago; "
+                           + ("every gate was shut: they dug, broke or built a way in" if r.get("shut") is True
+                              else "a gate or another way in stood open")
+                           + (f"; {len(sent)} free squad(s) sent at once" if sent else "")
+                           + (f"; none inside {over - at} ticks later" if over is not None else "; still inside")})
 
 
 def _breach(s: dict, h: dict, w: dict, inv: list, now: int) -> None:

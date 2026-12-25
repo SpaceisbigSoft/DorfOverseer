@@ -415,6 +415,8 @@ local function look(run)
         else
             run.in_since, run.in_at = nil, nil
         end
+        -- (0.109.4) the game's own watch wrote it down (ai-breach-watch): seen, whatever the brain's looks
+        b.watched = b.watched or try(function() return reqscript('ai-breach-watch').since(b.tick - 2 * BEAT).tick end)
         if not b.ordered and run.tools.ordered and #(run.tools.ordered(within) or {}) > 0 then b.ordered = t end
         if #within == 0 then b.cleared = b.cleared or t elseif b.cleared then b.cleared = nil end   -- (in again)
     end

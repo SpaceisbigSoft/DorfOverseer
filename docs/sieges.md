@@ -148,6 +148,8 @@ DF's flag `want_parley` on the invasion (`lua/ai-feat-parley.lua`, section `parl
 
 **The summary's dead:** up to 0.109.3 "Siege over" left out the deaths of the cycle that ended it, ours too: 34 said of 47, 4 of 41, 31 of 45.
 
+**Since 0.109.4** the game's own watch looks inside too, every 100 ticks (`lua/ai-breach-watch.lua`), as the AI's own looks are hundreds of ticks apart. Each breach is written down (`arrivals.breach_watch.seen`: who, where, when, the gates, how many, over when), the AI is woken for a cycle and tells it once (`by: watch`), and the alarm sounds if it wasn't up (`arrivals_breach_on`). With `arrivals_breach_send_on` (off as shipped: never seen in a game) squads **with no order at all** go at those more than ten tiles from every way in, and are called off once none of them is inside (not where the Rules forbid attacks, not at a great danger). A squad under any order stays its giver's. In the bench `breach.watched` counts as seen, so a short breach the fort clears is now a pass that says who saw it. The breach of 24 Dec at x108 y149 z169, in the shaft under gate 2, would be written down, but it is within ten tiles of the gate: nobody would be sent for it.
+
 ## Not known
 
 - What an army that seeks a parley does when nobody comes for longer than 14 days, or is refused.
