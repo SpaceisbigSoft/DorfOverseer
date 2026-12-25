@@ -56,3 +56,10 @@ def share(part: str, whole: str):
         a, b = num(report, part), num(report, whole)
         return None if a is None or not b else round(100.0 * a / b, 1)
     return read
+
+
+def since(report, kind: str):
+    """(0.111) What the AI itself did after the order (effect_ledger._since): "cancelled" order ids, "reset" units, the
+    number of bodies that "crumbled". Empty where nothing says so."""
+    v = at(report, "_since")
+    return (v or {}).get(kind) or (0 if kind == "crumbled" else set())

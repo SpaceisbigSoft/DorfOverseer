@@ -50,6 +50,8 @@ def _drank(before, now, action, result):
     asked = _helped(action, result)
     if not asked or _rows(now, "thirst") is None:
         return None
+    if action.get("type") == "thirst_patient" and {q[0] for q in asked} & set(_d(_d(now).get("_since")).get("reset") or ()):
+        return False                    # (0.111) the AI set it back itself: nobody brought water (25 Dec, a surgeon at 51,540)
     seen = []
     for uid, what, was in asked:
         a, b = was if was is not None else _timer(before, uid, what), _timer(now, uid, what)

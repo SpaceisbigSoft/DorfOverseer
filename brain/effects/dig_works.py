@@ -37,7 +37,8 @@ def standing(r):
     return None if not isinstance(v, list) else sum(1 for x in v if isinstance(x, dict) and (x.get("days") or 0) >= 28)
 
 
-EFFECTS = [{"action": "works_mode", "what": "the work's tiles are dug", "within_days": 14, "check": tiles_fall}]
+EFFECTS = [{"action": "works_mode", "what": "the work's tiles are dug", "within_days": 14, "check": tiles_fall,
+            "when": lambda a, r: bool(a.get("first"))}]
 MEASURES = [
     {"name": "big works with nothing moved for 28 days", "read": standing, "good": "<= 0"},
     {"name": "big works stopped by a room of the fort's own", "read": in_the_way, "good": "<= 0"},

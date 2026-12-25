@@ -4,7 +4,7 @@ Where a report has no word on an action's effect there is no check: better none 
 
 from __future__ import annotations
 
-from effects._ways import at, num, row, rows
+from effects._ways import at, num, row, rows, since
 
 PACKAGE = "3.9"
 SWITCH = "effect_holds_on"
@@ -50,8 +50,8 @@ def _first(before, now, a, r):
     if b is None or n is None:
         return None
     was, left = [{o.get("id"): o.get("amount_left") for o in x} for x in (b, n)]
-    ids = [i for i in a.get("orders") or [] if i in was]
-    return any(i not in left or (left[i] or 0) < (was[i] or 0) for i in ids) if ids else None
+    ids, off = [i for i in a.get("orders") or [] if i in was], since(now, "cancelled")
+    return any((i not in left and i not in off) or (left.get(i, was[i]) or 0) < (was[i] or 0) for i in ids) if ids else None
 
 
 def _crops(before, now, a, r):

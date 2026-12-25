@@ -30,6 +30,9 @@ judges that one). Asked three times and still not so, it rests before its days a
 (r3) After such a rest one ask is a trial: the action rests again, twice as long, until it was seen done and stayed so.
 A defence step's rest is a week, then two, four...; a danger ends it (planner_refusal_streak), and so does a change of
 what it hangs on (planner_attempts.fingerprint). Squads are filled and made without a rest while there is no guard of 3.
+(0.111) What the AI did itself since is no witness (_since): an order it took off the list is not "worked", thirst it set
+back by DFHack is no drink, bodies that crumbled were not carried off. A setting has one last word (SUBJECT): the older
+ask ends when a newer one says otherwise, and is judged by what it had shown till then.
 Some actions are held in one use of theirs only: HOLD_WHAT (one effect), HOLD_IF (a mark in the action), HOLD_RULES (one rule's).
 """
 
@@ -61,7 +64,12 @@ FILE, OPEN_FILE = "effects.jsonl", "effects-open.json"
 DAY = 1200
 RESTS_DAYS, RESTS_MAX = 336, 200      # a streak in vain is remembered so long; so many of them
 OPEN_MAX = 300            # followed at once, a fort
-SAVE_S = 600
+SAVE_S = 120              # (0.111: 600) a run that ended within ten minutes of its start lost all that was still followed
+# (0.111) one setting, one last word: the action, and the fields that say whose setting it is
+SUBJECT = {"hall_crew": (), "dig_crew": (), "bench_crew": (), "civ_alert": (), "alarm_watch": (), "squad_routine": ("squad_id",),
+           "kitchen_skill": (), "smooth_tidy": (), "set_population_cap": (), "mission_opts": (), "social_places": (),
+           "stores_fields": (), "weather_burrow": (), "seal_keep": (), "well_shaft": ("project_id",)}
+DID_DAYS = 120            # what the AI itself did to the orders, the thirsty and the bodies, remembered so long
 FULL_DAYS = 28
 OLD_DAYS = 7              # so long at least a check waits for a section that is read anew
 LOOK_S = 0.15             # a day's looks take no longer: the rest the day after
@@ -192,6 +200,7 @@ def _fort(key, cfg, day) -> dict:
         kept = json.loads((_folder(key) / OPEN_FILE).read_text(encoding="utf-8"))
         f["snaps"] = {int(k): v for k, v in kept["snaps"].items()}
         f["rests"] = {k: v for k, v in (kept.get("rests") or {}).items() if isinstance(v, list) and len(v) == 2}
+        f["did"] = [v for v in kept.get("did") or [] if isinstance(v, list) and len(v) == 3]
         for p in kept["open"]:
             e = checks.get((p["file"], p["action"], p["what"]))
             if e and p["at"] in f["snaps"]:
@@ -226,6 +235,7 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
     if not key or day is None or not switched(cfg):
         return 0
     f, new = _fort(key, cfg, day), 0
+    _note_did(f, results, _tick(state))
     import effects
     have = None
     for p, r in results or []:
@@ -237,6 +247,7 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
         if not rows:
             continue
         have = {(x["file"], x["what"], x["target"]): x for x in f["open"]} if have is None else have
+        _supersede(f, a, _target(a))
         t = _target(a)[:400] + "".join(f"|{r[k]}" for k in ("key", "pile_id", "unit_id") if k in r and k not in a and isinstance(r[k], (str, int)))
         for q, e, spare in effects.chosen(rows, a, r, getattr(p, "rule", None)):
             old = have.get((q["file"], e["what"], t))
@@ -258,6 +269,57 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
             have[(q["file"], e["what"], t)] = x
             new += 1
     return new
+
+
+def _note_did(f: dict, results, tick: float) -> None:
+    """(0.111) What the AI does itself that would look like an effect: [tick, kind, value]."""
+    did = f.setdefault("did", [])
+    for p, r in results or []:
+        a = getattr(p, "action", None)
+        if not isinstance(a, dict) or not isinstance(r, dict) or r.get("ok") is not True or a.get("dry_run"):
+            continue
+        t = a.get("type")
+        if t == "cancel_work_order" and a.get("order_id") is not None and r.get("cancelled") is not False:
+            did.append([tick, "cancelled", a["order_id"]])
+        elif t in ("patient_water", "insane_water"):
+            did.extend([tick, "reset", q.get("id")] for q in r.get("units") or [] if isinstance(q, dict) and q.get("watered"))
+        elif t == "bodies_clear":
+            n = sum(r[k] for k in ("rotted", "unmarked") if isinstance(r.get(k), int))
+            if n:
+                did.append([tick, "crumbled", n])
+    f["did"] = [q for q in did if 0 <= tick - q[0] <= DID_DAYS * DAY][-400:]
+
+
+def _since(f: dict, tick: float) -> dict:
+    """What of that came at or after this tick, for the checks (report key `_since`)."""
+    out: dict = {"cancelled": set(), "reset": set(), "crumbled": 0}
+    for at, kind, v in f.get("did") or []:
+        if at >= tick:
+            if kind == "crumbled":
+                out[kind] += v
+            else:
+                out[kind].add(v)
+    return out
+
+
+def _supersede(f: dict, a: dict, target: str) -> None:
+    """(0.111) The same setting asked otherwise: what the older ask had shown is its verdict; one no look has told of is
+    let go. (A finishing crew sent home for an alarm and taken on again four days later read as "undone".)"""
+    keys = SUBJECT.get(a.get("type"))
+    if keys is None:
+        return
+    keep = []
+    for x in f["open"]:
+        if (x["action"] == a["type"] and not x["target"].startswith(target[:400]) and not x.get("verdict")
+                and all(x["a"].get(k) == a.get(k) for k in keys)):
+            if x["took"] is not None and not x["back"]:
+                x["verdict"] = _in_time(x)
+            elif x["told"] and (x.get("no") or 0) > x["e"]["within_days"]:
+                x["verdict"] = "never"
+            else:
+                continue
+        keep.append(x)
+    f["open"][:] = keep
 
 
 def _count(a: dict, r: dict) -> int:
@@ -453,7 +515,8 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 since = x.get("tick") or x["at"] * DAY
                 if since not in views:
                     stale = {k for k, v in ages.items() if k in now and tick - v * DAY < since}
-                    views[since] = (_Witness({k: v for k, v in now.items() if k not in stale}, stale) if stale else now, bool(stale))
+                    seen = {**{k: v for k, v in now.items() if k not in stale}, "_since": _since(f, since)}
+                    views[since] = (_Witness(seen, stale) if stale else seen, bool(stale))
                 was = {k: x.get(k) for k in ("back", "turns", "last_no")}
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
@@ -519,6 +582,6 @@ def save(key) -> None:
     try:
         from dfhack import write_atomic
         write_atomic(_folder(key) / OPEN_FILE, json.dumps(
-            {"rests": f["rests"], "snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
+            {"rests": f["rests"], "did": f.get("did") or [], "snaps": f["snaps"], "open": [{k: v for k, v in x.items() if k != "e"} for x in f["open"]]}, ensure_ascii=False, default=str))
     except Exception:  # noqa: BLE001
         pass
