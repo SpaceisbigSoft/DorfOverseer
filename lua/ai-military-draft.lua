@@ -506,6 +506,10 @@ function fill(squad_id, count, txt, avoid, strict, keen_only, probe, guard)
         local mine = hands and hands.of[c.id]
         local last = is_last_hand(hands, c.id)
         local healer = care and hospital_hand(c.unit)
+        if guard and not last and #added > 0 then      -- (0.110) of two smiths one was drafted a moment ago: the other is the last
+            local _, l = kept_trades()
+            last = l[c.id] == true
+        end
         if last then
             kept = kept + 1
         elseif healer and care_short(care) then

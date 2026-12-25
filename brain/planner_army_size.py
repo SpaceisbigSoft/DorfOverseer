@@ -224,7 +224,7 @@ def book_disband(action: dict, reply: dict, memory, now) -> None:
     if (_d(action).get("type") != "squad_trim" or action.get("disband") is None or not isinstance(now, int)
             or action.get("dry_run") or _d(reply).get("dry_run") or memory is None):
         return
-    m, sid = gear_mem(memory), str(action["disband"])
+    m, sid, reply = gear_mem(memory), str(action["disband"]), _d(reply)
     if reply.get("ok") is True:
         m["disbanded_at"] = now                          # its men are home, or most of them: the pace goes by them
     if reply.get("kept") or (reply.get("ok") is False and not reply.get("rejected")):

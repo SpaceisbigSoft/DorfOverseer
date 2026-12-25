@@ -398,6 +398,12 @@ r = ask(4, true)
 assert(got() == '1,2,3' and r.kept_out["the fort's trades"] == 1, got())
 r = ask(4, false)
 assert(got() == '1,2' and r.kept_out["the fort's trades"] == 2, got())
+-- two smiths, 5 the better: once he is in, 4 is the last
+citizens = {dwarf(4), dwarf(5), dwarf(1)}
+KEPT, LAST = {[5] = 'weaponsmith'}, setmetatable({}, {__index = function(_, id)
+    for _, a in ipairs(added) do if id == 9 - a and (a == 4 or a == 5) then return true end end end})
+r = ask(3, true)
+assert(#added == 2 and got():find('^1,[45]$'), got())
 return 'ok'
 """
 
