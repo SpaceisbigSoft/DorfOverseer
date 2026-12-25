@@ -9,7 +9,7 @@ helped) treated what needed no treatment, and the notes counted them as patients
   * `note` books each load (memory.ext["health"]["inf"]): since when it is what it is, and what it was a season ago;
   * one within STILL_BAND of itself for `health_still_days` is still: said once in a line of its own, and no patient
     for the infection and the bed-rest rules;
-  * one that is heavy and has grown by GROWN or more within a season is said by name with the days left to 300, and the
+  * one that is heavy and has grown by GROWN or more since it last stood still is said by name with the days left to 300, and the
     trial is open for it again when it is the heaviest.
 Off (`health_infection_on` False), or with no memory: as before."""
 
@@ -62,12 +62,15 @@ def note(s: dict, memory, cfg: dict, now: int) -> None:
             r = [load, now, load, now]
         if abs(load - r[0]) > STILL_BAND:
             r = [load, now, r[2], r[3]]
-        if now - r[3] > WINDOW:                      # the older reading moves on, a season at a time
+        # the older reading moves on after a season, but not under a load that still climbs: 12 a season, begun anew
+        # each time, went from 75 to 300 without a word
+        if now - r[3] > WINDOW and (load <= r[2] or now - r[1] > WINDOW):
             r = [r[0], r[1], load, now]
         new[k] = list(r)
     # one off the short list keeps his record a season (the list holds the five worst)
     for k, r in old.items():
-        if k not in new and len(new) < KEEP and isinstance(r, list) and len(r) == 4 and _whole_or_none(r[3]) is not None and 0 <= now - r[3] <= WINDOW:
+        if k not in new and len(new) < KEEP and isinstance(r, list) and len(r) == 4 and all(_whole_or_none(x) is not None for x in r) \
+                and 0 <= now - max(r[1], r[3]) <= WINDOW:
             new[k] = r
     memory.ext.setdefault("health", {})["inf"] = new
 
