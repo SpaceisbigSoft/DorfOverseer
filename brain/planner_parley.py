@@ -15,9 +15,12 @@ the flag gone: no parley, every rule as before.
          41-47 killed for 0-2 dead: at `parley_go_ratio` (1.25) all three still go.
   hold   below parley_go_ratio. Once let go, again only under `parley_hold_ratio` (1.0), and neither
          turn sooner than `parley_turn_days` (1) after the last.
-  over   at once, every rule as before: the flag drops; an invader within alarm_far_off_tiles (35) of a
+         While they still walk in (parley_come_days) the army is as big as DF says it set out: 24 Dec, 16 of
+         49 stood there at the announcement, and a weak fort would have gone at those 16.
+  over   at once, every rule as before: the flag drops; the petition's end has passed, the demand was refused,
+         or DF no longer marks one of them as waiting (each where it was read: the flag may outlive them); an invader within alarm_far_off_tiles (35) of a
          dwarf (indoors or out), or at a caravan, or in the fort, or his distance unread; a citizen
-         killed by one of them; a squad out on them (nobody is called back); the shelter short of drink
+         killed by one of them in the last day; a squad out on them (nobody is called back); the shelter short of drink
          or food (planner_matchup.all_out but for its count of days). Held again only with all of them
          `alarm_far_tiles` (45) away and parley_turn_days after.
 
@@ -29,9 +32,9 @@ once instead of after three days (f_alarm.work_rule).
 drink_rule (parley_drink_on) is wider than a parley: with an enemy in reach the general recall
 (planner_squad_owner.recall_rule) never runs, so a squad standing at the muster's spot, a gate or the
 archers' post was let off by nobody: soldiers at 37,000 thirst in that run. One squad at a time goes
-to drink, with no enemy near.
+to drink, with no enemy near, one behind a gate that can't reach anybody yet too.
 
-State: memory.ext["parley"] = {a: {army id: {t, n, name, go, turn, hold, off, why, far}}, d: {squad id: tick}, out}."""
+State: memory.ext["parley"] = {a: {army id: {t, n, name, go, turn, hold, off, why, far, end, waited}}, d: {squad id: tick}, out}."""
 
 from __future__ import annotations
 
@@ -45,6 +48,7 @@ CONFIG = {
     "parley_go_ratio": 1.25,       # every squad together against the army: they attack from this on...
     "parley_hold_ratio": 1.0,      # ...and, once let go, stay in again only under this
     "parley_turn_days": 1,         # ...neither sooner than this after the last turn
+    "parley_come_days": 3,         # this long after they are first seen the whole army counts, on the map or not
     "parley_drink_on": True,       # a squad at a post, thirsty or hungry, goes to drink with enemies in reach but far
     "parley_drink_days": 2,        # ...the next one no later than this after it
 }
@@ -90,6 +94,33 @@ def odds(s: dict, memory, cfg: dict, rows: list):
     return _ratio(rows, _fit(rows, [held_view(q) for q in qs]), memory)
 
 
+def _ended(a: dict, r: dict, now: int) -> str:
+    """DF's flag still stands, and yet they wait no longer ("" if nothing says so)."""
+    if _int(a.get("until_")) and a["until_"] > 0:
+        r["end"] = a["until_"]                   # (kept: the petition is gone from DF's list once it has run out)
+    if _int(a.get("waits")) and a["waits"] > 0:
+        r["waited"] = True
+    if a.get("refused") is True:
+        return "their demand was refused"
+    if _int(r.get("end")) and now > r["end"]:
+        return "the petition has run out"
+    return "they no longer wait for an answer" if r.get("waited") and a.get("waits") == 0 else ""
+
+
+def _killed(memory, ids: set, now: int) -> bool:
+    """One of them killed a citizen in the last day. By the book kept BEFORE note_cycle (planner_fliers.note_kills):
+    live_killers' is written after it, and a cycle is often more than its one day (24 Dec: 21 cycles in 24 days)."""
+    from planner_fliers import killed_at
+    return any(t is not None and 0 <= now - t < TICKS_PER_DAY for t in (killed_at(memory, i) for i in ids))
+
+
+def _whole(a: dict, r: dict | None, now: int, cfg: dict) -> int:
+    """How many to weigh: those alive on the map (the report's rows may leave some out), all who set out while they walk in."""
+    n = a["n"] if _int(a.get("n")) else len(_ids(a))
+    walk = r is None or now - r["t"] < _c(cfg, "parley_come_days") * TICKS_PER_DAY
+    return max(n, a["size"]) if walk and _int(a.get("size")) else n
+
+
 def _trouble(s: dict, memory, cfg: dict, a: dict, rows: list, far: bool) -> str:
     """Why every rule is as it was, parley or not ("" if they only stand and wait)."""
     from planner_killer_hold import live_killers
@@ -109,7 +140,7 @@ def _trouble(s: dict, memory, cfg: dict, a: dict, rows: list, far: bool) -> str:
             return f"an invader is within {lim} tiles of a dwarf" if _num(d) else "how near they are isn't known"
     if ids & {t.get("id") for t in _l(_d(s.get("field_watch")).get("caravan")) if isinstance(t, dict)}:
         return "they are at a caravan"
-    if ids & {t.get("id") for t in live_killers(s, memory)}:
+    if ids & {t.get("id") for t in live_killers(s, memory)} or _killed(memory, ids, abs_tick(s)):
         return "one of them killed a citizen"
     return all_out(s, memory, dict(cfg, siege_wait_max_days=10 ** 6))
 
@@ -175,7 +206,8 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
             _say(e, "asks", f"{said}. The AI does not answer and gives nothing away")
         rows = [by[i] for i in sorted(_ids(a)) if i in by]
         was = bool(r.get("hold"))
-        bad = _trouble(s, memory, cfg, a, rows, bool(r.get("far"))) if rows else "none of them is in the report"
+        bad = _ended(a, r, now) or (_trouble(s, memory, cfg, a, rows, bool(r.get("far"))) if rows
+                                    else "none of them is in the report")
         r["near"] = bool(bad)
         if bad:
             r.update(hold=False, far=False, off=now, why=bad)
@@ -183,9 +215,11 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
             r["hold"] = False                    # quiet again only a moment ago
         else:
             r["far"] = True
-            x = odds(s, memory, cfg, rows)
+            # (two armies at once: against both, whichever is gone at the other is about too)
+            them = [by[i] for i in sorted(set().union(*(_ids(b) for b in here))) if i in by]
+            x = odds(s, memory, cfg, them)
             if x is not None:
-                x *= len(rows) / max(len(rows), r["n"])       # (the report's rows may leave some out)
+                x *= len(them) / max(len(them), sum(_whole(b, book.get(str(b["id"])), now, cfg) for b in here))
             if x is None:
                 r.update(hold=False, why="the squads' strength isn't known")
             else:
@@ -258,6 +292,7 @@ def drink_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
     from planner_alarm import reach_near
     from planner_core import reachable_threats, _traits
     from planner_holdfast import _players
+    from planner_siege_watch import invaders
     from planner_squad_owner import owners
     now, by = abs_tick(s), {str(q["id"]): q for q in dry}
     out = {k: t for k, t in old.items() if k in by and not by[k].get("ai_orders") and _int(t)
@@ -266,8 +301,8 @@ def drink_rule(s: dict, memory, cfg: dict, proposals: list, notes: list) -> None
         memory.ext = {}
     memory.ext["parley"] = dict(_book(memory), d=out)
     reach = reachable_threats(s, _traits(s), cfg)
-    if not reach or out or reach_near(s, cfg, reach):        # none in reach: the general recall's; near: they stay
-        return
+    if not reach or out or reach_near(s, cfg, reach + [t["id"] for t in invaders(s)]):
+        return                       # none in reach: the general recall's; one near, at the shut gate too: they stay
     ordered = {p.action.get("squad_id") for p in proposals if isinstance(p.action, dict)}
     for q in sorted(dry, key=lambda q: -q["parched"]):
         rec = _d(owners(memory).get(str(q["id"])))
