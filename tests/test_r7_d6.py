@@ -105,10 +105,10 @@ NAMES_6298B4A = ['DISPOSAL_ACTION_MAX', 'PLANNER_CONFIG', '__all__', '__builtins
 # (0.109 x3) and one more: dig_keep_miners; without it all three pins are the ones before (checked): 23 Dec
 # (0.109.2 water) re-pinned after 17 deliberate keys: cistern_relink_done_on (planner_config_works) and sixteen that
 # were merged in by their modules or read past the config (the end of planner_config_rounds), no value changed: 24 Dec
-DUMP_6298B4A = "3ceb253128e335fbcc1fa75dfc5b987a04da350ca6ff9353fb92406b3a2beb11"   # (0.106: animal sizes on the game's scale)
-KEYS_6298B4A = "66d054f4d1c673e72eb8a589f126e5241df16e4fc49d3462a6e8fb6eed61d648"
+DUMP_6298B4A = "19d42597df58d845db8e9f4ee01a26b1dc02be5094d71156f3de79980e624e9e"   # (0.106: animal sizes on the game's scale)
+KEYS_6298B4A = "c401cc715366b8ea08617e9012275f2aaf3b5084176896f4bb5735d8218610bf"
 # (0.105.151) re-pinned: gate_stuck_rescue_gate_tiles and the round's other new keys
-COUNT_6298B4A = 1429
+COUNT_6298B4A = 1432
 LAYOUT_B = ("# (layout B) hallway-first floors (brain/floor_grammar.py, brain/masterplan_floors.py, "
             "brain/planner_floor_notes.py; lua/ai-floorplan.lua)\nPLANNER_CONFIG.update({\n")
 

@@ -114,7 +114,7 @@ def _killed(memory, ids: set, now: int) -> bool:
     return any(t is not None and 0 <= now - t < TICKS_PER_DAY for t in (killed_at(memory, i) for i in ids))
 
 
-def _whole(a: dict, r: dict | None, now: int, cfg: dict) -> int:
+def _army_size(a: dict, r: dict | None, now: int, cfg: dict) -> int:
     """How many to weigh: those alive on the map (the report's rows may leave some out), all who set out while they walk in."""
     n = a["n"] if _int(a.get("n")) else len(_ids(a))
     walk = r is None or now - r["t"] < _conf(cfg, "parley_come_days") * TICKS_PER_DAY
@@ -219,7 +219,7 @@ def note_cycle(s: dict, memory, cfg: dict) -> list | None:
             them = [by[i] for i in sorted(set().union(*(_ids(b) for b in here))) if i in by]
             x = odds(s, memory, cfg, them)
             if x is not None:
-                x *= len(them) / max(len(them), sum(_whole(b, book.get(str(b["id"])), now, cfg) for b in here))
+                x *= len(them) / max(len(them), sum(_army_size(b, book.get(str(b["id"])), now, cfg) for b in here))
             if x is None:
                 r.update(hold=False, why="the squads' strength isn't known")
             else:
