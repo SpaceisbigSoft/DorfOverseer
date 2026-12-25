@@ -191,13 +191,18 @@ function mend(dry)
     if not o.begun and not dry then
         GAME.map()                   -- (is it still a way in, and the same one?)
         local there
-        for _, w in ipairs((GAME.ways() or {}).spots or {}) do if near(w, {o}) then there = w end end
+        for _, w in ipairs((GAME.ways() or {}).spots or {}) do     -- (widened, its first tile may lie far off)
+            local same = near(w, {o})
+            for _, p in ipairs(w.tiles) do same = same or p.x == o.x and p.y == o.y and p.z == o.z end
+            if same then there = w end
+        end
         if not there or there.sealed then
             d.open, d.known = nil, nil
             GAME.save(d)
             return {ok = false, rejected = true, given_up = true, error = there and 'it has a gate now' or 'the hole is a way in no more'}
         end
         o.tiles = #there.tiles > 0 and there.tiles or o.tiles
+        GAME.save(d)                 -- (mend reads it from the save again)
         if #o.tiles > MEND_MAX then return mend(dry) end
     end
     local out = GAME.way_out(o.tiles)

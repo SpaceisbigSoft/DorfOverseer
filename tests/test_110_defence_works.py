@@ -231,8 +231,8 @@ def _():
     w.W.foe()
     look(w, 10)
     assert w.W.downs is None and bridge(w) is True
-    look(w, 12)
-    assert w.W.downs == 1 and w.group(*HALL) == w.group(24, 50, 100)
+    look(w, 12)                  # (a report between, as each cycle has: the count goes on)
+    assert w.W.downs == 1 and w.row("line") and w.group(*HALL) == w.group(24, 50, 100)
 
 
 @test("a bridge or lever the game refuses four times: given up, nothing asked again before a season")

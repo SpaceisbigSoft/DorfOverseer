@@ -129,10 +129,10 @@ def _():
     assert w.act("defence_mend").get("given_up") and not w.report()["breach"].get("open")
     w = staged()
     w.W.foe()
-    w.W.set(20, 30, 34, 44, 100, "FLOOR")
+    w.W.set(20, 30, 34, 44, 100, "FLOOR")          # (widened since it was found)
     shut(w, "open")
     r = w.act("defence_mend")
-    assert r.get("given_up"), r
+    assert r.get("given_up") and "too wide" in r["error"], r
 
 
 @test("reinforced walls where bars are to spare; switched off nothing is looked at")

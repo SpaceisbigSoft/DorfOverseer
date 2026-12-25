@@ -655,6 +655,7 @@ local function before_line(w, folk, up, gate)
 end
 
 LAST = nil                     -- what the watcher did last, for the report
+MEM = {}                       -- [work's id] = {stuck, moved}: the watcher's own (each report reads the works from the save anew)
 -- true: look again soon; and whether anything is left to watch
 function look()
     local d = HAD or load()
@@ -662,6 +663,8 @@ function look()
     local busy, watching = false, false
     for id, w in pairs(d.works) do
         if w.site and (w.kind == 'refuge' or w.kind == 'line') then
+            local mem = MEM[id] or {}
+            MEM[id] = mem
             local okw, err = pcall(function()
                 local L = layout_of(w)
                 local br, lv, at
@@ -669,7 +672,7 @@ function look()
                     if p.spot and w.lever then p.x, p.y, p.z = w.lever.x, w.lever.y, w.lever.z end
                     if p.n == 'bridge' then br, at = GAME.look(p), p elseif p.n == 'lever' then lv = p.x and GAME.look(p) end
                 end
-                if not (br and br.built) then w.stuck = nil return end
+                if not (br and br.built) then mem.stuck = nil return end
                 local up, on = GAME.up(br) == true, GAME.on(w.kind)
                 if not on and not up then return end                -- (switched off and let down: nobody's any more)
                 watching = true
@@ -692,24 +695,26 @@ function look()
                         for _, c in ipairs(folk) do if c.outside then out_ = out_ + 1 end end
                         local t = GAME.tick()
                         want, why = line_wants({up = up, gate = gate, dangers = rows, pocket = pocket, outside = out_, at = w.at, bridge = at,
-                                                age = w.moved and t >= w.moved and t - w.moved or nil})
+                                                age = mem.moved and t >= mem.moved and t - mem.moved or nil})
                     end
                 end
-                if want == nil or want == up then w.stuck = nil return end
+                if want == nil or want == up then mem.stuck = nil return end
                 busy = true
                 if GAME.moving(br) or GAME.hold(br, want) then return end
                 if works and GAME.pull(lv.id) then
                     LAST = {id = id, up = want, why = why, tick = GAME.tick()}
-                    w.moved = GAME.tick()
+                    mem.moved = GAME.tick()
                     d.moves = (d.moves or 0) + 1
                     w.moves = (w.moves or 0) + 1
+                    if (mem.stuck or 0) == 0 then save(d) end
                 end
                 if want == false then
-                    w.stuck = (w.stuck or 0) + 1
-                    if not works or w.stuck >= STUCK_MAX then          -- never sealed in: the bridge itself goes
+                    mem.stuck = (mem.stuck or 0) + 1
+                    if not works or mem.stuck >= STUCK_MAX then          -- never sealed in: the bridge itself goes
                         if GAME.unbuild(br) then
                             LAST = {id = id, up = false, taken_down = true, why = why, tick = GAME.tick()}
-                            w.stuck, w.downs = nil, (w.downs or 0) + 1
+                            mem.stuck, w.downs = nil, (w.downs or 0) + 1
+                            save(d)
                         end
                     end
                 end
@@ -747,7 +752,7 @@ function watch_ensure()
         if w.site and (w.kind == 'refuge' or w.kind == 'line') then watch_start() return end
     end
 end
-function unload() WATCH, TIMER, HAD, LAST = WATCH + 1, nil, nil, nil end
+function unload() WATCH, TIMER, HAD, LAST, MEM = WATCH + 1, nil, nil, nil, {} end
 
 -- == What others read ==
 

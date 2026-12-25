@@ -106,8 +106,9 @@ function W.changed() W.gmemo = nil end
 function W.group(x, y, z) return W.groups()[k(x, y, z)] or 0 end
 
 local function P(x, y, z) return {x = x, y = y, z = z} end
-local U = {site_get = function(key, d) local v = W.site[key]; if v == nil then return d end return v end,
-           site_put = function(key, v) W.site[key] = v end, abs_tick = function() return W.tick end,
+local function copy(v) if type(v) ~= 'table' then return v end local o = {} for a, b in pairs(v) do o[a] = copy(b) end return o end
+local U = {site_get = function(key, d) local v = W.site[key]; if v == nil then return d end return copy(v) end,    -- (the save hands out copies)
+           site_put = function(key, v) W.site[key] = copy(v) end, abs_tick = function() return W.tick end,
            citizens = function() return W.folk end, dig_forbidden = function() end, item_free = function() return true end}
 local dfh = {persistent = {}, units = {}, maps = {getWalkableGroup = function(p) return W.group(p.x, p.y, p.z) end},
              gui = {showAnnouncement = function(t) table.insert(W.said, t) end},
