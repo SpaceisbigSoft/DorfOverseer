@@ -5207,8 +5207,11 @@ def _():
     s["stocks"]["rough_gems"] = 34
     s["buildings"]["workshops"].pop("Jewelers", None)
     s["projects"]["open"] = []
+    s["settings"] = {**(s.get("settings") or {}), "mood_workshops": False}       # (0.111) else mood_reserve builds it on free floor
     g = by_rule(plan(s, Memory())[0], "gems")
     assert g and g[0].action == {"type": "start_project", "kind": "workshops", "shops": ["Jewelers"]}, g
+    s["settings"]["mood_workshops"] = True
+    assert not by_rule(plan(s, Memory())[0], "gems")
     s["buildings"]["workshops"]["Jewelers"] = 1
     s["tools"]["autogems"] = False
     t = [p for p in by_rule(plan(s, Memory())[0], "tools") if p.action["name"] == "autogems"]
