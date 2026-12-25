@@ -144,14 +144,17 @@ def note_turns(s: dict, memory, cfg=None) -> None:
         if ac in left or c.get("departed") is True or (_int(c.get("away")) or 0) > 0:
             _went(b, k, g, t)
             del b["setup"][ac]
-        elif not c and not 0 <= now - t < SETUP_DAYS * TICKS_PER_DAY:
-            del b["setup"][ac]                       # gone, and nobody ever left for it
+        elif not 0 <= now - t < SETUP_DAYS * TICKS_PER_DAY:
+            del b["setup"][ac]                       # nobody ever left for it, still on DF's list or not (r3)
     for k in list(b["never"]):                       # taken over by somebody since: it may be asked again
         was, is_ = _d(b["never"][k]).get("owner"), _owner_now(s, int(k))
         if was is not None and is_ is not None and was != is_:
             del b["never"][k]
             for m in [m for m in b["miss"] if m.startswith(k + ":")]:
                 del b["miss"][m]
+            for book in (_d(ms.get("unavailable")), _d(ms.get("absent"))):      # (r3) "goal:site" (planner_missions_stops)
+                for m in [m for m in book if str(m).partition(":")[2] == k]:
+                    del book[m]
     _trim(b["hits"], lambda h: h[-1][0])
     _trim(b["never"], lambda e: _d(e).get("at") or 0)
     _trim(b["miss"], lambda m: m[1])

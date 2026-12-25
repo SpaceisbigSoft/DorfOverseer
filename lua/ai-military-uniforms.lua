@@ -290,8 +290,14 @@ function set_uniform(squad_id, kind, dry_run, txt, ranged)
             cleared = true
         end)
     end
+    local own = not ranged and not was_ranged and had and tostring(mine[key]):match(' |weapon:(.*)$')
     mine[key] = uf.name
     U.site_put(UNIFORMS_KEY, mine)
+    -- (r3) the squad's own weapon goes into the new uniform too: a squad of maces was given mail and any weapon
+    if own then
+        local okw, w = pcall(set_uniform_weapon, squad_id, own)
+        own = okw and type(w) == 'table' and w.ok and own or nil
+    end
     local bolts
     if ranged then
         bolts = BOLTS_PER_SOLDIER * math.max(1, #sq.positions)
@@ -299,7 +305,7 @@ function set_uniform(squad_id, kind, dry_run, txt, ranged)
         if not okb then bolts = 'not set: ' .. tostring(err) end
     end
     return {ok = true, template = name, items = n, replaced = had or nil, bolts = bolts, bolts_cleared = cleared,
-            replace_clothing_error = rc_err}
+            weapon = own or nil, replace_clothing_error = rc_err}
 end
 
 -- The weapon in a squad's uniform made one kind (e.g. ITEM_WEAPON_AXE_BATTLE)

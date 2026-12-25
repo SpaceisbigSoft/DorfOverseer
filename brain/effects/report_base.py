@@ -63,8 +63,9 @@ def _barracks(before, now, a, r):
 
 
 def _made(before, now, a, r):
-    q = row(now, "military.squads", "id", r.get("squad_id"))
-    return None if q is None else (q.get("members") or 0) >= 2
+    if rows(now, "military.squads") is None or r.get("squad_id") is None:
+        return None
+    return ((row(now, "military.squads", "id", r["squad_id"]) or {}).get("members") or 0) >= 2      # (r3) no such squad: not made
 
 
 def _sheltered(before, now, a, r):
@@ -324,7 +325,7 @@ EFFECTS = [
     _e("hunt_send", "the hunt is on", 2, _hunting, D, hold_days=0),
     _e("assign_kit", "more armour is worn", 14, _kit, D, hold_days=0),
     _e("assign_weapons", "more soldiers hold a weapon", 14, up("military.gear.held.armed", "military.gear.on_duty"), D, hold_days=0),
-    _e("fix_gear_gaps", "more soldiers hold a weapon or shield", 14, _gaps, D, hold_days=0),
+    _e("fix_gear_gaps", "more soldiers hold a weapon or shield", 14, _gaps, D),
     _e("assign_bolts", "the bowmen have more bolts", 14, _bolts, D, hold_days=0),
     _e("assign_quivers", "more quivers are carried", 14, up("military.gear.quivers_carried", "military.gear.ranged_places"), D, hold_days=0),
     _e("gear_now", "the hurried orders got smaller", 7, _hurried, D, hold_days=0),

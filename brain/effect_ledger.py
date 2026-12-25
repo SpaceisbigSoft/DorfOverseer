@@ -27,6 +27,9 @@ ledger (planner_attempts.record_no_effect), which rests that very action on that
 28 days, then 56, at most HOLD_MAX_DAYS, sooner if the fort changes; a defence step only in peace and for a week. In
 HOLD stands only what loses nobody by waiting: no care, food, trade, gate or alarm (nor assign_kit: planner_repeat_holds
 judges that one). Asked three times and still not so, it rests before its days are over.
+(r3) After such a rest one ask is a trial: the action rests again, twice as long, until it was seen done and stayed so.
+A defence step's rest is a week, then two, four...; a danger ends it (planner_refusal_streak), and so does a change of
+what it hangs on (planner_attempts.fingerprint). Squads are filled and made without a rest while there is no guard of 3.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ from datetime import datetime
 
 CONFIG = {"effect_ledger_on": True, "effect_holds_on": True}
 HOLD = frozenset((
-    "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_now", "free_stray_gear", "squad_trim", "squad_barracks", "gear_barracks_move",
+    "fix_gear_gaps", "assign_bolts", "assign_quivers", "gear_now", "free_stray_gear", "squad_trim", "squad_fill", "make_squad", "squad_barracks", "gear_barracks_move",
     "fortify_post", "place_siege_shop", "cancel_work_order", "park_project", "orders_first", "prioritize_dig", "free_dig_jobs",
     "pieces_first", "water_work", "fell_near", "wood_focus", "order_instrument", "show_artifact", "place_in_zone",
     "hall_work", "dedicate_spare", "landmark_resume", "renewal_begin", "send_mission", "train_cook", "kitchen_cheap", "kitchen_drinks", "paint_traffic",
@@ -186,19 +189,46 @@ def note_actions(results, state: dict, key, cfg=None) -> int:
             old = have.get((q["file"], e["what"], t))
             if old:
                 old["asked"] += 1
+                if e.get("adds"):
+                    old["a"] = {**old["a"], "count": _count(old["a"], {}) + _count(a, r)}
                 continue
             if len(f["open"]) >= OPEN_MAX:
                 f["over"] = f.get("over", 0) + 1
                 continue
             if day not in f["snaps"]:
                 f["snaps"][day] = _pack(state)
-            x = {"file": q["file"], "package": q["package"], "action": e["action"], "what": e["what"], "target": t, "a": a, "r": r,
+            x = {"file": q["file"], "package": q["package"], "action": e["action"], "what": e["what"], "target": t,
+                 "a": {**a, "count": _count(a, r)} if e.get("adds") else a, "r": r,
                  "rule": getattr(p, "rule", None), "at": day, "tick": _tick(state), "asked": 1, "next": day + 1, "told": False, "took": None, "back": 0,
                  "no": None, "e": e, **({"spare": True} if spare else {})}
             f["open"].append(x)
             have[(q["file"], e["what"], t)] = x
             new += 1
     return new
+
+
+def _count(a: dict, r: dict) -> int:
+    """How many an ask was about: those the game's answer names, else the number asked for."""
+    for k in ("removed", "added"):
+        if isinstance(r.get(k), list):
+            return len(r[k])
+    n = a.get("count")
+    return n if isinstance(n, int) and not isinstance(n, bool) else 1
+
+
+def _again(x: dict, memory) -> bool:
+    """(r3) It rested already for want of an effect: this ask is the trial after the rest."""
+    if memory is None or x["action"] not in HOLD or x.get("spare"):
+        return False
+    try:
+        from types import SimpleNamespace
+
+        import planner_attempts as att
+        rec = att.ledger_book(memory).get(att.attempt_key(SimpleNamespace(action=x["a"], rule=x["rule"]))) or {}
+        return (str(rec.get("w") or rec.get("nw") or "").startswith(NOT_SEEN)
+                and int(rec.get("s") or rec.get("ns") or 0) >= att.LEDGER_STREAK)
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def _look(x: dict, before: dict, now: dict, day: int, old: bool = False) -> str | None:
@@ -345,7 +375,7 @@ def cycle(state: dict, key, cfg=None, memory=None) -> list[str]:
                 verdict = _look(x, packed[x["at"]], views[since][0], day, views[since][1])
             except Exception as err:  # noqa: BLE001  (its report from before can't be read)
                 verdict, x["err"] = "unknown", f"{type(err).__name__}: {str(err)[:120]}"
-            if verdict is None and x["asked"] >= 3 and x["took"] is None and x.get("no") is not None and not x.get("told_at"):
+            if verdict is None and not x.get("told_at") and (x["asked"] >= 3 and x["took"] is None and x.get("no") is not None or _again(x, memory)):
                 _tell(f, x, "never", memory, state, cfg)
                 x["told_at"] = day
         if verdict in ("never", "undone") and state.get("tier") == "day":      # (2.7) a slow section may be days old:

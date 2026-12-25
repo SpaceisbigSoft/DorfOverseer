@@ -1189,7 +1189,7 @@ local function squads()
     for _, id in ipairs(U().fort_entity().squads) do
         local sq = df.squad.find(id)
         if sq then
-            local r = {id = id, n = 0, bare = 0, unarmed = 0, green = 0, shooters = 0}
+            local r = {id = id, n = 0, bare = 0, unarmed = 0, green = 0, fit = 0, shooters = 0}
             for _, pos in ipairs(sq.positions) do
                 if pos.occupant ~= -1 then
                     local w = M.squad_power({positions = {pos}})
@@ -1197,6 +1197,7 @@ local function squads()
                     if w.armored < 1 then r.bare = r.bare + 1 end
                     if w.armed < 1 then r.unarmed = r.unarmed + 1 end
                     if w.skill < 1 then r.green = r.green + 1 end
+                    if w.armored >= 1 and w.armed >= 1 and w.skill >= 1 then r.fit = r.fit + 1 end
                     r.shooters = r.shooters + (w.ranged or 0)
                 end
             end

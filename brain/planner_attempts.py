@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 
-from digest import _d
+from digest import _d, _l
 from planner_core_base import EMERGENCY, TICKS_PER_DAY
 from planner_core_refusals import OWN_PACE, is_release
 
@@ -75,6 +75,14 @@ LEDGER_RULE_MAX = 24
 NO_EFFECT_WORDS = "done, nothing changed"
 TARGET_KEYS = ("building_id", "project_id", "zone_id", "entrance_id", "site_id", "pile_id", "location_id",
                "squad_id", "unit_id", "item_id", "workshop")
+# (r3) what the effect ledger (effect_ledger.NOT_SEEN) and planner_repeat_holds say of a step that was done and changed
+# nothing for long: its rest doubles, a defence step's too (planner_refusal_streak.cap_ticks)
+NOT_SEEN = "ordered, but never seen done"
+KIT_BACK, KIT_NONE = "the armour handed out did not stay", "nothing assigned"
+NO_CHANGE = (NOT_SEEN, KIT_BACK, KIT_NONE)
+# ...and the facts that end such a rest early: the squads there are, their rooms, what the owner asks for
+SQUAD_STEPS = {"squad_trim": "militarism", "squad_fill": "militarism", "make_squad": "militarism", "gear_barracks_move": "rooms",
+               "squad_barracks": "rooms", "fix_gear_gaps": "", "assign_kit": "", "assign_bolts": "", "assign_quivers": "", "gear_now": ""}
 _LUA_ERROR = re.compile(r"\.lua:\d+:|attempt to (index|call|compare|perform|concatenate)|stack traceback")
 _COORD = re.compile(r"\(?\b(-?\d+)\s*,\s*(-?\d+)\s*,\s*(-?\d+)\b\)?")
 _PEOPLE = re.compile(r"\b(nobody|no one|dwarf|dwarves|citizens?|free|worker|workers|soldiers?)\b", re.I)
@@ -207,6 +215,14 @@ def fingerprint(p, state, why: str = "") -> dict:
         if _rs._farm(p):
             f = _d(s.get("farms"))
             fp["plots"] = f.get("plots") if isinstance(f.get("plots"), int) else len(f.get("plot_list") or [])
+        what = SQUAD_STEPS.get(_d(getattr(p, "action", None)).get("type"))
+        if what is not None and why.startswith(NO_CHANGE):
+            mil = _d(s.get("military"))
+            fp["squads"] = sum(1 for q in _l(mil.get("squads")) if _d(q).get("members"))
+            if what == "rooms":
+                fp["rooms"] = len(_l(mil.get("barracks")))
+            elif what:
+                fp[what] = _d(_d(s.get("settings")).get("traits")).get(what)
         adults = _d(s.get("dwarves")).get("adults")
         if _PEOPLE.search(why) and isinstance(adults, int):
             fp["dwarves"] = adults
@@ -292,6 +308,7 @@ def record_effect(memory, key: str) -> None:
     elif rec.get("o") == "ok":
         rec.pop("ns", None)
         rec.pop("nw", None)
+        rec.pop("nf", None)
 
 
 class _Bare:
@@ -313,7 +330,7 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
     if isinstance(old.get("at"), int) and old["at"] > now:
         old = {}                               # the game's time went back (an older save)
     if out == "none" and old.get("o") == "ok" and old.get("ns"):
-        old = dict(old, o="none", s=old["ns"], n=old["ns"], w=old.get("nw"))
+        old = dict(old, o="none", s=old["ns"], n=old["ns"], w=old.get("nw"), f=_d(old.get("nf")))
     fp = fingerprint(p, state, why)
     rule = str(getattr(p, "rule", "") or old.get("r") or "")[:LEDGER_RULE_MAX]
     rec = {"type": _cut(a.get("type") or old.get("type"), LEDGER_TYPE_MAX),
@@ -327,6 +344,9 @@ def _book_outcome(memory, p, out: str, target: str, why: str, now: int, state, c
             # a "none" streak goes on through the ok its caller books first (record_no_effect)
             rec.update(ns=old.get("s") if old.get("o") == "none" else old.get("ns"),
                        nw=old.get("w") if old.get("o") == "none" else old.get("nw"))
+            facts = old.get("f") if old.get("o") == "none" else old.get("nf")
+            if facts:
+                rec["nf"] = facts          # (r3) without them no streak that hangs on facts ever reached three
         book[key] = rec
         _ledger_prune(book, now, cfg)
         return rec

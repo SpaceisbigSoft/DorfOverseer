@@ -19,6 +19,8 @@ May also be there:
                           (which variants of an action a check is for belongs in these two. A check that answers None
                           for the others is borne: its "unknown" is not written once another check of the action told)
     an effect's "hold_days"   how long after "seen" a way back is "undone" (3; 0: not looked at)
+    an effect's "adds"    True: each ask adds to it (men sent home): `count` in the action the check gets is the sum of
+                          what was asked since `before`
     an effect's "class"   "survival" | "defence" | "works": how much a "never" weighs (works)
     a measure's "over"    what of the season is held against `good`: "median" (the default), "last", "mean", "max", "min", "sum"
 SWITCH may be a list, or None (nothing to compare). Files that begin with _ are helpers.
@@ -77,7 +79,7 @@ def _effect(e) -> dict:
     cls, rule = e.get("class"), e.get("rule")
     return {"rule": None if rule is None else frozenset([rule] if isinstance(rule, str) else rule), "action": e["action"], "what": str(e.get("what") or e["action"]), "check": e["check"], "when": e.get("when"),
             "within_days": max(1.0, _days(e.get("within_days"), WITHIN_DAYS)), "hold_days": _days(e.get("hold_days"), HOLD_DAYS),
-            "class": cls if cls in CLASSES else None}
+            "adds": e.get("adds") is True, "class": cls if cls in CLASSES else None}
 
 
 def _measure(m) -> dict:

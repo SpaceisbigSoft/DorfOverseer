@@ -266,7 +266,8 @@ def together(s: dict, ids: set, mine: list, proposals: list, notes: list, spared
         n = n if isinstance(n, int) else 0
         one = _d(look.get(_d(q).get("id")))
         if spared and _n(one.get("n")):      # (r2) those the order leaves inside fight nobody; all go when under two would
-            fit = _n(one["n"]) - max(_n(one.get(k)) or 0 for k in ("unarmed", "bare", "green"))
+            fit = _n(one.get("fit"))         # (r3) counted man by man; an older bridge: at most so many
+            fit = fit if fit is not None else _n(one["n"]) - max(_n(one.get(k)) or 0 for k in ("unarmed", "bare", "green"))
             n = min(n, fit) if fit >= 2 else n
         return n
     on = {q["id"]: q for q in squads.values() if q.get("ai_orders") and ids & set(_l(q.get("kill_ids")))}
@@ -279,7 +280,12 @@ def together(s: dict, ids: set, mine: list, proposals: list, notes: list, spared
     first = sorted(ids, key=lambda i: (i not in fought, -near.get(i, 0), i))[:n]
     for p in out:
         kill = [x for x in p.action["kill"] if x not in ids or x in first]
-        if set(kill) == set(_l(_d(squads.get(p.action.get("squad_id"))).get("kill_ids"))) or not kill:
+        q = _d(squads.get(p.action.get("squad_id")))
+        if not kill and q.get("ai_orders") and (_l(q.get("kill_spared")) or sealed_were_ids(s) & set(_l(q.get("kill_ids")))):
+            # (r3) the order it holds names one of the fort's own back in dwarf form: off it all the same
+            proposals[next(i for i, x in enumerate(proposals) if x is p)] = Proposal(
+                "squad_recall", {"type": "squad_orders", "squad_id": p.action.get("squad_id"), "clear": True}, p.reason, 0)
+        elif set(kill) == set(_l(q.get("kill_ids"))) or not kill:
             proposals.remove(p)
         else:
             p.action = dict(p.action, kill=kill)

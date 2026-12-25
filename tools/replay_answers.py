@@ -156,9 +156,12 @@ def _routine(w, a, r):
 
 def _sheltered(w, a, r):
     for i in a.get("squads") or []:
-        q = _row(w, "hunt.squads", "id", i)
-        if q:
-            q["sheltering"] = True
+        for way in ("hunt.squads", "military.squads"):
+            q = _row(w, way, "id", i)
+            if q:
+                q["sheltering"] = True
+                if q.get("kill_ids"):                    # the shelter order takes the kill order's place
+                    q["kill_ids"], q["kill_dead"] = [], []
 
 
 def _hunts(w, a, r):
