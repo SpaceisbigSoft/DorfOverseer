@@ -26,7 +26,7 @@ from digest import _d, _l
 from planner_core import Proposal, TICKS_PER_DAY, _has_shop, abs_tick, queued, stone_short
 
 CONFIG = {
-    "tradewide_on": True,
+    "tradewide_on": False,             # OFF until the older trade tests are settled (rep110 world.md)
     "tradewide_leather_per_dwarf": 0.8,     # leather bought up to this many a dwarf...
     "tradewide_leather_max": 80,            # ...and at most
     "tradewide_drinks": 75,                 # units of drinks the fort has none of, a visit
