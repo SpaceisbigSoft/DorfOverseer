@@ -218,8 +218,8 @@ def main(argv: list[str] | None = None) -> int:
     want, have = expected_bridge_version(), info.get("bridge_version")
     if want and have != want:
         check("installed bridge is current", "FAIL",
-              f"the game has ai-bridge {have}, this folder has {want}: copy lua\\*.lua into DFHack's scripts "
-              "folder (see docs/setup-guide.md) and restart DF")
+              f"the game has ai-bridge {have}, this folder has {want}: the game's script-paths.txt must name "
+              "this folder's lua (python brain/setup_check.py looks), and DF must be started again")
     else:
         check("installed bridge is current", "PASS", f"ai-bridge {have}")
     # (0.105.26) each part's version mark: one left behind at delivery, or a

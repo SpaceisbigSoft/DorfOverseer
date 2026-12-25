@@ -18,7 +18,7 @@ ELSEWHERE = {"wild_fliers_on": "planner_fliers", "wild_fliers_gates_on": "planne
              "siege_breach_on": "planner_siege_watch", "night_guard_on": "night_guard", "night_queue_on": "night_guard", "crash_drill_on": "night_guard", "effect_ledger_on": "effect_ledger", "effect_holds_on": "effect_ledger",
              "faster_report_on": "report_keep", "faster_turns_on": "report_keep", "gauntlet_on": "scenario_long", "siege_ground_on": "scenario_long",
              "glass_uses_on": "planner_glass", "obsidian_on": "planner_glass", "urgent_vital_on": "urgent_pace",
-             "call_batch_on": "cycle_calls", "early_report_on": "report_keep"}
+             "call_batch_on": "cycle_calls", "early_report_on": "report_keep", "keeper_quick_on": "keeper"}
 OWN_LINE = ("fresh_start_early_on", "restart_backup_on")      # the keeper's, read from config.json by their own names
 
 KEY_ON = "switches_on"

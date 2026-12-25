@@ -40,6 +40,7 @@ START_DOWN_S = 15
 # keeper, still loading before DFHack listens): a second copy isn't started
 # until this long
 START_BUSY_S = 120
+QUICK_DOWN_S = 600           # (0.111) down this long: looked at every START_PROBE_S, then once a minute again
 TITLE_S = 120
 # (0.105.117) the game the keeper started itself (within LAUNCH_EVERY_S): nobody is at
 # its title screen, so the save is loaded after TITLE_OWN_S, not TITLE_S (the player's grace)
@@ -124,6 +125,29 @@ def last_fort() -> dict:
     return {"df_path": str(own), "save_dir": m["save_dir"], "world": m["world"]}
 
 
+def never_ran() -> bool:
+    """(0.111) No fort was ever played from this folder (a new set-up): no pin, no logs/last-fort.json."""
+    import pin
+    return not pin.current() and not LAST_FORT.exists()
+
+
+def only_fort() -> list[str]:
+    """(0.111) A new set-up, its game started by the keeper: which fort is meant is plain when the game's save folder
+    holds one named save (DF's autosaves beside it): that and the autosaves, newest first. More than one: [] (the
+    player loads theirs once; the overseer writes it down)."""
+    from util import own_df_folder
+    from backup import save_mtime
+    import save_check
+    own = own_df_folder()
+    root = save_root(own) if own and never_ran() else None
+    if not root:
+        return []
+    saves = [c for c in root.iterdir() if (c / "world.sav").is_file()]
+    if len([c for c in saves if not c.name.lower().startswith("autosave")]) != 1:
+        return []
+    return [c.name for c in sorted(saves, key=save_mtime, reverse=True) if not save_check.damage(c)]
+
+
 def load_candidates() -> tuple[list[str], str | None]:
     """The fort's own save folder and DF's autosaves, newest first, and the
     world they must belong to: DF's "autosave 1/2" folders are shared by every
@@ -140,7 +164,7 @@ def load_candidates() -> tuple[list[str], str | None]:
     else:
         d = last_fort()
     if not d.get("df_path") or not d.get("save_dir"):
-        return [], d.get("world")
+        return ([], d.get("world")) if d else (only_fort(), None)
     root = save_root(d["df_path"], d["save_dir"]) or Path(d["df_path"]) / "save"   # (0.99.13)
     from backup import save_mtime
     import save_check
@@ -982,8 +1006,11 @@ class Reviver:
         self._clock_jump(now)
         # (0.105.117) the copy the keeper started, at its title with no load under way: looked at
         # every START_PROBE_S, so its save loads ~TITLE_OWN_S after the title shows (not 2-3 min)
-        quick = (not self.seen_up or (self.title_since is not None and self.loading is None
-                                      and now - self.last_launch < OWN_LAUNCH_S))
+        # (0.111) ... and so is a game that is down or was just started here (its port only: nothing is run in
+        # it): the grace of DOWN_S stays, but no longer up to a minute more before each step
+        quick = (not self.seen_up or (self.down_since is not None and now - self.down_since < QUICK_DOWN_S)
+                 or (self.title_since is not None and self.loading is None
+                     and now - self.last_launch < OWN_LAUNCH_S))
         if now - self.last_probe < (START_PROBE_S if quick else PROBE_EVERY_S):
             return
         self.last_probe = now
@@ -1093,6 +1120,11 @@ class Reviver:
                     # (0.105.0) every save failed: the newest copy in backups/
                     restored = self.restore(self.log) if self.restore else None
                     if not restored:
+                        if never_ran() and not skipped and not failed:
+                            # (0.111) nothing went wrong: it was only never told which fort is its own
+                            self._say_hourly("which", now, "Revive: no fort was ever played from this folder, and which save is meant "
+                                             "can't be told: load your fort in the game once. From then on it is loaded by itself.")
+                            return
                         if not getattr(self, "none_said", False):
                             # (r14 k1 fixes) which were ruled out, and why
                             why = []

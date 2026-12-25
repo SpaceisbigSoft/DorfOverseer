@@ -122,7 +122,7 @@ def dfhack_versions(hack) -> set:
         return set()
     names = re.findall(r"<symbol-table\b[^>]*\bname=['\"]([^'\"]+)['\"]", text)
     win = [n for n in names if "win" in n.lower()]
-    return {v for v in map(_version, win or names) if v}
+    return {v for v in map(_version, win or names) if v and v != "00.00"}      # (0.111: 00.00 is DFHack's own empty table)
 
 
 def versions_line(folder=None, hack=None) -> tuple[bool | None, str]:

@@ -155,7 +155,7 @@ def _():
     real = g.handshake
     g.handshake = lambda: {**real(), "bridge_version": "0.1.0"}
     rc, out = run_selftest(g)
-    assert rc == 1 and "copy lua" in out, out
+    assert rc == 1 and "script-paths.txt" in out, out
 
 
 @test("self-test probes the remembered open entrances when the game hasn't mapped them this session")

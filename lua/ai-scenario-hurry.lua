@@ -56,7 +56,6 @@ end
 -- == The game (tests replace GAME's functions) ==
 
 GAME = {}
-function GAME.forbidden(p) return try(function() return U().dig_forbidden(p.x, p.y, p.z) end) end
 function GAME.run(name, p) return try(dfhack.run_command_silent, name, key(p), key(p)) end
 function GAME.info(p) return reqscript('ai-builder').tile_info(p.x, p.y, p.z) end
 function GAME.folk()
@@ -156,7 +155,7 @@ function stage(a, dry, T)
     end
     for k, p in pairs(want) do
         if GAME.marked(p) then
-            if folk[k] or GAME.forbidden(p) then out.left = out.left + 1      -- (never by adamantine's edge)
+            if folk[k] or try(function() return U().dig_forbidden(p.x, p.y, p.z) end) then out.left = out.left + 1      -- (never by adamantine's edge)
             else
                 local was = GAME.info(p) or {}
                 GAME.run('dig-now', p)

@@ -29,7 +29,8 @@ def main() -> int:
             "\nChecklist:\n"
             "  - Is Dwarf Fortress running, started with DFHack?\n"
             "  - Did you restart DF after the script-paths.txt change? (it is read at startup)\n"
-            "  - Does `ai-ping` work when typed into the DFHack launcher in-game?"
+            "  - Does `ai-ping` work when typed into the DFHack launcher in-game?\n"
+            "python brain/setup_check.py looks at each step and says what is missing."
         )
         return 1
 

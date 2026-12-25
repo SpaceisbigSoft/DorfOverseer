@@ -175,8 +175,9 @@ def raid_lines(t: W.Teller, now: list, rows: list) -> list[str]:
         elif long:
             out.append(f"The squads that had gone {goal} {site} came home at last {home}{', ' + got if got else ''}")
         else:
+            carried = ", " + got.replace("their backs", "the squads' backs") if got else ""
             out.append(t.pick("raid", [
-                f"A march {goal} {site} was home {home}{', ' + got.replace("their backs", "the squads' backs") if got else ''}",
+                f"A march {goal} {site} was home {home}{carried}",
                 f"The squads were at {site} again" + (f"; {loot} things came back with them" if loot else " and came back with empty hands"
                                                       if rs[0].get("items") == 0 else ""),
                 f"{cap(site)} saw our squads for the {nth(len(all_))} time" + (f" and is {loot} things the poorer" if loot else "")]))
