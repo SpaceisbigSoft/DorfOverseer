@@ -216,69 +216,6 @@ def _display(m, s, item, bid, tries):
     _record_any_outcome(a, r, s, m, PA.abs_tick(s))
 
 
-@test("A: item 24192 answered ok with tries 16, 17, 18 on building 532: held (the item's own streak hold) at the "
-      "3rd; the rule asks nothing for it then")
-def _():
-    m = Memory()
-    s = AR.fort(0, displays=(532,), extra={"item_id": 24192})
-    _display(m, s, 24192, 532, 16)
-    _display(m, s, 24192, 532, 17)
-    assert PA.item_held(m, s, 24192) is None
-    _display(m, s, 24192, 532, 18)
-    rec = PA.item_held(m, s, 24192)
-    assert rec is not None and rec["k"] == "streak" and "building 532" in rec["why"], rec
-    assert rec["tu"] - PA.abs_tick(s) == 7 * TICKS_PER_DAY, rec
-    from planner import plan
-    props, _n = plan(s, m, CFG)
-    assert not [p for p in props if p.rule == "artifact_display" and p.action.get("item_id") == 24192], props
-
-
-@test("the same item on another display, or tries under 3, or a refusal: no hold; a dry run books nothing")
-def _():
-    m = Memory()
-    s = AR.fort(0, displays=(532, 533))
-    _display(m, s, 39219, 532, 1)
-    _display(m, s, 39219, 533, 2)
-    _display(m, s, 39219, 532, 3)
-    assert PA.item_held(m, s, 39219) is None
-    m = Memory()
-    for t in (1, 2, 2):
-        _display(m, s, 39219, 532, t)
-    assert PA.item_held(m, s, 39219) is None                 # 3 answers, but the bridge counted 2
-    _display(m, s, 39219, 532, 3)
-    assert PA.item_held(m, s, 39219) is not None
-    m = Memory()
-    for _ in range(4):
-        _record_any_outcome({"type": "display_artifact", "item_id": 5, "building_id": 532, "dry_run": True},
-                            {"ok": True, "tries": 9}, s, m, PA.abs_tick(s))
-        _record_any_outcome({"type": "display_artifact", "item_id": 6, "building_id": 532},
-                            {"ok": False, "error": "no"}, s, m, PA.abs_tick(s))
-    assert PA.item_held(m, s, 5) is None and PA.item_held(m, s, 6) is None
-
-
-@test("the display streak: min(2, the fort's displays): one display (A) holds the item on it alone")
-def _():
-    assert PA.streak_displays(1) == 1 and PA.streak_displays(0) == 1 and PA.streak_displays(5) == 2
-    assert PA.streak_displays(None) == PA.ITEM_STREAK_DISPLAYS
-    m = Memory()
-    s = AR.fort(0, displays=(532,))
-    assert PA._note_streak_display(m, s, 24192, 532, 1) is True
-    m = Memory()
-    assert PA._note_streak_display(m, s, 24192, 532, 2) is False
-    assert PA._note_streak_display(m, s, 24192, 533, 2) is True
-
-
-@test("the no-effect streak on A's only display: the item itself held, said 'the only display'")
-def _():
-    m = Memory()
-    said = []
-    for i in range(30):
-        _a, notes, _h = AR.cycle(AR.fort(i * 1.05), m, 2665325 + i)
-        said += [n for n in notes if "the artifact itself is held" in n]
-    assert said and "on the only display" in said[0], said
-    assert PA.item_held(m, AR.fort(30 * 1.05), AR.ITEM) is not None
-
-
 # --- 3. the siege workshop's search -----------------------------------------------------------------
 
 SG = _quiet("test_siege")

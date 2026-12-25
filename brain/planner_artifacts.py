@@ -15,19 +15,11 @@ could hold one (a location's or hall's zone in a level the AI dug: its doors,
 its open ways out, whether visitors may come in) and the free pedestals and
 display cases.
 
-  * artifact_display: an artifact of the AI's lying loose goes on display in
-    the AI's display furniture with room left (artifact_pedestal_holds,
-    artifact_case_holds), one a cycle.
-  * artifact_furniture: with none with room, a free pedestal (or display
-    case) is built in the safest of the AI's rooms: shut in by doors (no open
-    way out: artifact_display_need_doors), closed to visitors before open
-    ones (open ones only while artifact_display_open_rooms), under a roof, a
-    location before a hall, the fewest displays.
-  * artifact_pedestals: with none free, stone pedestals are ordered (not
-    while stone is short).
-  * notes: no safe room (the artifacts stay in store), and artifacts other
-    civs claim (they may send someone for them; one on display behind doors
-    stays).
+Showing them is the feature artifacts' (brain/features/f_artifacts.py: artifact_show, artifact_furniture,
+artifact_pedestals), which uses the rooms, names and item holds here. This rule says which artifacts other civs
+claim (they may send someone for them; one on display behind doors stays) and keeps the secrets.
+(0.111) The older way, a put-on-display job of the AI's own (0.105 to 0.106, artifacts_on False), is gone: 27
+artifacts in six forts, all in bins, and not one ever shown. artifacts_on False: they stay in store.
 
 Never sold, melted, dumped or destroyed: lua/ai-trade.lua, ai-disposal.lua
 and ai-cleanup.lua refuse an artifact themselves. The player's artifacts (in
@@ -37,53 +29,19 @@ touched. The Rules switch display_artifacts (on) turns it off.
 Without an `artifacts` section (an older bridge, a failed one) nothing here
 proposes or says anything.
 
-(item5) An ok is not an effect. Fort C (30 Nov) gave one artifact a new
-put-on-display job about 44 times an hour, each answered ok, each gone by the
-next report. note_display_tries (called from note_cycle) reads each later
-report: an artifact of the AI's the attempt ledger (planner_attempts) last saw
-answered ok, still loose and with no job waiting, is booked "done, nothing
-changed" (record_no_effect). DISPLAY_STREAK (the ledger's LEDGER_STREAK) in a
-row hold that item onto that display a game day (and an hour of real time, the
-ledger's floor), each more a season, doubling to the ledger's cap; said once
-with the bridge's reasons (why_not). The rule skips a held pair and an
-artifact whose job waits, and goes on to the next.
-
-(fix148 X6) The ledger keeps LEDGER_KEEP (24) records and prunes the holds
-ending first, so M artifacts on N displays pushed each other's pair holds out
-and the rule went round them again. The ITEM is held in the rule's own record
-(Memory.repeat_book["artifact_items"], ITEM_KEEP items at most), not the
-ledger: while the report's why_not names a cause on the item's own side
-(ITEM_SIDE_WHY: in a container, out of the citizens' reach, near a danger:
-no display helps), and once its no-effect streak held it on ITEM_STREAK_DISPLAYS
-different displays. Each hold lasts the longer of its game days and its real
-minutes (a game day passes in 15-40 real seconds), doubling per hold to the caps;
-it ends at its time, never on a toggle (a side cause's hold is flat: the
-report says it each cycle; the streak's doubles). An artifact the report marks so is
-skipped the same cycle, before any hold.
-
-(0.106) With the feature artifacts on (artifacts_on, brain/features/f_artifacts.py)
-the display part of the rule is the feature's: the artifact is assigned to the
-display as the game's menu does, from a bin too. Only the secrets and the claims
-are this rule's then. Everything above about jobs and holds is the switch off."""
+(fix148 X6) An item may be held in a record of its own (Memory.repeat_book["artifact_items"], or the caller's
+book): the longer of its game days and its real minutes, a "streak" doubling per hold to the caps, a side cause flat."""
 
 from __future__ import annotations
 
 from digest import _d, _l, game_text
-from planner_core import Proposal, abs_tick, queued, stone_short
+from planner_core import abs_tick
 
 __all__ = ["artifact_rooms", "display_room", "_artifact_rule", "artifacts_line", "ARTIFACT_LOCATIONS",
-           "note_display_tries", "display_held", "DISPLAY_NO_EFFECT_WHY", "DISPLAY_FIRST_HOLD_DAYS",
-           "DISPLAY_LONG_HOLD_DAYS", "ITEM_SIDE_WHY", "item_held", "hold_item", "ITEM_BOOK",
-           "note_display_result", "streak_displays", "RESULT_TRIES"]
+           "item_held", "hold_item", "ITEM_BOOK"]
 
-# (item5) the no-effect back-off (module constants: PLANNER_CONFIG's keys are pinned)
-DISPLAY_NO_EFFECT_WHY = "still not on display after its put-on-display job"
-DISPLAY_FIRST_HOLD_DAYS = 1       # the streak's first hold: a game day (the ledger's real-minute floor beside it)
-DISPLAY_LONG_HOLD_DAYS = 84       # each one after: a season, doubling to the ledger's cap
 # (fix148 X6) the item's own hold (the rule's record, not the ledger)
 ITEM_BOOK = "artifact_items"
-ITEM_SIDE_WHY = ("in_container", "unreachable", "near_danger")   # the report's why_not codes on the item's side
-ITEM_STREAK_DISPLAYS = 2          # the no-effect streak held it on this many displays: the item held
 ITEM_SIDE_DAYS, ITEM_SIDE_MINUTES = 1, 60          # an item-side cause: a game day and an hour, at least
 ITEM_STREAK_DAYS, ITEM_STREAK_MINUTES = 7, 360     # the streak on two displays: a week and 6 hours, at least
 ITEM_MAX_DAYS, ITEM_MAX_MINUTES = 84, 48 * 60      # the doubling's caps
@@ -128,23 +86,6 @@ def _holds(d: dict, cfg: dict) -> int:
 def _claimed_words(r: dict) -> str:
     who = [game_text(w, 30) for w in _l(r.get("claimed_by")) if isinstance(w, str)]
     return ", ".join(who[:2])
-
-
-def _display_action(item_id, building_id) -> dict:
-    return {"type": "display_artifact", "item_id": item_id, "building_id": building_id}
-
-
-def display_held(memory, s: dict, item_id, building_id, cfg=None):
-    """(item5) (days left, record) while the attempt ledger holds this item onto
-    this display, else None (no memory, the ledger unreadable: not held)."""
-    if memory is None:
-        return None
-    try:
-        from planner_attempts import ledger_wait
-        p = Proposal("artifact_display", _display_action(item_id, building_id), "", 7)
-        return ledger_wait(memory, p, s, abs_tick(s), cfg)
-    except Exception:  # noqa: BLE001
-        return None
 
 
 def _item_book(memory) -> dict:
@@ -208,132 +149,8 @@ def hold_item(memory, s: dict, item_id, kind: str, why: str = "", book=None, kee
     return rec
 
 
-def _side_why(r: dict) -> str:
-    return next((c for c in _l(r.get("why_not")) if c in ITEM_SIDE_WHY), "")
-
-
-def _note_streak_display(memory, s, iid, bid, n_displays=None) -> bool:
-    """(fix148 X6) The displays the no-effect streak held this item on (the
-    rule's record); True once ITEM_STREAK_DISPLAYS different ones, (item16)
-    or every display the fort has where it has fewer (A: one display)."""
-    book = _item_book(memory)
-    k = str(iid)
-    rec = book.get(k) if isinstance(book.get(k), dict) else {}
-    ds = [d for d in _l(rec.get("d")) if isinstance(d, int)]
-    if bid not in ds:
-        ds = (ds + [bid])[-4:]
-    rec = dict(rec, d=ds)
-    rec.setdefault("at", abs_tick(s))
-    book[k] = rec
-    return len(ds) >= streak_displays(n_displays)
-
-
-def streak_displays(n_displays=None) -> int:
-    """(item16) The displays the streak must hold the item on before the item
-    itself is held: ITEM_STREAK_DISPLAYS, or all of them where fewer (at least 1)."""
-    n = _id(n_displays)
-    return ITEM_STREAK_DISPLAYS if n is None else max(1, min(ITEM_STREAK_DISPLAYS, n))
-
-
-# (item16) Fort A 0.105.150: item 24192 given 18 put-on-display jobs on building 532 in ten
-# minutes, item 39219 19, each answered ok with the bridge's `tries` going up; the report never
-# showed the try settled (a job waiting), so no no-effect was booked. The answers count here.
-RESULT_TRIES = 3
-RESULT_BOOK = "artifact_results"     # {item: {b: the display, n: ok answers on it in a row}}
-
-
-def note_display_result(a: dict, r: dict, s: dict, memory, now=None):
-    """(item16) A display_artifact answer: ok with the bridge's tries at
-    RESULT_TRIES or more, the same (item, display) this many answers in a row
-    here: the item held ("streak"). Returns the hold's record when one began."""
-    a, r = _d(a), _d(r)
-    if a.get("type") != "display_artifact" or a.get("dry_run") or memory is None or r.get("ok") is not True:
-        return None
-    iid = _id(r.get("item_id")) if _id(r.get("item_id")) is not None else _id(a.get("item_id"))
-    bid = _id(r.get("building_id")) if _id(r.get("building_id")) is not None else _id(a.get("building_id"))
-    if iid is None or bid is None:
-        return None
-    from planner_backoff import repeat_book
-    book = repeat_book(memory, RESULT_BOOK)
-    k = str(iid)
-    rec = _d(book.get(k))
-    n = int(rec.get("n") or 0) + 1 if rec.get("b") == bid else 1
-    book[k] = {"b": bid, "n": n}
-    while len(book) > ITEM_KEEP:
-        del book[next(iter(book))]
-    tries = _id(r.get("tries"))
-    if n < RESULT_TRIES or tries is None or tries < RESULT_TRIES:      # an older bridge: no tries, the ledger alone
-        return None
-    got = hold_item(memory, s, iid, "streak", f"{n} put-on-display jobs on building {bid}, none shown"[:60])
-    if got is not None:
-        book.pop(k, None)
-    return got
-
-
-def _pending(r: dict) -> bool:
-    return _d(r.get("display")).get("pending") is True or "job_pending" in _l(r.get("why_not"))
-
-
-def note_display_tries(s: dict, memory, cfg=None) -> list:
-    """(item5) Bookkeeping from a fresh report: each artifact of the AI's still
-    loose, no job waiting, whose last display attempt the ledger saw answered ok
-    before this report was read: "done, nothing changed". Returns the notes (the
-    streak's hold, said once with the bridge's reasons)."""
-    a = _d(_d(s).get("artifacts"))
-    if not a or memory is None:
-        return []
-    now = abs_tick(s)
-    if not isinstance(now, int):
-        return []
-    from planner_attempts import LEDGER_STREAK, attempt_key, ledger_book, record_no_effect
-    read_at = _id(a.get("read_at"))
-    book = ledger_book(memory)
-    bids = [_id(d.get("id")) for d in _l(a.get("displays")) if isinstance(d, dict) and _id(d.get("id")) is not None]
-    out = []
-    for r in _l(a.get("artifacts")):
-        if not isinstance(r, dict) or not r.get("mine") or r.get("state") != "loose" or _pending(r):
-            continue
-        iid = _id(r.get("item_id"))
-        if iid is None:
-            continue
-        info_b = _id(_d(r.get("display")).get("building_id"))
-        for bid in ([info_b] if info_b is not None else []) + [b for b in bids if b != info_b]:
-            action = _display_action(iid, bid)
-            key = attempt_key(action)
-            rec = _d(book.get(key))
-            at = rec.get("at")
-            if rec.get("o") != "ok" or not isinstance(at, int) or at > now:
-                continue
-            if read_at is not None and read_at < at:
-                continue                     # this section was read before the attempt (a cached one)
-            s_next = int(rec.get("ns") or 0) + 1
-            base = DISPLAY_FIRST_HOLD_DAYS if s_next <= LEDGER_STREAK else DISPLAY_LONG_HOLD_DAYS / 2
-            p = Proposal("artifact_display", action, "", 7)
-            got = record_no_effect(memory, key, now, s, {"ledger_backstop_days": base}, DISPLAY_NO_EFFECT_WHY, p)
-            if (isinstance(got, dict) and isinstance(got.get("u"), int) and got["u"] > now
-                    and _note_streak_display(memory, s, iid, bid, len(bids))
-                    and hold_item(memory, s, iid, "streak", DISPLAY_NO_EFFECT_WHY)):
-                name = game_text(r.get("name") or "an artifact", 40)
-                need = streak_displays(len(bids))
-                out.append(f"artifact_display: {name} stayed off display on "
-                           f"{f'{need}+ displays' if need > 1 else 'the only display'}: the "
-                           "artifact itself is held (a week of game time and 6 real hours at least), whatever display")
-                got["say"] = False
-                break
-            if isinstance(got, dict) and got.get("say"):
-                got["say"] = False           # said here, with the bridge's reasons, instead of the ledger's line
-                name = game_text(r.get("name") or "an artifact", 40)
-                why = game_text(r.get("why"), 160) if isinstance(r.get("why"), str) and r.get("why") else ""
-                out.append(f"artifact_display: {name} was given a put-on-display job {got.get('x') or s_next} "
-                           f"times and is still not on display ({why or 'the job was gone by the next report: look in the game'}); "
-                           f"held: asked again in a game day, then a season, unless it goes on display")
-    return out
-
-
 def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dict, memory=None) -> None:
-    """(item 12) An artifact of the AI's put on display in the AI's safest
-    room: on furniture with room, else furniture built there, else pedestals
-    ordered. Notes for artifacts claimed by other civs and for no safe room."""
+    """(item 12) The secrets, and a note for an artifact another civ claims."""
     a = _d(s.get("artifacts"))
     if not a:
         return
@@ -355,80 +172,7 @@ def _artifact_rule(s: dict, cfg: dict, proposals: list, notes: list, rules_: dic
                      + ("; it goes on display behind doors when it can" if r.get("mine") else
                         " (the player's: left where it is)"))
         break
-    if not rules_.get("display_artifacts", True):
-        return
-    if cfg.get("artifacts_on"):
-        return                                          # (0.106) f_artifacts shows them
-    loose = [r for r in arts if r.get("mine") and r.get("state") == "loose" and _id(r.get("item_id")) is not None]
-    waiting = [r for r in loose if _pending(r)]       # (item5) its job waits: not asked again
-    loose = [r for r in loose if not _pending(r)]
-    if not loose and waiting:
-        return
-    if not loose:
-        return
-    # (fix148 X6) the item's own side: a cause no display helps (held a while,
-    # in the rule's record), and an item held by its streak on two displays
-    free_ = []
-    for r in loose:
-        side = _side_why(r)
-        if side:
-            hold_item(memory, s, r["item_id"], "side", side)
-            continue
-        if item_held(memory, s, r["item_id"]) is not None:
-            continue
-        free_.append(r)
-    if not free_:
-        return
-    loose = free_
-    loose.sort(key=lambda r: (not r.get("claimed_by"), _id(r.get("id")) or 0))     # the claimed ones first
-    rooms = artifact_rooms(a, cfg)
-    if not rooms:
-        notes.append(f"{len(loose)} of the fort's artifacts wait in store: none of the AI's temples, libraries, "
-                     "taverns or halls is shut in by doors to show them in")
-        return
-    ok_zones = {r["zone_id"]: r for r in rooms}
-    mine = [d for d in _l(a.get("displays")) if isinstance(d, dict) and d.get("ai") and _id(d.get("id")) is not None
-            and d.get("zone_id") in ok_zones]
-    room_left = [d for d in mine if d.get("built") and int(d.get("items") or 0) < _holds(d, cfg)]
-    art = loose[0]
-    if room_left:
-        if not _d(a.get("api")).get("display_job", True):
-            notes.append("this DF has no put-on-display job: the artifacts stay in store")
-            return
-        room_left.sort(key=lambda d: (rooms.index(ok_zones[d["zone_id"]]), int(d.get("items") or 0), d["id"]))
-        # (item5) the first pair (artifact, display) the attempt ledger doesn't hold
-        pair = next(((r, d) for r in loose for d in room_left
-                     if display_held(memory, s, r["item_id"], d["id"], cfg) is None), None)
-        if pair is None:
-            return                                      # every one held: said once when the hold began
-        art, d = pair
-        name = game_text(art.get("name") or "an artifact", 40)
-        room = ok_zones[d["zone_id"]]
-        why = (f"{name} goes on display in the {display_room(room)} (behind doors"
-               + ("" if room.get("visitors") else ", no visitors") + ")")
-        if art.get("claimed_by"):
-            why += f"; {_claimed_words(art)} claim it"
-        proposals.append(Proposal("artifact_display", {"type": "display_artifact", "item_id": art["item_id"],
-                                                       "building_id": d["id"]}, why, 7))
-        return
-    if any(not d.get("built") for d in mine):
-        return                                          # one is being built: wait for it
-    free = _d(a.get("free"))
-    kind = "case" if int(free.get("case") or 0) > 0 else ("pedestal" if int(free.get("pedestal") or 0) > 0 else None)
-    room = rooms[0]
-    if kind:
-        proposals.append(Proposal("artifact_furniture", {"type": "place_display", "zone_id": room["zone_id"],
-                                                         "kind": kind},
-                                  f"{len(loose)} of the fort's artifacts wait in store: a "
-                                  f"{'display case' if kind == 'case' else 'pedestal'} in the "
-                                  f"{display_room(room)} to show them", 7))
-        return
-    if queued(s, {"stone_pedestal"}) or stone_short(s, cfg["artifact_pedestal_stone_min"]):
-        return
-    proposals.append(Proposal("artifact_pedestals", {"type": "work_order", "recipe": "stone_pedestal",
-                                                     "amount": max(1, min(cfg["artifact_pedestals_max"], len(loose)))},
-                              f"{len(loose)} of the fort's artifacts wait in store and no pedestal is free: "
-                              "make stone pedestals to show them on", 8, True))
+    # (0.111) showing them is brain/features/f_artifacts.py's alone
 
 
 def artifacts_line(s: dict) -> str:

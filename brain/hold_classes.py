@@ -56,7 +56,7 @@ _EXPANSION_RULES = {
     "gatehouse", "fortify", "gate_cut",
     # value, polish, show
     "polish", "grandeur", "location_value", "noble_value", "encrust", "gems", "gem_cutting", "glass",
-    "instruments", "artifact_display", "artifact_furniture", "artifact_pedestals", "library_chest",
+    "instruments", "artifact_furniture", "artifact_pedestals", "library_chest",
     # industry that can wait
     "export", "paper", "paper_press", "paper_shop", "alloy", "leather_gear", "industry", "bottleneck", "kiln", "idle",
     "war_animals", "quarry", "ore", "prospect", "explore", "reserve_storage", "cavern_logging", "cavern_farm",

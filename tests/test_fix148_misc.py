@@ -82,58 +82,6 @@ def acycle(s, m, job=1):
     return allowed, notes
 
 
-@test("X6: an item-side cause in the report (out of reach, in a container, near a danger): not asked, the item "
-      "held in the rule's own record, a game day and an hour of real time")
-def _():
-    for code in ("unreachable", "in_container", "near_danger"):
-        m = Memory()
-        allowed, _ = acycle(afort(0, [art(100, why_not=[code])]), m)
-        assert not allowed, (code, allowed)
-        rec = PA._item_book(m)["100"]
-        assert rec["k"] == "side" and rec["why"] == code, rec
-        # the cause gone from the report: still held (its real hour not past), though the game day is
-        allowed, _ = acycle(afort(2, [art(100)], wall=WALL0 + 600), m)
-        assert not allowed, (code, allowed)
-        allowed, _ = acycle(afort(3, [art(100)], wall=WALL0 + 3700), m)
-        assert [p.action["item_id"] for p in allowed] == [100], (code, allowed)
-    # a display-side cause holds nothing on the item
-    m = Memory()
-    allowed, _ = acycle(afort(0, [art(100, why_not=["display_unreachable"])]), m)
-    assert allowed and "100" not in PA._item_book(m), allowed
-
-
-@test("X6: the other artifacts go on while one is held on its own side")
-def _():
-    m = Memory()
-    allowed, _ = acycle(afort(0, [art(100, why_not=["unreachable"]), art(101)]), m)
-    assert [p.action["item_id"] for p in allowed] == [101], allowed
-
-
-@test("X6: the no-effect streak held on two displays holds the item itself: not asked again on a third display "
-      "even with the ledger's records gone (pruned: 24 kept); said once")
-def _():
-    m = Memory()
-    asked, said = [], []
-    for i in range(30):
-        allowed, notes = acycle(afort(i * 1.05), m, 1000 + i)
-        asked += [(i, p.action["building_id"]) for p in allowed]
-        said += [n for n in notes if "the artifact itself is held" in n]
-    bids = [b for _, b in asked]
-    assert bids[:3] == [493] * 3 and set(bids) == {493, 494}, asked     # never the third display
-    assert len(asked) <= 7 and asked[-1][0] <= 6, asked                 # without: about every other cycle, for ever
-    assert len(said) == 1 and "Art100" in said[0], said
-    rec = PA._item_book(m)["100"]
-    assert rec["k"] == "streak" and rec["n"] == 1, rec
-    # the ledger's records evicted (M artifacts x N displays): the item stays held
-    A.ledger_book(m).clear()
-    for i in range(30, 36):
-        allowed, _ = acycle(afort(i * 1.05), m, 2000 + i)
-        assert not allowed, allowed
-    # a week of game time and 6 real hours past: asked again
-    allowed, _ = acycle(afort(60, wall=WALL0 + 7 * 3600), m, 3000)
-    assert [p.action["item_id"] for p in allowed] == [100], allowed
-
-
 @test("X6: the item hold's longer side wins (game days or real minutes); the record stays small")
 def _():
     m = Memory()

@@ -199,7 +199,7 @@ def _():
         n += len(loose)
         assert all("in_container" in r["why_not"] for r in loose), fort
         assert s["artifacts"]["counts"]["displayed"] == 0
-        for cfg, out in ((dict(CFG, artifacts_on=False), old), (CFG, new)):
+        for cfg, out in ((dict(CFG, artifacts_on=False), old), (CFG, new)):       # (0.111) off: they stay in store
             props, _notes = plan(copy.deepcopy(s), Memory(), cfg)
             out[fort] = [p.rule for p in props if p.rule in RULES]
     assert n == 27, n
@@ -211,11 +211,6 @@ def _():
 @test("the old way on the real Lua: 40 days, the job made again and again (A), nothing shown; the new way: each "
       "artifact assigned once, shown, one at a time")
 def _():
-    g = Game(pedestals=3, cfg=dict(CFG, artifacts_on=False))
-    for i in range(3):
-        g.art(i + 1, on_ground=True)                               # not even in a bin
-    g.run(12)
-    assert g.count("display_artifact") >= 3 and g.shown() == 0, (g.asked, g.shown())
     g = Game(pedestals=3)
     for i in range(3):
         g.art(i + 1)                                               # in bins
@@ -491,17 +486,6 @@ def _():
         if props:
             FA.record(props[0].action, {"ok": False, "rejected": True, "error": "reach"}, m, abs_tick(s))
     assert got == [8, 9, None], got
-
-
-@test("switched off after failed trials: the old rule finds no hold of the new one's in its book")
-def _():
-    g = Game()
-    g.w.never = True
-    for i in range(4):
-        g.art(i + 1)
-    g.run(80)
-    assert g.m.ext["artifacts"]["holds"] and "rest" in g.m.ext["artifacts"]
-    assert PA._item_book(g.m) == {}
 
 
 # --- the camera ---------------------------------------------------------------------------

@@ -562,56 +562,6 @@ def run(s):
     return props, notes
 
 
-@test("brain: the AI's loose artifact goes onto the AI's display with room in the safest room (closed to visitors "
-      "first), the claimed one first; never the player's artifact")
-def _():
-    sec = section([art(1), art(2, claimed=["the Goblins"]), art(3, mine=False)],
-                  [room(10, visitors=True), room(11)],
-                  [disp(50, 10), disp(51, 11), disp(52, 11, items=1)])
-    props, _ = run(fort(sec))
-    assert len(props) == 1 and props[0].rule == "artifact_display", props
-    assert props[0].action == {"type": "display_artifact", "item_id": 102, "building_id": 51}, props[0].action
-    assert "Goblins" in props[0].reason
-    props, _ = run(fort(section([art(3, mine=False)], [room(11)], [disp(51, 11)])))
-    assert not props
-
-
-@test("brain: no display with room: a free case (else pedestal) built in the safest room; one being built is waited "
-      "for; none free: stone pedestals ordered (not twice, not while stone is short)")
-def _():
-    s = fort(section([art(1), art(2)], [room(10, "DiningHall"), room(11), room(12, outside=True)],
-                     [disp(50, 11, items=1)], free={"pedestal": 1, "case": 1}))
-    props, _ = run(s)
-    assert props[0].rule == "artifact_furniture" and props[0].action == {"type": "place_display", "zone_id": 11,
-                                                                          "kind": "case"}, props[0].action
-    s = fort(section([art(1)], [room(11)], [disp(50, 11, built=False)], free={"pedestal": 2, "case": 0}))
-    assert run(s)[0] == []
-    s = fort(section([art(1), art(2)], [room(11)]))
-    props, _ = run(s)
-    assert props[0].rule == "artifact_pedestals" and props[0].is_order
-    assert props[0].action == {"type": "work_order", "recipe": "stone_pedestal", "amount": 2}
-    s2 = copy.deepcopy(s)
-    s2["orders"] = [{"recipe": "stone_pedestal", "amount_left": 2}]
-    assert run(s2)[0] == []
-    s3 = copy.deepcopy(s)
-    s3["stone_use"] = {"usable": 2}
-    assert run(s3)[0] == []
-
-
-@test("brain: only rooms shut in by doors (artifact_display_need_doors), open-to-visitors ones only while "
-      "artifact_display_open_rooms; none: a note and nothing done")
-def _():
-    s = fort(section([art(1)], [room(10, secure=False)], [disp(50, 10)]))
-    props, notes = run(s)
-    assert not props and any("shut in by doors" in n for n in notes), notes
-    s = fort(section([art(1)], [room(10, visitors=True)], [disp(50, 10)]))
-    assert run(s)[0][0].rule == "artifact_display"
-    cfg = dict(CFG, artifact_display_open_rooms=False)
-    props, notes = [], []
-    PA._artifact_rule(s, cfg, props, notes, player_rules(s))
-    assert not props
-
-
 @test("brain: the Rules switch display_artifacts off: nothing proposed (claims still said); the player's furniture "
       "never used; no put-on-display job in this DF: said, nothing proposed")
 def _():
@@ -620,10 +570,6 @@ def _():
     assert player_rules(s)["display_artifacts"] is False
     props, notes = run(s)
     assert not props and any("Elves" in n and "Gleam" in n for n in notes), notes
-    props, _ = run(fort(section([art(1)], [room(11)], [disp(51, 11, ai=False)], free={"pedestal": 0, "case": 0})))
-    assert [p.rule for p in props] == ["artifact_pedestals"]
-    props, notes = run(fort(section([art(1)], [room(11)], [disp(51, 11)], api=False)))
-    assert not props and any("no put-on-display job" in n for n in notes)
 
 
 @test("brain: a claimed artifact on display behind doors isn't said again; the player's claimed one is said as left")
@@ -638,9 +584,6 @@ def _():
 @test("brain: plan() carries the rule; config keys, cooldowns, labels, agenda, the Rules switch in the settings; the "
       "digest line; nothing without the section")
 def _():
-    s = fort(section([art(1)], [room(11)], [disp(51, 11)]))
-    props, _ = plan(s, Memory(), CFG)
-    assert any(p.rule == "artifact_display" for p in props), [p.rule for p in props]
     for r in ("artifact_display", "artifact_furniture", "artifact_pedestals"):
         assert f"{r}_cooldown_ticks" in CFG
     for k in ("artifact_pedestal_holds", "artifact_case_holds", "artifact_display_need_doors",

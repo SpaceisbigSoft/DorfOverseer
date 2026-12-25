@@ -100,7 +100,7 @@ def watch_rule(s: dict, ctx, proposals: list, notes: list) -> None:
 
 
 # (0.111) taken out: each could never act with this bridge, or another rule does the same (docs/clear-out-plan.md, part B)
-GONE = frozenset(("smelting", "webs", "kit"))
+GONE = frozenset(("smelting", "webs", "kit", "artifact_display"))
 WAITS = {
     "alloy": ("map", "no tin, zinc or bismuth bars ever; needs n>0 of a metal pair (stops at that test in every state read)", "r41_alloys"),
     "ambush_arm": ("off", "ambush_on False until the bench's beast_ambush passes", "109_ambush"),
@@ -109,7 +109,6 @@ WAITS = {
     "animal_trainer": ("character", "only at a high Husbandry band with wild animals to tame, or war animals wanted; War-hold has neither", "husbandry"),
     "archer_post": ("occasion", "besiegers or a great beast outside AND a free crossbow squad with bolts; no siege came (goblins \"too_far\")", "siege"),
     "arms_near": ("occasion", "a weapon held by a soldier cut off outside for a day", "109_gear_away"),
-    "artifact_display": ("shadowed", "returns at once while artifacts_on: feature rule artifact_show does it (34 done); old code left in", "artifacts"),
     "artifact_takeout": ("occasion", "an artifact boxed in a bag or chest with a display job", "106_artifacts"),
     "bait_parts": ("off", "bait_on False until beast_bait passes", "109_beast_bait"),
     "bait_room": ("off", "bait_on False", "109_beast_bait"),
