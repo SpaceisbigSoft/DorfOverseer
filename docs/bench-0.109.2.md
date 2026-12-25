@@ -109,4 +109,4 @@ Not played here: `goblins`, `were_inside`, `two`, `beast_gate`, `birds`, `leash`
 | `first_books` | void | Nothing written in 56 days with paper, scholars and a scribe there; the ravens make it void. Still unproven |
 | `first_display` | pass | A fourth artifact on show on day 12.7 |
 | `ruler_scripted` | **fail** | "no promise was kept": 30 of 30 building starts refused, "a danger is about", for five ravens at the map's edge that the brain rightly took for calm. Nothing was dug. The fort was well: 0 dead, 0 errors, 11.9 drinks and 49 meals a head. Mended in 0.109.3 |
-| `ruler_hang` | see the result file | It was still running when this was written |
+| `ruler_hang` | pass | 3 calls hung, 2 given up; 13.7 s from cycle to cycle with a call out, 14.8 without, the longest 24.7 and 22.6 |

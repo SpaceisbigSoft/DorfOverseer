@@ -236,7 +236,7 @@ def _tick(r) -> int | None:
     return d["year"] * YEAR + d["tick"] if isinstance(d, dict) and type(d.get("year")) is int and type(d.get("tick")) is int else None
 
 
-def _date(r) -> str:
+def _when_words(r) -> str:
     d = r.get("date") or {}
     return f"{d.get('day')} {d.get('month')} {d.get('year')}"
 
@@ -346,7 +346,7 @@ def _lease_lines(x: dict, card: dict, steps: dict) -> list[str]:
     import ruler_card as C
     a, b = (x["open"] or {}).get("lease") or {}, (x["close"] or {}).get("row")
     name = C.full_name(b if b and not a else a)
-    when = (f"from {_date(x['open'])}" if x["open"] else "begun earlier") + (f" to {_date(x['close'])}" if x["close"] else "")
+    when = (f"from {_when_words(x['open'])}" if x["open"] else "begun earlier") + (f" to {_when_words(x['close'])}" if x["close"] else "")
     row, now = (b or a).get("row"), card.get("now") if isinstance(card.get("now"), dict) else {}
     if x.get("undone"):
         return [f"- {name}, {when}: UNDONE, an older save was loaded."]
@@ -381,7 +381,7 @@ def _decrees(log: list[dict], rows: list[dict], book: dict) -> list[str]:
         for words, (ident, _what) in zip(r.get("orders") or [], r.get("decrees") or []):
             tail = str(ident).partition(":")[2]
             took = any(tail in {str(v) for v in r2["action"].values()} and (_tick(r2) or 0) >= (_tick(r) or 0) for r2 in acts)
-            out.append(f"- {words} ({_date(r)}): " + ("carried out" if took or done.get(str(ident)) else "not seen carried out"))
+            out.append(f"- {words} ({_when_words(r)}): " + ("carried out" if took or done.get(str(ident)) else "not seen carried out"))
     return out
 
 
