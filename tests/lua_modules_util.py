@@ -64,10 +64,15 @@ def split_parts(name: str) -> list[str]:
     return [f"{stem}-{p}" for p in re.findall(r"'([\w-]+)'", listed.group(1))] if listed else []
 
 
+# a feature's part, not named ai-feat-... (it is no feature)
+FEAT_PARTS = {"ai-feat-scenario.lua": ["ai-scenario-people"], "ai-feat-weres.lua": ["ai-weres-vaults"],
+              "ai-feat-gates.lua": ["ai-gatewatch-split"]}
+
+
 def hub_src(name: str) -> str:
     """(0.112) lua/<name> read; a hub's parts' texts handed to it in a PART_SOURCES before its first line (its
     line numbers stay), so that a test may load the text as it did when the module was one file."""
-    parts = split_parts(name) + (["ai-scenario-people"] if name == "ai-feat-scenario.lua" else [])
+    parts = split_parts(name) + FEAT_PARTS.get(name, [])
     src = (LUA_DIR / name).read_text(encoding="utf-8")
     return src if not parts else "local PART_SOURCES = {" + ", ".join(
         f"[{_lua_string(p)}] = {_lua_string((LUA_DIR / (p + '.lua')).read_text(encoding='utf-8'))}" for p in parts) + "}; " + src
@@ -77,11 +82,21 @@ def hub_src(name: str) -> str:
 WHOLE = ("ai-overseer-settings", "ai-feat-weres", "ai-camera", "ai-labor", "ai-feat-gates", "ai-cavern-junctions")
 
 
+# (0.113) a part of a bigger module, itself cut in two: the second half's text after the first's
+FOLLOWED = {"ai-bridge-actions-civic": "ai-bridge-actions-stores", "ai-builder-sites": "ai-builder-sites-stairwell",
+            "ai-builder-floors": "ai-builder-floors-keep", "ai-waterworks-steps": "ai-waterworks-report"}
+
+
 def whole_src(name: str) -> str:
     """(0.113) lua/<name> as when it was one file: each part's text stands where the hub loads it, in a function of
-    its own. It both loads from text (no PART_SOURCES needed) and can be searched or cut."""
+    its own. It both loads from text (no PART_SOURCES needed) and can be searched or cut. A file not in WHOLE:
+    its text alone (and its second half's, FOLLOWED)."""
     import re
     src = (LUA_DIR / name).read_text(encoding="utf-8")
+    if name[:-4] in FOLLOWED:
+        return src + "\n" + (LUA_DIR / (FOLLOWED[name[:-4]] + ".lua")).read_text(encoding="utf-8")
+    if name[:-4] not in WHOLE:
+        return src
 
     def text(part: str) -> str:
         return ";(function()\n" + (LUA_DIR / (part + ".lua")).read_text(encoding="utf-8") + "end)()\n"

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tests"))
 sys.path.insert(0, str(ROOT / "brain"))
 from harness import test, finish  # noqa: E402
-from lua_modules_util import module_src  # noqa: E402
+from lua_modules_util import module_src, whole_src  # noqa: E402
 
 try:
     from lupa.lua53 import LuaRuntime
@@ -114,7 +114,7 @@ def rig(feature=True, closed=True):
     """E, G (the game), F (ai-feat-gates; None: the old code). Citizen 1 stands
     on the hatch as Uzol did, the watcher armed and holding the entrance."""
     E, G = _ns["rig"](closed=closed)
-    F = LUA.execute(TIME, E, (ROOT / "lua" / "ai-feat-gates.lua").read_text(encoding="utf-8"))
+    F = LUA.execute(TIME, E, whole_src("ai-feat-gates.lua"))
     G.citizens[1].pos = t({"x": 108, "y": 149, "z": 171})
     G.citizens[2], G.citizens[3] = G.citizens[3], None           # (Home, id 3)
     E.GATES.closed[1] = closed or None
@@ -479,7 +479,7 @@ def _():
 @test("the player's own: a split piece not on the AI's lever is only looked at; switched off, the split watch ends")
 def _():
     E, G = _ns["rig"](player=True)
-    F = LUA.execute(TIME, E, (ROOT / "lua" / "ai-feat-gates.lua").read_text(encoding="utf-8"))
+    F = LUA.execute(TIME, E, whole_src("ai-feat-gates.lua"))
     G.fault = "never"
     E.summary()
     G.advance(400)

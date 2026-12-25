@@ -27,7 +27,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish  # noqa: E402
-from lua_modules_util import split_src  # noqa: E402
+from lua_modules_util import split_src, whole_src  # noqa: E402
 
 from planner import Memory, PLANNER_CONFIG, record  # noqa: E402
 from planner_core import (Proposal, TICKS_PER_DAY, _refused_wait, no_effect_wait, note_no_effect,  # noqa: E402
@@ -171,7 +171,7 @@ def _():
 
 @test("bridge: trim_gathering leaves the fruit zones' jobs (DF makes them again) and says so when only they are over")
 def _():
-    src = (LUA / "ai-labor.lua").read_text(encoding="utf-8")
+    src = whole_src("ai-labor.lua")
     i = src.index("function trim_gathering(keep, dry_run)")
     body = src[i:src.index("\nend\n", i)]
     assert "zone_job(j, zones)" in body and "math.max(0, keep - zoned)" in body

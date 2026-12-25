@@ -23,6 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 from harness import test, finish  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 sys.path.insert(0, str(ROOT / "brain"))
 
 import planner  # noqa: E402
@@ -31,7 +32,7 @@ from planner_core import Proposal  # noqa: E402
 from planner_labor import _labor_rules, _labor_waiting_rule, dedupe_labor, labor_of  # noqa: E402
 
 BASE = json.loads((ROOT / "tests" / "fixtures" / "test_fort.json").read_text(encoding="utf-8"))
-LUA = (ROOT / "lua" / "ai-labor.lua").read_text(encoding="utf-8")
+LUA = whole_src("ai-labor.lua")
 
 
 def fort() -> dict:

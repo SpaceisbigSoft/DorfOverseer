@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "brain"))
 sys.path.insert(0, str(ROOT / "tests"))
 from harness import test, finish, need_lua  # noqa: E402
+from lua_modules_util import whole_src  # noqa: E402
 
 import planner_moon as PM  # noqa: E402
 from planner import Memory, PLANNER_CONFIG, plan  # noqa: E402
@@ -203,7 +204,7 @@ def own_labors_src():
 class World:
     def __init__(self):
         self.lua = LuaRuntime(unpack_returned_tuples=True)
-        self.E = self.lua.execute(WORLD, (LUA_DIR / "ai-feat-weres.lua").read_text(encoding="utf-8"),
+        self.E = self.lua.execute(WORLD, whole_src("ai-feat-weres.lua"),
                                   (LUA_DIR / "ai-werecells.lua").read_text(encoding="utf-8"), own_labors_src())
         self.G, self.F = self.E.G, self.E.F
         self.x("G.unit(1, 'Urist', 20)")

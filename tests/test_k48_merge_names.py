@@ -41,7 +41,7 @@ LUA_DIR = ROOT / "lua"
 
 
 def lua_text(name: str) -> str:
-    return split_src(name) if name[:-4] not in WHOLE else whole_src(name)   # (r8) a hub and its parts (ai-threats): their texts together
+    return whole_src(name) if name[:-4] in WHOLE else split_src(name)   # (r8) a hub and its parts (ai-threats): their texts together
 
 
 def code_lines(text: str) -> str:
