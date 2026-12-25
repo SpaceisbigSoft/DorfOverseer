@@ -23,7 +23,7 @@ from planner_core import TICKS_PER_DAY, Proposal, abs_tick, can_post, queued, yo
 from util import int_or_none as _int, is_int as _is_int
 
 __all__ = ["CONFIG", "section", "work", "line_at", "works_rule", "refuge_row", "refuge_holds", "refuge_pick", "with_lead",
-           "breach_rule", "breach_filter", "switch_rule", "off"]
+           "breach_rule", "breach_filter", "switch_rule", "off", "traps_rule", "stays_words"]
 
 CONFIG = {
     "defence_on": True,
@@ -48,6 +48,9 @@ CONFIG = {
     "defence_sneaks_on": True,          # 5.6  a lone thief or were is no siege; a few cage traps inside each main gate
     "defence_cages_a_gate": 3,
     "defence_cages_retry_days": 56,
+    "defence_traps_on": True,           # (0.112 5.6) sprung traps loaded and cleaned: seen, and first after a week
+    "defence_traps_days": 7,
+    "defence_traps_cooldown_ticks": 3 * TICKS_PER_DAY,
 }
 SWITCHES = ("audit", "refuge", "line", "archers", "breach", "sneaks")
 SEASON = 84 * TICKS_PER_DAY
@@ -322,6 +325,28 @@ def _elev(s: dict, z):
     return z + off if _is_int(z) else "?"
 
 
+def traps_rule(s: dict, ctx, proposals: list, notes: list) -> None:
+    """(0.112 5.6) A trap that fell, jammed or caught somebody strikes nobody until a mechanic was there. DF makes the
+    job; here one that nobody took in a week goes first, and one with no job after two weeks is said."""
+    from planner_siege_lane import lane_quiet
+    t, cfg = _d(section(s).get("traps")), ctx.cfg
+    waits = [w for w in _l(t.get("waits")) if isinstance(w, dict) and _is_int(w.get("days"))]
+    if not cfg.get("defence_traps_on") or not waits or not lane_quiet(s, ctx.memory, ctx.traits, cfg):
+        return
+    least = int(cfg["defence_traps_days"])
+    late = [w for w in waits if w["days"] >= least and w.get("job") is True and not w.get("taken")]
+    if late:
+        proposals.append(Proposal("defence_traps", {"type": "defence_traps", "days": least},
+                                  f"{len(late)} trap(s) wait {late[0]['days']} days for a mechanic and strike nobody: loaded or cleaned first", 6))
+    dead = [w for w in waits if w["days"] >= 2 * least and w.get("job") is not True]
+    if dead:
+        w = dead[0]
+        why = ("a part of it is forbidden" if w.get("forbidden") else
+               {"cage": "no empty cage is free for it", "stone": "no stone is free for it"}.get(w.get("kind"), "the game made no job for it"))
+        notes.append(f"{len(dead)} trap(s) strike nobody and nobody is asked to mend them (the oldest, a {w.get('kind')} trap at "
+                     f"x{w.get('x')} y{w.get('y')}, {w['days']} days): {why}")
+
+
 # --- the refuge in use --------------------------------------------------------------------------
 
 def refuge_row(s: dict) -> dict | None:
@@ -343,6 +368,16 @@ def refuge_holds(s: dict) -> tuple[bool, str]:
     if meals < n:
         return False, f"it holds {meals} meal(s) for {n}"
     return True, ""
+
+
+STAYS = {"patient": "in a sickbed", "mood": "in a strange mood", "held": "in a chain or cage", "cut_off": "cut off", "baby": "carried by their mothers"}
+
+
+def stays_words(w: dict | None) -> str:
+    """(0.112) Those the refuge does not wait for, as its row counts them: "" for none."""
+    st = _d(_d(w).get("stays"))
+    said = [f"{st[k]} {v}" for k, v in STAYS.items() if (_int(st.get(k)) or 0) > 0]
+    return "; not waited for: " + ", ".join(said) if said else ""
 
 
 def _way(plan: dict, wid):
@@ -438,7 +473,7 @@ def refuge_pick(s: dict, cfg: dict, plan: dict, proposals: list, notes: list) ->
                                                "why": f"the refuge: {w.get('drink')} drink, {w.get('meals')} meals, one drawbridge"},
                               f"{game_text(names, 80)}: the civilians go to the refuge at elevation {_elev(s, w.get('level'))} "
                               f"({w.get('drink')} drink and {w.get('meals')} meals for {_int(w.get('hiders')) or hiders(s)}; its bridge "
-                              "is raised if anything gets in, and comes down after)", 0))
+                              f"is raised if anything gets in, and comes down after{stays_words(w)})", 0))
     return True
 
 

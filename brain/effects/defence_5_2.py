@@ -33,6 +33,15 @@ def stocked(r):
     return round(ws[0]["drink"] / ws[0]["hiders"], 1)
 
 
+def lasts(r):
+    """(0.112) Days its drink and meals last those who hide: one drinks every 21 days (25,000 ticks) and eats every 42.
+    The longest alarm of six years in four forts stood 29 days."""
+    ws = works(r, "refuge")
+    if not ws or not ws[0].get("hiders") or not all(isinstance(ws[0].get(k), int) for k in ("drink", "meals")):
+        return None
+    return round(min(ws[0]["drink"] * 21, ws[0]["meals"] * 42) / ws[0]["hiders"])
+
+
 def shut_for_nothing(r):
     """1 while its bridge is up with no danger on the map."""
     ws = works(r, "refuge")
@@ -50,6 +59,7 @@ EFFECTS = [
 MEASURES = [
     {"name": "refuges that stand", "read": standing("refuge"), "good": ">= 1"},
     {"name": "drink in the refuge a head", "read": stocked, "good": ">= 2"},
+    {"name": "days the refuge's stock lasts", "read": lasts, "good": ">= 42"},
     {"name": "the refuge shut with no danger on the map", "read": shut_for_nothing, "good": "<= 0", "over": "max"},
 ]
 DONE = "in ten dangers, everybody who hides is inside the refuge nine times, and its bridge is down within a day after each"

@@ -564,23 +564,55 @@ end
 function GAME.dangers()
     local out = {}
     for _, v in ipairs((G().visible_dangers())) do
-        if not v.sealed and (v.invader or v.great or v.smash) then
-            table.insert(out, {x = v.pos.x, y = v.pos.y, z = v.pos.z, inside = G().inside_fort(v.pos) == true})
+        if not v.sealed then
+            local inside, major = G().inside_fort(v.pos) == true, v.invader or v.great or v.smash
+            -- (0.112) a were, a berserk dwarf, the walking dead or an agitated beast INSIDE: `minor`, the refuge's alone
+            -- (in six years of four forts they, not armies, killed the civilians who died under an alarm)
+            if major or inside then
+                table.insert(out, {x = v.pos.x, y = v.pos.y, z = v.pos.z, inside = inside, minor = not major or nil})
+            end
         end
     end
     return out
 end
--- those who hide: the citizens in no squad, and children. {{x, y, z}}
-function GAME.hiders()
+local function majors(dangers)
     local out = {}
-    for _, u in ipairs(U().citizens(true)) do
-        if u.military.squad_id == -1 then table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    for _, v in ipairs(dangers) do if not v.minor then table.insert(out, v) end end
+    return out
+end
+-- (0.112) why this one will not come, whoever calls: nil when he can. home: the hall's walk area while its bridge is
+-- down (nil: not known). DF's alarm moves nobody out of a sickbed, a mood or a chain, and a baby is carried.
+PARCHED, STARVED = 40000, 65000      -- (DF: dehydrated at 50,000, starving at 75,000)
+function who_stays(u, home)
+    if try(dfhack.units.isBaby, u) == true then return 'baby' end
+    if try(function() return u.flags1.caged or u.flags1.chained end) == true then return 'held' end
+    local mood = try(function() return u.mood end)
+    if type(mood) == 'number' and mood >= 0 and mood <= 4 then return 'mood' end
+    local job = try(function() return u.job.current_job and df.job_type[u.job.current_job.job_type] or nil end)
+    if job == 'Rest' then return 'patient' end
+    if job ~= 'Sleep' and (try(function() return u.counters.unconscious end) or 0) > 0 then return 'patient' end
+    if home and home ~= 0 then
+        local g = GAME.group(u.pos)
+        if g and g ~= 0 and g ~= home then return 'cut_off' end
     end
+end
+-- those who hide: the citizens in no squad, and children; and the fort's guests who live here (`guest`: let in when
+-- they stand before the bridge, waited for by nobody). {{x, y, z, stays, guest, thirst, hunger}}
+function GAME.hiders(home)
+    local out, own = {}, {}
+    local function add(u, guest)
+        if u.military.squad_id ~= -1 then return end
+        table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z, guest = guest, stays = who_stays(u, home),
+                           thirst = try(function() return u.counters2.thirst_timer end),
+                           hunger = try(function() return u.counters2.hunger_timer end)})
+    end
+    for _, u in ipairs(U().citizens(true)) do own[u.id] = true; add(u) end
+    for _, u in ipairs(try(function() return U().citizens(false) end) or {}) do if not own[u.id] then add(u, true) end end
     return out
 end
 function GAME.everyone()
     local out = {}
-    for _, u in ipairs(U().citizens(true)) do
+    for _, u in ipairs(U().citizens(false)) do      -- (0.112: those who live here without being citizens too)
         table.insert(out, {x = u.pos.x, y = u.pos.y, z = u.pos.z, outside = G().inside_fort(u.pos) == false})
     end
     return out
@@ -640,12 +672,12 @@ end
 local function dist(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) + 3 * math.abs(a.z - b.z) end
 local function in_box(b, p) return p.z == b.z and p.x >= b.x1 and p.x <= b.x2 and p.y >= b.y1 and p.y <= b.y2 end
 
--- f: {up, in_use, dangers, hiders, bridge, safe (box)}: true raise, false lower, nil as it is; and why
+-- f: {up, in_use, dangers, hiders, bridge, safe (box), left(what): the units in its pile}: true raise, false lower, nil as it is; and why
 function refuge_wants(f)
     local near, inside
     for _, v in ipairs(f.dangers) do
         if in_box(f.safe, v) then return false, 'a danger is in the hall itself' end
-        if v.inside then
+        if v.inside and (f.in_use or not v.minor) then
             inside = true
             local d = dist(v, f.bridge)
             if not near or d < near then near = d end
@@ -654,9 +686,14 @@ function refuge_wants(f)
     if not inside then return false, 'no danger is inside the fort' end
     local out_, waiting, home, ahead = 0, false, 0, false
     for _, c in ipairs(f.hiders) do
-        if in_box(f.safe, c) then home = home + 1
-        else
-            out_ = out_ + 1
+        if in_box(f.safe, c) then
+            home = home + 1
+            -- (0.112) never starved in: with the pile bare a parched one gets out while he can still walk
+            if (c.thirst or 0) >= PARCHED and f.left and f.left('drink') == 0 then return false, 'nothing is left to drink in the hall' end
+            if (c.hunger or 0) >= STARVED and f.left and f.left('meals') == 0 then return false, 'nothing is left to eat in the hall' end
+        elseif not c.stays then
+            -- (0.112: one in a sickbed, a mood or a chain is not waited for; he kept it down till the danger was 12 tiles off)
+            if not c.guest then out_ = out_ + 1 end
             -- (0.111 review: on the bridge's own level; and one the danger has overtaken is not waited for)
             local d = c.z == f.bridge.z and dist(c, f.bridge)
             if d and d <= 6 then waiting = true; ahead = ahead or d + 1 < near end
@@ -770,6 +807,17 @@ local function before_line(w, folk, up, gate)
     return n, set
 end
 
+-- (0.112) the hall's walk area; the units in one of its piles (nil: no pile read)
+local function hall_group(L) return try(GAME.group, {x = L.hall.x1 + 1, y = L.hall.y1 + 1, z = L.hall.z}) end
+local function in_store(L, n)
+    for _, p in ipairs(L.pieces) do
+        if p.n == n then
+            local r = GAME.look(p)
+            return r and r.b and r.built and GAME.stock(r.b, n == 'drink' and 'DRINK' or 'FOOD') or nil
+        end
+    end
+end
+
 LAST = nil                     -- what the watcher did last, for the report
 MEM = {}                       -- [work's id] = {stuck, moved}: the watcher's own (each report reads the works from the save anew)
 -- true: look again soon; and whether anything is left to watch
@@ -816,15 +864,17 @@ function look()
                     if not dangers then
                         -- (decided above)
                     else
-                    if w.kind == 'line' and not asked then asked, kept_out = true, way_out(d, dangers) end
+                    local major = majors(dangers)
+                    if w.kind == 'line' and not asked then asked, kept_out = true, way_out(d, major) end
                     if w.kind == 'refuge' then
-                        want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(), bridge = at, safe = L.safe})
+                        want, why = refuge_wants({up = up, in_use = GAME.in_use(), dangers = dangers, hiders = GAME.hiders(not up and hall_group(L) or nil),
+                                                  bridge = at, safe = L.safe, left = function(n) return in_store(L, n) end})
                     else
                         folk = folk or GAME.everyone()
                         local gate = GAME.gate(w)
                         local pocket, set = before_line(w, folk, up, gate)
                         local rows, out_ = {}, 0
-                        for _, v in ipairs(dangers) do table.insert(rows, {x = v.x, y = v.y, z = v.z, inside = v.inside, front = set[spot_of(v)]}) end
+                        for _, v in ipairs(major) do table.insert(rows, {x = v.x, y = v.y, z = v.z, inside = v.inside, front = set[spot_of(v)]}) end
                         for _, c in ipairs(folk) do if c.outside then out_ = out_ + 1 end end
                         local t = GAME.tick()
                         want, why = line_wants({up = up, gate = gate, dangers = rows, pocket = pocket, outside = out_, at = w.at, bridge = at,
@@ -952,9 +1002,15 @@ function report()
                     if p.n == 'drink' then r.drink = GAME.stock(b.b, 'DRINK') elseif p.n == 'meals' then r.meals = GAME.stock(b.b, 'FOOD') end
                 end
             end
-            local home, all = 0, GAME.hiders()
-            for _, c in ipairs(all) do if in_box(L.safe, c) then home = home + 1 end end
-            r.inside, r.hiders, r.in_use = home, #all, GAME.in_use()
+            -- (0.112) hiders: those who can come; stays: the others, by why
+            local home, can, stays, any = 0, 0, {}, false
+            for _, c in ipairs(GAME.hiders(r.up == false and hall_group(L) or nil)) do
+                if c.guest then                                       -- (no bed of the refuge's is counted for them)
+                elseif in_box(L.safe, c) then home, can = home + 1, can + 1
+                elseif c.stays then stays[c.stays] = (stays[c.stays] or 0) + 1; any = true
+                else can = can + 1 end
+            end
+            r.inside, r.hiders, r.stays, r.in_use = home, can, any and stays or nil, GAME.in_use()
         end
         table.insert(out.works, r)
     end
@@ -975,9 +1031,9 @@ end
 function bench()
     local d = load()
     local folk, out = {}, {state = 'building', up = {}, cut = {}, moves = d.moves or 0, taken_down = 0, kept = KEPT_WAY, error = LOOK_ERROR}
-    for _, u in ipairs(U().citizens(true)) do table.insert(folk, {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
+    for _, u in ipairs(U().citizens(false)) do table.insert(folk, {id = u.id, x = u.pos.x, y = u.pos.y, z = u.pos.z}) end
     local okd, dangers = pcall(GAME.dangers)
-    out.dangers = okd and #dangers or nil
+    out.dangers = okd and #majors(dangers) or nil
     local have, home = {}, GAME.home()
     for id, w in pairs(d.works) do
         if (w.kind == 'refuge' or w.kind == 'line') and w.site then

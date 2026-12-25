@@ -160,6 +160,7 @@ PART = {
     "approve_on_place_days": 112,         # the AI approved its own orders this recently: its new ones are approved as placed
     # (0.105.46, I2) the thirst watch (brain/planner_thirst.py, lua/ai-thirst.lua)
     "thirst_act_timer": 35000,            # a dwarf this thirsty gets a remedy (DF: thirsty 25000, dehydrated 50000)
+    "thirst_dry_early_on": True,          # (0.112) a shelter dry over the whole fort and no enemy near: the alarm down at thirst_act_timer, not at 50000
     "thirst_note_timer": 25000,           # ...and a note from here (only with a reason the AI can name)
     "thirst_retry_ticks": 600,            # the same remedy for the same dwarf again after half a day at the soonest
     "thirst_notes_max": 8,                # dwarves noted one by one a cycle (the rest in one line)

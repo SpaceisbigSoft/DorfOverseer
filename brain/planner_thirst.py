@@ -593,7 +593,9 @@ def _remedy_old(r: dict, s: dict, cfg: dict, ex: dict) -> tuple[dict | None, str
             # (0.105.52) the shelter, redrawn over the whole fort, still holds no
             # drink (R3 15 Nov: B's 20 thirst deaths): a dehydrated dwarf gets the
             # AI's alarm lowered for half a day, not another dry redraw
-            if ex.get("shelter_dry") and timer >= DEHYDRATED:
+            # (0.112) F, spring 250: seven dwarves, one enemy, the drink at the wagon outside: 27 days in a dry shelter
+            # to 50,859, nine in ten idle. With no enemy near a dwarf: at the remedies' own 35,000
+            if ex.get("shelter_dry") and timer >= (DEHYDRATED if not _dry_early(s, cfg) else int(cfg.get("thirst_act_timer", 35000))):
                 if "civ_alert" in ex["types"]:
                     return None, "the alarm is changed this cycle"
                 return ({"type": "civ_alert", "on": False, "why": "thirst"},
@@ -807,6 +809,18 @@ def _release_held(b: dict, s: dict, now: int) -> set:
             except ValueError:
                 pass
     return held
+
+
+def _dry_early(s: dict, cfg: dict) -> bool:
+    """(0.112) No enemy within the alarm's own near distance of a dwarf, and no great danger in reach."""
+    if not cfg.get("thirst_dry_early_on", True) or "others_on_map" in _d(s.get("_errors")):
+        return False
+    o = _d(s.get("others_on_map"))
+    if not isinstance(o.get("threats"), list):
+        return False
+    from planner_switch import enemy_within
+    from planner_core import great_present
+    return not enemy_within(s, cfg.get("switch_emergency_tiles")) and not great_present(s)
 
 
 def _thirst_rule(s: dict, cfg: dict, proposals: list, notes: list, memory=None) -> None:

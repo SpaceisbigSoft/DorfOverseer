@@ -36,13 +36,26 @@ def loaded(r):
     return c["traps"] - c["empty"] if c and isinstance(c.get("empty"), int) else None
 
 
+def _out(r):
+    d = r.get("defence") if isinstance(r, dict) else None
+    t = d.get("traps") if isinstance(d, dict) else None
+    return t["out"] if isinstance(t, dict) and isinstance(t.get("out"), int) else None
+
+
+def fewer_out(before, now, action, result):
+    b, n = _out(before), _out(now)
+    return None if b is None or n is None else n < b
+
+
 EFFECTS = [
+    {"action": "defence_traps", "what": "fewer traps stand sprung or jammed", "within_days": 7, "check": fewer_out, "class": "defence"},
     {"action": "place_traps", "when": _is_cage, "what": "the cage traps stand", "within_days": 28, "check": more, "class": "defence"},
     # (report_base's own words for the other kinds: a file that speaks for an action speaks for all of it)
     {"action": "place_traps", "when": _is_other, "what": "more traps stand", "within_days": 56, "check": up("buildings.other.Trap"),
      "class": "defence", "hold_days": 0},
 ]
 MEASURES = [
+    {"name": "traps sprung, jammed or without a cage", "read": _out, "good": "<= 2"},
     {"name": "cage traps in the fort", "read": traps, "good": ">= 3"},
     {"name": "cage traps with a cage in them", "read": loaded, "good": ">= 3"},
 ]
