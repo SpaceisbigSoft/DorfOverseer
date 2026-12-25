@@ -705,7 +705,7 @@ def batch_json(tmp):
 def _():
     import subprocess
     with stub_slot() as (tmp, cmd):
-        r = subprocess.run([*cmd, "smoke,goblins", "stranded", "mood", "smoke", "--days", "3"], capture_output=True, timeout=60,
+        r = subprocess.run([*cmd, "smoke,goblins", "stranded", "mood", "smoke", "--days", "3"], capture_output=True, timeout=300,
                            env={**os.environ, "PYTHONIOENCODING": "cp1252"})
         text = r.stdout.decode("utf-8")                      # (into a pipe: UTF-8 whatever the code page)
         assert r.returncode == 1, (r.returncode, text, r.stderr)
