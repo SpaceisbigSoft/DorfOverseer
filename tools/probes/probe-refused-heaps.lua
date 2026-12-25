@@ -6,10 +6,18 @@
 --   building          it belongs to a building              job         some job holds it
 --   nowhere           no place a citizen can walk to        shop        no bench of its trade stands in the same walk group
 --   linked            every such bench takes only from piles it does not lie in
+--   given             it lies in a pile that gives to benches, and to none of its trade in that group
 --   burrow            no free civilian may walk there (all are in burrows without it)
 --   hidden / deep     an unseen tile, 4/7 or more of water or any magma on it
 --   free              none of these: then the refusal has another cause (compare `samples`)
 --   unread            the look at it broke off: `errors` says at what
+-- (0.111) The run of 25 Dec listed 90 "free" ore in A and 39 in B; six years of orders say A's free ore was smelted every time
+-- (15 orders of hematite, limonite and tetrahedrite, none stuck), only its cut-off magnetite never. To settle the rest:
+--   refusals[words]   DF's "Needs ..." lines counted, with the first and last day (days before now) and the job's words
+--   orders            open smelting and gem cutting orders: material, what is left, whether checked and active
+--   jobs              the jobs at those benches: order, material, items brought, worker, suspended
+--   A heap with `free` things, an open order, a job at a bench and a refusal of the last days is truly refused; its samples
+--   then carry `age` and `temp` where the item says them (over 10075 is too hot to carry).
 local json = require('json')
 local out = {probe = 'refused-heaps', errors = {}}
 -- (each part stands alone: a name DFHack doesn't know costs that part or that one thing, and is told in `errors`)
@@ -110,6 +118,13 @@ local function why(it, trade)
     end end
     if not here then return 'shop' end
     if not open then return 'linked' end
+    if p and #p.links.give_to_workshop > 0 then
+        local mine = false
+        for _, w in ipairs(p.links.give_to_workshop) do for _, s in ipairs(shops[trade]) do
+            if s.id == w.id and s.groups[g] then mine = true end
+        end end
+        if not mine then return 'given' end
+    end
     if not burrow_ok(x, y, z) then return 'burrow' end
     local d = dfhack.maps.getTileFlags(x, y, z)
     if d and d.hidden then return 'hidden' end
@@ -135,6 +150,7 @@ local function sample(it, w)
         local c, p = dfhack.items.getContainer(it), x and pile_at(x, y, z)
         row.inside, row.pile = c and df.item_type[c:getType()] or nil, p and p.id or nil
     end)
+    row.age, row.temp = get(function() return it.age end), get(function() return it.temperature.whole end)
     return row
 end
 for _, list in ipairs({'BOULDER', 'ROUGH'}) do part('list ' .. list, function()
@@ -171,6 +187,42 @@ part('words', function()
         local t = plain(dfhack.df2utf(r[i].text))
         if t:find('Needs', 1, true) then out.words[#out.words + 1] = t:sub(1, 140) end
         if #out.words >= 40 then break end
+    end
+end)
+part('refusals', function()
+    local now = df.global.cur_year * 403200 + df.global.cur_year_tick
+    out.refusals = {}
+    for _, r in ipairs(df.global.world.status.reports) do
+        local t = plain(dfhack.df2utf(r.text))
+        local job, needs = t:match('cancels (.-): (Needs .-)%.?$')
+        if needs then
+            local e = out.refusals[needs]
+            local days = math.floor((now - (r.year * 403200 + r.time)) / 1200)
+            if not e then e = {n = 0, job = job, first = days}; out.refusals[needs] = e end
+            e.n, e.last = e.n + 1 + (r.repeat_count or 0), days
+        end
+    end
+end)
+local KINDS = {[df.job_type.SmeltOre] = 'smelt', [df.job_type.CutGems] = 'cut'}
+part('orders', function()
+    out.orders = {}
+    each('an order', df.global.world.manager_orders.all, function(o)
+        if not KINDS[o.job_type] then return end
+        out.orders[#out.orders + 1] = {id = o.id, kind = KINDS[o.job_type], material = get(function() return dfhack.matinfo.decode(o.mat_type, o.mat_index):getToken() end),
+            left = o.amount_left, total = o.amount_total, active = o.status.active, validated = o.status.validated}
+    end)
+end)
+part('jobs', function()
+    out.jobs = {}
+    for _, b in ipairs(df.global.world.buildings.all) do
+        if df.building_workshopst:is_instance(b) or df.building_furnacest:is_instance(b) then
+            each('a job', b.jobs, function(j)
+                if not KINDS[j.job_type] then return end
+                out.jobs[#out.jobs + 1] = {bench = b.id, order = j.order_id, kind = KINDS[j.job_type], items = #j.items,
+                    material = get(function() return dfhack.matinfo.decode(j.mat_type, j.mat_index):getToken() end),
+                    worker = dfhack.job.getWorker(j) ~= nil, suspended = j.flags.suspend}
+            end)
+        end
     end
 end)
 print(json.encode(out, {pretty = false}))

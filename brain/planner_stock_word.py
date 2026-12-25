@@ -211,7 +211,7 @@ def note(s: dict, state: dict, memory, cfg: dict) -> list:
                                  f"books: left out for {(r['until'] - now) // TICKS_PER_DAY} days, the next heap is tried")
         for k in [k for k, e in said.items() if not 0 <= now - (_int(_d(e).get("tick")) or 0) <= CFG(cfg, "window") * TICKS_PER_DAY]:
             del said[k]
-    apply(s, state, memory, now)
+    apply(s, state, memory, now, cfg)
     return notes
 
 
@@ -246,12 +246,36 @@ def _restore(s: dict, state: dict) -> None:
             if "counted_" + kind in tr:
                 new[kind + "_gem"] = tr["counted_" + kind]
         _put(s, state, "trade", new)
+    ind = _d(s.get("industry"))
+    if "counted_flux" in ind:
+        _put(s, state, "industry", {k: v for k, v in ind.items() if k != "counted_flux"} | {"flux_stock": ind["counted_flux"]})
+    st = _d(s.get("stocks"))
+    if "counted_rough_gems" in st:
+        _put(s, state, "stocks", {k: v for k, v in st.items() if k != "counted_rough_gems"} | {"rough_gems": st["counted_rough_gems"]})
     if "dead" in _d(s.get(BOOK)):
         _put(s, state, BOOK, {k: v for k, v in s[BOOK].items() if k not in ("dead", "out")})
 
 
-def apply(s: dict, state: dict, memory, now: int) -> None:
+def _reach_totals(s: dict, state: dict) -> None:
+    """(0.111) Flux and the rough gems' total by what a citizen can walk to. The bridge's flux counted the walls too: B's
+    pig iron and steel waited for 12 blocks of dolomite and chalk of which none could be had."""
+    sw, ind, st = _d(s.get(BOOK)), _d(s.get("industry")), _d(s.get("stocks"))
+    reach, have = _int(_d(sw.get("flux")).get("reach")), _int(ind.get("flux_stock"))
+    if reach is not None and have is not None and reach < have:
+        _put(s, state, "industry", {**ind, "flux_stock": reach, "counted_flux": have})
+    rows, have = [_d(v) for v in _d(sw.get("rough")).values()], _int(st.get("rough_gems"))
+    if have is not None and rows and all(_int(v.get("reach")) is not None and _int(v.get("n")) is not None for v in rows):
+        out = sum(max(0, v["n"] - v["reach"]) for v in rows)
+        if out:
+            _put(s, state, "stocks", {**st, "rough_gems": max(0, have - out), "counted_rough_gems": have})
+
+
+def apply(s: dict, state: dict, memory, now: int, cfg: dict | None = None) -> None:
     _restore(s, state)
+    from planner_stone_word import reach_on
+    by_reach = reach_on(cfg)
+    if by_reach:
+        _reach_totals(s, state)
     dead = _dead(memory, now)
     sw = _d(s.get(BOOK))
     ind = _d(s.get("industry"))
@@ -269,6 +293,8 @@ def apply(s: dict, state: dict, memory, now: int) -> None:
             reach = _int(row.get("reach")) if "reach" in row else _int(row.get("n"))
             gone += d                                   # (what only lies out of reach is still the fort's: no more of it is mined)
             if reach is not None:
+                if by_reach:                            # (0.111) ore nobody can walk to keeps no vein from being mined
+                    gone += max(0, left - reach)
                 left = min(left, reach)
             if left > 0:
                 new[ore] = {**v, "n": left}

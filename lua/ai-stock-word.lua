@@ -8,6 +8,10 @@
 --       cut_all          {['INORGANIC:SARDONYX'] = n}: every cut gem but a merchant's, free or not. One that is gone from
 --                        here was set (or sold); one merely forbidden, dumped or in a job is not
 --       reach            of those, how many lie where a citizen can walk to (left out when no citizen's place is known)
+--       flux             {n, reach} of the stones steel takes; not those built into a wall or a bench (B, 25 Dec: 12 on the
+--                        books, 6 in walls, 2 in benches, none in reach: "Needs flux boulders")
+--       pockets          (0.111) loose boulders and rough gems in ground no citizen can walk to, by walk group, the fullest first:
+--                        {{group, n, ore, rough, x, y, z}}; x, y, z one of them (ai-stone-way digs there). Not those on group 0
 --   action stock_look {list, material}   reads only: where the first LOOK_MAX of a heap lie and what holds them. Why DF
 --                        refuses a heap that is on the books was never seen (24 Dec); this writes it into the journal
 --@module = true
@@ -20,7 +24,12 @@ local HELD_OK = {held = true}
 local FUEL = {COAL_BITUMINOUS = true, LIGNITE = true}
 local LISTS = {ore = 'BOULDER', rough = 'ROUGH', cut = 'SMALLGEM'}
 
+POCKETS_MAX, POCKET_MIN = 3, 4
+
 local function groups_now()
+    -- (0.111) where the fort lives; a lone dwarf cut off beside a heap brings it into nobody's reach
+    local okm, m = pcall(function() return reqscript('ai-bridge').main_walk_groups() end)
+    if okm and type(m) == 'table' and next(m) ~= nil then return m end
     local ok, g = pcall(function() return reqscript('ai-builder').citizen_groups() end)
     if ok and type(g) == 'table' and next(g) ~= nil then return g end
     return nil
@@ -29,7 +38,31 @@ end
 local function group_of(it)
     local x, y, z = dfhack.items.getPosition(it)
     if not x then return 0 end
-    return dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0, x, y, z
+    local g = dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+    if g == 0 then              -- (0.111) on a bench's blocked tile: reached from the bench's others
+        pcall(function()
+            local b = dfhack.items.getHolderBuilding(it) or dfhack.buildings.findAtTile(xyz2pos(x, y, z))
+            for bx = b.x1, b.x2 do for by = b.y1, b.y2 do
+                if g == 0 then g = dfhack.maps.getWalkableGroup(xyz2pos(bx, by, b.z)) or 0 end
+            end end
+        end)
+    end
+    return g, x, y, z
+end
+
+local FLUX = {}
+local function is_flux(it)
+    local mi = it:getMaterialIndex()
+    if FLUX[mi] == nil then
+        FLUX[mi] = false
+        pcall(function()
+            if it:getMaterial() ~= 0 then return end
+            for _, rc in ipairs(dfhack.matinfo.decode(0, mi).inorganic.material.reaction_class) do
+                if (type(rc) == 'string' and rc or rc.value) == 'FLUX' then FLUX[mi] = true end
+            end
+        end)
+    end
+    return FLUX[mi]
 end
 
 -- the name a heap goes by: an ore's or a coal's inorganic id, a gem's token; nil for anything else
@@ -75,6 +108,38 @@ local function each(kind, fn)
     end
 end
 
+function flux_and_pockets(out, groups)
+    local flux, by = {n = 0, reach = groups and 0 or nil}, {}
+    for _, kind in ipairs({'ore', 'rough'}) do
+        local n = 0
+        for _, it in ipairs(df.global.world.items.other[LISTS[kind]]) do
+            n = n + 1
+            if n > WALK_MAX then break end
+            if U.item_free(it, HELD_OK) and barred_by(it) == nil then
+                local g, x, y, z = group_of(it)
+                local size, there = it:getStackSize(), groups and groups[g]
+                if kind == 'ore' and is_flux(it) then
+                    flux.n = flux.n + size
+                    if there then flux.reach = flux.reach + size end
+                end
+                if groups and not there and g ~= 0 then
+                    local p = by[g] or {group = g, n = 0, ore = 0, rough = 0, x = x, y = y, z = z}
+                    by[g] = p
+                    p.n = p.n + size
+                    if kind == 'rough' then p.rough = p.rough + size
+                    elseif key_of('ore', it) then p.ore = p.ore + size end
+                end
+            end
+        end
+    end
+    out.flux = flux
+    local list = {}
+    for _, p in pairs(by) do if p.n >= POCKET_MIN then list[#list + 1] = p end end
+    table.sort(list, function(a, b) if a.n ~= b.n then return a.n > b.n end return a.group < b.group end)
+    while #list > POCKETS_MAX do list[#list] = nil end
+    if groups then out.pockets = list end
+end
+
 function report()
     local out, groups = {}, groups_now()
     for kind in pairs(LISTS) do
@@ -99,11 +164,12 @@ function report()
         end
     end)
     if ok and n <= WALK_MAX then out.cut_all = all end
+    pcall(flux_and_pockets, out, groups)
     return out
 end
 
 -- another world's material numbers mean something else
-function forget() KEYS = {} end
+function forget() KEYS, FLUX = {}, {} end
 
 function stock_look(a)
     local kind, want = a.list, a.material

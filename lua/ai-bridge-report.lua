@@ -752,14 +752,16 @@ function get_stone_use()
     pcall(function() out.quarry = reqscript('ai-industry').quarry_status() end)
     -- (0.109.5) of the ordinary stone, how much lies where a citizen can walk to, and where the first
     -- others lie (24 Dec: 22 counted for half a year, the masons refused every one)
+    local econ_reach = {}               -- (0.111) and of each economic one
     pcall(function()
-        local groups = citizen_walk_groups()
+        local groups = main_walk_groups() or citizen_walk_groups()     -- (0.111) not where one dwarf is cut off
         if not groups then return end
         local n, far = 0, {}
         for _, it in ipairs(census.loose) do
+            local x, y, z = dfhack.items.getPosition(it)
+            local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
+            if groups[g] then econ_reach[it.mat_index] = (econ_reach[it.mat_index] or 0) + it:getStackSize() end
             if not stone_is_economic(economic, it.mat_index) then
-                local x, y, z = dfhack.items.getPosition(it)
-                local g = x and dfhack.maps.getWalkableGroup(xyz2pos(x, y, z)) or 0
                 if groups[g] then n = n + it:getStackSize()
                 elseif #far < 5 then far[#far + 1] = {x = x, y = y, z = z, group = g} end
             end
@@ -784,7 +786,8 @@ function get_stone_use()
                         if v == 'FLUX' then flux = true end
                     end
                 end)
-                out.economic[inorg.id] = {n = n, ore = ore or nil, flux = flux or nil, fuel = fuel or nil}
+                out.economic[inorg.id] = {n = n, ore = ore or nil, flux = flux or nil, fuel = fuel or nil,
+                                          reach = out.reach and (econ_reach[idx] or 0) or nil}
             end
         end
     end

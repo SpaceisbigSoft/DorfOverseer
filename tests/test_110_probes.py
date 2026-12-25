@@ -109,7 +109,8 @@ local function shop(id, tname, kind, ty, x, piles)
     H.building(tname, {id = id, _kind = kind, type = ty, x1 = x, y1 = 1, x2 = x + 2, y2 = 3, z = 10,
         profile = {permitted_workers = vec{}, min_level = 0, max_level = 15, links = {take_from_pile = vec(piles or {}), give_to_pile = vec{}}}})
 end
-local pile = H.building('building_stockpilest', {id = 77, _kind = 'Stockpile', x1 = 20, y1 = 20, x2 = 21, y2 = 21, z = 10})
+local pile = H.building('building_stockpilest', {id = 77, _kind = 'Stockpile', x1 = 20, y1 = 20, x2 = 21, y2 = 21, z = 10,
+    links = {give_to_workshop = vec{}}})
 shop(50, 'building_workshopst', 'Workshop', df.workshop_type.Masons, 1)
 shop(51, 'building_furnacest', 'Furnace', df.furnace_type.Smelter, 5, {pile})
 put('BOULDER', granite, {30, 30, 10})

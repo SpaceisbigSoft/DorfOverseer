@@ -107,6 +107,25 @@ function citizen_walk_groups()
     return set
 end
 
+-- (0.111) The walk groups the fort lives in: each with a tenth of the citizens (two at least), else the fullest. Goods in
+-- another are in nobody's reach, though a dwarf cut off stands beside them. nil when no citizen's place is known.
+function main_walk_groups()
+    local n, total = {}, 0
+    pcall(function()
+        for _, u in ipairs(report_citizens(true)) do
+            local x, y, z = dfhack.units.getPosition(u)
+            local okg, g = pcall(dfhack.maps.getWalkableGroup, x and xyz2pos(x, y, z))
+            if x and okg and type(g) == 'number' and g ~= 0 then n[g], total = (n[g] or 0) + 1, total + 1 end
+        end
+    end)
+    local out, most
+    for g, k in pairs(n) do
+        if not most or k > n[most] or k == n[most] and g < most then most = g end
+        if k >= math.max(2, total // 10) then out = out or {}; out[g] = true end
+    end
+    return out or most and {[most] = true} or nil
+end
+
 local function is_empty(item)
     local ok, inside = pcall(dfhack.items.getContainedItems, item)
     return ok and #inside == 0
