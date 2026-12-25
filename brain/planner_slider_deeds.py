@@ -9,12 +9,18 @@ and calm (planner_slider_shows.calm). Nothing is taken from anybody: goods, food
   Outsiders  "guests, a bigger tavern"            seats for guests in the best tavern: 4 at +50, 8 at +100; one statue more made
   Craft      "fine materials, fine work"          libraries and guildhalls dressed up to 800 at +50, 1,600 at +100; statues of
                                                   the finest stone there is plenty of; gems set into goods a kind at
-                                                  a time, not half of it (six stay for the moods)
+                                                  a time, not half of it (six stay for the moods); (0.112) gems set into the
+                                                  fort's own furniture too: 20 to 85 cut gems lay in 20 of 23 grown forts
   Trade      "trade the surplus away"             wares of stone or wood to spare each month (twice at +100); twice the crafts an
                                                   agreement pays for; more given over the price, for better feelings
   Deference  "indulge them: every room"           a coffer in each noble's bedroom, a chair beside it at +100; one statue more made
 
-Off (`saga_deeds_on`): as 0.110. ext["saga"]["set"]: {zone id: {what: how many put there}}.
+  Mining     "deep: veins, exploring"             (0.112, from +100) a vein of ore or gems each week beside the levels being
+                                                  dug: the Deep mine asked for one in 2 of 8 grown forts, all others' digging
+                                                  went first. Up to the same store of ore and gems as before, and not over
+                                                  `saga_vein_dig_per_miner` tiles waiting a miner
+
+Off (`saga_deeds_on`): as 0.110. (`saga_veins_on`: Mining's alone; `saga_gems_on`: the gems in furniture.) ext["saga"]["set"]: {zone id: {what: how many put there}}.
 """
 
 from __future__ import annotations
@@ -23,8 +29,10 @@ from digest import _d, _l
 from planner_core import TICKS_PER_DAY, Proposal, _has_shop, abs_tick, queued, stone_short, zone_full_days
 from util import int_or_none as _int
 
-RULES = ("saga_hall", "saga_seat", "saga_coffer", "saga_wares")
-CONFIG = {"saga_deeds_on": True, "saga_coffers_max": 8,
+RULES = ("saga_hall", "saga_seat", "saga_coffer", "saga_wares", "saga_vein", "saga_gems")
+CONFIG = {"saga_deeds_on": True, "saga_veins_on": True, "saga_gems_on": True, "saga_gems_cooldown_ticks": 14 * TICKS_PER_DAY,
+          "saga_vein_dig_per_miner": 40, "saga_vein_tiles": 40,
+          "saga_vein_cooldown_ticks": 7 * TICKS_PER_DAY, "saga_coffers_max": 8,
           "saga_hall_cooldown_ticks": 7 * TICKS_PER_DAY, "saga_seat_cooldown_ticks": 7 * TICKS_PER_DAY,
           "saga_coffer_cooldown_ticks": 7 * TICKS_PER_DAY, "saga_wares_cooldown_ticks": 28 * TICKS_PER_DAY,
           "saga_wares_stone": 60, "saga_wares_wood": 40,      # spare beyond what the fort keeps
@@ -131,11 +139,51 @@ def rule(s: dict, ctx, proposals: list, dress, place, due, spare: int, mine: dic
             if there(z, what) < n and each[kind] < cfg["saga_coffers_max"] and zone_full_days(ctx.memory, z, now) is None:
                 place("saga_coffer", z, what, why)
                 break
+    set_furniture(s, ctx, proposals)
+    vein(s, ctx, proposals)
     if step(trade):
         w = wares(s, ctx.citizens, step(trade), cfg)
         if w:
             proposals.append(Proposal("saga_wares", {"type": "work_order", "recipe": w[0], "amount": w[1]},
                                       f"Trade focus {int(trade):+d}: {w[2]}: {w[1]} made into wares for the caravans", 7, True))
+
+
+def set_furniture(s: dict, ctx, proposals: list) -> None:
+    """Craft +50: cut gems nobody waits for set into the fort's furniture, a few of one kind, six always left for the moods."""
+    from planner_core import mood_waits
+    from planner_trade import keeps_treasures
+    cfg, craft = ctx.cfg, _of(ctx.traits, "craftsmanship")
+    cut = _d(_d(s.get("trade")).get("cut_gem"))
+    gem, n, total = str(cut.get("token") or ""), _int(cut.get("n")) or 0, _int(cut.get("total")) or 0
+    if (cfg.get("saga_gems_on") is not True or not step(craft) or not gem.startswith("INORGANIC:") or "trade" in _d(s.get("_errors"))
+            or not _has_shop(_d(s.get("buildings")), "Jewelers") or queued(s, {"encrust_furniture"})
+            or keeps_treasures(ctx.traits, ctx.memory) or "cut_gem" in mood_waits(s)
+            or any(p.action.get("recipe") == "encrust_goods" and p.action.get("material") == gem for p in proposals)):
+        return
+    other = sum(_int(_d(o).get("amount_left")) or 0 for o in _l(s.get("orders")) if _d(o).get("recipe") == "encrust_goods")
+    same = sum(_int(_d(o).get("amount_left")) or 0 for o in _l(s.get("orders"))
+               if _d(o).get("recipe") == "encrust_goods" and _d(o).get("material") in (gem, None))
+    k = min(3 * step(craft), n - same, total - other - 6)
+    if k >= 2:
+        proposals.append(Proposal("saga_gems", {"type": "work_order", "recipe": "encrust_furniture", "amount": k, "material": gem},
+                                  f"Craft {int(craft):+d}: {total} cut gems lie in store: {k} "
+                                  f"{gem.split(':')[-1].lower().replace('_', ' ')} set into the fort's furniture", 7, True))
+
+
+def vein(s: dict, ctx, proposals: list) -> None:
+    """Mining +100: a vein beside the levels, not only when every level is dug."""
+    from planner_core import mining_plan
+    from planner_prospect import prospect_target
+    cfg, mining, lab = ctx.cfg, _of(ctx.traits, "mining"), _d(s.get("labor"))
+    miners = _int(lab.get("miners")) or 0
+    if (cfg.get("saga_veins_on") is not True or mining < 100 or miners < 3 or {"labor", "industry"} & set(_d(s.get("_errors")))
+            or not mining_plan(ctx.traits, cfg)["veins"] or (_int(lab.get("dig")) or 0) >= miners * cfg["saga_vein_dig_per_miner"]
+            or any(p.action.get("type") in ("mine_ore", "explore_dig") for p in proposals)):
+        return
+    t = prospect_target(s, ctx.memory, cfg)
+    if t:
+        proposals.append(Proposal("saga_vein", {"type": "mine_ore", "metal": t[0], "count": cfg["saga_vein_tiles"], "prospect": True},
+                                  f"Mining {int(mining):+d}: {t[1]}: a vein beside the levels being dug", 7))
 
 
 def wares(s: dict, citizens: int, much: int, cfg: dict) -> tuple | None:

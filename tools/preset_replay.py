@@ -125,7 +125,8 @@ def run(states: list, cast: list, cycles: int = 5, parallel: int = 1) -> dict:
 
 def kinds(asked: dict) -> set:
     """What sort of things are asked: the action and what it is about, no numbers, no style."""
-    return {" ".join(str(a[k]) for k in KIND if isinstance(a.get(k), str)) for a in map(json.loads, asked)}
+    return {" ".join(str(a[k]) for k in KIND if isinstance(a.get(k), str) and (k, a["type"]) != ("name", "name_squad"))
+            for a in map(json.loads, asked)}
 
 
 def bare(asked: dict) -> set:

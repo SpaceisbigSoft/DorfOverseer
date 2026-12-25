@@ -246,6 +246,7 @@ ORDER_RECIPES = {
     metal_pick = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_PICK', kind = 'metal'},   -- (0.99.4) more miners
     -- crafts set with cut gems at the jeweller's (far more valuable to sell)
     encrust_goods = {job = 'EncrustWithGems', item_category = {'finished_goods'}, kind = 'gem'},
+    encrust_furniture = {job = 'EncrustWithGems', item_category = {'furniture'}, kind = 'gem'},      -- (0.112) Craft +50: the fort's own
     cut_gems = {job = 'CutGems', kind = 'gem'},                    -- (0.104.84) when there is no autogems
     -- a crossbow squad: wooden crossbows and bolts at the bowyer's, metal bolts at the forge
     wooden_crossbow = {job = 'MakeWeapon', item_subtype = 'ITEM_WEAPON_CROSSBOW', material_category = {'wood'}},

@@ -28,7 +28,7 @@ MELEE = {
                   "Relic Guard", "Faithful"),
     "Merchant city": ("Coinwardens", "Tollkeepers", "Market Watch", "Purse Guard", "Strongbox Company", "Sealbearers", "Free Company",
                       "Lamplighters", "Weighmasters", "Guildguard"),
-    "Hermit hold": ("Doorwardens", "Keyholders", "Silent Few", "Threshold Guard", "Last Lock", "Listeners", "Shadow Watch", "Bolted Gate",
+    "Hermit hold": ("Doorwardens", "Keyholders", "Silent Few", "Threshold Guard", "Last Lock", "Listeners", "Shadow Watch", "Gatewatch",
                     "Stone Ears", "Unseen"),
     "Deep mine": ("Deepdelvers", "Rockbreakers", "Vein Guard", "Tunnel Wardens", "Pit Company", "Ore Hounds", "Shaft Guard", "Lodebearers",
                   "Hammerfall", "Cavers"),

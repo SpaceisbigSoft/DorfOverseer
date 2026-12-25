@@ -348,10 +348,10 @@ def journal_counts(entries: list[dict], date: dict, timeline: list | None = None
         elif (t == "work_order" and isinstance(a.get("material"), str) and str(a.get("recipe") or "").startswith("stone_")
               and not r.get("dry_run")):
             stones[a["material"]] += 1
-        elif t == "work_order" and a.get("recipe") in ("encrust_goods", "cut_gems") and not r.get("dry_run"):
+        elif t == "work_order" and a.get("recipe") in ("encrust_goods", "encrust_furniture", "cut_gems") and not r.get("dry_run"):
             n = r.get("amount") if isinstance(r.get("amount"), int) else a.get("amount")
             n = n if isinstance(n, int) and not isinstance(n, bool) else 0
-            if a.get("recipe") == "encrust_goods":
+            if a.get("recipe") != "cut_gems":
                 gems_set += n
             else:
                 gems_cut += n
