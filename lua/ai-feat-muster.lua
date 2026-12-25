@@ -104,6 +104,12 @@ local function lift(sq, r, mark)
     return n
 end
 
+-- (0.109.4) the squad stands gathered for a berserk dwarf (ai-berserk): the unarmed kept off him as on a kill order
+local function gathers(id)
+    local ok, yes = pcall(function() return (reqscript('ai-berserk').state().posts or {})[id] ~= nil end)
+    return ok and yes == true
+end
+
 -- One pass over the marks: {x, y, z, year, tick, at, rows = {{i = place, unit, x, y, z}}}.
 -- all: every stay order ends. Returns how many stay.
 function sweep(all)
@@ -115,7 +121,7 @@ function sweep(all)
         local mark = marks[key]
         local sq = df.squad.find(tonumber(key) or -1)
         local age = now() - (tonumber(mark.at) or 0)
-        local over = all or not sq or not kill_order(sq) or age < 0 or age > STAY_MAX_TICKS
+        local over = all or not sq or not (kill_order(sq) or mark.gather and gathers(sq.id)) or age < 0 or age > STAY_MAX_TICKS
         local keep = {}
         for _, r in ipairs(mark.rows or {}) do
             local pos = place(sq, r.i)
@@ -248,7 +254,7 @@ end
 -- The stay orders made ready (rows of plan_stays): the mark saved and the
 -- orders made, nothing on the squad yet. What can fail fails here. Returns
 -- put(), which puts them on (after the squad's old orders are off); or nil, why.
-local function ready_stays(sq, id, rows)
+local function ready_stays(sq, id, rows, gather)
     local marks = U.site_get(STAY_KEY, {})
     local key = tostring(id)
     local old = marks[key]
@@ -256,7 +262,7 @@ local function ready_stays(sq, id, rows)
         -- (0.109) those that stand from before end with the new order
         return function() return pcall(function() for _, r in ipairs(old and old.rows or {}) do lift(sq, r, old) end end) end
     end
-    local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows}
+    local mark = {at = now(), year = df.global.cur_year, tick = df.global.cur_year_tick, rows = rows, gather = gather}
     local made = {}
     local ok, why = pcall(function()
         for i, r in ipairs(rows) do
@@ -290,7 +296,7 @@ end
 function stays_for(sq, id, at)
     local rows, why = plan_stays(sq, at)
     if not rows then return nil, why end
-    local put, no = ready_stays(sq, id, rows)
+    local put, no = ready_stays(sq, id, rows, at.gather)
     if not put then return nil, no end
     return {n = #rows, put = put}
 end
