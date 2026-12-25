@@ -234,7 +234,7 @@ def wounded_rule(s, ctx, proposals, notes) -> None:
     n = _num(w.get("first")) or 0
     if n:
         proposals.append(Proposal("wounded_first", {"type": "wounded_first"},
-                                  f"{n} job(s) carry in or tend a bleeding or fallen dwarf: before the fort's other work, the emptiest "
+                                  f"{n} job(s) carry in, tend or water a bleeding, fallen or parched dwarf: before the fort's other work, the emptiest "
                                   "of blood first", 1))
     if _num(w.get("waiting")):
         who = ", ".join(f"{r.get('name')} ({r.get('hours')} hours{', bleeding, ' + str(r.get('blood')) + '% of the blood left' if r.get('bleeding') else ''})"

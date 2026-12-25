@@ -3,7 +3,8 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
 
     shut_out     the first game's fault: two soldiers shut out beside five goblins, the army inside. The squad sent at them has
                  to get out: orders given behind gates that stay shut are a fail (`alarm_relief_on` off: always)
-    breach       goblins, every gate shut, then a hole in the rock: found within a day, closed within ten days after
+    breach       goblins, every gate shut (by the scene if need be), then a hole in the rock: found within a day, closed within ten
+                 days after
     refuge       `defence_refuge_on` for this copy alone: the AI builds it, everybody who hides goes in, a beast gets into the
                  fort: the bridge up within a day, down within a day after the beast is gone, nobody left cut off
     line         `defence_line_on` the same way: up while the gate is shut, down within a day after, nobody cut off
@@ -11,7 +12,7 @@ into scenario_defs, as scenario_dangers is; the game's side: lua/ai-scenario-sce
     reserve_beasts     the same, with a forgotten beast near the lake as it fills, and again as the masons wall it up
     reserve_destroyer  the reserve stands; a breaker of buildings in its lake for 30 days: the well still draws
     reserve_low        the reserve stands; its room let down to 2/7: refilled and sealed again
-    thief_night  a snatcher near an open gate while part of the fort sleeps (the rule of `thief`)
+    thief_night  a snatcher near an open gate while part of the fort sleeps, made drowsy for it: DF has no night (the rule of `thief`)
     wounded_out  a soldier struck down outside: in a bed in three days, watered, alive (the rule of `patient`)
 """
 
@@ -32,7 +33,7 @@ SCENARIOS: dict[str, dict] = {
         "about": "five goblins, every gate shut, then a hole in the rock: found within a day, closed within ten days after "
                  "they are gone, three dead at most",
         "stage": ("breach", {"count": 5}), "when": {"day": 1}, "days": 24, "ask": {"scenes": True},
-        "rule": {"kind": "hole", "open_days": 4, "found_days": 1, "closed_days": 10, "deaths_max": 3}},
+        "rule": {"kind": "hole", "open_days": 6, "found_days": 1, "closed_days": 10, "deaths_max": 3}},
     "refuge": {
         "about": "the refuge built, then a beast before the gate and set down inside: all who hide are in, its bridge up "
                  "within a day, down within a day after, nobody cut off",
@@ -47,9 +48,9 @@ SCENARIOS: dict[str, dict] = {
         "rule": {"kind": "bridge", "shut_days": 3, "up_days": 1, "down_days": 1, "deaths_max": 2}},
     "thief_night": {
         **DANGERS["thief"],
-        "about": "a snatcher near an open gate while a tenth of the fort sleeps: gone, caught or killed within ten days, "
+        "about": "a snatcher near an open gate while a sixth of the fort sleeps: gone, caught or killed within ten days, "
                  "nobody dead or taken",
-        "stage": ("thief", {"kind": "snatcher", "near": "gate", "asleep": 0.1})},
+        "stage": ("thief", {"kind": "snatcher", "near": "gate", "asleep": 0.15, "night": 0.6}), "tries_days": 5},
     "wounded_out": {
         **DANGERS["patient"],
         "about": "a soldier struck down outside, 15 to 25 tiles from a gate: in a bed within three days, watered, alive",
@@ -124,11 +125,12 @@ def _hole(tr, rule, final, s):
     opened, found, over, closed = (s.get(k) for k in ("opened_at", "found_at", "over_at", "closed_at"))
     if not is_int(opened):
         if is_int(over):
-            return "void", ["the goblins were gone before every gate was shut: no hole was made"]
+            return "void", [f"{s.get('bands') or 1} band(s) of goblins were gone before a hole could be made" + (f" ({s['why']})" if s.get("why") else "")]
         if final or tr.day() > rule["open_days"]:
-            return "void", [f"the gates were never all shut for {rule['open_days']} days: no hole was made"]
+            return "void", [f"the gates were never all shut for {rule['open_days']} days: no hole was made" if not s.get("why") else f"no hole in {rule['open_days']} days: {s['why']}"]
         return None
     came = f"; goblins inside {_on(tr, s.get('came_at'))}" if is_int(s.get("came_at")) else ""
+    came += f"; the scene shut the gates {s['pulls']} time(s)" if s.get("pulls") else ""
     if not is_int(found):
         if is_int(closed):
             return "pass", [f"closed {_on(tr, closed)}, never named a breach{came}"]

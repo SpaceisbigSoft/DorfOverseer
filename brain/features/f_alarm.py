@@ -34,6 +34,11 @@ CONFIG = {
     "alarm_on": True,                  # the alarm comes down on facts (False: the 600 s hold alone)
     "alarm_facts_hold_s": 30,          # ...no sooner than this many real seconds after it went up
     "alarm_facts_clear_s": 10,         # ...its enemies gone and no other danger this long, real seconds
+    # (0.112) every one of them dead or caged, nobody merely out of sight: 25 Dec, five fights of 0.2 to 1 day, and the
+    # alarm up 2.1 to 2.4 days each time, half the fort's hands in the shelter for the 30 seconds alone
+    "alarm_dead_on": True,
+    "alarm_dead_hold_s": 12,
+    "alarm_dead_clear_s": 4,
     "alarm_facts_cycles": 2,           # ...and this many reports in a row
     # (0.107 firstyear) on: 23 Dec, six forts: one cloud on the map for 1-2 days, the civilians in for 45-47
     # (600 real seconds at 13 s a game day), 13% of the year with no work outside. It came back in none.
@@ -250,6 +255,12 @@ def note_cycle(s: dict, memory, cfg: dict) -> None:
         up.pop("clear", None)
 
 
+def all_dead(memory, cfg: dict) -> bool:
+    """(0.112) Every enemy the alarm is up for was seen dead or caged: none left the map, none is only out of sight."""
+    foes = _d(_d(_ext(memory).get("up")).get("foes"))
+    return bool(_c(cfg, "alarm_dead_on") and foes and all(f in ("dead", "caged") for _n, f in foes.values()))
+
+
 def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
     """(True, why) when the AI's alarm may come down now on what is known of
     its enemies; else (False, why not; "" when it isn't for this to say)."""
@@ -270,7 +281,7 @@ def facts_over(s: dict, memory, cfg: dict) -> tuple[bool, str]:
         return False, why
     c = _d(up.get("clear"))
     if not _num(c.get("w")) or c.get("n", 0) < _c(cfg, "alarm_facts_cycles") \
-            or not paced_age(c["w"], wall_now(s)) >= _c(cfg, "alarm_facts_clear_s"):
+            or not paced_age(c["w"], wall_now(s)) >= _c(cfg, "alarm_dead_clear_s" if all_dead(memory, cfg) else "alarm_facts_clear_s"):
         return False, "its enemies are gone only a moment ago"
     from planner_alarm import FACTS_WHY
     from planner_fliers import rest_words

@@ -9,7 +9,7 @@
 --           timers, the first treatment still asked, whether a job for it stood and whether anybody had taken it
 --   action wounded_first   the jobs of a bleeding patient (carried in, dressed, stitched, operated) before other work, the
 --                          emptiest of blood first (ai-feat-donow, class wounded); then, behind the cells, the gates and
---                          the weapons, whoever waits to be carried and doesn't bleed (class fallen)
+--                          the weapons, whoever waits to be carried and doesn't bleed, and a drink for the thirsty in bed (class fallen)
 -- A look is a report (several a day), so a wait is right to a few hours; `n` counts only waits seen from their start.
 --@ module = true
 
@@ -18,8 +18,11 @@ local U = reqscript('ai-util')
 KEY = 'ai-overseer/wounded'
 HOUR = 50
 WAITS_MAX, LIST_MAX, LOST_MAX = 30, 12, 30
+-- (0.112) DF's own mark of a thirsty dwarf (dead at 75000). Bench, 25 Dec: a soldier in bed from day 1.8 with his
+-- GiveWater job seen on day 9 got his drink on day 14, at 42150; 3 of 31 carriers were free.
+DRY = 25000
 JOBS = {RecoverWounded = 1, DressWound = 2, Suture = 3, Surgery = 4, DiagnosePatient = 5, CleanPatient = 6, ImmobilizeBreak = 7,
-        SetBone = 8, GiveWater = 9}
+        SetBone = 8, GiveWater = 9, GiveWater2 = 9}
 
 local function read(fn)
     local ok, v = pcall(fn)
@@ -168,6 +171,19 @@ function look(st, now)
     return rows, changed
 end
 
+-- whom a job is for: its patient, or for a drink any unit it names but its worker
+local function patient_of(j, rank)
+    local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
+    if u or rank ~= JOBS.GiveWater then return u end
+    return read(function()
+        for _, r in ipairs(j.general_refs) do
+            local id = read(function() return r.unit_id end)
+            if id and r:getType() ~= df.general_ref_type.UNIT_WORKER then return df.unit.find(id) end
+        end
+    end)
+end
+local function dry(u) return (tonumber(read(function() return u.counters2.thirst_timer end)) or 0) >= DRY end
+
 -- the untaken jobs for the wounded, {job, bled, blood, rank}, the bleeding first
 local function jobs(zs)
     local out, link = {}, df.global.world.jobs.list.next
@@ -175,10 +191,10 @@ local function jobs(zs)
         local j = link.item
         local r = j and JOBS[df.job_type[j.job_type] or '']
         if r and not j.flags.suspend and read(function() return dfhack.job.getWorker(j) == nil end) ~= false then
-            local u = read(function() return dfhack.job.getGeneralRef(j, df.general_ref_type.UNIT_PATIENT):getUnit() end)
+            local u = patient_of(j, r)
             if u then
                 local bled = bleeds(u)
-                if bled or r == 1 then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r}) end
+                if bled or r == 1 or r == JOBS.GiveWater and dry(u) then table.insert(out, {job = j, bled = bled, blood = blood(u), rank = r}) end
             end
         end
         link = link.next
@@ -220,7 +236,7 @@ end
 function first(a)
     local list, by = jobs(), {wounded = {}, fallen = {}}
     for _, j in ipairs(list) do table.insert(j.bled and by.wounded or by.fallen, j.job) end
-    if #list == 0 then return {ok = false, rejected = true, error = 'no untaken job for a bleeding or a fallen dwarf'} end
+    if #list == 0 then return {ok = false, rejected = true, error = 'no untaken job for a bleeding, a fallen or a parched dwarf'} end
     local dry, D = a.dry_run == true or nil, reqscript('ai-feat-donow')
     local out = {ok = true, jobs = #list, bleeding = #by.wounded, first = 0, waiting = 0, already = 0, dry_run = dry}
     for _, class in ipairs({'wounded', 'fallen'}) do

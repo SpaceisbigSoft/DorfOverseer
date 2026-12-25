@@ -128,5 +128,6 @@ row end the game.
 
 - Does DF carry a dwarf to bed who was struck down by hand (unconscious, dry, the care flags set)?
 - Do the walking dead stay now (0.111: the goblins' flags and civilisation, and set back when they turn for the edge)?
-- Does the hole of `breach` count as a way in for DF's paths, and does the fort's own watch find it?
+- Does the hole of `breach` count as a way in for DF's paths, and does the fort's own watch find it? (0.112: the scene keeps the gates shut until then, a day at most.)
+- Do the drowsy of `thief_night` go to bed within two days, so that 15% sleep at once?
 - Does a siege go on after a save and a load?
