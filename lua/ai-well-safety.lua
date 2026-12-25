@@ -963,7 +963,9 @@ function step(dry_run)
         if watched(p) then
             any = true
             local r = {project_id = p.id}
+            local had = p.ws_traffic
             local n = restrict_column(p, dry_run)
+            if p.ws_traffic ~= had then changed = true end      -- (0.111) restricted before: kept too, or asked for ever
             if n > 0 then out.traffic, r.traffic, changed = out.traffic + n, n, true end
             local d = place_door(p, dry_run)
             if d then

@@ -212,6 +212,7 @@ function find_shore_well_spot(reserved, reach)
         if g ~= 0 then groups[g] = true end
     end
     local function rock(t) return t and t.shape == 'WALL' and not t.aquifer and not t.feature end
+    local own = filled_chambers and filled_chambers() or {}          -- (0.111) the AI's own bucket cisterns are no shore
     local best, best_score, why, cut
     local deadline = os.clock() + WELL_SEARCH_SECONDS
     local seen = {}
@@ -231,7 +232,7 @@ function find_shore_well_spot(reserved, reach)
                         local t = tile_info(x, y, z)
                         if t and t.shape == 'FLOOR' and t.material ~= 'CONSTRUCTION' and not t.liquid
                                 and not t.feature and not t.building and not t.designated
-                                and not inside_any(reserved, x, y, z) and groups[walk_group(x, y, z)] then
+                                and not inside_any(reserved, x, y, z) and not inside_any(own, x, y, z) and groups[walk_group(x, y, z)] then
                             local under = tile_info(x, y, z - 1)
                             -- water beside the tile below (that level is the water's)
                             local water, ok_around, stagnant = nil, rock(under), false

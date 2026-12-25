@@ -253,7 +253,8 @@ def reserve_rule(s: dict, ctx, proposals: list, notes: list) -> None:
     # the stair about to be taken away, a gate that stands open: every cycle counts
     if stage == "capping":
         step["shut"] = True                     # a way up from the cavern being closed: no hold is for it
-    pri = 2 if stage in ("filling", "capping", "drain", "down", "wall", "unwall") or isinstance(r.get("depth"), int) and stage == "floor" or r.get("gate") == "open" else 3 if _hurry(s, memory, cfg) else 4
+    pri = 2 if stage in ("filling", "capping", "drain", "down", "wall", "unwall") or isinstance(r.get("depth"), int) and stage == "floor" \
+        or r.get("gate") == "open" or stage == "done" and r.get("gate") == "none" and not walled else 3 if _hurry(s, memory, cfg) else 4
     proposals.append(Proposal(RULE, step, f"the reserve beside the cavern lake: {words}: the next step", pri))
 
 

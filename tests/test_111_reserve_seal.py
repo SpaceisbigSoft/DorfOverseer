@@ -258,6 +258,32 @@ def _():
         dry()
 
 
+@test("the lid over the water and the floor under it are kept from other digs too, on both shapes")
+def _():
+    for make in (rig, T.rig):
+        R, G, bed, U, p = make()
+        keep = U.KEEP_OFF["lake_cistern"].tiles
+        low = p.zb or p.zr
+        for x, y, z in ((p.x + 2, p.y + 2, low - 1), (p.x - 2, p.y - 2, low + 1), (p.plug.x, p.plug.y, p.zr + 1), (p.plug.x, p.plug.y, p.zr - 1)):
+            assert keep[f"{x},{y},{z}"], (x, y, z)
+
+
+@test("a lesser danger over the lake is judged by the lake's own cavern, though another cavern lies ten levels up")
+def _():
+    R, G, bed, U, p = rig()
+    old = R.reqscript
+    R.DANGER_FN = None
+    bed.lua.execute("""local R, B, old, p = ...
+      R.reqscript = function(n) if n == 'ai-shaft-reach' then return {verdict = function() return {read = true, clear = true} end} end return old(n) end
+      R.dfhack.units = {getReadableName = function() return 'a bat' end}
+      -- as the real one: a well's cavern read at its own opening unless told
+      B.shaft_threats = function(ws) local o = {}
+        for i, w in ipairs(ws) do
+          if w.cave == nil then w.cave = w.hz > p.zr + 5 and 'upper' or 'lake' end
+          if w.cave == 'lake' and p.zr + 4 < w.hz then o[i] = {u = {}, v = {}} end end return o end""", R, bed.B, old, p)
+    assert "a bat" in R.danger_at(p, True)
+
+
 # --- the brain ---
 P, world, rule = T.P, T.world, T.rule
 ROW = {"seal": True, "gate": "shut", "depth": 5, "well_built": True, "cavern": "Cavern1", "lake_z": 145}

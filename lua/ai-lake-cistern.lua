@@ -428,6 +428,13 @@ function boxes(d)
     if p.zb then table.insert(out, {x1 = out[1].x1, y1 = out[1].y1, x2 = out[1].x2, y2 = out[1].y2, z = p.zb}) end
     for z = p.zr + 1, p.zw do table.insert(out, {x1 = p.x - 1, y1 = p.y - 1, x2 = p.x + 2, y2 = p.y + 1, z = z}) end
     for _, t in ipairs(p.tunnel) do table.insert(out, {x1 = t.x - 1, y1 = t.y - 1, x2 = t.x + 1, y2 = t.y + 1, z = p.zr}) end
+    -- (0.111) the lid over its water and the floor under it
+    for i = 1, #out do
+        local b = out[i]
+        if b.z <= p.zr then
+            for _, z in ipairs({b.z - 1, b.z + 1}) do table.insert(out, {x1 = b.x1, y1 = b.y1, x2 = b.x2, y2 = b.y2, z = z}) end
+        end
+    end
     return out
 end
 
@@ -545,8 +552,9 @@ function danger_at(p, open)
     local ok2, hits = pcall(function()
         local a = {x = w.x, y = w.y, z = w.z, hz = w.hz, shut = not open}
         local b = {x = w.x, y = w.y, z = w.z, hz = math.min(p.zr + 10, p.zw - 1), shut = not open}
-        local r = B().shaft_threats({a, b})
-        return {r[1] or r[2]}
+        local r = B().shaft_threats({a})[1]
+        b.cave = a.cave                -- (0.111: ten levels up may be another cavern: then nothing over this lake counted)
+        return {r or B().shaft_threats({b})[1]}
     end)
     if not ok2 then return 'the dangers near the lake can\'t be read' end
     local hit = hits[1]
